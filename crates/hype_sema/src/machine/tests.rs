@@ -474,7 +474,7 @@ fn a_run_that_ended_has_no_arguments() {
 }
 
 #[test]
-#[should_panic(expected = "the program is checked and has no error")]
+#[should_panic(expected = "an instance of a program that runs has its body")]
 fn a_program_with_an_error_is_not_run() {
     let file = |name: &str, text: &str| SourceFile::new(name.into(), text.into()).unwrap();
     let mut program = Program::default();

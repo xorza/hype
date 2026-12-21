@@ -206,7 +206,7 @@ impl MovePaths {
         let of = |operand: &Operand| match *operand {
             Operand::Copy(place) => Some(Effect::Read(place)),
             Operand::Move(place) => Some(Effect::Move(place)),
-            Operand::Const(_) => None,
+            Operand::Const(_) | Operand::Global(_) => None,
         };
         let block = &mir.blocks[at.block];
         if let Some(&statement) = mir.statements(at.block).get(index::to_usize(at.statement)) {

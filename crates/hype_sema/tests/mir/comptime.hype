@@ -1,0 +1,7 @@
+comptime TABLE: Array[i32, 3] = [1, 2, 3]
+comptime COUNT = 3_usize
+
+fn read(i: usize) -> i32 {
+    let table = TABLE
+    table[i] + TABLE[COUNT - 1]
+}

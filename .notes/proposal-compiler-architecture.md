@@ -2055,19 +2055,6 @@ The batches follow what each stands on, and three things come before their first
 - **A batch that held two things is two**, a letter each, so every commit ends at a command
   that does something new and the numbers other sections name stay.
 
-## Batch 9b: Comptime values
-
-- [ ] `comptime` bindings, in a module and in a function: `comptime::eval`, bytes to `Value`;
-  the cycle and the two bounds as errors; a panic and `Outcome::Undefined` as errors at the
-  binding; what names the `Mir` of an expression, which `Machine::call` takes by its instance
-  and no `BodyKey` holds; a result as data of the executable. Tests: a binding that calls a
-  function; two that need each other; one that runs past its fuel; a table read at run time on
-  the interpreter and the backend.
-- [ ] A comptime value as a type's argument; equal values, one type. Tests: `Array[u8, MAX]`
-  against `Array[u8, 64]`; a `let` value refused.
-- [ ] `comptime if`: the branch not taken is not checked. Tests: an error in the branch not
-  taken is not reported; a condition that is no comptime value.
-
 ## Batch 10a: Packages and the library's items
 
 - [ ] The manifest's `dependencies`; `Session::load` over them, depth first, each folder once, a
@@ -2549,6 +2536,20 @@ The batches follow what each stands on, and three things come before their first
   its values one after another, and `Builtin::Array` names it as `Str` is named. The library
   gives it methods by an `@lang` `impl` in 10a, as it gives `i32` its own; until then a slice
   has no `len()`. As rustc's `ty::Array` and Zig's `[N]T`.
+- **Batch 9b, a comptime value checks what it runs before it runs, and the machine never asks
+  for a `Mir`**: `Outcome::Needs` is not built. Before a value runs, every function its body
+  reaches is checked where it is not yet and every instance it reaches made, the walk
+  `check` ends with too, so the run stops only where the program does. The texts a run
+  holds are put in memory as it starts, which a body checked mid-run could not add to.
+- **Batch 9b, a comptime value is not computed in a struct's or an enum's fields, in an
+  `impl` block's type, or in a generic function**: each is `Unsupported`. The fields are read
+  and held to each other by walks over every struct before any body is checked, and a body a
+  comptime value runs may name any of them; the walks run on demand with traits. One of a
+  generic function is computed once an instance, with reflection.
+- **Batch 9b, a comptime result that refers to memory is `Unsupported`**: a number, a `bool`,
+  `()` and a string literal's `&Str` are a `Value`, and a struct, a tuple, an enum or an array
+  that holds no reference is bytes, which the executable holds as read-only data. A reference
+  waits for data that refers to other data, a relocation the linker writes.
 
 ## Decisions
 
@@ -2913,3 +2914,27 @@ Taken while the plan was carried out; each stays when its item is deleted.
   until nothing changes, at most a round a definition. An enum is open while any of its
   variants' fields may be, a struct while any field is, and a marked type while it may hold a
   value at all.
+- **A body is checked when first asked for**: by the check of every function, or by a comptime
+  value that runs it, its state in `Program::bodies`, as rustc's type check is a query run on
+  demand ([rustc-dev-guide: Queries](https://rustc-dev-guide.rust-lang.org/query.html)). A body
+  asked for while it is being checked is in a circle with the comptime value that runs it, and
+  that is the error.
+- **A comptime binding of a body, and a `comptime if`'s condition, is a definition of its own**,
+  `DefKind::Comptime`, made where the check meets it, its `Mir` the instance of it with no
+  arguments, as rustc gives each anonymous constant a `DefId`
+  ([rustc-dev-guide: The HIR](https://rustc-dev-guide.rust-lang.org/hir.html#identifiers-in-the-hir)).
+  It sees the comptime bindings its body declared before it; a `let` there is `NotComptime`, as
+  `DESIGN.md` refuses a `let` value in a type.
+- **A comptime value of bytes is copied where it is named**, `Operand::Global`, as Rust's
+  constants are "essentially inlined wherever they are used"
+  ([Rust reference: Constant items](https://doc.rust-lang.org/reference/items/constant-items.html)).
+  Refused: a `static` the program refers to, an address that `DESIGN.md`'s values do not have.
+- **A comptime value runs within its fuel, 100 million steps, and 10 000 calls inside one
+  another**, as Bounds states them, each an error at the binding that names the bound; a panic
+  is an error there with a note where it panicked, and a call of an `extern fn` one that names
+  it. The machine's interpreter runs it, the one `hype interpret` runs, as Zig's comptime and
+  Rust's const evaluation run on their compiler's interpreter
+  ([rustc-dev-guide: Const eval](https://rustc-dev-guide.rust-lang.org/const-eval.html)).
+- **`comptime if` checks the branch it picks alone**, as `DESIGN.md` states, and a value of
+  the `if` is that branch's; with no `else`, its value is `()`. `comptime if let` waits for
+  patterns of comptime values.

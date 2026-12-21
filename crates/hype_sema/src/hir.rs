@@ -5,6 +5,7 @@ use hype_collections::{Id, IdList, ListPool, SideTable, Table, index};
 use hype_syntax::{Mutability, NodeId};
 
 use crate::program::Program;
+use crate::program::comptime::GlobalId;
 use crate::program::def::DefId;
 use crate::program::package::Symbol;
 use crate::program::ty::{ArgsId, TyId, TyKind};
@@ -122,6 +123,8 @@ pub(crate) enum Expr {
         base: ExprId,
         field: u32,
     },
+    /// The bytes a `comptime` binding computed, copied where it is named.
+    Global(GlobalId),
     /// `[a, b, c]`: an array of the values in the order written.
     Array {
         items: IdList<Self>,
@@ -300,6 +303,10 @@ impl Hir {
         let mut variant_of = None;
         match self.exprs[expr] {
             Expr::Literal(value) => write!(out, "Literal {}", program.value_text(value)),
+            Expr::Global(global) => {
+                let def = program.globals[global].def;
+                write!(out, "Comptime {}", program.def_path(def))
+            }
             Expr::Binding(id) => write!(out, "Binding {}", binding(id)),
             // One that binds a name alone is written as its name.
             Expr::Let { pat, value } => {

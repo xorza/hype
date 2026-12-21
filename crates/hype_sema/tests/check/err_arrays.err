@@ -1,7 +1,7 @@
 src/main.hype:9:11: error: expected `Array[u8, 2]`, found `Array[u8, 3]`
     takes(three)
           ^^^^^
-src/main.hype:12:23: error: expected a `usize`: an integer literal, or a value parameter of the type
+src/main.hype:12:23: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
 fn types(a: Array[u8, i32], b: Array[u8], c: Array[u8, 2, 3]) { }
                       ^^^
 src/main.hype:12:32: error: `Array` takes the type of its values and their number, as `Array[u8, 64]`, and 1 is written

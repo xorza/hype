@@ -9,6 +9,7 @@ pub(crate) mod layout;
 pub(crate) mod panic_kind;
 pub(crate) mod scalar;
 pub(crate) mod un_op;
+pub(crate) mod undefined;
 
 pub type ValueId = Id<Value>;
 

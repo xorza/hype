@@ -5,8 +5,9 @@ use alloc::vec::Vec;
 
 use hype_collections::index;
 use hype_source::{Diagnostic, FileId, Location, Note, Place, Span};
-use hype_syntax::{Mutability, NumberType};
+use hype_syntax::{Mutability, Node, NumberType};
 
+use crate::machine::Machine;
 use crate::program::Program;
 use crate::program::def::DefId;
 use crate::program::generic_param::GenericKind;
@@ -14,6 +15,8 @@ use crate::program::instance::InstanceId;
 use crate::program::module::{Module, ModuleId};
 use crate::program::package::Symbol;
 use crate::program::ty::{TyId, TyKind};
+use crate::value::panic_kind::PanicKind;
+use crate::value::undefined::Undefined;
 
 /// One thing wrong with the program that its syntax trees do not already say. `at` is the
 /// place a reader is shown.
@@ -330,7 +333,7 @@ pub(crate) enum SemaError {
         at: Location,
     },
     /// The argument of a value parameter of the type `ty` written as something else than
-    /// an integer literal of the type or a value parameter of it.
+    /// an integer literal of the type, a value parameter of it, or a comptime value of it.
     ValueArg {
         ty: TyId,
         at: Location,
@@ -345,6 +348,51 @@ pub(crate) enum SemaError {
     /// `Array` with other than a type and a length, at `at`: `found` arguments.
     ArrayArgs {
         found: u32,
+        at: Location,
+    },
+    /// A binding of a body, named at `at` where a value the program is compiled with is
+    /// needed: in a comptime value, or in a type.
+    NotComptime {
+        at: Location,
+    },
+    /// A comptime value, `def`, that needs its own value to be computed, named at `at`.
+    ComptimeCycle {
+        def: DefId,
+        at: Location,
+    },
+    /// A comptime value, named at `at`, under more than `max` others that wait on it.
+    ComptimeTooDeep {
+        max: usize,
+        at: Location,
+    },
+    /// A comptime value, `def`, whose computing panicked at `panicked`.
+    ComptimePanicked {
+        def: DefId,
+        kind: PanicKind,
+        panicked: Location,
+    },
+    /// A comptime value, `def`, whose computing did what no checked program does, in the
+    /// `unsafe` code at `inside`.
+    ComptimeUndefined {
+        def: DefId,
+        what: Undefined,
+        inside: Location,
+    },
+    /// A comptime value, `def`, whose computing calls `callee`, an external function, which
+    /// the compiler does not run.
+    ComptimeExtern {
+        def: DefId,
+        callee: DefId,
+    },
+    /// A comptime value, `def`, whose computing takes more than `fuel` steps.
+    ComptimeOutOfFuel {
+        def: DefId,
+        fuel: u64,
+    },
+    /// A comptime value, `def`, whose calls go deeper than the interpreter takes them, at
+    /// the call `at`.
+    ComptimeTooDeepCalls {
+        def: DefId,
         at: Location,
     },
     /// A type parameter's default that needs itself to be read.
@@ -595,6 +643,14 @@ impl SemaError {
         let lent_as = |lent: Lent| match lent.mutability {
             Mutability::Shared => "",
             Mutability::Mutable => " as `&mut`",
+        };
+        // A `comptime if`'s condition has no name of its own.
+        let comptime = |def: DefId| {
+            let file = program.def_file(def);
+            match program.asts[file].node(program.defs[def].node) {
+                Node::Comptime { .. } => String::from("this condition"),
+                _ => format!("`{}`", program.item_name(def)),
+            }
         };
         let mut notes = Vec::new();
         let (message, location) = match *self {
@@ -1182,11 +1238,66 @@ impl SemaError {
             }
             Self::ValueArg { ty, at } => (
                 format!(
-                    "expected a `{}`: an integer literal, or a value parameter of the type",
+                    "expected a `{}`: an integer literal, a value parameter of the type, or a \
+                     comptime value of it",
                     program.ty_name(ty)
                 ),
                 at,
             ),
+            Self::NotComptime { at } => (
+                format!(
+                    "`{}` is no comptime value: it is known only as the program runs",
+                    text(at)
+                ),
+                at,
+            ),
+            Self::ComptimeCycle { def, at } => {
+                notes = note("declared here", program.def_location(def));
+                let message = format!("{} needs its own value", comptime(def));
+                (message, at)
+            }
+            Self::ComptimeTooDeep { max, at } => (
+                format!("more than {max} comptime values wait on this one"),
+                at,
+            ),
+            Self::ComptimePanicked {
+                def,
+                kind,
+                panicked,
+            } => {
+                notes = note("panicked here", panicked);
+                let message = format!("computing {} panicked: {kind}", comptime(def));
+                (message, program.def_location(def))
+            }
+            Self::ComptimeUndefined { def, what, inside } => {
+                notes = note("here", inside);
+                let message = format!("computing {}: {what}", comptime(def));
+                (message, program.def_location(def))
+            }
+            Self::ComptimeExtern { def, callee } => {
+                notes = note("declared here", program.def_location(callee));
+                let message = format!(
+                    "computing {} calls `{}`, an `extern fn`, which runs only in the program",
+                    comptime(def),
+                    program.item_name(callee)
+                );
+                (message, program.def_location(def))
+            }
+            Self::ComptimeOutOfFuel { def, fuel } => (
+                format!("computing {} takes more than {fuel} steps", comptime(def)),
+                program.def_location(def),
+            ),
+            Self::ComptimeTooDeepCalls { def, at } => {
+                notes = note("called here", at);
+                let message = format!(
+                    "computing {} makes more than {} calls inside one another, or more than \
+                     {} MiB of their locals",
+                    comptime(def),
+                    Program::COMPTIME_CALLS_MAX,
+                    Machine::STACK_BYTES_MAX / (1024 * 1024)
+                );
+                (message, program.def_location(def))
+            }
             Self::DefaultCycle { at } => (String::from("this default needs itself"), at),
             Self::DefaultRefused { at } => (
                 String::from(

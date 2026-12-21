@@ -1,0 +1,56 @@
+//- package
+name = "corpus.comptime"
+unsafe = true
+//- main
+unsafe extern fn debug_i64(x: i64)
+unsafe extern fn debug_str(s: &Str)
+
+fn say(x: i64) { unsafe { debug_i64(x) } }
+
+comptime COUNT = 5_usize
+// The squares of 0 to 4, computed as the program is compiled and read as it runs.
+comptime SQUARES: Array[i64, 5] = squares()
+comptime TOTAL = sum(&SQUARES)
+comptime ORIGIN = Point(x: 3, y: -4)
+comptime NAME = "comptime"
+
+struct Point { x: i64, y: i64 }
+
+fn squares() -> Array[i64, 5] {
+    mut table = [0_i64, 0, 0, 0, 0]
+    mut i = 0_usize
+    mut n = 0_i64
+    while i < COUNT {
+        table[i] = n * n
+        i += 1
+        n += 1
+    }
+    table
+}
+
+fn sum(xs: &[i64]) -> i64 {
+    mut total = 0_i64
+    mut i = 0_usize
+    while i < COUNT {
+        total += xs[i]
+        i += 1
+    }
+    total
+}
+
+fn main() {
+    mut i = 0_usize
+    while i < COUNT {
+        say(SQUARES[i])
+        i += 1
+    }
+    say(TOTAL)
+    let origin = ORIGIN
+    say(origin.x * 10 + origin.y)
+    unsafe { debug_str(NAME) }
+    comptime HALF = COUNT / 2
+    comptime THIRD = SQUARES[HALF + 1]
+    say(SQUARES[HALF] * 100 + THIRD)
+    comptime if COUNT > 3 { say(1) } else { say(2) }
+    comptime if COUNT > 9 { say(3) }
+}

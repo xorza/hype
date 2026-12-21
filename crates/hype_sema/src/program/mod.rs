@@ -13,6 +13,7 @@ use hype_syntax::{Ast, BitWidth, IntType, Mutability, Node, NodeId, Signedness, 
 use crate::check::Checker;
 use crate::mir::{Callee, Mir, Projection, Slot, Terminator};
 use crate::program::adt_region::{AdtRegion, Variance};
+use crate::program::comptime::{Comptime, Global, GlobalId};
 use crate::program::def::{Def, DefId, DefKind};
 use crate::program::error::SemaError;
 use crate::program::field::Field;
@@ -24,11 +25,13 @@ use crate::program::manifest::Manifest;
 use crate::program::module::{Module, ModuleId};
 use crate::program::must_close::MustClose;
 use crate::program::package::{Package, PackageId, Symbol};
+use crate::program::reported::Reported;
 use crate::program::signature::{ResultSource, Signature};
 use crate::program::ty::{
     Arg, ArgsId, Closing, ParamTy, TupleField, TupleId, TyId, TyKind, VarKind,
 };
 use crate::program::variant::Variant;
+use crate::resolve::Local;
 use crate::resolve::Resolver;
 use crate::resolve::collect::Collector;
 use crate::value::layout::Layout;
@@ -38,6 +41,7 @@ use crate::value::{Value, ValueId, ValueText};
 
 pub(crate) mod adt_region;
 pub(crate) mod builtin;
+pub(crate) mod comptime;
 pub(crate) mod def;
 pub(crate) mod error;
 pub(crate) mod field;
@@ -129,9 +133,49 @@ pub struct Program {
     pub(crate) generic_mirs: IndexMap<DefId, Mir>,
     /// What each instance of a generic function with a body states, its arguments put in.
     pub(crate) instance_signatures: IndexMap<InstanceId, Signature>,
+    /// Whether each function's body is checked, which is done when first asked for: by the
+    /// check of every one, or by a comptime value that runs it.
+    pub(crate) bodies: SideTable<Def, Lazy<()>>,
+    /// What each `comptime` binding and condition computes, when first named.
+    pub(crate) comptimes: SideTable<Def, Lazy<Comptime>>,
+    /// The comptime values being computed, the innermost last: each waits on the next.
+    pub(crate) comptime_chain: Vec<DefId>,
+    /// The values comptime computed that are bytes, each one's a run of `global_bytes`.
+    pub(crate) globals: Table<Global>,
+    pub(crate) global_bytes: Vec<u8>,
+    /// Whether every struct's and enum's fields are read, and what holds them is known, so a
+    /// body is checked and a comptime value computed.
+    pub(crate) are_structs_read: bool,
+    pub(crate) limits: Limits,
+    /// The text of each body checked, where the check is asked for it, as it is checked.
+    pub(crate) hir_dump: Option<String>,
     /// What is wrong with the program beyond its syntax, which each tree holds.
     pub(crate) errors: Vec<SemaError>,
     is_checked: bool,
+}
+
+/// How far the check goes before it stops with an error: what a test lowers to reach it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Limits {
+    /// How many instances a program has at most.
+    pub(crate) instance_count_max: usize,
+    /// How many steps of the interpreter one comptime value takes at most.
+    pub(crate) fuel: u64,
+}
+
+impl Limits {
+    /// The bounds of a compiler's run: large enough that written code does not reach them,
+    /// small enough that a program that would is an error, and not a hang.
+    pub(crate) const RUN: Self = Self {
+        instance_count_max: Program::INSTANCE_COUNT_MAX,
+        fuel: 100_000_000,
+    };
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self::RUN
+    }
 }
 
 impl Program {
@@ -193,7 +237,7 @@ impl Program {
     /// was written, and an error found in it could be an error of the tree alone. As Go's
     /// compiler stops after the parser where a file does not parse.
     pub fn check(&mut self) {
-        self.check_into(None, Self::INSTANCE_COUNT_MAX);
+        self.check_into(Limits::RUN);
     }
 
     /// [`check`](Self::check), and appends the body of each function that has nothing wrong
@@ -201,7 +245,9 @@ impl Program {
     /// reads. A body lives no longer than its check, so this is the one time it can be
     /// written.
     pub fn check_with_hir(&mut self, hir: &mut String) {
-        self.check_into(Some(hir), Self::INSTANCE_COUNT_MAX);
+        self.hir_dump = Some(String::new());
+        self.check_into(Limits::RUN);
+        hir.push_str(&self.hir_dump.take().expect("set above"));
     }
 
     /// How deep instances of generic functions are made inside one another: as rustc's
@@ -219,9 +265,10 @@ impl Program {
     /// [`check_into`](Self::check_into) interns it first.
     pub(crate) const NO_ARGS: ArgsId = Id::new(0);
 
-    fn check_into(&mut self, hir: Option<&mut String>, instance_count_max: usize) {
+    fn check_into(&mut self, limits: Limits) {
         assert!(!self.is_checked, "a program is checked once");
         self.is_checked = true;
+        self.limits = limits;
         let no_args = self.args.intern(&[]);
         assert_eq!(
             no_args,
@@ -249,9 +296,74 @@ impl Program {
         resolver.imports();
         resolver.impls();
         resolver.structs();
-        Checker::new(resolver, hir).run();
+        resolver.program.are_structs_read = true;
+        Checker::new(resolver).run();
         self.entries();
-        self.collect_instances(instance_count_max);
+        let roots = self.mirs.keys().map(|&root| (root, 0)).collect();
+        // Every body is checked, and one with an error reported, so what is not reached is
+        // not asked for.
+        let _reached = self.reach_instances(roots);
+    }
+
+    /// What the `comptime` binding or condition `def` computes, named at `at`: computed the
+    /// first time, once every struct and enum is read, where the body around it, if any,
+    /// declared the names of `scope`. One that waits on itself, or on more than
+    /// [`COMPTIME_DEPTH_MAX`](Self::COMPTIME_DEPTH_MAX) others, is reported there.
+    pub(crate) fn comptime(
+        &mut self,
+        def: DefId,
+        at: Location,
+        scope: &[(Symbol, Local)],
+    ) -> Result<Comptime, Reported> {
+        assert!(
+            self.are_structs_read,
+            "a comptime value is computed once every struct is read"
+        );
+        match self.comptimes[def] {
+            Lazy::Done(done) => return done,
+            Lazy::Running => {
+                self.errors.push(SemaError::ComptimeCycle { def, at });
+                return Err(Reported(()));
+            }
+            Lazy::Pending => {}
+        }
+        if self.comptime_chain.len() == Self::COMPTIME_DEPTH_MAX {
+            self.errors.push(SemaError::ComptimeTooDeep {
+                max: Self::COMPTIME_DEPTH_MAX,
+                at,
+            });
+            return Err(Reported(()));
+        }
+        self.comptimes[def] = Lazy::Running;
+        self.comptime_chain.push(def);
+        let done = Checker::evaluate(self, def, scope);
+        self.comptime_chain.pop();
+        self.comptimes[def] = Lazy::Done(done);
+        done
+    }
+
+    /// How many comptime values wait on each other at most: as deep as instances are made,
+    /// for the same reason.
+    pub(crate) const COMPTIME_DEPTH_MAX: usize = 128;
+
+    /// How many calls a comptime value makes inside one another at most: deep enough for
+    /// written code, shallow enough that a recursion that never ends is soon an error.
+    pub(crate) const COMPTIME_CALLS_MAX: u32 = 10_000;
+
+    /// Adds a definition, with a row of each table that holds one a definition.
+    pub(crate) fn push_def(&mut self, def: Def) -> DefId {
+        let id = self.defs.push(def);
+        let signature = self.signatures.push(Lazy::Pending);
+        debug_assert_eq!(signature, id);
+        let fields = self.struct_fields.push(Lazy::Pending);
+        debug_assert_eq!(fields, id);
+        let variants = self.enum_variants.push(Lazy::Pending);
+        debug_assert_eq!(variants, id);
+        let body = self.bodies.push(Lazy::Pending);
+        debug_assert_eq!(body, id);
+        let comptime = self.comptimes.push(Lazy::Pending);
+        debug_assert_eq!(comptime, id);
+        id
     }
 
     /// Finds each package's `fn main`, in its module `main`, and reports one that takes or
@@ -310,15 +422,21 @@ impl Program {
         self.instances[instance]
     }
 
-    /// Finds every instance the bodies without an error reach, from each function with no
-    /// generic parameters, and makes the body of each: its generic function's, with its
-    /// arguments put in. Each call is changed to the instance it calls. An instance made
-    /// [`INSTANCE_DEPTH_MAX`](Self::INSTANCE_DEPTH_MAX) deep inside others, or past
-    /// `count_max` of them, is reported, and is not made.
-    fn collect_instances(&mut self, count_max: usize) {
-        // Each instance to walk, with how deep inside others it was made: breadth first, so
-        // each is reached as shallow as it can be.
-        let mut queue: Vec<(InstanceId, u32)> = self.mirs.keys().map(|&root| (root, 0)).collect();
+    /// Makes every instance the bodies of `roots` reach, with how deep inside others each
+    /// root was made, and each one's body: a function's checked where it is not yet, and a
+    /// generic one's with its arguments put in, breadth first, so each is reached as shallow
+    /// as it can be. Each call is changed to the instance it calls. An instance made
+    /// [`INSTANCE_DEPTH_MAX`](Self::INSTANCE_DEPTH_MAX) deep inside others, or past the
+    /// limit of them, is reported, and is not made. A function whose body is being checked
+    /// is in a circle with the comptime value that runs it, which is reported. Where an
+    /// instance reached has no body, as its function has an error, the result is that.
+    pub(crate) fn reach_instances(
+        &mut self,
+        mut queue: Vec<(InstanceId, u32)>,
+    ) -> Result<(), Reported> {
+        let mut reached = Ok(());
+        let mut queued: IndexMap<InstanceId, ()> =
+            queue.iter().map(|&(root, _)| (root, ())).collect();
         let mut calls = Vec::new();
         let mut cursor = 0;
         while let Some(&(caller, depth)) = queue.get(cursor) {
@@ -326,68 +444,118 @@ impl Program {
             calls.clear();
             let mir = self.mirs.get(&caller).expect("walked as it has a body");
             for block in mir.blocks.ids() {
-                if let Terminator::Call {
-                    callee: Callee::Item { def, args },
-                    ..
-                } = mir.blocks[block].terminator
-                {
-                    calls.push((block, def, args, mir.blocks[block].node));
+                if let Terminator::Call { callee, .. } = mir.blocks[block].terminator {
+                    calls.push((block, callee, mir.blocks[block].node));
                 }
             }
-            for &(block, def, args, node) in &calls {
-                let instance = Instance { def, args };
-                let is_new = self.instances.get(&instance).is_none();
-                let callee = self.instances.intern(instance);
-                let mir = self.mirs.get_mut(&caller).expect("walked as it has a body");
-                let Terminator::Call {
-                    callee: written, ..
-                } = &mut mir.blocks[block].terminator
-                else {
-                    unreachable!("found as a call above");
+            for &(block, callee, node) in &calls {
+                let instance = match callee {
+                    Callee::Item { def, args } => {
+                        let is_new = self.instances.get(&Instance { def, args }).is_none();
+                        let instance = self.instances.intern(Instance { def, args });
+                        let mir = self.mirs.get_mut(&caller).expect("walked as it has a body");
+                        let Terminator::Call {
+                            callee: written, ..
+                        } = &mut mir.blocks[block].terminator
+                        else {
+                            unreachable!("found as a call above");
+                        };
+                        *written = Callee::Instance(instance);
+                        if is_new && !self.args[args].is_empty() {
+                            let at = self.location(self.instances[caller].def, node);
+                            self.callers.insert(
+                                instance,
+                                Caller {
+                                    instance: caller,
+                                    at,
+                                },
+                            );
+                        }
+                        instance
+                    }
+                    Callee::Instance(instance) => instance,
                 };
-                *written = Callee::Instance(callee);
-                if !is_new || self.args[args].is_empty() {
+                if queued.contains_key(&instance) {
                     continue;
                 }
+                let Instance { def, args } = self.instances[instance];
+                if self.defs[def].kind == DefKind::ExternFn {
+                    continue;
+                }
+                if let Err(error) = self.body(def, node, caller) {
+                    reached = Err(error);
+                    continue;
+                }
+                if !self.mirs.contains_key(&instance) {
+                    if self.args[args].is_empty() {
+                        // Its function has an error, which is reported.
+                        reached = Err(Reported(()));
+                        continue;
+                    }
+                    if depth + 1 > Self::INSTANCE_DEPTH_MAX {
+                        self.errors.push(SemaError::InstanceTooDeep { instance });
+                        reached = Err(Reported(()));
+                        continue;
+                    }
+                    if index::to_usize(self.mirs.len()) >= self.limits.instance_count_max {
+                        let at = self.location(self.instances[caller].def, node);
+                        let max = self.limits.instance_count_max;
+                        self.errors.push(SemaError::TooManyInstances { at, max });
+                        return Err(Reported(()));
+                    }
+                    // One whose generic function has an error has no body, which is reported.
+                    let Some(generic) = self.generic_mirs.get(&def) else {
+                        reached = Err(Reported(()));
+                        continue;
+                    };
+                    let mut mir = generic.clone();
+                    mir.substitute(self, args);
+                    self.prepare(&mir, def);
+                    self.mirs.insert(instance, mir);
+                    let signature = self.signature(def);
+                    let mut params = Vec::with_capacity(self.ty_lists[signature.params].len());
+                    for nth in 0..self.ty_lists[signature.params].len() {
+                        params.push(self.subst(self.ty_lists[signature.params][nth], args));
+                    }
+                    let signature = Signature {
+                        params: self.ty_lists.intern(&params),
+                        ret: self.subst(signature.ret, args),
+                        ..signature
+                    };
+                    self.instance_signatures.insert(instance, signature);
+                }
+                let depth = if self.args[args].is_empty() {
+                    depth
+                } else {
+                    depth + 1
+                };
+                queued.insert(instance, ());
+                queue.push((instance, depth));
+            }
+        }
+        reached
+    }
+
+    /// The body of the function `def`, called at `node` of `caller`, checked where it is not
+    /// yet. One being checked waits on the comptime value being computed, which runs it: the
+    /// value needs itself.
+    fn body(&mut self, def: DefId, node: NodeId, caller: InstanceId) -> Result<(), Reported> {
+        match self.bodies[def] {
+            Lazy::Pending => {
+                Checker::check_body(self, def);
+                Ok(())
+            }
+            Lazy::Running => {
                 let at = self.location(self.instances[caller].def, node);
-                self.callers.insert(
-                    callee,
-                    Caller {
-                        instance: caller,
-                        at,
-                    },
-                );
-                if depth + 1 > Self::INSTANCE_DEPTH_MAX {
-                    self.errors
-                        .push(SemaError::InstanceTooDeep { instance: callee });
-                    continue;
-                }
-                if index::to_usize(self.mirs.len()) >= count_max {
-                    let max = count_max;
-                    self.errors.push(SemaError::TooManyInstances { at, max });
-                    return;
-                }
-                // One whose generic function has an error has no body, which is reported.
-                let Some(generic) = self.generic_mirs.get(&def) else {
-                    continue;
-                };
-                let mut mir = generic.clone();
-                mir.substitute(self, args);
-                self.prepare(&mir, def);
-                self.mirs.insert(callee, mir);
-                let signature = self.signature(def);
-                let mut params = Vec::with_capacity(self.ty_lists[signature.params].len());
-                for nth in 0..self.ty_lists[signature.params].len() {
-                    params.push(self.subst(self.ty_lists[signature.params][nth], args));
-                }
-                let signature = Signature {
-                    params: self.ty_lists.intern(&params),
-                    ret: self.subst(signature.ret, args),
-                    ..signature
-                };
-                self.instance_signatures.insert(callee, signature);
-                queue.push((callee, depth + 1));
+                let comptime = *self
+                    .comptime_chain
+                    .last()
+                    .expect("a body is run by a comptime value");
+                self.errors
+                    .push(SemaError::ComptimeCycle { def: comptime, at });
+                Err(Reported(()))
             }
+            Lazy::Done(_) => Ok(()),
         }
     }
 
@@ -523,6 +691,13 @@ impl Program {
     /// A value a body names.
     pub fn value(&self, value: ValueId) -> Value {
         self.values[value]
+    }
+
+    /// The bytes a `comptime` binding computed, with their type.
+    pub fn global(&self, global: GlobalId) -> (TyId, &[u8]) {
+        let Global { ty, ref bytes, .. } = self.globals[global];
+        let bytes = index::to_usize(bytes.start)..index::to_usize(bytes.end);
+        (ty, &self.global_bytes[bytes])
     }
 
     /// The text of a string literal.
@@ -1766,7 +1941,6 @@ mod tests {
     use super::*;
     use crate::program::error::{ManifestError, ManifestValue};
     use crate::program::manifest::UnsafeCode;
-    use crate::program::reported::Reported;
     use crate::value::int;
 
     fn file(name: &str, text: &str) -> SourceFile {
@@ -2373,12 +2547,47 @@ struct Holder { t: (b: bool, a: i32), c: u8 }
         assert_eq!(&program.symbols[program.field_symbol(tuple, 1)], "b");
     }
 
-    /// A program of one module, `main`, checked to at most `count_max` instances.
-    fn instanced(main: &str, count_max: usize) -> Program {
+    /// A program of one module, `main`, checked within `limits`.
+    fn checked_within(main: &str, limits: Limits) -> Program {
         let (mut program, package) = package("name = \"test.program\"");
         program.add_module(package, &["main"], file("src/main.hype", main));
-        program.check_into(None, count_max);
+        program.check_into(limits);
         program
+    }
+
+    /// A program of one module, `main`, checked to at most `count_max` instances.
+    fn instanced(main: &str, count_max: usize) -> Program {
+        let limits = Limits {
+            instance_count_max: count_max,
+            ..Limits::RUN
+        };
+        checked_within(main, limits)
+    }
+
+    fn rendered(program: &Program) -> String {
+        let mut errors = String::new();
+        for diagnostic in program.diagnostics() {
+            diagnostic.render(program.files(), &mut errors);
+        }
+        errors
+    }
+
+    #[test]
+    fn a_comptime_value_is_computed_within_its_fuel() {
+        // `_0 = 1_i32`, then `return`: two steps.
+        let main = "comptime ONE = 1_i32";
+        let fuel = |fuel| Limits {
+            fuel,
+            ..Limits::RUN
+        };
+        assert_eq!(checked_within(main, fuel(2)).diagnostics(), []);
+        assert_eq!(
+            rendered(&checked_within(main, fuel(1))),
+            "src/main.hype:1:10: error: computing `ONE` takes more than 1 steps
+comptime ONE = 1_i32
+         ^^^
+"
+        );
     }
 
     const PAIRS: &str = "struct Pair[A, B] { first: A, second: B }
@@ -2454,12 +2663,8 @@ fn main() {
     fn instances_past_the_bound_are_reported_at_the_call_that_makes_the_next() {
         // `main` and the three instances it makes are four: `both[i64]` makes the fifth.
         let program = instanced(PAIRS, 4);
-        let mut errors = String::new();
-        for diagnostic in program.diagnostics() {
-            diagnostic.render(program.files(), &mut errors);
-        }
         assert_eq!(
-            errors,
+            rendered(&program),
             "src/main.hype:5:40: error: this call makes an instance of a generic function past \
              the 4 a program may have
 fn both[T](x: T, y: T) -> Pair[T, T] { pair(x.move(), y.move()) }

@@ -1,0 +1,16 @@
+comptime COUNT = 4_usize
+comptime DOUBLE = COUNT * 2
+comptime TABLE: Array[i32, 3] = [1, 2, 3]
+comptime GREETING = "hi"
+
+fn sum(xs: &[i32]) -> i32 { xs[0] + xs[1] + xs[2] }
+
+fn reads() -> i32 {
+    comptime TOTAL = sum(&TABLE)
+    comptime if DOUBLE > COUNT { TOTAL } else { missing }
+}
+
+fn checked() {
+    comptime if false { undefined() }
+    let greeting = GREETING
+}

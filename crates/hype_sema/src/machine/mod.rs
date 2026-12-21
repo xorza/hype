@@ -5,7 +5,6 @@ use hype_source::Location;
 use hype_syntax::{IntType, NodeId};
 
 use crate::machine::memory::{AllocationId, Full, Memory, Pointer};
-use crate::machine::undefined::Undefined;
 use crate::mir::{
     BlockId, Callee, LocalId, Mir, Operand, Place, Projection, Rvalue, Statement, Terminator,
 };
@@ -18,9 +17,9 @@ use crate::value::int;
 use crate::value::panic_kind::PanicKind;
 use crate::value::scalar::{Repr, Scalar};
 use crate::value::un_op::UnOp;
+use crate::value::undefined::Undefined;
 
 mod memory;
-pub(crate) mod undefined;
 
 /// One run of the interpreter: a function of a checked program, called once.
 ///
@@ -45,6 +44,19 @@ pub struct Machine {
     texts: IndexMap<Id<str>, Pointer>,
     /// Whether the run stopped at an external call, whose result it waits for.
     is_waiting: bool,
+    /// Where the result of the function called first is, once it returned.
+    result: Option<Pointer>,
+}
+
+/// What the function called first returned, as comptime keeps it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Returned {
+    /// A number, a `bool`, `()`, or a `&Str` that is a string literal's text whole.
+    Value(Value),
+    /// A value of no reference, whose bytes are written out.
+    Bytes,
+    /// A value that refers to memory, which no value or bytes stand for.
+    Reference,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -156,17 +168,15 @@ impl Machine {
             arg_texts: Vec::new(),
             texts: IndexMap::new(),
             is_waiting: false,
+            result: None,
         }
     }
 
-    /// Calls a function that takes nothing, and runs until the run stops. `program` is
-    /// checked and has no error, and the machine ran nothing yet: the text of each string
-    /// literal of the program is put in its memory first, as an executable holds it.
+    /// Calls a function that takes nothing, and runs until the run stops. Every function the
+    /// call reaches has its body, as a program checked with no error has, and the machine ran
+    /// nothing yet: the text of each string literal of the program is put in its memory
+    /// first, as an executable holds it.
     pub fn call(&mut self, program: &Program, entry: InstanceId) -> Outcome {
-        assert!(
-            program.is_sound(),
-            "the program is checked and has no error"
-        );
         assert!(self.memory.is_empty(), "a machine makes one call");
         for &value in &program.values {
             if let Value::Str(text) = value {
@@ -387,8 +397,11 @@ impl Machine {
                 }
                 Terminator::Return => {
                     self.frames.pop();
+                    let result = AllocationId::new(locals + Mir::RESULT.index());
+                    let result = self.memory.start(result);
                     let Some(&caller) = self.frames.last() else {
-                        self.memory.leave(locals);
+                        // Its locals stay, for its result to be read.
+                        self.result = Some(result);
                         return Some(Outcome::Returned);
                     };
                     let caller_mir = program.mir(caller.instance);
@@ -397,8 +410,6 @@ impl Machine {
                         unreachable!("a caller waits at a call");
                     };
                     // The result goes to its place as the caller has it when the call ends.
-                    let result = AllocationId::new(locals + Mir::RESULT.index());
-                    let result = self.memory.start(result);
                     let copied = self
                         .place(program, caller_mir, caller.locals, dest)
                         .and_then(|to| self.memory.copy(result, to.at, Self::size(program, to.ty)));
@@ -512,6 +523,7 @@ impl Machine {
                 let value = program.values[value];
                 return Ok((value.scalar(), value.bits()));
             }
+            Operand::Global(_) => unreachable!("a comptime value of bytes fits no register"),
         };
         let Located { at, ty, .. } = self.place(program, mir, locals, place)?;
         let Repr::Scalar(scalar) = program.repr(ty) else {
@@ -551,6 +563,7 @@ impl Machine {
                 };
                 self.literal(program, text)
             }
+            Operand::Global(_) => unreachable!("a comptime value of bytes is no `&Str`"),
             Operand::Copy(place) | Operand::Move(place) => {
                 let at = self.place(program, mir, locals, place)?.at;
                 let mut len = at;
@@ -596,6 +609,58 @@ impl Machine {
                 }
                 value => self.memory.write(to, value.scalar().size(), value.bits()),
             },
+            Operand::Global(global) => self.memory.write_bytes(to, program.global(global).1),
+        }
+    }
+
+    /// What the function called first returned, of the type `ty`: a value, or its bytes,
+    /// which are appended to `bytes`, padding as zeros.
+    pub(crate) fn result(
+        &self,
+        program: &Program,
+        ty: TyId,
+        bytes: &mut Vec<u8>,
+    ) -> Result<Returned, Undefined> {
+        let at = self.result.expect("the function called first returned");
+        let size = Self::size(program, ty);
+        if let Repr::Pair(..) = program.repr(ty) {
+            let TyKind::Ref { pointee, .. } = program.types[ty] else {
+                unreachable!("a pair is a reference to a value of no size known");
+            };
+            // A slice is of an array the run made, which ends with it.
+            if program.types[pointee] != TyKind::Str {
+                return Ok(Returned::Reference);
+            }
+            let pointer = self.memory.read_pointer(at)?;
+            let mut len = at;
+            len.offset += Repr::PAIR_SECOND;
+            let len = self.memory.read(len, Self::USIZE.size())?;
+            let text = self
+                .texts
+                .iter()
+                .find(|&(&text, &bytes)| bytes == pointer && self.literal(program, text).1 == len);
+            return Ok(text.map_or(Returned::Reference, |(&text, _)| {
+                Returned::Value(Value::Str(text))
+            }));
+        }
+        if self.memory.has_pointers(at, size) {
+            return Ok(Returned::Reference);
+        }
+        match program.repr(ty) {
+            Repr::Scalar(Scalar::Pointer) => Ok(Returned::Reference),
+            Repr::Scalar(scalar) => {
+                let bits = self.memory.read(at, scalar.size())?;
+                let bits = match scalar {
+                    Scalar::Int(ty) => int::extend(ty, bits),
+                    _ => bits,
+                };
+                Ok(Returned::Value(scalar.value(bits)))
+            }
+            Repr::Aggregate => {
+                self.memory.copy_out(at, size, bytes)?;
+                Ok(Returned::Bytes)
+            }
+            Repr::Pair(..) => unreachable!("read above"),
         }
     }
 

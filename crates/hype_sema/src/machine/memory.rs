@@ -3,8 +3,8 @@ use core::ops::Range;
 
 use hype_collections::{Id, index};
 
-use crate::machine::undefined::Undefined;
 use crate::value::layout::Layout;
+use crate::value::undefined::Undefined;
 
 pub(crate) type AllocationId = Id<Allocation>;
 
@@ -237,6 +237,47 @@ impl Memory {
         allocation.is_set[range].fill(true);
         allocation.forget(at.offset..at.offset + size);
         Ok(())
+    }
+
+    /// Writes `bytes` from `at` on, every one set, over any pointer there.
+    pub(crate) fn write_bytes(&mut self, at: Pointer, bytes: &[u8]) -> Result<(), Undefined> {
+        let size = u64::try_from(bytes.len()).expect("a `usize` is 64 bits at most");
+        let range = self.range(at, size)?;
+        let allocation = &mut self.allocations[index::to_usize(at.allocation.index())];
+        allocation.bytes[range.clone()].copy_from_slice(bytes);
+        allocation.is_set[range].fill(true);
+        allocation.forget(at.offset..at.offset + size);
+        Ok(())
+    }
+
+    /// Appends the `size` bytes from `at` on to `out`, one that is not set, as the padding of
+    /// a struct, as zero.
+    pub(crate) fn copy_out(
+        &self,
+        at: Pointer,
+        size: u64,
+        out: &mut Vec<u8>,
+    ) -> Result<(), Undefined> {
+        let range = self.range(at, size)?;
+        let allocation = &self.allocations[index::to_usize(at.allocation.index())];
+        let bytes = allocation.bytes[range.clone()].iter();
+        let set = allocation.is_set[range].iter();
+        out.extend(
+            bytes
+                .zip(set)
+                .map(|(&byte, &is_set)| if is_set { byte } else { 0 }),
+        );
+        Ok(())
+    }
+
+    /// Whether a pointer is written among the `size` bytes from `at` on.
+    pub(crate) fn has_pointers(&self, at: Pointer, size: u64) -> bool {
+        let allocation = &self.allocations[index::to_usize(at.allocation.index())];
+        let end = at.offset + size;
+        allocation
+            .pointers
+            .iter()
+            .any(|&(offset, _)| offset >= at.offset && offset < end)
     }
 
     /// Reads the pointer written at `at`.

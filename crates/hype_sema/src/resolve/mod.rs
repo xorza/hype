@@ -9,8 +9,10 @@ use hype_syntax::{
     UnaryOp, Visibility,
 };
 
+use crate::hir::BindingId;
 use crate::program::Program;
 use crate::program::builtin::Builtin;
+use crate::program::comptime::ComptimeValue;
 use crate::program::def::{Def, DefId, DefKind};
 use crate::program::error::{ArgOf, Expected, SemaError};
 use crate::program::field::Field;
@@ -60,6 +62,23 @@ pub(crate) struct Resolver<'p> {
     /// The arguments of type parameters written before every struct and enum is known
     /// must-close or not, which wait for it: none once [`structs`](Self::structs) knows.
     closing_args: Option<Vec<ClosingArg>>,
+    /// What each name a body declares stands for where the body is being read, by the
+    /// name's index: so a type written in a body sees it, as its expressions do.
+    visible: Vec<Option<Local>>,
+    /// What each declaration of an open block hid, to put back at the block's end.
+    hidden: Vec<(Symbol, Option<Local>)>,
+}
+
+/// What a name a body declares stands for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Local {
+    /// A `let`, a `mut`, a parameter or a pattern's: a value the program computes as it runs.
+    Binding(BindingId),
+    /// A `comptime` binding: a value known when the program is compiled.
+    Comptime(DefId),
+    /// A binding of the body around a comptime value, which the value cannot read: it is
+    /// computed before the body runs.
+    Outer,
 }
 
 /// A type argument, `ty`, of what `of` says, held to `closing`: one with no `@must_close`
@@ -134,6 +153,7 @@ enum Visit {
 impl<'p> Resolver<'p> {
     pub(crate) fn new(program: &'p mut Program, module: ModuleId) -> Self {
         let file = program.modules[module].file;
+        let program_structs_read = program.are_structs_read;
         Self {
             program,
             module,
@@ -148,7 +168,51 @@ impl<'p> Resolver<'p> {
             generic_scope: 0..0,
             args: Vec::new(),
             defaults_open: Vec::new(),
-            closing_args: Some(Vec::new()),
+            closing_args: (!program_structs_read).then(Vec::new),
+            visible: Vec::new(),
+            hidden: Vec::new(),
+        }
+    }
+
+    /// What a name a body declares stands for where the body is being read, if one does.
+    pub(crate) fn local(&self, name: Symbol) -> Option<Local> {
+        *self.visible.get(index::to_usize(name.index()))?
+    }
+
+    /// Declares `name` for `local`: it hides what has the name until the block it is in
+    /// ends.
+    pub(crate) fn declare_local(&mut self, name: Symbol, local: Local) {
+        let slot = index::to_usize(name.index());
+        if slot >= self.visible.len() {
+            self.visible.resize(slot + 1, None);
+        }
+        self.hidden.push((name, self.visible[slot].replace(local)));
+    }
+
+    /// The names declared where the body being read is, as a comptime value of it sees
+    /// them, written to `out`: its bindings as ones it cannot read.
+    pub(crate) fn outer_scope(&self, out: &mut Vec<(Symbol, Local)>) {
+        out.clear();
+        out.extend(self.hidden.iter().map(|&(name, _)| {
+            let local = self.local(name).expect("a name declared is visible");
+            let local = match local {
+                Local::Binding(_) | Local::Outer => Local::Outer,
+                Local::Comptime(def) => Local::Comptime(def),
+            };
+            (name, local)
+        }));
+    }
+
+    /// Where the names declared from here on start: what [`leave`](Self::leave) takes.
+    pub(crate) const fn locals_mark(&self) -> usize {
+        self.hidden.len()
+    }
+
+    /// Ends the blocks opened since the names declared were `mark` many.
+    pub(crate) fn leave(&mut self, mark: usize) {
+        while self.hidden.len() > mark {
+            let (name, before) = self.hidden.pop().expect("longer than the mark");
+            self.visible[index::to_usize(name.index())] = before;
         }
     }
 
@@ -169,7 +233,9 @@ impl<'p> Resolver<'p> {
         self.enter(module);
         self.self_def = impl_block.map(|block| match self.program.impls[block].target {
             Lazy::Done(target) => target,
-            Lazy::Pending => unreachable!("a function is read after every block's type"),
+            Lazy::Pending | Lazy::Running => {
+                unreachable!("a function is read after every block's type")
+            }
         });
         self.generic_scope = self.program.generics[def].clone();
     }
@@ -768,7 +834,7 @@ impl<'p> Resolver<'p> {
     }
 
     /// The value written at `node` for a value parameter of the type `ty`: an integer
-    /// literal, or a value parameter of the type.
+    /// literal, a value parameter of the type, or a comptime value of it.
     fn value_arg(&mut self, node: NodeId, ty: IntType) -> Result<ValueId, Reported> {
         let (literal, is_negative) = match self.node(node) {
             Node::Int => (node, false),
@@ -777,7 +843,16 @@ impl<'p> Resolver<'p> {
                 operand,
             } if self.node(operand) == Node::Int => (operand, true),
             Node::Name => {
-                let symbol = self.symbol(self.first_token(node));
+                let token = self.first_token(node);
+                let symbol = self.symbol(token);
+                match self.local(symbol) {
+                    Some(Local::Comptime(def)) => return self.comptime_arg(def, node, ty),
+                    Some(Local::Binding(_) | Local::Outer) => {
+                        let at = self.at(node);
+                        return Err(self.error(SemaError::NotComptime { at }));
+                    }
+                    None => {}
+                }
                 return match self.generic_named(symbol) {
                     Some((nth, param)) if param.kind == GenericKind::Value(Ok(ty)) => {
                         match self.param_arg(nth)? {
@@ -788,8 +863,17 @@ impl<'p> Resolver<'p> {
                     Some((_, param)) if param.kind == GenericKind::Value(Err(Reported(()))) => {
                         Err(Reported(()))
                     }
-                    _ => Err(self.value_arg_error(node, ty)),
+                    Some(_) => Err(self.value_arg_error(node, ty)),
+                    None => match self.name(token)? {
+                        Named::Def(def) => self.comptime_arg(def, node, ty),
+                        Named::Module(_) | Named::Builtin(_) => Err(self.value_arg_error(node, ty)),
+                    },
                 };
+            }
+            Node::Field { base, name } => {
+                let module = self.module_at(base)?;
+                let def = self.member(module, name)?;
+                return self.comptime_arg(def, node, ty);
             }
             _ => return Err(self.value_arg_error(node, ty)),
         };
@@ -809,6 +893,30 @@ impl<'p> Resolver<'p> {
             return Err(self.error(SemaError::LiteralOutOfRange { ty, at }));
         };
         Ok(self.program.values.intern(value))
+    }
+
+    /// The value of `def`, written at `node` for a value parameter of the type `ty`, where
+    /// it is a comptime value of the type.
+    fn comptime_arg(&mut self, def: DefId, node: NodeId, ty: IntType) -> Result<ValueId, Reported> {
+        if self.program.defs[def].kind != DefKind::Comptime {
+            return Err(self.value_arg_error(node, ty));
+        }
+        // What a body computes may name any type, so a type that every struct's analysis
+        // reads is read before any is computed.
+        if !self.program.are_structs_read {
+            return Err(self.unsupported(node));
+        }
+        let at = self.at(node);
+        // One of a body was computed where it is declared, so it sees no name of its own.
+        let comptime = self.program.comptime(def, at, &[])?;
+        match comptime.value {
+            ComptimeValue::Value(value) if self.program.types[comptime.ty] == TyKind::Int(ty) => {
+                Ok(value)
+            }
+            ComptimeValue::Value(_) | ComptimeValue::Global(_) => {
+                Err(self.value_arg_error(node, ty))
+            }
+        }
     }
 
     fn value_arg_error(&mut self, node: NodeId, ty: IntType) -> Reported {

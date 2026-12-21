@@ -1,0 +1,54 @@
+//- package
+name = "corpus.err_comptime"
+unsafe = true
+//- main
+unsafe extern fn debug_i64(x: i64)
+
+comptime SELF = SELF + 1_i32
+comptime FIRST = SECOND
+comptime SECOND = FIRST
+comptime PANICS = divide(1, 0)
+comptime BROKEN = broken()
+comptime EXTERN = unsafe { debug_i64(1) }
+comptime REFERS: &i32 = &1
+comptime GENERIC = keep(1_i32)
+
+fn divide(a: i32, b: i32) -> i32 { a / b }
+fn broken() -> i32 { missing }
+fn keep[T](value: T) -> T { value.move() }
+
+fn itself() -> i32 {
+    comptime AGAIN = itself()
+    AGAIN
+}
+
+fn generic[T](value: T) -> T {
+    comptime N = 1_i32
+    value.move()
+}
+
+fn locals() {
+    let x = 1_i32
+    comptime Y = x + 1
+    comptime if x > 0 { }
+    comptime if 1_i32 { }
+    comptime if let a = 1_i32 { }
+    comptime for i in 0..2 { }
+}
+
+comptime WIDE = 4_u8
+comptime TEXT = "four"
+
+struct Sized { cells: Array[u8, WIDE] }
+
+fn lengths() {
+    let n = 2_usize
+    let a: Array[u8, n] = [1, 2]
+    let b: Array[u8, WIDE] = [1, 2, 3, 4]
+    let c: Array[u8, TEXT] = [1]
+    let d: Array[u8, divide] = [1]
+}
+
+comptime DEEP = forever(1)
+
+fn forever(n: i32) -> i32 { forever(n) }

@@ -7,15 +7,17 @@ use std::path::{Path, PathBuf};
 /// Each module of the crate's root with the ones its files name, in the order of `lib.rs`.
 const USES: [(&str, &[&str]); 8] = [
     ("value", &[]),
-    ("program", &["check", "mir", "resolve", "value"]),
+    ("program", &["check", "machine", "mir", "resolve", "value"]),
     ("hir", &["program", "value"]),
     ("mir", &["hir", "program", "value"]),
     ("borrowck", &["hir", "mir", "program"]),
     ("machine", &["mir", "program", "value"]),
-    ("resolve", &["program", "value"]),
+    ("resolve", &["hir", "program", "value"]),
     (
         "check",
-        &["borrowck", "hir", "mir", "program", "resolve", "value"],
+        &[
+            "borrowck", "hir", "machine", "mir", "program", "resolve", "value",
+        ],
     ),
 ];
 

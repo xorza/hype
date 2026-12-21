@@ -233,8 +233,8 @@ impl<'a> Borrowck<'a> {
         match operand {
             Operand::Copy(place) | Operand::Move(place) => Some(self.place(place)),
             // A constant's references are to the program's constant data, which outlives
-            // every region.
-            Operand::Const(_) => None,
+            // every region, and the bytes a comptime value holds are no reference.
+            Operand::Const(_) | Operand::Global(_) => None,
         }
     }
 
@@ -620,7 +620,7 @@ impl<'a> Borrowck<'a> {
             let read = |operand: Operand| match operand {
                 Operand::Copy(place) => Some((place, UseKind::Read)),
                 Operand::Move(place) => Some((place, UseKind::Move)),
-                Operand::Const(_) => None,
+                Operand::Const(_) | Operand::Global(_) => None,
             };
             if let Some(&statement) = mir.statements(block).get(index::to_usize(at.statement)) {
                 match statement {

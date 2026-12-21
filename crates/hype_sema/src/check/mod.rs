@@ -15,6 +15,7 @@ use crate::check::operator::Operator;
 use crate::check::pattern::{OrFrame, OrName, PatName};
 use crate::check::usefulness::{Finding, Usefulness};
 use crate::hir::{Binding, BindingId, Borrow, Expr, ExprId, Hir, LogicOp, Pat, PatId};
+use crate::mir::Mir;
 use crate::mir::dataflow::{Dataflow, MovedUse, Unclosed};
 use crate::mir::elaborate::Elaborator;
 use crate::mir::lower::Lowerer;
@@ -25,16 +26,19 @@ use crate::program::def::{Def, DefId, DefKind};
 use crate::program::error::{ArgOf, Expected, FieldsOwner, SemaError};
 use crate::program::generic_param::GenericKind;
 use crate::program::instance::Instance;
+use crate::program::lazy::Lazy;
 use crate::program::manifest::UnsafeCode;
 use crate::program::module::ModuleId;
 use crate::program::package::Symbol;
 use crate::program::reported::Reported;
+use crate::program::signature::Signature;
 use crate::program::ty::{Arg, ArgsId, Closing, TupleField, TyId, TyKind, VarKind};
-use crate::resolve::{ClosingArg, Named, Resolver};
+use crate::resolve::{ClosingArg, Local, Named, Resolver};
 use crate::value::bin_op::{BinOp, Operands};
 use crate::value::un_op::UnOp;
 use crate::value::{Value, ValueId};
 
+mod comptime;
 mod infer;
 mod operator;
 mod pattern;
@@ -45,8 +49,6 @@ mod usefulness;
 /// start over with the next.
 pub(crate) struct Checker<'p> {
     names: Resolver<'p>,
-    /// Where each body is written as text once it is checked, for a test.
-    hir_dump: Option<&'p mut String>,
     exprs: Table<Expr>,
     tys: SideTable<Expr, TyId>,
     /// Where each expression is written, in the tree of the function's file.
@@ -83,11 +85,6 @@ pub(crate) struct Checker<'p> {
     /// How many loops were around the deferred call being checked, where one is: a jump
     /// leaves no deferred call.
     defer_loops: Option<usize>,
-    /// The binding each name stands for at the place being checked, by the name's index.
-    visible: Vec<Option<BindingId>>,
-    /// What each declaration of an open block stood for before, to put back at the block's
-    /// end.
-    hidden: Vec<(Symbol, Option<BindingId>)>,
     infer: InferTable,
     /// The number literals of the statement being checked.
     literals: Vec<Literal>,
@@ -104,6 +101,11 @@ pub(crate) struct Checker<'p> {
     loops: Vec<bool>,
     /// How many `unsafe` blocks are around the place being checked.
     unsafe_depth: u32,
+    /// The function, or the comptime value, whose body is being checked.
+    function: Option<DefId>,
+    /// The names a comptime value of the body sees, as [`Resolver::outer_scope`] gives
+    /// them.
+    scope: Vec<(Symbol, Local)>,
     /// What the function returns.
     ret: TyId,
     /// The expressions of the lists being built, the innermost last.
@@ -232,7 +234,7 @@ struct Marks {
 }
 
 impl<'p> Checker<'p> {
-    pub(crate) fn new(mut names: Resolver<'p>, hir_dump: Option<&'p mut String>) -> Self {
+    pub(crate) fn new(mut names: Resolver<'p>) -> Self {
         let unit = names.intern(TyKind::Unit);
         let bool = names.intern(TyKind::Bool);
         let never = names.intern(TyKind::Never);
@@ -241,7 +243,6 @@ impl<'p> Checker<'p> {
         let error = names.intern(TyKind::Error);
         Self {
             names,
-            hir_dump,
             exprs: Table::new(),
             tys: SideTable::new(),
             nodes: SideTable::new(),
@@ -262,8 +263,6 @@ impl<'p> Checker<'p> {
             matched: Vec::new(),
             tuple_fields: Vec::new(),
             defer_loops: None,
-            visible: Vec::new(),
-            hidden: Vec::new(),
             infer: InferTable::default(),
             literals: Vec::new(),
             inferred: Vec::new(),
@@ -272,6 +271,8 @@ impl<'p> Checker<'p> {
             negations: Vec::new(),
             loops: Vec::new(),
             unsafe_depth: 0,
+            function: None,
+            scope: Vec::new(),
             ret: unit,
             stack: Vec::new(),
             set_fields: Vec::new(),
@@ -287,23 +288,53 @@ impl<'p> Checker<'p> {
         }
     }
 
-    /// Checks every function of the program.
+    /// Checks every function of the program that is not checked yet, and computes every
+    /// `comptime` binding of a module, named or not.
     pub(crate) fn run(mut self) {
         for def in self.names.program.defs.ids() {
-            if matches!(
-                self.names.program.defs[def].kind,
-                DefKind::Fn | DefKind::ExternFn
-            ) {
-                self.function(def);
+            match self.names.program.defs[def].kind {
+                DefKind::Fn | DefKind::ExternFn => self.function(def),
+                DefKind::Comptime => {
+                    let at = self.names.program.def_location(def);
+                    // What is wrong with it is reported.
+                    let _value = self.names.program.comptime(def, at, &[]);
+                }
+                DefKind::Struct | DefKind::Enum | DefKind::Trait | DefKind::Effect => {}
             }
         }
     }
 
+    /// Checks the body of the function `def` with a checker of its own, where a comptime
+    /// value that runs it asks for it before the check of every body reaches it.
+    pub(crate) fn check_body(program: &mut Program, def: DefId) {
+        let module = program.defs[def].module;
+        Checker::new(Resolver::new(program, module)).function(def);
+    }
+
+    /// Checks the function `def`, where it is not checked yet: its signature, and its body,
+    /// which becomes its `Mir` where nothing is wrong with it.
     fn function(&mut self, def: DefId) {
+        if self.names.program.bodies[def] != Lazy::Pending {
+            return;
+        }
+        self.names.program.bodies[def] = Lazy::Running;
+        self.function = Some(def);
         let Def { kind, node, .. } = self.names.program.defs[def];
         self.names.enter_function(def);
-        // What is reported from here on is wrong with this function.
+        // What is reported from here on is wrong with this function: a comptime value it
+        // names, which fails, fails it too.
         let error_count = self.names.program.errors.len();
+        self.body(def, kind, node, error_count);
+        self.end_body();
+        self.names.program.bodies[def] =
+            Lazy::Done(if self.names.program.errors.len() == error_count {
+                Ok(())
+            } else {
+                Err(Reported(()))
+            });
+    }
+
+    fn body(&mut self, def: DefId, kind: DefKind, node: NodeId, error_count: usize) {
         let Node::Fn {
             safety,
             name,
@@ -381,118 +412,148 @@ impl<'p> Checker<'p> {
                 Expect::Returned(signature.ret)
             };
             let root = self.expr(body, expect);
-            // What the body's value holds is the last statement there is.
-            self.settle(Marks {
-                literals: 0,
-                negations: 0,
-                inferred: 0,
-                held: 0,
-            });
-            // Every literal and every argument has its type by now, so no type is a variable
-            // past this.
-            for expr in self.exprs.ids() {
-                self.tys[expr] = self.resolved(self.tys[expr]);
-                debug_assert!(!matches!(self.kind(self.tys[expr]), TyKind::Infer(_)));
-                if let Expr::Call { generics, .. } = self.exprs[expr] {
-                    match self.resolved_args(generics) {
-                        Ok(resolved) => {
-                            let Expr::Call { generics, .. } = &mut self.exprs[expr] else {
-                                unreachable!("matched above");
-                            };
-                            *generics = resolved;
-                        }
-                        Err(Reported(())) => self.tys[expr] = self.error,
-                    }
-                }
-            }
-            for binding in self.bindings.ids() {
-                self.bindings[binding].ty = self.resolved(self.bindings[binding].ty);
-            }
-            for pat in self.pats.ids() {
-                self.pat_tys[pat] = self.resolved(self.pat_tys[pat]);
-            }
-            // What is read of the fields of a type with arguments, from here on, is found once.
-            let program = &mut *self.names.program;
-            for &ty in self.tys.iter().chain(self.pat_tys.iter()) {
-                program.fill(ty);
-            }
-            self.check_matched();
-            let hir = Hir {
-                exprs: mem::take(&mut self.exprs),
-                tys: mem::take(&mut self.tys),
-                nodes: mem::take(&mut self.nodes),
-                lists: mem::take(&mut self.lists),
-                bindings: mem::take(&mut self.bindings),
-                pats: mem::take(&mut self.pats),
-                pat_tys: mem::take(&mut self.pat_tys),
-                pat_nodes: mem::take(&mut self.pat_nodes),
-                pat_lists: mem::take(&mut self.pat_lists),
-                param_count: params.len(),
-                root,
-            };
-            // Only a body with nothing wrong goes on: one with an error says less than was
-            // written.
-            let program = &*self.names.program;
-            if program.errors.len() == error_count && hir.is_whole(program, signature.ret) {
+            self.settle_body();
+            if let Some(mir) = self.lower_body(def, root, signature, params.len(), error_count) {
                 let program = &mut *self.names.program;
-                if let Some(out) = self.hir_dump.as_deref_mut() {
-                    hir.dump(program, def, signature.ret, out);
+                if program.generics[def].is_empty() {
+                    let instance = program.instances.intern(Instance {
+                        def,
+                        args: Program::NO_ARGS,
+                    });
+                    program.mirs.insert(instance, mir);
+                } else {
+                    program.generic_mirs.insert(def, mir);
                 }
-                let lowered = Lowerer::run(program, &hir, signature.ret);
-                program.prepare(&lowered.mir, def);
-                // A body that neither moves nor ends a value has nothing to hold it to.
-                let flow =
-                    MovePaths::has_ends(&lowered.mir).then(|| Dataflow::run(program, &lowered.mir));
-                if let Some(flow) = &flow {
-                    flow.uses_after_moves(&lowered, &mut self.moved_uses);
-                    flow.unclosed(program, &lowered.mir, &mut self.unclosed);
-                }
-                // Borrows are checked on the body as lowered, as rustc checks them before it
-                // elaborates drops: what elaboration decides is drops alone, which no borrow
-                // reads while no type has a destructor.
-                let file = program.def_file(def);
-                Borrowck::run(program, &lowered, signature, file, &mut self.borrow_errors);
-                // A body with something wrong is not run.
-                if self.moved_uses.is_empty()
-                    && self.unclosed.is_empty()
-                    && self.borrow_errors.is_empty()
-                {
-                    let mir = match &flow {
-                        Some(flow) => Elaborator::run(program, lowered.mir, flow),
-                        None => lowered.mir,
-                    };
-                    if program.generics[def].is_empty() {
-                        let instance = program.instances.intern(Instance {
-                            def,
-                            args: Program::NO_ARGS,
-                        });
-                        program.mirs.insert(instance, mir);
-                    } else {
-                        program.generic_mirs.insert(def, mir);
-                    }
-                }
-                for MovedUse { used, moved } in self.moved_uses.drain(..) {
-                    let (at, moved) = (self.names.at(used), self.names.at(moved));
-                    self.names.error(SemaError::UseAfterMove { at, moved });
-                }
-                for nth in 0..self.unclosed.len() {
-                    let Unclosed { name, ended } = self.unclosed[nth];
-                    // A scope ends at its last token, `}`.
-                    let at = match self.names.node(ended) {
-                        Node::Block { .. } => {
-                            let file = self.names.program.def_file(def);
-                            let (_, last) = self.names.program.asts[file].token_range(ended);
-                            self.names.at_token(last)
-                        }
-                        _ => self.names.at(ended),
-                    };
-                    self.names.error(SemaError::NotClosed { name, at });
-                }
-                self.unclosed.clear();
-                self.names.program.errors.append(&mut self.borrow_errors);
             }
         }
-        self.leave(0);
+    }
+
+    /// Every type the body inferred, settled: its last statement's, then each expression's,
+    /// binding's and pattern's, and what is read of each type found.
+    fn settle_body(&mut self) {
+        // What the body's value holds is the last statement there is.
+        self.settle(Marks {
+            literals: 0,
+            negations: 0,
+            inferred: 0,
+            held: 0,
+        });
+        // Every literal and every argument has its type by now, so no type is a variable
+        // past this.
+        for expr in self.exprs.ids() {
+            self.tys[expr] = self.resolved(self.tys[expr]);
+            debug_assert!(!matches!(self.kind(self.tys[expr]), TyKind::Infer(_)));
+            if let Expr::Call { generics, .. } = self.exprs[expr] {
+                match self.resolved_args(generics) {
+                    Ok(resolved) => {
+                        let Expr::Call { generics, .. } = &mut self.exprs[expr] else {
+                            unreachable!("matched above");
+                        };
+                        *generics = resolved;
+                    }
+                    Err(Reported(())) => self.tys[expr] = self.error,
+                }
+            }
+        }
+        for binding in self.bindings.ids() {
+            self.bindings[binding].ty = self.resolved(self.bindings[binding].ty);
+        }
+        for pat in self.pats.ids() {
+            self.pat_tys[pat] = self.resolved(self.pat_tys[pat]);
+        }
+        // What is read of the fields of a type with arguments, from here on, is found once.
+        let program = &mut *self.names.program;
+        for &ty in self.tys.iter().chain(self.pat_tys.iter()) {
+            program.fill(ty);
+        }
+        self.check_matched();
+    }
+
+    /// The body checked, as its `Mir`, where nothing is wrong with it, nor with its moves and
+    /// its borrows: `root` is its value, of the type `signature` returns.
+    fn lower_body(
+        &mut self,
+        def: DefId,
+        root: ExprId,
+        signature: Signature,
+        param_count: u32,
+        error_count: usize,
+    ) -> Option<Mir> {
+        let mut lowered_mir = None;
+        let hir = Hir {
+            exprs: mem::take(&mut self.exprs),
+            tys: mem::take(&mut self.tys),
+            nodes: mem::take(&mut self.nodes),
+            lists: mem::take(&mut self.lists),
+            bindings: mem::take(&mut self.bindings),
+            pats: mem::take(&mut self.pats),
+            pat_tys: mem::take(&mut self.pat_tys),
+            pat_nodes: mem::take(&mut self.pat_nodes),
+            pat_lists: mem::take(&mut self.pat_lists),
+            param_count,
+            root,
+        };
+        // Only a body with nothing wrong goes on: one with an error says less than was
+        // written.
+        let program = &*self.names.program;
+        if program.errors.len() == error_count && hir.is_whole(program, signature.ret) {
+            let program = &mut *self.names.program;
+            if let Some(out) = program.hir_dump.as_mut() {
+                let mut text = mem::take(out);
+                hir.dump(program, def, signature.ret, &mut text);
+                program.hir_dump = Some(text);
+            }
+            let lowered = Lowerer::run(program, &hir, signature.ret);
+            program.prepare(&lowered.mir, def);
+            // A body that neither moves nor ends a value has nothing to hold it to.
+            let flow =
+                MovePaths::has_ends(&lowered.mir).then(|| Dataflow::run(program, &lowered.mir));
+            if let Some(flow) = &flow {
+                flow.uses_after_moves(&lowered, &mut self.moved_uses);
+                flow.unclosed(program, &lowered.mir, &mut self.unclosed);
+            }
+            // Borrows are checked on the body as lowered, as rustc checks them before it
+            // elaborates drops: what elaboration decides is drops alone, which no borrow
+            // reads while no type has a destructor.
+            let file = program.def_file(def);
+            Borrowck::run(program, &lowered, signature, file, &mut self.borrow_errors);
+            // A body with something wrong is not run.
+            if self.moved_uses.is_empty()
+                && self.unclosed.is_empty()
+                && self.borrow_errors.is_empty()
+            {
+                lowered_mir = Some(match &flow {
+                    Some(flow) => Elaborator::run(program, lowered.mir, flow),
+                    None => lowered.mir,
+                });
+            }
+            for MovedUse { used, moved } in self.moved_uses.drain(..) {
+                let (at, moved) = (self.names.at(used), self.names.at(moved));
+                self.names.error(SemaError::UseAfterMove { at, moved });
+            }
+            for nth in 0..self.unclosed.len() {
+                let Unclosed { name, ended } = self.unclosed[nth];
+                // A scope ends at its last token, `}`.
+                let at = match self.names.node(ended) {
+                    Node::Block { .. } => {
+                        let file = self.names.program.def_file(def);
+                        let (_, last) = self.names.program.asts[file].token_range(ended);
+                        self.names.at_token(last)
+                    }
+                    _ => self.names.at(ended),
+                };
+                self.names.error(SemaError::NotClosed { name, at });
+            }
+            self.unclosed.clear();
+            self.names.program.errors.append(&mut self.borrow_errors);
+        }
+        lowered_mir
+    }
+
+    /// Clears what one body's check holds, for the next.
+    fn end_body(&mut self) {
+        self.function = None;
+        self.names.leave(0);
         self.bindings = Table::new();
         self.binding_tokens.clear();
         self.pats = Table::new();
@@ -767,8 +828,12 @@ impl<'p> Checker<'p> {
         self.names.program.types[ty]
     }
 
+    /// The binding a name stands for, where a binding has it.
     fn binding_named(&self, name: Symbol) -> Option<BindingId> {
-        *self.visible.get(index::to_usize(name.index()))?
+        match self.names.local(name)? {
+            Local::Binding(binding) => Some(binding),
+            Local::Comptime(_) | Local::Outer => None,
+        }
     }
 
     /// Declares a binding at its name. It hides what has the name, a binding or an item,
@@ -782,24 +847,10 @@ impl<'p> Checker<'p> {
         });
         self.binding_tokens.push(token);
         // The language's name stays the language's.
-        if self.names.declarable(token).is_err() {
-            return binding;
+        if self.names.declarable(token).is_ok() {
+            self.names.declare_local(name, Local::Binding(binding));
         }
-        let slot = index::to_usize(name.index());
-        if slot >= self.visible.len() {
-            self.visible.resize(slot + 1, None);
-        }
-        self.hidden
-            .push((name, self.visible[slot].replace(binding)));
         binding
-    }
-
-    /// Ends the blocks opened since `hidden` was `mark` long.
-    fn leave(&mut self, mark: usize) {
-        while self.hidden.len() > mark {
-            let (name, before) = self.hidden.pop().expect("longer than the mark");
-            self.visible[index::to_usize(name.index())] = before;
-        }
     }
 
     /// Checks an expression whose value is given to the place it is written in, against
@@ -1160,6 +1211,7 @@ impl<'p> Checker<'p> {
                 then,
                 otherwise,
             } => self.if_else(condition, then, otherwise, node, expect),
+            Node::Comptime { inner } => self.comptime_if(inner, node, expect),
             Node::While { condition, body } => {
                 let cond = self.expr(condition, Expect::Type(self.bool));
                 let (body, _) = self.loop_body(body);
@@ -1368,8 +1420,17 @@ impl<'p> Checker<'p> {
     fn name(&mut self, node: NodeId) -> ExprId {
         let token = self.names.first_token(node);
         let name = self.names.symbol(token);
-        if let Some(binding) = self.binding_named(name) {
-            return self.push(Expr::Binding(binding), self.bindings[binding].ty, node);
+        match self.names.local(name) {
+            Some(Local::Binding(binding)) => {
+                return self.push(Expr::Binding(binding), self.bindings[binding].ty, node);
+            }
+            Some(Local::Comptime(def)) => return self.comptime_value(def, node),
+            Some(Local::Outer) => {
+                let at = self.names.at(node);
+                self.names.error(SemaError::NotComptime { at });
+                return self.error_expr(node);
+            }
+            None => {}
         }
         if let Some((nth, param)) = self.names.generic_named(name) {
             return match param.kind {
@@ -1400,10 +1461,9 @@ impl<'p> Checker<'p> {
                 // A function is a value from the batch that brings closures.
                 DefKind::Fn | DefKind::ExternFn => return self.unsupported(node),
                 DefKind::Struct | DefKind::Enum => {}
+                DefKind::Comptime => return self.comptime_value(def, node),
                 // Reported where it is declared.
-                DefKind::Trait | DefKind::Effect | DefKind::Comptime => {
-                    return self.error_expr(node);
-                }
+                DefKind::Trait | DefKind::Effect => return self.error_expr(node),
             },
             Named::Builtin(Builtin::Unchecked) => return self.unsupported(node),
             Named::Module(_) | Named::Builtin(_) => {}
@@ -1423,14 +1483,14 @@ impl<'p> Checker<'p> {
             return None;
         };
         let name = self.names.symbol(self.names.first_token(base));
-        if self.binding_named(name).is_some() {
+        if self.names.local(name).is_some() {
             return None;
         }
         self.names.imported_module(name)
     }
 
     fn block(&mut self, statements: NodeList, node: NodeId, expect: Expect) -> ExprId {
-        let scope = self.hidden.len();
+        let scope = self.names.locals_mark();
         let mark = self.stack.len();
         let mut value = None;
         for nth in 0..statements.len() {
@@ -1447,7 +1507,7 @@ impl<'p> Checker<'p> {
                 self.stack.push(statement);
             }
         }
-        self.leave(scope);
+        self.names.leave(scope);
         let stmts = self.take_list(mark);
         let ty = match value {
             Some(value) => self.ty(value),
@@ -1461,7 +1521,7 @@ impl<'p> Checker<'p> {
         let statement = match self.names.node(node) {
             Node::Let { pattern, ty, value } => self.let_(pattern, ty, value, node),
             Node::Defer { value } => self.defer(value, node),
-            Node::ComptimeLet { .. } => self.unsupported(node),
+            Node::ComptimeLet { .. } => self.comptime_let(node),
             _ => self.expr(node, Expect::Discard),
         };
         self.settle(marks);
@@ -1542,10 +1602,10 @@ impl<'p> Checker<'p> {
             let Node::Arm { pattern, value } = self.names.node(arm) else {
                 unreachable!("a match's arms are arms");
             };
-            let scope = self.hidden.len();
+            let scope = self.names.locals_mark();
             let pat = self.pattern_top(pattern, scrutinee_ty);
             let value = self.expr(value, expect);
-            self.leave(scope);
+            self.names.leave(scope);
             let value_ty = self.ty(value);
             if !matches!(self.kind(value_ty), TyKind::Never | TyKind::Error) {
                 if ty.is_none() {
@@ -1955,14 +2015,16 @@ impl<'p> Checker<'p> {
             Node::Name => {
                 let token = self.names.first_token(base);
                 let name = self.names.symbol(token);
-                if self.binding_named(name).is_some() {
+                if self.names.local(name).is_some() {
                     return None;
                 }
-                Some((self.names.name(token), None))
+                let named = self.names.name(token);
+                (!self.is_comptime(named)).then_some((named, None))
             }
             Node::Field { base, name } => {
                 let module = self.module_before_dot(base)?;
-                Some((self.names.member(module, name).map(Named::Def), None))
+                let named = self.names.member(module, name).map(Named::Def);
+                (!self.is_comptime(named)).then_some((named, None))
             }
             Node::Bracket { base, args } => {
                 let (named, written) = self.named_before_dot(base)?;
@@ -1973,6 +2035,11 @@ impl<'p> Checker<'p> {
             }
             _ => None,
         }
+    }
+
+    /// Whether a name stands for a `comptime` binding, which is a value.
+    fn is_comptime(&self, named: Result<Named, Reported>) -> bool {
+        matches!(named, Ok(Named::Def(def)) if self.names.program.defs[def].kind == DefKind::Comptime)
     }
 
     /// `Shape.Empty`: a value of the variant of `def` named at `name`, which has no fields,
@@ -2017,6 +2084,8 @@ impl<'p> Checker<'p> {
         let stated = match expect.ty().map(|ty| self.resolved(ty)) {
             Some(ty) => match self.kind(ty) {
                 TyKind::Array { elem, .. } | TyKind::Slice(elem) => Some(elem),
+                // What is reported states nothing of its values.
+                TyKind::Error => Some(ty),
                 _ => None,
             },
             None => None,

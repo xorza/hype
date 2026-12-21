@@ -441,6 +441,7 @@ impl Emitter<'_> {
                 }
                 value.scalar()
             }
+            Operand::Global(_) => unreachable!("a comptime value of bytes fits no register"),
             Operand::Copy(place) | Operand::Move(place) => {
                 let (mem, ty) = self.place(place, Self::FROM);
                 let scalar = self.scalar(ty);
@@ -464,6 +465,7 @@ impl Emitter<'_> {
                 let len = Scalar::Int(IntType::Usize);
                 [(Scalar::Pointer, regs[0]), (len, regs[1])]
             }
+            Operand::Global(_) => unreachable!("a comptime value of bytes is no pair"),
             Operand::Copy(place) | Operand::Move(place) => {
                 let (mem, ty) = self.place(place, Self::FROM);
                 let Repr::Pair(first, second) = self.program.repr(ty) else {
@@ -485,11 +487,17 @@ impl Emitter<'_> {
 
     /// `x17` holds the address of an operand that is a struct.
     fn operand_address(&mut self, operand: Operand) {
-        let (Operand::Copy(place) | Operand::Move(place)) = operand else {
-            unreachable!("a struct is no constant");
-        };
-        let (mem, _) = self.place(place, Self::FROM);
-        self.address(Self::FROM, mem);
+        match operand {
+            Operand::Const(_) => unreachable!("a struct is no constant"),
+            Operand::Global(global) => {
+                let datum = self.symbols.global(self.program, global);
+                self.asm.address_of(Self::FROM, SymbolRef::Datum(datum));
+            }
+            Operand::Copy(place) | Operand::Move(place) => {
+                let (mem, _) = self.place(place, Self::FROM);
+                self.address(Self::FROM, mem);
+            }
+        }
     }
 
     /// Writes an operand of the type `ty` to a place, `inside` bytes into it.

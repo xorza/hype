@@ -4,7 +4,7 @@ use core::fmt::Write;
 
 use hype_collections::{Id, IndexMap, index};
 use hype_link::{DatumId, DatumKind, FunctionId, ImportId, Object};
-use hype_sema::{InstanceId, PanicKind, Program, Repr, Scalar};
+use hype_sema::{GlobalId, InstanceId, PanicKind, Program, Repr, Scalar};
 use hype_source::{FileId, Location};
 use hype_syntax::{BitWidth, IntType, Signedness};
 
@@ -12,7 +12,8 @@ use crate::error::CodegenError;
 
 /// What the program's code names: its functions, each with the id the object gives it, in
 /// the order they were first named, which is the order they are written in; the lines its
-/// panics print; and the text of its string literals. A function is written because one before it names it, so the object
+/// panics print; the text of its string literals; and the bytes of its comptime values. A
+/// function is written because one before it names it, so the object
 /// holds what `main` reaches and nothing else.
 #[derive(Debug, Default)]
 pub(crate) struct Symbols {
@@ -24,6 +25,8 @@ pub(crate) struct Symbols {
     written: usize,
     lines: IndexMap<(PanicKind, FileId, u32), Text>,
     texts: IndexMap<Id<str>, Text>,
+    /// The bytes of each comptime value a body copies.
+    globals: IndexMap<GlobalId, DatumId>,
     /// The functions of the system's library the code calls.
     imports: IndexMap<Import, ImportId>,
     /// A buffer for a line and for a name.
@@ -174,6 +177,23 @@ impl Symbols {
         }
         let datum = Self::add_text(&mut self.object, program.text(text));
         self.texts.insert(text, datum);
+        datum
+    }
+
+    /// The bytes a `comptime` binding computed: one datum, however many places name it.
+    pub(crate) fn global(&mut self, program: &Program, global: GlobalId) -> DatumId {
+        if let Some(&datum) = self.globals.get(&global) {
+            return datum;
+        }
+        let (ty, bytes) = program.global(global);
+        let align = program
+            .layout(ty)
+            .expect("a comptime value's type is no error")
+            .align;
+        // A power of two no larger than a value's size, which fits a `u32`.
+        let align = u32::try_from(align).expect("an alignment fits a `u32`");
+        let datum = self.object.add_datum(bytes, align, DatumKind::ReadOnly);
+        self.globals.insert(global, datum);
         datum
     }
 

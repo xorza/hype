@@ -1,0 +1,50 @@
+main.COUNT() -> usize
+  Literal 4: usize
+main.DOUBLE() -> usize
+  Mul: usize
+    Literal 4: usize
+    Literal 2: usize
+main.TABLE() -> Array[i32, 3]
+  Array: Array[i32, 3]
+    Literal 1: i32
+    Literal 2: i32
+    Literal 3: i32
+main.GREETING() -> &Str
+  Literal "hi": &Str
+main.sum(xs: &[i32]) -> i32
+  Block: i32
+    value: Add: i32
+      Add: i32
+        Index: i32
+          Deref: [i32]
+            Binding xs: &[i32]
+          index: Literal 0: usize
+        Index: i32
+          Deref: [i32]
+            Binding xs: &[i32]
+          index: Literal 1: usize
+      Index: i32
+        Deref: [i32]
+          Binding xs: &[i32]
+        index: Literal 2: usize
+main.TOTAL() -> i32
+  Call sum: i32
+    Unsize: &[i32]
+      Ref: &Array[i32, 3]
+        Comptime main.TABLE: Array[i32, 3]
+main.comptime() -> bool
+  Gt: bool
+    Literal 8: usize
+    Literal 4: usize
+main.reads() -> i32
+  Block: i32
+    Literal (): ()
+    value: Block: i32
+      value: Literal 6: i32
+main.comptime() -> bool
+  Literal false: bool
+main.checked() -> ()
+  Block: ()
+    Literal (): ()
+    Let greeting: &Str
+      Literal "hi": &Str

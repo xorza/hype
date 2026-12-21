@@ -261,7 +261,9 @@ impl<'a> Lowerer<'a> {
         let result = Place::whole(Mir::RESULT);
         let node = hir.nodes[hir.root];
         lowerer.lower(hir.root, Dest::Init(result));
-        debug_assert!(lowerer.live.is_empty());
+        // A function's body is a block, which ends its own; a comptime value's expression
+        // ends the temporaries it is made with here.
+        lowerer.exit(0, node);
         lowerer.end_params(node);
         lowerer.end(Terminator::Return, node);
         debug_assert!(lowerer.loops.is_empty());
@@ -568,6 +570,11 @@ impl<'a> Lowerer<'a> {
                     && self.program.types[self.ty(expr)] != TyKind::Unit
                 {
                     self.push(place, Rvalue::Use(Operand::Const(value)), node);
+                }
+            }
+            Expr::Global(global) => {
+                if let Some(place) = dest.place() {
+                    self.push(place, Rvalue::Use(Operand::Global(global)), node);
                 }
             }
             // A place is read with nowhere for its value to go too: one that holds none is
@@ -1313,6 +1320,7 @@ impl<'a> Lowerer<'a> {
     fn operand(&mut self, expr: ExprId) -> Operand {
         match self.hir.exprs[expr] {
             Expr::Literal(value) => Operand::Const(value),
+            Expr::Global(global) => Operand::Global(global),
             _ if self.is_read(expr) => self.read_named(expr),
             _ => self.operand_in_temp(expr),
         }
@@ -1335,7 +1343,7 @@ impl<'a> Lowerer<'a> {
         };
         loop {
             match self.hir.exprs[expr] {
-                Expr::Literal(_) | Expr::Binding(_) => return true,
+                Expr::Literal(_) | Expr::Global(_) | Expr::Binding(_) => return true,
                 Expr::Field { base, .. } => expr = base,
                 Expr::Deref(reference) => expr = reference,
                 _ => return false,

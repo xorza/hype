@@ -1,0 +1,38 @@
+main.MAX() -> usize
+  Literal 4: usize
+world.SIZE() -> usize
+  Literal 4: usize
+main.HALF() -> usize
+  Div: usize
+    Literal 4: usize
+    Literal 2: usize
+main.fill(buffer: &mut Array[u8, 4]) -> ()
+  Block: ()
+main.N() -> usize
+  Literal 2: usize
+main.both() -> ()
+  Block: ()
+    Let mut buffer: Array[u8, 4]
+      Array: Array[u8, 4]
+        Literal 0: u8
+        Literal 0: u8
+        Literal 0: u8
+        Literal 0: u8
+    Call fill: ()
+      Ref mut: &mut Array[u8, 4]
+        Binding buffer: Array[u8, 4]
+    Literal (): ()
+    Let pair: Array[i32, 2]
+      Array: Array[i32, 2]
+        Literal 1: i32
+        Literal 2: i32
+    Let half: Array[i32, 2]
+      Array: Array[i32, 2]
+        Literal 3: i32
+        Literal 4: i32
+    Let other: Array[u8, 4]
+      Array: Array[u8, 4]
+        Literal 5: u8
+        Literal 6: u8
+        Literal 7: u8
+        Literal 8: u8

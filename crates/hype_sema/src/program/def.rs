@@ -28,14 +28,19 @@ pub(crate) enum DefKind {
     Enum,
     Trait,
     Effect,
-    /// A `comptime` binding of a module.
+    /// A `comptime` binding, of a module or of a body, or the condition of a `comptime if`,
+    /// which has no name: a value the program computes as it is compiled. One of a body is
+    /// declared where the check meets it, as rustc gives an anonymous constant its own
+    /// [`DefId`](https://rustc-dev-guide.rust-lang.org/hir.html#identifiers-in-the-hir).
     Comptime,
 }
 
 impl Def {
-    /// Where the item's name is written, in `ast`, the tree of its module's file.
+    /// Where the item's name is written, in `ast`, the tree of its module's file: for the
+    /// condition of a `comptime if`, its `comptime`.
     pub(crate) fn name_token(&self, ast: &Ast) -> TokenId {
         match ast.node(self.node) {
+            Node::Comptime { .. } => ast.token_range(self.node).0,
             Node::Fn { name, .. }
             | Node::Struct { name, .. }
             | Node::Enum { name, .. }

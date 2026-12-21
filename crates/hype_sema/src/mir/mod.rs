@@ -8,6 +8,7 @@ use hype_syntax::NodeId;
 
 use crate::hir::Borrow;
 use crate::program::Program;
+use crate::program::comptime::GlobalId;
 use crate::program::def::DefId;
 use crate::program::instance::{Instance, InstanceId};
 use crate::program::package::Symbol;
@@ -206,6 +207,9 @@ pub enum Operand {
     /// or `.drop()`, which end a place whatever its type.
     Move(Place),
     Const(ValueId),
+    /// The bytes a `comptime` binding computed: a struct, a tuple, an enum or an array, which
+    /// is copied where it is named.
+    Global(GlobalId),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -403,7 +407,7 @@ impl Mir {
         }
         let constant = |operand: Operand, program: &Program| match operand {
             Operand::Const(value) => Operand::Const(program.subst_value(value, args)),
-            Operand::Copy(_) | Operand::Move(_) => operand,
+            Operand::Copy(_) | Operand::Move(_) | Operand::Global(_) => operand,
         };
         // Each list is interned anew, as two may now be one.
         let old = core::mem::take(&mut self.operands);
@@ -524,7 +528,7 @@ impl Mir {
                                 _ => None,
                             }
                         }
-                        Operand::Const(_) => None,
+                        Operand::Const(_) | Operand::Global(_) => None,
                     };
                     for case in &self.cases[cases] {
                         let number = int.map_or_else(
@@ -623,6 +627,11 @@ impl Mir {
             }
             Operand::Const(value) => {
                 write!(out, "{:#}", program.value_text(value))
+                    .expect("a `String` takes every write");
+            }
+            Operand::Global(global) => {
+                let def = program.globals[global].def;
+                write!(out, "const {}", program.def_path(def))
                     .expect("a `String` takes every write");
             }
         }

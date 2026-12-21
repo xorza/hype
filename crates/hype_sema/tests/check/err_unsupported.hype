@@ -14,7 +14,6 @@ fn main() {
     for i in d { }
     let h = |x| x
     let (i, j) = &(i: 1_i32, j: 2_i32)
-    comptime N = 1_usize
     let k = a else 2_i32
     let l = a?
     let m = a catch err { 3_i32 }
@@ -25,7 +24,6 @@ fn main() {
     let s = a.move()
     fail a
     with Clock = a { }
-    comptime if true { }
     await main()
     let t = "${a}"
 }

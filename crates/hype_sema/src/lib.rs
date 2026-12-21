@@ -22,12 +22,12 @@ mod resolve;
 mod value;
 
 pub use crate::hir::Borrow;
-pub use crate::machine::undefined::Undefined;
 pub use crate::machine::{ExternArg, ExternCall, ExternText, Machine, Outcome, WrongType};
 pub use crate::mir::{
     Block, BlockId, Callee, Case, CasesId, Local, LocalId, Mir, Operand, OperandsId, Place,
     Projection, Rvalue, Slot, Statement, Terminator,
 };
+pub use crate::program::comptime::{Global, GlobalId};
 pub use crate::program::def::{Def, DefId};
 pub use crate::program::instance::{Instance, InstanceId};
 pub use crate::program::manifest::{Manifest, UnsafeCode};
@@ -42,4 +42,5 @@ pub use crate::value::layout::Layout;
 pub use crate::value::panic_kind::PanicKind;
 pub use crate::value::scalar::{Repr, Scalar};
 pub use crate::value::un_op::UnOp;
+pub use crate::value::undefined::Undefined;
 pub use crate::value::{Value, ValueId};

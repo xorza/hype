@@ -5,5 +5,7 @@ use crate::program::reported::Reported;
 pub(crate) enum Lazy<T> {
     #[default]
     Pending,
+    /// Being computed: asked for again before it is done, it needs itself.
+    Running,
     Done(Result<T, Reported>),
 }
