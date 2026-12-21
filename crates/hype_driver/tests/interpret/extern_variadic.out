@@ -1,0 +1,3 @@
+--- stderr
+error: the interpreter has no external function `debug_i64` of these types
+--- status 1

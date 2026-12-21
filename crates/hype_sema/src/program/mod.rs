@@ -30,7 +30,7 @@ use crate::program::module::{Module, ModuleId};
 use crate::program::must_close::MustClose;
 use crate::program::package::{Package, PackageId, Symbol};
 use crate::program::reported::Reported;
-use crate::program::signature::{ResultSource, Signature};
+use crate::program::signature::{Arity, ResultSource, Signature};
 use crate::program::solve::{Called, Source, Unmet};
 use crate::program::trait_ref::{Bound, TraitRef};
 use crate::program::ty::{
@@ -948,6 +948,11 @@ impl Program {
 
     /// The types an instance of a program with nothing wrong takes, and the type it
     /// returns.
+    /// Whether a call of the function `def` gives it arguments past its parameters.
+    pub fn arity(&self, def: DefId) -> Arity {
+        self.signature(def).arity
+    }
+
     pub fn signature_types(&self, instance: InstanceId) -> (&[TyId], TyId) {
         let Instance { def, args } = self.instances[instance];
         let signature = if self.args[args].is_empty() {

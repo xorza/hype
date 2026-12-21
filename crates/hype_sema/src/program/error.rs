@@ -271,6 +271,21 @@ pub(crate) enum SemaError {
         found: TyId,
         at: Location,
     },
+    /// `...` on a function of the program's own. `at` is the `...`.
+    VariadicOwn {
+        at: Location,
+    },
+    /// Fewer arguments than a variadic function's parameters.
+    ArgumentCountLeast {
+        least: u32,
+        found: u32,
+        at: Location,
+    },
+    /// An argument past `...` of a type a variadic function does not take.
+    VariadicType {
+        ty: TyId,
+        at: Location,
+    },
     /// A number literal with no suffix, in a place that states no type.
     LiteralWithoutType {
         at: Location,
@@ -1717,6 +1732,24 @@ impl SemaError {
                     at,
                 )
             }
+            Self::ArgumentCountLeast { least, found, at } => {
+                let arguments = if least == 1 { "argument" } else { "arguments" };
+                (
+                    format!("expected at least {least} {arguments}, found {found}"),
+                    at,
+                )
+            }
+            Self::VariadicOwn { at } => (
+                String::from("only an `extern` function takes more arguments, past `...`"),
+                at,
+            ),
+            Self::VariadicType { ty, at } => (
+                format!(
+                    "an argument past `...` is an `i32`, `u32`, `i64`, `u64`, `isize`, `usize`, `f64` or a raw pointer, not {}",
+                    program.ty_phrase(ty)
+                ),
+                at,
+            ),
             Self::UnusedResult { at } => (
                 String::from("this value is not used: `.drop()` discards it"),
                 at,

@@ -12,9 +12,19 @@ pub(crate) struct Signature {
     pub(crate) has_receiver: bool,
     /// Whether it is called only in an `unsafe` block.
     pub(crate) safety: Safety,
+    pub(crate) arity: Arity,
     /// The parameters the result lives no longer than, in their order: none where it holds
     /// no reference, or where it refers to the program's constant data.
     pub(crate) result_from: Id<[ResultSource]>,
+}
+
+/// Whether a call gives a function exactly its parameters, or more past them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Arity {
+    Fixed,
+    /// `...` after the last parameter, of an external function: each argument past the
+    /// parameters is a number or a raw pointer, of its own type.
+    Variadic,
 }
 
 /// A parameter a function's result depends on, by its position.

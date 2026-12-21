@@ -6,6 +6,9 @@ unsafe extern fn write(fd: i32, len: usize) -> isize
 
 pub unsafe extern fn exit(status: i32) -> Never
 
+// Past its two parameters, any number of arguments, each of its own type.
+unsafe extern fn open(path: *u8, flags: i32, ...) -> i32
+
 fn factorial(n: u64) -> u64 {
     if n == 0 { 1 } else { n * factorial(n - 1) }
 }
@@ -34,4 +37,12 @@ fn main() {
         if written < 0 { exit(1) }
     }
     if is_even(10) && factorial(5) == 120 { quit() }
+    let name = [97_u8, 0]
+    let path: *u8 = &name[0]
+    let mode = 420_u32
+    unsafe {
+        open(path, 0).drop()
+        open(path, 1537, mode).drop()
+        open(path, 1, -1_i64, 2_usize, 0.5_f64, path).drop()
+    }
 }

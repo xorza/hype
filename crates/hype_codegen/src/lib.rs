@@ -58,6 +58,10 @@ pub(crate) mod fixture {
         program_for(source, LINUX)
     }
 
+    pub(crate) const MACOS: Target = Target {
+        arch: Arch::Aarch64,
+        os: Os::Macos,
+    };
     pub(crate) const LINUX: Target = Target {
         arch: Arch::Aarch64,
         os: Os::Linux,
@@ -103,12 +107,7 @@ mod tests {
     use hype_link::LinkError;
 
     use super::*;
-    use crate::fixture::LINUX;
-
-    const MACOS: Target = Target {
-        arch: Arch::Aarch64,
-        os: Os::Macos,
-    };
+    use crate::fixture::{LINUX, MACOS};
 
     #[test]
     fn every_other_target_is_unsupported() {

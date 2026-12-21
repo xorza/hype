@@ -547,8 +547,25 @@ impl<'a> Parser<'a> {
             return self.error_line(start);
         };
         let generics = self.generics();
+        let mut variadic = None;
         let params = if self.expect(T::LParen) {
-            self.comma_list(T::RParen, Self::param)
+            self.comma_list_with(T::RParen, |parser| {
+                if !parser.at(T::DotDotDot) {
+                    return Some(parser.param());
+                }
+                let is_last = match parser.nth(1) {
+                    T::RParen => true,
+                    T::Comma => parser.nth(2) == T::RParen,
+                    _ => false,
+                };
+                if is_last {
+                    variadic = Some(Id::new(parser.pos));
+                } else {
+                    parser.error(SyntaxErrorKind::VariadicNotLast);
+                }
+                parser.bump();
+                None
+            })
         } else {
             NodeList::EMPTY
         };
@@ -564,6 +581,7 @@ impl<'a> Parser<'a> {
             name,
             generics,
             params,
+            variadic,
             ret,
             uses,
             body,
@@ -832,10 +850,20 @@ impl<'a> Parser<'a> {
     /// After the opening bracket: items between commas up to `close`, which it takes. A line
     /// end closes the list too, reported: a missing bracket does not take the lines below.
     pub(super) fn comma_list(&mut self, close: T, item: fn(&mut Self) -> NodeId) -> NodeList {
+        self.comma_list_with(close, |parser| Some(item(parser)))
+    }
+
+    /// As [`comma_list`](Self::comma_list), of items each of which may stand for no node.
+    fn comma_list_with(
+        &mut self,
+        close: T,
+        mut item: impl FnMut(&mut Self) -> Option<NodeId>,
+    ) -> NodeList {
         let mark = self.scratch.len();
         while !self.at(close) && !self.at(T::Eof) {
-            let node = item(self);
-            self.scratch.push(node);
+            if let Some(node) = item(self) {
+                self.scratch.push(node);
+            }
             if self.eat(T::Comma) {
                 continue;
             }

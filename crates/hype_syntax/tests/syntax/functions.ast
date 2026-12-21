@@ -95,6 +95,20 @@ File
         Param mutability=Shared name=fd
           ty: Name i32
       ret: Name i32
+    Fn visibility=Private asyncness=Plain safety=Unsafe linkage=Extern name=open variadic=...
+      params:
+        Param mutability=Shared name=path
+          ty: Unary op=Deref
+            operand: Name u8
+        Param mutability=Shared name=flags
+          ty: Name i32
+      ret: Name i32
+    Fn visibility=Private asyncness=Plain safety=Unsafe linkage=Extern name=printf variadic=...
+      params:
+        Param mutability=Shared name=format
+          ty: Unary op=Deref
+            operand: Name u8
+      ret: Name i32
     Fn visibility=Private asyncness=Async safety=Safe linkage=Own name=fetch
       params:
         Param mutability=Shared name=url

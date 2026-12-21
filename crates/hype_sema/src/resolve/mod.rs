@@ -25,7 +25,7 @@ use crate::program::module::{Entity, Import, ModuleId};
 use crate::program::must_close::MustClose;
 use crate::program::package::{Package, Symbol};
 use crate::program::reported::Reported;
-use crate::program::signature::{ResultSource, Signature};
+use crate::program::signature::{Arity, ResultSource, Signature};
 use crate::program::ty::{Arg, Closing, DynTy, FnTy, ParamTy, TupleField, TyId, TyKind, TysId};
 use crate::program::variant::Variant;
 use crate::value::{Value, ValueId};
@@ -1455,6 +1455,7 @@ impl<'p> Resolver<'p> {
             attributes,
             safety,
             params,
+            variadic,
             ret,
             uses,
             ..
@@ -1519,6 +1520,10 @@ impl<'p> Resolver<'p> {
             ret,
             has_receiver,
             safety,
+            arity: match variadic {
+                Some(_) => Arity::Variadic,
+                None => Arity::Fixed,
+            },
             result_from,
         };
         if is_intrinsic {

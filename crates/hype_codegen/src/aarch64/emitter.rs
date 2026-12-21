@@ -165,7 +165,7 @@ impl Emitter<'_> {
         let (params, _) = program.signature_types(self.instance);
         self.buffers
             .arguments
-            .assign(program, params, Convention::Aapcs);
+            .assign(program, params, Convention::Aapcs, 0);
         for nth in 0..mir.param_count {
             let (Home::Direct(at) | Home::Indirect(at)) = self.frame.home(Mir::param(nth));
             let to = Self::slot(at);
@@ -177,6 +177,7 @@ impl Emitter<'_> {
                     self.param(second.size(), second_loc, Self::second(to));
                 }
                 Arg::Copied { pointer, .. } => self.param(8, pointer, to),
+                Arg::Variadic(_) => unreachable!("no function of the program's own is variadic"),
             }
         }
     }
@@ -1396,7 +1397,10 @@ impl Emitter<'_> {
             Target::Import(_) => Convention::Apple,
             Target::Function(_) | Target::Slot(_) => Convention::Aapcs,
         };
-        self.buffers.arguments.assign(program, params, convention);
+        let variadic = index::from_usize(args.len() - params.len());
+        self.buffers
+            .arguments
+            .assign(program, params, convention, variadic);
         for (nth, &operand) in args.iter().enumerate() {
             // A value on the stack takes its own bytes, which Apple's rule packs.
             let (value, loc, width) = match self.buffers.arguments.args()[nth] {
@@ -1431,6 +1435,12 @@ impl Emitter<'_> {
                         self.operand(operand, value);
                     }
                     (value, loc, Width::of(scalar.size()))
+                }
+                Arg::Variadic(offset) => {
+                    let scalar = self.operand(operand, Self::LHS);
+                    let width = Width::of(scalar.size());
+                    self.store(width, Self::LHS, Self::slot(Self::in_frame(offset)));
+                    continue;
                 }
                 Arg::Copied {
                     copy_at,

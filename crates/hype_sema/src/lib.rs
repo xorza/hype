@@ -35,6 +35,7 @@ pub use crate::program::module::{Module, ModuleId};
 pub use crate::program::package::{Package, PackageId, PathId, Symbol};
 pub use crate::program::package_name::PackageName;
 pub use crate::program::reported::Reported;
+pub use crate::program::signature::Arity;
 pub use crate::program::ty::{
     Arg, ArgsId, AssocTy, ClosureTy, DynTy, FnTy, InferVar, ParamTy, TupleField, TyId, TyKind,
 };

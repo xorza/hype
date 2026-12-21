@@ -297,6 +297,8 @@ nodes! {
         name: TokenId,
         generics: NodeList,
         params: NodeList,
+        /// The `...` after the last parameter, which takes more arguments.
+        variadic: Option<TokenId>,
         ret: Option<NodeId>,
         uses: NodeList,
         body: Option<NodeId>,

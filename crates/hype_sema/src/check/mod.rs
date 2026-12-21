@@ -6,8 +6,8 @@ use core::ops::Range;
 use hype_collections::{IdList, ListPool, SideTable, Table, index};
 use hype_source::Location;
 use hype_syntax::{
-    BinaryOp, IntType, Mutability, Node, NodeId, NodeList, NumberLiteral, NumberType, Safety,
-    Signedness, TokenId, TokenKind, UnaryOp, Visibility,
+    BinaryOp, FloatType, IntType, Mutability, Node, NodeId, NodeList, NumberLiteral, NumberType,
+    Safety, Signedness, TokenId, TokenKind, UnaryOp, Visibility,
 };
 
 use crate::borrowck::Borrowck;
@@ -38,7 +38,7 @@ use crate::program::manifest::UnsafeCode;
 use crate::program::module::ModuleId;
 use crate::program::package::Symbol;
 use crate::program::reported::Reported;
-use crate::program::signature::Signature;
+use crate::program::signature::{Arity, Signature};
 use crate::program::ty::{
     Arg, ArgsId, AssocTy, Closing, DynTy, FnTy, TupleField, TyId, TyKind, VarKind,
 };
@@ -409,6 +409,7 @@ impl<'p> Checker<'p> {
             safety,
             name,
             params,
+            variadic,
             ret,
             body,
             ..
@@ -420,6 +421,10 @@ impl<'p> Checker<'p> {
             let word = self.names.token_of(node, TokenKind::KwExtern);
             let at = self.names.at_token(word);
             self.names.error(SemaError::SafeExtern { at });
+        }
+        if let (DefKind::Fn, Some(variadic)) = (kind, variadic) {
+            let at = self.names.at_token(variadic);
+            self.names.error(SemaError::VariadicOwn { at });
         }
         let is_required = matches!(self.names.program.defs[def].parent, Parent::Trait(_));
         // Read first: it finds whether the compiler supplies the function.
@@ -542,6 +547,7 @@ impl<'p> Checker<'p> {
                 }
             }
         }
+        self.check_variadic();
         for binding in self.bindings.ids() {
             self.bindings[binding].ty = self.resolved(self.bindings[binding].ty);
         }
@@ -779,6 +785,39 @@ impl<'p> Checker<'p> {
 
     /// Whether an `extern` function takes a value of the type, called as C calls a function:
     /// with what a register holds. A type that is an error passes, as its error is reported.
+    /// Holds each argument a call gives past a variadic function's parameters to the types
+    /// C's promotions leave: an `i32`, `u32`, `i64`, `u64`, `isize`, `usize`, `f64` or a raw
+    /// pointer.
+    fn check_variadic(&mut self) {
+        for expr in self.exprs.ids() {
+            let Expr::Call { callee, args, .. } = self.exprs[expr] else {
+                continue;
+            };
+            let Ok(signature) = self.names.signature(callee) else {
+                continue;
+            };
+            if signature.arity == Arity::Fixed {
+                continue;
+            }
+            let named = self.names.program.ty_lists[signature.params].len();
+            for nth in named..self.lists[args].len() {
+                let arg = self.lists[args][nth];
+                let ty = self.tys[arg];
+                let is_taken = match self.kind(ty) {
+                    // `isize` and `usize` are 64 bits.
+                    TyKind::Int(int) => matches!(int.bits(), 32 | 64),
+                    TyKind::Float(float) => float == FloatType::F64,
+                    TyKind::Ptr { .. } | TyKind::Error => true,
+                    _ => false,
+                };
+                if !is_taken {
+                    let at = self.names.at(self.node(arg));
+                    self.names.error(SemaError::VariadicType { ty, at });
+                }
+            }
+        }
+    }
+
     fn is_passed_in_a_register(&self, ty: TyId) -> bool {
         match self.kind(ty) {
             TyKind::Bool
@@ -3346,16 +3385,28 @@ impl<'p> Checker<'p> {
         let param_count = signature.map_or(args.len(), |signature| {
             index::from_usize(self.names.program.ty_lists[signature.params].len()) - first
         });
-        if args.len() != param_count {
+        let arity = signature.map_or(Arity::Fixed, |signature| signature.arity);
+        let is_counted = match arity {
+            Arity::Fixed => args.len() == param_count,
+            Arity::Variadic => args.len() >= param_count,
+        };
+        if !is_counted {
             let at = self.names.at(node);
-            self.names.error(SemaError::ArgumentCount {
-                expected: param_count,
-                found: args.len(),
-                at,
+            self.names.error(match arity {
+                Arity::Fixed => SemaError::ArgumentCount {
+                    expected: param_count,
+                    found: args.len(),
+                    at,
+                },
+                Arity::Variadic => SemaError::ArgumentCountLeast {
+                    least: param_count,
+                    found: args.len(),
+                    at,
+                },
             });
         }
         // What is reported says why nothing states an argument.
-        if signature.is_err() || args.len() != param_count {
+        if signature.is_err() || !is_counted {
             self.forget_args(instance);
         }
         let mark = self.stack.len();
@@ -3371,8 +3422,14 @@ impl<'p> Checker<'p> {
                 self.names.error(SemaError::LabeledArgument { at });
                 (arg, param) = (value, None);
             }
-            let param = param.map(|param| self.declared(param, instance));
-            let arg = self.argument(arg, Expect::Type(param.unwrap_or(self.error)));
+            let expect = match (param, arity) {
+                (Some(param), _) => Expect::Type(self.declared(param, instance)),
+                // Past `...` an argument states its own type, held to the few a variadic
+                // function takes once every type is known.
+                (None, Arity::Variadic) => Expect::None,
+                (None, Arity::Fixed) => Expect::Type(self.error),
+            };
+            let arg = self.argument(arg, expect);
             self.stack.push(arg);
         }
         let args = self.take_list(mark);

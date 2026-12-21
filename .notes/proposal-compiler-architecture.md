@@ -2057,11 +2057,6 @@ The batches follow what each stands on, and three things come before their first
 
 ## Batch 13a: Unsafe code, the target and destructors
 
-- [ ] `...` as an external function's last parameter: the parser and `Node::Fn`, the types an
-  argument past it takes, and the target's rule for the call in the backend. Tests: `open`
-  with a mode creates a file with that mode, on each target; the exact code of a call on
-  macOS, its third argument on the stack; an `i8` and a struct past the `...`, a `...` that is
-  not last, and one on a function of Hype's own, each its error.
 - [ ] `@layout(c)` on a struct: the marker, and the fields it takes. Tests: a struct of
   `a: u8, b: i64, c: u8` under it is 24 bytes at 0, 8 and 16, read through a `*u8` on both
   engines; a `String`
@@ -2501,6 +2496,10 @@ The batches follow what each stands on, and three things come before their first
   `run/` case has one `.out` for every target and a system's name differs; the imports of a
   macOS executable are `hype_codegen`'s test, as a build's transcript shows none.
   `NoSyscall` waits for `syscall`, in 13b's first item.
+- **Batch 13a, `...` runs no `open` yet**: on Linux `open` is a `syscall`, 13b's first item,
+  and the interpreter answers no function of a system's library, so the case that creates a
+  file with a mode lands with 13b's `platform/` files. The exact code of the call on macOS is
+  `hype_codegen`'s test, with its third argument on the stack.
 
 ## Decisions
 
@@ -3127,3 +3126,12 @@ Taken while the plan was carried out; each stays when its item is deleted.
   ([Apple: arm64 function calling conventions](https://developer.apple.com/documentation/xcode/writing-arm64-code-for-apple-platforms#Pass-arguments-to-functions-correctly)),
   where Hype's own functions keep 8 bytes an argument. On Linux one reached is `NoLibrary`;
   `debug_i64` and `debug_str` of other types stay `NoExtern` on both.
+- **Batch 13a, an argument past `...` is held to its types once the body's are known**, where
+  every literal has its type: one checked where it is written would meet a variable a later
+  statement settles. A literal past it with no suffix is the error of any literal no place
+  types. `debug_i64` and `debug_str` declared with `...` are not the compiler's.
+- **Batch 13a, past `...` each argument takes 8 bytes of the stack**, as Apple's rule
+  ["assign[s] the variadic argument to the appropriate number of 8-byte stack
+  slots"](https://developer.apple.com/documentation/xcode/writing-arm64-code-for-apple-platforms#Update-code-that-passes-arguments-to-variadic-functions),
+  after the named ones, which keep their registers. AAPCS64's own rule, which passes them as
+  named ones, is not written: only macOS links a library.

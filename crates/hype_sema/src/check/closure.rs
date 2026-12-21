@@ -18,7 +18,7 @@ use crate::program::def::{Def, DefId, DefKind, Parent};
 use crate::program::error::{CaptureWhy, ClosureExit, Expected, SemaError};
 use crate::program::lazy::Lazy;
 use crate::program::reported::Reported;
-use crate::program::signature::Signature;
+use crate::program::signature::{Arity, Signature};
 use crate::program::ty::{ArgsId, ClosureTy, FnTy, TupleField, TyId, TyKind};
 
 /// The closure whose body is being checked.
@@ -545,6 +545,7 @@ impl Checker<'_> {
                 ret,
                 has_receiver: false,
                 safety: Safety::Safe,
+                arity: Arity::Fixed,
                 result_from,
             }));
         }

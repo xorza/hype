@@ -5,7 +5,7 @@ use core::fmt::Write;
 
 use hype_collections::{Id, IndexMap, index};
 use hype_link::{DataRelocation, DatumId, DatumKind, FunctionId, ImportId, Object, SymbolRef};
-use hype_sema::{GlobalId, InstanceId, PanicKind, Program, Repr, Scalar, VTableId};
+use hype_sema::{Arity, GlobalId, InstanceId, PanicKind, Program, Repr, Scalar, VTableId};
 use hype_source::{FileId, Location};
 use hype_syntax::{BitWidth, IntType, Signedness};
 
@@ -114,8 +114,9 @@ impl Symbols {
         let (params, ret) = program.signature_types(callee);
         let returns_unit =
             program.repr(ret) == Repr::Scalar(Scalar::Unit) && !program.is_never(ret);
-        let takes = |repr| matches!(params, &[param] if program.repr(param) == repr);
         let callee = program.instance(callee).def;
+        let is_fixed = program.arity(callee) == Arity::Fixed;
+        let takes = |repr| is_fixed && matches!(params, &[param] if program.repr(param) == repr);
         let provided = match program.name(callee) {
             "debug_i64" => Some((Item::DebugI64, takes(Repr::Scalar(Scalar::Int(Self::I64))))),
             // The one pair there is: a `&Str`.

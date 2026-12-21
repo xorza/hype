@@ -12,7 +12,8 @@
   Nor the forms of traits: a trait's bounds, `trait Ord: Eq + Show`, a parameter's joined by
   `+`, an associated type, `type Output` and `type Output = Vec2`, and a path to one,
   `Self.Output`; in a `.hir` file a function of an impl of a trait, `<Square as Eq>.eq`, a
-  trait's, `Eq.ne`, and an associated type, `S.Unit`. `check_grammars.py` has not run over the
+  trait's, `Eq.ne`, and an associated type, `S.Unit`. Nor `...` after a function's last
+  parameter, `variadic=...` in an `.ast` dump. `check_grammars.py` has not run over the
   corpus since.
 - `hype_sema`'s `check` corpus test takes 1.2 s under `cargo gate-test`, past the 1 s a test
   may take.

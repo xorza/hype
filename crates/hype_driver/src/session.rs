@@ -7,7 +7,9 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use hype_codegen::CodegenError;
-use hype_sema::{ExternArg, InstanceId, Machine, Module, Outcome, PackageId, Program, Value};
+use hype_sema::{
+    Arity, ExternArg, InstanceId, Machine, Module, Outcome, PackageId, Program, Value,
+};
 use hype_source::{Location, Position, SourceFile};
 use hype_syntax::{BitWidth, IntType, Signedness};
 use hype_target::Target;
@@ -305,6 +307,9 @@ impl Session {
             // The functions the interpreter answers until a library can print:
             // `unsafe extern fn debug_i64(x: i64)` and `unsafe extern fn debug_str(s: &Str)`.
             line.clear();
+            if program.arity(call.callee) == Arity::Variadic {
+                return Err(no_extern);
+            }
             match (program.name(call.callee), machine.args()) {
                 (
                     "debug_i64",

@@ -379,8 +379,17 @@ impl Machine {
                         self.args.clear();
                         self.arg_texts.clear();
                         let (params, _) = program.signature_types(callee);
-                        for (&arg, &param) in args.iter().zip(params) {
-                            let arg = match program.repr(param) {
+                        for (nth, &arg) in args.iter().enumerate() {
+                            // Past a variadic function's parameters an argument is of its
+                            // own type, a number or a raw pointer.
+                            let repr = match params.get(nth) {
+                                Some(&param) => program.repr(param),
+                                None => match self.operand_repr(program, mir, locals, arg) {
+                                    Ok(repr) => repr,
+                                    Err(what) => return undefined(what),
+                                },
+                            };
+                            let arg = match repr {
                                 Repr::Pair(..) => self
                                     .extern_text(program, mir, locals, arg)
                                     .map(ExternArg::Text),
@@ -547,6 +556,23 @@ impl Machine {
     }
 
     /// The bits of an operand that fits a register, and what they stand for.
+    /// How the value an operand reads is held.
+    fn operand_repr(
+        &self,
+        program: &Program,
+        mir: &Mir,
+        locals: u32,
+        operand: Operand,
+    ) -> Result<Repr, Undefined> {
+        Ok(match operand {
+            Operand::Copy(place) | Operand::Move(place) => {
+                program.repr(self.place(program, mir, locals, place)?.ty)
+            }
+            Operand::Const(value) => Repr::Scalar(program.values[value].scalar()),
+            Operand::Global(_) => Repr::Aggregate,
+        })
+    }
+
     fn scalar(
         &self,
         program: &Program,

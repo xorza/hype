@@ -14,7 +14,7 @@ use crate::program::error::SemaError;
 use crate::program::instance::Instance;
 use crate::program::package::Symbol;
 use crate::program::reported::Reported;
-use crate::program::signature::Signature;
+use crate::program::signature::{Arity, Signature};
 use crate::program::ty::TyId;
 use crate::resolve::{Local, Resolver};
 use crate::value::Value;
@@ -134,6 +134,7 @@ impl Checker<'_> {
             ret: ty,
             has_receiver: false,
             safety: Safety::Safe,
+            arity: Arity::Fixed,
             result_from: program.result_sources.intern(&[]),
         };
         let mir = self.lower_body(def, root, signature, 0, error_count);

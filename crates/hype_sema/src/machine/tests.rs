@@ -401,9 +401,13 @@ fn an_external_call_waits_for_a_result_of_its_type() {
 unsafe extern fn get(flag: bool, x: f32, n: i7) -> i64
 unsafe extern fn exit(status: i32) -> Never
 unsafe extern fn debug_str(text: &Str, other: &Str)
+unsafe extern fn fcntl(fd: i32, ...) -> i32
 
 fn main() {
     let x = unsafe { get(true, 1.5, -3) }
+    let p: *i64 = &x
+    let n = 7_u32
+    unsafe { fcntl(2, p, n, -1_i64, 0.5_f64).drop() }
     let s = "é\t!"
     let r = &s
     unsafe { debug_str(*r, "") }
@@ -435,6 +439,39 @@ fn main() {
     assert_eq!(machine.resume(&program, minus_three), Err(WrongType));
     let Ok(Outcome::Extern(call)) = machine.resume(&program, Value::Int { ty: i64, bits: 41 })
     else {
+        panic!("the run stops at `fcntl`");
+    };
+    assert_eq!(program.name(call.callee), "fcntl");
+    // Past `...` each argument of its own type: a pointer, a binding's and literals'.
+    assert_eq!(
+        machine.args(),
+        [
+            ExternArg::Value(Value::Int {
+                ty: int::named("i32"),
+                bits: 2,
+            }),
+            ExternArg::Pointer,
+            ExternArg::Value(Value::Int {
+                ty: int::named("u32"),
+                bits: 7,
+            }),
+            ExternArg::Value(Value::Int {
+                ty: i64,
+                bits: u64::MAX,
+            }),
+            ExternArg::Value(Value::Float {
+                ty: FloatType::F64,
+                bits: 0.5_f64.to_bits(),
+            }),
+        ]
+    );
+    let Ok(Outcome::Extern(call)) = machine.resume(
+        &program,
+        Value::Int {
+            ty: int::named("i32"),
+            bits: 0,
+        },
+    ) else {
         panic!("the run stops at `debug_str`");
     };
     assert_eq!(program.name(call.callee), "debug_str");

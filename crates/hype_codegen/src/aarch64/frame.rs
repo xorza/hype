@@ -53,7 +53,7 @@ impl Frame {
         // The most any one call takes, as a call's are free again when it returns.
         let (mut stack_size, mut copies_size) = (0, 0);
         for block in &mir.blocks {
-            let Terminator::Call { callee, .. } = block.terminator else {
+            let Terminator::Call { callee, args, .. } = block.terminator else {
                 continue;
             };
             let params = match callee {
@@ -65,7 +65,9 @@ impl Frame {
             };
             // Hype's rule gives an argument on the stack 8 bytes, as many as Apple's at the
             // most.
-            arguments.assign(program, params, Convention::Aapcs);
+            let variadic = mir.operands(args).len() - params.len();
+            let variadic = index::from_usize(variadic);
+            arguments.assign(program, params, Convention::Aapcs, variadic);
             stack_size = stack_size.max(arguments.stack_size());
             copies_size = copies_size.max(arguments.copies_size());
         }
