@@ -8,7 +8,7 @@ use hype_syntax::{Node, NodeId, NodeList, NumberType, TokenId, Visibility};
 
 use crate::program::Program;
 use crate::program::builtin::Builtin;
-use crate::program::def::{DefId, DefKind};
+use crate::program::def::{Def, DefId, DefKind};
 use crate::program::error::{Expected, SemaError};
 use crate::program::field::Field;
 use crate::program::lazy::Lazy;
@@ -286,11 +286,14 @@ impl<'p> Resolver<'p> {
             .insert(name, import);
     }
 
-    /// The type written at `node`.
-    pub(crate) fn ty(&mut self, node: NodeId) -> TyId {
+    /// The type written at `node`, in what something of `visibility` declares: a `pub`
+    /// item's parameter, result or `pub` field, which names only `pub` types, or anything
+    /// else, as a body, which names any. A private type named for a `pub` item is reported
+    /// and is the type all the same.
+    pub(crate) fn ty(&mut self, node: NodeId, visibility: Visibility) -> TyId {
         let named = match self.node(node) {
             Node::Unit => return self.intern(TyKind::Unit),
-            Node::Paren { inner } => return self.ty(inner),
+            Node::Paren { inner } => return self.ty(inner, visibility),
             Node::Name => self.name(self.first_token(node)),
             Node::Field { base, name } => self.module_at(base).and_then(|module| {
                 let def = self.member(module, name)?;
@@ -308,17 +311,32 @@ impl<'p> Resolver<'p> {
                 TyKind::Error
             }
             Ok(Named::Def(def)) => match self.program.defs[def].kind {
-                DefKind::Struct => TyKind::Adt { def },
+                DefKind::Struct => {
+                    self.held_to(visibility, def, node);
+                    TyKind::Adt { def }
+                }
                 DefKind::Fn | DefKind::ExternFn => self.not_a_type(node),
                 // Reported where it is declared.
-                DefKind::Enum | DefKind::Trait | DefKind::Effect | DefKind::Comptime => {
+                DefKind::Enum => {
+                    self.held_to(visibility, def, node);
                     TyKind::Error
                 }
+                DefKind::Trait | DefKind::Effect | DefKind::Comptime => TyKind::Error,
             },
             Ok(Named::Module(_)) => self.not_a_type(node),
             Err(Reported(())) => TyKind::Error,
         };
         self.intern(ty)
+    }
+
+    /// Reports the private `def`, named at `node`, where what names it is `pub`.
+    fn held_to(&mut self, visibility: Visibility, def: DefId, node: NodeId) {
+        if visibility == Visibility::Public
+            && self.program.defs[def].visibility == Visibility::Private
+        {
+            let (at, declared) = (self.at(node), self.program.def_location(def));
+            self.error(SemaError::PrivateInPub { at, declared });
+        }
     }
 
     fn not_a_type(&mut self, node: NodeId) -> TyKind {
@@ -348,13 +366,14 @@ impl<'p> Resolver<'p> {
         }
         let home = self.module;
         self.enter(self.program.defs[def].module);
-        let signature = self.read_signature(self.program.defs[def].node);
+        let signature = self.read_signature(self.program.defs[def]);
         self.enter(home);
         self.program.signatures[def] = Lazy::Done(signature);
         signature
     }
 
-    fn read_signature(&mut self, function: NodeId) -> Result<Signature, Reported> {
+    fn read_signature(&mut self, function: Def) -> Result<Signature, Reported> {
+        let visibility = function.visibility;
         let Node::Fn {
             attributes,
             generics,
@@ -362,7 +381,7 @@ impl<'p> Resolver<'p> {
             ret,
             uses,
             ..
-        } = self.node(function)
+        } = self.node(function.node)
         else {
             unreachable!("a function's node is its declaration");
         };
@@ -378,12 +397,12 @@ impl<'p> Resolver<'p> {
             let Node::Param { ty, .. } = self.node(self.nth(params, nth)) else {
                 unreachable!("a tree with no error holds whole parameters");
             };
-            let ty = self.ty(ty);
+            let ty = self.ty(ty, visibility);
             self.tys.push(ty);
         }
         let params = self.program.ty_lists.intern(&self.tys);
         let ret = match ret {
-            Some(ret) => self.ty(ret),
+            Some(ret) => self.ty(ret, visibility),
             None => self.intern(TyKind::Unit),
         };
         Ok(Signature { params, ret })
@@ -479,9 +498,14 @@ impl<'p> Resolver<'p> {
             return Err(self.error(SemaError::Redeclared { at, first }));
         }
         self.program.field_indices.insert((owner, symbol), position);
+        // A field is seen outside its module where it and its struct both are `pub`.
+        let seen = match (self.program.defs[owner].visibility, visibility) {
+            (Visibility::Public, Visibility::Public) => Visibility::Public,
+            (Visibility::Private, _) | (_, Visibility::Private) => Visibility::Private,
+        };
         Ok(Field {
             name: symbol,
-            ty: self.ty(ty),
+            ty: self.ty(ty, seen),
             visibility,
             offset: 0,
             node: member,

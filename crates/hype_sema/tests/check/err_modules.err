@@ -112,6 +112,39 @@ src/main.hype:33:5: error: the compiler does not check this yet
 src/main.hype:34:12: error: the compiler does not check this yet
     let t: player.Player.Inner = 1_i32
            ^^^^^^^^^^^^^
+src/player.hype:5:6: error: the compiler does not check this yet
+enum Mode { }
+     ^^^^
+src/player.hype:6:16: error: `Hidden` is private: what a `pub` item declares names only `pub` types, traits and effects
+pub fn leak(h: Hidden, n: u8) -> (Hidden) { h }
+               ^^^^^^
+src/player.hype:2:8: note: declared here
+struct Hidden { }
+       ^^^^^^
+src/player.hype:6:35: error: `Hidden` is private: what a `pub` item declares names only `pub` types, traits and effects
+pub fn leak(h: Hidden, n: u8) -> (Hidden) { h }
+                                  ^^^^^^
+src/player.hype:2:8: note: declared here
+struct Hidden { }
+       ^^^^^^
+src/player.hype:7:16: error: `Mode` is private: what a `pub` item declares names only `pub` types, traits and effects
+pub fn mode(m: Mode) { }
+               ^^^^
+src/player.hype:5:6: note: declared here
+enum Mode { }
+     ^^^^
+src/player.hype:8:26: error: `Hidden` is private: what a `pub` item declares names only `pub` types, traits and effects
+pub struct Open { pub h: Hidden, pub n: u8, pub again: Hidden }
+                         ^^^^^^
+src/player.hype:2:8: note: declared here
+struct Hidden { }
+       ^^^^^^
+src/player.hype:8:56: error: `Hidden` is private: what a `pub` item declares names only `pub` types, traits and effects
+pub struct Open { pub h: Hidden, pub n: u8, pub again: Hidden }
+                                                       ^^^^^^
+src/player.hype:2:8: note: declared here
+struct Hidden { }
+       ^^^^^^
 src/world.hype:1:4: error: `map` is also the module in `src/world/map.hype`
 fn map() { }
    ^^^

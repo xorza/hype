@@ -1514,13 +1514,10 @@ The batches follow what each stands on, and three things come before their first
 
 ## Batch 7a: References and moves
 
-- [ ] A `pub` item that names a private type, trait or effect in what it declares is an error
-  at the name. Tests: a result, a parameter, a `pub` field, a variant's payload and
-  `Vec[Secret]`, each its error; a private field of a private type in a `pub` struct, and a
-  `pub` method of a private type, none.
 - [ ] Inherent `impl` blocks, methods and `Self`; `&T`, `&mut T` and `*r`; a field through a
   reference, a receiver borrowed or taken by the call. Tests: the `Hir` of `q.hp -= 10`, and of
-  one method called on a value, on a `&` and on a `&mut`.
+  one method called on a value, on a `&` and on a `&mut`; a `pub` method of a `pub` type that
+  names a private type, its error, and one of a private type none.
 - [ ] Copy and move: the types `DESIGN.md` lists copy; any other value given away needs
   `.move()`, a temporary and a returned value excepted; `.drop()`. `move_paths.rs`,
   `dataflow.rs` over `hype_collections`'s `BitSet`, written here, and the use-after-move check
@@ -1559,7 +1556,8 @@ The batches follow what each stands on, and three things come before their first
 
 - [ ] Enums: declarations, `Shape.Circle(r: 1.0)` and `Shape.Empty`, the layout under Types,
   `Rvalue::Discriminant`, `Projection::Variant`. Tests: the exact layout of an enum of 1, 2, 256
-  and 257 variants, with payloads and without.
+  and 257 variants, with payloads and without; a private type in a variant's payload of a `pub`
+  enum, its error.
 - [ ] Named tuples: types, values, fields, `()`. Tests: `(a: i32, b: bool)` against
   `(b: bool, a: i32)` is a mismatch; a tuple of one field.
 - [ ] Patterns, `Pat`, in `let` and in `match`: a name, `mut`, a tuple by name in any order and
@@ -1589,7 +1587,8 @@ The batches follow what each stands on, and three things come before their first
   2¹²⁸ under it. Tests: the instances of a program, exactly; the depth bound's error and its chain;
   the number bound's; a default used, one overridden, one inferred past in `Vec[i32].new(&arena)`,
   and one on a function refused; `v.push(x)` of a `T` that is a reference allowed, where batch 7
-  refuses a reference parameter stored through another.
+  refuses a reference parameter stored through another; `Vec[Secret]` of a private `Secret` in
+  what a `pub` item declares, its error.
 - [ ] `@must_close` on a type parameter, which the parser and `Node::TypeParam` gain. Tests: a
   must-close struct in a generic struct of an unmarked `T`, and one passed for an unmarked `T`,
   each its error where it is written; a `T` dropped, overwritten and left unused under the
@@ -1633,7 +1632,8 @@ The batches follow what each stands on, and three things come before their first
   coherence; the solver; method lookup, inherent first and then the traits in scope, as Rust.
   `@derive(Trait)` as the empty impl with the trait a bound of each type parameter, `Copy` the
   first, refused where a field is not copied. `library/std` begins with `ops`, `cmp` and `marker`.
-  Tests: each `check/` error, among them two impls that overlap, an impl in a third package, a bound
+  Tests: each `check/` error, among them a private trait as a bound of a `pub` function and a
+  private type in a `pub` trait's method, two impls that overlap, an impl in a third package, a bound
   not met with its chain, a `@derive` of a trait with a method that has no default, a
   `@derive(Copy)` on `Pair[T]` that copies `Pair[i32]` and no `Pair[S]` of a struct `S`, one with a
   field that is not copied, a written `impl[T] Copy for Ref[T] {}` over a `&T`; an impl of `Ord`
@@ -1744,7 +1744,8 @@ The batches follow what each stands on, and three things come before their first
   `extern fn` and a `fn` type; a call's effects within its function's; a closure's effects
   inferred and joined to the call it is passed to. Tests: each line of `DESIGN.md`'s Side
   effects example; an impl that misses an operation, and one that declares an effect; an effect
-  written as a type; a closure with an effect stored where the type names none.
+  written as a type; a closure with an effect stored where the type names none; a private
+  effect in the `uses` of a `pub` function, its error.
 - [ ] Effects as hidden parameters in `Mir`; `with E = x { … }`; `main`'s effects, from the
   `@default` impls, and its `heap`; the pairs a closure holds. Tests: the exact `Mir` parameters
   of a function with two effects; nested `with`; a `with` inside a callee that does not reach

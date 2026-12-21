@@ -23,8 +23,15 @@ use world.map.Tile
 
 pub fn size() -> u32 {
     let tile = Tile(height: 4, solid: false)
+    let hidden: Hidden = keep(Hidden(inner: Inner()))
     tile.height
 }
+
+struct Inner { }
+struct Hidden { pub inner: Inner }
+pub struct Sealed { hidden: Hidden, pub tile: Tile }
+
+fn keep(hidden: Hidden) -> Hidden { hidden }
 //- world.map
 pub struct Tile { pub height: u32, pub solid: bool }
 

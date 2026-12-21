@@ -64,6 +64,12 @@ pub(crate) enum SemaError {
         at: Location,
         declared: Location,
     },
+    /// A private type, trait or effect named in what a `pub` item declares. `at` is the
+    /// name.
+    PrivateInPub {
+        at: Location,
+        declared: Location,
+    },
     /// A name, or what is written in its place, that is of another kind.
     Expected {
         what: Expected,
@@ -260,6 +266,15 @@ impl SemaError {
             Self::Private { at, declared } => {
                 notes = note("declared here", declared);
                 (format!("`{}` is private to its module", text(at)), at)
+            }
+            Self::PrivateInPub { at, declared } => {
+                notes = note("declared here", declared);
+                let message = format!(
+                    "`{}` is private: what a `pub` item declares names only `pub` types, traits \
+                     and effects",
+                    text(at)
+                );
+                (message, at)
             }
             Self::Expected { what, at } => {
                 let what = match what {

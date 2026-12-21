@@ -35,8 +35,15 @@ world.size() -> u32
       Struct: Tile
         height: Literal 4: u32
         solid: Literal false: bool
+    Let hidden: Hidden
+      Call keep: Hidden
+        Struct: Hidden
+          inner: Struct: Inner
     value: Field height: u32
       Binding tile: Tile
+world.keep(hidden: Hidden) -> Hidden
+  Block: Hidden
+    value: Binding hidden: Hidden
 world.map.at(x: u32, y: u32) -> Tile
   Block: Tile
     value: Struct: Tile

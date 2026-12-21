@@ -674,7 +674,7 @@ impl<'p> Checker<'p> {
     }
 
     fn let_(&mut self, pattern: NodeId, ty: Option<NodeId>, value: NodeId, node: NodeId) -> ExprId {
-        let stated = ty.map(|ty| self.names.ty(ty));
+        let stated = ty.map(|ty| self.names.ty(ty, Visibility::Private));
         let value = self.expr(value, stated.map_or(Expect::None, Expect::Type));
         let ty = stated.unwrap_or(self.tys[value]);
         let (name, mutability) = match self.names.node(pattern) {
