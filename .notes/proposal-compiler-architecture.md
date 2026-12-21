@@ -529,7 +529,7 @@ pub struct IdList<T> { start: u32, len: u32, marker: PhantomData<fn() -> T> }
 pub struct ListPool<T> { ids: Vec<Id<T>> }
 impl<T> ListPool<T> { pub fn push(&mut self, ids: &[Id<T>]) -> IdList<T>; }   // `Index<IdList<T>>` gives `&[Id<T>]`
 
-// bit_set.rs — one bit for each row of a table.
+// bit_set.rs — one bit for each row of a table. Written with its first user, batch 7's dataflow.
 pub struct BitSet<T> { words: Vec<u64>, len: u32, marker: PhantomData<fn() -> T> }
 
 // fx_hasher.rs — rustc's Fx hash: `hash = (hash.rotate_left(5) ^ word).wrapping_mul(0x51_7c_c1_b7_27_22_0a_95)`.
@@ -1309,7 +1309,8 @@ every feature lands in the interpreter and, from batch 6, in the backend in the 
   one method called on a value, on a `&` and on a `&mut`.
 - [ ] Copy and move: the types `DESIGN.md` lists copy; any other value given away needs
   `.move()`, a temporary and a returned value excepted; `.drop()`. `move_paths.rs`,
-  `dataflow.rs`, and the use-after-move check over `Mir`. A bare `&mut` name lends, a `Ref` of
+  `dataflow.rs` over `hype_collections`'s `BitSet`, written here, and the use-after-move check
+  over `Mir`. A bare `&mut` name lends, a `Ref` of
   `*w`. Tests: each line of `DESIGN.md`'s Ownership example to its exact `SemaError` or to
   none; a move on one branch and a use after both; a move inside a loop; one `&mut` handed to
   two calls, and to one that takes a `&T`; `w.move()` and a use after it.

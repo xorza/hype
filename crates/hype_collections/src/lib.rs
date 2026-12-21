@@ -7,7 +7,6 @@ extern crate alloc;
 #[cfg(test)]
 extern crate std;
 
-mod bit_set;
 mod fx_hasher;
 mod id;
 mod id_table;
@@ -21,8 +20,6 @@ mod slice_interner;
 mod str_interner;
 mod table;
 
-pub use crate::bit_set::BitSet;
-pub use crate::fx_hasher::FxHasher;
 pub use crate::id::Id;
 pub use crate::index_map::IndexMap;
 pub use crate::interner::Interner;

@@ -128,15 +128,13 @@ wildcard_dependencies = "warn"
 [workspace.lints.rustdoc]
 unescaped_backticks = "warn"
 
+# No `[profile.dev.package."*"]`: the workspace has no dependency for it to match. No
+# `[profile.bench]` before the first bench target.
 [profile.dev]
 opt-level = 1
 debug = "line-tables-only"
 lto = "off"
 split-debuginfo = "unpacked"
-
-[profile.dev.package."*"]
-opt-level = 3
-debug = false
 
 [profile.release]
 lto = "thin"
@@ -144,9 +142,6 @@ codegen-units = 1
 panic = "abort"
 debug = "full"
 split-debuginfo = "off"
-
-[profile.bench]
-debug = "line-tables-only"
 
 [profile.release-dev]
 inherits = "release"

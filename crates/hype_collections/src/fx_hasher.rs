@@ -3,7 +3,7 @@ use core::hash::{Hash, Hasher};
 /// rustc's Fx hash: fast, and no defence against chosen keys, which a compiler's tables do not
 /// need. No table iterates in its order, so nothing the compiler prints depends on it.
 #[derive(Debug, Default, Clone, Copy)]
-pub struct FxHasher {
+pub(crate) struct FxHasher {
     hash: u64,
 }
 
