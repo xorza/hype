@@ -6,12 +6,14 @@ use math
 use math.square
 
 unsafe extern fn debug_i64(x: i64)
+unsafe extern fn debug_str(s: &Str)
 
 fn fib(n: i64) -> i64 {
     if n < 2 { n } else { fib(n - 1) + fib(n - 2) }
 }
 
 fn main() {
+    unsafe { debug_str("fib\t") }
     unsafe { debug_i64(fib(10)) }
     square(3).drop()
     math.halt()

@@ -124,7 +124,7 @@ module.exports = grammar({
 
     _place_base: ($) => choice(field("local", $.local_id), seq("(", field("base", $.place), ")")),
 
-    _constant: ($) => choice($.int, $.float, $.true, $.false, $.unit),
+    _constant: ($) => choice($.int, $.float, $.true, $.false, $.unit, $.string),
 
     // `Value`'s alternate form: the number, then its type.
     int: (_) => /-?[0-9]+_[iu]([0-9]+|size)/,
@@ -137,6 +137,10 @@ module.exports = grammar({
     false: (_) => "false",
 
     unit: (_) => "()",
+
+    // A string literal's text, quoted: each character Rust's `escape_debug` escapes as it does,
+    // and a `$` before a `{` as `\$`.
+    string: (_) => /"([^"\\]|\\.)*"/,
 
     // A module's names, then the definition's.
     // A function of a type has the type's name before it, written as a module's is.

@@ -1,5 +1,5 @@
 //! The functions of an executable that no source file holds, written as instructions: where
-//! the program starts, what a panic runs, and the one external function a program has until
+//! the program starts, what a panic runs, and the two external functions a program has until
 //! a library can print. They ask the system to write and to end the program, each system in
 //! its own way: a file here a system, with the same two functions.
 
@@ -79,25 +79,9 @@ impl Runtime<'_> {
                 offset: 0,
             });
         };
-        let pair = |rt, rt2| Inst::StpPre {
-            rt,
-            rt2,
-            base: Reg::SP,
-            offset: -16,
-        };
-        let pair_back = |rt, rt2| Inst::LdpPost {
-            rt,
-            rt2,
-            base: Reg::SP,
-            offset: 16,
-        };
 
-        // A frame as every function has one, for the system may be asked by a call, and
-        // the two registers the writing takes, which are the caller's.
+        self.enter();
         let asm = &mut *self.asm;
-        asm.push(pair(Reg::FP, Reg::LR));
-        asm.offset(ImmOp::Add, Reg::FP, Reg::SP, 0);
-        asm.push(pair(Self::BYTES, Self::LEN));
         asm.push(imm(ImmOp::Sub, Reg::SP, Reg::SP, BUFFER_SIZE));
         asm.push(imm(ImmOp::Add, text, Reg::SP, BUFFER_SIZE));
         push(asm, u64::from(b'\n'));
@@ -146,13 +130,81 @@ impl Runtime<'_> {
         asm.binary(BinaryOp::Sub, Self::LEN, Self::LEN, text);
         let failed = asm.label();
         self.write_all(Self::STDOUT, failed);
-        let asm = &mut *self.asm;
-        asm.push(imm(ImmOp::Add, Reg::SP, Reg::SP, BUFFER_SIZE));
-        asm.push(pair_back(Self::BYTES, Self::LEN));
-        asm.push(pair_back(Reg::FP, Reg::LR));
-        asm.push(Inst::Ret);
-        asm.bind(failed);
+        self.asm
+            .push(imm(ImmOp::Add, Reg::SP, Reg::SP, BUFFER_SIZE));
+        self.leave();
+        self.asm.bind(failed);
         self.exit(Self::EXIT_FAILURE);
+    }
+
+    /// `unsafe extern fn debug_str(s: &Str)`: prints the `x1` bytes at `x0` and a line end to
+    /// the standard output. It ends the program with a failure where that cannot be written.
+    pub(crate) fn debug_str(&mut self) {
+        /// The line end is a byte of the stack, in 16 of them, which keeps the stack pointer
+        /// a multiple of 16.
+        const BUFFER_SIZE: u32 = 16;
+        let byte = Reg::X9;
+        let imm = |op, rd, rn, imm| Inst::Imm { op, rd, rn, imm };
+
+        self.enter();
+        let asm = &mut *self.asm;
+        asm.push(Inst::mov(Self::BYTES, Reg::X0));
+        asm.push(Inst::mov(Self::LEN, Reg::X1));
+        let (failed, line_end) = (asm.label(), asm.label());
+        // Writing no byte would read as a failure.
+        asm.push(Inst::cmp_imm(Self::LEN, 0));
+        asm.branch_if(Cond::Eq, line_end);
+        self.write_all(Self::STDOUT, failed);
+
+        let asm = &mut *self.asm;
+        asm.bind(line_end);
+        asm.push(imm(ImmOp::Sub, Reg::SP, Reg::SP, BUFFER_SIZE));
+        asm.mov_imm(byte, u64::from(b'\n'));
+        asm.push(Inst::Store {
+            width: Width::B,
+            rt: byte,
+            base: Reg::SP,
+            offset: 0,
+        });
+        asm.offset(ImmOp::Add, Self::BYTES, Reg::SP, 0);
+        asm.mov_imm(Self::LEN, 1);
+        self.write_all(Self::STDOUT, failed);
+        self.asm
+            .push(imm(ImmOp::Add, Reg::SP, Reg::SP, BUFFER_SIZE));
+        self.leave();
+        self.asm.bind(failed);
+        self.exit(Self::EXIT_FAILURE);
+    }
+
+    /// A frame as every function has one, for the system may be asked by a call, and the
+    /// two registers the writing takes, which are the caller's.
+    fn enter(&mut self) {
+        self.asm.push(Inst::StpPre {
+            rt: Reg::FP,
+            rt2: Reg::LR,
+            base: Reg::SP,
+            offset: -16,
+        });
+        self.asm.offset(ImmOp::Add, Reg::FP, Reg::SP, 0);
+        self.asm.push(Inst::StpPre {
+            rt: Self::BYTES,
+            rt2: Self::LEN,
+            base: Reg::SP,
+            offset: -16,
+        });
+    }
+
+    /// Gives the caller back its registers and returns to it.
+    fn leave(&mut self) {
+        for (rt, rt2) in [(Self::BYTES, Self::LEN), (Reg::FP, Reg::LR)] {
+            self.asm.push(Inst::LdpPost {
+                rt,
+                rt2,
+                base: Reg::SP,
+                offset: 16,
+            });
+        }
+        self.asm.push(Inst::Ret);
     }
 
     /// Writes the [`LEN`](Self::LEN) bytes at [`BYTES`](Self::BYTES) to a file, in as many

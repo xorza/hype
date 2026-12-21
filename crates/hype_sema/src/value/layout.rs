@@ -20,6 +20,11 @@ impl Layout {
     pub(crate) const BOOL: Self = Self::scalar(1);
     /// Of a reference: an address, which is 64 bits on every target there is.
     pub(crate) const POINTER: Self = Self::scalar(8);
+    /// Of a reference to a `Str`: its address, then its length in bytes, a `usize`.
+    pub(crate) const WIDE_POINTER: Self = Self {
+        size: 2 * Self::POINTER.size,
+        align: Self::POINTER.align,
+    };
 
     /// Of a value held in `size` bytes, at a multiple of them.
     const fn scalar(size: u64) -> Self {

@@ -1,6 +1,6 @@
-use core::fmt;
+use core::fmt::{self, Write as _};
 
-use hype_collections::Id;
+use hype_collections::{Id, StrInterner};
 use hype_syntax::{FloatType, IntType, Signedness};
 
 pub(crate) mod bin_op;
@@ -27,6 +27,18 @@ pub enum Value {
     },
     Bool(bool),
     Unit,
+    /// The text of a string literal, in the program's interner of names and text. Its value
+    /// is a `&Str` to the text, which the program holds as long as it runs.
+    Str(Id<str>),
+}
+
+/// A value as a program writes it: without its type, or with `{:#}` a number with its
+/// suffix, as `5_i64`.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct ValueText<'a> {
+    pub(crate) value: Value,
+    /// Where a text is.
+    pub(crate) texts: &'a StrInterner,
 }
 
 impl Value {
@@ -74,32 +86,48 @@ impl Value {
     }
 }
 
-/// The value as a program writes it: without its type, or with `{:#}` a number with its
-/// suffix, as `5_i64`.
-impl fmt::Display for Value {
+impl fmt::Display for ValueText<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let ty: &dyn fmt::Display = match self {
-            Self::Int { ty, bits } => {
+        let ty: &dyn fmt::Display = match &self.value {
+            Value::Int { ty, bits } => {
                 match ty.signedness() {
                     Signedness::Signed => write!(f, "{}", bits.cast_signed()),
                     Signedness::Unsigned => write!(f, "{bits}"),
                 }?;
                 ty
             }
-            Self::Float { ty, bits } => {
+            Value::Float { ty, bits } => {
                 match ty {
-                    FloatType::F32 => write!(f, "{:?}", Self::f32_of(*bits)),
+                    FloatType::F32 => write!(f, "{:?}", Value::f32_of(*bits)),
                     FloatType::F64 => write!(f, "{:?}", f64::from_bits(*bits)),
                 }?;
                 ty
             }
-            Self::Bool(value) => return write!(f, "{value}"),
-            Self::Unit => return f.write_str("()"),
+            Value::Bool(value) => return write!(f, "{value}"),
+            Value::Unit => return f.write_str("()"),
+            &Value::Str(text) => return Self::quoted(&self.texts[text], f),
         };
         if f.alternate() {
             write!(f, "_{ty}")?;
         }
         Ok(())
+    }
+}
+
+impl ValueText<'_> {
+    /// `text` as a string literal that holds it: Rust's escapes, which are the language's,
+    /// and `\$` where a `${` would begin a substitution. A `'` takes none in a string.
+    fn quoted(text: &str, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_char('"')?;
+        let mut chars = text.chars().peekable();
+        while let Some(c) = chars.next() {
+            match c {
+                '$' if chars.peek() == Some(&'{') => f.write_str("\\$")?,
+                '\'' => f.write_char(c)?,
+                _ => write!(f, "{}", c.escape_debug())?,
+            }
+        }
+        f.write_char('"')
     }
 }
 
@@ -110,9 +138,19 @@ mod tests {
 
     use super::*;
 
+    /// A value that is no text, as it prints.
+    fn shown(value: Value) -> ValueText<'static> {
+        static NO_TEXT: StrInterner = StrInterner::new();
+        ValueText {
+            value,
+            texts: &NO_TEXT,
+        }
+    }
+
     /// The value as it prints, or `None` where the type does not hold it.
     fn int(ty: &str, magnitude: u64, is_negative: bool) -> Option<String> {
-        Value::int(int::named(ty), magnitude, is_negative).map(|value| format!("{value}"))
+        let value = Value::int(int::named(ty), magnitude, is_negative);
+        value.map(|value| format!("{}", shown(value)))
     }
 
     #[test]
@@ -189,7 +227,7 @@ mod tests {
     fn a_float_is_the_nearest_its_type_holds() {
         use FloatType::{F32, F64};
         let float = |ty: FloatType, decimal: &str, is_negative: bool| {
-            Value::float(ty, decimal, is_negative).map(|value| format!("{value}"))
+            Value::float(ty, decimal, is_negative).map(|value| format!("{}", shown(value)))
         };
         assert_eq!(float(F64, "0.5", false).as_deref(), Some("0.5"));
         assert_eq!(float(F64, "2.5e-3", true).as_deref(), Some("-0.0025"));
@@ -226,28 +264,44 @@ mod tests {
 
     #[test]
     fn the_other_values_print_as_written() {
-        assert_eq!(format!("{}", Value::Bool(true)), "true");
-        assert_eq!(format!("{}", Value::Bool(false)), "false");
-        assert_eq!(format!("{}", Value::Unit), "()");
+        assert_eq!(format!("{}", shown(Value::Bool(true))), "true");
+        assert_eq!(format!("{}", shown(Value::Bool(false))), "false");
+        assert_eq!(format!("{}", shown(Value::Unit)), "()");
+        // A text as a literal of it, with `{:#}` or without: `\$` before a `{` alone, and no
+        // escape for a `'`.
+        let mut texts = StrInterner::new();
+        let text = texts.intern("a\"b\\ \n\t\0é' $5 ${x}\u{7f}");
+        let text = ValueText {
+            value: Value::Str(text),
+            texts: &texts,
+        };
+        let literal = r#""a\"b\\ \n\t\0é' $5 \${x}\u{7f}""#;
+        assert_eq!(format!("{text}"), literal);
+        assert_eq!(format!("{text:#}"), literal);
+        let empty = ValueText {
+            value: Value::Str(texts.intern("")),
+            texts: &texts,
+        };
+        assert_eq!(format!("{empty}"), r#""""#);
     }
 
     #[test]
     fn a_number_prints_with_its_type_when_asked() {
         let minus_three = Value::int(int::named("i7"), 3, true).unwrap();
-        assert_eq!(format!("{minus_three:#}"), "-3_i7");
+        assert_eq!(format!("{:#}", shown(minus_three)), "-3_i7");
         let most = Value::int(int::named("usize"), u64::MAX, false).unwrap();
-        assert_eq!(format!("{most:#}"), "18446744073709551615_usize");
+        assert_eq!(format!("{:#}", shown(most)), "18446744073709551615_usize");
         let narrow = Value::Float {
             ty: FloatType::F32,
             bits: u64::from(1.5_f32.to_bits()),
         };
-        assert_eq!(format!("{narrow:#}"), "1.5_f32");
+        assert_eq!(format!("{:#}", shown(narrow)), "1.5_f32");
         let wide = Value::Float {
             ty: FloatType::F64,
             bits: (-0.0_f64).to_bits(),
         };
-        assert_eq!(format!("{wide:#}"), "-0.0_f64");
-        assert_eq!(format!("{:#}", Value::Bool(true)), "true");
-        assert_eq!(format!("{:#}", Value::Unit), "()");
+        assert_eq!(format!("{:#}", shown(wide)), "-0.0_f64");
+        assert_eq!(format!("{:#}", shown(Value::Bool(true))), "true");
+        assert_eq!(format!("{:#}", shown(Value::Unit)), "()");
     }
 }

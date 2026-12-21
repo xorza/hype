@@ -79,7 +79,7 @@ impl Frame {
                 Repr::Aggregate if is_param => {
                     Home::Indirect(slot(Self::POINTER_SIZE, Self::POINTER_SIZE))
                 }
-                Repr::Aggregate | Repr::Scalar(_) => {
+                Repr::Aggregate | Repr::Pair(..) | Repr::Scalar(_) => {
                     let layout = program.layout(local.ty);
                     let layout = layout.expect("a type of a checked body has its layout");
                     Home::Direct(slot(layout.size, layout.align))

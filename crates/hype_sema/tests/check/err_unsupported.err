@@ -35,8 +35,8 @@ src/main.hype:9:13: error: the compiler does not check this yet
     let a = 'a'
             ^^^
 src/main.hype:10:13: error: the compiler does not check this yet
-    let b = "text"
-            ^^^^^^
+    let b = *"text"
+            ^^^^^^^
 src/main.hype:11:13: error: the compiler does not check this yet
     let c = (x: 1_i32)
             ^^^^^^^^^^

@@ -2,7 +2,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 use core::fmt::Write;
 
-use hype_collections::{IndexMap, index};
+use hype_collections::{Id, IndexMap, index};
 use hype_link::{DatumId, DatumKind, FunctionId, ImportId, Object};
 use hype_sema::{DefId, PanicKind, Program, Repr, Scalar};
 use hype_source::{FileId, Location};
@@ -11,8 +11,8 @@ use hype_syntax::{BitWidth, IntType, Signedness};
 use crate::error::CodegenError;
 
 /// What the program's code names: its functions, each with the id the object gives it, in
-/// the order they were first named, which is the order they are written in; and the lines
-/// its panics print. A function is written because one before it names it, so the object
+/// the order they were first named, which is the order they are written in; the lines its
+/// panics print; and the text of its string literals. A function is written because one before it names it, so the object
 /// holds what `main` reaches and nothing else.
 #[derive(Debug, Default)]
 pub(crate) struct Symbols {
@@ -22,7 +22,8 @@ pub(crate) struct Symbols {
     queue: Vec<Item>,
     /// How many of them the object holds: the first ones.
     written: usize,
-    lines: IndexMap<(PanicKind, FileId, u32), PanicLine>,
+    lines: IndexMap<(PanicKind, FileId, u32), Text>,
+    texts: IndexMap<Id<str>, Text>,
     /// The functions of the system's library the code calls.
     imports: IndexMap<Import, ImportId>,
     /// A buffer for a line and for a name.
@@ -38,6 +39,8 @@ pub(crate) enum Item {
     Panic,
     /// `unsafe extern fn debug_i64(x: i64)`, which prints a number until a library can.
     DebugI64,
+    /// `unsafe extern fn debug_str(s: &Str)`, which prints a text until a library can.
+    DebugStr,
     /// A function with a body.
     Def(DefId),
 }
@@ -61,9 +64,9 @@ impl Import {
     }
 }
 
-/// The line a panic prints, as data of the executable.
+/// Text as data of the executable: a line a panic prints, or a string literal's.
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct PanicLine {
+pub(crate) struct Text {
     pub(crate) datum: DatumId,
     /// Its bytes.
     pub(crate) len: u32,
@@ -97,19 +100,21 @@ impl Symbols {
             return Ok(self.function(Item::Def(callee)));
         }
         let (params, ret) = program.signature_types(callee);
-        let takes_i64 = matches!(
-            params,
-            &[param] if program.repr(param) == Repr::Scalar(Scalar::Int(Self::I64))
-        );
-        let returns_unit = program.repr(ret) == Repr::Scalar(Scalar::Unit);
-        let is_debug_i64 = program.name(callee) == "debug_i64"
-            && takes_i64
-            && returns_unit
-            && !program.is_never(ret);
-        if !is_debug_i64 {
+        let returns_unit =
+            program.repr(ret) == Repr::Scalar(Scalar::Unit) && !program.is_never(ret);
+        let takes = |repr| matches!(params, &[param] if program.repr(param) == repr);
+        let item = match program.name(callee) {
+            "debug_i64" if takes(Repr::Scalar(Scalar::Int(Self::I64))) => Item::DebugI64,
+            // The one pair there is: a `&Str`.
+            "debug_str" if takes(Repr::Pair(Scalar::Pointer, Scalar::Int(IntType::Usize))) => {
+                Item::DebugStr
+            }
+            _ => return Err(CodegenError::NoExtern { callee }),
+        };
+        if !returns_unit {
             return Err(CodegenError::NoExtern { callee });
         }
-        Ok(self.function(Item::DebugI64))
+        Ok(self.function(item))
     }
 
     /// A function of the system's library: imported once, however many calls name it.
@@ -135,6 +140,7 @@ impl Symbols {
             Item::Start => self.text.push_str("_start"),
             Item::Panic => self.text.push_str("panic"),
             Item::DebugI64 => self.text.push_str("debug_i64"),
+            Item::DebugStr => self.text.push_str("debug_str"),
             Item::Def(def) => {
                 write!(self.text, "{}", program.def_path(def)).expect("a `String` takes it");
             }
@@ -147,25 +153,32 @@ impl Symbols {
 
     /// The line a panic of a kind at a place prints: one datum, however many checks print
     /// it.
-    pub(crate) fn panic_line(
-        &mut self,
-        program: &Program,
-        kind: PanicKind,
-        at: Location,
-    ) -> PanicLine {
+    pub(crate) fn panic_line(&mut self, program: &Program, kind: PanicKind, at: Location) -> Text {
         let key = (kind, at.file, at.span.start());
         if let Some(&line) = self.lines.get(&key) {
             return line;
         }
         self.text.clear();
         writeln!(self.text, "{}", program.panic_line(kind, at)).expect("a `String` takes it");
-        let line = PanicLine {
-            datum: self
-                .object
-                .add_datum(self.text.as_bytes(), 1, DatumKind::ReadOnly),
-            len: index::from_usize(self.text.len()),
-        };
+        let line = Self::add_text(&mut self.object, &self.text);
         self.lines.insert(key, line);
         line
+    }
+
+    /// The text of a string literal: one datum, however many places name it.
+    pub(crate) fn text(&mut self, program: &Program, text: Id<str>) -> Text {
+        if let Some(&datum) = self.texts.get(&text) {
+            return datum;
+        }
+        let datum = Self::add_text(&mut self.object, program.text(text));
+        self.texts.insert(text, datum);
+        datum
+    }
+
+    fn add_text(object: &mut Object, text: &str) -> Text {
+        Text {
+            datum: object.add_datum(text.as_bytes(), 1, DatumKind::ReadOnly),
+            len: index::from_usize(text.len()),
+        }
     }
 }

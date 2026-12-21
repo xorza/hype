@@ -33,6 +33,7 @@ fn fields(mut p: Player, mut best: i32) {
     *view.best = view.player.hp
     read(view.player).drop()
     read(&Player(hp: 1)).drop()
+    read(&mut p).drop()
 }
 
 fn through(view: View, unique: &mut View, twice: &mut &mut i32) {

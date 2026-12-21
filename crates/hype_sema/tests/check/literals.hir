@@ -90,8 +90,9 @@ main.main() -> ()
       Binding u: u8
       Literal 55: u8
     value: Drop: ()
-      Field byte: u8
-        Binding s: Sample
+      Move: u8
+        Field byte: u8
+          Binding s: Sample
 main.bounds() -> ()
   Block: ()
     Let a: i1
@@ -126,3 +127,21 @@ main.bounds() -> ()
       Literal -1500.0: f64
     Let p: f32
       Literal 3.4028235e38: f32
+main.named(s: &Str) -> &Str
+  Block: &Str
+    value: Binding s: &Str
+main.texts() -> ()
+  Block: ()
+    Let a: &Str
+      Literal "plain": &Str
+    Let b: &Str
+      Literal "": &Str
+    Let c: &Str
+      Literal "tab\t, \"quoted\", 'single', back\\slash, éA, \${kept}, {brace} and $5": &Str
+    Let d: &Str
+      Call named: &Str
+        Binding a: &Str
+    Let e: &&Str
+      Ref: &&Str
+        Call named: &Str
+          Literal "lent": &Str

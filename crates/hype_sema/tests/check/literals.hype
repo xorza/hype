@@ -57,3 +57,14 @@ fn bounds() {
     let o = -1.5e3_f64
     let p: f32 = 3.4028235e38
 }
+
+fn named(s: &Str) -> &Str { s }
+
+fn texts() {
+    // Each escape is its character, and the text prints as a literal of it.
+    let a = "plain"
+    let b: &Str = ""
+    let c = "tab\t, \"quoted\", 'single', back\\slash, \u{e9}\x41, \${kept}, {brace} and $5"
+    let d = named(a)
+    let e = &named("lent")
+}

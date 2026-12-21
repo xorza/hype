@@ -1,3 +1,5 @@
+use alloc::string::String;
+
 use crate::error::SyntaxErrorKind;
 
 /// One escape of a string or a character literal, from its backslash.
@@ -89,9 +91,45 @@ impl Escape {
     }
 }
 
+/// Appends the text a `StrText` token stands for to `out`, each escape as its character.
+/// `text` is the token's whole text, in a tree with no error, so every escape in it is whole.
+pub fn unescape(text: &str, out: &mut String) {
+    let mut rest = 0;
+    while let Some(backslash) = text[rest..].find('\\') {
+        let start = rest + backslash;
+        out.push_str(&text[rest..start]);
+        let escape = Escape::scan(text, start);
+        out.push(
+            escape
+                .value
+                .expect("a tree with no error holds whole escapes"),
+        );
+        rest = escape.end;
+    }
+    out.push_str(&text[rest..]);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_text_is_its_characters_with_each_escape_read() {
+        let unescaped = |text: &str| {
+            let mut out = String::from(">");
+            unescape(text, &mut out);
+            out
+        };
+        // What `out` held stays before it.
+        assert_eq!(unescaped(""), ">");
+        assert_eq!(unescaped("plain é"), ">plain é");
+        assert_eq!(unescaped(r"\n"), ">\n");
+        assert_eq!(unescaped(r"\\"), ">\\");
+        assert_eq!(
+            unescaped(r#"a\n\"b\u{e9} {x} $5 \${y}\x41"#),
+            ">a\n\"bé {x} $5 ${y}A"
+        );
+    }
 
     #[test]
     fn every_escape_gives_its_character() {

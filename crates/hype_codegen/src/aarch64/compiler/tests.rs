@@ -1,5 +1,7 @@
+use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
+use core::fmt::Write as _;
 
 use hype_link::{DatumId, FunctionId, RelocationKind};
 
@@ -27,6 +29,7 @@ fn written(source: &str) -> Result<Vec<Written>, CodegenError> {
             Item::Start => String::from("_start"),
             Item::Panic => String::from("panic"),
             Item::DebugI64 => String::from("debug_i64"),
+            Item::DebugStr => String::from("debug_str"),
             Item::Def(def) => String::from(program.name(def)),
         };
         functions.push(Written {
@@ -228,4 +231,103 @@ fn an_external_function_is_one_the_compiler_provides() {
     assert!(no_extern(
         "unsafe extern fn debug_i64(x: i64) -> Never\nfn main() { unsafe { debug_i64(1) } }"
     ));
+    // A `&Str` in, and nothing out.
+    assert!(!no_extern(
+        "unsafe extern fn debug_str(s: &Str)\nfn main() { unsafe { debug_str(\"a\") } }"
+    ));
+    assert!(no_extern(
+        "unsafe extern fn debug_str(x: i64)\nfn main() { unsafe { debug_str(1) } }"
+    ));
+    assert!(no_extern(
+        "unsafe extern fn debug_str(s: &Str, t: &Str)\nfn main() { unsafe { debug_str(\"a\", \"b\") } }"
+    ));
+    assert!(no_extern(
+        "unsafe extern fn debug_str(s: &Str) -> i64\nfn main() { unsafe { debug_str(\"a\").drop() } }"
+    ));
+}
+
+#[test]
+fn a_place_past_what_an_instruction_reaches_is_added_through_a_register() {
+    // `S0` is 16 bytes and each next one twice the last, so `S21` is 32 MiB, its `b` 16 MiB
+    // in, and the `b` of that 8 MiB further: 25 165 824 bytes, `0x180 << 16`, where the first
+    // `a`s lead to an `i64`.
+    let mut source = String::from("struct S0 { a: i64, b: i64 }\n");
+    for n in 1..22 {
+        writeln!(source, "struct S{n} {{ a: S{m}, b: S{m} }}", m = n - 1).unwrap();
+    }
+    let place = format!("s.b.b{}", ".a".repeat(20));
+    writeln!(
+        source,
+        "fn far(s: &mut S21) -> i64 {{\n    {place} = 7\n    {place}\n}}"
+    )
+    .unwrap();
+    source.push_str("fn never() -> &mut S21 { loop { } }\nfn main() { far(never()).drop() }");
+    let functions = written(&source).unwrap();
+    let far = functions.iter().find(|it| it.name == "far").unwrap();
+    let (sp, fp) = (Reg::SP, Reg::FP);
+    let imm = |op, rd, rn, imm| Inst::Imm { op, rd, rn, imm };
+    let load = |rt, base, offset| Inst::Load {
+        kind: LoadKind::X,
+        rt,
+        base,
+        offset,
+    };
+    let store = |rt, base, offset| Inst::Store {
+        width: Width::X,
+        rt,
+        base,
+        offset,
+    };
+    let far_offset = Inst::MovZ {
+        rd: Reg::X11,
+        imm: 0x180,
+        word: 1,
+    };
+    let add = |rd, rn| Inst::Binary {
+        op: BinaryOp::Add,
+        rd,
+        rn,
+        rm: Reg::X11,
+    };
+    assert_eq!(
+        far.words,
+        words(&[
+            // The result at 0 and the reference at 8.
+            Inst::StpPre {
+                rt: fp,
+                rt2: Reg::LR,
+                base: sp,
+                offset: -16,
+            },
+            imm(ImmOp::Add, fp, sp, 0),
+            imm(ImmOp::Sub, sp, sp, 16),
+            store(Reg::X0, sp, 8),
+            // `(*_1).b.b.a… = 7_i64`: the address written to in `x16`.
+            Inst::MovZ {
+                rd: Reg::X9,
+                imm: 7,
+                word: 0,
+            },
+            load(Reg::X16, sp, 8),
+            far_offset,
+            add(Reg::X16, Reg::X16),
+            store(Reg::X9, Reg::X16, 0),
+            // `_0 = (*_1).b.b.a…`: the address read from in `x17`, and its sum in the register
+            // loaded.
+            load(Reg::X17, sp, 8),
+            far_offset,
+            add(Reg::X9, Reg::X17),
+            load(Reg::X9, Reg::X9, 0),
+            store(Reg::X9, sp, 0),
+            load(Reg::X0, sp, 0),
+            imm(ImmOp::Add, sp, fp, 0),
+            Inst::LdpPost {
+                rt: fp,
+                rt2: Reg::LR,
+                base: sp,
+                offset: 16,
+            },
+            Inst::Ret,
+        ])
+    );
 }

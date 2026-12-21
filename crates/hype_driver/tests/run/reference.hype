@@ -1,8 +1,90 @@
+//- package
+name = "corpus.reference"
+unsafe = true
+//- main
+unsafe extern fn debug_i64(x: i64)
+
+struct Pack { weight: i64, count: u8 }
+struct Player { hp: i64, pack: Pack }
+// A struct that holds references, copied with them.
+struct View { player: &Player, best: &mut i64 }
+
+fn print(x: i64) { unsafe { debug_i64(x) } }
+
 fn bump(n: &mut i64) {
     *n += 1
+}
+
+fn heaviest(player: &Player) -> i64 { player.pack.weight }
+
+fn load(player: &mut Player, by: i64) {
+    player.pack.weight += by
+    bump(&mut player.hp)
+}
+
+// A field of a struct the caller passed, which is in the caller's copy.
+fn lighter(mut pack: Pack) -> i64 {
+    let weight = &mut pack.weight
+    *weight -= 1
+    pack.weight
+}
+
+fn hp_of(player: &Player) -> &i64 { &player.hp }
+
+fn hp_to_change(player: &mut Player) -> &mut i64 { &mut player.hp }
+
+fn read(n: &i64) -> i64 { *n }
+
+fn record(view: View) {
+    *view.best = view.player.hp * 100 + view.player.pack.weight
+}
+
+fn twice(n: &mut &mut i64) {
+    **n *= 2
+}
+
+fn replace(player: &mut Player) {
+    *player = Player(hp: 9, pack: Pack(weight: 8, count: 7))
 }
 
 fn main() {
     mut n = 1_i64
     bump(&mut n)
+    print(n)
+
+    mut player = Player(hp: 10, pack: Pack(weight: 3, count: 1))
+    load(&mut player, 4)
+    print(player.hp)
+    print(heaviest(&player))
+    print(lighter(Pack(weight: 5, count: 2)))
+    print(*hp_of(&player))
+    // A `&mut` in no place, lent as shared.
+    *hp_to_change(&mut player) += 1
+    print(read(hp_to_change(&mut player)))
+
+    mut best = 0_i64
+    record(View(player: &player, best: &mut best))
+    print(best)
+
+    mut r = &mut n
+    twice(&mut r)
+    print(n)
+    let shared = &player
+    let rr = &shared
+    print(rr.pack.weight + (**rr).hp)
+
+    replace(&mut player)
+    let pack = &player.pack
+    print(pack.weight * 10 + 7)
+
+    // A reference to a local of each turn of a loop.
+    mut i = 0_i64
+    mut sum = 0_i64
+    while i < 3 {
+        let square = i * i
+        let at = &square
+        sum += *at
+        i += 1
+    }
+    print(sum)
 }

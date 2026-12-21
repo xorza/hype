@@ -60,6 +60,14 @@ impl From<Entity> for Named {
     }
 }
 
+/// What a written type stands behind.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Behind {
+    Nothing,
+    /// A `&` or a `&mut`: the type is what it refers to.
+    Reference,
+}
+
 /// Where the walk over the structs is with one of them.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Visit {
@@ -334,9 +342,14 @@ impl<'p> Resolver<'p> {
     /// else, as a body, which names any. A private type named for a `pub` item is reported
     /// and is the type all the same.
     pub(crate) fn ty(&mut self, node: NodeId, visibility: Visibility) -> TyId {
+        self.ty_behind(node, visibility, Behind::Nothing)
+    }
+
+    /// The type written at `node`, which a reference reaches where `behind` says so.
+    fn ty_behind(&mut self, node: NodeId, visibility: Visibility, behind: Behind) -> TyId {
         let named = match self.node(node) {
             Node::Unit => return self.intern(TyKind::Unit),
-            Node::Paren { inner } => return self.ty(inner, visibility),
+            Node::Paren { inner } => return self.ty_behind(inner, visibility, behind),
             Node::Unary {
                 op: op @ (UnaryOp::Ref | UnaryOp::RefMut),
                 operand,
@@ -345,7 +358,7 @@ impl<'p> Resolver<'p> {
                     UnaryOp::Ref => Mutability::Shared,
                     _ => Mutability::Mutable,
                 };
-                let pointee = self.ty(operand, visibility);
+                let pointee = self.ty_behind(operand, visibility, Behind::Reference);
                 return self.reference(mutability, pointee);
             }
             Node::Name => self.name(self.first_token(node)),
@@ -360,6 +373,15 @@ impl<'p> Resolver<'p> {
             Ok(Named::Builtin(Builtin::Number(NumberType::Float(ty)))) => TyKind::Float(ty),
             Ok(Named::Builtin(Builtin::Bool)) => TyKind::Bool,
             Ok(Named::Builtin(Builtin::Never)) => TyKind::Never,
+            Ok(Named::Builtin(Builtin::Str)) => match behind {
+                Behind::Reference => TyKind::Str,
+                // Where its length would be is not decided: a value of no size the type
+                // states.
+                Behind::Nothing => {
+                    self.unsupported(node);
+                    TyKind::Error
+                }
+            },
             Ok(Named::Builtin(Builtin::Unchecked)) => {
                 self.unsupported(node);
                 TyKind::Error
@@ -530,11 +552,22 @@ impl<'p> Resolver<'p> {
                 unreachable!("a block's node is its `impl`");
             };
             let ty = self.ty(written, Visibility::Private);
+            let at = self.at(written);
             let target = match self.program.types[ty] {
-                // Where a block may stand for a struct of another module is not decided.
                 TyKind::Adt { def } if self.program.defs[def].module == module => Ok(def),
+                TyKind::Adt { def } => {
+                    let declared = self.program.def_location(def);
+                    Err(self.error(SemaError::ImplElsewhere { at, declared }))
+                }
                 TyKind::Error => Err(Reported(())),
-                _ => Err(self.unsupported(written)),
+                TyKind::Bool
+                | TyKind::Int(_)
+                | TyKind::Float(_)
+                | TyKind::Unit
+                | TyKind::Never
+                | TyKind::Ref { .. } => Err(self.error(SemaError::ImplBuiltin { ty, at })),
+                TyKind::Infer(_) => unreachable!("a type written is stated"),
+                TyKind::Str => unreachable!("a `Str` is reached through a reference alone"),
             };
             self.program.impls[block].target = Lazy::Done(target);
         }

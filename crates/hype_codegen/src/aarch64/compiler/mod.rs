@@ -74,6 +74,7 @@ impl Compiler {
             }
             Item::Panic => self.runtime().panic(),
             Item::DebugI64 => self.runtime().debug_i64(),
+            Item::DebugStr => self.runtime().debug_str(),
             Item::Def(def) => {
                 let mir = program.mir(def);
                 self.frame
@@ -94,7 +95,7 @@ impl Compiler {
         let finished = self.asm.finish();
         finished.map_err(|TooLarge| match item {
             Item::Def(def) => CodegenError::FunctionTooLarge { def },
-            Item::Start | Item::Panic | Item::DebugI64 => {
+            Item::Start | Item::Panic | Item::DebugI64 | Item::DebugStr => {
                 unreachable!("the runtime is a few instructions")
             }
         })?;

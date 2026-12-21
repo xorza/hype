@@ -204,7 +204,7 @@ impl Hir {
         let mut children: [(&str, Option<ExprId>); 3] = [("", None); 3];
         let mut list = IdList::default();
         match self.exprs[expr] {
-            Expr::Literal(value) => write!(out, "Literal {}", program.values[value]),
+            Expr::Literal(value) => write!(out, "Literal {}", program.value_text(value)),
             Expr::Binding(id) => write!(out, "Binding {}", binding(id)),
             Expr::Let { binding: id, value } => {
                 children[0] = ("", Some(value));

@@ -94,8 +94,8 @@ module.exports = grammar({
     // `&mut Player`, and `&&u8` for a reference to one.
     reference: ($) => seq("&", optional(seq("mut", " ")), field("pointee", $._type)),
 
-    // `Value`'s plain form: the number with no type after it.
-    _value: ($) => choice($.int, $.float, $.true, $.false, $.unit),
+    // `Value`'s plain form: a number with no type after it, or a quoted text.
+    _value: ($) => choice($.int, $.float, $.true, $.false, $.unit, $.string),
 
     int: (_) => /-?[0-9]+/,
 
@@ -107,6 +107,10 @@ module.exports = grammar({
     false: (_) => "false",
 
     unit: (_) => "()",
+
+    // A string literal's text, quoted: each character Rust's `escape_debug` escapes as it does,
+    // and a `$` before a `{` as `\$`.
+    string: (_) => /"([^"\\]|\\.)*"/,
 
     // A module's names, then the definition's: a function of a type has the type's before it,
     // written as a module's is.

@@ -9,8 +9,9 @@ main.main() -> ()
           Binding p: Player
         Call size: u32
     Drop: ()
-      Field height: u32
-        Binding tile: Tile
+      Move: u32
+        Field height: u32
+          Binding tile: Tile
     Let other: Tile
       Struct: Tile
         height: Literal 1: u32
@@ -19,8 +20,9 @@ main.main() -> ()
             Binding p: Player
           Literal 0: u32
     value: Drop: ()
-      Field solid: bool
-        Binding other: Tile
+      Move: bool
+        Field solid: bool
+          Binding other: Tile
 player.spawn(id: u32) -> Player
   Block: Player
     value: Struct: Player

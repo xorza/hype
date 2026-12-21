@@ -43,7 +43,8 @@ main.main() -> ()
     Drop: ()
       Call value: i32
     Drop: ()
-      Binding a: i32
+      Move: i32
+        Binding a: i32
     Call unit: ()
     Drop: ()
       Call unit: ()
@@ -54,7 +55,8 @@ main.main() -> ()
       Let inner: i32
         Binding b: i32
       value: Drop: ()
-        Binding inner: i32
+        Move: i32
+          Binding inner: i32
     Let inner#1: i32
       Block: i32
         value: Binding b: i32

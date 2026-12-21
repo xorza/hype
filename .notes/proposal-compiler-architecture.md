@@ -2054,26 +2054,6 @@ The batches follow what each stands on, and three things come before their first
 - **A batch that held two things is two**, a letter each, so every commit ends at a command
   that does something new and the numbers other sections name stay.
 
-## Batch 7a: References and moves
-
-- [ ] A reference in the interpreter is a `Pointer`, and one used past its target's life is
-  `Outcome::Undefined`, which safe code never reaches; in the backend it is an address.
-  `Program::not_run_yet`, `Program::unrun` and what asks them are deleted. Tests: `run/reference`
-  prints what it computes; a method that changes its `self` through a `&mut`, in `run/`.
-- [ ] `Str`: a literal is a `&Str` into read-only data, two words. `extern fn debug_str(s: &Str)`
-  joins `debug_i64`: the one `extern fn` that takes a reference, which the checker lets through
-  by its name until batch 15 deletes it, as an `extern fn` takes what a register passes. Tests:
-  the layout of `&Str`; a `run/` case; any other `extern fn` with a `&Str` refused.
-- [ ] What `DESIGN.md` now says of moves and methods, each refused or left as it was until
-  now: `.move()` and `.drop()` of a copyable place end it; `.move()` of a value in no place
-  is its error; a `&mut T` in no place is lent where a `&T` is expected; an `impl` block for
-  a type of another module, and an `extern fn` in a block, each its error with its reason; a
-  method called through its type. An enum's block comes with batch 8, and a built-in type's
-  block marked `@lang` with batch 10a. Tests: `n.move()` then `n`, and `n.drop()` then `n`,
-  for an `i32` and a `@derive`-less struct alike, the same error; `make().move()` refused
-  and `make().name.move()` allowed; a call's `&mut` result passed as `&`, on both engines;
-  `Player.heal(&mut p, 5)` to the `Mir` of `p.heal(5)`; `impl i32 { … }`, its error.
-
 ## Batch 7b: Borrows
 
 - [ ] `Signature::result_from` by `DESIGN.md`'s rules, a trait's with batch 10. Tests: each
@@ -2456,12 +2436,6 @@ The batches follow what each stands on, and three things come before their first
   module, and its functions are found by its type and their name, in `Program::methods`. A
   function names its block in `Def::impl_block`; a variant's enum and a closure's function,
   which `parent` was to name too, are decided with them.
-- **Batch 7a, a body that holds a reference is checked and neither lowered nor run**, so each
-  item of the batch ends at a gate: `Program::not_run_yet` names the first such body, the
-  driver prints it for `interpret`, `build` and `run`, and the interpreter and the backend
-  assert there is none. A method that takes its value, and a function called on its type, run.
-  The item that makes a reference a `Pointer` stands before the `Str` item, whose `run/` case
-  needs it.
 - **Batch 7a, a function of a type is written `main.Player.new`** in a `.hir`, a `.mir`, an
   error and an executable's symbols, the type's name where a module's would be: no module has
   an item and a module of one name, so the path names one thing. The editors' grammars tell
@@ -2497,8 +2471,40 @@ The batches follow what each stands on, and three things come before their first
   would cost one. The dataflow holds two sets, the places that may hold a value and those
   that may hold none, as rustc's two analyses: a drop is decided from both.
 - **Batch 7a, the interpreter unsets a local's bytes where its storage ends**, as rustc's
-  ends the local's allocation: a read past it is `Undefined::Unset`, which the item on
-  references stands on. A storage statement costs a step of fuel, as any statement.
+  ends the local's allocation, and begins its next life: a read of the local past there is
+  `Undefined::Unset`, and one through a reference made before `Undefined::Dead`. A storage
+  statement costs a step of fuel, as any statement.
+- **Batch 7a, a `Pointer` is an allocation, its life and an offset**, with no `Origin`: an
+  allocation's slot holds one local after another, so a number no other life of the run had
+  tells a reference to the local that ended from one to the local that holds the slot now, as
+  Miri's allocation ids tell them. Each pointer written to an allocation stands in a list
+  beside its bytes, which hold its offset, and a copy carries the ones wholly inside it, as
+  rustc's interpreter keeps provenance; `Allocation` has no `align` and no `mutability` yet.
+- **Batch 7a, a string literal is `Value::Str`**, its text in the interner of names, where the
+  plan's values had no text. Before its first call the machine holds each literal's text in
+  an allocation of its own below every call's, set and outside the 8 MiB the calls take, as an
+  executable holds it as data: `Program::globals` and `Origin::Global` wait for comptime. An
+  external call's `&Str` is read into the machine as the run stops, `ExternArg::Text`, which
+  `Machine::text` gives, where the plan had the caller read `Machine::memory`.
+- **Batch 7a, a `&Str` is `Repr::Pair`**, two scalars of a word each, its address and its
+  length, as rustc's `ScalarPair`: copied as any value, and passed and returned in two
+  registers. Where one integer register is left, the pair takes two slots of the stack and no
+  integer after it takes a register, as AAPCS64 passes a composite of two words.
+- **Batch 7a, `Str` is a type behind a reference alone**: written anywhere else, and read
+  through a `&Str` as `*s`, it is `SemaError::Unsupported`, as where a place of `Str` keeps its
+  length is not decided. `impl Str` is reported so too, where `impl i32` and `impl &Player`
+  are `ImplBuiltin`.
+- **Batch 7a, `.move()` and `.drop()` of a place behind a reference are an error whatever its
+  type**, `EndBehindReference`, as both end the place and `DESIGN.md` has the place unavailable
+  afterwards; a copyable place reached through no reference is ended, an `Expr::Move` at the
+  place's node.
+- **Batch 7a, a call's result goes to its place as the caller has it when the call returns**,
+  in the interpreter, and in the backend for a scalar or a pair; a struct's address is taken
+  before the call, in `x8`. The two differ only where the call changes what the place's
+  references lead to, which batch 7b's borrows refuse.
+- **Batch 7a, an offset past what an instruction reaches is added through `x11`**: a field
+  deep in a struct reached through a reference is inside a value, whose size is bounded, but
+  not inside the frame's 16 MiB.
 - **Batch 6b, the parser reads what `DESIGN.md`'s examples now hold**, ahead of the batches
   that check it, as every fenced example is parsed whole: `${expr}` and `\$`, batch 15's
   item; `uses impl E` and `uses dyn E`, batch 14's; `async fn`, `await` and an `async`
@@ -2728,9 +2734,9 @@ Taken while the plan was carried out; each stays when its item is deleted.
   the struct's and under 2⁶³, as `std::alloc::Layout::extend` and `pad_to_align` lay out a C
   struct and bound it by `isize::MAX` (research: Pipeline). A larger struct is an error at its
   name, and one that holds it has no layout and no second error.
-- **The interpreter's memory is a stack of allocations, one a local**, a pointer an allocation
-  and an offset and a byte a flag for whether it is set, as rustc's interpreter (research:
-  Pipeline): a read past a local or of padding is caught where it happens. The flags are a
+- **The interpreter's memory is a stack of allocations, one a local**, a pointer an allocation,
+  its life and an offset, and a byte a flag for whether it is set, as rustc's interpreter
+  (research: Pipeline): a read past a local or of padding is caught where it happens. The flags are a
   byte each and not a `BitSet`, so a run of them is filled, tested and copied as a slice. An
   allocation that ended keeps its buffers for the next call. The locals of all frames hold
   8 MiB, a thread's stack on Linux, and `Outcome::TooDeep` is past it.
@@ -2748,7 +2754,8 @@ Taken while the plan was carried out; each stays when its item is deleted.
   runs.
 - **An `extern fn` takes and returns what a register passes**: numbers and `bool`, raw pointers
   when they exist, and nothing or `Never` for a result. `DESIGN.md` states it. The narrower
-  rule, until a struct by value is asked for with the C layout it needs.
+  rule, until a struct by value is asked for with the C layout it needs. A `&Str` parameter of
+  one named `debug_str` is let through by that name alone, until batch 15 deletes it.
 - **`main` takes nothing and returns nothing until batch 14**, an error at its name otherwise:
   nothing can hand it a heap or read its result yet.
 - **A run that the interpreter cannot go on with ends with status 1 and an `error:` line**: its
@@ -2778,8 +2785,8 @@ Taken while the plan was carried out; each stays when its item is deleted.
   whole before it is written.
 - **Only the functions `main` reaches are compiled**, from a worklist in the order first named,
   so two builds give the same bytes and an `extern fn` nothing calls is no error.
-- **An executable provides one `extern fn`, `debug_i64(x: i64)`**, by its name and its types,
-  until a library can print; any other that is called is `CodegenError::NoExtern` at
+- **An executable provides two `extern fn`s, `debug_i64(x: i64)` and `debug_str(s: &Str)`**,
+  by their names and their types, until a library can print; any other that is called is `CodegenError::NoExtern` at
   `hype build`, as `DESIGN.md` has it for Linux until dynamic linking exists. An integer an
   external function returns is extended again: AAPCS64 leaves the bits above it unspecified
   (research: Native code).

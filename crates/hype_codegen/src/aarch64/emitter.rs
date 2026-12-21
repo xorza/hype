@@ -3,8 +3,8 @@ use alloc::vec::Vec;
 use hype_collections::index;
 use hype_link::SymbolRef;
 use hype_sema::{
-    BinOp, BlockId, DefId, Mir, Operand, PanicKind, Place, Program, Repr, Rvalue, Scalar, Slot,
-    Statement, Terminator, TyId, UnOp,
+    BinOp, BlockId, DefId, Mir, Operand, PanicKind, Place, Program, Projection, Repr, Rvalue,
+    Scalar, Statement, Terminator, TyId, UnOp, Value,
 };
 use hype_syntax::{FloatType, IntType, NodeId, Signedness};
 
@@ -22,7 +22,7 @@ use crate::error::CodegenError;
 /// operands from their slots into `x9` and `x10`, computes, and stores the result, as
 /// Ghuloum's compiler keeps every value on the stack. `x16` holds the address written to and
 /// `x17` the address read from, where an instruction does not reach one from the stack
-/// pointer.
+/// pointer, or a reference holds it. `x11` holds an offset past an instruction's reach.
 #[derive(Debug)]
 pub(crate) struct Emitter<'a> {
     pub(crate) program: &'a Program,
@@ -54,11 +54,13 @@ struct Check {
     label: Label,
 }
 
-/// An address: a register and a number of bytes above it, below 2^24.
+/// An address: a register and a number of bytes above it. Above the stack pointer they are
+/// inside the frame, below 2^24; above another register, inside a value, whose size is
+/// bounded.
 #[derive(Debug, Clone, Copy)]
 struct Mem {
     base: Reg,
-    offset: u32,
+    offset: u64,
 }
 
 impl Buffers {
@@ -154,31 +156,40 @@ impl Emitter<'_> {
         self.buffers.arguments.assign(program, params);
         for nth in 0..mir.param_count {
             let (Home::Direct(at) | Home::Indirect(at)) = self.frame.home(Mir::param(nth));
-            let (size, loc) = match self.buffers.arguments.args()[index::to_usize(nth)] {
-                Arg::None => continue,
-                Arg::Scalar(scalar, loc) => (scalar.size(), loc),
-                Arg::Copied { pointer, .. } => (8, pointer),
-            };
-            let value = match loc {
-                ArgLoc::Gp(reg) => reg,
-                ArgLoc::Fp(reg, size) => {
-                    self.asm.push(Inst::FmovFromFp {
-                        size,
-                        rd: Self::LHS,
-                        rn: reg,
-                    });
-                    Self::LHS
+            let to = Self::slot(at);
+            match self.buffers.arguments.args()[index::to_usize(nth)] {
+                Arg::None => {}
+                Arg::Scalar(scalar, loc) => self.param(scalar.size(), loc, to),
+                Arg::Pair([(first, first_loc), (second, second_loc)]) => {
+                    self.param(first.size(), first_loc, to);
+                    self.param(second.size(), second_loc, Self::second(to));
                 }
-                ArgLoc::Stack(offset) => {
-                    // Above this frame and the two registers saved over it.
-                    let offset = Self::in_frame(offset) + Self::RECORD_SIZE;
-                    let base = Reg::FP;
-                    self.load(LoadKind::X, Self::LHS, Mem { base, offset });
-                    Self::LHS
-                }
-            };
-            self.store(Width::of(size), value, Self::slot(at));
+                Arg::Copied { pointer, .. } => self.param(8, pointer, to),
+            }
         }
+    }
+
+    /// Stores `size` bytes a parameter passed at `loc` to its slot.
+    fn param(&mut self, size: u64, loc: ArgLoc, to: Mem) {
+        let value = match loc {
+            ArgLoc::Gp(reg) => reg,
+            ArgLoc::Fp(reg, size) => {
+                self.asm.push(Inst::FmovFromFp {
+                    size,
+                    rd: Self::LHS,
+                    rn: reg,
+                });
+                Self::LHS
+            }
+            ArgLoc::Stack(offset) => {
+                // Above this frame and the two registers saved over it.
+                let offset = u64::from(Self::in_frame(offset) + Self::RECORD_SIZE);
+                let base = Reg::FP;
+                self.load(LoadKind::X, Self::LHS, Mem { base, offset });
+                Self::LHS
+            }
+        };
+        self.store(Width::of(size), value, to);
     }
 
     /// Moves the stack pointer down by the frame's size, and writes to every page on the way
@@ -224,6 +235,15 @@ impl Emitter<'_> {
         }
     }
 
+    /// Where the second scalar of a pair at `mem` is: inside the pair, whose size is two
+    /// words.
+    const fn second(mem: Mem) -> Mem {
+        Mem {
+            base: mem.base,
+            offset: mem.offset + Repr::PAIR_SECOND,
+        }
+    }
+
     /// An offset the frame's bound holds below 2^24.
     fn in_frame(offset: u64) -> u32 {
         let offset = u32::try_from(offset).ok();
@@ -232,22 +252,27 @@ impl Emitter<'_> {
     }
 
     /// The slot at a number of bytes above the stack pointer.
-    const fn slot(offset: u32) -> Mem {
+    fn slot(offset: u32) -> Mem {
         let base = Reg::SP;
+        let offset = u64::from(offset);
         Mem { base, offset }
+    }
+
+    /// The offset of an address where a load or a store of `width` takes it as it is.
+    fn scaled(mem: Mem, width: Width) -> Option<u32> {
+        let offset = u32::try_from(mem.offset).ok();
+        offset.filter(|&offset| Inst::is_scaled(offset, width))
     }
 
     /// A load from an address. Where the instruction does not reach it, the register loaded
     /// holds the address first.
     fn load(&mut self, kind: LoadKind, rt: Reg, mem: Mem) {
-        let Mem {
-            mut base,
-            mut offset,
-        } = mem;
-        if !Inst::is_scaled(offset, kind.width()) {
-            self.asm.offset(ImmOp::Add, rt, base, offset);
-            (base, offset) = (rt, 0);
-        }
+        let (base, offset) = if let Some(offset) = Self::scaled(mem, kind.width()) {
+            (mem.base, offset)
+        } else {
+            self.address(rt, mem);
+            (rt, 0)
+        };
         self.asm.push(Inst::Load {
             kind,
             rt,
@@ -259,15 +284,13 @@ impl Emitter<'_> {
     /// A store to an address. Where the instruction does not reach it, `x16` holds the
     /// address first.
     fn store(&mut self, width: Width, rt: Reg, mem: Mem) {
-        let Mem {
-            mut base,
-            mut offset,
-        } = mem;
-        if !Inst::is_scaled(offset, width) {
+        let (base, offset) = if let Some(offset) = Self::scaled(mem, width) {
+            (mem.base, offset)
+        } else {
             assert_ne!(rt, Self::TO, "the address would replace the value");
-            self.asm.offset(ImmOp::Add, Self::TO, base, offset);
-            (base, offset) = (Self::TO, 0);
-        }
+            self.address(Self::TO, mem);
+            (Self::TO, 0)
+        };
         self.asm.push(Inst::Store {
             width,
             rt,
@@ -276,26 +299,54 @@ impl Emitter<'_> {
         });
     }
 
-    /// `rd` is an address.
+    /// `rd` is an address. An offset past what an `add` reaches is of a value the frame does
+    /// not hold, so above another register than the stack pointer, and goes through `x11`.
     fn address(&mut self, rd: Reg, mem: Mem) {
-        if mem.base != rd || mem.offset != 0 {
-            self.asm.offset(ImmOp::Add, rd, mem.base, mem.offset);
+        let Mem { base, offset } = mem;
+        match u32::try_from(offset)
+            .ok()
+            .filter(|&offset| offset < Inst::IMM_END)
+        {
+            Some(0) if base == rd => {}
+            Some(offset) => self.asm.offset(ImmOp::Add, rd, base, offset),
+            None => {
+                assert_ne!(base, Reg::SP, "a frame is inside an `add`'s reach");
+                self.asm.mov_imm(Self::TEMP, offset);
+                self.asm.binary(BinaryOp::Add, rd, base, Self::TEMP);
+            }
         }
     }
 
-    /// Where a place is, and the type of what it holds. `scratch` holds the pointer to a
-    /// local that is reached through one.
+    /// Where a place is, and the type of what it holds. `scratch` holds the address of what
+    /// a reference on the way refers to, and of a struct that is a parameter, which is in its
+    /// caller's copy.
     fn place(&mut self, place: Place, scratch: Reg) -> (Mem, TyId) {
-        let Slot { offset, ty } = self.mir.locate(self.program, place);
-        let offset = Self::in_frame(offset);
-        let mem = match self.frame.home(place.local) {
-            Home::Direct(at) => Self::slot(at + offset),
+        let Self { program, mir, .. } = *self;
+        let mut mem = match self.frame.home(place.local) {
+            Home::Direct(at) => Self::slot(at),
             Home::Indirect(at) => {
                 self.load(LoadKind::X, scratch, Self::slot(at));
                 let base = scratch;
-                Mem { base, offset }
+                Mem { base, offset: 0 }
             }
         };
+        let mut ty = mir.locals[place.local].ty;
+        for &projection in mir.projection(place) {
+            match projection {
+                Projection::Field(field) => {
+                    let field = program.field_slot(ty, field);
+                    // Inside a value, whose size is bounded.
+                    mem.offset += field.offset;
+                    ty = field.ty;
+                }
+                Projection::Deref => {
+                    self.load(LoadKind::X, scratch, mem);
+                    let base = scratch;
+                    mem = Mem { base, offset: 0 };
+                    ty = program.pointee(ty);
+                }
+            }
+        }
         (mem, ty)
     }
 
@@ -303,7 +354,9 @@ impl Emitter<'_> {
     fn scalar(&self, ty: TyId) -> Scalar {
         match self.program.repr(ty) {
             Repr::Scalar(scalar) => scalar,
-            Repr::Aggregate => unreachable!("a struct is no operand of an operation"),
+            Repr::Pair(..) | Repr::Aggregate => {
+                unreachable!("a pair or a struct is no operand of an operation")
+            }
         }
     }
 
@@ -313,7 +366,7 @@ impl Emitter<'_> {
         let extension = match scalar {
             Scalar::Unit => return,
             Scalar::Int(ty) => Self::extension(ty),
-            Scalar::Bool | Scalar::Float(_) => Extension::Zero,
+            Scalar::Bool | Scalar::Float(_) | Scalar::Pointer => Extension::Zero,
         };
         self.load(LoadKind::of(scalar.size(), extension), rt, mem);
     }
@@ -343,6 +396,39 @@ impl Emitter<'_> {
         }
     }
 
+    /// `regs` hold the two scalars of an operand that is a pair, and are returned with what
+    /// each holds.
+    fn pair(&mut self, operand: Operand, regs: [Reg; 2]) -> [(Scalar, Reg); 2] {
+        match operand {
+            Operand::Const(value) => {
+                let Value::Str(text) = self.program.value(value) else {
+                    unreachable!("a pair that is a constant is a string literal's `&Str`");
+                };
+                let text = self.symbols.text(self.program, text);
+                self.asm.address_of(regs[0], SymbolRef::Datum(text.datum));
+                self.asm.mov_imm(regs[1], u64::from(text.len));
+                let len = Scalar::Int(IntType::Usize);
+                [(Scalar::Pointer, regs[0]), (len, regs[1])]
+            }
+            Operand::Copy(place) | Operand::Move(place) => {
+                let (mem, ty) = self.place(place, Self::FROM);
+                let Repr::Pair(first, second) = self.program.repr(ty) else {
+                    unreachable!("the operand is a pair");
+                };
+                self.load_scalar(first, regs[0], mem);
+                self.load_scalar(second, regs[1], Self::second(mem));
+                [(first, regs[0]), (second, regs[1])]
+            }
+        }
+    }
+
+    /// Stores a pair `regs` hold, as [`Emitter::pair`] returns it.
+    fn store_pair(&mut self, regs: [(Scalar, Reg); 2], to: Mem) {
+        let [(first, first_reg), (second, second_reg)] = regs;
+        self.store_scalar(first, first_reg, to);
+        self.store_scalar(second, second_reg, Self::second(to));
+    }
+
     /// `x17` holds the address of an operand that is a struct.
     fn operand_address(&mut self, operand: Operand) {
         let (Operand::Copy(place) | Operand::Move(place)) = operand else {
@@ -356,7 +442,8 @@ impl Emitter<'_> {
     fn write(&mut self, place: Place, inside: u64, ty: TyId, operand: Operand) {
         let to = |emitter: &mut Self| {
             let (Mem { base, offset }, _) = emitter.place(place, Self::TO);
-            let offset = offset + Self::in_frame(inside);
+            // Inside the value, whose size is bounded.
+            let offset = offset + inside;
             Mem { base, offset }
         };
         match self.program.repr(ty) {
@@ -364,6 +451,11 @@ impl Emitter<'_> {
                 self.operand(operand, Self::LHS);
                 let to = to(self);
                 self.store_scalar(scalar, Self::LHS, to);
+            }
+            Repr::Pair(..) => {
+                let regs = self.pair(operand, [Self::LHS, Self::RHS]);
+                let to = to(self);
+                self.store_pair(regs, to);
             }
             Repr::Aggregate => {
                 self.operand_address(operand);
@@ -436,7 +528,7 @@ impl Emitter<'_> {
         let Self { program, mir, .. } = *self;
         let scalar = match rvalue {
             Rvalue::Use(operand) => {
-                let ty = mir.locate(program, place).ty;
+                let ty = mir.place_ty(program, place);
                 self.write(place, 0, ty, operand);
                 return;
             }
@@ -462,7 +554,11 @@ impl Emitter<'_> {
                 self.unary(op, scalar, node);
                 scalar
             }
-            Rvalue::Ref { .. } => unreachable!("a program with a reference is not compiled yet"),
+            Rvalue::Ref { place, .. } => {
+                let (mem, _) = self.place(place, Self::FROM);
+                self.address(Self::LHS, mem);
+                Scalar::Pointer
+            }
         };
         let (to, _) = self.place(place, Self::TO);
         self.store_scalar(scalar, Self::LHS, to);
@@ -527,7 +623,7 @@ impl Emitter<'_> {
                     cond,
                 });
             }
-            Scalar::Unit => unreachable!("no operator takes `()`"),
+            Scalar::Pointer | Scalar::Unit => unreachable!("no operator takes {scalar:?}"),
         }
     }
 
@@ -755,7 +851,9 @@ impl Emitter<'_> {
                 let rd = value;
                 self.asm.push(Inst::FmovFromFp { size, rd, rn });
             }
-            (UnOp::Neg, Scalar::Bool) | (UnOp::Not, Scalar::Float(_)) | (_, Scalar::Unit) => {
+            (UnOp::Neg, Scalar::Bool)
+            | (UnOp::Not, Scalar::Float(_))
+            | (_, Scalar::Pointer | Scalar::Unit) => {
                 unreachable!("{op:?} takes no {scalar:?}")
             }
         }
@@ -812,6 +910,10 @@ impl Emitter<'_> {
                         });
                     }
                     Repr::Scalar(scalar) => self.load_scalar(scalar, Reg::X0, Self::slot(at)),
+                    Repr::Pair(first, second) => {
+                        self.load_scalar(first, Reg::X0, Self::slot(at));
+                        self.load_scalar(second, Reg::X1, Self::second(Self::slot(at)));
+                    }
                     Repr::Aggregate => {
                         // To where the caller asked for it, when nothing more reads this
                         // frame.
@@ -844,6 +946,20 @@ impl Emitter<'_> {
         for (nth, &operand) in args.iter().enumerate() {
             let (value, loc) = match self.buffers.arguments.args()[nth] {
                 Arg::None => continue,
+                Arg::Pair([(_, first), (_, second)]) => {
+                    let regs =
+                        [(first, Self::LHS), (second, Self::RHS)].map(|(loc, scratch)| match loc {
+                            ArgLoc::Gp(reg) => reg,
+                            ArgLoc::Fp(..) | ArgLoc::Stack(_) => scratch,
+                        });
+                    self.pair(operand, regs);
+                    for (loc, reg) in [first, second].into_iter().zip(regs) {
+                        if let ArgLoc::Stack(offset) = loc {
+                            self.store(Width::X, reg, Self::slot(Self::in_frame(offset)));
+                        }
+                    }
+                    continue;
+                }
                 Arg::Scalar(_, loc) => {
                     let value = match loc {
                         ArgLoc::Gp(reg) => reg,
@@ -865,7 +981,7 @@ impl Emitter<'_> {
                         ArgLoc::Gp(reg) => reg,
                         ArgLoc::Fp(..) | ArgLoc::Stack(_) => Self::LHS,
                     };
-                    self.asm.offset(ImmOp::Add, value, copy.base, copy.offset);
+                    self.address(value, copy);
                     (value, pointer)
                 }
             };
@@ -891,8 +1007,14 @@ impl Emitter<'_> {
             self.address(Reg::X8, to);
         }
         self.asm.call(SymbolRef::Function(function));
-        let Repr::Scalar(scalar) = result else {
-            return Ok(());
+        let scalar = match result {
+            Repr::Scalar(scalar) => scalar,
+            Repr::Pair(first, second) => {
+                let (to, _) = self.place(dest, Self::TO);
+                self.store_pair([(first, Reg::X0), (second, Reg::X1)], to);
+                return Ok(());
+            }
+            Repr::Aggregate => return Ok(()),
         };
         let value = match scalar {
             Scalar::Unit => return Ok(()),
@@ -911,7 +1033,7 @@ impl Emitter<'_> {
                     .push(Inst::extend(extension, Reg::X0, Reg::X0, ty.bits()));
                 Reg::X0
             }
-            Scalar::Int(_) | Scalar::Bool => Reg::X0,
+            Scalar::Int(_) | Scalar::Bool | Scalar::Pointer => Reg::X0,
         };
         let (to, _) = self.place(dest, Self::TO);
         self.store_scalar(scalar, value, to);

@@ -112,8 +112,9 @@ pub struct Place {
     pub(crate) projection: Id<[Projection]>,
 }
 
+/// A step from a place to a part of it, or to what it refers to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub(crate) enum Projection {
+pub enum Projection {
     /// The field at a position in its struct.
     Field(u32),
     /// What a reference refers to.
@@ -131,7 +132,8 @@ pub(crate) struct Point {
 pub enum Operand {
     /// The place still holds the value afterwards.
     Copy(Place),
-    /// The value leaves the place: of a type that is not copied.
+    /// The value leaves the place: of a type that is not copied, or given away by `.move()`
+    /// or `.drop()`, which end a place whatever its type.
     Move(Place),
     Const(ValueId),
 }
@@ -189,7 +191,7 @@ impl Mir {
     }
 
     /// From a place's local inwards, to the place.
-    pub(crate) fn projection(&self, place: Place) -> &[Projection] {
+    pub fn projection(&self, place: Place) -> &[Projection] {
         &self.projections[place.projection]
     }
 
@@ -226,39 +228,15 @@ impl Mir {
     }
 
     /// The type of what a place holds.
-    pub(crate) fn place_ty(&self, program: &Program, place: Place) -> TyId {
+    pub fn place_ty(&self, program: &Program, place: Place) -> TyId {
         let mut ty = self.locals[place.local].ty;
         for &projection in &self.projections[place.projection] {
             ty = match projection {
                 Projection::Field(field) => program.field(ty, field).ty,
-                Projection::Deref => {
-                    let TyKind::Ref { pointee, .. } = program.types[ty] else {
-                        unreachable!("only a reference is read through");
-                    };
-                    pointee
-                }
+                Projection::Deref => program.pointee(ty),
             };
         }
         ty
-    }
-
-    /// Where a place is in its local, and the type of what it holds. For a place of a body
-    /// that runs: one through a reference is in no local.
-    pub fn locate(&self, program: &Program, place: Place) -> Slot {
-        let mut slot = Slot {
-            offset: 0,
-            ty: self.locals[place.local].ty,
-        };
-        for &projection in &self.projections[place.projection] {
-            let Projection::Field(field) = projection else {
-                unreachable!("a body with a reference does not run yet");
-            };
-            let field = program.field_slot(slot.ty, field);
-            // Inside a value, whose size is bounded.
-            slot.offset += field.offset;
-            slot.ty = field.ty;
-        }
-        slot
     }
 
     /// Appends the body as text: its locals, then each block.
@@ -354,10 +332,7 @@ impl Mir {
                     ty = program.field(ty, field).ty;
                 }
                 Projection::Deref => {
-                    let TyKind::Ref { pointee, .. } = program.types[ty] else {
-                        unreachable!("only a reference is read through");
-                    };
-                    ty = pointee;
+                    ty = program.pointee(ty);
                     if nth < before.len() {
                         out.push(')');
                     }
@@ -374,7 +349,8 @@ impl Mir {
                 self.dump_place(program, place, out);
             }
             Operand::Const(value) => {
-                write!(out, "{:#}", program.values[value]).expect("a `String` takes every write");
+                write!(out, "{:#}", program.value_text(value))
+                    .expect("a `String` takes every write");
             }
         }
     }

@@ -1,0 +1,9 @@
+//- package
+name = "corpus.extern_other_text"
+unsafe = true
+//- main
+unsafe extern fn debug_str(s: &Str, t: &Str)
+
+fn main() {
+    unsafe { debug_str("a", "b") }
+}

@@ -400,12 +400,15 @@ impl<'a> Lowerer<'a> {
     /// The operand that reads the place a place expression names, for the statement or the
     /// end of a block that comes next.
     fn read_named(&mut self, expr: ExprId) -> Operand {
-        let (place, node) = match self.hir.exprs[expr] {
-            // What is moved is named by the place, not by the `.move()` after it.
-            Expr::Move(place) => (self.place(place), self.hir.nodes[place]),
-            _ => (self.place(expr), self.hir.nodes[expr]),
-        };
-        self.note_read(place, node);
+        // What is moved is named by the place, not by the `.move()` after it, and leaves the
+        // place whatever its type.
+        if let Expr::Move(moved) = self.hir.exprs[expr] {
+            let place = self.place(moved);
+            self.note_read(place, self.hir.nodes[moved]);
+            return Operand::Move(place);
+        }
+        let place = self.place(expr);
+        self.note_read(place, self.hir.nodes[expr]);
         self.read(place, self.ty(expr))
     }
 

@@ -120,6 +120,43 @@ fn mir() {
     });
 }
 
+/// A method called through its type is the call the dot is short for, `self` its first
+/// argument: the two bodies are one.
+#[test]
+fn a_method_called_through_its_type_is_the_call_of_its_dot() {
+    let checked = checked(
+        "struct Pack { weight: u32 }
+struct Player { hp: i32, pack: Pack }
+impl Player {
+    fn heal(self: &mut Self, by: i32) { self.hp += by }
+    fn hp(self: &Self) -> i32 { self.hp }
+    fn retire(self: Self) -> Pack { self.pack }
+}
+fn through_its_type(mut p: Player, w: &mut Player) -> Pack {
+    Player.heal(&mut p, 5)
+    Player.heal(w, Player.hp(w))
+    Player.retire(p.move())
+}
+fn through_a_value(mut p: Player, w: &mut Player) -> Pack {
+    p.heal(5)
+    w.heal(w.hp())
+    p.retire()
+}",
+    );
+    assert_eq!(checked.errors(), "");
+    let mut mir = String::new();
+    checked.program.dump_mir(&mut mir);
+    let body = |name: &str| {
+        let (_, body) = mir.split_once(&format!("main.{name}\n")).unwrap();
+        // The next function's path starts a line, where a call's stands inside one.
+        let end = body.find("\nmain.").map_or(body.len(), |end| end + 1);
+        String::from(&body[..end])
+    };
+    let through_its_type = body("through_its_type");
+    assert!(through_its_type.contains("call main.Player.heal("));
+    assert_eq!(through_its_type, body("through_a_value"));
+}
+
 /// A mutant of a case is checked whatever it says, and one with nothing wrong is run: no
 /// text makes a stage panic.
 #[test]
@@ -160,8 +197,7 @@ fn any_program_that_parses_is_checked_and_run() {
                     }
                     // Every body with nothing wrong was lowered as it was checked.
                     program.dump_mir(&mut out);
-                    let runs = diagnostics.is_empty() && program.not_run_yet().is_none();
-                    if let (true, Some(entry)) = (runs, program.entry(package)) {
+                    if let (true, Some(entry)) = (diagnostics.is_empty(), program.entry(package)) {
                         // It ends somehow, or stops at the first external call.
                         let _outcome = Machine::new(FUEL, u32::MAX).call(&program, entry);
                         ran += 1;
@@ -174,45 +210,6 @@ fn any_program_that_parses_is_checked_and_run() {
     assert!(checked > 1000, "{checked}");
     // About one in twenty of those has nothing wrong and a `main`.
     assert!(ran > 50, "{ran}");
-}
-
-#[test]
-fn a_program_with_a_reference_is_checked_and_does_not_run_yet() {
-    let refusal = |fixture: &str| {
-        let checked = checked(fixture);
-        assert_eq!(checked.errors(), "", "{fixture}");
-        let refusal = checked.program.not_run_yet()?;
-        let mut out = String::new();
-        refusal.render(checked.program.files(), &mut out);
-        Some(out)
-    };
-    assert_eq!(refusal("struct S { }\nfn main() { S().drop() }"), None);
-    // A method that takes its value holds no reference.
-    assert_eq!(
-        refusal("struct S { }\nimpl S { fn f(self: Self) { } }\nfn main() { S().f() }"),
-        None
-    );
-    let message = "error: the compiler checks a reference and does not run it yet";
-    // An expression: the `&a` in column 12 of the second line.
-    assert_eq!(
-        refusal("fn main() { let a = 1_u8\n  let n = *&a }").unwrap(),
-        format!("src/main.hype:2:12: {message}\n  let n = *&a }}\n           ^^\n")
-    );
-    // A binding nothing reads: the parameter `r`.
-    assert_eq!(
-        refusal("fn f(r: &u8) { }\nfn main() { }").unwrap(),
-        format!("src/main.hype:1:6: {message}\nfn f(r: &u8) {{ }}\n     ^\n")
-    );
-    // A result alone: the function's name.
-    assert_eq!(
-        refusal("fn main() { }\nfn never() -> &u8 { loop { } }").unwrap(),
-        format!("src/main.hype:2:4: {message}\nfn never() -> &u8 {{ loop {{ }} }}\n   ^^^^^\n")
-    );
-    // The first body that holds one, in the order declared: `g`, not `f` after it.
-    assert_eq!(
-        refusal("fn main() { }\nfn g(a: &u8) { }\nfn f(b: &u8) { }").unwrap(),
-        format!("src/main.hype:2:6: {message}\nfn g(a: &u8) {{ }}\n     ^\n")
-    );
 }
 
 #[test]

@@ -90,11 +90,17 @@ main.fields(mut p: Player, mut best: i32) -> ()
       Call read: i32
         Field player: &Player
           Binding view: View
-    value: Drop: ()
+    Drop: ()
       Call read: i32
         Ref: &Player
           Struct: Player
             hp: Literal 1: i32
+    value: Drop: ()
+      Call read: i32
+        Ref: &Player
+          Deref: Player
+            Ref mut: &mut Player
+              Binding p: Player
 main.through(view: View, unique: &mut View, twice: &mut &mut i32) -> ()
   Block: ()
     Assign: ()

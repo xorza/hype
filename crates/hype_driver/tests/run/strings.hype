@@ -1,0 +1,55 @@
+//- package
+name = "corpus.strings"
+unsafe = true
+//- main
+unsafe extern fn debug_str(s: &Str)
+unsafe extern fn debug_i64(x: i64)
+
+struct Named { id: i64, name: &Str }
+
+fn print(s: &Str) { unsafe { debug_str(s) } }
+
+fn pick(first: bool, a: &Str, b: &Str) -> &Str {
+    if first { a } else { b }
+}
+
+fn name_of(named: &Named) -> &Str { named.name }
+
+// Seven integers leave one register: the text goes to the stack, and so does the last.
+fn late(a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, g: i64, s: &Str, h: i64) -> &Str {
+    unsafe { debug_i64(a + b + c + d + e + f + g + h) }
+    s
+}
+
+// Six integers leave the last two registers, which the text takes.
+fn last(a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, s: &Str) -> &Str {
+    unsafe { debug_i64(a + b + c + d + e + f) }
+    s
+}
+
+fn main() {
+    unsafe { debug_str("hello") }
+    unsafe { debug_str("") }
+    print("tab\there, \"quoted\", 'single', back\\slash, \u{e9}\x41, \${kept} and $5")
+    let s = "same"
+    let t = s
+    print(t)
+    print(pick(false, "first", "second"))
+    print(pick(true, s, "other"))
+    let named = Named(id: 7, name: "Ann")
+    let copied = named.move()
+    print(name_of(&copied))
+    let r = &copied.name
+    let rr = &r
+    print(**rr)
+    print(late(1, 2, 3, 4, 5, 6, 7, "late", 8))
+    print(last(1, 2, 3, 4, 5, 6, "last"))
+    mut line = "one"
+    mut i = 0_i64
+    while i < 3 {
+        print(line)
+        line = pick(i == 0, "two", "three")
+        i += 1
+    }
+    unsafe { debug_i64(copied.id) }
+}

@@ -21,6 +21,7 @@ mod tokens;
 
 pub use crate::ast::Ast;
 pub use crate::error::{Expected, SyntaxError, SyntaxErrorKind};
+pub use crate::escape::unescape;
 pub use crate::node::{
     Asyncness, BinaryOp, Capture, Linkage, Mutability, Node, NodeId, NodeList, Passing, Safety,
     UnaryOp, Visibility,

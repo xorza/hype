@@ -90,6 +90,22 @@ pub(crate) enum SemaError {
         at: Location,
         declared: Location,
     },
+    /// An `impl` block with no trait for a struct of another module. `at` is the type
+    /// written, and `declared` the struct.
+    ImplElsewhere {
+        at: Location,
+        declared: Location,
+    },
+    /// An `impl` block with no trait for a type of the language: a number, `bool`, `()`,
+    /// `Never` or a reference. `at` is the type written.
+    ImplBuiltin {
+        ty: TyId,
+        at: Location,
+    },
+    /// An external function in an `impl` block. `at` is its name.
+    ExternInImpl {
+        at: Location,
+    },
     /// A name, or what is written in its place, that is of another kind.
     Expected {
         what: Expected,
@@ -134,6 +150,14 @@ pub(crate) enum SemaError {
     },
     /// What is reached through a reference, given away or taken, of a type that is not copied.
     MoveOutOfReference {
+        at: Location,
+    },
+    /// What is reached through a reference, ended by `.move()` or `.drop()`, whatever its type.
+    EndBehindReference {
+        at: Location,
+    },
+    /// `.move()` of a value in no place: `at` is the value.
+    MoveOfValue {
         at: Location,
     },
     /// A place read, lent, moved or assigned a part of where it may hold no value: `moved` is
@@ -367,6 +391,30 @@ impl SemaError {
                 );
                 (message, at)
             }
+            Self::ImplElsewhere { at, declared } => {
+                notes = note("declared here", declared);
+                let message = format!(
+                    "a type's methods are written in the module that declares it, and `{}` is \
+                     declared in another",
+                    text(at)
+                );
+                (message, at)
+            }
+            Self::ImplBuiltin { ty, at } => (
+                format!(
+                    "{} takes a method through a trait alone: an `impl` block with no trait is \
+                     for a struct of its own module",
+                    program.ty_phrase(ty)
+                ),
+                at,
+            ),
+            Self::ExternInImpl { at } => (
+                String::from(
+                    "an `impl` block holds no external function: the function's name is its C \
+                     symbol, which its type's would not be part of",
+                ),
+                at,
+            ),
             Self::Expected { what, at } => {
                 let what = match what {
                     Expected::Type => "a type",
@@ -424,6 +472,16 @@ impl SemaError {
                 String::from(
                     "this is behind a reference, and what is not copyable is not moved out of one",
                 ),
+                at,
+            ),
+            Self::EndBehindReference { at } => (
+                String::from(
+                    "`.move()` and `.drop()` end a place, and this one is behind a reference",
+                ),
+                at,
+            ),
+            Self::MoveOfValue { at } => (
+                String::from("this value is in no place, and is given away without `.move()`"),
                 at,
             ),
             Self::UseAfterMove { at, moved } => {

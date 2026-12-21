@@ -26,7 +26,7 @@
 
 ; The types the language names: every other is a struct's.
 ((type) @type.builtin
-  (#match? @type.builtin "^([iu]([1-9]|[1-5][0-9]|6[0-4])|[iu]size|f32|f64|bool|Never|\\(\\))$"))
+  (#match? @type.builtin "^([iu]([1-9]|[1-5][0-9]|6[0-4])|[iu]size|f32|f64|bool|Str|Never|\\(\\))$"))
 
 (op) @operator
 
@@ -44,6 +44,8 @@
 ] @boolean
 
 (unit) @constant
+
+(string) @string
 
 [
   "goto"

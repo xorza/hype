@@ -47,7 +47,7 @@ fn copies(a: i32, b: bool, r: &Player) -> i32 {
     let s = r
     let t = (r)
     (d == b).drop()
-    r.pack.weight.drop()
+    d.drop()
     read(s) + read(t) + read(r) + c + a + (*r).hp
 }
 
@@ -105,4 +105,18 @@ fn lends(w: &mut Player, r: &Player, view: View, shared: &View) -> i32 {
 fn gives(w: &mut Player) -> &mut Player {
     let v = w.move()
     v
+}
+
+// A field of a temporary is a place, and a `&mut` in no place is lent as shared where a `&`
+// is taken.
+fn temporaries(mut p: Player) -> i32 {
+    keep(Player.new(1).pack.move())
+    let hp = Player.new(2).hp
+    read(gives(&mut p)) + hp
+}
+
+// A method called through its type, its `self` the first argument.
+fn through_its_type(mut p: Player, r: &Player) -> Pack {
+    Player.heal(&mut p, Player.hp(r))
+    Player.retire(p.move())
 }

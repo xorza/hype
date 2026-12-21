@@ -7,8 +7,11 @@ use crate::aarch64::reg::{FpReg, Reg};
 
 /// How the arguments of one call travel, as AAPCS64 passes them: the first eight integers
 /// and pointers in `x0` to `x7`, the first eight floats in `v0` to `v7`, and the rest in
-/// 8 bytes each of the stack, from the caller's stack pointer upwards. A struct travels as a
-/// pointer to a copy the caller makes in its own frame, which the callee may write to.
+/// 8 bytes each of the stack, from the caller's stack pointer upwards. A pair takes two
+/// integer registers one after the other, or where they are not left, two slots of the stack
+/// and no integer register after it, as AAPCS64 passes a composite of two words. A struct
+/// travels as a pointer to a copy the caller makes in its own frame, which the callee may
+/// write to.
 /// Assigned anew for each call and each function, into the same buffer.
 #[derive(Debug, Default)]
 pub(crate) struct Arguments {
@@ -23,6 +26,8 @@ pub(crate) enum Arg {
     /// A value of no bytes is not passed.
     None,
     Scalar(Scalar, ArgLoc),
+    /// Each of the two scalars, where it travels.
+    Pair([(Scalar, ArgLoc); 2]),
     Copied {
         /// Where the copy starts in the caller's copies.
         copy_at: u64,
@@ -55,9 +60,33 @@ impl Arguments {
         let (mut gp, mut fp) = (0, 0);
         for &param in params {
             let repr = program.repr(param);
+            if let Repr::Pair(first, second) = repr {
+                assert!(
+                    ![first, second]
+                        .iter()
+                        .any(|scalar| matches!(scalar, Scalar::Float(_))),
+                    "a pair is of integers and addresses"
+                );
+                let locs = if gp + 2 <= Reg::ARGUMENT_COUNT {
+                    gp += 2;
+                    [ArgLoc::Gp(Reg::x(gp - 2)), ArgLoc::Gp(Reg::x(gp - 1))]
+                } else {
+                    gp = Reg::ARGUMENT_COUNT;
+                    let at = self.stack_size;
+                    self.stack_size = at.saturating_add(2 * Self::STACK_SLOT);
+                    [
+                        ArgLoc::Stack(at),
+                        ArgLoc::Stack(at.saturating_add(Self::STACK_SLOT)),
+                    ]
+                };
+                self.args
+                    .push(Arg::Pair([(first, locs[0]), (second, locs[1])]));
+                continue;
+            }
             let float = match repr {
                 Repr::Scalar(Scalar::Float(ty)) => Some(FloatSize::from(ty)),
                 Repr::Scalar(_) | Repr::Aggregate => None,
+                Repr::Pair(..) => unreachable!("a pair is passed above"),
             };
             let next = if float.is_some() { &mut fp } else { &mut gp };
             let mut loc = || {
@@ -78,6 +107,7 @@ impl Arguments {
             self.args.push(match repr {
                 Repr::Scalar(Scalar::Unit) => Arg::None,
                 Repr::Scalar(scalar) => Arg::Scalar(scalar, loc()),
+                Repr::Pair(..) => unreachable!("a pair is passed above"),
                 Repr::Aggregate => {
                     let pointer = loc();
                     let layout = program.layout(param);
@@ -129,6 +159,8 @@ fn mixed(
     f2: f64, f3: f64, f4: f64, f5: f64, f6: f64, f7: f64, ninth_float: f64, tenth_float: f32,
 ) { }
 fn none() { }
+fn texts(a: &Str, n1: i64, n2: i64, n3: i64, n4: i64, b: &Str, c: &Str, n5: i64) { }
+fn split(n1: i64, n2: i64, n3: i64, n4: i64, n5: i64, n6: i64, n7: i64, a: &Str, n8: i64) { }
 fn main() { }",
         );
         let params = |name: &str| {
@@ -201,6 +233,30 @@ fn main() { }",
         assert_eq!(copy_at(3), (3 << 62, 1 << 62));
         assert_eq!(copy_at(4), (u64::MAX, 1 << 62));
         assert_eq!(arguments.copies_size(), u64::MAX);
+
+        // A pair takes two registers, the last two too, and past them two slots.
+        let text = |locs: [ArgLoc; 2]| {
+            let (address, len) = (Scalar::Pointer, Scalar::Int(IntType::Usize));
+            Arg::Pair([(address, locs[0]), (len, locs[1])])
+        };
+        arguments.assign(&program, params("texts"));
+        let args = arguments.args();
+        assert_eq!(args[0], text([gp(0), gp(1)]));
+        for (nth, reg) in (1..5).zip(2..6) {
+            assert_eq!(scalar(args[nth]), gp(reg), "{nth}");
+        }
+        assert_eq!(args[5], text([gp(6), gp(7)]));
+        assert_eq!(args[6], text([ArgLoc::Stack(0), ArgLoc::Stack(8)]));
+        assert_eq!(scalar(args[7]), ArgLoc::Stack(16));
+        assert_eq!(arguments.stack_size(), 24);
+        // Where one register is left, the pair goes to the stack, and so does every integer
+        // after it: `x7` is passed over.
+        arguments.assign(&program, params("split"));
+        let args = arguments.args();
+        assert_eq!(scalar(args[6]), gp(6));
+        assert_eq!(args[7], text([ArgLoc::Stack(0), ArgLoc::Stack(8)]));
+        assert_eq!(scalar(args[8]), ArgLoc::Stack(16));
+        assert_eq!(arguments.stack_size(), 24);
 
         // The buffer is filled anew.
         arguments.assign(&program, params("none"));

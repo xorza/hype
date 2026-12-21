@@ -13,14 +13,32 @@ impl Counter {
     fn add(self: Self, by: i64) -> Self { Self(n: self.n + by) }
     fn twice(self: Counter) -> Counter { Counter.new(self.n).add(self.n) }
     fn get(self: Self) -> i64 { self.n }
+    fn bump(self: &mut Self, by: i64) { self.n += by }
+    fn peek(self: &Counter) -> i64 { self.n }
+}
+
+struct Holder { first: Counter, second: Counter }
+
+// The receiver is what the reference refers to, lent again.
+fn bump_twice(counter: &mut Counter) {
+    counter.bump(1)
+    counter.bump(10)
 }
 
 fn main() {
     let total = Counter.new(3).add(4).twice().get()
     let area = Rect.square(5).grown(1).area()
+    mut counter = Counter.new(1)
+    counter.bump(2)
+    counter.bump(3)
+    bump_twice(&mut counter)
+    mut holder = Holder(first: Counter.new(100), second: Counter.new(200))
+    holder.second.bump(counter.peek())
     unsafe {
         debug_i64(total)
         debug_i64(area)
+        debug_i64(counter.peek())
+        debug_i64(holder.first.peek() + holder.second.get())
     }
 }
 //- shapes

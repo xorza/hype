@@ -21,10 +21,10 @@ mod resolve;
 mod value;
 
 pub use crate::machine::undefined::Undefined;
-pub use crate::machine::{ExternCall, Machine, Outcome, WrongType};
+pub use crate::machine::{ExternArg, ExternCall, ExternText, Machine, Outcome, WrongType};
 pub use crate::mir::{
-    Block, BlockId, Case, CasesId, Local, LocalId, Mir, Operand, OperandsId, Place, Rvalue, Slot,
-    Statement, Terminator,
+    Block, BlockId, Case, CasesId, Local, LocalId, Mir, Operand, OperandsId, Place, Projection,
+    Rvalue, Slot, Statement, Terminator,
 };
 pub use crate::program::def::{Def, DefId};
 pub use crate::program::manifest::{Manifest, UnsafeCode};

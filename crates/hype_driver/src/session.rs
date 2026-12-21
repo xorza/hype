@@ -1,11 +1,12 @@
 use std::fmt::Write as _;
 use std::fs;
 use std::io;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use hype_codegen::CodegenError;
-use hype_sema::{DefId, Machine, Module, Outcome, PackageId, Program, Value};
+use hype_sema::{DefId, ExternArg, Machine, Module, Outcome, PackageId, Program, Value};
 use hype_source::{Location, Position, SourceFile};
 use hype_syntax::{BitWidth, IntType, Signedness};
 use hype_target::Target;
@@ -118,15 +119,6 @@ impl Session {
         diagnostics.len()
     }
 
-    /// What keeps the program from running though nothing is wrong with it, as it prints:
-    /// `None` for one that runs. For a program that is checked and has no error.
-    pub(crate) fn not_run_yet(&self) -> Option<String> {
-        let refusal = self.program.not_run_yet()?;
-        let mut out = String::new();
-        refusal.render(self.program.files(), &mut out);
-        Some(out)
-    }
-
     /// The package's part of the name a package's manifest declares, which names its
     /// executable. For a program that is checked and has no error.
     pub(crate) fn package_name(&self, package: PackageId) -> &str {
@@ -227,6 +219,8 @@ impl Session {
         // program says when it ends, and the bytes of its stack how deep it goes.
         let mut machine = Machine::new(u64::MAX, u32::MAX);
         let mut outcome = machine.call(program, entry);
+        // What a call prints, kept until the call is known to be answered.
+        let mut line = Vec::new();
         loop {
             let call = match outcome {
                 Outcome::Returned => return Ok(()),
@@ -243,24 +237,31 @@ impl Session {
             let no_extern = InterpretError::NoExtern {
                 callee: call.callee,
             };
-            // The one function the interpreter answers until a library can print:
-            // `unsafe extern fn debug_i64(x: i64)`.
-            let &[
-                Value::Int {
-                    ty: Self::I64,
-                    bits,
-                },
-            ] = machine.args()
-            else {
-                return Err(no_extern);
-            };
-            if program.name(call.callee) != "debug_i64" {
-                return Err(no_extern);
+            // The functions the interpreter answers until a library can print:
+            // `unsafe extern fn debug_i64(x: i64)` and `unsafe extern fn debug_str(s: &Str)`.
+            line.clear();
+            match (program.name(call.callee), machine.args()) {
+                (
+                    "debug_i64",
+                    &[
+                        ExternArg::Value(Value::Int {
+                            ty: Self::I64,
+                            bits,
+                        }),
+                    ],
+                ) => {
+                    writeln!(line, "{}", bits.cast_signed()).expect("a `Vec` takes every write");
+                }
+                ("debug_str", &[ExternArg::Text(text)]) => {
+                    line.extend_from_slice(machine.text(text));
+                    line.push(b'\n');
+                }
+                _ => return Err(no_extern),
             }
             let Ok(next) = machine.resume(program, Value::Unit) else {
                 return Err(no_extern);
             };
-            writeln!(out, "{}", bits.cast_signed()).map_err(InterpretError::Output)?;
+            out.write_all(&line).map_err(InterpretError::Output)?;
             outcome = next;
         }
     }

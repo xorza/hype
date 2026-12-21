@@ -116,10 +116,33 @@ fn out_of_reference(r: &Player, w: &mut Player, view: &View) {
     let d = view.best.move()
 }
 
-fn not_decided(n: i32, r: &Player) {
+// `.move()` and `.drop()` end a place whatever its type: a number's as a struct's.
+fn ended(n: i32, k: i32, p: Player, q: Player, r: &Player) {
     let m = n.move()
+    k.drop()
+    let c = p.move()
+    q.drop()
     let s = r.move()
+    let a = &n
+    let b = &k
+    let d = &p
+    let e = &q
+    let t = r
+}
+
+// A place behind a reference is not the body's to end, a number's as a struct's.
+fn behind(r: &Player, w: &mut i32) {
+    let hp = r.hp.move()
+    r.pack.weight.drop()
+    let n = (*w).move()
+}
+
+// A value in no place is given away as it is, and a field of one is a place.
+fn in_no_place(n: i32) {
     let p = make().move()
     make().move(1).drop()
     make().drop(2)
+    let s = (n + 1).move()
+    let t = 5_i32.move()
+    keep(make().pack)
 }

@@ -377,7 +377,7 @@ HIR_EXPECTATIONS = r"""
 (param name: (name) @p01.variable.parameter)
 ((type) @p01.support.type
   (#match? @p01.support.type
-    "^([iu]([1-9]|[1-5][0-9]|6[0-4])|[iu]size|f32|f64|bool|Never|\\(\\)|\\{[a-z]+\\})$"
+    "^([iu]([1-9]|[1-5][0-9]|6[0-4])|[iu]size|f32|f64|bool|Str|Never|\\(\\)|\\{[a-z]+\\})$"
   ))
 (type) @p02.entity.name.type
 (label) @p01.variable.other.property
@@ -393,6 +393,7 @@ HIR_EXPECTATIONS = r"""
 (float) @p01.constant.numeric.float
 [(true) (false)] @p01.constant.language.boolean
 (unit) @p01.constant.language.unit
+(string) @p01.string.quoted.double
 "mut" @p01.storage.modifier
 "&" @p01.keyword.operator
 """
@@ -407,7 +408,7 @@ MIR_EXPECTATIONS = r"""
 (local name: (name) @p01.entity.name.variable)
 ((type) @p01.support.type
   (#match? @p01.support.type
-    "^([iu]([1-9]|[1-5][0-9]|6[0-4])|[iu]size|f32|f64|bool|Never|\\(\\))$"
+    "^([iu]([1-9]|[1-5][0-9]|6[0-4])|[iu]size|f32|f64|bool|Str|Never|\\(\\))$"
   ))
 (type) @p02.entity.name.type
 (op) @p01.keyword.operator
@@ -417,6 +418,7 @@ MIR_EXPECTATIONS = r"""
 (float) @p01.constant.numeric.float
 [(true) (false)] @p01.constant.language.boolean
 (unit) @p01.constant.language.unit
+(string) @p01.string.quoted.double
 ["goto" "switch" "else" "call" "drop" (return)] @p01.keyword.control
 ["StorageLive" "StorageDead"] @p01.keyword.other
 ["move" "mut"] @p01.storage.modifier

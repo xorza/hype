@@ -4,9 +4,11 @@ use core::fmt;
 use core::fmt::Write;
 use core::ops::Range;
 
-use hype_collections::{IndexMap, Interner, SideTable, SliceInterner, StrInterner, Table, index};
+use hype_collections::{
+    Id, IndexMap, Interner, SideTable, SliceInterner, StrInterner, Table, index,
+};
 use hype_source::{Diagnostic, FileId, LineCol, Location, Place, SourceFile};
-use hype_syntax::{Ast, Mutability, Node, NodeId, TokenId};
+use hype_syntax::{Ast, IntType, Mutability, Node, NodeId, TokenId};
 
 use crate::check::Checker;
 use crate::mir::{Mir, Slot};
@@ -25,7 +27,7 @@ use crate::resolve::collect::Collector;
 use crate::value::layout::Layout;
 use crate::value::panic_kind::PanicKind;
 use crate::value::scalar::{Repr, Scalar};
-use crate::value::{Value, ValueId};
+use crate::value::{Value, ValueId, ValueText};
 
 pub(crate) mod builtin;
 pub(crate) mod def;
@@ -50,6 +52,7 @@ pub struct Program {
     pub(crate) asts: SideTable<SourceFile, Ast>,
     /// The module each file is the text of: none for a manifest.
     file_modules: SideTable<SourceFile, Option<ModuleId>>,
+    /// Every name, and the text of every string literal.
     pub(crate) symbols: StrInterner,
     pub(crate) paths: SliceInterner<Symbol>,
     pub(crate) packages: Table<Package>,
@@ -74,9 +77,6 @@ pub struct Program {
     pub(crate) layouts: IndexMap<TyId, Layout>,
     /// The body of each function that was checked without an error.
     pub(crate) mirs: IndexMap<DefId, Mir>,
-    /// Where the first body checked without an error holds a reference: such a body is not
-    /// run yet, and so its program is not.
-    pub(crate) unrun: Option<Location>,
     /// What is wrong with the program beyond its syntax, which each tree holds.
     pub(crate) errors: Vec<SemaError>,
     is_checked: bool,
@@ -195,23 +195,11 @@ impl Program {
     }
 
     /// Whether the program is checked and nothing is wrong with it, so every function has
-    /// its body. It runs unless [`not_run_yet`](Self::not_run_yet) names what stands in the
-    /// way.
+    /// its body, and the program runs.
     pub fn is_sound(&self) -> bool {
         self.is_checked
             && self.errors.is_empty()
             && self.asts.iter().all(|ast| ast.errors().is_empty())
-    }
-
-    /// What keeps a program with nothing wrong from running: a reference, which the compiler
-    /// checks and neither interprets nor compiles yet. `None` for a program that runs.
-    pub fn not_run_yet(&self) -> Option<Diagnostic> {
-        let at = self.unrun?;
-        Some(Diagnostic {
-            message: String::from("the compiler checks a reference and does not run it yet"),
-            place: Place::Span(at),
-            notes: Vec::new(),
-        })
     }
 
     /// The function a package's run starts at: the `fn main` of `src/main.hype`, where the
@@ -305,7 +293,11 @@ impl Program {
             TyKind::Float(ty) => Repr::Scalar(Scalar::Float(ty)),
             TyKind::Unit | TyKind::Never => Repr::Scalar(Scalar::Unit),
             TyKind::Adt { .. } => Repr::Aggregate,
-            TyKind::Ref { .. } => unreachable!("a program with a reference does not run yet"),
+            TyKind::Ref { pointee, .. } => match self.types[pointee] {
+                TyKind::Str => Repr::Pair(Scalar::Pointer, Scalar::Int(IntType::Usize)),
+                _ => Repr::Scalar(Scalar::Pointer),
+            },
+            TyKind::Str => unreachable!("a `Str` is reached through a reference alone"),
             kind @ (TyKind::Infer(_) | TyKind::Error) => {
                 unreachable!("{kind:?} is the type of nothing in a checked body")
             }
@@ -315,6 +307,19 @@ impl Program {
     /// A value a body names.
     pub fn value(&self, value: ValueId) -> Value {
         self.values[value]
+    }
+
+    /// The text of a string literal.
+    pub fn text(&self, text: Id<str>) -> &str {
+        &self.symbols[text]
+    }
+
+    /// What a reference, of the type `ty`, refers to.
+    pub fn pointee(&self, ty: TyId) -> TyId {
+        let TyKind::Ref { pointee, .. } = self.types[ty] else {
+            unreachable!("only a reference is read through");
+        };
+        pointee
     }
 
     /// Where the field at a position starts in a struct, `ty`, and its type.
@@ -352,7 +357,11 @@ impl Program {
             TyKind::Float(ty) => Some(Layout::float(ty)),
             TyKind::Unit | TyKind::Never => Some(Layout::EMPTY),
             TyKind::Adt { .. } => self.layouts.get(&ty).copied(),
-            TyKind::Ref { .. } => Some(Layout::POINTER),
+            TyKind::Ref { pointee, .. } => Some(match self.types[pointee] {
+                TyKind::Str => Layout::WIDE_POINTER,
+                _ => Layout::POINTER,
+            }),
+            TyKind::Str => unreachable!("a `Str` is reached through a reference alone"),
             TyKind::Infer(_) | TyKind::Error => None,
         }
     }
@@ -371,7 +380,7 @@ impl Program {
             | TyKind::Infer(_)
             | TyKind::Error => true,
             TyKind::Ref { mutability, .. } => mutability == Mutability::Shared,
-            TyKind::Adt { .. } => false,
+            TyKind::Adt { .. } | TyKind::Str => false,
         }
     }
 
@@ -478,6 +487,14 @@ impl Program {
         TyName { program: self, ty }
     }
 
+    /// A value a body names, as a program writes it.
+    pub(crate) fn value_text(&self, value: ValueId) -> ValueText<'_> {
+        ValueText {
+            value: self.values[value],
+            texts: &self.symbols,
+        }
+    }
+
     /// The type as a sentence names it: in backticks, or a literal's that nothing states by
     /// what the literal is.
     pub(crate) fn ty_phrase(&self, ty: TyId) -> String {
@@ -565,6 +582,7 @@ impl fmt::Display for TyName<'_> {
             TyKind::Float(ty) => ty.fmt(f),
             TyKind::Unit => f.write_str("()"),
             TyKind::Never => f.write_str("Never"),
+            TyKind::Str => f.write_str("Str"),
             TyKind::Adt { def } => f.write_str(&self.program.symbols[self.program.defs[def].name]),
             TyKind::Ref {
                 mutability,
@@ -916,6 +934,7 @@ struct Odd { a: i9, b: bool, c: u33, d: f32, e: () }
 struct Wrong { a: u8, b: Missing }
 struct Holder { a: Wrong }
 struct Node { a: u8, next: &Node, b: u8, back: &mut Outer }
+struct Texts { a: u8, name: &Str, b: u8, lent: &&Str }
 ";
         program.add_module(package, &["main"], file("src/main.hype", main));
         program.check();
@@ -936,6 +955,23 @@ struct Node { a: u8, next: &Node, b: u8, back: &mut Outer }
         // A reference is 8 bytes at an 8 whatever it refers to, itself included: `next` at
         // the next 8 after 1, `b` at 16, `back` at the next 8 after 17.
         assert_eq!(of("Node"), (layout(32, 8), Vec::from([0, 8, 16, 24])));
+        // A reference to a `Str` is two words, its address and its length, at an 8: `name`
+        // at the next 8 after 1, `b` 16 bytes on at 24, and `lent`, a reference to one, 8
+        // bytes at the next 8 after 25.
+        assert_eq!(of("Texts"), (layout(40, 8), Vec::from([0, 8, 24, 32])));
+        let text = program.types.intern(TyKind::Str);
+        let text_ref = program.types.intern(TyKind::Ref {
+            mutability: Mutability::Shared,
+            pointee: text,
+        });
+        let len = Scalar::Int(IntType::Usize);
+        assert_eq!(program.repr(text_ref), Repr::Pair(Scalar::Pointer, len));
+        assert_eq!(Repr::PAIR_SECOND, 8);
+        let lent = program.types.intern(TyKind::Ref {
+            mutability: Mutability::Shared,
+            pointee: text_ref,
+        });
+        assert_eq!(program.repr(lent), Repr::Scalar(Scalar::Pointer));
     }
 
     #[test]

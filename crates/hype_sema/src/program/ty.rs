@@ -17,6 +17,8 @@ pub enum TyKind {
     Unit,
     /// The type with no value, taken wherever any type is expected.
     Never,
+    /// UTF-8 text, which a reference reaches: its length is the reference's.
+    Str,
     /// A struct.
     Adt {
         def: DefId,

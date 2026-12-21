@@ -7,7 +7,7 @@ fn types(a: &dyn Shape, b: *u8, c: [u8], d: (x: i32), e: fn(i32) -> i32, f: Str,
 
 fn main() {
     let a = 'a'
-    let b = "text"
+    let b = *"text"
     let c = (x: 1_i32)
     let d = [1_i32, 2]
     let e = *mut a

@@ -120,10 +120,8 @@ main.copies(a: i32, b: bool, r: &Player) -> i32
         Binding d: bool
         Binding b: bool
     Drop: ()
-      Field weight: u32
-        Field pack: Pack
-          Deref: Player
-            Binding r: &Player
+      Move: bool
+        Binding d: bool
     value: Add: i32
       Add: i32
         Add: i32
@@ -321,3 +319,32 @@ main.gives(w: &mut Player) -> &mut Player
     value: Ref mut: &mut Player
       Deref: Player
         Binding v: &mut Player
+main.temporaries(mut p: Player) -> i32
+  Block: i32
+    Call keep: ()
+      Move: Pack
+        Field pack: Pack
+          Call Player.new: Player
+            Literal 1: i32
+    Let hp: i32
+      Field hp: i32
+        Call Player.new: Player
+          Literal 2: i32
+    value: Add: i32
+      Call read: i32
+        Ref: &Player
+          Deref: Player
+            Call gives: &mut Player
+              Ref mut: &mut Player
+                Binding p: Player
+      Binding hp: i32
+main.through_its_type(mut p: Player, r: &Player) -> Pack
+  Block: Pack
+    Call Player.heal: ()
+      Ref mut: &mut Player
+        Binding p: Player
+      Call Player.hp: i32
+        Binding r: &Player
+    value: Call Player.retire: Pack
+      Move: Player
+        Binding p: Player

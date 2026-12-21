@@ -59,7 +59,7 @@ impl Checked {
         let mut printed = Vec::new();
         while let Outcome::Extern(call) = outcome {
             assert_eq!(program.name(call.callee), "debug_i64");
-            let &[Value::Int { ty, bits }] = machine.args() else {
+            let &[ExternArg::Value(Value::Int { ty, bits })] = machine.args() else {
                 panic!("`debug_i64` takes one integer, not {:?}", machine.args());
             };
             assert_eq!(ty, int::named("i64"));
@@ -284,6 +284,41 @@ fn a_panic_is_where_the_operation_is_written() {
 }
 
 #[test]
+fn a_reference_past_its_target_s_life_is_undefined() {
+    // (the lines of `main`, the statement that reads through the reference)
+    let cases = [
+        // A local of a call that returned, and a parameter of one, read as an operand.
+        ("let r = local()\nlet v = *r", "*r"),
+        ("let r = param(3)\nlet v = *r + 1", "*r + 1"),
+        // A temporary, whose statement ended.
+        ("let r = &half(4)\nlet v = *r", "*r"),
+        // A local of a loop's turn, read in the next.
+        (
+            "let zero = 0_i64\nmut kept = &zero\nmut i = 0_i64\n\
+             while i < 2 {\nlet v = *kept\nlet n = i\nkept = &n\ni += 1\n}",
+            "*kept",
+        ),
+    ];
+    for (lines, read) in cases {
+        let main = format!(
+            "fn half(x: i64) -> i64 {{ x / 2 }}\n\
+             fn local() -> &i64 {{\nlet n = 5_i64\n&n\n}}\n\
+             fn param(x: i64) -> &i64 {{ &x }}\n\
+             fn main() {{\nunsafe {{ debug_i64(1) }}\n{lines}\nunsafe {{ debug_i64(2) }}\n}}"
+        );
+        let checked = Checked::new(&main);
+        let expected = Run {
+            outcome: Outcome::Undefined {
+                what: Undefined::Dead,
+                at: checked.at_last(read),
+            },
+            printed: Vec::from([1]),
+        };
+        assert_eq!(checked.run(u64::MAX), expected, "{lines}");
+    }
+}
+
+#[test]
 fn what_does_not_panic_at_an_end_goes_on() {
     let main = "
 fn main() {
@@ -393,15 +428,19 @@ fn a_run_takes_as_many_steps_as_its_fuel() {
 
 #[test]
 fn an_external_call_waits_for_a_result_of_its_type() {
-    let main = "
+    let main = r#"
 unsafe extern fn get(flag: bool, x: f32, n: i7) -> i64
 unsafe extern fn exit(status: i32) -> Never
+unsafe extern fn debug_str(text: &Str, other: &Str)
 
 fn main() {
     let x = unsafe { get(true, 1.5, -3) }
+    let s = "é\t!"
+    let r = &s
+    unsafe { debug_str(*r, "") }
     unsafe { debug_i64(x + 1) }
     unsafe { exit(3) }
-}";
+}"#;
     let Checked { program, entry } = Checked::new(main);
     let mut machine = Machine::new(u64::MAX, CALLS_MAX);
     let Outcome::Extern(call) = machine.call(&program, entry) else {
@@ -419,7 +458,7 @@ fn main() {
     };
     assert_eq!(
         machine.args(),
-        [Value::Bool(true), one_and_a_half, minus_three]
+        [Value::Bool(true), one_and_a_half, minus_three].map(ExternArg::Value)
     );
 
     assert_eq!(machine.resume(&program, Value::Unit), Err(WrongType));
@@ -427,10 +466,30 @@ fn main() {
     assert_eq!(machine.resume(&program, minus_three), Err(WrongType));
     let Ok(Outcome::Extern(call)) = machine.resume(&program, Value::Int { ty: i64, bits: 41 })
     else {
+        panic!("the run stops at `debug_str`");
+    };
+    assert_eq!(program.name(call.callee), "debug_str");
+    // Each text is the bytes it refers to: through a reference, and a literal's own.
+    let &[ExternArg::Text(text), ExternArg::Text(other)] = machine.args() else {
+        panic!("`debug_str` takes two texts, not {:?}", machine.args());
+    };
+    assert_eq!(machine.text(text), "é\t!".as_bytes());
+    assert_eq!(machine.text(other), b"");
+    // No external function returns a text.
+    let literal = program
+        .values
+        .iter()
+        .find(|value| matches!(value, Value::Str(_)));
+    assert_eq!(machine.resume(&program, *literal.unwrap()), Err(WrongType));
+
+    let Ok(Outcome::Extern(call)) = machine.resume(&program, Value::Unit) else {
         panic!("the run stops at `debug_i64`");
     };
     assert_eq!(program.name(call.callee), "debug_i64");
-    assert_eq!(machine.args(), [Value::Int { ty: i64, bits: 42 }]);
+    assert_eq!(
+        machine.args(),
+        [ExternArg::Value(Value::Int { ty: i64, bits: 42 })]
+    );
 
     let Ok(Outcome::Extern(call)) = machine.resume(&program, Value::Unit) else {
         panic!("the run stops at `exit`");

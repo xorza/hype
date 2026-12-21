@@ -37,7 +37,7 @@ fn calls(p: Player, r: &Player, mut m: Player) {
     5_i32.abs()
     r.abs
     p.new()
-    Player.hp(r)
+    Player.hp(true).drop()
     i32.max()
     calls.now()
     p.heal(1)

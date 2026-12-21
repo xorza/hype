@@ -22,7 +22,7 @@ src/main.hype:16:26: error: `self` is a method's first parameter, and a `Self`, 
 src/main.hype:17:20: error: `self` is a method's first parameter, and a `Self`, a `&Self` or a `&mut Self`
     fn twice(self: &&Self) { }
                    ^^^^^^
-src/main.hype:18:22: error: the compiler does not check this yet
+src/main.hype:18:22: error: an `impl` block holds no external function: the function's name is its C symbol, which its type's would not be part of
     unsafe extern fn open(fd: i32) -> i32
                      ^^^^
 src/main.hype:19:5: error: the compiler does not check this yet
@@ -37,15 +37,18 @@ src/main.hype:9:8: note: declared here
 src/main.hype:26:6: error: `Missing` is not declared
 impl Missing { fn lost() -> Missing { missing } }
      ^^^^^^^
-src/main.hype:27:6: error: the compiler does not check this yet
+src/main.hype:27:6: error: `i32` takes a method through a trait alone: an `impl` block with no trait is for a struct of its own module
 impl i32 { fn big() { } }
      ^^^
-src/main.hype:28:6: error: the compiler does not check this yet
+src/main.hype:28:6: error: `&Player` takes a method through a trait alone: an `impl` block with no trait is for a struct of its own module
 impl &Player { fn far() { } }
      ^^^^^^^
-src/main.hype:29:6: error: the compiler does not check this yet
+src/main.hype:29:6: error: a type's methods are written in the module that declares it, and `Tile` is declared in another
 impl Tile { fn mine() { } }
      ^^^^
+src/world.hype:1:12: note: declared here
+pub struct Tile { }
+           ^^^^
 src/main.hype:30:6: error: the compiler does not check this yet
 impl[T] Player { fn generic() { } }
      ^
@@ -73,9 +76,9 @@ src/main.hype:39:7: error: `new` takes no `self`: it is called on the type, and 
 src/main.hype:8:8: note: declared here
     fn new() -> Player { Player(hp: 1) }
        ^^^
-src/main.hype:40:5: error: the compiler does not check this yet
-    Player.hp(r)
-    ^^^^^^^^^
+src/main.hype:40:15: error: expected `&Player`, found `bool`
+    Player.hp(true).drop()
+              ^^^^
 src/main.hype:41:5: error: the compiler does not check this yet
     i32.max()
     ^^^^^^^

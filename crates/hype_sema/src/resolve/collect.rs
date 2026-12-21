@@ -104,12 +104,9 @@ impl Collector<'_> {
                     Linkage::Own => DefKind::Fn,
                     Linkage::Extern => DefKind::ExternFn,
                 };
-                let unsupported = SemaError::Unsupported {
-                    at: self.program.token_location(file, name),
-                };
-                // An external function of a type is not checked yet, and not declared.
+                let at = self.program.token_location(file, name);
                 if block.is_some() && linkage == Linkage::Extern {
-                    self.program.errors.push(unsupported);
+                    self.program.errors.push(SemaError::ExternInImpl { at });
                     return;
                 }
                 // A function of the program's own under `unsafe` is not checked yet, nor is
@@ -117,7 +114,7 @@ impl Collector<'_> {
                 if (safety, linkage) == (Safety::Unsafe, Linkage::Own)
                     || asyncness == Asyncness::Async
                 {
-                    self.program.errors.push(unsupported);
+                    self.program.errors.push(SemaError::Unsupported { at });
                 }
                 (kind, name, visibility)
             }

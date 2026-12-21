@@ -31,3 +31,15 @@ unsafe extern fn lent(r: &i32, w: &mut Pair) -> &i32
 src/main.hype:11:49: error: an `extern` function takes and returns only numbers, `bool` and raw pointers
 unsafe extern fn lent(r: &i32, w: &mut Pair) -> &i32
                                                 ^^^^
+src/main.hype:13:40: error: an `extern` function takes and returns only numbers, `bool` and raw pointers
+unsafe extern fn debug_str(s: &Str, w: &mut Str, n: &i64) -> &Str
+                                       ^^^^^^^^
+src/main.hype:13:53: error: an `extern` function takes and returns only numbers, `bool` and raw pointers
+unsafe extern fn debug_str(s: &Str, w: &mut Str, n: &i64) -> &Str
+                                                    ^^^^
+src/main.hype:13:62: error: an `extern` function takes and returns only numbers, `bool` and raw pointers
+unsafe extern fn debug_str(s: &Str, w: &mut Str, n: &i64) -> &Str
+                                                             ^^^^
+src/main.hype:14:27: error: an `extern` function takes and returns only numbers, `bool` and raw pointers
+unsafe extern fn print(s: &Str)
+                          ^^^^
