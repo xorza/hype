@@ -61,3 +61,6 @@ Licensed under either of
 - [MIT license](LICENSE-MIT)
 
 at your option.
+
+The widths of characters in `crates/hype_source/src/width/table.rs` are derived from the Unicode
+Character Database, under the [Unicode License v3](LICENSE-UNICODE).

@@ -7,6 +7,7 @@ use hype_collections::{Table, index};
 
 use crate::source_file::SourceFile;
 use crate::span::Location;
+use crate::width::Width;
 
 /// What a person or a tool reads about one error.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -25,15 +26,17 @@ pub struct Note {
 
 impl Diagnostic {
     const TAB: &'static str = "    ";
+    const REPLACEMENT: &'static str = "\u{fffd}";
 
     /// Appends `path:line:col: error: message`, the source line and a line of carets under the
     /// span, then each note the same way under `note`. Lines and columns print from 1.
     ///
     /// Of a span that runs past its first line, that line's part is marked; an empty span gets one
-    /// caret. A tab prints as four spaces and another control character as U+FFFD, so the carets
-    /// stay under their text and a file's bytes cannot drive the terminal. Every other character
-    /// is taken as one cell wide: there is no table of widths, so carets drift on a line with
-    /// East Asian wide characters or combining marks.
+    /// caret. A tab prints as four spaces, and another control character or one that sets the
+    /// direction of the text after it as U+FFFD, so a file's bytes can neither drive the terminal
+    /// nor show a line in another order than it is read in. Carets are counted in the cells a
+    /// terminal gives each character, so they stay under East Asian wide characters; a character
+    /// with no cell, as a combining mark, is marked with the one it follows.
     pub fn render(&self, files: &Table<SourceFile>, out: &mut String) {
         Self::render_place(files, self.location, "error", &self.message, out);
         for note in &self.notes {
@@ -63,10 +66,9 @@ impl Diagnostic {
         let line_span = file.line_span(at.line);
         let line = file.slice(line_span);
         for c in line.chars() {
-            match c {
-                '\t' => out.push_str(Self::TAB),
-                c if c.is_control() => out.push(char::REPLACEMENT_CHARACTER),
-                c => out.push(c),
+            match Self::replacement(c) {
+                Some(text) => out.push_str(text),
+                None => out.push(c),
             }
         }
         out.push('\n');
@@ -77,24 +79,52 @@ impl Diagnostic {
         let end = span.end().clamp(start, line_span.end());
         let start = index::to_usize(start - line_span.start());
         let end = index::to_usize(end - line_span.start());
-        let mut is_marked = false;
-        for (at, c) in line.char_indices() {
-            // A character the span starts inside is marked whole.
-            let mark = if at + c.len_utf8() <= start {
+        let mut carets = 0;
+        let mut chars = line.char_indices().peekable();
+        while let Some((at, c)) = chars.next() {
+            // What is drawn in one place: a character and those after it that have no cell.
+            let cells = Self::cells(c);
+            let mut group_end = at + c.len_utf8();
+            while let Some((at, c)) = chars.next_if(|&(_, c)| Self::cells(c) == 0) {
+                group_end = at + c.len_utf8();
+            }
+            // A group the span starts inside is marked whole.
+            let mark = if group_end <= start {
                 ' '
             } else if at < end {
-                is_marked = true;
+                carets += cells;
                 '^'
             } else {
                 break;
             };
-            let cells = if c == '\t' { Self::TAB.len() } else { 1 };
             out.extend(iter::repeat_n(mark, cells));
         }
-        if !is_marked {
+        // An empty span, one at the line's end, and one of characters with no cell before the
+        // line's first that has any.
+        if carets == 0 {
             out.push('^');
         }
         out.push('\n');
+    }
+
+    /// What prints in place of a character a terminal would act on: a control character, or one
+    /// of the nine that embed, override or isolate the direction of the text after them
+    /// ([UAX #9](https://www.unicode.org/reports/tr9/#Explicit_Directional_Formatting_Characters)).
+    const fn replacement(c: char) -> Option<&'static str> {
+        match c {
+            '\t' => Some(Self::TAB),
+            '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' => Some(Self::REPLACEMENT),
+            c if c.is_control() => Some(Self::REPLACEMENT),
+            _ => None,
+        }
+    }
+
+    /// The cells of what `c` prints as.
+    fn cells(c: char) -> usize {
+        match Self::replacement(c) {
+            Some(text) => text.chars().map(|c| Width::of(c).cells()).sum(),
+            None => Width::of(c).cells(),
+        }
     }
 }
 
@@ -223,6 +253,86 @@ mod tests {
             rendered(&error(ids[2], 2, 3), &files),
             "c.hype:1:3: error: wrong\na\u{fffd}b\n  ^\n"
         );
+    }
+
+    #[test]
+    fn carets_count_the_cells_of_wide_characters() {
+        // `名` and `前` are three bytes and two cells each: `x` is byte 9, the sixth character,
+        // after 2 + 2 + 3 cells.
+        let (files, ids) = files(&[("a.hype", "名前 = x")]);
+        assert_eq!(
+            rendered(&error(ids[0], 9, 10), &files),
+            "a.hype:1:6: error: wrong\n名前 = x\n       ^\n"
+        );
+        // `前` alone: two carets after the two cells of `名`.
+        assert_eq!(
+            rendered(&error(ids[0], 3, 6), &files),
+            "a.hype:1:2: error: wrong\n名前 = x\n  ^^\n"
+        );
+        // A span that ends inside `名` marks both its cells.
+        assert_eq!(
+            rendered(&error(ids[0], 0, 1), &files),
+            "a.hype:1:1: error: wrong\n名前 = x\n^^\n"
+        );
+    }
+
+    #[test]
+    fn a_character_with_no_cell_is_marked_with_the_one_it_follows() {
+        // `e`, U+0301 in bytes 1..3, then ` = x` with `x` at byte 6: the sixth character, after
+        // 1 + 0 + 3 cells.
+        let (files, ids) = files(&[
+            ("a.hype", "e\u{301} = x"),
+            ("b.hype", "\u{301}a"),
+            ("c.hype", "x\u{200b} = 1"),
+        ]);
+        assert_eq!(
+            rendered(&error(ids[0], 6, 7), &files),
+            "a.hype:1:6: error: wrong\ne\u{301} = x\n    ^\n"
+        );
+        // The mark alone, the `e` alone and the place between them: each the cell of both.
+        for (start, end, col) in [(1, 3, 2), (0, 1, 1), (1, 1, 2)] {
+            assert_eq!(
+                rendered(&error(ids[0], start, end), &files),
+                alloc::format!("a.hype:1:{col}: error: wrong\ne\u{301} = x\n^\n")
+            );
+        }
+        // The place after the mark is the next cell's.
+        assert_eq!(
+            rendered(&error(ids[0], 3, 3), &files),
+            "a.hype:1:3: error: wrong\ne\u{301} = x\n ^\n"
+        );
+        // A mark that follows nothing has no cell to share: one caret where the line starts,
+        // which is where `a` is too.
+        assert_eq!(
+            rendered(&error(ids[1], 0, 2), &files),
+            "b.hype:1:1: error: wrong\n\u{301}a\n^\n"
+        );
+        assert_eq!(
+            rendered(&error(ids[1], 2, 3), &files),
+            "b.hype:1:2: error: wrong\n\u{301}a\n^\n"
+        );
+        // A zero width space, bytes 1..4: under the `x` before it.
+        assert_eq!(
+            rendered(&error(ids[2], 1, 4), &files),
+            "c.hype:1:2: error: wrong\nx\u{200b} = 1\n^\n"
+        );
+    }
+
+    #[test]
+    fn a_character_that_sets_the_direction_prints_as_a_replacement() {
+        // Each of the nine is three bytes and prints as one cell: `b` is byte 4.
+        for c in "\u{202a}\u{202b}\u{202c}\u{202d}\u{202e}\u{2066}\u{2067}\u{2068}\u{2069}".chars()
+        {
+            let (files, ids) = files(&[("a.hype", &alloc::format!("a{c}b"))]);
+            assert_eq!(
+                rendered(&error(ids[0], 4, 5), &files),
+                "a.hype:1:3: error: wrong\na\u{fffd}b\n  ^\n"
+            );
+        }
+        // Each side of the two runs is a character like any other: these four have no cell.
+        for c in "\u{2029}\u{202f}\u{2065}\u{206a}".chars() {
+            assert_eq!(Diagnostic::replacement(c), None);
+        }
     }
 
     #[test]

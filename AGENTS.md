@@ -73,6 +73,12 @@ Decisions:
   port to Hype is mechanical, and a port carries no foreign code. As the Zig compiler and TCC
   hold none. `hype_driver`'s `lockfile_holds_only_workspace_crates` holds `Cargo.lock` to the
   folders of `crates/`, and CI's `--locked` keeps the lockfile current.
+- **Data the compiler needs from a standard is a table in this repository**, written by a script
+  beside it and committed, as the grammars' parsers are: `hype_source`'s `width/table.rs` holds
+  the cells of each character, which `width/table.py` writes from the files of the Unicode
+  Character Database it is handed, under `LICENSE-UNICODE`. The script runs by hand, when the
+  table moves to a new Unicode version. Refused: reading the files at build time, a build script
+  and a download the gate would wait on.
 - **The project writes its own harnesses**, so `~/.agents/rules/rust.md`'s optional `criterion`
   does not apply: a bench times with `std::time` and `core::hint::black_box`, and an expected-output
   test reads and compares its own files, written when the first one needs it. Refused: criterion

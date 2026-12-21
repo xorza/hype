@@ -11,6 +11,7 @@ mod diagnostic;
 mod error;
 mod source_file;
 mod span;
+mod width;
 
 pub use crate::diagnostic::{Diagnostic, Note};
 pub use crate::error::SourceError;
