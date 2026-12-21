@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/logo.svg" alt="Hyperion logo" width="196" height="196"></p>
+
 # Hyperion
 
 File extension: `.hype`. Library type and function names in the examples are placeholders.
