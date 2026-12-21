@@ -42,6 +42,7 @@ use crate::value::{Value, ValueId};
 mod comptime;
 mod infer;
 mod operator;
+mod overload;
 mod pattern;
 mod traits;
 mod usefulness;
@@ -1793,7 +1794,14 @@ impl<'p> Checker<'p> {
             UnaryOp::Deref => return self.deref(operand, node),
             UnaryOp::DerefMut => return self.unsupported(node),
         };
-        let value = self.place(operand, expect.operand());
+        let value = self.infer_expr(operand, expect.operand());
+        if op == UnOp::Neg {
+            let ty = self.ty(value);
+            if !self.is_builtin_operand(ty) {
+                return self.negation_trait(value, node);
+            }
+        }
+        let value = self.held_to(value, expect.operand());
         let mut ty = self.ty(value);
         let is_taken = match (op, self.kind(ty)) {
             (_, TyKind::Never | TyKind::Error)
@@ -1902,7 +1910,13 @@ impl<'p> Checker<'p> {
                 };
                 // An operator reads its operands where they stand: none takes a value that is
                 // not copied yet.
-                let left = self.place(lhs, hint);
+                let left = self.infer_expr(lhs, hint);
+                let left_ty = self.ty(left);
+                // A trait's operator gives a type of its own, which the place states nothing of.
+                if !self.is_builtin_operand(left_ty) {
+                    return self.binary_trait(op, left, rhs, node);
+                }
+                let left = self.held_to(left, hint);
                 let left_ty = self.ty(left);
                 // The operand beside it states a literal's type.
                 let beside = match self.kind(left_ty) {
@@ -1955,8 +1969,13 @@ impl<'p> Checker<'p> {
 
     fn assign(&mut self, op: Option<BinOp>, lhs: NodeId, rhs: NodeId, node: NodeId) -> ExprId {
         let place = self.place(lhs, Expect::None);
-        self.changeable(place, Change::Assign);
         let mut ty = self.ty(place);
+        if let Some(op) = op
+            && !self.is_builtin_operand(ty)
+        {
+            return self.assign_trait(op, place, rhs, node);
+        }
+        self.changeable(place, Change::Assign);
         if let Some(op) = op {
             ty = self.operand(op, ty, lhs);
         }
@@ -1965,8 +1984,10 @@ impl<'p> Checker<'p> {
     }
 
     /// Reports what is changed where it cannot be: a binding that is not `mut` or a field
-    /// of one, what a `&` leads to, and, assigned to, what is no place.
-    fn changeable(&mut self, place: ExprId, change: Change) {
+    /// of one, what a `&` leads to, and, assigned to, what is no place. What `Index.index`
+    /// gives is changed through `IndexMut.index_mut`, which lends what it indexes as
+    /// `&mut`.
+    fn changeable(&mut self, place: ExprId, mut change: Change) {
         let at = self.names.at(self.node(place));
         let mut expr = place;
         // Past a `&mut` only that reference is read, so what holds it needs no `mut` and is
@@ -1978,6 +1999,11 @@ impl<'p> Checker<'p> {
                     expr = base;
                 }
                 Expr::Deref(reference) => {
+                    if let Some(base) = self.index_mut(reference) {
+                        // What is indexed is lent, and needs to be no place of its own.
+                        (change, expr) = (Change::Borrow, base);
+                        continue;
+                    }
                     let ty = self.ty(reference);
                     match self.kind(ty) {
                         TyKind::Ref {
@@ -2182,8 +2208,9 @@ impl<'p> Checker<'p> {
     }
 
     /// `base[index]` or `base[start..end]`, where `base` is a value: a value of an array or
-    /// a slice, through every reference, or a slice of it. Where `base` names an item, the
-    /// brackets are its generic arguments, which only a call or a dot takes yet.
+    /// a slice, through every reference, or a slice of it, and on a type of the program what
+    /// its `Index` gives. Where `base` names an item, the brackets are its generic
+    /// arguments, which only a call or a dot takes yet.
     fn index(&mut self, base: NodeId, args: NodeList, node: NodeId) -> ExprId {
         if self.named_before_dot(base).is_some() {
             return self.unsupported(node);
@@ -2198,9 +2225,19 @@ impl<'p> Checker<'p> {
             return self.error_expr(node);
         }
         let arg = self.names.nth(args, 0);
+        let is_range = matches!(
+            self.names.node(arg),
+            Node::Binary {
+                op: BinaryOp::Range,
+                ..
+            }
+        );
         let elem = match self.kind(ty) {
             TyKind::Array { elem, .. } | TyKind::Slice(elem) => elem,
             TyKind::Error => return self.error_expr(node),
+            // A range is no value yet.
+            _ if !self.is_builtin_operand(ty) && is_range => return self.unsupported(node),
+            _ if !self.is_builtin_operand(ty) => return self.index_trait(base, arg, node),
             _ => {
                 self.names.error(SemaError::NotIndexable { ty, at });
                 return self.error_expr(node);

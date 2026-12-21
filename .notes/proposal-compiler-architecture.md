@@ -2055,19 +2055,6 @@ The batches follow what each stands on, and three things come before their first
 - **A batch that held two things is two**, a letter each, so every commit ends at a command
   that does something new and the numbers other sections name stay.
 
-## Batch 10b: Traits
-
-- [ ] Operators through their traits for every type but the numbers, whose operators stay the
-  compiler's: a comparison borrows both operands, any other takes them as arguments. Tests:
-  `a + b` on a struct is the call of its `add`, exactly, in `Hir`; `a == b` on two structs
-  that are not copied leaves both, and `a + b` on them is the error of a bare name;
-  `a.move() + b.move()`, and `&a + &b` through an impl for `&S`; `a += b` the call of its
-  assign trait, on a local, a field and through a `&mut`, and an error on a type with `+`
-  alone; `Index` and `IndexMut` on a struct over an array: `&s[0]` and `let x = s[0]` the call
-  of `index`, `s[0] = x`, `&mut s[0]` and `s[0].hp -= 1` of `index_mut`, exactly, in `Hir`;
-  `s[0] = x` on a type with `Index` alone refused, and a move out of `s[0]`; `==` called in a
-  default method of `Ord`, and under `T: Ord`.
-
 ## Batch 11: Options, results and iteration
 
 - [ ] `std`: `option`, `result`, `convert`, `iter`, `range`; `Option`, `Result`, `None`, `Some`,
@@ -2537,16 +2524,15 @@ The batches follow what each stands on, and three things come before their first
 - **Batch 10a, `@lang(option)`'s shape is its parameters and its variants**, each variant's one
   field of its parameter; the field's name is the library's, as `DESIGN.md`'s positional
   `Some(x)` is decided with `Option` in 11.
-- **Batch 10b, traits land without what waits on other items**: `==` in a default method of
-  `Ord` and under `T: Ord` is an operator, tested with them in this batch's third item;
-  `std.cmp.Eq` has no default `eq`, which `DESIGN.md` writes with reflection, in 16; a trait's
+- **Batch 10b, traits land without what waits on other items**: `std.cmp.Eq` has no default
+  `eq`, which `DESIGN.md` writes with reflection, in 16; a trait's
   parameter takes no default, so `ops` is `Add[Rhs]` with no `= Self` until operators need it.
   A bound on a struct's or an enum's parameter is `Unsupported`: holding every use of the type
   to it is well-formedness, which no item asks for yet. An associated type is found where its
   arguments are concrete, or the impl's own `Self.Output`; one of an impl over parameters stays
   `T.Output` in a generic body, as no bound there names the impl. Method lookup takes the type
   through every reference, so a trait implemented for `&S` alone is not found by a call on a
-  value: its operator reaches it in the third item.
+  value: its operator reaches it.
 
 ## Decisions
 
@@ -3001,3 +2987,21 @@ Taken while the plan was carried out; each stays when its item is deleted.
   `Self` as must-close. An associated type an impl states is never must-close, as no mark says
   which a generic body must close. Refused: a `@must_close type Output`, a form `DESIGN.md`
   does not have.
+- **Batch 10b, an operator on any type but a number's and `bool` is its trait's function**,
+  the trait found by its lang item, `@lang(add)`, as rustc's operator lang items: a
+  comparison lends both operands as `&`, of one type, and finds no impl through a reference,
+  `&a == &b` needing an `Eq` for `&S`; `s[i]` is `*Index.index(&s, i)`, turned into
+  `IndexMut.index_mut`'s where the place is changed, as Rust's
+  ([reference: index expressions](https://doc.rust-lang.org/reference/expressions/array-expr.html#array-and-slice-indexing-expressions)).
+  A lang trait's shape is the items the compiler calls, each function by its parameters,
+  among any others; a marker such as `Copy` holds none. Refused: stripping references
+  before comparing, a rule the library's impls state in Rust; a number's operators through
+  impls, which `DESIGN.md` keeps the compiler's.
+- **Batch 10b, the operand after `Self` takes the type the type's one impl states**: `grid[0]`
+  indexes by `Index[usize]`'s `usize`, as rustc infers a trait's parameter from its only
+  candidate impl. Refused: an `i32` literal, which no impl over `usize` takes.
+- **Batch 10b, `grid[0] = grid[1]` is refused where `grid` has `IndexMut`**: the place is
+  lent before the value runs, as `DESIGN.md`'s "what is written first runs first" orders
+  them. Refused: Rust's order, the value before the place
+  ([reference: assignment](https://doc.rust-lang.org/reference/expressions/operator-expr.html#assignment-expressions)),
+  a second order for one operator. Cost: `let top = grid[1]` first.

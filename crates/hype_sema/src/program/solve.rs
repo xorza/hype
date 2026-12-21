@@ -265,10 +265,10 @@ impl Program {
 
     /// The function a call of `def` with the arguments `args`, which hold no parameter, runs:
     /// for a trait's function, the impl's that the arguments name, or the trait's default
-    /// where the impl writes none.
-    pub(crate) fn instance_of(&mut self, def: DefId, args: ArgsId) -> Instance {
+    /// where the impl writes none. An error where the impl is one reported.
+    pub(crate) fn instance_of(&mut self, def: DefId, args: ArgsId) -> Result<Instance, Reported> {
         let Parent::Trait(trait_def) = self.defs[def].parent else {
-            return Instance { def, args };
+            return Ok(Instance { def, args });
         };
         let count = self.generics[trait_def].len();
         let trait_args: Vec<Arg> = self.args[args][..count].to_vec();
@@ -283,21 +283,26 @@ impl Program {
             args: impl_args,
         }) = found
         else {
-            unreachable!(
-                "a call is checked to have its bounds, and a trait with a function no impl of the language's"
+            // A call is checked to have its bounds, and a trait with a function is no
+            // language's: only an impl reported, as one whose supertrait is unmet, is not
+            // there.
+            assert!(
+                !self.errors.is_empty(),
+                "a checked call's trait has an impl"
             );
+            return Err(Reported(()));
         };
         let name = self.defs[def].name;
         match self.impl_items.get(&(block, name)) {
             Some(&written) => {
                 let mut all = self.args[impl_args].to_vec();
                 all.extend_from_slice(&self.args[args][count..]);
-                Instance {
+                Ok(Instance {
                     def: written,
                     args: self.args.intern(&all),
-                }
+                })
             }
-            None => Instance { def, args },
+            None => Ok(Instance { def, args }),
         }
     }
 

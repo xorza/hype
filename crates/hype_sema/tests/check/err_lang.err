@@ -55,9 +55,18 @@ pub enum Option[T] { Some { value: T }, None }
 src/other.hype:5:10: error: `@lang(result)` marks an item of another shape: `Result[T, E]` has the variants `Ok`, with one field of type `T`, and `Err`, with one field of type `E`
 pub enum Result[T] { Ok { value: T }, Err { value: T } }
          ^^^^^^
-src/other.hype:7:11: error: `@lang(copy)` marks an item of another shape: `Copy` is a trait with no parameter and no item
+src/other.hype:7:11: error: `@lang(copy)` marks an item of another shape: `Copy` is a trait with no item
 pub trait Copy { fn copy(self: &Self) -> Self }
           ^^^^
+src/other.hype:10:11: error: `@lang(add)` marks an item of another shape: `Add[Rhs]` is a trait with the associated type `Output` and the function `add(self, rhs)`
+pub trait Add[Rhs] { fn add(self: Self, rhs: Rhs) -> Self }
+          ^^^
+src/other.hype:12:11: error: `@lang(neg)` marks an item of another shape: `Neg` is a trait with the associated type `Output` and the function `neg(self)`
+pub trait Neg {
+          ^^^
+src/other.hype:17:11: error: `@lang(eq)` marks an item of another shape: `Eq` is a trait with the function `eq(self, other)` and the function `ne(self, other)`
+pub trait Eq {
+          ^^
 src/third.hype:1:6: error: `Option` is the language's name, and a program cannot declare it
 enum Option { A }
      ^^^^^^

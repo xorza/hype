@@ -513,7 +513,10 @@ impl Program {
             for &(block, callee, node) in &calls {
                 let instance = match callee {
                     Callee::Item { def, args } => {
-                        let called = self.instance_of(def, args);
+                        let Ok(called) = self.instance_of(def, args) else {
+                            reached = Err(Reported(()));
+                            continue;
+                        };
                         let is_new = self.instances.get(&called).is_none();
                         let instance = self.instances.intern(called);
                         let mir = self.mirs.get_mut(&caller).expect("walked as it has a body");

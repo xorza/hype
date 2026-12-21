@@ -1,6 +1,7 @@
 // Comparing values.
 
-// Values that are equal or not.
+// Values that are equal or not: `==` and `!=`.
+@lang(eq)
 pub trait Eq {
     fn eq(self: &Self, other: &Self) -> bool
 
@@ -10,16 +11,31 @@ pub trait Eq {
 // Where one value stands beside another.
 pub enum Ordering { Less, Equal, Greater }
 
-// Values in one order, each of which is equal to itself.
+impl Eq for Ordering {
+    fn eq(self: &Self, other: &Self) -> bool {
+        match *self {
+            Ordering.Less => match *other {
+                Ordering.Less => true,
+                _ => false,
+            },
+            Ordering.Equal => match *other {
+                Ordering.Equal => true,
+                _ => false,
+            },
+            Ordering.Greater => match *other {
+                Ordering.Greater => true,
+                _ => false,
+            },
+        }
+    }
+}
+
+// Values in one order, each of which is equal to itself: `<`, `<=`, `>` and `>=`.
+@lang(ord)
 pub trait Ord: Eq {
     fn cmp(self: &Self, other: &Self) -> Ordering
 
-    fn lt(self: &Self, other: &Self) -> bool {
-        match self.cmp(other) {
-            Ordering.Less => true,
-            _ => false,
-        }
-    }
+    fn lt(self: &Self, other: &Self) -> bool { self.cmp(other) == Ordering.Less }
 
     fn le(self: &Self, other: &Self) -> bool { !other.lt(self) }
 

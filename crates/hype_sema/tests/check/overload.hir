@@ -1,0 +1,355 @@
+main.Eq.ne(self: &Self, other: &Self) -> bool
+  Block: bool
+    value: Not: bool
+      Call Eq.eq[Self]: bool
+        Binding self: &Self
+        Binding other: &Self
+main.<Ordering as Eq>.eq(self: &Ordering, other: &Ordering) -> bool
+  Block: bool
+    value: Match: bool
+      Arm: bool
+        Variant Less: Ordering
+        Match: bool
+          Arm: bool
+            Variant Less: Ordering
+            Literal true: bool
+          Arm: bool
+            Wild: Ordering
+            Literal false: bool
+          Deref: Ordering
+            Binding other: &Ordering
+      Arm: bool
+        Variant Equal: Ordering
+        Match: bool
+          Arm: bool
+            Variant Equal: Ordering
+            Literal true: bool
+          Arm: bool
+            Wild: Ordering
+            Literal false: bool
+          Deref: Ordering
+            Binding other: &Ordering
+      Arm: bool
+        Variant Greater: Ordering
+        Match: bool
+          Arm: bool
+            Variant Greater: Ordering
+            Literal true: bool
+          Arm: bool
+            Wild: Ordering
+            Literal false: bool
+          Deref: Ordering
+            Binding other: &Ordering
+      Deref: Ordering
+        Binding self: &Ordering
+main.Ord.lt(self: &Self, other: &Self) -> bool
+  Block: bool
+    value: Call Eq.eq[Ordering]: bool
+      Ref: &Ordering
+        Call Ord.cmp[Self]: Ordering
+          Binding self: &Self
+          Binding other: &Self
+      Ref: &Ordering
+        Variant Less: Ordering
+main.Ord.le(self: &Self, other: &Self) -> bool
+  Block: bool
+    value: Not: bool
+      Call Ord.lt[Self]: bool
+        Binding other: &Self
+        Binding self: &Self
+main.Ord.gt(self: &Self, other: &Self) -> bool
+  Block: bool
+    value: Call Ord.lt[Self]: bool
+      Binding other: &Self
+      Binding self: &Self
+main.Ord.ge(self: &Self, other: &Self) -> bool
+  Block: bool
+    value: Not: bool
+      Call Ord.lt[Self]: bool
+        Binding self: &Self
+        Binding other: &Self
+main.<Vec2 as Add[Vec2]>.add(self: Vec2, rhs: Vec2) -> Vec2
+  Block: Vec2
+    value: Struct: Vec2
+      x: Add: i32
+        Field x: i32
+          Binding self: Vec2
+        Field x: i32
+          Binding rhs: Vec2
+      y: Add: i32
+        Field y: i32
+          Binding self: Vec2
+        Field y: i32
+          Binding rhs: Vec2
+main.<&Vec2 as Add[&Vec2]>.add(self: &Vec2, rhs: &Vec2) -> Vec2
+  Block: Vec2
+    value: Struct: Vec2
+      x: Add: i32
+        Field x: i32
+          Deref: Vec2
+            Binding self: &Vec2
+        Field x: i32
+          Deref: Vec2
+            Binding rhs: &Vec2
+      y: Add: i32
+        Field y: i32
+          Deref: Vec2
+            Binding self: &Vec2
+        Field y: i32
+          Deref: Vec2
+            Binding rhs: &Vec2
+main.<Vec2 as Neg>.neg(self: Vec2) -> Vec2
+  Block: Vec2
+    value: Struct: Vec2
+      x: Neg: i32
+        Field x: i32
+          Binding self: Vec2
+      y: Neg: i32
+        Field y: i32
+          Binding self: Vec2
+main.<Vec2 as AddAssign[Vec2]>.add_assign(self: &mut Vec2, rhs: Vec2) -> ()
+  Block: ()
+    Assign Add: ()
+      Field x: i32
+        Deref: Vec2
+          Binding self: &mut Vec2
+      Field x: i32
+        Binding rhs: Vec2
+    value: Assign Add: ()
+      Field y: i32
+        Deref: Vec2
+          Binding self: &mut Vec2
+      Field y: i32
+        Binding rhs: Vec2
+main.<Vec2 as Eq>.eq(self: &Vec2, other: &Vec2) -> bool
+  Block: bool
+    value: And: bool
+      Eq: bool
+        Field x: i32
+          Deref: Vec2
+            Binding self: &Vec2
+        Field x: i32
+          Deref: Vec2
+            Binding other: &Vec2
+      Eq: bool
+        Field y: i32
+          Deref: Vec2
+            Binding self: &Vec2
+        Field y: i32
+          Deref: Vec2
+            Binding other: &Vec2
+main.<Vec2 as Ord>.cmp(self: &Vec2, other: &Vec2) -> Ordering
+  Block: Ordering
+    value: If: Ordering
+      cond: Lt: bool
+        Field x: i32
+          Deref: Vec2
+            Binding self: &Vec2
+        Field x: i32
+          Deref: Vec2
+            Binding other: &Vec2
+      then: Block: Ordering
+        value: Variant Less: Ordering
+      else: If: Ordering
+        cond: Gt: bool
+          Field x: i32
+            Deref: Vec2
+              Binding self: &Vec2
+          Field x: i32
+            Deref: Vec2
+              Binding other: &Vec2
+        then: Block: Ordering
+          value: Variant Greater: Ordering
+        else: Block: Ordering
+          value: Variant Equal: Ordering
+main.<Army as Index[usize]>.index(self: &Army, index: usize) -> &Unit
+  Block: &Unit
+    value: Ref: &Unit
+      Index: Unit
+        Field units: Array[Unit, 2]
+          Deref: Army
+            Binding self: &Army
+        index: Binding index: usize
+main.<Army as IndexMut[usize]>.index_mut(self: &mut Army, index: usize) -> &mut Unit
+  Block: &mut Unit
+    value: Ref mut: &mut Unit
+      Index: Unit
+        Field units: Array[Unit, 2]
+          Deref: Army
+            Binding self: &mut Army
+        index: Binding index: usize
+main.<Grid as Index[usize]>.index(self: &Grid, index: usize) -> &i32
+  Block: &i32
+    value: Ref: &i32
+      Index: i32
+        Field cells: Array[i32, 4]
+          Deref: Grid
+            Binding self: &Grid
+        index: Binding index: usize
+main.<Grid as IndexMut[usize]>.index_mut(self: &mut Grid, index: usize) -> &mut i32
+  Block: &mut i32
+    value: Ref mut: &mut i32
+      Index: i32
+        Field cells: Array[i32, 4]
+          Deref: Grid
+            Binding self: &mut Grid
+        index: Binding index: usize
+main.sum(a: Vec2, b: Vec2) -> Vec2
+  Block: Vec2
+    value: Call Add.add[Vec2, Vec2]: Vec2
+      Move: Vec2
+        Binding a: Vec2
+      Move: Vec2
+        Binding b: Vec2
+main.sum_refs(a: &Vec2, b: &Vec2) -> Vec2
+  Block: Vec2
+    value: Call Add.add[&Vec2, &Vec2]: Vec2
+      Binding a: &Vec2
+      Binding b: &Vec2
+main.sum_borrowed(a: Vec2, b: Vec2) -> Vec2
+  Block: Vec2
+    value: Call Add.add[&Vec2, &Vec2]: Vec2
+      Ref: &Vec2
+        Binding a: Vec2
+      Ref: &Vec2
+        Binding b: Vec2
+main.negated(a: Vec2) -> Vec2
+  Block: Vec2
+    value: Call Neg.neg[Vec2]: Vec2
+      Move: Vec2
+        Binding a: Vec2
+main.compares(a: Vec2, b: Vec2) -> bool
+  Block: bool
+    value: Or: bool
+      Call Eq.eq[Vec2]: bool
+        Ref: &Vec2
+          Binding a: Vec2
+        Ref: &Vec2
+          Binding b: Vec2
+      And: bool
+        Call Eq.ne[Vec2]: bool
+          Ref: &Vec2
+            Binding a: Vec2
+          Ref: &Vec2
+            Binding b: Vec2
+        Call Ord.lt[Vec2]: bool
+          Ref: &Vec2
+            Binding a: Vec2
+          Ref: &Vec2
+            Binding b: Vec2
+main.same(a: &Vec2, b: &Vec2) -> bool
+  Block: bool
+    value: Call Eq.eq[Vec2]: bool
+      Ref: &Vec2
+        Deref: Vec2
+          Binding a: &Vec2
+      Ref: &Vec2
+        Deref: Vec2
+          Binding b: &Vec2
+main.grows(mut a: Vec2, b: Vec2, c: Vec2, mut w: Walker, r: &mut Vec2) -> ()
+  Block: ()
+    Call AddAssign.add_assign[Vec2, Vec2]: ()
+      Ref mut: &mut Vec2
+        Binding a: Vec2
+      Move: Vec2
+        Binding b: Vec2
+    Call AddAssign.add_assign[Vec2, Vec2]: ()
+      Ref mut: &mut Vec2
+        Field pos: Vec2
+          Binding w: Walker
+      Move: Vec2
+        Binding c: Vec2
+    value: Call AddAssign.add_assign[Vec2, Vec2]: ()
+      Ref mut: &mut Vec2
+        Deref: Vec2
+          Binding r: &mut Vec2
+      Move: Vec2
+        Binding a: Vec2
+main.indexes(mut army: Army, mut grid: Grid) -> i32
+  Block: i32
+    Let first: &Unit
+      Ref: &Unit
+        Deref: Unit
+          Call Index.index[Army, usize]: &Unit
+            Ref: &Army
+              Binding army: Army
+            Literal 0: usize
+    Let hp: i32
+      Field hp: i32
+        Deref: Unit
+          Binding first: &Unit
+    Let x: i32
+      Deref: i32
+        Call Index.index[Grid, usize]: &i32
+          Ref: &Grid
+            Binding grid: Grid
+          Literal 1: usize
+    Assign: ()
+      Deref: i32
+        Call IndexMut.index_mut[Grid, usize]: &mut i32
+          Ref mut: &mut Grid
+            Binding grid: Grid
+          Literal 0: usize
+      Binding x: i32
+    Let cell: &mut i32
+      Ref mut: &mut i32
+        Deref: i32
+          Call IndexMut.index_mut[Grid, usize]: &mut i32
+            Ref mut: &mut Grid
+              Binding grid: Grid
+            Literal 2: usize
+    Assign: ()
+      Deref: i32
+        Binding cell: &mut i32
+      Literal 5: i32
+    Assign Sub: ()
+      Field hp: i32
+        Deref: Unit
+          Call IndexMut.index_mut[Army, usize]: &mut Unit
+            Ref mut: &mut Army
+              Binding army: Army
+            Literal 1: usize
+      Literal 1: i32
+    value: Add: i32
+      Binding hp: i32
+      Binding x: i32
+main.largest(a: T, b: T) -> T
+  Block: T
+    value: If: T
+      cond: Call Ord.ge[T]: bool
+        Ref: &T
+          Binding a: T
+        Ref: &T
+          Binding b: T
+      then: Block: T
+        value: Move: T
+          Binding a: T
+      else: Block: T
+        value: Move: T
+          Binding b: T
+main.equal(a: &T, b: &T) -> bool
+  Block: bool
+    value: Call Eq.eq[T]: bool
+      Ref: &T
+        Deref: T
+          Binding a: &T
+      Ref: &T
+        Deref: T
+          Binding b: &T
+main.largest_is_equal() -> bool
+  Block: bool
+    Let v: Vec2
+      Call largest[Vec2]: Vec2
+        Struct: Vec2
+          x: Literal 1: i32
+          y: Literal 2: i32
+        Struct: Vec2
+          x: Literal 3: i32
+          y: Literal 0: i32
+    value: Call equal[Vec2]: bool
+      Ref: &Vec2
+        Binding v: Vec2
+      Ref: &Vec2
+        Struct: Vec2
+          x: Literal 3: i32
+          y: Literal 0: i32

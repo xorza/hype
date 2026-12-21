@@ -55,6 +55,25 @@ pub enum Option[T] { Some { value: T }, None }
 pub enum Result[T] { Ok { value: T }, Err { value: T } }
 @lang(copy)
 pub trait Copy { fn copy(self: &Self) -> Self }
+// A trait without an item the compiler calls, and with one of other parameters.
+@lang(add)
+pub trait Add[Rhs] { fn add(self: Self, rhs: Rhs) -> Self }
+@lang(neg)
+pub trait Neg {
+    type Output
+    fn neg(self: Self, by: i32) -> Self.Output
+}
+@lang(eq)
+pub trait Eq {
+    fn eq[U](self: &Self, other: &Self) -> bool
+    fn ne(self: &Self, other: &Self) -> bool
+}
+@lang(index)
+pub trait Index[Idx] {
+    type Output
+    fn index(self: &Self, index: Idx) -> &Self.Output
+    fn extra(self: &Self) { }
+}
 //- third
 enum Option { A }
 

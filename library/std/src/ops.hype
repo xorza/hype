@@ -1,6 +1,7 @@
 // The operators a type of a program gives itself, each a trait.
 
 // `a + b`.
+@lang(add)
 pub trait Add[Rhs] {
     type Output
 
@@ -8,6 +9,7 @@ pub trait Add[Rhs] {
 }
 
 // `a - b`.
+@lang(sub)
 pub trait Sub[Rhs] {
     type Output
 
@@ -15,6 +17,7 @@ pub trait Sub[Rhs] {
 }
 
 // `a * b`.
+@lang(mul)
 pub trait Mul[Rhs] {
     type Output
 
@@ -22,6 +25,7 @@ pub trait Mul[Rhs] {
 }
 
 // `a / b`.
+@lang(div)
 pub trait Div[Rhs] {
     type Output
 
@@ -29,6 +33,7 @@ pub trait Div[Rhs] {
 }
 
 // `a % b`.
+@lang(rem)
 pub trait Rem[Rhs] {
     type Output
 
@@ -36,6 +41,7 @@ pub trait Rem[Rhs] {
 }
 
 // `-a`.
+@lang(neg)
 pub trait Neg {
     type Output
 
@@ -43,31 +49,37 @@ pub trait Neg {
 }
 
 // `a += b`, which a type with `+` alone does not have.
+@lang(add_assign)
 pub trait AddAssign[Rhs] {
     fn add_assign(self: &mut Self, rhs: Rhs)
 }
 
 // `a -= b`.
+@lang(sub_assign)
 pub trait SubAssign[Rhs] {
     fn sub_assign(self: &mut Self, rhs: Rhs)
 }
 
 // `a *= b`.
+@lang(mul_assign)
 pub trait MulAssign[Rhs] {
     fn mul_assign(self: &mut Self, rhs: Rhs)
 }
 
 // `a /= b`.
+@lang(div_assign)
 pub trait DivAssign[Rhs] {
     fn div_assign(self: &mut Self, rhs: Rhs)
 }
 
 // `a %= b`.
+@lang(rem_assign)
 pub trait RemAssign[Rhs] {
     fn rem_assign(self: &mut Self, rhs: Rhs)
 }
 
 // `a[i]` where the place is read or borrowed.
+@lang(index)
 pub trait Index[Idx] {
     type Output
 
@@ -75,6 +87,7 @@ pub trait Index[Idx] {
 }
 
 // `a[i]` where the place is assigned or borrowed to change.
+@lang(index_mut)
 pub trait IndexMut[Idx]: Index[Idx] {
     fn index_mut(self: &mut Self, index: Idx) -> &mut Self.Output
 }

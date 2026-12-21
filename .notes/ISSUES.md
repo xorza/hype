@@ -16,3 +16,5 @@
   corpus since.
 - `hype_sema`'s `check` corpus test takes 1.2 s under `cargo gate-test`, past the 1 s a test
   may take.
+- A number meets no trait of an operator: `largest(1, 2)` under `T: Ord` is refused, as `std`
+  has no impl of `Eq`, `Ord` or `Add` for any number type.

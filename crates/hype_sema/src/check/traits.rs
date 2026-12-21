@@ -8,7 +8,7 @@ use hype_syntax::{NodeId, NodeList, TokenId};
 
 use crate::check::{Checker, Inference, Obligation};
 use crate::program::Program;
-use crate::program::def::{DefId, DefKind};
+use crate::program::def::{DefId, DefKind, Parent};
 use crate::program::error::{FieldsOwner, SemaError};
 use crate::program::module::Entity;
 use crate::program::reported::Reported;
@@ -214,9 +214,14 @@ impl Checker<'_> {
                 args: program.subst_args(bound.trait_ref.args, args),
             };
             if let Err(unmet) = program.solve(goal, env.clone()) {
+                // A trait's function is bound by its trait first, which the goal names.
+                let is_own_trait =
+                    matches!(program.defs[obligation.callee].parent, Parent::Trait(_))
+                        && program.bounds[obligation.callee].start == obligation.bound;
+                let bound_at =
+                    (!is_own_trait).then(|| program.location(obligation.callee, bound.node));
                 let at = self.names.at(obligation.node);
-                let bound_at = self.names.program.location(obligation.callee, bound.node);
-                self.names.unmet(unmet, at, Some(bound_at));
+                self.names.unmet(unmet, at, bound_at);
             }
         }
         self.obligations = obligations;

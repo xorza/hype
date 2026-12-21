@@ -79,6 +79,12 @@ pub(crate) enum SemaError {
         item: LangItem,
         at: Location,
     },
+    /// An operator on a type of the program, at `at`, whose trait, the lang item `item`, no
+    /// package of the program declares.
+    LangMissing {
+        item: LangItem,
+        at: Location,
+    },
     /// `@lang` with something else than one name, or a second on one item, or bare on an item
     /// that is no `impl` block. `at` is the marker.
     LangForm {
@@ -913,6 +919,14 @@ impl SemaError {
                     "`@lang({})` marks an item of another shape: {}",
                     item.marker(),
                     item.shape()
+                ),
+                at,
+            ),
+            Self::LangMissing { item, at } => (
+                format!(
+                    "this operator is the trait marked `@lang({})`, which no package of the \
+                     program declares",
+                    item.marker()
                 ),
                 at,
             ),

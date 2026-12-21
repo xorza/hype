@@ -1372,11 +1372,13 @@ impl<'p> Resolver<'p> {
     /// Whether a type is one a method's `self` has: `Self`, `self_ty`, or a reference to it.
     /// A type that is an error passes, as its error is reported.
     fn is_receiver(&self, ty: TyId, self_ty: TyId) -> bool {
-        match self.program.types[ty] {
-            TyKind::Ref { pointee, .. } => pointee == self_ty,
-            TyKind::Error => true,
-            _ => ty == self_ty,
-        }
+        // `Self` is a reference itself in an impl for `&Vec2`.
+        ty == self_ty
+            || match self.program.types[ty] {
+                TyKind::Ref { pointee, .. } => pointee == self_ty,
+                TyKind::Error => true,
+                _ => false,
+            }
     }
 
     /// How far what two visibilities both apply to is seen.
@@ -1518,13 +1520,36 @@ impl<'p> Resolver<'p> {
         let items: Vec<_> = self.program.lang.iter().collect();
         for (item, def) in items {
             if item.kind() == DefKind::Trait {
-                let has_item = self
+                // A marker trait holds no item; another, the items the compiler calls, among
+                // any others the library's.
+                let is_marker = item.items().is_empty();
+                let has_any = self
                     .program
                     .trait_items
                     .keys()
                     .any(|&(owner, _)| owner == def);
+                let has_items = item.items().iter().all(|declared| {
+                    let name = self.program.symbols.intern(declared.name);
+                    let Some(&found) = self.program.trait_items.get(&(def, name)) else {
+                        return false;
+                    };
+                    if self.program.defs[found].kind != declared.kind() {
+                        return false;
+                    }
+                    let Some(params) = declared.params else {
+                        return true;
+                    };
+                    // A function's own parameters, which a call does not state, are none.
+                    let is_own_generic =
+                        self.program.generics[found].len() != self.program.generics[def].len();
+                    // An error in its signature is reported.
+                    let arity = self.signature(found).map_or(params.len(), |signature| {
+                        self.program.ty_lists[signature.params].len()
+                    });
+                    !is_own_generic && arity == params.len()
+                });
                 let is_shape = self.program.generics[def].len() == 1 + item.params().len();
-                if has_item || !is_shape {
+                if (is_marker && has_any) || !has_items || !is_shape {
                     let at = self.program.def_location(def);
                     self.error(SemaError::LangShape { item, at });
                 }

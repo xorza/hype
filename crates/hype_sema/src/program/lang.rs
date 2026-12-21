@@ -1,3 +1,5 @@
+use alloc::format;
+use alloc::string::String;
 use core::fmt;
 
 use hype_syntax::{Ast, Node, NodeId};
@@ -11,77 +13,249 @@ pub(crate) enum LangItem {
     Option,
     Result,
     Copy,
+    Add,
+    Sub,
+    Mul,
+    Div,
+    Rem,
+    Neg,
+    AddAssign,
+    SubAssign,
+    MulAssign,
+    DivAssign,
+    RemAssign,
+    Eq,
+    Ord,
+    Index,
+    IndexMut,
 }
 
+/// What the compiler knows of a lang item: how it is named and the shape it has.
+struct LangSpec {
+    marker: &'static str,
+    name: &'static str,
+    kind: DefKind,
+    params: &'static [&'static str],
+    variants: &'static [LangVariant],
+    items: &'static [LangTraitItem],
+}
+
+impl LangSpec {
+    const fn enumeration(
+        marker: &'static str,
+        name: &'static str,
+        params: &'static [&'static str],
+        variants: &'static [LangVariant],
+    ) -> Self {
+        Self {
+            marker,
+            name,
+            kind: DefKind::Enum,
+            params,
+            variants,
+            items: &[],
+        }
+    }
+
+    const fn traits(
+        marker: &'static str,
+        name: &'static str,
+        params: &'static [&'static str],
+        items: &'static [LangTraitItem],
+    ) -> Self {
+        Self {
+            marker,
+            name,
+            kind: DefKind::Trait,
+            params,
+            variants: &[],
+            items,
+        }
+    }
+}
+
+/// A function of a lang trait, with no generic parameter of its own, of the parameters
+/// `params`.
+const fn function(name: &'static str, params: &'static [&'static str]) -> LangTraitItem {
+    LangTraitItem {
+        name,
+        params: Some(params),
+    }
+}
+
+const OUTPUT: LangTraitItem = LangTraitItem {
+    name: "Output",
+    params: None,
+};
+
+const BINARY: &[&str] = &["self", "rhs"];
+
+const COMPARE: &[&str] = &["self", "other"];
+
+const INDEX: &[&str] = &["self", "index"];
+
+/// Each lang item's, in the order of [`LangItem`].
+const SPECS: [LangSpec; LangItem::ALL.len()] = [
+    LangSpec::enumeration(
+        "option",
+        "Option",
+        &["T"],
+        &[
+            LangVariant {
+                name: "Some",
+                holds: Some(0),
+            },
+            LangVariant {
+                name: "None",
+                holds: None,
+            },
+        ],
+    ),
+    LangSpec::enumeration(
+        "result",
+        "Result",
+        &["T", "E"],
+        &[
+            LangVariant {
+                name: "Ok",
+                holds: Some(0),
+            },
+            LangVariant {
+                name: "Err",
+                holds: Some(1),
+            },
+        ],
+    ),
+    LangSpec::traits("copy", "Copy", &[], &[]),
+    LangSpec::traits("add", "Add", &["Rhs"], &[OUTPUT, function("add", BINARY)]),
+    LangSpec::traits("sub", "Sub", &["Rhs"], &[OUTPUT, function("sub", BINARY)]),
+    LangSpec::traits("mul", "Mul", &["Rhs"], &[OUTPUT, function("mul", BINARY)]),
+    LangSpec::traits("div", "Div", &["Rhs"], &[OUTPUT, function("div", BINARY)]),
+    LangSpec::traits("rem", "Rem", &["Rhs"], &[OUTPUT, function("rem", BINARY)]),
+    LangSpec::traits("neg", "Neg", &[], &[OUTPUT, function("neg", &["self"])]),
+    LangSpec::traits(
+        "add_assign",
+        "AddAssign",
+        &["Rhs"],
+        &[function("add_assign", BINARY)],
+    ),
+    LangSpec::traits(
+        "sub_assign",
+        "SubAssign",
+        &["Rhs"],
+        &[function("sub_assign", BINARY)],
+    ),
+    LangSpec::traits(
+        "mul_assign",
+        "MulAssign",
+        &["Rhs"],
+        &[function("mul_assign", BINARY)],
+    ),
+    LangSpec::traits(
+        "div_assign",
+        "DivAssign",
+        &["Rhs"],
+        &[function("div_assign", BINARY)],
+    ),
+    LangSpec::traits(
+        "rem_assign",
+        "RemAssign",
+        &["Rhs"],
+        &[function("rem_assign", BINARY)],
+    ),
+    LangSpec::traits(
+        "eq",
+        "Eq",
+        &[],
+        &[function("eq", COMPARE), function("ne", COMPARE)],
+    ),
+    LangSpec::traits(
+        "ord",
+        "Ord",
+        &[],
+        &[
+            function("lt", COMPARE),
+            function("le", COMPARE),
+            function("gt", COMPARE),
+            function("ge", COMPARE),
+        ],
+    ),
+    LangSpec::traits(
+        "index",
+        "Index",
+        &["Idx"],
+        &[OUTPUT, function("index", INDEX)],
+    ),
+    LangSpec::traits(
+        "index_mut",
+        "IndexMut",
+        &["Idx"],
+        &[function("index_mut", INDEX)],
+    ),
+];
+
 impl LangItem {
-    const ALL: [Self; 3] = [Self::Option, Self::Result, Self::Copy];
+    const ALL: [Self; 18] = [
+        Self::Option,
+        Self::Result,
+        Self::Copy,
+        Self::Add,
+        Self::Sub,
+        Self::Mul,
+        Self::Div,
+        Self::Rem,
+        Self::Neg,
+        Self::AddAssign,
+        Self::SubAssign,
+        Self::MulAssign,
+        Self::DivAssign,
+        Self::RemAssign,
+        Self::Eq,
+        Self::Ord,
+        Self::Index,
+        Self::IndexMut,
+    ];
 
     /// The item a marker names by `name`, as `option` in `@lang(option)`.
     pub(crate) fn from_marker(name: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|item| item.marker() == name)
     }
 
-    /// What `@lang(…)` names it by.
-    pub(crate) const fn marker(self) -> &'static str {
-        match self {
-            Self::Option => "option",
-            Self::Result => "result",
-            Self::Copy => "copy",
-        }
+    const fn spec(self) -> &'static LangSpec {
+        &SPECS[self.index()]
     }
 
-    /// The language's name it declares, which no other item may.
+    /// What `@lang(…)` names it by.
+    pub(crate) const fn marker(self) -> &'static str {
+        self.spec().marker
+    }
+
+    /// The name the library declares it by: the language's for an enum, which no other item
+    /// may declare.
     pub(crate) const fn name(self) -> &'static str {
-        match self {
-            Self::Option => "Option",
-            Self::Result => "Result",
-            Self::Copy => "Copy",
-        }
+        self.spec().name
     }
 
     /// What kind of item it is.
     pub(crate) const fn kind(self) -> DefKind {
-        match self {
-            Self::Option | Self::Result => DefKind::Enum,
-            Self::Copy => DefKind::Trait,
-        }
+        self.spec().kind
     }
 
     /// The type parameters of an enum, or of a trait besides `Self`, by the names its shape
     /// is told with.
     pub(crate) const fn params(self) -> &'static [&'static str] {
-        match self {
-            Self::Option => &["T"],
-            Self::Result => &["T", "E"],
-            Self::Copy => &[],
-        }
+        self.spec().params
     }
 
     /// The variants of an enum, in their order.
     pub(crate) const fn variants(self) -> &'static [LangVariant] {
-        match self {
-            Self::Option => &[
-                LangVariant {
-                    name: "Some",
-                    holds: Some(0),
-                },
-                LangVariant {
-                    name: "None",
-                    holds: None,
-                },
-            ],
-            Self::Result => &[
-                LangVariant {
-                    name: "Ok",
-                    holds: Some(0),
-                },
-                LangVariant {
-                    name: "Err",
-                    holds: Some(1),
-                },
-            ],
-            Self::Copy => &[],
-        }
+        self.spec().variants
+    }
+
+    /// The items a trait declares, by which the compiler calls it: each it has, among any
+    /// others.
+    pub(crate) const fn items(self) -> &'static [LangTraitItem] {
+        self.spec().items
     }
 
     /// The shape of the item, as an error tells it.
@@ -89,11 +263,27 @@ impl LangItem {
         LangShape(self)
     }
 
+    /// Its position in [`ALL`](Self::ALL) and in [`SPECS`].
     const fn index(self) -> usize {
-        match self {
-            Self::Option => 0,
-            Self::Result => 1,
-            Self::Copy => 2,
+        // The declaration's order, which both lists follow.
+        self as usize
+    }
+}
+
+/// An item a trait that is a lang item declares.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct LangTraitItem {
+    pub(crate) name: &'static str,
+    /// A function's parameters, by the names its shape is told with; `None` for an
+    /// associated type.
+    pub(crate) params: Option<&'static [&'static str]>,
+}
+
+impl LangTraitItem {
+    pub(crate) const fn kind(self) -> DefKind {
+        match self.params {
+            Some(_) => DefKind::Fn,
+            None => DefKind::AssocType,
         }
     }
 }
@@ -107,30 +297,43 @@ pub(crate) struct LangVariant {
 }
 
 /// A lang item's shape: `` `Option[T]` has the variants `Some`, with one field of type `T`,
-/// and `None`, with none ``, or `` `Copy` is a trait with no parameter and no item ``.
+/// and `None`, with none ``, or `` `Add[Rhs]` is a trait with the associated type `Output`
+/// and the function `add` ``.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct LangShape(LangItem);
 
 impl fmt::Display for LangShape {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let item = self.0;
+        let params = match item.params() {
+            [] => String::new(),
+            params => format!("[{}]", params.join(", ")),
+        };
         if item.kind() == DefKind::Trait {
-            debug_assert!(
-                item.params().is_empty(),
-                "no lang trait has a parameter yet"
-            );
-            return write!(
-                f,
-                "`{}` is a trait with no parameter and no item",
-                item.name()
-            );
+            write!(f, "`{}{params}` is a trait with ", item.name())?;
+            let items = item.items();
+            if items.is_empty() {
+                return f.write_str("no item");
+            }
+            for (nth, declared) in items.iter().enumerate() {
+                let before = match nth {
+                    0 => "",
+                    _ if nth + 1 == items.len() => " and ",
+                    _ => ", ",
+                };
+                match declared.params {
+                    Some(params) => write!(
+                        f,
+                        "{before}the function `{}({})`",
+                        declared.name,
+                        params.join(", ")
+                    )?,
+                    None => write!(f, "{before}the associated type `{}`", declared.name)?,
+                }
+            }
+            return Ok(());
         }
-        write!(
-            f,
-            "`{}[{}]` has the variants ",
-            item.name(),
-            item.params().join(", ")
-        )?;
+        write!(f, "`{}{params}` has the variants ", item.name())?;
         let variants = item.variants();
         for (nth, variant) in variants.iter().enumerate() {
             let before = match nth {
@@ -251,7 +454,18 @@ mod tests {
         );
         assert_eq!(
             LangItem::Copy.shape().to_string(),
-            "`Copy` is a trait with no parameter and no item"
+            "`Copy` is a trait with no item"
+        );
+        assert_eq!(
+            LangItem::Add.shape().to_string(),
+            "`Add[Rhs]` is a trait with the associated type `Output` and the function \
+             `add(self, rhs)`"
+        );
+        assert_eq!(
+            LangItem::Ord.shape().to_string(),
+            "`Ord` is a trait with the function `lt(self, other)`, the function \
+             `le(self, other)`, the function `gt(self, other)` and the function \
+             `ge(self, other)`"
         );
     }
 }
