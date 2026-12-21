@@ -1,0 +1,328 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Hyperion AST",
+  "scopeName": "text.hyperion.ast",
+  "patterns": [
+    {
+      "include": "#diagnostic"
+    },
+    {
+      "include": "#remark"
+    },
+    {
+      "include": "#list"
+    },
+    {
+      "include": "#leaf"
+    },
+    {
+      "include": "#node"
+    }
+  ],
+  "repository": {
+    "diagnostic": {
+      "begin": "^([^:\\s][^:]*:[0-9]+:[0-9]+)(:) (error|note)(:) (.*)$",
+      "beginCaptures": {
+        "1": {
+          "name": "markup.underline.link.hyperion-ast"
+        },
+        "2": {
+          "name": "punctuation.separator.hyperion-ast"
+        },
+        "3": {
+          "name": "keyword.other.severity.hyperion-ast"
+        },
+        "4": {
+          "name": "punctuation.separator.hyperion-ast"
+        }
+      },
+      "end": "^\\s*\\^+\\s*$",
+      "endCaptures": {
+        "0": {
+          "name": "keyword.operator.caret.hyperion-ast"
+        }
+      },
+      "patterns": [
+        {
+          "begin": "^(?!\\s*\\^+\\s*$)",
+          "end": "$",
+          "contentName": "meta.embedded.line.hyperion",
+          "patterns": [
+            {
+              "include": "source.hyperion"
+            }
+          ]
+        }
+      ]
+    },
+    "remark": {
+      "match": "^(note)(:) (.*)$",
+      "captures": {
+        "1": {
+          "name": "keyword.other.severity.hyperion-ast"
+        },
+        "2": {
+          "name": "punctuation.separator.hyperion-ast"
+        }
+      }
+    },
+    "list": {
+      "match": "^\\s*([a-z_]+)(:)$",
+      "captures": {
+        "1": {
+          "name": "variable.other.property.hyperion-ast"
+        },
+        "2": {
+          "name": "punctuation.separator.hyperion-ast"
+        }
+      }
+    },
+    "leaf": {
+      "patterns": [
+        {
+          "match": "^\\s*(?:([a-z_]+)(:) )?(Int)(?: (.*))?$",
+          "captures": {
+            "1": {
+              "name": "variable.other.property.hyperion-ast"
+            },
+            "2": {
+              "name": "punctuation.separator.hyperion-ast"
+            },
+            "3": {
+              "name": "entity.name.type.hyperion-ast"
+            },
+            "4": {
+              "name": "constant.numeric.hyperion-ast"
+            }
+          }
+        },
+        {
+          "match": "^\\s*(?:([a-z_]+)(:) )?(Float)(?: (.*))?$",
+          "captures": {
+            "1": {
+              "name": "variable.other.property.hyperion-ast"
+            },
+            "2": {
+              "name": "punctuation.separator.hyperion-ast"
+            },
+            "3": {
+              "name": "entity.name.type.hyperion-ast"
+            },
+            "4": {
+              "name": "constant.numeric.hyperion-ast"
+            }
+          }
+        },
+        {
+          "match": "^\\s*(?:([a-z_]+)(:) )?(Char)(?: (.*))?$",
+          "captures": {
+            "1": {
+              "name": "variable.other.property.hyperion-ast"
+            },
+            "2": {
+              "name": "punctuation.separator.hyperion-ast"
+            },
+            "3": {
+              "name": "entity.name.type.hyperion-ast"
+            },
+            "4": {
+              "name": "string.unquoted.hyperion-ast"
+            }
+          }
+        },
+        {
+          "match": "^\\s*(?:([a-z_]+)(:) )?(StrText)(?: (.*))?$",
+          "captures": {
+            "1": {
+              "name": "variable.other.property.hyperion-ast"
+            },
+            "2": {
+              "name": "punctuation.separator.hyperion-ast"
+            },
+            "3": {
+              "name": "entity.name.type.hyperion-ast"
+            },
+            "4": {
+              "name": "string.unquoted.hyperion-ast"
+            }
+          }
+        },
+        {
+          "match": "^\\s*(?:([a-z_]+)(:) )?(True)(?: (.*))?$",
+          "captures": {
+            "1": {
+              "name": "variable.other.property.hyperion-ast"
+            },
+            "2": {
+              "name": "punctuation.separator.hyperion-ast"
+            },
+            "3": {
+              "name": "entity.name.type.hyperion-ast"
+            },
+            "4": {
+              "name": "constant.language.boolean.hyperion-ast"
+            }
+          }
+        },
+        {
+          "match": "^\\s*(?:([a-z_]+)(:) )?(False)(?: (.*))?$",
+          "captures": {
+            "1": {
+              "name": "variable.other.property.hyperion-ast"
+            },
+            "2": {
+              "name": "punctuation.separator.hyperion-ast"
+            },
+            "3": {
+              "name": "entity.name.type.hyperion-ast"
+            },
+            "4": {
+              "name": "constant.language.boolean.hyperion-ast"
+            }
+          }
+        },
+        {
+          "match": "^\\s*(?:([a-z_]+)(:) )?(Name)(?: (.*))?$",
+          "captures": {
+            "1": {
+              "name": "variable.other.property.hyperion-ast"
+            },
+            "2": {
+              "name": "punctuation.separator.hyperion-ast"
+            },
+            "3": {
+              "name": "entity.name.type.hyperion-ast"
+            },
+            "4": {
+              "name": "variable.other.hyperion-ast"
+            }
+          }
+        },
+        {
+          "match": "^\\s*(?:([a-z_]+)(:) )?(Break)(?: (.*))?$",
+          "captures": {
+            "1": {
+              "name": "variable.other.property.hyperion-ast"
+            },
+            "2": {
+              "name": "punctuation.separator.hyperion-ast"
+            },
+            "3": {
+              "name": "entity.name.type.hyperion-ast"
+            },
+            "4": {
+              "name": "keyword.control.hyperion-ast"
+            }
+          }
+        },
+        {
+          "match": "^\\s*(?:([a-z_]+)(:) )?(Continue)(?: (.*))?$",
+          "captures": {
+            "1": {
+              "name": "variable.other.property.hyperion-ast"
+            },
+            "2": {
+              "name": "punctuation.separator.hyperion-ast"
+            },
+            "3": {
+              "name": "entity.name.type.hyperion-ast"
+            },
+            "4": {
+              "name": "keyword.control.hyperion-ast"
+            }
+          }
+        },
+        {
+          "match": "^\\s*(?:([a-z_]+)(:) )?(Wildcard)(?: (.*))?$",
+          "captures": {
+            "1": {
+              "name": "variable.other.property.hyperion-ast"
+            },
+            "2": {
+              "name": "punctuation.separator.hyperion-ast"
+            },
+            "3": {
+              "name": "entity.name.type.hyperion-ast"
+            },
+            "4": {
+              "name": "variable.language.wildcard.hyperion-ast"
+            }
+          }
+        },
+        {
+          "match": "^\\s*(?:([a-z_]+)(:) )?(Unit)(?: (.*))?$",
+          "captures": {
+            "1": {
+              "name": "variable.other.property.hyperion-ast"
+            },
+            "2": {
+              "name": "punctuation.separator.hyperion-ast"
+            },
+            "3": {
+              "name": "entity.name.type.hyperion-ast"
+            }
+          }
+        },
+        {
+          "match": "^\\s*(?:([a-z_]+)(:) )?(Error)(?: (.*))?$",
+          "captures": {
+            "1": {
+              "name": "variable.other.property.hyperion-ast"
+            },
+            "2": {
+              "name": "punctuation.separator.hyperion-ast"
+            },
+            "3": {
+              "name": "invalid.illegal.hyperion-ast"
+            }
+          }
+        }
+      ]
+    },
+    "node": {
+      "begin": "^\\s*(?:([a-z_]+)(:) )?([A-Z][A-Za-z]*)",
+      "beginCaptures": {
+        "1": {
+          "name": "variable.other.property.hyperion-ast"
+        },
+        "2": {
+          "name": "punctuation.separator.hyperion-ast"
+        },
+        "3": {
+          "name": "entity.name.type.hyperion-ast"
+        }
+      },
+      "end": "$",
+      "patterns": [
+        {
+          "match": "(spec)(=)(.*)$",
+          "captures": {
+            "1": {
+              "name": "entity.other.attribute-name.hyperion-ast"
+            },
+            "2": {
+              "name": "punctuation.separator.hyperion-ast"
+            },
+            "3": {
+              "name": "constant.other.hyperion-ast"
+            }
+          }
+        },
+        {
+          "match": "([a-z_]+)(=)(\\S+)",
+          "captures": {
+            "1": {
+              "name": "entity.other.attribute-name.hyperion-ast"
+            },
+            "2": {
+              "name": "punctuation.separator.hyperion-ast"
+            },
+            "3": {
+              "name": "constant.other.hyperion-ast"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

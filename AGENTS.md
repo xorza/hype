@@ -22,8 +22,8 @@ one direction, each after the crates it uses:
 - **`hyperion_corpus`** — test support, a dev-dependency: a folder of cases with the expected
   output beside each.
 
-Beside them, `editors/` holds the tree-sitter grammars and the Zed extension, with an
-[`AGENTS.md`](editors/AGENTS.md) of their own.
+Beside them, `editors/` holds the tree-sitter grammars, the Zed extension and the VS Code one,
+with an [`AGENTS.md`](editors/AGENTS.md) of their own.
 
 Decisions:
 

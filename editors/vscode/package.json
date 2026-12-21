@@ -1,0 +1,58 @@
+{
+  "name": "hyperion",
+  "displayName": "Hyperion",
+  "description": "The Hyperion programming language, and the tree dumps of its compiler's tests",
+  "version": "0.1.0",
+  "publisher": "xorza",
+  "license": "MIT OR Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/xorza/hyperion",
+    "directory": "editors/vscode"
+  },
+  "engines": {
+    "vscode": "^1.151.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "hyperion",
+        "aliases": [
+          "Hyperion"
+        ],
+        "extensions": [
+          ".hype"
+        ],
+        "configuration": "./language-configuration.json"
+      },
+      {
+        "id": "hyperion-ast",
+        "aliases": [
+          "Hyperion AST"
+        ],
+        "extensions": [
+          ".ast",
+          ".err"
+        ]
+      }
+    ],
+    "grammars": [
+      {
+        "language": "hyperion",
+        "scopeName": "source.hyperion",
+        "path": "./syntaxes/hyperion.tmLanguage.json"
+      },
+      {
+        "language": "hyperion-ast",
+        "scopeName": "text.hyperion.ast",
+        "path": "./syntaxes/hyperion-ast.tmLanguage.json",
+        "embeddedLanguages": {
+          "meta.embedded.line.hyperion": "hyperion"
+        }
+      }
+    ]
+  }
+}

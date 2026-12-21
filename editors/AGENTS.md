@@ -1,12 +1,17 @@
 # Editors
 
 Editor support for `.hype` files, and for the `.ast` and `.err` expectations of the parser
-corpus: two tree-sitter grammars and the Zed extension that colors with them.
+corpus: two tree-sitter grammars and the Zed extension that colors with them, and a VS Code
+extension of TextMate grammars.
 
 - **`tree-sitter-hyperion`** — the grammar of a `.hype` file, a source file or a manifest.
 - **`tree-sitter-hyperion-ast`** — the tree `Ast::dump` writes, under the diagnostics of an `.err`
   file, whose quoted source lines it hands to the first grammar.
 - **`zed`** — the extension: the two languages, and their queries.
+- **`vscode`** — the same two languages for VS Code: a manifest, a TextMate grammar each, and
+  the brackets and comments of `.hype` files.
+- **`check_grammars.py`** — every grammar here against the compiler's parser corpus, with
+  `textmate.py`, which reads a TextMate grammar as VS Code does.
 
 Decisions:
 
@@ -29,3 +34,16 @@ Decisions:
   statement, and the comma that goes on a `uses` list.
 - **`extension.toml` pins the commit of the grammars' last change**, which Zed fetches from GitHub:
   a change to a grammar is pushed, then the pin moves to its commit.
+- **VS Code colors from TextMate grammars**, the one way an extension adds a language's colors
+  there ([syntax highlight guide](https://code.visualstudio.com/api/language-extensions/syntax-highlight-guide)),
+  and what nearly every language extension ships. They read tokens alone: a name is told by its
+  spelling and the token beside it. Exact colors wait for semantic tokens from `hype`, layered
+  over them as rust-analyzer layers its own. Refused: tree-sitter compiled to wasm inside an
+  extension of code, a dependency on `web-tree-sitter` and a build of its own.
+- **The extension holds no code and no dependency**: a manifest and JSON, loaded as they are.
+  Its `engines.vscode` is a release known to hold every contribution it uses: no release note
+  dates `autoCloseBefore`, so an older floor would be a guess.
+- **`check_grammars.py` holds the TextMate grammars to the tree-sitter one**: each token the
+  tree-sitter grammar finds in the corpus must carry the scope its kind expects. `textmate.py`
+  tokenizes as `vscode-textmate` does, with Python's `re` for Oniguruma, so a pattern keeps to
+  the syntax both read alike. Refused: `vscode-tmgrammar-test`, an npm dependency and Node.

@@ -8,6 +8,8 @@
   `tree-sitter-hyperion`, its tree printed as `Ast::dump` prints one, and compared with the
   `.ast` file byte for byte. The kinds and the order of their fields are read from `node.rs`.
 - Each `.ast` and `.err` file there is parsed by `tree-sitter-hyperion-ast` without an error.
+- The VS Code grammars give each token tree-sitter finds in those files the scope its kind
+  expects, read by `textmate.py` as VS Code reads them, and every keyword a keyword's scope.
 
 It needs the tree-sitter CLI on the path, and runs from any folder.
 """
@@ -162,10 +164,29 @@ def check_generated(grammar: Path) -> int:
     return len(stale)
 
 
-def check_word_lists(editors: Path, syntax: Path, table) -> int:
-    token_rs = (syntax / "src/token.rs").read_text()
-    words = quoted(token_rs, "fn of_word", "_ => Self::Ident")
+def compiler_words(syntax: Path) -> set[str]:
+    """The words `TokenKind::of_word` takes for no name: the keywords and `_`."""
+    words = quoted((syntax / "src/token.rs").read_text(), "fn of_word", "_ => Self::Ident")
     assert "fn" in words and "_" in words, "of_word was read"
+    return words
+
+
+def leaf_kinds(table) -> set[str]:
+    return {kind for kind, fields in table.items() if not fields}
+
+
+def textmate_keywords(editors: Path) -> set[str]:
+    grammar = json.loads((editors / TEXTMATE_SOURCE).read_text())
+    words = set()
+    for rule in grammar["repository"]["keyword"]["patterns"]:
+        found = re.fullmatch(r"\\b(?:\(\?:([\w|]+)\)|(\w+))\\b", rule["match"])
+        assert found, f"a keyword rule of one word or a group of them: {rule['match']}"
+        words |= set((found[1] or found[2]).split("|"))
+    return words
+
+
+def check_word_lists(editors: Path, syntax: Path, table) -> int:
+    words = compiler_words(syntax)
     source_grammar = (editors / "tree-sitter-hyperion/grammar.js").read_text()
     scanner = (editors / "tree-sitter-hyperion/src/scanner.c").read_text()
     tree_grammar = (editors / "tree-sitter-hyperion-ast/grammar.js").read_text()
@@ -174,7 +195,13 @@ def check_word_lists(editors: Path, syntax: Path, table) -> int:
         "scanner.c NOT_NAMES": (quoted(scanner, "NOT_NAMES[]", "};"), words),
         "tree grammar LEAF_KINDS": (
             quoted(tree_grammar, "const LEAF_KINDS", "];"),
-            {kind for kind, fields in table.items() if not fields},
+            leaf_kinds(table),
+        ),
+        # `self` is a name to the compiler, and a keyword's color to a reader.
+        "TextMate grammar keywords": (textmate_keywords(editors), words | {"self"}),
+        "TextMate tree grammar leaf rules": (
+            set(re.findall(r"\(([A-Z][A-Za-z]*)\)\(\?: ", (editors / TEXTMATE_TREE).read_text())),
+            leaf_kinds(table),
         ),
     }
     failed = 0
@@ -232,7 +259,239 @@ def check_ast_grammar(config: Path, syntax: Path) -> int:
     return failed
 
 
+TEXTMATE_SOURCE = "vscode/syntaxes/hyperion.tmLanguage.json"
+TEXTMATE_TREE = "vscode/syntaxes/hyperion-ast.tmLanguage.json"
+
+# What the TextMate grammars must give the tokens tree-sitter finds, as queries: a capture `pNN.x`
+# expects scope `x` on each of its characters, the lowest `NN` on a character the one checked; a
+# capture `all.x` expects `x` beside it. A TextMate rule tells names apart by spelling and by the
+# token before or after, so a name none of these place is not checked.
+SOURCE_EXPECTATIONS = r"""
+(comment) @p00.comment.line.double-slash
+(escape) @p00.constant.character.escape
+(fmt_spec) @p01.constant.other.placeholder
+(subst "{" @p01.punctuation.section.interpolation "}" @p01.punctuation.section.interpolation)
+(subst value: (_) @all.meta.embedded.line)
+(str_text) @p02.string.quoted.double
+(str "\"" @p02.punctuation.definition.string)
+(char) @p02.string.quoted.single
+(int) @p02.constant.numeric.integer
+(float) @p02.constant.numeric.float
+(attribute "@" @p03.punctuation.definition.attribute)
+(attribute value: (name) @p03.entity.other.attribute-name)
+(attribute value: (call callee: (name) @p03.entity.other.attribute-name))
+(fn name: (name) @p03.entity.name.function)
+(struct name: (name) @p03.entity.name.type)
+(enum name: (name) @p03.entity.name.type)
+(trait name: (name) @p03.entity.name.type)
+(effect name: (name) @p03.entity.name.type)
+(comptime_let name: (name) @p03.variable.other.constant)
+(value_param name: (name) @p03.variable.other.constant)
+(call callee: (name) @p04.entity.name.function (#match? @p04.entity.name.function "^[a-z_]"))
+(call
+  callee: (field
+    name: (name) @p04.entity.name.function.method
+    (#match? @p04.entity.name.function.method "^[a-z_]")))
+(field name: (name) @p05.variable.other.property (#match? @p05.variable.other.property "^[a-z_]"))
+(field "." @p05.punctuation.accessor)
+((name) @p06.support.type
+  (#match? @p06.support.type
+    "^([iu]([1-9]|[1-5][0-9]|6[0-4])|[iu]size|f32|f64|bool|Str|Fmt|Type|Never|Array|Option|Result)$"
+  ))
+((name) @p06.support.constant (#any-of? @p06.support.constant "Some" "None" "Ok" "Err"))
+((name) @p07.variable.other.constant (#match? @p07.variable.other.constant "^[A-Z][A-Z0-9_]+$"))
+((name) @p08.entity.name.type (#match? @p08.entity.name.type "^[A-Z]"))
+((name) @p08.variable.language.self (#eq? @p08.variable.language.self "self"))
+(wildcard) @p08.variable.language.wildcard
+[(true) (false)] @p08.constant.language.boolean
+[(break) (continue)] @p08.keyword.control
+["catch" "else" "fail" "for" "if" "in" "loop" "match" "return" "while"] @p08.keyword.control
+"fn" @p08.storage.type.function
+["struct" "enum" "trait" "effect" "impl"] @p08.storage.type
+["let" "mut" "comptime" "pub" "extern" "unsafe" "move" "dyn"] @p08.storage.modifier
+["use" "uses" "with" "defer"] @p08.keyword.other
+(binary op: _ @p09.keyword.operator)
+(unary op: _ @p09.keyword.operator)
+(try "?" @p09.keyword.operator)
+["->" "=>"] @p09.keyword.operator
+"""
+
+TREE_EXPECTATIONS = r"""
+((kind) @p01.invalid.illegal (#eq? @p01.invalid.illegal "Error"))
+(kind) @p02.entity.name.type
+(list name: (field) @p01.variable.other.property)
+(node label: (field) @p01.variable.other.property)
+(attribute name: (field) @p01.entity.other.attribute-name)
+(attribute value: (value) @p01.constant.other)
+((node kind: (kind) @_kind text: (text) @p01.constant.numeric) (#any-of? @_kind "Int" "Float"))
+((node kind: (kind) @_kind text: (text) @p01.string.unquoted) (#any-of? @_kind "StrText" "Char"))
+((node kind: (kind) @_kind text: (text) @p01.constant.language.boolean)
+  (#any-of? @_kind "True" "False"))
+((node kind: (kind) @_kind text: (text) @p01.keyword.control) (#any-of? @_kind "Break" "Continue"))
+((node kind: (kind) @_kind text: (text) @p01.variable.other) (#eq? @_kind "Name"))
+((node kind: (kind) @_kind text: (text) @p01.variable.language.wildcard) (#eq? @_kind "Wildcard"))
+(location) @p01.markup.underline.link
+(severity) @p01.keyword.other.severity
+(carets) @p01.keyword.operator.caret
+(source) @all.meta.embedded.line.hyperion
+"""
+
+CAPTURE = re.compile(
+    r"capture: (?:\d+ - )?(p\d\d|all)\.([\w.-]+), start: \((\d+), (\d+)\), end: \((\d+), (\d+)\)"
+)
+
+
+def expectations(config: Path, query: str, path: Path, text: str) -> list[list[list[str]]]:
+    """Per line, per character, the scopes tree-sitter's captures expect on it."""
+    with tempfile.NamedTemporaryFile("w", suffix=".scm") as file:
+        file.write(query)
+        file.flush()
+        out = tree_sitter("query", "--config-path", str(config), file.name, str(path))
+    lines = text.split("\n")
+    # Byte columns to character indices: a capture is reported in bytes.
+    columns = [
+        {len(line[:i].encode()): i for i in range(len(line) + 1)} for line in lines
+    ]
+    best = [[None] * len(line) for line in lines]
+    every = [[[] for _ in line] for line in lines]
+    for layer, scope, srow, scol, erow, ecol in CAPTURE.findall(out):
+        srow, scol, erow, ecol = int(srow), int(scol), int(erow), int(ecol)
+        for row in range(srow, erow + 1):
+            start = columns[row][scol] if row == srow else 0
+            end = columns[row][ecol] if row == erow else len(lines[row])
+            for at in range(start, end):
+                if layer == "all":
+                    every[row][at].append(scope)
+                elif best[row][at] is None or layer < best[row][at][0]:
+                    best[row][at] = (layer, scope)
+    return [
+        [([best_at[1]] if best_at else []) + every_at for best_at, every_at in zip(*rows)]
+        for rows in zip(best, every)
+    ]
+
+
+def has_scope(stack: tuple, scope: str) -> bool:
+    return any(s == scope or s.startswith(scope + ".") for s in stack)
+
+
+def check_textmate_file(registry, config, query, scope_name, path, syntax):
+    """What is scoped otherwise than the captures expect, and how many characters were checked."""
+    text = path.read_text()
+    expected = expectations(config, query, path, text)
+    tokens = registry.tokenize(scope_name, text)
+    wrong = []
+    for row, line in enumerate(text.split("\n")):
+        for at, char in enumerate(line):
+            for scope in expected[row][at]:
+                if not has_scope(tokens[row][at], scope):
+                    wrong.append(
+                        f"{path.relative_to(syntax)}:{row + 1}:{at + 1}:"
+                        f" `{char}` in `{line.strip()}`"
+                        f" lacks {scope}, has {tokens[row][at][1:]}"
+                    )
+    checked = sum(len(at) for row in expected for at in row)
+    return wrong, checked
+
+
+def check_tokenizer(registry_type) -> int:
+    """`textmate.py` against the rules of `vscode-textmate` the VS Code grammars rest on."""
+    one = {
+        "scopeName": "source.one",
+        "patterns": [
+            {"match": "b", "name": "B"},
+            {"match": "a", "name": "A"},
+            {"match": "c", "name": "C1"},
+            {"match": "cd", "name": "C2"},
+            {"match": "(e(f))", "captures": {"1": {"name": "OUT"}, "2": {"name": "IN"}}},
+            {
+                "begin": "<",
+                "end": ">",
+                "name": "TAG",
+                "contentName": "BODY",
+                "patterns": [{"match": ">", "name": "NOT_END"}, {"include": "$self"}],
+            },
+        ],
+    }
+    two = {"scopeName": "source.two", "patterns": [{"include": "source.one"}]}
+    cases = [
+        # The earliest match, whatever its place in the list.
+        ("source.one", "ab", [[("A",), ("B",)]]),
+        # Of two that start together, the first listed, though the other is longer.
+        ("source.one", "cd", [[("C1",), ()]]),
+        # A capture inside another is in both, the enclosing one outermost.
+        ("source.one", "ef", [[("OUT",), ("OUT", "IN")]]),
+        # A rule's end before its patterns; its name on its delimiters, its content name inside;
+        # its patterns across lines, and itself among them.
+        (
+            "source.one",
+            "<a\n<b>>",
+            [
+                [("TAG",), ("TAG", "BODY", "A")],
+                [
+                    ("TAG", "BODY", "TAG"),
+                    ("TAG", "BODY", "TAG", "BODY", "B"),
+                    ("TAG", "BODY", "TAG"),
+                    ("TAG",),
+                ],
+            ],
+        ),
+        # Another grammar's rules, through its scope name.
+        ("source.two", "a", [[("A",)]]),
+    ]
+    with tempfile.TemporaryDirectory() as folder:
+        paths = []
+        for grammar in (one, two):
+            path = Path(folder) / f"{grammar['scopeName']}.json"
+            path.write_text(json.dumps(grammar))
+            paths.append(path)
+        registry = registry_type(paths)
+    failed = 0
+    for scope_name, text, want in cases:
+        got = [[stack[1:] for stack in line] for line in registry.tokenize(scope_name, text)]
+        if got != want:
+            failed += 1
+            print(f"FAIL  textmate.py reads {text!r} as {got}, not {want}")
+    print(f"textmate.py: {len(cases) - failed} of {len(cases)} cases read as VS Code reads them")
+    return failed
+
+
+def check_textmate(config: Path, editors: Path, syntax: Path, registry_type) -> int:
+    registry = registry_type([editors / TEXTMATE_SOURCE, editors / TEXTMATE_TREE])
+    words = sorted(compiler_words(syntax))
+    # A line each, as a declaration's name after `fn` or `struct` is read as a name.
+    failed = 0
+    kinds = ("keyword", "storage", "constant.language", "variable.language")
+    for word, scopes in zip(words, registry.tokenize("source.hyperion", "\n".join(words))):
+        if not all(any(has_scope(stack, kind) for kind in kinds) for stack in scopes):
+            failed += 1
+            print(f"FAIL  the TextMate grammar reads `{word}` as no keyword: {scopes[0][1:]}")
+
+    cases = sorted(p for p in syntax.glob("tests/*/*.hype") if p.with_suffix(".ast").exists())
+    trees = sorted(p for p in syntax.glob("tests/*/*") if p.suffix in (".ast", ".err"))
+    files = 0
+    checked = 0
+    for paths, query, scope_name in [
+        (cases, SOURCE_EXPECTATIONS, "source.hyperion"),
+        (trees, TREE_EXPECTATIONS, "text.hyperion.ast"),
+    ]:
+        for path in paths:
+            files += 1
+            wrong, count = check_textmate_file(registry, config, query, scope_name, path, syntax)
+            checked += count
+            if wrong:
+                failed += 1
+                print(f"FAIL  {len(wrong)} characters, the first: {wrong[0]}")
+    assert checked > 1000, f"the queries expected scopes on only {checked} characters"
+    total = files + len(words)
+    print(f"TextMate grammars: {total - failed} of {total} files and keywords scoped as expected")
+    return failed
+
+
 def main():
+    # No `__pycache__` is left in the repository by the import of `textmate.py`.
+    sys.dont_write_bytecode = True
+    from textmate import Registry
+
     editors = Path(__file__).resolve().parent
     syntax = editors.parent / "crates/hyperion_syntax"
     source, tree = editors / "tree-sitter-hyperion", editors / "tree-sitter-hyperion-ast"
@@ -245,6 +504,8 @@ def main():
         config.write_text(json.dumps({"parser-directories": [str(editors)]}))
         failed += check_source_grammar(config, syntax, table)
         failed += check_ast_grammar(config, syntax)
+        failed += check_tokenizer(Registry)
+        failed += check_textmate(config, editors, syntax, Registry)
     sys.exit(1 if failed else 0)
 
 
