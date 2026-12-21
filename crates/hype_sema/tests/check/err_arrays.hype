@@ -1,0 +1,45 @@
+@must_close struct Handle { fd: i32 }
+
+struct Boxed { value: i32 }
+
+fn takes(xs: Array[u8, 2]) { }
+
+fn lengths() {
+    let three: Array[u8, 3] = [1, 2, 3]
+    takes(three)
+}
+
+fn types(a: Array[u8, i32], b: Array[u8], c: Array[u8, 2, 3]) { }
+
+fn closing(handle: Handle) {
+    let handles = [handle.move()]
+}
+
+fn moves() {
+    let boxes = [Boxed(value: 1)]
+    let first = boxes[0]
+    let ended = boxes[0].move()
+}
+
+fn slices(xs: &[i32]) {
+    let all = xs[0..1]
+}
+
+fn indexes(n: i32, xs: Array[i32, 2]) {
+    let a = n[0]
+    let b = xs[0, 1]
+    let c = xs[1_i32]
+    let d = []
+}
+
+fn mutability(xs: &[i32], ys: Array[i32, 2]) {
+    xs[0] = 1
+    ys[0] = 2
+    let r: &mut [i32] = &ys
+}
+
+struct Itself { cells: Array[Itself, 2] }
+
+fn named() {
+    let a: Array[u8, 64] = Array.filled(0)
+}

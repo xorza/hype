@@ -6,6 +6,10 @@ pub enum PanicKind {
     /// A result its type does not hold, or a shift by a count its type has no bit for.
     Overflow,
     DivisionByZero,
+    /// An index of an array or a slice past its last value.
+    IndexOutOfBounds,
+    /// A range of an array or a slice that ends past its last value, or before it starts.
+    RangeOutOfBounds,
 }
 
 /// What a panic says failed.
@@ -14,6 +18,8 @@ impl fmt::Display for PanicKind {
         f.write_str(match self {
             Self::Overflow => "integer overflow",
             Self::DivisionByZero => "division by zero",
+            Self::IndexOutOfBounds => "index out of bounds",
+            Self::RangeOutOfBounds => "slice bounds out of range",
         })
     }
 }

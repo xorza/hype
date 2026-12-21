@@ -634,6 +634,7 @@ impl Checker<'_> {
             self.names.error(match reach {
                 Reach::Owned => SemaError::MoveInPattern { ty, at },
                 Reach::Borrowed => SemaError::MoveOutOfReference { at },
+                Reach::Indexed => SemaError::MoveOutOfIndex { at },
             });
         }
         scrutinee

@@ -373,7 +373,7 @@ impl Program {
                 };
                 let mut mir = generic.clone();
                 mir.substitute(self, args);
-                self.prepare(&mir);
+                self.prepare(&mir, def);
                 self.mirs.insert(callee, mir);
                 let signature = self.signature(def);
                 let mut params = Vec::with_capacity(self.ty_lists[signature.params].len());
@@ -504,12 +504,16 @@ impl Program {
             TyKind::Int(ty) => Repr::Scalar(Scalar::Int(ty)),
             TyKind::Float(ty) => Repr::Scalar(Scalar::Float(ty)),
             TyKind::Unit | TyKind::Never => Repr::Scalar(Scalar::Unit),
-            TyKind::Adt { .. } | TyKind::Tuple(_) => Repr::Aggregate,
+            TyKind::Adt { .. } | TyKind::Tuple(_) | TyKind::Array { .. } => Repr::Aggregate,
             TyKind::Ref { pointee, .. } => match self.types[pointee] {
-                TyKind::Str => Repr::Pair(Scalar::Pointer, Scalar::Int(IntType::Usize)),
+                TyKind::Str | TyKind::Slice(_) => {
+                    Repr::Pair(Scalar::Pointer, Scalar::Int(IntType::Usize))
+                }
                 _ => Repr::Scalar(Scalar::Pointer),
             },
-            TyKind::Str => unreachable!("a `Str` is reached through a reference alone"),
+            TyKind::Str | TyKind::Slice(_) => {
+                unreachable!("a `Str` or a slice is reached through a reference alone")
+            }
             kind @ (TyKind::Param(_) | TyKind::Infer(_) | TyKind::Error) => {
                 unreachable!("{kind:?} is the type of nothing in a body that runs")
             }
@@ -534,13 +538,23 @@ impl Program {
         pointee
     }
 
-    /// Where the field at a position starts in a struct or a tuple, `ty`, and its type.
+    /// Where the field at a position starts in a struct, a tuple or an array, `ty`, and its
+    /// type: an array's at the position is its element there.
     pub fn field_slot(&self, ty: TyId, field: u32) -> Slot {
-        let TyKind::Tuple(fields) = self.types[ty] else {
-            return Slot {
-                offset: self.field_offset(ty, field),
-                ty: self.field_ty(ty, field),
-            };
+        let fields = match self.types[ty] {
+            TyKind::Tuple(fields) => fields,
+            TyKind::Array { elem, .. } => {
+                return Slot {
+                    offset: u64::from(field) * self.stride(elem),
+                    ty: elem,
+                };
+            }
+            _ => {
+                return Slot {
+                    offset: self.field_offset(ty, field),
+                    ty: self.field_ty(ty, field),
+                };
+            }
         };
         let fields = &self.tuples[fields];
         let mut layout = Layout::EMPTY;
@@ -640,18 +654,47 @@ impl Program {
                 }
                 layout.pad_to_align()
             }
+            TyKind::Array { elem, len } => match self.values[len] {
+                Value::Int { bits, .. } => self.layout(elem)?.repeat(bits),
+                _ => None,
+            },
             TyKind::Ref { pointee, .. } => Some(match self.types[pointee] {
-                TyKind::Str => Layout::WIDE_POINTER,
+                TyKind::Str | TyKind::Slice(_) => Layout::WIDE_POINTER,
                 _ => Layout::POINTER,
             }),
-            TyKind::Str => unreachable!("a `Str` is reached through a reference alone"),
+            TyKind::Str | TyKind::Slice(_) => {
+                unreachable!("a `Str` or a slice is reached through a reference alone")
+            }
             TyKind::Infer(_) | TyKind::Error => None,
         }
     }
 
+    /// How far apart the values of a type, which has a layout, lie in an array.
+    pub fn stride(&self, ty: TyId) -> u64 {
+        let layout = self.layout(ty);
+        layout
+            .expect("an element of a body that runs is laid out")
+            .size
+    }
+
+    /// The number of values of an array or a slice type, `ty`, that the type states: an
+    /// array's, and none for a slice, whose number its reference holds.
+    pub fn array_len(&self, ty: TyId) -> Option<u64> {
+        match self.types[ty] {
+            TyKind::Array { len, .. } => {
+                let Value::Int { bits, .. } = self.values[len] else {
+                    unreachable!("an array of a body that runs has a number of values");
+                };
+                Some(bits)
+            }
+            TyKind::Slice(_) => None,
+            _ => unreachable!("only an array or a slice has a number of values"),
+        }
+    }
+
     /// Whether a value of the type is copied where a place that holds one is given away: a
-    /// number, a `bool`, `()`, a `&` and a tuple of them. A struct and an enum are given away
-    /// with `.move()`, and a `&mut` is lent or moved.
+    /// number, a `bool`, `()`, a `&` and a tuple and an array of them. A struct and an enum
+    /// are given away with `.move()`, and a `&mut` is lent or moved.
     pub(crate) fn is_copy(&self, ty: TyId) -> bool {
         match self.types[ty] {
             // A literal with no type yet is a number, and an error is reported once.
@@ -666,8 +709,9 @@ impl Program {
             TyKind::Tuple(fields) => self.tuples[fields]
                 .iter()
                 .all(|field| self.is_copy(field.ty)),
+            TyKind::Array { elem, .. } => self.is_copy(elem),
             // A parameter's argument may be any type, so its value is given away.
-            TyKind::Adt { .. } | TyKind::Str | TyKind::Param(_) => false,
+            TyKind::Adt { .. } | TyKind::Str | TyKind::Slice(_) | TyKind::Param(_) => false,
         }
     }
 
@@ -679,6 +723,7 @@ impl Program {
             TyKind::Tuple(fields) => self.tuples[fields]
                 .iter()
                 .any(|field| self.needs_drop(field.ty)),
+            TyKind::Array { elem, .. } => self.needs_drop(elem),
             _ => false,
         }
     }
@@ -705,6 +750,7 @@ impl Program {
             TyKind::Tuple(fields) => self.tuples[fields]
                 .iter()
                 .any(|field| self.closes(field.ty, params)),
+            TyKind::Array { elem, .. } => self.closes(elem, params),
             TyKind::Param(param) => {
                 params == Params::AsMarked && param.closing == Closing::MustClose
             }
@@ -850,6 +896,7 @@ impl Program {
                 }
                 is_changed
             }
+            TyKind::Array { elem, .. } | TyKind::Slice(elem) => self.hold_params(start, elem, held),
             TyKind::Adt { def, args } => {
                 let mut is_changed = false;
                 for nth in 0..self.args[args].len() {
@@ -884,6 +931,9 @@ impl Program {
                 .is_some_and(|region| region.holds_mut),
             TyKind::Tuple(fields) => self
                 .tuple_region(fields)
+                .is_some_and(|region| region.holds_mut),
+            TyKind::Array { elem, .. } | TyKind::Slice(elem) => self
+                .field_region(elem)
                 .is_some_and(|region| region.holds_mut),
             _ => false,
         };
@@ -946,6 +996,13 @@ impl Program {
                 // A struct with no name, which has one region as a struct does.
                 TyKind::Tuple(fields) => {
                     if let Some(region) = self.tuple_region(fields) {
+                        each(variance.max(region.variance));
+                    }
+                    return;
+                }
+                // Its values, which have one region as a struct's fields do.
+                TyKind::Array { elem, .. } | TyKind::Slice(elem) => {
+                    if let Some(region) = self.field_region(elem) {
                         each(variance.max(region.variance));
                     }
                     return;
@@ -1106,6 +1163,21 @@ impl Program {
                 }
                 self.tuple(&mut substituted)
             }
+            TyKind::Array { elem, len } => {
+                let elem = self.subst(elem, args);
+                if self.types[elem] == TyKind::Error {
+                    return elem;
+                }
+                let len = self.subst_value(len, args);
+                self.types.intern(TyKind::Array { elem, len })
+            }
+            TyKind::Slice(elem) => {
+                let elem = self.subst(elem, args);
+                if self.types[elem] == TyKind::Error {
+                    return elem;
+                }
+                self.types.intern(TyKind::Slice(elem))
+            }
             TyKind::Bool
             | TyKind::Int(_)
             | TyKind::Float(_)
@@ -1154,7 +1226,11 @@ impl Program {
                     Value::Param { .. } | Value::Infer { .. }
                 ),
             }),
-            TyKind::Ref { pointee, .. } => self.is_concrete(pointee),
+            TyKind::Ref { pointee, .. } | TyKind::Slice(pointee) => self.is_concrete(pointee),
+            TyKind::Array { elem, len } => {
+                self.is_concrete(elem)
+                    && !matches!(self.values[len], Value::Param { .. } | Value::Infer { .. })
+            }
             TyKind::Tuple(fields) => self.tuples[fields]
                 .iter()
                 .all(|field| self.is_concrete(field.ty)),
@@ -1202,15 +1278,28 @@ impl Program {
                     self.fill(self.tuples[fields][nth].ty);
                 }
             }
+            TyKind::Array { elem, .. } | TyKind::Slice(elem) => self.fill(elem),
             _ => {}
         }
     }
 
     /// Finds what [`fill`](Self::fill) does for every type a body's places have: its
-    /// locals', and what each reference on the way to a place refers to.
-    pub(crate) fn prepare(&mut self, mir: &Mir) {
+    /// locals', and what each reference on the way to a place refers to. A local of a type
+    /// too large to lay out, which no struct holds, is reported at the function, `def`.
+    pub(crate) fn prepare(&mut self, mir: &Mir, def: DefId) {
+        let errors = self.errors.len();
         for local in mir.locals.ids() {
-            self.fill(mir.locals[local].ty);
+            let ty = mir.locals[local].ty;
+            self.fill(ty);
+            if self.is_concrete(ty) && self.layout(ty).is_none() && !self.has_reported(ty) {
+                let is_new = self.errors[errors..].iter().all(
+                    |error| !matches!(*error, SemaError::ValueTooLarge { ty: found, .. } if found == ty),
+                );
+                if is_new {
+                    let at = self.def_location(def);
+                    self.errors.push(SemaError::ValueTooLarge { ty, at });
+                }
+            }
         }
         mir.places(|place| {
             let mut ty = mir.locals[place.local].ty;
@@ -1225,9 +1314,22 @@ impl Program {
                     Projection::VariantField { variant, field } => {
                         self.variant_field_ty(ty, variant, field)
                     }
+                    Projection::Index(_) => self.elem(ty),
+                    Projection::Range { .. } => {
+                        let elem = self.elem(ty);
+                        self.types.intern(TyKind::Slice(elem))
+                    }
                 };
             }
         });
+    }
+
+    /// The type of the values of an array or a slice.
+    pub fn elem(&self, ty: TyId) -> TyId {
+        match self.types[ty] {
+            TyKind::Array { elem, .. } | TyKind::Slice(elem) => elem,
+            _ => unreachable!("only an array or a slice is indexed"),
+        }
     }
 
     /// Lays out a struct or an enum, `ty`, whose fields' types have layouts, or reports it
@@ -1294,6 +1396,7 @@ impl Program {
             TyKind::Tuple(fields) => self.tuples[fields]
                 .iter()
                 .any(|field| self.layout(field.ty).is_none() && self.has_reported(field.ty)),
+            TyKind::Array { elem, .. } => self.layout(elem).is_none() && self.has_reported(elem),
             _ => false,
         }
     }
@@ -1606,6 +1709,16 @@ impl fmt::Display for TyName<'_> {
             TyKind::Unit => f.write_str("()"),
             TyKind::Never => f.write_str("Never"),
             TyKind::Str => f.write_str("Str"),
+            TyKind::Array { elem, len } => {
+                let program = self.program;
+                write!(
+                    f,
+                    "Array[{}, {}]",
+                    program.ty_name(elem),
+                    program.value_text(len)
+                )
+            }
+            TyKind::Slice(elem) => write!(f, "[{}]", self.program.ty_name(elem)),
             TyKind::Adt { def, args } => {
                 let program = self.program;
                 let name = &program.symbols[program.defs[def].name];
@@ -2092,6 +2205,7 @@ struct Wrong { a: u8, b: Missing }
 struct Holder { a: Wrong }
 struct Node { a: u8, next: &Node, b: u8, back: &mut Outer }
 struct Texts { a: u8, name: &Str, b: u8, lent: &&Str }
+struct Arrays { a: u8, bytes: Array[u8, 3], words: Array[i64, 2], view: &[u16], none: Array[u32, 0] }
 ";
         program.add_module(package, &["main"], file("src/main.hype", main));
         program.check();
@@ -2116,6 +2230,22 @@ struct Texts { a: u8, name: &Str, b: u8, lent: &&Str }
         // at the next 8 after 1, `b` 16 bytes on at 24, and `lent`, a reference to one, 8
         // bytes at the next 8 after 25.
         assert_eq!(of("Texts"), (layout(40, 8), Vec::from([0, 8, 24, 32])));
+        // An array is its values one after the other, at their alignment: three bytes at 1,
+        // two `i64`s in 16 bytes at the next 8 after 4. A reference to a slice is two words at
+        // an 8, at 24; an array of no values takes nothing, at 40, and its `u32`'s 4 is the
+        // struct's alignment no more than the 8 before it.
+        assert_eq!(of("Arrays"), (layout(40, 8), Vec::from([0, 1, 8, 24, 40])));
+        let arrays = program
+            .defs
+            .ids()
+            .find(|&def| program.name(def) == "Arrays");
+        let arrays = program.types.intern(TyKind::Adt {
+            def: arrays.unwrap(),
+            args: Program::NO_ARGS,
+        });
+        let words = program.field_slot(arrays, 2).ty;
+        assert_eq!(program.field_slot(words, 1).offset, 8);
+        assert_eq!(program.array_len(words), Some(2));
         let text = program.types.intern(TyKind::Str);
         let text_ref = program.types.intern(TyKind::Ref {
             mutability: Mutability::Shared,

@@ -7,6 +7,8 @@ pub(crate) enum Builtin {
     Bool,
     Never,
     Str,
+    /// `Array[T, N]`
+    Array,
     /// `Self`: in an `impl` block, the type the block is for.
     SelfType,
     /// One the compiler does not check yet.
@@ -19,9 +21,11 @@ impl Builtin {
             "bool" => Self::Bool,
             "Never" => Self::Never,
             "Str" => Self::Str,
+            "Array" => Self::Array,
             "Self" => Self::SelfType,
-            "char" | "Fmt" | "Type" | "Array" | "Option" | "Result" | "Some" | "None" | "Ok"
-            | "Err" => Self::Unchecked,
+            "char" | "Fmt" | "Type" | "Option" | "Result" | "Some" | "None" | "Ok" | "Err" => {
+                Self::Unchecked
+            }
             _ => Self::Number(NumberType::from_name(name)?),
         })
     }
@@ -39,6 +43,7 @@ mod tests {
         assert_eq!(Builtin::from_name("Never"), Some(Builtin::Never));
         assert_eq!(Builtin::from_name("Self"), Some(Builtin::SelfType));
         assert_eq!(Builtin::from_name("Str"), Some(Builtin::Str));
+        assert_eq!(Builtin::from_name("Array"), Some(Builtin::Array));
         assert_eq!(
             Builtin::from_name("usize"),
             Some(Builtin::Number(NumberType::Int(IntType::Usize)))
@@ -57,7 +62,7 @@ mod tests {
             );
         }
         for name in [
-            "char", "Fmt", "Type", "Array", "Option", "Result", "Some", "None", "Ok", "Err",
+            "char", "Fmt", "Type", "Option", "Result", "Some", "None", "Ok", "Err",
         ] {
             assert_eq!(Builtin::from_name(name), Some(Builtin::Unchecked), "{name}");
         }

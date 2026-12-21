@@ -4,7 +4,7 @@ use core::mem;
 use core::ops::Range;
 
 use hype_collections::{SliceInterner, Table, index};
-use hype_syntax::NodeId;
+use hype_syntax::{IntType, NodeId};
 
 use crate::hir::{Binding, BindingId, Expr, ExprId, Hir, LogicOp, Pat, PatId};
 use crate::mir::{
@@ -15,6 +15,7 @@ use crate::program::Program;
 use crate::program::ty::{TyId, TyKind};
 use crate::value::Value;
 use crate::value::bin_op::BinOp;
+use crate::value::panic_kind::PanicKind;
 
 /// A body lowered, and what its checks say of it with.
 #[derive(Debug)]
@@ -544,11 +545,15 @@ impl<'a> Lowerer<'a> {
     }
 
     /// Whether an expression reads a place where it stands: a binding, a part of one, what a
-    /// reference refers to, or one of them moved.
+    /// reference refers to, a value of an array, or one of them moved.
     fn is_read(&self, expr: ExprId) -> bool {
         matches!(
             self.hir.exprs[expr],
-            Expr::Binding(_) | Expr::Field { .. } | Expr::Deref(_) | Expr::Move(_)
+            Expr::Binding(_)
+                | Expr::Field { .. }
+                | Expr::Deref(_)
+                | Expr::Index { .. }
+                | Expr::Move(_)
         )
     }
 
@@ -567,7 +572,11 @@ impl<'a> Lowerer<'a> {
             }
             // A place is read with nowhere for its value to go too: one that holds none is
             // not read, and one that is moved out of holds none after.
-            Expr::Binding(_) | Expr::Field { .. } | Expr::Deref(_) | Expr::Move(_) => {
+            Expr::Binding(_)
+            | Expr::Field { .. }
+            | Expr::Deref(_)
+            | Expr::Index { .. }
+            | Expr::Move(_) => {
                 let value = self.read_named(expr);
                 debug_assert!(
                     dest.place().is_some()
@@ -612,6 +621,27 @@ impl<'a> Lowerer<'a> {
             }
             Expr::Struct { inits } => self.lower_struct(expr, &hir.lists[inits], dest),
             Expr::Init { .. } => unreachable!("an `Init` stands in a struct value alone"),
+            Expr::Array { items } => {
+                let items = &hir.lists[items];
+                let mark = self.operand_stack.len();
+                self.push_operands(items.len(), |nth| items[nth]);
+                // An array nothing takes is made too: what is moved into it has left its
+                // place.
+                let place = self.place_of(dest, expr);
+                let fields = self.operands.intern(&self.operand_stack[mark..]);
+                self.operand_stack.truncate(mark);
+                // An assignment makes it in a local of its own, so no value reads the place
+                // the values before it are in by then.
+                debug_assert!(!matches!(dest, Dest::Assign(_)));
+                let ty = self.ty(expr);
+                self.push(place, Rvalue::Aggregate { ty, fields }, node);
+            }
+            Expr::Slice { .. } => unreachable!("a slice is borrowed or indexed, and never read"),
+            Expr::Unsize(reference) => {
+                let reference = self.operand(reference);
+                let place = self.place_of(dest, expr);
+                self.push(place, Rvalue::Unsize(reference), node);
+            }
             // An operation runs with nowhere for its value to go too, as it may panic.
             Expr::Unary { op, operand } => {
                 let operand = self.operand(operand);
@@ -652,6 +682,9 @@ impl<'a> Lowerer<'a> {
                         && self.is_inert(value)
                         && self.local_of(value) != place.local;
                     let made = (!is_apart).then(|| self.operand_in_temp(value));
+                    if made.is_some() {
+                        self.check_again(place, node);
+                    }
                     self.drop_place(place, node);
                     let value = made.unwrap_or_else(|| self.operand(value));
                     self.push(place, Rvalue::Use(value), node);
@@ -660,7 +693,11 @@ impl<'a> Lowerer<'a> {
                 } else {
                     // A part is written by one statement, the assignment's: what is wrong
                     // with writing it is reported there.
+                    let is_inert = self.is_inert(value);
                     let value = self.operand(value);
+                    if !is_inert {
+                        self.check_again(place, node);
+                    }
                     self.push(place, Rvalue::Use(value), node);
                 }
             }
@@ -681,7 +718,11 @@ impl<'a> Lowerer<'a> {
                     self.push(before, Rvalue::Use(lhs), place_node);
                     lhs = self.read(before, ty);
                 }
+                let is_inert = self.is_inert(value);
                 let rhs = self.operand(value);
+                if !is_inert {
+                    self.check_again(place, node);
+                }
                 self.push(place, Rvalue::Binary { op, lhs, rhs }, node);
             }
             Expr::Ref { borrow, place } => {
@@ -957,7 +998,7 @@ impl<'a> Lowerer<'a> {
         let node = self.hir.nodes[scrutinee];
         match self.hir.exprs[scrutinee] {
             Expr::Move(moved) => (Taking::Apart, self.place(moved), self.hir.nodes[moved]),
-            Expr::Binding(_) | Expr::Field { .. } | Expr::Deref(_) => {
+            Expr::Binding(_) | Expr::Field { .. } | Expr::Deref(_) | Expr::Index { .. } => {
                 (Taking::Read, self.place(scrutinee), node)
             }
             _ => (Taking::Apart, self.place(scrutinee), node),
@@ -1355,12 +1396,108 @@ impl<'a> Lowerer<'a> {
                 let reference = self.place(reference);
                 self.part(reference, Projection::Deref)
             }
+            Expr::Index { base, index } => {
+                let base = self.place(base);
+                let step = Projection::Index(self.position(index));
+                self.check_step(base, step, self.hir.nodes[expr]);
+                self.part(base, step)
+            }
+            Expr::Slice { base, start, end } => {
+                let base = self.place(base);
+                let (start, end) = (self.position(start), self.position(end));
+                let step = Projection::Range { start, end };
+                self.check_step(base, step, self.hir.nodes[expr]);
+                self.part(base, step)
+            }
             _ => {
                 let value = self.temp(self.ty(expr), self.hir.nodes[expr]);
                 self.lower(expr, Dest::Init(value));
                 value
             }
         }
+    }
+
+    /// A local of its own that holds the value of a position of an array, a `usize`: what an
+    /// index reads, which nothing assigns to after it.
+    fn position(&mut self, position: ExprId) -> LocalId {
+        let place = self.temp(self.ty(position), self.hir.nodes[position]);
+        self.lower(position, Dest::Init(place));
+        place.local
+    }
+
+    /// Checks an index or a range, `step`, of the array or the slice `of`, written at `node`:
+    /// the body goes on where its positions are inside `of`, and panics where they are not.
+    fn check_step(&mut self, of: Place, step: Projection, node: NodeId) {
+        let usize = self.interned(TyKind::Int(IntType::Usize));
+        let len = self.temp(usize, node);
+        self.note_read(of, node);
+        self.push(len, Rvalue::Len(of), node);
+        match step {
+            Projection::Index(index) => {
+                self.check(
+                    BinOp::Lt,
+                    index,
+                    len.local,
+                    PanicKind::IndexOutOfBounds,
+                    node,
+                );
+            }
+            Projection::Range { start, end } => {
+                self.check(BinOp::Le, start, end, PanicKind::RangeOutOfBounds, node);
+                self.check(BinOp::Le, end, len.local, PanicKind::RangeOutOfBounds, node);
+            }
+            Projection::Field(_) | Projection::VariantField { .. } | Projection::Deref => {
+                unreachable!("only an index or a range is checked")
+            }
+        }
+    }
+
+    /// Checks each index and range of a slice in `place` again, written at `node`: where code
+    /// ran since it was found that may have changed the reference to the slice. An array's
+    /// number of values is its type's, which no code changes.
+    fn check_again(&mut self, place: Place, node: NodeId) {
+        let steps = self.projections[place.projection].len();
+        let mut ty = self.locals[place.local].ty;
+        for nth in 0..steps {
+            let step = self.projections[place.projection][nth];
+            let of = ty;
+            ty = Projection::ty_of(self.program, of, &[step]);
+            let is_of_slice = matches!(self.program.types[of], TyKind::Slice(_));
+            if !is_of_slice || !matches!(step, Projection::Index(_) | Projection::Range { .. }) {
+                continue;
+            }
+            self.projection.clear();
+            self.projection
+                .extend_from_slice(&self.projections[place.projection][..nth]);
+            let of = Place {
+                local: place.local,
+                projection: self.projections.intern(&self.projection),
+            };
+            self.check_step(of, step, node);
+        }
+    }
+
+    /// A type the check of the body interned.
+    fn interned(&self, kind: TyKind) -> TyId {
+        let ty = self.program.types.get(&kind);
+        ty.expect("a type a body's index needs is interned as the body is checked")
+    }
+
+    /// Goes on where `lhs op rhs` holds, two `usize`s, and panics of `kind` where it does not.
+    fn check(&mut self, op: BinOp, lhs: LocalId, rhs: LocalId, kind: PanicKind, node: NodeId) {
+        let bool = self.interned(TyKind::Bool);
+        let cond = self.temp(bool, node);
+        let (lhs, rhs) = (Place::whole(lhs), Place::whole(rhs));
+        let value = Rvalue::Binary {
+            op,
+            lhs: Operand::Copy(lhs),
+            rhs: Operand::Copy(rhs),
+        };
+        self.push(cond, value, node);
+        let next = self.block();
+        let cond = Operand::Copy(cond);
+        self.end(Terminator::Assert { cond, kind, next }, node);
+        self.enter(next);
     }
 
     /// What a place holds one step inwards.
@@ -1392,7 +1529,9 @@ impl<'a> Lowerer<'a> {
                     found.extend(self.cases[cases].iter().map(|case| case.target));
                     found.push(otherwise);
                 }
-                Terminator::Call { next, .. } | Terminator::Drop { next, .. } => found.push(next),
+                Terminator::Call { next, .. }
+                | Terminator::Drop { next, .. }
+                | Terminator::Assert { next, .. } => found.push(next),
                 Terminator::Return => {}
             }
         }
@@ -1457,6 +1596,11 @@ impl<'a> Lowerer<'a> {
                     callee,
                     args,
                     dest,
+                    next: number(next),
+                },
+                Terminator::Assert { cond, kind, next } => Terminator::Assert {
+                    cond,
+                    kind,
                     next: number(next),
                 },
                 Terminator::Drop { place, next } => Terminator::Drop {

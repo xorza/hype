@@ -158,6 +158,31 @@ pub(crate) enum SemaError {
     EndBehindReference {
         at: Location,
     },
+    /// A value of an array or a slice, of a type that is not copied, moved out of it.
+    MoveOutOfIndex {
+        at: Location,
+    },
+    /// A value of an array or a slice ended by `.move()` or `.drop()`, whatever its type.
+    EndOfIndex {
+        at: Location,
+    },
+    /// A slice given as a value, which a reference alone reaches.
+    SliceValue {
+        at: Location,
+    },
+    /// An index of other than one position or one range.
+    IndexArgs {
+        at: Location,
+    },
+    /// An index of a value of the type `ty`, which is no array or slice.
+    NotIndexable {
+        ty: TyId,
+        at: Location,
+    },
+    /// `[]` where no type states what its values are.
+    EmptyArray {
+        at: Location,
+    },
     /// `.move()` of a value in no place: `at` is the value.
     MoveOfValue {
         at: Location,
@@ -234,6 +259,12 @@ pub(crate) enum SemaError {
     TooLarge {
         at: Location,
     },
+    /// A value of a type no struct holds, of a function at `at`, that is too large to lay
+    /// out: an array of more bytes than a value has.
+    ValueTooLarge {
+        ty: TyId,
+        at: Location,
+    },
     /// A type an `extern` function does not take or return. `at` is the type.
     ExternType {
         at: Location,
@@ -308,8 +339,12 @@ pub(crate) enum SemaError {
     /// no `@must_close`, which may drop it.
     MustCloseArg {
         ty: TyId,
-        def: DefId,
-        param: Symbol,
+        of: ArgOf,
+        at: Location,
+    },
+    /// `Array` with other than a type and a length, at `at`: `found` arguments.
+    ArrayArgs {
+        found: u32,
         at: Location,
     },
     /// A type parameter's default that needs itself to be read.
@@ -409,6 +444,15 @@ pub(crate) enum SemaError {
     JumpFromDefer {
         at: Location,
     },
+}
+
+/// What takes a type argument held to whether it may be must-close.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ArgOf {
+    /// The type parameter `name` of `def`.
+    Param { def: DefId, name: Symbol },
+    /// An array, the type of its values.
+    Element,
 }
 
 /// What a field or a method is looked for in: a type, a struct or an enum named without
@@ -741,6 +785,41 @@ impl SemaError {
                 ),
                 at,
             ),
+            Self::MoveOutOfIndex { at } => (
+                String::from(
+                    "this is a value of an array, and what is not copyable is not moved out of \
+                     one",
+                ),
+                at,
+            ),
+            Self::EndOfIndex { at } => (
+                String::from("a value of an array is not ended by itself: the array is"),
+                at,
+            ),
+            Self::SliceValue { at } => (
+                String::from("a slice is reached through a reference alone, as `&a[i..j]`"),
+                at,
+            ),
+            Self::IndexArgs { at } => (
+                String::from(
+                    "an array is indexed by one position, as `a[i]`, or one range, as `a[i..j]`",
+                ),
+                at,
+            ),
+            Self::NotIndexable { ty, at } => (
+                format!(
+                    "{} is no array or slice, and has no values to index",
+                    program.ty_phrase(ty)
+                ),
+                at,
+            ),
+            Self::EmptyArray { at } => (
+                String::from(
+                    "nothing states the type of this array's values: state it, as \
+                     `let a: Array[u8, 0] = []`",
+                ),
+                at,
+            ),
             Self::EndBehindReference { at } => (
                 String::from(
                     "`.move()` and `.drop()` end a place, and this one is behind a reference",
@@ -823,6 +902,14 @@ impl SemaError {
                 format!(
                     "`{}` is too large: a value has less than 2^63 bytes",
                     text(at)
+                ),
+                at,
+            ),
+            Self::ValueTooLarge { ty, at } => (
+                format!(
+                    "this function holds a value of {}, which is too large: a value has less \
+                     than 2^63 bytes",
+                    program.ty_phrase(ty)
                 ),
                 at,
             ),
@@ -1030,13 +1117,37 @@ impl SemaError {
                 ),
                 at,
             ),
-            Self::MustCloseArg { ty, def, param, at } => (
+            Self::MustCloseArg {
+                ty,
+                of: ArgOf::Param { def, name },
+                at,
+            } => (
                 format!(
                     "{} is must-close, and `{}` of `{}` takes no must-close type: a parameter \
                      marked `@must_close` does",
                     program.ty_phrase(ty),
-                    symbol(param),
+                    symbol(name),
                     program.item_name(def),
+                ),
+                at,
+            ),
+            Self::MustCloseArg {
+                ty,
+                of: ArgOf::Element,
+                at,
+            } => (
+                format!(
+                    "{} is must-close, and an array holds no must-close values: no pattern \
+                     takes one apart",
+                    program.ty_phrase(ty),
+                ),
+                at,
+            ),
+            Self::ArrayArgs { found, at } => (
+                format!(
+                    "`Array` takes the type of its values and their number, as `Array[u8, 64]`, \
+                     and {found} {} written",
+                    if found == 1 { "is" } else { "are" }
                 ),
                 at,
             ),

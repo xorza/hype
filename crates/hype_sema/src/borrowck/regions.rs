@@ -210,12 +210,24 @@ impl Regions {
         let mut regions = self.of_local(place.local);
         for &step in mir.projection(place) {
             match step {
-                Projection::Field(_) | Projection::VariantField { .. } => {
+                // A value of an array, and a slice of it, has the array's one region, as a
+                // field has its struct's.
+                Projection::Field(_)
+                | Projection::VariantField { .. }
+                | Projection::Index(_)
+                | Projection::Range { .. } => {
                     let field = match step {
                         Projection::VariantField { variant, field } => {
                             program.variant_field_ty(ty, variant, field)
                         }
                         Projection::Field(field) => program.field_ty(ty, field),
+                        Projection::Index(_) => program.elem(ty),
+                        Projection::Range { .. } => {
+                            let slice = TyKind::Slice(program.elem(ty));
+                            program.types.get(&slice).expect(
+                                "a slice a place ranges over is interned as its body is checked",
+                            )
+                        }
                         Projection::Deref => unreachable!("matched above"),
                     };
                     let len = program.region_count(field);
@@ -400,25 +412,38 @@ impl Regions {
                 state.insert(place.local);
             }
         };
+        // A place reads the positions of its indexes.
+        let indexes = |state: &mut BitSet<Local>, place: Place| {
+            for local in mir.index_locals(place) {
+                state.insert(local);
+            }
+        };
         let read = |state: &mut BitSet<Local>, operand: Operand| {
             if let Operand::Copy(place) | Operand::Move(place) = operand {
                 state.insert(place.local);
+                indexes(state, place);
             }
         };
         if let Some(&statement) = mir.statements(at.block).get(index::to_usize(at.statement)) {
             match statement {
                 Statement::Assign(place, value) => {
                     write(state, place);
+                    indexes(state, place);
                     match value {
-                        Rvalue::Use(operand) | Rvalue::Unary { operand, .. } => {
+                        Rvalue::Use(operand)
+                        | Rvalue::Unary { operand, .. }
+                        | Rvalue::Unsize(operand) => {
                             read(state, operand);
                         }
                         Rvalue::Binary { lhs, rhs, .. } => {
                             read(state, lhs);
                             read(state, rhs);
                         }
-                        Rvalue::Ref { place, .. } | Rvalue::Discriminant(place) => {
+                        Rvalue::Ref { place, .. }
+                        | Rvalue::Discriminant(place)
+                        | Rvalue::Len(place) => {
                             state.insert(place.local);
+                            indexes(state, place);
                         }
                         Rvalue::Aggregate { fields, .. } | Rvalue::Variant { fields, .. } => {
                             for &operand in mir.operands(fields) {
@@ -436,9 +461,12 @@ impl Regions {
             return;
         }
         match mir.blocks[at.block].terminator {
-            Terminator::Switch { value, .. } => read(state, value),
+            Terminator::Switch { value, .. } | Terminator::Assert { cond: value, .. } => {
+                read(state, value);
+            }
             Terminator::Call { args, dest, .. } => {
                 write(state, dest);
+                indexes(state, dest);
                 for &operand in mir.operands(args) {
                     read(state, operand);
                 }

@@ -1,0 +1,61 @@
+//- package
+name = "corpus.arrays"
+unsafe = true
+//- main
+unsafe extern fn debug_i64(x: i64)
+
+fn say(x: i64) { unsafe { debug_i64(x) } }
+
+// The first `count` values of a slice.
+fn sum(xs: &[i64], count: usize) -> i64 {
+    mut total = 0_i64
+    mut i = 0_usize
+    while i < count {
+        total += xs[i]
+        i += 1
+    }
+    total
+}
+
+fn double(xs: &mut [i64], count: usize) {
+    mut i = 0_usize
+    while i < count {
+        xs[i] *= 2
+        i += 1
+    }
+}
+
+// An array given to a `T` stays an array: its values are copied with it.
+fn keep[T](value: T) -> T { value.move() }
+
+// The last value, at a position each instance states.
+fn last[comptime N: usize](xs: &Array[i64, N]) -> i64 { xs[N - 1] }
+
+struct Point { x: i64, y: i64 }
+
+fn main() {
+    mut xs = [1_i64, 2, 3]
+    say(sum(&xs, 3))
+    double(&mut xs, 3)
+    say(sum(&xs, 3))
+    say(sum(&[10, 20], 2))
+    // A slice of a slice: [4, 6], then [6].
+    let tail: &[i64] = &xs[1..3]
+    say(sum(&tail[1..2], 1))
+    let kept = keep(xs)
+    say(kept[0] * 100 + kept[1] * 10 + kept[2])
+    say(last(&[7, 8]))
+    say(last(&[7, 8, 9]))
+    let points = [Point(x: 1, y: 2), Point(x: 3, y: 4)]
+    say(points[1].x * 10 + points[1].y)
+    mut grid = [[0_i64, 0], [0, 0]]
+    grid[1][0] = 5
+    say(grid[1][0] * 10 + grid[0][1])
+    let empty: &[i64] = &xs[3..3]
+    say(sum(empty, 0))
+    // The last value is read, and the one past it is not.
+    mut at = 2_usize
+    say(xs[at])
+    at += 1
+    say(xs[at])
+}

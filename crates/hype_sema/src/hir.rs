@@ -122,6 +122,25 @@ pub(crate) enum Expr {
         base: ExprId,
         field: u32,
     },
+    /// `[a, b, c]`: an array of the values in the order written.
+    Array {
+        items: IdList<Self>,
+    },
+    /// `base[index]`: the value of an array or a slice at the position `index`, a `usize`.
+    Index {
+        base: ExprId,
+        index: ExprId,
+    },
+    /// `base[start..end]`: the values of an array or a slice from `start` up to `end`, a
+    /// slice, which is borrowed or indexed.
+    Slice {
+        base: ExprId,
+        start: ExprId,
+        end: ExprId,
+    },
+    /// A `&Array[T, N]` or a `&mut Array[T, N]` taken where its place states a `&[T]` or a
+    /// `&mut [T]`: a reference to a slice of every value of the array.
+    Unsize(ExprId),
     Unary {
         op: UnOp,
         operand: ExprId,
@@ -337,6 +356,25 @@ impl Hir {
             Expr::Field { base, field } => {
                 children[0] = ("", Some(base));
                 write!(out, "Field {}", program.field_name(self.tys[base], field))
+            }
+            Expr::Array { items } => {
+                list = items;
+                out.write_str("Array")
+            }
+            Expr::Index { base, index } => {
+                children[0] = ("", Some(base));
+                children[1] = ("index: ", Some(index));
+                out.write_str("Index")
+            }
+            Expr::Slice { base, start, end } => {
+                children[0] = ("", Some(base));
+                children[1] = ("start: ", Some(start));
+                children[2] = ("end: ", Some(end));
+                out.write_str("Slice")
+            }
+            Expr::Unsize(reference) => {
+                children[0] = ("", Some(reference));
+                out.write_str("Unsize")
             }
             Expr::Unary { op, operand } => {
                 children[0] = ("", Some(operand));

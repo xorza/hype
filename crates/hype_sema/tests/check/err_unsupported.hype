@@ -8,7 +8,6 @@ fn types(a: &dyn Shape, b: *u8, c: [u8], e: fn(i32) -> i32, f: Str, g: Option) {
 fn main() {
     let a = 'a'
     let b = *"text"
-    let d = [1_i32, 2]
     let e = *mut a
     let f = dyn a
     let g = match "text" { "text" => 1_i32, _ => 2_i32 }
@@ -20,7 +19,6 @@ fn main() {
     let l = a?
     let m = a catch err { 3_i32 }
     if let n = a { }
-    let o = d[0]
     let p = 1_i32..2
     let q = None
     let r = Some(1_i32)

@@ -175,7 +175,8 @@ impl<'a> Borrowck<'a> {
                 };
                 let (_, dest) = self.place(place);
                 match value {
-                    Rvalue::Use(operand) => {
+                    // A slice of an array has the regions the array has.
+                    Rvalue::Use(operand) | Rvalue::Unsize(operand) => {
                         if let Some((ty, value)) = self.operand(operand) {
                             self.regions
                                 .relate(program, ty, value, dest, Variance::Covariant, at);
@@ -202,7 +203,10 @@ impl<'a> Borrowck<'a> {
                                 .relate(program, ty, value, field, Variance::Covariant, at);
                         }
                     }
-                    Rvalue::Binary { .. } | Rvalue::Unary { .. } | Rvalue::Discriminant(_) => {}
+                    Rvalue::Binary { .. }
+                    | Rvalue::Unary { .. }
+                    | Rvalue::Discriminant(_)
+                    | Rvalue::Len(_) => {}
                 }
             }
             let run = &mir.blocks[block].statements;
@@ -604,7 +608,13 @@ impl<'a> Borrowck<'a> {
                     state.in_scope.remove(loan);
                 }
             }
+            // A place reads the positions of its indexes first.
             let mut used = |place: Place, depth: Depth, kind: UseKind, state: &LoanState| {
+                for local in mir.index_locals(place) {
+                    let place = Place::whole(local);
+                    let (depth, kind) = (Depth::Deep, UseKind::Read);
+                    each(at, Use { place, depth, kind }, state);
+                }
                 each(at, Use { place, depth, kind }, state);
             };
             let read = |operand: Operand| match operand {
@@ -616,7 +626,9 @@ impl<'a> Borrowck<'a> {
                 match statement {
                     Statement::Assign(place, value) => {
                         match value {
-                            Rvalue::Use(operand) | Rvalue::Unary { operand, .. } => {
+                            Rvalue::Use(operand)
+                            | Rvalue::Unary { operand, .. }
+                            | Rvalue::Unsize(operand) => {
                                 if let Some((read, kind)) = read(operand) {
                                     used(read, Depth::Deep, kind, state);
                                 }
@@ -632,7 +644,7 @@ impl<'a> Borrowck<'a> {
                                     used(read, Depth::Deep, kind, state);
                                 }
                             }
-                            Rvalue::Discriminant(place) => {
+                            Rvalue::Discriminant(place) | Rvalue::Len(place) => {
                                 used(place, Depth::Deep, UseKind::Read, state);
                             }
                             Rvalue::Ref {
@@ -671,7 +683,7 @@ impl<'a> Borrowck<'a> {
                 continue;
             }
             match mir.blocks[block].terminator {
-                Terminator::Switch { value, .. } => {
+                Terminator::Switch { value, .. } | Terminator::Assert { cond: value, .. } => {
                     if let Some((read, kind)) = read(value) {
                         used(read, Depth::Deep, kind, state);
                     }
@@ -725,15 +737,23 @@ impl<'a> Borrowck<'a> {
         let (lent, used) = (self.mir.projection(lent), self.mir.projection(used));
         let shared = lent.iter().zip(used).take_while(|(a, b)| a == b).count();
         // Two fields of one struct are apart, and two of one variant; the fields of two
-        // variants lie over each other.
+        // variants lie over each other, and two positions of an array may be one, as two
+        // ranges of it may meet.
         if shared < lent.len().min(used.len()) {
-            return matches!(
+            let overlaps = matches!(
                 (lent[shared], used[shared]),
                 (
                     Projection::VariantField { variant: a, .. },
                     Projection::VariantField { variant: b, .. },
                 ) if a != b
-            ) && (lent.len() <= used.len() || depth == Depth::Deep);
+            ) || matches!(
+                (lent[shared], used[shared]),
+                (
+                    Projection::Index(_) | Projection::Range { .. },
+                    Projection::Index(_) | Projection::Range { .. }
+                )
+            );
+            return overlaps && (lent.len() <= used.len() || depth == Depth::Deep);
         }
         lent.len() <= used.len()
             || depth == Depth::Deep

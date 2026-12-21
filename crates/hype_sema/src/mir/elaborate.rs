@@ -347,6 +347,11 @@ impl<'a> Elaborator<'a> {
                     let path = found.is_exact.then_some(found.path);
                     self.steps_to(steps, path, self.number(next), node)
                 }
+                Terminator::Assert { cond, kind, next } => Terminator::Assert {
+                    cond,
+                    kind,
+                    next: self.number(next),
+                },
                 Terminator::Return => Terminator::Return,
             };
             let end = index::from_usize(self.statements.len());

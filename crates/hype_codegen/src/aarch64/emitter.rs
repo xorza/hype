@@ -3,8 +3,8 @@ use alloc::vec::Vec;
 use hype_collections::index;
 use hype_link::SymbolRef;
 use hype_sema::{
-    BinOp, BlockId, Callee, InstanceId, Mir, Operand, PanicKind, Place, Program, Projection, Repr,
-    Rvalue, Scalar, Statement, Terminator, TyId, UnOp, Value,
+    BinOp, BlockId, Callee, InstanceId, LocalId, Mir, Operand, PanicKind, Place, Program,
+    Projection, Repr, Rvalue, Scalar, Statement, Terminator, TyId, UnOp, Value,
 };
 use hype_syntax::{FloatType, IntType, NodeId, Signedness};
 
@@ -22,7 +22,8 @@ use crate::error::CodegenError;
 /// operands from their slots into `x9` and `x10`, computes, and stores the result, as
 /// Ghuloum's compiler keeps every value on the stack. `x16` holds the address written to and
 /// `x17` the address read from, where an instruction does not reach one from the stack
-/// pointer, or a reference holds it. `x11` holds an offset past an instruction's reach.
+/// pointer, or a reference holds it. `x11` holds an offset past an instruction's reach, and
+/// `x12` to `x14` what an index of an array or a slice needs on the way to a place.
 #[derive(Debug)]
 pub(crate) struct Emitter<'a> {
     pub(crate) program: &'a Program,
@@ -87,6 +88,11 @@ impl Emitter<'_> {
     /// The address written to, and the address read from.
     const TO: Reg = Reg::X16;
     const FROM: Reg = Reg::X17;
+    /// A position of an array or a slice, the distance between two of its values, and the
+    /// number of values of the slice a place is, once it reaches one.
+    const INDEX: Reg = Reg::X12;
+    const STRIDE: Reg = Reg::X14;
+    const LEN: Reg = Reg::X13;
 
     pub(crate) fn emit(mut self) -> Result<(), CodegenError> {
         let Self { program, mir, .. } = self;
@@ -109,7 +115,7 @@ impl Emitter<'_> {
                     self.assign(place, rvalue, node);
                 }
             }
-            self.terminator(block.terminator)?;
+            self.terminator(block.terminator, block.node)?;
         }
 
         // Each check's failure: the line it prints, then the routine that never returns.
@@ -318,8 +324,9 @@ impl Emitter<'_> {
     }
 
     /// Where a place is, and the type of what it holds. `scratch` holds the address of what
-    /// a reference on the way refers to, and of a struct that is a parameter, which is in its
-    /// caller's copy.
+    /// a reference on the way refers to, of a struct that is a parameter, which is in its
+    /// caller's copy, and of a value of an array; `x13` the number of values of a slice the
+    /// place is. Each index is inside what it indexes, as the `Assert` before it holds.
     fn place(&mut self, place: Place, scratch: Reg) -> (Mem, TyId) {
         let Self { program, mir, .. } = *self;
         let mut mem = match self.frame.home(place.local) {
@@ -345,14 +352,56 @@ impl Emitter<'_> {
                     ty = field.ty;
                 }
                 Projection::Deref => {
+                    if let Repr::Pair(..) = program.repr(ty) {
+                        self.load(LoadKind::X, Self::LEN, Self::second(mem));
+                    }
+                    ty = program.pointee(ty);
                     self.load(LoadKind::X, scratch, mem);
                     let base = scratch;
                     mem = Mem { base, offset: 0 };
-                    ty = program.pointee(ty);
+                }
+                Projection::Index(index) => {
+                    ty = program.elem(ty);
+                    mem = self.advance(mem, index, ty, scratch);
+                }
+                Projection::Range { start, end } => {
+                    let elem = program.elem(ty);
+                    mem = self.advance(mem, start, elem, scratch);
+                    self.load(LoadKind::X, Self::LEN, self.local_slot(end));
+                    let len = Self::LEN;
+                    self.asm.binary(BinaryOp::Sub, len, len, Self::INDEX);
+                    ty = mir.place_ty(program, place);
                 }
             }
         }
         (mem, ty)
+    }
+
+    /// The address `scratch` holds of the value of the type `elem` at the position a local
+    /// holds, `x12` after, of the array or the slice at `mem`.
+    fn advance(&mut self, mem: Mem, position: LocalId, elem: TyId, scratch: Reg) -> Mem {
+        self.load(LoadKind::X, Self::INDEX, self.local_slot(position));
+        self.address(scratch, mem);
+        self.asm.mov_imm(Self::STRIDE, self.program.stride(elem));
+        self.asm.push(Inst::MulAdd {
+            op: MulAddOp::Madd,
+            rd: scratch,
+            rn: Self::INDEX,
+            rm: Self::STRIDE,
+            ra: scratch,
+        });
+        Mem {
+            base: scratch,
+            offset: 0,
+        }
+    }
+
+    /// The slot of a local that is no parameter: an index's position.
+    fn local_slot(&self, local: LocalId) -> Mem {
+        let Home::Direct(at) = self.frame.home(local) else {
+            unreachable!("a position is a local of its own, which is no parameter");
+        };
+        Self::slot(at)
     }
 
     /// How a value held as a scalar is.
@@ -581,14 +630,55 @@ impl Emitter<'_> {
                 self.unary(op, scalar, node);
                 scalar
             }
-            Rvalue::Ref { place, .. } => {
-                let (mem, _) = self.place(place, Self::FROM);
+            Rvalue::Ref { place: lent, .. } => {
+                let (mem, _) = self.place(lent, Self::FROM);
                 self.address(Self::LHS, mem);
-                Scalar::Pointer
+                match program.repr(mir.place_ty(program, place)) {
+                    Repr::Pair(..) => {
+                        // Its number of values after where it is.
+                        self.asm.offset(ImmOp::Add, Self::RHS, Self::LEN, 0);
+                        let (to, _) = self.place(place, Self::TO);
+                        self.store_pair(Self::slice_pair(), to);
+                        return;
+                    }
+                    Repr::Scalar(_) | Repr::Aggregate => Scalar::Pointer,
+                }
+            }
+            Rvalue::Len(of) => {
+                let ty = mir.place_ty(program, of);
+                if let Some(len) = program.array_len(ty) {
+                    self.asm.mov_imm(Self::LHS, len);
+                } else {
+                    self.place(of, Self::FROM);
+                    self.asm.offset(ImmOp::Add, Self::LHS, Self::LEN, 0);
+                }
+                Scalar::Int(IntType::Usize)
+            }
+            Rvalue::Unsize(reference) => {
+                let (Operand::Copy(array) | Operand::Move(array)) = reference else {
+                    unreachable!("a reference to an array is no constant");
+                };
+                let array = program.pointee(mir.place_ty(program, array));
+                self.operand(reference, Self::LHS);
+                let len = program.array_len(array);
+                let len = len.expect("an array states its number of values");
+                self.asm.mov_imm(Self::RHS, len);
+                let (to, _) = self.place(place, Self::TO);
+                self.store_pair(Self::slice_pair(), to);
+                return;
             }
         };
         let (to, _) = self.place(place, Self::TO);
         self.store_scalar(scalar, Self::LHS, to);
+    }
+
+    /// A reference to a slice as `x9` and `x10` hold it: where it is, and its number of
+    /// values.
+    const fn slice_pair() -> [(Scalar, Reg); 2] {
+        [
+            (Scalar::Pointer, Self::LHS),
+            (Scalar::Int(IntType::Usize), Self::RHS),
+        ]
     }
 
     /// Branches to the code that panics where a condition holds.
@@ -886,7 +976,8 @@ impl Emitter<'_> {
         }
     }
 
-    fn terminator(&mut self, terminator: Terminator) -> Result<(), CodegenError> {
+    /// The end of a block, written at `node`.
+    fn terminator(&mut self, terminator: Terminator, node: NodeId) -> Result<(), CodegenError> {
         let Self { program, mir, .. } = *self;
         match terminator {
             // No type has a destructor yet: a value that ends calls nothing.
@@ -919,6 +1010,12 @@ impl Emitter<'_> {
                 next,
             } => {
                 self.call(callee, mir.operands(args), dest)?;
+                self.goto(next);
+            }
+            Terminator::Assert { cond, kind, next } => {
+                self.operand(cond, Self::LHS);
+                self.asm.push(Inst::cmp_imm(Self::LHS, 0));
+                self.check(Cond::Eq, kind, node);
                 self.goto(next);
             }
             Terminator::Return => {

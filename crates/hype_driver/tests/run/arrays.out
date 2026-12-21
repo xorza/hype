@@ -1,0 +1,14 @@
+6
+12
+30
+6
+246
+8
+9
+34
+50
+0
+6
+--- stderr
+src/main.hype:56:9: panic: index out of bounds
+--- status 101

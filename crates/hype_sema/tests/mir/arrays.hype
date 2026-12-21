@@ -1,0 +1,15 @@
+fn get(xs: &[i64], at: usize) -> i64 { xs[at] }
+
+fn part(xs: &Array[i64, 4]) -> &[i64] { &xs[1..3] }
+
+fn main() {
+    mut xs = [1_i64, 2, 3, 4]
+    xs[0] = get(&xs, 3)
+    let tail = part(&xs)
+    let both = lasts()
+}
+
+// Two lengths, two instances.
+fn last[comptime N: usize](xs: &Array[u8, N]) -> u8 { xs[N - 1] }
+
+fn lasts() -> u8 { last(&[1, 2]) + last(&[1, 2, 3]) }

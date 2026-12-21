@@ -12,7 +12,7 @@ use hype_syntax::{
 use crate::program::Program;
 use crate::program::builtin::Builtin;
 use crate::program::def::{Def, DefId, DefKind};
-use crate::program::error::{Expected, SemaError};
+use crate::program::error::{ArgOf, Expected, SemaError};
 use crate::program::field::Field;
 use crate::program::generic_param::{GenericKind, GenericParam, Held, TyDefault};
 use crate::program::impl_block::ImplBlock;
@@ -62,13 +62,12 @@ pub(crate) struct Resolver<'p> {
     closing_args: Option<Vec<ClosingArg>>,
 }
 
-/// A type argument, `ty`, of a type parameter, `param` of `def`, whose mark it is held to: one
-/// with no `@must_close` refuses a must-close type.
+/// A type argument, `ty`, of what `of` says, held to `closing`: one with no `@must_close`
+/// refuses a must-close type.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct ClosingArg {
     pub(crate) ty: TyId,
-    pub(crate) def: DefId,
-    pub(crate) param: Symbol,
+    pub(crate) of: ArgOf,
     pub(crate) closing: Closing,
     /// Where the argument is written, the type that takes it by default, or the item an
     /// expression names, whose argument is inferred.
@@ -81,8 +80,7 @@ impl ClosingArg {
         (self.closing == Closing::Dropped && program.is_must_close(self.ty)).then_some(
             SemaError::MustCloseArg {
                 ty: self.ty,
-                def: self.def,
-                param: self.param,
+                of: self.of,
                 at: self.at,
             },
         )
@@ -466,6 +464,26 @@ impl<'p> Resolver<'p> {
                 return self.reference(mutability, pointee);
             }
             Node::Bracket { base, args } => (base, Some(args)),
+            // `[u8]`: a slice, which a reference reaches.
+            Node::Array { items } if items.len() == 1 => {
+                // Where its number of values would be is not decided, as a `Str`'s.
+                if behind == Behind::Nothing {
+                    self.unsupported(node);
+                    return self.intern(TyKind::Error);
+                }
+                let elem = self.ty(self.nth(items, 0), visibility);
+                if self.program.types[elem] == TyKind::Error {
+                    return elem;
+                }
+                let at = self.at(node);
+                self.closing_arg(ClosingArg {
+                    ty: elem,
+                    of: ArgOf::Element,
+                    closing: Closing::Dropped,
+                    at,
+                });
+                return self.intern(TyKind::Slice(elem));
+            }
             _ => (node, None),
         };
         let named = match self.node(base) {
@@ -498,6 +516,9 @@ impl<'p> Resolver<'p> {
             self.held_to(visibility, def, base);
             return self.adt_ty(def, written, visibility, node);
         }
+        if named == Ok(Named::Builtin(Builtin::Array)) {
+            return self.array_ty(written, visibility, node);
+        }
         if written.is_some() && named.is_ok() {
             return self.not_generic(node);
         }
@@ -522,6 +543,7 @@ impl<'p> Resolver<'p> {
             Ok(Named::Builtin(Builtin::SelfType)) => {
                 unreachable!("`Self` is named as the struct it stands for")
             }
+            Ok(Named::Builtin(Builtin::Array)) => unreachable!("read above"),
             Ok(Named::Def(def)) => match self.program.defs[def].kind {
                 DefKind::Fn | DefKind::ExternFn => self.not_a_type(node),
                 // Reported where it is declared.
@@ -532,6 +554,39 @@ impl<'p> Resolver<'p> {
             Err(Reported(())) => TyKind::Error,
         };
         self.intern(ty)
+    }
+
+    /// `Array[T, N]` written at `node`, with the arguments `written`: the type of its values,
+    /// which may not be must-close, and their number, a `usize`.
+    fn array_ty(
+        &mut self,
+        written: Option<NodeList>,
+        visibility: Visibility,
+        node: NodeId,
+    ) -> TyId {
+        let found = written.map_or(0, NodeList::len);
+        let (Some(written), 2) = (written, found) else {
+            let at = self.at(node);
+            self.error(SemaError::ArrayArgs { found, at });
+            return self.intern(TyKind::Error);
+        };
+        let (elem_node, len_node) = (self.nth(written, 0), self.nth(written, 1));
+        let elem = self.ty(elem_node, visibility);
+        let len = self.value_arg(len_node, IntType::Usize);
+        if self.program.types[elem] == TyKind::Error {
+            return elem;
+        }
+        let at = self.at(elem_node);
+        self.closing_arg(ClosingArg {
+            ty: elem,
+            of: ArgOf::Element,
+            closing: Closing::Dropped,
+            at,
+        });
+        match len {
+            Ok(len) => self.intern(TyKind::Array { elem, len }),
+            Err(Reported(())) => self.intern(TyKind::Error),
+        }
     }
 
     /// The generic parameter at a position of the scope, written as a type at `node`, with
@@ -631,8 +686,10 @@ impl<'p> Resolver<'p> {
                     let ty = self.program.subst(default, before);
                     self.closing_arg(ClosingArg {
                         ty,
-                        def,
-                        param: param.name,
+                        of: ArgOf::Param {
+                            def,
+                            name: param.name,
+                        },
                         closing,
                         at,
                     });
@@ -697,8 +754,10 @@ impl<'p> Resolver<'p> {
                 let at = self.at(node);
                 self.closing_arg(ClosingArg {
                     ty,
-                    def,
-                    param: param.name,
+                    of: ArgOf::Param {
+                        def,
+                        name: param.name,
+                    },
                     closing,
                     at,
                 });
@@ -1046,10 +1105,13 @@ impl<'p> Resolver<'p> {
                 | TyKind::Unit
                 | TyKind::Never
                 | TyKind::Ref { .. }
-                | TyKind::Tuple(_) => Err(self.error(SemaError::ImplBuiltin { ty, at })),
+                | TyKind::Tuple(_)
+                | TyKind::Array { .. } => Err(self.error(SemaError::ImplBuiltin { ty, at })),
                 TyKind::Param(_) => Err(self.error(SemaError::Unsupported { at })),
                 TyKind::Infer(_) => unreachable!("a type written is stated"),
-                TyKind::Str => unreachable!("a `Str` is reached through a reference alone"),
+                TyKind::Str | TyKind::Slice(_) => {
+                    unreachable!("a `Str` or a slice is reached through a reference alone")
+                }
             };
             self.program.impls[block].target = Lazy::Done(target);
         }
@@ -1619,6 +1681,7 @@ impl<'p> Resolver<'p> {
                     self.held(field, inner.ty, edges);
                 }
             }
+            TyKind::Array { elem, .. } => self.held(field, elem, edges),
             _ => {}
         }
     }

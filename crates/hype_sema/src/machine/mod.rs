@@ -6,11 +6,13 @@ use hype_syntax::{IntType, NodeId};
 
 use crate::machine::memory::{AllocationId, Full, Memory, Pointer};
 use crate::machine::undefined::Undefined;
-use crate::mir::{BlockId, Callee, Mir, Operand, Place, Projection, Rvalue, Statement, Terminator};
+use crate::mir::{
+    BlockId, Callee, LocalId, Mir, Operand, Place, Projection, Rvalue, Statement, Terminator,
+};
 use crate::program::Program;
 use crate::program::def::DefId;
 use crate::program::instance::InstanceId;
-use crate::program::ty::TyId;
+use crate::program::ty::{TyId, TyKind};
 use crate::value::Value;
 use crate::value::int;
 use crate::value::panic_kind::PanicKind;
@@ -106,6 +108,15 @@ pub struct ExternText {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WrongType;
 
+/// Where a place is, and what it holds.
+#[derive(Debug, Clone, Copy)]
+struct Located {
+    at: Pointer,
+    ty: TyId,
+    /// The number of values of a slice, which its reference held: none for any other type.
+    len: Option<u64>,
+}
+
 /// Why a step did not finish.
 #[derive(Debug, Clone, Copy)]
 enum Stop {
@@ -129,6 +140,8 @@ impl Machine {
     /// How many bytes the calls that run take together: the locals of each, and 16 bytes
     /// beside them. So calls nest no deeper than 524 288, whatever bound a machine is given.
     pub const STACK_BYTES_MAX: u64 = Memory::BYTES_MAX;
+    /// How a position and a length are held.
+    const USIZE: Scalar = Scalar::Int(IntType::Usize);
 
     /// A machine that runs `fuel` steps at most, a step a statement or the end of a block,
     /// and `calls_max` calls inside one another, the first among them. Whoever runs a program
@@ -214,7 +227,7 @@ impl Machine {
         self.is_waiting = false;
         let written = self
             .place(program, mir, frame.locals, dest)
-            .and_then(|(to, _)| self.memory.write(to, scalar.size(), bits));
+            .and_then(|to| self.memory.write(to.at, scalar.size(), bits));
         if let Err(what) = written {
             let block = &mir.blocks[frame.block];
             let at = program.location(program.instance(frame.instance).def, block.node);
@@ -317,6 +330,17 @@ impl Machine {
                     let case = mir.cases[cases].iter().find(|case| case.value == value);
                     block_id = case.map_or(otherwise, |case| case.target);
                 }
+                Terminator::Assert { cond, kind, next } => {
+                    match self.scalar(program, mir, locals, cond) {
+                        Ok((_, 1)) => block_id = next,
+                        Ok((_, bits)) => {
+                            debug_assert_eq!(bits, 0, "a `bool` is 0 or 1");
+                            let at = at(block.node);
+                            return Some(Outcome::Panicked { kind, at });
+                        }
+                        Err(what) => return undefined(what),
+                    }
+                }
                 Terminator::Call { callee, args, .. } => {
                     let Callee::Instance(callee) = callee else {
                         unreachable!("a call of a body that runs is of its instance");
@@ -377,7 +401,7 @@ impl Machine {
                     let result = self.memory.start(result);
                     let copied = self
                         .place(program, caller_mir, caller.locals, dest)
-                        .and_then(|(to, ty)| self.memory.copy(result, to, Self::size(program, ty)));
+                        .and_then(|to| self.memory.copy(result, to.at, Self::size(program, to.ty)));
                     self.memory.leave(locals);
                     if let Err(what) = copied {
                         let at = program.location(program.instance(caller.instance).def, call.node);
@@ -396,19 +420,20 @@ impl Machine {
         layout.expect("a type in a checked body has a layout").size
     }
 
-    /// Where a place of the frame whose locals start at `locals` is, and the type it holds:
-    /// through each reference on the way, which may reach nothing.
+    /// Where a place of the frame whose locals start at `locals` is, the type it holds, and
+    /// the number of values of a slice: through each reference on the way, which may reach
+    /// nothing, and each index, which may be past the last value.
     fn place(
         &self,
         program: &Program,
         mir: &Mir,
         locals: u32,
         place: Place,
-    ) -> Result<(Pointer, TyId), Undefined> {
-        let mut at = self
-            .memory
-            .start(AllocationId::new(locals + place.local.index()));
+    ) -> Result<Located, Undefined> {
+        let local = |local: LocalId| AllocationId::new(locals + local.index());
+        let mut at = self.memory.start(local(place.local));
         let mut ty = mir.locals[place.local].ty;
+        let mut len = None;
         for &projection in mir.projection(place) {
             match projection {
                 Projection::Field(field) => {
@@ -423,12 +448,54 @@ impl Machine {
                     ty = field.ty;
                 }
                 Projection::Deref => {
+                    len = match program.repr(ty) {
+                        Repr::Pair(..) => {
+                            let mut second = at;
+                            second.offset += Repr::PAIR_SECOND;
+                            Some(self.memory.read(second, Self::USIZE.size())?)
+                        }
+                        Repr::Scalar(_) | Repr::Aggregate => None,
+                    };
                     at = self.memory.read_pointer(at)?;
                     ty = program.pointee(ty);
                 }
+                Projection::Index(index) => {
+                    let index = self.usize(local(index))?;
+                    let count = Self::count(program, ty, len.take());
+                    if index >= count {
+                        return Err(Undefined::OutOfBounds);
+                    }
+                    ty = program.elem(ty);
+                    at.offset += index * program.stride(ty);
+                }
+                Projection::Range { start, end } => {
+                    let (start, end) = (self.usize(local(start))?, self.usize(local(end))?);
+                    let count = Self::count(program, ty, len);
+                    if start > end || end > count {
+                        return Err(Undefined::OutOfBounds);
+                    }
+                    let elem = program.elem(ty);
+                    at.offset += start * program.stride(elem);
+                    len = Some(end - start);
+                    let slice = program.types.get(&TyKind::Slice(elem));
+                    ty = slice.expect("a slice a place ranges over is interned");
+                }
             }
         }
-        Ok((at, ty))
+        Ok(Located { at, ty, len })
+    }
+
+    /// The number of values of an array or a slice, `ty`: what its type states, or else
+    /// `len`, what the reference it is reached through holds.
+    fn count(program: &Program, ty: TyId, len: Option<u64>) -> u64 {
+        let count = program.array_len(ty).or(len);
+        count.expect("a slice is reached through a reference, which holds its number of values")
+    }
+
+    /// The `usize` a local holds.
+    fn usize(&self, local: AllocationId) -> Result<u64, Undefined> {
+        self.memory
+            .read(self.memory.start(local), Self::USIZE.size())
     }
 
     /// The bits of an operand that fits a register, and what they stand for.
@@ -446,7 +513,7 @@ impl Machine {
                 return Ok((value.scalar(), value.bits()));
             }
         };
-        let (at, ty) = self.place(program, mir, locals, place)?;
+        let Located { at, ty, .. } = self.place(program, mir, locals, place)?;
         let Repr::Scalar(scalar) = program.repr(ty) else {
             unreachable!("an operand that is computed with fits a register");
         };
@@ -485,13 +552,13 @@ impl Machine {
                 self.literal(program, text)
             }
             Operand::Copy(place) | Operand::Move(place) => {
-                let (at, _) = self.place(program, mir, locals, place)?;
+                let at = self.place(program, mir, locals, place)?.at;
                 let mut len = at;
                 // Inside the reference, whose size is two words.
                 len.offset += Repr::PAIR_SECOND;
                 (
                     self.memory.read_pointer(at)?,
-                    self.memory.read(len, Scalar::Int(IntType::Usize).size())?,
+                    self.memory.read(len, Self::USIZE.size())?,
                 )
             }
         };
@@ -515,7 +582,7 @@ impl Machine {
     ) -> Result<(), Undefined> {
         match operand {
             Operand::Copy(place) | Operand::Move(place) => {
-                let (from, _) = self.place(program, mir, locals, place)?;
+                let from = self.place(program, mir, locals, place)?.at;
                 self.memory.copy(from, to, Self::size(program, ty))
             }
             Operand::Const(value) => match program.values[value] {
@@ -525,8 +592,7 @@ impl Machine {
                     self.memory.write_pointer(to, bytes)?;
                     let mut to = to;
                     to.offset += Repr::PAIR_SECOND;
-                    self.memory
-                        .write(to, Scalar::Int(IntType::Usize).size(), len)
+                    self.memory.write(to, Self::USIZE.size(), len)
                 }
                 value => self.memory.write(to, value.scalar().size(), value.bits()),
             },
@@ -541,7 +607,7 @@ impl Machine {
         place: Place,
         value: Rvalue,
     ) -> Result<(), Stop> {
-        let (to, ty) = self.place(program, mir, locals, place)?;
+        let Located { at: to, ty, .. } = self.place(program, mir, locals, place)?;
         match value {
             Rvalue::Use(operand) => self.store(program, mir, locals, operand, to, ty)?,
             Rvalue::Binary { op, lhs, rhs } => {
@@ -573,9 +639,29 @@ impl Machine {
                 };
                 self.memory.write(to, scalar.size(), bits)?;
             }
+            // To a slice, with its number of values after where it is.
             Rvalue::Ref { place, .. } => {
-                let (pointer, _) = self.place(program, mir, locals, place)?;
+                let lent = self.place(program, mir, locals, place)?;
+                self.memory.write_pointer(to, lent.at)?;
+                if let Some(len) = lent.len {
+                    self.write_second(to, len)?;
+                }
+            }
+            Rvalue::Len(place) => {
+                let of = self.place(program, mir, locals, place)?;
+                let len = Self::count(program, of.ty, of.len);
+                self.memory.write(to, Self::USIZE.size(), len)?;
+            }
+            Rvalue::Unsize(operand) => {
+                let (Operand::Copy(reference) | Operand::Move(reference)) = operand else {
+                    unreachable!("a reference to an array is no constant");
+                };
+                let reference = self.place(program, mir, locals, reference)?;
+                let array = program.pointee(reference.ty);
+                let pointer = self.memory.read_pointer(reference.at)?;
                 self.memory.write_pointer(to, pointer)?;
+                let len = program.array_len(array);
+                self.write_second(to, len.expect("an array states its number of values"))?;
             }
             Rvalue::Aggregate { ty, fields } => {
                 for (nth, &operand) in (0..).zip(&mir.operands[fields]) {
@@ -601,13 +687,21 @@ impl Machine {
                 }
             }
             Rvalue::Discriminant(place) => {
-                let (from, of) = self.place(program, mir, locals, place)?;
-                let tag = Scalar::Int(program.tag(of));
-                let bits = self.memory.read(from, tag.size())?;
+                let of = self.place(program, mir, locals, place)?;
+                let tag = Scalar::Int(program.tag(of.ty));
+                let bits = self.memory.read(of.at, tag.size())?;
                 self.memory.write(to, tag.size(), bits)?;
             }
         }
         Ok(())
+    }
+
+    /// Writes the length of a reference to a slice, at `to`, after its address.
+    fn write_second(&mut self, to: Pointer, len: u64) -> Result<(), Undefined> {
+        let mut second = to;
+        // Inside the reference, whose size is two words.
+        second.offset += Repr::PAIR_SECOND;
+        self.memory.write(second, Self::USIZE.size(), len)
     }
 }
 

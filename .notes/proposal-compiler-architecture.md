@@ -2055,15 +2055,6 @@ The batches follow what each stands on, and three things come before their first
 - **A batch that held two things is two**, a letter each, so every commit ends at a command
   that does something new and the numbers other sections name stay.
 
-## Batch 9a: Generics, arrays and slices
-
-- [ ] `Array[T, N]`, `[a, b, c]`, an index and its bounds check; `&[T]` and `&mut [T]`, two
-  words; `a[i..j]`; a `&Array[T, N]` taken where a `&[T]` is expected. Tests: the layout of
-  each; an array and a literal passed as a slice, `&` and `&mut`, and one passed to a generic
-  `T` that stays an array; a panic at `len` and none at `len - 1`; a slice of
-  a slice; `Array[u8, 2]` and `Array[u8, 3]` are two types; a function over `comptime N: usize`
-  at two lengths is two instances; a type where a value is declared, refused.
-
 ## Batch 9b: Comptime values
 
 - [ ] `comptime` bindings, in a module and in a function: `comptime::eval`, bytes to `Value`;
@@ -2553,6 +2544,11 @@ The batches follow what each stands on, and three things come before their first
   A method's parameters are the block's, then its own, and its instance's arguments the
   receiver's type's, then its own: nothing is solved to find them, until a trait's `impl`
   asks for it.
+- **Batch 9a, `Array[T, N]` is a type of the compiler, `TyKind::Array { elem, len }`**, beside
+  `TyKind::Slice`, not an `Adt` of a definition: no struct declares its fields, its layout is
+  its values one after another, and `Builtin::Array` names it as `Str` is named. The library
+  gives it methods by an `@lang` `impl` in 10a, as it gives `i32` its own; until then a slice
+  has no `len()`. As rustc's `ty::Array` and Zig's `[N]T`.
 
 ## Decisions
 
@@ -2600,6 +2596,32 @@ Taken while the plan was carried out; each stays when its item is deleted.
 - **Batch 9a, an error names a struct or an enum without its arguments where the arguments are
   not what is wrong**: `FieldsOwner::Def` and `NoVariant { def }`, so a variant looked up on
   `Maybe` names `Maybe`, and not a type with a variable in it.
+- **Batch 9a, an index is checked by a block's end, `Terminator::Assert`, on `Rvalue::Len`**,
+  and the place it reaches, `Projection::Index` or `Projection::Range`, holds a local of its
+  own that nothing writes after the check, as rustc's MIR checks
+  ([`TerminatorKind::Assert`](https://doc.rust-lang.org/nightly/nightly-rustc/rustc_middle/mir/enum.TerminatorKind.html#variant.Assert)).
+  So the interpreter and the backend read a place that is inside, and each finds a panic at
+  the `Assert` alone. A slice's length is the second word of its reference, read where the
+  place goes through it. Refused: a check inside the projection, which every reader of a
+  place would repeat.
+- **Batch 9a, an index is checked where it is written, and again before an assignment whose
+  value ran code, where it is of a slice**: `DESIGN.md` runs what is written first first, so
+  `a[i] = f()` finds `i` before `f` runs, where Rust evaluates `f()` first
+  ([reference: assignment expressions](https://doc.rust-lang.org/reference/expressions/operator-expr.html#assignment-expressions)).
+  `f` may change which slice the place reaches, never an array's length, which its type holds.
+- **Batch 9a, the panics are "index out of bounds" and "slice bounds out of range"**, Rust's
+  words for the first and Go's for the second
+  ([Go runtime: boundsError](https://go.dev/src/runtime/error.go)), so the two read apart.
+- **Batch 9a, an array holds no must-close value**: `[handle]` and `Array[File, 2]` are
+  `MustCloseArg` with `ArgOf::Element`, as nothing moves a value out of an array, by an index
+  or a pattern, to close it. Refused: must-close arrays, which no program could end.
+- **Batch 9a, a value of an array is never moved out of it**: `let b = boxes[0]` is
+  `MoveOutOfIndex` and `.move()` on one `EndOfIndex`, as Rust refuses a move out of an index;
+  a slice is reached through a reference alone, `SliceValue`. `[]` takes its values' type from
+  the place, or is `EmptyArray`, and `&[1, 2]` takes it from the `&[T]` the place states.
+- **Batch 9a, a local too large to lay out is `ValueTooLarge` at its function**: a struct too
+  large is reported where it is declared, and an array is a type no item declares, so the
+  first function that holds one names it, once a type.
 
 - **The lexer reports what is wrong with a token, and still emits the token**: `Tokens::lex`
   appends to the caller's error list, so the parser's errors join the same one, and `5u8` or a

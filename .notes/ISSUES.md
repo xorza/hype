@@ -5,4 +5,8 @@
   markers, `[@must_close T]`, with their fields in an `.ast` dump; a type's and a call's arguments in a `.hir` file,
   `Pair[A, B]` and `Call Pair.new[i32, bool]`; a value parameter as a value, `Literal N`; and in a
   `.mir` file a call's arguments, `call main.pair[T, T](…)`, and an instance's header,
-  `main.both[i64]`. `check_grammars.py` has not run over the corpus since.
+  `main.both[i64]`. Nor the forms of arrays: in a `.hir` file `Array`, `Index` with its
+  `index:`, `Slice` with its `start:` and `end:`, `Unsize`, and the types `Array[u8, 3]` and
+  `[u8]`; in a `.mir` file an index, `(*_1)[_3]`, a range, `_1[_2.._3]`, an array value,
+  `[1_u8, 2_u8]`, `Len(*_1)`, `Unsize(_7)` and `assert(_5, "index out of bounds") -> bb1`.
+  `check_grammars.py` has not run over the corpus since.

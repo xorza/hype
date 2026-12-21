@@ -15,6 +15,7 @@ use crate::program::ty::{ArgsId, TyId, TyKind};
 use crate::value::ValueId;
 use crate::value::bin_op::BinOp;
 use crate::value::int;
+use crate::value::panic_kind::PanicKind;
 use crate::value::un_op::UnOp;
 
 pub(crate) mod dataflow;
@@ -100,6 +101,12 @@ pub enum Terminator {
         place: Place,
         next: BlockId,
     },
+    /// To `next` where `cond`, a `bool`, holds; a panic of `kind` where it does not.
+    Assert {
+        cond: Operand,
+        kind: PanicKind,
+        next: BlockId,
+    },
     /// The first local holds the result.
     Return,
 }
@@ -151,6 +158,37 @@ pub enum Projection {
     VariantField { variant: u32, field: u32 },
     /// What a reference refers to.
     Deref,
+    /// The value of an array or a slice at the position the local holds, a `usize` below
+    /// their number, as an `Assert` before it holds.
+    Index(LocalId),
+    /// The values of an array or a slice from the position `start` holds up to the one
+    /// `end` holds, as a slice, which a reference alone reaches. `start <= end <= len`, as
+    /// an `Assert` before it holds.
+    Range { start: LocalId, end: LocalId },
+}
+
+impl Projection {
+    /// The type of what the steps `projection` reach from a value of the type `ty`.
+    pub(crate) fn ty_of(program: &Program, mut ty: TyId, projection: &[Self]) -> TyId {
+        for &step in projection {
+            ty = match step {
+                Self::Field(field) => program.field_ty(ty, field),
+                Self::VariantField { variant, field } => {
+                    program.variant_field_ty(ty, variant, field)
+                }
+                Self::Deref => program.pointee(ty),
+                Self::Index(_) => program.elem(ty),
+                Self::Range { .. } => {
+                    let slice = TyKind::Slice(program.elem(ty));
+                    program
+                        .types
+                        .get(&slice)
+                        .expect("a slice a place ranges over is interned as its body is checked")
+                }
+            };
+        }
+        ty
+    }
 }
 
 /// A statement of a block, or the block's end where `statement` is how many it has.
@@ -204,6 +242,11 @@ pub enum Rvalue {
     },
     /// The position of the variant an enum holds, of the enum's tag type.
     Discriminant(Place),
+    /// The number of values of an array or a slice, a `usize`.
+    Len(Place),
+    /// A reference to a slice of every value of the array a reference refers to, of the
+    /// mutability of the place it is assigned to.
+    Unsize(Operand),
 }
 
 /// Where a part of a value starts in it, in bytes, and the type the part has.
@@ -264,29 +307,43 @@ impl Mir {
                 self.cases[cases].iter().for_each(|case| each(case.target));
                 each(otherwise);
             }
-            Terminator::Call { next, .. } | Terminator::Drop { next, .. } => each(next),
+            Terminator::Call { next, .. }
+            | Terminator::Drop { next, .. }
+            | Terminator::Assert { next, .. } => each(next),
             Terminator::Return => {}
         }
     }
 
+    /// The locals a place reads to find where it is: the positions of its indexes and its
+    /// ranges.
+    pub(crate) fn index_locals(&self, place: Place) -> impl Iterator<Item = LocalId> + '_ {
+        self.projections[place.projection]
+            .iter()
+            .flat_map(|&step| match step {
+                Projection::Index(local) => [Some(local), None],
+                Projection::Range { start, end } => [Some(start), Some(end)],
+                Projection::Field(_) | Projection::VariantField { .. } | Projection::Deref => {
+                    [None, None]
+                }
+            })
+            .flatten()
+    }
+
     /// The type of what a place holds.
     pub fn place_ty(&self, program: &Program, place: Place) -> TyId {
-        let mut ty = self.locals[place.local].ty;
-        for &projection in &self.projections[place.projection] {
-            ty = match projection {
-                Projection::Field(field) => program.field_ty(ty, field),
-                Projection::VariantField { variant, field } => {
-                    program.variant_field_ty(ty, variant, field)
-                }
-                Projection::Deref => program.pointee(ty),
-            };
-        }
-        ty
+        let projection = &self.projections[place.projection];
+        Projection::ty_of(program, self.locals[place.local].ty, projection)
     }
 
     /// Each place a statement or a block's end names, read or written: as itself, and as
-    /// what an operand reads.
+    /// what an operand reads, and each local an index of one reads, as a place.
     pub(crate) fn places(&self, mut each: impl FnMut(Place)) {
+        let mut each = |place: Place| {
+            each(place);
+            for local in self.index_locals(place) {
+                each(Place::whole(local));
+            }
+        };
         let operand = |operand: Operand, each: &mut dyn FnMut(Place)| {
             if let Operand::Copy(place) | Operand::Move(place) = operand {
                 each(place);
@@ -297,14 +354,18 @@ impl Mir {
                 Statement::Assign(place, rvalue) => {
                     each(place);
                     match rvalue {
-                        Rvalue::Use(value) | Rvalue::Unary { operand: value, .. } => {
+                        Rvalue::Use(value)
+                        | Rvalue::Unary { operand: value, .. }
+                        | Rvalue::Unsize(value) => {
                             operand(value, &mut each);
                         }
                         Rvalue::Binary { lhs, rhs, .. } => {
                             operand(lhs, &mut each);
                             operand(rhs, &mut each);
                         }
-                        Rvalue::Ref { place, .. } | Rvalue::Discriminant(place) => each(place),
+                        Rvalue::Ref { place, .. }
+                        | Rvalue::Discriminant(place)
+                        | Rvalue::Len(place) => each(place),
                         Rvalue::Aggregate { fields, .. } | Rvalue::Variant { fields, .. } => {
                             for &value in &self.operands[fields] {
                                 operand(value, &mut each);
@@ -318,7 +379,9 @@ impl Mir {
         }
         for block in &self.blocks {
             match block.terminator {
-                Terminator::Switch { value, .. } => operand(value, &mut each),
+                Terminator::Switch { value, .. } | Terminator::Assert { cond: value, .. } => {
+                    operand(value, &mut each);
+                }
                 Terminator::Call { args, dest, .. } => {
                     for &value in &self.operands[args] {
                         operand(value, &mut each);
@@ -382,12 +445,15 @@ impl Mir {
                     variant,
                     fields: list(fields),
                 },
-                rvalue @ (Rvalue::Ref { .. } | Rvalue::Discriminant(_)) => rvalue,
+                Rvalue::Unsize(operand) => Rvalue::Unsize(constant(operand, program)),
+                rvalue @ (Rvalue::Ref { .. } | Rvalue::Discriminant(_) | Rvalue::Len(_)) => rvalue,
             };
         }
         for block in self.blocks.ids() {
             match &mut self.blocks[block].terminator {
-                Terminator::Switch { value, .. } => *value = constant(*value, program),
+                Terminator::Switch { value, .. } | Terminator::Assert { cond: value, .. } => {
+                    *value = constant(*value, program);
+                }
                 Terminator::Call {
                     callee,
                     args: operands,
@@ -495,6 +561,11 @@ impl Mir {
                     self.dump_place(program, place, out);
                     write!(out, " -> bb{}", next.index())
                 }
+                Terminator::Assert { cond, kind, next } => {
+                    out.push_str("assert(");
+                    self.dump_operand(program, cond, out);
+                    write!(out, ", \"{kind}\") -> bb{}", next.index())
+                }
                 Terminator::Return => out.write_str("return"),
             }
             .expect(written);
@@ -529,6 +600,14 @@ impl Mir {
                         alloc::format!("(*{text})")
                     };
                     ty = program.pointee(ty);
+                }
+                Projection::Index(local) => {
+                    write!(text, "[_{}]", local.index()).expect(written);
+                    ty = program.elem(ty);
+                }
+                Projection::Range { start, end } => {
+                    write!(text, "[_{}.._{}]", start.index(), end.index()).expect(written);
+                    ty = program.elem(ty);
                 }
             }
         }
@@ -589,6 +668,14 @@ impl Mir {
                 });
                 self.dump_place(program, place, out);
             }
+            // An array is written as its value is.
+            Rvalue::Aggregate { ty, fields }
+                if matches!(program.types[ty], TyKind::Array { .. }) =>
+            {
+                out.push('[');
+                self.dump_operands(program, fields, |_, _| {}, out);
+                out.push(']');
+            }
             Rvalue::Aggregate { ty, fields } => {
                 // A tuple is written as its value is, with no name.
                 if let TyKind::Adt { .. } = program.types[ty] {
@@ -622,6 +709,16 @@ impl Mir {
             Rvalue::Discriminant(place) => {
                 out.push_str("discriminant(");
                 self.dump_place(program, place, out);
+                out.push(')');
+            }
+            Rvalue::Len(place) => {
+                out.push_str("Len(");
+                self.dump_place(program, place, out);
+                out.push(')');
+            }
+            Rvalue::Unsize(operand) => {
+                out.push_str("Unsize(");
+                self.dump_operand(program, operand, out);
                 out.push(')');
             }
         }

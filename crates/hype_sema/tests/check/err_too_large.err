@@ -7,3 +7,9 @@ struct Twice { a: S59, b: S59 }
 src/main.hype:65:8: error: `Padded` is too large: a value has less than 2^63 bytes
 struct Padded { most: Most, last: u8 }
        ^^^^^^
+src/main.hype:67:8: error: `Values` is too large: a value has less than 2^63 bytes
+struct Values { a: Array[u64, 0x1000_0000_0000_0000] }
+       ^^^^^^
+src/main.hype:70:4: error: this function holds a value of `Array[u64, 1152921504606846976]`, which is too large: a value has less than 2^63 bytes
+fn holds(values: Array[u64, 0x1000_0000_0000_0000], at: &Array[u64, 0x1000_0000_0000_0000]) { }
+   ^^^^^

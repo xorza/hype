@@ -59,6 +59,18 @@ impl Layout {
         (size <= Self::SIZE_MAX).then_some((extended, offset))
     }
 
+    /// Of `count` values of this layout, one after another, as an array lays them out:
+    /// `None` past [`SIZE_MAX`](Self::SIZE_MAX). As
+    /// [`std::alloc::Layout::repeat`](https://doc.rust-lang.org/std/alloc/struct.Layout.html#method.repeat).
+    pub(crate) fn repeat(self, count: u64) -> Option<Self> {
+        let stride = self.pad_to_align()?.size;
+        let size = stride.checked_mul(count)?;
+        (size <= Self::SIZE_MAX).then_some(Self {
+            size,
+            align: self.align,
+        })
+    }
+
     /// With the size rounded up to the alignment, so values stand one after another.
     pub(crate) fn pad_to_align(self) -> Option<Self> {
         let size = self.size.checked_next_multiple_of(self.align)?;

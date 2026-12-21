@@ -1,0 +1,91 @@
+main.sum(xs: &[i32]) -> i32
+  Block: i32
+    value: Add: i32
+      Index: i32
+        Deref: [i32]
+          Binding xs: &[i32]
+        index: Literal 0: usize
+      Index: i32
+        Deref: [i32]
+          Binding xs: &[i32]
+        index: Literal 1: usize
+main.fill(xs: &mut [u8]) -> ()
+  Block: ()
+    value: Assign: ()
+      Index: u8
+        Deref: [u8]
+          Binding xs: &mut [u8]
+        index: Literal 0: usize
+      Literal 1: u8
+main.last(xs: &Array[u8, N]) -> u8
+  Block: u8
+    value: Index: u8
+      Deref: Array[u8, N]
+        Binding xs: &Array[u8, N]
+      index: Sub: usize
+        Literal N: usize
+        Literal 1: usize
+main.main() -> ()
+  Block: ()
+    Let mut bytes: Array[u8, 3]
+      Array: Array[u8, 3]
+        Literal 1: u8
+        Literal 2: u8
+        Literal 3: u8
+    Call fill: ()
+      Unsize: &mut [u8]
+        Ref mut: &mut Array[u8, 3]
+          Binding bytes: Array[u8, 3]
+    Call fill: ()
+      Ref mut: &mut [u8]
+        Slice: [u8]
+          Binding bytes: Array[u8, 3]
+          start: Literal 1: usize
+          end: Literal 3: usize
+    Let both: i32
+      Call sum: i32
+        Unsize: &[i32]
+          Ref: &Array[i32, 2]
+            Array: Array[i32, 2]
+              Literal 4: i32
+              Literal 5: i32
+    Let none: Array[i32, 0]
+      Array: Array[i32, 0]
+    Let part: &[u8]
+      Ref: &[u8]
+        Slice: [u8]
+          Binding bytes: Array[u8, 3]
+          start: Literal 0: usize
+          end: Literal 2: usize
+    Let byte: u8
+      Index: u8
+        Deref: [u8]
+          Binding part: &[u8]
+        index: Literal 1: usize
+    Let grid: Array[Array[i8, 2], 2]
+      Array: Array[Array[i8, 2], 2]
+        Array: Array[i8, 2]
+          Literal 1: i8
+          Literal 2: i8
+        Array: Array[i8, 2]
+          Literal 3: i8
+          Literal 4: i8
+    Let corner: i8
+      Index: i8
+        Index: Array[i8, 2]
+          Binding grid: Array[Array[i8, 2], 2]
+          index: Literal 1: usize
+        index: Literal 0: usize
+    Let two: u8
+      Call last[2]: u8
+        Ref: &Array[u8, 2]
+          Array: Array[u8, 2]
+            Literal 1: u8
+            Literal 2: u8
+    Let three: u8
+      Call last[3]: u8
+        Ref: &Array[u8, 3]
+          Array: Array[u8, 3]
+            Literal 1: u8
+            Literal 2: u8
+            Literal 3: u8

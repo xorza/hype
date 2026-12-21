@@ -5,8 +5,8 @@ use core::ops::Range;
 
 use hype_collections::{IdList, ListPool, SideTable, Table, index};
 use hype_syntax::{
-    BinaryOp, Mutability, Node, NodeId, NodeList, NumberLiteral, NumberType, Safety, Signedness,
-    TokenId, TokenKind, UnaryOp, Visibility,
+    BinaryOp, IntType, Mutability, Node, NodeId, NodeList, NumberLiteral, NumberType, Safety,
+    Signedness, TokenId, TokenKind, UnaryOp, Visibility,
 };
 
 use crate::borrowck::Borrowck;
@@ -22,7 +22,7 @@ use crate::mir::move_paths::MovePaths;
 use crate::program::Program;
 use crate::program::builtin::Builtin;
 use crate::program::def::{Def, DefId, DefKind};
-use crate::program::error::{Expected, FieldsOwner, SemaError};
+use crate::program::error::{ArgOf, Expected, FieldsOwner, SemaError};
 use crate::program::generic_param::GenericKind;
 use crate::program::instance::Instance;
 use crate::program::manifest::UnsafeCode;
@@ -165,6 +165,9 @@ enum Reach {
     Owned,
     /// Through a reference: what is not copied stays where it is.
     Borrowed,
+    /// A value of an array or a slice, or a part of one: what is not copied stays where it
+    /// is, as the array is given away whole.
+    Indexed,
 }
 
 /// What a value with fields is of, whose fields are set or matched by name.
@@ -436,7 +439,7 @@ impl<'p> Checker<'p> {
                     hir.dump(program, def, signature.ret, out);
                 }
                 let lowered = Lowerer::run(program, &hir, signature.ret);
-                program.prepare(&lowered.mir);
+                program.prepare(&lowered.mir, def);
                 // A body that neither moves nor ends a value has nothing to hold it to.
                 let flow =
                     MovePaths::has_ends(&lowered.mir).then(|| Dataflow::run(program, &lowered.mir));
@@ -604,6 +607,8 @@ impl<'p> Checker<'p> {
             | TyKind::Str
             | TyKind::Adt { .. }
             | TyKind::Tuple(_)
+            | TyKind::Array { .. }
+            | TyKind::Slice(_)
             | TyKind::Ref { .. }
             | TyKind::Param(_) => false,
             TyKind::Infer(_) => unreachable!("a signature states its types"),
@@ -700,6 +705,24 @@ impl<'p> Checker<'p> {
                 Ok(args) => self.names.intern(TyKind::Adt { def, args }),
                 // A type with an argument that is an error is the error.
                 Err(Reported(())) => self.error,
+            },
+            TyKind::Array { elem, len } => {
+                let resolved = self.resolved(elem);
+                let values = &self.names.program.values;
+                match self.infer.resolve_value(values, len) {
+                    _ if resolved == self.error => self.error,
+                    Ok(resolved_len) if resolved == elem && resolved_len == len => ty,
+                    Ok(len) => self.names.intern(TyKind::Array {
+                        elem: resolved,
+                        len,
+                    }),
+                    Err(Reported(())) => self.error,
+                }
+            }
+            TyKind::Slice(elem) => match self.resolved(elem) {
+                resolved if resolved == elem => ty,
+                resolved if resolved == self.error => self.error,
+                resolved => self.names.intern(TyKind::Slice(resolved)),
             },
             _ => ty,
         }
@@ -816,6 +839,7 @@ impl<'p> Checker<'p> {
             match self.exprs[expr] {
                 Expr::Binding(_) => return Some(Reach::Owned),
                 Expr::Deref(_) => return Some(Reach::Borrowed),
+                Expr::Index { .. } | Expr::Slice { .. } => return Some(Reach::Indexed),
                 Expr::Field { base, .. } => (expr, is_field) = (base, true),
                 _ => return is_field.then_some(Reach::Owned),
             }
@@ -864,7 +888,9 @@ impl<'p> Checker<'p> {
         }
         let at = self.names.at(node);
         let error = match (reach, expect) {
+            _ if matches!(self.kind(ty), TyKind::Slice(_)) => SemaError::SliceValue { at },
             (Reach::Borrowed, _) => SemaError::MoveOutOfReference { at },
+            (Reach::Indexed, _) => SemaError::MoveOutOfIndex { at },
             (Reach::Owned, Expect::Returned(_)) => return self.push(Expr::Move(expr), ty, node),
             (Reach::Owned, _) => SemaError::NotCopyable { ty, at },
         };
@@ -881,9 +907,12 @@ impl<'p> Checker<'p> {
             Some(Reach::Owned) if !self.names.program.is_copy(ty) => {
                 self.push(Expr::Move(expr), ty, node)
             }
-            Some(Reach::Borrowed) if !self.names.program.is_copy(ty) => {
+            Some(reach @ (Reach::Borrowed | Reach::Indexed)) if !self.names.program.is_copy(ty) => {
                 let at = self.names.at(node);
-                self.names.error(SemaError::MoveOutOfReference { at });
+                self.names.error(match reach {
+                    Reach::Indexed => SemaError::MoveOutOfIndex { at },
+                    _ => SemaError::MoveOutOfReference { at },
+                });
                 self.tys[expr] = self.error;
                 expr
             }
@@ -901,6 +930,9 @@ impl<'p> Checker<'p> {
                 let expected = self.resolved(expected);
                 if self.fits(found, expected) {
                     return expr;
+                }
+                if self.is_unsized_to(found, expected) {
+                    return self.push(Expr::Unsize(expr), expected, at);
                 }
                 SemaError::Mismatch {
                     expected,
@@ -924,6 +956,31 @@ impl<'p> Checker<'p> {
         self.names.error(error);
         self.tys[expr] = self.error;
         expr
+    }
+
+    /// Whether a reference to an array, `found`, is taken as one to a slice of its values,
+    /// `expected`, as `DESIGN.md` takes `&buf` where a `&[u8]` is stated: both of one
+    /// mutability, of one type of values.
+    fn is_unsized_to(&mut self, found: TyId, expected: TyId) -> bool {
+        let (
+            TyKind::Ref {
+                mutability: found_mutability,
+                pointee: array,
+            },
+            TyKind::Ref {
+                mutability: expected_mutability,
+                pointee: slice,
+            },
+        ) = (self.kind(found), self.kind(expected))
+        else {
+            return false;
+        };
+        match (self.kind(array), self.kind(slice)) {
+            (TyKind::Array { elem: found, .. }, TyKind::Slice(expected)) => {
+                found_mutability == expected_mutability && self.is_same(found, expected)
+            }
+            _ => false,
+        }
     }
 
     /// Whether a value of the type `found` is taken where `expected` is, both resolved. A
@@ -1013,6 +1070,17 @@ impl<'p> Checker<'p> {
                         }
                     })
             }
+            (
+                TyKind::Array {
+                    elem: found,
+                    len: found_len,
+                },
+                TyKind::Array {
+                    elem: expected,
+                    len: expected_len,
+                },
+            ) => self.is_same(found, expected) && self.is_same_value(found_len, expected_len),
+            (TyKind::Slice(found), TyKind::Slice(expected)) => self.is_same(found, expected),
             _ => false,
         }
     }
@@ -1035,7 +1103,9 @@ impl<'p> Checker<'p> {
         let ty = self.infer.resolve(&self.names.program.types, ty);
         match self.kind(ty) {
             TyKind::Infer(var) => var.index == index,
-            TyKind::Ref { pointee, .. } => self.holds_var(pointee, index),
+            TyKind::Ref { pointee, .. }
+            | TyKind::Array { elem: pointee, .. }
+            | TyKind::Slice(pointee) => self.holds_var(pointee, index),
             TyKind::Tuple(fields) => (0..self.names.program.tuples[fields].len()).any(|nth| {
                 let field = self.names.program.tuples[fields][nth].ty;
                 self.holds_var(field, index)
@@ -1108,6 +1178,8 @@ impl<'p> Checker<'p> {
             Node::Call { callee, args } => self.call(callee, args, node),
             Node::Field { base, name } => self.field(base, name, node),
             Node::Tuple { fields } => self.tuple_value(fields, node, expect),
+            Node::Array { items } => self.array_value(items, node, expect),
+            Node::Bracket { base, args } => self.index(base, args, node),
             Node::Match { scrutinee, arms } => self.match_(scrutinee, arms, node, expect),
             _ => self.unsupported(node),
         }
@@ -1649,7 +1721,14 @@ impl<'p> Checker<'p> {
             }
             None => Expect::None,
         };
-        let place = self.place(operand, hint);
+        let place = match hint {
+            // What an array refers to is taken where a slice is stated: the values' type
+            // goes to the array, and the reference is held to the slice.
+            Expect::Type(pointee) if matches!(self.kind(pointee), TyKind::Slice(_)) => {
+                self.infer_expr(operand, hint)
+            }
+            _ => self.place(operand, hint),
+        };
         if mutability == Mutability::Mutable {
             self.changeable(place, Change::Borrow);
         }
@@ -1779,7 +1858,9 @@ impl<'p> Checker<'p> {
         let mut is_through_mut = false;
         let binding = loop {
             match self.exprs[expr] {
-                Expr::Field { base, .. } => expr = base,
+                Expr::Field { base, .. } | Expr::Index { base, .. } | Expr::Slice { base, .. } => {
+                    expr = base;
+                }
                 Expr::Deref(reference) => {
                     let ty = self.ty(reference);
                     match self.kind(ty) {
@@ -1926,6 +2007,93 @@ impl<'p> Checker<'p> {
         !self.names.program.variants(def)[index::to_usize(variant)]
             .fields
             .is_empty()
+    }
+
+    /// An array value, `[a, b, c]`: its values evaluated as written, each of the type of the
+    /// first or of what the place states, an array or a slice it is referred to as. The type
+    /// of its values may not be must-close, which the statement's end finds where it is
+    /// inferred.
+    fn array_value(&mut self, items: NodeList, node: NodeId, expect: Expect) -> ExprId {
+        let stated = match expect.ty().map(|ty| self.resolved(ty)) {
+            Some(ty) => match self.kind(ty) {
+                TyKind::Array { elem, .. } | TyKind::Slice(elem) => Some(elem),
+                _ => None,
+            },
+            None => None,
+        };
+        let elem = match (stated, items.len()) {
+            (Some(elem), _) => elem,
+            (None, 0) => {
+                let at = self.names.at(node);
+                self.names.error(SemaError::EmptyArray { at });
+                return self.error_expr(node);
+            }
+            (None, _) => {
+                let types = &mut self.names.program.types;
+                self.infer.fresh(VarKind::Any, types)
+            }
+        };
+        let mark = self.stack.len();
+        for nth in 0..items.len() {
+            let item = self.names.nth(items, nth);
+            let item = self.expr(item, Expect::Type(elem));
+            self.stack.push(item);
+        }
+        let items_list = self.take_list(mark);
+        let at = self.names.at(node);
+        self.held.push(ClosingArg {
+            ty: elem,
+            of: ArgOf::Element,
+            closing: Closing::Dropped,
+            at,
+        });
+        let len = Value::Int {
+            ty: IntType::Usize,
+            bits: u64::from(items.len()),
+        };
+        let len = self.names.program.values.intern(len);
+        let ty = self.names.intern(TyKind::Array { elem, len });
+        self.push(Expr::Array { items: items_list }, ty, node)
+    }
+
+    /// `base[index]` or `base[start..end]`, where `base` is a value: a value of an array or
+    /// a slice, through every reference, or a slice of it. Where `base` names an item, the
+    /// brackets are its generic arguments, which only a call or a dot takes yet.
+    fn index(&mut self, base: NodeId, args: NodeList, node: NodeId) -> ExprId {
+        if self.named_before_dot(base).is_some() {
+            return self.unsupported(node);
+        }
+        let base = self.place(base, Expect::None);
+        let base = self.through_references(base);
+        let ty = self.ty(base);
+        let usize = self.names.intern(TyKind::Int(IntType::Usize));
+        let at = self.names.at(node);
+        if args.len() != 1 {
+            self.names.error(SemaError::IndexArgs { at });
+            return self.error_expr(node);
+        }
+        let arg = self.names.nth(args, 0);
+        let elem = match self.kind(ty) {
+            TyKind::Array { elem, .. } | TyKind::Slice(elem) => elem,
+            TyKind::Error => return self.error_expr(node),
+            _ => {
+                self.names.error(SemaError::NotIndexable { ty, at });
+                return self.error_expr(node);
+            }
+        };
+        if let Node::Binary {
+            op: BinaryOp::Range,
+            lhs,
+            rhs,
+        } = self.names.node(arg)
+        {
+            let start = self.expr(lhs, Expect::Type(usize));
+            let end = self.expr(rhs, Expect::Type(usize));
+            let slice = self.names.intern(TyKind::Slice(elem));
+            return self.push(Expr::Slice { base, start, end }, slice, node);
+        }
+        let index = self.expr(arg, Expect::Type(usize));
+        self.push(Expr::Index { base, index }, elem, node)
     }
 
     /// A tuple value, `(w: 800, h: 600)`: its fields evaluated as written, its type their
@@ -2180,8 +2348,10 @@ impl<'p> Checker<'p> {
                 let at = self.names.at(node);
                 self.held.push(ClosingArg {
                     ty,
-                    def,
-                    param: of_impl.name,
+                    of: ArgOf::Param {
+                        def,
+                        name: of_impl.name,
+                    },
                     closing: Closing::Dropped,
                     at,
                 });
@@ -2236,8 +2406,10 @@ impl<'p> Checker<'p> {
                     let at = self.names.at(node);
                     self.held.push(ClosingArg {
                         ty,
-                        def,
-                        param: param.name,
+                        of: ArgOf::Param {
+                            def,
+                            name: param.name,
+                        },
                         closing,
                         at,
                     });
@@ -2723,9 +2895,12 @@ impl<'p> Checker<'p> {
         let (ty, node) = (self.ty(place), self.node(place));
         match reach {
             Reach::Owned => self.push(Expr::Move(place), ty, node),
-            Reach::Borrowed => {
+            Reach::Borrowed | Reach::Indexed => {
                 let at = self.names.at(node);
-                self.names.error(SemaError::EndBehindReference { at });
+                self.names.error(match reach {
+                    Reach::Indexed => SemaError::EndOfIndex { at },
+                    _ => SemaError::EndBehindReference { at },
+                });
                 self.tys[place] = self.error;
                 place
             }

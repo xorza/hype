@@ -69,10 +69,9 @@ impl MovePaths {
                 };
                 let start = fields.len();
                 for &step in mir.projection(place) {
-                    debug_assert_ne!(
-                        step,
-                        Projection::Deref,
-                        "nothing is moved out of what a reference refers to"
+                    debug_assert!(
+                        matches!(step, Projection::Field(_) | Projection::VariantField { .. }),
+                        "nothing is moved out of what a reference refers to, or of an array"
                     );
                     fields.push(step);
                     keys.push((place.local, start..fields.len()));
@@ -172,7 +171,7 @@ impl MovePaths {
         for &step in mir.projection(place) {
             let inner = match step {
                 Projection::Field(_) | Projection::VariantField { .. } => self.field(path, step),
-                Projection::Deref => None,
+                Projection::Deref | Projection::Index(_) | Projection::Range { .. } => None,
             };
             let Some(inner) = inner else {
                 return Found {
@@ -189,9 +188,21 @@ impl MovePaths {
     }
 
     /// What the statement or the end of a block at a point does with the places it names, in
-    /// the order it does it: its operands as written, then what it writes. A local's storage
-    /// begins and ends around every use of it, and does nothing to what it holds.
+    /// the order it does it: its operands as written, then what it writes, each after the
+    /// positions of the indexes it reads. A local's storage begins and ends around every use
+    /// of it, and does nothing to what it holds.
     pub(crate) fn effects(mir: &Mir, at: Point, mut each: impl FnMut(Effect)) {
+        let mut each = |effect: Effect| {
+            let (Effect::Read(place)
+            | Effect::Move(place)
+            | Effect::Write(place)
+            | Effect::Drop(place)
+            | Effect::Deinit(place)) = effect;
+            for local in mir.index_locals(place) {
+                each(Effect::Read(Place::whole(local)));
+            }
+            each(effect);
+        };
         let of = |operand: &Operand| match *operand {
             Operand::Copy(place) => Some(Effect::Read(place)),
             Operand::Move(place) => Some(Effect::Move(place)),
@@ -205,7 +216,7 @@ impl MovePaths {
                 Statement::StorageLive(_) | Statement::StorageDead(_) => return,
             };
             match value {
-                Rvalue::Use(operand) | Rvalue::Unary { operand, .. } => {
+                Rvalue::Use(operand) | Rvalue::Unary { operand, .. } | Rvalue::Unsize(operand) => {
                     of(&operand).into_iter().for_each(&mut each);
                 }
                 Rvalue::Binary { lhs, rhs, .. } => {
@@ -217,7 +228,7 @@ impl MovePaths {
                         .filter_map(of)
                         .for_each(&mut each);
                 }
-                Rvalue::Ref { place, .. } | Rvalue::Discriminant(place) => {
+                Rvalue::Ref { place, .. } | Rvalue::Discriminant(place) | Rvalue::Len(place) => {
                     each(Effect::Read(place));
                 }
             }
@@ -225,7 +236,9 @@ impl MovePaths {
         }
         debug_assert_eq!(at.statement, block.statements.end - block.statements.start);
         match block.terminator {
-            Terminator::Switch { value, .. } => of(&value).into_iter().for_each(&mut each),
+            Terminator::Switch { value, .. } | Terminator::Assert { cond: value, .. } => {
+                of(&value).into_iter().for_each(&mut each);
+            }
             Terminator::Call { args, dest, .. } => {
                 mir.operands(args).iter().filter_map(of).for_each(&mut each);
                 each(Effect::Write(dest));

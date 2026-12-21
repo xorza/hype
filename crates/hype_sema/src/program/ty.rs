@@ -33,6 +33,15 @@ pub enum TyKind {
     },
     /// A tuple of one field or more: `()` is `Unit`.
     Tuple(TupleId),
+    /// `Array[T, N]`: `len` values of `elem`, one after another. `len` is a `usize`: a
+    /// number, a value parameter of the body being read, or one being inferred.
+    Array {
+        elem: TyId,
+        len: ValueId,
+    },
+    /// `[T]`: any number of values of `elem`, one after another, which a reference reaches:
+    /// their number is the reference's.
+    Slice(TyId),
     /// `&T` or `&mut T`. One to an error is the error itself, so a type with something wrong
     /// in it is wrong whole.
     Ref {
