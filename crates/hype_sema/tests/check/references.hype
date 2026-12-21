@@ -1,0 +1,54 @@
+struct Player { hp: i32 }
+
+struct View { player: &Player, best: &mut i32 }
+
+fn hit(q: &mut Player) {
+    q.hp -= 10
+}
+
+fn read(p: &Player) -> i32 {
+    p.hp
+}
+
+fn locals(mut a: i32) -> i32 {
+    let r = &a
+    let n = *r
+    let w = &mut a
+    *w = n + 1
+    let rr: &&i32 = &r
+    let five: &i64 = &5
+    let six = &mut 6_u8
+    *six += 1
+    let sum = **rr + n
+    (*w + sum).drop()
+    (*five == 5).drop()
+    *&a
+}
+
+fn fields(mut p: Player, mut best: i32) {
+    let hp = &mut p.hp
+    *hp += 1
+    hit(&mut p)
+    let view = View(player: &p, best: &mut best)
+    *view.best = view.player.hp
+    read(view.player).drop()
+    read(&Player(hp: 1)).drop()
+}
+
+fn through(view: View, unique: &mut View, twice: &mut &mut i32) {
+    *view.best = 1
+    *unique.best = 2
+    **twice = 3
+    let again = &mut *unique.best
+    *again += 1
+}
+
+struct Node { value: i32, next: &Node, back: &mut Node }
+
+fn walk(node: &Node) -> i32 {
+    node.next.next.value + node.back.next.value
+}
+
+fn never() -> &i32 {
+    loop { }
+}

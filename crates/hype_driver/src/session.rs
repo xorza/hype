@@ -118,6 +118,15 @@ impl Session {
         diagnostics.len()
     }
 
+    /// What keeps the program from running though nothing is wrong with it, as it prints:
+    /// `None` for one that runs. For a program that is checked and has no error.
+    pub(crate) fn not_run_yet(&self) -> Option<String> {
+        let refusal = self.program.not_run_yet()?;
+        let mut out = String::new();
+        refusal.render(self.program.files(), &mut out);
+        Some(out)
+    }
+
     /// The function a package's program starts at, where it has one. For a program that is
     /// checked.
     pub(crate) fn entry(&self, package: PackageId) -> Option<DefId> {
@@ -126,7 +135,7 @@ impl Session {
 
     /// Runs the program from `entry` in the interpreter. What it prints goes to `out` as it
     /// prints, and how it ended short of its end is appended to `report`. The status is the
-    /// program's. For a program that is checked and has no error.
+    /// program's. For a program that is checked, has no error and runs.
     pub(crate) fn interpret(
         &self,
         entry: DefId,
@@ -164,8 +173,8 @@ impl Session {
         ExitCode::FAILURE
     }
 
-    /// The bytes of the program's executable for a target. For a program that is checked and
-    /// has no error.
+    /// The bytes of the program's executable for a target. For a program that is checked,
+    /// has no error and runs.
     pub(crate) fn build(&self, entry: DefId, target: Target) -> Result<Vec<u8>, BuildError> {
         let object = hype_codegen::compile(&self.program, entry, target)?;
         Ok(object.link(target)?)

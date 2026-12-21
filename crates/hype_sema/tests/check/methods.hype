@@ -1,0 +1,50 @@
+use world
+use world.Tile
+
+struct Player { name: u8, hp: i32 }
+
+impl Player {
+    fn new(name: u8) -> Player { Player(name: name, hp: 100) }
+    fn fresh() -> Self { Self.new(0) }
+    fn name(self: &Self) -> u8 { self.name }
+    fn heal(self: &mut Self, amount: i32) { self.hp += amount }
+    fn retire(self: Self) -> i32 { self.hp }
+}
+
+impl Player {
+    fn hp(self: &Player) -> &i32 { &self.hp }
+    fn rested(mut self: Player) -> Self {
+        self.heal(50)
+        self
+    }
+}
+
+fn calls(mut p: Player, r: &Player, w: &mut Player, rr: &&Player) {
+    p.name().drop()
+    r.name().drop()
+    w.name().drop()
+    rr.name().drop()
+    p.heal(1)
+    w.heal(2)
+    Player.fresh().heal(3)
+    p.retire().drop()
+}
+
+fn far(tile: Tile) -> u32 {
+    world.Tile.flat().raised(2).height + tile.raised(1).height
+}
+//- world
+pub struct Tile { pub height: u32 }
+
+impl Tile {
+    pub fn flat() -> Tile { Tile(height: 0) }
+    pub fn raised(self: Self, by: u32) -> Self { Self(height: self.height + lift(by)) }
+}
+
+struct Hidden { }
+
+impl Hidden {
+    pub fn inner(self: &Self) -> Hidden { Hidden() }
+}
+
+fn lift(by: u32) -> u32 { by }

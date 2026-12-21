@@ -2,7 +2,7 @@
 // result, then its expressions a line each, indented by depth, each with its type.
 
 // The kinds `Hir::dump` writes a text after.
-const TEXT_KINDS = ["Literal", "Binding", "Call", "Field", "Let", "Assign"];
+const TEXT_KINDS = ["Literal", "Binding", "Call", "Field", "Let", "Assign", "Ref"];
 
 // A name may be spelled as a kind: a struct `Literal`, a field `Call`. The lexer reads such a word
 // as the kind's string wherever that is valid, so each place a name stands takes those strings too.
@@ -31,7 +31,7 @@ module.exports = grammar({
         optional(seq($.param, repeat(seq(", ", $.param)))),
         ")",
         " -> ",
-        field("result", $.type),
+        field("result", $._type),
         "\n",
         repeat($.expr),
       ),
@@ -41,7 +41,7 @@ module.exports = grammar({
         optional(seq("mut", " ")),
         field("name", alias(word($), $.name)),
         ": ",
-        field("type", $.type),
+        field("type", $._type),
       ),
 
     // `value: Binding n: u32`: a label, where the expression's place does not say what it is to
@@ -53,7 +53,13 @@ module.exports = grammar({
         choice(
           seq(field("kind", alias("Literal", $.kind)), " ", field("value", $._value)),
           seq(field("kind", alias("Binding", $.kind)), " ", field("binding", $._binding)),
-          seq(field("kind", alias("Call", $.kind)), " ", field("callee", $.name)),
+          // `Call Player.heal`: a function of a type is called by the type's name and its own.
+          seq(
+            field("kind", alias("Call", $.kind)),
+            " ",
+            optional(seq(field("owner", $.name), ".")),
+            field("callee", $.name),
+          ),
           seq(field("kind", alias("Field", $.kind)), " ", field("field", $.name)),
           seq(
             field("kind", alias("Let", $.kind)),
@@ -62,10 +68,11 @@ module.exports = grammar({
             field("declares", $._binding),
           ),
           seq(field("kind", alias("Assign", $.kind)), optional(seq(" ", field("op", $.op)))),
+          seq(field("kind", alias("Ref", $.kind)), optional(seq(" ", "mut"))),
           field("kind", $.kind),
         ),
         ": ",
-        field("type", $.type),
+        field("type", $._type),
         "\n",
       ),
 
@@ -80,7 +87,12 @@ module.exports = grammar({
 
     op: ($) => $._name,
 
+    _type: ($) => choice($.type, $.reference),
+
     type: ($) => choice(word($), "()", /\{[a-z]+\}/),
+
+    // `&mut Player`, and `&&u8` for a reference to one.
+    reference: ($) => seq("&", optional(seq("mut", " ")), field("pointee", $._type)),
 
     // `Value`'s plain form: the number with no type after it.
     _value: ($) => choice($.int, $.float, $.true, $.false, $.unit),
@@ -96,7 +108,8 @@ module.exports = grammar({
 
     unit: (_) => "()",
 
-    // A module's names, then the definition's.
+    // A module's names, then the definition's: a function of a type has the type's before it,
+    // written as a module's is.
     path: ($) =>
       seq(
         repeat(seq(field("module", alias(word($), $.name)), ".")),

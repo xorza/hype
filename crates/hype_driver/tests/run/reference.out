@@ -1,0 +1,5 @@
+--- stderr
+reference/src/main.hype:2:6: error: the compiler checks a reference and does not run it yet
+    *n += 1
+     ^
+--- status 1

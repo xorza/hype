@@ -4,13 +4,14 @@ use core::ops::Range;
 
 use hype_collections::index;
 use hype_source::{FileId, Location};
-use hype_syntax::{Node, NodeId, NodeList, NumberType, TokenId, Visibility};
+use hype_syntax::{Mutability, Node, NodeId, NodeList, NumberType, TokenId, UnaryOp, Visibility};
 
 use crate::program::Program;
 use crate::program::builtin::Builtin;
 use crate::program::def::{Def, DefId, DefKind};
 use crate::program::error::{Expected, SemaError};
 use crate::program::field::Field;
+use crate::program::impl_block::ImplBlock;
 use crate::program::lazy::Lazy;
 use crate::program::module::{Entity, Import, ModuleId};
 use crate::program::package::Symbol;
@@ -28,6 +29,9 @@ pub(crate) struct Resolver<'p> {
     module: ModuleId,
     /// The module's file.
     file: FileId,
+    /// What `Self` stands for: the struct of the `impl` block whose function is being read,
+    /// where one is.
+    self_def: Option<Result<DefId, Reported>>,
     /// The names of a path being read.
     path: Vec<Symbol>,
     path_tokens: Vec<TokenId>,
@@ -70,6 +74,7 @@ impl<'p> Resolver<'p> {
             program,
             module,
             file,
+            self_def: None,
             path: Vec::new(),
             path_tokens: Vec::new(),
             tys: Vec::new(),
@@ -77,10 +82,32 @@ impl<'p> Resolver<'p> {
         }
     }
 
-    /// Moves to another module.
+    /// Moves to another module, outside every `impl` block of it.
     pub(crate) fn enter(&mut self, module: ModuleId) {
         self.module = module;
         self.file = self.program.modules[module].file;
+        self.self_def = None;
+    }
+
+    /// Moves to a function: its module, and its `impl` block where it is in one.
+    pub(crate) fn enter_function(&mut self, def: DefId) {
+        let Def {
+            module, impl_block, ..
+        } = self.program.defs[def];
+        self.enter(module);
+        self.self_def = impl_block.map(|block| match self.program.impls[block].target {
+            Lazy::Done(target) => target,
+            Lazy::Pending => unreachable!("a function is read after every block's type"),
+        });
+    }
+
+    /// Reads something declared elsewhere, by `read`, which moves there, and comes back.
+    fn away<T>(&mut self, read: impl FnOnce(&mut Self) -> T) -> T {
+        let (module, self_def) = (self.module, self.self_def);
+        let result = read(self);
+        self.enter(module);
+        self.self_def = self_def;
+        result
     }
 
     pub(crate) const fn module(&self) -> ModuleId {
@@ -171,11 +198,15 @@ impl<'p> Resolver<'p> {
         if let Some(import) = module.imports.get(&name) {
             return import.target.map(Named::from);
         }
-        if let Some(builtin) = Builtin::from_name(self.token_text(token)) {
-            return Ok(Named::Builtin(builtin));
-        }
         let at = self.at_token(token);
-        Err(self.error(SemaError::Unresolved { at }))
+        match Builtin::from_name(self.token_text(token)) {
+            Some(Builtin::SelfType) => match self.self_def {
+                Some(target) => target.map(Named::Def),
+                None => Err(self.error(SemaError::SelfOutsideImpl { at })),
+            },
+            Some(builtin) => Ok(Named::Builtin(builtin)),
+            None => Err(self.error(SemaError::Unresolved { at })),
+        }
     }
 
     /// The item of `module` named at `token`, which this module may name.
@@ -294,6 +325,17 @@ impl<'p> Resolver<'p> {
         let named = match self.node(node) {
             Node::Unit => return self.intern(TyKind::Unit),
             Node::Paren { inner } => return self.ty(inner, visibility),
+            Node::Unary {
+                op: op @ (UnaryOp::Ref | UnaryOp::RefMut),
+                operand,
+            } => {
+                let mutability = match op {
+                    UnaryOp::Ref => Mutability::Shared,
+                    _ => Mutability::Mutable,
+                };
+                let pointee = self.ty(operand, visibility);
+                return self.reference(mutability, pointee);
+            }
             Node::Name => self.name(self.first_token(node)),
             Node::Field { base, name } => self.module_at(base).and_then(|module| {
                 let def = self.member(module, name)?;
@@ -309,6 +351,9 @@ impl<'p> Resolver<'p> {
             Ok(Named::Builtin(Builtin::Unchecked)) => {
                 self.unsupported(node);
                 TyKind::Error
+            }
+            Ok(Named::Builtin(Builtin::SelfType)) => {
+                unreachable!("`Self` is named as the struct it stands for")
             }
             Ok(Named::Def(def)) => match self.program.defs[def].kind {
                 DefKind::Struct => {
@@ -327,6 +372,17 @@ impl<'p> Resolver<'p> {
             Err(Reported(())) => TyKind::Error,
         };
         self.intern(ty)
+    }
+
+    /// The type of a reference to a `pointee`.
+    pub(crate) fn reference(&mut self, mutability: Mutability, pointee: TyId) -> TyId {
+        if self.program.types[pointee] == TyKind::Error {
+            return pointee;
+        }
+        self.intern(TyKind::Ref {
+            mutability,
+            pointee,
+        })
     }
 
     /// Reports the private `def`, named at `node`, where what names it is `pub`.
@@ -364,16 +420,21 @@ impl<'p> Resolver<'p> {
         if let Lazy::Done(signature) = self.program.signatures[def] {
             return signature;
         }
-        let home = self.module;
-        self.enter(self.program.defs[def].module);
-        let signature = self.read_signature(self.program.defs[def]);
-        self.enter(home);
+        let signature = self.away(|resolver| {
+            resolver.enter_function(def);
+            resolver.read_signature(resolver.program.defs[def])
+        });
         self.program.signatures[def] = Lazy::Done(signature);
         signature
     }
 
     fn read_signature(&mut self, function: Def) -> Result<Signature, Reported> {
-        let visibility = function.visibility;
+        // A function of a type is seen outside its module where it and the type both are
+        // `pub`; one of a block for no struct states nothing.
+        let owner = self.self_def.transpose()?;
+        let visibility = owner.map_or(function.visibility, |owner| {
+            Self::seen(function.visibility, self.program.defs[owner].visibility)
+        });
         let Node::Fn {
             attributes,
             generics,
@@ -392,20 +453,98 @@ impl<'p> Resolver<'p> {
             }
         }
         unsupported?;
+        let mut receiver = Ok(false);
         self.tys.clear();
         for nth in 0..params.len() {
-            let Node::Param { ty, .. } = self.node(self.nth(params, nth)) else {
+            let Node::Param {
+                name, ty: written, ..
+            } = self.node(self.nth(params, nth))
+            else {
                 unreachable!("a tree with no error holds whole parameters");
             };
-            let ty = self.ty(ty, visibility);
+            let ty = self.ty(written, visibility);
             self.tys.push(ty);
+            let Some(owner) = owner.filter(|_| self.token_text(name) == "self") else {
+                continue;
+            };
+            let at = if nth > 0 {
+                Some(self.at_token(name))
+            } else {
+                (!self.is_receiver(ty, owner)).then(|| self.at(written))
+            };
+            receiver = match at {
+                Some(at) => Err(self.error(SemaError::Receiver { at })),
+                None => receiver.map(|_| true),
+            };
         }
         let params = self.program.ty_lists.intern(&self.tys);
         let ret = match ret {
             Some(ret) => self.ty(ret, visibility),
             None => self.intern(TyKind::Unit),
         };
-        Ok(Signature { params, ret })
+        Ok(Signature {
+            params,
+            ret,
+            has_receiver: receiver?,
+        })
+    }
+
+    /// Whether a type is one a method's `self` has: the struct `owner`, or a reference to
+    /// it. A type that is an error passes, as its error is reported.
+    fn is_receiver(&self, ty: TyId, owner: DefId) -> bool {
+        let is_owner = |ty: TyId| self.program.types[ty] == TyKind::Adt { def: owner };
+        match self.program.types[ty] {
+            TyKind::Ref { pointee, .. } => is_owner(pointee),
+            TyKind::Error => true,
+            _ => is_owner(ty),
+        }
+    }
+
+    /// How far what two visibilities both apply to is seen.
+    const fn seen(a: Visibility, b: Visibility) -> Visibility {
+        match (a, b) {
+            (Visibility::Public, Visibility::Public) => Visibility::Public,
+            (Visibility::Private, _) | (_, Visibility::Private) => Visibility::Private,
+        }
+    }
+
+    /// Reads the type of every `impl` block, and finds each block's functions a place under
+    /// their type: a second function of one name is reported.
+    pub(crate) fn impls(&mut self) {
+        for block in self.program.impls.ids() {
+            let ImplBlock { module, node, .. } = self.program.impls[block];
+            self.enter(module);
+            let Node::Impl { ty: written, .. } = self.node(node) else {
+                unreachable!("a block's node is its `impl`");
+            };
+            let ty = self.ty(written, Visibility::Private);
+            let target = match self.program.types[ty] {
+                // Where a block may stand for a struct of another module is not decided.
+                TyKind::Adt { def } if self.program.defs[def].module == module => Ok(def),
+                TyKind::Error => Err(Reported(())),
+                _ => Err(self.unsupported(written)),
+            };
+            self.program.impls[block].target = Lazy::Done(target);
+        }
+        for def in self.program.defs.ids() {
+            let Def {
+                name, impl_block, ..
+            } = self.program.defs[def];
+            let Some(Lazy::Done(Ok(owner))) =
+                impl_block.map(|block| self.program.impls[block].target)
+            else {
+                continue;
+            };
+            if let Some(&first) = self.program.methods.get(&(owner, name)) {
+                let (at, first) = (
+                    self.program.def_location(def),
+                    self.program.def_location(first),
+                );
+                self.error(SemaError::Redeclared { at, first });
+            } else {
+                self.program.methods.insert((owner, name), def);
+            }
+        }
     }
 
     /// Reads the fields of every struct, reports each struct that holds itself, and lays
@@ -424,10 +563,10 @@ impl<'p> Resolver<'p> {
         if let Lazy::Done(fields) = &self.program.struct_fields[def] {
             return fields.clone();
         }
-        let home = self.module;
-        self.enter(self.program.defs[def].module);
-        let fields = self.read_fields(def);
-        self.enter(home);
+        let fields = self.away(|resolver| {
+            resolver.enter(resolver.program.defs[def].module);
+            resolver.read_fields(def)
+        });
         self.program.struct_fields[def] = Lazy::Done(fields.clone());
         fields
     }
@@ -499,10 +638,7 @@ impl<'p> Resolver<'p> {
         }
         self.program.field_indices.insert((owner, symbol), position);
         // A field is seen outside its module where it and its struct both are `pub`.
-        let seen = match (self.program.defs[owner].visibility, visibility) {
-            (Visibility::Public, Visibility::Public) => Visibility::Public,
-            (Visibility::Private, _) | (_, Visibility::Private) => Visibility::Private,
-        };
+        let seen = Self::seen(self.program.defs[owner].visibility, visibility);
         Ok(Field {
             name: symbol,
             ty: self.ty(ty, seen),

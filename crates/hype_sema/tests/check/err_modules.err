@@ -103,12 +103,12 @@ struct Hidden { }
 src/main.hype:31:5: error: `world` is not declared
     world.map.load()
     ^^^^^
-src/main.hype:32:5: error: the compiler does not check this yet
+src/main.hype:32:9: error: `map` has no method `load`
     map.load()
-    ^^^^^^^^
-src/main.hype:33:5: error: the compiler does not check this yet
+        ^^^^
+src/main.hype:33:12: error: `Player` has no method `new`
     Player.new()
-    ^^^^^^^^^^
+           ^^^
 src/main.hype:34:12: error: the compiler does not check this yet
     let t: player.Player.Inner = 1_i32
            ^^^^^^^^^^^^^

@@ -1,0 +1,90 @@
+src/main.hype:4:18: error: `a` is not declared `mut`
+    let w = &mut a
+                 ^
+src/main.hype:3:12: note: declared here
+fn changes(a: i32, mut b: i32, r: &i32, p: &Player, mut q: Player) {
+           ^
+src/main.hype:5:5: error: this is behind a `&`, and only a `&mut` changes what it refers to
+    *r = 1
+    ^^
+src/main.hype:6:5: error: this is behind a `&`, and only a `&mut` changes what it refers to
+    p.hp = 2
+    ^^^^
+src/main.hype:7:19: error: this is behind a `&`, and only a `&mut` changes what it refers to
+    let hp = &mut p.hp
+                  ^^^^
+src/main.hype:9:5: error: this is behind a `&`, and only a `&mut` changes what it refers to
+    shared.hp += 1
+    ^^^^^^^^^
+src/main.hype:10:23: error: expected `&mut i32`, found `&i32`
+    let x: &mut i32 = &b
+                      ^^
+src/main.hype:11:19: error: expected `&i32`, found `&mut i32`
+    let y: &i32 = &mut b
+                  ^^^^^^
+src/main.hype:12:20: error: expected `i32`, found `bool`
+    let z: &i32 = &true
+                   ^^^^
+src/main.hype:13:20: error: expected `i64`, found `i32`
+    let v: &i64 = &5_i32
+                   ^^^^^
+src/main.hype:14:6: error: this operator does not take `i32`
+    *a
+     ^
+src/main.hype:15:6: error: this operator does not take an integer
+    *5
+     ^
+src/main.hype:15:6: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    *5
+     ^
+src/main.hype:16:5: error: this value is not used: `.drop()` discards it
+    &b
+    ^^
+src/main.hype:17:6: error: this operator does not take `&i32`
+    (r == r).drop()
+     ^
+src/main.hype:18:6: error: this operator does not take `&i32`
+    -r
+     ^
+src/main.hype:19:12: error: `Self` is the type of an `impl` block, and this is in none
+    let s: Self = q
+           ^^^^
+src/main.hype:20:5: error: `r` is not declared `mut`
+    r = &b
+    ^
+src/main.hype:3:32: note: declared here
+fn changes(a: i32, mut b: i32, r: &i32, p: &Player, mut q: Player) {
+                               ^
+src/main.hype:26:5: error: this is behind a `&`, and only a `&mut` changes what it refers to
+    *shared.best = 1
+    ^^^^^^^^^^^^
+src/main.hype:27:5: error: this is behind a `&`, and only a `&mut` changes what it refers to
+    **deep = 2
+    ^^^^^^
+src/main.hype:28:18: error: this is behind a `&`, and only a `&mut` changes what it refers to
+    let w = &mut *shared.best
+                 ^^^^^^^^^^^^
+src/main.hype:29:5: error: `view` is not declared `mut`
+    view.best = w
+    ^^^^^^^^^
+src/main.hype:25:44: note: declared here
+fn through(shared: &View, deep: &&mut i32, view: View) {
+                                           ^^^^
+src/main.hype:32:17: error: `Missing` is not declared
+fn result() -> &Missing { loop { } }
+                ^^^^^^^
+src/main.hype:35:13: error: `Missing` is not declared
+    let m: &Missing = &5
+            ^^^^^^^
+src/main.hype:36:20: error: expected `&&i32`, found `&&i64`
+    let n: &&i32 = wide
+                   ^^^^
+src/main.hype:37:19: error: expected `&i32`, found `&Never`
+    let o: &i32 = &loop { }
+                  ^^^^^^^^^
+src/main.hype:38:5: error: expected `&i32`, found `&Never`
+    never
+    ^^^^^
+src/main.hype:42:6: error: this operator does not take `Never`
+    *loop { }
+     ^^^^^^^^

@@ -30,6 +30,17 @@ fn compound(mut a: i64) -> i64 {
            1 }
     a
 }
+
+struct Counter { n: i64 }
+
+impl Counter {
+    fn new(n: i64) -> Self { Self(n: n) }
+    fn add(self: Self, by: i64) -> i64 { self.n + by }
+}
+
+fn methods(by: i64) -> i64 {
+    Counter.new(1).add(by)
+}
 //- math
 pub fn square(x: i64) -> i64 { x * x }
 pub fn halt() -> Never { loop { } }

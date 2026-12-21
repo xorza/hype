@@ -6,13 +6,14 @@ use core::ops::Range;
 
 use hype_collections::{IndexMap, Interner, SideTable, SliceInterner, StrInterner, Table, index};
 use hype_source::{Diagnostic, FileId, LineCol, Location, Place, SourceFile};
-use hype_syntax::{Ast, Node, NodeId, TokenId};
+use hype_syntax::{Ast, Mutability, Node, NodeId, TokenId};
 
 use crate::check::Checker;
 use crate::mir::{Mir, Slot};
 use crate::program::def::{Def, DefId, DefKind};
 use crate::program::error::SemaError;
 use crate::program::field::Field;
+use crate::program::impl_block::ImplBlock;
 use crate::program::lazy::Lazy;
 use crate::program::manifest::Manifest;
 use crate::program::module::{Module, ModuleId};
@@ -30,6 +31,7 @@ pub(crate) mod builtin;
 pub(crate) mod def;
 pub(crate) mod error;
 pub(crate) mod field;
+pub(crate) mod impl_block;
 pub(crate) mod lazy;
 pub(crate) mod manifest;
 pub(crate) mod module;
@@ -52,6 +54,9 @@ pub struct Program {
     pub(crate) packages: Table<Package>,
     pub(crate) modules: Table<Module>,
     pub(crate) defs: Table<Def>,
+    pub(crate) impls: Table<ImplBlock>,
+    /// The function of each name that a struct's `impl` blocks declare.
+    pub(crate) methods: IndexMap<(DefId, Symbol), DefId>,
     pub(crate) types: Interner<TyKind>,
     pub(crate) ty_lists: SliceInterner<TyId>,
     pub(crate) values: Interner<Value>,
@@ -66,8 +71,11 @@ pub struct Program {
     /// The layout of each struct that has one. A type that is no struct has its own by what
     /// it is: [`layout`](Self::layout) gives both.
     pub(crate) layouts: IndexMap<TyId, Layout>,
-    /// The body of each function that was checked without an error.
+    /// The body of each function that was checked without an error, and holds no reference.
     pub(crate) mirs: IndexMap<DefId, Mir>,
+    /// Where the first body checked without an error holds a reference: such a body is not
+    /// lowered yet, so its program does not run.
+    pub(crate) unrun: Option<Location>,
     /// What is wrong with the program beyond its syntax, which each tree holds.
     pub(crate) errors: Vec<SemaError>,
     is_checked: bool,
@@ -156,6 +164,7 @@ impl Program {
         Collector { program: self }.run();
         let mut resolver = Resolver::new(self, first);
         resolver.imports();
+        resolver.impls();
         resolver.structs();
         Checker::new(resolver, hir).run();
         self.entries();
@@ -185,11 +194,22 @@ impl Program {
     }
 
     /// Whether the program is checked and nothing is wrong with it, so every function has
-    /// its body.
+    /// its body unless [`not_run_yet`](Self::not_run_yet) names what stands in the way.
     pub fn is_sound(&self) -> bool {
         self.is_checked
             && self.errors.is_empty()
             && self.asts.iter().all(|ast| ast.errors().is_empty())
+    }
+
+    /// What keeps a program with nothing wrong from running: a reference, which the compiler
+    /// checks and neither interprets nor compiles yet. `None` for a program that runs.
+    pub fn not_run_yet(&self) -> Option<Diagnostic> {
+        let at = self.unrun?;
+        Some(Diagnostic {
+            message: String::from("the compiler checks a reference and does not run it yet"),
+            place: Place::Span(at),
+            notes: Vec::new(),
+        })
     }
 
     /// The function a package's run starts at: the `fn main` of `src/main.hype`, where the
@@ -248,10 +268,10 @@ impl Program {
         }
     }
 
-    /// The body of a function of a program with nothing wrong.
+    /// The body of a function of a program with nothing wrong, which runs.
     pub fn mir(&self, def: DefId) -> &Mir {
         let mir = self.mirs.get(&def);
-        mir.expect("a function of a program with no error has its body")
+        mir.expect("a function of a program that runs has its body")
     }
 
     /// Every function with a body, in the order declared. For a program with nothing wrong.
@@ -283,6 +303,7 @@ impl Program {
             TyKind::Float(ty) => Repr::Scalar(Scalar::Float(ty)),
             TyKind::Unit | TyKind::Never => Repr::Scalar(Scalar::Unit),
             TyKind::Adt { .. } => Repr::Aggregate,
+            TyKind::Ref { .. } => unreachable!("a program with a reference does not run yet"),
             kind @ (TyKind::Infer(_) | TyKind::Error) => {
                 unreachable!("{kind:?} is the type of nothing in a checked body")
             }
@@ -329,6 +350,7 @@ impl Program {
             TyKind::Float(ty) => Some(Layout::float(ty)),
             TyKind::Unit | TyKind::Never => Some(Layout::EMPTY),
             TyKind::Adt { .. } => self.layouts.get(&ty).copied(),
+            TyKind::Ref { .. } => Some(Layout::POINTER),
             TyKind::Infer(_) | TyKind::Error => None,
         }
     }
@@ -393,9 +415,25 @@ impl Program {
         self.node_location(file, name)
     }
 
-    /// A definition by its module's path and its name, as `world.map.load`.
+    /// A definition by its module's path and its name, as `world.map.load`, a function of a
+    /// type with the type's name between them, as `world.map.Tile.new`.
     pub const fn def_path(&self, def: DefId) -> DefPath<'_> {
         DefPath { program: self, def }
+    }
+
+    /// A definition by its name in its module: `load`, and `Tile.new` for a function of a
+    /// type.
+    pub(crate) const fn item_name(&self, def: DefId) -> ItemName<'_> {
+        ItemName { program: self, def }
+    }
+
+    /// The struct whose `impl` block declares a function, where one does.
+    pub(crate) fn owner(&self, def: DefId) -> Option<DefId> {
+        let block = self.defs[def].impl_block?;
+        let Lazy::Done(Ok(owner)) = self.impls[block].target else {
+            unreachable!("a function of a block for no struct is not checked");
+        };
+        Some(owner)
     }
 
     /// The type as a program writes it.
@@ -451,11 +489,28 @@ pub struct DefPath<'p> {
 
 impl fmt::Display for DefPath<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let Def { name, module, .. } = self.program.defs[self.def];
+        let module = self.program.defs[self.def].module;
         for &part in &self.program.paths[self.program.modules[module].path] {
             write!(f, "{}.", &self.program.symbols[part])?;
         }
-        f.write_str(&self.program.symbols[name])
+        self.program.item_name(self.def).fmt(f)
+    }
+}
+
+/// A definition, shown by its name in its module.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct ItemName<'p> {
+    program: &'p Program,
+    def: DefId,
+}
+
+impl fmt::Display for ItemName<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let symbols = &self.program.symbols;
+        if let Some(owner) = self.program.owner(self.def) {
+            write!(f, "{}.", &symbols[self.program.defs[owner].name])?;
+        }
+        f.write_str(&symbols[self.program.defs[self.def].name])
     }
 }
 
@@ -474,6 +529,16 @@ impl fmt::Display for TyName<'_> {
             TyKind::Unit => f.write_str("()"),
             TyKind::Never => f.write_str("Never"),
             TyKind::Adt { def } => f.write_str(&self.program.symbols[self.program.defs[def].name]),
+            TyKind::Ref {
+                mutability,
+                pointee,
+            } => {
+                f.write_str(match mutability {
+                    Mutability::Shared => "&",
+                    Mutability::Mutable => "&mut ",
+                })?;
+                self.program.ty_name(pointee).fmt(f)
+            }
             TyKind::Infer(var) => f.write_str(match var.kind {
                 LiteralKind::Int => "{integer}",
                 LiteralKind::Float => "{float}",
@@ -638,6 +703,7 @@ struct Mixed { a: u8, b: u32, c: u8 }
 struct Odd { a: i9, b: bool, c: u33, d: f32, e: () }
 struct Wrong { a: u8, b: Missing }
 struct Holder { a: Wrong }
+struct Node { a: u8, next: &Node, b: u8, back: &mut Outer }
 ";
         program.add_module(package, &["main"], file("src/main.hype", main));
         program.check();
@@ -655,6 +721,9 @@ struct Holder { a: Wrong }
         // A field with an error leaves the struct, and what holds it, without a layout.
         assert_eq!(of("Wrong").0, None);
         assert_eq!(of("Holder").0, None);
+        // A reference is 8 bytes at an 8 whatever it refers to, itself included: `next` at
+        // the next 8 after 1, `b` at 16, `back` at the next 8 after 17.
+        assert_eq!(of("Node"), (layout(32, 8), Vec::from([0, 8, 16, 24])));
     }
 
     #[test]

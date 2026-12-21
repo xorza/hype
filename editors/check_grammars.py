@@ -214,7 +214,7 @@ def check_word_lists(editors: Path, corpus: "Corpus", table) -> int:
     words = compiler_words(corpus.syntax)
     operators = set(compiler_operators(corpus.sema))
     hir_queries = (editors / "zed/languages/hype-hir/highlights.scm").read_text()
-    hir_line = json.loads((editors / TEXTMATE_HIR).read_text())["repository"]["expression"]["match"]
+    hir_line = json.loads((editors / TEXTMATE_HIR).read_text())["repository"]["expression"]["begin"]
     source_grammar = (editors / "tree-sitter-hype/grammar.js").read_text()
     scanner = (editors / "tree-sitter-hype/src/scanner.c").read_text()
     tree_grammar = (editors / "tree-sitter-hype-ast/grammar.js").read_text()
@@ -368,7 +368,8 @@ TREE_EXPECTATIONS = r"""
 """
 
 HIR_EXPECTATIONS = r"""
-(path module: (name) @p01.entity.name.namespace)
+((path module: (name) @p01.entity.name.type) (#match? @p01.entity.name.type "^[A-Z]"))
+(path module: (name) @p02.entity.name.namespace)
 (path name: (name) @p01.entity.name.function)
 (path "." @p01.punctuation.accessor)
 (param name: (name) @p01.variable.parameter)
@@ -383,6 +384,7 @@ HIR_EXPECTATIONS = r"""
 (op) @p01.keyword.operator
 (expr binding: (name) @p01.variable.other)
 (expr declares: (name) @p01.entity.name.variable)
+(expr owner: (name) @p01.entity.name.type)
 (expr callee: (name) @p01.entity.name.function)
 (expr field: (name) @p01.variable.other.property)
 (int) @p01.constant.numeric.integer
@@ -390,10 +392,12 @@ HIR_EXPECTATIONS = r"""
 [(true) (false)] @p01.constant.language.boolean
 (unit) @p01.constant.language.unit
 "mut" @p01.storage.modifier
+"&" @p01.keyword.operator
 """
 
 MIR_EXPECTATIONS = r"""
-(path module: (name) @p01.entity.name.namespace)
+((path module: (name) @p01.entity.name.type) (#match? @p01.entity.name.type "^[A-Z]"))
+(path module: (name) @p02.entity.name.namespace)
 (path name: (name) @p01.entity.name.function)
 (path "." @p01.punctuation.accessor)
 [(label) (block_id)] @p01.entity.name.label

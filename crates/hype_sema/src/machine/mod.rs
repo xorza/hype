@@ -125,13 +125,14 @@ impl Machine {
     }
 
     /// Calls a function that takes nothing, and runs until the run stops. `program` is
-    /// checked and has no error, and the machine is in no run: it ran nothing yet, or what it
-    /// ran returned.
+    /// checked, has no error and nothing that [`Program::not_run_yet`] names, and the machine
+    /// is in no run: it ran nothing yet, or what it ran returned.
     pub fn call(&mut self, program: &Program, entry: DefId) -> Outcome {
         assert!(
             program.is_sound(),
             "the program is checked and has no error"
         );
+        assert!(program.unrun.is_none(), "the program holds no reference");
         assert!(self.frames.is_empty(), "a machine is in one run at a time");
         let mir = program.mir(entry);
         assert_eq!(

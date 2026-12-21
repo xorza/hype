@@ -1,0 +1,32 @@
+//- package
+unsafe = true
+//- main
+use shapes.Rect
+
+extern fn debug_i64(x: i64)
+
+struct Counter { n: i64 }
+
+impl Counter {
+    fn new(n: i64) -> Counter { Counter(n: n) }
+    fn add(self: Self, by: i64) -> Self { Self(n: self.n + by) }
+    fn twice(self: Counter) -> Counter { Counter.new(self.n).add(self.n) }
+    fn get(self: Self) -> i64 { self.n }
+}
+
+fn main() {
+    let total = Counter.new(3).add(4).twice().get()
+    let area = Rect.square(5).grown(1).area()
+    unsafe {
+        debug_i64(total)
+        debug_i64(area)
+    }
+}
+//- shapes
+pub struct Rect { w: i64, h: i64 }
+
+impl Rect {
+    pub fn square(side: i64) -> Rect { Rect(w: side, h: side) }
+    pub fn grown(self: Self, by: i64) -> Self { Self(w: self.w + by, h: self.h + by) }
+    pub fn area(self: Self) -> i64 { self.w * self.h }
+}

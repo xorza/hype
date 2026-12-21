@@ -3,6 +3,12 @@
 (path
   module: (name) @module)
 
+; A function of a type is under the type's name, written as a module's is: a capital tells
+; them apart, as the language's own queries tell a type from a name.
+((path
+  module: (name) @type)
+  (#match? @type "^[A-Z]"))
+
 (path
   name: (name) @function)
 
@@ -34,6 +40,9 @@
   declares: (name) @variable)
 
 (expr
+  owner: (name) @type)
+
+(expr
   callee: (name) @function)
 
 (expr
@@ -53,7 +62,10 @@
 
 "mut" @keyword
 
-" -> " @operator
+[
+  " -> "
+  "&"
+] @operator
 
 [
   "("

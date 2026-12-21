@@ -20,11 +20,15 @@ use crate::aarch64::runtime::System;
 pub use crate::error::CodegenError;
 
 /// The code of a program that starts at `entry`, its `main`, for `target`. For a program
-/// that is checked and has no error.
+/// that is checked, has no error and nothing that [`Program::not_run_yet`] names.
 pub fn compile(program: &Program, entry: DefId, target: Target) -> Result<Object, CodegenError> {
     assert!(
         program.is_sound(),
         "only a program with no error is compiled"
+    );
+    assert!(
+        program.not_run_yet().is_none(),
+        "only a program that holds no reference is compiled"
     );
     // The code that starts and ends a program asks its system, so the system is part of it.
     let system = match target {

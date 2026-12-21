@@ -110,7 +110,8 @@ fn checked(package: &Path) -> Result<(Session, PackageId), ExitCode> {
 }
 
 /// Reads and checks a package whose program is to run, and finds where it starts. With
-/// anything wrong, or no `fn main`, that is printed and the status is a failure.
+/// anything wrong, no `fn main`, or what the compiler does not run yet, that is printed and
+/// the status is a failure.
 fn program(package: &Path) -> Result<(Session, DefId), ExitCode> {
     let (session, id) = checked(package)?;
     let Some(entry) = session.entry(id) else {
@@ -120,6 +121,10 @@ fn program(package: &Path) -> Result<(Session, DefId), ExitCode> {
         print(io::stderr(), &format!("{main}: error: no `fn main`\n"));
         return Err(ExitCode::FAILURE);
     };
+    if let Some(refusal) = session.not_run_yet() {
+        print(io::stderr(), &refusal);
+        return Err(ExitCode::FAILURE);
+    }
     Ok((session, entry))
 }
 

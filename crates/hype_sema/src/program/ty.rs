@@ -1,5 +1,5 @@
 use hype_collections::Id;
-use hype_syntax::{FloatType, IntType};
+use hype_syntax::{FloatType, IntType, Mutability};
 
 use crate::program::def::DefId;
 
@@ -20,6 +20,12 @@ pub enum TyKind {
     /// A struct.
     Adt {
         def: DefId,
+    },
+    /// `&T` or `&mut T`. One to an error is the error itself, so a type with something wrong
+    /// in it is wrong whole.
+    Ref {
+        mutability: Mutability,
+        pointee: TyId,
     },
     /// The type of a number literal that nothing has stated yet, inside one body's inference.
     Infer(InferVar),

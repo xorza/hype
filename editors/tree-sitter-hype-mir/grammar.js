@@ -120,6 +120,7 @@ module.exports = grammar({
     unit: (_) => "()",
 
     // A module's names, then the definition's.
+    // A function of a type has the type's name before it, written as a module's is.
     path: ($) => seq(repeat(seq(field("module", $.name), ".")), field("name", $.name)),
 
     _type: ($) => choice(alias($.name, $.type), alias("()", $.type)),

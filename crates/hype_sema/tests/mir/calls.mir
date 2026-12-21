@@ -75,6 +75,29 @@ bb0:
     _1 = Add(_2, _3)
     _0 = _1
     return
+main.Counter.new
+    _0: Counter
+    _1: i64 n
+bb0:
+    _0 = Counter(n: _1)
+    return
+main.Counter.add
+    _0: i64
+    _1: Counter self
+    _2: i64 by
+bb0:
+    _0 = Add(_1.n, _2)
+    return
+main.methods
+    _0: i64
+    _1: i64 by
+    _2: Counter
+bb0:
+    _2 = call main.Counter.new(1_i64) -> bb1
+bb1:
+    _0 = call main.Counter.add(move _2, _1) -> bb2
+bb2:
+    return
 math.square
     _0: i64
     _1: i64 x

@@ -1,0 +1,103 @@
+main.Player.new(name: u8) -> Player
+  Block: Player
+    value: Struct: Player
+      name: Binding name: u8
+      hp: Literal 100: i32
+main.Player.fresh() -> Player
+  Block: Player
+    value: Call Player.new: Player
+      Literal 0: u8
+main.Player.name(self: &Player) -> u8
+  Block: u8
+    value: Field name: u8
+      Deref: Player
+        Binding self: &Player
+main.Player.heal(self: &mut Player, amount: i32) -> ()
+  Block: ()
+    value: Assign Add: ()
+      Field hp: i32
+        Deref: Player
+          Binding self: &mut Player
+      Binding amount: i32
+main.Player.retire(self: Player) -> i32
+  Block: i32
+    value: Field hp: i32
+      Binding self: Player
+main.Player.hp(self: &Player) -> &i32
+  Block: &i32
+    value: Ref: &i32
+      Field hp: i32
+        Deref: Player
+          Binding self: &Player
+main.Player.rested(mut self: Player) -> Player
+  Block: Player
+    Call Player.heal: ()
+      Ref mut: &mut Player
+        Binding self: Player
+      Literal 50: i32
+    value: Binding self: Player
+main.calls(mut p: Player, r: &Player, w: &mut Player, rr: &&Player) -> ()
+  Block: ()
+    Drop: ()
+      Call Player.name: u8
+        Ref: &Player
+          Binding p: Player
+    Drop: ()
+      Call Player.name: u8
+        Binding r: &Player
+    Drop: ()
+      Call Player.name: u8
+        Ref: &Player
+          Deref: Player
+            Binding w: &mut Player
+    Drop: ()
+      Call Player.name: u8
+        Ref: &Player
+          Deref: Player
+            Deref: &Player
+              Binding rr: &&Player
+    Call Player.heal: ()
+      Ref mut: &mut Player
+        Binding p: Player
+      Literal 1: i32
+    Call Player.heal: ()
+      Ref mut: &mut Player
+        Deref: Player
+          Binding w: &mut Player
+      Literal 2: i32
+    Call Player.heal: ()
+      Ref mut: &mut Player
+        Call Player.fresh: Player
+      Literal 3: i32
+    value: Drop: ()
+      Call Player.retire: i32
+        Binding p: Player
+main.far(tile: Tile) -> u32
+  Block: u32
+    value: Add: u32
+      Field height: u32
+        Call Tile.raised: Tile
+          Call Tile.flat: Tile
+          Literal 2: u32
+      Field height: u32
+        Call Tile.raised: Tile
+          Binding tile: Tile
+          Literal 1: u32
+world.Tile.flat() -> Tile
+  Block: Tile
+    value: Struct: Tile
+      height: Literal 0: u32
+world.Tile.raised(self: Tile, by: u32) -> Tile
+  Block: Tile
+    value: Struct: Tile
+      height: Add: u32
+        Field height: u32
+          Binding self: Tile
+        Call lift: u32
+          Binding by: u32
+world.Hidden.inner(self: &Hidden) -> Hidden
+  Block: Hidden
+    value: Struct: Hidden
+world.lift(by: u32) -> u32
+  Block: u32
+    value: Binding by: u32

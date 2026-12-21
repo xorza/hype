@@ -1,12 +1,13 @@
 use hype_collections::Id;
 use hype_syntax::{Ast, Node, NodeId, TokenId, Visibility};
 
+use crate::program::impl_block::ImplId;
 use crate::program::module::ModuleId;
 use crate::program::package::Symbol;
 
 pub type DefId = Id<Def>;
 
-/// An item a module declares under a name.
+/// An item a module declares under a name, or a function of an `impl` block.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Def {
     pub(crate) kind: DefKind,
@@ -15,6 +16,8 @@ pub struct Def {
     /// The item in the tree of the module's file.
     pub(crate) node: NodeId,
     pub(crate) visibility: Visibility,
+    /// The `impl` block it is declared in: of a function of a type.
+    pub(crate) impl_block: Option<ImplId>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

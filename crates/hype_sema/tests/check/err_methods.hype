@@ -1,0 +1,72 @@
+use world.Tile
+
+struct Player { hp: i32 }
+
+struct Other { }
+
+impl Player {
+    fn new() -> Player { Player(hp: 1) }
+    fn hp(self: &Self) -> i32 { self.hp }
+    fn heal(self: &mut Self, amount: i32) { self.hp += amount }
+    fn new() -> Player { Player(hp: 2) }
+    fn drop(self: Self) { }
+    fn i32() { }
+    fn wrong(self: i32) { }
+    fn other(self: &Other) { }
+    fn late(amount: i32, self: &Self) { }
+    fn twice(self: &&Self) { }
+    extern fn open(fd: i32) -> i32
+    struct Inner { }
+}
+
+impl Player {
+    fn hp(self: Self) -> i32 { 0 }
+}
+
+impl Missing { fn lost() -> Missing { missing } }
+impl i32 { fn big() { } }
+impl &Player { fn far() { } }
+impl Tile { fn mine() { } }
+impl[T] Player { fn generic() { } }
+impl Shape for Player { fn area() { } }
+@lang impl Other { fn marked() { } }
+
+fn calls(p: Player, r: &Player, mut m: Player) {
+    p.missing()
+    Player.missing(1, true)
+    5_i32.abs()
+    r.abs
+    p.new()
+    Player.hp(r)
+    i32.max()
+    calls.now()
+    p.heal(1)
+    r.heal(2)
+    m.heal()
+    m.heal(1, 2)
+    m.heal(true)
+    Player.new(1).drop()
+    Tile.secret()
+    Tile.open().close()
+    Tile.leak().drop()
+    m.move().heal(1)
+    lost.move()
+    lost()
+    (loop { }).heal(1)
+}
+//- world
+pub struct Tile { }
+
+struct Secret { }
+
+impl Tile {
+    fn secret() { }
+    pub fn open() -> Tile { Tile() }
+    fn close(self: Self) { }
+    pub fn leak() -> Secret { Secret() }
+    pub fn takes(self: &Self, secret: &Secret) { }
+}
+
+impl Secret {
+    pub fn copy(self: &Self) -> Secret { Secret() }
+}

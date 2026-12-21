@@ -73,10 +73,24 @@
           }
         ]
       },
+      "owner": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "name",
+            "named": true
+          }
+        ]
+      },
       "type": {
         "multiple": false,
         "required": true,
         "types": [
+          {
+            "type": "reference",
+            "named": true
+          },
           {
             "type": "type",
             "named": true
@@ -146,6 +160,10 @@
         "required": true,
         "types": [
           {
+            "type": "reference",
+            "named": true
+          },
+          {
             "type": "type",
             "named": true
           }
@@ -206,6 +224,10 @@
         "required": true,
         "types": [
           {
+            "type": "reference",
+            "named": true
+          },
+          {
             "type": "type",
             "named": true
           }
@@ -240,6 +262,26 @@
     }
   },
   {
+    "type": "reference",
+    "named": true,
+    "fields": {
+      "pointee": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "reference",
+            "named": true
+          },
+          {
+            "type": "type",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
     "type": "type",
     "named": true,
     "fields": {}
@@ -259,6 +301,10 @@
   },
   {
     "type": " -> ",
+    "named": false
+  },
+  {
+    "type": "&",
     "named": false
   },
   {
@@ -307,6 +353,10 @@
   },
   {
     "type": "Literal",
+    "named": false
+  },
+  {
+    "type": "Ref",
     "named": false
   },
   {

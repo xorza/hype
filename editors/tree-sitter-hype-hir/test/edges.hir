@@ -18,3 +18,14 @@ world.map.Literal(mut Call: Literal, x: f64) -> Block
       Block: Block: ()
       x: Neg: {integer}
         Literal 1e-7: {integer}
+world.Ref.Call(mut Ref: &mut Ref, x: &&()) -> &Ref
+  Block: &Ref
+    Call Ref.Ref: ()
+      Ref mut: &mut Ref
+        Deref: Ref
+          Binding Ref: &mut Ref
+    Ref: Call Call.Call: &&Literal
+    value: Ref: &Ref
+      Field Ref: Ref
+        Deref: Ref
+          Binding Ref#1: &mut Ref

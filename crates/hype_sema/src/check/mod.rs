@@ -3,6 +3,7 @@ use alloc::vec::Vec;
 use core::mem;
 
 use hype_collections::{IdList, ListPool, SideTable, Table, index};
+use hype_source::Location;
 use hype_syntax::{
     BinaryOp, Mutability, Node, NodeId, NodeList, NumberLiteral, NumberType, Signedness, TokenId,
     UnaryOp, Visibility,
@@ -91,6 +92,14 @@ impl Expect {
     }
 }
 
+/// How a place is changed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Change {
+    Assign,
+    /// Lent as `&mut`, written or as a method's `self`: a value in no place is lent too.
+    Borrow,
+}
+
 /// A number literal whose value is read at the end of its statement, when its type is known.
 #[derive(Debug, Clone, Copy)]
 struct Literal {
@@ -153,10 +162,8 @@ impl<'p> Checker<'p> {
     }
 
     fn function(&mut self, def: DefId) {
-        let Def {
-            kind, module, node, ..
-        } = self.names.program.defs[def];
-        self.names.enter(module);
+        let Def { kind, node, .. } = self.names.program.defs[def];
+        self.names.enter_function(def);
         // What is reported from here on is wrong with this function.
         let error_count = self.names.program.errors.len();
         let Node::Fn {
@@ -249,15 +256,22 @@ impl<'p> Checker<'p> {
                 param_count: params.len(),
                 root,
             };
-            let program = &mut *self.names.program;
             // Only a body with nothing wrong goes on: one with an error says less than was
             // written.
+            let program = &*self.names.program;
             if program.errors.len() == error_count && hir.is_whole(program, signature.ret) {
+                let reference = self.reference_in(&hir, def, signature.ret);
+                let program = &mut *self.names.program;
                 if let Some(out) = self.hir_dump.as_deref_mut() {
                     hir.dump(program, def, signature.ret, out);
                 }
-                let mir = Lowerer::run(program, &hir, signature.ret);
-                program.mirs.insert(def, mir);
+                // A body with a reference is checked, and not lowered yet.
+                if let Some(at) = reference {
+                    program.unrun.get_or_insert(at);
+                } else {
+                    let mir = Lowerer::run(program, &hir, signature.ret);
+                    program.mirs.insert(def, mir);
+                }
             }
         }
         self.leave(0);
@@ -272,12 +286,28 @@ impl<'p> Checker<'p> {
         debug_assert_eq!(self.unsafe_depth, 0);
     }
 
+    /// Where a body of the function `def`, which returns `ret`, first holds a reference: an
+    /// expression, a binding, or the result.
+    fn reference_in(&self, hir: &Hir, def: DefId, ret: TyId) -> Option<Location> {
+        let is_reference = |ty: TyId| matches!(self.kind(ty), TyKind::Ref { .. });
+        let mut exprs = hir.exprs.ids();
+        if let Some(expr) = exprs.find(|&expr| is_reference(hir.tys[expr])) {
+            return Some(self.names.at(hir.nodes[expr]));
+        }
+        let mut bindings = hir.bindings.ids();
+        if let Some(binding) = bindings.find(|&binding| is_reference(hir.bindings[binding].ty)) {
+            let declared = self.binding_tokens[index::to_usize(binding.index())];
+            return Some(self.names.at_token(declared));
+        }
+        is_reference(ret).then(|| self.names.program.def_location(def))
+    }
+
     /// Whether an `extern` function takes a value of the type, called as C calls a function:
     /// with what a register holds. A type that is an error passes, as its error is reported.
     fn is_passed_in_a_register(&self, ty: TyId) -> bool {
         match self.kind(ty) {
             TyKind::Bool | TyKind::Int(_) | TyKind::Float(_) | TyKind::Error => true,
-            TyKind::Unit | TyKind::Never | TyKind::Adt { .. } => false,
+            TyKind::Unit | TyKind::Never | TyKind::Adt { .. } | TyKind::Ref { .. } => false,
             TyKind::Infer(_) => unreachable!("a signature states its types"),
         }
     }
@@ -322,8 +352,22 @@ impl<'p> Checker<'p> {
         list
     }
 
+    /// The type `ty` stands for now, what it refers to with it.
     fn resolved(&mut self, ty: TyId) -> TyId {
-        self.infer.resolve(&self.names.program.types, ty)
+        let ty = self.infer.resolve(&self.names.program.types, ty);
+        let TyKind::Ref {
+            mutability,
+            pointee,
+        } = self.kind(ty)
+        else {
+            return ty;
+        };
+        let inner = self.resolved(pointee);
+        if inner == pointee {
+            ty
+        } else {
+            self.names.reference(mutability, inner)
+        }
     }
 
     /// The type of an expression, as far as it is known now.
@@ -405,6 +449,20 @@ impl<'p> Checker<'p> {
     /// Whether a value of the type `found` is taken where `expected` is, both resolved. A
     /// literal's type that is not stated yet becomes the other.
     fn fits(&mut self, found: TyId, expected: TyId) -> bool {
+        match (self.kind(found), self.kind(expected)) {
+            (TyKind::Infer(var), TyKind::Error) | (TyKind::Error, TyKind::Infer(var)) => {
+                self.infer.bind(var, self.error);
+                true
+            }
+            (TyKind::Error | TyKind::Never, _) | (_, TyKind::Error) => true,
+            _ => self.is_same(found, expected),
+        }
+    }
+
+    /// Whether two types, both resolved, are one: what a reference refers to is of exactly
+    /// the type it states, where a value of `Never` is taken as any. A literal's type that
+    /// is not stated yet becomes the other.
+    fn is_same(&mut self, found: TyId, expected: TyId) -> bool {
         if found == expected {
             return true;
         }
@@ -414,11 +472,6 @@ impl<'p> Checker<'p> {
             _ => false,
         };
         match (self.kind(found), self.kind(expected)) {
-            (TyKind::Infer(var), TyKind::Error) | (TyKind::Error, TyKind::Infer(var)) => {
-                self.infer.bind(var, self.error);
-                true
-            }
-            (TyKind::Error | TyKind::Never, _) | (_, TyKind::Error) => true,
             (TyKind::Infer(var), other) if takes(var.kind, other) => {
                 self.infer.bind(var, expected);
                 true
@@ -427,6 +480,16 @@ impl<'p> Checker<'p> {
                 self.infer.bind(var, found);
                 true
             }
+            (
+                TyKind::Ref {
+                    mutability: found_mutability,
+                    pointee: found,
+                },
+                TyKind::Ref {
+                    mutability: expected_mutability,
+                    pointee: expected,
+                },
+            ) => found_mutability == expected_mutability && self.is_same(found, expected),
             _ => false,
         }
     }
@@ -778,9 +841,10 @@ impl<'p> Checker<'p> {
             }
             UnaryOp::Neg => UnOp::Neg,
             UnaryOp::Not => UnOp::Not,
-            UnaryOp::Deref | UnaryOp::DerefMut | UnaryOp::Ref | UnaryOp::RefMut | UnaryOp::Dyn => {
-                return self.unsupported(node);
-            }
+            UnaryOp::Ref => return self.reference(Mutability::Shared, operand, node, expect),
+            UnaryOp::RefMut => return self.reference(Mutability::Mutable, operand, node, expect),
+            UnaryOp::Deref => return self.deref(operand, node),
+            UnaryOp::DerefMut | UnaryOp::Dyn => return self.unsupported(node),
         };
         let value = self.expr(operand, expect.operand());
         let mut ty = self.ty(value);
@@ -803,6 +867,62 @@ impl<'p> Checker<'p> {
             ty = self.error;
         }
         self.push(Expr::Unary { op, operand: value }, ty, node)
+    }
+
+    /// `&operand` or `&mut operand`
+    fn reference(
+        &mut self,
+        mutability: Mutability,
+        operand: NodeId,
+        node: NodeId,
+        expect: Expect,
+    ) -> ExprId {
+        // The place a reference goes to states what it refers to.
+        let hint = match expect {
+            Expect::Type(ty) => {
+                let ty = self.resolved(ty);
+                match self.kind(ty) {
+                    TyKind::Ref { pointee, .. } => Expect::Type(pointee),
+                    // What is reported states nothing, and takes everything.
+                    TyKind::Error => Expect::Type(ty),
+                    _ => Expect::None,
+                }
+            }
+            Expect::None | Expect::Discard => Expect::None,
+        };
+        let place = self.expr(operand, hint);
+        if mutability == Mutability::Mutable {
+            self.changeable(place, Change::Borrow);
+        }
+        let pointee = self.ty(place);
+        let ty = self.names.reference(mutability, pointee);
+        self.push(Expr::Ref { mutability, place }, ty, node)
+    }
+
+    /// `*operand`
+    fn deref(&mut self, operand: NodeId, node: NodeId) -> ExprId {
+        let reference = self.expr(operand, Expect::None);
+        let ty = self.ty(reference);
+        match self.kind(ty) {
+            TyKind::Ref { pointee, .. } => self.push(Expr::Deref(reference), pointee, node),
+            TyKind::Error => self.error_expr(node),
+            _ => {
+                let at = self.names.at(operand);
+                self.names.error(SemaError::Operand { ty, at });
+                self.error_expr(node)
+            }
+        }
+    }
+
+    /// What an expression refers to through every reference, and itself where it is none.
+    fn through_references(&mut self, mut expr: ExprId) -> ExprId {
+        loop {
+            let ty = self.ty(expr);
+            let TyKind::Ref { pointee, .. } = self.kind(ty) else {
+                return expr;
+            };
+            expr = self.push(Expr::Deref(expr), pointee, self.node(expr));
+        }
     }
 
     fn binary(
@@ -873,7 +993,7 @@ impl<'p> Checker<'p> {
 
     fn assign(&mut self, op: Option<BinOp>, lhs: NodeId, rhs: NodeId, node: NodeId) -> ExprId {
         let place = self.expr(lhs, Expect::None);
-        self.place(place);
+        self.changeable(place, Change::Assign);
         let mut ty = self.ty(place);
         if let Some(op) = op {
             ty = self.operand(op, ty, lhs);
@@ -882,17 +1002,40 @@ impl<'p> Checker<'p> {
         self.push(Expr::Assign { op, place, value }, self.unit, node)
     }
 
-    /// Reports what is assigned to where it is no `mut` binding and no field of one.
-    fn place(&mut self, place: ExprId) {
+    /// Reports what is changed where it cannot be: a binding that is not `mut` or a field
+    /// of one, what a `&` leads to, and, assigned to, what is no place.
+    fn changeable(&mut self, place: ExprId, change: Change) {
         let at = self.names.at(self.node(place));
         let mut expr = place;
+        // Past a `&mut` only that reference is read, so what holds it needs no `mut` and is
+        // no place: no `&` may stand on the way to it still.
+        let mut is_through_mut = false;
         let binding = loop {
             match self.exprs[expr] {
                 Expr::Field { base, .. } => expr = base,
-                Expr::Binding(binding) => break binding,
-                Expr::Error => return,
+                Expr::Deref(reference) => {
+                    let ty = self.ty(reference);
+                    match self.kind(ty) {
+                        TyKind::Ref {
+                            mutability: Mutability::Mutable,
+                            ..
+                        } => (is_through_mut, expr) = (true, reference),
+                        TyKind::Ref {
+                            mutability: Mutability::Shared,
+                            ..
+                        } => {
+                            self.names.error(SemaError::BehindShared { at });
+                            return;
+                        }
+                        other => unreachable!("a {other:?} is read through"),
+                    }
+                }
+                Expr::Binding(binding) if !is_through_mut => break binding,
+                Expr::Binding(_) | Expr::Error => return,
                 _ => {
-                    self.names.error(SemaError::NotAPlace { at });
+                    if change == Change::Assign && !is_through_mut {
+                        self.names.error(SemaError::NotAPlace { at });
+                    }
                     return;
                 }
             }
@@ -919,12 +1062,13 @@ impl<'p> Checker<'p> {
             return self.unsupported(node);
         }
         let base = self.expr(base, Expect::None);
+        let base = self.through_references(base);
         let ty = self.ty(base);
         let field = match self.kind(ty) {
             TyKind::Adt { def } => self
                 .field_index(def, name)
                 .and_then(|field| Ok((field, self.field_ty(def, field, name)?))),
-            TyKind::Never | TyKind::Error => Err(Reported(())),
+            TyKind::Error => Err(Reported(())),
             _ => {
                 let at = self.names.at_token(name);
                 Err(self.names.error(SemaError::NoField { ty, at }))
@@ -965,13 +1109,26 @@ impl<'p> Checker<'p> {
 
     fn call(&mut self, callee: NodeId, args: NodeList, node: NodeId) -> ExprId {
         let named = match self.names.node(callee) {
-            Node::Field { base, name } => match self.module_before_dot(base) {
-                Some(module) => self.names.member(module, name).map(Named::Def),
-                None if self.names.token_text(name) == "drop" => {
+            Node::Field { base, name } => {
+                if let Some(module) = self.module_before_dot(base) {
+                    self.names.member(module, name).map(Named::Def)
+                } else if self.names.token_text(name) == "drop" {
                     return self.drop(base, args, node);
+                } else if self.names.token_text(name) == "move" {
+                    // The language's, and checked with the moves: what is moved is, so a
+                    // name nothing declares is reported as that.
+                    let value = self.expr(base, Expect::None);
+                    if self.tys[value] == self.error {
+                        Err(Reported(()))
+                    } else {
+                        Err(self.names.unsupported(callee))
+                    }
+                } else if let Some(owner) = self.type_before_dot(base, callee) {
+                    owner.and_then(|owner| self.function_of(owner, name, callee))
+                } else {
+                    return self.method_call(base, name, args, node);
                 }
-                None => Err(self.method(base, callee)),
-            },
+            }
             Node::Name => {
                 let token = self.names.first_token(callee);
                 let name = self.names.symbol(token);
@@ -986,7 +1143,9 @@ impl<'p> Checker<'p> {
         };
         match named {
             Ok(Named::Def(def)) => match self.names.program.defs[def].kind {
-                DefKind::Fn | DefKind::ExternFn => return self.call_function(def, args, node),
+                DefKind::Fn | DefKind::ExternFn => {
+                    return self.call_function(def, None, args, node);
+                }
                 DefKind::Struct => return self.struct_value(def, args, node),
                 // Reported where it is declared.
                 DefKind::Enum | DefKind::Trait | DefKind::Effect | DefKind::Comptime => {}
@@ -997,7 +1156,12 @@ impl<'p> Checker<'p> {
             Ok(Named::Module(_) | Named::Builtin(_)) => self.expected(Expected::Function, callee),
             Err(Reported(())) => {}
         }
-        // Nothing states what the arguments are, so each is checked by itself.
+        self.arguments_alone(args);
+        self.error_expr(node)
+    }
+
+    /// Checks the arguments of a call that nothing states the parameters of, each by itself.
+    fn arguments_alone(&mut self, args: NodeList) {
         for nth in 0..args.len() {
             let arg = match self.names.node(self.names.nth(args, nth)) {
                 Node::Labeled { value, .. } => value,
@@ -1005,38 +1169,138 @@ impl<'p> Checker<'p> {
             };
             self.expr(arg, Expect::Type(self.error));
         }
-        self.error_expr(node)
     }
 
-    /// A call of a method, or of a function of a type: neither is checked yet. What stands
-    /// before the dot is, so a name nothing declares is reported as that.
-    fn method(&mut self, base: NodeId, callee: NodeId) -> Reported {
-        let token = self.names.first_token(base);
-        let is_item = matches!(self.names.node(base), Node::Name) && {
-            let name = self.names.symbol(token);
-            self.binding_named(name).is_none()
+    /// The struct that stands before the dot of the callee `callee`, where a type does and
+    /// no value: a name that is no binding, or a member of a module. Anything else such a
+    /// name stands for has no function to call, and is reported.
+    fn type_before_dot(&mut self, base: NodeId, callee: NodeId) -> Option<Result<DefId, Reported>> {
+        let named = match self.names.node(base) {
+            Node::Name => {
+                let token = self.names.first_token(base);
+                let name = self.names.symbol(token);
+                if self.binding_named(name).is_some() {
+                    return None;
+                }
+                self.names.name(token)
+            }
+            Node::Field { base, name } => {
+                let module = self.module_before_dot(base)?;
+                self.names.member(module, name).map(Named::Def)
+            }
+            _ => return None,
         };
-        let is_known = if is_item {
-            self.names.name(token).is_ok()
-        } else {
-            let base = self.expr(base, Expect::None);
-            self.tys[base] != self.error
+        Some(named.and_then(|named| match named {
+            Named::Def(def) => match self.names.program.defs[def].kind {
+                DefKind::Struct => Ok(def),
+                DefKind::Fn | DefKind::ExternFn => Err(self.names.unsupported(callee)),
+                // Reported where it is declared.
+                DefKind::Enum | DefKind::Trait | DefKind::Effect | DefKind::Comptime => {
+                    Err(Reported(()))
+                }
+            },
+            // The language's types get their functions from the library.
+            Named::Module(_) | Named::Builtin(_) => Err(self.names.unsupported(callee)),
+        }))
+    }
+
+    /// The function of the struct `owner` that is named at `name`, which the module being
+    /// checked may call.
+    fn method_named(&mut self, owner: DefId, name: TokenId) -> Result<DefId, Reported> {
+        let symbol = self.names.symbol(name);
+        let at = self.names.at_token(name);
+        let Some(&def) = self.names.program.methods.get(&(owner, symbol)) else {
+            let ty = self.names.intern(TyKind::Adt { def: owner });
+            return Err(self.names.error(SemaError::NoMethod { ty, at }));
         };
-        if is_known {
-            self.names.unsupported(callee)
-        } else {
-            Reported(())
+        let Def {
+            visibility, module, ..
+        } = self.names.program.defs[def];
+        if visibility == Visibility::Private && module != self.names.module() {
+            let declared = self.names.program.def_location(def);
+            return Err(self.names.error(SemaError::Private { at, declared }));
         }
+        Ok(def)
     }
 
-    fn call_function(&mut self, def: DefId, args: NodeList, node: NodeId) -> ExprId {
+    /// The function a call through its type, `Type.name(…)`, calls. A method called so,
+    /// with its `self` among the arguments, is not checked yet.
+    fn function_of(
+        &mut self,
+        owner: DefId,
+        name: TokenId,
+        callee: NodeId,
+    ) -> Result<Named, Reported> {
+        let def = self.method_named(owner, name)?;
+        if self.names.signature(def)?.has_receiver {
+            return Err(self.names.unsupported(callee));
+        }
+        Ok(Named::Def(def))
+    }
+
+    /// `base.name(args)` where `base` is a value: a call of a method of its type, through
+    /// every reference, which lends the value or takes it as the method's `self` says.
+    fn method_call(&mut self, base: NodeId, name: TokenId, args: NodeList, node: NodeId) -> ExprId {
+        let receiver = self.expr(base, Expect::None);
+        let mut ty = self.ty(receiver);
+        while let TyKind::Ref { pointee, .. } = self.kind(ty) {
+            ty = pointee;
+        }
+        let at = self.names.at_token(name);
+        let method = match self.kind(ty) {
+            TyKind::Adt { def } => self.method_named(def, name),
+            TyKind::Error => Err(Reported(())),
+            _ => Err(self.names.error(SemaError::NoMethod { ty, at })),
+        };
+        let method = method.and_then(|def| {
+            let signature = self.names.signature(def)?;
+            if signature.has_receiver {
+                return Ok((def, signature));
+            }
+            let declared = self.names.program.def_location(def);
+            Err(self.names.error(SemaError::NoReceiver { at, declared }))
+        });
+        let Ok((def, signature)) = method else {
+            self.arguments_alone(args);
+            return self.error_expr(node);
+        };
+        let this = self.names.program.ty_lists[signature.params][0];
+        let receiver = match self.kind(this) {
+            // A `&` is copied to the method; a `&mut` is lent on, as anything else is lent.
+            TyKind::Ref {
+                mutability: Mutability::Shared,
+                ..
+            } if self.ty(receiver) == this => receiver,
+            TyKind::Ref { mutability, .. } => {
+                let place = self.through_references(receiver);
+                if mutability == Mutability::Mutable {
+                    self.changeable(place, Change::Borrow);
+                }
+                self.push(Expr::Ref { mutability, place }, this, base)
+            }
+            _ => self.through_references(receiver),
+        };
+        self.call_function(def, Some(receiver), args, node)
+    }
+
+    /// A call of the function `def` with the arguments written, after `receiver` where it
+    /// is a method called on one.
+    fn call_function(
+        &mut self,
+        def: DefId,
+        receiver: Option<ExprId>,
+        args: NodeList,
+        node: NodeId,
+    ) -> ExprId {
         if self.names.program.defs[def].kind == DefKind::ExternFn && self.unsafe_depth == 0 {
             let at = self.names.at(node);
             self.names.error(SemaError::UnsafeCall { at });
         }
         let signature = self.names.signature(def);
+        // A method's `self` is no argument that is written.
+        let first = u32::from(receiver.is_some());
         let param_count = signature.map_or(args.len(), |signature| {
-            index::from_usize(self.names.program.ty_lists[signature.params].len())
+            index::from_usize(self.names.program.ty_lists[signature.params].len()) - first
         });
         if args.len() != param_count {
             let at = self.names.at(node);
@@ -1047,11 +1311,12 @@ impl<'p> Checker<'p> {
             });
         }
         let mark = self.stack.len();
+        self.stack.extend(receiver);
         for nth in 0..args.len() {
             let mut arg = self.names.nth(args, nth);
             let mut param = signature.ok().and_then(|signature| {
                 let params = &self.names.program.ty_lists[signature.params];
-                params.get(index::to_usize(nth)).copied()
+                params.get(index::to_usize(nth + first)).copied()
             });
             if let Node::Labeled { value, .. } = self.names.node(arg) {
                 let at = self.names.at(arg);

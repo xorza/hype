@@ -19,9 +19,6 @@ trait Area { fn area(self: &Self) -> f32 }
 src/main.hype:10:8: error: the compiler does not check this yet
 effect Clock { fn now(self: &mut Self) -> u64 }
        ^^^^^
-src/main.hype:12:1: error: the compiler does not check this yet
-impl Shape { }
-^^^^
 src/main.hype:14:1: error: the compiler does not check this yet
 @test
 ^^^^^

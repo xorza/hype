@@ -105,6 +105,14 @@ pub(crate) enum Expr {
         place: ExprId,
         value: ExprId,
     },
+    /// `&place` or `&mut place`, written or what a method call lends its receiver as.
+    Ref {
+        mutability: Mutability,
+        place: ExprId,
+    },
+    /// `*reference`, written or what a field or a method reached through a reference goes
+    /// through.
+    Deref(ExprId),
     /// `value.drop()`
     Drop(ExprId),
     Block {
@@ -205,7 +213,7 @@ impl Hir {
             }
             Expr::Call { callee, args } => {
                 list = args;
-                write!(out, "Call {}", &program.symbols[program.defs[callee].name])
+                write!(out, "Call {}", program.item_name(callee))
             }
             Expr::Struct { inits } => {
                 list = inits;
@@ -238,6 +246,17 @@ impl Hir {
                     Some(op) => write!(out, "Assign {op:?}"),
                     None => out.write_str("Assign"),
                 }
+            }
+            Expr::Ref { mutability, place } => {
+                children[0] = ("", Some(place));
+                out.write_str(match mutability {
+                    Mutability::Shared => "Ref",
+                    Mutability::Mutable => "Ref mut",
+                })
+            }
+            Expr::Deref(reference) => {
+                children[0] = ("", Some(reference));
+                out.write_str("Deref")
             }
             Expr::Drop(value) => {
                 children[0] = ("", Some(value));

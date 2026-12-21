@@ -1,0 +1,8 @@
+fn bump(n: &mut i64) {
+    *n += 1
+}
+
+fn main() {
+    mut n = 1_i64
+    bump(&mut n)
+}

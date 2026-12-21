@@ -46,3 +46,6 @@ src/main.hype:23:5: error: a number needs a type here: a suffix, as `5_i32`, or 
 src/main.hype:23:7: error: an integer has no field `x`
     1.x.drop()
       ^
+src/main.hype:24:16: error: `Never` has no field `x`
+    (loop { }).x.drop()
+               ^

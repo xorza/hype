@@ -70,6 +70,26 @@ pub(crate) enum SemaError {
         at: Location,
         declared: Location,
     },
+    /// `Self` outside every `impl` block.
+    SelfOutsideImpl {
+        at: Location,
+    },
+    /// A parameter named `self` in an `impl` block that is no receiver: not the first, where
+    /// `at` is its name, or of another type than the block's or a reference to it, where
+    /// `at` is its type.
+    Receiver {
+        at: Location,
+    },
+    /// `at` is the method's name.
+    NoMethod {
+        ty: TyId,
+        at: Location,
+    },
+    /// A function of a type that takes no `self`, called on a value. `at` is its name.
+    NoReceiver {
+        at: Location,
+        declared: Location,
+    },
     /// A name, or what is written in its place, that is of another kind.
     Expected {
         what: Expected,
@@ -101,6 +121,10 @@ pub(crate) enum SemaError {
     },
     /// An assignment to what is no binding and no field of one.
     NotAPlace {
+        at: Location,
+    },
+    /// What is reached through a `&`, assigned to or lent as `&mut`.
+    BehindShared {
         at: Location,
     },
     /// `at` is the field's name.
@@ -276,6 +300,29 @@ impl SemaError {
                 );
                 (message, at)
             }
+            Self::SelfOutsideImpl { at } => (
+                String::from("`Self` is the type of an `impl` block, and this is in none"),
+                at,
+            ),
+            Self::Receiver { at } => (
+                String::from(
+                    "`self` is a method's first parameter, and a `Self`, a `&Self` or a \
+                     `&mut Self`",
+                ),
+                at,
+            ),
+            Self::NoMethod { ty, at } => (
+                format!("{} has no method `{}`", program.ty_phrase(ty), text(at)),
+                at,
+            ),
+            Self::NoReceiver { at, declared } => {
+                notes = note("declared here", declared);
+                let message = format!(
+                    "`{}` takes no `self`: it is called on the type, and on no value",
+                    text(at)
+                );
+                (message, at)
+            }
             Self::Expected { what, at } => {
                 let what = match what {
                     Expected::Type => "a type",
@@ -318,6 +365,10 @@ impl SemaError {
                 (format!("`{}` is not declared `mut`", symbol(name)), at)
             }
             Self::NotAPlace { at } => (String::from("this cannot be assigned to"), at),
+            Self::BehindShared { at } => (
+                String::from("this is behind a `&`, and only a `&mut` changes what it refers to"),
+                at,
+            ),
             Self::NoField { ty, at } => (
                 format!("{} has no field `{}`", program.ty_phrase(ty), text(at)),
                 at,

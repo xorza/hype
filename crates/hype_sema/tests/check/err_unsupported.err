@@ -1,24 +1,24 @@
-src/main.hype:1:13: error: the compiler does not check this yet
-fn types(a: &i32, b: *u8, c: [u8], d: (x: i32), e: fn(i32) -> i32, f: Str, g: Option) { }
-            ^^^^
-src/main.hype:1:22: error: the compiler does not check this yet
-fn types(a: &i32, b: *u8, c: [u8], d: (x: i32), e: fn(i32) -> i32, f: Str, g: Option) { }
-                     ^^^
-src/main.hype:1:30: error: the compiler does not check this yet
-fn types(a: &i32, b: *u8, c: [u8], d: (x: i32), e: fn(i32) -> i32, f: Str, g: Option) { }
-                             ^^^^
-src/main.hype:1:39: error: the compiler does not check this yet
-fn types(a: &i32, b: *u8, c: [u8], d: (x: i32), e: fn(i32) -> i32, f: Str, g: Option) { }
-                                      ^^^^^^^^
-src/main.hype:1:52: error: the compiler does not check this yet
-fn types(a: &i32, b: *u8, c: [u8], d: (x: i32), e: fn(i32) -> i32, f: Str, g: Option) { }
-                                                   ^^^^^^^^^^^^^^
-src/main.hype:1:71: error: the compiler does not check this yet
-fn types(a: &i32, b: *u8, c: [u8], d: (x: i32), e: fn(i32) -> i32, f: Str, g: Option) { }
-                                                                      ^^^
-src/main.hype:1:79: error: the compiler does not check this yet
-fn types(a: &i32, b: *u8, c: [u8], d: (x: i32), e: fn(i32) -> i32, f: Str, g: Option) { }
-                                                                              ^^^^^^
+src/main.hype:1:14: error: the compiler does not check this yet
+fn types(a: &dyn Shape, b: *u8, c: [u8], d: (x: i32), e: fn(i32) -> i32, f: Str, g: Option) { }
+             ^^^^^^^^^
+src/main.hype:1:28: error: the compiler does not check this yet
+fn types(a: &dyn Shape, b: *u8, c: [u8], d: (x: i32), e: fn(i32) -> i32, f: Str, g: Option) { }
+                           ^^^
+src/main.hype:1:36: error: the compiler does not check this yet
+fn types(a: &dyn Shape, b: *u8, c: [u8], d: (x: i32), e: fn(i32) -> i32, f: Str, g: Option) { }
+                                   ^^^^
+src/main.hype:1:45: error: the compiler does not check this yet
+fn types(a: &dyn Shape, b: *u8, c: [u8], d: (x: i32), e: fn(i32) -> i32, f: Str, g: Option) { }
+                                            ^^^^^^^^
+src/main.hype:1:58: error: the compiler does not check this yet
+fn types(a: &dyn Shape, b: *u8, c: [u8], d: (x: i32), e: fn(i32) -> i32, f: Str, g: Option) { }
+                                                         ^^^^^^^^^^^^^^
+src/main.hype:1:77: error: the compiler does not check this yet
+fn types(a: &dyn Shape, b: *u8, c: [u8], d: (x: i32), e: fn(i32) -> i32, f: Str, g: Option) { }
+                                                                            ^^^
+src/main.hype:1:85: error: the compiler does not check this yet
+fn types(a: &dyn Shape, b: *u8, c: [u8], d: (x: i32), e: fn(i32) -> i32, f: Str, g: Option) { }
+                                                                                    ^^^^^^
 src/main.hype:4:13: error: the compiler does not check this yet
     let a = 'a'
             ^^^
@@ -32,11 +32,11 @@ src/main.hype:7:13: error: the compiler does not check this yet
     let d = [1_i32, 2]
             ^^^^^^^^^^
 src/main.hype:8:13: error: the compiler does not check this yet
-    let e = &a
-            ^^
+    let e = *mut a
+            ^^^^^^
 src/main.hype:9:13: error: the compiler does not check this yet
-    let f = *e
-            ^^
+    let f = dyn a
+            ^^^^^
 src/main.hype:10:13: error: the compiler does not check this yet
     let g = match a { _ => 1_i32 }
             ^^^^^^^^^^^^^^^^^^^^^^

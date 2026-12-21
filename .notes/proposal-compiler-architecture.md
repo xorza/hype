@@ -980,8 +980,10 @@ pub(crate) enum ManifestValue { Bool, Tuple, Str }
 // program/module.rs — one file.
 pub struct Module { package: PackageId, path: PathId, file: FileId, items: IndexMap<Symbol, DefId>, imports: IndexMap<Symbol, Import> }
 // program/def.rs
-pub struct Def { kind: DefKind, name: Symbol, module: ModuleId, parent: Option<DefId>, node: NodeId, visibility: Visibility }
-pub enum DefKind { Fn, ExternFn, Struct, Enum, Variant, Trait, Effect, Impl, Comptime, Closure, /* … */ }
+pub struct Def { kind: DefKind, name: Symbol, module: ModuleId, impl_block: Option<ImplId>, node: NodeId, visibility: Visibility }
+pub enum DefKind { Fn, ExternFn, Struct, Enum, Variant, Trait, Effect, Comptime, Closure, /* … */ }
+// program/impl_block.rs — an `impl` block: its functions are `Def`s that name it, found under its type in `Program::methods`.
+pub struct ImplBlock { module: ModuleId, node: NodeId, target: Lazy<DefId> }
 pub enum Visibility { Private, Public }
 
 // program/ty.rs
@@ -1514,17 +1516,16 @@ The batches follow what each stands on, and three things come before their first
 
 ## Batch 7a: References and moves
 
-- [ ] Inherent `impl` blocks, methods and `Self`; `&T`, `&mut T` and `*r`; a field through a
-  reference, a receiver borrowed or taken by the call. Tests: the `Hir` of `q.hp -= 10`, and of
-  one method called on a value, on a `&` and on a `&mut`; a `pub` method of a `pub` type that
-  names a private type, its error, and one of a private type none.
-- [ ] Copy and move: the types `DESIGN.md` lists copy; any other value given away needs
+- [ ] Copy and move: lowering takes a body that holds a reference, which still does not run;
+  the types `DESIGN.md` lists copy; any other value given away needs
   `.move()`, a temporary and a returned value excepted; `.drop()`. `move_paths.rs`,
   `dataflow.rs` over `hype_collections`'s `BitSet`, written here, and the use-after-move check
   over `Mir`. A bare `&mut` name lends, a `Ref` of
   `*w`. Tests: each line of `DESIGN.md`'s Ownership example to its exact `SemaError` or to
   none; a move on one branch and a use after both; a move inside a loop; one `&mut` handed to
-  two calls, and to one that takes a `&T`; `w.move()` and a use after it.
+  two calls, and to one that takes a `&T`; `w.move()` and a use after it; a struct moved out of
+  what a reference refers to, by `*r`, by a field and by a method that takes its `self`, each
+  its error.
 - [ ] Where a local ends: lowering writes `StorageLive` and `StorageDead` for each local and a
   `Drop` where its scope ends, at every exit of its block, a temporary's at its statement's
   end; `elaborate.rs` decides each drop from the move dataflow: it runs, it does not, or it
@@ -1534,12 +1535,14 @@ The batches follow what each stands on, and three things come before their first
   branch, of a `break`, a `continue` and a `return` out of two blocks, and of a temporary in a
   statement and as a block's last expression; a hidden value destroyed at its block's end,
   after the one that hides it.
+- [ ] A reference in the interpreter is a `Pointer`, and one used past its target's life is
+  `Outcome::Undefined`, which safe code never reaches; in the backend it is an address.
+  `Program::not_run_yet`, `Program::unrun` and what asks them are deleted. Tests: `run/reference`
+  prints what it computes; a method that changes its `self` through a `&mut`, in `run/`.
 - [ ] `Str`: a literal is a `&Str` into read-only data, two words. `extern fn debug_str(s: &Str)`
   joins `debug_i64`: the one `extern fn` that takes a reference, which the checker lets through
   by its name until batch 15 deletes it, as an `extern fn` takes what a register passes. Tests:
   the layout of `&Str`; a `run/` case; any other `extern fn` with a `&Str` refused.
-- [ ] A reference in the interpreter is a `Pointer`, and one used past its target's life is
-  `Outcome::Undefined`, which safe code never reaches; in the backend it is an address.
 
 ## Batch 7b: Borrows
 
@@ -1895,6 +1898,24 @@ The batches follow what each stands on, and three things come before their first
   copy whatever its size: the two-word pointer in two registers comes with batch 7's `&[T]` and
   `&Str`. `Object` has no datum a program writes to until a `mut` global or a `static` exists;
   the linker lays one out and a test holds it.
+- **Batch 7a, an `impl` block is a row of `Program::impls`**, where the plan had a `Def` of
+  `DefKind::Impl` and a `parent` on each `Def`: a block has no name to stand under in its
+  module, and its functions are found by its type and their name, in `Program::methods`. A
+  function names its block in `Def::impl_block`; a variant's enum and a closure's function,
+  which `parent` was to name too, are decided with them.
+- **Batch 7a, a body that holds a reference is checked and neither lowered nor run**, so each
+  item of the batch ends at a gate: `Program::not_run_yet` names the first such body, the
+  driver prints it for `interpret`, `build` and `run`, and the interpreter and the backend
+  assert there is none. A method that takes its value, and a function called on its type, run.
+  The item that makes a reference a `Pointer` stands before the `Str` item, whose `run/` case
+  needs it.
+- **Batch 7a, what the methods item refuses as not checked yet**, each a question `DESIGN.md`
+  does not answer: an `impl` block for a struct of another module, or for a type that is no
+  struct; a method called through its type, as `Player.hp(r)`; an `extern fn` in a block.
+- **Batch 7a, a function of a type is written `main.Player.new`** in a `.hir`, a `.mir`, an
+  error and an executable's symbols, the type's name where a module's would be: no module has
+  an item and a module of one name, so the path names one thing. The editors' grammars tell
+  the two apart by the capital, as the language's own queries tell a type from a name.
 
 ## Decisions
 

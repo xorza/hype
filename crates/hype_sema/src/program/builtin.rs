@@ -6,6 +6,8 @@ pub(crate) enum Builtin {
     Number(NumberType),
     Bool,
     Never,
+    /// `Self`: in an `impl` block, the type the block is for.
+    SelfType,
     /// One the compiler does not check yet.
     Unchecked,
 }
@@ -15,6 +17,7 @@ impl Builtin {
         Some(match name {
             "bool" => Self::Bool,
             "Never" => Self::Never,
+            "Self" => Self::SelfType,
             "Str" | "Fmt" | "Type" | "Array" | "Option" | "Result" | "Some" | "None" | "Ok"
             | "Err" => Self::Unchecked,
             _ => Self::Number(NumberType::from_name(name)?),
@@ -32,6 +35,7 @@ mod tests {
     fn the_language_declares_exactly_its_names() {
         assert_eq!(Builtin::from_name("bool"), Some(Builtin::Bool));
         assert_eq!(Builtin::from_name("Never"), Some(Builtin::Never));
+        assert_eq!(Builtin::from_name("Self"), Some(Builtin::SelfType));
         assert_eq!(
             Builtin::from_name("usize"),
             Some(Builtin::Number(NumberType::Int(IntType::Usize)))
@@ -56,7 +60,7 @@ mod tests {
         }
         // A width outside 1 to 64 is a plain name, and so is another spelling.
         for name in [
-            "i0", "u0", "i65", "u65", "i01", "f16", "Bool", "never", "int", "str", "",
+            "i0", "u0", "i65", "u65", "i01", "f16", "Bool", "never", "int", "str", "self", "",
         ] {
             assert_eq!(Builtin::from_name(name), None, "{name}");
         }

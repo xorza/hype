@@ -220,6 +220,7 @@ impl<'a> Lowerer<'a> {
                 Operand::Copy(place)
             }
             TyKind::Adt { .. } => Operand::Move(place),
+            TyKind::Ref { .. } => unreachable!("a body with a reference is not lowered yet"),
             TyKind::Infer(_) | TyKind::Error => unreachable!("a body with an error is not lowered"),
         }
     }
@@ -310,6 +311,9 @@ impl<'a> Lowerer<'a> {
                 let [lhs, rhs] = self.operand_pair(place, value);
                 let place = self.place(place);
                 self.push(place, Rvalue::Binary { op, lhs, rhs }, node);
+            }
+            Expr::Ref { .. } | Expr::Deref(_) => {
+                unreachable!("a body with a reference is not lowered yet")
             }
             Expr::Drop(value) => self.lower(value, Dest::Discard),
             Expr::Block { stmts, tail } => {

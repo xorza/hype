@@ -21,4 +21,5 @@ fn main() {
     g.a.drop()
     true.x.drop()
     1.x.drop()
+    (loop { }).x.drop()
 }

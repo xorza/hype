@@ -17,6 +17,11 @@
       "end": "$",
       "patterns": [
         {
+          "comment": "A function of a type is under the type's name: a capital tells it from a module's.",
+          "match": "[A-Z][A-Za-z0-9_]*(?=\\.)",
+          "name": "entity.name.type.hype-hir"
+        },
+        {
           "match": "[A-Za-z_][A-Za-z0-9_]*(?=\\.)",
           "name": "entity.name.namespace.hype-hir"
         },
@@ -37,26 +42,7 @@
           "name": "variable.parameter.hype-hir"
         },
         {
-          "match": "(?<=: )(?:([iu](?:[1-9]|[1-5][0-9]|6[0-4])|[iu]size|f32|f64|bool|Never|\\(\\)|\\{[a-z]+\\})|([A-Za-z_][A-Za-z0-9_]*))(?=[,)]|$)",
-          "captures": {
-            "1": {
-              "name": "support.type.hype-hir"
-            },
-            "2": {
-              "name": "entity.name.type.hype-hir"
-            }
-          }
-        },
-        {
-          "match": "(?<=-> )(?:([iu](?:[1-9]|[1-5][0-9]|6[0-4])|[iu]size|f32|f64|bool|Never|\\(\\)|\\{[a-z]+\\})|([A-Za-z_][A-Za-z0-9_]*))(?=[,)]|$)",
-          "captures": {
-            "1": {
-              "name": "support.type.hype-hir"
-            },
-            "2": {
-              "name": "entity.name.type.hype-hir"
-            }
-          }
+          "include": "#type"
         },
         {
           "match": "->",
@@ -78,8 +64,9 @@
     },
     "expression": {
       "comment": "`value: Binding n: u32`: a label, a kind and its text, and a type.",
-      "match": "^ +(?:([A-Za-z_][A-Za-z0-9_]*)(: ))?(?:(Literal) (?:(-?(?:[0-9]+\\.[0-9]+(?:e-?[0-9]+)?|[0-9]+e-?[0-9]+|inf|NaN))|(-?[0-9]+)|(true|false)|(\\(\\)))|(Binding) ([A-Za-z_][A-Za-z0-9_]*(?:#[0-9]+)?)|(Let) (?:(mut) )?([A-Za-z_][A-Za-z0-9_]*(?:#[0-9]+)?)|(Call) ([A-Za-z_][A-Za-z0-9_]*)|(Field) ([A-Za-z_][A-Za-z0-9_]*)|(Assign)(?: ([A-Za-z_][A-Za-z0-9_]*))?|(Mul|Div|Rem|Add|Sub|Shl|Shr|BitAnd|BitXor|BitOr|Eq|Ne|Lt|Le|Gt|Ge|Neg|Not|And|Or)|([A-Za-z_][A-Za-z0-9_]*))(: )(?:([iu](?:[1-9]|[1-5][0-9]|6[0-4])|[iu]size|f32|f64|bool|Never|\\(\\)|\\{[a-z]+\\})|([A-Za-z_][A-Za-z0-9_]*))$",
-      "captures": {
+      "begin": "^ +(?:([A-Za-z_][A-Za-z0-9_]*)(: ))?(?:(Literal) (?:(-?(?:[0-9]+\\.[0-9]+(?:e-?[0-9]+)?|[0-9]+e-?[0-9]+|inf|NaN))|(-?[0-9]+)|(true|false)|(\\(\\)))|(Binding) ([A-Za-z_][A-Za-z0-9_]*(?:#[0-9]+)?)|(Let) (?:(mut) )?([A-Za-z_][A-Za-z0-9_]*(?:#[0-9]+)?)|(Call) (?:([A-Za-z_][A-Za-z0-9_]*)(\\.))?([A-Za-z_][A-Za-z0-9_]*)|(Field) ([A-Za-z_][A-Za-z0-9_]*)|(Assign)(?: ([A-Za-z_][A-Za-z0-9_]*))?|(Ref)(?: (mut))?|(Mul|Div|Rem|Add|Sub|Shl|Shr|BitAnd|BitXor|BitOr|Eq|Ne|Lt|Le|Gt|Ge|Neg|Not|And|Or)|([A-Za-z_][A-Za-z0-9_]*))(: )(?=(?:&(?:mut )?)*(?:\\(\\)|\\{[a-z]+\\}|[A-Za-z_][A-Za-z0-9_]*)$)",
+      "end": "$",
+      "beginCaptures": {
         "1": {
           "name": "variable.other.property.hype-hir"
         },
@@ -120,36 +107,68 @@
           "name": "keyword.other.hype-hir"
         },
         "14": {
-          "name": "entity.name.function.hype-hir"
+          "name": "entity.name.type.hype-hir"
         },
         "15": {
-          "name": "keyword.other.hype-hir"
+          "name": "punctuation.accessor.hype-hir"
         },
         "16": {
-          "name": "variable.other.property.hype-hir"
+          "name": "entity.name.function.hype-hir"
         },
         "17": {
           "name": "keyword.other.hype-hir"
         },
         "18": {
-          "name": "keyword.operator.hype-hir"
+          "name": "variable.other.property.hype-hir"
         },
         "19": {
-          "name": "keyword.operator.hype-hir"
-        },
-        "20": {
           "name": "keyword.other.hype-hir"
         },
+        "20": {
+          "name": "keyword.operator.hype-hir"
+        },
         "21": {
-          "name": "punctuation.separator.colon.hype-hir"
+          "name": "keyword.other.hype-hir"
         },
         "22": {
-          "name": "support.type.hype-hir"
+          "name": "storage.modifier.hype-hir"
         },
         "23": {
+          "name": "keyword.operator.hype-hir"
+        },
+        "24": {
+          "name": "keyword.other.hype-hir"
+        },
+        "25": {
+          "name": "punctuation.separator.colon.hype-hir"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#type"
+        }
+      ]
+    },
+    "type": {
+      "comment": "`&mut Player`: a type, behind each reference to it.",
+      "patterns": [
+        {
+          "match": "&",
+          "name": "keyword.operator.hype-hir"
+        },
+        {
+          "match": "\\bmut\\b",
+          "name": "storage.modifier.hype-hir"
+        },
+        {
+          "match": "(?<![A-Za-z0-9_])(?:[iu](?:[1-9]|[1-5][0-9]|6[0-4])|[iu]size|f32|f64|bool|Never)(?![A-Za-z0-9_])|(?<![A-Za-z0-9_])\\(\\)|\\{[a-z]+\\}",
+          "name": "support.type.hype-hir"
+        },
+        {
+          "match": "[A-Za-z_][A-Za-z0-9_]*",
           "name": "entity.name.type.hype-hir"
         }
-      }
+      ]
     }
   }
 }

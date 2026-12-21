@@ -30,6 +30,11 @@
     "path": {
       "patterns": [
         {
+          "comment": "A function of a type is under the type's name: a capital tells it from a module's.",
+          "match": "[A-Z][A-Za-z0-9_]*(?=\\.)",
+          "name": "entity.name.type.hype-mir"
+        },
+        {
           "match": "[A-Za-z_][A-Za-z0-9_]*(?=\\.)",
           "name": "entity.name.namespace.hype-mir"
         },

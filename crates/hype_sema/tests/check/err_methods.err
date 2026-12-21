@@ -1,0 +1,141 @@
+src/main.hype:11:8: error: `new` is already declared
+    fn new() -> Player { Player(hp: 2) }
+       ^^^
+src/main.hype:8:8: note: declared here
+    fn new() -> Player { Player(hp: 1) }
+       ^^^
+src/main.hype:12:8: error: `drop` is the language's name, and a program cannot declare it
+    fn drop(self: Self) { }
+       ^^^^
+src/main.hype:13:8: error: `i32` is the language's name, and a program cannot declare it
+    fn i32() { }
+       ^^^
+src/main.hype:14:20: error: `self` is a method's first parameter, and a `Self`, a `&Self` or a `&mut Self`
+    fn wrong(self: i32) { }
+                   ^^^
+src/main.hype:15:20: error: `self` is a method's first parameter, and a `Self`, a `&Self` or a `&mut Self`
+    fn other(self: &Other) { }
+                   ^^^^^^
+src/main.hype:16:26: error: `self` is a method's first parameter, and a `Self`, a `&Self` or a `&mut Self`
+    fn late(amount: i32, self: &Self) { }
+                         ^^^^
+src/main.hype:17:20: error: `self` is a method's first parameter, and a `Self`, a `&Self` or a `&mut Self`
+    fn twice(self: &&Self) { }
+                   ^^^^^^
+src/main.hype:18:15: error: the compiler does not check this yet
+    extern fn open(fd: i32) -> i32
+              ^^^^
+src/main.hype:19:5: error: the compiler does not check this yet
+    struct Inner { }
+    ^^^^^^^^^^^^^^^^
+src/main.hype:23:8: error: `hp` is already declared
+    fn hp(self: Self) -> i32 { 0 }
+       ^^
+src/main.hype:9:8: note: declared here
+    fn hp(self: &Self) -> i32 { self.hp }
+       ^^
+src/main.hype:26:6: error: `Missing` is not declared
+impl Missing { fn lost() -> Missing { missing } }
+     ^^^^^^^
+src/main.hype:27:6: error: the compiler does not check this yet
+impl i32 { fn big() { } }
+     ^^^
+src/main.hype:28:6: error: the compiler does not check this yet
+impl &Player { fn far() { } }
+     ^^^^^^^
+src/main.hype:29:6: error: the compiler does not check this yet
+impl Tile { fn mine() { } }
+     ^^^^
+src/main.hype:30:6: error: the compiler does not check this yet
+impl[T] Player { fn generic() { } }
+     ^
+src/main.hype:31:6: error: the compiler does not check this yet
+impl Shape for Player { fn area() { } }
+     ^^^^^
+src/main.hype:32:1: error: the compiler does not check this yet
+@lang impl Other { fn marked() { } }
+^^^^^
+src/main.hype:35:7: error: `Player` has no method `missing`
+    p.missing()
+      ^^^^^^^
+src/main.hype:36:12: error: `Player` has no method `missing`
+    Player.missing(1, true)
+           ^^^^^^^
+src/main.hype:37:11: error: `i32` has no method `abs`
+    5_i32.abs()
+          ^^^
+src/main.hype:38:7: error: `Player` has no field `abs`
+    r.abs
+      ^^^
+src/main.hype:39:7: error: `new` takes no `self`: it is called on the type, and on no value
+    p.new()
+      ^^^
+src/main.hype:8:8: note: declared here
+    fn new() -> Player { Player(hp: 1) }
+       ^^^
+src/main.hype:40:5: error: the compiler does not check this yet
+    Player.hp(r)
+    ^^^^^^^^^
+src/main.hype:41:5: error: the compiler does not check this yet
+    i32.max()
+    ^^^^^^^
+src/main.hype:42:5: error: the compiler does not check this yet
+    calls.now()
+    ^^^^^^^^^
+src/main.hype:43:5: error: `p` is not declared `mut`
+    p.heal(1)
+    ^
+src/main.hype:34:10: note: declared here
+fn calls(p: Player, r: &Player, mut m: Player) {
+         ^
+src/main.hype:44:5: error: this is behind a `&`, and only a `&mut` changes what it refers to
+    r.heal(2)
+    ^
+src/main.hype:45:5: error: expected 1 argument, found 0
+    m.heal()
+    ^^^^^^^^
+src/main.hype:46:5: error: expected 1 argument, found 2
+    m.heal(1, 2)
+    ^^^^^^^^^^^^
+src/main.hype:47:12: error: expected `i32`, found `bool`
+    m.heal(true)
+           ^^^^
+src/main.hype:48:5: error: expected 0 arguments, found 1
+    Player.new(1).drop()
+    ^^^^^^^^^^^^^
+src/main.hype:49:10: error: `secret` is private to its module
+    Tile.secret()
+         ^^^^^^
+src/world.hype:6:8: note: declared here
+    fn secret() { }
+       ^^^^^^
+src/main.hype:50:17: error: `close` is private to its module
+    Tile.open().close()
+                ^^^^^
+src/world.hype:8:8: note: declared here
+    fn close(self: Self) { }
+       ^^^^^
+src/main.hype:52:5: error: the compiler does not check this yet
+    m.move().heal(1)
+    ^^^^^^
+src/main.hype:53:5: error: `lost` is not declared
+    lost.move()
+    ^^^^
+src/main.hype:54:5: error: `lost` is not declared
+    lost()
+    ^^^^
+src/main.hype:55:16: error: `Never` has no method `heal`
+    (loop { }).heal(1)
+               ^^^^
+src/world.hype:9:22: error: `Secret` is private: what a `pub` item declares names only `pub` types, traits and effects
+    pub fn leak() -> Secret { Secret() }
+                     ^^^^^^
+src/world.hype:3:8: note: declared here
+struct Secret { }
+       ^^^^^^
+src/world.hype:10:40: error: `Secret` is private: what a `pub` item declares names only `pub` types, traits and effects
+    pub fn takes(self: &Self, secret: &Secret) { }
+                                       ^^^^^^
+src/world.hype:3:8: note: declared here
+struct Secret { }
+       ^^^^^^

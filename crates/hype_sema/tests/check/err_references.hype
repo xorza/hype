@@ -1,0 +1,43 @@
+struct Player { hp: i32 }
+
+fn changes(a: i32, mut b: i32, r: &i32, p: &Player, mut q: Player) {
+    let w = &mut a
+    *r = 1
+    p.hp = 2
+    let hp = &mut p.hp
+    let shared = &q
+    shared.hp += 1
+    let x: &mut i32 = &b
+    let y: &i32 = &mut b
+    let z: &i32 = &true
+    let v: &i64 = &5_i32
+    *a
+    *5
+    &b
+    (r == r).drop()
+    -r
+    let s: Self = q
+    r = &b
+}
+
+struct View { best: &mut i32 }
+
+fn through(shared: &View, deep: &&mut i32, view: View) {
+    *shared.best = 1
+    **deep = 2
+    let w = &mut *shared.best
+    view.best = w
+}
+
+fn result() -> &Missing { loop { } }
+
+fn exact(never: &Never, wide: &&i64) -> &i32 {
+    let m: &Missing = &5
+    let n: &&i32 = wide
+    let o: &i32 = &loop { }
+    never
+}
+
+fn lost() -> i32 {
+    *loop { }
+}

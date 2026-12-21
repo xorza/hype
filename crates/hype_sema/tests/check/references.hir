@@ -1,0 +1,146 @@
+main.hit(q: &mut Player) -> ()
+  Block: ()
+    value: Assign Sub: ()
+      Field hp: i32
+        Deref: Player
+          Binding q: &mut Player
+      Literal 10: i32
+main.read(p: &Player) -> i32
+  Block: i32
+    value: Field hp: i32
+      Deref: Player
+        Binding p: &Player
+main.locals(mut a: i32) -> i32
+  Block: i32
+    Let r: &i32
+      Ref: &i32
+        Binding a: i32
+    Let n: i32
+      Deref: i32
+        Binding r: &i32
+    Let w: &mut i32
+      Ref mut: &mut i32
+        Binding a: i32
+    Assign: ()
+      Deref: i32
+        Binding w: &mut i32
+      Add: i32
+        Binding n: i32
+        Literal 1: i32
+    Let rr: &&i32
+      Ref: &&i32
+        Binding r: &i32
+    Let five: &i64
+      Ref: &i64
+        Literal 5: i64
+    Let six: &mut u8
+      Ref mut: &mut u8
+        Literal 6: u8
+    Assign Add: ()
+      Deref: u8
+        Binding six: &mut u8
+      Literal 1: u8
+    Let sum: i32
+      Add: i32
+        Deref: i32
+          Deref: &i32
+            Binding rr: &&i32
+        Binding n: i32
+    Drop: ()
+      Add: i32
+        Deref: i32
+          Binding w: &mut i32
+        Binding sum: i32
+    Drop: ()
+      Eq: bool
+        Deref: i64
+          Binding five: &i64
+        Literal 5: i64
+    value: Deref: i32
+      Ref: &i32
+        Binding a: i32
+main.fields(mut p: Player, mut best: i32) -> ()
+  Block: ()
+    Let hp: &mut i32
+      Ref mut: &mut i32
+        Field hp: i32
+          Binding p: Player
+    Assign Add: ()
+      Deref: i32
+        Binding hp: &mut i32
+      Literal 1: i32
+    Call hit: ()
+      Ref mut: &mut Player
+        Binding p: Player
+    Let view: View
+      Struct: View
+        player: Ref: &Player
+          Binding p: Player
+        best: Ref mut: &mut i32
+          Binding best: i32
+    Assign: ()
+      Deref: i32
+        Field best: &mut i32
+          Binding view: View
+      Field hp: i32
+        Deref: Player
+          Field player: &Player
+            Binding view: View
+    Drop: ()
+      Call read: i32
+        Field player: &Player
+          Binding view: View
+    value: Drop: ()
+      Call read: i32
+        Ref: &Player
+          Struct: Player
+            hp: Literal 1: i32
+main.through(view: View, unique: &mut View, twice: &mut &mut i32) -> ()
+  Block: ()
+    Assign: ()
+      Deref: i32
+        Field best: &mut i32
+          Binding view: View
+      Literal 1: i32
+    Assign: ()
+      Deref: i32
+        Field best: &mut i32
+          Deref: View
+            Binding unique: &mut View
+      Literal 2: i32
+    Assign: ()
+      Deref: i32
+        Deref: &mut i32
+          Binding twice: &mut &mut i32
+      Literal 3: i32
+    Let again: &mut i32
+      Ref mut: &mut i32
+        Deref: i32
+          Field best: &mut i32
+            Deref: View
+              Binding unique: &mut View
+    value: Assign Add: ()
+      Deref: i32
+        Binding again: &mut i32
+      Literal 1: i32
+main.walk(node: &Node) -> i32
+  Block: i32
+    value: Add: i32
+      Field value: i32
+        Deref: Node
+          Field next: &Node
+            Deref: Node
+              Field next: &Node
+                Deref: Node
+                  Binding node: &Node
+      Field value: i32
+        Deref: Node
+          Field next: &Node
+            Deref: Node
+              Field back: &mut Node
+                Deref: Node
+                  Binding node: &Node
+main.never() -> &i32
+  Block: Never
+    value: Loop: Never
+      Block: ()
