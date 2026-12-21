@@ -142,6 +142,8 @@ pub(crate) enum Expr {
         start: ExprId,
         end: ExprId,
     },
+    /// The number of values of the array or the slice the place holds, a `usize`.
+    Len(ExprId),
     /// A `&Array[T, N]` or a `&mut Array[T, N]` taken where its place states a `&[T]` or a
     /// `&mut [T]`: a reference to a slice of every value of the array.
     Unsize(ExprId),
@@ -389,6 +391,10 @@ impl Hir {
             Expr::Unsize(reference) => {
                 children[0] = ("", Some(reference));
                 out.write_str("Unsize")
+            }
+            Expr::Len(of) => {
+                children[0] = ("", Some(of));
+                out.write_str("Len")
             }
             Expr::Unary { op, operand } => {
                 children[0] = ("", Some(operand));

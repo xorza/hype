@@ -5,8 +5,10 @@ pub enum Option[T] { Some { value: T }, None }
 // One of the wrong kind; a name no lang item has; an item not named as the one it marks.
 @lang(result)
 struct Result { ok: i32 }
-@lang(range)
+@lang(ranges)
 enum Range { Full }
+@lang(range)
+enum Span { Full }
 @lang(option)
 enum Maybe[T] { Just { value: T }, Nothing }
 
@@ -54,6 +56,9 @@ fn calls(n: i32, u: u8, a: Array[u8, 2]) {
 
 // A variant is no type.
 fn typed(x: None) { }
+
+// A range of the struct of another shape.
+fn ranged() { let r = 0_u8..9 }
 //- other
 // The second of one item; one of another shape; one not marked.
 @lang(option)
@@ -62,6 +67,22 @@ pub enum Option[T] { Some { value: T }, None }
 pub enum Result[T] { Ok { value: T }, Err { value: T } }
 @lang(copy)
 pub trait Copy { fn copy(self: &Self) -> Self }
+@lang(range)
+pub struct Range[T] { start: T, end: i32 }
+// An iterator whose `next` gives no `Option`, of the shape the marker asks.
+@lang(iterator)
+pub trait Iterator {
+    type Item
+    fn next(self: &mut Self) -> Self.Item
+}
+struct Forever { }
+impl Iterator for Forever {
+    type Item = i32
+    fn next(self: &mut Self) -> i32 { 1 }
+}
+fn forever() {
+    for n in Forever() { }
+}
 // A trait without an item the compiler calls, and with one of other parameters.
 @lang(add)
 pub trait Add[Rhs] { fn add(self: Self, rhs: Rhs) -> Self }

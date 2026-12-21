@@ -519,6 +519,28 @@ impl<'p> Resolver<'p> {
         }
     }
 
+    /// Whether `def`, the struct marked as `item`, has the shape the compiler builds it by:
+    /// one type parameter, and the fields `item` names in their order, each of its type.
+    pub(crate) fn is_lang_struct(&self, item: LangItem, def: DefId) -> bool {
+        let program = &*self.program;
+        let Some(fields) = program.adt_fields(def) else {
+            return false;
+        };
+        let generics = program.generics[def].clone();
+        let params =
+            &program.generic_params[index::to_usize(generics.start)..index::to_usize(generics.end)];
+        let fields = program.fields(fields);
+        params.len() == item.params().len()
+            && params
+                .iter()
+                .all(|param| matches!(param.kind, GenericKind::Ty { .. }))
+            && fields.len() == item.fields().len()
+            && fields.iter().zip(item.fields()).all(|(field, name)| {
+                program.symbols[field.name] == **name
+                    && matches!(program.types[field.ty], TyKind::Param(param) if param.index == 0)
+            })
+    }
+
     /// Whether the name at `token`, which no binding has, is `Some`, `None`, `Ok` or `Err`:
     /// a pattern that writes one matches the variant, as no binding is named so.
     pub(crate) fn is_lang_variant(&self, token: TokenId) -> bool {
@@ -1609,6 +1631,14 @@ impl<'p> Resolver<'p> {
                 });
                 let is_shape = self.program.generics[def].len() == 1 + item.params().len();
                 if (is_marker && has_any) || !has_items || !is_shape {
+                    let at = self.program.def_location(def);
+                    self.error(SemaError::LangShape { item, at });
+                }
+                continue;
+            }
+            if item.kind() == DefKind::Struct {
+                // A struct whose fields are in error is reported.
+                if self.program.adt_fields(def).is_some() && !self.is_lang_struct(item, def) {
                     let at = self.program.def_location(def);
                     self.error(SemaError::LangShape { item, at });
                 }

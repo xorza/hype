@@ -25,3 +25,6 @@ fn listed(v: Vec[i32]) { }
 src/main.hype:15:33: error: `checked_from` gives the item marked `@lang(option)`, which no package of the program declares
 fn checked(n: i32) { let byte = u8.checked_from(n) }
                                 ^^^^^^^^^^^^^^^^^^
+src/main.hype:17:33: error: this range is the item marked `@lang(range)`, which no package of the program declares
+fn ranged(n: i32) { let range = 0..n }
+                                ^^^^

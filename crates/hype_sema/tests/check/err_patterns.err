@@ -10,7 +10,7 @@ src/main.hype:25:19: error: this `match` does not cover `3`
 src/main.hype:29:19: error: this `match` does not cover `(a: true, b: true)`
     let d = match (a: flag, b: flag) {
                   ^^^^^^^^^^^^^^^^^^
-src/main.hype:34:9: error: a `let` pattern matches every value, and this one does not match `Shape.Rect(w: _, h: _)`
+src/main.hype:34:9: error: a pattern of `let` or `for` matches every value, and this one does not match `Shape.Rect(w: _, h: _)`
     let Shape.Circle(r) = Shape.Empty
         ^^^^^^^^^^^^^^^
 src/main.hype:43:9: error: no value reaches this pattern

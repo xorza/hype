@@ -24,10 +24,10 @@ pub(super) const ABSENT: u32 = 1;
 /// it.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Fallible {
-    item: LangItem,
+    pub(super) item: LangItem,
     pub(super) ty: TyId,
     /// `T`, what `Some` and `Ok` hold.
-    value: TyId,
+    pub(super) value: TyId,
     /// `E`, what `Err` holds; `None` for an `Option`.
     error: Option<TyId>,
 }
@@ -426,7 +426,7 @@ impl Checker<'_> {
 
     /// The pattern of the variant at `variant` of `fallible`, with `held` for what it holds
     /// where it holds anything.
-    fn variant_pat(
+    pub(super) fn variant_pat(
         &mut self,
         fallible: Fallible,
         variant: u32,

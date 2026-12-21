@@ -1874,6 +1874,12 @@ stack holds.
   refused at the call, as Batch 9a decided, where the item said not found; `std` has no
   `unwrap` until `panic` in 13a, so the corpus case writes its own; `else` and `if let` on a
   `Result` whose error is must-close are tested with those forms, in the next item.
+- **Batch 11, `for` counts through a range of integers and an array or a slice it is lent
+  itself**, a `while` in `Hir`, and goes through `Iterator` and `IntoIterator` for every other
+  type, a `loop` and a `match`: `std` cannot implement `Iterator` for `Range[T]` of 130
+  integer types, which share no trait, nor for a lent slice before an iterator can hold one
+  through its associated type, the cost the views decision names. As a number's operators stay
+  the compiler's.
 
 ## Decisions for batches 6 to 16
 
@@ -2014,6 +2020,13 @@ with its item.
   the float holds that, `x < -2^(w-1)` where it does not, then `fcvtzs` or `fcvtzu`. Refused:
   converting first and checking the integer, as `fcvtzs` saturates (the Arm A64 reference's
   `FCVTZS`, scalar, integer), and an `i64` cannot tell `2^63` from `i64::MAX` then.
+- **`for` takes an `Iterator` as it is and an `IntoIterator` through `into_iter`**, asked in
+  that order of the value's type; the value is given as any other, so an iterator in a
+  binding is written `it.move()`. Rust has one route, `IntoIterator::into_iter` of every
+  value, through `impl<I: Iterator> IntoIterator for I`
+  ([reference: `for`](https://doc.rust-lang.org/reference/expressions/loop-expr.html#iterator-loops)).
+  Refused for now: that blanket impl, which the coherence here, with no reasoning that a type
+  does not implement a trait, reads as overlapping every other impl of `IntoIterator`.
 - **`fail` needs a function that returns a `Result`**: an `Option` holds no error to return,
   and `return None` says that. Refused: `fail` as `return None`, which would read the value
   it is given and drop it.
@@ -2101,11 +2114,6 @@ The batches follow what each stands on, and three things come before their first
   Reflection stays last: it stands on traits and on text.
 - **A batch that held two things is two**, a letter each, so every commit ends at a command
   that does something new and the numbers other sections name stay.
-
-## Batch 11: Options, results and iteration
-
-- [ ] `for`: `a..b` as a `Range`, the two iteration traits, the lowering to `loop` and `match`.
-  Tests: `0..0` and `0..1`; over `&` and `&mut` of an array; `break` and `continue` inside.
 
 ## Batch 12: `dyn` and closures
 

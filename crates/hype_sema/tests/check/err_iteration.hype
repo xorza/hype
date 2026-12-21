@@ -1,0 +1,41 @@
+// `for` goes through ranges of integers, arrays and slices it is lent, and iterators; a
+// `..=` is not checked yet, and a pattern of `for` matches every value.
+@lang(option)
+enum Option[@must_close T] { Some { value: T }, None }
+
+@lang(range)
+struct Range[T] { start: T, end: T }
+
+@lang(iterator)
+trait Iterator {
+    type Item
+    fn next(self: &mut Self) -> Option[Self.Item]
+}
+
+fn wrong(values: Array[i32, 3], x: f64) {
+    for v in values { }
+    for i in 0.0..x { }
+    for b in true { }
+    for i in 0..10 { }
+    let r = 0_u8..=9
+}
+
+fn mismatched() {
+    let r = 0_u8..300_i32
+}
+
+fn refutable() {
+    for 1 in 0_u8..3 { }
+}
+
+struct Countdown { left: u32 }
+
+impl Iterator for Countdown {
+    type Item = u32
+    fn next(self: &mut Self) -> Option[u32] { None }
+}
+
+// An iterator is given as any other value: `.move()` where it is not copied.
+fn unmoved(countdown: Countdown) {
+    for n in countdown { }
+}

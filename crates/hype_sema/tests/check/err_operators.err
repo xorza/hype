@@ -70,7 +70,7 @@ src/main.hype:30:18: error: expected `bool`, found `u8`
 src/main.hype:31:18: error: expected `u8`, found `i32`
     let y = u << 1_i32
                  ^^^^^
-src/main.hype:32:13: error: the compiler does not check this yet
+src/main.hype:32:13: error: this range is the item marked `@lang(range)`, which no package of the program declares
     let z = 1_i32..2_i32
             ^^^^^^^^^^^^
 src/main.hype:34:5: error: this operator does not take `bool`

@@ -1,0 +1,71 @@
+//- package
+name = "corpus.loops"
+unsafe = true
+dependencies = (std: (path: "../library/std"))
+//- main
+use std.iter.Iterator
+use std.iter.IntoIterator
+
+unsafe extern fn debug_i64(x: i64)
+
+fn say(x: i64) { unsafe { debug_i64(x) } }
+
+struct Countdown { left: i64 }
+
+impl Iterator for Countdown {
+    type Item = i64
+    fn next(self: &mut Self) -> Option[i64] {
+        if self.left == 0 { return None }
+        self.left -= 1
+        self.left
+    }
+}
+
+struct Rocket { seconds: i64 }
+
+impl IntoIterator for Rocket {
+    type IntoIter = Countdown
+    fn into_iter(self: Self) -> Countdown { Countdown(left: self.seconds) }
+}
+
+// How many times a range runs its body.
+fn times(start: i64, end: i64) -> i64 {
+    mut count = 0_i64
+    for _ in start..end { count += 1 }
+    count
+}
+
+// 0 and 1 of `0..0` and `0..1`; 1 of `-1..0` in one bit; 254 the last of a `u8` range that
+// ends at its largest; 60, 600 and 63 of an array read, changed, and read as a slice, each a
+// tenth and one; 1, 3 and
+// 4 of a `continue` and a `break`; 2, 1 and 0 of a countdown, and 3 of one made by `for`.
+fn main() {
+    say(times(0, 0))
+    say(times(0, 1))
+    mut bits = 0_i64
+    for _ in -1_i1..0 { bits += 1 }
+    say(bits)
+    mut last = 0_u8
+    for i in 250_u8..255 { last = i }
+    say(i64.from(last))
+    mut values = [10_i64, 20, 30]
+    mut sum = 0_i64
+    for v in &values { sum += *v }
+    say(sum)
+    for v in &mut values { *v *= 10 }
+    say(values[0] + values[1] + values[2])
+    let slice: &[i64] = &values
+    mut count = 0_i64
+    for v in slice { count += *v / 10 + 1 }
+    say(count)
+    for i in 0..10_i64 {
+        if i == 0 { continue }
+        if i == 2 { continue }
+        say(i)
+        if i == 4 { break }
+    }
+    for n in Countdown(left: 3) { say(n) }
+    mut total = 0_i64
+    for n in Rocket(seconds: 3) { total += n }
+    say(total)
+}

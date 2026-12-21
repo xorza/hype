@@ -383,6 +383,17 @@ pub(crate) enum SemaError {
         ty: TyId,
         at: Location,
     },
+    /// The value a `for` loop is given, of `ty`, which it goes through no way.
+    NotIterable {
+        ty: TyId,
+        at: Location,
+    },
+    /// `next` of the `Iterator` a `for` loop calls, which gives `ty`, no `Option`: the trait
+    /// marked `@lang(iterator)` declares it so.
+    NextNotOption {
+        ty: TyId,
+        at: Location,
+    },
     /// `fail` in a function that returns no `Result`.
     FailOutsideResult {
         at: Location,
@@ -629,7 +640,8 @@ pub(crate) enum SemaError {
         missing: Symbol,
         at: Location,
     },
-    /// A `let` whose pattern may not match: `missing` is a value it does not.
+    /// A pattern of `let`, `if let` or `for` that may not match: `missing` is a value it
+    /// does not.
     Refutable {
         missing: Symbol,
         at: Location,
@@ -814,6 +826,8 @@ pub(crate) enum LangUse {
     Name,
     /// `T.checked_from(x)` gives an `Option`.
     Checked,
+    /// `a..b` is a `Range`.
+    Range,
 }
 
 /// A function of a number type that converts a number, as `DESIGN.md`'s Numbers section
@@ -983,6 +997,7 @@ impl SemaError {
                     item.marker(),
                     match item.kind() {
                         DefKind::Enum => "an enum",
+                        DefKind::Struct => "a struct",
                         DefKind::Trait => "a trait",
                         kind => unreachable!("no lang item is a {kind:?}"),
                     }
@@ -1014,6 +1029,7 @@ impl SemaError {
                     LangUse::Operator => "this operator calls the trait",
                     LangUse::Name => "this names the item",
                     LangUse::Checked => "`checked_from` gives the item",
+                    LangUse::Range => "this range is the item",
                 };
                 (
                     format!(
@@ -1432,6 +1448,22 @@ impl SemaError {
                 ),
                 at,
             ),
+            Self::NotIterable { ty, at } => (
+                format!(
+                    "`for` takes a range of integers, a reference to an array or a slice, or a \
+                     value whose type implements `Iterator` or `IntoIterator`, and this is {}",
+                    program.ty_phrase(ty)
+                ),
+                at,
+            ),
+            Self::NextNotOption { ty, at } => (
+                format!(
+                    "`for` takes an `Option` from `next` of the trait marked `@lang(iterator)`, \
+                     and it gives {}",
+                    program.ty_phrase(ty)
+                ),
+                at,
+            ),
             Self::FailOutsideResult { at } => (
                 String::from("`fail` returns an error, and this function returns no `Result`"),
                 at,
@@ -1633,7 +1665,7 @@ impl SemaError {
             ),
             Self::Refutable { missing, at } => (
                 format!(
-                    "a `let` pattern matches every value, and this one does not match `{}`",
+                    "a pattern of `let` or `for` matches every value, and this one does not match `{}`",
                     symbol(missing)
                 ),
                 at,

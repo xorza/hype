@@ -34,6 +34,6 @@ src/main.hype:57:14: error: `ParseError` is not copyable, and is taken out only 
 src/main.hype:63:13: error: `e` is must-close, and is neither closed nor passed on here
     let a = open(id) catch e { 0_i32 }
             ^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:68:12: error: a `let` pattern matches every value, and this one does not match `0`
+src/main.hype:68:12: error: a pattern of `let` or `for` matches every value, and this one does not match `0`
     if let 1 = find(id) { }
            ^

@@ -658,6 +658,12 @@ impl<'a> Lowerer<'a> {
                 let place = self.place_of(dest, expr);
                 self.push(place, Rvalue::Unsize(reference), node);
             }
+            Expr::Len(of) => {
+                let of = self.place(of);
+                self.note_read(of, node);
+                let place = self.place_of(dest, expr);
+                self.push(place, Rvalue::Len(of), node);
+            }
             // An operation runs with nowhere for its value to go too, as it may panic.
             Expr::Unary { op, operand } => {
                 let operand = self.operand(operand);

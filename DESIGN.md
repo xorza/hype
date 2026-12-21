@@ -284,6 +284,7 @@ loop {
 - No parentheses around the condition; braces are required.
 - `loop` does not return a value, nor do `while` and an `if` without `else`: each has the type `()`, and a `loop` with no `break` the type `Never`. The branches of an `if` with `else` have one type, which is the `if`'s.
 - `break` leaves the innermost loop and `continue` goes to its next turn.
+- `a..b` is the library's `Range`, from `a` and before `b`. `for` counts through a range of integers, lends each value of an array or a slice it is given a `&` or a `&mut` of, and calls `next` of a value whose type implements `Iterator` until it gives `None`, or of what `into_iter` gives for one that implements `IntoIterator`. The value is given as any other: `for n in it.move()`. Its pattern matches every value.
 - Loops have no labels. Nested loops are exited through a function with `return`.
 
 ### Modules

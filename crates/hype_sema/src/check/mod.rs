@@ -42,6 +42,7 @@ use crate::value::{Value, ValueId};
 mod comptime;
 mod fallible;
 mod infer;
+mod iteration;
 mod number;
 mod operator;
 mod overload;
@@ -1284,6 +1285,11 @@ impl<'p> Checker<'p> {
                 let (body, _) = self.loop_body(body);
                 self.push(Expr::While { cond, body }, self.unit, node)
             }
+            Node::For {
+                pattern,
+                iterable,
+                body,
+            } => self.for_(pattern, iterable, body, node),
             Node::Loop { body } => {
                 let (body, has_break) = self.loop_body(body);
                 let ty = if has_break { self.unit } else { self.never };
@@ -1969,7 +1975,8 @@ impl<'p> Checker<'p> {
             }
             Operator::Logic(op) => self.logic(op, lhs, rhs, node),
             Operator::Assign(op) => self.assign(op, lhs, rhs, node),
-            Operator::Range => self.unsupported(node),
+            Operator::Range => self.range_value(lhs, rhs, node, expect),
+            Operator::RangeInclusive => self.unsupported(node),
         }
     }
 

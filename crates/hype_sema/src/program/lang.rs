@@ -29,6 +29,9 @@ pub(crate) enum LangItem {
     Index,
     IndexMut,
     From,
+    Range,
+    Iterator,
+    IntoIterator,
 }
 
 /// What the compiler knows of a lang item: how it is named and the shape it has.
@@ -38,6 +41,8 @@ struct LangSpec {
     kind: DefKind,
     params: &'static [&'static str],
     variants: &'static [LangVariant],
+    /// A struct's fields, each of the type of its one parameter.
+    fields: &'static [&'static str],
     items: &'static [LangTraitItem],
 }
 
@@ -54,6 +59,25 @@ impl LangSpec {
             kind: DefKind::Enum,
             params,
             variants,
+            fields: &[],
+            items: &[],
+        }
+    }
+
+    /// A struct of one type parameter, whose fields are each of that type.
+    const fn structure(
+        marker: &'static str,
+        name: &'static str,
+        param: &'static [&'static str; 1],
+        fields: &'static [&'static str],
+    ) -> Self {
+        Self {
+            marker,
+            name,
+            kind: DefKind::Struct,
+            params: param,
+            variants: &[],
+            fields,
             items: &[],
         }
     }
@@ -70,6 +94,7 @@ impl LangSpec {
             kind: DefKind::Trait,
             params,
             variants: &[],
+            fields: &[],
             items,
         }
     }
@@ -194,10 +219,35 @@ const SPECS: [LangSpec; LangItem::ALL.len()] = [
         &[function("index_mut", INDEX)],
     ),
     LangSpec::traits("from", "From", &["T"], &[function("from", &["value"])]),
+    LangSpec::structure("range", "Range", &["T"], &["start", "end"]),
+    LangSpec::traits(
+        "iterator",
+        "Iterator",
+        &[],
+        &[
+            LangTraitItem {
+                name: "Item",
+                params: None,
+            },
+            function("next", &["self"]),
+        ],
+    ),
+    LangSpec::traits(
+        "into_iterator",
+        "IntoIterator",
+        &[],
+        &[
+            LangTraitItem {
+                name: "IntoIter",
+                params: None,
+            },
+            function("into_iter", &["self"]),
+        ],
+    ),
 ];
 
 impl LangItem {
-    const ALL: [Self; 19] = [
+    const ALL: [Self; 22] = [
         Self::Option,
         Self::Result,
         Self::Copy,
@@ -217,6 +267,9 @@ impl LangItem {
         Self::Index,
         Self::IndexMut,
         Self::From,
+        Self::Range,
+        Self::Iterator,
+        Self::IntoIterator,
     ];
 
     /// The item a marker names by `name`, as `option` in `@lang(option)`.
@@ -253,6 +306,11 @@ impl LangItem {
     /// The variants of an enum, in their order.
     pub(crate) const fn variants(self) -> &'static [LangVariant] {
         self.spec().variants
+    }
+
+    /// The fields of a struct, in their order, each of the type of its parameter.
+    pub(crate) const fn fields(self) -> &'static [&'static str] {
+        self.spec().fields
     }
 
     /// The items a trait declares, by which the compiler calls it: each it has, among any
@@ -333,6 +391,19 @@ impl fmt::Display for LangShape {
                     )?,
                     None => write!(f, "{before}the associated type `{}`", declared.name)?,
                 }
+            }
+            return Ok(());
+        }
+        if item.kind() == DefKind::Struct {
+            write!(f, "`{}{params}` is a struct with the fields ", item.name())?;
+            let fields = item.fields();
+            for (nth, field) in fields.iter().enumerate() {
+                let before = match nth {
+                    0 => "",
+                    _ if nth + 1 == fields.len() => " and ",
+                    _ => ", ",
+                };
+                write!(f, "{before}`{field}: {params}`", params = item.params()[0])?;
             }
             return Ok(());
         }
@@ -463,6 +534,14 @@ mod tests {
             LangItem::Add.shape().to_string(),
             "`Add[Rhs]` is a trait with the associated type `Output` and the function \
              `add(self, rhs)`"
+        );
+        assert_eq!(
+            LangItem::Range.shape().to_string(),
+            "`Range[T]` is a struct with the fields `start: T` and `end: T`"
+        );
+        assert_eq!(
+            LangItem::Iterator.shape().to_string(),
+            "`Iterator` is a trait with the associated type `Item` and the function `next(self)`"
         );
         assert_eq!(
             LangItem::Ord.shape().to_string(),
