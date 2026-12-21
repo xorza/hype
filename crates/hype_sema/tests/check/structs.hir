@@ -31,7 +31,8 @@ main.step(mut body: Body, dt: f32) -> Body
       Field velocity: Vec2
         Binding body: Body
       Call origin: Vec2
-    value: Binding body: Body
+    value: Move: Body
+      Binding body: Body
 main.make(mass: f32) -> Body
   Block: Body
     value: Struct: Body

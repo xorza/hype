@@ -127,6 +127,22 @@ pub(crate) enum SemaError {
     BehindShared {
         at: Location,
     },
+    /// A place given away by its bare name, of a type that is not copied.
+    NotCopyable {
+        ty: TyId,
+        at: Location,
+    },
+    /// What is reached through a reference, given away or taken, of a type that is not copied.
+    MoveOutOfReference {
+        at: Location,
+    },
+    /// A place read, lent, moved or assigned a part of where it may hold no value: `moved` is
+    /// what was moved out of it, where that is written. The two are one place where a turn of
+    /// a loop moves what an earlier turn moved.
+    UseAfterMove {
+        at: Location,
+        moved: Location,
+    },
     /// `at` is the field's name.
     NoField {
         ty: TyId,
@@ -369,6 +385,29 @@ impl SemaError {
                 String::from("this is behind a `&`, and only a `&mut` changes what it refers to"),
                 at,
             ),
+            Self::NotCopyable { ty, at } => (
+                format!(
+                    "{} is not copyable: `.move()` gives it away",
+                    program.ty_phrase(ty)
+                ),
+                at,
+            ),
+            Self::MoveOutOfReference { at } => (
+                String::from(
+                    "this is behind a reference, and what is not copyable is not moved out of one",
+                ),
+                at,
+            ),
+            Self::UseAfterMove { at, moved } => {
+                let how = if at == moved {
+                    "moved here, in an earlier turn of the loop"
+                } else {
+                    "moved here"
+                };
+                notes = note(how, moved);
+                let message = format!("`{}` was moved, and holds no value here", text(moved));
+                (message, at)
+            }
             Self::NoField { ty, at } => (
                 format!("{} has no field `{}`", program.ty_phrase(ty), text(at)),
                 at,

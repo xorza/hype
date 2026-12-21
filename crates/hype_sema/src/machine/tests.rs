@@ -130,7 +130,7 @@ fn main() {
 }
 
 #[test]
-fn a_struct_is_copied_field_by_field() {
+fn a_struct_moves_with_every_field() {
     let main = "
 struct Point { x: i64, y: i64 }
 struct Line { tag: u8, from: Point, to: Point }
@@ -141,14 +141,15 @@ fn main() {
     mut line = Line(tag: 7, from: Point(x: 1, y: 2), to: swap(Point(x: 3, y: 4)))
     unsafe { debug_i64(line.to.x * 10 + line.to.y) }
     line.from.y += line.to.x
-    line.to = swap(line.from)
+    line.to = swap(Point(x: line.from.x, y: line.from.y))
     unsafe { debug_i64(line.to.x * 10 + line.to.y) }
-    let copy = line
-    line.from.x = 9
-    unsafe { debug_i64(copy.from.x * 10 + line.from.x) }
-    if line.tag == 7 { unsafe { debug_i64(copy.from.y) } }
+    let from_x = line.from.x
+    mut moved = line.move()
+    moved.from.x = 9
+    unsafe { debug_i64(from_x * 10 + moved.from.x) }
+    if moved.tag == 7 { unsafe { debug_i64(moved.from.y) } }
 }";
-    // `to` is (4, 3); `from.y` is 2 + 4, so `to` is (6, 1); the copy keeps `from.x`.
+    // `to` is (4, 3); `from.y` is 2 + 4, so `to` is (6, 1); `moved` holds what `line` held.
     assert_eq!(printed(main), [43, 61, 19, 6]);
 }
 
@@ -355,7 +356,7 @@ fn locals_take_as_many_bytes_as_the_bound() {
         }
         writeln!(
             main,
-            "fn deep(n: u32, s: S7) {{ if n > 0 {{ deep(n - 1, s) }} }}\n\
+            "fn deep(n: u32, s: S7) {{ if n > 0 {{ deep(n - 1, s.move()) }} }}\n\
              fn main() {{ deep({depth}, s7()) }}"
         )
         .unwrap();
@@ -364,7 +365,7 @@ fn locals_take_as_many_bytes_as_the_bound() {
     assert_eq!(Checked::new(&source(7_994)).outcome(), Outcome::Returned);
 
     let deeper = Checked::new(&source(7_995));
-    let at = deeper.at("deep(n - 1, s)");
+    let at = deeper.at("deep(n - 1, s.move())");
     assert_eq!(deeper.outcome(), Outcome::TooDeep { at });
 }
 

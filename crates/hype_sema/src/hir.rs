@@ -113,6 +113,9 @@ pub(crate) enum Expr {
     /// `*reference`, written or what a field or a method reached through a reference goes
     /// through.
     Deref(ExprId),
+    /// A value given away out of the place it is in, which holds none after it: `place.move()`,
+    /// or a place that is returned, dropped or taken by a method as its `self`.
+    Move(ExprId),
     /// `value.drop()`
     Drop(ExprId),
     Block {
@@ -257,6 +260,10 @@ impl Hir {
             Expr::Deref(reference) => {
                 children[0] = ("", Some(reference));
                 out.write_str("Deref")
+            }
+            Expr::Move(place) => {
+                children[0] = ("", Some(place));
+                out.write_str("Move")
             }
             Expr::Drop(value) => {
                 children[0] = ("", Some(value));

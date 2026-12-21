@@ -1,0 +1,323 @@
+main.Player.new(hp: i32) -> Player
+  Block: Player
+    value: Struct: Player
+      hp: Binding hp: i32
+      pack: Struct: Pack
+        weight: Literal 1: u32
+main.Player.clone(self: &Player) -> Player
+  Block: Player
+    value: Struct: Player
+      hp: Field hp: i32
+        Deref: Player
+          Binding self: &Player
+      pack: Struct: Pack
+        weight: Field weight: u32
+          Field pack: Pack
+            Deref: Player
+              Binding self: &Player
+main.Player.hp(self: &Player) -> i32
+  Block: i32
+    value: Field hp: i32
+      Deref: Player
+        Binding self: &Player
+main.Player.heal(self: &mut Player, by: i32) -> ()
+  Block: ()
+    value: Assign Add: ()
+      Field hp: i32
+        Deref: Player
+          Binding self: &mut Player
+      Binding by: i32
+main.Player.retire(self: Player) -> Pack
+  Block: Pack
+    value: Move: Pack
+      Field pack: Pack
+        Binding self: Player
+main.Team.push(self: &mut Team, player: Player) -> ()
+  Block: ()
+    Assign Add: ()
+      Field size: u32
+        Deref: Team
+          Binding self: &mut Team
+      Literal 1: u32
+    value: Drop: ()
+      Move: Player
+        Binding player: Player
+main.store(player: Player) -> ()
+  Block: ()
+    value: Drop: ()
+      Move: Player
+        Binding player: Player
+main.keep(pack: Pack) -> ()
+  Block: ()
+    value: Drop: ()
+      Move: Pack
+        Binding pack: Pack
+main.read(player: &Player) -> i32
+  Block: i32
+    value: Field hp: i32
+      Deref: Player
+        Binding player: &Player
+main.change(player: &mut Player) -> ()
+  Block: ()
+    value: Assign: ()
+      Field hp: i32
+        Deref: Player
+          Binding player: &mut Player
+      Literal 1: i32
+main.ownership(count: i32, a: Player, big_table: Team, mut players: Team) -> i32
+  Block: i32
+    Let n: i32
+      Binding count: i32
+    Let b: Player
+      Move: Player
+        Binding a: Player
+    Let c: Player
+      Call Player.clone: Player
+        Ref: &Player
+          Binding b: Player
+    Let r: &Player
+      Ref: &Player
+        Binding b: Player
+    Call Team.push: ()
+      Ref mut: &mut Team
+        Binding players: Team
+      Move: Player
+        Binding c: Player
+    Drop: ()
+      Move: Team
+        Binding big_table: Team
+    Call store: ()
+      Call Player.new: Player
+        Binding n: i32
+    value: Add: i32
+      Binding n: i32
+      Field hp: i32
+        Deref: Player
+          Binding r: &Player
+main.build(hp: i32) -> Player
+  Block: Player
+    Let mut player: Player
+      Call Player.new: Player
+        Binding hp: i32
+    Call Player.heal: ()
+      Ref mut: &mut Player
+        Binding player: Player
+      Literal 1: i32
+    value: Move: Player
+      Binding player: Player
+main.copies(a: i32, b: bool, r: &Player) -> i32
+  Block: i32
+    Let c: i32
+      Binding a: i32
+    Let d: bool
+      Binding b: bool
+    Let s: &Player
+      Binding r: &Player
+    Let t: &Player
+      Binding r: &Player
+    Drop: ()
+      Eq: bool
+        Binding d: bool
+        Binding b: bool
+    Drop: ()
+      Field weight: u32
+        Field pack: Pack
+          Deref: Player
+            Binding r: &Player
+    value: Add: i32
+      Add: i32
+        Add: i32
+          Add: i32
+            Add: i32
+              Call read: i32
+                Binding s: &Player
+              Call read: i32
+                Binding t: &Player
+            Call read: i32
+              Binding r: &Player
+          Binding c: i32
+        Binding a: i32
+      Field hp: i32
+        Deref: Player
+          Binding r: &Player
+main.parts(p: Player, q: Player, mut m: Player) -> Player
+  Block: Player
+    Let pack: Pack
+      Move: Pack
+        Field pack: Pack
+          Binding q: Player
+    Let lighter: Player
+      Struct: Player
+        hp: Field hp: i32
+          Binding q: Player
+        pack: Move: Pack
+          Binding pack: Pack
+    Assign: ()
+      Binding m: Player
+      Move: Player
+        Binding lighter: Player
+    Let n: Player
+      Move: Player
+        Binding m: Player
+    Assign: ()
+      Binding m: Player
+      Call build: Player
+        Field hp: i32
+          Binding n: Player
+    Assign: ()
+      Field pack: Pack
+        Binding m: Player
+      Call Player.retire: Pack
+        Move: Player
+          Binding n: Player
+    If: ()
+      cond: Eq: bool
+        Field hp: i32
+          Binding m: Player
+        Literal 0: i32
+      then: Block: Never
+        value: Return: Never
+          Move: Player
+            Binding p: Player
+    Call store: ()
+      Move: Player
+        Binding p: Player
+    Call Player.heal: ()
+      Ref mut: &mut Player
+        Move: Player
+          Binding m: Player
+      Literal 1: i32
+    value: Struct: Player
+      hp: Literal 3: i32
+      pack: Struct: Pack
+        weight: Literal 2: u32
+main.branches(flag: bool, p: Player) -> Player
+  Block: Player
+    Let mut kept: Player
+      Move: Player
+        Binding p: Player
+    If: ()
+      cond: Binding flag: bool
+      then: Block: ()
+        Call store: ()
+          Move: Player
+            Binding kept: Player
+        value: Assign: ()
+          Binding kept: Player
+          Call Player.new: Player
+            Literal 1: i32
+      else: Block: ()
+        value: Call Player.heal: ()
+          Ref mut: &mut Player
+            Binding kept: Player
+          Literal 1: i32
+    While: ()
+      cond: Lt: bool
+        Field hp: i32
+          Binding kept: Player
+        Literal 3: i32
+      body: Block: ()
+        Let next: Player
+          Struct: Player
+            hp: Add: i32
+              Field hp: i32
+                Binding kept: Player
+              Literal 1: i32
+            pack: Move: Pack
+              Field pack: Pack
+                Binding kept: Player
+        value: Assign: ()
+          Binding kept: Player
+          Move: Player
+            Binding next: Player
+    value: If: Player
+      cond: Binding flag: bool
+      then: Block: Player
+        value: Move: Player
+          Binding kept: Player
+      else: Block: Player
+        value: Call build: Player
+          Field hp: i32
+            Binding kept: Player
+main.leaves(flag: bool, c: Player) -> u32
+  Block: u32
+    Loop: ()
+      Block: Never
+        If: ()
+          cond: Binding flag: bool
+          then: Block: Never
+            value: Break: Never
+        Call keep: ()
+          Move: Pack
+            Field pack: Pack
+              Binding c: Player
+        value: Return: Never
+          Literal 1: u32
+    value: Field weight: u32
+      Field pack: Pack
+        Binding c: Player
+main.lends(w: &mut Player, r: &Player, view: View, shared: &View) -> i32
+  Block: i32
+    Call change: ()
+      Ref mut: &mut Player
+        Deref: Player
+          Binding w: &mut Player
+    Call change: ()
+      Ref mut: &mut Player
+        Deref: Player
+          Binding w: &mut Player
+    Call Player.heal: ()
+      Ref mut: &mut Player
+        Deref: Player
+          Binding w: &mut Player
+      Call read: i32
+        Ref: &Player
+          Deref: Player
+            Binding w: &mut Player
+    Let again: &mut Player
+      Ref mut: &mut Player
+        Deref: Player
+          Binding w: &mut Player
+    Call change: ()
+      Move: &mut Player
+        Binding again: &mut Player
+    Let s: &Player
+      Ref: &Player
+        Deref: Player
+          Binding w: &mut Player
+    Call change: ()
+      Ref mut: &mut Player
+        Deref: Player
+          Field best: &mut Player
+            Binding view: View
+    Let best: &mut Player
+      Move: &mut Player
+        Field best: &mut Player
+          Binding view: View
+    Drop: ()
+      Move: &mut Player
+        Binding best: &mut Player
+    value: Add: i32
+      Add: i32
+        Add: i32
+          Call read: i32
+            Binding s: &Player
+          Call read: i32
+            Binding r: &Player
+        Call read: i32
+          Ref: &Player
+            Deref: Player
+              Field best: &mut Player
+                Deref: View
+                  Binding shared: &View
+      Field hp: i32
+        Deref: Player
+          Binding w: &mut Player
+main.gives(w: &mut Player) -> &mut Player
+  Block: &mut Player
+    Let v: &mut Player
+      Move: &mut Player
+        Binding w: &mut Player
+    value: Ref mut: &mut Player
+      Deref: Player
+        Binding v: &mut Player

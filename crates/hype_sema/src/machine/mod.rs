@@ -425,6 +425,7 @@ impl Machine {
                 };
                 self.memory.write(to, scalar.size(), bits)?;
             }
+            Rvalue::Ref { .. } => unreachable!("a program with a reference does not run yet"),
             Rvalue::Aggregate { ty, fields } => {
                 for (nth, &operand) in (0..).zip(&mir.operands[fields]) {
                     let field = program.field_slot(ty, nth);

@@ -1,0 +1,125 @@
+struct Pack { weight: u32 }
+struct Player { hp: i32, pack: Pack }
+struct Wrap { inner: Player }
+struct View { best: &mut Player }
+
+impl Player {
+    fn hp(self: &Self) -> i32 { self.hp }
+    fn retire(self: Self) -> i32 { self.hp }
+}
+
+fn make() -> Player { Player(hp: 1, pack: Pack(weight: 2)) }
+fn store(player: Player) { player.drop() }
+fn keep(pack: Pack) { pack.drop() }
+fn read(player: &Player) -> i32 { player.hp }
+fn change(player: &mut Player) { player.hp = 1 }
+
+// `let d = b` of `DESIGN.md`'s Ownership example, and each other place a bare name gives away.
+fn bare(b: Player, mut m: Player, flag: bool) {
+    let d = b
+    store(b)
+    Wrap(inner: b).drop()
+    m = b
+    let e = (b)
+    let f = if flag { b } else { m }
+    let g = b.pack
+    let h = { b }
+}
+
+fn after_move(a: Player) -> i32 {
+    let b = a.move()
+    b.hp.drop()
+    a.hp.drop()
+    a.hp
+}
+
+fn after_drop(big_table: Player) -> i32 {
+    big_table.drop()
+    big_table.hp
+}
+
+fn one_branch(flag: bool, a: Player) -> Player {
+    if flag { store(a.move()) }
+    a
+}
+
+fn each_branch(flag: bool, a: Player, b: Player) -> i32 {
+    if flag { store(a.move()) } else { store(b.move()) }
+    a.hp + b.hp
+}
+
+fn in_loop(a: Player) {
+    mut n = 0_i32
+    while n < 3 {
+        store(a.move())
+        n += 1
+    }
+}
+
+fn gave(w: &mut Player) {
+    change(w.move())
+    change(w)
+}
+
+fn twice(a: Player) {
+    store(a.move())
+    store(a.move())
+}
+
+fn lent(a: Player) -> i32 {
+    store(a.move())
+    read(&a)
+}
+
+fn called(a: Player) -> i32 {
+    a.retire().drop()
+    a.hp()
+}
+
+fn whole(a: Player) -> Player {
+    keep(a.pack.move())
+    a
+}
+
+fn part(a: Player) -> u32 {
+    keep(a.pack.move())
+    a.hp.drop()
+    a.pack.weight
+}
+
+fn written(mut a: Player) {
+    store(a.move())
+    a.hp = 1
+    a = make()
+    a.hp = 2
+}
+
+fn in_one_call(a: Player) -> i32 {
+    both(a.move(), a.hp)
+}
+
+fn both(player: Player, hp: i32) -> i32 { player.hp + hp }
+
+fn in_one_assignment(mut b: Player) {
+    b.pack.weight += b.move().pack.weight
+}
+
+fn out_of_reference(r: &Player, w: &mut Player, view: &View) {
+    let a = *r
+    let b = r.pack
+    r.retire().drop()
+    (*r).drop()
+    store(*w)
+    let c = (*w).move()
+    keep(w.pack.move())
+    change(view.best)
+    let d = view.best.move()
+}
+
+fn not_decided(n: i32, r: &Player) {
+    let m = n.move()
+    let s = r.move()
+    let p = make().move()
+    make().move(1).drop()
+    make().drop(2)
+}

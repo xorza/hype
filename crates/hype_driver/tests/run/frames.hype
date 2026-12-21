@@ -12,30 +12,34 @@ struct K4 { a: K1, b: K1, c: K1, d: K1 }
 struct K16 { a: K4, b: K4, c: K4, d: K4 }
 struct K64 { a: K16, b: K16, c: K16, d: K16 }
 
+fn word(n: i64) -> Word2 { Word2(a: n, b: n + 1) }
+
 fn b64(n: i64) -> B64 {
-    let w = Word2(a: n, b: n + 1)
-    B64(a: w, b: w, c: w, d: Word2(a: n + 2, b: n + 3))
+    B64(a: word(n), b: word(n), c: word(n), d: Word2(a: n + 2, b: n + 3))
+}
+
+fn b256(n: i64, last: i64) -> B256 {
+    B256(a: b64(n), b: b64(n), c: b64(n), d: b64(n + last))
 }
 
 fn k1(n: i64) -> K1 {
-    let small = b64(n)
-    let b = B256(a: small, b: small, c: small, d: b64(n + 10))
-    K1(a: b, b: b, c: b, d: B256(a: small, b: small, c: small, d: b64(n + 20)))
+    K1(a: b256(n, 10), b: b256(n, 10), c: b256(n, 10), d: b256(n, 20))
+}
+
+fn k4(n: i64, last: i64) -> K4 {
+    K4(a: k1(n), b: k1(n), c: k1(n), d: k1(n + last))
 }
 
 // A frame of a few pages: more than the stack moves by in one step.
 fn k16(n: i64) -> K16 {
-    let k = k1(n)
-    let page = K4(a: k, b: k, c: k, d: k1(n + 100))
-    K16(a: page, b: page, c: page, d: K4(a: k, b: k, c: k, d: k1(n + 200)))
+    K16(a: k4(n, 100), b: k4(n, 100), c: k4(n, 100), d: k4(n, 200))
 }
 
 // A frame past what one instruction reaches from the stack pointer, 32 KiB, with locals
 // on both sides of it.
 fn far(n: i64) -> i64 {
     let before = n + 1
-    let part = k16(n)
-    mut all = K64(a: part, b: part, c: part, d: k16(n + 1000))
+    mut all = K64(a: k16(n), b: k16(n), c: k16(n), d: k16(n + 1000))
     let after = before + 1
     all.c.d.d.d.d.d.b = after
     all.d.d.d.d.d.d.b += 5
@@ -54,7 +58,6 @@ fn deep(n: i64) -> i64 {
 
 fn main() {
     unsafe { debug_i64(far(1)) }
-    let part = k16(7)
-    unsafe { debug_i64(sum(K64(a: part, b: part, c: part, d: part))) }
+    unsafe { debug_i64(sum(K64(a: k16(7), b: k16(7), c: k16(7), d: k16(7)))) }
     unsafe { debug_i64(deep(20)) }
 }

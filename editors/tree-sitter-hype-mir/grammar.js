@@ -75,7 +75,10 @@ module.exports = grammar({
 
     return: (_) => "return",
 
-    _rvalue: ($) => choice($._operand, $.operation, $.aggregate),
+    _rvalue: ($) => choice($._operand, $.operation, $.aggregate, $.ref),
+
+    // `&mut *_1`: a reference to a place.
+    ref: ($) => seq("&", optional(seq("mut", " ")), field("place", $.place)),
 
     // `Add(_1, 2_i64)`: an operator, by the name of its variant, over one operand or two.
     operation: ($) =>
@@ -102,8 +105,13 @@ module.exports = grammar({
 
     move: ($) => seq("move", " ", field("place", $.place)),
 
-    // A local, then the fields it is read through.
-    place: ($) => seq(field("local", $.local_id), repeat(seq(".", field("field", $.field)))),
+    // A local, then the fields it is read through. A `*` reads through the reference the place
+    // after it holds, and stands in parentheses with it where a field of that is read:
+    // `(*_1).hp`, and `*_1.hp` through the reference the field holds.
+    place: ($) =>
+      seq(optional("*"), $._place_base, repeat(seq(".", field("field", $.field)))),
+
+    _place_base: ($) => choice(field("local", $.local_id), seq("(", field("base", $.place), ")")),
 
     _constant: ($) => choice($.int, $.float, $.true, $.false, $.unit),
 
@@ -123,7 +131,10 @@ module.exports = grammar({
     // A function of a type has the type's name before it, written as a module's is.
     path: ($) => seq(repeat(seq(field("module", $.name), ".")), field("name", $.name)),
 
-    _type: ($) => choice(alias($.name, $.type), alias("()", $.type)),
+    _type: ($) => choice(alias($.name, $.type), alias("()", $.type), $.reference),
+
+    // `&mut Player`, and `&&u8` for a reference to one.
+    reference: ($) => seq("&", optional(seq("mut", " ")), field("pointee", $._type)),
 
     local_id: (_) => /_[0-9]+/,
 

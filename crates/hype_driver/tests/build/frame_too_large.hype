@@ -13,17 +13,18 @@ struct M16 { a: M4, b: M4, c: M4, d: M4 }
 
 fn first(all: M16) -> i64 { all.a.a.a.a.a.a.a.a.a.a.a }
 
-// The call passes its argument as an address, so the frame is small: `main` holds the copy.
+fn w() -> Word2 { Word2(a: 1, b: 2) }
+fn b() -> B64 { B64(a: w(), b: w(), c: w(), d: w()) }
+fn c() -> B256 { B256(a: b(), b: b(), c: b(), d: b()) }
+fn k1() -> K1 { K1(a: c(), b: c(), c: c(), d: c()) }
+fn k4() -> K4 { K4(a: k1(), b: k1(), c: k1(), d: k1()) }
+fn k16() -> K16 { K16(a: k4(), b: k4(), c: k4(), d: k4()) }
+fn k64() -> K64 { K64(a: k16(), b: k16(), c: k16(), d: k16()) }
+fn k256() -> K256 { K256(a: k64(), b: k64(), c: k64(), d: k64()) }
+fn m1() -> M1 { M1(a: k256(), b: k256(), c: k256(), d: k256()) }
+fn m4() -> M4 { M4(a: m1(), b: m1(), c: m1(), d: m1()) }
+
+// The call passes its argument as an address, so the frame is small: `main` holds the value.
 fn main() {
-    let w = Word2(a: 1, b: 2)
-    let b = B64(a: w, b: w, c: w, d: w)
-    let c = B256(a: b, b: b, c: b, d: b)
-    let k = K1(a: c, b: c, c: c, d: c)
-    let k4 = K4(a: k, b: k, c: k, d: k)
-    let k16 = K16(a: k4, b: k4, c: k4, d: k4)
-    let k64 = K64(a: k16, b: k16, c: k16, d: k16)
-    let k256 = K256(a: k64, b: k64, c: k64, d: k64)
-    let m1 = M1(a: k256, b: k256, c: k256, d: k256)
-    let m4 = M4(a: m1, b: m1, c: m1, d: m1)
-    first(M16(a: m4, b: m4, c: m4, d: m4)).drop()
+    first(M16(a: m4(), b: m4(), c: m4(), d: m4())).drop()
 }

@@ -115,16 +115,13 @@ src/main.hype:50:17: error: `close` is private to its module
 src/world.hype:8:8: note: declared here
     fn close(self: Self) { }
        ^^^^^
-src/main.hype:52:5: error: the compiler does not check this yet
-    m.move().heal(1)
-    ^^^^^^
-src/main.hype:53:5: error: `lost` is not declared
+src/main.hype:52:5: error: `lost` is not declared
     lost.move()
     ^^^^
-src/main.hype:54:5: error: `lost` is not declared
+src/main.hype:53:5: error: `lost` is not declared
     lost()
     ^^^^
-src/main.hype:55:16: error: `Never` has no method `heal`
+src/main.hype:54:16: error: `Never` has no method `heal`
     (loop { }).heal(1)
                ^^^^
 src/world.hype:9:22: error: `Secret` is private: what a `pub` item declares names only `pub` types, traits and effects

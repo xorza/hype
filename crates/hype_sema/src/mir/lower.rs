@@ -7,11 +7,40 @@ use hype_syntax::NodeId;
 
 use crate::hir::{Binding, BindingId, Expr, ExprId, Hir, LogicOp};
 use crate::mir::{
-    Block, BlockId, Case, Local, LocalId, Mir, Operand, Place, Projection, Rvalue, Statement,
-    Terminator,
+    Block, BlockId, Case, Local, LocalId, Mir, Operand, Place, Point, Projection, Rvalue,
+    Statement, Terminator,
 };
 use crate::program::Program;
 use crate::program::ty::{TyId, TyKind};
+
+/// A body lowered, and what its checks say of it with.
+#[derive(Debug)]
+pub(crate) struct Lowered {
+    pub(crate) mir: Mir,
+    /// In the order of the blocks, and of the statements in each.
+    pub(crate) reads: Vec<Read>,
+}
+
+/// Where a statement or a block's end reads, lends or moves a place the body names: what an
+/// error about it points at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Read {
+    pub(crate) at: Point,
+    pub(crate) place: Place,
+    /// Where the place is written.
+    pub(crate) node: NodeId,
+}
+
+impl Lowered {
+    /// Where the read of `place` at a point is written: of a place the body names, which has
+    /// one at every point that reads it.
+    pub(crate) fn read(&self, at: Point, place: Place) -> NodeId {
+        let mut reads = self.reads.iter();
+        let read = reads.find(|read| read.at == at && read.place == place);
+        read.expect("a place the body names is read where it is written")
+            .node
+    }
+}
 
 /// Builds the [`Mir`] of one checked body. The body has no error: every expression has its
 /// type, and every name what it stands for.
@@ -29,6 +58,10 @@ pub(crate) struct Lowerer<'a> {
     entered: Vec<BlockId>,
     statements: Vec<Statement>,
     nodes: Vec<NodeId>,
+    /// Each read of a place the body names, in the order made. Its point's statement counts
+    /// from the body's first until [`finish`](Self::finish) counts it from its block's, and
+    /// its block is the one whose run of the reads it is in.
+    reads: Vec<Read>,
     locals: Table<Local>,
     projections: SliceInterner<Projection>,
     operands: SliceInterner<Operand>,
@@ -52,9 +85,20 @@ pub(crate) struct Lowerer<'a> {
 struct Pending {
     /// Where its statements start: it takes every statement until it ends.
     start: u32,
-    /// Its end, once it has one: where its statements end, the way on, and where that was
-    /// written.
-    end: Option<(u32, Terminator, NodeId)>,
+    /// Where its reads start: it takes every read until it ends.
+    reads_start: usize,
+    end: Option<End>,
+}
+
+/// How a block ended.
+#[derive(Debug, Clone, Copy)]
+struct End {
+    /// Where its statements end.
+    statement: u32,
+    reads_end: usize,
+    terminator: Terminator,
+    /// Where the terminator was written.
+    node: NodeId,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -86,8 +130,8 @@ impl Dest {
 }
 
 impl<'a> Lowerer<'a> {
-    /// The `Mir` of a body that returns `ret`.
-    pub(crate) fn run(program: &'a Program, hir: &'a Hir, ret: TyId) -> Mir {
+    /// A body that returns `ret`, lowered.
+    pub(crate) fn run(program: &'a Program, hir: &'a Hir, ret: TyId) -> Lowered {
         let mut projections = SliceInterner::new();
         let no_projection = projections.intern(&[]);
         let mut lowerer = Self {
@@ -95,11 +139,13 @@ impl<'a> Lowerer<'a> {
             hir,
             blocks: vec![Pending {
                 start: 0,
+                reads_start: 0,
                 end: None,
             }],
             entered: vec![Mir::ENTRY],
             statements: Vec::new(),
             nodes: Vec::new(),
+            reads: Vec::new(),
             locals: Table::new(),
             projections,
             operands: SliceInterner::new(),
@@ -170,9 +216,10 @@ impl<'a> Lowerer<'a> {
     /// A block that is entered later.
     fn block(&mut self) -> BlockId {
         let block = BlockId::new(index::from_usize(self.blocks.len()));
-        // The start is set when it is entered.
+        // The starts are set when it is entered.
         self.blocks.push(Pending {
             start: 0,
+            reads_start: 0,
             end: None,
         });
         block
@@ -180,10 +227,15 @@ impl<'a> Lowerer<'a> {
 
     /// Ends the block statements go to. One is entered before the next statement.
     fn end(&mut self, terminator: Terminator, node: NodeId) {
-        let end = index::from_usize(self.statements.len());
+        let end = End {
+            statement: index::from_usize(self.statements.len()),
+            reads_end: self.reads.len(),
+            terminator,
+            node,
+        };
         let block = &mut self.blocks[index::to_usize(self.current.index())];
         debug_assert!(block.end.is_none());
-        block.end = Some((end, terminator, node));
+        block.end = Some(end);
     }
 
     /// Statements go to `block` from here: one that has none yet, after the last has ended.
@@ -197,6 +249,7 @@ impl<'a> Lowerer<'a> {
         let entered = &mut self.blocks[index::to_usize(block.index())];
         debug_assert!(entered.end.is_none());
         entered.start = start;
+        entered.reads_start = self.reads.len();
         self.current = block;
         self.entered.push(block);
     }
@@ -213,16 +266,45 @@ impl<'a> Lowerer<'a> {
         self.hir.tys[expr]
     }
 
-    /// The operand that reads a place holding a value of the type `ty`.
+    /// The operand that reads a place holding a value of the type `ty`: what is not copied
+    /// leaves the place.
     fn read(&self, place: Place, ty: TyId) -> Operand {
-        match self.program.types[ty] {
-            TyKind::Bool | TyKind::Int(_) | TyKind::Float(_) | TyKind::Unit | TyKind::Never => {
-                Operand::Copy(place)
-            }
-            TyKind::Adt { .. } => Operand::Move(place),
-            TyKind::Ref { .. } => unreachable!("a body with a reference is not lowered yet"),
-            TyKind::Infer(_) | TyKind::Error => unreachable!("a body with an error is not lowered"),
+        if self.program.is_copy(ty) {
+            Operand::Copy(place)
+        } else {
+            Operand::Move(place)
         }
+    }
+
+    /// Notes that the statement or the end of a block that comes next reads `place`, which is
+    /// written at `node`.
+    fn note_read(&mut self, place: Place, node: NodeId) {
+        let at = Point {
+            block: self.current,
+            statement: index::from_usize(self.statements.len()),
+        };
+        self.reads.push(Read { at, place, node });
+    }
+
+    /// The operand that reads the place a place expression names, for the statement or the
+    /// end of a block that comes next.
+    fn read_named(&mut self, expr: ExprId) -> Operand {
+        let (place, node) = match self.hir.exprs[expr] {
+            // What is moved is named by the place, not by the `.move()` after it.
+            Expr::Move(place) => (self.place(place), self.hir.nodes[place]),
+            _ => (self.place(expr), self.hir.nodes[expr]),
+        };
+        self.note_read(place, node);
+        self.read(place, self.ty(expr))
+    }
+
+    /// Whether an expression reads a place where it stands: a binding, a part of one, what a
+    /// reference refers to, or one of them moved.
+    fn is_read(&self, expr: ExprId) -> bool {
+        matches!(
+            self.hir.exprs[expr],
+            Expr::Binding(_) | Expr::Field { .. } | Expr::Deref(_) | Expr::Move(_)
+        )
     }
 
     /// Lowers an expression, its value going to `dest`. A value with no bytes is written
@@ -238,13 +320,18 @@ impl<'a> Lowerer<'a> {
                     self.push(place, Rvalue::Use(Operand::Const(value)), node);
                 }
             }
-            Expr::Binding(_) | Expr::Field { .. } => {
-                // With no place to go to, what stands before the fields still runs.
-                let place = self.place(expr);
-                if let Some(dest) = dest.place() {
-                    let value = self.read(place, self.ty(expr));
-                    self.push(dest, Rvalue::Use(value), node);
-                }
+            // A place is read with nowhere for its value to go too: one that holds none is
+            // not read, and one that is moved out of holds none after.
+            Expr::Binding(_) | Expr::Field { .. } | Expr::Deref(_) | Expr::Move(_) => {
+                let value = self.read_named(expr);
+                debug_assert!(
+                    dest.place().is_some()
+                        || matches!(hir.exprs[expr], Expr::Move(_))
+                        || matches!(value, Operand::Copy(_)),
+                    "only what is copied is read to be discarded"
+                );
+                let dest = self.place_of(dest, expr);
+                self.push(dest, Rvalue::Use(value), node);
             }
             Expr::Let { binding, value } => {
                 let local = self.declare(binding);
@@ -300,20 +387,41 @@ impl<'a> Lowerer<'a> {
                 value,
             } => {
                 let place = self.place(place);
-                self.lower(value, Dest::Assign(place));
+                if place.projection == self.no_projection {
+                    self.lower(value, Dest::Assign(place));
+                } else {
+                    // A part is written by one statement, the assignment's: what is wrong
+                    // with writing it is reported there.
+                    let value = self.operand(value);
+                    self.push(place, Rvalue::Use(value), node);
+                }
             }
             Expr::Assign {
                 op: Some(op),
                 place,
                 value,
             } => {
-                // The place is read before the value runs, as `place = place op value` reads.
-                let [lhs, rhs] = self.operand_pair(place, value);
+                // What the place is is found once, and it is read before the value runs, as
+                // `place = place op value` reads.
+                let ty = self.ty(place);
+                let place_node = hir.nodes[place];
                 let place = self.place(place);
+                self.note_read(place, place_node);
+                let mut lhs = self.read(place, ty);
+                if !self.is_inert(value) {
+                    let before = self.temp(ty);
+                    self.push(before, Rvalue::Use(lhs), place_node);
+                    lhs = self.read(before, ty);
+                }
+                let rhs = self.operand(value);
                 self.push(place, Rvalue::Binary { op, lhs, rhs }, node);
             }
-            Expr::Ref { .. } | Expr::Deref(_) => {
-                unreachable!("a body with a reference is not lowered yet")
+            Expr::Ref { mutability, place } => {
+                let place_node = hir.nodes[place];
+                let place = self.place(place);
+                self.note_read(place, place_node);
+                let dest = self.place_of(dest, expr);
+                self.push(dest, Rvalue::Ref { mutability, place }, node);
             }
             Expr::Drop(value) => self.lower(value, Dest::Discard),
             Expr::Block { stmts, tail } => {
@@ -455,10 +563,8 @@ impl<'a> Lowerer<'a> {
         };
         let mark = self.operand_stack.len();
         self.push_operands(inits.len(), |nth| init(nth).1);
-        let Some(place) = dest.place() else {
-            self.operand_stack.truncate(mark);
-            return;
-        };
+        // A struct nothing takes is made too: what is moved into it has left its place.
+        let place = self.place_of(dest, expr);
         // Each field is set once, so every place of the second run is written.
         self.operand_stack.extend_from_within(mark..);
         for nth in 0..inits.len() {
@@ -485,10 +591,7 @@ impl<'a> Lowerer<'a> {
     fn operand(&mut self, expr: ExprId) -> Operand {
         match self.hir.exprs[expr] {
             Expr::Literal(value) => Operand::Const(value),
-            Expr::Binding(_) | Expr::Field { .. } => {
-                let place = self.place(expr);
-                self.read(place, self.ty(expr))
-            }
+            _ if self.is_read(expr) => self.read_named(expr),
             _ => self.operand_in_temp(expr),
         }
     }
@@ -500,26 +603,32 @@ impl<'a> Lowerer<'a> {
         self.read(value, ty)
     }
 
-    /// Whether evaluating the expression changes nothing: a literal, a binding, or a field
-    /// of one.
-    fn is_inert(&self, mut expr: ExprId) -> bool {
+    /// Whether evaluating the expression writes to no place: a literal, a binding, a part of
+    /// one or what a reference in one refers to, or one of these moved. A part of what is
+    /// moved is none: the move goes to a local of its own first.
+    fn is_inert(&self, expr: ExprId) -> bool {
+        let mut expr = match self.hir.exprs[expr] {
+            Expr::Move(place) => place,
+            _ => expr,
+        };
         loop {
             match self.hir.exprs[expr] {
                 Expr::Literal(_) | Expr::Binding(_) => return true,
                 Expr::Field { base, .. } => expr = base,
+                Expr::Deref(reference) => expr = reference,
                 _ => return false,
             }
         }
     }
 
     /// Pushes the operands of `count` expressions that are evaluated one after another, on
-    /// the operand stack. One that reads a binding is copied to a local of its own where an
-    /// expression after it may assign to the binding.
+    /// the operand stack. One that reads a place is copied to a local of its own where an
+    /// expression after it may assign to the place.
     fn push_operands(&mut self, count: usize, expr: impl Fn(usize) -> ExprId) {
         let last_active = (0..count).rev().find(|&nth| !self.is_inert(expr(nth)));
         for nth in 0..count {
             let expr = expr(nth);
-            let is_read = matches!(self.hir.exprs[expr], Expr::Binding(_) | Expr::Field { .. });
+            let is_read = self.is_read(expr);
             let operand = if is_read && last_active.is_some_and(|active| nth < active) {
                 self.operand_in_temp(expr)
             } else {
@@ -537,8 +646,9 @@ impl<'a> Lowerer<'a> {
         pair
     }
 
-    /// Where the value of an expression is: a binding's local, a field of a place, or a
-    /// local of its own the expression is evaluated into.
+    /// Where the value of an expression is: a binding's local, a field of a place, what a
+    /// reference in a place refers to, or a local of its own the expression is evaluated
+    /// into.
     fn place(&mut self, expr: ExprId) -> Place {
         match self.hir.exprs[expr] {
             Expr::Binding(binding) => {
@@ -547,13 +657,11 @@ impl<'a> Lowerer<'a> {
             }
             Expr::Field { base, field } => {
                 let base = self.place(base);
-                self.projection.clear();
-                self.projection.extend(&self.projections[base.projection]);
-                self.projection.push(Projection::Field(field));
-                Place {
-                    local: base.local,
-                    projection: self.projections.intern(&self.projection),
-                }
+                self.part(base, Projection::Field(field))
+            }
+            Expr::Deref(reference) => {
+                let reference = self.place(reference);
+                self.part(reference, Projection::Deref)
             }
             _ => {
                 let value = self.temp(self.ty(expr));
@@ -563,8 +671,19 @@ impl<'a> Lowerer<'a> {
         }
     }
 
+    /// What a place holds one step inwards.
+    fn part(&mut self, of: Place, step: Projection) -> Place {
+        self.projection.clear();
+        self.projection.extend(&self.projections[of.projection]);
+        self.projection.push(step);
+        Place {
+            local: of.local,
+            projection: self.projections.intern(&self.projection),
+        }
+    }
+
     /// The body, without the blocks nothing reaches.
-    fn finish(mut self) -> Mir {
+    fn finish(mut self) -> Lowered {
         let ended = "a block that is reached has its end";
         let mut is_reached = vec![false; self.blocks.len()];
         let mut found = vec![Mir::ENTRY];
@@ -573,7 +692,7 @@ impl<'a> Lowerer<'a> {
             if mem::replace(&mut is_reached[slot], true) {
                 continue;
             }
-            match self.blocks[slot].end.expect(ended).1 {
+            match self.blocks[slot].end.expect(ended).terminator {
                 Terminator::Goto(target) => found.push(target),
                 Terminator::Switch {
                     cases, otherwise, ..
@@ -598,13 +717,27 @@ impl<'a> Lowerer<'a> {
         let mut nodes = Vec::with_capacity(self.nodes.len());
         let mut cases = SliceInterner::new();
         let mut case_list = Vec::new();
-        for block in self.entered.iter().filter(is_reached) {
-            let block = &self.blocks[index::to_usize(block.index())];
-            let (end, terminator, node) = block.end.expect(ended);
+        let mut reads = Vec::with_capacity(self.reads.len());
+        for &id in self.entered.iter().filter(is_reached) {
+            let block = &self.blocks[index::to_usize(id.index())];
+            let End {
+                statement: end,
+                reads_end,
+                terminator,
+                node,
+            } = block.end.expect(ended);
             let run = index::to_usize(block.start)..index::to_usize(end);
             let start = index::from_usize(statements.len());
             statements.extend_from_slice(&self.statements[run.clone()]);
             nodes.extend_from_slice(&self.nodes[run]);
+            for read in &self.reads[block.reads_start..reads_end] {
+                debug_assert_eq!(read.at.block, id);
+                let at = Point {
+                    block: number(id),
+                    statement: read.at.statement - block.start,
+                };
+                reads.push(Read { at, ..*read });
+            }
             let terminator = match terminator {
                 Terminator::Goto(target) => Terminator::Goto(number(target)),
                 Terminator::Switch {
@@ -642,7 +775,7 @@ impl<'a> Lowerer<'a> {
                 node,
             });
         }
-        Mir {
+        let mir = Mir {
             blocks,
             statements,
             nodes,
@@ -651,6 +784,7 @@ impl<'a> Lowerer<'a> {
             operands: mem::take(&mut self.operands),
             cases,
             param_count: self.hir.param_count,
-        }
+        };
+        Lowered { mir, reads }
     }
 }

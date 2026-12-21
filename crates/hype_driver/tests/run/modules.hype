@@ -9,7 +9,7 @@ fn main() {
     mut tile = map.at(3, 4)
     out.print(tile.height)
     tile.height *= 6
-    let copy: Tile = tile
+    let copy: Tile = tile.move()
     tile = map.at(0, 1)
     out.print(copy.height + tile.height)
     if copy.solid || tile.solid { out.print(-1) }

@@ -1,0 +1,108 @@
+struct Pack { weight: u32 }
+struct Player { hp: i32, pack: Pack }
+struct Team { size: u32 }
+struct View { best: &mut Player }
+
+impl Player {
+    fn new(hp: i32) -> Player { Player(hp: hp, pack: Pack(weight: 1)) }
+    fn clone(self: &Self) -> Self { Player(hp: self.hp, pack: Pack(weight: self.pack.weight)) }
+    fn hp(self: &Self) -> i32 { self.hp }
+    fn heal(self: &mut Self, by: i32) { self.hp += by }
+    fn retire(self: Self) -> Pack { self.pack }
+}
+
+impl Team {
+    fn push(self: &mut Self, player: Player) {
+        self.size += 1
+        player.drop()
+    }
+}
+
+fn store(player: Player) { player.drop() }
+fn keep(pack: Pack) { pack.drop() }
+fn read(player: &Player) -> i32 { player.hp }
+fn change(player: &mut Player) { player.hp = 1 }
+
+// The lines of `DESIGN.md`'s Ownership example that are no error.
+fn ownership(count: i32, a: Player, big_table: Team, mut players: Team) -> i32 {
+    let n = count
+    let b = a.move()
+    let c = b.clone()
+    let r = &b
+    players.push(c.move())
+    big_table.drop()
+    store(Player.new(n))
+    n + r.hp
+}
+
+fn build(hp: i32) -> Player {
+    mut player = Player.new(hp)
+    player.heal(1)
+    player
+}
+
+fn copies(a: i32, b: bool, r: &Player) -> i32 {
+    let c = a
+    let d = b
+    let s = r
+    let t = (r)
+    (d == b).drop()
+    r.pack.weight.drop()
+    read(s) + read(t) + read(r) + c + a + (*r).hp
+}
+
+fn parts(p: Player, q: Player, mut m: Player) -> Player {
+    let pack = q.pack.move()
+    let lighter = Player(hp: q.hp, pack: pack.move())
+    m = lighter.move()
+    let n = m.move()
+    m = build(n.hp)
+    m.pack = n.retire()
+    if m.hp == 0 { return p }
+    store(p.move())
+    m.move().heal(1)
+    Player(hp: 3, pack: Pack(weight: 2))
+}
+
+fn branches(flag: bool, p: Player) -> Player {
+    mut kept = p.move()
+    if flag {
+        store(kept.move())
+        kept = Player.new(1)
+    } else {
+        kept.heal(1)
+    }
+    while kept.hp < 3 {
+        let next = Player(hp: kept.hp + 1, pack: kept.pack.move())
+        kept = next.move()
+    }
+    if flag { kept } else { build(kept.hp) }
+}
+
+// A move that no way from it leads back from.
+fn leaves(flag: bool, c: Player) -> u32 {
+    loop {
+        if flag { break }
+        keep(c.pack.move())
+        return 1
+    }
+    c.pack.weight
+}
+
+fn lends(w: &mut Player, r: &Player, view: View, shared: &View) -> i32 {
+    change(w)
+    change(w)
+    w.heal(read(w))
+    let again: &mut Player = w
+    change(again.move())
+    let s: &Player = w
+    change(view.best)
+    let best = view.best.move()
+    best.drop()
+    read(s) + read(r) + read(shared.best) + w.hp
+}
+
+fn gives(w: &mut Player) -> &mut Player {
+    let v = w.move()
+    v
+}

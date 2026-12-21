@@ -16,7 +16,7 @@ fn assign(count: i32, mut total: i32) {
     1_i32 = a
     5 = a
     a + a = 8
-    make() = q
+    make() = make()
     (q.y) = 9
     assign = 10_i32
 }

@@ -416,7 +416,8 @@ MIR_EXPECTATIONS = r"""
 [(true) (false)] @p01.constant.language.boolean
 (unit) @p01.constant.language.unit
 ["goto" "switch" "else" "call" (return)] @p01.keyword.control
-"move" @p01.storage.modifier
+["move" "mut"] @p01.storage.modifier
+["&" "*"] @p01.keyword.operator
 """
 
 CAPTURE = re.compile(

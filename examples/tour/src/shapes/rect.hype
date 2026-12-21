@@ -5,7 +5,7 @@ pub fn area(rect: Rect) -> i64 { rect.width * rect.height }
 
 pub fn is_square(rect: Rect) -> bool { rect.width == rect.height }
 
-// A parameter is the function's own copy: the caller's struct stays as it was.
+// A parameter is the function's own: the caller gave the struct away.
 pub fn grow(mut rect: Rect, by: i64) -> Rect {
     rect.width += by
     rect.height += by

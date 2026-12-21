@@ -53,25 +53,40 @@
       "name": "entity.name.label.hype-mir"
     },
     "local": {
-      "comment": "`_1: i64 n`: a local, its type, and its name in the source.",
-      "match": "^    (_[0-9]+)(:) (?:([iu](?:[1-9]|[1-5][0-9]|6[0-4])|[iu]size|f32|f64|bool|Never|\\(\\))|([A-Za-z_][A-Za-z0-9_]*))(?: ([A-Za-z_][A-Za-z0-9_]*))?$",
-      "captures": {
+      "comment": "`_1: &mut Player self`: a local, its type, and its name in the source.",
+      "begin": "^    (_[0-9]+)(:) ",
+      "beginCaptures": {
         "1": {
           "name": "variable.other.local.hype-mir"
         },
         "2": {
           "name": "punctuation.separator.colon.hype-mir"
+        }
+      },
+      "end": "$",
+      "patterns": [
+        {
+          "match": "&",
+          "name": "keyword.operator.hype-mir"
         },
-        "3": {
+        {
+          "match": "\\bmut\\b",
+          "name": "storage.modifier.hype-mir"
+        },
+        {
+          "comment": "The name stands after the type: a blank after `&mut` is inside one.",
+          "match": "(?<=[A-Za-z0-9_)] )(?<!&mut )[A-Za-z_][A-Za-z0-9_]*$",
+          "name": "entity.name.variable.hype-mir"
+        },
+        {
+          "match": "(?<![A-Za-z0-9_])(?:[iu](?:[1-9]|[1-5][0-9]|6[0-4])|[iu]size|f32|f64|bool|Never)(?![A-Za-z0-9_])|\\(\\)",
           "name": "support.type.hype-mir"
         },
-        "4": {
+        {
+          "match": "[A-Za-z_][A-Za-z0-9_]*",
           "name": "entity.name.type.hype-mir"
-        },
-        "5": {
-          "name": "entity.name.variable.hype-mir"
         }
-      }
+      ]
     },
     "statement": {
       "patterns": [
@@ -94,8 +109,13 @@
           "name": "keyword.control.hype-mir"
         },
         {
-          "match": "\\bmove\\b",
+          "match": "\\b(?:move|mut)\\b",
           "name": "storage.modifier.hype-mir"
+        },
+        {
+          "comment": "`&mut *_1`: a reference to a place, and what a reference in one refers to.",
+          "match": "[&*]",
+          "name": "keyword.operator.hype-mir"
         },
         {
           "match": "\\bbb[0-9]+\\b",

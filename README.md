@@ -23,8 +23,9 @@ hype check [package]
 
 reports every error in a package: a folder with a `package.hype` and a `src`, the current folder
 where none is named. So far it checks the manifest, the syntax of every file and, in a package
-that parses, numbers, `bool`, structs and their methods, references, functions, modules and the
-control flow between them. A part of the language it does not check yet is reported as that.
+that parses, numbers, `bool`, structs and their methods, references, what is copied and what is
+moved, functions, modules and the control flow between them. A part of the language it does not
+check yet is reported as that.
 
 ```
 hype interpret [package]

@@ -47,7 +47,7 @@ src/main.hype:18:6: error: this operator does not take `&i32`
     -r
      ^
 src/main.hype:19:12: error: `Self` is the type of an `impl` block, and this is in none
-    let s: Self = q
+    let s: Self = q.move()
            ^^^^
 src/main.hype:20:5: error: `r` is not declared `mut`
     r = &b

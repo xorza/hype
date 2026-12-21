@@ -5,6 +5,8 @@ world.map.bb0
     _3: f32
     _4: f64
     _5: bool on
+    _8: &&mut Pair deep
+    _9: &mut ()
 bb0:
     _0 = ()
     _3 = Neg(-1.5_f32)
@@ -15,6 +17,9 @@ bb0:
     _5 = Not(false)
     _6 = -9223372036854775808_i64
     _7 = 3_usize
+    _7 = (*(*(*_8).x).y).z
+    _9 = &mut (*_8).x
+    *_9 = ()
     switch _5 [0: bb1, 1: bb2, else: bb3]
 bb1:
     _0 = call world.f((), move _2.x, true) -> bb2

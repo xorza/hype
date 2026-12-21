@@ -49,7 +49,6 @@ fn calls(p: Player, r: &Player, mut m: Player) {
     Tile.secret()
     Tile.open().close()
     Tile.leak().drop()
-    m.move().heal(1)
     lost.move()
     lost()
     (loop { }).heal(1)

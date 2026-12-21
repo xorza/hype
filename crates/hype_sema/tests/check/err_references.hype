@@ -16,7 +16,7 @@ fn changes(a: i32, mut b: i32, r: &i32, p: &Player, mut q: Player) {
     &b
     (r == r).drop()
     -r
-    let s: Self = q
+    let s: Self = q.move()
     r = &b
 }
 

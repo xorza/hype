@@ -72,6 +72,10 @@
             "named": true
           },
           {
+            "type": "ref",
+            "named": true
+          },
+          {
             "type": "true",
             "named": true
           },
@@ -373,6 +377,10 @@
         "required": true,
         "types": [
           {
+            "type": "reference",
+            "named": true
+          },
+          {
             "type": "type",
             "named": true
           }
@@ -486,6 +494,16 @@
     "type": "place",
     "named": true,
     "fields": {
+      "base": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "place",
+            "named": true
+          }
+        ]
+      },
       "field": {
         "multiple": true,
         "required": false,
@@ -498,10 +516,46 @@
       },
       "local": {
         "multiple": false,
-        "required": true,
+        "required": false,
         "types": [
           {
             "type": "local_id",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
+    "type": "ref",
+    "named": true,
+    "fields": {
+      "place": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "place",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
+    "type": "reference",
+    "named": true,
+    "fields": {
+      "pointee": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "reference",
+            "named": true
+          },
+          {
+            "type": "type",
             "named": true
           }
         ]
@@ -599,6 +653,10 @@
     "named": false
   },
   {
+    "type": "&",
+    "named": false
+  },
+  {
     "type": "(",
     "named": false
   },
@@ -608,6 +666,10 @@
   },
   {
     "type": ")",
+    "named": false
+  },
+  {
+    "type": "*",
     "named": false
   },
   {
@@ -672,6 +734,10 @@
   },
   {
     "type": "move",
+    "named": false
+  },
+  {
+    "type": "mut",
     "named": false
   },
   {

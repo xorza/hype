@@ -11,7 +11,7 @@ struct Twice { first: Twice, second: Twice }
 
 fn main() {
     let leaf = Leaf(x: 1)
-    let fine = Fine(a: leaf, b: leaf)
+    let fine = Fine(a: leaf.move(), b: Leaf(x: 2))
     fine.a.x.drop()
 }
 //- other

@@ -459,6 +459,7 @@ impl Emitter<'_> {
                 self.unary(op, scalar, node);
                 scalar
             }
+            Rvalue::Ref { .. } => unreachable!("a program with a reference is not compiled yet"),
         };
         let (to, _) = self.place(place, Self::TO);
         self.store_scalar(scalar, Self::LHS, to);

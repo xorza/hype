@@ -43,7 +43,8 @@ world.size() -> u32
       Binding tile: Tile
 world.keep(hidden: Hidden) -> Hidden
   Block: Hidden
-    value: Binding hidden: Hidden
+    value: Move: Hidden
+      Binding hidden: Hidden
 world.map.at(x: u32, y: u32) -> Tile
   Block: Tile
     value: Struct: Tile

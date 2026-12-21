@@ -12,7 +12,9 @@ use hype_syntax::{
 use crate::check::infer::InferTable;
 use crate::check::operator::Operator;
 use crate::hir::{Binding, BindingId, Expr, ExprId, Hir, LogicOp};
+use crate::mir::dataflow::{Dataflow, MovedUse};
 use crate::mir::lower::Lowerer;
+use crate::mir::move_paths::MovePaths;
 use crate::program::builtin::Builtin;
 use crate::program::def::{Def, DefId, DefKind};
 use crate::program::error::{Expected, SemaError};
@@ -29,8 +31,9 @@ use crate::value::un_op::UnOp;
 mod infer;
 mod operator;
 
-/// Checks the body of each function: builds its [`Hir`], and from one with no error its
-/// `Mir`. One body at a time: the tables below are the body's, and start over with the next.
+/// Checks the body of each function: builds its [`Hir`], from one with no error its `Mir`,
+/// and holds that to what it moves. One body at a time: the tables below are the body's, and
+/// start over with the next.
 pub(crate) struct Checker<'p> {
     names: Resolver<'p>,
     /// Where each body is written as text once it is checked, for a test.
@@ -65,6 +68,8 @@ pub(crate) struct Checker<'p> {
     set_fields: Vec<bool>,
     /// The digits of a float being read.
     decimal: String,
+    /// The uses of a body's places after their moves.
+    moved_uses: Vec<MovedUse>,
     unit: TyId,
     bool: TyId,
     never: TyId,
@@ -77,19 +82,39 @@ enum Expect {
     /// Anything: the expression states its own type.
     None,
     Type(TyId),
+    /// The function's result, of its type: a place written there is moved out of with no
+    /// `.move()`.
+    Returned(TyId),
     /// No value: the place drops what it is given, so a value there would be lost.
     Discard,
 }
 
 impl Expect {
+    /// The type the place states, where it states one.
+    const fn ty(self) -> Option<TyId> {
+        match self {
+            Self::Type(ty) | Self::Returned(ty) => Some(ty),
+            Self::None | Self::Discard => None,
+        }
+    }
+
     /// What an operand takes from the place of an operator whose result has the operand's
     /// type.
     const fn operand(self) -> Self {
-        match self {
-            Self::Type(_) => self,
-            Self::None | Self::Discard => Self::None,
+        match self.ty() {
+            Some(ty) => Self::Type(ty),
+            None => Self::None,
         }
     }
+}
+
+/// How a place an expression names is reached.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Reach {
+    /// A binding, or a part of one: the body's own to give away.
+    Owned,
+    /// Through a reference: what is not copied stays where it is.
+    Borrowed,
 }
 
 /// How a place is changed.
@@ -142,6 +167,7 @@ impl<'p> Checker<'p> {
             stack: Vec::new(),
             set_fields: Vec::new(),
             decimal: String::new(),
+            moved_uses: Vec::new(),
             unit,
             bool,
             never,
@@ -231,7 +257,7 @@ impl<'p> Checker<'p> {
             let expect = if signature.ret == self.unit {
                 Expect::Discard
             } else {
-                Expect::Type(signature.ret)
+                Expect::Returned(signature.ret)
             };
             let root = self.expr(body, expect);
             // What the body's value holds is the last statement there is.
@@ -265,12 +291,21 @@ impl<'p> Checker<'p> {
                 if let Some(out) = self.hir_dump.as_deref_mut() {
                     hir.dump(program, def, signature.ret, out);
                 }
-                // A body with a reference is checked, and not lowered yet.
-                if let Some(at) = reference {
-                    program.unrun.get_or_insert(at);
-                } else {
-                    let mir = Lowerer::run(program, &hir, signature.ret);
-                    program.mirs.insert(def, mir);
+                let lowered = Lowerer::run(program, &hir, signature.ret);
+                if MovePaths::has_moves(&lowered.mir) {
+                    Dataflow::run(&lowered).uses_after_moves(&mut self.moved_uses);
+                }
+                // A body that uses a place after its move is not run.
+                if self.moved_uses.is_empty() {
+                    // A body with a reference is checked, and not run yet.
+                    if let Some(at) = reference {
+                        program.unrun.get_or_insert(at);
+                    }
+                    program.mirs.insert(def, lowered.mir);
+                }
+                for MovedUse { used, moved } in self.moved_uses.drain(..) {
+                    let (at, moved) = (self.names.at(used), self.names.at(moved));
+                    self.names.error(SemaError::UseAfterMove { at, moved });
                 }
             }
         }
@@ -414,15 +449,98 @@ impl<'p> Checker<'p> {
         }
     }
 
-    /// Checks an expression against what its place takes. What does not fit is reported, and
-    /// has the error type from then on, so the places around it say nothing more.
+    /// Checks an expression whose value is given to the place it is written in, against
+    /// what the place takes. What does not fit is reported, and has the error type from then
+    /// on, so the places around it say nothing more.
     fn expr(&mut self, node: NodeId, expect: Expect) -> ExprId {
         let expr = self.infer_expr(node, expect);
+        let expr = self.given(expr, expect);
+        self.held_to(expr, expect)
+    }
+
+    /// Checks an expression that stays where it is, for what is written around it to read,
+    /// change, lend or take: an operand, what stands before a dot, what is assigned to.
+    fn place(&mut self, node: NodeId, expect: Expect) -> ExprId {
+        let expr = self.infer_expr(node, expect);
+        self.held_to(expr, expect)
+    }
+
+    /// How an expression names a place, where it does: a value of its own is in none.
+    fn reach(&self, mut expr: ExprId) -> Option<Reach> {
+        loop {
+            match self.exprs[expr] {
+                Expr::Binding(_) => return Some(Reach::Owned),
+                Expr::Deref(_) => return Some(Reach::Borrowed),
+                Expr::Field { base, .. } => expr = base,
+                _ => return None,
+            }
+        }
+    }
+
+    /// What an expression is where its value is given away. A place's value is copied where
+    /// its type is, and a `&mut` lent: as shared where a `&` is taken. Anything else a place
+    /// holds stays, unless the function returns it: `.move()` gives it away.
+    fn given(&mut self, expr: ExprId, expect: Expect) -> ExprId {
+        let Some(reach) = self.reach(expr).filter(|_| expect != Expect::Discard) else {
+            return expr;
+        };
+        let (ty, node) = (self.ty(expr), self.node(expr));
+        if let TyKind::Ref {
+            mutability: Mutability::Mutable,
+            pointee,
+        } = self.kind(ty)
+        {
+            let taken = expect.ty().map(|taken| self.resolved(taken));
+            let mutability = match taken.map(|taken| self.kind(taken)) {
+                Some(TyKind::Ref { mutability, .. }) => mutability,
+                _ => Mutability::Mutable,
+            };
+            let place = self.push(Expr::Deref(expr), pointee, node);
+            if mutability == Mutability::Mutable {
+                self.changeable(place, Change::Borrow);
+            }
+            let ty = self.names.reference(mutability, pointee);
+            return self.push(Expr::Ref { mutability, place }, ty, node);
+        }
+        if self.names.program.is_copy(ty) {
+            return expr;
+        }
+        let at = self.names.at(node);
+        let error = match (reach, expect) {
+            (Reach::Borrowed, _) => SemaError::MoveOutOfReference { at },
+            (Reach::Owned, Expect::Returned(_)) => return self.push(Expr::Move(expr), ty, node),
+            (Reach::Owned, _) => SemaError::NotCopyable { ty, at },
+        };
+        self.names.error(error);
+        self.tys[expr] = self.error;
+        expr
+    }
+
+    /// A value that what is written after it takes whole, `.drop()` or a method whose `self`
+    /// is the value: moved out of a place whose type is not copied.
+    fn taken(&mut self, expr: ExprId) -> ExprId {
+        let (ty, node) = (self.ty(expr), self.node(expr));
+        match self.reach(expr) {
+            Some(Reach::Owned) if !self.names.program.is_copy(ty) => {
+                self.push(Expr::Move(expr), ty, node)
+            }
+            Some(Reach::Borrowed) if !self.names.program.is_copy(ty) => {
+                let at = self.names.at(node);
+                self.names.error(SemaError::MoveOutOfReference { at });
+                self.tys[expr] = self.error;
+                expr
+            }
+            _ => expr,
+        }
+    }
+
+    /// Holds an expression to what its place takes.
+    fn held_to(&mut self, expr: ExprId, expect: Expect) -> ExprId {
         let found = self.ty(expr);
         let at = self.node(expr);
         let error = match expect {
             Expect::None => return expr,
-            Expect::Type(expected) => {
+            Expect::Type(expected) | Expect::Returned(expected) => {
                 let expected = self.resolved(expected);
                 if self.fits(found, expected) {
                     return expr;
@@ -498,7 +616,8 @@ impl<'p> Checker<'p> {
     /// type and is handed to the parts whose value is the expression's.
     fn infer_expr(&mut self, node: NodeId, expect: Expect) -> ExprId {
         match self.names.node(node) {
-            Node::Paren { inner } => self.expr(inner, expect),
+            // What the parentheses stand in decides what is done with what they hold.
+            Node::Paren { inner } => self.infer_expr(inner, expect),
             Node::Int | Node::Float => self.literal(node, node, false, expect),
             Node::True => self.constant(Value::Bool(true), self.bool, node),
             Node::False => self.constant(Value::Bool(false), self.bool, node),
@@ -556,10 +675,7 @@ impl<'p> Checker<'p> {
                 } else {
                     LiteralKind::Int
                 };
-                let stated = match expect {
-                    Expect::Type(ty) => Some(self.resolved(ty)),
-                    Expect::None | Expect::Discard => None,
-                };
+                let stated = expect.ty().map(|ty| self.resolved(ty));
                 match (kind, stated.map(|ty| (ty, self.kind(ty)))) {
                     (LiteralKind::Int, Some((ty, TyKind::Int(_))))
                     | (LiteralKind::Float, Some((ty, TyKind::Float(_)))) => ty,
@@ -821,7 +937,7 @@ impl<'p> Checker<'p> {
     }
 
     fn return_(&mut self, value: Option<NodeId>, node: NodeId) -> ExprId {
-        let value = value.map(|value| self.expr(value, Expect::Type(self.ret)));
+        let value = value.map(|value| self.expr(value, Expect::Returned(self.ret)));
         if value.is_none() && !matches!(self.kind(self.ret), TyKind::Unit | TyKind::Error) {
             let at = self.names.at(node);
             self.names.error(SemaError::Mismatch {
@@ -846,7 +962,7 @@ impl<'p> Checker<'p> {
             UnaryOp::Deref => return self.deref(operand, node),
             UnaryOp::DerefMut | UnaryOp::Dyn => return self.unsupported(node),
         };
-        let value = self.expr(operand, expect.operand());
+        let value = self.place(operand, expect.operand());
         let mut ty = self.ty(value);
         let is_taken = match (op, self.kind(ty)) {
             (_, TyKind::Never | TyKind::Error)
@@ -878,8 +994,8 @@ impl<'p> Checker<'p> {
         expect: Expect,
     ) -> ExprId {
         // The place a reference goes to states what it refers to.
-        let hint = match expect {
-            Expect::Type(ty) => {
+        let hint = match expect.ty() {
+            Some(ty) => {
                 let ty = self.resolved(ty);
                 match self.kind(ty) {
                     TyKind::Ref { pointee, .. } => Expect::Type(pointee),
@@ -888,9 +1004,9 @@ impl<'p> Checker<'p> {
                     _ => Expect::None,
                 }
             }
-            Expect::None | Expect::Discard => Expect::None,
+            None => Expect::None,
         };
-        let place = self.expr(operand, hint);
+        let place = self.place(operand, hint);
         if mutability == Mutability::Mutable {
             self.changeable(place, Change::Borrow);
         }
@@ -901,7 +1017,7 @@ impl<'p> Checker<'p> {
 
     /// `*operand`
     fn deref(&mut self, operand: NodeId, node: NodeId) -> ExprId {
-        let reference = self.expr(operand, Expect::None);
+        let reference = self.place(operand, Expect::None);
         let ty = self.ty(reference);
         match self.kind(ty) {
             TyKind::Ref { pointee, .. } => self.push(Expr::Deref(reference), pointee, node),
@@ -940,14 +1056,16 @@ impl<'p> Checker<'p> {
                 } else {
                     expect.operand()
                 };
-                let left = self.expr(lhs, hint);
+                // An operator reads its operands where they stand: none takes a value that is
+                // not copied yet.
+                let left = self.place(lhs, hint);
                 let left_ty = self.ty(left);
                 // The operand beside it states a literal's type.
                 let beside = match self.kind(left_ty) {
                     TyKind::Never => hint,
                     _ => Expect::Type(left_ty),
                 };
-                let right = self.expr(rhs, beside);
+                let right = self.place(rhs, beside);
                 let ty = match self.kind(left_ty) {
                     TyKind::Never => self.ty(right),
                     _ => self.resolved(left_ty),
@@ -986,13 +1104,13 @@ impl<'p> Checker<'p> {
     }
 
     fn logic(&mut self, op: LogicOp, lhs: NodeId, rhs: NodeId, node: NodeId) -> ExprId {
-        let lhs = self.expr(lhs, Expect::Type(self.bool));
-        let rhs = self.expr(rhs, Expect::Type(self.bool));
+        let lhs = self.place(lhs, Expect::Type(self.bool));
+        let rhs = self.place(rhs, Expect::Type(self.bool));
         self.push(Expr::Logic { op, lhs, rhs }, self.bool, node)
     }
 
     fn assign(&mut self, op: Option<BinOp>, lhs: NodeId, rhs: NodeId, node: NodeId) -> ExprId {
-        let place = self.expr(lhs, Expect::None);
+        let place = self.place(lhs, Expect::None);
         self.changeable(place, Change::Assign);
         let mut ty = self.ty(place);
         if let Some(op) = op {
@@ -1061,7 +1179,7 @@ impl<'p> Checker<'p> {
         if self.names.token_text(name) == "move" {
             return self.unsupported(node);
         }
-        let base = self.expr(base, Expect::None);
+        let base = self.place(base, Expect::None);
         let base = self.through_references(base);
         let ty = self.ty(base);
         let field = match self.kind(ty) {
@@ -1115,14 +1233,7 @@ impl<'p> Checker<'p> {
                 } else if self.names.token_text(name) == "drop" {
                     return self.drop(base, args, node);
                 } else if self.names.token_text(name) == "move" {
-                    // The language's, and checked with the moves: what is moved is, so a
-                    // name nothing declares is reported as that.
-                    let value = self.expr(base, Expect::None);
-                    if self.tys[value] == self.error {
-                        Err(Reported(()))
-                    } else {
-                        Err(self.names.unsupported(callee))
-                    }
+                    return self.move_(base, args, callee, node);
                 } else if let Some(owner) = self.type_before_dot(base, callee) {
                     owner.and_then(|owner| self.function_of(owner, name, callee))
                 } else {
@@ -1167,7 +1278,8 @@ impl<'p> Checker<'p> {
                 Node::Labeled { value, .. } => value,
                 _ => self.names.nth(args, nth),
             };
-            self.expr(arg, Expect::Type(self.error));
+            // Nothing takes it, so a place is not held to how it is given.
+            self.place(arg, Expect::Type(self.error));
         }
     }
 
@@ -1241,7 +1353,7 @@ impl<'p> Checker<'p> {
     /// `base.name(args)` where `base` is a value: a call of a method of its type, through
     /// every reference, which lends the value or takes it as the method's `self` says.
     fn method_call(&mut self, base: NodeId, name: TokenId, args: NodeList, node: NodeId) -> ExprId {
-        let receiver = self.expr(base, Expect::None);
+        let receiver = self.place(base, Expect::None);
         let mut ty = self.ty(receiver);
         while let TyKind::Ref { pointee, .. } = self.kind(ty) {
             ty = pointee;
@@ -1278,7 +1390,10 @@ impl<'p> Checker<'p> {
                 }
                 self.push(Expr::Ref { mutability, place }, this, base)
             }
-            _ => self.through_references(receiver),
+            _ => {
+                let value = self.through_references(receiver);
+                self.taken(value)
+            }
         };
         self.call_function(def, Some(receiver), args, node)
     }
@@ -1385,8 +1500,8 @@ impl<'p> Checker<'p> {
         self.push(Expr::Struct { inits }, ty, node)
     }
 
-    /// `value.drop()`
-    fn drop(&mut self, value: NodeId, args: NodeList, node: NodeId) -> ExprId {
+    /// Reports the arguments of a call of `.drop()` or `.move()`, which takes none.
+    fn no_arguments(&mut self, args: NodeList, node: NodeId) {
         if !args.is_empty() {
             let at = self.names.at(node);
             self.names.error(SemaError::ArgumentCount {
@@ -1395,7 +1510,36 @@ impl<'p> Checker<'p> {
                 at,
             });
         }
-        let value = self.expr(value, Expect::None);
+    }
+
+    /// `value.drop()`
+    fn drop(&mut self, value: NodeId, args: NodeList, node: NodeId) -> ExprId {
+        self.no_arguments(args, node);
+        let value = self.place(value, Expect::None);
+        let value = self.taken(value);
         self.push(Expr::Drop(value), self.unit, node)
+    }
+
+    /// `place.move()`
+    fn move_(&mut self, base: NodeId, args: NodeList, callee: NodeId, node: NodeId) -> ExprId {
+        self.no_arguments(args, node);
+        let place = self.place(base, Expect::None);
+        let ty = self.ty(place);
+        if ty == self.error {
+            return self.error_expr(node);
+        }
+        match self.reach(place) {
+            Some(Reach::Owned) if !self.names.program.is_copy(ty) => {
+                self.push(Expr::Move(place), ty, node)
+            }
+            Some(Reach::Borrowed) if !self.names.program.is_copy(ty) => {
+                let at = self.names.at(base);
+                self.names.error(SemaError::MoveOutOfReference { at });
+                self.error_expr(node)
+            }
+            // What `.move()` makes of a value that is copied, or is in no place, is not
+            // decided.
+            _ => self.unsupported(callee),
+        }
     }
 }

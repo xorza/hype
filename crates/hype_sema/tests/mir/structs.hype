@@ -13,7 +13,7 @@ fn field(mut line: Line) -> i32 {
 
 fn swap(mut p: Point) -> Point {
     p = Point(x: p.y, y: p.x)
-    let q = p
+    let q = p.move()
     q
 }
 
@@ -29,7 +29,7 @@ fn empty() -> Empty {
 
 fn main() {
     let line = nested(200)
-    field(line).drop()
-    swap(line.from).drop()
+    swap(line.from.move()).drop()
+    field(nested(100)).drop()
     empty().drop()
 }

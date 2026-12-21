@@ -150,8 +150,8 @@ fn nine(a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, g: i64, h: i64, i: i64, 
 fn two(odd: Odd, pair: Pair, last: Odd) { }
 fn frame(flag: bool, pair: Pair, n: i32) -> Pair {
     nine(1, 2, 3, 4, 5, 6, 7, 8, 9, 10)
-    two(Odd(a: 1, b: 2, c: 3), pair, Odd(a: 4, b: 5, c: 6))
-    pair
+    two(Odd(a: 1, b: 2, c: 3), pair.move(), Odd(a: 4, b: 5, c: 6))
+    Pair(x: 3, y: 4)
 }
 fn leaf(a: u8, b: i16) -> i64 { 5 }
 fn main() {

@@ -53,11 +53,16 @@
   (return)
 ] @keyword.control
 
-"move" @keyword
+[
+  "move"
+  "mut"
+] @keyword
 
 [
   " = "
   " -> "
+  "&"
+  "*"
 ] @operator
 
 [

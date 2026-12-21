@@ -1,0 +1,39 @@
+struct Pack { weight: u32 }
+struct Player { hp: i32, pack: Pack }
+struct View { best: &mut Player, count: &i32 }
+
+impl Player {
+    fn heal(self: &mut Self, by: i32) { self.hp += by }
+    fn retire(self: Self) -> Pack { self.pack }
+}
+
+fn store(player: Player) { player.drop() }
+fn read(player: &Player) -> i32 { player.hp }
+fn change(player: &mut Player) { *player = Player(hp: 1, pack: Pack(weight: 2)) }
+
+fn moves(a: Player, mut b: Player) -> Player {
+    let pack = a.pack.move()
+    store(b.move())
+    b = Player(hp: a.hp, pack: pack.move())
+    b.pack = Player(hp: 2, pack: Pack(weight: 3)).retire()
+    b
+}
+
+fn borrows(mut p: Player, n: i32) -> i32 {
+    let r = &p
+    let hp = &r.hp
+    let w = &mut p
+    w.heal(*hp + read(r))
+    let count = &n
+    *count + **&count
+}
+
+fn lends(w: &mut Player, view: View) -> i32 {
+    change(w)
+    w.heal(read(w))
+    (*w).pack.weight += 1
+    let best = view.best.move()
+    best.pack = Pack(weight: 3)
+    change(best.move())
+    read(w) + *view.count
+}

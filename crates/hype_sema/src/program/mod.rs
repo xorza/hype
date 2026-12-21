@@ -71,10 +71,10 @@ pub struct Program {
     /// The layout of each struct that has one. A type that is no struct has its own by what
     /// it is: [`layout`](Self::layout) gives both.
     pub(crate) layouts: IndexMap<TyId, Layout>,
-    /// The body of each function that was checked without an error, and holds no reference.
+    /// The body of each function that was checked without an error.
     pub(crate) mirs: IndexMap<DefId, Mir>,
     /// Where the first body checked without an error holds a reference: such a body is not
-    /// lowered yet, so its program does not run.
+    /// run yet, and so its program is not.
     pub(crate) unrun: Option<Location>,
     /// What is wrong with the program beyond its syntax, which each tree holds.
     pub(crate) errors: Vec<SemaError>,
@@ -194,7 +194,8 @@ impl Program {
     }
 
     /// Whether the program is checked and nothing is wrong with it, so every function has
-    /// its body unless [`not_run_yet`](Self::not_run_yet) names what stands in the way.
+    /// its body. It runs unless [`not_run_yet`](Self::not_run_yet) names what stands in the
+    /// way.
     pub fn is_sound(&self) -> bool {
         self.is_checked
             && self.errors.is_empty()
@@ -352,6 +353,24 @@ impl Program {
             TyKind::Adt { .. } => self.layouts.get(&ty).copied(),
             TyKind::Ref { .. } => Some(Layout::POINTER),
             TyKind::Infer(_) | TyKind::Error => None,
+        }
+    }
+
+    /// Whether a value of the type is copied where a place that holds one is given away: a
+    /// number, a `bool`, `()` and a `&`. A struct is given away with `.move()`, and a `&mut`
+    /// is lent or moved.
+    pub(crate) fn is_copy(&self, ty: TyId) -> bool {
+        match self.types[ty] {
+            // A literal with no type yet is a number, and an error is reported once.
+            TyKind::Bool
+            | TyKind::Int(_)
+            | TyKind::Float(_)
+            | TyKind::Unit
+            | TyKind::Never
+            | TyKind::Infer(_)
+            | TyKind::Error => true,
+            TyKind::Ref { mutability, .. } => mutability == Mutability::Shared,
+            TyKind::Adt { .. } => false,
         }
     }
 

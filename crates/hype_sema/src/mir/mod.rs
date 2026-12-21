@@ -4,7 +4,7 @@ use core::fmt::Write;
 use core::ops::Range;
 
 use hype_collections::{Id, SliceInterner, Table, index};
-use hype_syntax::NodeId;
+use hype_syntax::{Mutability, NodeId};
 
 use crate::program::Program;
 use crate::program::def::DefId;
@@ -14,7 +14,9 @@ use crate::value::ValueId;
 use crate::value::bin_op::BinOp;
 use crate::value::un_op::UnOp;
 
+pub(crate) mod dataflow;
 pub(crate) mod lower;
+pub(crate) mod move_paths;
 
 pub type BlockId = Id<Block>;
 pub type LocalId = Id<Local>;
@@ -96,10 +98,19 @@ pub struct Place {
     pub(crate) projection: Id<[Projection]>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) enum Projection {
     /// The field at a position in its struct.
     Field(u32),
+    /// What a reference refers to.
+    Deref,
+}
+
+/// A statement of a block, or the block's end where `statement` is how many it has.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Point {
+    pub(crate) block: BlockId,
+    pub(crate) statement: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -123,6 +134,11 @@ pub enum Rvalue {
     Unary {
         op: UnOp,
         operand: Operand,
+    },
+    /// A reference to the place.
+    Ref {
+        mutability: Mutability,
+        place: Place,
     },
     /// A struct of the type `ty`, from a value a field in the order declared. No operand reads
     /// the place it is assigned to: a field is written while the next is still to be read.
@@ -158,13 +174,54 @@ impl Mir {
         &self.cases[cases]
     }
 
-    /// Where a place is in its local, and the type of what it holds.
+    /// From a place's local inwards, to the place.
+    pub(crate) fn projection(&self, place: Place) -> &[Projection] {
+        &self.projections[place.projection]
+    }
+
+    /// A block's statements.
+    pub(crate) fn statements(&self, block: BlockId) -> &[Statement] {
+        let run = &self.blocks[block].statements;
+        &self.statements[index::to_usize(run.start)..index::to_usize(run.end)]
+    }
+
+    /// Every statement and every block's end, in the order of the blocks.
+    pub(crate) fn points(&self) -> impl Iterator<Item = Point> {
+        self.blocks.ids().flat_map(|block| self.points_of(block))
+    }
+
+    /// A block's statements in their order, then its end.
+    pub(crate) fn points_of(&self, block: BlockId) -> impl Iterator<Item = Point> + use<> {
+        let run = &self.blocks[block].statements;
+        (0..=run.end - run.start).map(move |statement| Point { block, statement })
+    }
+
+    /// Each block a block's end may go on to.
+    pub(crate) fn successors(&self, block: BlockId, mut each: impl FnMut(BlockId)) {
+        match self.blocks[block].terminator {
+            Terminator::Goto(target) => each(target),
+            Terminator::Switch {
+                cases, otherwise, ..
+            } => {
+                self.cases[cases].iter().for_each(|case| each(case.target));
+                each(otherwise);
+            }
+            Terminator::Call { next, .. } => each(next),
+            Terminator::Return => {}
+        }
+    }
+
+    /// Where a place is in its local, and the type of what it holds. For a place of a body
+    /// that runs: one through a reference is in no local.
     pub fn locate(&self, program: &Program, place: Place) -> Slot {
         let mut slot = Slot {
             offset: 0,
             ty: self.locals[place.local].ty,
         };
-        for &Projection::Field(field) in &self.projections[place.projection] {
+        for &projection in &self.projections[place.projection] {
+            let Projection::Field(field) = projection else {
+                unreachable!("a body with a reference does not run yet");
+            };
             let field = program.field_slot(slot.ty, field);
             // Inside a value, whose size is bounded.
             slot.offset += field.offset;
@@ -185,9 +242,9 @@ impl Mir {
         }
         for (nth, block) in self.blocks.iter().enumerate() {
             writeln!(out, "bb{nth}:").expect(written);
-            let statements =
-                index::to_usize(block.statements.start)..index::to_usize(block.statements.end);
-            for &Statement::Assign(place, rvalue) in &self.statements[statements] {
+            for &Statement::Assign(place, rvalue) in
+                self.statements(BlockId::new(index::from_usize(nth)))
+            {
                 out.push_str("    ");
                 self.dump_place(program, place, out);
                 out.push_str(" = ");
@@ -228,13 +285,40 @@ impl Mir {
         }
     }
 
+    /// A place as rustc's `Mir` writes one: `_1.hp`, `*_1`, and `(*_1).hp` for a field of what
+    /// a reference refers to.
     fn dump_place(&self, program: &Program, place: Place, out: &mut String) {
         let written = "a `String` takes every write";
+        let projection = &self.projections[place.projection];
+        let (last, before) = match projection.split_last() {
+            Some((last, before)) => (Some(last), before),
+            None => (None, projection),
+        };
+        if last == Some(&Projection::Deref) {
+            out.push('*');
+        }
+        let deref_count = before.iter().filter(|&&part| part == Projection::Deref);
+        for _ in deref_count {
+            out.push_str("(*");
+        }
         write!(out, "_{}", place.local.index()).expect(written);
         let mut ty = self.locals[place.local].ty;
-        for &Projection::Field(field) in &self.projections[place.projection] {
-            write!(out, ".{}", program.field_name(ty, field)).expect(written);
-            ty = program.field(ty, field).ty;
+        for (nth, &part) in projection.iter().enumerate() {
+            match part {
+                Projection::Field(field) => {
+                    write!(out, ".{}", program.field_name(ty, field)).expect(written);
+                    ty = program.field(ty, field).ty;
+                }
+                Projection::Deref => {
+                    let TyKind::Ref { pointee, .. } = program.types[ty] else {
+                        unreachable!("only a reference is read through");
+                    };
+                    ty = pointee;
+                    if nth < before.len() {
+                        out.push(')');
+                    }
+                }
+            }
         }
     }
 
@@ -283,6 +367,13 @@ impl Mir {
                 write!(out, "{op:?}(").expect(written);
                 self.dump_operand(program, operand, out);
                 out.push(')');
+            }
+            Rvalue::Ref { mutability, place } => {
+                out.push_str(match mutability {
+                    Mutability::Shared => "&",
+                    Mutability::Mutable => "&mut ",
+                });
+                self.dump_place(program, place, out);
             }
             Rvalue::Aggregate { ty, fields } => {
                 debug_assert!(matches!(program.types[ty], TyKind::Adt { .. }));

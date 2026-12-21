@@ -751,8 +751,8 @@ pub struct IdList<T> { start: u32, len: u32, marker: PhantomData<fn() -> T> }
 pub struct ListPool<T> { ids: Vec<Id<T>> }
 impl<T> ListPool<T> { pub fn push(&mut self, ids: &[Id<T>]) -> IdList<T>; }   // `Index<IdList<T>>` gives `&[Id<T>]`
 
-// bit_set.rs — one bit for each row of a table. Written with its first user, batch 7's dataflow.
-pub struct BitSet<T> { words: Vec<u64>, len: u32, marker: PhantomData<fn() -> T> }
+// bit_set.rs — one bit for each row of a table.
+pub struct BitSet<T> { words: Vec<u64>, row_count: u32, marker: PhantomData<fn() -> T> }
 
 // fx_hasher.rs — rustc's Fx hash: `hash = (hash.rotate_left(5) ^ word).wrapping_mul(0x51_7c_c1_b7_27_22_0a_95)`.
 pub struct FxHasher { hash: u64 }                    // `core::hash::Hasher`
@@ -1516,16 +1516,6 @@ The batches follow what each stands on, and three things come before their first
 
 ## Batch 7a: References and moves
 
-- [ ] Copy and move: lowering takes a body that holds a reference, which still does not run;
-  the types `DESIGN.md` lists copy; any other value given away needs
-  `.move()`, a temporary and a returned value excepted; `.drop()`. `move_paths.rs`,
-  `dataflow.rs` over `hype_collections`'s `BitSet`, written here, and the use-after-move check
-  over `Mir`. A bare `&mut` name lends, a `Ref` of
-  `*w`. Tests: each line of `DESIGN.md`'s Ownership example to its exact `SemaError` or to
-  none; a move on one branch and a use after both; a move inside a loop; one `&mut` handed to
-  two calls, and to one that takes a `&T`; `w.move()` and a use after it; a struct moved out of
-  what a reference refers to, by `*r`, by a field and by a method that takes its `self`, each
-  its error.
 - [ ] Where a local ends: lowering writes `StorageLive` and `StorageDead` for each local and a
   `Drop` where its scope ends, at every exit of its block, a temporary's at its statement's
   end; `elaborate.rs` decides each drop from the move dataflow: it runs, it does not, or it
@@ -1916,6 +1906,22 @@ The batches follow what each stands on, and three things come before their first
   error and an executable's symbols, the type's name where a module's would be: no module has
   an item and a module of one name, so the path names one thing. The editors' grammars tell
   the two apart by the capital, as the language's own queries tell a type from a name.
+- **Batch 7a, what is moved is written in the `Hir`**, an `Expr::Move` of its place: for
+  `.move()`, and for a place that is returned, dropped or taken by a method as its `self`,
+  which need none. The check for a use after a move runs over the `Mir` of a body with no
+  other error, and a body it refuses has no `Mir`. A move's uses are reported once, at the
+  first, as rustc reports them.
+- **Batch 7a, lowering notes where each place the body names is read**, `Lowered::reads`, so
+  an error stands under the place and not under its statement. A part of a place is assigned
+  by one statement of its own, from a local the value is made in first: what is wrong with
+  writing the part is reported at the assignment. Cost: one more local and one more copy for
+  `a.x = f()`, until a pass removes them. A place that is read and discarded is read into a
+  local too, so `a.hp.drop()` after `a` is moved is an error.
+- **Batch 7a, what the moves item refuses as not checked yet or leaves as it was**, each a
+  question `DESIGN.md` does not answer: `.move()` of a value that is copied, and of a value in
+  no place, as `make().move()`, are refused; `.drop()` of a value that is copied leaves its
+  variable, where `DESIGN.md` says a dropped variable is unavailable; a `&mut T` in no place,
+  as a call's result, is not lent where a `&T` is expected.
 
 ## Decisions
 

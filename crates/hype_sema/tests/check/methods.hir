@@ -35,7 +35,8 @@ main.Player.rested(mut self: Player) -> Player
       Ref mut: &mut Player
         Binding self: Player
       Literal 50: i32
-    value: Binding self: Player
+    value: Move: Player
+      Binding self: Player
 main.calls(mut p: Player, r: &Player, w: &mut Player, rr: &&Player) -> ()
   Block: ()
     Drop: ()
@@ -71,7 +72,8 @@ main.calls(mut p: Player, r: &Player, w: &mut Player, rr: &&Player) -> ()
       Literal 3: i32
     value: Drop: ()
       Call Player.retire: i32
-        Binding p: Player
+        Move: Player
+          Binding p: Player
 main.far(tile: Tile) -> u32
   Block: u32
     value: Add: u32
@@ -81,7 +83,8 @@ main.far(tile: Tile) -> u32
           Literal 2: u32
       Field height: u32
         Call Tile.raised: Tile
-          Binding tile: Tile
+          Move: Tile
+            Binding tile: Tile
           Literal 1: u32
 world.Tile.flat() -> Tile
   Block: Tile
