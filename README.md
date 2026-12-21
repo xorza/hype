@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/logo.svg" alt="Hyperion logo" width="128" height="128"></p>
+
 # Hyperion
 
 A safe, strictly typed, compiled programming language with effects in every signature, no global
