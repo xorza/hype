@@ -14,6 +14,7 @@ pub(crate) enum LangItem {
     Option,
     Result,
     Copy,
+    Destroy,
     Add,
     Sub,
     Mul,
@@ -161,6 +162,14 @@ const SPECS: [LangSpec; LangItem::ALL.len()] = [
         ],
     ),
     LangSpec::traits("copy", "Copy", &[], &[]),
+    // The compiler calls `destroy` itself, with a `&mut` to the value, so its shape names the
+    // type.
+    LangSpec::traits(
+        "destroy",
+        "Destroy",
+        &[],
+        &[function("destroy", &["self: &mut Self"])],
+    ),
     LangSpec::traits("add", "Add", &["Rhs"], &[OUTPUT, function("add", BINARY)]),
     LangSpec::traits("sub", "Sub", &["Rhs"], &[OUTPUT, function("sub", BINARY)]),
     LangSpec::traits("mul", "Mul", &["Rhs"], &[OUTPUT, function("mul", BINARY)]),
@@ -292,10 +301,11 @@ const SPECS: [LangSpec; LangItem::ALL.len()] = [
 ];
 
 impl LangItem {
-    const ALL: [Self; 25] = [
+    const ALL: [Self; 26] = [
         Self::Option,
         Self::Result,
         Self::Copy,
+        Self::Destroy,
         Self::Add,
         Self::Sub,
         Self::Mul,
@@ -608,6 +618,10 @@ mod tests {
         assert_eq!(
             LangItem::Copy.shape().to_string(),
             "`Copy` is a trait with no item"
+        );
+        assert_eq!(
+            LangItem::Destroy.shape().to_string(),
+            "`Destroy` is a trait with the function `destroy(self: &mut Self)`"
         );
         assert_eq!(
             LangItem::Add.shape().to_string(),

@@ -18,7 +18,7 @@ use crate::borrowck::regions::{PlaceRegions, Points, Region, RegionId, Regions};
 use crate::hir::Borrow;
 use crate::mir::lower::Lowered;
 use crate::mir::{
-    BlockId, Callee, LocalId, Mir, Operand, OperandsId, Place, Point, Projection, Rvalue,
+    Block, BlockId, Callee, LocalId, Mir, Operand, OperandsId, Place, Point, Projection, Rvalue,
     Statement, Terminator,
 };
 use crate::program::Program;
@@ -138,6 +138,7 @@ impl<'a> Borrowck<'a> {
     pub(crate) fn run(
         program: &'a Program,
         lowered: &'a Lowered,
+        destroying: &BitSet<Block>,
         signature: Signature,
         file: FileId,
         errors: &mut Vec<SemaError>,
@@ -161,7 +162,7 @@ impl<'a> Borrowck<'a> {
             sources: Vec::new(),
         };
         check.constrain();
-        check.regions.solve(mir, &check.points);
+        check.regions.solve(mir, destroying, &check.points);
         check.check_signature(errors);
         check.flow();
         check.check_loans(errors);

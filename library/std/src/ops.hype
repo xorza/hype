@@ -91,3 +91,10 @@ pub trait Index[Idx] {
 pub trait IndexMut[Idx]: Index[Idx] {
     fn index_mut(self: &mut Self, index: Idx) -> &mut Self.Output
 }
+
+// What runs where a value of a type ends: where its block ends, at `.drop()`, or where its
+// place is given another. The fields end after it, in the order declared.
+@lang(destroy)
+pub trait Destroy {
+    fn destroy(self: &mut Self)
+}

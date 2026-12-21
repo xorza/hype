@@ -2055,15 +2055,6 @@ The batches follow what each stands on, and three things come before their first
 - **A batch that held two things is two**, a letter each, so every commit ends at a command
   that does something new and the numbers other sections name stay.
 
-## Batch 13a: Unsafe code, the target and destructors
-
-- [ ] The destructor trait, `LangItem::Destroy`: a drop that runs calls it and then drops the
-  fields, where batch 7 decided the drop. Tests: the order printed by nested values, at a fall
-  off the end, a `return` and a `.drop()`; a temporary's at its statement's end, and before the
-  locals where it is of a block's last expression; a destructor that declares an effect, a
-  `@derive(Copy)` beside one, a field moved out of one, a destructor on a must-close type: each
-  its exact error.
-
 ## Batch 13b: Allocators and the library's containers
 
 - [ ] `syscall`, in the interpreter as `Outcome::Extern` and in the backend as `svc`; `Heap`,
@@ -2499,6 +2490,11 @@ The batches follow what each stands on, and three things come before their first
 - **Batch 13a, `@layout(c)` is refused a `String` field later**: the library has no `String`
   yet, so the case refuses a struct not so marked, an array of them, a reference and a type
   parameter beside the enum and the tuple.
+- **Batch 13a, a destructor that declares an effect is refused as every `uses` is**, the
+  "does not check this yet" of batch 14's effects: a rule of its own lands with them. A
+  closure held as a `fn` by value runs no destructor of its captures where it is called, as
+  batch 12 lends it: its captures end where it is written, and the table's slot for them
+  waits for `Box[fn]` in 13b.
 
 ## Decisions
 
@@ -3134,6 +3130,25 @@ Taken while the plan was carried out; each stays when its item is deleted.
   slots"](https://developer.apple.com/documentation/xcode/writing-arm64-code-for-apple-platforms#Update-code-that-passes-arguments-to-variadic-functions),
   after the named ones, which keep their registers. AAPCS64's own rule, which passes them as
   named ones, is not written: only macOS links a library.
+- **Batch 13a, a drop is written out once the body's types are known**, where a body is kept:
+  a call of `Destroy.destroy` given a `&mut` to the value, then each part that may run one in
+  the order declared, an enum's by a switch on its tag and an array's in a loop, as rustc's
+  drop glue ([reference: destructors](https://doc.rust-lang.org/reference/destructors.html)).
+  A generic body's is written for each instance. Refused: a `Drop` the interpreter and the
+  backend each walk, two engines for one order.
+- **Batch 13a, which types may run a destructor is found once, as must-close types are**: a
+  struct or an enum with an impl of `Destroy` for some arguments, one that holds such a value,
+  and a type parameter held by value, asked of its argument. The impl for some arguments
+  alone is solved for the type the drop ends.
+- **Batch 13a, a drop that may run a destructor uses what it ends**, where its place may hold
+  a value, as rustc's drop-liveness
+  ([RFC 2094: accommodating dropck](https://rust-lang.github.io/rfcs/2094-nll.html#layer-3-accommodating-dropck)):
+  a value with a destructor keeps its loans to its block's end, one moved or ended before
+  does not. This replaces batch 7b's "a drop uses nothing".
+- **Batch 13a, no part moves out of a value with a destructor, nor ends by itself**, nor is
+  it taken apart by a pattern, as Rust's E0509; a destructor is never called by its name, as
+  E0040; a type with one is not `Copy`, as E0184; and a must-close type or a builtin has none.
+  Each is checked on the `Mir` as lowered, beside the moves.
 - **Batch 13a, `@layout(c)` is read from a struct's declaration where it is asked**, as
   `@lang` is: a struct asks it of the structs it holds before their fields are read, and a
   table filled as fields are read would need an order between them. Every struct is laid

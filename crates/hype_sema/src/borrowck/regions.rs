@@ -6,7 +6,8 @@ use hype_collections::{BitSet, Id, index};
 use hype_syntax::Mutability;
 
 use crate::mir::{
-    BlockId, Local, LocalId, Mir, Operand, Place, Point, Projection, Rvalue, Statement, Terminator,
+    Block, BlockId, Local, LocalId, Mir, Operand, Place, Point, Projection, Rvalue, Statement,
+    Terminator,
 };
 use crate::program::Program;
 use crate::program::adt_region::Variance;
@@ -297,7 +298,7 @@ impl Regions {
 
     /// Finds what each region holds: the signature's every point and their own end, a local's
     /// the points where the local is live, and each also what every region it outlives holds.
-    pub(crate) fn solve(&mut self, mir: &Mir, points: &Points) {
+    pub(crate) fn solve(&mut self, mir: &Mir, destroying: &BitSet<Block>, points: &Points) {
         debug_assert!(self.values.is_empty());
         let element_count = points.count() + self.universal_count;
         self.values = vec![BitSet::new(element_count); index::to_usize(self.count)];
@@ -307,7 +308,7 @@ impl Regions {
             }
             value.insert(points.end(RegionId::new(nth)));
         }
-        self.add_liveness(mir, points);
+        self.add_liveness(mir, destroying, points);
 
         // Each region's value goes to every region that outlives it, until none grows. A
         // region is queued again only when its value grew, which it does at most once an
@@ -344,8 +345,8 @@ impl Regions {
 
     /// Adds to the regions of each local's type the points where the local is live: where
     /// what it holds is used later, with no assignment of the whole local before. A drop uses
-    /// nothing: no type has a destructor yet.
-    fn add_liveness(&mut self, mir: &Mir, points: &Points) {
+    /// its local where its block is one of `destroying`.
+    fn add_liveness(&mut self, mir: &Mir, destroying: &BitSet<Block>, points: &Points) {
         let local_count = mir.locals.len();
         let block_count = index::to_usize(mir.blocks.len());
         let mut entry: Vec<BitSet<Local>> = vec![BitSet::new(local_count); block_count];
@@ -359,7 +360,7 @@ impl Regions {
             for block in (0..mir.blocks.len()).rev().map(BlockId::new) {
                 Self::live_out(mir, block, &entry, &mut state);
                 for at in Self::points_back(mir, block) {
-                    Self::transfer(mir, at, &mut state);
+                    Self::transfer(mir, at, destroying, &mut state);
                 }
                 is_changed |= entry[index::to_usize(block.index())].union(&state);
             }
@@ -376,7 +377,7 @@ impl Regions {
         for block in mir.blocks.ids() {
             Self::live_out(mir, block, &entry, &mut state);
             for at in Self::points_back(mir, block) {
-                Self::transfer(mir, at, &mut state);
+                Self::transfer(mir, at, destroying, &mut state);
                 let element = points.element(at);
                 for local in state.iter() {
                     if local.index() <= mir.param_count {
@@ -407,8 +408,9 @@ impl Regions {
         });
     }
 
-    /// The locals live before a point, from those live after it.
-    fn transfer(mir: &Mir, at: Point, state: &mut BitSet<Local>) {
+    /// The locals live before a point, from those live after it: a drop uses its local where
+    /// its block is one of `destroying`.
+    fn transfer(mir: &Mir, at: Point, destroying: &BitSet<Block>, state: &mut BitSet<Local>) {
         // A place assigned whole gives its local a value; one assigned through a reference
         // uses the local that holds the reference.
         let write = |state: &mut BitSet<Local>, place: Place| {
@@ -490,6 +492,9 @@ impl Regions {
                 }
             }
             Terminator::Return => state.insert(Mir::RESULT),
+            Terminator::Drop { place, .. } if destroying.contains(at.block) => {
+                state.insert(place.local);
+            }
             Terminator::Goto(_) | Terminator::Drop { .. } => {}
         }
     }

@@ -1877,7 +1877,8 @@ impl<'p> Resolver<'p> {
                     !is_own_generic && arity == params.len()
                 });
                 let is_shape = self.program.generics[def].len() == 1 + item.params().len();
-                if (is_marker && has_any) || !has_items || !is_shape {
+                let is_typed = item != LangItem::Destroy || self.is_destroy_typed(def);
+                if (is_marker && has_any) || !has_items || !is_shape || !is_typed {
                     let at = self.program.def_location(def);
                     self.error(SemaError::LangShape { item, at });
                 }
@@ -1897,6 +1898,29 @@ impl<'p> Resolver<'p> {
                 self.error(SemaError::LangShape { item, at });
             }
         }
+    }
+
+    /// Whether the trait `Destroy`, `def`, whose `destroy` is found, declares it as the
+    /// compiler calls it: given a `&mut` to the value, and giving nothing.
+    fn is_destroy_typed(&mut self, def: DefId) -> bool {
+        let name = self.program.symbols.intern("destroy");
+        let Some(&destroy) = self.program.trait_items.get(&(def, name)) else {
+            return false;
+        };
+        let Ok(signature) = self.signature(destroy) else {
+            return true;
+        };
+        let program = &*self.program;
+        let is_self =
+            |ty: TyId| matches!(program.types[ty], TyKind::Param(param) if param.index == 0);
+        let is_receiver = match program.ty_lists[signature.params] {
+            [param] => matches!(
+                program.types[param],
+                TyKind::Ref { mutability: Mutability::Mutable, pointee } if is_self(pointee)
+            ),
+            _ => false,
+        };
+        is_receiver && program.types[signature.ret] == TyKind::Unit
     }
 
     /// Whether the enum `def`, whose variants are read, has the shape of the lang item

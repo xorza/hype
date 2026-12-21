@@ -271,6 +271,31 @@ pub(crate) enum SemaError {
         found: TyId,
         at: Location,
     },
+    /// An impl of `Copy` for `ty`, a struct or an enum with a destructor. `at` is the header.
+    CopyOfDestroyed {
+        ty: TyId,
+        at: Location,
+    },
+    /// An impl of `Destroy` for `ty`, no struct or enum. `at` is the header.
+    DestroyOfBuiltin {
+        ty: TyId,
+        at: Location,
+    },
+    /// An impl of `Destroy` for `ty`, a must-close type. `at` is the header.
+    DestroyOfMustClose {
+        ty: TyId,
+        at: Location,
+    },
+    /// A part moved out of a value of `ty`, which has a destructor, or ended by itself. `at`
+    /// is the place.
+    MoveOutOfDestroyed {
+        ty: TyId,
+        at: Location,
+    },
+    /// A call of a destructor by its name. `at` is the call.
+    DestroyCalled {
+        at: Location,
+    },
     /// `@layout` naming another layout than `c`, or none.
     LayoutMarker {
         at: Location,
@@ -1752,6 +1777,40 @@ impl SemaError {
                     at,
                 )
             }
+            Self::CopyOfDestroyed { ty, at } => (
+                format!(
+                    "{} has a destructor, so it is not copied",
+                    program.ty_phrase(ty)
+                ),
+                at,
+            ),
+            Self::DestroyOfBuiltin { ty, at } => (
+                format!(
+                    "a destructor is a struct's or an enum's, not {}'s",
+                    program.ty_phrase(ty)
+                ),
+                at,
+            ),
+            Self::DestroyOfMustClose { ty, at } => (
+                format!(
+                    "{} is must-close, so it has no destructor: it is closed by a call written for it",
+                    program.ty_phrase(ty)
+                ),
+                at,
+            ),
+            Self::MoveOutOfDestroyed { ty, at } => (
+                format!(
+                    "{} has a destructor, which runs on the whole value, so no part of it is moved out",
+                    program.ty_phrase(ty)
+                ),
+                at,
+            ),
+            Self::DestroyCalled { at } => (
+                String::from(
+                    "a destructor is not called by its name: it runs where the value ends, as at `.drop()`",
+                ),
+                at,
+            ),
             Self::LayoutMarker { at } => (
                 String::from("the one layout a marker names is C's: `@layout(c)`"),
                 at,

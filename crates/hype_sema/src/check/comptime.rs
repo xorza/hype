@@ -42,7 +42,7 @@ impl Checker<'_> {
             def,
             args: Program::NO_ARGS,
         });
-        program.mirs.insert(instance, mir);
+        program.keep_mir(instance, mir);
         program.reach_instances(Vec::from([(instance, 0)]))?;
         let mut machine = Machine::new(program.limits.fuel, Program::COMPTIME_CALLS_MAX);
         let error = match machine.call(program, instance) {

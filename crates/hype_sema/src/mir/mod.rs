@@ -21,6 +21,7 @@ use crate::value::panic_kind::PanicKind;
 use crate::value::un_op::UnOp;
 
 pub(crate) mod dataflow;
+pub(crate) mod destroy;
 pub(crate) mod elaborate;
 pub(crate) mod lower;
 pub(crate) mod move_paths;
@@ -354,6 +355,16 @@ impl Mir {
     /// Every statement and every block's end, in the order of the blocks.
     pub(crate) fn points(&self) -> impl Iterator<Item = Point> {
         self.blocks.ids().flat_map(|block| self.points_of(block))
+    }
+
+    /// Where what runs at a point is written: its statement, or the block's end.
+    pub(crate) fn node_of(&self, at: Point) -> NodeId {
+        let run = &self.blocks[at.block].statements;
+        if at.statement < run.end - run.start {
+            self.nodes[index::to_usize(run.start + at.statement)]
+        } else {
+            self.blocks[at.block].node
+        }
     }
 
     /// A block's statements in their order, then its end.

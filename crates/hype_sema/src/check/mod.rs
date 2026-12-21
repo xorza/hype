@@ -3,7 +3,7 @@ use alloc::vec::Vec;
 use core::mem;
 use core::ops::Range;
 
-use hype_collections::{IdList, ListPool, SideTable, Table, index};
+use hype_collections::{BitSet, IdList, ListPool, SideTable, Table, index};
 use hype_source::Location;
 use hype_syntax::{
     BinaryOp, FloatType, IntType, Mutability, Node, NodeId, NodeList, NumberLiteral, NumberType,
@@ -133,6 +133,8 @@ pub(crate) struct Checker<'p> {
     text: String,
     /// The uses of a body's places after their moves.
     moved_uses: Vec<MovedUse>,
+    /// Where one body moves a part out of a value with a destructor, and its type.
+    destroyed_moves: Vec<(NodeId, TyId)>,
     /// The must-close values of a body that end unclosed.
     unclosed: Vec<Unclosed>,
     /// What the borrows of a body break.
@@ -336,6 +338,7 @@ impl<'p> Checker<'p> {
             set_fields: Vec::new(),
             text: String::new(),
             moved_uses: Vec::new(),
+            destroyed_moves: Vec::new(),
             unclosed: Vec::new(),
             borrow_errors: Vec::new(),
             closure: None,
@@ -514,7 +517,7 @@ impl<'p> Checker<'p> {
                 def,
                 args: Program::NO_ARGS,
             });
-            program.mirs.insert(instance, mir);
+            program.keep_mir(instance, mir);
         } else {
             program.generic_mirs.insert(def, mir);
         }
@@ -629,21 +632,34 @@ impl<'p> Checker<'p> {
         program.prepare(&lowered.mir, def);
         // A body that neither moves nor ends a value has nothing to hold it to.
         let flow = MovePaths::has_ends(&lowered.mir).then(|| Dataflow::run(program, &lowered.mir));
+        // A body with no end has no drop.
+        let mut destroying = BitSet::new(lowered.mir.blocks.len());
         if let Some(flow) = &flow {
             flow.uses_after_moves(&lowered, &mut self.moved_uses);
             flow.unclosed(program, &lowered.mir, &mut self.unclosed);
+            flow.destroying_drops(program, &lowered.mir, &mut destroying);
+            lowered.moves_out_of_destroyed(program, &mut self.destroyed_moves);
         }
         // Borrows are checked on the body as lowered, as rustc checks them before it
-        // elaborates drops: what elaboration decides is drops alone, which no borrow
-        // reads while no type has a destructor.
+        // elaborates drops: a drop that may run a destructor reads what it ends, which
+        // elaboration leaves as it is.
         let file = program.def_file(def);
-        Borrowck::run(program, &lowered, signature, file, &mut self.borrow_errors);
+        let errors = &mut self.borrow_errors;
+        Borrowck::run(program, &lowered, &destroying, signature, file, errors);
         // A body with something wrong is not run.
-        if self.moved_uses.is_empty() && self.unclosed.is_empty() && self.borrow_errors.is_empty() {
+        if self.moved_uses.is_empty()
+            && self.unclosed.is_empty()
+            && self.destroyed_moves.is_empty()
+            && self.borrow_errors.is_empty()
+        {
             lowered_mir = Some(match &flow {
                 Some(flow) => Elaborator::run(program, lowered.mir, flow),
                 None => lowered.mir,
             });
+        }
+        for (node, ty) in self.destroyed_moves.drain(..) {
+            let at = self.names.at(node);
+            self.names.error(SemaError::MoveOutOfDestroyed { ty, at });
         }
         for MovedUse { used, moved } in self.moved_uses.drain(..) {
             let (at, moved) = (self.names.at(used), self.names.at(moved));
@@ -3371,6 +3387,10 @@ impl<'p> Checker<'p> {
         node: NodeId,
     ) -> ExprId {
         let signature = self.names.signature(def);
+        if self.names.program.is_destructor(def) {
+            let at = self.names.at(node);
+            self.names.error(SemaError::DestroyCalled { at });
+        }
         if let Ok(Signature {
             safety: Safety::Unsafe,
             ..

@@ -10,6 +10,7 @@ use hype_target::{Arch, Os, Target};
 use crate::hir::{
     Binding, BindingId, CaptureBy, ClosureBody, Env, Expr, ExprId, Hir, LogicOp, Pat, PatId,
 };
+use crate::mir::move_paths::{Effect, MovePaths};
 use crate::mir::{
     Block, BlockId, Callee, Case, Local, LocalId, Measure, Mir, Operand, Place, Point, Projection,
     Rvalue, Statement, Step, Terminator,
@@ -52,6 +53,46 @@ impl Lowered {
         let mut reads = self.reads.iter();
         let read = reads.find(|read| read.at == at && read.place == place);
         read.map(|read| read.node)
+    }
+
+    /// Each part the body moves out of a value whose type has a destructor, or takes apart
+    /// whole, to `found`, with where it is written and the type: the destructor runs on the
+    /// whole value, as rustc refuses a move out of a type that implements `Drop`.
+    pub(crate) fn moves_out_of_destroyed(
+        &self,
+        program: &Program,
+        found: &mut Vec<(NodeId, TyId)>,
+    ) {
+        let mir = &self.mir;
+        for at in mir.points() {
+            MovePaths::effects(mir, at, |effect| {
+                let (place, is_whole) = match effect {
+                    Effect::Move(place) => (place, false),
+                    Effect::Deinit(place) => (place, true),
+                    Effect::Read(_) | Effect::Write(_) | Effect::Drop(_) => return,
+                };
+                let projection = mir.projection(place);
+                let mut ty = mir.locals[place.local].ty;
+                for depth in 0..=projection.len() {
+                    if depth == projection.len() && !is_whole {
+                        break;
+                    }
+                    if let TyKind::Adt { def, .. } = program.types[ty]
+                        && program.has_destructor(def)
+                    {
+                        let node = self.find_read(at, place).unwrap_or_else(|| mir.node_of(at));
+                        // A pattern takes each of its parts at one place.
+                        if !found.contains(&(node, ty)) {
+                            found.push((node, ty));
+                        }
+                        return;
+                    }
+                    if let Some(&step) = projection.get(depth) {
+                        ty = Projection::ty_of(program, ty, &[step]);
+                    }
+                }
+            });
+        }
     }
 }
 

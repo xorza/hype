@@ -13,10 +13,12 @@ use hype_syntax::{Ast, BitWidth, IntType, Mutability, Node, NodeId, Signedness, 
 use hype_target::Target;
 
 use crate::check::Checker;
+use crate::mir::destroy::Destroyer;
 use crate::mir::{BlockId, Callee, Mir, Operand, Projection, Rvalue, Slot, Statement, Terminator};
 use crate::program::adt_region::{AdtRegion, Variance};
 use crate::program::comptime::{Comptime, Global, GlobalId};
 use crate::program::def::{Def, DefId, DefKind, Parent};
+use crate::program::destroys::Destroys;
 use crate::program::error::{DynWhy, SemaError};
 use crate::program::field::Field;
 use crate::program::generic_param::{GenericParam, Held};
@@ -53,6 +55,7 @@ pub(crate) mod builtin;
 pub(crate) mod closure;
 pub(crate) mod comptime;
 pub(crate) mod def;
+pub(crate) mod destroys;
 pub(crate) mod error;
 pub(crate) mod field;
 pub(crate) mod generic_param;
@@ -147,6 +150,9 @@ pub struct Program {
     pub(crate) variant_indices: IndexMap<(DefId, Symbol), u32>,
     /// Each struct and enum that is must-close, found once every one's fields are read.
     pub(crate) must_close: IndexMap<DefId, MustClose>,
+    /// The structs and enums whose value may run a destructor where it ends, for some
+    /// arguments at the least.
+    pub(crate) destroys: IndexMap<DefId, Destroys>,
     /// The region of each struct and enum that holds a reference, found once every one's
     /// fields are read.
     pub(crate) adt_regions: IndexMap<DefId, AdtRegion>,
@@ -288,6 +294,7 @@ impl Program {
             enum_variants: SideTable::default(),
             variant_indices: IndexMap::default(),
             must_close: IndexMap::default(),
+            destroys: IndexMap::default(),
             adt_regions: IndexMap::default(),
             field_tys: IndexMap::default(),
             substituted: Vec::new(),
@@ -753,7 +760,7 @@ impl Program {
                     let mut mir = generic.clone();
                     mir.substitute(self, args);
                     self.prepare(&mir, def);
-                    self.mirs.insert(instance, mir);
+                    self.keep_mir(instance, mir);
                     let signature = self.signature(def);
                     let signature = Signature {
                         params: self.subst_tys(signature.params, args),
@@ -1254,6 +1261,53 @@ impl Program {
         }
     }
 
+    /// Whether a struct or an enum, `def`, has a destructor of its own: an impl of `Destroy`
+    /// for some arguments at the least.
+    pub(crate) fn has_destructor(&self, def: DefId) -> bool {
+        self.destroys.get(&def) == Some(&Destroys::Own)
+    }
+
+    /// Whether ending a value of the type may run a destructor: a struct's or an enum's that
+    /// [`destroys`](Self::destroys) holds, or that holds such an argument by value, as a
+    /// tuple, an array and a closure may; a type parameter may be any type. A `fn` by value is
+    /// a loan of its closure, whose captures end where it is written.
+    pub(crate) fn may_destroy(&self, ty: TyId) -> bool {
+        self.destroys_with(ty, Params::AsMarked)
+    }
+
+    /// [`may_destroy`](Self::may_destroy), with each type parameter taken as `params` says.
+    fn destroys_with(&self, ty: TyId, params: Params) -> bool {
+        match self.types[ty] {
+            TyKind::Adt { def, args } => {
+                let start = index::to_usize(self.generics[def].start);
+                self.destroys.contains_key(&def)
+                    || self.args[args].iter().enumerate().any(|(nth, &arg)| {
+                        matches!(arg, Arg::Ty(arg) if self.generic_params[start + nth].held.by_value
+                            && self.destroys_with(arg, params))
+                    })
+            }
+            TyKind::Tuple(fields) => self.tuples[fields]
+                .iter()
+                .any(|field| self.destroys_with(field.ty, params)),
+            TyKind::Array { elem, .. } => self.destroys_with(elem, params),
+            TyKind::Closure(_) => self.destroys_with(self.captures(ty), params),
+            TyKind::Param(_) | TyKind::Assoc(_) => params == Params::AsMarked,
+            TyKind::Bool
+            | TyKind::Int(_)
+            | TyKind::Float(_)
+            | TyKind::Unit
+            | TyKind::Never
+            | TyKind::Str
+            | TyKind::Slice(_)
+            | TyKind::Dyn(_)
+            | TyKind::Fn(_)
+            | TyKind::Ref { .. }
+            | TyKind::Ptr { .. }
+            | TyKind::Infer(_)
+            | TyKind::Error => false,
+        }
+    }
+
     /// Whether a value of the type is must-close: of a struct or an enum that is, or that
     /// holds a must-close argument by value, a tuple that holds one, or a type parameter
     /// marked `@must_close`, whose argument may be one.
@@ -1326,6 +1380,35 @@ impl Program {
                     .any(|field| self.closes(field.ty, Params::Dropped))
                 {
                     self.must_close.insert(def, MustClose::Holds);
+                    is_changed = true;
+                }
+            }
+            if !is_changed {
+                return;
+            }
+        }
+        unreachable!("each round but the last finds a struct or an enum");
+    }
+
+    /// Finds each struct and enum that holds a value whose ending may run a destructor, once
+    /// every impl of `Destroy` is read: one more each round but the last.
+    pub(crate) fn find_destroys(&mut self) {
+        for _ in 0..=self.defs.len() {
+            let mut is_changed = false;
+            for def in self.defs.ids() {
+                if self.destroys.contains_key(&def) {
+                    continue;
+                }
+                let Some(fields) = self.adt_fields(def) else {
+                    continue;
+                };
+                // A field of a parameter destroys where its argument does.
+                if self
+                    .fields(fields)
+                    .iter()
+                    .any(|field| self.destroys_with(field.ty, Params::Dropped))
+                {
+                    self.destroys.insert(def, Destroys::Holds);
                     is_changed = true;
                 }
             }
@@ -2072,6 +2155,26 @@ impl Program {
         self.modules[self.defs[def].module].file
     }
 
+    /// Keeps the body of `instance`, whose types are known, with its drops written out.
+    pub(crate) fn keep_mir(&mut self, instance: InstanceId, mut mir: Mir) {
+        Destroyer::run(self, &mut mir);
+        self.mirs.insert(instance, mir);
+    }
+
+    /// Whether the function `def` is a destructor: `Destroy`'s, or an impl's of it.
+    pub(crate) fn is_destructor(&self, def: DefId) -> bool {
+        let Some(destroy) = self.lang.get(LangItem::Destroy) else {
+            return false;
+        };
+        match self.defs[def].parent {
+            Parent::Trait(owner) => owner == destroy,
+            Parent::Impl(block) => self.impls[block]
+                .header()
+                .is_some_and(|header| header.def == destroy),
+            Parent::Module | Parent::Body(_) => false,
+        }
+    }
+
     /// Whether the struct `def` is marked `@layout(c)`, read from its declaration: a struct
     /// is asked of the structs it holds before their fields are read.
     pub(crate) fn has_c_layout(&self, def: DefId) -> bool {
@@ -2223,10 +2326,12 @@ impl Program {
     }
 }
 
-/// What a type parameter is taken as, where whether a type is must-close is asked.
+/// What a type parameter is taken as, where whether a type is must-close, or may run a
+/// destructor, is asked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Params {
-    /// As its mark says: a value of a marked one may be must-close.
+    /// As what its argument may be: a value of a marked one may be must-close, and of any
+    /// one may run a destructor.
     AsMarked,
     /// As one that drops: what a type holds through a parameter is its argument's, which
     /// the type with its arguments is asked.

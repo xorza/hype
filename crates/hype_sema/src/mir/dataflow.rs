@@ -7,7 +7,7 @@ use hype_syntax::NodeId;
 
 use crate::mir::lower::Lowered;
 use crate::mir::move_paths::{Effect, Found, MovePath, MovePathId, MovePaths};
-use crate::mir::{BlockId, Mir, Point, Projection};
+use crate::mir::{Block, BlockId, Mir, Point, Projection, Terminator};
 use crate::program::Program;
 use crate::program::def::DefKind;
 use crate::program::must_close::MustClose;
@@ -141,6 +141,32 @@ impl Dataflow {
                 self.apply(mir, effect, state);
                 nth += 1;
             });
+        }
+    }
+
+    /// Each block whose end is a drop that may run a destructor to `found`: of a value whose
+    /// type may have one, where its place may hold the value. A destructor reads what the
+    /// value refers to, so the drop uses it, as rustc's drop-liveness does where the place
+    /// may be initialized.
+    pub(crate) fn destroying_drops(&self, program: &Program, mir: &Mir, found: &mut BitSet<Block>) {
+        let mut state = State::new(self.paths.len());
+        for block in mir.blocks.ids() {
+            let Terminator::Drop { place, .. } = mir.blocks[block].terminator else {
+                continue;
+            };
+            if !program.may_destroy(mir.place_ty(program, place)) {
+                continue;
+            }
+            self.at_end(mir, block, &mut state);
+            // A place no statement moves is what its nearest path holds.
+            let path = self.paths.find(mir, place).path;
+            if self
+                .paths
+                .with_inner(path)
+                .any(|inner| state.maybe_init.contains(inner))
+            {
+                found.insert(block);
+            }
         }
     }
 

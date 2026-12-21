@@ -19,3 +19,5 @@
   may take.
 - A number meets no trait of an operator: `largest(1, 2)` under `T: Ord` is refused, as `std`
   has no impl of `Eq`, `Ord` or `Add` for any number type.
+- A trait, or a trait's function, named where a value is (`let x = Shape`, `let f = Shape.area`)
+  is refused with no error: `hype check` reports nothing and exits 0.

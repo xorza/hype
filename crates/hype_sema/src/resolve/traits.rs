@@ -11,6 +11,7 @@ use hype_syntax::{BinaryOp, Node, NodeId, NodeList, TokenId, Visibility};
 
 use crate::program::Program;
 use crate::program::def::{Def, DefId, DefKind, Parent};
+use crate::program::destroys::Destroys;
 use crate::program::error::{Expected, SemaError};
 use crate::program::generic_param::GenericKind;
 use crate::program::impl_block::{ImplBlock, ImplId, ImplOf};
@@ -577,13 +578,49 @@ impl Resolver<'_> {
                     self.unmet(unmet, at, Some(bound_at));
                 }
             }
-            // `Copy` refuses a must-close type itself.
-            if self.program.lang.get(LangItem::Copy) == Some(header.def) {
-                self.copy_impl(block, header, env);
-            } else {
-                self.must_close_impl(block, header);
+            // `Copy` refuses a must-close type itself, and `Destroy` one with no destructor.
+            let lang = self.program.lang.item_of(header.def);
+            match lang {
+                Some(LangItem::Copy) => self.copy_impl(block, header, env),
+                Some(LangItem::Destroy) => self.destroy_impl(block, header),
+                _ => self.must_close_impl(block, header),
             }
         }
+        self.program.find_destroys();
+        // A type with a destructor is not copied, by any impl of either.
+        let Some(copy) = self.program.lang.get(LangItem::Copy) else {
+            return;
+        };
+        for block in self.program.impls.ids() {
+            let Some(header) = self.program.impls[block].header() else {
+                continue;
+            };
+            let self_ty = self.program.self_arg(header);
+            if header.def == copy
+                && let TyKind::Adt { def, .. } = self.program.types[self_ty]
+                && self.program.has_destructor(def)
+            {
+                let at = self.header_at(block);
+                self.error(SemaError::CopyOfDestroyed { ty: self_ty, at });
+            }
+        }
+    }
+
+    /// Holds an impl of `Destroy` to a struct or an enum that is not must-close, which then
+    /// has a destructor: for each value its arguments give it, where the impl's header and
+    /// bounds fit them.
+    fn destroy_impl(&mut self, block: ImplId, header: TraitRef) {
+        let self_ty = self.program.self_arg(header);
+        let at = self.header_at(block);
+        let TyKind::Adt { def, .. } = self.program.types[self_ty] else {
+            self.error(SemaError::DestroyOfBuiltin { ty: self_ty, at });
+            return;
+        };
+        if self.program.is_must_close(self_ty) {
+            self.error(SemaError::DestroyOfMustClose { ty: self_ty, at });
+            return;
+        }
+        self.program.destroys.insert(def, Destroys::Own);
     }
 
     /// Reports a trait not met, at `at`, with the chain of impls that asked for it and the

@@ -120,6 +120,7 @@ fn main(heap: Heap) uses impl Fs {
 Memory is freed automatically at the end of a block. Everything else is closed explicitly, so the code has no implicit effects.
 
 - A destructor is the method of a trait the compiler knows: `impl Destroy for T { fn destroy(self: &mut Self) { ... } }`. It runs where the value's block ends or at `.drop()`, and the fields are destroyed after it, in the order declared.
+- A destructor is not called by its name, which would run it twice: `.drop()` ends a value early.
 - A destructor cannot have effects: the trait declares none.
 - A type with a destructor is not copied, and a field cannot be moved out of it.
 - A type whose cleanup needs an effect (a file, a socket) has no destructor. It is marked `@must_close`, and so is any type that holds one. It is closed with an explicit call.

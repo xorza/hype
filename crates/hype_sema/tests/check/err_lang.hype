@@ -102,6 +102,9 @@ pub trait Index[Idx] {
     fn index(self: &Self, index: Idx) -> &Self.Output
     fn extra(self: &Self) { }
 }
+// A destructor given the value, where the compiler lends it.
+@lang(destroy)
+pub trait Destroy { fn destroy(self: Self) }
 // A target of a field that is no lang item, an architecture of another, and what the compiler
 // supplies of them, which is refused: it is built of their shapes.
 @lang(target)
