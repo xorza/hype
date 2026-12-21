@@ -3,10 +3,10 @@ use alloc::vec::Vec;
 use hype_collections::index;
 use hype_link::SymbolRef;
 use hype_sema::{
-    BinOp, BlockId, Callee, InstanceId, LocalId, Mir, Operand, PanicKind, Place, Program,
-    Projection, Repr, Rvalue, Scalar, Statement, Terminator, TyId, UnOp, Value,
+    BinOp, BlockId, Callee, Conversion, InstanceId, LocalId, Mir, Operand, PanicKind, Place,
+    Program, Projection, Repr, Rvalue, Scalar, Statement, Terminator, TyId, UnOp, Value,
 };
-use hype_syntax::{FloatType, IntType, NodeId, Signedness};
+use hype_syntax::{FloatType, IntType, NodeId, NumberType, Signedness};
 
 use crate::aarch64::arguments::{Arg, ArgLoc, Arguments};
 use crate::aarch64::assembler::{Assembler, Label};
@@ -638,6 +638,20 @@ impl Emitter<'_> {
                 self.unary(op, scalar, node);
                 scalar
             }
+            Rvalue::Convert {
+                conversion,
+                operand,
+                to,
+            } => {
+                let from = match self.operand(operand, Self::LHS) {
+                    Scalar::Int(ty) => NumberType::Int(ty),
+                    Scalar::Float(ty) => NumberType::Float(ty),
+                    scalar @ (Scalar::Bool | Scalar::Pointer | Scalar::Unit) => {
+                        unreachable!("a conversion takes no {scalar:?}")
+                    }
+                };
+                self.convert(conversion, from, to, node)
+            }
             Rvalue::Ref { place: lent, .. } => {
                 let (mem, _) = self.place(lent, Self::FROM);
                 self.address(Self::LHS, mem);
@@ -717,6 +731,200 @@ impl Emitter<'_> {
         ));
         self.asm.push(Inst::cmp(extended, value));
         self.check(Cond::Ne, PanicKind::Overflow, node);
+    }
+
+    /// `x9 = x9` of the number type `from` as one of `to`, or whether it fits, as
+    /// `conversion` says: the result as it is held.
+    fn convert(
+        &mut self,
+        conversion: Conversion,
+        from: NumberType,
+        to: NumberType,
+        node: NodeId,
+    ) -> Scalar {
+        let is_checked = match (from, to) {
+            (NumberType::Int(from), NumberType::Int(to)) => !Self::holds(to, from),
+            (NumberType::Float(_), NumberType::Int(_)) => true,
+            (_, NumberType::Float(_)) => false,
+        };
+        match conversion {
+            Conversion::Fits if is_checked => {
+                let (unfit, done) = (self.asm.label(), self.asm.label());
+                self.fits(from, to, Unfit::Branch(unfit));
+                self.asm.mov_imm(Self::LHS, 1);
+                self.asm.branch(done);
+                self.asm.bind(unfit);
+                self.asm.mov_imm(Self::LHS, 0);
+                self.asm.bind(done);
+                return Scalar::Bool;
+            }
+            Conversion::Fits => {
+                self.asm.mov_imm(Self::LHS, 1);
+                return Scalar::Bool;
+            }
+            Conversion::Exact if is_checked => self.fits(from, to, Unfit::Panic(node)),
+            Conversion::Exact => {}
+            Conversion::Wrapping => debug_assert!(
+                matches!((from, to), (NumberType::Int(_), NumberType::Int(_))),
+                "`wrapping_from` takes integers alone, as it is checked"
+            ),
+        }
+        let value = Self::LHS;
+        match (from, to) {
+            (NumberType::Int(_), NumberType::Int(to)) => {
+                // A number that fits is held as `to` holds it already; one that wraps keeps
+                // the low bits.
+                if conversion == Conversion::Wrapping && to.bits() < 64 {
+                    let extension = Self::extension(to);
+                    self.asm
+                        .push(Inst::extend(extension, value, value, to.bits()));
+                }
+                Scalar::Int(to)
+            }
+            (NumberType::Int(from), NumberType::Float(to)) => {
+                let size = FloatSize::from(to);
+                self.asm.push(Inst::IntToFloat {
+                    extension: Self::extension(from),
+                    size,
+                    rd: FpReg::V0,
+                    rn: value,
+                });
+                self.asm.push(Inst::FmovFromFp {
+                    size,
+                    rd: value,
+                    rn: FpReg::V0,
+                });
+                Scalar::Float(to)
+            }
+            (NumberType::Float(from), NumberType::Int(to)) => {
+                let size = FloatSize::from(from);
+                let (rd, rn) = (FpReg::V0, value);
+                self.asm.push(Inst::FmovToFp { size, rd, rn });
+                // The integer is held extended to 64 bits, as these give it.
+                self.asm.push(Inst::FloatToInt {
+                    extension: Self::extension(to),
+                    size,
+                    rd: value,
+                    rn: FpReg::V0,
+                });
+                Scalar::Int(to)
+            }
+            (NumberType::Float(from), NumberType::Float(to)) => {
+                if from != to {
+                    let (size, rd, rn) = (FloatSize::from(from), FpReg::V0, value);
+                    self.asm.push(Inst::FmovToFp { size, rd, rn });
+                    let to_size = FloatSize::from(to);
+                    self.asm.push(Inst::Fcvt {
+                        to: to_size,
+                        rd,
+                        rn: rd,
+                    });
+                    self.asm.push(Inst::FmovFromFp {
+                        size: to_size,
+                        rd: value,
+                        rn: rd,
+                    });
+                }
+                Scalar::Float(to)
+            }
+        }
+    }
+
+    /// Whether every number of `from` is one of `to`.
+    const fn holds(to: IntType, from: IntType) -> bool {
+        match (from.signedness(), to.signedness()) {
+            (Signedness::Signed, Signedness::Signed)
+            | (Signedness::Unsigned, Signedness::Unsigned) => to.bits() >= from.bits(),
+            (Signedness::Unsigned, Signedness::Signed) => to.bits() > from.bits(),
+            (Signedness::Signed, Signedness::Unsigned) => false,
+        }
+    }
+
+    /// Goes where `unfit` says unless `x9`, a number of `from`, is one of `to`: an integer
+    /// that `to` holds, or a float that is no NaN whose whole part `to` holds.
+    fn fits(&mut self, from: NumberType, to: NumberType, unfit: Unfit) {
+        let (value, temp) = (Self::LHS, Self::TEMP);
+        match (from, to) {
+            (NumberType::Int(from), NumberType::Int(to)) => {
+                let is_wide_unsigned =
+                    from.bits() == 64 && from.signedness() == Signedness::Unsigned;
+                if is_wide_unsigned && to.signedness() == Signedness::Signed {
+                    // Past `i64`, which `to` extends like `from` alone below it.
+                    self.asm.push(Inst::cmp_imm(value, 0));
+                    self.unfit_if(Cond::Lt, unfit);
+                }
+                if to.bits() < 64 {
+                    let extension = Self::extension(to);
+                    self.asm
+                        .push(Inst::extend(extension, temp, value, to.bits()));
+                    self.asm.push(Inst::cmp(temp, value));
+                    self.unfit_if(Cond::Ne, unfit);
+                } else if from.signedness() == Signedness::Signed {
+                    // To `u64`: below zero.
+                    self.asm.push(Inst::cmp_imm(value, 0));
+                    self.unfit_if(Cond::Lt, unfit);
+                }
+            }
+            (NumberType::Float(from), NumberType::Int(to)) => {
+                let size = FloatSize::from(from);
+                let (number, bound) = (FpReg::V0, FpReg::V1);
+                self.asm.push(Inst::FmovToFp {
+                    size,
+                    rd: number,
+                    rn: value,
+                });
+                // A NaN is unordered with itself.
+                self.asm.push(Inst::Fcmp {
+                    size,
+                    rn: number,
+                    rm: number,
+                });
+                self.unfit_if(Cond::Vs, unfit);
+                let width = i32::from(to.bits());
+                let (past, least, below) = match to.signedness() {
+                    // `x <= -2^(w-1) - 1` drops past the least where a float holds that
+                    // bound; where it does not, a float below the least is a whole number
+                    // below it.
+                    Signedness::Signed if width <= Self::precision(from) => {
+                        (pow2(width - 1), -pow2(width - 1) - 1.0, Cond::Ls)
+                    }
+                    Signedness::Signed => (pow2(width - 1), -pow2(width - 1), Cond::Mi),
+                    Signedness::Unsigned => (pow2(width), -1.0, Cond::Ls),
+                };
+                for (bound_value, cond) in [(past, Cond::Ge), (least, below)] {
+                    self.asm.mov_imm(temp, float_bits(from, bound_value));
+                    self.asm.push(Inst::FmovToFp {
+                        size,
+                        rd: bound,
+                        rn: temp,
+                    });
+                    self.asm.push(Inst::Fcmp {
+                        size,
+                        rn: number,
+                        rm: bound,
+                    });
+                    self.unfit_if(cond, unfit);
+                }
+            }
+            (_, NumberType::Float(_)) => unreachable!("every number is a float's"),
+        }
+    }
+
+    /// The bits of a float's significand, the one before its point among them: the widest
+    /// whole numbers it holds all of.
+    const fn precision(ty: FloatType) -> i32 {
+        match ty {
+            FloatType::F32 => 24,
+            FloatType::F64 => 53,
+        }
+    }
+
+    /// Goes where `unfit` says where `cond` holds.
+    fn unfit_if(&mut self, cond: Cond, unfit: Unfit) {
+        match unfit {
+            Unfit::Panic(node) => self.check(cond, PanicKind::Overflow, node),
+            Unfit::Branch(label) => self.asm.branch_if(cond, label),
+        }
     }
 
     /// What an integer type's sign picks.
@@ -856,6 +1064,24 @@ impl Emitter<'_> {
                     self.asm.binary(shift, lhs, lhs, rhs);
                 }
             }
+            BinOp::AddWrapping | BinOp::SubWrapping | BinOp::MulWrapping => {
+                // The low 64 bits of the result are the 64 bits' own, then the type's.
+                match op {
+                    BinOp::AddWrapping => self.asm.binary(BinaryOp::Add, lhs, lhs, rhs),
+                    BinOp::SubWrapping => self.asm.binary(BinaryOp::Sub, lhs, lhs, rhs),
+                    _ => self.asm.push(Inst::MulAdd {
+                        op: MulAddOp::Madd,
+                        rd: lhs,
+                        rn: lhs,
+                        rm: rhs,
+                        ra: Reg::ZR,
+                    }),
+                }
+                if !is_full {
+                    let extension = Self::extension(ty);
+                    self.asm.push(Inst::extend(extension, lhs, lhs, ty.bits()));
+                }
+            }
             BinOp::BitAnd | BinOp::BitXor | BinOp::BitOr => {
                 let op = match op {
                     BinOp::BitAnd => BinaryOp::And,
@@ -912,9 +1138,15 @@ impl Emitter<'_> {
                 });
                 return;
             }
-            BinOp::Rem | BinOp::Shl | BinOp::Shr | BinOp::BitAnd | BinOp::BitXor | BinOp::BitOr => {
-                unreachable!("{op:?} takes no float")
-            }
+            BinOp::Rem
+            | BinOp::Shl
+            | BinOp::Shr
+            | BinOp::BitAnd
+            | BinOp::BitXor
+            | BinOp::BitOr
+            | BinOp::AddWrapping
+            | BinOp::SubWrapping
+            | BinOp::MulWrapping => unreachable!("{op:?} takes no float"),
         };
         self.asm.push(Inst::Float {
             op,
@@ -1173,5 +1405,36 @@ impl Emitter<'_> {
         let (to, _) = self.place(dest, Self::TO);
         self.store_scalar(scalar, value, to);
         Ok(())
+    }
+}
+
+/// Where a number that a conversion's type does not hold goes.
+#[derive(Debug, Clone, Copy)]
+enum Unfit {
+    /// To the panic of the operation at the node.
+    Panic(NodeId),
+    /// To the label, as `checked_from` asks whether it fits.
+    Branch(Label),
+}
+
+/// `2^exponent`, which a float holds exactly for the exponents of an integer's width.
+fn pow2(exponent: i32) -> f64 {
+    debug_assert!((0..=64).contains(&exponent));
+    f64::from_bits(u64::try_from(1023 + exponent).expect("a positive exponent") << 52)
+}
+
+/// The bits of `value` as a float of the type `ty` holds them, which holds it exactly.
+fn float_bits(ty: FloatType, value: f64) -> u64 {
+    match ty {
+        FloatType::F32 => {
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "the bound is a whole number an `f32` holds exactly"
+            )]
+            let narrow = value as f32;
+            debug_assert_eq!(f64::from(narrow), value);
+            u64::from(narrow.to_bits())
+        }
+        FloatType::F64 => value.to_bits(),
     }
 }

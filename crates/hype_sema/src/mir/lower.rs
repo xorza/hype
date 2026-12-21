@@ -664,6 +664,20 @@ impl<'a> Lowerer<'a> {
                 let place = self.place_of(dest, expr);
                 self.push(place, Rvalue::Unary { op, operand }, node);
             }
+            Expr::Convert {
+                conversion,
+                value,
+                to,
+            } => {
+                let operand = self.operand(value);
+                let place = self.place_of(dest, expr);
+                let value = Rvalue::Convert {
+                    conversion,
+                    operand,
+                    to,
+                };
+                self.push(place, value, node);
+            }
             Expr::Binary { op, lhs, rhs } => {
                 let [lhs, rhs] = self.operand_pair(lhs, rhs);
                 let place = self.place_of(dest, expr);

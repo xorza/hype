@@ -79,10 +79,11 @@ pub(crate) enum SemaError {
         item: LangItem,
         at: Location,
     },
-    /// The lang item `item`, which an operator calls or a name names at `at`, and no package
-    /// of the program declares.
+    /// The lang item `item`, which what is written at `at` takes as `by` says, and no
+    /// package of the program declares.
     LangMissing {
         item: LangItem,
+        by: LangUse,
         at: Location,
     },
     /// `@lang` with something else than one name, or a second on one item, or bare on an item
@@ -368,6 +369,17 @@ pub(crate) enum SemaError {
     /// `form` written after a value of `ty`, which is no `Option` or `Result` it takes.
     NotFallible {
         form: FallibleForm,
+        ty: TyId,
+        at: Location,
+    },
+    /// The value a number type's `function` converts, of `ty`, which is no number.
+    ConvertedNotNumber {
+        function: NumberFunction,
+        ty: TyId,
+        at: Location,
+    },
+    /// `wrapping_from` from or to `ty`, a float, which has no low bits to keep.
+    WrappingFloat {
         ty: TyId,
         at: Location,
     },
@@ -793,6 +805,36 @@ pub(crate) enum ResultRule {
     Constant,
 }
 
+/// How what is written takes a lang item.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LangUse {
+    /// An operator, as `+` and `?`, calls the trait's function.
+    Operator,
+    /// A name, as `Option` and `Some`, names it.
+    Name,
+    /// `T.checked_from(x)` gives an `Option`.
+    Checked,
+}
+
+/// A function of a number type that converts a number, as `DESIGN.md`'s Numbers section
+/// names them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum NumberFunction {
+    From,
+    WrappingFrom,
+    CheckedFrom,
+}
+
+impl NumberFunction {
+    const fn text(self) -> &'static str {
+        match self {
+            Self::From => "`from`",
+            Self::WrappingFrom => "`wrapping_from`",
+            Self::CheckedFrom => "`checked_from`",
+        }
+    }
+}
+
 /// A form of `DESIGN.md`'s Errors section that takes an `Option` or a `Result` apart.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum FallibleForm {
@@ -967,10 +1009,11 @@ impl SemaError {
                 ),
                 at,
             ),
-            Self::LangMissing { item, at } => {
-                let what = match item.kind() {
-                    DefKind::Trait => "this operator calls the trait",
-                    _ => "this names the item",
+            Self::LangMissing { item, by, at } => {
+                let what = match by {
+                    LangUse::Operator => "this operator calls the trait",
+                    LangUse::Name => "this names the item",
+                    LangUse::Checked => "`checked_from` gives the item",
                 };
                 (
                     format!(
@@ -1374,6 +1417,21 @@ impl SemaError {
                 );
                 (message, at)
             }
+            Self::ConvertedNotNumber { function, ty, at } => (
+                format!(
+                    "{} converts a number, and this is {}",
+                    function.text(),
+                    program.ty_phrase(ty)
+                ),
+                at,
+            ),
+            Self::WrappingFloat { ty, at } => (
+                format!(
+                    "`wrapping_from` keeps the low bits of an integer, and {} is a float",
+                    program.ty_phrase(ty)
+                ),
+                at,
+            ),
             Self::FailOutsideResult { at } => (
                 String::from("`fail` returns an error, and this function returns no `Result`"),
                 at,

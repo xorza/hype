@@ -205,6 +205,7 @@ impl<'a> Borrowck<'a> {
                     }
                     Rvalue::Binary { .. }
                     | Rvalue::Unary { .. }
+                    | Rvalue::Convert { .. }
                     | Rvalue::Discriminant(_)
                     | Rvalue::Len(_) => {}
                 }
@@ -628,6 +629,7 @@ impl<'a> Borrowck<'a> {
                         match value {
                             Rvalue::Use(operand)
                             | Rvalue::Unary { operand, .. }
+                            | Rvalue::Convert { operand, .. }
                             | Rvalue::Unsize(operand) => {
                                 if let Some((read, kind)) = read(operand) {
                                     used(read, Depth::Deep, kind, state);

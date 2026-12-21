@@ -23,6 +23,11 @@ pub enum BinOp {
     Le,
     Gt,
     Ge,
+    /// `x.wrapping_add(y)`, `x.wrapping_sub(y)` and `x.wrapping_mul(y)`: the low bits of the
+    /// result, as `DESIGN.md` names them, which no operator writes.
+    AddWrapping,
+    SubWrapping,
+    MulWrapping,
 }
 
 /// The types an operator takes: both operands have one type, and it is one of these.
@@ -47,9 +52,15 @@ impl BinOp {
             | Self::Gt
             | Self::Ge => Operands::Numbers,
             // A float has no `%`: its exact remainder is a loop, which is a library's.
-            Self::Rem | Self::Shl | Self::Shr | Self::BitAnd | Self::BitXor | Self::BitOr => {
-                Operands::Integers
-            }
+            Self::Rem
+            | Self::Shl
+            | Self::Shr
+            | Self::BitAnd
+            | Self::BitXor
+            | Self::BitOr
+            | Self::AddWrapping
+            | Self::SubWrapping
+            | Self::MulWrapping => Operands::Integers,
             Self::Eq | Self::Ne => Operands::Equal,
         }
     }
@@ -87,6 +98,10 @@ impl BinOp {
             Self::Rem => a % b,
             Self::Shl => return Ok(int::extend(ty, lhs << shift()?)),
             Self::Shr => a >> shift()?,
+            // The low 64 bits of a sum, a difference and a product are those of the 64 bits.
+            Self::AddWrapping => return Ok(int::extend(ty, lhs.wrapping_add(rhs))),
+            Self::SubWrapping => return Ok(int::extend(ty, lhs.wrapping_sub(rhs))),
+            Self::MulWrapping => return Ok(int::extend(ty, lhs.wrapping_mul(rhs))),
             // Bits extended alike stay so.
             Self::BitAnd => return Ok(lhs & rhs),
             Self::BitXor => return Ok(lhs ^ rhs),
@@ -143,9 +158,15 @@ impl BinOp {
             Self::Le => matches!(order, Some(Less | Equal)),
             Self::Gt => order == Some(Greater),
             Self::Ge => matches!(order, Some(Greater | Equal)),
-            Self::Rem | Self::Shl | Self::Shr | Self::BitAnd | Self::BitXor | Self::BitOr => {
-                unreachable!("{self:?} takes no float")
-            }
+            Self::Rem
+            | Self::Shl
+            | Self::Shr
+            | Self::BitAnd
+            | Self::BitXor
+            | Self::BitOr
+            | Self::AddWrapping
+            | Self::SubWrapping
+            | Self::MulWrapping => unreachable!("{self:?} takes no float"),
         })
     }
 
@@ -164,7 +185,7 @@ mod tests {
     use super::*;
     use crate::value::panic_kind::PanicKind::{DivisionByZero, Overflow};
 
-    const ALL: [BinOp; 16] = [
+    const ALL: [BinOp; 19] = [
         BinOp::Mul,
         BinOp::Div,
         BinOp::Rem,
@@ -181,6 +202,9 @@ mod tests {
         BinOp::Le,
         BinOp::Gt,
         BinOp::Ge,
+        BinOp::AddWrapping,
+        BinOp::SubWrapping,
+        BinOp::MulWrapping,
     ];
 
     /// The operator on two numbers the type `name` holds: the number it gives, or 1 and 0 of
@@ -345,6 +369,9 @@ mod tests {
                 BinOp::Rem => Ok(a.wrapping_rem(b)),
                 BinOp::Shl => count.and_then(|count| a.checked_shl(count)).ok_or(Overflow),
                 BinOp::Shr => count.and_then(|count| a.checked_shr(count)).ok_or(Overflow),
+                BinOp::AddWrapping => Ok(a.wrapping_add(b)),
+                BinOp::SubWrapping => Ok(a.wrapping_sub(b)),
+                BinOp::MulWrapping => Ok(a.wrapping_mul(b)),
                 BinOp::BitAnd => Ok(a & b),
                 BinOp::BitXor => Ok(a ^ b),
                 BinOp::BitOr => Ok(a | b),

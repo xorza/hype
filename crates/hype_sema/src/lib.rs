@@ -38,6 +38,7 @@ pub use crate::program::reported::Reported;
 pub use crate::program::ty::{Arg, ArgsId, AssocTy, InferVar, ParamTy, TupleField, TyId, TyKind};
 pub use crate::program::{DefPath, InstancePath, PanicLine, Program};
 pub use crate::value::bin_op::BinOp;
+pub use crate::value::conversion::Conversion;
 pub use crate::value::layout::Layout;
 pub use crate::value::panic_kind::PanicKind;
 pub use crate::value::scalar::{Repr, Scalar};

@@ -11,3 +11,5 @@ fn names(flag: bool) -> Option[i32] {
 }
 
 fn listed(v: Vec[i32]) { }
+
+fn checked(n: i32) { let byte = u8.checked_from(n) }

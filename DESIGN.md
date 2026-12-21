@@ -543,7 +543,7 @@ let c = i64.from(n)             // conversion only explicitly
 - A literal with no point and no exponent is an integer: `let x: f32 = 5` is an error.
 - A literal's type is settled inside its own statement, never from a later one: `mut n = 0` is an error whatever is assigned to `n` below it.
 - A `-` written before a number is part of the literal, so `-128_i8` fits its type.
-- `T.from(x)` converts between any two number types and panics if the value does not fit, as an operator does. `T.wrapping_from(x)` keeps the low bits, and `T.checked_from(x)` gives an `Option[T]`. These are the numbers' own and no impl of the `From` trait, which holds the conversions that cannot fail, so `?` never narrows a number. A float to an integer drops its fraction, toward zero, and panics on a NaN; a number to a float rounds to the nearest.
+- `T.from(x)` converts between any two number types and panics if the value does not fit, as an operator does. `T.wrapping_from(x)` keeps the low bits of an integer as an integer's, and `T.checked_from(x)` gives an `Option[T]`. These are the numbers' own and no impl of the `From` trait, which holds the conversions that cannot fail, so `?` never narrows a number. A float to an integer drops its fraction, toward zero, and panics on a NaN; a number to a float rounds to the nearest.
 - `/` rounds toward zero, and `%` has the sign of its left side. Dividing by zero is a panic, with either. The smallest number of a signed type divided by `-1` does not fit and is a panic; its remainder is `0`.
 - A shift by a count below zero, or not below the width of its type, is a panic. `<<` drops the bits it moves out, and `>>` keeps the sign.
 - A float follows IEEE 754: no operation on one panics, and a comparison with a NaN is false, `!=` aside.

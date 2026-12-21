@@ -2,7 +2,7 @@ use alloc::string::String;
 use core::fmt::{self, Write};
 
 use hype_collections::{Id, IdList, ListPool, SideTable, Table, index};
-use hype_syntax::{Mutability, NodeId};
+use hype_syntax::{Mutability, NodeId, NumberType};
 
 use crate::program::Program;
 use crate::program::comptime::GlobalId;
@@ -11,6 +11,7 @@ use crate::program::package::Symbol;
 use crate::program::ty::{ArgsId, TyId, TyKind};
 use crate::value::ValueId;
 use crate::value::bin_op::BinOp;
+use crate::value::conversion::Conversion;
 use crate::value::un_op::UnOp;
 
 pub(crate) type ExprId = Id<Expr>;
@@ -147,6 +148,12 @@ pub(crate) enum Expr {
     Unary {
         op: UnOp,
         operand: ExprId,
+    },
+    /// A number of one type as one of the type `to`, or whether it fits it.
+    Convert {
+        conversion: Conversion,
+        value: ExprId,
+        to: NumberType,
     },
     Binary {
         op: BinOp,
@@ -386,6 +393,14 @@ impl Hir {
             Expr::Unary { op, operand } => {
                 children[0] = ("", Some(operand));
                 write!(out, "{op:?}")
+            }
+            Expr::Convert {
+                conversion,
+                value,
+                to,
+            } => {
+                children[0] = ("", Some(value));
+                write!(out, "Convert {conversion:?} to {to}")
             }
             Expr::Binary { op, lhs, rhs } => {
                 children[0] = ("", Some(lhs));

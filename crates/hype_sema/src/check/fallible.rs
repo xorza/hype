@@ -15,17 +15,17 @@ use crate::program::ty::{Arg, TyId, TyKind, VarKind};
 use crate::value::{Value, ValueId};
 
 /// The variant of the library's `Option` and `Result` that holds the value: `Some`, `Ok`.
-const PRESENT: u32 = 0;
+pub(super) const PRESENT: u32 = 0;
 
 /// The one that holds none: `None`, or `Err` with the error.
-const ABSENT: u32 = 1;
+pub(super) const ABSENT: u32 = 1;
 
 /// A type that is the library's `Option` or `Result`, as the forms that take one apart read
 /// it.
 #[derive(Debug, Clone, Copy)]
-struct Fallible {
+pub(super) struct Fallible {
     item: LangItem,
-    ty: TyId,
+    pub(super) ty: TyId,
     /// `T`, what `Some` and `Ok` hold.
     value: TyId,
     /// `E`, what `Err` holds; `None` for an `Option`.
@@ -47,7 +47,7 @@ enum Absent {
 impl Checker<'_> {
     /// The library's `Option` or `Result` that `ty` is, where it is one: of the shape the
     /// compiler knows, as one of another shape is reported.
-    fn fallible(&mut self, ty: TyId) -> Option<Fallible> {
+    pub(super) fn fallible(&mut self, ty: TyId) -> Option<Fallible> {
         let ty = self.resolved(ty);
         let TyKind::Adt { def, .. } = self.kind(ty) else {
             return None;
@@ -195,7 +195,7 @@ impl Checker<'_> {
 
     /// A value of the variant at `variant` of `fallible`, holding `value` where the variant
     /// holds one.
-    fn variant_of(
+    pub(super) fn variant_of(
         &mut self,
         fallible: Fallible,
         variant: u32,

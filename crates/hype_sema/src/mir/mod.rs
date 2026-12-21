@@ -4,7 +4,7 @@ use core::fmt::Write;
 use core::ops::Range;
 
 use hype_collections::{Id, SliceInterner, Table, index};
-use hype_syntax::NodeId;
+use hype_syntax::{NodeId, NumberType};
 
 use crate::hir::Borrow;
 use crate::program::Program;
@@ -15,6 +15,7 @@ use crate::program::package::Symbol;
 use crate::program::ty::{ArgsId, TyId, TyKind};
 use crate::value::ValueId;
 use crate::value::bin_op::BinOp;
+use crate::value::conversion::Conversion;
 use crate::value::int;
 use crate::value::panic_kind::PanicKind;
 use crate::value::un_op::UnOp;
@@ -225,6 +226,13 @@ pub enum Rvalue {
         op: UnOp,
         operand: Operand,
     },
+    /// The number `operand` as one of the type `to`, which may panic, or whether it fits it,
+    /// a `bool`.
+    Convert {
+        conversion: Conversion,
+        operand: Operand,
+        to: NumberType,
+    },
     /// A reference to the place.
     Ref {
         borrow: Borrow,
@@ -360,6 +368,7 @@ impl Mir {
                     match rvalue {
                         Rvalue::Use(value)
                         | Rvalue::Unary { operand: value, .. }
+                        | Rvalue::Convert { operand: value, .. }
                         | Rvalue::Unsize(value) => {
                             operand(value, &mut each);
                         }
@@ -435,6 +444,15 @@ impl Mir {
                 Rvalue::Unary { op, operand } => Rvalue::Unary {
                     op,
                     operand: constant(operand, program),
+                },
+                Rvalue::Convert {
+                    conversion,
+                    operand,
+                    to,
+                } => Rvalue::Convert {
+                    conversion,
+                    operand: constant(operand, program),
+                    to,
                 },
                 Rvalue::Aggregate { ty, fields } => Rvalue::Aggregate {
                     ty: program.subst(ty, args),
@@ -669,6 +687,15 @@ impl Mir {
                 write!(out, "{op:?}(").expect(written);
                 self.dump_operand(program, operand, out);
                 out.push(')');
+            }
+            Rvalue::Convert {
+                conversion,
+                operand,
+                to,
+            } => {
+                write!(out, "{conversion:?}(").expect(written);
+                self.dump_operand(program, operand, out);
+                write!(out, " to {to})").expect(written);
             }
             Rvalue::Ref { borrow, place } => {
                 out.push_str(match borrow {

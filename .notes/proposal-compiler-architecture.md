@@ -1996,6 +1996,24 @@ with its item.
 - **What `?`, `else`, `catch` and `if let` take out of a place the function owns, of a type
   not copied, is given with `.move()`**, `p.move()?`, as `match` takes it, under "moves
   written". Refused: a move at `?` that `match` does not make, a second rule for one pattern.
+- **`T.wrapping_from(x)` converts an integer to an integer alone**: a float has no low bits to
+  keep, and `DESIGN.md` gives none to it, so a float on either side is an error;
+  `DESIGN.md`'s Numbers section says so now. Refused: a float's whole part wrapped, Rust's
+  `as` saturating instead
+  ([reference](https://doc.rust-lang.org/reference/expressions/operator-expr.html#numeric-cast)),
+  each a rule `DESIGN.md` does not state.
+- **A NaN converted to an integer panics as `integer overflow`**, `PanicKind::Overflow`, as the
+  plan's item said: the value is no integer the type holds. Refused: a panic kind of its own,
+  a fixed text `DESIGN.md` does not list.
+- **`T.checked_from(x)` is `let v = x; if fits(v) { Some(T.from(v)) } else { None }` in `Hir`**,
+  over one `Rvalue::Convert` whose `Conversion::Fits` asks what `Conversion::Exact` would
+  panic on, so the two cannot disagree. Refused: an `Rvalue` that builds the `Option`, which
+  would make `Mir` know the library's enum.
+- **The backend holds a float to an integer's range by comparing it, as a float, with bounds
+  it holds exactly**: `x >= 2^w` past the top, and below the least `x <= -2^(w-1) - 1` where
+  the float holds that, `x < -2^(w-1)` where it does not, then `fcvtzs` or `fcvtzu`. Refused:
+  converting first and checking the integer, as `fcvtzs` saturates (the Arm A64 reference's
+  `FCVTZS`, scalar, integer), and an `i64` cannot tell `2^63` from `i64::MAX` then.
 - **`fail` needs a function that returns a `Result`**: an `Option` holds no error to return,
   and `return None` says that. Refused: `fail` as `return None`, which would read the value
   it is given and drop it.
@@ -2086,13 +2104,6 @@ The batches follow what each stands on, and three things come before their first
 
 ## Batch 11: Options, results and iteration
 
-- [ ] The numbers' conversions, the compiler's for every pair: `T.from(x)`, `T.wrapping_from(x)`
-  and `T.checked_from(x)`, as an `Rvalue` that panics with `PanicKind::Overflow`, wraps, or
-  answers whether the value fit; `wrapping_add`, `wrapping_sub` and `wrapping_mul`, which
-  `DESIGN.md` names and no item held. Tests, on both engines: `u8.from(255_i32)` and the panic
-  at `256`; `i8.wrapping_from(200_u8)` is `-56`; `u3.checked_from(8_u8)` is `None` and of `7`
-  `Some(7)`; `i32.from(2.9_f64)` is `2`, of `-2.9` is `-2`, and a NaN and `2147483648.0`
-  panic; `f32.from(16777217_i32)` is `16777216.0`; `f32.from(1.0e39_f64)` is an infinity.
 - [ ] `for`: `a..b` as a `Range`, the two iteration traits, the lowering to `loop` and `match`.
   Tests: `0..0` and `0..1`; over `&` and `&mut` of an array; `break` and `continue` inside.
 

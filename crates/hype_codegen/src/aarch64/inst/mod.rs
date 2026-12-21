@@ -119,6 +119,24 @@ pub(crate) enum Inst {
         rn: FpReg,
         rm: FpReg,
     },
+    /// `scvtf` and `ucvtf`: the float nearest the 64-bit integer, read with a sign or
+    /// without as `extension` says.
+    IntToFloat {
+        extension: Extension,
+        size: FloatSize,
+        rd: FpReg,
+        rn: Reg,
+    },
+    /// `fcvtzs` and `fcvtzu`: the 64-bit integer of a float with its fraction dropped,
+    /// with a sign or without as `extension` says.
+    FloatToInt {
+        extension: Extension,
+        size: FloatSize,
+        rd: Reg,
+        rn: FpReg,
+    },
+    /// `fcvt`: the float of the size `to` nearest the float of the other size.
+    Fcvt { to: FloatSize, rd: FpReg, rn: FpReg },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -521,6 +539,37 @@ impl Inst {
             }
             Self::Fcmp { size, rn, rm } => {
                 0x1e20_2000 | size.field() | (rm.number() << 16) | (rn.number() << 5)
+            }
+            Self::IntToFloat {
+                extension,
+                size,
+                rd,
+                rn,
+            } => {
+                let unsigned = match extension {
+                    Extension::Sign => 0,
+                    Extension::Zero => 1 << 16,
+                };
+                0x9e22_0000 | unsigned | size.field() | (rn.or_zr() << 5) | rd.number()
+            }
+            Self::FloatToInt {
+                extension,
+                size,
+                rd,
+                rn,
+            } => {
+                let unsigned = match extension {
+                    Extension::Sign => 0,
+                    Extension::Zero => 1 << 16,
+                };
+                0x9e38_0000 | unsigned | size.field() | (rn.number() << 5) | rd.or_zr()
+            }
+            Self::Fcvt { to, rd, rn } => {
+                let word = match to {
+                    FloatSize::D => 0x1e22_c000,
+                    FloatSize::S => 0x1e62_4000,
+                };
+                word | (rn.number() << 5) | rd.number()
             }
         }
     }

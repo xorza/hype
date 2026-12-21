@@ -2,7 +2,7 @@ use alloc::vec::Vec;
 
 use hype_collections::{Id, IndexMap, index};
 use hype_source::Location;
-use hype_syntax::{IntType, NodeId};
+use hype_syntax::{IntType, NodeId, NumberType};
 
 use crate::machine::memory::{AllocationId, Full, Memory, Pointer};
 use crate::mir::{
@@ -13,6 +13,7 @@ use crate::program::def::DefId;
 use crate::program::instance::InstanceId;
 use crate::program::ty::{TyId, TyKind};
 use crate::value::Value;
+use crate::value::conversion::Conversion;
 use crate::value::int;
 use crate::value::panic_kind::PanicKind;
 use crate::value::scalar::{Repr, Scalar};
@@ -703,6 +704,27 @@ impl Machine {
                     Scalar::Pointer | Scalar::Unit => unreachable!("no operator takes {scalar:?}"),
                 };
                 self.memory.write(to, scalar.size(), bits)?;
+            }
+            Rvalue::Convert {
+                conversion,
+                operand,
+                to: target,
+            } => {
+                let (scalar, operand) = self.scalar(program, mir, locals, operand)?;
+                let from = match scalar {
+                    Scalar::Int(ty) => NumberType::Int(ty),
+                    Scalar::Float(ty) => NumberType::Float(ty),
+                    Scalar::Bool | Scalar::Pointer | Scalar::Unit => {
+                        unreachable!("a conversion takes a number, as it is checked")
+                    }
+                };
+                let bits = conversion.eval(from, target, operand)?;
+                let result = match (conversion, target) {
+                    (Conversion::Fits, _) => Scalar::Bool,
+                    (_, NumberType::Int(ty)) => Scalar::Int(ty),
+                    (_, NumberType::Float(ty)) => Scalar::Float(ty),
+                };
+                self.memory.write(to, result.size(), bits)?;
             }
             // To a slice, with its number of values after where it is.
             Rvalue::Ref { place, .. } => {

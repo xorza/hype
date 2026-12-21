@@ -432,6 +432,7 @@ impl Regions {
                     match value {
                         Rvalue::Use(operand)
                         | Rvalue::Unary { operand, .. }
+                        | Rvalue::Convert { operand, .. }
                         | Rvalue::Unsize(operand) => {
                             read(state, operand);
                         }

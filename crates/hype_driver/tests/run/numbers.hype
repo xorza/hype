@@ -1,0 +1,88 @@
+//- package
+name = "corpus.numbers"
+unsafe = true
+dependencies = (std: (path: "../library/std"))
+//- main
+unsafe extern fn debug_i64(x: i64)
+
+fn say(x: i64) { unsafe { debug_i64(x) } }
+
+fn say_bool(x: bool) { say(if x { 1 } else { 0 }) }
+
+// What a value checked is, or -1 where it does not fit.
+fn say_i64(x: Option[i64]) { say(x else -1) }
+
+fn say_u3(x: Option[u3]) { say(match x { Some(n) => i64.from(n), None => -1 }) }
+
+fn say_u64(x: Option[u64]) { say(match x { Some(n) => i64.wrapping_from(n), None => -1 }) }
+
+fn say_i8(x: Option[i8]) { say(match x { Some(n) => i64.from(n), None => -1 }) }
+
+fn say_u8(x: Option[u8]) { say(match x { Some(n) => i64.from(n), None => -1 }) }
+
+fn say_i32(x: Option[i32]) { say(match x { Some(n) => i64.from(n), None => -1 }) }
+
+fn int(n: i32) -> i32 { n }
+
+fn byte(n: u8) -> u8 { n }
+
+fn wide(x: f64) -> f64 { x }
+
+fn narrow(x: f32) -> f32 { x }
+
+fn huge(n: u64) -> u64 { n }
+
+fn div(a: f64, b: f64) -> f64 { a / b }
+
+// 255; -56; -1 and 7; 2 and -2; 16777216; 1, an infinity.
+fn plan() {
+    say(i64.from(u8.from(int(255))))
+    say(i64.from(i8.wrapping_from(byte(200))))
+    say_u3(u3.checked_from(byte(8)))
+    say_u3(u3.checked_from(byte(7)))
+    say(i64.from(i32.from(wide(2.9))))
+    say(i64.from(i32.from(wide(-2.9))))
+    say(i64.from(f32.from(int(16777217))))
+    let infinite = f32.from(wide(1.0e39))
+    say_bool(infinite > 3.0e38 && infinite == infinite * 2.0)
+}
+
+// -128 and -1 at an `i8`'s least; 0 and -1 at a `u8`'s; -1 and the least of an `i64` at
+// its ends; 1, none past a `u64`'s, and its largest `f32` below 2^64 as an `i64` wraps it;
+// -1 for a NaN; an `i32`'s ends; -1 and the largest `i64` of `u64`s; 1, none of -1; 3, and
+// 1 and 1, the nearest float of each.
+fn bounds() {
+    say_i8(i8.checked_from(wide(-128.9)))
+    say_i8(i8.checked_from(wide(-129.0)))
+    say_u8(u8.checked_from(narrow(-0.5)))
+    say_u8(u8.checked_from(narrow(-1.0)))
+    say_i64(i64.checked_from(wide(9223372036854775808.0)))
+    say_i64(i64.checked_from(wide(-9223372036854775808.0)))
+    say_bool(u64.checked_from(narrow(18446744073709551616.0)).is_none())
+    say_u64(u64.checked_from(narrow(18446742974197923840.0)))
+    say_i32(i32.checked_from(div(0.0, 0.0)))
+    say_i32(i32.checked_from(wide(2147483647.9)))
+    say_i32(i32.checked_from(narrow(-2147483648.0)))
+    say_i64(i64.checked_from(huge(9223372036854775808)))
+    say_i64(i64.checked_from(huge(9223372036854775807)))
+    say_bool(u64.checked_from(int(-1)).is_none())
+    say(i64.from(f64.from(narrow(3.25))))
+    say_bool(f32.from(wide(0.1)) == 0.1)
+    say_bool(f64.from(huge(18446744073709551615)) == 18446744073709551616.0)
+}
+
+// -56, 1, -1, the least `i64`, and 5 and -3 of 13 in three bits.
+fn wrapping() {
+    say(i64.from(i8.wrapping_from(byte(100)).wrapping_add(-100).wrapping_add(100).wrapping_add(100)))
+    say(i64.from(byte(255).wrapping_mul(255)))
+    say(i64.wrapping_from(huge(0).wrapping_sub(1)))
+    say(9223372036854775807_i64.wrapping_add(1))
+    say(i64.from(u3.wrapping_from(byte(13))))
+    say(i64.from(i3.wrapping_from(byte(13))))
+}
+
+fn main() {
+    plan()
+    bounds()
+    wrapping()
+}

@@ -1,0 +1,14 @@
+//- package
+name = "corpus.panic_from_256"
+unsafe = true
+//- main
+unsafe extern fn debug_i64(x: i64)
+
+fn narrow(n: i32) -> u8 { u8.from(n) }
+
+fn main() {
+    unsafe { debug_i64(1) }
+    narrow(255).drop()
+    narrow(256).drop()
+    unsafe { debug_i64(2) }
+}

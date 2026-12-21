@@ -42,6 +42,7 @@ use crate::value::{Value, ValueId};
 mod comptime;
 mod fallible;
 mod infer;
+mod number;
 mod operator;
 mod overload;
 mod pattern;
@@ -2783,6 +2784,12 @@ impl<'p> Checker<'p> {
         args: NodeList,
         node: NodeId,
     ) -> ExprId {
+        if let Ok((BeforeDot::Type(Owner::Builtin(ty)), _)) = before
+            && matches!(self.kind(ty), TyKind::Int(_) | TyKind::Float(_))
+            && let Some(function) = number::number_function(self.names.token_text(name))
+        {
+            return self.conversion(function, ty, base, name, args, node);
+        }
         let owner = match before {
             Ok((BeforeDot::Trait(def), written)) => {
                 if let Ok((def, instance)) = self.trait_call(def, written, name, node) {
@@ -2941,6 +2948,12 @@ impl<'p> Checker<'p> {
         let mut ty = self.ty(receiver);
         while let TyKind::Ref { pointee, .. } = self.kind(ty) {
             ty = pointee;
+        }
+        if self.is_integer(ty)
+            && let Some(op) = number::wrapping_op(self.names.token_text(name))
+        {
+            let value = self.through_references(receiver);
+            return self.wrapping(op, value, ty, args, node);
         }
         let at = self.names.at_token(name);
         let (owner, of) = match self.kind(ty) {

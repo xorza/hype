@@ -482,6 +482,41 @@ fn floats_move_and_compute_in_both_sizes() {
 }
 
 #[test]
+fn a_number_converts_between_an_integer_and_a_float_and_between_floats() {
+    let to_float = |extension, size, rd, rn| Inst::IntToFloat {
+        extension,
+        size,
+        rd,
+        rn,
+    };
+    let to_int = |extension, size, rd, rn| Inst::FloatToInt {
+        extension,
+        size,
+        rd,
+        rn,
+    };
+    let fcvt = |to, rd, rn| Inst::Fcvt { to, rd, rn };
+    let (s, d) = (FloatSize::S, FloatSize::D);
+    let (sign, zero) = (Extension::Sign, Extension::Zero);
+    // The words of LLVM's assembler, `llvm-mc -triple=aarch64 -show-encoding`.
+    assert_words(&[
+        (to_float(sign, d, V0, X0), 0x9e62_0000),
+        (to_float(sign, s, V0, X0), 0x9e22_0000),
+        (to_float(zero, d, V0, X0), 0x9e63_0000),
+        (to_float(zero, s, V0, X0), 0x9e23_0000),
+        (to_float(sign, d, V31, X30), 0x9e62_03df),
+        (to_int(sign, d, X0, V0), 0x9e78_0000),
+        (to_int(sign, s, X0, V0), 0x9e38_0000),
+        (to_int(zero, d, X0, V0), 0x9e79_0000),
+        (to_int(zero, s, X0, V0), 0x9e39_0000),
+        (to_int(sign, d, X30, V31), 0x9e78_03fe),
+        (fcvt(d, V0, V0), 0x1e22_c000),
+        (fcvt(s, V0, V0), 0x1e62_4000),
+        (fcvt(s, V31, FpReg::v(30)), 0x1e62_43df),
+    ]);
+}
+
+#[test]
 #[should_panic(expected = "this place takes no stack pointer")]
 fn the_stack_pointer_is_no_operand_of_a_register_form() {
     let _ = Inst::mov(X0, SP).encode();

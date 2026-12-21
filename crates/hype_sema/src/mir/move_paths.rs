@@ -216,7 +216,10 @@ impl MovePaths {
                 Statement::StorageLive(_) | Statement::StorageDead(_) => return,
             };
             match value {
-                Rvalue::Use(operand) | Rvalue::Unary { operand, .. } | Rvalue::Unsize(operand) => {
+                Rvalue::Use(operand)
+                | Rvalue::Unary { operand, .. }
+                | Rvalue::Convert { operand, .. }
+                | Rvalue::Unsize(operand) => {
                     of(&operand).into_iter().for_each(&mut each);
                 }
                 Rvalue::Binary { lhs, rhs, .. } => {

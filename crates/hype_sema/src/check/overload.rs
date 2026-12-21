@@ -6,7 +6,7 @@ use hype_syntax::{Mutability, NodeId};
 use crate::check::{Change, Checker, Expect};
 use crate::hir::{Borrow, Expr, ExprId};
 use crate::program::def::{DefId, Parent};
-use crate::program::error::SemaError;
+use crate::program::error::{LangUse, SemaError};
 use crate::program::lang::LangItem;
 use crate::program::reported::Reported;
 use crate::program::ty::{Arg, TyId, TyKind, VarKind};
@@ -26,7 +26,14 @@ const fn binary_trait(op: BinOp) -> Option<(LangItem, &'static str)> {
         BinOp::Le => (LangItem::Ord, "le"),
         BinOp::Gt => (LangItem::Ord, "gt"),
         BinOp::Ge => (LangItem::Ord, "ge"),
-        BinOp::Shl | BinOp::Shr | BinOp::BitAnd | BinOp::BitXor | BinOp::BitOr => return None,
+        BinOp::Shl
+        | BinOp::Shr
+        | BinOp::BitAnd
+        | BinOp::BitXor
+        | BinOp::BitOr
+        | BinOp::AddWrapping
+        | BinOp::SubWrapping
+        | BinOp::MulWrapping => return None,
     })
 }
 
@@ -48,7 +55,10 @@ const fn assign_trait(op: BinOp) -> Option<(LangItem, &'static str)> {
         | BinOp::Lt
         | BinOp::Le
         | BinOp::Gt
-        | BinOp::Ge => return None,
+        | BinOp::Ge
+        | BinOp::AddWrapping
+        | BinOp::SubWrapping
+        | BinOp::MulWrapping => return None,
     })
 }
 
@@ -279,7 +289,8 @@ impl Checker<'_> {
     ) -> Result<DefId, Reported> {
         if self.names.program.lang.get(item).is_none() {
             let at = self.names.at(node);
-            return Err(self.names.error(SemaError::LangMissing { item, at }));
+            let by = LangUse::Operator;
+            return Err(self.names.error(SemaError::LangMissing { item, by, at }));
         }
         self.lang_function(item, method).ok_or(Reported(()))
     }

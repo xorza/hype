@@ -14,7 +14,7 @@ use crate::program::Program;
 use crate::program::builtin::Builtin;
 use crate::program::comptime::ComptimeValue;
 use crate::program::def::{Def, DefId, DefKind, Parent};
-use crate::program::error::{ArgOf, Expected, SemaError};
+use crate::program::error::{ArgOf, Expected, LangUse, SemaError};
 use crate::program::field::Field;
 use crate::program::generic_param::{GenericKind, GenericParam, Held, TyDefault};
 use crate::program::impl_block::{ImplBlock, ImplId, ImplMark, ImplOf, Owner};
@@ -490,9 +490,9 @@ impl<'p> Resolver<'p> {
                 Some(Err(reported)) => Err(reported),
                 None => Err(self.error(SemaError::SelfOutsideImpl { at })),
             },
-            Some(Builtin::Lang(item)) => self.lang_def(item, at).map(Named::Def),
+            Some(Builtin::Lang(item)) => self.lang_def(item, LangUse::Name, at).map(Named::Def),
             Some(Builtin::LangVariant(item)) => {
-                let def = self.lang_def(item, at)?;
+                let def = self.lang_def(item, LangUse::Name, at)?;
                 self.enum_variants(def)?;
                 // A lang enum of another shape is reported.
                 let variant = self.program.variant_indices.get(&(def, name));
@@ -505,11 +505,17 @@ impl<'p> Resolver<'p> {
         }
     }
 
-    /// The library's item `item`, named at `at`: an error where no package declares it.
-    fn lang_def(&mut self, item: LangItem, at: Location) -> Result<DefId, Reported> {
+    /// The library's item `item`, taken at `at` as `by` says: an error where no package
+    /// declares it.
+    pub(crate) fn lang_def(
+        &mut self,
+        item: LangItem,
+        by: LangUse,
+        at: Location,
+    ) -> Result<DefId, Reported> {
         match self.program.lang.get(item) {
             Some(def) => Ok(def),
-            None => Err(self.error(SemaError::LangMissing { item, at })),
+            None => Err(self.error(SemaError::LangMissing { item, by, at })),
         }
     }
 

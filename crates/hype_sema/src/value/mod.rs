@@ -4,6 +4,7 @@ use hype_collections::{Id, StrInterner};
 use hype_syntax::{FloatType, IntType, Signedness};
 
 pub(crate) mod bin_op;
+pub(crate) mod conversion;
 pub(crate) mod int;
 pub(crate) mod layout;
 pub(crate) mod panic_kind;
