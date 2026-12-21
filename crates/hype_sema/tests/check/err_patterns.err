@@ -79,7 +79,7 @@ src/main.hype:86:9: error: `Shape.Circle` has fields, which a value of it sets, 
 src/main.hype:87:18: error: expected `i32`, found a float
     let Point(x: 1.5, y) = point
                  ^^^
-src/main.hype:90:23: error: `Pack` is not copyable, and a pattern takes it from a value given with `.move()`
+src/main.hype:90:23: error: `Pack` is not copyable, and is taken out only of a value given with `.move()`
         Message.Carry(pack) => 1_i32,
                       ^^^^
 src/main.hype:103:23: error: `message` was moved, and holds no value here

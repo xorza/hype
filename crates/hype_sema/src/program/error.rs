@@ -365,6 +365,27 @@ pub(crate) enum SemaError {
     UnlabeledField {
         at: Location,
     },
+    /// `form` written after a value of `ty`, which is no `Option` or `Result` it takes.
+    NotFallible {
+        form: FallibleForm,
+        ty: TyId,
+        at: Location,
+    },
+    /// `fail` in a function that returns no `Result`.
+    FailOutsideResult {
+        at: Location,
+    },
+    /// `?` on a value of the library's `item`, in a function that returns none.
+    TryReturn {
+        item: LangItem,
+        at: Location,
+    },
+    /// `form`, which drops a `Result`'s error, on one whose error type, `ty`, is must-close.
+    ErrorDropped {
+        form: FallibleForm,
+        ty: TyId,
+        at: Location,
+    },
     /// A named value of `Some`, `Ok` or `Err`, whose one value has no name.
     LabeledVariant {
         at: Location,
@@ -770,6 +791,26 @@ pub(crate) enum ResultRule {
     SelfInner,
     /// One with nothing to depend on: the program's constant data.
     Constant,
+}
+
+/// A form of `DESIGN.md`'s Errors section that takes an `Option` or a `Result` apart.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FallibleForm {
+    Try,
+    Else,
+    Catch,
+    IfLet,
+}
+
+impl FallibleForm {
+    const fn text(self) -> &'static str {
+        match self {
+            Self::Try => "`?`",
+            Self::Else => "`else`",
+            Self::Catch => "`catch`",
+            Self::IfLet => "`if let`",
+        }
+    }
 }
 
 /// A kind of thing a place takes.
@@ -1319,6 +1360,43 @@ impl SemaError {
                 String::from("each field is written with its name, as `x: 0`"),
                 at,
             ),
+            Self::NotFallible { form, ty, at } => {
+                let takes = match form {
+                    FallibleForm::Catch => "a `Result`",
+                    FallibleForm::Try | FallibleForm::Else | FallibleForm::IfLet => {
+                        "an `Option` or a `Result`"
+                    }
+                };
+                let message = format!(
+                    "{} takes {takes}, and this is {}",
+                    form.text(),
+                    program.ty_phrase(ty)
+                );
+                (message, at)
+            }
+            Self::FailOutsideResult { at } => (
+                String::from("`fail` returns an error, and this function returns no `Result`"),
+                at,
+            ),
+            Self::TryReturn { item, at } => {
+                let message = match item {
+                    LangItem::Result => {
+                        "`?` on a `Result` returns its error, and this function returns no `Result`"
+                    }
+                    _ => {
+                        "`?` on an `Option` returns its `None`, and this function returns no `Option`"
+                    }
+                };
+                (String::from(message), at)
+            }
+            Self::ErrorDropped { form, ty, at } => (
+                format!(
+                    "{} drops the error, and {} is must-close: `catch` names it",
+                    form.text(),
+                    program.ty_phrase(ty)
+                ),
+                at,
+            ),
             Self::LabeledVariant { at } => (
                 String::from(
                     "`Some`, `Ok` and `Err` hold one value, written with no name: `Some(x)`",
@@ -1486,7 +1564,7 @@ impl SemaError {
             ),
             Self::MoveInPattern { ty, at } => (
                 format!(
-                    "{} is not copyable, and a pattern takes it from a value given with `.move()`",
+                    "{} is not copyable, and is taken out only of a value given with `.move()`",
                     program.ty_phrase(ty)
                 ),
                 at,

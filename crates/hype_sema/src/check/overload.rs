@@ -271,7 +271,7 @@ impl Checker<'_> {
     /// The function `method` of the lang trait `item`, which an operator at `node` calls:
     /// an error where no package declares the trait, and one reported where the trait is
     /// of another shape.
-    fn lang_method(
+    pub(super) fn lang_method(
         &mut self,
         item: LangItem,
         method: &str,
@@ -286,7 +286,13 @@ impl Checker<'_> {
 
     /// The call of `def`, a lang trait's function, with the trait's arguments `args`, of the
     /// expressions `operands` at `node`, each held to its parameter.
-    fn lang_call(&mut self, def: DefId, args: &[Arg], operands: &[ExprId], node: NodeId) -> ExprId {
+    pub(super) fn lang_call(
+        &mut self,
+        def: DefId,
+        args: &[Arg],
+        operands: &[ExprId],
+        node: NodeId,
+    ) -> ExprId {
         // A lang trait of another shape is reported.
         let Ok(signature) = self.names.signature(def) else {
             return self.error_expr(node);

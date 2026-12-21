@@ -40,6 +40,7 @@ use crate::value::un_op::UnOp;
 use crate::value::{Value, ValueId};
 
 mod comptime;
+mod fallible;
 mod infer;
 mod operator;
 mod overload;
@@ -80,9 +81,9 @@ pub(crate) struct Checker<'p> {
     or_names: Vec<OrName>,
     /// The sides of the `A | B` patterns being checked, each one's a run.
     side_nodes: Vec<NodeId>,
-    /// The `let`s with a pattern and the `match`es of the body, whose patterns are held to
-    /// what they match once every literal has its value.
-    matched: Vec<ExprId>,
+    /// The `let`s with a pattern, the `match`es and the patterns of `if let` of the body,
+    /// held to what they match once every literal has its value.
+    matched: Vec<Matched>,
     /// The fields of a tuple being built.
     tuple_fields: Vec<TupleField>,
     /// How many loops were around the deferred call being checked, where one is: a jump
@@ -133,6 +134,15 @@ pub(crate) struct Checker<'p> {
     error: TyId,
 }
 
+/// What patterns are held to what they match.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Matched {
+    /// A `let`, whose pattern matches every value, or a `match`, whose arms cover them.
+    Expr(ExprId),
+    /// A pattern that matches every value of its type: `if let`'s, under the variant.
+    Pat(PatId),
+}
+
 /// What the place an expression is written in takes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Expect {
@@ -152,15 +162,6 @@ impl Expect {
         match self {
             Self::Type(ty) | Self::Returned(ty) => Some(ty),
             Self::None | Self::Discard => None,
-        }
-    }
-
-    /// What an operand takes from the place of an operator whose result has the operand's
-    /// type.
-    const fn operand(self) -> Self {
-        match self.ty() {
-            Some(ty) => Self::Type(ty),
-            None => Self::None,
         }
     }
 }
@@ -641,26 +642,31 @@ impl<'p> Checker<'p> {
         let mut findings = Vec::new();
         let mut arms = Vec::new();
         for nth in 0..self.matched.len() {
-            let expr = self.matched[nth];
             arms.clear();
-            let (ty, at) = match self.exprs[expr] {
-                Expr::Let { pat, .. } => {
+            let (ty, at, is_let) = match self.matched[nth] {
+                Matched::Pat(pat) => {
                     arms.push(pat);
-                    (self.pat_tys[pat], self.pat_nodes[pat])
+                    (self.pat_tys[pat], self.pat_nodes[pat], true)
                 }
-                Expr::Match {
-                    scrutinee,
-                    arms: list,
-                } => {
-                    for &arm in &self.lists[list] {
-                        let Expr::Arm { pat, .. } = self.exprs[arm] else {
-                            unreachable!("a match's arms are arms");
-                        };
+                Matched::Expr(expr) => match self.exprs[expr] {
+                    Expr::Let { pat, .. } => {
                         arms.push(pat);
+                        (self.pat_tys[pat], self.pat_nodes[pat], true)
                     }
-                    (self.tys[scrutinee], self.node(scrutinee))
-                }
-                _ => unreachable!("a `let` or a `match` is matched"),
+                    Expr::Match {
+                        scrutinee,
+                        arms: list,
+                    } => {
+                        for &arm in &self.lists[list] {
+                            let Expr::Arm { pat, .. } = self.exprs[arm] else {
+                                unreachable!("a match's arms are arms");
+                            };
+                            arms.push(pat);
+                        }
+                        (self.tys[scrutinee], self.node(scrutinee), false)
+                    }
+                    _ => unreachable!("a `let` or a `match` is matched"),
+                },
             };
             // No value of `Never` is made.
             if matches!(self.kind(ty), TyKind::Error | TyKind::Never) {
@@ -674,7 +680,6 @@ impl<'p> Checker<'p> {
                 exprs: &self.exprs,
             };
             usefulness.check(&arms, ty, &mut findings);
-            let is_let = matches!(self.exprs[expr], Expr::Let { .. });
             #[expect(
                 clippy::iter_with_drain,
                 reason = "the list is kept for the next `match`, so its room is too"
@@ -1030,6 +1035,11 @@ impl<'p> Checker<'p> {
             Expect::None => return expr,
             Expect::Type(expected) | Expect::Returned(expected) => {
                 let expected = self.resolved(expected);
+                if let Expect::Returned(_) = expect
+                    && let Some(wrapped) = self.wrapped(expr, found, expected)
+                {
+                    return wrapped;
+                }
                 if self.fits(found, expected) {
                     return expr;
                 }
@@ -1289,6 +1299,14 @@ impl<'p> Checker<'p> {
             Node::Array { items } => self.array_value(items, node, expect),
             Node::Bracket { base, args } => self.index(base, args, node),
             Node::Match { scrutinee, arms } => self.match_(scrutinee, arms, node, expect),
+            Node::Fail { value } => self.fail(value, node),
+            Node::Try { value } => self.try_(value, node),
+            Node::Else { value, otherwise } => self.else_(value, otherwise, node),
+            Node::Catch {
+                value,
+                name,
+                handler,
+            } => self.catch(value, name, handler, node),
             _ => self.unsupported(node),
         }
     }
@@ -1602,7 +1620,7 @@ impl<'p> Checker<'p> {
                 let value = self.scrutinee(value, &[pat], bound);
                 self.pat_bound.truncate(bound);
                 let expr = self.push(Expr::Let { pat, value }, self.unit, node);
-                self.matched.push(expr);
+                self.matched.push(Matched::Expr(expr));
                 return expr;
             }
         };
@@ -1692,7 +1710,7 @@ impl<'p> Checker<'p> {
             None => self.never,
         };
         let expr = self.push(Expr::Match { scrutinee, arms }, ty, node);
-        self.matched.push(expr);
+        self.matched.push(Matched::Expr(expr));
         expr
     }
 
@@ -1715,6 +1733,9 @@ impl<'p> Checker<'p> {
         node: NodeId,
         expect: Expect,
     ) -> ExprId {
+        if let Node::LetCondition { pattern, value } = self.names.node(condition) {
+            return self.if_let(pattern, value, then, otherwise, node, expect);
+        }
         let cond = self.expr(condition, Expect::Type(self.bool));
         let Some(otherwise) = otherwise else {
             // With no `else` there is no value where the condition does not hold.
@@ -1727,9 +1748,20 @@ impl<'p> Checker<'p> {
             return self.push(expr, self.unit, node);
         };
         let then = self.expr(then, expect);
+        let (otherwise, ty) = self.otherwise(then, otherwise, expect);
+        let expr = Expr::If {
+            cond,
+            then,
+            otherwise: Some(otherwise),
+        };
+        self.push(expr, ty, node)
+    }
+
+    /// The `else` branch at `otherwise` of an `if` whose first branch is `then`, and the
+    /// type of the two: with nothing stated, the first branch that has a type states it.
+    fn otherwise(&mut self, then: ExprId, otherwise: NodeId, expect: Expect) -> (ExprId, TyId) {
         let then_ty = self.ty(then);
         let is_typed = !matches!(self.kind(then_ty), TyKind::Never | TyKind::Error);
-        // With nothing stated, the first branch that has a type states it.
         let expect = match expect {
             Expect::None if is_typed => Expect::Type(then_ty),
             _ => expect,
@@ -1740,12 +1772,7 @@ impl<'p> Checker<'p> {
         } else {
             self.resolved(then_ty)
         };
-        let expr = Expr::If {
-            cond,
-            then,
-            otherwise: Some(otherwise),
-        };
-        self.push(expr, ty, node)
+        (otherwise, ty)
     }
 
     /// The body of a loop, and whether a `break` leaves the loop.
@@ -1795,14 +1822,15 @@ impl<'p> Checker<'p> {
             UnaryOp::Deref => return self.deref(operand, node),
             UnaryOp::DerefMut => return self.unsupported(node),
         };
-        let value = self.infer_expr(operand, expect.operand());
+        let hint = self.operand_hint(expect);
+        let value = self.infer_expr(operand, hint);
         if op == UnOp::Neg {
             let ty = self.ty(value);
             if !self.is_builtin_operand(ty) {
                 return self.negation_trait(value, node);
             }
         }
-        let value = self.held_to(value, expect.operand());
+        let value = self.held_to(value, hint);
         let mut ty = self.ty(value);
         let is_taken = match (op, self.kind(ty)) {
             (_, TyKind::Never | TyKind::Error)
@@ -1907,7 +1935,7 @@ impl<'p> Checker<'p> {
                 let hint = if op.is_comparison() {
                     Expect::None
                 } else {
-                    expect.operand()
+                    self.operand_hint(expect)
                 };
                 // An operator reads its operands where they stand: none takes a value that is
                 // not copied yet.
@@ -2360,9 +2388,9 @@ impl<'p> Checker<'p> {
             unreachable!("a variant is an enum's");
         };
         self.names.program.lang.item_of(def)?;
-        let fields = self.names.program.variant_fields(ty, variant);
-        let [field] = fields else {
-            unreachable!("a lang enum's variant with fields has one, as its shape is checked");
+        // A lang enum of another shape is reported.
+        let [field] = self.names.program.variant_fields(ty, variant) else {
+            return None;
         };
         let declared = field.ty;
         Some(self.declared(declared, args))

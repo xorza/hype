@@ -50,29 +50,14 @@ src/main.hype:16:9: error: the compiler does not check this yet
     let (i, j) = &(i: 1_i32, j: 2_i32)
         ^^^^^^
 src/main.hype:17:13: error: the compiler does not check this yet
-    let k = a else 2_i32
-            ^^^^^^^^^^^^
-src/main.hype:18:13: error: the compiler does not check this yet
-    let l = a?
-            ^^
-src/main.hype:19:13: error: the compiler does not check this yet
-    let m = a catch err { 3_i32 }
-            ^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:20:8: error: the compiler does not check this yet
-    if let n = a { }
-       ^^^^^^^^^
-src/main.hype:21:13: error: the compiler does not check this yet
     let p = 1_i32..2
             ^^^^^^^^
-src/main.hype:23:5: error: the compiler does not check this yet
-    fail a
-    ^^^^^^
-src/main.hype:24:5: error: the compiler does not check this yet
+src/main.hype:19:5: error: the compiler does not check this yet
     with Clock = a { }
     ^^^^^^^^^^^^^^^^^^
-src/main.hype:25:5: error: the compiler does not check this yet
+src/main.hype:20:5: error: the compiler does not check this yet
     await main()
     ^^^^^^^^^^^^
-src/main.hype:26:13: error: the compiler does not check this yet
+src/main.hype:21:13: error: the compiler does not check this yet
     let t = "${a}"
             ^^^^^^

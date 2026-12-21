@@ -28,6 +28,7 @@ pub(crate) enum LangItem {
     Ord,
     Index,
     IndexMut,
+    From,
 }
 
 /// What the compiler knows of a lang item: how it is named and the shape it has.
@@ -192,10 +193,11 @@ const SPECS: [LangSpec; LangItem::ALL.len()] = [
         &["Idx"],
         &[function("index_mut", INDEX)],
     ),
+    LangSpec::traits("from", "From", &["T"], &[function("from", &["value"])]),
 ];
 
 impl LangItem {
-    const ALL: [Self; 18] = [
+    const ALL: [Self; 19] = [
         Self::Option,
         Self::Result,
         Self::Copy,
@@ -214,6 +216,7 @@ impl LangItem {
         Self::Ord,
         Self::Index,
         Self::IndexMut,
+        Self::From,
     ];
 
     /// The item a marker names by `name`, as `option` in `@lang(option)`.

@@ -381,6 +381,18 @@ impl<'p> Resolver<'p> {
         self.program.asts[self.file].token_range(node).0
     }
 
+    pub(crate) fn last_token(&self, node: NodeId) -> TokenId {
+        self.program.asts[self.file].token_range(node).1
+    }
+
+    /// The token after `token`, which is of `kind`: the word after an expression, as `else`,
+    /// which the parser takes on its line alone.
+    pub(crate) fn token_after(&self, token: TokenId, kind: TokenKind) -> TokenId {
+        let next = TokenId::new(token.index() + 1);
+        debug_assert_eq!(self.program.asts[self.file].tokens().get(next).kind, kind);
+        next
+    }
+
     /// The first token of `kind` in `node`, which holds one: a word before a function's `fn`.
     pub(crate) fn token_of(&self, node: NodeId, kind: TokenKind) -> TokenId {
         let ast = &self.program.asts[self.file];

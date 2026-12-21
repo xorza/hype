@@ -1,0 +1,303 @@
+main.World.find(self: &World, id: u32) -> Option[Player]
+  Block: Option[Player]
+    value: If: Option[Player]
+      cond: Eq: bool
+        Binding id: u32
+        Literal 0: u32
+      then: Block: Option[Player]
+        value: Variant None: Option[Player]
+      else: Block: Option[Player]
+        value: Variant Some: Option[Player]
+          value: Struct: Player
+            hp: Field hp: i32
+              Deref: World
+                Binding self: &World
+main.Player.weapon(self: &Player) -> Option[Weapon]
+  Block: Option[Weapon]
+    value: If: Option[Weapon]
+      cond: Gt: bool
+        Field hp: i32
+          Deref: Player
+            Binding self: &Player
+        Literal 0: i32
+      then: Block: Option[Weapon]
+        value: Variant Some: Option[Weapon]
+          value: Struct: Weapon
+            damage: Field hp: i32
+              Deref: Player
+                Binding self: &Player
+      else: Block: Option[Weapon]
+        value: Variant None: Option[Weapon]
+main.<Error as From[ParseError]>.from(e: ParseError) -> Error
+  Block: Error
+    value: Variant Parse: Error
+      cause: Move: ParseError
+        Binding e: ParseError
+main.report(e: &Error) -> ()
+  Block: ()
+main.report_n(n: i32) -> ()
+  Block: ()
+main.parse(empty: bool) -> Result[i32, Error]
+  Block: Result[i32, Error]
+    If: ()
+      cond: Binding empty: bool
+      then: Block: Never
+        value: Return: Never
+          Variant Err: Result[i32, Error]
+            error: Variant Empty: Error
+    value: Variant Ok: Result[i32, Error]
+      value: Literal 42: i32
+main.parse_int(text: u32) -> Result[i32, ParseError]
+  Block: Result[i32, ParseError]
+    If: ()
+      cond: Eq: bool
+        Binding text: u32
+        Literal 0: u32
+      then: Block: Never
+        value: Return: Never
+          Variant Err: Result[i32, ParseError]
+            error: Struct: ParseError
+              at: Literal 0: u32
+    value: Variant Ok: Result[i32, ParseError]
+      value: Literal 7: i32
+main.damage(world: &World, id: u32) -> Option[i32]
+  Block: Option[i32]
+    Let dmg: i32
+      Field damage: i32
+        Match: Weapon
+          Arm: Weapon
+            Variant Some: Option[Weapon]
+              value: Binding ?#1: Weapon
+            Move: Weapon
+              Binding ?#1: Weapon
+          Arm: Never
+            Variant None: Option[Weapon]
+            Return: Never
+              Variant None: Option[i32]
+          Call Player.weapon: Option[Weapon]
+            Ref: &Player
+              Match: Player
+                Arm: Player
+                  Variant Some: Option[Player]
+                    value: Binding ?: Player
+                  Move: Player
+                    Binding ?: Player
+                Arm: Never
+                  Variant None: Option[Player]
+                  Return: Never
+                    Variant None: Option[i32]
+                Call World.find: Option[Player]
+                  Binding world: &World
+                  Binding id: u32
+    value: Variant Some: Option[i32]
+      value: Binding dmg: i32
+main.converted(text: u32) -> Result[i32, Error]
+  Block: Result[i32, Error]
+    Let n: i32
+      Match: i32
+        Arm: i32
+          Variant Ok: Result[i32, ParseError]
+            value: Binding ?: i32
+          Binding ?: i32
+        Arm: Never
+          Variant Err: Result[i32, ParseError]
+            error: Binding ?#1: ParseError
+          Return: Never
+            Variant Err: Result[i32, Error]
+              error: Call From.from[Error, ParseError]: Error
+                Move: ParseError
+                  Binding ?#1: ParseError
+        Call parse_int: Result[i32, ParseError]
+          Binding text: u32
+    value: Variant Ok: Result[i32, Error]
+      value: Binding n: i32
+main.defaults(world: &World, player: &Player, id: u32) -> Result[i32, Error]
+  Block: Result[i32, Error]
+    Let w: Weapon
+      Match: Weapon
+        Arm: Weapon
+          Variant Some: Option[Weapon]
+            value: Binding else: Weapon
+          Move: Weapon
+            Binding else: Weapon
+        Arm: Weapon
+          Variant None: Option[Weapon]
+          Struct: Weapon
+            damage: Literal 1: i32
+        Call Player.weapon: Option[Weapon]
+          Binding player: &Player
+    Let p: Player
+      Match: Player
+        Arm: Player
+          Variant Some: Option[Player]
+            value: Binding else#1: Player
+          Move: Player
+            Binding else#1: Player
+        Arm: Never
+          Variant None: Option[Player]
+          Block: Never
+            value: Return: Never
+              Variant Err: Result[i32, Error]
+                error: Variant NotFound: Error
+        Call World.find: Option[Player]
+          Binding world: &World
+          Binding id: u32
+    value: Variant Ok: Result[i32, Error]
+      value: Add: i32
+        Field damage: i32
+          Binding w: Weapon
+        Field hp: i32
+          Binding p: Player
+main.loads(path: bool) -> ()
+  Block: ()
+    Let cfg: i32
+      Match: i32
+        Arm: i32
+          Variant Ok: Result[i32, Error]
+            value: Binding catch: i32
+          Binding catch: i32
+        Arm: Never
+          Variant Err: Result[i32, Error]
+            error: Binding e: Error
+          Block: Never
+            Call report: ()
+              Ref: &Error
+                Binding e: Error
+            value: Return: Never
+        Call parse: Result[i32, Error]
+          Binding path: bool
+    value: Call report_n: ()
+      Binding cfg: i32
+main.shows(world: &World, id: u32) -> ()
+  Block: ()
+    value: Match: ()
+      Arm: ()
+        Variant Some: Option[Player]
+          value: Binding p: Player
+        Block: ()
+          value: Call report_n: ()
+            Field hp: i32
+              Binding p: Player
+      Arm: ()
+        Variant None: Option[Player]
+        Literal (): ()
+      Call World.find: Option[Player]
+        Binding world: &World
+        Binding id: u32
+main.owned(p: Option[Player]) -> Option[i32]
+  Block: Option[i32]
+    Let x: Player
+      Match: Player
+        Arm: Player
+          Variant Some: Option[Player]
+            value: Binding ?: Player
+          Move: Player
+            Binding ?: Player
+        Arm: Never
+          Variant None: Option[Player]
+          Return: Never
+            Variant None: Option[i32]
+        Move: Option[Player]
+          Binding p: Option[Player]
+    value: Variant Some: Option[i32]
+      value: Field hp: i32
+        Binding x: Player
+main.some(x: T) -> Option[T]
+  Block: Option[T]
+    value: Variant Some: Option[T]
+      value: Move: T
+        Binding x: T
+main.first(s: &S) -> Option[S.Item]
+  Block: Option[S.Item]
+    value: Variant Some: Option[S.Item]
+      value: Call Source.first[S]: S.Item
+        Binding s: &S
+main.same(o: Option[i32]) -> Option[i32]
+  Block: Option[i32]
+    value: Move: Option[i32]
+      Binding o: Option[i32]
+main.nested(n: i32, o: Option[i32]) -> Option[Option[i32]]
+  Block: Option[Option[i32]]
+    value: If: Option[Option[i32]]
+      cond: Eq: bool
+        Binding n: i32
+        Literal 0: i32
+      then: Block: Option[Option[i32]]
+        value: Variant None: Option[Option[i32]]
+      else: If: Option[Option[i32]]
+        cond: Eq: bool
+          Binding n: i32
+          Literal 1: i32
+        then: Block: Option[Option[i32]]
+          value: Variant Some: Option[Option[i32]]
+            value: Variant None: Option[i32]
+        else: If: Option[Option[i32]]
+          cond: Eq: bool
+            Binding n: i32
+            Literal 2: i32
+          then: Block: Option[Option[i32]]
+            value: Variant Some: Option[Option[i32]]
+              value: Variant Some: Option[i32]
+                value: Literal 1: i32
+          else: Block: Option[Option[i32]]
+            value: Variant Some: Option[Option[i32]]
+              value: Move: Option[i32]
+                Binding o: Option[i32]
+main.results(n: i32, e: bool) -> Result[Result[i32, bool], bool]
+  Block: Result[Result[i32, bool], bool]
+    value: If: Result[Result[i32, bool], bool]
+      cond: Eq: bool
+        Binding n: i32
+        Literal 0: i32
+      then: Block: Result[Result[i32, bool], bool]
+        value: Variant Err: Result[Result[i32, bool], bool]
+          error: Binding e: bool
+      else: Block: Result[Result[i32, bool], bool]
+        value: Variant Ok: Result[Result[i32, bool], bool]
+          value: Variant Ok: Result[i32, bool]
+            value: Binding n: i32
+main.lets(o: Option[(a: i32, b: i32)], r: Result[i32, bool], empty: bool) -> i32
+  Block: i32
+    Let parsed: i32
+      Match: i32
+        Arm: i32
+          Variant Ok: Result[i32, Error]
+            value: Binding else: i32
+          Binding else: i32
+        Arm: i32
+          Variant Err: Result[i32, Error]
+            error: Wild: Error
+          Literal 0: i32
+        Call parse: Result[i32, Error]
+          Binding empty: bool
+    Match: ()
+      Arm: ()
+        Variant Some: Option[(a: i32, b: i32)]
+          value: Tuple: (a: i32, b: i32)
+            a: Binding a: i32
+            b: Binding b: i32
+        Block: ()
+          value: Call report_n: ()
+            Add: i32
+              Binding a: i32
+              Binding b: i32
+      Arm: ()
+        Variant None: Option[(a: i32, b: i32)]
+        Literal (): ()
+      Binding o: Option[(a: i32, b: i32)]
+    Let x: i32
+      Match: i32
+        Arm: i32
+          Variant Ok: Result[i32, bool]
+            value: Binding n: i32
+          Block: i32
+            value: Binding n: i32
+        Arm: i32
+          Variant Err: Result[i32, bool]
+            error: Wild: bool
+          Block: i32
+            value: Literal 0: i32
+        Binding r: Result[i32, bool]
+    value: Add: i32
+      Binding parsed: i32
+      Binding x: i32

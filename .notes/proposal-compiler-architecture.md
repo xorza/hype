@@ -1975,6 +1975,30 @@ with its item.
   optimizing backend's to remove.
 - **A struct is copied only from batch 10**, where `@derive(Copy)` is the empty impl of a trait
   the library declares. Before it, the types `DESIGN.md` lists copy and a struct moves.
+- **`?`, `else`, `catch` and `if let` are a `match` of the library's enum in `Hir`**, built by
+  the checker, as rustc lowers `?` and `for` to a `match` in its HIR
+  ([`MatchSource`](https://doc.rust-lang.org/nightly/nightly-rustc/rustc_hir/hir/enum.MatchSource.html)'s
+  `TryDesugar`); `fail e` is
+  `return Err(e)` and a wrapped value `Some(v)` or `Ok(v)`. So no later stage, the move check,
+  `Mir` and the interpreter among them, knows the forms. Refused: an `Hir` node for each, which
+  every later stage would learn.
+- **Whether a returned value is wrapped is asked before it is held to the return type, by a
+  check that binds no type not known yet**: a value that could be the result is not wrapped,
+  and one that could be only what the result holds is. An operator's operand where the
+  function returns an `Option` or a `Result` is hinted with what it holds, so
+  `w.damage + p.hp` is the value wrapped. Refused: holding the value to the result first,
+  whose failure has already bound a literal's type to the wrong level.
+- **`?` calls `From.from` only where the two error types differ**, and passes the error as it
+  is where they are one. Rust calls it always, through its blanket `impl<T> From<T> for T`
+  ([`?` in the reference](https://doc.rust-lang.org/reference/expressions/operator-expr.html#the-try-propagation-expression)),
+  which a program here cannot write beside its own `From` impls without overlap. Refused:
+  that blanket impl, which coherence refuses as written.
+- **What `?`, `else`, `catch` and `if let` take out of a place the function owns, of a type
+  not copied, is given with `.move()`**, `p.move()?`, as `match` takes it, under "moves
+  written". Refused: a move at `?` that `match` does not make, a second rule for one pattern.
+- **`fail` needs a function that returns a `Result`**: an `Option` holds no error to return,
+  and `return None` says that. Refused: `fail` as `return None`, which would read the value
+  it is given and drop it.
 
 ### Effects
 
@@ -2062,14 +2086,6 @@ The batches follow what each stands on, and three things come before their first
 
 ## Batch 11: Options, results and iteration
 
-- [ ] A value wrapped where the function returns `Option` or `Result` and the value has the
-  inner type; `fail`; `?`, through `From` where the error types differ; `else`; `catch`;
-  `if let`. Tests: `else` and `if let` on a `Result` whose error is must-close, refused; each line of `DESIGN.md`'s Errors section to its `Hir` or its error; `?` on an
-  `Option` in a function that returns a `Result`; a value already of the outer type is not
-  wrapped twice; in a function that returns `Option[Option[i32]]`, `None` the outer one,
-  `Some(None)` the inner and an `Option[i32]` wrapped, and `Err(e)` in a `Result` of a
-  `Result` the outer; `else` after a `Result`; `if let` on an `Option` and on a `Result`, with a
-  tuple pattern, with an `else` as a value, and on a value that is neither, refused.
 - [ ] The numbers' conversions, the compiler's for every pair: `T.from(x)`, `T.wrapping_from(x)`
   and `T.checked_from(x)`, as an `Rvalue` that panics with `PanicKind::Overflow`, wraps, or
   answers whether the value fit; `wrapping_add`, `wrapping_sub` and `wrapping_mul`, which
