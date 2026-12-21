@@ -8,7 +8,7 @@ use hype_syntax::NodeId;
 
 use crate::hir::{Binding, BindingId, Expr, ExprId, Hir, LogicOp, Pat, PatId};
 use crate::mir::{
-    Block, BlockId, Case, Local, LocalId, Mir, Operand, Place, Point, Projection, Rvalue,
+    Block, BlockId, Callee, Case, Local, LocalId, Mir, Operand, Place, Point, Projection, Rvalue,
     Statement, Terminator,
 };
 use crate::program::Program;
@@ -586,7 +586,11 @@ impl<'a> Lowerer<'a> {
                 self.lower_match(scrutinee, &hir.lists[arms], dest, node);
             }
             Expr::Variant { inits, .. } => self.lower_struct(expr, &hir.lists[inits], dest),
-            Expr::Call { callee, args } => {
+            Expr::Call {
+                callee,
+                generics,
+                args,
+            } => {
                 let mark = self.operand_stack.len();
                 let args = &hir.lists[args];
                 self.push_operands(args.len(), |nth| args[nth]);
@@ -595,7 +599,10 @@ impl<'a> Lowerer<'a> {
                 let dest = self.place_of(dest, expr);
                 let next = self.block();
                 let call = Terminator::Call {
-                    callee,
+                    callee: Callee::Item {
+                        def: callee,
+                        args: generics,
+                    },
                     args,
                     dest,
                     next,
@@ -1155,7 +1162,9 @@ impl<'a> Lowerer<'a> {
                         self.push(is_equal, value, node);
                         return self.switch_to(Operand::Copy(is_equal), 1, fail, node);
                     }
-                    Value::Str(_) => unreachable!("a string pattern is not checked yet"),
+                    Value::Str(_) | Value::Param { .. } | Value::Infer { .. } => {
+                        unreachable!("a pattern is a literal, and no text yet")
+                    }
                 };
                 self.note_read(place, read_node);
                 return self.switch_to(Operand::Copy(place), bits, fail, node);

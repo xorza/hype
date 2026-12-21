@@ -213,7 +213,7 @@ impl Regions {
                 Projection::Field(_) | Projection::VariantField { .. } => {
                     let field = match step {
                         Projection::VariantField { variant, field } => {
-                            program.variant_fields(ty, variant)[index::to_usize(field)].ty
+                            program.variant_field_ty(ty, variant, field)
                         }
                         Projection::Field(field) => program.field_ty(ty, field),
                         Projection::Deref => unreachable!("matched above"),

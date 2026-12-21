@@ -1,0 +1,66 @@
+src/main.hype:5:18: error: only a struct's or an enum's type parameter takes a default: a function's argument left out is inferred
+fn defaulted[T = i32](x: T) { }
+                 ^^^
+src/main.hype:6:23: error: a parameter after one with a default has one too
+struct Late[A = Heap, B] { a: A, b: B }
+                      ^
+src/main.hype:6:13: note: a default is given here
+struct Late[A = Heap, B] { a: A, b: B }
+            ^^^^^^^^
+src/main.hype:7:19: error: this default needs itself
+struct Circle[A = Circle] { a: A }
+                  ^^^^^^
+src/main.hype:8:25: error: a value parameter is of an integer type
+struct Flag[comptime N: bool] { }
+                        ^^^^
+src/main.hype:10:16: error: `Boxed` takes 1 to 2 generic arguments, and 3 are written
+fn too_many(b: Boxed[i32, Heap, Heap]) { }
+               ^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:11:15: error: `Boxed` takes 1 to 2 generic arguments, and 0 are written
+fn too_few(b: Boxed) { }
+              ^^^^^
+src/main.hype:12:19: error: `Heap` takes 0 generic arguments, and 1 is written
+fn not_generic(x: Heap[u8]) { }
+                  ^^^^^^^^
+src/main.hype:14:24: error: expected a `usize`: an integer literal, or a value parameter of the type
+fn value_arg(b: Buffer[i32]) { }
+                       ^^^
+src/main.hype:15:20: error: expected a type
+fn ty_arg(b: Boxed[4]) { }
+                   ^
+src/main.hype:20:24: error: `Secret` is private: what a `pub` item declares names only `pub` types, traits and effects
+pub fn leak(list: List[Secret]) { }
+                       ^^^^^^
+src/main.hype:18:8: note: declared here
+struct Secret { }
+       ^^^^^^
+src/main.hype:27:13: error: expected a value
+    let t = T
+            ^
+src/main.hype:32:16: error: nothing here states the argument of `T`: write it in `[]`
+    let none = Maybe.Nothing
+               ^^^^^^^^^^^^^
+src/main.hype:33:16: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    let x = id(5)
+               ^
+src/main.hype:34:13: error: `id` takes 1 generic argument, and 2 are written
+    let y = id[i32, i32](5)
+            ^^^^^^^^^^^^
+src/main.hype:35:16: error: expected a type
+    let z = id[4](5)
+               ^
+src/main.hype:40:20: error: this call makes an instance of `deep` deeper than the 128 instances a program may make inside one another
+fn deep[T](x: T) { deep(Wrap(inner: x.move())) }
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:41:14: note: an instance of `deep` is made here
+fn start() { deep(1_i32) }
+             ^^^^^^^^^^^
+src/main.hype:40:20: note: an instance of `deep` is made here
+fn deep[T](x: T) { deep(Wrap(inner: x.move())) }
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:52:24: error: `b` ends while a reference to it is still used
+        put(&mut cell, &b)
+                       ^^
+src/main.hype:53:5: note: it ends here
+    }
+    ^

@@ -270,7 +270,7 @@ fn still(n: u32) -> u32 { n + 1 }";
         let body = |name: &str| {
             let mut bodies = program.bodies();
             bodies
-                .find(|&(def, _)| program.name(def) == name)
+                .find(|&(instance, _)| program.name(program.instance(instance).def) == name)
                 .unwrap()
                 .1
         };

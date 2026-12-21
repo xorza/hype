@@ -18,15 +18,14 @@ use crate::borrowck::regions::{PlaceRegions, Points, Region, RegionId, Regions};
 use crate::hir::Borrow;
 use crate::mir::lower::Lowered;
 use crate::mir::{
-    BlockId, LocalId, Mir, Operand, OperandsId, Place, Point, Projection, Rvalue, Statement,
-    Terminator,
+    BlockId, Callee, LocalId, Mir, Operand, OperandsId, Place, Point, Projection, Rvalue,
+    Statement, Terminator,
 };
 use crate::program::Program;
 use crate::program::adt_region::Variance;
-use crate::program::def::DefId;
 use crate::program::error::{Access, Ended, Lent, Outlived, ResultRule, SemaError};
 use crate::program::signature::{ResultSource, Signature};
-use crate::program::ty::{TyId, TyKind};
+use crate::program::ty::{Arg, ArgsId, TyId, TyKind};
 
 mod regions;
 
@@ -103,6 +102,11 @@ pub(crate) struct Borrowck<'a> {
     entry: Vec<LoanState>,
     /// The references a place is reached through, for the place being read.
     derefs: Vec<(RegionId, Mutability)>,
+    /// The first region of a call's argument of each generic parameter of its callee, by
+    /// the parameter's position, for the call being read.
+    groups: Vec<Option<RegionId>>,
+    /// The generic parameters a type of a signature holds, for the type being read.
+    params: Vec<u32>,
 }
 
 impl LoanState {
@@ -150,6 +154,8 @@ impl<'a> Borrowck<'a> {
             two_phase: IndexMap::new(),
             entry: Vec::new(),
             derefs: Vec::new(),
+            groups: Vec::new(),
+            params: Vec::new(),
         };
         check.constrain();
         check.regions.solve(mir, &check.points);
@@ -271,10 +277,20 @@ impl<'a> Borrowck<'a> {
     }
 
     /// A call's result lives no longer than what the signature says it depends on.
-    fn call(&mut self, callee: DefId, args: OperandsId, dest: Place, at: Point) {
+    fn call(&mut self, callee: Callee, args: OperandsId, dest: Place, at: Point) {
+        let Callee::Item {
+            def: callee,
+            args: generics,
+        } = callee
+        else {
+            unreachable!("a body is checked as it is lowered");
+        };
         let program = self.program;
         let (_, results) = self.place(dest);
         let signature = program.signature(callee);
+        if !program.args[generics].is_empty() {
+            self.relate_params(signature, generics, args, dest, at);
+        }
         for &source in &program.result_sources[signature.result_from] {
             let (ResultSource::Borrow(nth) | ResultSource::Inner(nth)) = source;
             let arg = self.mir.operands(args)[index::to_usize(nth)];
@@ -286,6 +302,110 @@ impl<'a> Borrowck<'a> {
                 for short in results.iter() {
                     self.regions.outlives(long, short, at);
                 }
+            }
+        }
+    }
+
+    /// Makes every region of a call's arguments that stands for one generic parameter of its
+    /// callee one region, wherever the callee's signature has the parameter: a generic body
+    /// sees no region of a `T`, so it may keep one value of `T` in another, as `v.push(x)`
+    /// keeps `x` in `v`, and the call holds them to that.
+    fn relate_params(
+        &mut self,
+        signature: Signature,
+        generics: ArgsId,
+        args: OperandsId,
+        dest: Place,
+        at: Point,
+    ) {
+        let program = self.program;
+        self.groups.clear();
+        self.groups.resize(program.args[generics].len(), None);
+        for (nth, &declared) in program.ty_lists[signature.params].iter().enumerate() {
+            let Some((ty, regions)) = self.operand(self.mir.operands(args)[nth]) else {
+                continue;
+            };
+            self.group(declared, ty, regions, &mut 0, at);
+        }
+        let (ty, regions) = self.place(dest);
+        self.group(signature.ret, ty, regions, &mut 0, at);
+    }
+
+    /// Joins the regions of a type, `ty`, from the one at `next` of `regions`, to the groups
+    /// of the generic parameters its type as the signature declares it, `declared`, has
+    /// there: the type a parameter stands for has its every region in the parameter's, and
+    /// a struct's, an enum's or a tuple's one is in each parameter of its arguments'.
+    fn group(
+        &mut self,
+        declared: TyId,
+        ty: TyId,
+        regions: PlaceRegions,
+        next: &mut u32,
+        at: Point,
+    ) {
+        let program = self.program;
+        let count = program.region_count(ty);
+        match (program.types[declared], program.types[ty]) {
+            (TyKind::Param(param), _) => {
+                for nth in *next..*next + count {
+                    self.join(param.index, regions.nth(nth), at);
+                }
+                *next += count;
+            }
+            (
+                TyKind::Ref {
+                    pointee: declared, ..
+                },
+                TyKind::Ref { pointee, .. },
+            ) => {
+                *next += 1;
+                self.group(declared, pointee, regions, next, at);
+            }
+            (TyKind::Adt { .. } | TyKind::Tuple(_), _) if count > 0 => {
+                let region = regions.nth(*next);
+                *next += count;
+                let mut params = mem::take(&mut self.params);
+                params.clear();
+                Self::params_in(program, declared, &mut params);
+                for &param in &params {
+                    self.join(param, region, at);
+                }
+                self.params = params;
+            }
+            _ => *next += count,
+        }
+    }
+
+    /// The position of each generic parameter a type holds, anywhere in it.
+    fn params_in(program: &Program, ty: TyId, params: &mut Vec<u32>) {
+        match program.types[ty] {
+            TyKind::Param(param) => params.push(param.index),
+            TyKind::Ref { pointee, .. } => Self::params_in(program, pointee, params),
+            TyKind::Adt { args, .. } => {
+                for &arg in &program.args[args] {
+                    if let Arg::Ty(arg) = arg {
+                        Self::params_in(program, arg, params);
+                    }
+                }
+            }
+            TyKind::Tuple(fields) => {
+                for field in &program.tuples[fields] {
+                    Self::params_in(program, field.ty, params);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Puts a region in the group of the generic parameter at `param`: it and the group's
+    /// first outlive each other.
+    fn join(&mut self, param: u32, region: RegionId, at: Point) {
+        let slot = &mut self.groups[index::to_usize(param)];
+        match *slot {
+            None => *slot = Some(region),
+            Some(first) => {
+                self.regions.outlives(first, region, at);
+                self.regions.outlives(region, first, at);
             }
         }
     }

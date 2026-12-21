@@ -1,0 +1,55 @@
+struct Heap { }
+struct Boxed[T, A = Heap] { value: T, alloc: A }
+
+// A default on a function's parameter, which an expression would never take.
+fn defaulted[T = i32](x: T) { }
+struct Late[A = Heap, B] { a: A, b: B }
+struct Circle[A = Circle] { a: A }
+struct Flag[comptime N: bool] { }
+
+fn too_many(b: Boxed[i32, Heap, Heap]) { }
+fn too_few(b: Boxed) { }
+fn not_generic(x: Heap[u8]) { }
+struct Buffer[comptime N: usize] { used: usize }
+fn value_arg(b: Buffer[i32]) { }
+fn ty_arg(b: Boxed[4]) { }
+
+// A private type in what a `pub` item declares, as an argument too.
+struct Secret { }
+pub struct List[T] { first: T }
+pub fn leak(list: List[Secret]) { }
+
+enum Maybe[T] { Just { value: T }, Nothing }
+
+fn id[T](x: T) -> T { x }
+
+fn named[T, comptime N: usize](x: T) -> usize {
+    let t = T
+    N
+}
+
+fn main() {
+    let none = Maybe.Nothing
+    let x = id(5)
+    let y = id[i32, i32](5)
+    let z = id[4](5)
+}
+
+// An instance of `deep` inside each one before, past the depth an instance is made in.
+struct Wrap[T] { inner: T }
+fn deep[T](x: T) { deep(Wrap(inner: x.move())) }
+fn start() { deep(1_i32) }
+
+// A generic body keeps a `T` in another, and the call holds what it is to that: a reference
+// stored so outlives the place it refers to.
+struct Cell[T] { value: T }
+fn put[T](cell: &mut Cell[T], x: T) { cell.value = x.move() }
+fn dangling() -> i64 {
+    let a = 1_i64
+    mut cell = Cell(value: &a)
+    {
+        let b = 2_i64
+        put(&mut cell, &b)
+    }
+    *cell.value
+}

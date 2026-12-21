@@ -3,6 +3,7 @@ use hype_syntax::{FloatType, IntType, Mutability};
 
 use crate::program::def::DefId;
 use crate::program::package::Symbol;
+use crate::value::ValueId;
 
 pub type TyId = Id<TyKind>;
 /// A list of types, interned: a function's parameters.
@@ -10,6 +11,8 @@ pub(crate) type TysId = Id<[TyId]>;
 /// A tuple's fields, interned in the order of their names' text, so two tuples of one set of
 /// fields are one type whatever order each was written in.
 pub(crate) type TupleId = Id<[TupleField]>;
+/// The arguments of a generic definition, interned: a type's or an instance's.
+pub type ArgsId = Id<[Arg]>;
 
 /// A type. Interned, so two types are equal exactly when their ids are.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -23,9 +26,10 @@ pub enum TyKind {
     Never,
     /// UTF-8 text, which a reference reaches: its length is the reference's.
     Str,
-    /// A struct or an enum.
+    /// A struct or an enum, with an argument for each of its generic parameters.
     Adt {
         def: DefId,
+        args: ArgsId,
     },
     /// A tuple of one field or more: `()` is `Unit`.
     Tuple(TupleId),
@@ -35,7 +39,10 @@ pub enum TyKind {
         mutability: Mutability,
         pointee: TyId,
     },
-    /// The type of a number literal that nothing has stated yet, inside one body's inference.
+    /// A generic parameter of the declaration or the body being read.
+    Param(ParamTy),
+    /// A type that nothing has stated yet, inside one body's inference: a number literal's,
+    /// or a generic argument to be inferred.
     Infer(InferVar),
     /// Where an error is already reported. It matches every type, so nothing more is.
     Error,
@@ -43,17 +50,36 @@ pub enum TyKind {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct InferVar {
-    pub(crate) kind: LiteralKind,
+    pub(crate) kind: VarKind,
     /// Its position among the variables of its body.
     pub(crate) index: u32,
 }
 
-/// What a number literal with no suffix can be.
+/// What a type nothing has stated yet can be.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) enum LiteralKind {
-    /// No point and no exponent.
+pub(crate) enum VarKind {
+    /// An integer type: a number literal's with no point and no exponent.
     Int,
+    /// A float type: one with either.
     Float,
+    /// Any type: a generic argument's.
+    Any,
+}
+
+/// A generic parameter, by its position among its definition's: a function of an `impl`
+/// block has the block's first, then its own. Its name is what a type prints.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct ParamTy {
+    pub(crate) index: u32,
+    pub(crate) name: Symbol,
+}
+
+/// An argument of a generic definition: a type for a type parameter, a value for a
+/// `comptime` one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Arg {
+    Ty(TyId),
+    Value(ValueId),
 }
 
 /// A field of a tuple.

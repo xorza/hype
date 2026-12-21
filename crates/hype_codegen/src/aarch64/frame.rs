@@ -1,7 +1,7 @@
 use alloc::vec::Vec;
 
 use hype_collections::index;
-use hype_sema::{LocalId, Mir, Program, Repr, Terminator};
+use hype_sema::{Callee, LocalId, Mir, Program, Repr, Terminator};
 
 use crate::aarch64::arguments::Arguments;
 use crate::aarch64::inst::Inst;
@@ -53,7 +53,11 @@ impl Frame {
         // The most any one call takes, as a call's are free again when it returns.
         let (mut stack_size, mut copies_size) = (0, 0);
         for block in &mir.blocks {
-            if let Terminator::Call { callee, .. } = block.terminator {
+            if let Terminator::Call {
+                callee: Callee::Instance(callee),
+                ..
+            } = block.terminator
+            {
                 arguments.assign(program, program.signature_types(callee).0);
                 stack_size = stack_size.max(arguments.stack_size());
                 copies_size = copies_size.max(arguments.copies_size());
@@ -162,7 +166,7 @@ fn main() {
         let mir = |name: &str| {
             let mut bodies = program.bodies();
             bodies
-                .find(|&(def, _)| program.name(def) == name)
+                .find(|&(instance, _)| program.name(program.instance(instance).def) == name)
                 .unwrap()
                 .1
         };

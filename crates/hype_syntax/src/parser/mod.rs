@@ -576,7 +576,7 @@ impl<'a> Parser<'a> {
         )
     }
 
-    /// `[T, A: Bound, comptime N: usize]`, or nothing.
+    /// `[T, A: Bound = Heap, comptime N: usize]`, or nothing.
     fn generics(&mut self) -> NodeList {
         if self.eat(T::LBracket) {
             self.comma_list(T::RBracket, Self::generic_param)
@@ -597,7 +597,12 @@ impl<'a> Parser<'a> {
             Node::ValueParam { name, ty }
         } else {
             let bound = self.eat(T::Colon).then(|| self.ty());
-            Node::TypeParam { name, bound }
+            let default = self.eat(T::Eq).then(|| self.ty());
+            Node::TypeParam {
+                name,
+                bound,
+                default,
+            }
         };
         self.finish(start, node)
     }

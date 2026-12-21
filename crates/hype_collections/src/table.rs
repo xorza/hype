@@ -6,7 +6,7 @@ use crate::id::Id;
 use crate::index;
 
 /// Rows of `T`, in the order pushed. A row is never removed, so an id is never stale.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Table<T> {
     rows: Vec<T>,
 }

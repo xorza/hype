@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use hype_codegen::CodegenError;
-use hype_sema::{DefId, ExternArg, Machine, Module, Outcome, PackageId, Program, Value};
+use hype_sema::{ExternArg, InstanceId, Machine, Module, Outcome, PackageId, Program, Value};
 use hype_source::{Location, Position, SourceFile};
 use hype_syntax::{BitWidth, IntType, Signedness};
 use hype_target::Target;
@@ -129,7 +129,7 @@ impl Session {
 
     /// The function a package's program starts at, where it has one. For a program that is
     /// checked.
-    pub(crate) fn entry(&self, package: PackageId) -> Option<DefId> {
+    pub(crate) fn entry(&self, package: PackageId) -> Option<InstanceId> {
         self.program.entry(package)
     }
 
@@ -138,7 +138,7 @@ impl Session {
     /// program's. For a program that is checked, has no error and runs.
     pub(crate) fn interpret(
         &self,
-        entry: DefId,
+        entry: InstanceId,
         out: &mut impl io::Write,
         report: &mut String,
     ) -> ExitCode {
@@ -175,14 +175,14 @@ impl Session {
 
     /// The bytes of the program's executable for a target. For a program that is checked,
     /// has no error and runs.
-    pub(crate) fn build(&self, entry: DefId, target: Target) -> Result<Vec<u8>, BuildError> {
+    pub(crate) fn build(&self, entry: InstanceId, target: Target) -> Result<Vec<u8>, BuildError> {
         let object = hype_codegen::compile(&self.program, entry, target)?;
         Ok(object.link(target)?)
     }
 
     /// Why a build failed, as it prints, with no line end.
     pub(crate) fn describe(&self, error: &BuildError) -> String {
-        let path = |def| self.program.def_path(def);
+        let path = |instance| self.program.instance_path(instance);
         match error {
             BuildError::NoTarget => {
                 String::from("error: this machine is no target: `--target` names one")
@@ -194,11 +194,14 @@ impl Session {
                 "error: an executable has no external function `{}` of these types",
                 self.program.name(*callee)
             ),
-            BuildError::Codegen(CodegenError::FrameTooLarge { def }) => {
-                format!("error: `{}` holds 16 MiB of locals or more", path(*def))
+            BuildError::Codegen(CodegenError::FrameTooLarge { instance }) => {
+                format!(
+                    "error: `{}` holds 16 MiB of locals or more",
+                    path(*instance)
+                )
             }
-            BuildError::Codegen(CodegenError::FunctionTooLarge { def }) => {
-                format!("error: `{}` is more than 1 MiB of code", path(*def))
+            BuildError::Codegen(CodegenError::FunctionTooLarge { instance }) => {
+                format!("error: `{}` is more than 1 MiB of code", path(*instance))
             }
             BuildError::Link(error) => format!("error: {error}"),
             BuildError::Output { path, source } => {
@@ -213,7 +216,7 @@ impl Session {
     }
 
     /// Runs the program from `entry` to the end of its `main`.
-    fn run(&self, entry: DefId, out: &mut impl io::Write) -> Result<(), InterpretError> {
+    fn run(&self, entry: InstanceId, out: &mut impl io::Write) -> Result<(), InterpretError> {
         let program = &self.program;
         // The fuel of a run that is asked for is all there is, and its calls too: only the
         // program says when it ends, and the bytes of its stack how deep it goes.

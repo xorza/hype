@@ -15,7 +15,7 @@ const CALLS_MAX: u32 = 10_000;
 /// A program of one module, `main`, with nothing wrong, and its `fn main`.
 struct Checked {
     program: Program,
-    entry: DefId,
+    entry: InstanceId,
 }
 
 /// How a run ended, and what it gave `debug_i64` until then.
@@ -75,7 +75,7 @@ impl Checked {
     }
 
     fn text(&self) -> &str {
-        self.program.files()[self.program.def_file(self.entry)].text()
+        self.program.files()[self.program.def_file(self.program.instance(self.entry).def)].text()
     }
 
     /// Where `text` is first written in the module.
@@ -89,7 +89,7 @@ impl Checked {
     }
 
     fn at_offset(&self, start: usize, text: &str) -> Location {
-        let file = self.program.def_file(self.entry);
+        let file = self.program.def_file(self.program.instance(self.entry).def);
         let offset = |offset: usize| u32::try_from(offset).unwrap();
         Location {
             file,

@@ -25,17 +25,18 @@ pub use crate::hir::Borrow;
 pub use crate::machine::undefined::Undefined;
 pub use crate::machine::{ExternArg, ExternCall, ExternText, Machine, Outcome, WrongType};
 pub use crate::mir::{
-    Block, BlockId, Case, CasesId, Local, LocalId, Mir, Operand, OperandsId, Place, Projection,
-    Rvalue, Slot, Statement, Terminator,
+    Block, BlockId, Callee, Case, CasesId, Local, LocalId, Mir, Operand, OperandsId, Place,
+    Projection, Rvalue, Slot, Statement, Terminator,
 };
 pub use crate::program::def::{Def, DefId};
+pub use crate::program::instance::{Instance, InstanceId};
 pub use crate::program::manifest::{Manifest, UnsafeCode};
 pub use crate::program::module::{Module, ModuleId};
 pub use crate::program::package::{Package, PackageId, PathId, Symbol};
 pub use crate::program::package_name::PackageName;
 pub use crate::program::reported::Reported;
-pub use crate::program::ty::{InferVar, TupleField, TyId, TyKind};
-pub use crate::program::{DefPath, PanicLine, Program};
+pub use crate::program::ty::{Arg, ArgsId, InferVar, ParamTy, TupleField, TyId, TyKind};
+pub use crate::program::{DefPath, InstancePath, PanicLine, Program};
 pub use crate::value::bin_op::BinOp;
 pub use crate::value::layout::Layout;
 pub use crate::value::panic_kind::PanicKind;

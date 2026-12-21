@@ -1,0 +1,55 @@
+// A function of a type parameter, called with its argument inferred, and written.
+fn id[T](x: T) -> T { x }
+
+struct Pair[A, B] { first: A, second: B }
+
+impl[A, B] Pair[A, B] {
+    fn new(first: A, second: B) -> Self { Pair(first: first.move(), second: second.move()) }
+    fn first(self: &Self) -> &A { &self.first }
+    fn swap(self: Self) -> Pair[B, A] {
+        let Pair(first, second) = self.move()
+        Pair(first: second.move(), second: first.move())
+    }
+}
+
+enum Maybe[T] { Just { value: T }, Nothing }
+
+fn or[T](maybe: Maybe[T], other: T) -> T {
+    match maybe.move() {
+        Maybe.Just(value) => value.move(),
+        Maybe.Nothing => other.move(),
+    }
+}
+
+// A value parameter, its argument a literal, and the value of it a body names.
+struct Buffer[comptime N: usize] { used: usize }
+
+fn capacity[comptime N: usize](buffer: &Buffer[N]) -> usize { N - buffer.used }
+
+// A default, taken where the type is written without the argument, and another argument
+// written in its place; an expression infers it, never takes it.
+struct Heap { }
+struct Arena { }
+struct Boxed[T, A = Heap] { value: T, alloc: A }
+
+impl[T, A] Boxed[T, A] {
+    fn new(value: T, alloc: A) -> Self { Boxed(value: value.move(), alloc: alloc.move()) }
+}
+
+fn boxed(b: Boxed[i32]) -> Boxed[i32, Heap] { b }
+fn in_arena(b: Boxed[i32, Arena]) -> Boxed[i32, Arena] { b }
+
+fn main() {
+    let a = id(1_i32)
+    let b = id[bool](true)
+    let pair = Pair.new(a, b)
+    let first: &i32 = pair.first()
+    let swapped = pair.swap()
+    let written = Pair[u8, u8].new(1, 2)
+    let n = or(Maybe.Just(value: 3_i64), 4)
+    let none: Maybe[i64] = Maybe.Nothing
+    let m = or(none.move(), 5)
+    let buffer = Buffer[8](used: 3)
+    let left = capacity(&buffer)
+    let inferred = Boxed[i32].new(1, Arena())
+}

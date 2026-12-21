@@ -1,0 +1,59 @@
+//- package
+name = "corpus.generics"
+unsafe = true
+//- main
+unsafe extern fn debug_i64(x: i64)
+
+fn say(x: i64) { unsafe { debug_i64(x) } }
+
+struct Pair[A, B] { first: A, second: B }
+
+impl[A, B] Pair[A, B] {
+    fn new(first: A, second: B) -> Self { Pair(first: first.move(), second: second.move()) }
+    fn first(self: &Self) -> &A { &self.first }
+    fn swap(self: Self) -> Pair[B, A] {
+        let Pair(first, second) = self.move()
+        Pair(first: second.move(), second: first.move())
+    }
+}
+
+enum Maybe[T] { Just { value: T }, Nothing }
+
+fn or[T](maybe: Maybe[T], other: T) -> T {
+    match maybe.move() {
+        Maybe.Just(value) => value.move(),
+        Maybe.Nothing => other.move(),
+    }
+}
+
+// A value parameter, read as a value in each instance.
+struct Buffer[comptime N: i64] { used: i64 }
+
+fn left[comptime N: i64](buffer: &Buffer[N]) -> i64 { N - buffer.used }
+
+// A byte, then eight bytes at their alignment: the fields of an instance at its offsets.
+fn total(pair: Pair[u8, i64]) -> i64 {
+    let first = if pair.first == 7 { 1000_i64 } else { 0 }
+    pair.second + first
+}
+
+// A reference as the argument: what `keep` holds lives as long as what it refers to.
+fn keep[T](pair: &mut Pair[T, T], x: T) { pair.second = x.move() }
+
+fn main() {
+    let pair = Pair.new(7_u8, 40_i64)
+    say(if *pair.first() == 7 { 1 } else { 0 })
+    say(total(pair.move()))
+    let swapped = Pair.new(1_i64, 2_u8).swap()
+    say(swapped.second + if swapped.first == 2 { 20 } else { 0 })
+    say(or(Maybe.Just(value: 5_i64), 6))
+    let none: Maybe[i64] = Maybe.Nothing
+    say(or(none.move(), 6))
+    say(left(&Buffer[10](used: 3)))
+    say(left(&Buffer[100](used: 1)))
+    let a = 11_i64
+    let b = 12_i64
+    mut refs = Pair(first: &a, second: &a)
+    keep(&mut refs, &b)
+    say(*refs.first + *refs.second)
+}

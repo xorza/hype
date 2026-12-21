@@ -5,7 +5,8 @@ use core::ops::Range;
 use hype_collections::{Id, index};
 use hype_source::{FileId, Location};
 use hype_syntax::{
-    Mutability, Node, NodeId, NodeList, NumberType, TokenId, TokenKind, UnaryOp, Visibility,
+    IntType, Mutability, Node, NodeId, NodeList, NumberLiteral, NumberType, TokenId, TokenKind,
+    UnaryOp, Visibility,
 };
 
 use crate::program::Program;
@@ -13,6 +14,7 @@ use crate::program::builtin::Builtin;
 use crate::program::def::{Def, DefId, DefKind};
 use crate::program::error::{Expected, SemaError};
 use crate::program::field::Field;
+use crate::program::generic_param::{GenericKind, GenericParam, Held, TyDefault};
 use crate::program::impl_block::ImplBlock;
 use crate::program::lazy::Lazy;
 use crate::program::module::{Entity, Import, ModuleId};
@@ -20,9 +22,9 @@ use crate::program::must_close::MustClose;
 use crate::program::package::Symbol;
 use crate::program::reported::Reported;
 use crate::program::signature::{ResultSource, Signature};
-use crate::program::ty::{TupleField, TyId, TyKind, TysId};
+use crate::program::ty::{Arg, ParamTy, TupleField, TyId, TyKind, TysId};
 use crate::program::variant::Variant;
-use crate::value::layout::Layout;
+use crate::value::{Value, ValueId};
 
 pub(crate) mod collect;
 
@@ -47,6 +49,14 @@ pub(crate) struct Resolver<'p> {
     variants: Vec<Variant>,
     /// The fields of a tuple type being read.
     tuple_fields: Vec<TupleField>,
+    /// The generic parameters whose names a type written here may name: a run of the
+    /// program's.
+    generic_scope: Range<u32>,
+    /// The arguments of the types being read, the innermost last.
+    args: Vec<Arg>,
+    /// The parameters whose default is being read, the innermost last: one that is again is
+    /// in a circle.
+    defaults_open: Vec<(DefId, u32)>,
 }
 
 /// What a name stands for where no binding of a body has it.
@@ -66,20 +76,22 @@ impl From<Entity> for Named {
     }
 }
 
+/// Whether a list of generic parameters may give a type parameter a default.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Defaults {
+    /// A struct's or an enum's last ones may.
+    Last,
+    /// A function's and an `impl` block's do not: an argument left out of an expression is
+    /// inferred, never defaulted.
+    Refused,
+}
+
 /// What a written type stands behind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Behind {
     Nothing,
     /// A `&` or a `&mut`: the type is what it refers to.
     Reference,
-}
-
-/// Why a struct or an enum has no layout.
-enum Unlaid {
-    /// A field's type has none, for what is reported where it is.
-    Reported,
-    /// It is larger than any value may be.
-    TooLarge,
 }
 
 /// Where the walk over the structs and enums is with one of them.
@@ -105,14 +117,19 @@ impl<'p> Resolver<'p> {
             fields: Vec::new(),
             variants: Vec::new(),
             tuple_fields: Vec::new(),
+            generic_scope: 0..0,
+            args: Vec::new(),
+            defaults_open: Vec::new(),
         }
     }
 
-    /// Moves to another module, outside every `impl` block of it.
+    /// Moves to another module, outside every `impl` block and every generic definition of
+    /// it.
     pub(crate) fn enter(&mut self, module: ModuleId) {
         self.module = module;
         self.file = self.program.modules[module].file;
         self.self_def = None;
+        self.generic_scope = 0..0;
     }
 
     /// Moves to a function: its module, and its `impl` block where it is in one.
@@ -125,15 +142,53 @@ impl<'p> Resolver<'p> {
             Lazy::Done(target) => target,
             Lazy::Pending => unreachable!("a function is read after every block's type"),
         });
+        self.generic_scope = self.program.generics[def].clone();
+    }
+
+    /// Moves into a struct or an enum, to read its fields in the scope of its parameters.
+    fn enter_adt(&mut self, def: DefId) {
+        self.enter(self.program.defs[def].module);
+        self.generic_scope = self.program.generics[def].clone();
     }
 
     /// Reads something declared elsewhere, by `read`, which moves there, and comes back.
     fn away<T>(&mut self, read: impl FnOnce(&mut Self) -> T) -> T {
-        let (module, self_def) = (self.module, self.self_def);
+        let (module, self_def, scope) = (self.module, self.self_def, self.generic_scope.clone());
         let result = read(self);
         self.enter(module);
         self.self_def = self_def;
+        self.generic_scope = scope;
         result
+    }
+
+    /// The generic parameter named `name` in the scope here, by its position in the run of
+    /// its definition.
+    pub(crate) fn generic_named(&self, name: Symbol) -> Option<(u32, GenericParam)> {
+        let run =
+            index::to_usize(self.generic_scope.start)..index::to_usize(self.generic_scope.end);
+        let params = &self.program.generic_params[run];
+        let nth = params.iter().position(|param| param.name == name)?;
+        Some((index::from_usize(nth), params[nth]))
+    }
+
+    /// A generic parameter of the scope here as its definition's argument for itself: a
+    /// type parameter as its type, a value parameter as its value.
+    pub(crate) fn param_arg(&mut self, nth: u32) -> Result<Arg, Reported> {
+        let param = self.program.generic_params[index::to_usize(self.generic_scope.start + nth)];
+        Ok(match param.kind {
+            GenericKind::Ty { .. } => Arg::Ty(self.intern(TyKind::Param(ParamTy {
+                index: nth,
+                name: param.name,
+            }))),
+            GenericKind::Value(ty) => {
+                let value = Value::Param {
+                    index: nth,
+                    name: param.name,
+                    ty: ty?,
+                };
+                Arg::Value(self.program.values.intern(value))
+            }
+        })
     }
 
     pub(crate) const fn module(&self) -> ModuleId {
@@ -363,7 +418,7 @@ impl<'p> Resolver<'p> {
 
     /// The type written at `node`, which a reference reaches where `behind` says so.
     fn ty_behind(&mut self, node: NodeId, visibility: Visibility, behind: Behind) -> TyId {
-        let named = match self.node(node) {
+        let (base, written) = match self.node(node) {
             Node::Unit => return self.intern(TyKind::Unit),
             Node::Paren { inner } => return self.ty_behind(inner, visibility, behind),
             Node::Tuple { fields } => return self.tuple_ty(fields, visibility),
@@ -378,13 +433,42 @@ impl<'p> Resolver<'p> {
                 let pointee = self.ty_behind(operand, visibility, Behind::Reference);
                 return self.reference(mutability, pointee);
             }
-            Node::Name => self.name(self.first_token(node)),
+            Node::Bracket { base, args } => (base, Some(args)),
+            _ => (node, None),
+        };
+        let named = match self.node(base) {
+            Node::Name => {
+                let token = self.first_token(base);
+                let symbol = self.symbol(token);
+                if let Some((nth, param)) = self.generic_named(symbol) {
+                    return self.param_ty(nth, param, written, node);
+                }
+                if let Some(owner) = self.self_def
+                    && Builtin::from_name(self.token_text(token)) == Some(Builtin::SelfType)
+                {
+                    return match (owner, written) {
+                        (Ok(owner), None) => self.self_ty(owner),
+                        (Ok(_), Some(_)) => self.not_generic(node),
+                        (Err(Reported(())), _) => self.intern(TyKind::Error),
+                    };
+                }
+                self.name(token)
+            }
             Node::Field { base, name } => self.module_at(base).and_then(|module| {
                 let def = self.member(module, name)?;
                 Ok(Named::Def(def))
             }),
-            _ => Err(self.unsupported(node)),
+            _ => Err(self.unsupported(base)),
         };
+        if let Ok(Named::Def(def)) = named
+            && matches!(self.program.defs[def].kind, DefKind::Struct | DefKind::Enum)
+        {
+            self.held_to(visibility, def, base);
+            return self.adt_ty(def, written, visibility, node);
+        }
+        if written.is_some() && named.is_ok() {
+            return self.not_generic(node);
+        }
         let ty = match named {
             Ok(Named::Builtin(Builtin::Number(NumberType::Int(ty)))) => TyKind::Int(ty),
             Ok(Named::Builtin(Builtin::Number(NumberType::Float(ty)))) => TyKind::Float(ty),
@@ -407,18 +491,241 @@ impl<'p> Resolver<'p> {
                 unreachable!("`Self` is named as the struct it stands for")
             }
             Ok(Named::Def(def)) => match self.program.defs[def].kind {
-                DefKind::Struct | DefKind::Enum => {
-                    self.held_to(visibility, def, node);
-                    TyKind::Adt { def }
-                }
                 DefKind::Fn | DefKind::ExternFn => self.not_a_type(node),
                 // Reported where it is declared.
                 DefKind::Trait | DefKind::Effect | DefKind::Comptime => TyKind::Error,
+                DefKind::Struct | DefKind::Enum => unreachable!("read above"),
             },
             Ok(Named::Module(_)) => self.not_a_type(node),
             Err(Reported(())) => TyKind::Error,
         };
         self.intern(ty)
+    }
+
+    /// The generic parameter at a position of the scope, written as a type at `node`, with
+    /// the arguments `written` where it has them.
+    fn param_ty(
+        &mut self,
+        nth: u32,
+        param: GenericParam,
+        written: Option<NodeList>,
+        node: NodeId,
+    ) -> TyId {
+        if written.is_some() {
+            return self.not_generic(node);
+        }
+        match param.kind {
+            GenericKind::Ty { .. } => self.intern(TyKind::Param(ParamTy {
+                index: nth,
+                name: param.name,
+            })),
+            GenericKind::Value(_) => {
+                let kind = self.not_a_type(node);
+                self.intern(kind)
+            }
+        }
+    }
+
+    /// The type of the `impl` block's struct or enum, `owner`, with the block's parameters
+    /// for its own, as `Self` stands for it.
+    pub(crate) fn self_ty(&mut self, owner: DefId) -> TyId {
+        let mark = self.args.len();
+        let count = self.program.generics[owner].len();
+        let mut result = Ok(());
+        for nth in 0..index::from_usize(count) {
+            match self.param_arg(nth) {
+                Ok(arg) => self.args.push(arg),
+                Err(reported) => result = Err(reported),
+            }
+        }
+        let ty = match result {
+            Ok(()) => {
+                let args = self.program.args.intern(&self.args[mark..]);
+                TyKind::Adt { def: owner, args }
+            }
+            Err(Reported(())) => TyKind::Error,
+        };
+        self.args.truncate(mark);
+        self.intern(ty)
+    }
+
+    /// Reports arguments written for what takes none, at `node`.
+    fn not_generic(&mut self, node: NodeId) -> TyId {
+        let at = self.at(node);
+        self.error(SemaError::NotGeneric { at });
+        self.intern(TyKind::Error)
+    }
+
+    /// The struct or enum `def` written at `node`, with the arguments `written`: a
+    /// parameter after them takes its default. A type with an argument that is an error is
+    /// the error.
+    fn adt_ty(
+        &mut self,
+        def: DefId,
+        written: Option<NodeList>,
+        visibility: Visibility,
+        node: NodeId,
+    ) -> TyId {
+        let mark = self.args.len();
+        let params = self.program.generics[def].clone();
+        let count = params.end - params.start;
+        let found = written.map_or(0, NodeList::len);
+        let at = self.at(node);
+        let mut result = if found > count {
+            Err(self.error(SemaError::GenericArgCount { def, found, at }))
+        } else {
+            Ok(())
+        };
+        for nth in 0..count {
+            if result.is_err() {
+                break;
+            }
+            let param = self.program.generic_params[index::to_usize(params.start + nth)];
+            let arg = match (written, param.kind) {
+                (Some(written), _) if nth < found => {
+                    let arg = self.nth(written, nth);
+                    self.arg(param, arg, visibility)
+                }
+                (_, GenericKind::Ty { default: Some(_) }) => {
+                    let default = self.default_ty(def, nth);
+                    let before = self.program.args.intern(&self.args[mark..]);
+                    Ok(Arg::Ty(self.program.subst(default, before)))
+                }
+                _ => Err(self.error(SemaError::GenericArgCount { def, found, at })),
+            };
+            match arg {
+                Ok(Arg::Ty(ty)) if self.program.types[ty] == TyKind::Error => {
+                    result = Err(Reported(()));
+                }
+                Ok(arg) => self.args.push(arg),
+                Err(reported) => result = Err(reported),
+            }
+        }
+        let ty = match result {
+            Ok(()) => {
+                let args = self.program.args.intern(&self.args[mark..]);
+                TyKind::Adt { def, args }
+            }
+            Err(Reported(())) => TyKind::Error,
+        };
+        self.args.truncate(mark);
+        self.intern(ty)
+    }
+
+    /// The argument written at `node` for the generic parameter `param`.
+    pub(crate) fn arg(
+        &mut self,
+        param: GenericParam,
+        node: NodeId,
+        visibility: Visibility,
+    ) -> Result<Arg, Reported> {
+        match param.kind {
+            GenericKind::Ty { .. } => {
+                if matches!(
+                    self.node(node),
+                    Node::Int | Node::Float | Node::Unary { .. }
+                ) {
+                    let kind = self.not_a_type(node);
+                    debug_assert_eq!(kind, TyKind::Error);
+                    return Err(Reported(()));
+                }
+                let ty = self.ty(node, visibility);
+                if self.program.types[ty] == TyKind::Error {
+                    return Err(Reported(()));
+                }
+                Ok(Arg::Ty(ty))
+            }
+            GenericKind::Value(ty) => self.value_arg(node, ty?).map(Arg::Value),
+        }
+    }
+
+    /// The value written at `node` for a value parameter of the type `ty`: an integer
+    /// literal, or a value parameter of the type.
+    fn value_arg(&mut self, node: NodeId, ty: IntType) -> Result<ValueId, Reported> {
+        let (literal, is_negative) = match self.node(node) {
+            Node::Int => (node, false),
+            Node::Unary {
+                op: UnaryOp::Neg,
+                operand,
+            } if self.node(operand) == Node::Int => (operand, true),
+            Node::Name => {
+                let symbol = self.symbol(self.first_token(node));
+                return match self.generic_named(symbol) {
+                    Some((nth, param)) if param.kind == GenericKind::Value(Ok(ty)) => {
+                        match self.param_arg(nth)? {
+                            Arg::Value(value) => Ok(value),
+                            Arg::Ty(_) => unreachable!("a value parameter is a value"),
+                        }
+                    }
+                    Some((_, param)) if param.kind == GenericKind::Value(Err(Reported(()))) => {
+                        Err(Reported(()))
+                    }
+                    _ => Err(self.value_arg_error(node, ty)),
+                };
+            }
+            _ => return Err(self.value_arg_error(node, ty)),
+        };
+        let text = self.token_text(self.first_token(literal));
+        let number = NumberLiteral::read(text).expect("a tree with no error holds numbers");
+        match number.suffix() {
+            None if !number.has_point_or_exponent() => {}
+            Some(NumberType::Int(suffix)) if suffix == ty => {}
+            _ => return Err(self.value_arg_error(node, ty)),
+        }
+        let value = number
+            .int_value()
+            .and_then(|magnitude| Value::int(ty, magnitude, is_negative));
+        let Some(value) = value else {
+            let at = self.at(node);
+            let ty = NumberType::Int(ty);
+            return Err(self.error(SemaError::LiteralOutOfRange { ty, at }));
+        };
+        Ok(self.program.values.intern(value))
+    }
+
+    fn value_arg_error(&mut self, node: NodeId, ty: IntType) -> Reported {
+        let ty = self.intern(TyKind::Int(ty));
+        let at = self.at(node);
+        self.error(SemaError::ValueArg { ty, at })
+    }
+
+    /// The type the type parameter at the position `nth` of `def` takes where its argument
+    /// is not written, read once: one that needs itself is reported, and is the error.
+    fn default_ty(&mut self, def: DefId, nth: u32) -> TyId {
+        let slot = index::to_usize(self.program.generics[def].start + nth);
+        let GenericKind::Ty {
+            default: Some(TyDefault { node, ty }),
+        } = self.program.generic_params[slot].kind
+        else {
+            unreachable!("a parameter with a default is read");
+        };
+        if let Lazy::Done(ty) = ty {
+            return ty.unwrap_or_else(|Reported(())| self.intern(TyKind::Error));
+        }
+        if self.defaults_open.contains(&(def, nth)) {
+            let at = self.program.node_location(self.program.def_file(def), node);
+            self.error(SemaError::DefaultCycle { at });
+            return self.intern(TyKind::Error);
+        }
+        self.defaults_open.push((def, nth));
+        let ty = self.away(|resolver| {
+            resolver.enter(resolver.program.defs[def].module);
+            let start = resolver.program.generics[def].start;
+            resolver.generic_scope = start..start + nth;
+            resolver.ty(node, resolver.program.defs[def].visibility)
+        });
+        self.defaults_open.pop();
+        let GenericKind::Ty {
+            default: Some(default),
+        } = &mut self.program.generic_params[slot].kind
+        else {
+            unreachable!("read above");
+        };
+        // A circle reported inside reads it as the error already.
+        if default.ty == Lazy::Pending {
+            default.ty = Lazy::Done(Ok(ty));
+        }
+        ty
     }
 
     /// A tuple type, `(w: i32, h: i32)`: a field each name once, in any order.
@@ -523,7 +830,6 @@ impl<'p> Resolver<'p> {
         });
         let Node::Fn {
             attributes,
-            generics,
             params,
             ret,
             uses,
@@ -533,7 +839,7 @@ impl<'p> Resolver<'p> {
             unreachable!("a function's node is its declaration");
         };
         let mut unsupported = Ok(());
-        for list in [attributes, generics, uses] {
+        for list in [attributes, uses] {
             if !list.is_empty() {
                 unsupported = Err(self.unsupported(self.nth(list, 0)));
             }
@@ -614,14 +920,15 @@ impl<'p> Resolver<'p> {
         self.program.result_sources.intern(&sources)
     }
 
-    /// Whether a type is one a method's `self` has: the struct `owner`, or a reference to
-    /// it. A type that is an error passes, as its error is reported.
-    fn is_receiver(&self, ty: TyId, owner: DefId) -> bool {
-        let is_owner = |ty: TyId| self.program.types[ty] == TyKind::Adt { def: owner };
+    /// Whether a type is one a method's `self` has: `Self`, the type of the block of
+    /// `owner`, or a reference to it. A type that is an error passes, as its error is
+    /// reported.
+    fn is_receiver(&mut self, ty: TyId, owner: DefId) -> bool {
+        let owner = self.self_ty(owner);
         match self.program.types[ty] {
-            TyKind::Ref { pointee, .. } => is_owner(pointee),
+            TyKind::Ref { pointee, .. } => pointee == owner,
             TyKind::Error => true,
-            _ => is_owner(ty),
+            _ => ty == owner,
         }
     }
 
@@ -638,18 +945,29 @@ impl<'p> Resolver<'p> {
     pub(crate) fn impls(&mut self) {
         for block in self.program.impls.ids() {
             let ImplBlock { module, node, .. } = self.program.impls[block];
+            let scope = self.program.impl_generics[block].clone();
             self.enter(module);
+            self.generic_scope = scope.clone();
             let Node::Impl { ty: written, .. } = self.node(node) else {
                 unreachable!("a block's node is its `impl`");
             };
             let ty = self.ty(written, Visibility::Private);
             let at = self.at(written);
+            let is_whole = match self.program.types[ty] {
+                TyKind::Adt { def, .. } => {
+                    self.program.generics[def].len() == scope.len() && ty == self.self_ty(def)
+                }
+                _ => false,
+            };
             let target = match self.program.types[ty] {
-                TyKind::Adt { def } if self.program.defs[def].module == module => Ok(def),
-                TyKind::Adt { def } => {
+                TyKind::Adt { def, .. } if self.program.defs[def].module != module => {
                     let declared = self.program.def_location(def);
                     Err(self.error(SemaError::ImplElsewhere { at, declared }))
                 }
+                // A block for some arguments of a type alone is not checked yet: its
+                // parameters are the type's, in their order.
+                TyKind::Adt { .. } if !is_whole => Err(self.error(SemaError::Unsupported { at })),
+                TyKind::Adt { def, .. } => Ok(def),
                 TyKind::Error => Err(Reported(())),
                 TyKind::Bool
                 | TyKind::Int(_)
@@ -658,6 +976,7 @@ impl<'p> Resolver<'p> {
                 | TyKind::Never
                 | TyKind::Ref { .. }
                 | TyKind::Tuple(_) => Err(self.error(SemaError::ImplBuiltin { ty, at })),
+                TyKind::Param(_) => Err(self.error(SemaError::Unsupported { at })),
                 TyKind::Infer(_) => unreachable!("a type written is stated"),
                 TyKind::Str => unreachable!("a `Str` is reached through a reference alone"),
             };
@@ -699,9 +1018,147 @@ impl<'p> Resolver<'p> {
                 _ => {}
             }
         }
+        self.program.find_held_params();
         self.nest();
         self.program.find_must_close();
         self.program.find_adt_regions();
+        // A default no type takes is read all the same, for what is wrong with it.
+        for def in self.program.defs.ids() {
+            let start = self.program.generics[def].start;
+            for nth in 0..index::from_usize(self.program.generics[def].len()) {
+                let param = self.program.generic_params[index::to_usize(start + nth)];
+                if let GenericKind::Ty { default: Some(_) } = param.kind {
+                    self.default_ty(def, nth);
+                }
+            }
+        }
+    }
+
+    /// Reads the generic parameters of every `impl` block and every definition, in their
+    /// order: a function of a block takes the block's first. Its types are read where it is
+    /// named: a default's when first taken.
+    pub(crate) fn generics(&mut self) {
+        for block in self.program.impls.ids() {
+            let ImplBlock { module, node, .. } = self.program.impls[block];
+            self.enter(module);
+            let Node::Impl { generics, .. } = self.node(node) else {
+                unreachable!("a block's node is its `impl`");
+            };
+            let start = index::from_usize(self.program.generic_params.len());
+            self.generic_list(generics, start, Defaults::Refused);
+            let run = start..index::from_usize(self.program.generic_params.len());
+            let row = self.program.impl_generics.push(run);
+            debug_assert_eq!(row, block);
+        }
+        for def in self.program.defs.ids() {
+            let Def {
+                module,
+                node,
+                impl_block,
+                ..
+            } = self.program.defs[def];
+            self.enter(module);
+            let start = index::from_usize(self.program.generic_params.len());
+            if let Some(block) = impl_block {
+                let run = self.program.impl_generics[block].clone();
+                self.program
+                    .generic_params
+                    .extend_from_within(index::to_usize(run.start)..index::to_usize(run.end));
+            }
+            let (list, defaults) = match self.node(node) {
+                Node::Fn { generics, .. } => (generics, Defaults::Refused),
+                Node::Struct { generics, .. } | Node::Enum { generics, .. } => {
+                    (generics, Defaults::Last)
+                }
+                _ => (NodeList::default(), Defaults::Refused),
+            };
+            self.generic_list(list, start, defaults);
+            let run = start..index::from_usize(self.program.generic_params.len());
+            let row = self.program.generics.push(run);
+            debug_assert_eq!(row, def);
+        }
+    }
+
+    /// Reads a list of generic parameters, the next of the run that starts at `start`, each
+    /// pushed even where something is wrong with it, so each stays at the position its
+    /// argument is written at.
+    fn generic_list(&mut self, list: NodeList, start: u32, defaults: Defaults) {
+        let mut first_default = None;
+        for nth in 0..list.len() {
+            let node = self.nth(list, nth);
+            let (name, kind) = match self.node(node) {
+                Node::TypeParam {
+                    name,
+                    bound,
+                    default,
+                } => {
+                    // A bound names a trait, which comes with traits.
+                    if let Some(bound) = bound {
+                        self.unsupported(bound);
+                    }
+                    let default = default.and_then(|default| match defaults {
+                        Defaults::Last => Some(TyDefault {
+                            node: default,
+                            ty: Lazy::Pending,
+                        }),
+                        Defaults::Refused => {
+                            let at = self.at(default);
+                            self.error(SemaError::DefaultRefused { at });
+                            None
+                        }
+                    });
+                    (name, GenericKind::Ty { default })
+                }
+                Node::ValueParam { name, ty } => {
+                    (name, GenericKind::Value(self.value_param_ty(ty)))
+                }
+                _ => unreachable!("a tree with no error holds whole parameters"),
+            };
+            match (kind, first_default) {
+                (GenericKind::Ty { default: Some(_) }, None) => first_default = Some(node),
+                (GenericKind::Ty { default: Some(_) }, Some(_)) => {}
+                (_, Some(first)) => {
+                    let (at, default) = (self.at(node), self.at(first));
+                    self.error(SemaError::DefaultNotLast { at, default });
+                }
+                (_, None) => {}
+            }
+            let symbol = self.symbol(name);
+            let run = index::to_usize(start)..self.program.generic_params.len();
+            let first = self.program.generic_params[run]
+                .iter()
+                .find(|param| param.name == symbol)
+                .map(|param| param.node);
+            if self.declarable(name).is_ok()
+                && let Some(first) = first
+            {
+                let (Node::TypeParam { name: first, .. } | Node::ValueParam { name: first, .. }) =
+                    self.node(first)
+                else {
+                    unreachable!("a generic parameter's node is its declaration");
+                };
+                let (at, first) = (self.at_token(name), self.at_token(first));
+                self.error(SemaError::Redeclared { at, first });
+            }
+            self.program.generic_params.push(GenericParam {
+                name: symbol,
+                kind,
+                node,
+                held: Held::default(),
+            });
+        }
+    }
+
+    /// The type of a value parameter, written at `node`: an integer type's name.
+    fn value_param_ty(&mut self, node: NodeId) -> Result<IntType, Reported> {
+        if self.node(node) == Node::Name
+            && let Some(Builtin::Number(NumberType::Int(ty))) =
+                Builtin::from_name(self.token_text(self.first_token(node)))
+        {
+            return Ok(ty);
+        }
+        let at = self.at(node);
+        Err(self.error(SemaError::ValueParamType { at }))
     }
 
     /// The fields of a struct, as a run of the program's, read once.
@@ -710,7 +1167,7 @@ impl<'p> Resolver<'p> {
             return fields.clone();
         }
         let fields = self.away(|resolver| {
-            resolver.enter(resolver.program.defs[def].module);
+            resolver.enter_adt(def);
             resolver.read_fields(def)
         });
         self.program.struct_fields[def] = Lazy::Done(fields.clone());
@@ -723,7 +1180,7 @@ impl<'p> Resolver<'p> {
             return variants.clone();
         }
         let variants = self.away(|resolver| {
-            resolver.enter(resolver.program.defs[def].module);
+            resolver.enter_adt(def);
             resolver.read_variants(def)
         });
         self.program.enum_variants[def] = Lazy::Done(variants.clone());
@@ -752,19 +1209,14 @@ impl<'p> Resolver<'p> {
     fn read_fields(&mut self, def: DefId) -> Result<Range<u32>, Reported> {
         let Node::Struct {
             attributes,
-            generics,
             members,
             ..
         } = self.node(self.program.defs[def].node)
         else {
             unreachable!("a struct's node is its declaration");
         };
-        let markers = self.markers(def, attributes);
-        // What the fields mean is not known under a marker or with parameters.
-        if !generics.is_empty() {
-            return Err(self.unsupported(self.nth(generics, 0)));
-        }
-        markers?;
+        // What the fields mean is not known under another marker.
+        self.markers(def, attributes)?;
         let mut result = Ok(());
         self.fields.clear();
         for nth in 0..members.len() {
@@ -785,7 +1237,6 @@ impl<'p> Resolver<'p> {
     fn read_variants(&mut self, def: DefId) -> Result<Range<u32>, Reported> {
         let Node::Enum {
             attributes,
-            generics,
             variants,
             ..
         } = self.node(self.program.defs[def].node)
@@ -793,9 +1244,6 @@ impl<'p> Resolver<'p> {
             unreachable!("an enum's node is its declaration");
         };
         let markers = self.markers(def, attributes);
-        if !generics.is_empty() {
-            return Err(self.unsupported(self.nth(generics, 0)));
-        }
         // An enum with no variant has no value, which nothing written here takes yet.
         if variants.is_empty() {
             let at = self.program.def_location(def);
@@ -913,7 +1361,6 @@ impl<'p> Resolver<'p> {
                 name: field_symbol,
                 ty,
                 visibility,
-                offset: 0,
                 node: member,
             });
         }
@@ -964,7 +1411,6 @@ impl<'p> Resolver<'p> {
             name: symbol,
             ty: self.ty(ty, seen),
             visibility,
-            offset: 0,
             node: member,
         })
     }
@@ -1041,10 +1487,21 @@ impl<'p> Resolver<'p> {
         open.push((def, start..edges.len()));
     }
 
-    /// Adds an edge from `field` for each struct or enum a value of `ty` holds by value.
+    /// Adds an edge from `field` for each struct or enum a value of `ty` holds by value:
+    /// one with arguments, and each of its arguments it holds so.
     fn held(&self, field: u32, ty: TyId, edges: &mut Vec<(u32, DefId)>) {
         match self.program.types[ty] {
-            TyKind::Adt { def } => edges.push((field, def)),
+            TyKind::Adt { def, args } => {
+                edges.push((field, def));
+                let start = index::to_usize(self.program.generics[def].start);
+                for (nth, &arg) in self.program.args[args].iter().enumerate() {
+                    if let Arg::Ty(arg) = arg
+                        && self.program.generic_params[start + nth].held.by_value
+                    {
+                        self.held(field, arg, edges);
+                    }
+                }
+            }
             TyKind::Tuple(fields) => {
                 for inner in &self.program.tuples[fields] {
                     self.held(field, inner.ty, edges);
@@ -1054,94 +1511,24 @@ impl<'p> Resolver<'p> {
         }
     }
 
-    /// Lays out a struct or an enum whose fields are read, after those it holds. A struct's
-    /// fields lie at their alignment, in the order declared. An enum is its tag, then each
-    /// variant's fields so, all from one offset, the tag's end at the largest alignment of
-    /// them. One with a field that has no layout, as its type is an error, has none either.
+    /// Lays out a struct or an enum of no parameters whose fields are read, after those it
+    /// holds; a generic one is laid out for each type with its arguments a body holds.
     fn lay_out(&mut self, def: DefId) {
-        let layout = match self.program.defs[def].kind {
-            DefKind::Struct => {
-                let Some(fields) = self.program.adt_fields(def) else {
-                    unreachable!("the walk opens a struct whose fields are read");
-                };
-                self.lay_out_fields(fields, 0)
-            }
-            _ => self.lay_out_enum(def),
-        };
-        match layout.map(Layout::pad_to_align) {
-            Ok(Some(layout)) => {
-                let ty = self.intern(TyKind::Adt { def });
-                self.program.layouts.insert(ty, layout);
-            }
-            Ok(None) | Err(Unlaid::TooLarge) => self.too_large(def),
-            Err(Unlaid::Reported) => {}
+        if !self.program.generics[def].is_empty() {
+            return;
         }
-    }
-
-    /// Lays out fields one after another as a struct's, each at `base` and its offset in the
-    /// run: the struct, not padded at its end.
-    fn lay_out_fields(&mut self, fields: Range<u32>, base: u64) -> Result<Layout, Unlaid> {
-        let mut layout = Layout::EMPTY;
+        let fields = self
+            .program
+            .adt_fields(def)
+            .expect("the walk opens a type whose fields are read");
         for field in fields {
-            let field = index::to_usize(field);
-            let ty = self.program.fields[field].ty;
-            let Some(of_field) = self.program.layout(ty) else {
-                return Err(if self.has_reported(ty) {
-                    Unlaid::Reported
-                } else {
-                    Unlaid::TooLarge
-                });
-            };
-            let (extended, offset) = layout.extend(of_field).ok_or(Unlaid::TooLarge)?;
-            self.program.fields[field].offset = base + offset;
-            layout = extended;
+            self.program
+                .fill(self.program.fields[index::to_usize(field)].ty);
         }
-        Ok(layout)
-    }
-
-    /// Whether a type with no layout has none for what is reported: an error, or a struct or
-    /// an enum with none, each of which reports why. A tuple of them has none as its fields
-    /// do, or as it is too large.
-    fn has_reported(&self, ty: TyId) -> bool {
-        match self.program.types[ty] {
-            TyKind::Error | TyKind::Adt { .. } => true,
-            TyKind::Tuple(fields) => self.program.tuples[fields].iter().any(|field| {
-                self.program.layout(field.ty).is_none() && self.has_reported(field.ty)
-            }),
-            _ => false,
-        }
-    }
-
-    fn lay_out_enum(&mut self, def: DefId) -> Result<Layout, Unlaid> {
-        let Lazy::Done(Ok(variants)) = self.program.enum_variants[def].clone() else {
-            unreachable!("the walk opens an enum whose variants are read");
-        };
-        let variants = index::to_usize(variants.start)..index::to_usize(variants.end);
-        let ty = self.intern(TyKind::Adt { def });
-        let tag = self.program.tag(ty);
-        // For a body that reads it, whose type it is.
-        self.intern(TyKind::Int(tag));
-        let tag = Layout::int(tag);
-        // Each payload apart first, for the alignment they share.
-        let mut payload = Layout::EMPTY;
-        for nth in variants.clone() {
-            let fields = self.program.variants[nth].fields.clone();
-            let of_variant = self.lay_out_fields(fields, 0)?;
-            payload = Layout {
-                size: payload.size.max(of_variant.size),
-                align: payload.align.max(of_variant.align),
-            };
-        }
-        let (layout, base) = tag.extend(payload).ok_or(Unlaid::TooLarge)?;
-        for nth in variants {
-            let fields = self.program.variants[nth].fields.clone();
-            self.lay_out_fields(fields, base)?;
-        }
-        Ok(layout)
-    }
-
-    fn too_large(&mut self, def: DefId) {
-        let at = self.program.def_location(def);
-        self.error(SemaError::TooLarge { at });
+        let ty = self.intern(TyKind::Adt {
+            def,
+            args: Program::NO_ARGS,
+        });
+        self.program.lay_out(ty);
     }
 }

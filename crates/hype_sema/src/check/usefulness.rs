@@ -271,7 +271,9 @@ impl Run<'_, '_> {
                     Value::Float { ty, bits } => Ctor::Float(Self::canonical(ty, bits)),
                     Value::Bool(value) => Ctor::Bool(value),
                     Value::Unit => Ctor::Single,
-                    Value::Str(_) => unreachable!("a string pattern is not checked yet"),
+                    Value::Str(_) | Value::Param { .. } | Value::Infer { .. } => {
+                        unreachable!("a pattern is a literal, and no text yet")
+                    }
                 };
                 let flat = self.flat(ty, FlatKind::Ctor { ctor, fields: 0..0 });
                 return Ok(vec![Alternative {
@@ -327,10 +329,8 @@ impl Run<'_, '_> {
     fn field_tys(&self, ty: TyId, ctor: Ctor) -> Vec<TyId> {
         let program = self.of.program;
         match (ctor, program.types[ty]) {
-            (Ctor::Variant(variant), _) => program
-                .variant_fields(ty, variant)
-                .iter()
-                .map(|field| field.ty)
+            (Ctor::Variant(variant), _) => (0..program.variant_fields(ty, variant).len())
+                .map(|field| program.variant_field_ty(ty, variant, index::from_usize(field)))
                 .collect(),
             (Ctor::Single, TyKind::Adt { .. } | TyKind::Tuple(_)) => (0..program.field_count(ty))
                 .map(|field| program.field_ty(ty, field))
@@ -448,7 +448,7 @@ impl Run<'_, '_> {
         let program = self.of.program;
         let all: Vec<Ctor> = match program.types[ty] {
             TyKind::Bool => vec![Ctor::Bool(false), Ctor::Bool(true)],
-            TyKind::Adt { def } if program.defs[def].kind == DefKind::Enum => {
+            TyKind::Adt { def, .. } if program.defs[def].kind == DefKind::Enum => {
                 let count = program.variants_of(ty).len();
                 (0..index::from_usize(count)).map(Ctor::Variant).collect()
             }
@@ -507,7 +507,7 @@ impl Run<'_, '_> {
                 out.push_str("()");
                 return;
             }
-            (Ctor::Variant(variant), TyKind::Adt { def }) => {
+            (Ctor::Variant(variant), TyKind::Adt { def, .. }) => {
                 let enum_name = &program.symbols[program.defs[def].name];
                 write!(out, "{enum_name}.{}", program.variant_name(ty, *variant)).expect(written);
                 if fields.is_empty() {
@@ -519,7 +519,7 @@ impl Run<'_, '_> {
                     .map(|field| String::from(&program.symbols[field.name]))
                     .collect()
             }
-            (Ctor::Single, TyKind::Adt { def }) => {
+            (Ctor::Single, TyKind::Adt { def, .. }) => {
                 out.push_str(&program.symbols[program.defs[def].name]);
                 (0..program.field_count(ty))
                     .map(|field| String::from(program.field_name(ty, field)))

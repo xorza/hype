@@ -3,8 +3,8 @@ use alloc::vec::Vec;
 use hype_collections::index;
 use hype_link::SymbolRef;
 use hype_sema::{
-    BinOp, BlockId, DefId, Mir, Operand, PanicKind, Place, Program, Projection, Repr, Rvalue,
-    Scalar, Statement, Terminator, TyId, UnOp, Value,
+    BinOp, BlockId, Callee, InstanceId, Mir, Operand, PanicKind, Place, Program, Projection, Repr,
+    Rvalue, Scalar, Statement, Terminator, TyId, UnOp, Value,
 };
 use hype_syntax::{FloatType, IntType, NodeId, Signedness};
 
@@ -26,7 +26,7 @@ use crate::error::CodegenError;
 #[derive(Debug)]
 pub(crate) struct Emitter<'a> {
     pub(crate) program: &'a Program,
-    pub(crate) def: DefId,
+    pub(crate) instance: InstanceId,
     pub(crate) mir: &'a Mir,
     pub(crate) frame: &'a Frame,
     pub(crate) asm: &'a mut Assembler,
@@ -116,7 +116,7 @@ impl Emitter<'_> {
         for nth in 0..self.buffers.checks.len() {
             let Check { kind, node, label } = self.buffers.checks[nth];
             self.asm.bind(label);
-            let at = program.location(self.def, node);
+            let at = program.location(program.instance(self.instance).def, node);
             let line = self.symbols.panic_line(program, kind, at);
             self.asm.address_of(Reg::X0, SymbolRef::Datum(line.datum));
             self.asm.mov_imm(Reg::X1, u64::from(line.len));
@@ -152,7 +152,7 @@ impl Emitter<'_> {
             self.store(Width::X, Reg::X8, Self::slot(result));
         }
 
-        let (params, _) = program.signature_types(self.def);
+        let (params, _) = program.signature_types(self.instance);
         self.buffers.arguments.assign(program, params);
         for nth in 0..mir.param_count {
             let (Home::Direct(at) | Home::Indirect(at)) = self.frame.home(Mir::param(nth));
@@ -965,7 +965,10 @@ impl Emitter<'_> {
     }
 
     /// A call: every argument where it travels, then the result where `dest` is.
-    fn call(&mut self, callee: DefId, args: &[Operand], dest: Place) -> Result<(), CodegenError> {
+    fn call(&mut self, callee: Callee, args: &[Operand], dest: Place) -> Result<(), CodegenError> {
+        let Callee::Instance(callee) = callee else {
+            unreachable!("a call of a body that runs is of its instance");
+        };
         let program = self.program;
         let function = self.symbols.callee(program, callee)?;
         let (params, ret) = program.signature_types(callee);

@@ -261,19 +261,21 @@ impl Dataflow {
     fn is_open(&self, program: &Program, at: Found, ty: TyId, state: &State) -> bool {
         let is_held = |path| state.maybe_init.contains(path);
         let fields = match program.types[ty] {
-            TyKind::Adt { def } => match program.must_close.get(&def) {
-                None => return false,
-                Some(MustClose::Holds) if program.defs[def].kind == DefKind::Struct => {
+            TyKind::Adt { def, .. } if program.is_must_close(ty) => {
+                // A struct that holds one, by a field or by an argument, is open where a
+                // field is.
+                if program.defs[def].kind == DefKind::Struct
+                    && program.must_close.get(&def) != Some(&MustClose::Marked)
+                {
                     program.field_count(ty)
-                }
-                Some(MustClose::Marked | MustClose::Holds) => {
+                } else {
                     return if at.is_exact {
                         self.paths.with_inner(at.path).any(is_held)
                     } else {
                         is_held(at.path)
                     };
                 }
-            },
+            }
             TyKind::Tuple(_) if program.is_must_close(ty) => program.field_count(ty),
             _ => return false,
         };

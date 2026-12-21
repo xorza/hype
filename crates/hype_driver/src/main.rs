@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::{self, ExitCode};
 use std::thread;
 
-use hype_sema::{DefId, Module, PackageId};
+use hype_sema::{InstanceId, Module, PackageId};
 use hype_target::Target;
 
 use crate::command::Command;
@@ -110,7 +110,7 @@ fn checked(package: &Path) -> Result<(Session, PackageId), ExitCode> {
 
 /// Reads and checks a package whose program is to run, and finds where it starts. With
 /// anything wrong or no `fn main`, that is printed and the status is a failure.
-fn program(package: &Path) -> Result<(Session, PackageId, DefId), ExitCode> {
+fn program(package: &Path) -> Result<(Session, PackageId, InstanceId), ExitCode> {
     let (session, id) = checked(package)?;
     let Some(entry) = session.entry(id) else {
         let main = package.join(Module::FOLDER).join("main");

@@ -4,7 +4,7 @@ use core::fmt::Write;
 
 use hype_collections::{Id, IndexMap, index};
 use hype_link::{DatumId, DatumKind, FunctionId, ImportId, Object};
-use hype_sema::{DefId, PanicKind, Program, Repr, Scalar};
+use hype_sema::{InstanceId, PanicKind, Program, Repr, Scalar};
 use hype_source::{FileId, Location};
 use hype_syntax::{BitWidth, IntType, Signedness};
 
@@ -41,8 +41,8 @@ pub(crate) enum Item {
     DebugI64,
     /// `unsafe extern fn debug_str(s: &Str)`, which prints a text until a library can.
     DebugStr,
-    /// A function with a body.
-    Def(DefId),
+    /// An instance of a function with a body.
+    Instance(InstanceId),
 }
 
 /// A function of the system's C library.
@@ -94,15 +94,16 @@ impl Symbols {
     pub(crate) fn callee(
         &mut self,
         program: &Program,
-        callee: DefId,
+        callee: InstanceId,
     ) -> Result<FunctionId, CodegenError> {
         if !program.is_extern(callee) {
-            return Ok(self.function(Item::Def(callee)));
+            return Ok(self.function(Item::Instance(callee)));
         }
         let (params, ret) = program.signature_types(callee);
         let returns_unit =
             program.repr(ret) == Repr::Scalar(Scalar::Unit) && !program.is_never(ret);
         let takes = |repr| matches!(params, &[param] if program.repr(param) == repr);
+        let callee = program.instance(callee).def;
         let item = match program.name(callee) {
             "debug_i64" if takes(Repr::Scalar(Scalar::Int(Self::I64))) => Item::DebugI64,
             // The one pair there is: a `&Str`.
@@ -141,8 +142,9 @@ impl Symbols {
             Item::Panic => self.text.push_str("panic"),
             Item::DebugI64 => self.text.push_str("debug_i64"),
             Item::DebugStr => self.text.push_str("debug_str"),
-            Item::Def(def) => {
-                write!(self.text, "{}", program.def_path(def)).expect("a `String` takes it");
+            Item::Instance(instance) => {
+                let path = program.instance_path(instance);
+                write!(self.text, "{path}").expect("a `String` takes it");
             }
         }
         assert_eq!(Some(item), self.next(), "written in the order named");

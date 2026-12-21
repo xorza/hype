@@ -2057,17 +2057,6 @@ The batches follow what each stands on, and three things come before their first
 
 ## Batch 9a: Generics, arrays and slices
 
-- [ ] Type parameters on functions, structs, enums and `impl` blocks; a default, `A = Heap`, on the
-  last of a struct's or an enum's, taken where a type is written and never where an expression
-  infers; value parameters, `comptime N: usize`, their arguments literals until batch 9b. `Arg`,
-  `Instance`, substitution; arguments written, as `Vec[i32].new(a)`, or inferred inside the
-  statement. A generic function is checked once, and `Program::check` collects the instances, to a
-  bound on their number set with this item: the depth of 128 holds none, as two calls a level reach
-  2¹²⁸ under it. Tests: the instances of a program, exactly; the depth bound's error and its chain;
-  the number bound's; a default used, one overridden, one inferred past in `Vec[i32].new(&arena)`,
-  and one on a function refused; `v.push(x)` of a `T` that is a reference allowed, where batch 7
-  refuses a reference parameter stored through another; `Vec[Secret]` of a private `Secret` in
-  what a `pub` item declares, its error.
 - [ ] `@must_close` on a type parameter, which the parser and `Node::TypeParam` gain. Tests: a
   must-close struct in a generic struct of an unmarked `T`, and one passed for an unmarked `T`,
   each its error where it is written; a `T` dropped, overwritten and left unused under the
@@ -2559,10 +2548,52 @@ The batches follow what each stands on, and three things come before their first
   falls off its end, and at the jump where one leaves it.
 - **Batch 8, `Program::struct_regions` is `Program::adt_regions`**, an enum's region found from
   the fields of all its variants as a struct's from its own.
+- **Batch 9a, an instance's `Mir` is its own**: `Program::check` copies a generic body and puts
+  the arguments in once, so `Program::mir(InstanceId)` gives a `&Mir` of concrete types, and
+  there is no `InstanceMir`, `BodyKey` or `Lazy<Mir>` until reflection asks for a body checked
+  per instance. A consumer that substitutes on every read is a place to forget it.
+- **Batch 9a, an `impl` block's type is its struct or enum with the block's parameters, in their
+  order**: `impl[T, A] Vec[T, A]`; any other, as `impl[T] Wrapper[Vec[T]]`, is `Unsupported`.
+  A method's parameters are the block's, then its own, and its instance's arguments the
+  receiver's type's, then its own: nothing is solved to find them, until a trait's `impl`
+  asks for it.
 
 ## Decisions
 
 Taken while the plan was carried out; each stays when its item is deleted.
+
+- **Batch 9a, generic arguments an expression leaves out are inferred in the statement**: each
+  is a type variable, `VarKind::Any`, bound where two types must be one, with an occurs check
+  so no type holds itself, and a value parameter's a value variable bound the same way. One
+  still free when its statement ends is `CannotInfer`, at the expression that names the item.
+  Local and unidirectional, as Rust's inference stays inside a body; the statement is
+  `DESIGN.md`'s scope for a literal's type too. Refused: a default taken in an expression,
+  which `DESIGN.md` refuses, and inference across statements, which a reader must follow
+  further.
+- **Batch 9a, instances are collected from every function with no parameters, breadth first**,
+  as rustc's monomorphization collector walks from its roots
+  ([rustc dev guide: Monomorphization](https://rustc-dev-guide.rust-lang.org/backend/monomorph.html)).
+  An instance made 128 deep inside others is `InstanceTooDeep`, with the calls that led to it,
+  as rustc's `recursion_limit`, whose default is 128
+  ([reference](https://doc.rust-lang.org/reference/attributes/limits.html#the-recursion_limit-attribute));
+  the 2²⁰th instance is `TooManyInstances` at the call that makes it, as the depth bounds no
+  number. Breadth first, each is reached as shallow as it can be, so the chain an error shows is
+  the shortest.
+- **Batch 9a, a call of a generic function makes the regions of each type parameter's
+  arguments one region**: the generic body sees no region in a `T`, and may keep one value of
+  `T` in another, as `v.push(x)` keeps `x` in `v`. Rust's `fn push<T>(v: &mut Vec<T>, x: T)`
+  does the same where `T` is `&i64`: both arguments are of one type, one lifetime. So a
+  reference parameter stored through another, which batch 7 refuses in a signature with
+  references, is allowed through a `T`, and the caller holds it.
+- **Batch 9a, a type with arguments has its field types and its layout by its `TyId`**:
+  `Program::fill` finds them once for each type a body holds, the first time, and a struct's
+  `Field` keeps its declared type alone; the offsets moved from `Field` to a run a type, since
+  `Pair[u8, i64]` and `Pair[i64, i64]` lay one field out at two offsets.
+- **Batch 9a, an enum's tag types are interned as the check starts**: `u8`, `u16` and `u32`,
+  so a generic body that reads a tag finds its type, though no layout of the enum exists.
+- **Batch 9a, an error names a struct or an enum without its arguments where the arguments are
+  not what is wrong**: `FieldsOwner::Def` and `NoVariant { def }`, so a variant looked up on
+  `Maybe` names `Maybe`, and not a type with a variable in it.
 
 - **The lexer reports what is wrong with a token, and still emits the token**: `Tokens::lex`
   appends to the caller's error list, so the parser's errors join the same one, and `5u8` or a

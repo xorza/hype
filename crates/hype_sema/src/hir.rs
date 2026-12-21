@@ -7,7 +7,7 @@ use hype_syntax::{Mutability, NodeId};
 use crate::program::Program;
 use crate::program::def::DefId;
 use crate::program::package::Symbol;
-use crate::program::ty::{TyId, TyKind};
+use crate::program::ty::{ArgsId, TyId, TyKind};
 use crate::value::ValueId;
 use crate::value::bin_op::BinOp;
 use crate::value::un_op::UnOp;
@@ -98,8 +98,10 @@ pub(crate) enum Expr {
         pat: PatId,
         value: ExprId,
     },
+    /// A call of `callee` with the arguments of its generic parameters, `generics`.
     Call {
         callee: DefId,
+        generics: ArgsId,
         args: IdList<Self>,
     },
     /// A struct value, or a tuple's. `inits` are `Init`s in the order written, one a field.
@@ -294,9 +296,14 @@ impl Hir {
                     out.write_str("Let")
                 }
             }
-            Expr::Call { callee, args } => {
+            Expr::Call {
+                callee,
+                generics,
+                args,
+            } => {
                 list = args;
-                write!(out, "Call {}", program.item_name(callee))
+                let generics = program.args_text(generics);
+                write!(out, "Call {}{generics}", program.item_name(callee))
             }
             Expr::Struct { inits } => {
                 list = inits;

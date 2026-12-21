@@ -11,19 +11,21 @@ use hype_source::{Diagnostic, FileId, LineCol, Location, Place, SourceFile};
 use hype_syntax::{Ast, BitWidth, IntType, Mutability, Node, NodeId, Signedness, TokenId};
 
 use crate::check::Checker;
-use crate::mir::{Mir, Slot};
+use crate::mir::{Callee, Mir, Projection, Slot, Terminator};
 use crate::program::adt_region::{AdtRegion, Variance};
 use crate::program::def::{Def, DefId, DefKind};
 use crate::program::error::SemaError;
 use crate::program::field::Field;
+use crate::program::generic_param::{GenericParam, Held};
 use crate::program::impl_block::ImplBlock;
+use crate::program::instance::{Caller, Instance, InstanceId};
 use crate::program::lazy::Lazy;
 use crate::program::manifest::Manifest;
 use crate::program::module::{Module, ModuleId};
 use crate::program::must_close::MustClose;
 use crate::program::package::{Package, PackageId, Symbol};
 use crate::program::signature::{ResultSource, Signature};
-use crate::program::ty::{LiteralKind, TupleField, TupleId, TyId, TyKind};
+use crate::program::ty::{Arg, ArgsId, ParamTy, TupleField, TupleId, TyId, TyKind, VarKind};
 use crate::program::variant::Variant;
 use crate::resolve::Resolver;
 use crate::resolve::collect::Collector;
@@ -37,7 +39,9 @@ pub(crate) mod builtin;
 pub(crate) mod def;
 pub(crate) mod error;
 pub(crate) mod field;
+pub(crate) mod generic_param;
 pub(crate) mod impl_block;
+pub(crate) mod instance;
 pub(crate) mod lazy;
 pub(crate) mod manifest;
 pub(crate) mod module;
@@ -70,7 +74,15 @@ pub struct Program {
     pub(crate) types: Interner<TyKind>,
     pub(crate) ty_lists: SliceInterner<TyId>,
     pub(crate) tuples: SliceInterner<TupleField>,
+    pub(crate) args: SliceInterner<Arg>,
     pub(crate) values: Interner<Value>,
+    /// The generic parameters of every definition and `impl` block, each one's a run.
+    pub(crate) generic_params: Vec<GenericParam>,
+    /// Each definition's run of `generic_params`: a function of an `impl` block has the
+    /// block's, then its own.
+    pub(crate) generics: SideTable<Def, Range<u32>>,
+    /// Each `impl` block's run of `generic_params`.
+    pub(crate) impl_generics: SideTable<ImplBlock, Range<u32>>,
     /// What each function's declaration states, read when first asked for.
     pub(crate) signatures: SideTable<Def, Lazy<Signature>>,
     /// Each function's run of the parameters its result depends on, by `Signature`.
@@ -92,11 +104,29 @@ pub struct Program {
     /// The region of each struct and enum that holds a reference, found once every one's
     /// fields are read.
     pub(crate) adt_regions: IndexMap<DefId, AdtRegion>,
-    /// The layout of each struct and enum that has one. Any other type has its own by what
-    /// it is: [`layout`](Self::layout) gives both.
+    /// The type of each field of a struct or an enum with arguments, its arguments put in
+    /// for its parameters, as a run of `substituted`, in the order of its fields' run: a type
+    /// a body holds, and every one it holds by value.
+    pub(crate) field_tys: IndexMap<TyId, Range<u32>>,
+    pub(crate) substituted: Vec<TyId>,
+    /// The layout of each struct and enum of no parameter that has one. Any other type has
+    /// its own by what it is: [`layout`](Self::layout) gives both.
     pub(crate) layouts: IndexMap<TyId, Layout>,
-    /// The body of each function that was checked without an error.
-    pub(crate) mirs: IndexMap<DefId, Mir>,
+    /// Where each field of a struct or an enum that has a layout starts in it, as a run of
+    /// `field_offsets` in the order of its fields' run.
+    pub(crate) offsets: IndexMap<TyId, Range<u32>>,
+    pub(crate) field_offsets: Vec<u64>,
+    /// Every instance of a function a body without an error is, or calls.
+    pub(crate) instances: Interner<Instance>,
+    /// The call each instance of a generic function was first reached by.
+    pub(crate) callers: IndexMap<InstanceId, Caller>,
+    /// The body of each instance that was checked without an error, or of a generic function
+    /// with its arguments put in: what runs.
+    pub(crate) mirs: IndexMap<InstanceId, Mir>,
+    /// The body of each generic function checked without an error, its parameters in it.
+    pub(crate) generic_mirs: IndexMap<DefId, Mir>,
+    /// What each instance of a generic function with a body states, its arguments put in.
+    pub(crate) instance_signatures: IndexMap<InstanceId, Signature>,
     /// What is wrong with the program beyond its syntax, which each tree holds.
     pub(crate) errors: Vec<SemaError>,
     is_checked: bool,
@@ -161,7 +191,7 @@ impl Program {
     /// was written, and an error found in it could be an error of the tree alone. As Go's
     /// compiler stops after the parser where a file does not parse.
     pub fn check(&mut self) {
-        self.check_into(None);
+        self.check_into(None, Self::INSTANCE_COUNT_MAX);
     }
 
     /// [`check`](Self::check), and appends the body of each function that has nothing wrong
@@ -169,12 +199,41 @@ impl Program {
     /// reads. A body lives no longer than its check, so this is the one time it can be
     /// written.
     pub fn check_with_hir(&mut self, hir: &mut String) {
-        self.check_into(Some(hir));
+        self.check_into(Some(hir), Self::INSTANCE_COUNT_MAX);
     }
 
-    fn check_into(&mut self, hir: Option<&mut String>) {
+    /// How deep instances of generic functions are made inside one another: as rustc's
+    /// `recursion_limit`, large enough that written code does not reach it, small enough
+    /// that a function that makes a new instance of itself forever is an error and not a
+    /// hang.
+    pub(crate) const INSTANCE_DEPTH_MAX: u32 = 128;
+
+    /// How many instances a program has at most. The depth holds no number, as two calls a
+    /// level reach 2^128 under it: past this one a program is an error, not a check that
+    /// runs out of memory.
+    pub(crate) const INSTANCE_COUNT_MAX: usize = 1 << 20;
+
+    /// The arguments of a definition with no generic parameters: the first list, as
+    /// [`check_into`](Self::check_into) interns it first.
+    pub(crate) const NO_ARGS: ArgsId = Id::new(0);
+
+    fn check_into(&mut self, hir: Option<&mut String>, instance_count_max: usize) {
         assert!(!self.is_checked, "a program is checked once");
         self.is_checked = true;
+        let no_args = self.args.intern(&[]);
+        assert_eq!(
+            no_args,
+            Self::NO_ARGS,
+            "the first list interned is the empty one"
+        );
+        // The type of each tag an enum may have, which a body that reads one names.
+        for bits in [8, 16, 32] {
+            let width = BitWidth::new(bits).expect("8, 16 and 32 bits are widths");
+            self.types.intern(TyKind::Int(IntType::Bits {
+                signedness: Signedness::Unsigned,
+                width,
+            }));
+        }
         if self.asts.iter().any(|ast| !ast.errors().is_empty()) {
             return;
         }
@@ -184,11 +243,13 @@ impl Program {
         };
         Collector { program: self }.run();
         let mut resolver = Resolver::new(self, first);
+        resolver.generics();
         resolver.imports();
         resolver.impls();
         resolver.structs();
         Checker::new(resolver, hir).run();
         self.entries();
+        self.collect_instances(instance_count_max);
     }
 
     /// Finds each package's `fn main`, in its module `main`, and reports one that takes or
@@ -203,6 +264,15 @@ impl Program {
                 continue;
             };
             self.packages[package].entry = Some(def);
+            if !self.generics[def].is_empty() {
+                let at = self.def_location(def);
+                self.errors.push(SemaError::GenericMain { at });
+                continue;
+            }
+            self.instances.intern(Instance {
+                def,
+                args: Self::NO_ARGS,
+            });
             // One that could not be read is reported as that.
             if let Lazy::Done(Ok(signature)) = self.signatures[def]
                 && (!self.ty_lists[signature.params].is_empty()
@@ -224,9 +294,99 @@ impl Program {
 
     /// The function a package's run starts at: the `fn main` of `src/main.hype`, where the
     /// package has one. For a program that is checked.
-    pub fn entry(&self, package: PackageId) -> Option<DefId> {
+    pub fn entry(&self, package: PackageId) -> Option<InstanceId> {
         assert!(self.is_checked, "the entry is found by the check");
-        self.packages[package].entry
+        let def = self.packages[package].entry?;
+        self.instances.get(&Instance {
+            def,
+            args: Self::NO_ARGS,
+        })
+    }
+
+    /// What an instance is: its function and the arguments of the function's parameters.
+    pub fn instance(&self, instance: InstanceId) -> Instance {
+        self.instances[instance]
+    }
+
+    /// Finds every instance the bodies without an error reach, from each function with no
+    /// generic parameters, and makes the body of each: its generic function's, with its
+    /// arguments put in. Each call is changed to the instance it calls. An instance made
+    /// [`INSTANCE_DEPTH_MAX`](Self::INSTANCE_DEPTH_MAX) deep inside others, or past
+    /// `count_max` of them, is reported, and is not made.
+    fn collect_instances(&mut self, count_max: usize) {
+        // Each instance to walk, with how deep inside others it was made: breadth first, so
+        // each is reached as shallow as it can be.
+        let mut queue: Vec<(InstanceId, u32)> = self.mirs.keys().map(|&root| (root, 0)).collect();
+        let mut calls = Vec::new();
+        let mut cursor = 0;
+        while let Some(&(caller, depth)) = queue.get(cursor) {
+            cursor += 1;
+            calls.clear();
+            let mir = self.mirs.get(&caller).expect("walked as it has a body");
+            for block in mir.blocks.ids() {
+                if let Terminator::Call {
+                    callee: Callee::Item { def, args },
+                    ..
+                } = mir.blocks[block].terminator
+                {
+                    calls.push((block, def, args, mir.blocks[block].node));
+                }
+            }
+            for &(block, def, args, node) in &calls {
+                let instance = Instance { def, args };
+                let is_new = self.instances.get(&instance).is_none();
+                let callee = self.instances.intern(instance);
+                let mir = self.mirs.get_mut(&caller).expect("walked as it has a body");
+                let Terminator::Call {
+                    callee: written, ..
+                } = &mut mir.blocks[block].terminator
+                else {
+                    unreachable!("found as a call above");
+                };
+                *written = Callee::Instance(callee);
+                if !is_new || self.args[args].is_empty() {
+                    continue;
+                }
+                let at = self.location(self.instances[caller].def, node);
+                self.callers.insert(
+                    callee,
+                    Caller {
+                        instance: caller,
+                        at,
+                    },
+                );
+                if depth + 1 > Self::INSTANCE_DEPTH_MAX {
+                    self.errors
+                        .push(SemaError::InstanceTooDeep { instance: callee });
+                    continue;
+                }
+                if index::to_usize(self.mirs.len()) >= count_max {
+                    let max = count_max;
+                    self.errors.push(SemaError::TooManyInstances { at, max });
+                    return;
+                }
+                // One whose generic function has an error has no body, which is reported.
+                let Some(generic) = self.generic_mirs.get(&def) else {
+                    continue;
+                };
+                let mut mir = generic.clone();
+                mir.substitute(self, args);
+                self.prepare(&mir);
+                self.mirs.insert(callee, mir);
+                let signature = self.signature(def);
+                let mut params = Vec::with_capacity(self.ty_lists[signature.params].len());
+                for nth in 0..self.ty_lists[signature.params].len() {
+                    params.push(self.subst(self.ty_lists[signature.params][nth], args));
+                }
+                let signature = Signature {
+                    params: self.ty_lists.intern(&params),
+                    ret: self.subst(signature.ret, args),
+                    ..signature
+                };
+                self.instance_signatures.insert(callee, signature);
+                queue.push((callee, depth + 1));
+            }
+        }
     }
 
     /// The name an item is declared under.
@@ -269,34 +429,64 @@ impl Program {
         diagnostics
     }
 
-    /// Appends the body of every function that has one, as the blocks it runs in: what a
-    /// test of the lowering reads.
+    /// Appends the body of every function that has one, in the order declared, as the
+    /// blocks it runs in: a generic one's with its parameters, as it is checked, and after
+    /// them each instance's. What a test of the lowering reads.
     pub fn dump_mir(&self, out: &mut String) {
-        for (&def, mir) in &self.mirs {
-            writeln!(out, "{}", self.def_path(def)).expect("a `String` takes every write");
-            mir.dump(self, out);
+        let written = "a `String` takes every write";
+        for def in self.defs.ids() {
+            let instance = Instance {
+                def,
+                args: Self::NO_ARGS,
+            };
+            let mir = match self.instances.get(&instance) {
+                Some(instance) => self.mirs.get(&instance),
+                None => self.generic_mirs.get(&def),
+            };
+            if let Some(mir) = mir {
+                writeln!(out, "{}", self.def_path(def)).expect(written);
+                mir.dump(self, out);
+            }
+        }
+        // Then each instance of a generic function, in the order they are made.
+        for (&instance, mir) in &self.mirs {
+            if !self.args[self.instances[instance].args].is_empty() {
+                writeln!(out, "{}", self.instance_path(instance)).expect(written);
+                mir.dump(self, out);
+            }
         }
     }
 
-    /// The body of a function of a program with nothing wrong, which runs.
-    pub fn mir(&self, def: DefId) -> &Mir {
-        let mir = self.mirs.get(&def);
-        mir.expect("a function of a program that runs has its body")
+    /// The body of an instance of a program with nothing wrong, which runs.
+    pub fn mir(&self, instance: InstanceId) -> &Mir {
+        let mir = self.mirs.get(&instance);
+        mir.expect("an instance of a program that runs has its body")
     }
 
-    /// Every function with a body, in the order declared. For a program with nothing wrong.
-    pub fn bodies(&self) -> impl Iterator<Item = (DefId, &Mir)> {
-        self.mirs.iter().map(|(&def, mir)| (def, mir))
+    /// Every instance with a body: each function with no generic parameters in the order
+    /// declared, then each instance of a generic one as it was reached. For a program with
+    /// nothing wrong.
+    pub fn bodies(&self) -> impl Iterator<Item = (InstanceId, &Mir)> {
+        self.mirs.iter().map(|(&instance, mir)| (instance, mir))
     }
 
-    /// Whether a function is an external one, which has no body.
-    pub fn is_extern(&self, def: DefId) -> bool {
-        self.defs[def].kind == DefKind::ExternFn
+    /// Whether an instance is of an external function, which has no body.
+    pub fn is_extern(&self, instance: InstanceId) -> bool {
+        self.defs[self.instances[instance].def].kind == DefKind::ExternFn
     }
 
-    /// The types a function of a program with nothing wrong takes, and the type it returns.
-    pub fn signature_types(&self, def: DefId) -> (&[TyId], TyId) {
-        let signature = self.signature(def);
+    /// The types an instance of a program with nothing wrong takes, and the type it
+    /// returns.
+    pub fn signature_types(&self, instance: InstanceId) -> (&[TyId], TyId) {
+        let Instance { def, args } = self.instances[instance];
+        let signature = if self.args[args].is_empty() {
+            self.signature(def)
+        } else {
+            *self
+                .instance_signatures
+                .get(&instance)
+                .expect("an instance with a body has its signature")
+        };
         (&self.ty_lists[signature.params], signature.ret)
     }
 
@@ -318,8 +508,8 @@ impl Program {
                 _ => Repr::Scalar(Scalar::Pointer),
             },
             TyKind::Str => unreachable!("a `Str` is reached through a reference alone"),
-            kind @ (TyKind::Infer(_) | TyKind::Error) => {
-                unreachable!("{kind:?} is the type of nothing in a checked body")
+            kind @ (TyKind::Param(_) | TyKind::Infer(_) | TyKind::Error) => {
+                unreachable!("{kind:?} is the type of nothing in a body that runs")
             }
         }
     }
@@ -345,8 +535,10 @@ impl Program {
     /// Where the field at a position starts in a struct or a tuple, `ty`, and its type.
     pub fn field_slot(&self, ty: TyId, field: u32) -> Slot {
         let TyKind::Tuple(fields) = self.types[ty] else {
-            let Field { offset, ty, .. } = self.field(ty, field);
-            return Slot { offset, ty };
+            return Slot {
+                offset: self.field_offset(ty, field),
+                ty: self.field_ty(ty, field),
+            };
         };
         let fields = &self.tuples[fields];
         let mut layout = Layout::EMPTY;
@@ -367,8 +559,21 @@ impl Program {
     /// Where the field at a position of a variant of an enum, `ty`, starts in the enum, and
     /// its type.
     pub fn variant_field_slot(&self, ty: TyId, variant: u32, field: u32) -> Slot {
-        let Field { offset, ty, .. } = self.variant_fields(ty, variant)[index::to_usize(field)];
-        Slot { offset, ty }
+        let nth = self.variant_field_index(ty, variant, field);
+        Slot {
+            offset: self.field_offset(ty, nth),
+            ty: self.variant_field_ty(ty, variant, field),
+        }
+    }
+
+    /// Where the field at a position of the run of a struct's or an enum's fields, `ty`,
+    /// which has a layout, starts in it.
+    fn field_offset(&self, ty: TyId, field: u32) -> u64 {
+        let run = self
+            .offsets
+            .get(&ty)
+            .expect("a type of a body that runs is laid out");
+        self.field_offsets[index::to_usize(run.start + field)]
     }
 
     /// The type of the integer an enum, `ty`, holds the position of its variant in.
@@ -376,7 +581,7 @@ impl Program {
         let tag = TyKind::Int(self.tag(ty));
         self.types
             .get(&tag)
-            .expect("an enum's tag is interned where the enum is laid out")
+            .expect("each tag's type is interned as the check starts")
     }
 
     /// The integer an enum, `ty`, holds the position of its variant in, at its start: the
@@ -425,6 +630,7 @@ impl Program {
             TyKind::Float(ty) => Some(Layout::float(ty)),
             TyKind::Unit | TyKind::Never => Some(Layout::EMPTY),
             TyKind::Adt { .. } => self.layouts.get(&ty).copied(),
+            TyKind::Param(_) => None,
             TyKind::Tuple(fields) => {
                 let mut layout = Layout::EMPTY;
                 for field in &self.tuples[fields] {
@@ -458,7 +664,8 @@ impl Program {
             TyKind::Tuple(fields) => self.tuples[fields]
                 .iter()
                 .all(|field| self.is_copy(field.ty)),
-            TyKind::Adt { .. } | TyKind::Str => false,
+            // A parameter's argument may be any type, so its value is given away.
+            TyKind::Adt { .. } | TyKind::Str | TyKind::Param(_) => false,
         }
     }
 
@@ -466,7 +673,7 @@ impl Program {
     /// enum's, which is where what they hold ends, and a tuple's that holds one.
     pub(crate) fn needs_drop(&self, ty: TyId) -> bool {
         match self.types[ty] {
-            TyKind::Adt { .. } => true,
+            TyKind::Adt { .. } | TyKind::Param(_) => true,
             TyKind::Tuple(fields) => self.tuples[fields]
                 .iter()
                 .any(|field| self.needs_drop(field.ty)),
@@ -474,11 +681,16 @@ impl Program {
         }
     }
 
-    /// Whether a value of the type is must-close: of a struct or an enum that is, or a tuple
-    /// that holds one.
+    /// Whether a value of the type is must-close: of a struct or an enum that is, or that
+    /// has a must-close type for a parameter, or a tuple that holds one.
     pub(crate) fn is_must_close(&self, ty: TyId) -> bool {
         match self.types[ty] {
-            TyKind::Adt { def } => self.must_close.contains_key(&def),
+            TyKind::Adt { def, args } => {
+                self.must_close.contains_key(&def)
+                    || self.args[args]
+                        .iter()
+                        .any(|&arg| matches!(arg, Arg::Ty(ty) if self.is_must_close(ty)))
+            }
             TyKind::Tuple(fields) => self.tuples[fields]
                 .iter()
                 .any(|field| self.is_must_close(field.ty)),
@@ -568,6 +780,81 @@ impl Program {
         unreachable!("each round but the last makes a step");
     }
 
+    /// Finds how the fields of each generic struct and enum hold its type parameters, once
+    /// every one's fields are read. What is found only grows, two flags a parameter, so
+    /// each round but the last sets one.
+    pub(crate) fn find_held_params(&mut self) {
+        let params = self.generic_params.len();
+        for _ in 0..=2 * params {
+            let mut is_changed = false;
+            for def in self.defs.ids() {
+                if self.generics[def].is_empty() {
+                    continue;
+                }
+                let Some(fields) = self.adt_fields(def) else {
+                    continue;
+                };
+                for field in fields {
+                    let ty = self.fields[index::to_usize(field)].ty;
+                    let start = self.generics[def].start;
+                    is_changed |= self.hold_params(start, ty, Held::BY_VALUE);
+                }
+            }
+            if !is_changed {
+                return;
+            }
+        }
+        unreachable!("each round but the last sets a flag");
+    }
+
+    /// Marks each type parameter of the run at `start` that a field of the type `ty` holds,
+    /// as `held` says the field holds the type: whether anything changed.
+    fn hold_params(&mut self, start: u32, ty: TyId, held: Held) -> bool {
+        match self.types[ty] {
+            TyKind::Param(ParamTy { index, .. }) => {
+                let param = &mut self.generic_params[index::to_usize(start + index)].held;
+                let joined = param.join(held);
+                let is_changed = *param != joined;
+                *param = joined;
+                is_changed
+            }
+            TyKind::Ref {
+                mutability,
+                pointee,
+            } => {
+                let held = Held {
+                    by_value: false,
+                    invariant: held.invariant || mutability == Mutability::Mutable,
+                };
+                self.hold_params(start, pointee, held)
+            }
+            TyKind::Tuple(fields) => {
+                let mut is_changed = false;
+                for nth in 0..self.tuples[fields].len() {
+                    is_changed |= self.hold_params(start, self.tuples[fields][nth].ty, held);
+                }
+                is_changed
+            }
+            TyKind::Adt { def, args } => {
+                let mut is_changed = false;
+                for nth in 0..self.args[args].len() {
+                    let Arg::Ty(arg) = self.args[args][nth] else {
+                        continue;
+                    };
+                    let inner =
+                        self.generic_params[index::to_usize(self.generics[def].start) + nth].held;
+                    let held = Held {
+                        by_value: held.by_value && inner.by_value,
+                        invariant: held.invariant || inner.invariant,
+                    };
+                    is_changed |= self.hold_params(start, arg, held);
+                }
+                is_changed
+            }
+            _ => false,
+        }
+    }
+
     /// What a field of the type gives its struct's region: every region of the field is the
     /// struct's one, which is invariant where any of them is.
     fn field_region(&self, ty: TyId) -> Option<AdtRegion> {
@@ -577,9 +864,8 @@ impl Program {
         });
         let holds_mut = match self.types[ty] {
             TyKind::Ref { mutability, .. } => mutability == Mutability::Mutable,
-            TyKind::Adt { def } => self
-                .adt_regions
-                .get(&def)
+            TyKind::Adt { def, args } => self
+                .adt_region(def, args)
                 .is_some_and(|region| region.holds_mut),
             TyKind::Tuple(fields) => self
                 .tuple_region(fields)
@@ -590,6 +876,28 @@ impl Program {
             holds_mut,
             variance,
         })
+    }
+
+    /// The one region of a struct or an enum with its arguments: its fields' own, and every
+    /// region of a type argument, which is invariant where the parameter stands behind a
+    /// `&mut`. A parameter has none in the body it is declared for: what a call gives it is
+    /// held to the call.
+    fn adt_region(&self, def: DefId, args: ArgsId) -> Option<AdtRegion> {
+        let mut region = self.adt_regions.get(&def).copied();
+        for (nth, &arg) in self.args[args].iter().enumerate() {
+            let Arg::Ty(arg) = arg else {
+                continue;
+            };
+            let Some(mut inner) = self.field_region(arg) else {
+                continue;
+            };
+            let param = &self.generic_params[index::to_usize(self.generics[def].start) + nth];
+            if param.held.invariant {
+                inner.variance = Variance::Invariant;
+            }
+            region = Some(region.map_or(inner, |region| region.join(inner)));
+        }
+        region
     }
 
     /// Each region of a type in its order, with how it relates where a value of the type is
@@ -614,8 +922,8 @@ impl Program {
                     }
                     ty = pointee;
                 }
-                TyKind::Adt { def } => {
-                    if let Some(region) = self.adt_regions.get(&def) {
+                TyKind::Adt { def, args } => {
+                    if let Some(region) = self.adt_region(def, args) {
                         each(variance.max(region.variance));
                     }
                     return;
@@ -658,17 +966,53 @@ impl Program {
         }
     }
 
-    /// The type of the field at a position in a struct whose fields are read, or a tuple.
+    /// The type of the field at a position in a struct whose fields are read, or a tuple:
+    /// a struct's with its arguments put in, for a type a body holds.
     pub(crate) fn field_ty(&self, ty: TyId, field: u32) -> TyId {
         match self.types[ty] {
             TyKind::Tuple(fields) => self.tuples[fields][index::to_usize(field)].ty,
-            _ => self.field(ty, field).ty,
+            _ => self.adt_field_ty(ty, field),
         }
+    }
+
+    /// The type of the field at a position of a variant of an enum, `ty`, whose variants
+    /// are read: with its arguments put in, for a type a body holds.
+    pub(crate) fn variant_field_ty(&self, ty: TyId, variant: u32, field: u32) -> TyId {
+        self.adt_field_ty(ty, self.variant_field_index(ty, variant, field))
+    }
+
+    /// The position of a variant's field among the fields of every variant of its enum.
+    fn variant_field_index(&self, ty: TyId, variant: u32, field: u32) -> u32 {
+        let TyKind::Adt { def, .. } = self.types[ty] else {
+            unreachable!("a variant is an enum's");
+        };
+        let all = self
+            .adt_fields(def)
+            .expect("an enum whose variants are read");
+        self.variants_of(ty)[index::to_usize(variant)].fields.start + field - all.start
+    }
+
+    /// The type of the field at a position of the run of a struct's or an enum's fields.
+    fn adt_field_ty(&self, ty: TyId, field: u32) -> TyId {
+        let TyKind::Adt { def, args } = self.types[ty] else {
+            unreachable!("a field is a struct's, an enum's or a tuple's");
+        };
+        if self.args[args].is_empty() {
+            let fields = self
+                .adt_fields(def)
+                .expect("a field of a type whose fields are read");
+            return self.fields[index::to_usize(fields.start + field)].ty;
+        }
+        let run = self
+            .field_tys
+            .get(&ty)
+            .expect("a type with arguments that a body holds has its fields' types");
+        self.substituted[index::to_usize(run.start + field)]
     }
 
     /// The run of `fields` of a struct, `ty`, whose fields are read.
     fn struct_run(&self, ty: TyId) -> Range<u32> {
-        let TyKind::Adt { def } = self.types[ty] else {
+        let TyKind::Adt { def, .. } = self.types[ty] else {
             unreachable!("a field is a struct's or a tuple's");
         };
         let Lazy::Done(Ok(fields)) = &self.struct_fields[def] else {
@@ -679,16 +1023,22 @@ impl Program {
 
     /// The variants of an enum, `ty`, whose variants are read.
     pub(crate) fn variants_of(&self, ty: TyId) -> &[Variant] {
-        let TyKind::Adt { def } = self.types[ty] else {
+        let TyKind::Adt { def, .. } = self.types[ty] else {
             unreachable!("a variant is an enum's");
         };
+        self.variants(def)
+    }
+
+    /// The variants of the enum `def`, whose variants are read.
+    pub(crate) fn variants(&self, def: DefId) -> &[Variant] {
         let Lazy::Done(Ok(variants)) = &self.enum_variants[def] else {
             unreachable!("a variant is of an enum whose variants are read");
         };
         &self.variants[index::to_usize(variants.start)..index::to_usize(variants.end)]
     }
 
-    /// The fields of a variant of an enum, `ty`, whose variants are read.
+    /// The fields of a variant of an enum, `ty`, whose variants are read, as declared: their
+    /// types are [`variant_field_ty`](Self::variant_field_ty)'s.
     pub(crate) fn variant_fields(&self, ty: TyId, variant: u32) -> &[Field] {
         let fields = self.variants_of(ty)[index::to_usize(variant)]
             .fields
@@ -702,7 +1052,267 @@ impl Program {
 
     /// Whether a type is an enum.
     pub(crate) fn is_enum(&self, ty: TyId) -> bool {
-        matches!(self.types[ty], TyKind::Adt { def } if self.defs[def].kind == DefKind::Enum)
+        matches!(self.types[ty], TyKind::Adt { def, .. } if self.defs[def].kind == DefKind::Enum)
+    }
+
+    /// `ty` with the argument of each generic parameter in it, from `args`, put in. A
+    /// reference to an error, and a tuple that holds one, is the error.
+    pub(crate) fn subst(&mut self, ty: TyId, args: ArgsId) -> TyId {
+        match self.types[ty] {
+            TyKind::Param(param) => match self.args[args][index::to_usize(param.index)] {
+                Arg::Ty(ty) => ty,
+                Arg::Value(_) => unreachable!("a type parameter's argument is a type"),
+            },
+            TyKind::Adt { def, args: inner } => {
+                let inner = self.subst_args(inner, args);
+                self.types.intern(TyKind::Adt { def, args: inner })
+            }
+            TyKind::Ref {
+                mutability,
+                pointee,
+            } => {
+                let pointee = self.subst(pointee, args);
+                if self.types[pointee] == TyKind::Error {
+                    return pointee;
+                }
+                self.types.intern(TyKind::Ref {
+                    mutability,
+                    pointee,
+                })
+            }
+            TyKind::Tuple(fields) => {
+                let mut substituted = Vec::with_capacity(self.tuples[fields].len());
+                for nth in 0..self.tuples[fields].len() {
+                    let field = self.tuples[fields][nth];
+                    substituted.push(TupleField {
+                        name: field.name,
+                        ty: self.subst(field.ty, args),
+                    });
+                }
+                self.tuple(&mut substituted)
+            }
+            TyKind::Bool
+            | TyKind::Int(_)
+            | TyKind::Float(_)
+            | TyKind::Unit
+            | TyKind::Never
+            | TyKind::Str
+            | TyKind::Infer(_)
+            | TyKind::Error => ty,
+        }
+    }
+
+    /// Arguments with the argument of each generic parameter in them, from `args`, put in.
+    pub(crate) fn subst_args(&mut self, inner: ArgsId, args: ArgsId) -> ArgsId {
+        if self.args[inner].is_empty() {
+            return inner;
+        }
+        let mut substituted = Vec::with_capacity(self.args[inner].len());
+        for nth in 0..self.args[inner].len() {
+            substituted.push(match self.args[inner][nth] {
+                Arg::Ty(ty) => Arg::Ty(self.subst(ty, args)),
+                Arg::Value(value) => Arg::Value(self.subst_value(value, args)),
+            });
+        }
+        self.args.intern(&substituted)
+    }
+
+    /// A value with the argument of a value parameter, from `args`, put in where it is one.
+    pub(crate) fn subst_value(&self, value: ValueId, args: ArgsId) -> ValueId {
+        match self.values[value] {
+            Value::Param { index, .. } => match self.args[args][index::to_usize(index)] {
+                Arg::Value(value) => value,
+                Arg::Ty(_) => unreachable!("a value parameter's argument is a value"),
+            },
+            _ => value,
+        }
+    }
+
+    /// Whether a type holds no parameter and nothing unknown: a value of it is laid out.
+    pub(crate) fn is_concrete(&self, ty: TyId) -> bool {
+        match self.types[ty] {
+            TyKind::Param(_) | TyKind::Infer(_) | TyKind::Error => false,
+            TyKind::Adt { args, .. } => self.args[args].iter().all(|&arg| match arg {
+                Arg::Ty(ty) => self.is_concrete(ty),
+                Arg::Value(value) => !matches!(
+                    self.values[value],
+                    Value::Param { .. } | Value::Infer { .. }
+                ),
+            }),
+            TyKind::Ref { pointee, .. } => self.is_concrete(pointee),
+            TyKind::Tuple(fields) => self.tuples[fields]
+                .iter()
+                .all(|field| self.is_concrete(field.ty)),
+            TyKind::Bool
+            | TyKind::Int(_)
+            | TyKind::Float(_)
+            | TyKind::Unit
+            | TyKind::Never
+            | TyKind::Str => true,
+        }
+    }
+
+    /// Finds the types of the fields of a type a body holds, where it is a struct or an
+    /// enum with arguments, and of each type it holds by value, which a body's places reach:
+    /// and the layout of each of them that is concrete. A struct or an enum of no
+    /// parameters has its fields' found where they are read. Types are held by value
+    /// without a circle, so this ends.
+    pub(crate) fn fill(&mut self, ty: TyId) {
+        match self.types[ty] {
+            TyKind::Adt { def, args } => {
+                if self.args[args].is_empty() || self.field_tys.contains_key(&ty) {
+                    return;
+                }
+                // One whose fields are an error holds what is reported.
+                let Some(fields) = self.adt_fields(def) else {
+                    return;
+                };
+                let start = index::from_usize(self.substituted.len());
+                for field in fields {
+                    let declared = self.fields[index::to_usize(field)].ty;
+                    let substituted = self.subst(declared, args);
+                    self.substituted.push(substituted);
+                }
+                let run = start..index::from_usize(self.substituted.len());
+                self.field_tys.insert(ty, run.clone());
+                for nth in run {
+                    self.fill(self.substituted[index::to_usize(nth)]);
+                }
+                if self.is_concrete(ty) {
+                    self.lay_out(ty);
+                }
+            }
+            TyKind::Tuple(fields) => {
+                for nth in 0..self.tuples[fields].len() {
+                    self.fill(self.tuples[fields][nth].ty);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Finds what [`fill`](Self::fill) does for every type a body's places have: its
+    /// locals', and what each reference on the way to a place refers to.
+    pub(crate) fn prepare(&mut self, mir: &Mir) {
+        for local in mir.locals.ids() {
+            self.fill(mir.locals[local].ty);
+        }
+        mir.places(|place| {
+            let mut ty = mir.locals[place.local].ty;
+            for &step in mir.projection(place) {
+                ty = match step {
+                    Projection::Deref => {
+                        let pointee = self.pointee(ty);
+                        self.fill(pointee);
+                        pointee
+                    }
+                    Projection::Field(field) => self.field_ty(ty, field),
+                    Projection::VariantField { variant, field } => {
+                        self.variant_field_ty(ty, variant, field)
+                    }
+                };
+            }
+        });
+    }
+
+    /// Lays out a struct or an enum, `ty`, whose fields' types have layouts, or reports it
+    /// too large: a struct's fields lie at their alignment, in the order declared; an enum
+    /// is its tag, then each variant's fields so, all from one offset, the tag's end at the
+    /// largest alignment of them. One with a field of no layout, as its type is an error,
+    /// has none either.
+    pub(crate) fn lay_out(&mut self, ty: TyId) {
+        let TyKind::Adt { def, .. } = self.types[ty] else {
+            unreachable!("a struct or an enum is laid out");
+        };
+        let start = index::from_usize(self.field_offsets.len());
+        let layout = match self.defs[def].kind {
+            DefKind::Struct => self.lay_out_fields(ty, 0..self.field_count(ty), 0),
+            _ => self.lay_out_enum(ty),
+        };
+        match layout.map(Layout::pad_to_align) {
+            Ok(Some(layout)) => {
+                self.layouts.insert(ty, layout);
+                let end = index::from_usize(self.field_offsets.len());
+                self.offsets.insert(ty, start..end);
+            }
+            Ok(None) | Err(Unlaid::TooLarge) => {
+                self.field_offsets.truncate(index::to_usize(start));
+                let at = self.def_location(def);
+                self.errors.push(SemaError::TooLarge { at });
+            }
+            Err(Unlaid::Reported) => self.field_offsets.truncate(index::to_usize(start)),
+        }
+    }
+
+    /// Lays out the fields at the positions `fields` of the run of a struct's or an enum's,
+    /// `ty`, one after another as a struct's, each at `base` and its offset in the run, its
+    /// offset pushed: the struct, not padded at its end.
+    fn lay_out_fields(
+        &mut self,
+        ty: TyId,
+        fields: Range<u32>,
+        base: u64,
+    ) -> Result<Layout, Unlaid> {
+        let mut layout = Layout::EMPTY;
+        for field in fields {
+            let field_ty = self.adt_field_ty(ty, field);
+            let Some(of_field) = self.layout(field_ty) else {
+                return Err(if self.has_reported(field_ty) {
+                    Unlaid::Reported
+                } else {
+                    Unlaid::TooLarge
+                });
+            };
+            let (extended, offset) = layout.extend(of_field).ok_or(Unlaid::TooLarge)?;
+            self.field_offsets.push(base + offset);
+            layout = extended;
+        }
+        Ok(layout)
+    }
+
+    /// Whether a type with no layout has none for what is reported: an error, or a struct or
+    /// an enum with none, each of which reports why. A tuple of them has none as its fields
+    /// do, or as it is too large.
+    fn has_reported(&self, ty: TyId) -> bool {
+        match self.types[ty] {
+            TyKind::Error | TyKind::Adt { .. } => true,
+            TyKind::Tuple(fields) => self.tuples[fields]
+                .iter()
+                .any(|field| self.layout(field.ty).is_none() && self.has_reported(field.ty)),
+            _ => false,
+        }
+    }
+
+    fn lay_out_enum(&mut self, ty: TyId) -> Result<Layout, Unlaid> {
+        let tag = Layout::int(self.tag(ty));
+        let variants = self.variants_of(ty).len();
+        let runs = |program: &Self, nth: usize| {
+            let TyKind::Adt { def, .. } = program.types[ty] else {
+                unreachable!("an enum is laid out");
+            };
+            let all = program
+                .adt_fields(def)
+                .expect("an enum whose variants are read");
+            let fields = &program.variants_of(ty)[nth].fields;
+            fields.start - all.start..fields.end - all.start
+        };
+        // Each payload apart first, for the alignment they share: their offsets are pushed
+        // again below, from where the payload starts.
+        let start = self.field_offsets.len();
+        let mut payload = Layout::EMPTY;
+        for nth in 0..variants {
+            let of_variant = self.lay_out_fields(ty, runs(self, nth), 0)?;
+            payload = Layout {
+                size: payload.size.max(of_variant.size),
+                align: payload.align.max(of_variant.align),
+            };
+        }
+        self.field_offsets.truncate(start);
+        let (layout, base) = tag.extend(payload).ok_or(Unlaid::TooLarge)?;
+        for nth in 0..variants {
+            self.lay_out_fields(ty, runs(self, nth), base)?;
+        }
+        Ok(layout)
     }
 
     /// A tuple of the fields, sorted here by their names' text: the type, or the error type
@@ -791,6 +1401,14 @@ impl Program {
         DefPath { program: self, def }
     }
 
+    /// An instance by its definition's path and its arguments, as `world.map.Grid.new[i32]`.
+    pub const fn instance_path(&self, instance: InstanceId) -> InstancePath<'_> {
+        InstancePath {
+            program: self,
+            instance,
+        }
+    }
+
     /// A definition by its name in its module: `load`, and `Tile.new` for a function of a
     /// type.
     pub(crate) const fn item_name(&self, def: DefId) -> ItemName<'_> {
@@ -811,6 +1429,14 @@ impl Program {
         TyName { program: self, ty }
     }
 
+    /// Generic arguments as a program writes them, `[i32, 4]`: nothing for none.
+    pub(crate) const fn args_text(&self, args: ArgsId) -> ArgsText<'_> {
+        ArgsText {
+            program: self,
+            args,
+        }
+    }
+
     /// A value a body names, as a program writes it.
     pub(crate) fn value_text(&self, value: ValueId) -> ValueText<'_> {
         ValueText {
@@ -824,8 +1450,9 @@ impl Program {
     pub(crate) fn ty_phrase(&self, ty: TyId) -> String {
         match self.types[ty] {
             TyKind::Infer(var) => String::from(match var.kind {
-                LiteralKind::Int => "an integer",
-                LiteralKind::Float => "a float",
+                VarKind::Int => "an integer",
+                VarKind::Float => "a float",
+                VarKind::Any => "a type not known yet",
             }),
             _ => alloc::format!("`{}`", self.ty_name(ty)),
         }
@@ -856,6 +1483,14 @@ impl fmt::Display for PanicLine<'_> {
         let extension = Module::EXTENSION;
         write!(f, ".{extension}:{}:{}: panic: {kind}", line + 1, col + 1)
     }
+}
+
+/// Why a struct or an enum has no layout.
+enum Unlaid {
+    /// A field's type has none, for what is reported where it is.
+    Reported,
+    /// It is larger than any value may be.
+    TooLarge,
 }
 
 /// A definition, shown by its module's path and its name.
@@ -892,6 +1527,45 @@ impl fmt::Display for ItemName<'_> {
     }
 }
 
+/// An instance, shown by its definition's path and its arguments.
+#[derive(Debug, Clone, Copy)]
+pub struct InstancePath<'p> {
+    program: &'p Program,
+    instance: InstanceId,
+}
+
+impl fmt::Display for InstancePath<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Instance { def, args } = self.program.instance(self.instance);
+        let program = self.program;
+        write!(f, "{}{}", program.def_path(def), program.args_text(args))
+    }
+}
+
+/// Generic arguments, shown as a program writes them.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct ArgsText<'p> {
+    program: &'p Program,
+    args: ArgsId,
+}
+
+impl fmt::Display for ArgsText<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let args = &self.program.args[self.args];
+        for (nth, &arg) in args.iter().enumerate() {
+            f.write_str(if nth == 0 { "[" } else { ", " })?;
+            match arg {
+                Arg::Ty(ty) => write!(f, "{}", self.program.ty_name(ty))?,
+                Arg::Value(value) => write!(f, "{}", self.program.value_text(value))?,
+            }
+        }
+        if args.is_empty() {
+            return Ok(());
+        }
+        f.write_str("]")
+    }
+}
+
 /// A type, shown as a program writes it.
 pub(crate) struct TyName<'p> {
     program: &'p Program,
@@ -907,7 +1581,12 @@ impl fmt::Display for TyName<'_> {
             TyKind::Unit => f.write_str("()"),
             TyKind::Never => f.write_str("Never"),
             TyKind::Str => f.write_str("Str"),
-            TyKind::Adt { def } => f.write_str(&self.program.symbols[self.program.defs[def].name]),
+            TyKind::Adt { def, args } => {
+                let program = self.program;
+                let name = &program.symbols[program.defs[def].name];
+                write!(f, "{name}{}", program.args_text(args))
+            }
+            TyKind::Param(param) => f.write_str(&self.program.symbols[param.name]),
             TyKind::Tuple(fields) => {
                 f.write_str("(")?;
                 for (nth, field) in self.program.tuples[fields].iter().enumerate() {
@@ -930,8 +1609,9 @@ impl fmt::Display for TyName<'_> {
                 self.program.ty_name(pointee).fmt(f)
             }
             TyKind::Infer(var) => f.write_str(match var.kind {
-                LiteralKind::Int => "{integer}",
-                LiteralKind::Float => "{float}",
+                VarKind::Int => "{integer}",
+                VarKind::Float => "{float}",
+                VarKind::Any => "_",
             }),
             TyKind::Error => f.write_str("{error}"),
         }
@@ -949,6 +1629,7 @@ mod tests {
     use crate::program::error::{ManifestError, ManifestValue};
     use crate::program::manifest::UnsafeCode;
     use crate::program::reported::Reported;
+    use crate::value::int;
 
     fn file(name: &str, text: &str) -> SourceFile {
         SourceFile::new(String::from(name), String::from(text)).unwrap()
@@ -1359,12 +2040,19 @@ impl Shown {
 
     fn struct_layout(program: &mut Program, name: &str) -> (Option<Layout>, Vec<u64>) {
         let def = program.defs.ids().find(|&def| program.name(def) == name);
-        let ty = program.types.intern(TyKind::Adt { def: def.unwrap() });
-        let Lazy::Done(Ok(fields)) = program.struct_fields[def.unwrap()].clone() else {
-            panic!("`{name}` is a struct whose fields are read");
+        let ty = program.types.intern(TyKind::Adt {
+            def: def.unwrap(),
+            args: Program::NO_ARGS,
+        });
+        // A struct with no layout has no offsets either.
+        let layout = program.layout(ty);
+        let count = if layout.is_some() {
+            program.field_count(ty)
+        } else {
+            0
         };
-        let offsets = program.fields(fields).iter().map(|field| field.offset);
-        (program.layout(ty), offsets.collect())
+        let offsets = (0..count).map(|field| program.field_slot(ty, field).offset);
+        (layout, offsets.collect())
     }
 
     #[test]
@@ -1453,11 +2141,17 @@ struct Holder { t: (b: bool, a: i32), c: u8 }
         let layout = |size, align| Some(Layout { size, align });
         let of = |program: &mut Program, name: &str| {
             let def = program.defs.ids().find(|&def| program.name(def) == name);
-            let ty = program.types.intern(TyKind::Adt { def: def.unwrap() });
+            let ty = program.types.intern(TyKind::Adt {
+                def: def.unwrap(),
+                args: Program::NO_ARGS,
+            });
             let offsets: Vec<Vec<u64>> = (0..program.variants_of(ty).len())
                 .map(|variant| {
-                    let fields = program.variant_fields(ty, u32::try_from(variant).unwrap());
-                    fields.iter().map(|field| field.offset).collect()
+                    let variant = u32::try_from(variant).unwrap();
+                    let count = u32::try_from(program.variant_fields(ty, variant).len()).unwrap();
+                    (0..count)
+                        .map(|field| program.variant_field_slot(ty, variant, field).offset)
+                        .collect()
                 })
                 .take(2)
                 .collect();
@@ -1513,12 +2207,113 @@ struct Holder { t: (b: bool, a: i32), c: u8 }
             .defs
             .ids()
             .find(|&def| program.name(def) == "Holder");
-        let holder = program.types.intern(TyKind::Adt { def: def.unwrap() });
+        let holder = program.types.intern(TyKind::Adt {
+            def: def.unwrap(),
+            args: Program::NO_ARGS,
+        });
         let tuple = program.field_ty(holder, 0);
         let slots = [program.field_slot(tuple, 0), program.field_slot(tuple, 1)];
         assert_eq!(slots.map(|slot| slot.offset), [0, 4]);
         assert_eq!(&program.symbols[program.field_symbol(tuple, 0)], "a");
         assert_eq!(&program.symbols[program.field_symbol(tuple, 1)], "b");
+    }
+
+    /// A program of one module, `main`, checked to at most `count_max` instances.
+    fn instanced(main: &str, count_max: usize) -> Program {
+        let (mut program, package) = package("name = \"test.program\"");
+        program.add_module(package, &["main"], file("src/main.hype", main));
+        program.check_into(None, count_max);
+        program
+    }
+
+    const PAIRS: &str = "struct Pair[A, B] { first: A, second: B }
+fn pair[A, B](first: A, second: B) -> Pair[A, B] {
+    Pair(first: first.move(), second: second.move())
+}
+fn both[T](x: T, y: T) -> Pair[T, T] { pair(x.move(), y.move()) }
+fn unused[T](x: T) -> T { x }
+fn main() {
+    let a = both(1_i64, 2)
+    let b = both(3_i64, 4)
+    let c = pair(true, 5_u8)
+    let d = both(true, false)
+}";
+
+    #[test]
+    fn a_program_makes_each_instance_its_bodies_reach_once() {
+        let mut program = instanced(PAIRS, Program::INSTANCE_COUNT_MAX);
+        assert_eq!(program.diagnostics(), []);
+        // `main`, the one function of no parameters; then what it calls, in its order, the
+        // second `both[i64]` the first's instance; then what those call, breadth first.
+        // `unused`, which nothing calls, has none.
+        let made: Vec<String> = program
+            .mirs
+            .keys()
+            .map(|&instance| program.instance_path(instance).to_string())
+            .collect();
+        assert_eq!(
+            made,
+            [
+                "main.main",
+                "main.both[i64]",
+                "main.pair[bool, u8]",
+                "main.both[bool]",
+                "main.pair[i64, i64]",
+                "main.pair[bool, bool]",
+            ]
+        );
+        assert_eq!(program.instances.len(), 6);
+        // Each call is of its instance.
+        for mir in program.mirs.values() {
+            for block in &mir.blocks {
+                if let Terminator::Call { callee, .. } = block.terminator {
+                    assert!(matches!(callee, Callee::Instance(_)));
+                }
+            }
+        }
+
+        // An instance's types are laid out as its arguments say: a `bool` and a `u8` in two
+        // bytes, two `i64`s at 0 and 8.
+        let pair = program
+            .defs
+            .ids()
+            .find(|&def| program.name(def) == "Pair")
+            .unwrap();
+        let arg = |program: &mut Program, ty| Arg::Ty(program.types.intern(ty));
+        let bool_ty = arg(&mut program, TyKind::Bool);
+        let u8_ty = arg(&mut program, TyKind::Int(int::named("u8")));
+        let i64_ty = arg(&mut program, TyKind::Int(int::named("i64")));
+        for (args, layout, offsets) in [
+            ([bool_ty, u8_ty], Layout { size: 2, align: 1 }, [0, 1]),
+            ([i64_ty, i64_ty], Layout { size: 16, align: 8 }, [0, 8]),
+        ] {
+            let args = program.args.intern(&args);
+            let ty = program.types.get(&TyKind::Adt { def: pair, args }).unwrap();
+            assert_eq!(program.layout(ty), Some(layout));
+            let found = [0, 1].map(|field| program.field_slot(ty, field).offset);
+            assert_eq!(found, offsets);
+        }
+    }
+
+    #[test]
+    fn instances_past_the_bound_are_reported_at_the_call_that_makes_the_next() {
+        // `main` and the three instances it makes are four: `both[i64]` makes the fifth.
+        let program = instanced(PAIRS, 4);
+        let mut errors = String::new();
+        for diagnostic in program.diagnostics() {
+            diagnostic.render(program.files(), &mut errors);
+        }
+        assert_eq!(
+            errors,
+            "src/main.hype:5:40: error: this call makes an instance of a generic function past \
+             the 4 a program may have
+fn both[T](x: T, y: T) -> Pair[T, T] { pair(x.move(), y.move()) }
+                                       ^^^^^^^^^^^^^^^^^^^^^^^^
+"
+        );
+        // One more is the whole program.
+        assert_eq!(instanced(PAIRS, 6).diagnostics(), []);
+        assert_eq!(instanced(PAIRS, 5).diagnostics().len(), 1);
     }
 
     #[test]

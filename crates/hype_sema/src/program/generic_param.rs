@@ -1,0 +1,63 @@
+use hype_syntax::{IntType, NodeId};
+
+use crate::program::lazy::Lazy;
+use crate::program::package::Symbol;
+use crate::program::reported::Reported;
+use crate::program::ty::TyId;
+
+/// A generic parameter of a function, a struct, an enum or an `impl` block.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct GenericParam {
+    pub(crate) name: Symbol,
+    pub(crate) kind: GenericKind,
+    /// Its declaration, in the tree of its definition's file.
+    pub(crate) node: NodeId,
+    /// How a struct's or an enum's fields hold it, found once every one's fields are read.
+    pub(crate) held: Held,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum GenericKind {
+    /// A type parameter, with the type a type written without its argument takes, where the
+    /// parameter has one: `A = Heap`.
+    Ty { default: Option<TyDefault> },
+    /// A `comptime` parameter, a value of an integer type: none where the type written is
+    /// another, which is reported.
+    Value(Result<IntType, Reported>),
+}
+
+/// The type a parameter takes where a type is written without its argument: written at
+/// `node`, read when first taken, in the scope of the parameters before it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct TyDefault {
+    pub(crate) node: NodeId,
+    pub(crate) ty: Lazy<TyId>,
+}
+
+/// How the fields of a struct or an enum hold a type parameter: what its argument's values
+/// and regions are to the type's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) struct Held {
+    /// A field holds a value of it, by itself or in a struct, an enum or a tuple: a type that
+    /// holds itself through it holds itself by value.
+    pub(crate) by_value: bool,
+    /// It stands behind a `&mut`, so a region it has is one with the type's, as a `&mut T`'s
+    /// is with `T`'s.
+    pub(crate) invariant: bool,
+}
+
+impl Held {
+    /// How a field that is the parameter holds it.
+    pub(crate) const BY_VALUE: Self = Self {
+        by_value: true,
+        invariant: false,
+    };
+
+    /// What two fields hold of it together.
+    pub(crate) const fn join(self, other: Self) -> Self {
+        Self {
+            by_value: self.by_value || other.by_value,
+            invariant: self.invariant || other.invariant,
+        }
+    }
+}

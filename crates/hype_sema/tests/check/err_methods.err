@@ -49,9 +49,9 @@ impl Tile { fn mine() { } }
 src/world.hype:1:12: note: declared here
 pub struct Tile { }
            ^^^^
-src/main.hype:30:6: error: the compiler does not check this yet
+src/main.hype:30:9: error: the compiler does not check this yet
 impl[T] Player { fn generic() { } }
-     ^
+        ^^^^^^
 src/main.hype:31:6: error: the compiler does not check this yet
 impl Shape for Player { fn area() { } }
      ^^^^^

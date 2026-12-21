@@ -30,7 +30,7 @@ fn written(source: &str) -> Result<Vec<Written>, CodegenError> {
             Item::Panic => String::from("panic"),
             Item::DebugI64 => String::from("debug_i64"),
             Item::DebugStr => String::from("debug_str"),
-            Item::Def(def) => String::from(program.name(def)),
+            Item::Instance(instance) => String::from(program.name(program.instance(instance).def)),
         };
         functions.push(Written {
             name,

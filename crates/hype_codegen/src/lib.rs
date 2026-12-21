@@ -12,7 +12,7 @@ mod aarch64;
 mod error;
 
 use hype_link::Object;
-use hype_sema::{DefId, Program};
+use hype_sema::{InstanceId, Program};
 use hype_target::{Arch, Os, Target};
 
 use crate::aarch64::compiler::Compiler;
@@ -21,7 +21,11 @@ pub use crate::error::CodegenError;
 
 /// The code of a program that starts at `entry`, its `main`, for `target`. For a program
 /// that is checked and has no error.
-pub fn compile(program: &Program, entry: DefId, target: Target) -> Result<Object, CodegenError> {
+pub fn compile(
+    program: &Program,
+    entry: InstanceId,
+    target: Target,
+) -> Result<Object, CodegenError> {
     assert!(
         program.is_sound(),
         "only a program with no error is compiled"
@@ -47,12 +51,12 @@ pub(crate) mod fixture {
     use alloc::string::String;
     use core::fmt::Write;
 
-    use hype_sema::{DefId, Program};
+    use hype_sema::{InstanceId, Program};
     use hype_source::SourceFile;
 
     /// The checked program of a `main` module that may call `extern` functions, and its
     /// `main`.
-    pub(crate) fn program(source: &str) -> (Program, DefId) {
+    pub(crate) fn program(source: &str) -> (Program, InstanceId) {
         let file = |name: &str, text: &str| {
             SourceFile::new(String::from(name), String::from(text)).unwrap()
         };
@@ -70,7 +74,7 @@ pub(crate) mod fixture {
     }
 
     /// Structs of 2^62 bytes: five of them are more bytes than a `u64` counts.
-    pub(crate) fn huge() -> (Program, DefId) {
+    pub(crate) fn huge() -> (Program, InstanceId) {
         let mut source = String::from("struct S0 { a: i64 }\n");
         for nth in 1..=59 {
             let part = nth - 1;
@@ -122,7 +126,7 @@ mod tests {
         let compiled = compile(&program, entry, LINUX);
         assert_eq!(
             compiled.err(),
-            Some(CodegenError::FrameTooLarge { def: entry })
+            Some(CodegenError::FrameTooLarge { instance: entry })
         );
     }
 

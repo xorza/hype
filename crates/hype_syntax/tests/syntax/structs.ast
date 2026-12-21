@@ -87,3 +87,15 @@ File
                 FieldDecl visibility=Private
                   name: Name version
                   ty: Name u32
+    Struct visibility=Private name=Vec
+      generics:
+        TypeParam name=T
+        TypeParam name=A
+          bound: Name Alloc
+          default: Name Heap
+        ValueParam name=N
+          ty: Name usize
+      members:
+        FieldDecl visibility=Private
+          name: Name first
+          ty: Name T

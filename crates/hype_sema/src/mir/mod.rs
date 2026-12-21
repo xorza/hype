@@ -9,8 +9,9 @@ use hype_syntax::NodeId;
 use crate::hir::Borrow;
 use crate::program::Program;
 use crate::program::def::DefId;
+use crate::program::instance::{Instance, InstanceId};
 use crate::program::package::Symbol;
-use crate::program::ty::{TyId, TyKind};
+use crate::program::ty::{ArgsId, TyId, TyKind};
 use crate::value::ValueId;
 use crate::value::bin_op::BinOp;
 use crate::value::int;
@@ -28,7 +29,7 @@ pub type CasesId = Id<[Case]>;
 
 /// One function's body as a graph of blocks: what the interpreter runs and a backend
 /// compiles. A panic ends the program, so no edge leaves an operation that can panic.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Mir {
     /// The first is where the function starts.
     pub blocks: Table<Block>,
@@ -87,7 +88,7 @@ pub enum Terminator {
     },
     /// The result is written to `dest` when the function returns, and `next` runs.
     Call {
-        callee: DefId,
+        callee: Callee,
         args: OperandsId,
         dest: Place,
         next: BlockId,
@@ -101,6 +102,16 @@ pub enum Terminator {
     },
     /// The first local holds the result.
     Return,
+}
+
+/// The function a call runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Callee {
+    /// A function with the arguments of its generic parameters, as lowered: those of a
+    /// generic body name its parameters.
+    Item { def: DefId, args: ArgsId },
+    /// The instance it is in a body that runs, as `Program::check` finds them.
+    Instance(InstanceId),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -265,12 +276,133 @@ impl Mir {
             ty = match projection {
                 Projection::Field(field) => program.field_ty(ty, field),
                 Projection::VariantField { variant, field } => {
-                    program.variant_fields(ty, variant)[index::to_usize(field)].ty
+                    program.variant_field_ty(ty, variant, field)
                 }
                 Projection::Deref => program.pointee(ty),
             };
         }
         ty
+    }
+
+    /// Each place a statement or a block's end names, read or written: as itself, and as
+    /// what an operand reads.
+    pub(crate) fn places(&self, mut each: impl FnMut(Place)) {
+        let operand = |operand: Operand, each: &mut dyn FnMut(Place)| {
+            if let Operand::Copy(place) | Operand::Move(place) = operand {
+                each(place);
+            }
+        };
+        for &statement in &self.statements {
+            match statement {
+                Statement::Assign(place, rvalue) => {
+                    each(place);
+                    match rvalue {
+                        Rvalue::Use(value) | Rvalue::Unary { operand: value, .. } => {
+                            operand(value, &mut each);
+                        }
+                        Rvalue::Binary { lhs, rhs, .. } => {
+                            operand(lhs, &mut each);
+                            operand(rhs, &mut each);
+                        }
+                        Rvalue::Ref { place, .. } | Rvalue::Discriminant(place) => each(place),
+                        Rvalue::Aggregate { fields, .. } | Rvalue::Variant { fields, .. } => {
+                            for &value in &self.operands[fields] {
+                                operand(value, &mut each);
+                            }
+                        }
+                    }
+                }
+                Statement::Deinit(place) => each(place),
+                Statement::StorageLive(_) | Statement::StorageDead(_) => {}
+            }
+        }
+        for block in &self.blocks {
+            match block.terminator {
+                Terminator::Switch { value, .. } => operand(value, &mut each),
+                Terminator::Call { args, dest, .. } => {
+                    for &value in &self.operands[args] {
+                        operand(value, &mut each);
+                    }
+                    each(dest);
+                }
+                Terminator::Drop { place, .. } => each(place),
+                Terminator::Goto(_) | Terminator::Return => {}
+            }
+        }
+    }
+
+    /// Puts the arguments `args` of the generic function this is the body of in for its
+    /// parameters: in the types of its locals and its values, the constants that are value
+    /// parameters, and the arguments of each call.
+    pub(crate) fn substitute(&mut self, program: &mut Program, args: ArgsId) {
+        for local in self.locals.ids() {
+            self.locals[local].ty = program.subst(self.locals[local].ty, args);
+        }
+        let constant = |operand: Operand, program: &Program| match operand {
+            Operand::Const(value) => Operand::Const(program.subst_value(value, args)),
+            Operand::Copy(_) | Operand::Move(_) => operand,
+        };
+        // Each list is interned anew, as two may now be one.
+        let old = core::mem::take(&mut self.operands);
+        let lists: Vec<OperandsId> = (0..old.len())
+            .map(|nth| {
+                let list: Vec<Operand> = old[OperandsId::new(nth)]
+                    .iter()
+                    .map(|&operand| constant(operand, program))
+                    .collect();
+                self.operands.intern(&list)
+            })
+            .collect();
+        let list = |id: OperandsId| lists[index::to_usize(id.index())];
+        for statement in &mut self.statements {
+            let Statement::Assign(_, rvalue) = statement else {
+                continue;
+            };
+            *rvalue = match *rvalue {
+                Rvalue::Use(value) => Rvalue::Use(constant(value, program)),
+                Rvalue::Binary { op, lhs, rhs } => Rvalue::Binary {
+                    op,
+                    lhs: constant(lhs, program),
+                    rhs: constant(rhs, program),
+                },
+                Rvalue::Unary { op, operand } => Rvalue::Unary {
+                    op,
+                    operand: constant(operand, program),
+                },
+                Rvalue::Aggregate { ty, fields } => Rvalue::Aggregate {
+                    ty: program.subst(ty, args),
+                    fields: list(fields),
+                },
+                Rvalue::Variant {
+                    ty,
+                    variant,
+                    fields,
+                } => Rvalue::Variant {
+                    ty: program.subst(ty, args),
+                    variant,
+                    fields: list(fields),
+                },
+                rvalue @ (Rvalue::Ref { .. } | Rvalue::Discriminant(_)) => rvalue,
+            };
+        }
+        for block in self.blocks.ids() {
+            match &mut self.blocks[block].terminator {
+                Terminator::Switch { value, .. } => *value = constant(*value, program),
+                Terminator::Call {
+                    callee,
+                    args: operands,
+                    ..
+                } => {
+                    *operands = list(*operands);
+                    let Callee::Item { def, args: inner } = *callee else {
+                        unreachable!("a generic body's calls are as lowered");
+                    };
+                    let inner = program.subst_args(inner, args);
+                    *callee = Callee::Item { def, args: inner };
+                }
+                Terminator::Goto(_) | Terminator::Drop { .. } | Terminator::Return => {}
+            }
+        }
     }
 
     /// Appends the body as text: its locals, then each block.
@@ -344,7 +476,17 @@ impl Mir {
                     next,
                 } => {
                     self.dump_place(program, dest, out);
-                    write!(out, " = call {}(", program.def_path(callee)).expect(written);
+                    let instance = match callee {
+                        Callee::Item { def, args } => Instance { def, args },
+                        Callee::Instance(instance) => program.instance(instance),
+                    };
+                    let args_text = program.args_text(instance.args);
+                    write!(
+                        out,
+                        " = call {}{args_text}(",
+                        program.def_path(instance.def)
+                    )
+                    .expect(written);
                     self.dump_operands(program, args, |_, _| {}, out);
                     write!(out, ") -> bb{}", next.index())
                 }
@@ -378,7 +520,7 @@ impl Mir {
                     let name = &program.symbols[of_variant.name];
                     text =
                         alloc::format!("({text} as {}).{name}", program.variant_name(ty, variant));
-                    ty = of_variant.ty;
+                    ty = program.variant_field_ty(ty, variant, field);
                 }
                 Projection::Deref => {
                     text = if nth + 1 == projection.len() {

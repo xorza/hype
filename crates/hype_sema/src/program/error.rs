@@ -1,5 +1,5 @@
 use alloc::format;
-use alloc::string::String;
+use alloc::string::{String, ToString};
 use alloc::vec;
 use alloc::vec::Vec;
 
@@ -9,6 +9,8 @@ use hype_syntax::{Mutability, NumberType};
 
 use crate::program::Program;
 use crate::program::def::DefId;
+use crate::program::generic_param::GenericKind;
+use crate::program::instance::InstanceId;
 use crate::program::module::{Module, ModuleId};
 use crate::program::package::Symbol;
 use crate::program::ty::{TyId, TyKind};
@@ -82,7 +84,7 @@ pub(crate) enum SemaError {
     },
     /// `at` is the method's name.
     NoMethod {
-        ty: TyId,
+        of: FieldsOwner,
         at: Location,
     },
     /// A function of a type that takes no `self`, called on a value. `at` is its name.
@@ -270,6 +272,61 @@ pub(crate) enum SemaError {
     MainSignature {
         at: Location,
     },
+    /// A `fn main` with generic parameters. `at` is its name.
+    GenericMain {
+        at: Location,
+    },
+    /// An instance of a generic function made `INSTANCE_DEPTH_MAX` deep inside others, at
+    /// the call that makes it.
+    InstanceTooDeep {
+        instance: InstanceId,
+    },
+    /// The call that makes one instance more than a program may have.
+    TooManyInstances {
+        at: Location,
+        /// The most instances the program may have.
+        max: usize,
+    },
+    /// Generic arguments written for what takes none.
+    NotGeneric {
+        at: Location,
+    },
+    /// Generic arguments of `def`, a struct's, an enum's or a function's, written more than
+    /// it has parameters, or fewer than it has with no default: `found` of them.
+    GenericArgCount {
+        def: DefId,
+        found: u32,
+        at: Location,
+    },
+    /// The argument of a value parameter of the type `ty` written as something else than
+    /// an integer literal of the type or a value parameter of it.
+    ValueArg {
+        ty: TyId,
+        at: Location,
+    },
+    /// A type parameter's default that needs itself to be read.
+    DefaultCycle {
+        at: Location,
+    },
+    /// A default given to a function's or an `impl` block's type parameter.
+    DefaultRefused {
+        at: Location,
+    },
+    /// A parameter without a default after one with one, `default`.
+    DefaultNotLast {
+        at: Location,
+        default: Location,
+    },
+    /// A value parameter whose type is no integer type. `at` is the type.
+    ValueParamType {
+        at: Location,
+    },
+    /// A generic argument left out of an expression that nothing in its statement states:
+    /// the parameter's `name`.
+    CannotInfer {
+        name: Symbol,
+        at: Location,
+    },
     /// A field of a variant written `pub`: a variant's fields are seen where its enum is.
     PubInVariant {
         at: Location,
@@ -282,7 +339,7 @@ pub(crate) enum SemaError {
     },
     /// `at` is the variant's name.
     NoVariant {
-        ty: TyId,
+        def: DefId,
         at: Location,
     },
     /// A part of a place that a pattern binds, of a type that is not copied: the place stays
@@ -346,11 +403,13 @@ pub(crate) enum SemaError {
     },
 }
 
-/// What a field is looked for in: a type, or a variant of an enum.
+/// What a field or a method is looked for in: a type, a struct or an enum named without
+/// its arguments, or a variant of an enum.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum FieldsOwner {
     Ty(TyId),
-    Variant { ty: TyId, variant: u32 },
+    Def(DefId),
+    Variant { def: DefId, variant: u32 },
 }
 
 impl FieldsOwner {
@@ -358,10 +417,11 @@ impl FieldsOwner {
     fn phrase(self, program: &Program) -> String {
         match self {
             Self::Ty(ty) => program.ty_phrase(ty),
-            Self::Variant { ty, variant } => format!(
+            Self::Def(def) => format!("`{}`", program.item_name(def)),
+            Self::Variant { def, variant } => format!(
                 "`{}.{}`",
-                program.ty_name(ty),
-                program.variant_name(ty, variant)
+                program.item_name(def),
+                &program.symbols[program.variants(def)[index::to_usize(variant)].name]
             ),
         }
     }
@@ -576,8 +636,8 @@ impl SemaError {
                 ),
                 at,
             ),
-            Self::NoMethod { ty, at } => (
-                format!("{} has no method `{}`", program.ty_phrase(ty), text(at)),
+            Self::NoMethod { of, at } => (
+                format!("{} has no method `{}`", of.phrase(program), text(at)),
                 at,
             ),
             Self::NoReceiver { at, declared } => {
@@ -631,7 +691,9 @@ impl SemaError {
                 // them apart.
                 if phrases[0] == phrases[1] {
                     phrases = [expected, found].map(|ty| match program.types[ty] {
-                        TyKind::Adt { def } => format!("`{}`", program.def_path(def)),
+                        TyKind::Adt { def, args } => {
+                            format!("`{}{}`", program.def_path(def), program.args_text(args))
+                        }
                         _ => program.ty_phrase(ty),
                     });
                 }
@@ -834,9 +896,14 @@ impl SemaError {
             ),
             Self::VariantForm { of, at } => {
                 let form = match of {
-                    FieldsOwner::Ty(_) => "is a struct, written with its fields in `()`",
-                    FieldsOwner::Variant { ty, variant } => {
-                        if program.variant_fields(ty, variant).is_empty() {
+                    FieldsOwner::Ty(_) | FieldsOwner::Def(_) => {
+                        "is a struct, written with its fields in `()`"
+                    }
+                    FieldsOwner::Variant { def, variant } => {
+                        if program.variants(def)[index::to_usize(variant)]
+                            .fields
+                            .is_empty()
+                        {
                             "has no fields, and is written with no `()`"
                         } else {
                             "has fields, which a value of it sets, as a struct's"
@@ -845,8 +912,8 @@ impl SemaError {
                 };
                 (format!("{} {form}", of.phrase(program)), at)
             }
-            Self::NoVariant { ty, at } => (
-                format!("{} has no variant `{}`", program.ty_phrase(ty), text(at)),
+            Self::NoVariant { def, at } => (
+                format!("`{}` has no variant `{}`", program.item_name(def), text(at)),
                 at,
             ),
             Self::MoveInPattern { ty, at } => (
@@ -915,6 +982,99 @@ impl SemaError {
                 at,
             ),
             Self::DeferForm { at } => (String::from("`defer` takes a call"), at),
+            Self::GenericMain { at } => (String::from("`main` takes no generic parameters"), at),
+            Self::InstanceTooDeep { instance } => {
+                let made = |instance: InstanceId| {
+                    program
+                        .item_name(program.instances[instance].def)
+                        .to_string()
+                };
+                // The calls on the way to it from where the first instance is made, each
+                // once: a function that makes a new instance of itself calls from one place.
+                let mut chain = Vec::new();
+                let mut at = instance;
+                while let Some(caller) = program.callers.get(&at) {
+                    chain.push((caller.at, made(at)));
+                    at = caller.instance;
+                }
+                let at = chain[0].0;
+                chain.reverse();
+                for (nth, (call, callee)) in chain.iter().enumerate() {
+                    if chain[..nth].iter().all(|(seen, _)| seen != call) {
+                        notes.push(Note {
+                            message: format!("an instance of `{callee}` is made here"),
+                            location: Some(*call),
+                        });
+                    }
+                }
+                let message = format!(
+                    "this call makes an instance of `{}` deeper than the {} instances a program \
+                     may make inside one another",
+                    made(instance),
+                    Program::INSTANCE_DEPTH_MAX,
+                );
+                (message, at)
+            }
+            Self::TooManyInstances { at, max } => (
+                format!(
+                    "this call makes an instance of a generic function past the {max} a program \
+                     may have",
+                ),
+                at,
+            ),
+            Self::NotGeneric { at } => (String::from("this takes no generic arguments"), at),
+            Self::GenericArgCount { def, found, at } => {
+                let params = &program.generic_params[index::to_usize(program.generics[def].start)
+                    ..index::to_usize(program.generics[def].end)];
+                let most = params.len();
+                let least = params
+                    .iter()
+                    .take_while(|param| !matches!(param.kind, GenericKind::Ty { default: Some(_) }))
+                    .count();
+                let takes = match (least, most) {
+                    (1, 1) => String::from("1 generic argument"),
+                    (least, most) if least == most => format!("{most} generic arguments"),
+                    (least, most) => format!("{least} to {most} generic arguments"),
+                };
+                let written = match found {
+                    1 => String::from("1 is written"),
+                    found => format!("{found} are written"),
+                };
+                let name = program.item_name(def);
+                (format!("`{name}` takes {takes}, and {written}"), at)
+            }
+            Self::ValueArg { ty, at } => (
+                format!(
+                    "expected a `{}`: an integer literal, or a value parameter of the type",
+                    program.ty_name(ty)
+                ),
+                at,
+            ),
+            Self::DefaultCycle { at } => (String::from("this default needs itself"), at),
+            Self::DefaultRefused { at } => (
+                String::from(
+                    "only a struct's or an enum's type parameter takes a default: a function's \
+                     argument left out is inferred",
+                ),
+                at,
+            ),
+            Self::DefaultNotLast { at, default } => {
+                notes = note("a default is given here", default);
+                (
+                    String::from("a parameter after one with a default has one too"),
+                    at,
+                )
+            }
+            Self::ValueParamType { at } => {
+                (String::from("a value parameter is of an integer type"), at)
+            }
+            Self::CannotInfer { name, at } => (
+                format!(
+                    "nothing here states the argument of `{}`: write it in `[]`",
+                    symbol(name)
+                ),
+                at,
+            ),
             Self::JumpFromDefer { at } => {
                 (format!("`{}` cannot leave a deferred call", text(at)), at)
             }

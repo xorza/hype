@@ -1,6 +1,7 @@
 use alloc::string::String;
 use alloc::vec::Vec;
 use core::mem;
+use core::ops::Range;
 
 use hype_collections::{IdList, ListPool, SideTable, Table, index};
 use hype_syntax::{
@@ -18,18 +19,21 @@ use crate::mir::dataflow::{Dataflow, MovedUse, Unclosed};
 use crate::mir::elaborate::Elaborator;
 use crate::mir::lower::Lowerer;
 use crate::mir::move_paths::MovePaths;
+use crate::program::Program;
 use crate::program::builtin::Builtin;
 use crate::program::def::{Def, DefId, DefKind};
 use crate::program::error::{Expected, FieldsOwner, SemaError};
+use crate::program::generic_param::GenericKind;
+use crate::program::instance::Instance;
 use crate::program::manifest::UnsafeCode;
 use crate::program::module::ModuleId;
 use crate::program::package::Symbol;
 use crate::program::reported::Reported;
-use crate::program::ty::{LiteralKind, TupleField, TyId, TyKind};
+use crate::program::ty::{Arg, ArgsId, TupleField, TyId, TyKind, VarKind};
 use crate::resolve::{Named, Resolver};
-use crate::value::Value;
 use crate::value::bin_op::{BinOp, Operands};
 use crate::value::un_op::UnOp;
+use crate::value::{Value, ValueId};
 
 mod infer;
 mod operator;
@@ -87,6 +91,10 @@ pub(crate) struct Checker<'p> {
     infer: InferTable,
     /// The number literals of the statement being checked.
     literals: Vec<Literal>,
+    /// The generic arguments of the statement being checked that were left to infer.
+    inferred: Vec<Inferred>,
+    /// The arguments of the types being resolved, the innermost last.
+    arg_stack: Vec<Arg>,
     /// The operands of `-` in the statement being checked whose type is not stated yet.
     negations: Vec<ExprId>,
     /// One per loop around the place being checked: whether a `break` leaves it.
@@ -159,7 +167,10 @@ enum Reach {
 /// What a value with fields is of, whose fields are set or matched by name.
 #[derive(Debug, Clone, Copy)]
 enum FieldsOf {
-    Struct(DefId),
+    Struct {
+        def: DefId,
+        args: ArgsId,
+    },
     Variant {
         ty: TyId,
         variant: u32,
@@ -185,11 +196,32 @@ struct Literal {
     is_negative: bool,
 }
 
+/// Generic arguments of `def` left to infer where they are written at `node`: each is
+/// stated by the end of its statement, or reported.
+#[derive(Debug, Clone, Copy)]
+struct Inferred {
+    def: DefId,
+    args: ArgsId,
+    node: NodeId,
+}
+
+/// The generic arguments written after what an expression names, in `[]`: the first ones,
+/// where any are.
+type Written = Option<NodeList>;
+
+/// Whether generic arguments of something named are left to infer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Inference {
+    None,
+    Some,
+}
+
 /// How long the lists of a statement were when it began.
 #[derive(Debug, Clone, Copy)]
 struct Marks {
     literals: usize,
     negations: usize,
+    inferred: usize,
 }
 
 impl<'p> Checker<'p> {
@@ -227,6 +259,8 @@ impl<'p> Checker<'p> {
             hidden: Vec::new(),
             infer: InferTable::default(),
             literals: Vec::new(),
+            inferred: Vec::new(),
+            arg_stack: Vec::new(),
             negations: Vec::new(),
             loops: Vec::new(),
             unsafe_depth: 0,
@@ -343,17 +377,35 @@ impl<'p> Checker<'p> {
             self.settle(Marks {
                 literals: 0,
                 negations: 0,
+                inferred: 0,
             });
-            // Every literal has its type by now, so no type is a variable past this.
+            // Every literal and every argument has its type by now, so no type is a variable
+            // past this.
             for expr in self.exprs.ids() {
                 self.tys[expr] = self.resolved(self.tys[expr]);
                 debug_assert!(!matches!(self.kind(self.tys[expr]), TyKind::Infer(_)));
+                if let Expr::Call { generics, .. } = self.exprs[expr] {
+                    match self.resolved_args(generics) {
+                        Ok(resolved) => {
+                            let Expr::Call { generics, .. } = &mut self.exprs[expr] else {
+                                unreachable!("matched above");
+                            };
+                            *generics = resolved;
+                        }
+                        Err(Reported(())) => self.tys[expr] = self.error,
+                    }
+                }
             }
             for binding in self.bindings.ids() {
                 self.bindings[binding].ty = self.resolved(self.bindings[binding].ty);
             }
             for pat in self.pats.ids() {
                 self.pat_tys[pat] = self.resolved(self.pat_tys[pat]);
+            }
+            // What is read of the fields of a type with arguments, from here on, is found once.
+            let program = &mut *self.names.program;
+            for &ty in self.tys.iter().chain(self.pat_tys.iter()) {
+                program.fill(ty);
             }
             self.check_matched();
             let hir = Hir {
@@ -378,6 +430,7 @@ impl<'p> Checker<'p> {
                     hir.dump(program, def, signature.ret, out);
                 }
                 let lowered = Lowerer::run(program, &hir, signature.ret);
+                program.prepare(&lowered.mir);
                 // A body that neither moves nor ends a value has nothing to hold it to.
                 let flow =
                     MovePaths::has_ends(&lowered.mir).then(|| Dataflow::run(program, &lowered.mir));
@@ -399,7 +452,15 @@ impl<'p> Checker<'p> {
                         Some(flow) => Elaborator::run(program, lowered.mir, flow),
                         None => lowered.mir,
                     };
-                    program.mirs.insert(def, mir);
+                    if program.generics[def].is_empty() {
+                        let instance = program.instances.intern(Instance {
+                            def,
+                            args: Program::NO_ARGS,
+                        });
+                        program.mirs.insert(instance, mir);
+                    } else {
+                        program.generic_mirs.insert(def, mir);
+                    }
                 }
                 for MovedUse { used, moved } in self.moved_uses.drain(..) {
                     let (at, moved) = (self.names.at(used), self.names.at(moved));
@@ -432,6 +493,8 @@ impl<'p> Checker<'p> {
         self.matched.clear();
         self.infer.clear();
         debug_assert!(self.literals.is_empty());
+        debug_assert!(self.inferred.is_empty());
+        debug_assert!(self.arg_stack.is_empty());
         debug_assert!(self.negations.is_empty());
         debug_assert!(self.loops.is_empty());
         debug_assert!(self.stack.is_empty());
@@ -534,7 +597,8 @@ impl<'p> Checker<'p> {
             | TyKind::Str
             | TyKind::Adt { .. }
             | TyKind::Tuple(_)
-            | TyKind::Ref { .. } => false,
+            | TyKind::Ref { .. }
+            | TyKind::Param(_) => false,
             TyKind::Infer(_) => unreachable!("a signature states its types"),
         }
     }
@@ -624,8 +688,44 @@ impl<'p> Checker<'p> {
                 self.tuple_fields.truncate(mark);
                 ty
             }
+            TyKind::Adt { def, args } => match self.resolved_args(args) {
+                Ok(resolved) if resolved == args => ty,
+                Ok(args) => self.names.intern(TyKind::Adt { def, args }),
+                // A type with an argument that is an error is the error.
+                Err(Reported(())) => self.error,
+            },
             _ => ty,
         }
+    }
+
+    /// Generic arguments as far as they are known now, each resolved: an error where one is.
+    fn resolved_args(&mut self, args: ArgsId) -> Result<ArgsId, Reported> {
+        let mark = self.arg_stack.len();
+        let mut result = Ok(());
+        for nth in 0..self.names.program.args[args].len() {
+            let arg = match self.names.program.args[args][nth] {
+                Arg::Ty(ty) => {
+                    let ty = self.resolved(ty);
+                    if ty == self.error {
+                        result = Err(Reported(()));
+                    }
+                    Arg::Ty(ty)
+                }
+                Arg::Value(value) => {
+                    match self.infer.resolve_value(&self.names.program.values, value) {
+                        Ok(value) => Arg::Value(value),
+                        Err(reported) => {
+                            result = Err(reported);
+                            Arg::Value(value)
+                        }
+                    }
+                }
+            };
+            self.arg_stack.push(arg);
+        }
+        let resolved = result.map(|()| self.names.program.args.intern(&self.arg_stack[mark..]));
+        self.arg_stack.truncate(mark);
+        resolved
     }
 
     /// The type of an expression, as far as it is known now.
@@ -832,19 +932,28 @@ impl<'p> Checker<'p> {
         }
     }
 
-    /// Whether two types, both resolved, are one: what a reference refers to is of exactly
-    /// the type it states, where a value of `Never` is taken as any. A literal's type that
-    /// is not stated yet becomes the other.
+    /// Whether two types are one: what a reference refers to is of exactly the type it
+    /// states, where a value of `Never` is taken as any. A type that is not stated yet
+    /// becomes the other: a literal's where that is a number of its kind, a generic
+    /// argument's where that does not hold it.
     fn is_same(&mut self, found: TyId, expected: TyId) -> bool {
+        let found = self.infer.resolve(&self.names.program.types, found);
+        let expected = self.infer.resolve(&self.names.program.types, expected);
         if found == expected {
             return true;
         }
-        let takes = |var: LiteralKind, ty: TyKind| match (var, ty) {
-            (LiteralKind::Int, TyKind::Int(_)) | (LiteralKind::Float, TyKind::Float(_)) => true,
+        let takes = |var: VarKind, ty: TyKind| match (var, ty) {
+            (VarKind::Int, TyKind::Int(_)) | (VarKind::Float, TyKind::Float(_)) => true,
             (_, TyKind::Infer(other)) => other.kind == var,
             _ => false,
         };
         match (self.kind(found), self.kind(expected)) {
+            (TyKind::Infer(var), _) if var.kind == VarKind::Any => {
+                self.bind_any(var.index, found, expected)
+            }
+            (_, TyKind::Infer(var)) if var.kind == VarKind::Any => {
+                self.bind_any(var.index, expected, found)
+            }
             (TyKind::Infer(var), other) if takes(var.kind, other) => {
                 self.infer.bind(var, expected);
                 true
@@ -874,8 +983,85 @@ impl<'p> Checker<'p> {
                         found.name == expected.name && self.is_same(found.ty, expected.ty)
                     })
             }
+            (
+                TyKind::Adt {
+                    def: found_def,
+                    args: found,
+                },
+                TyKind::Adt {
+                    def: expected_def,
+                    args: expected,
+                },
+            ) => {
+                let count = self.names.program.args[found].len();
+                found_def == expected_def
+                    && (0..count).all(|nth| {
+                        let program = &self.names.program;
+                        match (program.args[found][nth], program.args[expected][nth]) {
+                            (Arg::Ty(found), Arg::Ty(expected)) => self.is_same(found, expected),
+                            (Arg::Value(found), Arg::Value(expected)) => {
+                                self.is_same_value(found, expected)
+                            }
+                            _ => unreachable!("one parameter takes one kind of argument"),
+                        }
+                    })
+            }
             _ => false,
         }
+    }
+
+    /// Binds the generic argument's variable at `index`, the type `var`, to `ty`, where `ty`
+    /// does not hold it: a type cannot hold itself.
+    fn bind_any(&mut self, index: u32, var: TyId, ty: TyId) -> bool {
+        if self.holds_var(ty, index) {
+            return false;
+        }
+        let TyKind::Infer(var) = self.kind(var) else {
+            unreachable!("a variable is bound");
+        };
+        self.infer.bind(var, ty);
+        true
+    }
+
+    /// Whether a type holds the variable at `index`, anywhere in it.
+    fn holds_var(&mut self, ty: TyId, index: u32) -> bool {
+        let ty = self.infer.resolve(&self.names.program.types, ty);
+        match self.kind(ty) {
+            TyKind::Infer(var) => var.index == index,
+            TyKind::Ref { pointee, .. } => self.holds_var(pointee, index),
+            TyKind::Tuple(fields) => (0..self.names.program.tuples[fields].len()).any(|nth| {
+                let field = self.names.program.tuples[fields][nth].ty;
+                self.holds_var(field, index)
+            }),
+            TyKind::Adt { args, .. } => (0..self.names.program.args[args].len()).any(|nth| {
+                match self.names.program.args[args][nth] {
+                    Arg::Ty(arg) => self.holds_var(arg, index),
+                    Arg::Value(_) => false,
+                }
+            }),
+            _ => false,
+        }
+    }
+
+    /// Whether two values of generic arguments are one. A value not stated yet becomes the
+    /// other.
+    fn is_same_value(&mut self, found: ValueId, expected: ValueId) -> bool {
+        let values = &self.names.program.values;
+        let (Ok(found), Ok(expected)) = (
+            self.infer.resolve_value(values, found),
+            self.infer.resolve_value(values, expected),
+        ) else {
+            return true;
+        };
+        if found == expected {
+            return true;
+        }
+        match (values[found], values[expected]) {
+            (Value::Infer { index, .. }, _) => self.infer.bind_value(index, Ok(expected)),
+            (_, Value::Infer { index, .. }) => self.infer.bind_value(index, Ok(found)),
+            _ => return false,
+        }
+        true
     }
 
     /// Checks an expression by its own form. `expect` is a hint here: it gives a literal its
@@ -956,14 +1142,14 @@ impl<'p> Checker<'p> {
             Some(NumberType::Float(ty)) => self.names.intern(TyKind::Float(ty)),
             None => {
                 let kind = if number.has_point_or_exponent() {
-                    LiteralKind::Float
+                    VarKind::Float
                 } else {
-                    LiteralKind::Int
+                    VarKind::Int
                 };
                 let stated = expect.ty().map(|ty| self.resolved(ty));
                 match (kind, stated.map(|ty| (ty, self.kind(ty)))) {
-                    (LiteralKind::Int, Some((ty, TyKind::Int(_))))
-                    | (LiteralKind::Float, Some((ty, TyKind::Float(_)))) => ty,
+                    (VarKind::Int, Some((ty, TyKind::Int(_))))
+                    | (VarKind::Float, Some((ty, TyKind::Float(_)))) => ty,
                     _ => self.infer.fresh(kind, &mut self.names.program.types),
                 }
             }
@@ -987,6 +1173,7 @@ impl<'p> Checker<'p> {
         Marks {
             literals: self.literals.len(),
             negations: self.negations.len(),
+            inferred: self.inferred.len(),
         }
     }
 
@@ -1049,6 +1236,46 @@ impl<'p> Checker<'p> {
             }
         }
         self.negations.truncate(marks.negations);
+
+        for nth in marks.inferred..self.inferred.len() {
+            let Inferred { def, args, node } = self.inferred[nth];
+            let start = self.names.program.generics[def].start;
+            for position in 0..self.names.program.args[args].len() {
+                let is_free = match self.names.program.args[args][position] {
+                    Arg::Ty(ty) => {
+                        let ty = self.infer.resolve(&self.names.program.types, ty);
+                        match self.kind(ty) {
+                            TyKind::Infer(var) if var.kind == VarKind::Any => {
+                                self.infer.bind(var, self.error);
+                                true
+                            }
+                            _ => false,
+                        }
+                    }
+                    Arg::Value(value) => {
+                        let values = &self.names.program.values;
+                        match self
+                            .infer
+                            .resolve_value(values, value)
+                            .map(|value| values[value])
+                        {
+                            Ok(Value::Infer { index, .. }) => {
+                                self.infer.bind_value(index, Err(Reported(())));
+                                true
+                            }
+                            _ => false,
+                        }
+                    }
+                };
+                if is_free {
+                    let slot = index::to_usize(start) + position;
+                    let name = self.names.program.generic_params[slot].name;
+                    let at = self.names.at(node);
+                    self.names.error(SemaError::CannotInfer { name, at });
+                }
+            }
+        }
+        self.inferred.truncate(marks.inferred);
     }
 
     fn name(&mut self, node: NodeId) -> ExprId {
@@ -1056,6 +1283,22 @@ impl<'p> Checker<'p> {
         let name = self.names.symbol(token);
         if let Some(binding) = self.binding_named(name) {
             return self.push(Expr::Binding(binding), self.bindings[binding].ty, node);
+        }
+        if let Some((nth, param)) = self.names.generic_named(name) {
+            return match param.kind {
+                GenericKind::Value(Ok(ty)) => {
+                    let Ok(Arg::Value(value)) = self.names.param_arg(nth) else {
+                        unreachable!("a value parameter of a type is a value");
+                    };
+                    let ty = self.names.intern(TyKind::Int(ty));
+                    self.push(Expr::Literal(value), ty, node)
+                }
+                GenericKind::Value(Err(Reported(()))) => self.error_expr(node),
+                GenericKind::Ty { .. } => {
+                    self.expected(Expected::Value, node);
+                    self.error_expr(node)
+                }
+            };
         }
         match self.names.name(token) {
             Ok(named) => self.named_value(named, node),
@@ -1359,7 +1602,7 @@ impl<'p> Checker<'p> {
                 self.negations.push(value);
                 true
             }
-            (UnOp::Not, TyKind::Infer(var)) => var.kind == LiteralKind::Int,
+            (UnOp::Not, TyKind::Infer(var)) => var.kind == VarKind::Int,
             _ => false,
         };
         if !is_taken {
@@ -1483,7 +1726,7 @@ impl<'p> Checker<'p> {
             (_, TyKind::Never | TyKind::Error | TyKind::Int(_))
             | (Operands::Numbers | Operands::Equal, TyKind::Float(_) | TyKind::Infer(_))
             | (Operands::Equal, TyKind::Bool) => true,
-            (Operands::Integers, TyKind::Infer(var)) => var.kind == LiteralKind::Int,
+            (Operands::Integers, TyKind::Infer(var)) => var.kind == VarKind::Int,
             _ => false,
         };
         if is_taken {
@@ -1571,10 +1814,10 @@ impl<'p> Checker<'p> {
             return self.unsupported(node);
         }
         // `Shape.Empty`, a variant with no fields.
-        if let Some(named) = self.named_before_dot(base) {
+        if let Some((named, written)) = self.named_before_dot(base) {
             return match named {
                 Ok(Named::Def(def)) if self.names.program.defs[def].kind == DefKind::Enum => {
-                    self.variant_without_fields(def, name, node)
+                    self.variant_without_fields(def, written, name, node)
                 }
                 Ok(named) => {
                     self.named_value(named, base);
@@ -1587,9 +1830,10 @@ impl<'p> Checker<'p> {
         let base = self.through_references(base);
         let ty = self.ty(base);
         let field = match self.kind(ty) {
-            TyKind::Adt { def } if self.names.program.defs[def].kind == DefKind::Struct => self
-                .field_index(def, name)
-                .and_then(|field| Ok((field, self.field_ty(def, field, name)?))),
+            TyKind::Adt { def, args } if self.names.program.defs[def].kind == DefKind::Struct => {
+                self.field_index(def, name)
+                    .and_then(|field| Ok((field, self.field_ty(def, args, field, name)?)))
+            }
             TyKind::Tuple(_) => {
                 let of = FieldsOf::Tuple(ty);
                 self.field_position(of, name)
@@ -1607,9 +1851,10 @@ impl<'p> Checker<'p> {
         }
     }
 
-    /// What a name before a dot stands for, where no value is: an item that is no binding,
-    /// by its name or as a member of a module. `None` where it is something else.
-    fn named_before_dot(&mut self, base: NodeId) -> Option<Result<Named, Reported>> {
+    /// What a name before a dot or a callee stands for, where no value is: an item that is
+    /// no binding, by its name or as a member of a module, with the generic arguments
+    /// written after it. `None` where it is something else.
+    fn named_before_dot(&mut self, base: NodeId) -> Option<(Result<Named, Reported>, Written)> {
         match self.names.node(base) {
             Node::Name => {
                 let token = self.names.first_token(base);
@@ -1617,30 +1862,55 @@ impl<'p> Checker<'p> {
                 if self.binding_named(name).is_some() {
                     return None;
                 }
-                Some(self.names.name(token))
+                Some((self.names.name(token), None))
             }
             Node::Field { base, name } => {
                 let module = self.module_before_dot(base)?;
-                Some(self.names.member(module, name).map(Named::Def))
+                Some((self.names.member(module, name).map(Named::Def), None))
+            }
+            Node::Bracket { base, args } => {
+                let (named, written) = self.named_before_dot(base)?;
+                if written.is_some() {
+                    return Some((Err(self.names.unsupported(base)), None));
+                }
+                Some((named, Some(args)))
             }
             _ => None,
         }
     }
 
-    /// `Shape.Empty`: a value of the variant of `def` named at `name`, which has no fields.
-    fn variant_without_fields(&mut self, def: DefId, name: TokenId, node: NodeId) -> ExprId {
+    /// `Shape.Empty`: a value of the variant of `def` named at `name`, which has no fields,
+    /// with the generic arguments `written`.
+    fn variant_without_fields(
+        &mut self,
+        def: DefId,
+        written: Written,
+        name: TokenId,
+        node: NodeId,
+    ) -> ExprId {
         let Ok(variant) = self.variant_named(def, name) else {
             return self.error_expr(node);
         };
-        let ty = self.names.intern(TyKind::Adt { def });
-        if !self.names.program.variant_fields(ty, variant).is_empty() {
+        if self.has_fields(def, variant) {
             let at = self.names.at(node);
-            let of = FieldsOwner::Variant { ty, variant };
+            let of = FieldsOwner::Variant { def, variant };
             self.names.error(SemaError::VariantForm { of, at });
             return self.error_expr(node);
         }
+        let Ok(args) = self.item_args(def, written, node) else {
+            return self.error_expr(node);
+        };
+        let ty = self.names.intern(TyKind::Adt { def, args });
         let inits = IdList::default();
         self.push(Expr::Variant { variant, inits }, ty, node)
+    }
+
+    /// Whether the variant at `variant` of the enum `def`, whose variants are read, has
+    /// fields.
+    pub(super) fn has_fields(&self, def: DefId, variant: u32) -> bool {
+        !self.names.program.variants(def)[index::to_usize(variant)]
+            .fields
+            .is_empty()
     }
 
     /// A tuple value, `(w: 800, h: 600)`: its fields evaluated as written, its type their
@@ -1715,7 +1985,7 @@ impl<'p> Checker<'p> {
     /// How many fields a struct, a variant or a tuple has: none where they are reported.
     fn fields_len(&mut self, of: FieldsOf) -> Option<u32> {
         match of {
-            FieldsOf::Struct(def) => self
+            FieldsOf::Struct { def, .. } => self
                 .names
                 .struct_fields(def)
                 .ok()
@@ -1731,7 +2001,7 @@ impl<'p> Checker<'p> {
     fn field_symbol(&self, of: FieldsOf, field: u32) -> Symbol {
         let program = &*self.names.program;
         match of {
-            FieldsOf::Struct(def) => {
+            FieldsOf::Struct { def, .. } => {
                 let fields = program.adt_fields(def).expect("a struct with fields read");
                 program.fields(fields)[index::to_usize(field)].name
             }
@@ -1746,15 +2016,20 @@ impl<'p> Checker<'p> {
     fn field_position(&mut self, of: FieldsOf, name: TokenId) -> Result<u32, Reported> {
         let symbol = self.names.symbol(name);
         let (found, owner) = match of {
-            FieldsOf::Struct(def) => return self.field_index(def, name),
-            FieldsOf::Variant { ty, variant } => (
-                self.names
-                    .program
-                    .variant_fields(ty, variant)
-                    .iter()
-                    .position(|field| field.name == symbol),
-                FieldsOwner::Variant { ty, variant },
-            ),
+            FieldsOf::Struct { def, .. } => return self.field_index(def, name),
+            FieldsOf::Variant { ty, variant } => {
+                let TyKind::Adt { def, .. } = self.kind(ty) else {
+                    unreachable!("a variant is an enum's");
+                };
+                (
+                    self.names
+                        .program
+                        .variant_fields(ty, variant)
+                        .iter()
+                        .position(|field| field.name == symbol),
+                    FieldsOwner::Variant { def, variant },
+                )
+            }
             FieldsOf::Tuple(ty) => {
                 let TyKind::Tuple(fields) = self.kind(ty) else {
                     unreachable!("a tuple's fields are a tuple's");
@@ -1781,9 +2056,14 @@ impl<'p> Checker<'p> {
         name: TokenId,
     ) -> Result<TyId, Reported> {
         match of {
-            FieldsOf::Struct(def) => self.field_ty(def, field, name),
+            FieldsOf::Struct { def, args } => self.field_ty(def, args, field, name),
             FieldsOf::Variant { ty, variant } => {
-                Ok(self.names.program.variant_fields(ty, variant)[index::to_usize(field)].ty)
+                let TyKind::Adt { args, .. } = self.kind(ty) else {
+                    unreachable!("a variant is an enum's");
+                };
+                let declared =
+                    self.names.program.variant_fields(ty, variant)[index::to_usize(field)].ty;
+                Ok(self.declared(declared, args))
             }
             FieldsOf::Tuple(ty) => Ok(self.names.program.field_ty(ty, field)),
         }
@@ -1796,13 +2076,20 @@ impl<'p> Checker<'p> {
         if let Some(&field) = self.names.program.field_indices.get(&(owner, symbol)) {
             return Ok(field);
         }
-        let of = FieldsOwner::Ty(self.names.intern(TyKind::Adt { def: owner }));
+        let of = FieldsOwner::Def(owner);
         let at = self.names.at_token(name);
         Err(self.names.error(SemaError::NoField { of, at }))
     }
 
-    /// The type of a struct's field, which the module being checked may name, at `name`.
-    fn field_ty(&mut self, owner: DefId, field: u32, name: TokenId) -> Result<TyId, Reported> {
+    /// The type of a field of the struct `owner` with the arguments `args`, which the module
+    /// being checked may name, at `name`.
+    fn field_ty(
+        &mut self,
+        owner: DefId,
+        args: ArgsId,
+        field: u32,
+        name: TokenId,
+    ) -> Result<TyId, Reported> {
         let fields = self.names.struct_fields(owner)?;
         let program = &*self.names.program;
         let field = program.fields(fields)[index::to_usize(field)];
@@ -1813,64 +2100,225 @@ impl<'p> Checker<'p> {
             let at = self.names.at_token(name);
             return Err(self.names.error(SemaError::Private { at, declared }));
         }
-        Ok(field.ty)
+        Ok(self.declared(field.ty, args))
+    }
+
+    /// A type as a definition declares it, `ty`, for the arguments `args` of its generic
+    /// parameters.
+    fn declared(&mut self, ty: TyId, args: ArgsId) -> TyId {
+        if self.names.program.args[args].is_empty() {
+            return ty;
+        }
+        self.names.program.subst(ty, args)
+    }
+
+    /// The generic arguments of `def` where it is named at `node`, with the arguments
+    /// `written`: each after them is inferred by the end of the statement, as an expression
+    /// takes no default.
+    pub(super) fn item_args(
+        &mut self,
+        def: DefId,
+        written: Written,
+        node: NodeId,
+    ) -> Result<ArgsId, Reported> {
+        let params = self.names.program.generics[def].clone();
+        if params.is_empty() && written.is_none() {
+            return Ok(Program::NO_ARGS);
+        }
+        let mark = self.arg_stack.len();
+        let pushed = self.push_args(def, params, written, node);
+        Ok(self.take_args(def, mark, pushed?, node))
+    }
+
+    /// The generic arguments of a method of a struct or an enum, `def`, called on a value
+    /// of it with the arguments `owner`: the method's own are inferred.
+    fn method_args(&mut self, def: DefId, owner: ArgsId, node: NodeId) -> Result<ArgsId, Reported> {
+        let params = self.names.program.generics[def].clone();
+        let owned = index::from_usize(self.names.program.args[owner].len());
+        debug_assert!(owned <= params.end - params.start);
+        if owned == params.end - params.start {
+            return Ok(owner);
+        }
+        let mark = self.arg_stack.len();
+        for nth in 0..index::to_usize(owned) {
+            let arg = self.names.program.args[owner][nth];
+            self.arg_stack.push(arg);
+        }
+        let pushed = self.push_args(def, params.start + owned..params.end, None, node);
+        Ok(self.take_args(def, mark, pushed?, node))
+    }
+
+    /// Pushes the arguments of the generic parameters `params` of `def`, a part of its run,
+    /// to `arg_stack`: those `written`, then a variable for each after them. Whether any is
+    /// a variable; on an error, `arg_stack` is as it was.
+    fn push_args(
+        &mut self,
+        def: DefId,
+        params: Range<u32>,
+        written: Written,
+        node: NodeId,
+    ) -> Result<Inference, Reported> {
+        let mark = self.arg_stack.len();
+        let count = params.end - params.start;
+        let found = written.map_or(0, NodeList::len);
+        if found > count {
+            let at = self.names.at(node);
+            return Err(self
+                .names
+                .error(SemaError::GenericArgCount { def, found, at }));
+        }
+        let mut result = Ok(if found < count {
+            Inference::Some
+        } else {
+            Inference::None
+        });
+        for nth in 0..count {
+            let param = self.names.program.generic_params[index::to_usize(params.start + nth)];
+            let arg = match (written, param.kind) {
+                (Some(written), _) if nth < found => {
+                    let arg = self.names.nth(written, nth);
+                    self.names.arg(param, arg, Visibility::Private)
+                }
+                (_, GenericKind::Ty { .. }) => {
+                    let types = &mut self.names.program.types;
+                    Ok(Arg::Ty(self.infer.fresh(VarKind::Any, types)))
+                }
+                (_, GenericKind::Value(ty)) => ty.map(|ty| {
+                    let values = &mut self.names.program.values;
+                    Arg::Value(self.infer.fresh_value(ty, values))
+                }),
+            };
+            match arg {
+                Ok(arg) => self.arg_stack.push(arg),
+                Err(reported) => result = Err(reported),
+            }
+        }
+        if result.is_err() {
+            self.arg_stack.truncate(mark);
+        }
+        result
+    }
+
+    /// The arguments of `def` pushed to `arg_stack` since it was `mark` long, named at
+    /// `node`: where any is a variable, it is to be known by the end of the statement.
+    fn take_args(&mut self, def: DefId, mark: usize, inference: Inference, node: NodeId) -> ArgsId {
+        let args = self.names.program.args.intern(&self.arg_stack[mark..]);
+        self.arg_stack.truncate(mark);
+        if inference == Inference::Some {
+            self.inferred.push(Inferred { def, args, node });
+        }
+        args
+    }
+
+    /// Binds each variable of `args` that is free to the error: what is reported says why
+    /// nothing states it.
+    pub(super) fn forget_args(&mut self, args: ArgsId) {
+        for nth in 0..self.names.program.args[args].len() {
+            match self.names.program.args[args][nth] {
+                Arg::Ty(ty) => {
+                    let ty = self.infer.resolve(&self.names.program.types, ty);
+                    if let TyKind::Infer(var) = self.kind(ty) {
+                        self.infer.bind(var, self.error);
+                    }
+                }
+                Arg::Value(value) => {
+                    let values = &self.names.program.values;
+                    if let Ok(Value::Infer { index, .. }) = self
+                        .infer
+                        .resolve_value(values, value)
+                        .map(|value| values[value])
+                    {
+                        self.infer.bind_value(index, Err(Reported(())));
+                    }
+                }
+            }
+        }
     }
 
     fn call(&mut self, callee: NodeId, args: NodeList, node: NodeId) -> ExprId {
         let named = match self.names.node(callee) {
             Node::Field { base, name } => {
                 if let Some(module) = self.module_before_dot(base) {
-                    self.names.member(module, name).map(Named::Def)
+                    self.names
+                        .member(module, name)
+                        .map(|def| (Named::Def(def), None))
                 } else if self.names.token_text(name) == "drop" {
                     return self.drop(base, args, node);
                 } else if self.names.token_text(name) == "move" {
                     return self.move_(base, args, node);
                 } else if let Some(owner) = self.type_before_dot(base, callee) {
-                    if let Ok(owner) = owner
-                        && self.names.program.defs[owner].kind == DefKind::Enum
-                        && self.names.enum_variants(owner).is_ok()
-                    {
-                        let symbol = self.names.symbol(name);
-                        let variant = self.names.program.variant_indices.get(&(owner, symbol));
-                        if let Some(&variant) = variant {
-                            return self.variant_value(owner, variant, args, node);
-                        }
-                    }
-                    // A method too, its `self` the first argument: the dot is short for this.
-                    owner
-                        .and_then(|owner| self.method_named(owner, name))
-                        .map(Named::Def)
+                    return self.call_on_type(owner, base, name, args, node);
                 } else {
                     return self.method_call(base, name, args, node);
                 }
             }
-            Node::Name => {
-                let token = self.names.first_token(callee);
-                let name = self.names.symbol(token);
-                if self.binding_named(name).is_some() {
+            Node::Name | Node::Bracket { .. } => match self.named_before_dot(callee) {
+                Some((named, written)) => named.map(|named| (named, written)),
+                None if self.names.node(callee) == Node::Name => {
                     self.expected(Expected::Function, callee);
                     Err(Reported(()))
-                } else {
-                    self.names.name(token)
                 }
-            }
+                // A value indexed, which is called in no batch yet.
+                None => Err(self.names.unsupported(callee)),
+            },
             _ => Err(self.names.unsupported(callee)),
         };
         match named {
-            Ok(Named::Def(def)) => match self.names.program.defs[def].kind {
+            Ok((Named::Def(def), written)) => match self.names.program.defs[def].kind {
                 DefKind::Fn | DefKind::ExternFn => {
-                    return self.call_function(def, None, args, node);
+                    if let Ok(instance) = self.item_args(def, written, callee) {
+                        return self.call_function(def, None, instance, args, node);
+                    }
                 }
-                DefKind::Struct => return self.struct_value(def, args, node),
+                DefKind::Struct => return self.struct_value(def, written, args, node),
                 DefKind::Enum => self.expected(Expected::Function, callee),
                 // Reported where it is declared.
                 DefKind::Trait | DefKind::Effect | DefKind::Comptime => {}
             },
-            Ok(Named::Builtin(Builtin::Unchecked)) => {
+            Ok((Named::Builtin(Builtin::Unchecked), _)) => {
                 self.names.unsupported(callee);
             }
-            Ok(Named::Module(_) | Named::Builtin(_)) => self.expected(Expected::Function, callee),
+            Ok((Named::Module(_) | Named::Builtin(_), _)) => {
+                self.expected(Expected::Function, callee);
+            }
             Err(Reported(())) => {}
+        }
+        self.arguments_alone(args);
+        self.error_expr(node)
+    }
+
+    /// `Shape.Circle(r: 1.0)` or `Vec[i32].new(a)`: a variant of an enum, or a function of a
+    /// struct or an enum, `owner`, named before the dot with the arguments written there.
+    fn call_on_type(
+        &mut self,
+        owner: Result<(DefId, Written), Reported>,
+        base: NodeId,
+        name: TokenId,
+        args: NodeList,
+        node: NodeId,
+    ) -> ExprId {
+        if let Ok((owner, written)) = owner
+            && self.names.program.defs[owner].kind == DefKind::Enum
+            && self.names.enum_variants(owner).is_ok()
+        {
+            let symbol = self.names.symbol(name);
+            let variant = self.names.program.variant_indices.get(&(owner, symbol));
+            if let Some(&variant) = variant {
+                return self.variant_value(owner, written, variant, args, node);
+            }
+        }
+        // A method too, its `self` the first argument: the dot is short for this.
+        let called = owner.and_then(|(owner, written)| {
+            let def = self.method_named(owner, name)?;
+            let owner_args = self.item_args(owner, written, base)?;
+            let instance = self.method_args(def, owner_args, node);
+            if instance.is_err() {
+                self.forget_args(owner_args);
+            }
+            Ok((def, instance?))
+        });
+        if let Ok((def, instance)) = called {
+            return self.call_function(def, None, instance, args, node);
         }
         self.arguments_alone(args);
         self.error_expr(node)
@@ -1889,13 +2337,18 @@ impl<'p> Checker<'p> {
     }
 
     /// The struct or enum that stands before the dot of the callee `callee`, where a type
-    /// does and no value: a name that is no binding, or a member of a module. Anything else
-    /// such a name stands for has no function to call, and is reported.
-    fn type_before_dot(&mut self, base: NodeId, callee: NodeId) -> Option<Result<DefId, Reported>> {
-        let named = self.named_before_dot(base)?;
+    /// does and no value, with the generic arguments written after it: a name that is no
+    /// binding, or a member of a module. Anything else such a name stands for has no
+    /// function to call, and is reported.
+    fn type_before_dot(
+        &mut self,
+        base: NodeId,
+        callee: NodeId,
+    ) -> Option<Result<(DefId, Written), Reported>> {
+        let (named, written) = self.named_before_dot(base)?;
         Some(named.and_then(|named| match named {
             Named::Def(def) => match self.names.program.defs[def].kind {
-                DefKind::Struct | DefKind::Enum => Ok(def),
+                DefKind::Struct | DefKind::Enum => Ok((def, written)),
                 DefKind::Fn | DefKind::ExternFn => Err(self.names.unsupported(callee)),
                 // Reported where it is declared.
                 DefKind::Trait | DefKind::Effect | DefKind::Comptime => Err(Reported(())),
@@ -1911,8 +2364,8 @@ impl<'p> Checker<'p> {
         let symbol = self.names.symbol(name);
         let at = self.names.at_token(name);
         let Some(&def) = self.names.program.methods.get(&(owner, symbol)) else {
-            let ty = self.names.intern(TyKind::Adt { def: owner });
-            return Err(self.names.error(SemaError::NoMethod { ty, at }));
+            let of = FieldsOwner::Def(owner);
+            return Err(self.names.error(SemaError::NoMethod { of, at }));
         };
         let Def {
             visibility, module, ..
@@ -1934,23 +2387,27 @@ impl<'p> Checker<'p> {
         }
         let at = self.names.at_token(name);
         let method = match self.kind(ty) {
-            TyKind::Adt { def } => self.method_named(def, name),
+            TyKind::Adt { def, args } => self.method_named(def, name).map(|def| (def, args)),
             TyKind::Error => Err(Reported(())),
-            _ => Err(self.names.error(SemaError::NoMethod { ty, at })),
-        };
-        let method = method.and_then(|def| {
-            let signature = self.names.signature(def)?;
-            if signature.has_receiver {
-                return Ok((def, signature));
+            _ => {
+                let of = FieldsOwner::Ty(ty);
+                Err(self.names.error(SemaError::NoMethod { of, at }))
             }
-            let declared = self.names.program.def_location(def);
-            Err(self.names.error(SemaError::NoReceiver { at, declared }))
+        };
+        let method = method.and_then(|(def, owner)| {
+            let signature = self.names.signature(def)?;
+            if !signature.has_receiver {
+                let declared = self.names.program.def_location(def);
+                return Err(self.names.error(SemaError::NoReceiver { at, declared }));
+            }
+            Ok((def, signature, self.method_args(def, owner, node)?))
         });
-        let Ok((def, signature)) = method else {
+        let Ok((def, signature, instance)) = method else {
             self.arguments_alone(args);
             return self.error_expr(node);
         };
         let this = self.names.program.ty_lists[signature.params][0];
+        let this = self.declared(this, instance);
         let receiver = match self.kind(this) {
             // A `&` is copied to the method; a `&mut` is lent on, as anything else is lent.
             TyKind::Ref {
@@ -1973,15 +2430,16 @@ impl<'p> Checker<'p> {
                 self.taken(value)
             }
         };
-        self.call_function(def, Some(receiver), args, node)
+        self.call_function(def, Some(receiver), instance, args, node)
     }
 
-    /// A call of the function `def` with the arguments written, after `receiver` where it
-    /// is a method called on one.
+    /// A call of the function `def`, with the generic arguments `instance`, and the
+    /// arguments written, after `receiver` where it is a method called on one.
     fn call_function(
         &mut self,
         def: DefId,
         receiver: Option<ExprId>,
+        instance: ArgsId,
         args: NodeList,
         node: NodeId,
     ) -> ExprId {
@@ -2003,6 +2461,10 @@ impl<'p> Checker<'p> {
                 at,
             });
         }
+        // What is reported says why nothing states an argument.
+        if signature.is_err() || args.len() != param_count {
+            self.forget_args(instance);
+        }
         let mark = self.stack.len();
         self.stack.extend(receiver);
         for nth in 0..args.len() {
@@ -2016,35 +2478,78 @@ impl<'p> Checker<'p> {
                 self.names.error(SemaError::LabeledArgument { at });
                 (arg, param) = (value, None);
             }
+            let param = param.map(|param| self.declared(param, instance));
             let arg = self.argument(arg, Expect::Type(param.unwrap_or(self.error)));
             self.stack.push(arg);
         }
         let args = self.take_list(mark);
-        let ty = signature.map_or(self.error, |signature| signature.ret);
-        self.push(Expr::Call { callee: def, args }, ty, node)
+        let ty = match signature {
+            Ok(signature) => self.declared(signature.ret, instance),
+            Err(Reported(())) => self.error,
+        };
+        let call = Expr::Call {
+            callee: def,
+            generics: instance,
+            args,
+        };
+        self.push(call, ty, node)
     }
 
-    fn struct_value(&mut self, def: DefId, args: NodeList, node: NodeId) -> ExprId {
-        let (inits, is_known) = self.inits(FieldsOf::Struct(def), args, node);
+    /// `Point(x: 1, y: 2)`: a value of the struct `def`, with the generic arguments
+    /// `written`.
+    fn struct_value(
+        &mut self,
+        def: DefId,
+        written: Written,
+        args: NodeList,
+        node: NodeId,
+    ) -> ExprId {
+        let Ok(adt_args) = self.item_args(def, written, node) else {
+            self.arguments_alone(args);
+            return self.error_expr(node);
+        };
+        let of = FieldsOf::Struct {
+            def,
+            args: adt_args,
+        };
+        let (inits, is_known) = self.inits(of, args, node);
         let ty = if is_known {
-            self.names.intern(TyKind::Adt { def })
+            self.names.intern(TyKind::Adt {
+                def,
+                args: adt_args,
+            })
         } else {
+            self.forget_args(adt_args);
             self.error
         };
         self.push(Expr::Struct { inits }, ty, node)
     }
 
-    /// `Shape.Circle(r: 1.0)`: a value of the variant at `variant` of the enum `def`, which
-    /// sets its every field as a struct's value does.
-    fn variant_value(&mut self, def: DefId, variant: u32, args: NodeList, node: NodeId) -> ExprId {
-        let ty = self.names.intern(TyKind::Adt { def });
-        if self.names.program.variant_fields(ty, variant).is_empty() {
+    /// `Shape.Circle(r: 1.0)`: a value of the variant at `variant` of the enum `def`, with
+    /// the generic arguments `written`, which sets its every field as a struct's value does.
+    fn variant_value(
+        &mut self,
+        def: DefId,
+        written: Written,
+        variant: u32,
+        args: NodeList,
+        node: NodeId,
+    ) -> ExprId {
+        if !self.has_fields(def, variant) {
             let at = self.names.at(node);
-            let of = FieldsOwner::Variant { ty, variant };
+            let of = FieldsOwner::Variant { def, variant };
             self.names.error(SemaError::VariantForm { of, at });
             self.arguments_alone(args);
             return self.error_expr(node);
         }
+        let Ok(adt_args) = self.item_args(def, written, node) else {
+            self.arguments_alone(args);
+            return self.error_expr(node);
+        };
+        let ty = self.names.intern(TyKind::Adt {
+            def,
+            args: adt_args,
+        });
         let (inits, _) = self.inits(FieldsOf::Variant { ty, variant }, args, node);
         self.push(Expr::Variant { variant, inits }, ty, node)
     }

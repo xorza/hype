@@ -6,9 +6,10 @@ use hype_syntax::{IntType, NodeId};
 
 use crate::machine::memory::{AllocationId, Full, Memory, Pointer};
 use crate::machine::undefined::Undefined;
-use crate::mir::{BlockId, Mir, Operand, Place, Projection, Rvalue, Statement, Terminator};
+use crate::mir::{BlockId, Callee, Mir, Operand, Place, Projection, Rvalue, Statement, Terminator};
 use crate::program::Program;
-use crate::program::def::{DefId, DefKind};
+use crate::program::def::DefId;
+use crate::program::instance::InstanceId;
 use crate::program::ty::TyId;
 use crate::value::Value;
 use crate::value::int;
@@ -46,7 +47,7 @@ pub struct Machine {
 
 #[derive(Debug, Clone, Copy)]
 struct Frame {
-    def: DefId,
+    instance: InstanceId,
     /// The block it goes on at, from the block's start; of a frame that waits for a call,
     /// the block the call ends.
     block: BlockId,
@@ -148,7 +149,7 @@ impl Machine {
     /// Calls a function that takes nothing, and runs until the run stops. `program` is
     /// checked and has no error, and the machine ran nothing yet: the text of each string
     /// literal of the program is put in its memory first, as an executable holds it.
-    pub fn call(&mut self, program: &Program, entry: DefId) -> Outcome {
+    pub fn call(&mut self, program: &Program, entry: InstanceId) -> Outcome {
         assert!(
             program.is_sound(),
             "the program is checked and has no error"
@@ -166,7 +167,7 @@ impl Machine {
             "the function called first takes nothing"
         );
         if self.enter(program, entry).is_err() {
-            let at = program.def_location(entry);
+            let at = program.def_location(program.instance(entry).def);
             return Outcome::TooDeep { at };
         }
         self.run(program)
@@ -191,14 +192,17 @@ impl Machine {
     pub fn resume(&mut self, program: &Program, result: Value) -> Result<Outcome, WrongType> {
         assert!(self.is_waiting, "the run did not stop at an external call");
         let frame = *self.frames.last().expect("a call waits in a frame");
-        let mir = program.mir(frame.def);
+        let mir = program.mir(frame.instance);
         let Terminator::Call {
-            callee, dest, next, ..
+            callee: Callee::Instance(callee),
+            dest,
+            next,
+            ..
         } = mir.blocks[frame.block].terminator
         else {
             unreachable!("a call waits at its block's end");
         };
-        let declared = program.signature(callee).ret;
+        let (_, declared) = program.signature_types(callee);
         // A function that never returns has no result at all, and none returns a text.
         if program.is_never(declared)
             || matches!(result, Value::Str(_))
@@ -213,7 +217,7 @@ impl Machine {
             .and_then(|(to, _)| self.memory.write(to, scalar.size(), bits));
         if let Err(what) = written {
             let block = &mir.blocks[frame.block];
-            let at = program.location(frame.def, block.node);
+            let at = program.location(program.instance(frame.instance).def, block.node);
             return Ok(Outcome::Undefined { what, at });
         }
         self.frames
@@ -224,15 +228,15 @@ impl Machine {
     }
 
     /// Begins a call: a frame, and an allocation for each local of the function.
-    fn enter(&mut self, program: &Program, def: DefId) -> Result<(), Full> {
+    fn enter(&mut self, program: &Program, instance: InstanceId) -> Result<(), Full> {
         if self.frames.len() == index::to_usize(self.calls_max) {
             return Err(Full);
         }
-        let mir = program.mir(def);
+        let mir = program.mir(instance);
         let sizes = mir.locals.iter().map(|local| Self::size(program, local.ty));
         let locals = self.memory.enter(sizes)?;
         self.frames.push(Frame {
-            def,
+            instance,
             block: Mir::ENTRY,
             locals,
         });
@@ -252,9 +256,10 @@ impl Machine {
     /// Runs the innermost frame, `frame`, until it calls a function of the program or
     /// returns to one, which is `None`, or the run stops.
     fn run_frame(&mut self, program: &Program, frame: Frame) -> Option<Outcome> {
-        let mir = program.mir(frame.def);
+        let mir = program.mir(frame.instance);
         let locals = frame.locals;
-        let at = |node: NodeId| program.node_location(program.def_file(frame.def), node);
+        let def = program.instance(frame.instance).def;
+        let at = |node: NodeId| program.node_location(program.def_file(def), node);
         let mut block_id = frame.block;
         loop {
             let block = &mir.blocks[block_id];
@@ -313,9 +318,12 @@ impl Machine {
                     block_id = case.map_or(otherwise, |case| case.target);
                 }
                 Terminator::Call { callee, args, .. } => {
+                    let Callee::Instance(callee) = callee else {
+                        unreachable!("a call of a body that runs is of its instance");
+                    };
                     let args = &mir.operands[args];
                     self.frames.last_mut().expect("a frame runs").block = block_id;
-                    if program.defs[callee].kind == DefKind::ExternFn {
+                    if program.is_extern(callee) {
                         self.args.clear();
                         self.arg_texts.clear();
                         let (params, _) = program.signature_types(callee);
@@ -334,6 +342,7 @@ impl Machine {
                             }
                         }
                         self.is_waiting = true;
+                        let callee = program.instance(callee).def;
                         return Some(Outcome::Extern(ExternCall { callee }));
                     }
                     if self.enter(program, callee).is_err() {
@@ -358,7 +367,7 @@ impl Machine {
                         self.memory.leave(locals);
                         return Some(Outcome::Returned);
                     };
-                    let caller_mir = program.mir(caller.def);
+                    let caller_mir = program.mir(caller.instance);
                     let call = &caller_mir.blocks[caller.block];
                     let Terminator::Call { dest, next, .. } = call.terminator else {
                         unreachable!("a caller waits at a call");
@@ -371,7 +380,7 @@ impl Machine {
                         .and_then(|(to, ty)| self.memory.copy(result, to, Self::size(program, ty)));
                     self.memory.leave(locals);
                     if let Err(what) = copied {
-                        let at = program.location(caller.def, call.node);
+                        let at = program.location(program.instance(caller.instance).def, call.node);
                         return Some(Outcome::Undefined { what, at });
                     }
                     self.frames.last_mut().expect("the caller's frame").block = next;

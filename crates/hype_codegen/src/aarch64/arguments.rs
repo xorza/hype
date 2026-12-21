@@ -165,7 +165,9 @@ fn main() { }",
         );
         let params = |name: &str| {
             let mut bodies = program.bodies();
-            let (def, _) = bodies.find(|&(def, _)| program.name(def) == name).unwrap();
+            let (def, _) = bodies
+                .find(|&(instance, _)| program.name(program.instance(instance).def) == name)
+                .unwrap();
             program.signature_types(def).0
         };
         let mut arguments = Arguments::default();
@@ -223,7 +225,9 @@ fn main() { }",
         // Five structs of 2^62 bytes are more than is counted, and the count stays there.
         let (huge, _) = fixture::huge();
         let mut bodies = huge.bodies();
-        let (five, _) = bodies.find(|&(def, _)| huge.name(def) == "five").unwrap();
+        let (five, _) = bodies
+            .find(|&(instance, _)| huge.name(huge.instance(instance).def) == "five")
+            .unwrap();
         arguments.assign(&huge, huge.signature_types(five).0);
         let copy_at = |nth: usize| match arguments.args()[nth] {
             Arg::Copied { copy_at, size, .. } => (copy_at, size),

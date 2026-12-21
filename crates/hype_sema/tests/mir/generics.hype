@@ -1,0 +1,26 @@
+// A generic body is lowered once, with its parameters; each instance is it with the
+// arguments put in, its calls of the instances it makes.
+struct Pair[A, B] { first: A, second: B }
+
+fn pair[A, B](first: A, second: B) -> Pair[A, B] {
+    Pair(first: first.move(), second: second.move())
+}
+
+fn second[A, B](pair: Pair[A, B]) -> B {
+    let Pair(first, second) = pair.move()
+    first.drop()
+    second
+}
+
+fn both[T](x: T, y: T) -> Pair[T, T] { pair(x.move(), y.move()) }
+
+struct Buffer[comptime N: usize] { used: usize }
+
+fn left[comptime N: usize](buffer: Buffer[N]) -> usize { N - buffer.used }
+
+fn main() {
+    let p = both(1_i64, 2)
+    let s = second(p.move())
+    let l = left(Buffer[8](used: 3))
+    let q = second(pair(true, 2_u8))
+}

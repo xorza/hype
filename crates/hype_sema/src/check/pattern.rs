@@ -3,7 +3,7 @@
 use hype_collections::{IdList, index};
 use hype_syntax::{BinaryOp, Mutability, Node, NodeId, NodeList, TokenId, UnaryOp};
 
-use crate::check::{Checker, Expect, FieldsOf, Reach};
+use crate::check::{Checker, Expect, FieldsOf, Reach, Written};
 use crate::hir::{BindingId, Expr, ExprId, Pat, PatId};
 use crate::program::def::{DefId, DefKind};
 use crate::program::error::{Expected, FieldsOwner, OrDiffers, SemaError};
@@ -40,11 +40,19 @@ pub(super) struct OrFrame {
     first_end: Option<usize>,
 }
 
-/// What a struct or a variant pattern names.
+/// What a struct or a variant pattern names, with the generic arguments written after the
+/// type.
 #[derive(Debug, Clone, Copy)]
 enum Constructor {
-    Struct(DefId),
-    Variant { ty: TyId, variant: u32 },
+    Struct {
+        def: DefId,
+        written: Written,
+    },
+    Variant {
+        def: DefId,
+        variant: u32,
+        written: Written,
+    },
 }
 
 impl Checker<'_> {
@@ -94,16 +102,32 @@ impl Checker<'_> {
             }
             Node::Tuple { fields } => self.tuple_pattern(fields, ty, node),
             Node::Call { callee, args } => match self.constructor(callee) {
-                Ok(Constructor::Struct(def)) => {
-                    let named = self.names.intern(TyKind::Adt { def });
-                    let ty = self.pattern_ty(named, ty, node);
-                    self.fields_pattern(FieldsOf::Struct(def), args, ty, node)
+                Ok(Constructor::Struct { def, written }) => {
+                    let Ok((named, ty)) = self.pattern_adt(def, written, ty, node) else {
+                        self.patterns_alone(args);
+                        return self.push_pat(Pat::Wild, self.error, node);
+                    };
+                    let TyKind::Adt { args: adt_args, .. } = self.kind(named) else {
+                        unreachable!("a struct pattern names a struct");
+                    };
+                    let of = FieldsOf::Struct {
+                        def,
+                        args: adt_args,
+                    };
+                    self.fields_pattern(of, args, ty, node)
                 }
-                Ok(Constructor::Variant { ty: named, variant }) => {
-                    let ty = self.pattern_ty(named, ty, node);
-                    if self.names.program.variant_fields(named, variant).is_empty() {
+                Ok(Constructor::Variant {
+                    def,
+                    variant,
+                    written,
+                }) => {
+                    let Ok((named, ty)) = self.pattern_adt(def, written, ty, node) else {
+                        self.patterns_alone(args);
+                        return self.push_pat(Pat::Wild, self.error, node);
+                    };
+                    if !self.has_fields(def, variant) {
                         let at = self.names.at(node);
-                        let of = FieldsOwner::Variant { ty: named, variant };
+                        let of = FieldsOwner::Variant { def, variant };
                         self.names.error(SemaError::VariantForm { of, at });
                         self.patterns_alone(args);
                         return self.push_pat(Pat::Wild, self.error, node);
@@ -117,11 +141,17 @@ impl Checker<'_> {
                 }
             },
             Node::Field { .. } => match self.constructor(node) {
-                Ok(Constructor::Variant { ty: named, variant }) => {
-                    let ty = self.pattern_ty(named, ty, node);
-                    if !self.names.program.variant_fields(named, variant).is_empty() {
+                Ok(Constructor::Variant {
+                    def,
+                    variant,
+                    written,
+                }) => {
+                    let Ok((_, ty)) = self.pattern_adt(def, written, ty, node) else {
+                        return self.push_pat(Pat::Wild, self.error, node);
+                    };
+                    if self.has_fields(def, variant) {
                         let at = self.names.at(node);
-                        let of = FieldsOwner::Variant { ty: named, variant };
+                        let of = FieldsOwner::Variant { def, variant };
                         self.names.error(SemaError::VariantForm { of, at });
                         return self.push_pat(Pat::Wild, self.error, node);
                     }
@@ -129,9 +159,9 @@ impl Checker<'_> {
                     self.push_pat(Pat::Variant { variant, fields }, ty, node)
                 }
                 // A struct's value names its fields.
-                Ok(Constructor::Struct(def)) => {
+                Ok(Constructor::Struct { def, .. }) => {
                     let at = self.names.at(node);
-                    let of = FieldsOwner::Ty(self.names.intern(TyKind::Adt { def }));
+                    let of = FieldsOwner::Def(def);
                     self.names.error(SemaError::VariantForm { of, at });
                     self.push_pat(Pat::Wild, self.error, node)
                 }
@@ -173,6 +203,33 @@ impl Checker<'_> {
         self.error
     }
 
+    /// The type a pattern that names the struct or enum `def`, with the generic arguments
+    /// `written`, matches where a value of `ty` is matched, as [`pattern_ty`](Self::pattern_ty)
+    /// says, after the type it names, whose arguments are known by the end of the statement:
+    /// those not written are `ty`'s where that is of `def`.
+    fn pattern_adt(
+        &mut self,
+        def: DefId,
+        written: Written,
+        ty: TyId,
+        node: NodeId,
+    ) -> Result<(TyId, TyId), Reported> {
+        if written.is_none()
+            && let TyKind::Adt { def: of, .. } = self.kind(ty)
+            && of == def
+        {
+            return Ok((ty, ty));
+        }
+        let args = self.item_args(def, written, node)?;
+        let named = self.names.intern(TyKind::Adt { def, args });
+        let matched = self.pattern_ty(named, ty, node);
+        // A value of no type known, or of another, states none of the arguments.
+        if matched == self.error || matches!(self.kind(ty), TyKind::Error | TyKind::Never) {
+            self.forget_args(args);
+        }
+        Ok((named, matched))
+    }
+
     /// Checks the patterns of fields whose types are not known, each against nothing.
     fn patterns_alone(&mut self, args: NodeList) {
         for nth in 0..args.len() {
@@ -186,24 +243,35 @@ impl Checker<'_> {
     }
 
     /// What the callee of a struct or a variant pattern names: `Point`, `geometry.Point`,
-    /// `Shape.Circle` or `geometry.Shape.Circle`.
+    /// `Shape.Circle` or `geometry.Shape.Circle`, with the generic arguments written after
+    /// the type: `Point[i32]`, `Shape[f64].Circle`.
     fn constructor(&mut self, callee: NodeId) -> Result<Constructor, Reported> {
+        let (callee, written) = match self.names.node(callee) {
+            Node::Bracket { base, args } => (base, Some(args)),
+            _ => (callee, None),
+        };
         let named = match self.names.node(callee) {
             Node::Name => self.names.name(self.names.first_token(callee))?,
             Node::Field { base, name } => {
                 if let Some(module) = self.module_before_dot(base) {
                     Named::Def(self.names.member(module, name)?)
                 } else {
-                    let Some(owner) = self.named_before_dot(base) else {
+                    let Some((owner, owner_written)) = self.named_before_dot(base) else {
                         self.expected(Expected::Type, base);
                         return Err(Reported(()));
                     };
-                    let owner = owner?;
-                    return match owner {
+                    // A variant takes no arguments of its own.
+                    if written.is_some() {
+                        return Err(self.names.unsupported(callee));
+                    }
+                    return match owner? {
                         Named::Def(def) if self.names.program.defs[def].kind == DefKind::Enum => {
                             let variant = self.variant_named(def, name)?;
-                            let ty = self.names.intern(TyKind::Adt { def });
-                            Ok(Constructor::Variant { ty, variant })
+                            Ok(Constructor::Variant {
+                                def,
+                                variant,
+                                written: owner_written,
+                            })
                         }
                         _ => {
                             self.expected(Expected::Type, base);
@@ -216,7 +284,7 @@ impl Checker<'_> {
         };
         match named {
             Named::Def(def) if self.names.program.defs[def].kind == DefKind::Struct => {
-                Ok(Constructor::Struct(def))
+                Ok(Constructor::Struct { def, written })
             }
             _ => {
                 self.expected(Expected::Type, callee);
@@ -232,9 +300,8 @@ impl Checker<'_> {
         if let Some(&variant) = self.names.program.variant_indices.get(&(def, symbol)) {
             return Ok(variant);
         }
-        let ty = self.names.intern(TyKind::Adt { def });
         let at = self.names.at_token(name);
-        Err(self.names.error(SemaError::NoVariant { ty, at }))
+        Err(self.names.error(SemaError::NoVariant { def, at }))
     }
 
     /// A number literal pattern, written at `literal` with `-` before it where
@@ -370,7 +437,7 @@ impl Checker<'_> {
                 variant,
                 fields: list,
             },
-            FieldsOf::Struct(_) | FieldsOf::Tuple(_) => Pat::Fields(list),
+            FieldsOf::Struct { .. } | FieldsOf::Tuple(_) => Pat::Fields(list),
         };
         self.push_pat(pat, ty, node)
     }

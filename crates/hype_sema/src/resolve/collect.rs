@@ -47,17 +47,15 @@ impl Collector<'_> {
             Node::Impl {
                 attributes,
                 safety,
-                generics,
                 implemented,
                 items,
                 ..
             } => {
-                // What its functions mean is not known under a marker, under `unsafe`, with
-                // parameters or as a trait's, so none of them is declared.
+                // What its functions mean is not known under a marker, under `unsafe` or as a
+                // trait's, so none of them is declared.
                 let first = |list: NodeList| (!list.is_empty()).then(|| self.nth(module, list, 0));
                 if let Some(node) = first(attributes)
                     .or_else(|| (safety == Safety::Unsafe).then_some(item))
-                    .or_else(|| first(generics))
                     .or(implemented)
                 {
                     return self.unsupported(module, node);
