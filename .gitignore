@@ -6,3 +6,6 @@
 
 /.claude/settings.local.json
 /.claude/scheduled_tasks.lock
+
+# What Zed builds in a dev extension: the grammars checked out at their pin, and their wasm.
+/editors/zed/grammars/
