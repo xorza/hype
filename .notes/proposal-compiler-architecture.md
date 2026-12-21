@@ -230,6 +230,17 @@ states each as the language's rule; this section keeps the reasons and the sourc
   `division by zero`, `index out of bounds`. Refused: `SIGABRT`, as Zig and C's `abort`, which a
   debugger stops at, where the shell adds its own line, the interpreter would kill itself to
   match, and Windows has no signal; status 2, as Go, which is also a usage error's.
+- **A panic names its file from the package's folder, with `/` on every system**:
+  `src/main.hype:3:5` for the package being built, `std/src/vec.hype:10:5` for a dependency,
+  under its folder's name. The executable then holds nothing of the machine that built it, and
+  the same source gives the same bytes from any folder and host; `hype interpret` prints the
+  same line. As Go's `-trimpath` records a file by its module and not its place on disk
+  ([`go build`](https://pkg.go.dev/cmd/go#hdr-Compile_packages_and_dependencies)), and Rust's
+  `trim-paths` ([RFC 3127](https://rust-lang.github.io/rfcs/3127-trim-paths.html)). Refused:
+  the path as a compile error prints it, from the folder `hype` ran in with the host's
+  separators, as first built, where `hype build ../app` wrote `../app/src/main.hype` into the
+  program. Cost: a panic and a compile error name one file two ways where `hype` runs from
+  another folder.
 - **A program panics by calling `panic("index {i} out of range")`**, an `@intrinsic` function
   that takes a `Fmt` and returns `Never`: a built-in type with no value, taken wherever any type
   is expected, which is also the type of `return`, `break`, `continue`, `fail` and a `loop`
@@ -325,6 +336,11 @@ states each as the language's rule; this section keeps the reasons and the sourc
   any trait after `uses`, where the name is also a bound and a `dyn` type, so an effect could
   be stored, against `DESIGN.md`; the five effects that reach the system as the only ones, where a
   database or a GPU hides under `Net`. Cost: a keyword and a built-in marker.
+- **An operation's result holds no reference into its implementation, and a closure passed to
+  an operation of `E` does not use `E`**, nor does a plain function passed as one. With them an
+  implementation is reached by one operation at a time, though a closure and the function it
+  is passed to both hold it: Effects, under Decisions for batches 6 to 16, has the reasons and
+  what was refused.
 - **A closure's effect is the implementation in force where the closure is written.** In
   `players.each(|p| print(p.hp))` nothing inside `each`, which declares no `Out`, redirects the
   closure, and a reader finds the implementation by looking outward from it. As Effekt's
@@ -720,7 +736,7 @@ pub enum Need { Mir(InstanceId), Layout(TyId) }
 pub struct ExternCall { pub callee: DefId }
 pub struct WrongType;                                    // a result of another type than the external function declares
 impl Machine {
-    pub fn new(fuel: u64) -> Self;                       // a step is a statement or the end of a block
+    pub fn new(fuel: u64, calls_max: u32) -> Self;       // a step is a statement or the end of a block; `calls_max` calls inside one another
     pub fn call(&mut self, program: &Program, entry: InstanceId) -> Outcome;                   // a function that takes nothing; runs until the run stops
     pub fn args(&self) -> &[Value];                      // of the external call the run stopped at
     pub fn resume(&mut self, program: &Program, result: Value) -> Result<Outcome, WrongType>;  // after `Outcome::Extern`, with what the caller did
@@ -944,18 +960,19 @@ hype run <dir>                = build; then
 | Instantiation depth of generics, and of the bounds a trait's solving follows | 128 | a `SemaError` naming the chain |
 | Comptime evaluations waiting on each other | 128 | a `SemaError` naming the chain |
 | A struct's size | under 2⁶³ bytes | `SemaError::TooLarge` |
-| Interpreter frames | 10 000 | `Outcome::TooDeep` |
+| Calls inside one another in one comptime evaluation | 10 000 | `Outcome::TooDeep` |
 | The frame of a compiled function: its locals and what its calls pass | 2²⁴ − 32 bytes, so every offset in it is one or two `add` | `CodegenError::FrameTooLarge` |
 | The code of one compiled function | 1 MiB, a conditional branch's reach | `CodegenError::FunctionTooLarge` |
 | A call's distance in an executable | 128 MiB, `bl`'s reach | `LinkError::TooLarge` |
 | The stack of a compiled program | the system's | the kernel ends the program by a signal |
-| Bytes of the locals of the interpreter's frames | 8 MiB | `Outcome::TooDeep` |
+| Bytes of the locals of the interpreter's frames, each call charged 16 beside its own | 8 MiB | `Outcome::TooDeep` |
 | Interpreter steps of one comptime evaluation | `fuel`, 100 million | `Outcome::OutOfFuel`, reported with the limit |
 
 Each number is a constant beside the code it limits, with this reason: large enough that written
 code does not reach it, small enough that the failure is an error message and not a hang or a
-stack overflow. `hype interpret` runs a program with `fuel` at `u64::MAX`: a program may run as
-long as it likes.
+stack overflow. `hype interpret` runs a program with `fuel` at `u64::MAX`, as a program may run as
+long as it likes, and with no bound on its calls but the bytes, about what the executable's
+stack holds.
 
 ## Tests
 
@@ -1015,7 +1032,7 @@ with its item.
   the test hooks are written through the backend's own assembler.
 - **A frame larger than a page touches every page as it grows**, so none steps over the guard
   below the stack. A stack overflow ends the program by the kernel's
-  signal; the interpreter's 10 000 frames are its own bound.
+  signal; the interpreter ends a run at the 8 MiB of its frames, and comptime at 10 000 calls.
 - **`hype build` takes `--target <arch>-<os>`**, `aarch64-linux`, as Zig names a target. It is
   the host where the host is a target and required elsewhere, and `hype run` builds for the host
   alone. The executable goes to `build/<target>/<package>` in the package folder unless
@@ -1050,7 +1067,9 @@ with its item.
 - **Read from `DESIGN.md`'s examples, not asked**: a field is reached through a reference and a
   method call borrows or takes its receiver by what the method declares, as `q.hp -= 10`,
   `v.push(4)` and `defer f.close()` are written; `*r` reads and writes through a reference, as
-  in Rust; a temporary and a returned value need no `.move()`.
+  in Rust; a temporary and a returned value need no `.move()`; a reference result of a function
+  with no reference parameter refers to the program's constant data, as
+  `fn pick_name() -> &Str` returns a literal.
 
 ### Types
 
@@ -1085,8 +1104,23 @@ with its item.
   block; the entry point passes `main` the `@default` ones. No stack of handlers and no global,
   as Effekt's capability passing (research: Semantics).
 - **A closure holds the pairs of the effects its type does not write**, beside its captures,
-  so it cannot outlive the call it is passed to, by the same borrow check as any capture. An
-  effect its type writes is a hidden parameter of its function.
+  so it cannot outlive the implementation, as a capture by `&` cannot outlive what it borrows.
+  An effect its type writes is a hidden parameter of its function.
+- **A pair is a capability: copied freely, held as long as a `&` would be, and never a loan of
+  the implementation.** A closure and the function it is passed to may then use one effect, as
+  `timed("load", || print("done"))` does where `timed` uses `Out` too. Two rules, under
+  Language, keep the `&mut Self` of a running operation the only one in use: its result holds
+  no reference into the implementation, so `Signature::result_from` of an operation never
+  names `self`, and what is passed to an operation of `E` as a `fn` does not use `E`. An
+  implementation declares no effect, so nothing else inside an operation reaches a pair.
+  Refused: the pairs checked as the `&mut dyn` parameters they are laid out as, sound with no
+  rule and an error wherever a closure and its callee use one effect, `DESIGN.md`'s own
+  wrapper among them; the pairs unchecked with no rule, where
+  `let x = Store.first()  f()  print(x)` reads freed memory once `f` is `|| Store.clear()`;
+  operations over `&Self` with the state behind `unsafe`, where every fake needs
+  `unsafe = true`. Effekt and Koka have no `&mut` and so no answer to copy: the argument is
+  this document's own. Cost: an operation returns what it owns or fills a buffer of the
+  caller's, never a view of its implementation's state.
 
 ### The library
 
@@ -1125,15 +1159,30 @@ Small; `DESIGN.md` lists each under "Not decided yet", and each is asked when it
   it may.
 - **Batch 8.** Whether an arm nothing reaches is an error.
 - **Batch 9.** Whether `&Array[T, N]` is taken where `&[T]` is expected, or `a[..]` is written.
+  How a type parameter's default is written, which `DESIGN.md`'s `Vec[T]` beside
+  `Vec[T, &Arena]` needs and does not show: until it is decided, `A = Heap`, as Rust.
 - **Batch 10.** Whether `a += b` on a type with its own `+` is `a = a + b` or a trait of its own.
-- **Batch 13.** How the library reaches macOS, where `syscall` has no meaning the system
-  keeps: until it is decided `syscall` is Linux's alone.
+  Whether an operator borrows or takes operands whose type is not copied, as `a == b` on two
+  `String`s and `a + b` on two matrices. Whether a trait method's result depends on `self`
+  whatever type implements the trait, a view among them: until it is decided it does. Which
+  bounds `@derive(Trait)` gives the parameters of a generic type. How a type gives `a[i]`, for
+  `&v[0]` and for `v[0] = x`.
+- **Batch 11.** What `if let` takes: an `Option` alone or a `Result` too, a pattern for the
+  value, an `else`. Whether `else` after a `Result` may drop its error unnamed, as
+  `DESIGN.md`'s `load("a.toml") else default_config()` does.
+- **Batch 12.** Whether `?` and `fail` in a closure leave the closure, or are refused as
+  `return` is.
+- **Batch 13.** How a function that is safe only under a condition says so, as there is no
+  `unsafe fn`: until it is decided only an `extern fn` and an intrinsic the compiler knows
+  need an `unsafe` block. Whether a raw pointer is copied: until it is decided it is, as
+  `DESIGN.md`'s example uses `p` three times. How the library reaches macOS, where `syscall`
+  has no meaning the system keeps: until it is decided `syscall` is Linux's alone.
 - **Batch 14.** Whether a must-close type may be the type argument of a generic function, and
   how such a function says it never drops one.
 - **Batch 15.** The name of the character type, which `DESIGN.md` has a literal for and no
   name. Until it is decided a character literal is not checked.
 - **Later.** Whether a struct's layout is promised to `unsafe` code. Whether `main` may return a
-  `Result`.
+  `Result`. How a program reads its arguments and ends with a status of its own.
 
 # Part 2: Plan
 
@@ -1143,6 +1192,13 @@ every feature lands in the interpreter and, from batch 6, in the backend in the 
 
 ## Batch 7: References and ownership
 
+- [ ] A panic line names its file from the package's folder with `/`: `Program::panic_line`
+  builds the path from the module's own, and no longer reads `SourceFile::name`. Tests: a
+  `run/` case built from another folder prints `src/main.hype:…`; the datum's exact bytes.
+- [ ] `Machine::new` takes the bound on calls, and a call is charged 16 bytes of the 8 MiB:
+  `hype interpret` passes none, a test 10 000. Tests: `interpret/too_deep` ends at the bytes;
+  a `run/` case that recurses 20 000 deep, on both engines; a function with no locals that
+  calls itself ends at the bound.
 - [ ] Inherent `impl` blocks, methods and `Self`; `&T`, `&mut T` and `*r`; a field through a
   reference, a receiver borrowed or taken by the call. Tests: the `Hir` of `q.hp -= 10`, and of
   one method called on a value, on a `&` and on a `&mut`.
@@ -1189,9 +1245,11 @@ every feature lands in the interpreter and, from batch 6, in the backend in the 
   `A = Heap`, as `DESIGN.md`'s `Vec[T]` beside `Vec[T, &Arena]` needs; value parameters,
   `comptime N: usize`, their arguments literals until batch 16. `Arg`, `Instance`, substitution; arguments written, as
   `Vec[i32].new(a)`, or inferred inside the statement. A generic function is checked once, and
-  `Program::check` collects the instances. Tests: the instances of a program, exactly; the depth
-  bound's error and its chain; a default used and one overridden; `v.push(x)` of a `T` that is
-  a reference allowed, where batch 7 refuses a reference parameter stored through another.
+  `Program::check` collects the instances, to a bound on their number set with this item: the
+  depth of 128 holds none, as two calls a level reach 2¹²⁸ under it. Tests: the instances of a
+  program, exactly; the depth bound's error and its chain; the number bound's; a default used
+  and one overridden; `v.push(x)` of a `T` that is a reference allowed, where batch 7 refuses
+  a reference parameter stored through another.
 - [ ] `Array[T, N]`, `[a, b, c]`, an index and its bounds check; `&[T]` and `&mut [T]`, two
   words; `a[i..j]`. Tests: the layout of each; a panic at `len` and none at `len - 1`; a slice of
   a slice; `Array[u8, 2]` and `Array[u8, 3]` are two types; a function over `comptime N: usize`
@@ -1203,7 +1261,8 @@ every feature lands in the interpreter and, from batch 6, in the backend in the 
   a cycle `LoadError::Cycle`; a `use` path that starts with a dependency's name. `library/std`
   begins with `ops`, `cmp` and `marker`. Tests: the exact `Manifest` of one and of two
   dependencies, and each malformed value; a path into a dependency resolved; a private item of
-  one refused; a cycle of two packages; one package reached by two paths loaded once.
+  one refused; a cycle of two packages; one package reached by two paths loaded once; a panic
+  in a dependency, its line under the dependency's folder name.
 - [ ] `@lang(…)`: `LangItem`, `LangItems`, and an `@lang` `impl` of a built-in type. An item
   under `@lang` declares the language's name it stands for, as `Option`, which no other item
   may. Tests: one item twice; one of the wrong kind; an unknown name; a method the library
@@ -1274,7 +1333,10 @@ every feature lands in the interpreter and, from batch 6, in the backend in the 
   `@default` impls, and its `heap`; the pairs a closure holds. Tests: the exact `Mir` parameters
   of a function with two effects; nested `with`; a `with` inside a callee that does not reach
   the closure passed to it; a closure with an unwritten effect that escapes, its exact
-  `BorrowError`; `main` with an effect that has no `@default`.
+  `BorrowError`; `main` with an effect that has no `@default`; a closure that uses `Out` passed
+  to a function that uses `Out`, allowed; an operation whose result refers into its
+  implementation, and a closure that uses `E` passed to an operation of `E`, each its exact
+  error.
 - [ ] `@must_close`: a type that holds one is one; the check in the move dataflow, `.drop()`
   refused, a pattern that takes one apart. Tests: `DESIGN.md`'s `read` and `bad`; a value closed
   on one branch alone; one taken apart outside its module; a destructor on one; an `Option` of
@@ -1310,8 +1372,8 @@ every feature lands in the interpreter and, from batch 6, in the backend in the 
 - [ ] A comptime value as a type's argument; equal values, one type. Tests: `Array[u8, MAX]`
   against `Array[u8, 64]`; a `let` value refused.
 - [ ] `comptime if` and `comptime for`: the branch not taken is not checked, the loop is
-  unrolled. Tests: an error in the branch not taken is not reported; the `Hir` of a loop over
-  three fields.
+  unrolled, to a bound on its turns set with this item. Tests: an error in the branch not taken
+  is not reported; the `Hir` of a loop over three fields; a loop past the bound.
 - [ ] Reflection: `Type` values, `T.name`, `T.fields`, `T.variants`, `T.is_copy`,
   `T.is_number`, `x.get(f)`, `x.field(name)`. Such a function is checked for each instance,
   through `BodyKey::Instance`, and its error names the instance. Tests: `DESIGN.md`'s `debug`
@@ -1618,7 +1680,14 @@ Taken while the plan was carried out; each stays when its item is deleted.
   Pipeline): a read past a local or of padding is caught where it happens. The flags are a
   byte each and not a `BitSet`, so a run of them is filled, tested and copied as a slice. An
   allocation that ended keeps its buffers for the next call. The locals of all frames hold
-  8 MiB, a thread's stack on Linux, and `Outcome::TooDeep` is past it as past 10 000 frames.
+  8 MiB, a thread's stack on Linux, and `Outcome::TooDeep` is past it.
+- **`hype interpret` recurses as deep as those 8 MiB hold, and comptime 10 000 calls.**
+  `Machine::new` takes the bound on calls as it takes fuel, and each call is charged 16 bytes
+  beside its locals, what an aarch64 frame saves at least, so a function with no locals ends
+  too, near 524 000 calls. A program that recurses 20 000 deep then runs on both engines, as a
+  `run/` case must. Refused: 10 000 calls for both, as first built, where `hype interpret`
+  refused what `hype run` executes. Cost: the two still part at the edge, as a compiled frame
+  holds copies the interpreter does not count.
 - **A body is lowered only when nothing is wrong with it**: no error reported while it was
   checked, and no error type in it. So the lowering and the interpreter meet no `Error`.
 - **A block's number is the order it is entered in**, and a block nothing reaches, as after a

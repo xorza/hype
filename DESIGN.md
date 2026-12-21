@@ -88,6 +88,7 @@ with Clock = FakeClock(t: start) {
 ```
 
 - An implementation declares no effects of its own: it touches the world in its `unsafe` code.
+- An operation's result does not refer into the implementation: it depends on the operation's other reference parameters alone. A closure passed to an operation of an effect cannot use that effect. So an implementation is reached by one operation at a time, and a closure and the function it is passed to may use the same effect.
 - `main` may list an effect only where one implementation is marked `@default`, on a type with no fields. The program starts with that one. The library marks the ones that reach the system.
 
 ### Allocators
@@ -235,7 +236,7 @@ loop {
 ```
 
 - No parentheses around the condition; braces are required.
-- `loop` does not return a value, nor do `while` and an `if` without `else`: each has the type `()`. The branches of an `if` with `else` have one type, which is the `if`'s.
+- `loop` does not return a value, nor do `while` and an `if` without `else`: each has the type `()`, and a `loop` with no `break` the type `Never`. The branches of an `if` with `else` have one type, which is the `if`'s.
 - `break` leaves the innermost loop and `continue` goes to its next turn.
 - Loops have no labels. Nested loops are exited through a function with `return`.
 
@@ -599,7 +600,7 @@ if let p = world.find(id) { print(p.hp) }
 
 A panic ends the program immediately, without stack unwinding; this simplifies the backend. It is the only thing a function can do without showing it in its signature. At compile time a panic becomes a compile error.
 
-- A panic prints `path:line:col: panic: message` on standard error and the program exits with status 101, the same when interpreted.
+- A panic prints `path:line:col: panic: message` on standard error and the program exits with status 101, the same when interpreted. The path starts at the package's folder, `src/main.hype`, and a dependency's at its folder's name, `std/src/vec.hype`, with `/` on every system.
 - A program panics by calling the built-in `panic("index {i} out of range")`. The built-in checks print fixed text: `integer overflow`, `division by zero`, `index out of bounds`.
 - `panic` returns `Never`: the built-in type with no value, taken wherever any type is expected. It is also the type of `return`, `break`, `continue`, `fail` and a `loop` with no `break`. A function that never returns declares it: `fn fatal(message: &Str) -> Never`.
 
@@ -626,7 +627,7 @@ Comptime code has no effects and no `Heap`: calling a function that `uses` anyth
 
 ### Reflection
 
-A type parameter carries information available at compile time: `T.name`, `T.fields` (each with `f.name` and `f.type`), `T.variants` for an enum, `T.is_copy`. A field is read through its description with `x.get(f)`, or by name with `x.field(f.name)` when the value is of another type.
+A type parameter carries information available at compile time: `T.name`, `T.fields` (each with `f.name` and `f.type`), `T.variants` for an enum, `T.is_copy`, `T.is_number`. A field is read through its description with `x.get(f)`, or by name with `x.field(f.name)` when the value is of another type.
 
 ```
 fn debug[T](x: &T) uses Out {
@@ -752,7 +753,18 @@ fn update(w: &mut World) uses Clock, Out {
 - The name of the character type. Until it is decided a character literal is not checked.
 - Whether a `match` arm that nothing reaches is an error.
 - Whether `&Array[T, N]` is taken where `&[T]` is expected, or `a[..]` is written.
+- How a type parameter's default is written, as `Vec[T]` beside `Vec[T, &Arena]` needs one.
 - Whether `a += b` on a type with its own `+` is `a = a + b` or a trait of its own.
+- Whether an operator borrows or takes operands whose type is not copied: `a == b` on two `String`s, `a + b` on two matrices.
+- Whether a trait method's result depends on `self` whatever type implements the trait. Until it is decided it does.
+- Which bounds `@derive(Trait)` gives the parameters of a generic type.
+- How a type gives `a[i]`, for `&v[0]` and for `v[0] = x`.
+- What `if let` takes: an `Option` alone or a `Result` too, a pattern for the value, an `else`.
+- Whether `else` after a `Result` may drop its error unnamed.
+- Whether `?` and `fail` in a closure leave the closure, or are refused as `return` is.
+- How a function that is safe only under a condition says so, as there is no `unsafe fn`.
+- Whether a raw pointer is copied. Until it is decided it is.
 - Whether a must-close type may be the type argument of a generic function.
 - Whether a struct's layout is promised to `unsafe` code.
 - Whether `main` may return a `Result`.
+- How a program reads its arguments and ends with a status of its own.
