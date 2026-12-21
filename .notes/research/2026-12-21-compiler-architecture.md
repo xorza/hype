@@ -51,6 +51,9 @@ Facts the architecture proposal cites. Each names its source; nothing here is a 
 - **rustc marks "an error was already reported" with a zero-sized token**, `ErrorGuaranteed`, so a
   later stage neither reports it again nor forgets that it happened
   ([ErrorGuaranteed](https://rustc-dev-guide.rust-lang.org/diagnostics/error-guaranteed.html)).
+- **Miri answers the interpreted program's system calls itself**, in isolation from the host
+  unless `-Zmiri-disable-isolation` asks for "the real system APIs"
+  ([Miri](https://github.com/rust-lang/miri)).
 
 ## Syntax
 
@@ -75,9 +78,16 @@ Facts the architecture proposal cites. Each names its source; nothing here is a 
 - **Linear values**: Austral checks that a value of a linear type is used exactly once on every
   path, which is the rule a must-close type needs
   ([linear types](https://austral-lang.org/linear-types)).
-- **Match exhaustiveness** is decided by Maranget's usefulness algorithm, which rustc uses
+- **Match exhaustiveness and unreachable arms are one question, usefulness**; rustc's algorithm
+  "is inspired from the one described in" Maranget's paper
   ([paper](http://moscova.inria.fr/~maranget/papers/warn/index.html),
-  [rustc](https://rustc-dev-guide.rust-lang.org/pat-exhaustive-checking.html)).
+  [rustc_pattern_analysis](https://doc.rust-lang.org/nightly/nightly-rustc/rustc_pattern_analysis/usefulness/index.html)).
+- **Effekt and Koka declare an effect by its operations**: Effekt as
+  `interface fileNotFound { … }`, Koka as `effect raise { … }`
+  ([Effekt: effect handlers](https://effekt-lang.org/docs/concepts/effect-handlers),
+  [Koka book](https://koka-lang.github.io/koka/doc/book.html)).
+- **Zig's comptime code has no side effects**: "no syscalls, no IO"
+  ([Hashimoto](https://mitchellh.com/writing/zig-comptime-conditional-disable)).
 
 ## Backends without LLVM
 
@@ -117,3 +127,37 @@ Facts the architecture proposal cites. Each names its source; nothing here is a 
   [matklad on testing](https://matklad.github.io/2021/05/31/how-to-test.html)).
 - **A library that takes bytes and returns bytes, with the I/O in its caller**, is the sans-I/O
   shape ([sans-io](https://sans-io.readthedocs.io/)).
+
+## Ownership
+
+- **rustc decides drops after borrow checking, by dataflow**: where a value may or may not have
+  been moved, "one valid model for these rules is to keep a boolean flag (a 'drop flag')", and the
+  pass that turns each drop into none, an unconditional one or one behind a flag is drop
+  elaboration ([rustc dev guide](https://rustc-dev-guide.rust-lang.org/mir/drop-elaboration.html)).
+- **A method call's receiver is borrowed in two phases**, which is what allows "nested method
+  calls such as `vec.push(vec.len())`"
+  ([rustc dev guide](https://rustc-dev-guide.rust-lang.org/borrow-check/two-phase-borrows.html)).
+- **Austral ends a linear value by destructuring it**: "The file variable is consumed by being
+  destructured", in the module that sees the record's fields
+  ([specification](https://austral.github.io/spec/spec.html)).
+- **Swift ends a noncopyable value without its `deinit` by `discard self`**, in a consuming
+  method declared with the type
+  ([SE-0390](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0390-noncopyable-structs-and-enums.md)).
+
+## Library
+
+- **rustc finds the library's items it must know by an attribute**: "The marker is the attribute
+  `#[lang = "..."]`"
+  ([unstable book](https://doc.rust-lang.org/unstable-book/language-features/lang-items.html)).
+- **Gleam lists its standard library as a dependency**: a new project's `gleam.toml` holds
+  `gleam_stdlib = ">= 1.0.0 and < 2.0.0"` ([Writing Gleam](https://gleam.run/writing-gleam/)).
+- **A Rust program that panics on its main thread ends "with code 101"**
+  ([std: `panic!`](https://doc.rust-lang.org/std/macro.panic.html)).
+
+## Native code
+
+- **An aarch64 Linux kernel runs pages of 4, 16 or 64 KiB**, so LLD aligns an aarch64
+  executable's segments to 65 536 bytes ([D25079](https://reviews.llvm.org/D25079)).
+- **AAPCS64 passes integers and pointers in `x0` to `x7`, floats in `v0` to `v7`, and the address
+  of a large result in `x8`**
+  ([AAPCS64](https://github.com/ARM-software/abi-aa/blob/main/aapcs64/aapcs64.rst)).
