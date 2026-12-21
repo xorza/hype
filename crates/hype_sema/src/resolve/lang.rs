@@ -1,0 +1,275 @@
+//! The items the compiler finds in a library, held to the shape it needs of each.
+
+use alloc::vec::Vec;
+
+use hype_collections::index;
+use hype_source::Location;
+use hype_syntax::{BitWidth, IntType, Mutability, NodeId, Safety, Signedness, TokenId};
+
+use crate::program::Program;
+use crate::program::builtin::Builtin;
+use crate::program::def::{DefId, DefKind};
+use crate::program::error::{LangUse, SemaError};
+use crate::program::generic_param::GenericKind;
+use crate::program::lang::{LangFieldTy, LangItem, LangMarker};
+use crate::program::lang_operator::LangOperator;
+use crate::program::reported::Reported;
+use crate::program::signature::Signature;
+use crate::program::ty::{TyId, TyKind};
+use crate::resolve::Resolver;
+
+impl Resolver<'_> {
+    /// The library's item `item`, taken at `at` as `by` says: an error where no package
+    /// declares it.
+    pub(crate) fn lang_def(
+        &mut self,
+        item: LangItem,
+        by: LangUse,
+        at: Location,
+    ) -> Result<DefId, Reported> {
+        match self.program.lang.get(item) {
+            Some(def) => Ok(def),
+            None => Err(self.error(SemaError::LangMissing { item, by, at })),
+        }
+    }
+
+    /// Whether `def`, the struct marked as `item`, has the shape the compiler builds it by:
+    /// one type parameter, and the fields `item` names in their order, each of its type.
+    fn is_lang_struct(&self, item: LangItem, def: DefId) -> bool {
+        let program = &*self.program;
+        let Some(fields) = program.adt_fields(def) else {
+            return false;
+        };
+        let generics = program.generics[def].clone();
+        let params =
+            &program.generic_params[index::to_usize(generics.start)..index::to_usize(generics.end)];
+        let fields = program.fields(fields);
+        params.len() == item.params().len()
+            && params
+                .iter()
+                .all(|param| matches!(param.kind, GenericKind::Ty { .. }))
+            && fields.len() == item.fields().len()
+            && fields.iter().zip(item.fields()).all(|(field, shape)| {
+                program.symbols[field.name] == *shape.name
+                    && match (shape.ty, program.types[field.ty]) {
+                        (LangFieldTy::Param(nth), TyKind::Param(param)) => param.index == nth,
+                        (LangFieldTy::Item(item), TyKind::Adt { def, args }) => {
+                            program.lang.get(item) == Some(def) && args == Program::NO_ARGS
+                        }
+                        (LangFieldTy::Unit, TyKind::Unit) => true,
+                        _ => false,
+                    }
+            })
+    }
+
+    /// Whether the name at `token`, which no binding has, is `Some`, `None`, `Ok` or `Err`:
+    /// a pattern that writes one matches the variant, as no binding is named so.
+    pub(crate) fn is_lang_variant(&self, token: TokenId) -> bool {
+        matches!(
+            Builtin::from_name(self.token_text(token)),
+            Some(Builtin::LangVariant(_))
+        )
+    }
+
+    /// Reports each lang item of another shape than the compiler's, once its variants are
+    /// read. An error where one is, or is read with an error of its own: the compiler calls
+    /// and builds each as it states it, so no body means anything beside such a library.
+    pub(crate) fn lang_shapes(&mut self) -> Result<(), Reported> {
+        let items: Vec<_> = self.program.lang.iter().collect();
+        let mut shapes = Ok(());
+        for (item, def) in items {
+            let is_shape = match item.kind() {
+                DefKind::Trait => self.is_lang_trait(item, def),
+                DefKind::Fn => self
+                    .signature(def)
+                    .map(|signature| self.is_runtime_typed(item, def, signature)),
+                DefKind::Struct => match self.program.adt_fields(def) {
+                    Some(_) => Ok(self.is_lang_struct(item, def)),
+                    None => Err(Reported(())),
+                },
+                _ => match self.enum_variants(def) {
+                    Ok(_) => Ok(self.is_lang_enum(item, def)),
+                    Err(reported) => Err(reported),
+                },
+            };
+            match is_shape {
+                Ok(true) => {}
+                Ok(false) => {
+                    let at = self.program.def_location(def);
+                    shapes = Err(self.error(SemaError::LangShape { item, at }));
+                }
+                Err(reported) => shapes = Err(reported),
+            }
+        }
+        shapes
+    }
+
+    /// Whether the trait `def` holds what the compiler calls of `item`, each as it is called,
+    /// where no signature of those is in error. A marker trait holds nothing; another may
+    /// hold more, which is the library's.
+    fn is_lang_trait(&mut self, item: LangItem, def: DefId) -> Result<bool, Reported> {
+        if self.program.generics[def].len() != 1 + item.params().len() {
+            return Ok(false);
+        }
+        if item.items().is_empty() {
+            let mut owners = self.program.trait_items.keys().map(|&(owner, _)| owner);
+            return Ok(!owners.any(|owner| owner == def));
+        }
+        for declared in item.items() {
+            let name = self.program.symbols.intern(declared.name);
+            let Some(&found) = self.program.trait_items.get(&(def, name)) else {
+                return Ok(false);
+            };
+            if self.program.defs[found].kind != declared.kind() {
+                return Ok(false);
+            }
+            let Some(shape) = declared.signature else {
+                continue;
+            };
+            // A function's own parameters, which a call does not state, are none.
+            if self.program.generics[found].len() != self.program.generics[def].len() {
+                return Ok(false);
+            }
+            let signature = self.signature(found)?;
+            let program = &*self.program;
+            let params = &program.ty_lists[signature.params];
+            let is_typed = params.len() == shape.params.len()
+                && params
+                    .iter()
+                    .zip(shape.params)
+                    .all(|(&param, &(_, shape))| program.is_lang_ty(param, shape))
+                && program.is_lang_ty(signature.ret, shape.ret);
+            if !is_typed {
+                return Ok(false);
+            }
+        }
+        // A number has an operator's trait with no impl, which would state any other item.
+        let program = &*self.program;
+        let mut declared = program.trait_items.iter();
+        Ok(!LangOperator::is_trait(item)
+            || declared.all(|(&(owner, name), &found)| {
+                owner != def
+                    || program.has_default(found)
+                    || item
+                        .items()
+                        .iter()
+                        .any(|known| *known.name == program.symbols[name])
+            }))
+    }
+
+    /// Whether `runtime_alloc` or `runtime_free`, `def`, of `signature`, is declared as an
+    /// executable's heap calls it: of no generic parameter and safe, given a `*mut` to a
+    /// struct of none first, and `runtime_free` the one `runtime_alloc` is given.
+    fn is_runtime_typed(&mut self, item: LangItem, def: DefId, signature: Signature) -> bool {
+        let usize_ty = self.intern(TyKind::Int(IntType::Usize));
+        let bytes = self.bytes_ptr();
+        let program = &*self.program;
+        let params = &program.ty_lists[signature.params];
+        let Some((&state, rest)) = params.split_first() else {
+            return false;
+        };
+        let is_state = match program.types[state] {
+            TyKind::Ptr {
+                mutability: Mutability::Mutable,
+                pointee,
+            } => matches!(
+                program.types[pointee],
+                TyKind::Adt { def, args } if program.defs[def].kind == DefKind::Struct
+                    && args == Program::NO_ARGS
+            ),
+            _ => false,
+        };
+        let is_ret = match item {
+            LangItem::RuntimeAlloc => {
+                *rest == [usize_ty, usize_ty] && program.is_option_of(signature.ret, bytes)
+            }
+            LangItem::RuntimeFree => {
+                *rest == [bytes, usize_ty, usize_ty] && program.types[signature.ret] == TyKind::Unit
+            }
+            _ => unreachable!("the runtime's functions are these two"),
+        };
+        // `runtime_alloc`'s first parameter, where it is read without an error.
+        let alloc = program.lang.get(LangItem::RuntimeAlloc);
+        let is_shared = match alloc.filter(|_| item == LangItem::RuntimeFree) {
+            Some(alloc) => match self.signature(alloc) {
+                Ok(alloc) => self.program.ty_lists[alloc.params].first() == Some(&state),
+                Err(Reported(())) => true,
+            },
+            None => true,
+        };
+        self.program.generics[def].is_empty()
+            && signature.safety == Safety::Safe
+            && is_state
+            && is_ret
+            && is_shared
+    }
+
+    /// `*mut u8`, which the heap gives and takes.
+    pub(super) fn bytes_ptr(&mut self) -> TyId {
+        let u8_ty = self.intern(TyKind::Int(IntType::Bits {
+            signedness: Signedness::Unsigned,
+            width: BitWidth::new(8).expect("8 bits is a width"),
+        }));
+        self.intern(TyKind::Ptr {
+            mutability: Mutability::Mutable,
+            pointee: u8_ty,
+        })
+    }
+
+    /// Whether the enum `def`, whose variants are read, has the shape of the lang item
+    /// `item`.
+    fn is_lang_enum(&self, item: LangItem, def: DefId) -> bool {
+        let program = &*self.program;
+        let generics = program.generics[def].clone();
+        let params =
+            &program.generic_params[index::to_usize(generics.start)..index::to_usize(generics.end)];
+        let is_param = |ty: TyId, nth: u32| matches!(program.types[ty], TyKind::Param(param) if param.index == nth);
+        let variants = program.variants(def);
+        params.len() == item.params().len()
+            && params
+                .iter()
+                .all(|param| matches!(param.kind, GenericKind::Ty { .. }))
+            && variants.len() == item.variants().len()
+            && variants
+                .iter()
+                .zip(item.variants())
+                .all(|(variant, shape)| {
+                    let fields = program.fields(variant.fields.clone());
+                    program.symbols[variant.name] == *shape.name
+                        && match (shape.holds, fields) {
+                            (Some(nth), [field]) => is_param(field.ty, nth),
+                            (None, []) => true,
+                            _ => false,
+                        }
+                })
+    }
+
+    /// Whether `ty` is the lang item `Target`, of its shape, of fields of the shapes of
+    /// `Arch` and `Os`: what the compiler builds `target()`'s answer of.
+    pub(super) fn is_lang_target(&mut self, ty: TyId) -> bool {
+        let Some(target) = self.program.lang.get(LangItem::Target) else {
+            return false;
+        };
+        let is_target = self.program.types[ty]
+            == TyKind::Adt {
+                def: target,
+                args: Program::NO_ARGS,
+            };
+        is_target
+            && self.struct_fields(target).is_ok()
+            && self.is_lang_struct(LangItem::Target, target)
+            && [LangItem::Arch, LangItem::Os].into_iter().all(|item| {
+                let def = self.program.lang.get(item);
+                def.is_some_and(|def| {
+                    self.enum_variants(def).is_ok() && self.is_lang_enum(item, def)
+                })
+            })
+    }
+
+    /// Whether a marker is `@lang`, which the collector reads where items are declared.
+    pub(super) fn is_lang(&self, attribute: NodeId) -> bool {
+        let file = self.program.modules[self.module].file;
+        let (ast, text) = (&self.program.asts[file], self.program.files[file].text());
+        LangMarker::read(ast, text, attribute) != LangMarker::Other
+    }
+}

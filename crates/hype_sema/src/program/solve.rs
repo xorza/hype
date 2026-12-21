@@ -2,15 +2,16 @@ use alloc::vec;
 use alloc::vec::Vec;
 use core::ops::Range;
 
+use crate::program::Program;
 use crate::program::def::{DefId, Parent};
 use crate::program::impl_block::ImplId;
 use crate::program::instance::Instance;
 use crate::program::lang::LangItem;
 use crate::program::lang_operator::LangOperator;
+use crate::program::ownership::CopyRule;
 use crate::program::reported::Reported;
 use crate::program::trait_ref::TraitRef;
 use crate::program::ty::{Arg, ArgsId, AssocTy, ClosureTy, DynTy, FnTy, TyId, TyKind};
-use crate::program::{CopyRule, Program};
 use crate::value::{Value, ValueId};
 use hype_collections::index;
 use hype_syntax::IntType;

@@ -1,0 +1,230 @@
+//! The generic parameters a definition declares, and their marks.
+
+use hype_collections::index;
+use hype_syntax::{IntType, Node, NodeId, NodeList, NumberType};
+
+use crate::program::builtin::Builtin;
+use crate::program::def::{Def, Parent};
+use crate::program::error::SemaError;
+use crate::program::generic_param::{GenericKind, GenericParam, Held, TyDefault};
+use crate::program::impl_block::{ImplBlock, ImplOf};
+use crate::program::lazy::Lazy;
+use crate::program::reported::Reported;
+use crate::program::ty::Closing;
+use crate::resolve::{Defaults, Resolver};
+
+impl Resolver<'_> {
+    /// Reads the generic parameters of every `impl` block and every definition, in their
+    /// order: an item of a block or of a trait takes the block's or the trait's first, and a
+    /// trait's first is `Self`. An impl `@derive` stands for takes its type's. Its types are
+    /// read where it is named: a default's when first taken.
+    pub(crate) fn generics(&mut self) {
+        for block in self.program.impls.ids() {
+            let ImplBlock { module, node, of } = self.program.impls[block];
+            self.enter(module);
+            let start = index::from_usize(self.program.generic_params.len());
+            // A derived impl's are its type's, which are read below.
+            if !matches!(
+                of,
+                ImplOf::Trait {
+                    derived: Some(_),
+                    ..
+                }
+            ) {
+                let Node::Impl { generics, .. } = self.node(node) else {
+                    unreachable!("a written block's node is its `impl`");
+                };
+                self.generic_list(generics, start, Defaults::Refused);
+            }
+            let run = start..index::from_usize(self.program.generic_params.len());
+            let row = self.program.impl_generics.push(run);
+            debug_assert_eq!(row, block);
+        }
+        for def in self.program.defs.ids() {
+            let Def {
+                module,
+                node,
+                parent,
+                ..
+            } = self.program.defs[def];
+            self.enter(module);
+            let start = index::from_usize(self.program.generic_params.len());
+            let before = match parent {
+                Parent::Module => 0..0,
+                Parent::Impl(block) => self.program.impl_generics[block].clone(),
+                Parent::Trait(owner) => self.program.generics[owner].clone(),
+                Parent::Body(_) => unreachable!("a closure has the parameters of its body"),
+            };
+            self.program
+                .generic_params
+                .extend_from_within(index::to_usize(before.start)..index::to_usize(before.end));
+            let (list, defaults) = match self.node(node) {
+                Node::Fn { generics, .. } => (generics, Defaults::Refused),
+                Node::Struct { generics, .. } | Node::Enum { generics, .. } => {
+                    (generics, Defaults::Last)
+                }
+                Node::Trait {
+                    attributes,
+                    generics,
+                    ..
+                } => {
+                    let name = self.program.symbols.intern("Self");
+                    let closing = self.trait_markers(attributes);
+                    self.program.generic_params.push(GenericParam {
+                        name,
+                        kind: GenericKind::Ty {
+                            default: None,
+                            closing,
+                        },
+                        node,
+                        held: Held::default(),
+                    });
+                    (generics, Defaults::Refused)
+                }
+                _ => (NodeList::default(), Defaults::Refused),
+            };
+            self.generic_list(list, start, defaults);
+            let run = start..index::from_usize(self.program.generic_params.len());
+            let row = self.program.generics.push(run);
+            debug_assert_eq!(row, def);
+        }
+        for block in self.program.impls.ids() {
+            if let ImplOf::Trait {
+                derived: Some(def), ..
+            } = self.program.impls[block].of
+            {
+                let run = self.program.generics[def].clone();
+                let start = index::from_usize(self.program.generic_params.len());
+                self.program
+                    .generic_params
+                    .extend_from_within(index::to_usize(run.start)..index::to_usize(run.end));
+                self.program.impl_generics[block] =
+                    start..index::from_usize(self.program.generic_params.len());
+            }
+        }
+    }
+
+    /// Reads a list of generic parameters, the next of the run that starts at `start`, each
+    /// pushed even where something is wrong with it, so each stays at the position its
+    /// argument is written at.
+    fn generic_list(&mut self, list: NodeList, start: u32, defaults: Defaults) {
+        let mut first_default = None;
+        for nth in 0..list.len() {
+            let node = self.nth(list, nth);
+            let (name, kind) = match self.node(node) {
+                // Its bound is read with every definition's, once traits are.
+                Node::TypeParam {
+                    attributes,
+                    name,
+                    default,
+                    ..
+                } => {
+                    let closing = self.param_markers(attributes);
+                    let default = default.and_then(|default| match defaults {
+                        Defaults::Last => Some(TyDefault {
+                            node: default,
+                            ty: Lazy::Pending,
+                        }),
+                        Defaults::Refused => {
+                            let at = self.at(default);
+                            self.error(SemaError::DefaultRefused { at });
+                            None
+                        }
+                    });
+                    (name, GenericKind::Ty { default, closing })
+                }
+                Node::ValueParam { name, ty } => {
+                    (name, GenericKind::Value(self.value_param_ty(ty)))
+                }
+                _ => unreachable!("a tree with no error holds whole parameters"),
+            };
+            match (kind, first_default) {
+                (
+                    GenericKind::Ty {
+                        default: Some(_), ..
+                    },
+                    None,
+                ) => first_default = Some(node),
+                (
+                    GenericKind::Ty {
+                        default: Some(_), ..
+                    },
+                    Some(_),
+                ) => {}
+                (_, Some(first)) => {
+                    let (at, default) = (self.at(node), self.at(first));
+                    self.error(SemaError::DefaultNotLast { at, default });
+                }
+                (_, None) => {}
+            }
+            let symbol = self.symbol(name);
+            let run = index::to_usize(start)..self.program.generic_params.len();
+            let first = self.program.generic_params[run]
+                .iter()
+                .find(|param| param.name == symbol)
+                .map(|param| param.node);
+            if self.declarable(name).is_ok()
+                && let Some(first) = first
+            {
+                let (Node::TypeParam { name: first, .. } | Node::ValueParam { name: first, .. }) =
+                    self.node(first)
+                else {
+                    unreachable!("a generic parameter's node is its declaration");
+                };
+                let (at, first) = (self.at_token(name), self.at_token(first));
+                self.error(SemaError::Redeclared { at, first });
+            }
+            self.program.generic_params.push(GenericParam {
+                name: symbol,
+                kind,
+                node,
+                held: Held::default(),
+            });
+        }
+    }
+
+    /// Reads the markers of a type parameter: `@must_close` is the one it takes.
+    fn param_markers(&mut self, attributes: NodeList) -> Closing {
+        let mut closing = Closing::Dropped;
+        for nth in 0..attributes.len() {
+            let attribute = self.nth(attributes, nth);
+            if self.is_marker(attribute, "must_close") {
+                closing = Closing::MustClose;
+            } else {
+                self.unsupported(attribute);
+            }
+        }
+        closing
+    }
+
+    /// What a trait's markers say of its `Self`: a trait marked `@must_close` is implemented
+    /// for a must-close type, and its default bodies never drop `Self`. Its `@lang` is read
+    /// where items are declared.
+    fn trait_markers(&mut self, attributes: NodeList) -> Closing {
+        let mut closing = Closing::Dropped;
+        for nth in 0..attributes.len() {
+            let attribute = self.nth(attributes, nth);
+            if self.is_lang(attribute) {
+                continue;
+            }
+            if self.is_marker(attribute, "must_close") {
+                closing = Closing::MustClose;
+            } else {
+                self.unsupported(attribute);
+            }
+        }
+        closing
+    }
+
+    /// The type of a value parameter, written at `node`: an integer type's name.
+    fn value_param_ty(&mut self, node: NodeId) -> Result<IntType, Reported> {
+        if self.node(node) == Node::Name
+            && let Some(Builtin::Number(NumberType::Int(ty))) =
+                Builtin::from_name(self.token_text(self.first_token(node)))
+        {
+            return Ok(ty);
+        }
+        let at = self.at(node);
+        Err(self.error(SemaError::ValueParamType { at }))
+    }
+}

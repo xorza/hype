@@ -1,0 +1,726 @@
+//! The type a type expression names.
+
+use alloc::vec::Vec;
+
+use hype_collections::index;
+use hype_syntax::{
+    Asyncness, IntType, Mutability, Node, NodeId, NodeList, NumberLiteral, NumberType, UnaryOp,
+    Visibility,
+};
+
+use crate::program::builtin::Builtin;
+use crate::program::comptime::ComptimeValue;
+use crate::program::def::{DefId, DefKind};
+use crate::program::error::{ArgOf, Expected, SemaError};
+use crate::program::generic_param::{GenericKind, GenericParam, TyDefault};
+use crate::program::impl_block::Owner;
+use crate::program::lazy::Lazy;
+use crate::program::reported::Reported;
+use crate::program::ty::{Arg, Closing, DynTy, FnTy, ParamTy, TupleField, TyId, TyKind};
+use crate::resolve::{Behind, ClosingArg, Local, Named, Resolver, SelfOf};
+use crate::value::{Value, ValueId};
+
+impl Resolver<'_> {
+    /// The type written at `node`, in what something of `visibility` declares: a `pub`
+    /// item's parameter, result or `pub` field, which names only `pub` types, or anything
+    /// else, as a body, which names any. A private type named for a `pub` item is reported
+    /// and is the type all the same.
+    pub(crate) fn ty(&mut self, node: NodeId, visibility: Visibility) -> TyId {
+        self.ty_behind(node, visibility, Behind::Nothing)
+    }
+
+    /// The type written at `node`, which a reference reaches where `behind` says so.
+    fn ty_behind(&mut self, node: NodeId, visibility: Visibility, behind: Behind) -> TyId {
+        let (base, written) = match self.node(node) {
+            Node::Unit => return self.intern(TyKind::Unit),
+            Node::Paren { inner } => return self.ty_behind(inner, visibility, behind),
+            Node::Tuple { fields } => return self.tuple_ty(fields, visibility),
+            Node::Unary {
+                op: op @ (UnaryOp::Ref | UnaryOp::RefMut),
+                operand,
+            } => {
+                let mutability = match op {
+                    UnaryOp::Ref => Mutability::Shared,
+                    _ => Mutability::Mutable,
+                };
+                let pointee = self.ty_behind(operand, visibility, Behind::Reference);
+                return self.reference(mutability, pointee);
+            }
+            // A pointer is one word, to a value whose size its type states.
+            Node::Unary {
+                op: op @ (UnaryOp::Deref | UnaryOp::DerefMut),
+                operand,
+            } => {
+                let mutability = match op {
+                    UnaryOp::Deref => Mutability::Shared,
+                    _ => Mutability::Mutable,
+                };
+                let pointee = self.ty_behind(operand, visibility, Behind::Nothing);
+                if self.program.types[pointee] == TyKind::Error {
+                    return pointee;
+                }
+                return self.intern(TyKind::Ptr {
+                    mutability,
+                    pointee,
+                });
+            }
+            Node::Dyn { ty, marks } => return self.dyn_ty(ty, marks, visibility, behind, node),
+            Node::FnType {
+                asyncness,
+                params,
+                ret,
+                uses,
+                marks,
+            } => {
+                // An `async fn`, the effects a `fn` names and a mark after it are not
+                // checked yet.
+                if asyncness == Asyncness::Async || !uses.is_empty() || !marks.is_empty() {
+                    self.unsupported(node);
+                    return self.intern(TyKind::Error);
+                }
+                return self.fn_ty(params, ret, visibility);
+            }
+            Node::Bracket { base, args } => (base, Some(args)),
+            // `[u8]`: a slice, which a reference reaches.
+            Node::Array { items } if items.len() == 1 => {
+                // Where its number of values would be is not decided, as a `Str`'s.
+                if behind == Behind::Nothing {
+                    self.unsupported(node);
+                    return self.intern(TyKind::Error);
+                }
+                let elem = self.ty(self.nth(items, 0), visibility);
+                if self.program.types[elem] == TyKind::Error {
+                    return elem;
+                }
+                let at = self.at(node);
+                self.closing_arg(ClosingArg {
+                    ty: elem,
+                    of: ArgOf::Element,
+                    closing: Closing::Dropped,
+                    at,
+                });
+                return self.intern(TyKind::Slice(elem));
+            }
+            _ => (node, None),
+        };
+        let named = match self.node(base) {
+            Node::Name => {
+                let token = self.first_token(base);
+                let symbol = self.symbol(token);
+                if let Some((nth, param)) = self.generic_named(symbol) {
+                    return self.param_ty(nth, param, written, node);
+                }
+                if let Some(owner) = self.self_of
+                    && Builtin::from_name(self.token_text(token)) == Some(Builtin::SelfType)
+                {
+                    return match (owner, written) {
+                        (Ok(of), None) => self.self_of_ty(of),
+                        (Ok(_), Some(_)) => self.not_generic(node),
+                        (Err(Reported(())), _) => self.intern(TyKind::Error),
+                    };
+                }
+                self.name(token)
+            }
+            Node::Field { base: inner, name } if self.is_type_name(inner) => {
+                if written.is_some() {
+                    return self.not_generic(node);
+                }
+                let of = self.ty(inner, visibility);
+                return self.assoc_ty(of, name, node);
+            }
+            Node::Field { base, name } => self.module_at(base).and_then(|module| {
+                let def = self.member(module, name)?;
+                Ok(Named::Def(def))
+            }),
+            _ => Err(self.unsupported(base)),
+        };
+        if let Ok(Named::Def(def)) = named
+            && matches!(self.program.defs[def].kind, DefKind::Struct | DefKind::Enum)
+        {
+            self.held_to(visibility, def, base);
+            return self.adt_ty(def, written, visibility, node);
+        }
+        if named == Ok(Named::Builtin(Builtin::Array)) {
+            return self.array_ty(written, visibility, node);
+        }
+        if written.is_some() && named.is_ok() {
+            return self.not_generic(node);
+        }
+        let ty = match named {
+            Ok(Named::Builtin(Builtin::Number(NumberType::Int(ty)))) => TyKind::Int(ty),
+            Ok(Named::Builtin(Builtin::Number(NumberType::Float(ty)))) => TyKind::Float(ty),
+            Ok(Named::Builtin(Builtin::Bool)) => TyKind::Bool,
+            Ok(Named::Builtin(Builtin::Never)) => TyKind::Never,
+            Ok(Named::Builtin(Builtin::Str)) => match behind {
+                Behind::Reference => TyKind::Str,
+                // Where its length would be is not decided: a value of no size the type
+                // states.
+                Behind::Nothing => {
+                    self.unsupported(node);
+                    TyKind::Error
+                }
+            },
+            Ok(Named::Builtin(Builtin::Unchecked)) => {
+                self.unsupported(node);
+                TyKind::Error
+            }
+            Ok(Named::Builtin(Builtin::SelfType)) => {
+                unreachable!("`Self` is named as the struct it stands for")
+            }
+            Ok(Named::Builtin(Builtin::Lang(_) | Builtin::LangVariant(_))) => {
+                unreachable!("the library's items are named as they are")
+            }
+            Ok(Named::Builtin(Builtin::Array)) => unreachable!("read above"),
+            Ok(Named::Def(def)) => match self.program.defs[def].kind {
+                DefKind::Fn | DefKind::ExternFn | DefKind::Trait | DefKind::Comptime => {
+                    self.not_a_type(node)
+                }
+                // Reported where it is declared.
+                DefKind::Effect => TyKind::Error,
+                DefKind::Struct | DefKind::Enum => unreachable!("read above"),
+                DefKind::Closure => unreachable!("a closure has no name a program writes"),
+                DefKind::AssocType => unreachable!("an associated type is named after its type"),
+            },
+            Ok(Named::Module(_) | Named::Variant { .. }) => self.not_a_type(node),
+            Err(Reported(())) => TyKind::Error,
+        };
+        self.intern(ty)
+    }
+
+    /// `dyn Trait` written at `node`, of the trait written at `trait_node` and the marks
+    /// `marks` after it, which a reference reaches where `behind` says so. Whether the trait
+    /// and its arguments are ones a `dyn` takes is asked where a body makes one.
+    fn dyn_ty(
+        &mut self,
+        trait_node: NodeId,
+        marks: NodeList,
+        visibility: Visibility,
+        behind: Behind,
+        node: NodeId,
+    ) -> TyId {
+        // A `dyn` held by value, in a `Box`, waits for the library's containers, and `Send`
+        // and `Sync` for threads.
+        if behind == Behind::Nothing || !marks.is_empty() {
+            self.unsupported(node);
+            return self.intern(TyKind::Error);
+        }
+        let mut args = Vec::new();
+        let Ok(def) = self.trait_written(trait_node, visibility, &mut args) else {
+            return self.intern(TyKind::Error);
+        };
+        let args = self.program.args.intern(&args);
+        self.intern(TyKind::Dyn(DynTy { def, args }))
+    }
+
+    /// `Array[T, N]` written at `node`, with the arguments `written`: the type of its values,
+    /// which may not be must-close, and their number, a `usize`.
+    fn array_ty(
+        &mut self,
+        written: Option<NodeList>,
+        visibility: Visibility,
+        node: NodeId,
+    ) -> TyId {
+        let found = written.map_or(0, NodeList::len);
+        let (Some(written), 2) = (written, found) else {
+            let at = self.at(node);
+            self.error(SemaError::ArrayArgs { found, at });
+            return self.intern(TyKind::Error);
+        };
+        let (elem_node, len_node) = (self.nth(written, 0), self.nth(written, 1));
+        let elem = self.ty(elem_node, visibility);
+        let len = self.value_arg(len_node, IntType::Usize);
+        if self.program.types[elem] == TyKind::Error {
+            return elem;
+        }
+        let at = self.at(elem_node);
+        self.closing_arg(ClosingArg {
+            ty: elem,
+            of: ArgOf::Element,
+            closing: Closing::Dropped,
+            at,
+        });
+        match len {
+            Ok(len) => self.intern(TyKind::Array { elem, len }),
+            Err(Reported(())) => self.intern(TyKind::Error),
+        }
+    }
+
+    /// The generic parameter at a position of the scope, written as a type at `node`, with
+    /// the arguments `written` where it has them.
+    fn param_ty(
+        &mut self,
+        nth: u32,
+        param: GenericParam,
+        written: Option<NodeList>,
+        node: NodeId,
+    ) -> TyId {
+        if written.is_some() {
+            return self.not_generic(node);
+        }
+        match param.kind {
+            GenericKind::Ty { closing, .. } => self.intern(TyKind::Param(ParamTy {
+                index: nth,
+                name: param.name,
+                closing,
+            })),
+            GenericKind::Value(_) => {
+                let kind = self.not_a_type(node);
+                self.intern(kind)
+            }
+        }
+    }
+
+    /// The type of the `impl` block's struct or enum, `owner`, with the block's parameters
+    /// for its own, as `Self` stands for it.
+    /// The type of an `impl` block for `owner`, with the block's parameters for the type's,
+    /// as `Self` stands for it: an array's are `T` and `N`, in this order.
+    pub(super) fn owner_ty(&mut self, owner: Owner) -> TyId {
+        match owner {
+            Owner::Adt(def) => self.self_ty(def),
+            Owner::Builtin(ty) => ty,
+            Owner::Array => {
+                debug_assert!(
+                    self.generic_scope.len() >= 2,
+                    "an array's block has its `T` and `N`"
+                );
+                match (self.param_arg(0), self.param_arg(1)) {
+                    (Ok(Arg::Ty(elem)), Ok(Arg::Value(len))) => {
+                        self.intern(TyKind::Array { elem, len })
+                    }
+                    _ => self.intern(TyKind::Error),
+                }
+            }
+            Owner::Ptr(mutability) => {
+                debug_assert!(
+                    !self.generic_scope.is_empty(),
+                    "a pointer's block has its `T`"
+                );
+                match self.param_arg(0) {
+                    Ok(Arg::Ty(pointee)) => self.intern(TyKind::Ptr {
+                        mutability,
+                        pointee,
+                    }),
+                    _ => self.intern(TyKind::Error),
+                }
+            }
+        }
+    }
+
+    pub(crate) fn self_ty(&mut self, owner: DefId) -> TyId {
+        let mark = self.args.len();
+        let count = self.program.generics[owner].len();
+        let mut result = Ok(());
+        for nth in 0..index::from_usize(count) {
+            match self.param_arg(nth) {
+                Ok(arg) => self.args.push(arg),
+                Err(reported) => result = Err(reported),
+            }
+        }
+        let ty = match result {
+            Ok(()) => {
+                let args = self.program.args.intern(&self.args[mark..]);
+                TyKind::Adt { def: owner, args }
+            }
+            Err(Reported(())) => TyKind::Error,
+        };
+        self.args.truncate(mark);
+        self.intern(ty)
+    }
+
+    /// Whether `node` is a name of a type parameter, or `Self` where it stands for one, before
+    /// a dot that names an associated type.
+    fn is_type_name(&mut self, node: NodeId) -> bool {
+        if self.node(node) != Node::Name {
+            return false;
+        }
+        let token = self.first_token(node);
+        let symbol = self.symbol(token);
+        self.generic_named(symbol).is_some()
+            || self.self_of.is_some()
+                && Builtin::from_name(self.token_text(token)) == Some(Builtin::SelfType)
+    }
+
+    /// The type parameter named at `node`, or the `Self` of a trait, before the dot of a call
+    /// of a function its bounds give it.
+    pub(crate) fn param_before_dot(&mut self, node: NodeId) -> Option<TyId> {
+        if self.node(node) != Node::Name {
+            return None;
+        }
+        let token = self.first_token(node);
+        let symbol = self.symbol(token);
+        // A binding of the body hides it.
+        if self.local(symbol).is_some() {
+            return None;
+        }
+        if let Some((nth, param)) = self.generic_named(symbol)
+            && let GenericKind::Ty { .. } = param.kind
+        {
+            return match self.param_arg(nth) {
+                Ok(Arg::Ty(ty)) => Some(ty),
+                _ => unreachable!("a type parameter's argument is a type"),
+            };
+        }
+        let is_self = Builtin::from_name(self.token_text(token)) == Some(Builtin::SelfType);
+        (is_self && self.self_of == Some(Ok(SelfOf::Trait))).then(|| self.self_of_ty(SelfOf::Trait))
+    }
+
+    /// Reports arguments written for what takes none, at `node`.
+    fn not_generic(&mut self, node: NodeId) -> TyId {
+        let at = self.at(node);
+        self.error(SemaError::NotGeneric { at });
+        self.intern(TyKind::Error)
+    }
+
+    /// The struct or enum `def` written at `node`, with the arguments `written`: a
+    /// parameter after them takes its default. A type with an argument that is an error is
+    /// the error.
+    fn adt_ty(
+        &mut self,
+        def: DefId,
+        written: Option<NodeList>,
+        visibility: Visibility,
+        node: NodeId,
+    ) -> TyId {
+        let mark = self.args.len();
+        let params = self.program.generics[def].clone();
+        let count = params.end - params.start;
+        let found = written.map_or(0, NodeList::len);
+        let at = self.at(node);
+        let mut result = if found > count {
+            Err(self.error(SemaError::GenericArgCount { def, found, at }))
+        } else {
+            Ok(())
+        };
+        for nth in 0..count {
+            if result.is_err() {
+                break;
+            }
+            let param = self.program.generic_params[index::to_usize(params.start + nth)];
+            let arg = match (written, param.kind) {
+                (Some(written), _) if nth < found => {
+                    let arg = self.nth(written, nth);
+                    self.arg(def, param, arg, visibility)
+                }
+                (
+                    _,
+                    GenericKind::Ty {
+                        default: Some(_),
+                        closing,
+                    },
+                ) => {
+                    let default = self.default_ty(def, nth);
+                    let before = self.program.args.intern(&self.args[mark..]);
+                    let ty = self.program.subst(default, before);
+                    self.closing_arg(ClosingArg {
+                        ty,
+                        of: ArgOf::Param {
+                            def,
+                            name: param.name,
+                        },
+                        closing,
+                        at,
+                    });
+                    Ok(Arg::Ty(ty))
+                }
+                _ => Err(self.error(SemaError::GenericArgCount { def, found, at })),
+            };
+            match arg {
+                Ok(Arg::Ty(ty)) if self.program.types[ty] == TyKind::Error => {
+                    result = Err(Reported(()));
+                }
+                Ok(arg) => self.args.push(arg),
+                Err(reported) => result = Err(reported),
+            }
+        }
+        let ty = match result {
+            Ok(()) => {
+                let args = self.program.args.intern(&self.args[mark..]);
+                TyKind::Adt { def, args }
+            }
+            Err(Reported(())) => TyKind::Error,
+        };
+        self.args.truncate(mark);
+        self.intern(ty)
+    }
+
+    /// Holds the argument of a type parameter to the parameter's mark, now or once every
+    /// struct and enum is known must-close or not.
+    pub(crate) fn closing_arg(&mut self, arg: ClosingArg) {
+        match &mut self.closing_args {
+            Some(pending) => pending.push(arg),
+            None => {
+                if let Some(error) = arg.error(self.program) {
+                    self.error(error);
+                }
+            }
+        }
+    }
+
+    /// The argument written at `node` for the generic parameter `param` of `def`.
+    pub(crate) fn arg(
+        &mut self,
+        def: DefId,
+        param: GenericParam,
+        node: NodeId,
+        visibility: Visibility,
+    ) -> Result<Arg, Reported> {
+        match param.kind {
+            GenericKind::Ty { closing, .. } => {
+                if matches!(
+                    self.node(node),
+                    Node::Int
+                        | Node::Float
+                        | Node::Unary {
+                            op: UnaryOp::Neg | UnaryOp::Not,
+                            ..
+                        }
+                ) {
+                    let kind = self.not_a_type(node);
+                    debug_assert_eq!(kind, TyKind::Error);
+                    return Err(Reported(()));
+                }
+                let ty = self.ty(node, visibility);
+                if self.program.types[ty] == TyKind::Error {
+                    return Err(Reported(()));
+                }
+                let at = self.at(node);
+                self.closing_arg(ClosingArg {
+                    ty,
+                    of: ArgOf::Param {
+                        def,
+                        name: param.name,
+                    },
+                    closing,
+                    at,
+                });
+                Ok(Arg::Ty(ty))
+            }
+            GenericKind::Value(ty) => self.value_arg(node, ty?).map(Arg::Value),
+        }
+    }
+
+    /// The value written at `node` for a value parameter of the type `ty`: an integer
+    /// literal, a value parameter of the type, or a comptime value of it.
+    pub(super) fn value_arg(&mut self, node: NodeId, ty: IntType) -> Result<ValueId, Reported> {
+        let (literal, is_negative) = match self.node(node) {
+            Node::Int => (node, false),
+            Node::Unary {
+                op: UnaryOp::Neg,
+                operand,
+            } if self.node(operand) == Node::Int => (operand, true),
+            Node::Name => {
+                let token = self.first_token(node);
+                let symbol = self.symbol(token);
+                match self.local(symbol) {
+                    Some(Local::Comptime(def)) => return self.comptime_arg(def, node, ty),
+                    Some(Local::Binding(_) | Local::Outer) => {
+                        let at = self.at(node);
+                        return Err(self.error(SemaError::NotComptime { at }));
+                    }
+                    None => {}
+                }
+                return match self.generic_named(symbol) {
+                    Some((nth, param)) if param.kind == GenericKind::Value(Ok(ty)) => {
+                        match self.param_arg(nth)? {
+                            Arg::Value(value) => Ok(value),
+                            Arg::Ty(_) => unreachable!("a value parameter is a value"),
+                        }
+                    }
+                    Some((_, param)) if param.kind == GenericKind::Value(Err(Reported(()))) => {
+                        Err(Reported(()))
+                    }
+                    Some(_) => Err(self.value_arg_error(node, ty)),
+                    None => match self.name(token)? {
+                        Named::Def(def) => self.comptime_arg(def, node, ty),
+                        Named::Module(_) | Named::Variant { .. } | Named::Builtin(_) => {
+                            Err(self.value_arg_error(node, ty))
+                        }
+                    },
+                };
+            }
+            Node::Field { base, name } => {
+                let module = self.module_at(base)?;
+                let def = self.member(module, name)?;
+                return self.comptime_arg(def, node, ty);
+            }
+            _ => return Err(self.value_arg_error(node, ty)),
+        };
+        let text = self.token_text(self.first_token(literal));
+        let number = NumberLiteral::read(text).expect("a tree with no error holds numbers");
+        match number.suffix() {
+            None if !number.has_point_or_exponent() => {}
+            Some(NumberType::Int(suffix)) if suffix == ty => {}
+            _ => return Err(self.value_arg_error(node, ty)),
+        }
+        let value = number
+            .int_value()
+            .and_then(|magnitude| Value::int(ty, magnitude, is_negative));
+        let Some(value) = value else {
+            let at = self.at(node);
+            let ty = NumberType::Int(ty);
+            return Err(self.error(SemaError::LiteralOutOfRange { ty, at }));
+        };
+        Ok(self.program.values.intern(value))
+    }
+
+    /// The value of `def`, written at `node` for a value parameter of the type `ty`, where
+    /// it is a comptime value of the type.
+    fn comptime_arg(&mut self, def: DefId, node: NodeId, ty: IntType) -> Result<ValueId, Reported> {
+        if self.program.defs[def].kind != DefKind::Comptime {
+            return Err(self.value_arg_error(node, ty));
+        }
+        // What a body computes may name any type, so a type that every struct's analysis
+        // reads is read before any is computed.
+        if !self.program.are_structs_read {
+            return Err(self.unsupported(node));
+        }
+        let at = self.at(node);
+        // One of a body was computed where it is declared, so it sees no name of its own.
+        let comptime = self.program.comptime(def, at, &[])?;
+        match comptime.value {
+            ComptimeValue::Value(value) if self.program.types[comptime.ty] == TyKind::Int(ty) => {
+                Ok(value)
+            }
+            ComptimeValue::Value(_) | ComptimeValue::Global(_) => {
+                Err(self.value_arg_error(node, ty))
+            }
+        }
+    }
+
+    fn value_arg_error(&mut self, node: NodeId, ty: IntType) -> Reported {
+        let ty = self.intern(TyKind::Int(ty));
+        let at = self.at(node);
+        self.error(SemaError::ValueArg { ty, at })
+    }
+
+    /// The type the type parameter at the position `nth` of `def` takes where its argument
+    /// is not written, read once: one that needs itself is reported, and is the error.
+    pub(super) fn default_ty(&mut self, def: DefId, nth: u32) -> TyId {
+        let slot = index::to_usize(self.program.generics[def].start + nth);
+        let GenericKind::Ty {
+            default: Some(TyDefault { node, ty }),
+            ..
+        } = self.program.generic_params[slot].kind
+        else {
+            unreachable!("a parameter with a default is read");
+        };
+        if let Lazy::Done(ty) = ty {
+            return ty.unwrap_or_else(|Reported(())| self.intern(TyKind::Error));
+        }
+        if self.defaults_open.contains(&(def, nth)) {
+            let at = self.program.node_location(self.program.def_file(def), node);
+            self.error(SemaError::DefaultCycle { at });
+            return self.intern(TyKind::Error);
+        }
+        self.defaults_open.push((def, nth));
+        let ty = self.away(|resolver| {
+            resolver.enter(resolver.program.defs[def].module);
+            let start = resolver.program.generics[def].start;
+            resolver.generic_scope = start..start + nth;
+            resolver.ty(node, resolver.program.defs[def].visibility)
+        });
+        self.defaults_open.pop();
+        let GenericKind::Ty {
+            default: Some(default),
+            ..
+        } = &mut self.program.generic_params[slot].kind
+        else {
+            unreachable!("read above");
+        };
+        // A circle reported inside reads it as the error already.
+        if default.ty == Lazy::Pending {
+            default.ty = Lazy::Done(Ok(ty));
+        }
+        ty
+    }
+
+    /// A tuple type, `(w: i32, h: i32)`: a field each name once, in any order.
+    /// `fn(A, B) -> R`, of the parameters `params` and the result `ret`, `()` where none is
+    /// written.
+    fn fn_ty(&mut self, params: NodeList, ret: Option<NodeId>, visibility: Visibility) -> TyId {
+        let mut tys = Vec::with_capacity(index::to_usize(params.len()));
+        let mut is_known = true;
+        for nth in 0..params.len() {
+            let ty = self.ty(self.nth(params, nth), visibility);
+            is_known &= self.program.types[ty] != TyKind::Error;
+            tys.push(ty);
+        }
+        let ret = match ret {
+            Some(ret) => self.ty(ret, visibility),
+            None => self.intern(TyKind::Unit),
+        };
+        if !is_known || self.program.types[ret] == TyKind::Error {
+            return self.intern(TyKind::Error);
+        }
+        let params = self.program.ty_lists.intern(&tys);
+        self.intern(TyKind::Fn(FnTy { params, ret }))
+    }
+
+    fn tuple_ty(&mut self, fields: NodeList, visibility: Visibility) -> TyId {
+        let mark = self.tuple_fields.len();
+        let mut result = Ok(());
+        for nth in 0..fields.len() {
+            let field = self.nth(fields, nth);
+            let Node::Labeled { name, value } = self.node(field) else {
+                let at = self.at(field);
+                result = Err(self.error(SemaError::UnlabeledField { at }));
+                continue;
+            };
+            let ty = self.ty(value, visibility);
+            let name_symbol = self.symbol(name);
+            let is_twice = self.tuple_fields[mark..]
+                .iter()
+                .any(|field| field.name == name_symbol);
+            if is_twice {
+                let at = self.at_token(name);
+                result = Err(self.error(SemaError::SetTwice { at }));
+                continue;
+            }
+            self.tuple_fields.push(TupleField {
+                name: name_symbol,
+                ty,
+            });
+        }
+        let ty = match result {
+            Ok(()) => {
+                let mut fields = self.tuple_fields.split_off(mark);
+                let ty = self.program.tuple(&mut fields);
+                self.tuple_fields.extend(fields);
+                ty
+            }
+            Err(Reported(())) => self.intern(TyKind::Error),
+        };
+        self.tuple_fields.truncate(mark);
+        ty
+    }
+
+    /// The type of a reference to a `pointee`.
+    pub(crate) fn reference(&mut self, mutability: Mutability, pointee: TyId) -> TyId {
+        if self.program.types[pointee] == TyKind::Error {
+            return pointee;
+        }
+        self.intern(TyKind::Ref {
+            mutability,
+            pointee,
+        })
+    }
+
+    /// Reports the private `def`, named at `node`, where what names it is `pub`.
+    pub(super) fn held_to(&mut self, visibility: Visibility, def: DefId, node: NodeId) {
+        if visibility == Visibility::Public
+            && self.program.defs[def].visibility == Visibility::Private
+        {
+            let (at, declared) = (self.at(node), self.program.def_location(def));
+            self.error(SemaError::PrivateInPub { at, declared });
+        }
+    }
+
+    fn not_a_type(&mut self, node: NodeId) -> TyKind {
+        let at = self.at(node);
+        self.error(SemaError::Expected {
+            what: Expected::Type,
+            at,
+        });
+        TyKind::Error
+    }
+}

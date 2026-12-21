@@ -1,0 +1,776 @@
+//! Calls: what is named, its generic arguments, and the arguments it takes.
+
+use core::ops::Range;
+
+use hype_collections::index;
+use hype_syntax::{
+    FloatType, Mutability, Node, NodeId, NodeList, NumberType, Safety, TokenId, Visibility,
+};
+
+use crate::check::{
+    BeforeDot, Change, Checker, Expect, Inference, Inferred, Reach, Written, number,
+};
+use crate::hir::{Borrow, Expr, ExprId};
+use crate::program::Program;
+use crate::program::builtin::Builtin;
+use crate::program::def::{Def, DefId, DefKind};
+use crate::program::error::{ArgOf, Expected, FieldsOwner, SemaError};
+use crate::program::generic_param::GenericKind;
+use crate::program::impl_block::Owner;
+use crate::program::reported::Reported;
+use crate::program::signature::{Arity, Signature};
+use crate::program::ty::{Arg, ArgsId, Closing, TyId, TyKind, VarKind};
+use crate::resolve::{ClosingArg, Named};
+use crate::value::Value;
+
+impl Checker<'_> {
+    /// Whether an `extern` function takes a value of the type, called as C calls a function:
+    /// with what a register holds. A type that is an error passes, as its error is reported.
+    /// Holds each argument a call gives past a variadic function's parameters to the types
+    /// C's promotions leave: an `i32`, `u32`, `i64`, `u64`, `isize`, `usize`, `f64` or a raw
+    /// pointer.
+    pub(super) fn check_variadic(&mut self) {
+        for expr in self.exprs.ids() {
+            let Expr::Call { callee, args, .. } = self.exprs[expr] else {
+                continue;
+            };
+            let Ok(signature) = self.names.signature(callee) else {
+                continue;
+            };
+            if signature.arity == Arity::Fixed {
+                continue;
+            }
+            let named = self.names.program.ty_lists[signature.params].len();
+            for nth in named..self.lists[args].len() {
+                let arg = self.lists[args][nth];
+                let ty = self.tys[arg];
+                let is_taken = match self.kind(ty) {
+                    // `isize` and `usize` are 64 bits.
+                    TyKind::Int(int) => matches!(int.bits(), 32 | 64),
+                    TyKind::Float(float) => float == FloatType::F64,
+                    TyKind::Ptr { .. } | TyKind::Error => true,
+                    _ => false,
+                };
+                if !is_taken {
+                    let at = self.names.at(self.node(arg));
+                    self.names.error(SemaError::VariadicType { ty, at });
+                }
+            }
+        }
+    }
+
+    pub(super) fn is_passed_in_a_register(&self, ty: TyId) -> bool {
+        match self.kind(ty) {
+            TyKind::Bool
+            | TyKind::Int(_)
+            | TyKind::Float(_)
+            | TyKind::Ptr { .. }
+            | TyKind::Error => true,
+            TyKind::Unit
+            | TyKind::Never
+            | TyKind::Str
+            | TyKind::Adt { .. }
+            | TyKind::Tuple(_)
+            | TyKind::Array { .. }
+            | TyKind::Slice(_)
+            | TyKind::Dyn(_)
+            | TyKind::Fn(_)
+            | TyKind::Ref { .. }
+            | TyKind::Param(_)
+            | TyKind::Assoc(_) => false,
+            TyKind::Infer(_) => unreachable!("a signature states its types"),
+            TyKind::Closure(_) => unreachable!("a closure's type is written nowhere"),
+        }
+    }
+
+    /// Whether `ty` is the `&Str` of `unsafe extern fn debug_str(s: &Str)`, which prints a
+    /// text until a library can: the one reference an external function takes, by its name,
+    /// as the compiler gives the function.
+    pub(super) fn is_debug_str_text(&self, def: DefId, ty: TyId) -> bool {
+        ty == self.text_ref && self.names.program.name(def) == "debug_str"
+    }
+
+    /// A type as a definition declares it, `ty`, for the arguments `args` of its generic
+    /// parameters.
+    pub(super) fn declared(&mut self, ty: TyId, args: ArgsId) -> TyId {
+        if self.names.program.args[args].is_empty() {
+            return ty;
+        }
+        self.names.program.subst(ty, args)
+    }
+
+    /// The generic arguments of `def` where it is named at `node`, with the arguments
+    /// `written`: each after them is inferred by the end of the statement, as an expression
+    /// takes no default.
+    pub(super) fn item_args(
+        &mut self,
+        def: DefId,
+        written: Written,
+        node: NodeId,
+    ) -> Result<ArgsId, Reported> {
+        let params = self.names.program.generics[def].clone();
+        if params.is_empty() && written.is_none() {
+            return Ok(Program::NO_ARGS);
+        }
+        let mark = self.arg_stack.len();
+        let pushed = self.push_args(def, params, written, node);
+        Ok(self.take_args(def, mark, pushed?, node))
+    }
+
+    /// The generic arguments of a method, `def`, of the type `owner` with its arguments
+    /// `owner_args`, as the value it is called on or the type before the dot has them: the
+    /// method's own are inferred. An argument of the type's parameter marked `@must_close`
+    /// is held to the `impl` block's, which may not be.
+    fn method_args(
+        &mut self,
+        def: DefId,
+        owner: Owner,
+        owner_args: ArgsId,
+        node: NodeId,
+    ) -> Result<ArgsId, Reported> {
+        let params = self.names.program.generics[def].clone();
+        let owned = index::from_usize(self.names.program.args[owner_args].len());
+        debug_assert!(owned <= params.end - params.start);
+        // A built-in type marks none of its parameters.
+        let types = match owner {
+            Owner::Adt(owner) => self.names.program.generics[owner].clone(),
+            Owner::Builtin(_) | Owner::Array | Owner::Ptr(_) => 0..0,
+        };
+        for nth in 0..types.len().min(index::to_usize(owned)) {
+            let nth = index::from_usize(nth);
+            let of_type = self.names.program.generic_params[index::to_usize(types.start + nth)];
+            let of_impl = self.names.program.generic_params[index::to_usize(params.start + nth)];
+            if let (
+                GenericKind::Ty {
+                    closing: Closing::MustClose,
+                    ..
+                },
+                GenericKind::Ty {
+                    closing: Closing::Dropped,
+                    ..
+                },
+                Arg::Ty(ty),
+            ) = (
+                of_type.kind,
+                of_impl.kind,
+                self.names.program.args[owner_args][index::to_usize(nth)],
+            ) {
+                let at = self.names.at(node);
+                self.held.push(ClosingArg {
+                    ty,
+                    of: ArgOf::Param {
+                        def,
+                        name: of_impl.name,
+                    },
+                    closing: Closing::Dropped,
+                    at,
+                });
+            }
+        }
+        if owned == params.end - params.start {
+            return Ok(owner_args);
+        }
+        let mark = self.arg_stack.len();
+        for nth in 0..index::to_usize(owned) {
+            let arg = self.names.program.args[owner_args][nth];
+            self.arg_stack.push(arg);
+        }
+        let pushed = self.push_args(def, params.start + owned..params.end, None, node);
+        Ok(self.take_args(def, mark, pushed?, node))
+    }
+
+    /// Pushes the arguments of the generic parameters `params` of `def`, a part of its run,
+    /// to `arg_stack`: those `written`, then a variable for each after them. Whether any is
+    /// a variable; on an error, `arg_stack` is as it was.
+    pub(super) fn push_args(
+        &mut self,
+        def: DefId,
+        params: Range<u32>,
+        written: Written,
+        node: NodeId,
+    ) -> Result<Inference, Reported> {
+        let mark = self.arg_stack.len();
+        let count = params.end - params.start;
+        let found = written.map_or(0, NodeList::len);
+        if found > count {
+            let at = self.names.at(node);
+            return Err(self
+                .names
+                .error(SemaError::GenericArgCount { def, found, at }));
+        }
+        let mut result = Ok(if found < count {
+            Inference::Some
+        } else {
+            Inference::None
+        });
+        for nth in 0..count {
+            let param = self.names.program.generic_params[index::to_usize(params.start + nth)];
+            let arg = match (written, param.kind) {
+                (Some(written), _) if nth < found => {
+                    let arg = self.names.nth(written, nth);
+                    self.names.arg(def, param, arg, Visibility::Private)
+                }
+                (_, GenericKind::Ty { closing, .. }) => {
+                    let types = &mut self.names.program.types;
+                    let ty = self.infer.fresh(VarKind::Any, types);
+                    let at = self.names.at(node);
+                    self.held.push(ClosingArg {
+                        ty,
+                        of: ArgOf::Param {
+                            def,
+                            name: param.name,
+                        },
+                        closing,
+                        at,
+                    });
+                    Ok(Arg::Ty(ty))
+                }
+                (_, GenericKind::Value(ty)) => ty.map(|ty| {
+                    let values = &mut self.names.program.values;
+                    Arg::Value(self.infer.fresh_value(ty, values))
+                }),
+            };
+            match arg {
+                Ok(arg) => self.arg_stack.push(arg),
+                Err(reported) => result = Err(reported),
+            }
+        }
+        if result.is_err() {
+            self.arg_stack.truncate(mark);
+        }
+        result
+    }
+
+    /// The arguments of `def` pushed to `arg_stack` since it was `mark` long, named at
+    /// `node`: where any is a variable, it is to be known by the end of the statement.
+    pub(super) fn take_args(
+        &mut self,
+        def: DefId,
+        mark: usize,
+        inference: Inference,
+        node: NodeId,
+    ) -> ArgsId {
+        let args = self.names.program.args.intern(&self.arg_stack[mark..]);
+        self.arg_stack.truncate(mark);
+        if inference == Inference::Some {
+            self.inferred.push(Inferred { def, args, node });
+        }
+        args
+    }
+
+    /// Binds each variable of `args` that is free to the error: what is reported says why
+    /// nothing states it.
+    pub(super) fn forget_args(&mut self, args: ArgsId) {
+        for nth in 0..self.names.program.args[args].len() {
+            match self.names.program.args[args][nth] {
+                Arg::Ty(ty) => {
+                    let ty = self.infer.resolve(&self.names.program.types, ty);
+                    if let TyKind::Infer(var) = self.kind(ty) {
+                        self.infer.bind(var, self.error);
+                    }
+                }
+                Arg::Value(value) => {
+                    let values = &self.names.program.values;
+                    if let Ok(Value::Infer { index, .. }) = self
+                        .infer
+                        .resolve_value(values, value)
+                        .map(|value| values[value])
+                    {
+                        self.infer.bind_value(index, Err(Reported(())));
+                    }
+                }
+            }
+        }
+    }
+
+    pub(super) fn call(&mut self, callee: NodeId, args: NodeList, node: NodeId) -> ExprId {
+        let named = match self.names.node(callee) {
+            Node::Field { base, name } => {
+                if let Some(module) = self.module_before_dot(base) {
+                    self.names
+                        .member(module, name)
+                        .map(|def| (Named::Def(def), None))
+                } else if self.names.token_text(name) == "drop" {
+                    return self.drop(base, args, node);
+                } else if self.names.token_text(name) == "move" {
+                    return self.move_(base, args, node);
+                } else if let Some(owner) = self.type_before_dot(base, callee) {
+                    return self.call_on_type(owner, base, name, args, node);
+                } else {
+                    return self.method_call(base, name, args, node);
+                }
+            }
+            Node::Name | Node::Bracket { .. } => match self.named_before_dot(callee) {
+                Some((named, written)) => named.map(|named| (named, written)),
+                None if self.names.node(callee) == Node::Name
+                    && self.names.is_lang_variant(self.names.first_token(callee)) =>
+                {
+                    self.names
+                        .name(self.names.first_token(callee))
+                        .map(|named| (named, None))
+                }
+                // A binding, which may hold a `fn` or refer to one.
+                None if self.names.node(callee) == Node::Name => {
+                    return self.call_fn(callee, args, node);
+                }
+                // A value indexed, which is called in no batch yet.
+                None => Err(self.names.unsupported(callee)),
+            },
+            Node::Paren { .. } => return self.call_fn(callee, args, node),
+            _ => Err(self.names.unsupported(callee)),
+        };
+        match named {
+            Ok((Named::Def(def), written)) => match self.names.program.defs[def].kind {
+                DefKind::Fn | DefKind::ExternFn => {
+                    if let Ok(instance) = self.item_args(def, written, callee) {
+                        return self.call_function(def, None, instance, args, node);
+                    }
+                }
+                DefKind::Struct => return self.struct_value(def, written, args, node),
+                DefKind::Enum | DefKind::Trait => self.expected(Expected::Function, callee),
+                // Reported where it is declared.
+                DefKind::Effect => {}
+                DefKind::Comptime => unreachable!("a comptime binding called is a value"),
+                DefKind::AssocType => unreachable!("an associated type is named after its type"),
+                DefKind::Closure => unreachable!("a closure has no name a program writes"),
+            },
+            Ok((Named::Variant { def, variant }, _)) => {
+                return self.variant_value(def, None, variant, args, node);
+            }
+            Ok((Named::Builtin(Builtin::Unchecked), _)) => {
+                self.names.unsupported(callee);
+            }
+            Ok((Named::Module(_) | Named::Builtin(_), _)) => {
+                self.expected(Expected::Function, callee);
+            }
+            Err(Reported(())) => {}
+        }
+        self.arguments_alone(args);
+        self.error_expr(node)
+    }
+
+    /// `Shape.Circle(r: 1.0)`, `Vec[i32].new(a)` or `i32.abs(n)`: a variant of an enum, or a
+    /// function of a type, `owner`, named before the dot with the arguments written there.
+    fn call_on_type(
+        &mut self,
+        before: Result<(BeforeDot, Written), Reported>,
+        base: NodeId,
+        name: TokenId,
+        args: NodeList,
+        node: NodeId,
+    ) -> ExprId {
+        if let Ok((BeforeDot::Type(Owner::Builtin(ty)), _)) = before
+            && matches!(self.kind(ty), TyKind::Int(_) | TyKind::Float(_))
+            && let Some(function) = number::number_function(self.names.token_text(name))
+        {
+            return self.conversion(function, ty, base, name, args, node);
+        }
+        let owner = match before {
+            Ok((BeforeDot::Trait(def), written)) => {
+                if let Ok((def, instance)) = self.trait_call(def, written, name, node) {
+                    return self.call_function(def, None, instance, args, node);
+                }
+                self.arguments_alone(args);
+                return self.error_expr(node);
+            }
+            Ok((BeforeDot::Param(ty), _)) => {
+                let found = self.trait_method(ty, name, node).unwrap_or_else(|| {
+                    let (of, at) = (FieldsOwner::Ty(ty), self.names.at_token(name));
+                    Err(self.names.error(SemaError::NoMethod { of, at }))
+                });
+                if let Ok((def, instance)) = found {
+                    return self.call_function(def, None, instance, args, node);
+                }
+                self.arguments_alone(args);
+                return self.error_expr(node);
+            }
+            Ok((BeforeDot::Type(owner), written)) => Ok((owner, written)),
+            Err(reported) => Err(reported),
+        };
+        if let Ok((Owner::Adt(owner), written)) = owner
+            && self.names.program.defs[owner].kind == DefKind::Enum
+            && self.names.enum_variants(owner).is_ok()
+        {
+            let symbol = self.names.symbol(name);
+            let variant = self.names.program.variant_indices.get(&(owner, symbol));
+            if let Some(&variant) = variant {
+                return self.variant_value(owner, written, variant, args, node);
+            }
+        }
+        // A method too, its `self` the first argument: the dot is short for this. A type's
+        // own first, then a trait's.
+        let called = owner.and_then(|(owner, written)| {
+            let (of, owner_args, ty) = match owner {
+                Owner::Adt(def) => {
+                    let args = self.item_args(def, written, base)?;
+                    let ty = self.names.intern(TyKind::Adt { def, args });
+                    (FieldsOwner::Def(def), args, ty)
+                }
+                Owner::Builtin(ty) => (FieldsOwner::Ty(ty), Program::NO_ARGS, ty),
+                Owner::Array | Owner::Ptr(_) => {
+                    unreachable!("an array and a pointer are named before a dot with arguments")
+                }
+            };
+            let symbol = self.names.symbol(name);
+            let found = if self.names.program.methods.contains_key(&(owner, symbol)) {
+                self.method_named(owner, of, name)
+                    .and_then(|def| Ok((def, self.method_args(def, owner, owner_args, node)?)))
+            } else {
+                self.trait_method(ty, name, node).unwrap_or_else(|| {
+                    let at = self.names.at_token(name);
+                    Err(self.names.error(SemaError::NoMethod { of, at }))
+                })
+            };
+            if found.is_err() {
+                self.forget_args(owner_args);
+            }
+            found
+        });
+        if let Ok((def, instance)) = called {
+            return self.call_function(def, None, instance, args, node);
+        }
+        self.arguments_alone(args);
+        self.error_expr(node)
+    }
+
+    /// Checks the arguments of a call that nothing states the parameters of, each by itself.
+    pub(super) fn arguments_alone(&mut self, args: NodeList) {
+        for nth in 0..args.len() {
+            let arg = match self.names.node(self.names.nth(args, nth)) {
+                Node::Labeled { value, .. } => value,
+                _ => self.names.nth(args, nth),
+            };
+            // Nothing takes it, so a place is not held to how it is given.
+            self.place(arg, Expect::Type(self.error));
+        }
+    }
+
+    /// The struct or enum that stands before the dot of the callee `callee`, where a type
+    /// does and no value, with the generic arguments written after it: a name that is no
+    /// binding, or a member of a module. Anything else such a name stands for has no
+    /// function to call, and is reported.
+    fn type_before_dot(
+        &mut self,
+        base: NodeId,
+        callee: NodeId,
+    ) -> Option<Result<(BeforeDot, Written), Reported>> {
+        if let Some(ty) = self.names.param_before_dot(base) {
+            return Some(Ok((BeforeDot::Param(ty), None)));
+        }
+        let (named, written) = self.named_before_dot(base)?;
+        Some(named.and_then(|named| {
+            let builtin = match named {
+                Named::Def(def) => {
+                    return match self.names.program.defs[def].kind {
+                        DefKind::Struct | DefKind::Enum => {
+                            Ok((BeforeDot::Type(Owner::Adt(def)), written))
+                        }
+                        DefKind::Trait => Ok((BeforeDot::Trait(def), written)),
+                        DefKind::Fn | DefKind::ExternFn => Err(self.names.unsupported(callee)),
+                        DefKind::Closure => unreachable!("a closure has no name a program writes"),
+                        // Reported where it is declared.
+                        DefKind::Effect => Err(Reported(())),
+                        DefKind::Comptime => {
+                            unreachable!("a comptime binding before a dot is a value")
+                        }
+                        DefKind::AssocType => {
+                            unreachable!("an associated type is named after its type")
+                        }
+                    };
+                }
+                Named::Builtin(Builtin::Number(NumberType::Int(ty))) if written.is_none() => {
+                    TyKind::Int(ty)
+                }
+                Named::Builtin(Builtin::Number(NumberType::Float(ty))) if written.is_none() => {
+                    TyKind::Float(ty)
+                }
+                Named::Builtin(Builtin::Bool) if written.is_none() => TyKind::Bool,
+                Named::Variant { .. } => unreachable!("a variant is a value before a dot"),
+                // The other types of the language take functions with the blocks of some
+                // arguments of a type.
+                Named::Module(_) | Named::Builtin(_) => {
+                    return Err(self.names.unsupported(callee));
+                }
+            };
+            Ok((
+                BeforeDot::Type(Owner::Builtin(self.names.intern(builtin))),
+                None,
+            ))
+        }))
+    }
+
+    /// The function of the type `owner`, `of` as an error names it, that is named at `name`,
+    /// which the module being checked may call.
+    fn method_named(
+        &mut self,
+        owner: Owner,
+        of: FieldsOwner,
+        name: TokenId,
+    ) -> Result<DefId, Reported> {
+        let symbol = self.names.symbol(name);
+        let at = self.names.at_token(name);
+        let Some(&def) = self.names.program.methods.get(&(owner, symbol)) else {
+            return Err(self.names.error(SemaError::NoMethod { of, at }));
+        };
+        let Def {
+            visibility, module, ..
+        } = self.names.program.defs[def];
+        if visibility == Visibility::Private && module != self.names.module() {
+            let declared = self.names.program.def_location(def);
+            return Err(self.names.error(SemaError::Private { at, declared }));
+        }
+        Ok(def)
+    }
+
+    /// `base.name(args)` where `base` is a value: a call of a method of its type, through
+    /// every reference, which lends the value or takes it as the method's `self` says.
+    fn method_call(&mut self, base: NodeId, name: TokenId, args: NodeList, node: NodeId) -> ExprId {
+        let receiver = self.place(base, Expect::None);
+        let mut ty = self.ty(receiver);
+        while let TyKind::Ref { pointee, .. } = self.kind(ty) {
+            ty = pointee;
+        }
+        if self.is_integer(ty)
+            && let Some(op) = number::wrapping_op(self.names.token_text(name))
+        {
+            let value = self.through_references(receiver);
+            return self.wrapping(op, value, ty, args, node);
+        }
+        let at = self.names.at_token(name);
+        let (owner, of) = match self.kind(ty) {
+            TyKind::Adt { def, args } => (Some((Owner::Adt(def), args)), FieldsOwner::Def(def)),
+            TyKind::Bool | TyKind::Int(_) | TyKind::Float(_) => (
+                Some((Owner::Builtin(ty), Program::NO_ARGS)),
+                FieldsOwner::Ty(ty),
+            ),
+            TyKind::Array { elem, len } => {
+                let args = [Arg::Ty(elem), Arg::Value(len)];
+                let args = self.names.program.args.intern(&args);
+                (Some((Owner::Array, args)), FieldsOwner::Ty(ty))
+            }
+            TyKind::Ptr {
+                mutability,
+                pointee,
+            } => {
+                let args = self.names.program.args.intern(&[Arg::Ty(pointee)]);
+                (Some((Owner::Ptr(mutability), args)), FieldsOwner::Ty(ty))
+            }
+            _ => (None, FieldsOwner::Ty(ty)),
+        };
+        // A type's own method first, then a trait's.
+        let symbol = self.names.symbol(name);
+        let inherent =
+            owner.filter(|&(owner, _)| self.names.program.methods.contains_key(&(owner, symbol)));
+        let found = match inherent {
+            _ if self.kind(ty) == TyKind::Error => Err(Reported(())),
+            Some((owner, owner_args)) => self.method_named(owner, of, name).and_then(|def| {
+                let instance = self.method_args(def, owner, owner_args, node)?;
+                Ok((def, instance))
+            }),
+            None => self
+                .trait_method(ty, name, node)
+                .unwrap_or_else(|| Err(self.names.error(SemaError::NoMethod { of, at }))),
+        };
+        let method = found.and_then(|(def, instance)| {
+            let signature = self.names.signature(def);
+            let signature = match signature {
+                Ok(signature) if signature.has_receiver => signature,
+                Ok(_) => {
+                    let declared = self.names.program.def_location(def);
+                    self.names.error(SemaError::NoReceiver { at, declared });
+                    self.forget_args(instance);
+                    return Err(Reported(()));
+                }
+                Err(reported) => {
+                    self.forget_args(instance);
+                    return Err(reported);
+                }
+            };
+            Ok((def, signature, instance))
+        });
+        let Ok((def, signature, instance)) = method else {
+            self.arguments_alone(args);
+            return self.error_expr(node);
+        };
+        let this = self.names.program.ty_lists[signature.params][0];
+        let this = self.declared(this, instance);
+        let receiver = match self.kind(this) {
+            // A `&` is copied to the method; a `&mut` is lent on, as anything else is lent.
+            TyKind::Ref {
+                mutability: Mutability::Shared,
+                ..
+            } if self.ty(receiver) == this => receiver,
+            TyKind::Ref { mutability, .. } => {
+                let place = self.through_references(receiver);
+                let borrow = match mutability {
+                    Mutability::Shared => Borrow::Shared,
+                    Mutability::Mutable => {
+                        self.changeable(place, Change::Borrow);
+                        Borrow::TwoPhase
+                    }
+                };
+                self.push(Expr::Ref { borrow, place }, this, base)
+            }
+            _ => {
+                let value = self.through_references(receiver);
+                self.taken(value)
+            }
+        };
+        self.call_function(def, Some(receiver), instance, args, node)
+    }
+
+    /// A call of the function `def`, with the generic arguments `instance`, and the
+    /// arguments written, after `receiver` where it is a method called on one.
+    fn call_function(
+        &mut self,
+        def: DefId,
+        receiver: Option<ExprId>,
+        instance: ArgsId,
+        args: NodeList,
+        node: NodeId,
+    ) -> ExprId {
+        let signature = self.names.signature(def);
+        if self.names.program.is_destructor(def) {
+            let at = self.names.at(node);
+            self.names.error(SemaError::DestroyCalled { at });
+        }
+        if let Ok(Signature {
+            safety: Safety::Unsafe,
+            ..
+        }) = signature
+            && self.unsafe_depth == 0
+        {
+            let at = self.names.at(node);
+            self.names.error(SemaError::UnsafeCall { at });
+        }
+        // A method's `self` is no argument that is written.
+        let first = u32::from(receiver.is_some());
+        let param_count = signature.map_or(args.len(), |signature| {
+            index::from_usize(self.names.program.ty_lists[signature.params].len()) - first
+        });
+        let arity = signature.map_or(Arity::Fixed, |signature| signature.arity);
+        let is_counted = match arity {
+            Arity::Fixed => args.len() == param_count,
+            Arity::Variadic => args.len() >= param_count,
+        };
+        if !is_counted {
+            let at = self.names.at(node);
+            self.names.error(match arity {
+                Arity::Fixed => SemaError::ArgumentCount {
+                    expected: param_count,
+                    found: args.len(),
+                    at,
+                },
+                Arity::Variadic => SemaError::ArgumentCountLeast {
+                    least: param_count,
+                    found: args.len(),
+                    at,
+                },
+            });
+        }
+        // What is reported says why nothing states an argument.
+        if signature.is_err() || !is_counted {
+            self.forget_args(instance);
+        }
+        let mark = self.stack.len();
+        self.stack.extend(receiver);
+        for nth in 0..args.len() {
+            let mut arg = self.names.nth(args, nth);
+            let mut param = signature.ok().and_then(|signature| {
+                let params = &self.names.program.ty_lists[signature.params];
+                params.get(index::to_usize(nth + first)).copied()
+            });
+            if let Node::Labeled { value, .. } = self.names.node(arg) {
+                let at = self.names.at(arg);
+                self.names.error(SemaError::LabeledArgument { at });
+                (arg, param) = (value, None);
+            }
+            let expect = match (param, arity) {
+                (Some(param), _) => Expect::Type(self.declared(param, instance)),
+                // Past `...` an argument states its own type, held to the few a variadic
+                // function takes once every type is known.
+                (None, Arity::Variadic) => Expect::None,
+                (None, Arity::Fixed) => Expect::Type(self.error),
+            };
+            let arg = self.argument(arg, expect);
+            self.stack.push(arg);
+        }
+        let args = self.take_list(mark);
+        let ty = match signature {
+            Ok(signature) => self.declared(signature.ret, instance),
+            Err(Reported(())) => self.error,
+        };
+        self.oblige(def, instance, node);
+        let call = Expr::Call {
+            callee: def,
+            generics: instance,
+            args,
+        };
+        self.push(call, ty, node)
+    }
+
+    /// Reports the arguments of a call of `.drop()` or `.move()`, which takes none.
+    fn no_arguments(&mut self, args: NodeList, node: NodeId) {
+        if !args.is_empty() {
+            let at = self.names.at(node);
+            self.names.error(SemaError::ArgumentCount {
+                expected: 0,
+                found: args.len(),
+                at,
+            });
+        }
+    }
+
+    /// `value.drop()`: a place ends whatever its type, and a value in no place as it is. A
+    /// must-close value ends by being closed alone.
+    pub(super) fn drop(&mut self, value: NodeId, args: NodeList, node: NodeId) -> ExprId {
+        self.no_arguments(args, node);
+        let value = self.place(value, Expect::None);
+        let ty = self.ty(value);
+        if self.names.program.is_must_close(ty) {
+            let at = self.names.at(node);
+            self.names.error(SemaError::DropMustClose { ty, at });
+        }
+        let value = match self.reach(value) {
+            Some(reach) => self.ended(value, reach),
+            None => value,
+        };
+        self.push(Expr::Drop(value), self.unit, node)
+    }
+
+    /// `place.move()`: the place ends whatever its type, and a value in no place is given
+    /// away as it is, with no `.move()`.
+    fn move_(&mut self, base: NodeId, args: NodeList, node: NodeId) -> ExprId {
+        self.no_arguments(args, node);
+        let place = self.place(base, Expect::None);
+        if self.ty(place) == self.error {
+            return self.error_expr(node);
+        }
+        let Some(reach) = self.reach(place) else {
+            let at = self.names.at(base);
+            self.names.error(SemaError::MoveOfValue { at });
+            return self.error_expr(node);
+        };
+        self.ended(place, reach)
+    }
+
+    /// A place that `.move()` or `.drop()` ends, moved out of: one behind a reference is
+    /// not the body's to end.
+    fn ended(&mut self, place: ExprId, reach: Reach) -> ExprId {
+        let (ty, node) = (self.ty(place), self.node(place));
+        match reach {
+            Reach::Owned => self.push(Expr::Move(place), ty, node),
+            Reach::Borrowed(_) | Reach::Indexed | Reach::Captured(..) => {
+                let at = self.names.at(node);
+                self.names.error(match reach {
+                    Reach::Indexed => SemaError::EndOfIndex { at },
+                    Reach::Captured(binding, why) => self.out_of_capture(binding, why, at),
+                    Reach::Borrowed(through) => SemaError::EndBehindReference { through, at },
+                    Reach::Owned => unreachable!("matched above"),
+                });
+                self.tys[place] = self.error;
+                place
+            }
+        }
+    }
+}

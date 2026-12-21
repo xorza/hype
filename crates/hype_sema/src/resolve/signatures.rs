@@ -1,0 +1,340 @@
+//! What the declaration of a function states.
+
+use alloc::vec::Vec;
+
+use hype_collections::{Id, index};
+use hype_syntax::{IntType, Mutability, Node, NodeId, Safety};
+
+use crate::program::def::{DefId, DefKind};
+use crate::program::error::SemaError;
+use crate::program::generic_param::GenericKind;
+use crate::program::impl_block::Owner;
+use crate::program::intrinsic::Intrinsic;
+use crate::program::lazy::Lazy;
+use crate::program::reported::Reported;
+use crate::program::signature::{Arity, ResultSource, Signature};
+use crate::program::ty::{ParamTy, TyId, TyKind, TysId};
+use crate::resolve::{Resolver, SelfOf};
+
+impl Resolver<'_> {
+    /// What the declaration of a function states, read once.
+    pub(crate) fn signature(&mut self, def: DefId) -> Result<Signature, Reported> {
+        if let Lazy::Done(signature) = self.program.signatures[def] {
+            return signature;
+        }
+        let signature = self.away(|resolver| {
+            resolver.enter_function(def);
+            resolver.read_signature(def)
+        });
+        self.program.signatures[def] = Lazy::Done(signature);
+        signature
+    }
+
+    fn read_signature(&mut self, def: DefId) -> Result<Signature, Reported> {
+        let function = self.program.defs[def];
+        // A function of a type is seen outside its module where it and the type both are
+        // `pub`; one of a block for no struct states nothing.
+        let self_of = self.self_of.transpose()?;
+        let visibility = match self_of {
+            Some(SelfOf::Type(Owner::Adt(owner))) => {
+                Self::seen(function.visibility, self.program.defs[owner].visibility)
+            }
+            // A built-in type is seen everywhere, and a trait's items where it is.
+            Some(
+                SelfOf::Type(Owner::Builtin(_) | Owner::Array | Owner::Ptr(_))
+                | SelfOf::Impl(_)
+                | SelfOf::Trait,
+            )
+            | None => function.visibility,
+        };
+        let self_ty = self_of.map(|of| self.self_of_ty(of));
+        let Node::Fn {
+            attributes,
+            safety,
+            params,
+            variadic,
+            ret,
+            uses,
+            ..
+        } = self.node(function.node)
+        else {
+            unreachable!("a function's node is its declaration");
+        };
+        let mut unsupported = Ok(());
+        // `@lang` is the collector's, and `@intrinsic` marks a function of the program's
+        // own once.
+        let mut is_intrinsic = false;
+        for nth in 0..attributes.len() {
+            let marker = self.nth(attributes, nth);
+            if self.is_lang(marker) {
+                continue;
+            }
+            if self.is_marker(marker, "intrinsic") && !is_intrinsic && function.kind == DefKind::Fn
+            {
+                is_intrinsic = true;
+                continue;
+            }
+            unsupported = Err(self.unsupported(marker));
+            break;
+        }
+        if !uses.is_empty() {
+            unsupported = Err(self.unsupported(self.nth(uses, 0)));
+        }
+        unsupported?;
+        let mut receiver = Ok(false);
+        self.tys.clear();
+        for nth in 0..params.len() {
+            let Node::Param {
+                name, ty: written, ..
+            } = self.node(self.nth(params, nth))
+            else {
+                unreachable!("a tree with no error holds whole parameters");
+            };
+            let ty = self.ty(written, visibility);
+            self.tys.push(ty);
+            let Some(self_ty) = self_ty.filter(|_| self.token_text(name) == "self") else {
+                continue;
+            };
+            let at = if nth > 0 {
+                Some(self.at_token(name))
+            } else {
+                (!self.is_receiver(ty, self_ty)).then(|| self.at(written))
+            };
+            receiver = match at {
+                Some(at) => Err(self.error(SemaError::Receiver { at })),
+                None => receiver.map(|_| true),
+            };
+        }
+        let params = self.program.ty_lists.intern(&self.tys);
+        let ret = match ret {
+            Some(ret) => self.ty(ret, visibility),
+            None => self.intern(TyKind::Unit),
+        };
+        let has_receiver = receiver?;
+        let result_from = self.result_from(params, ret, self_of.filter(|_| has_receiver));
+        let signature = Signature {
+            params,
+            ret,
+            has_receiver,
+            safety,
+            arity: match variadic {
+                Some(_) => Arity::Variadic,
+                None => Arity::Fixed,
+            },
+            result_from,
+        };
+        if is_intrinsic {
+            self.intrinsic(def, self_of, self_ty, signature)?;
+        }
+        Ok(signature)
+    }
+
+    /// Reads which function the compiler supplies the function `def` marked `@intrinsic`
+    /// is, declared in a module, `self_of` `None`, or in a block, whose type is `self_ty`:
+    /// the one of its name, of the shape the compiler takes. None is a trait's or an impl's.
+    pub(super) fn intrinsic(
+        &mut self,
+        def: DefId,
+        self_of: Option<SelfOf>,
+        self_ty: Option<TyId>,
+        signature: Signature,
+    ) -> Result<(), Reported> {
+        let at = self.program.def_location(def);
+        let name = self.program.name(def);
+        let found = match self_of {
+            None => Intrinsic::find(None, name),
+            Some(SelfOf::Type(owner)) => Intrinsic::find(Some(owner), name),
+            Some(SelfOf::Impl(_) | SelfOf::Trait) => None,
+        };
+        let Some(intrinsic) = found else {
+            let reported = self.error(SemaError::UnknownIntrinsic { at });
+            self.program.intrinsics.insert(def, Err(reported));
+            return Err(reported);
+        };
+        self.program.intrinsics.insert(def, Ok(intrinsic));
+        let usize_ty = self.intern(TyKind::Int(IntType::Usize));
+        let isize_ty = self.intern(TyKind::Int(IntType::Isize));
+        let bytes = self.bytes_ptr();
+        let program = &*self.program;
+        let generics = program.generics[def].clone();
+        let generics =
+            &program.generic_params[index::to_usize(generics.start)..index::to_usize(generics.end)];
+        let is_ty = |nth: usize| {
+            matches!(
+                generics.get(nth).map(|param| param.kind),
+                Some(GenericKind::Ty { default: None, .. })
+            )
+        };
+        let params = &program.ty_lists[signature.params];
+        let Signature {
+            ret,
+            has_receiver,
+            safety,
+            ..
+        } = signature;
+        let is_shape = match (intrinsic, self_ty) {
+            (Intrinsic::Target, None) => {
+                generics.is_empty()
+                    && params.is_empty()
+                    && safety == Safety::Safe
+                    && self.is_lang_target(ret)
+            }
+            (Intrinsic::SizeOf | Intrinsic::AlignOf, None) => {
+                generics.len() == 1
+                    && is_ty(0)
+                    && params.is_empty()
+                    && ret == usize_ty
+                    && safety == Safety::Safe
+            }
+            (Intrinsic::Add | Intrinsic::Sub, Some(self_ty)) => {
+                generics.len() == 1
+                    && has_receiver
+                    && *params == [self_ty, usize_ty]
+                    && ret == self_ty
+                    && safety == Safety::Unsafe
+            }
+            // `*U` of the mutability of `self`, `U` the function's own parameter.
+            (Intrinsic::Cast, Some(self_ty)) => {
+                let is_cast = match (program.types[self_ty], program.types[ret]) {
+                    (
+                        TyKind::Ptr { mutability, .. },
+                        TyKind::Ptr {
+                            mutability: to,
+                            pointee,
+                        },
+                    ) => {
+                        mutability == to
+                            && matches!(
+                                program.types[pointee],
+                                TyKind::Param(ParamTy { index: 1, .. })
+                            )
+                    }
+                    _ => false,
+                };
+                generics.len() == 2
+                    && is_ty(1)
+                    && has_receiver
+                    && *params == [self_ty]
+                    && is_cast
+                    && safety == Safety::Safe
+            }
+            (Intrinsic::OffsetFrom, Some(self_ty)) => {
+                generics.len() == 1
+                    && has_receiver
+                    && *params == [self_ty, self_ty]
+                    && ret == isize_ty
+                    && safety == Safety::Unsafe
+            }
+            (Intrinsic::Address, Some(self_ty)) => {
+                generics.len() == 1
+                    && has_receiver
+                    && *params == [self_ty]
+                    && ret == usize_ty
+                    && safety == Safety::Safe
+            }
+            (Intrinsic::FromAddress, None) => {
+                let is_pointer = matches!(
+                    program.types[ret],
+                    TyKind::Ptr { mutability: Mutability::Mutable, pointee }
+                        if matches!(program.types[pointee], TyKind::Param(ParamTy { index: 0, .. }))
+                );
+                generics.len() == 1
+                    && is_ty(0)
+                    && *params == [usize_ty]
+                    && is_pointer
+                    && safety == Safety::Safe
+            }
+            (Intrinsic::Syscall, None) => {
+                generics.is_empty()
+                    && *params == [usize_ty; 7]
+                    && ret == isize_ty
+                    && safety == Safety::Unsafe
+            }
+            (Intrinsic::HeapAlloc, None) => {
+                generics.is_empty()
+                    && *params == [usize_ty, usize_ty]
+                    && program.is_option_of(ret, bytes)
+                    && safety == Safety::Unsafe
+            }
+            (Intrinsic::HeapFree, None) => {
+                generics.is_empty()
+                    && *params == [bytes, usize_ty, usize_ty]
+                    && program.types[ret] == TyKind::Unit
+                    && safety == Safety::Unsafe
+            }
+            (Intrinsic::OutOfMemory, None) => {
+                generics.is_empty()
+                    && params.is_empty()
+                    && program.types[ret] == TyKind::Never
+                    && safety == Safety::Safe
+            }
+            _ => unreachable!("an intrinsic is found where it is declared"),
+        };
+        if !is_shape {
+            return Err(self.error(SemaError::IntrinsicShape { intrinsic, at }));
+        }
+        Ok(())
+    }
+
+    /// Whether a marker is the bare name `name`, as `@must_close`.
+    pub(super) fn is_marker(&self, attribute: NodeId, name: &str) -> bool {
+        let Node::Attribute { value } = self.node(attribute) else {
+            unreachable!("a list of attributes holds attributes");
+        };
+        self.node(value) == Node::Name && self.token_text(self.first_token(value)) == name
+    }
+
+    /// The parameters a function's result depends on, by `DESIGN.md`'s rules: a method's on
+    /// `self`, or on what `self` refers to where its struct is a view; a function's on every
+    /// reference parameter. A result that holds no reference depends on nothing, and one with
+    /// nothing to depend on refers to the program's constant data. `method_of` is what the
+    /// `Self` of a method is, which `self` is or refers to: a trait's method, and an impl's of
+    /// one, depends on `self` alone, whatever type implements it.
+    fn result_from(
+        &mut self,
+        params: TysId,
+        ret: TyId,
+        method_of: Option<SelfOf>,
+    ) -> Id<[ResultSource]> {
+        let Some(owner) = method_of else {
+            return self.program.function_result_from(params, ret, 0);
+        };
+        let program = &*self.program;
+        let mut sources = Vec::new();
+        if program.region_count(ret) > 0 {
+            let params = &program.ty_lists[params];
+            let is_reference = |ty: TyId| matches!(program.types[ty], TyKind::Ref { .. });
+            let region = match owner {
+                SelfOf::Type(Owner::Adt(def)) => program.adt_regions.get(&def),
+                SelfOf::Type(Owner::Builtin(_) | Owner::Array | Owner::Ptr(_)) => None,
+                SelfOf::Impl(_) | SelfOf::Trait => {
+                    sources.push(if is_reference(params[0]) {
+                        ResultSource::Borrow(0)
+                    } else {
+                        ResultSource::Inner(0)
+                    });
+                    return self.program.result_sources.intern(&sources);
+                }
+            };
+            let is_view = region.is_some_and(|region| !region.holds_mut);
+            if is_reference(params[0]) && !is_view {
+                sources.push(ResultSource::Borrow(0));
+            } else if region.is_some() {
+                sources.push(ResultSource::Inner(0));
+            }
+        }
+        self.program.result_sources.intern(&sources)
+    }
+
+    /// Whether a type is one a method's `self` has: `Self`, `self_ty`, or a reference to it.
+    /// A type that is an error passes, as its error is reported.
+    fn is_receiver(&self, ty: TyId, self_ty: TyId) -> bool {
+        // `Self` is a reference itself in an impl for `&Vec2`.
+        ty == self_ty
+            || match self.program.types[ty] {
+                TyKind::Ref { pointee, .. } => pointee == self_ty,
+                TyKind::Error => true,
+                _ => false,
+            }
+    }
+}

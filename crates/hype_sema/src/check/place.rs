@@ -1,0 +1,297 @@
+//! Expressions that name a place, and what is done with one: read, lent, changed.
+
+use hype_collections::index;
+use hype_syntax::{BinaryOp, IntType, Mutability, Node, NodeId, NodeList, TokenId};
+
+use crate::check::{Change, Checker, Expect, FieldsOf, Reach};
+use crate::hir::{Binding, Borrow, Expr, ExprId};
+use crate::program::def::DefKind;
+use crate::program::error::{FieldsOwner, SemaError, Through};
+use crate::program::reported::Reported;
+use crate::program::ty::TyKind;
+use crate::resolve::Named;
+
+impl Checker<'_> {
+    /// Checks an expression that stays where it is, for what is written around it to read,
+    /// change, lend or take: an operand, what stands before a dot, what is assigned to.
+    pub(super) fn place(&mut self, node: NodeId, expect: Expect) -> ExprId {
+        let expr = self.infer_expr(node, expect);
+        self.held_to(expr, expect)
+    }
+
+    /// How an expression names a place, where it does: a value of its own is in none, and a
+    /// field of one is a place of the body's own, as the value is a temporary.
+    pub(super) fn reach(&mut self, mut expr: ExprId) -> Option<Reach> {
+        let mut is_field = false;
+        loop {
+            match self.exprs[expr] {
+                Expr::Binding(binding) => {
+                    return Some(self.captured_reach(binding).unwrap_or(Reach::Owned));
+                }
+                Expr::Deref(through) => {
+                    let ty = self.ty(through);
+                    return Some(Reach::Borrowed(match self.kind(ty) {
+                        TyKind::Ptr { .. } => Through::Pointer,
+                        _ => Through::Reference,
+                    }));
+                }
+                Expr::Index { .. } | Expr::Slice { .. } => return Some(Reach::Indexed),
+                Expr::Field { base, .. } => (expr, is_field) = (base, true),
+                _ => return is_field.then_some(Reach::Owned),
+            }
+        }
+    }
+
+    /// `&operand` or `&mut operand`
+    pub(super) fn reference(
+        &mut self,
+        mutability: Mutability,
+        operand: NodeId,
+        node: NodeId,
+        expect: Expect,
+    ) -> ExprId {
+        // The place a reference goes to states what it refers to.
+        let hint = match expect.ty() {
+            Some(ty) => {
+                let ty = self.resolved(ty);
+                match self.kind(ty) {
+                    // A value of any type that implements the trait is taken where a `dyn` is
+                    // stated, and the reference is held to it.
+                    TyKind::Ref { pointee, .. } if matches!(self.kind(pointee), TyKind::Dyn(_)) => {
+                        Expect::None
+                    }
+                    // A closure is written with no `&` where a `&fn` is taken.
+                    TyKind::Ref { pointee, .. } if matches!(self.kind(pointee), TyKind::Fn(_)) => {
+                        Expect::None
+                    }
+                    TyKind::Ref { pointee, .. } | TyKind::Ptr { pointee, .. } => {
+                        Expect::Type(pointee)
+                    }
+                    // What is reported states nothing, and takes everything.
+                    TyKind::Error => Expect::Type(ty),
+                    _ => Expect::None,
+                }
+            }
+            None => Expect::None,
+        };
+        let place = match hint {
+            // What an array refers to is taken where a slice is stated: the values' type
+            // goes to the array, and the reference is held to the slice.
+            Expect::Type(pointee) if matches!(self.kind(pointee), TyKind::Slice(_)) => {
+                self.infer_expr(operand, hint)
+            }
+            _ => self.place(operand, hint),
+        };
+        if mutability == Mutability::Mutable {
+            self.changeable(place, Change::Borrow);
+        }
+        let pointee = self.ty(place);
+        // The closure a `fn` owns is reached through it, a place no lowering reads yet.
+        if let TyKind::Fn(_) = self.kind(pointee) {
+            return self.unsupported(node);
+        }
+        let ty = self.names.reference(mutability, pointee);
+        let borrow = Borrow::from(mutability);
+        self.push(Expr::Ref { borrow, place }, ty, node)
+    }
+
+    /// `*operand`
+    pub(super) fn deref(&mut self, operand: NodeId, node: NodeId) -> ExprId {
+        let reference = self.place(operand, Expect::None);
+        let ty = self.ty(reference);
+        match self.kind(ty) {
+            // Where the length of a place of `Str` is, a value of no size its type states, is
+            // not decided.
+            TyKind::Ref { pointee, .. } if self.kind(pointee) == TyKind::Str => {
+                self.unsupported(node)
+            }
+            TyKind::Ref { pointee, .. } => self.push(Expr::Deref(reference), pointee, node),
+            TyKind::Ptr { pointee, .. } => {
+                if self.unsafe_depth == 0 {
+                    let at = self.names.at_token(self.names.first_token(node));
+                    self.names.error(SemaError::UnsafeDeref { at });
+                }
+                self.push(Expr::Deref(reference), pointee, node)
+            }
+            TyKind::Error => self.error_expr(node),
+            _ => {
+                let at = self.names.at(operand);
+                self.names.error(SemaError::Operand { ty, at });
+                self.error_expr(node)
+            }
+        }
+    }
+
+    /// What an expression refers to through every reference, and itself where it is none.
+    pub(super) fn through_references(&mut self, mut expr: ExprId) -> ExprId {
+        loop {
+            let ty = self.ty(expr);
+            let TyKind::Ref { pointee, .. } = self.kind(ty) else {
+                return expr;
+            };
+            expr = self.push(Expr::Deref(expr), pointee, self.node(expr));
+        }
+    }
+
+    /// Reports what is changed where it cannot be: a binding that is not `mut` or a field
+    /// of one, what a `&` leads to, and, assigned to, what is no place. What `Index.index`
+    /// gives is changed through `IndexMut.index_mut`, which lends what it indexes as
+    /// `&mut`.
+    pub(super) fn changeable(&mut self, place: ExprId, mut change: Change) {
+        let at = self.names.at(self.node(place));
+        let mut expr = place;
+        // Past a `&mut` only that reference is read, so what holds it needs no `mut` and is
+        // no place: no `&` may stand on the way to it still.
+        let mut is_through_mut = false;
+        let binding = loop {
+            match self.exprs[expr] {
+                Expr::Field { base, .. } | Expr::Index { base, .. } | Expr::Slice { base, .. } => {
+                    expr = base;
+                }
+                Expr::Deref(reference) => {
+                    if let Some(base) = self.index_mut(reference) {
+                        // What is indexed is lent, and needs to be no place of its own.
+                        (change, expr) = (Change::Borrow, base);
+                        continue;
+                    }
+                    let ty = self.ty(reference);
+                    let (through, mutability) = match self.kind(ty) {
+                        TyKind::Ref { mutability, .. } => (Through::Reference, mutability),
+                        TyKind::Ptr { mutability, .. } => (Through::Pointer, mutability),
+                        other => unreachable!("a {other:?} is read through"),
+                    };
+                    if mutability == Mutability::Shared {
+                        self.names.error(SemaError::BehindShared { through, at });
+                        return;
+                    }
+                    (is_through_mut, expr) = (true, reference);
+                }
+                Expr::Binding(binding) if !is_through_mut => break binding,
+                // What a `&mut` a closure captures refers to is changed through it.
+                Expr::Binding(binding) => return self.capture_changed(binding, at),
+                Expr::Error => return,
+                _ => {
+                    if change == Change::Assign && !is_through_mut {
+                        self.names.error(SemaError::NotAPlace { at });
+                    }
+                    return;
+                }
+            }
+        };
+        self.capture_changed(binding, at);
+        let Binding {
+            name, mutability, ..
+        } = self.bindings[binding];
+        if mutability == Mutability::Shared {
+            let declared = self.binding_tokens[index::to_usize(binding.index())];
+            let declared = self.names.at_token(declared);
+            self.names
+                .error(SemaError::NotMutable { name, at, declared });
+        }
+    }
+
+    pub(super) fn field(
+        &mut self,
+        base: NodeId,
+        name: TokenId,
+        node: NodeId,
+        expect: Expect,
+    ) -> ExprId {
+        if let Some(module) = self.module_before_dot(base) {
+            return match self.names.member(module, name) {
+                Ok(def) => self.named_value(Named::Def(def), node, expect),
+                Err(Reported(())) => self.error_expr(node),
+            };
+        }
+        if self.names.token_text(name) == "move" {
+            return self.unsupported(node);
+        }
+        // `Shape.Empty`, a variant with no fields.
+        if let Some((named, written)) = self.named_before_dot(base) {
+            return match named {
+                Ok(Named::Def(def)) if self.names.program.defs[def].kind == DefKind::Enum => {
+                    self.variant_without_fields(def, written, name, node)
+                }
+                Ok(named) => {
+                    self.named_value(named, base, Expect::None);
+                    self.error_expr(node)
+                }
+                Err(Reported(())) => self.error_expr(node),
+            };
+        }
+        let base = self.place(base, Expect::None);
+        let base = self.through_references(base);
+        let ty = self.ty(base);
+        let field = match self.kind(ty) {
+            TyKind::Adt { def, args } if self.names.program.defs[def].kind == DefKind::Struct => {
+                self.field_index(def, name)
+                    .and_then(|field| Ok((field, self.field_ty(def, args, field, name)?)))
+            }
+            TyKind::Tuple(_) => {
+                let of = FieldsOf::Tuple(ty);
+                self.field_position(of, name)
+                    .map(|field| (field, self.names.program.field_ty(ty, field)))
+            }
+            TyKind::Error => Err(Reported(())),
+            _ => {
+                let (of, at) = (FieldsOwner::Ty(ty), self.names.at_token(name));
+                Err(self.names.error(SemaError::NoField { of, at }))
+            }
+        };
+        match field {
+            Ok((field, ty)) => self.push(Expr::Field { base, field }, ty, node),
+            Err(Reported(())) => self.error_expr(node),
+        }
+    }
+
+    /// `base[index]` or `base[start..end]`, where `base` is a value: a value of an array or
+    /// a slice, through every reference, or a slice of it, and on a type of the program what
+    /// its `Index` gives. Where `base` names an item, the brackets are its generic
+    /// arguments, which only a call or a dot takes yet.
+    pub(super) fn index(&mut self, base: NodeId, args: NodeList, node: NodeId) -> ExprId {
+        if self.named_before_dot(base).is_some() {
+            return self.unsupported(node);
+        }
+        let base = self.place(base, Expect::None);
+        let base = self.through_references(base);
+        let ty = self.ty(base);
+        let usize = self.names.intern(TyKind::Int(IntType::Usize));
+        let at = self.names.at(node);
+        if args.len() != 1 {
+            self.names.error(SemaError::IndexArgs { at });
+            return self.error_expr(node);
+        }
+        let arg = self.names.nth(args, 0);
+        let is_range = matches!(
+            self.names.node(arg),
+            Node::Binary {
+                op: BinaryOp::Range,
+                ..
+            }
+        );
+        let elem = match self.kind(ty) {
+            TyKind::Array { elem, .. } | TyKind::Slice(elem) => elem,
+            TyKind::Error => return self.error_expr(node),
+            // A range is no value yet.
+            _ if !self.is_builtin_operand(ty) && is_range => return self.unsupported(node),
+            _ if !self.is_builtin_operand(ty) => return self.index_trait(base, arg, node),
+            _ => {
+                self.names.error(SemaError::NotIndexable { ty, at });
+                return self.error_expr(node);
+            }
+        };
+        if let Node::Binary {
+            op: BinaryOp::Range,
+            lhs,
+            rhs,
+        } = self.names.node(arg)
+        {
+            let start = self.expr(lhs, Expect::Type(usize));
+            let end = self.expr(rhs, Expect::Type(usize));
+            let slice = self.names.intern(TyKind::Slice(elem));
+            return self.push(Expr::Slice { base, start, end }, slice, node);
+        }
+        let index = self.expr(arg, Expect::Type(usize));
+        self.push(Expr::Index { base, index }, elem, node)
+    }
+}

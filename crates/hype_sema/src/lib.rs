@@ -27,12 +27,14 @@ pub use crate::mir::{
     Block, BlockId, Callee, Case, CasesId, Local, LocalId, Measure, Mir, Operand, OperandsId,
     Place, Projection, Rvalue, Slot, Statement, Step, Terminator,
 };
+pub use crate::program::Program;
 pub use crate::program::comptime::{Global, GlobalId};
 pub use crate::program::def::{Def, DefId};
 pub use crate::program::instance::{Instance, InstanceId};
 pub use crate::program::intrinsic::Intrinsic;
 pub use crate::program::manifest::{Dependency, Manifest, UnsafeCode};
 pub use crate::program::module::{Module, ModuleId};
+pub use crate::program::names::{DefPath, InstancePath, PanicLine, RunPlace};
 pub use crate::program::package::{Package, PackageId, PathId, Symbol};
 pub use crate::program::package_name::PackageName;
 pub use crate::program::reported::Reported;
@@ -41,7 +43,6 @@ pub use crate::program::ty::{
     Arg, ArgsId, AssocTy, ClosureTy, DynTy, FnTy, InferVar, ParamTy, TupleField, TyId, TyKind,
 };
 pub use crate::program::vtable::{VTable, VTableId};
-pub use crate::program::{DefPath, InstancePath, PanicLine, Program, RunPlace};
 pub use crate::value::bin_op::BinOp;
 pub use crate::value::conversion::Conversion;
 pub use crate::value::layout::Layout;

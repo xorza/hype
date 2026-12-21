@@ -1,0 +1,467 @@
+//! Values built from their parts: arrays, tuples, structs and variants.
+
+use core::mem;
+
+use hype_collections::{IdList, index};
+use hype_syntax::{IntType, Node, NodeId, NodeList, TokenId, Visibility};
+
+use crate::check::{Checker, Expect, FieldsOf, Written};
+use crate::hir::{Expr, ExprId};
+use crate::program::def::DefId;
+use crate::program::error::{ArgOf, FieldsOwner, SemaError};
+use crate::program::package::Symbol;
+use crate::program::reported::Reported;
+use crate::program::ty::{ArgsId, Closing, TupleField, TyId, TyKind, VarKind};
+use crate::resolve::ClosingArg;
+use crate::value::Value;
+
+impl Checker<'_> {
+    /// `Shape.Empty`: a value of the variant of `def` named at `name`, which has no fields,
+    /// with the generic arguments `written`.
+    pub(super) fn variant_without_fields(
+        &mut self,
+        def: DefId,
+        written: Written,
+        name: TokenId,
+        node: NodeId,
+    ) -> ExprId {
+        let Ok(variant) = self.variant_named(def, name) else {
+            return self.error_expr(node);
+        };
+        self.unit_variant(def, written, variant, node)
+    }
+
+    /// A value of the variant at `variant` of `def`, which has no fields, with the generic
+    /// arguments `written`.
+    pub(super) fn unit_variant(
+        &mut self,
+        def: DefId,
+        written: Written,
+        variant: u32,
+        node: NodeId,
+    ) -> ExprId {
+        if self.has_fields(def, variant) {
+            let at = self.names.at(node);
+            let of = FieldsOwner::Variant { def, variant };
+            self.names.error(SemaError::VariantForm { of, at });
+            return self.error_expr(node);
+        }
+        let Ok(args) = self.item_args(def, written, node) else {
+            return self.error_expr(node);
+        };
+        let ty = self.names.intern(TyKind::Adt { def, args });
+        let inits = IdList::default();
+        self.push(Expr::Variant { variant, inits }, ty, node)
+    }
+
+    /// Whether the variant at `variant` of the enum `def`, whose variants are read, has
+    /// fields.
+    pub(super) fn has_fields(&self, def: DefId, variant: u32) -> bool {
+        !self.names.program.variants(def)[index::to_usize(variant)]
+            .fields
+            .is_empty()
+    }
+
+    /// An array value, `[a, b, c]`: its values evaluated as written, each of the type of the
+    /// first or of what the place states, an array or a slice it is referred to as. The type
+    /// of its values may not be must-close, which the statement's end finds where it is
+    /// inferred.
+    pub(super) fn array_value(&mut self, items: NodeList, node: NodeId, expect: Expect) -> ExprId {
+        let stated = match expect.ty().map(|ty| self.resolved(ty)) {
+            Some(ty) => match self.kind(ty) {
+                TyKind::Array { elem, .. } | TyKind::Slice(elem) => Some(elem),
+                // What is reported states nothing of its values.
+                TyKind::Error => Some(ty),
+                _ => None,
+            },
+            None => None,
+        };
+        let elem = match (stated, items.len()) {
+            (Some(elem), _) => elem,
+            (None, 0) => {
+                let at = self.names.at(node);
+                self.names.error(SemaError::EmptyArray { at });
+                return self.error_expr(node);
+            }
+            (None, _) => {
+                let types = &mut self.names.program.types;
+                self.infer.fresh(VarKind::Any, types)
+            }
+        };
+        let mark = self.stack.len();
+        for nth in 0..items.len() {
+            let item = self.names.nth(items, nth);
+            let item = self.expr(item, Expect::Type(elem));
+            self.stack.push(item);
+        }
+        let items_list = self.take_list(mark);
+        let at = self.names.at(node);
+        self.held.push(ClosingArg {
+            ty: elem,
+            of: ArgOf::Element,
+            closing: Closing::Dropped,
+            at,
+        });
+        let len = Value::Int {
+            ty: IntType::Usize,
+            bits: u64::from(items.len()),
+        };
+        let len = self.names.program.values.intern(len);
+        let ty = self.names.intern(TyKind::Array { elem, len });
+        self.push(Expr::Array { items: items_list }, ty, node)
+    }
+
+    /// A tuple value, `(w: 800, h: 600)`: its fields evaluated as written, its type their
+    /// names and types in any order.
+    pub(super) fn tuple_value(&mut self, fields: NodeList, node: NodeId, expect: Expect) -> ExprId {
+        let stated = match expect.ty().map(|ty| self.resolved(ty)) {
+            Some(ty) if matches!(self.kind(ty), TyKind::Tuple(_)) => Some(ty),
+            _ => None,
+        };
+        let mark = self.stack.len();
+        let tuple_mark = self.tuple_fields.len();
+        let mut is_whole = true;
+        for nth in 0..fields.len() {
+            let field = self.names.nth(fields, nth);
+            let Node::Labeled { name, value } = self.names.node(field) else {
+                let at = self.names.at(field);
+                self.names.error(SemaError::UnlabeledField { at });
+                self.expr(field, Expect::Type(self.error));
+                is_whole = false;
+                continue;
+            };
+            let symbol = self.names.symbol(name);
+            let hint = stated.and_then(|stated| {
+                let TyKind::Tuple(fields) = self.kind(stated) else {
+                    unreachable!("matched above");
+                };
+                let fields = &self.names.program.tuples[fields];
+                fields
+                    .iter()
+                    .find(|field| field.name == symbol)
+                    .map(|field| field.ty)
+            });
+            let value = self.expr(value, hint.map_or(Expect::None, Expect::Type));
+            if self.tuple_fields[tuple_mark..]
+                .iter()
+                .any(|field| field.name == symbol)
+            {
+                let at = self.names.at_token(name);
+                self.names.error(SemaError::SetTwice { at });
+                is_whole = false;
+                continue;
+            }
+            let ty = self.ty(value);
+            self.tuple_fields.push(TupleField { name: symbol, ty });
+            self.stack.push(value);
+        }
+        if !is_whole {
+            self.tuple_fields.truncate(tuple_mark);
+            self.stack.truncate(mark);
+            return self.error_expr(node);
+        }
+        // Each value's position in the type, which orders its fields by their names.
+        let written = self.tuple_fields[tuple_mark..].to_vec();
+        let mut sorted = self.tuple_fields.split_off(tuple_mark);
+        let ty = self.names.program.tuple(&mut sorted);
+        for (nth, field) in written.iter().enumerate() {
+            let position = sorted
+                .iter()
+                .position(|sorted| sorted.name == field.name)
+                .expect("the sorted fields are the written ones");
+            let value = self.stack[mark + nth];
+            let init = Expr::Init {
+                field: index::from_usize(position),
+                value,
+            };
+            self.stack[mark + nth] = self.push(init, field.ty, self.node(value));
+        }
+        let inits = self.take_list(mark);
+        self.push(Expr::Struct { inits }, ty, node)
+    }
+
+    /// How many fields a struct, a variant or a tuple has: none where they are reported.
+    pub(super) fn fields_len(&mut self, of: FieldsOf) -> Option<u32> {
+        match of {
+            FieldsOf::Struct { def, .. } => self
+                .names
+                .struct_fields(def)
+                .ok()
+                .map(|fields| fields.end - fields.start),
+            FieldsOf::Variant { ty, variant } => Some(index::from_usize(
+                self.names.program.variant_fields(ty, variant).len(),
+            )),
+            FieldsOf::Tuple(ty) => Some(self.names.program.field_count(ty)),
+        }
+    }
+
+    /// The type of the one field of `of`, where it is a variant of the library's `Option` or
+    /// `Result`, which `DESIGN.md` writes with no name: `Some(x)`. `None` for any other.
+    pub(super) fn positional_field(&mut self, of: FieldsOf) -> Option<TyId> {
+        let FieldsOf::Variant { ty, variant } = of else {
+            return None;
+        };
+        let TyKind::Adt { def, args } = self.kind(ty) else {
+            unreachable!("a variant is an enum's");
+        };
+        self.names.program.lang.item_of(def)?;
+        // A lang enum of another shape is reported.
+        let [field] = self.names.program.variant_fields(ty, variant) else {
+            return None;
+        };
+        let declared = field.ty;
+        Some(self.declared(declared, args))
+    }
+
+    /// The one value written of a variant whose value has no name, of `args` at `node`, as
+    /// `x` of `Some(x)`; `None` where it is not one value with no name, which is reported.
+    pub(super) fn positional_arg(&mut self, args: NodeList, node: NodeId) -> Option<NodeId> {
+        if args.len() != 1 {
+            let at = self.names.at(node);
+            self.names.error(SemaError::ArgumentCount {
+                expected: 1,
+                found: args.len(),
+                at,
+            });
+            return None;
+        }
+        let arg = self.names.nth(args, 0);
+        if let Node::Labeled { name, .. } = self.names.node(arg) {
+            let at = self.names.at_token(name);
+            self.names.error(SemaError::LabeledVariant { at });
+            return None;
+        }
+        Some(arg)
+    }
+
+    /// The name of the field at a position of a struct, a variant or a tuple.
+    pub(super) fn field_symbol(&self, of: FieldsOf, field: u32) -> Symbol {
+        let program = &*self.names.program;
+        match of {
+            FieldsOf::Struct { def, .. } => {
+                let fields = program.adt_fields(def).expect("a struct with fields read");
+                program.fields(fields)[index::to_usize(field)].name
+            }
+            FieldsOf::Variant { ty, variant } => {
+                program.variant_fields(ty, variant)[index::to_usize(field)].name
+            }
+            FieldsOf::Tuple(ty) => program.field_symbol(ty, field),
+        }
+    }
+
+    /// The position of the field named at `name` in a struct, a variant or a tuple.
+    pub(super) fn field_position(&mut self, of: FieldsOf, name: TokenId) -> Result<u32, Reported> {
+        let symbol = self.names.symbol(name);
+        let (found, owner) = match of {
+            FieldsOf::Struct { def, .. } => return self.field_index(def, name),
+            FieldsOf::Variant { ty, variant } => {
+                let TyKind::Adt { def, .. } = self.kind(ty) else {
+                    unreachable!("a variant is an enum's");
+                };
+                (
+                    self.names
+                        .program
+                        .variant_fields(ty, variant)
+                        .iter()
+                        .position(|field| field.name == symbol),
+                    FieldsOwner::Variant { def, variant },
+                )
+            }
+            FieldsOf::Tuple(ty) => {
+                let TyKind::Tuple(fields) = self.kind(ty) else {
+                    unreachable!("a tuple's fields are a tuple's");
+                };
+                let fields = &self.names.program.tuples[fields];
+                let found = fields.iter().position(|field| field.name == symbol);
+                (found, FieldsOwner::Ty(ty))
+            }
+        };
+        if let Some(found) = found {
+            return Ok(index::from_usize(found));
+        }
+        let (of, at) = (owner, self.names.at_token(name));
+        Err(self.names.error(SemaError::NoField { of, at }))
+    }
+
+    /// The type of the field at a position of a struct, a variant or a tuple, which the
+    /// module being checked may name, at `name`: a variant's and a tuple's fields are seen
+    /// wherever they are.
+    pub(super) fn field_visible_ty(
+        &mut self,
+        of: FieldsOf,
+        field: u32,
+        name: TokenId,
+    ) -> Result<TyId, Reported> {
+        match of {
+            FieldsOf::Struct { def, args } => self.field_ty(def, args, field, name),
+            FieldsOf::Variant { ty, variant } => {
+                let TyKind::Adt { args, .. } = self.kind(ty) else {
+                    unreachable!("a variant is an enum's");
+                };
+                let declared =
+                    self.names.program.variant_fields(ty, variant)[index::to_usize(field)].ty;
+                Ok(self.declared(declared, args))
+            }
+            FieldsOf::Tuple(ty) => Ok(self.names.program.field_ty(ty, field)),
+        }
+    }
+
+    /// The position in a struct of the field named at `name`.
+    pub(super) fn field_index(&mut self, owner: DefId, name: TokenId) -> Result<u32, Reported> {
+        self.names.struct_fields(owner)?;
+        let symbol = self.names.symbol(name);
+        if let Some(&field) = self.names.program.field_indices.get(&(owner, symbol)) {
+            return Ok(field);
+        }
+        let of = FieldsOwner::Def(owner);
+        let at = self.names.at_token(name);
+        Err(self.names.error(SemaError::NoField { of, at }))
+    }
+
+    /// The type of a field of the struct `owner` with the arguments `args`, which the module
+    /// being checked may name, at `name`.
+    pub(super) fn field_ty(
+        &mut self,
+        owner: DefId,
+        args: ArgsId,
+        field: u32,
+        name: TokenId,
+    ) -> Result<TyId, Reported> {
+        let fields = self.names.struct_fields(owner)?;
+        let program = &*self.names.program;
+        let field = program.fields(fields)[index::to_usize(field)];
+        if field.visibility == Visibility::Private
+            && program.defs[owner].module != self.names.module()
+        {
+            let declared = program.field_location(owner, &field);
+            let at = self.names.at_token(name);
+            return Err(self.names.error(SemaError::Private { at, declared }));
+        }
+        Ok(self.declared(field.ty, args))
+    }
+
+    /// `Point(x: 1, y: 2)`: a value of the struct `def`, with the generic arguments
+    /// `written`.
+    pub(super) fn struct_value(
+        &mut self,
+        def: DefId,
+        written: Written,
+        args: NodeList,
+        node: NodeId,
+    ) -> ExprId {
+        let Ok(adt_args) = self.item_args(def, written, node) else {
+            self.arguments_alone(args);
+            return self.error_expr(node);
+        };
+        let of = FieldsOf::Struct {
+            def,
+            args: adt_args,
+        };
+        let (inits, is_known) = self.inits(of, args, node);
+        let ty = if is_known {
+            self.names.intern(TyKind::Adt {
+                def,
+                args: adt_args,
+            })
+        } else {
+            self.forget_args(adt_args);
+            self.error
+        };
+        self.push(Expr::Struct { inits }, ty, node)
+    }
+
+    /// `Shape.Circle(r: 1.0)`: a value of the variant at `variant` of the enum `def`, with
+    /// the generic arguments `written`, which sets its every field as a struct's value does.
+    pub(super) fn variant_value(
+        &mut self,
+        def: DefId,
+        written: Written,
+        variant: u32,
+        args: NodeList,
+        node: NodeId,
+    ) -> ExprId {
+        if !self.has_fields(def, variant) {
+            let at = self.names.at(node);
+            let of = FieldsOwner::Variant { def, variant };
+            self.names.error(SemaError::VariantForm { of, at });
+            self.arguments_alone(args);
+            return self.error_expr(node);
+        }
+        let Ok(adt_args) = self.item_args(def, written, node) else {
+            self.arguments_alone(args);
+            return self.error_expr(node);
+        };
+        let ty = self.names.intern(TyKind::Adt {
+            def,
+            args: adt_args,
+        });
+        let (inits, is_known) = self.inits(FieldsOf::Variant { ty, variant }, args, node);
+        if !is_known {
+            self.forget_args(adt_args);
+            return self.push(Expr::Variant { variant, inits }, self.error, node);
+        }
+        self.push(Expr::Variant { variant, inits }, ty, node)
+    }
+
+    /// The `Init`s of a value of a struct or a variant, `of`, each field set once by name, and
+    /// whether its fields are known.
+    fn inits(&mut self, of: FieldsOf, args: NodeList, node: NodeId) -> (IdList<Expr>, bool) {
+        if let Some(ty) = self.positional_field(of) {
+            let Some(arg) = self.positional_arg(args, node) else {
+                self.arguments_alone(args);
+                return (IdList::default(), false);
+            };
+            let value = self.expr(arg, Expect::Type(ty));
+            let init = self.push(Expr::Init { field: 0, value }, ty, arg);
+            let mark = self.stack.len();
+            self.stack.push(init);
+            return (self.take_list(mark), true);
+        }
+        let field_count = self.fields_len(of);
+        let set_mark = self.set_fields.len();
+        self.set_fields
+            .resize(set_mark + index::to_usize(field_count.unwrap_or(0)), false);
+        let mark = self.stack.len();
+        // Whether every value says which field it is, so the fields left out are known.
+        let mut is_labeled = true;
+        for nth in 0..args.len() {
+            let arg = self.names.nth(args, nth);
+            let Node::Labeled { name, value } = self.names.node(arg) else {
+                let at = self.names.at(arg);
+                self.names.error(SemaError::UnlabeledField { at });
+                self.expr(arg, Expect::Type(self.error));
+                is_labeled = false;
+                continue;
+            };
+            let Ok(field) = self.field_position(of, name) else {
+                self.expr(value, Expect::Type(self.error));
+                continue;
+            };
+            let ty = self.field_visible_ty(of, field, name).unwrap_or(self.error);
+            let value = self.expr(value, Expect::Type(ty));
+            if mem::replace(
+                &mut self.set_fields[set_mark + index::to_usize(field)],
+                true,
+            ) {
+                let at = self.names.at_token(name);
+                self.names.error(SemaError::SetTwice { at });
+                continue;
+            }
+            let init = self.push(Expr::Init { field, value }, ty, arg);
+            self.stack.push(init);
+        }
+        if let Some(field_count) = field_count
+            && is_labeled
+        {
+            for field in 0..field_count {
+                if !self.set_fields[set_mark + index::to_usize(field)] {
+                    let name = self.field_symbol(of, field);
+                    let at = self.names.at(node);
+                    self.names.error(SemaError::MissingField { name, at });
+                }
+            }
+        }
+        self.set_fields.truncate(set_mark);
+        (self.take_list(mark), field_count.is_some())
+    }
+}

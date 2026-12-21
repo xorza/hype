@@ -1,0 +1,366 @@
+//! What an error, a dump and a panic call a definition, an instance, a type and a place.
+
+use alloc::string::String;
+use core::fmt;
+
+use hype_source::{LineCol, Location};
+use hype_syntax::Mutability;
+
+use crate::program::Program;
+use crate::program::def::{DefId, Parent};
+use crate::program::impl_block::{ImplOf, Owner};
+use crate::program::instance::{Instance, InstanceId};
+use crate::program::lazy::Lazy;
+use crate::program::module::{Module, ModuleId};
+use crate::program::trait_ref::TraitRef;
+use crate::program::ty::{Arg, ArgsId, ClosureTy, DynTy, FnTy, TyId, TyKind, VarKind};
+use crate::value::panic_kind::PanicKind;
+use crate::value::{ValueId, ValueText};
+
+impl Program {
+    /// A place in a function that ran, as all that is said of a run names it:
+    /// `path:line:col`. The path is the module's under its package's folder, with `/` on
+    /// every system, and never the name its file was read under: an executable holds nothing
+    /// of the machine that built it, as Go's `-trimpath` records a file by its module
+    /// ([`go build`](https://pkg.go.dev/cmd/go#hdr-Compile_packages_and_dependencies)).
+    pub fn run_place(&self, at: Location) -> RunPlace<'_> {
+        RunPlace {
+            program: self,
+            module: self.file_modules[at.file].expect("what runs is in a module's file"),
+            at: self.files[at.file].line_col(at.span.start()),
+        }
+    }
+
+    /// The line a panic at a place prints, without its end: `path:line:col: panic: ` and
+    /// what failed. The interpreter's and a backend's are this one.
+    pub fn panic_line(&self, kind: PanicKind, at: Location) -> PanicLine<'_> {
+        PanicLine {
+            place: self.run_place(at),
+            kind,
+        }
+    }
+
+    /// A definition by its module's path and its name, as `world.map.load`, a function of a
+    /// type with the type's name between them, as `world.map.Tile.new`.
+    pub const fn def_path(&self, def: DefId) -> DefPath<'_> {
+        DefPath { program: self, def }
+    }
+
+    /// An instance by its definition's path and its arguments, as `world.map.Grid.new[i32]`.
+    pub const fn instance_path(&self, instance: InstanceId) -> InstancePath<'_> {
+        InstancePath {
+            program: self,
+            instance,
+        }
+    }
+
+    /// A definition by its name in its module: `load`, and `Tile.new` for a function of a
+    /// type.
+    pub(crate) const fn item_name(&self, def: DefId) -> ItemName<'_> {
+        ItemName { program: self, def }
+    }
+
+    /// The type whose `impl` block of its functions declares a function, where one does.
+    pub(crate) fn owner(&self, def: DefId) -> Option<Owner> {
+        let block = self.defs[def].parent.block()?;
+        match self.impls[block].of {
+            ImplOf::Type {
+                target: Lazy::Done(Ok(owner)),
+                ..
+            } => Some(owner),
+            ImplOf::Trait { .. } => None,
+            ImplOf::Type { .. } => unreachable!("a function of a block for no type is not checked"),
+        }
+    }
+
+    /// A trait with its arguments but `Self`, as a program writes it: `` `Mul[Vec2]` ``.
+    pub(crate) fn trait_name(&self, trait_ref: TraitRef) -> String {
+        let name = &self.symbols[self.defs[trait_ref.def].name];
+        let args = ArgsText {
+            program: self,
+            args: &self.args[trait_ref.args][1..],
+        };
+        alloc::format!("`{name}{args}`")
+    }
+
+    /// The type of the argument `nth` of `args`, which is a type's.
+    pub(crate) fn args_ty(&self, args: ArgsId, nth: usize) -> TyId {
+        match self.args[args][nth] {
+            Arg::Ty(ty) => ty,
+            Arg::Value(_) => unreachable!("the argument is a type parameter's"),
+        }
+    }
+
+    /// The type as a program writes it.
+    pub(crate) const fn ty_name(&self, ty: TyId) -> TyName<'_> {
+        TyName { program: self, ty }
+    }
+
+    /// Generic arguments as a program writes them, `[i32, 4]`: nothing for none.
+    pub(crate) fn args_text(&self, args: ArgsId) -> ArgsText<'_> {
+        ArgsText {
+            program: self,
+            args: &self.args[args],
+        }
+    }
+
+    /// A value a body names, as a program writes it.
+    pub(crate) fn value_text(&self, value: ValueId) -> ValueText<'_> {
+        ValueText {
+            value: self.values[value],
+            texts: &self.symbols,
+        }
+    }
+
+    /// The type as a sentence names it: in backticks, or a literal's that nothing states by
+    /// what the literal is.
+    pub(crate) fn ty_phrase(&self, ty: TyId) -> String {
+        match self.types[ty] {
+            TyKind::Infer(var) => String::from(match var.kind {
+                VarKind::Int => "an integer",
+                VarKind::Float => "a float",
+                VarKind::Any => "a type not known yet",
+            }),
+            _ => alloc::format!("`{}`", self.ty_name(ty)),
+        }
+    }
+}
+
+/// The line a panic prints.
+#[derive(Debug, Clone, Copy)]
+pub struct PanicLine<'p> {
+    place: RunPlace<'p>,
+    kind: PanicKind,
+}
+
+impl fmt::Display for PanicLine<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Self { place, kind } = self;
+        write!(f, "{place}: panic: {kind}")
+    }
+}
+
+/// A place in a function that ran, shown as `path:line:col`.
+#[derive(Debug, Clone, Copy)]
+pub struct RunPlace<'p> {
+    program: &'p Program,
+    module: ModuleId,
+    at: LineCol,
+}
+
+impl fmt::Display for RunPlace<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Self {
+            program,
+            module,
+            at: LineCol { line, col },
+        } = *self;
+        program.package_folder(program.modules[module].package, f)?;
+        f.write_str(Module::FOLDER)?;
+        for &part in &program.paths[program.modules[module].path] {
+            write!(f, "/{}", &program.symbols[part])?;
+        }
+        let extension = Module::EXTENSION;
+        write!(f, ".{extension}:{}:{}", line + 1, col + 1)
+    }
+}
+
+/// A definition, shown by its module's path and its name.
+#[derive(Debug, Clone, Copy)]
+pub struct DefPath<'p> {
+    program: &'p Program,
+    def: DefId,
+}
+
+impl fmt::Display for DefPath<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let module = self.program.defs[self.def].module;
+        let package = self.program.modules[module].package;
+        self.program.package_folder(package, f)?;
+        for &part in &self.program.paths[self.program.modules[module].path] {
+            write!(f, "{}.", &self.program.symbols[part])?;
+        }
+        self.program.item_name(self.def).fmt(f)
+    }
+}
+
+/// A definition, shown by its name in its module.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct ItemName<'p> {
+    program: &'p Program,
+    def: DefId,
+}
+
+impl fmt::Display for ItemName<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let program = self.program;
+        let symbols = &program.symbols;
+        match program.defs[self.def].parent {
+            Parent::Module => {}
+            Parent::Body(owner) => write!(f, "{}.", program.item_name(owner))?,
+            Parent::Trait(owner) => write!(f, "{}.", &symbols[program.defs[owner].name])?,
+            // As rustc writes a function of an impl of a trait: `<Point as Eq>`.
+            Parent::Impl(block) => match (program.impls[block].header(), program.owner(self.def)) {
+                (Some(header), _) => write!(
+                    f,
+                    "<{} as {}>.",
+                    program.ty_name(program.self_arg(header)),
+                    program.trait_name(header).trim_matches('`')
+                )?,
+                (None, Some(Owner::Adt(owner))) => {
+                    write!(f, "{}.", &symbols[program.defs[owner].name])?;
+                }
+                (None, Some(Owner::Builtin(ty))) => write!(f, "{}.", program.ty_name(ty))?,
+                (None, Some(Owner::Array)) => f.write_str("Array.")?,
+                (None, Some(Owner::Ptr(Mutability::Shared))) => f.write_str("*T.")?,
+                (None, Some(Owner::Ptr(Mutability::Mutable))) => f.write_str("*mut T.")?,
+                (None, None) => unreachable!("a block's function has its type"),
+            },
+        }
+        f.write_str(&symbols[program.defs[self.def].name])
+    }
+}
+
+/// An instance, shown by its definition's path and its arguments.
+#[derive(Debug, Clone, Copy)]
+pub struct InstancePath<'p> {
+    program: &'p Program,
+    instance: InstanceId,
+}
+
+impl fmt::Display for InstancePath<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Instance { def, args } = self.program.instance(self.instance);
+        let program = self.program;
+        write!(f, "{}{}", program.def_path(def), program.args_text(args))
+    }
+}
+
+/// Generic arguments, shown as a program writes them.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct ArgsText<'p> {
+    program: &'p Program,
+    args: &'p [Arg],
+}
+
+impl fmt::Display for ArgsText<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let args = self.args;
+        for (nth, &arg) in args.iter().enumerate() {
+            f.write_str(if nth == 0 { "[" } else { ", " })?;
+            match arg {
+                Arg::Ty(ty) => write!(f, "{}", self.program.ty_name(ty))?,
+                Arg::Value(value) => write!(f, "{}", self.program.value_text(value))?,
+            }
+        }
+        if args.is_empty() {
+            return Ok(());
+        }
+        f.write_str("]")
+    }
+}
+
+/// A type, shown as a program writes it.
+pub(crate) struct TyName<'p> {
+    program: &'p Program,
+    ty: TyId,
+}
+
+impl fmt::Display for TyName<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.program.types[self.ty] {
+            TyKind::Bool => f.write_str("bool"),
+            TyKind::Int(ty) => ty.fmt(f),
+            TyKind::Float(ty) => ty.fmt(f),
+            TyKind::Unit => f.write_str("()"),
+            TyKind::Never => f.write_str("Never"),
+            TyKind::Str => f.write_str("Str"),
+            TyKind::Array { elem, len } => {
+                let program = self.program;
+                write!(
+                    f,
+                    "Array[{}, {}]",
+                    program.ty_name(elem),
+                    program.value_text(len)
+                )
+            }
+            TyKind::Slice(elem) => write!(f, "[{}]", self.program.ty_name(elem)),
+            TyKind::Ptr {
+                mutability,
+                pointee,
+            } => {
+                let word = match mutability {
+                    Mutability::Shared => "",
+                    Mutability::Mutable => "mut ",
+                };
+                write!(f, "*{word}{}", self.program.ty_name(pointee))
+            }
+            TyKind::Dyn(DynTy { def, args }) => {
+                let program = self.program;
+                let name = &program.symbols[program.defs[def].name];
+                write!(f, "dyn {name}{}", program.args_text(args))
+            }
+            TyKind::Fn(FnTy { params, ret }) => {
+                let program = self.program;
+                f.write_str("fn(")?;
+                for (nth, &param) in program.ty_lists[params].iter().enumerate() {
+                    if nth > 0 {
+                        f.write_str(", ")?;
+                    }
+                    program.ty_name(param).fmt(f)?;
+                }
+                f.write_str(")")?;
+                if program.types[ret] != TyKind::Unit {
+                    write!(f, " -> {}", program.ty_name(ret))?;
+                }
+                Ok(())
+            }
+            TyKind::Closure(ClosureTy { def, args }) => {
+                let program = self.program;
+                write!(f, "{}{}", program.def_path(def), program.args_text(args))
+            }
+            TyKind::Adt { def, args } => {
+                let program = self.program;
+                let name = &program.symbols[program.defs[def].name];
+                write!(f, "{name}{}", program.args_text(args))
+            }
+            TyKind::Param(param) => f.write_str(&self.program.symbols[param.name]),
+            TyKind::Assoc(assoc) => {
+                let program = self.program;
+                let item = &program.symbols[program.defs[assoc.item].name];
+                write!(
+                    f,
+                    "{}.{item}",
+                    program.ty_name(program.args_ty(assoc.args, 0))
+                )
+            }
+            TyKind::Tuple(fields) => {
+                f.write_str("(")?;
+                for (nth, field) in self.program.tuples[fields].iter().enumerate() {
+                    if nth > 0 {
+                        f.write_str(", ")?;
+                    }
+                    let name = &self.program.symbols[field.name];
+                    write!(f, "{name}: {}", self.program.ty_name(field.ty))?;
+                }
+                f.write_str(")")
+            }
+            TyKind::Ref {
+                mutability,
+                pointee,
+            } => {
+                f.write_str(match mutability {
+                    Mutability::Shared => "&",
+                    Mutability::Mutable => "&mut ",
+                })?;
+                self.program.ty_name(pointee).fmt(f)
+            }
+            TyKind::Infer(var) => f.write_str(match var.kind {
+                VarKind::Int => "{integer}",
+                VarKind::Float => "{float}",
+                VarKind::Any => "_",
+            }),
+            TyKind::Error => f.write_str("{error}"),
+        }
+    }
+}

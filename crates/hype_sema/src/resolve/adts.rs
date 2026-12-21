@@ -1,0 +1,492 @@
+//! The fields and the variants of every struct and enum.
+
+use alloc::vec;
+use alloc::vec::Vec;
+use core::ops::Range;
+
+use hype_collections::index;
+use hype_syntax::{Node, NodeId, NodeList, Visibility};
+
+use crate::program::Program;
+use crate::program::def::{DefId, DefKind};
+use crate::program::error::SemaError;
+use crate::program::field::Field;
+use crate::program::generic_param::GenericKind;
+use crate::program::impl_block::Owner;
+use crate::program::layout_marker::LayoutMarker;
+use crate::program::lazy::Lazy;
+use crate::program::must_close::MustClose;
+use crate::program::reported::Reported;
+use crate::program::ty::{Arg, TyId, TyKind};
+use crate::program::variant::Variant;
+use crate::resolve::{Resolver, Visit};
+
+impl Resolver<'_> {
+    /// Reads the fields of every struct and the variants of every enum, reports each that
+    /// holds itself, and lays out the others; then finds which are must-close and which hold
+    /// a reference.
+    pub(crate) fn structs(&mut self) {
+        for def in self.program.defs.ids() {
+            match self.program.defs[def].kind {
+                DefKind::Struct => {
+                    let _fields = self.struct_fields(def);
+                }
+                DefKind::Enum => {
+                    let _variants = self.enum_variants(def);
+                }
+                _ => {}
+            }
+        }
+        self.program.find_held_params();
+        self.nest();
+        self.program.find_must_close();
+        self.program.find_adt_regions();
+        // A default no type takes is read all the same, for what is wrong with it.
+        for def in self.program.defs.ids() {
+            let start = self.program.generics[def].start;
+            for nth in 0..index::from_usize(self.program.generics[def].len()) {
+                let param = self.program.generic_params[index::to_usize(start + nth)];
+                if let GenericKind::Ty {
+                    default: Some(_), ..
+                } = param.kind
+                {
+                    self.default_ty(def, nth);
+                }
+            }
+        }
+        let pending = self
+            .closing_args
+            .take()
+            .expect("the arguments wait until here, once");
+        for arg in pending {
+            self.closing_arg(arg);
+        }
+    }
+
+    /// The fields of a struct, as a run of the program's, read once.
+    pub(crate) fn struct_fields(&mut self, def: DefId) -> Result<Range<u32>, Reported> {
+        if let Lazy::Done(fields) = &self.program.struct_fields[def] {
+            return fields.clone();
+        }
+        let fields = self.away(|resolver| {
+            resolver.enter_adt(def);
+            resolver.read_fields(def)
+        });
+        self.program.struct_fields[def] = Lazy::Done(fields.clone());
+        fields
+    }
+
+    /// The variants of an enum, as a run of the program's, read once.
+    pub(crate) fn enum_variants(&mut self, def: DefId) -> Result<Range<u32>, Reported> {
+        if let Lazy::Done(variants) = &self.program.enum_variants[def] {
+            return variants.clone();
+        }
+        let variants = self.away(|resolver| {
+            resolver.enter_adt(def);
+            resolver.read_variants(def)
+        });
+        self.program.enum_variants[def] = Lazy::Done(variants.clone());
+        variants
+    }
+
+    /// Reads the markers of a struct or an enum: `@must_close`, and `@lang`, which the
+    /// collector reads.
+    fn markers(&mut self, def: DefId, attributes: NodeList) -> Result<(), Reported> {
+        let mut result = Ok(());
+        for nth in 0..attributes.len() {
+            let attribute = self.nth(attributes, nth);
+            let Node::Attribute { value } = self.node(attribute) else {
+                unreachable!("a marker's node is its attribute");
+            };
+            // Read where items are declared.
+            if self.is_lang(attribute) || self.is_derive(attribute) {
+                continue;
+            }
+            let file = self.program.modules[self.module].file;
+            let (ast, text) = (&self.program.asts[file], self.program.files[file].text());
+            let error = match LayoutMarker::read(ast, text, attribute) {
+                LayoutMarker::C if self.program.defs[def].kind == DefKind::Struct => continue,
+                LayoutMarker::C => Some(SemaError::LayoutOfEnum {
+                    at: self.at(attribute),
+                }),
+                LayoutMarker::Malformed => Some(SemaError::LayoutMarker {
+                    at: self.at(attribute),
+                }),
+                LayoutMarker::Other => None,
+            };
+            if let Some(error) = error {
+                result = Err(self.error(error));
+            } else if self.node(value) == Node::Name
+                && self.token_text(self.first_token(value)) == "must_close"
+            {
+                self.program.must_close.insert(def, MustClose::Marked);
+            } else {
+                result = Err(self.unsupported(attribute));
+            }
+        }
+        result
+    }
+
+    fn read_fields(&mut self, def: DefId) -> Result<Range<u32>, Reported> {
+        let Node::Struct {
+            attributes,
+            members,
+            ..
+        } = self.node(self.program.defs[def].node)
+        else {
+            unreachable!("a struct's node is its declaration");
+        };
+        // What the fields mean is not known under another marker.
+        self.markers(def, attributes)?;
+        let mut result = Ok(());
+        self.fields.clear();
+        for nth in 0..members.len() {
+            let member = self.nth(members, nth);
+            match self.field(def, member) {
+                Ok(field) => self.fields.push(field),
+                Err(reported) => result = Err(reported),
+            }
+        }
+        // A struct with a field in doubt has no fields, so nothing is said of a value of it.
+        result?;
+        if self.program.has_c_layout(def) {
+            for nth in 0..self.fields.len() {
+                let field = self.fields[nth];
+                if !self.is_c_field(field.ty) {
+                    let Node::FieldDecl { ty, .. } = self.node(field.node) else {
+                        unreachable!("a field's node is its declaration");
+                    };
+                    let at = self.at(ty);
+                    self.error(SemaError::LayoutField { at });
+                }
+            }
+        }
+        let start = index::from_usize(self.program.fields.len());
+        self.program.fields.extend(&self.fields);
+        Ok(start..index::from_usize(self.program.fields.len()))
+    }
+
+    /// Whether a field of the type `ty` lies as C lays it out: a number, `bool`, a raw
+    /// pointer, an array of them or a struct marked `@layout(c)`.
+    fn is_c_field(&self, ty: TyId) -> bool {
+        match self.program.types[ty] {
+            TyKind::Bool
+            | TyKind::Int(_)
+            | TyKind::Float(_)
+            | TyKind::Ptr { .. }
+            | TyKind::Error => true,
+            TyKind::Array { elem, .. } => self.is_c_field(elem),
+            TyKind::Adt { def, .. } => self.program.has_c_layout(def),
+            _ => false,
+        }
+    }
+
+    /// Reads an enum's variants and their fields, which are seen wherever the enum is.
+    fn read_variants(&mut self, def: DefId) -> Result<Range<u32>, Reported> {
+        let Node::Enum {
+            attributes,
+            variants,
+            ..
+        } = self.node(self.program.defs[def].node)
+        else {
+            unreachable!("an enum's node is its declaration");
+        };
+        let markers = self.markers(def, attributes);
+        // An enum with no variant has no value, which nothing written here takes yet.
+        if variants.is_empty() {
+            let at = self.program.def_location(def);
+            return Err(self.error(SemaError::Unsupported { at }));
+        }
+        markers?;
+        let mut result = Ok(());
+        let visibility = self.program.defs[def].visibility;
+        self.fields.clear();
+        self.variants.clear();
+        for nth in 0..variants.len() {
+            let node = self.nth(variants, nth);
+            match self.variant(def, node, visibility) {
+                Ok(variant) => self.variants.push(variant),
+                Err(reported) => result = Err(reported),
+            }
+        }
+        result?;
+        // The fields' runs are of `self.fields` so far, and move with them.
+        let fields_start = index::from_usize(self.program.fields.len());
+        self.program.fields.extend(&self.fields);
+        let start = index::from_usize(self.program.variants.len());
+        for variant in &mut self.variants {
+            variant.fields = variant.fields.start + fields_start..variant.fields.end + fields_start;
+        }
+        self.program.variants.append(&mut self.variants);
+        Ok(start..index::from_usize(self.program.variants.len()))
+    }
+
+    /// Reads one variant of an enum seen as `visibility`, its fields the next of
+    /// `self.fields`.
+    pub(super) fn variant(
+        &mut self,
+        owner: DefId,
+        node: NodeId,
+        visibility: Visibility,
+    ) -> Result<Variant, Reported> {
+        let Node::Variant {
+            attributes,
+            name,
+            fields,
+        } = self.node(node)
+        else {
+            unreachable!("an enum's variants are variants");
+        };
+        if !attributes.is_empty() {
+            return Err(self.unsupported(self.nth(attributes, 0)));
+        }
+        // A lang item declares the names of its variants, as `Some`.
+        let text = self.token_text(name);
+        let is_lang = self
+            .program
+            .lang
+            .item_of(owner)
+            .is_some_and(|item| item.variants().iter().any(|variant| variant.name == text));
+        if !is_lang {
+            self.declarable(name)?;
+        }
+        let symbol = self.symbol(name);
+        let position = index::from_usize(self.variants.len());
+        if let Some(&first) = self.program.variant_indices.get(&(owner, symbol)) {
+            let first = self.variants[index::to_usize(first)].node;
+            let Node::Variant { name: first, .. } = self.node(first) else {
+                unreachable!("a variant's node is its declaration");
+            };
+            let (at, first) = (self.at_token(name), self.at_token(first));
+            return Err(self.error(SemaError::Redeclared { at, first }));
+        }
+        // A function of the enum's is named as a variant is: `Shape.Circle`.
+        if let Some(&method) = self.program.methods.get(&(Owner::Adt(owner), symbol)) {
+            let (at, first) = (self.program.def_location(method), self.at_token(name));
+            self.error(SemaError::Redeclared { at, first });
+        }
+        self.program
+            .variant_indices
+            .insert((owner, symbol), position);
+        let start = index::from_usize(self.fields.len());
+        let mut result = Ok(());
+        for nth in 0..fields.len() {
+            let member = self.nth(fields, nth);
+            let Node::FieldDecl {
+                attributes,
+                visibility: written,
+                name: field_name,
+                ty,
+            } = self.node(member)
+            else {
+                result = Err(self.unsupported(member));
+                continue;
+            };
+            if !attributes.is_empty() {
+                result = Err(self.unsupported(self.nth(attributes, 0)));
+                continue;
+            }
+            if written == Visibility::Public {
+                let at = self.at(member);
+                result = Err(self.error(SemaError::PubInVariant { at }));
+                continue;
+            }
+            let Node::Name = self.node(field_name) else {
+                result = Err(self.unsupported(field_name));
+                continue;
+            };
+            let token = self.first_token(field_name);
+            if let Err(reported) = self.declarable(token) {
+                result = Err(reported);
+                continue;
+            }
+            let field_symbol = self.symbol(token);
+            let first = self.fields[index::to_usize(start)..]
+                .iter()
+                .find(|field| field.name == field_symbol)
+                .map(|field| field.node);
+            if let Some(first) = first {
+                let Node::FieldDecl { name: first, .. } = self.node(first) else {
+                    unreachable!("a field's node is its declaration");
+                };
+                let (at, first) = (self.at_token(token), self.at(first));
+                result = Err(self.error(SemaError::Redeclared { at, first }));
+                continue;
+            }
+            let ty = self.ty(ty, visibility);
+            self.fields.push(Field {
+                name: field_symbol,
+                ty,
+                visibility,
+                node: member,
+            });
+        }
+        result?;
+        Ok(Variant {
+            name: symbol,
+            fields: start..index::from_usize(self.fields.len()),
+            node,
+        })
+    }
+
+    /// Reads one member of a struct, the next of `self.fields`.
+    pub(super) fn field(&mut self, owner: DefId, member: NodeId) -> Result<Field, Reported> {
+        let Node::FieldDecl {
+            attributes,
+            visibility,
+            name,
+            ty,
+        } = self.node(member)
+        else {
+            return Err(self.unsupported(member));
+        };
+        if !attributes.is_empty() {
+            return Err(self.unsupported(self.nth(attributes, 0)));
+        }
+        let Node::Name = self.node(name) else {
+            return Err(self.unsupported(name));
+        };
+        let token = self.first_token(name);
+        self.declarable(token)?;
+        let symbol = self.symbol(token);
+        let position = index::from_usize(self.fields.len());
+        // An entry stays where the struct turns out to have no fields, and is never read: a
+        // field is looked up in a struct whose fields were read.
+        if let Some(&first) = self.program.field_indices.get(&(owner, symbol)) {
+            let Node::FieldDecl { name: first, .. } =
+                self.node(self.fields[index::to_usize(first)].node)
+            else {
+                unreachable!("a field's node is its declaration");
+            };
+            let (at, first) = (self.at_token(token), self.at(first));
+            return Err(self.error(SemaError::Redeclared { at, first }));
+        }
+        self.program.field_indices.insert((owner, symbol), position);
+        // A field is seen outside its module where it and its struct both are `pub`.
+        let seen = Self::seen(self.program.defs[owner].visibility, visibility);
+        Ok(Field {
+            name: symbol,
+            ty: self.ty(ty, seen),
+            visibility,
+            node: member,
+        })
+    }
+
+    /// Walks every struct and enum after those it holds by value, in a field or in a tuple
+    /// a field is. One that holds itself is reported at the field that closes the circle,
+    /// whose type becomes an error; every other is laid out. Each one's fields are walked
+    /// once, on a stack of the walk's own, as types nest without a bound.
+    fn nest(&mut self) {
+        let mut visits = vec![Visit::Unseen; index::to_usize(self.program.defs.len())];
+        // The structs and enums from the first to the one being read, each with its edges
+        // still to walk: a run of `edges`, which holds those of every one open, each one's
+        // after those of the one below it.
+        let mut open: Vec<(DefId, Range<usize>)> = Vec::new();
+        // A field, and a struct or an enum it holds by value.
+        let mut edges: Vec<(u32, DefId)> = Vec::new();
+        for root in self.program.defs.ids() {
+            if visits[index::to_usize(root.index())] != Visit::Unseen {
+                continue;
+            }
+            self.open(root, &mut visits, &mut open, &mut edges);
+            while let Some((def, rest)) = open.last_mut() {
+                let def = *def;
+                let Some(edge) = rest.next() else {
+                    visits[index::to_usize(def.index())] = Visit::Done;
+                    // Its edges are the last of `edges`, as every one it opened is done.
+                    let (_, run) = open.pop().expect("it has a last");
+                    edges.truncate(run.end);
+                    self.lay_out(def);
+                    continue;
+                };
+                let (field, inner) = edges[edge];
+                let field = index::to_usize(field);
+                match visits[index::to_usize(inner.index())] {
+                    Visit::Unseen => self.open(inner, &mut visits, &mut open, &mut edges),
+                    // A field whose type already closed a circle holds nothing more.
+                    Visit::Open
+                        if self.program.types[self.program.fields[field].ty] != TyKind::Error =>
+                    {
+                        self.enter(self.program.defs[def].module);
+                        let Node::FieldDecl { ty, .. } = self.node(self.program.fields[field].node)
+                        else {
+                            unreachable!("a field's node is its declaration");
+                        };
+                        let at = self.at(ty);
+                        self.error(SemaError::Cycle { def: inner, at });
+                        self.program.fields[field].ty = self.intern(TyKind::Error);
+                    }
+                    Visit::Open | Visit::Done => {}
+                }
+            }
+        }
+    }
+
+    /// Starts the walk of one definition: a struct or an enum with fields goes on the stack,
+    /// with an edge for each struct or enum a field holds by value.
+    fn open(
+        &self,
+        def: DefId,
+        visits: &mut [Visit],
+        open: &mut Vec<(DefId, Range<usize>)>,
+        edges: &mut Vec<(u32, DefId)>,
+    ) {
+        let slot = index::to_usize(def.index());
+        let Some(fields) = self.program.adt_fields(def) else {
+            visits[slot] = Visit::Done;
+            return;
+        };
+        visits[slot] = Visit::Open;
+        let start = edges.len();
+        for field in fields {
+            self.held(field, self.program.fields[index::to_usize(field)].ty, edges);
+        }
+        open.push((def, start..edges.len()));
+    }
+
+    /// Adds an edge from `field` for each struct or enum a value of `ty` holds by value:
+    /// one with arguments, and each of its arguments it holds so.
+    fn held(&self, field: u32, ty: TyId, edges: &mut Vec<(u32, DefId)>) {
+        match self.program.types[ty] {
+            TyKind::Adt { def, args } => {
+                edges.push((field, def));
+                let start = index::to_usize(self.program.generics[def].start);
+                for (nth, &arg) in self.program.args[args].iter().enumerate() {
+                    if let Arg::Ty(arg) = arg
+                        && self.program.generic_params[start + nth].held.by_value
+                    {
+                        self.held(field, arg, edges);
+                    }
+                }
+            }
+            TyKind::Tuple(fields) => {
+                for inner in &self.program.tuples[fields] {
+                    self.held(field, inner.ty, edges);
+                }
+            }
+            TyKind::Array { elem, .. } => self.held(field, elem, edges),
+            _ => {}
+        }
+    }
+
+    /// Lays out a struct or an enum of no parameters whose fields are read, after those it
+    /// holds; a generic one is laid out for each type with its arguments a body holds.
+    fn lay_out(&mut self, def: DefId) {
+        if !self.program.generics[def].is_empty() {
+            return;
+        }
+        let fields = self
+            .program
+            .adt_fields(def)
+            .expect("the walk opens a type whose fields are read");
+        for field in fields {
+            self.program
+                .fill(self.program.fields[index::to_usize(field)].ty);
+        }
+        let ty = self.intern(TyKind::Adt {
+            def,
+            args: Program::NO_ARGS,
+        });
+        self.program.lay_out(ty);
+    }
+}
