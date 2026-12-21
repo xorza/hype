@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use hype_codegen::CodegenError;
-use hype_sema::{DefId, Machine, Outcome, PackageId, Program, Value};
+use hype_sema::{DefId, Machine, Module, Outcome, PackageId, Program, Value};
 use hype_source::{Location, Position, SourceFile};
 use hype_syntax::{BitWidth, IntType, Signedness};
 use hype_target::Target;
@@ -19,8 +19,6 @@ pub(crate) struct Session {
 }
 
 impl Session {
-    /// The source files' extension.
-    const EXTENSION: &str = "hype";
     /// How deep folders nest under `src`: more than a package has, and what ends the walk
     /// where a link leads to a folder above itself.
     const FOLDER_DEPTH_MAX: usize = 32;
@@ -39,7 +37,7 @@ impl Session {
         let manifest = Self::read(package.join("package.hype"))?;
         let id = self.program.add_package(manifest);
 
-        let src = package.join("src");
+        let src = package.join(Module::FOLDER);
         // The folders still to read, each with the module path it stands for.
         let mut folders = vec![(src, Vec::<String>::new())];
         while let Some((folder, mut path)) = folders.pop() {
@@ -54,7 +52,7 @@ impl Session {
             for entry in entries {
                 // A link is what it leads to.
                 let is_folder = Self::io(&entry, fs::metadata(&entry))?.is_dir();
-                let is_source = entry.extension().is_some_and(|it| it == Self::EXTENSION);
+                let is_source = entry.extension().is_some_and(|it| it == Module::EXTENSION);
                 if !is_folder && !is_source {
                     continue;
                 }

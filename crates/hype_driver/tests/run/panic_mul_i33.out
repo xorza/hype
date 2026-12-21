@@ -1,4 +1,4 @@
 1
 --- stderr
-panic_mul_i33/src/main.hype:3:33: panic: integer overflow
+src/main.hype:3:33: panic: integer overflow
 --- status 101

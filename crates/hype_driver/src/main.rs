@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::process::{self, ExitCode};
 use std::thread;
 
-use hype_sema::{DefId, PackageId};
+use hype_sema::{DefId, Module, PackageId};
 use hype_target::Target;
 
 use crate::command::Command;
@@ -114,7 +114,8 @@ fn checked(package: &Path) -> Result<(Session, PackageId), ExitCode> {
 fn program(package: &Path) -> Result<(Session, DefId), ExitCode> {
     let (session, id) = checked(package)?;
     let Some(entry) = session.entry(id) else {
-        let main = package.join("src").join("main.hype");
+        let main = package.join(Module::FOLDER).join("main");
+        let main = main.with_extension(Module::EXTENSION);
         let main = main.strip_prefix(".").unwrap_or(&main).display();
         print(io::stderr(), &format!("{main}: error: no `fn main`\n"));
         return Err(ExitCode::FAILURE);

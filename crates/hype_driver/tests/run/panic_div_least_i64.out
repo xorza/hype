@@ -1,4 +1,4 @@
 1
 --- stderr
-panic_div_least_i64/src/main.hype:4:33: panic: integer overflow
+src/main.hype:4:33: panic: integer overflow
 --- status 101

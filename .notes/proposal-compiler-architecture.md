@@ -1409,9 +1409,6 @@ The batches follow what each stands on, and three things come before their first
 
 ## Batch 7a: References and moves
 
-- [ ] A panic line names its file from the package's folder with `/`: `Program::panic_line`
-  builds the path from the module's own, and no longer reads `SourceFile::name`. Tests: a
-  `run/` case built from another folder prints `src/main.hype:…`; the datum's exact bytes.
 - [ ] `Machine::new` takes the bound on calls, and a call is charged 16 bytes of the 8 MiB:
   `hype interpret` passes none, a test 10 000. Tests: `interpret/too_deep` ends at the bytes;
   a `run/` case that recurses 20 000 deep, on both engines; a function with no locals that

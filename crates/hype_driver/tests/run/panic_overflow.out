@@ -6,5 +6,5 @@
 5
 6
 --- stderr
-panic_overflow/src/main.hype:4:5: panic: integer overflow
+src/main.hype:4:5: panic: integer overflow
 --- status 101

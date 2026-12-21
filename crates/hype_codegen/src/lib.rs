@@ -58,7 +58,8 @@ pub(crate) mod fixture {
         };
         let mut program = Program::default();
         let package = program.add_package(file("package.hype", "unsafe = true"));
-        program.add_module(package, &["main"], file("src/main.hype", source));
+        // Read under a name no panic line may hold: a line is built from the module's path.
+        program.add_module(package, &["main"], file("read/as/this.hype", source));
         program.check();
         assert_eq!(program.diagnostics(), [], "the fixture has no error");
         let entry = program.entry(package).unwrap();
@@ -150,6 +151,13 @@ fn main() {
         assert_eq!(build(MACOS).unwrap(), macos);
         // What it asks the system's library for, in the order its code first names them:
         // where it starts ends it, and `debug_i64` writes.
+        // The line of `n - 1`, the `n` in column 9 after four spaces and `fib(`: once, and
+        // nothing of the name the file was read under.
+        for built in [&linux, &macos] {
+            let count = |bytes: &[u8]| built.windows(bytes.len()).filter(|it| *it == bytes).count();
+            assert_eq!(count(b"src/main.hype:7:9: panic: integer overflow\n"), 1);
+            assert_eq!(count(b"read/as/this"), 0);
+        }
         let imports = b"\0__exit\0_write\0";
         let found = macos.windows(imports.len()).filter(|it| it == imports);
         assert_eq!(found.count(), 2, "to bind, and as symbols");

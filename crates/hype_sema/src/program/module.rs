@@ -37,6 +37,11 @@ pub(crate) enum Entity {
 }
 
 impl Module {
+    /// The folder of a package that holds its modules' files.
+    pub const FOLDER: &str = "src";
+    /// The extension of a module's file.
+    pub const EXTENSION: &str = "hype";
+
     pub const fn file(&self) -> FileId {
         self.file
     }

@@ -5,7 +5,7 @@ use core::fmt::Write;
 use core::ops::Range;
 
 use hype_collections::{IndexMap, Interner, SideTable, SliceInterner, StrInterner, Table, index};
-use hype_source::{Diagnostic, FileId, Location, Position, SourceFile};
+use hype_source::{Diagnostic, FileId, LineCol, Location, SourceFile};
 use hype_syntax::{Ast, Node, NodeId, TokenId};
 
 use crate::check::Checker;
@@ -45,6 +45,8 @@ pub struct Program {
     pub(crate) files: Table<SourceFile>,
     /// The tree of each file, parsed as the file is added.
     pub(crate) asts: SideTable<SourceFile, Ast>,
+    /// The module each file is the text of: none for a manifest.
+    file_modules: SideTable<SourceFile, Option<ModuleId>>,
     pub(crate) symbols: StrInterner,
     pub(crate) paths: SliceInterner<Symbol>,
     pub(crate) packages: Table<Package>,
@@ -78,7 +80,7 @@ impl Program {
         let ast = Ast::parse_manifest(manifest.text());
         let file = self.files.push(manifest);
         let manifest = Manifest::read(&ast, self.files[file].text(), file, &mut self.errors);
-        self.add_ast(file, ast);
+        self.add_ast(file, ast, None);
         self.packages.push(Package {
             manifest,
             modules: IndexMap::new(),
@@ -94,7 +96,6 @@ impl Program {
         assert!(!path.is_empty(), "a module has a name");
         let ast = Ast::parse(file.text());
         let file = self.files.push(file);
-        self.add_ast(file, ast);
         let symbols: Vec<Symbol> = path.iter().map(|name| self.symbols.intern(name)).collect();
         let path = self.paths.intern(&symbols);
         let module = self.modules.push(Module {
@@ -104,13 +105,16 @@ impl Program {
             items: IndexMap::new(),
             imports: IndexMap::new(),
         });
+        self.add_ast(file, ast, Some(module));
         let previous = self.packages[package].modules.insert(path, module);
         assert!(previous.is_none(), "a package has one module at a path");
         module
     }
 
-    fn add_ast(&mut self, file: FileId, ast: Ast) {
+    fn add_ast(&mut self, file: FileId, ast: Ast, module: Option<ModuleId>) {
         let row = self.asts.push(ast);
+        debug_assert_eq!(row, file);
+        let row = self.file_modules.push(module);
         debug_assert_eq!(row, file);
     }
 
@@ -294,10 +298,16 @@ impl Program {
     }
 
     /// The line a panic at a place prints, without its end: `path:line:col: panic: ` and
-    /// what failed. The interpreter's and a backend's are this one.
+    /// what failed. The interpreter's and a backend's are this one. The path is the module's
+    /// under its package's folder, with `/` on every system, and never the name its file was
+    /// read under: an executable holds nothing of the machine that built it, as Go's
+    /// `-trimpath` records a file by its module
+    /// ([`go build`](https://pkg.go.dev/cmd/go#hdr-Compile_packages_and_dependencies)).
     pub fn panic_line(&self, kind: PanicKind, at: Location) -> PanicLine<'_> {
         PanicLine {
-            position: self.files[at.file].position(at.span.start()),
+            program: self,
+            module: self.file_modules[at.file].expect("a panic is in a module's file"),
+            at: self.files[at.file].line_col(at.span.start()),
             kind,
         }
     }
@@ -401,13 +411,26 @@ impl Program {
 /// The line a panic prints.
 #[derive(Debug, Clone, Copy)]
 pub struct PanicLine<'p> {
-    position: Position<'p>,
+    program: &'p Program,
+    module: ModuleId,
+    at: LineCol,
     kind: PanicKind,
 }
 
 impl fmt::Display for PanicLine<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}: panic: {}", self.position, self.kind)
+        let Self {
+            program,
+            module,
+            at: LineCol { line, col },
+            kind,
+        } = *self;
+        f.write_str(Module::FOLDER)?;
+        for &part in &program.paths[program.modules[module].path] {
+            write!(f, "/{}", &program.symbols[part])?;
+        }
+        let extension = Module::EXTENSION;
+        write!(f, ".{extension}:{}:{}: panic: {kind}", line + 1, col + 1)
     }
 }
 
@@ -454,6 +477,8 @@ impl fmt::Display for TyName<'_> {
 
 #[cfg(test)]
 mod tests {
+    use alloc::string::ToString;
+
     use hype_source::Span;
 
     use super::*;
@@ -659,6 +684,25 @@ struct Holder { a: Wrong }
         // Another package may have a module at the same path.
         let second = program.add_package(file("b/package.hype", ""));
         program.add_module(second, &["main"], file("b/src/main.hype", ""));
+
+        // A panic names a module's file by the module's path, whatever name it was read
+        // under: here the third character of the second line.
+        let deep = program.add_module(package, &["a", "b", "c"], file("C:\\x\\y.hype", "\n  x"));
+        let line = |module: ModuleId, kind, start| {
+            let at = Location {
+                file: program.module(module).file(),
+                span: Span::new(start, start),
+            };
+            program.panic_line(kind, at).to_string()
+        };
+        assert_eq!(
+            line(deep, PanicKind::Overflow, 3),
+            "src/a/b/c.hype:2:3: panic: integer overflow"
+        );
+        assert_eq!(
+            line(main, PanicKind::DivisionByZero, 0),
+            "src/main.hype:1:1: panic: division by zero"
+        );
     }
 
     #[test]
