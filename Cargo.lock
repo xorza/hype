@@ -3,5 +3,16 @@
 version = 4
 
 [[package]]
+name = "hyperion_collections"
+version = "0.1.0"
+
+[[package]]
 name = "hyperion_driver"
 version = "0.1.0"
+
+[[package]]
+name = "hyperion_source"
+version = "0.1.0"
+dependencies = [
+ "hyperion_collections",
+]

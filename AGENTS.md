@@ -9,9 +9,11 @@ not built into it: it is fetched like any other package.
 
 ## Crates
 
-The workspace is a virtual manifest over the flat folder `crates/`, one crate a compiler stage,
-each after the crates it uses:
+The workspace is a virtual manifest over the flat folder `crates/`, a crate where data crosses in
+one direction, each after the crates it uses:
 
+- **`hyperion_collections`** — typed ids, and the flat tables, maps and interners they index.
+- **`hyperion_source`** — source files, positions in them, and the `Diagnostic` a reader sees.
 - **`hyperion_driver`** — the `hype` binary: the command line, and the order the stages run in.
 
 Decisions:
@@ -26,6 +28,14 @@ Decisions:
   empty code the gate cannot hold to anything.
 - **Crates take each other by path through `[workspace.dependencies]`**, and every crate inherits
   `[workspace.package]` and `[lints] workspace = true`.
+- **A stage does no I/O: every crate but `hyperion_driver` is `#![no_std]` over `alloc`**, with
+  `extern crate std` in its tests alone, so a file read, a clock or a thread in a stage fails to
+  compile. The driver reads each file and hands over its text, as
+  [sans-I/O](https://sans-io.readthedocs.io/) libraries are built, and a stage runs the same in a
+  test, in the compiler and wherever the compiler is ported. Refused: `std` with a rule against
+  using its I/O, which nothing holds.
+- **No unsafe code**: `unsafe_code = "forbid"` in the workspace lints, which no `allow` inside a
+  crate lifts. A table that would want it takes the bounds check.
 
 ## No dependencies
 
@@ -46,7 +56,7 @@ The gate is one chain of cargo aliases from `.cargo/config.toml`, run from the r
 same lanes on Linux, macOS and Windows:
 
 ```
-cargo fmt --all && cargo gate-lint && cargo gate-ship && cargo gate-doc && cargo gate-test
+cargo fmt --all && cargo gate-lint && cargo gate-ship && cargo gate-doc && cargo gate-test && cargo gate-doctest
 ```
 
 Each reports every error it finds, through `--keep-going` and `--no-fail-fast`. A filtered
@@ -54,9 +64,8 @@ Each reports every error it finds, through `--keep-going` and `--no-fail-fast`. 
 that build fresh. `cargo run --bin hype -- <args>` runs the compiler; `--profile release-dev` runs
 it fast.
 
-- **`gate-doctest` joins the chain with the first library crate**, as `test --workspace --doc
-  --no-fail-fast --all-features`, beside a CI step: `cargo test --doc` refuses a workspace with no
-  library.
+- **`gate-doctest` is a lane of its own**: `cargo test --tests` leaves doc examples out, and
+  `--doc` runs nothing else.
 - **CI runs on [`xorza/rust-ci`](https://github.com/xorza/rust-ci)**, pinned by commit; its README
   holds the decisions its callers share. `rust-toolchain.toml` pins the compiler for CI and every
   machine.

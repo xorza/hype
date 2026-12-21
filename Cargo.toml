@@ -8,8 +8,13 @@ license = "MIT OR Apache-2.0"
 publish = false
 version = "0.1.0"
 
-# Warn, not deny: the gate runs clippy with `-D warnings`.
+[workspace.dependencies]
+hyperion_collections = { path = "crates/hyperion_collections" }
+
+# Warn, not deny: the gate runs clippy with `-D warnings`. `unsafe_code` alone is forbidden, which
+# no `allow` inside a crate lifts: the compiler has no unsafe code.
 [workspace.lints.rust]
+unsafe_code = "forbid"
 rust_2018_idioms = { level = "warn", priority = -1 }
 meta_variable_misuse = "warn"
 missing_debug_implementations = "warn"

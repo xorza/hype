@@ -358,6 +358,9 @@ that brings its owner.
 pub struct Id<T: ?Sized> { raw: NonZero<u32>, marker: PhantomData<fn() -> T> }
 impl<T: ?Sized> Id<T> { pub const fn new(index: u32) -> Self; pub const fn index(self) -> u32; }
 
+// index.rs — `index::to_usize(u32)` and `index::from_usize(usize)`, the one place a 32-bit index,
+// count or offset meets the `usize` a slice takes.
+
 // table.rs — rows of `T`, in the order pushed. `Index<Id<T>>`, `IntoIterator for &Table<T>`.
 pub struct Table<T> { rows: Vec<T> }
 impl<T> Table<T> { pub fn push(&mut self, row: T) -> Id<T>; pub fn len(&self) -> u32; pub fn ids(&self) -> impl Iterator<Item = Id<T>>; }
@@ -371,7 +374,7 @@ pub struct ListPool<T> { ids: Vec<Id<T>> }
 impl<T> ListPool<T> { pub fn push(&mut self, ids: &[Id<T>]) -> IdList<T>; }   // `Index<IdList<T>>` gives `&[Id<T>]`
 
 // bit_set.rs — one bit for each row of a table.
-pub struct BitSet<T> { words: Vec<u64>, marker: PhantomData<fn() -> T> }
+pub struct BitSet<T> { words: Vec<u64>, len: u32, marker: PhantomData<fn() -> T> }
 
 // fx_hasher.rs — rustc's Fx hash: `hash = (hash.rotate_left(5) ^ word).wrapping_mul(0x51_7c_c1_b7_27_22_0a_95)`.
 pub struct FxHasher { hash: u64 }                    // `core::hash::Hasher`
@@ -387,12 +390,15 @@ pub struct IndexMap<K, V> { entries: Vec<(K, V)>, index: IdTable }
 pub struct Interner<T> { rows: Table<T>, index: IdTable }
 impl<T: Hash + Eq> Interner<T> { pub fn intern(&mut self, value: T) -> Id<T>; }
 
+// runs.rs — the runs one buffer is cut into, back to back: each run's end alone is stored.
+pub(crate) struct Runs { ends: Vec<u32> }
+
 // slice_interner.rs — each distinct slice once, in one buffer.
-pub struct SliceInterner<T> { items: Vec<T>, ends: Vec<u32>, index: IdTable }
+pub struct SliceInterner<T> { items: Vec<T>, runs: Runs, index: IdTable }
 impl<T: Hash + Eq + Copy> SliceInterner<T> { pub fn intern(&mut self, slice: &[T]) -> Id<[T]>; }
 
 // str_interner.rs — each distinct string once, in one `String`, so a lookup returns `&str` unchecked.
-pub struct StrInterner { text: String, ends: Vec<u32>, index: IdTable }
+pub struct StrInterner { text: String, runs: Runs, index: IdTable }
 impl StrInterner { pub fn intern(&mut self, text: &str) -> Id<str>; }
 ```
 
@@ -422,7 +428,8 @@ impl SourceFile {
 pub type FileId = Id<SourceFile>;
 pub struct LineCol { pub line: u32, pub col: u32 }         // from 0; `col` counts characters
 // span.rs
-pub struct Span { pub start: u32, pub end: u32 }           // bytes, in one file
+pub struct Span { start: u32, end: u32 }                   // bytes, in one file; `new` asserts `start <= end`
+impl Span { pub const fn new(start: u32, end: u32) -> Self; pub const fn start(self) -> u32; pub const fn end(self) -> u32; }
 pub struct Location { pub file: FileId, pub span: Span }
 // diagnostic.rs — what a person or tool reads about one error.
 pub struct Diagnostic { pub message: String, pub location: Location, pub notes: Vec<Note> }
@@ -1009,24 +1016,6 @@ Each batch leaves the gate green and ends at a command that does something new. 
 every feature lands in the interpreter and, from batch 6, in the backend in the same batch, with
 `run/` cases that pass on both. Whoever lands an item deletes it.
 
-## Batch 1: Foundations
-
-Crates `hyperion_collections`, `hyperion_source`.
-
-- [ ] `hyperion_collections`: `Id`, `Table`, `SideTable`, `IdList`, `ListPool`, `BitSet`,
-  `FxHasher`, `IdTable`, `IndexMap`, `Interner`, `SliceInterner`, `StrInterner`, as declared.
-  Tests: ids round-trip at 0 and at the last index; `Option<Id<T>>` is 4 bytes; the model test of
-  `IndexMap` against `BTreeMap`, across a growth of the table; an interner returns one id for
-  equal values and distinct ids otherwise, and iterates in insertion order.
-- [ ] `hyperion_source`: `SourceFile`, `LineCol`, `Span`, `Location`, `Diagnostic`, `Note`,
-  `render`. Tests: line and column at the first byte, after the last newline, inside a multi-byte
-  character; a file with no newline; `\r\n`; the exact rendered text for a one-line span, a span
-  across lines, a span at end of file, a note with a place and one without.
-- [ ] Workspace: `unsafe_code = "forbid"`; `#![no_std]` in each stage crate, with `extern crate
-  std` in its tests alone; the `gate-doctest` alias and its CI step, as
-  `AGENTS.md` asks with the first library.
-- [ ] `AGENTS.md`: the crate table, the rule that a stage does no I/O, the layering.
-
 ## Batch 2: Lexer
 
 Crate `hyperion_syntax`.
@@ -1285,3 +1274,33 @@ program exists to compile, as Ghuloum grows a compiler (research: Backends).
   expression. Tests: the exact fields and layout of `Columns[Player]` and `Networked[Player]`.
 - [ ] `@derive` over defaults that reflect, `Eq` and `Show` in `std`; markers, `f.has(X)` and
   `f.attr(X)`. Tests: `DESIGN.md`'s `Tower` and `Validate`, run.
+
+# Part 3: Execution
+
+## Decisions
+
+Taken while the plan was carried out; each stays when its item is deleted.
+
+- **A `Span`'s fields are private behind `Span::new`, which asserts `start <= end`**, so a span
+  that ends before it starts cannot be built, as text-size's
+  [`TextRange::new`](https://github.com/rust-analyzer/text-size/blob/master/src/range.rs) panics
+  on `end < start`. Refused: the public fields first declared, a second way in that checks nothing.
+- **A diagnostic marks the part of its span on the span's first line**, with one caret for an
+  empty span and for one that starts in the line's end. Refused: a line of carets for each line
+  of the span, which prints a whole function for an error about its body.
+- **A tab prints as four spaces in the source line and under it**, as rustc's emitter replaces it
+  ([`OUTPUT_REPLACEMENTS`](https://github.com/rust-lang/rust/blob/master/compiler/rustc_errors/src/emitter.rs)),
+  so the carets stay under their text in every terminal; the column in `path:line:col` still
+  counts a tab as one character. Any other control character prints as U+FFFD, so a file's bytes
+  cannot drive the terminal. Every other character is taken as one cell wide, as no table of
+  widths exists yet: `.notes/ISSUES.md` holds what that misplaces.
+- **An offset inside a character has the line and column of the character's start.** Refused: a
+  panic, as `str` slicing gives: a span is data from a stage, and a report of an error is no
+  place for a second one.
+- **`hyperion_collections::index` is the one place a `u32` index, count or offset becomes a
+  `usize` and back**: `to_usize` is lossless on every host the compiler runs on, and `from_usize`
+  panics past 32 bits, which the bounds above rule out. Refused: `as` at each site, which states
+  no reason; `usize::try_from` at each site, an error no host produces.
+- **`hyperion_source` joins `[workspace.dependencies]` with its first user**, as cargo's
+  `unused_workspace_dependencies` fails the gate on an entry no crate takes.
+
