@@ -1,4 +1,4 @@
-use crate::ty::{TyId, TysId};
+use crate::program::ty::{TyId, TysId};
 
 /// What a function's declaration states of its types.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

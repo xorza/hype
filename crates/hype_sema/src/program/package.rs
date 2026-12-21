@@ -1,9 +1,9 @@
 use hype_collections::{Id, IndexMap};
 
-use crate::def::DefId;
-use crate::manifest::Manifest;
-use crate::module::ModuleId;
-use crate::reported::Reported;
+use crate::program::def::DefId;
+use crate::program::manifest::Manifest;
+use crate::program::module::ModuleId;
+use crate::program::reported::Reported;
 
 /// A name, interned: two are equal exactly when their texts are.
 pub type Symbol = Id<str>;

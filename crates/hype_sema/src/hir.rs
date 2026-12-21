@@ -4,13 +4,13 @@ use core::fmt::Write;
 use hype_collections::{Id, IdList, ListPool, SideTable, Table};
 use hype_syntax::{Mutability, NodeId};
 
-use crate::bin_op::BinOp;
-use crate::def::DefId;
-use crate::package::Symbol;
 use crate::program::Program;
-use crate::ty::{TyId, TyKind};
-use crate::un_op::UnOp;
+use crate::program::def::DefId;
+use crate::program::package::Symbol;
+use crate::program::ty::{TyId, TyKind};
 use crate::value::ValueId;
+use crate::value::bin_op::BinOp;
+use crate::value::un_op::UnOp;
 
 pub(crate) type ExprId = Id<Expr>;
 pub(crate) type BindingId = Id<Binding>;

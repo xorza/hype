@@ -455,14 +455,16 @@ states each as the language's rule; this section keeps the reasons and the sourc
 | `hype_source` | Source files, spans, line and column, and the report that points into them | collections |
 | `hype_syntax` | Lexer, `Tokens`, parser, `Ast`, the tree dump | collections, source |
 | `hype_sema` | `Program`: packages and their manifests, definitions, types, `Hir`, `Mir`, moves, drops and borrows, layout, the interpreter, comptime | syntax and below |
-| `hype_link` | Code and data with relocations → the bytes of an executable; one file a format | collections |
-| `hype_codegen` | `Mir` → machine code, one folder an architecture | sema and below, link |
+| `hype_target` | `Target`: the architecture and the system an executable runs on | — |
+| `hype_link` | Code and data with relocations → the bytes of an executable; one file a format | collections, target |
+| `hype_codegen` | `Mir` → machine code, one folder an architecture | sema and below, link, target |
 | `hype_driver` | `hype`: the command line, files, packages, the order of stages, printing | all |
 | `hype_corpus` | Test support, a dev-dependency: a folder of cases with expected output beside each | — |
 
 ```text
 hype_collections → hype_source → hype_syntax → hype_sema → hype_codegen → hype_driver
-hype_collections → hype_link → hype_codegen
+hype_collections, hype_target → hype_link → hype_codegen
+hype_target → hype_codegen, hype_driver
 ```
 
 - **A crate boundary sits where data crosses it in one direction.** `Ast` goes up from syntax;
@@ -470,7 +472,8 @@ hype_collections → hype_link → hype_codegen
 - **`hype_sema` is one crate, because its parts call each other.** Checking a type can
   evaluate a comptime value, which lowers and interprets a function, which checks its types. As
   rust-analyzer's `hir-ty`, which holds inference, MIR lowering, the MIR interpreter and layout
-  (research: Pipeline). Its modules keep a stated order, and that cycle is the one exception.
+  (research: Pipeline). Its modules keep a stated order, which a test holds, and `Program` is
+  the one exception.
   Refused: a crate per pass with the calls turned around through a table of function pointers,
   as rustc's queries, or through a trait: dynamic dispatch as the architecture, to split what is
   one recursion.
@@ -480,6 +483,13 @@ hype_collections → hype_link → hype_codegen
 - **`hype_link` knows no `Mir` and no type.** It takes bytes, symbols and relocations and
   writes a file format, so it is tested on its own against exact bytes, and a format is one file
   behind one function.
+- **The target is a crate below every stage**, `hype_target`, as rustc's `rustc_target` stands
+  apart from its backends: the checker takes the target once the library holds code for each
+  system, and takes no linker with it. Refused: `Target` in `hype_link`, where the driver and
+  the backend asked the linker what a target is.
+- **The edges between crates are stated in a test**, `hype_driver`'s
+  `each_crate_takes_the_crates_stated`, as rustc's `tidy` lists what each of its crates may
+  take: Cargo refuses a cycle and nothing else, so a new edge is written down before it builds.
 - **A position in text and the report about it are one crate**, `hype_source`: every crate
   that names a span also builds a report. Refused: `hype_diagnostics` beside it, a split no
   user of either would see.
@@ -685,7 +695,7 @@ impl SyntaxError { pub fn diagnostic(&self, file: FileId) -> Diagnostic; }
 ### `hype_sema`
 
 ```rust
-// program.rs — everything known about the packages being compiled. The one owner.
+// program/mod.rs — everything known about the packages being compiled. The one owner.
 #[derive(Default)]
 pub struct Program {
     files: Table<SourceFile>,
@@ -730,27 +740,27 @@ pub enum MirError { Pending, Failed(Reported) }         // `Pending` only before
 pub(crate) enum Lazy<T> { Pending, Running, Done(Result<T, Reported>) }
 pub struct Reported(());                                // an error is already in `errors`
 
-// package.rs
+// program/package.rs
 pub type Symbol = Id<str>;
 pub type PathId = Id<[Symbol]>;
 pub struct Package { manifest: Result<Manifest, Reported>, modules: IndexMap<PathId, ModuleId>, dependencies: IndexMap<Symbol, PackageId> }
-// lang.rs — the library's items the compiler knows, each found by its `@lang` marker.
+// program/lang.rs — the library's items the compiler knows, each found by its `@lang` marker.
 pub enum LangItem { Copy, Option, Result, Add, /* … */ }
 pub struct LangItems { defs: Vec<Option<DefId>> }       // one slot a `LangItem`
-// manifest.rs — what `package.hype` states, read from its tree once.
+// program/manifest.rs — what `package.hype` states, read from its tree once.
 pub struct Manifest { unsafe_code: UnsafeCode, dependencies: Vec<Dependency> }
 pub enum UnsafeCode { Refused, Allowed }
 pub struct Dependency { pub name: Symbol, pub path: String, pub at: Span }   // `path` as written; the driver resolves it
 pub(crate) enum ManifestError { UnknownKey { at: Span }, DuplicateKey { at: Span }, Expected { value: ManifestValue, at: Span } }
 pub(crate) enum ManifestValue { Bool, Tuple, Str }
-// module.rs — one file.
+// program/module.rs — one file.
 pub struct Module { package: PackageId, path: PathId, file: FileId, items: IndexMap<Symbol, DefId>, imports: IndexMap<Symbol, Import> }
-// def.rs
+// program/def.rs
 pub struct Def { kind: DefKind, name: Symbol, module: ModuleId, parent: Option<DefId>, node: NodeId, visibility: Visibility }
 pub enum DefKind { Fn, ExternFn, Struct, Enum, Variant, Trait, Effect, Impl, Comptime, Closure, /* … */ }
 pub enum Visibility { Private, Public }
 
-// ty.rs
+// program/ty.rs
 pub type TyId = Id<TyKind>;
 pub enum TyKind {
     Bool, Char, Int(IntType), Float(FloatType), Str, Unit, Never,   // the number types are `hype_syntax`'s
@@ -772,15 +782,15 @@ pub enum Arg { Ty(TyId), Value(ValueId) }               // a generic argument
 pub type ArgsId = Id<[Arg]>;
 pub type TysId = Id<[TyId]>;
 pub type EffectsId = Id<[DefId]>;                       // sorted, each once
-// signature.rs — what a function's declaration states.
+// program/signature.rs — what a function's declaration states.
 pub struct Signature { generics: u32, params: TysId, ret: TyId, effects: EffectsId, result_from: Id<[ResultSource]> }
 pub enum ResultSource { Borrow(u32), Inner(u32) }       // the result lives as long as parameter n's borrow, or as what its type refers to
-// instance.rs
+// program/instance.rs
 pub struct Instance { def: DefId, args: ArgsId }
 pub type InstanceId = Id<Instance>;
 pub enum BodyKey { Def(DefId), Instance(InstanceId) }   // `Instance` for a function that uses reflection
 
-// value.rs — a comptime value a type can name: a tree of scalars, so equal values are one id.
+// value/mod.rs — a comptime value a type can name: a tree of scalars, so equal values are one id.
 pub type ValueId = Id<Value>;
 pub enum Value { Int { ty: IntType, bits: u64 }, Float { ty: FloatType, bits: u64 }, Bool(bool), Char(char), Unit, Type(TyId), Aggregate { ty: TyId, fields: ValuesId }, /* … */ }
 
@@ -789,7 +799,7 @@ pub struct Hir { exprs: Table<Expr>, tys: SideTable<Expr, TyId>, nodes: SideTabl
 pub struct Binding { name: Symbol, ty: TyId, mutability: Mutability }   // a `let`, a `mut`, a parameter
 pub enum Expr { Literal(ValueId), Binding(BindingId), Call { callee: Callee, args: IdList<Expr> }, Field { base: ExprId, field: u32 }, Ref { mutability: Mutability, place: ExprId }, Move(ExprId), Drop(ExprId), Block { stmts: IdList<Expr>, tail: Option<ExprId> }, If { cond: ExprId, then: ExprId, otherwise: Option<ExprId> }, /* … */ Error }
 
-// mir.rs — one body, as a control-flow graph. A panic ends the program, so no edge unwinds.
+// mir/mod.rs — one body, as a control-flow graph. A panic ends the program, so no edge unwinds.
 pub struct Mir { blocks: Table<Block>, statements: Vec<Statement>, nodes: Vec<NodeId>, locals: Table<Local>, projections: SliceInterner<Projection>, operands: SliceInterner<Operand>, cases: SliceInterner<Case>, param_count: u32 }
 pub struct Block { statements: Range<u32>, terminator: Terminator, node: NodeId }   // `nodes[i]` is where `statements[i]` was written
 pub struct Local { ty: TyId, name: Option<Symbol> }      // the first is the result, then the parameters
@@ -810,10 +820,10 @@ pub enum Rvalue { Use(Operand), Ref { mutability: Mutability, place: Place }, Bi
 pub struct Case { value: u64, target: BlockId }
 pub enum PanicKind { Overflow, DivisionByZero, IndexOutOfBounds, /* … */ }
 
-// layout.rs — a struct's fields lie in the order declared, each `Field` with its `offset`.
+// value/layout.rs — a struct's fields lie in the order declared, each `Field` with its `offset`.
 pub struct Layout { size: u64, align: u64 }              // `size` under 2^63, as `std::alloc::Layout`'s
 
-// memory.rs — the interpreter's memory, as rustc's: bytes, which of them are set, and where pointers sit.
+// machine/memory.rs — the interpreter's memory, as rustc's: bytes, which of them are set, and where pointers sit.
 pub struct Memory { allocations: Vec<Allocation>, live_count: u32, live_bytes: u64 }   // a local an allocation; a call's end with it, their buffers kept for the next
 pub struct Allocation { bytes: Vec<u8>, is_set: Vec<bool>, pointers: Vec<(u32, Pointer)>, align: u32, mutability: Mutability }
 pub struct Pointer { origin: Origin, offset: u64 }
@@ -835,22 +845,33 @@ impl Machine {
     pub fn memory(&mut self) -> &mut Memory;             // for the caller answering an external call
 }
 
-// error.rs — read by the driver as `Program::diagnostics`, so the cases stay the crate's.
+// program/error.rs — read by the driver as `Program::diagnostics`, so the cases stay the crate's.
 pub(crate) enum SemaError { Manifest { file: FileId, error: ManifestError }, Unresolved { name: Symbol, at: Location }, UseAfterMove { .. }, NotClosed { .. }, Mismatch { expected: TyId, found: TyId, at: Location }, Cycle { def: DefId, at: Location }, Borrow(BorrowError), /* … */ }
 
 // borrowck/ — the regions, liveness and loans of one body's `Mir`, after its moves and drops.
 pub(crate) enum BorrowError { Conflict { .. }, OutlivesOwner { .. }, MovedWhileBorrowed { .. }, /* … */ }
 ```
 
-Files of the crate, each after the ones it uses; a pass is a private type with the `&mut Program`
-it works on:
+Modules of the crate, a folder each but `hir`, each after the ones it uses; a pass is a private
+type with the `&mut Program` it works on:
 
 ```text
-manifest → package, module, def → ty, signature, instance, value → program
-→ collect (Collector) → resolve (Resolver) → check/ (Checker, → hir) → mir → lower (Lowerer)
-→ move_paths, dataflow → elaborate → borrowck → layout → memory → machine → comptime
-check → comptime                                        the one cycle
+value/     Value, int, bin_op, un_op, layout, scalar, panic_kind
+program/   Program, manifest, package, module, def, ty, signature, instance, field, error
+hir        what `check/` builds
+mir/       Mir, lower (Lowerer), move_paths, dataflow, elaborate
+borrowck/
+machine/   Machine, memory, undefined, comptime
+resolve/   Resolver, collect (Collector)
+check/     Checker, infer, operator
 ```
+
+- **`Program` is the one module that names a later one**: every pass works on it, it keeps each
+  body's `Mir`, and `Program::check` starts the passes. `check/` comes last because it ends a
+  body by lowering it, and a comptime value by running it. `hype_sema`'s test
+  `a_module_uses_only_the_modules_before_it` holds the order to every `crate::` path. Refused:
+  the order as prose alone, which the code had already left: `PanicKind` stood in the
+  interpreter's file, and the operators the interpreter is built on took it from there.
 
 - **`Program::check` finds every instance, not the backend.** `DESIGN.md` checks a function that
   uses reflection when a type is substituted, so an instantiation can fail, and `hype check` must
@@ -884,11 +905,13 @@ check → comptime                                        the one cycle
 ### `hype_link` and `hype_codegen`
 
 ```rust
-// hype_link
+// hype_target
 pub struct Target { pub arch: Arch, pub os: Os }
 pub enum Arch { Aarch64, X86_64 }
 pub enum Os { Linux, Macos, Windows }
 impl Target { pub fn from_name(name: &str) -> Option<Self>; }   // `aarch64-linux`, as `Display` writes it
+
+// hype_link
 // object.rs — all code in one buffer and all data in another; a function or a datum is a run.
 pub struct Object { code: Vec<u8>, functions: Table<Function>, data: Vec<u8>, datums: Table<Datum>, imports: Table<Import>, relocations: Vec<Relocation>, names: String }
 pub struct Function { code: Range<u32>, name: Range<u32> }
@@ -1844,6 +1867,7 @@ Taken while the plan was carried out; each stays when its item is deleted.
 - **An executable is written as a new file**, the old one removed first, with every permission
   the user's mask leaves: an old file keeps its mode, and cannot be written while it runs.
   Windows has no such mark.
-- **No executable runs outside the arm64 Linux lane of CI.** Every other host builds each case
-  and checks the file's form. Refused for a developer's machine: an emulator or a virtual
-  machine, software to install that the project does not ask for.
+- **An executable runs only on a machine that is its target**, in CI the arm64 Linux lane and
+  the macOS one. Every other host builds each case and checks the file's form. Refused for a
+  developer's machine: an emulator or a virtual machine, software to install that the project
+  does not ask for.

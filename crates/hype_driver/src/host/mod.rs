@@ -5,7 +5,7 @@ use std::env::consts::{ARCH, OS};
 use std::io;
 use std::path::Path;
 
-use hype_link::Target;
+use hype_target::Target;
 
 #[cfg(unix)]
 mod unix;

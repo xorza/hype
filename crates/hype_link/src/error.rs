@@ -1,6 +1,6 @@
 use core::fmt;
 
-use crate::target::Target;
+use hype_target::Target;
 
 /// An object that is no executable.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

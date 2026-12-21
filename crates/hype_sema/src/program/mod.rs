@@ -9,22 +9,34 @@ use hype_source::{Diagnostic, FileId, Location, Position, SourceFile};
 use hype_syntax::{Ast, Node, NodeId, TokenId};
 
 use crate::check::Checker;
-use crate::collect::Collector;
-use crate::def::{Def, DefId, DefKind};
-use crate::error::SemaError;
-use crate::field::Field;
-use crate::layout::Layout;
-use crate::lazy::Lazy;
-use crate::machine::PanicKind;
-use crate::manifest::Manifest;
 use crate::mir::{Mir, Slot};
-use crate::module::{Module, ModuleId};
-use crate::package::{Package, PackageId, Symbol};
+use crate::program::def::{Def, DefId, DefKind};
+use crate::program::error::SemaError;
+use crate::program::field::Field;
+use crate::program::lazy::Lazy;
+use crate::program::manifest::Manifest;
+use crate::program::module::{Module, ModuleId};
+use crate::program::package::{Package, PackageId, Symbol};
+use crate::program::signature::Signature;
+use crate::program::ty::{LiteralKind, TyId, TyKind};
 use crate::resolve::Resolver;
-use crate::scalar::{Repr, Scalar};
-use crate::signature::Signature;
-use crate::ty::{LiteralKind, TyId, TyKind};
+use crate::resolve::collect::Collector;
+use crate::value::layout::Layout;
+use crate::value::panic_kind::PanicKind;
+use crate::value::scalar::{Repr, Scalar};
 use crate::value::{Value, ValueId};
+
+pub(crate) mod builtin;
+pub(crate) mod def;
+pub(crate) mod error;
+pub(crate) mod field;
+pub(crate) mod lazy;
+pub(crate) mod manifest;
+pub(crate) mod module;
+pub(crate) mod package;
+pub(crate) mod reported;
+pub(crate) mod signature;
+pub(crate) mod ty;
 
 /// Everything known about the packages being compiled, and the one owner of it. It reads no
 /// file: whoever does hands each one over as its text.
@@ -445,9 +457,9 @@ mod tests {
     use hype_source::Span;
 
     use super::*;
-    use crate::error::{ManifestError, ManifestValue};
-    use crate::manifest::UnsafeCode;
-    use crate::reported::Reported;
+    use crate::program::error::{ManifestError, ManifestValue};
+    use crate::program::manifest::UnsafeCode;
+    use crate::program::reported::Reported;
 
     fn file(name: &str, text: &str) -> SourceFile {
         SourceFile::new(String::from(name), String::from(text)).unwrap()

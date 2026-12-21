@@ -6,13 +6,15 @@ use core::ops::Range;
 use hype_collections::{Id, SliceInterner, Table, index};
 use hype_syntax::NodeId;
 
-use crate::bin_op::BinOp;
-use crate::def::DefId;
-use crate::package::Symbol;
 use crate::program::Program;
-use crate::ty::{TyId, TyKind};
-use crate::un_op::UnOp;
+use crate::program::def::DefId;
+use crate::program::package::Symbol;
+use crate::program::ty::{TyId, TyKind};
 use crate::value::ValueId;
+use crate::value::bin_op::BinOp;
+use crate::value::un_op::UnOp;
+
+pub(crate) mod lower;
 
 pub type BlockId = Id<Block>;
 pub type LocalId = Id<Local>;

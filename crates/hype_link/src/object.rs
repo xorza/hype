@@ -3,13 +3,13 @@ use alloc::vec::Vec;
 use core::ops::Range;
 
 use hype_collections::{Id, Table, index};
+use hype_target::{Arch, Os, Target};
 
 use crate::elf;
 use crate::error::LinkError;
 use crate::file;
 use crate::macho;
 use crate::relocation::{Relocation, SymbolRef};
-use crate::target::{Arch, Os, Target};
 
 pub type FunctionId = Id<Function>;
 pub type DatumId = Id<Datum>;

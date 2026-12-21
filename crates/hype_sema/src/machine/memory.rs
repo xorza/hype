@@ -3,7 +3,7 @@ use core::ops::Range;
 
 use hype_collections::{Id, index};
 
-use crate::machine::Undefined;
+use crate::machine::undefined::Undefined;
 
 pub(crate) type AllocationId = Id<Allocation>;
 

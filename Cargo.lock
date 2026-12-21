@@ -11,6 +11,7 @@ dependencies = [
  "hype_sema",
  "hype_source",
  "hype_syntax",
+ "hype_target",
 ]
 
 [[package]]
@@ -31,6 +32,7 @@ dependencies = [
  "hype_sema",
  "hype_source",
  "hype_syntax",
+ "hype_target",
 ]
 
 [[package]]
@@ -38,6 +40,7 @@ name = "hype_link"
 version = "0.1.0"
 dependencies = [
  "hype_collections",
+ "hype_target",
 ]
 
 [[package]]
@@ -65,3 +68,7 @@ dependencies = [
  "hype_corpus",
  "hype_source",
 ]
+
+[[package]]
+name = "hype_target"
+version = "0.1.0"

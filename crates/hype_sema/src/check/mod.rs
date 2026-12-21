@@ -8,22 +8,22 @@ use hype_syntax::{
     UnaryOp, Visibility,
 };
 
-use crate::bin_op::{BinOp, Operands};
-use crate::builtin::Builtin;
 use crate::check::infer::InferTable;
 use crate::check::operator::Operator;
-use crate::def::{Def, DefId, DefKind};
-use crate::error::{Expected, SemaError};
 use crate::hir::{Binding, BindingId, Expr, ExprId, Hir, LogicOp};
-use crate::lower::Lowerer;
-use crate::manifest::UnsafeCode;
-use crate::module::ModuleId;
-use crate::package::Symbol;
-use crate::reported::Reported;
+use crate::mir::lower::Lowerer;
+use crate::program::builtin::Builtin;
+use crate::program::def::{Def, DefId, DefKind};
+use crate::program::error::{Expected, SemaError};
+use crate::program::manifest::UnsafeCode;
+use crate::program::module::ModuleId;
+use crate::program::package::Symbol;
+use crate::program::reported::Reported;
+use crate::program::ty::{LiteralKind, TyId, TyKind};
 use crate::resolve::{Named, Resolver};
-use crate::ty::{LiteralKind, TyId, TyKind};
-use crate::un_op::UnOp;
 use crate::value::Value;
+use crate::value::bin_op::{BinOp, Operands};
+use crate::value::un_op::UnOp;
 
 mod infer;
 mod operator;

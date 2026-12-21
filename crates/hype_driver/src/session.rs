@@ -5,10 +5,10 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use hype_codegen::CodegenError;
-use hype_link::Target;
 use hype_sema::{DefId, Machine, Outcome, PackageId, Program, Value};
 use hype_source::{Location, Position, SourceFile};
 use hype_syntax::{BitWidth, IntType, Signedness};
+use hype_target::Target;
 
 use crate::error::{BuildError, InterpretError, LoadError};
 

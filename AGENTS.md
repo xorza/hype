@@ -18,6 +18,7 @@ one direction, each after the crates it uses:
 - **`hype_sema`** — the program being compiled: its packages, modules and trees, what each
   name in them stands for, each function's body with its types and as the blocks it runs in,
   what is wrong with them, and the interpreter that runs a program with nothing wrong.
+- **`hype_target`** — what an executable runs on: an architecture and a system.
 - **`hype_link`** — machine code and data, with the places an address goes, to the bytes of
   an executable: one file a format. It knows no `Mir` and no type.
 - **`hype_codegen`** — a checked program's blocks to machine code for the linker, and the
@@ -44,6 +45,17 @@ Decisions:
   empty code the gate cannot hold to anything.
 - **Crates take each other by path through `[workspace.dependencies]`**, and every crate inherits
   `[workspace.package]` and `[lints] workspace = true`.
+- **The edges between crates are stated in a test**, `hype_driver`'s
+  `each_crate_takes_the_crates_stated`, as rustc's
+  [`tidy`](https://github.com/rust-lang/rust/blob/master/src/tools/tidy/src/deps.rs) lists what
+  each of its crates may take: Cargo refuses a cycle and nothing else, so a new edge is written
+  down before it builds. Inside `hype_sema`, whose passes are one crate, `lib.rs` states the
+  order of its modules and `a_module_uses_only_the_modules_before_it` holds it.
+- **The target is a crate below every stage**, as rustc's
+  [`rustc_target`](https://doc.rust-lang.org/nightly/nightly-rustc/rustc_target/index.html)
+  stands apart from its backends: a stage that needs the target takes it without the linker.
+  Refused: `Target` in `hype_link`, where the driver and the backend asked the linker what a
+  target is.
 - **A stage does no I/O: every crate but `hype_driver` and the tests' `hype_corpus` is
   `#![no_std]` over `alloc`**, with `extern crate std` in its tests alone, so a file read, a
   clock or a thread in a stage fails to compile. The driver reads each file and hands over its text, as

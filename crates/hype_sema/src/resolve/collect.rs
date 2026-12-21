@@ -1,12 +1,12 @@
 use hype_collections::index;
 use hype_syntax::{Linkage, Node, NodeId};
 
-use crate::builtin::Builtin;
-use crate::def::{Def, DefKind};
-use crate::error::SemaError;
-use crate::lazy::Lazy;
-use crate::module::ModuleId;
 use crate::program::Program;
+use crate::program::builtin::Builtin;
+use crate::program::def::{Def, DefKind};
+use crate::program::error::SemaError;
+use crate::program::lazy::Lazy;
+use crate::program::module::ModuleId;
 
 /// The first pass: every module's items become definitions, each under its name.
 pub(crate) struct Collector<'p> {

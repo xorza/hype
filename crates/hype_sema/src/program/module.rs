@@ -2,9 +2,9 @@ use hype_collections::{Id, IndexMap};
 use hype_source::FileId;
 use hype_syntax::TokenId;
 
-use crate::def::DefId;
-use crate::package::{PackageId, PathId, Symbol};
-use crate::reported::Reported;
+use crate::program::def::DefId;
+use crate::program::package::{PackageId, PathId, Symbol};
+use crate::program::reported::Reported;
 
 pub type ModuleId = Id<Module>;
 

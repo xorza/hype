@@ -1,5 +1,5 @@
-use hype_link::Target;
 use hype_sema::DefId;
+use hype_target::Target;
 
 /// A program with nothing wrong that is no code.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

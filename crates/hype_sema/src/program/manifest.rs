@@ -3,8 +3,8 @@ use alloc::vec::Vec;
 use hype_source::FileId;
 use hype_syntax::{Ast, Node};
 
-use crate::error::{ManifestError, ManifestValue, SemaError};
-use crate::reported::Reported;
+use crate::program::error::{ManifestError, ManifestValue, SemaError};
+use crate::program::reported::Reported;
 
 /// What a `package.hype` states, read from its tree once.
 #[derive(Debug, Clone, PartialEq, Eq)]

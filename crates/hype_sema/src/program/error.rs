@@ -7,11 +7,11 @@ use hype_collections::index;
 use hype_source::{Diagnostic, FileId, Location, Note, Span};
 use hype_syntax::NumberType;
 
-use crate::def::DefId;
-use crate::module::ModuleId;
-use crate::package::Symbol;
 use crate::program::Program;
-use crate::ty::{TyId, TyKind};
+use crate::program::def::DefId;
+use crate::program::module::ModuleId;
+use crate::program::package::Symbol;
+use crate::program::ty::{TyId, TyKind};
 
 /// One thing wrong with the program that its syntax trees do not already say. `at` is the
 /// place a reader is shown.

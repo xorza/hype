@@ -1,8 +1,8 @@
 use hype_collections::Id;
 use hype_syntax::{Ast, Node, NodeId, TokenId, Visibility};
 
-use crate::module::ModuleId;
-use crate::package::Symbol;
+use crate::program::module::ModuleId;
+use crate::program::package::Symbol;
 
 pub type DefId = Id<Def>;
 

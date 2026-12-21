@@ -2,7 +2,7 @@ use alloc::vec::Vec;
 
 use hype_collections::{Interner, index};
 
-use crate::ty::{InferVar, LiteralKind, TyId, TyKind};
+use crate::program::ty::{InferVar, LiteralKind, TyId, TyKind};
 
 /// The types of one body's number literals that nothing has stated yet. Each is a variable
 /// that is free, or bound to a type, which may be another variable.

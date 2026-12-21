@@ -1,4 +1,4 @@
-use crate::reported::Reported;
+use crate::program::reported::Reported;
 
 /// A result computed when it is first asked for, and kept.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

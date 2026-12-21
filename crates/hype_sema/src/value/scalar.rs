@@ -1,7 +1,7 @@
 use hype_syntax::{FloatType, IntType};
 
-use crate::layout::Layout;
 use crate::value::Value;
+use crate::value::layout::Layout;
 
 /// What the bits of a value that fits a register stand for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

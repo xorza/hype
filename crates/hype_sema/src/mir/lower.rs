@@ -11,7 +11,7 @@ use crate::mir::{
     Terminator,
 };
 use crate::program::Program;
-use crate::ty::{TyId, TyKind};
+use crate::program::ty::{TyId, TyKind};
 
 /// Builds the [`Mir`] of one checked body. The body has no error: every expression has its
 /// type, and every name what it stands for.

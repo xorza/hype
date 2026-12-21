@@ -1,8 +1,8 @@
 use hype_syntax::{FloatType, IntType};
 
-use crate::int;
-use crate::machine::PanicKind;
 use crate::value::Value;
+use crate::value::int;
+use crate::value::panic_kind::PanicKind;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum UnOp {
@@ -34,7 +34,7 @@ impl UnOp {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::machine::PanicKind::Overflow;
+    use crate::value::panic_kind::PanicKind::Overflow;
 
     #[test]
     fn negation_panics_on_the_number_with_no_negative() {

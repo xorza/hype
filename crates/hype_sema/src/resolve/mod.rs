@@ -6,18 +6,20 @@ use hype_collections::index;
 use hype_source::{FileId, Location};
 use hype_syntax::{Node, NodeId, NodeList, NumberType, TokenId, Visibility};
 
-use crate::builtin::Builtin;
-use crate::def::{DefId, DefKind};
-use crate::error::{Expected, SemaError};
-use crate::field::Field;
-use crate::layout::Layout;
-use crate::lazy::Lazy;
-use crate::module::{Entity, Import, ModuleId};
-use crate::package::Symbol;
 use crate::program::Program;
-use crate::reported::Reported;
-use crate::signature::Signature;
-use crate::ty::{TyId, TyKind};
+use crate::program::builtin::Builtin;
+use crate::program::def::{DefId, DefKind};
+use crate::program::error::{Expected, SemaError};
+use crate::program::field::Field;
+use crate::program::lazy::Lazy;
+use crate::program::module::{Entity, Import, ModuleId};
+use crate::program::package::Symbol;
+use crate::program::reported::Reported;
+use crate::program::signature::Signature;
+use crate::program::ty::{TyId, TyKind};
+use crate::value::layout::Layout;
+
+pub(crate) mod collect;
 
 /// The program as one module sees it: what each name written in the module's file stands
 /// for, and what each declaration it reaches states.

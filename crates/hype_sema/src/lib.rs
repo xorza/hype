@@ -1,5 +1,10 @@
 //! The program being compiled. `Program` owns every file, tree and table of it, and each
 //! cross-reference is an id into one of its tables.
+//!
+//! Its modules stand in the order `value`, `program`, `hir`, `mir`, `machine`, `resolve`,
+//! `check`, and each uses only the ones before it. `Program` is the one exception: every pass
+//! works on it, it keeps each body's `Mir`, and `Program::check` starts the passes. The test
+//! `tests/modules.rs` holds the code to this.
 
 #![no_std]
 
@@ -7,47 +12,30 @@ extern crate alloc;
 #[cfg(test)]
 extern crate std;
 
-mod bin_op;
-mod builtin;
 mod check;
-mod collect;
-mod def;
-mod error;
-mod field;
 mod hir;
-mod int;
-mod layout;
-mod lazy;
-mod lower;
 mod machine;
-mod manifest;
-mod memory;
 mod mir;
-mod module;
-mod package;
 mod program;
-mod reported;
 mod resolve;
-mod scalar;
-mod signature;
-mod ty;
-mod un_op;
 mod value;
 
-pub use crate::bin_op::BinOp;
-pub use crate::def::{Def, DefId};
-pub use crate::layout::Layout;
-pub use crate::machine::{ExternCall, Machine, Outcome, PanicKind, Undefined, WrongType};
-pub use crate::manifest::{Manifest, UnsafeCode};
+pub use crate::machine::undefined::Undefined;
+pub use crate::machine::{ExternCall, Machine, Outcome, WrongType};
 pub use crate::mir::{
     Block, BlockId, Case, CasesId, Local, LocalId, Mir, Operand, OperandsId, Place, Rvalue, Slot,
     Statement, Terminator,
 };
-pub use crate::module::{Module, ModuleId};
-pub use crate::package::{Package, PackageId, PathId, Symbol};
+pub use crate::program::def::{Def, DefId};
+pub use crate::program::manifest::{Manifest, UnsafeCode};
+pub use crate::program::module::{Module, ModuleId};
+pub use crate::program::package::{Package, PackageId, PathId, Symbol};
+pub use crate::program::reported::Reported;
+pub use crate::program::ty::{InferVar, TyId, TyKind};
 pub use crate::program::{DefPath, PanicLine, Program};
-pub use crate::reported::Reported;
-pub use crate::scalar::{Repr, Scalar};
-pub use crate::ty::{InferVar, TyId, TyKind};
-pub use crate::un_op::UnOp;
+pub use crate::value::bin_op::BinOp;
+pub use crate::value::layout::Layout;
+pub use crate::value::panic_kind::PanicKind;
+pub use crate::value::scalar::{Repr, Scalar};
+pub use crate::value::un_op::UnOp;
 pub use crate::value::{Value, ValueId};

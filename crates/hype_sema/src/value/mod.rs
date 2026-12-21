@@ -3,6 +3,13 @@ use core::fmt;
 use hype_collections::Id;
 use hype_syntax::{FloatType, IntType, Signedness};
 
+pub(crate) mod bin_op;
+pub(crate) mod int;
+pub(crate) mod layout;
+pub(crate) mod panic_kind;
+pub(crate) mod scalar;
+pub(crate) mod un_op;
+
 pub type ValueId = Id<Value>;
 
 /// A value known when the program is compiled. Interned, so equal values are one id.
@@ -102,7 +109,6 @@ mod tests {
     use alloc::string::String;
 
     use super::*;
-    use crate::int;
 
     /// The value as it prints, or `None` where the type does not hold it.
     fn int(ty: &str, magnitude: u64, is_negative: bool) -> Option<String> {

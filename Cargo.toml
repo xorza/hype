@@ -16,6 +16,7 @@ hype_link = { path = "crates/hype_link" }
 hype_sema = { path = "crates/hype_sema" }
 hype_source = { path = "crates/hype_source" }
 hype_syntax = { path = "crates/hype_syntax" }
+hype_target = { path = "crates/hype_target" }
 
 # Warn, not deny: the gate runs clippy with `-D warnings`. `unsafe_code` alone is forbidden, which
 # no `allow` inside a crate lifts: the compiler has no unsafe code.

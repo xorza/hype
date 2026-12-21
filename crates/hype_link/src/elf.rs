@@ -299,7 +299,7 @@ mod tests {
     use super::*;
     use crate::file::le;
     use crate::relocation::{Relocation, RelocationKind, SymbolRef};
-    use crate::target::{Arch, Os, Target};
+    use hype_target::{Arch, Os, Target};
 
     const LINUX: Target = Target {
         arch: Arch::Aarch64,

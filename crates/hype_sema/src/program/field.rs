@@ -1,7 +1,7 @@
 use hype_syntax::{NodeId, Visibility};
 
-use crate::package::Symbol;
-use crate::ty::TyId;
+use crate::program::package::Symbol;
+use crate::program::ty::TyId;
 
 /// A field of a struct.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

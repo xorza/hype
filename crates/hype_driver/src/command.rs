@@ -1,7 +1,7 @@
 use std::ffi::OsString;
 use std::path::PathBuf;
 
-use hype_link::Target;
+use hype_target::Target;
 
 use crate::error::UsageError;
 

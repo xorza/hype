@@ -10,8 +10,8 @@ use std::path::{Path, PathBuf};
 use std::process::{self, ExitCode};
 use std::thread;
 
-use hype_link::Target;
 use hype_sema::{DefId, PackageId};
+use hype_target::Target;
 
 use crate::command::Command;
 use crate::error::{BuildError, RunError};

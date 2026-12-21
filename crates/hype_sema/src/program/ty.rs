@@ -1,7 +1,7 @@
 use hype_collections::Id;
 use hype_syntax::{FloatType, IntType};
 
-use crate::def::DefId;
+use crate::program::def::DefId;
 
 pub type TyId = Id<TyKind>;
 /// A list of types, interned: a function's parameters.

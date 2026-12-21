@@ -12,6 +12,7 @@ hype_link.workspace = true
 hype_sema.workspace = true
 hype_source.workspace = true
 hype_syntax.workspace = true
+hype_target.workspace = true
 
 [lints]
 workspace = true

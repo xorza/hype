@@ -1,7 +1,7 @@
 use hype_syntax::BinaryOp;
 
-use crate::bin_op::BinOp;
 use crate::hir::LogicOp;
+use crate::value::bin_op::BinOp;
 
 /// What a binary operator of the syntax is to the checker.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

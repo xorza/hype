@@ -1,19 +1,23 @@
 use alloc::vec::Vec;
-use core::fmt;
 
 use hype_collections::index;
 use hype_source::Location;
 use hype_syntax::NodeId;
 
-use crate::def::{DefId, DefKind};
-use crate::int;
-use crate::memory::{AllocationId, Full, Memory, Pointer};
+use crate::machine::memory::{AllocationId, Full, Memory, Pointer};
+use crate::machine::undefined::Undefined;
 use crate::mir::{BlockId, Mir, Operand, Place, Rvalue, Slot, Statement, Terminator};
 use crate::program::Program;
-use crate::scalar::{Repr, Scalar};
-use crate::ty::TyId;
-use crate::un_op::UnOp;
+use crate::program::def::{DefId, DefKind};
+use crate::program::ty::TyId;
 use crate::value::Value;
+use crate::value::int;
+use crate::value::panic_kind::PanicKind;
+use crate::value::scalar::{Repr, Scalar};
+use crate::value::un_op::UnOp;
+
+mod memory;
+pub(crate) mod undefined;
 
 /// One run of the interpreter: a function of a checked program, called once.
 ///
@@ -67,41 +71,6 @@ pub enum Outcome {
     TooDeep {
         at: Location,
     },
-}
-
-/// A check built into an operation that failed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum PanicKind {
-    /// A result its type does not hold, or a shift by a count its type has no bit for.
-    Overflow,
-    DivisionByZero,
-}
-
-/// What a panic says failed.
-impl fmt::Display for PanicKind {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            Self::Overflow => "integer overflow",
-            Self::DivisionByZero => "division by zero",
-        })
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Undefined {
-    /// A read or a write past the value it is of.
-    OutOfBounds,
-    /// A read of a byte nothing wrote.
-    Unset,
-}
-
-impl fmt::Display for Undefined {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            Self::OutOfBounds => "a value is read or written past its end",
-            Self::Unset => "a byte that was never written is read",
-        })
-    }
 }
 
 /// A call of an external function.

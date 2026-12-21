@@ -11,8 +11,9 @@ extern crate std;
 mod aarch64;
 mod error;
 
-use hype_link::{Arch, Object, Os, Target};
+use hype_link::Object;
 use hype_sema::{DefId, Program};
+use hype_target::{Arch, Os, Target};
 
 use crate::aarch64::compiler::Compiler;
 use crate::aarch64::runtime::System;

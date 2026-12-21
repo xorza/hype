@@ -1,8 +1,8 @@
 use hype_syntax::{FloatType, IntType};
 
-use crate::int;
-use crate::machine::PanicKind;
 use crate::value::Value;
+use crate::value::int;
+use crate::value::panic_kind::PanicKind;
 
 /// An operator of two values that evaluates both.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -162,7 +162,7 @@ impl BinOp {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::machine::PanicKind::{DivisionByZero, Overflow};
+    use crate::value::panic_kind::PanicKind::{DivisionByZero, Overflow};
 
     const ALL: [BinOp; 16] = [
         BinOp::Mul,
