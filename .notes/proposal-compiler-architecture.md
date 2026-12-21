@@ -3,8 +3,9 @@
 Covers the crates of the compiler, their base data types, who owns and who calls whom, and the
 order the work lands in. Facts and sources are in
 `.notes/research/2026-12-21-compiler-architecture.md`, cited below as "research". `DESIGN.md` is the
-language. Where it is silent and the plan needs an answer, the answer is under **Language**;
-the rest is listed under **Open questions** and not answered here.
+language. Where it was silent and the plan needed an answer, the answer and its reasons are under
+**Language**, and `DESIGN.md` now states each as a rule; the rest is listed under **Open
+questions** and in `DESIGN.md`'s "Not decided yet", and is not answered here.
 
 # Part 1: Decisions
 
@@ -91,8 +92,8 @@ text ─lex→ Tokens ─parse→ Ast ─collect, resolve, check→ Hir ─lower
 
 ## Language
 
-What `DESIGN.md` leaves open and the plan needs, decided here. Each folds into `DESIGN.md` when
-its batch lands.
+What `DESIGN.md` left open and the plan needed, decided here with what was refused. `DESIGN.md`
+states each as the language's rule; this section keeps the reasons and the sources.
 
 - **Every `.hype` file under `src/` is a module and is checked**, used or not, as `DESIGN.md`
   makes the file the declaration. A module and an item of its parent module with one name are
@@ -100,8 +101,8 @@ its batch lands.
 - **A package is a folder with a `package.hype` and a `src/`.** `interpret`, `build` and `run`
   need a `fn main` in `src/main.hype`; `check` does not. The manifest is lines of
   `key = value` whose values are Hyperion literals, read by the compiler's own lexer and
-  expression parser, so there is no second grammar, as Zig's `build.zig.zon`. It holds one key so
-  far, `unsafe = true`, `DESIGN.md`'s; an unknown key is an error, an empty file is a package
+  expression parser, so there is no second grammar, as Zig's `build.zig.zon`. Its keys are
+  `unsafe = true`, `DESIGN.md`'s, and `dependencies`, below; an unknown key is an error, an empty file is a package
   with every default, and its errors print with every other, as it is a file of the program. Refused: a `--unsafe` flag until the manifest is designed; a TOML subset or
   JSON, each a second parser; `hype.pkg`, an extension editors do not know. Cost: a file name and
   a syntax fixed before the rest of the manifest is designed.
@@ -111,8 +112,8 @@ its batch lands.
   is an error. So the checker settles a literal inside its own statement, never from a later
   one, and the type table has no untyped number. Refused: Go's untyped constants and Zig's
   `comptime_int`, a literal that takes a type per use; Rust's inference with `i32` as the
-  fallback; a suffix on every literal, which repeats a type written beside it. Cost: `DESIGN.md`'s
-  `let x = 5`, `comptime N = 64` and `for i in 0..10` need a suffix or an annotation.
+  fallback; a suffix on every literal, which repeats a type written beside it. Cost:
+  `let x = 5`, `comptime N = 64` and `for i in 0..10` each take a suffix or an annotation.
 - **An integer type has any width from 1 to 64 bits**: `i1` to `i64` and `u1` to `u64`, beside
   `isize`, `usize`, `f32` and `f64`, as Zig's `u7` and `i24`
   ([Zig: integers](https://ziglang.org/documentation/master/#Integers)). A value is stored in 1,
@@ -147,8 +148,8 @@ its batch lands.
   `=`, `=>`, `->`, `:` or an open bracket continues, which is Go's rule read from the other side
   ([Go specification: semicolons](https://go.dev/ref/spec#Semicolons)). A line that starts with
   `.`, `)` or `]` continues the one before it: the first is `DESIGN.md`'s rule, the other two
-  let a call close on its own line with no trailing comma. This widens `DESIGN.md`'s sentence,
-  which names a binary operator, a comma and an open bracket. Refused: that list to the letter,
+  let a call close on its own line with no trailing comma. This widened `DESIGN.md`'s first sentence,
+  which named a binary operator, a comma and an open bracket. Refused: that list to the letter,
   where `let x =` cannot break before its value; Go's rule alone, where the last argument needs
   a comma. An `else` starts no line: it follows its `}`.
 - **The operators and their precedence are Rust's, without `as`**
@@ -173,7 +174,7 @@ its batch lands.
   memberwise initializer. So a `{` after an expression always opens a block, `if x == limit {`
   has one reading, and `Some(x)` is the same shape. A value has no `Point(x, y)` shorthand, which
   would read as a call; a label is what tells the two apart, as Hyperion has no named arguments.
-  Declarations keep their braces. This replaces `DESIGN.md`'s `Name { field: value }`. Refused:
+  Declarations keep their braces. This replaced `DESIGN.md`'s first form, `Name { field: value }`. Refused:
   that form with parentheses required in a condition, as Rust and Go; a look past the `{`, which
   Rust refused; `Point.{ x: 0 }`, punctuation for this alone that leaves a tuple and a struct
   two unrelated literals.
@@ -192,7 +193,7 @@ its batch lands.
   Every other name, `Vec` and `print` among them, takes a `use` line, as in Go and Zig, so a
   search finds where each comes from, as `DESIGN.md` asks. Refused: a prelude the library marks,
   as Rust's, names from nowhere; `use` for `Option` too, the same four names in every file.
-  Cost: `DESIGN.md`'s examples need their `use` lines.
+  Cost: a `use` line for every library name; `DESIGN.md`'s examples leave theirs out and say so.
 - **A package names its dependencies in `package.hype`**:
   `dependencies = (std: (path: "../../library/std"))`, a named tuple with a field a dependency,
   the field's name the one `use` paths start with, its value where the package is: a folder, by
@@ -236,7 +237,7 @@ its batch lands.
   parameter's references to every other reference parameter, errors at callers for references
   never stored; relations inferred from the body, which a signature then no longer shows,
   against `DESIGN.md`'s goal. Cost: no setter in place for a borrowed field.
-- **A pattern is one of `DESIGN.md`'s forms or one of four more**: `_`, which matches
+- **A pattern binds fields by name or is one of four more forms**: `_`, which matches
   anything; a number, `bool`, character or string literal, typed by what it is matched against;
   a pattern inside a pattern, `Some(Shape.Circle(r))`; and `A | B`, whose sides bind the same
   names. A pattern in `let` must match every value. Refused: guards, ranges and `name @ pattern`,
@@ -247,7 +248,7 @@ its batch lands.
   `impl[T, comptime N: usize] Array[T, N]`, `struct Matrix[T, comptime R: usize, comptime C: usize]`,
   as Zig marks a parameter known at compile time
   ([Zig: comptime](https://ziglang.org/documentation/master/#comptime)). Inside, `N` is a comptime
-  value. This gives `comptime` a fourth position beside `DESIGN.md`'s three. Refused: a bare
+  value. This is `comptime`'s fourth position, beside a binding, `if` and `for`. Refused: a bare
   `N: usize`, told from a bound by whether a type or a trait follows the colon; `const N: usize`,
   Rust's, a keyword used nowhere else.
 - **A destructor is the method of an `@lang` trait**:
@@ -280,7 +281,7 @@ its batch lands.
   effect of its own, as a trait's methods do only what is declared, so the world is touched in
   its `unsafe` code. As Effekt's and Koka's effect declarations (research: Semantics). Refused:
   any trait after `uses`, where the name is also a bound and a `dyn` type, so an effect could
-  be stored, against `DESIGN.md`; the five effects `DESIGN.md` lists as the only ones, where a
+  be stored, against `DESIGN.md`; the five effects that reach the system as the only ones, where a
   database or a GPU hides under `Net`. Cost: a keyword and a built-in marker.
 - **A closure's effect is the implementation in force where the closure is written.** In
   `players.each(|p| print(p.hp))` nothing inside `each`, which declares no `Out`, redirects the
@@ -336,10 +337,7 @@ hyperion_collections → hyperion_link → hyperion_codegen
   user of either would see.
 - **Later crates, each with its own proposal**: `hyperion_fmt` (the formatter, over `Ast` and the
   comments between tokens, as `zig fmt`), `hyperion_package` (versions, dependencies, fetching).
-  Until then the manifest's one key is read in `hyperion_sema`, beside the check that uses it.
-
-`AGENTS.md`'s "one crate a compiler stage" becomes "a crate where data crosses in one direction"
-when the first of these lands.
+  Until then the manifest's two keys are read in `hyperion_sema`, beside the checks that use them.
 
 ## Base data types
 
@@ -1000,7 +998,7 @@ linking and with it an `extern fn` of a C library, debug info, fetching packages
 
 ## Open questions
 
-Small, and `DESIGN.md` does not say; each is asked when its item starts.
+Small; `DESIGN.md` lists each under "Not decided yet", and each is asked when its item starts.
 
 - **Batch 8.** Whether an arm nothing reaches is an error.
 - **Batch 9.** Whether `&Array[T, N]` is taken where `&[T]` is expected, or `a[..]` is written.
@@ -1030,7 +1028,7 @@ Crate `hyperion_syntax`.
 
 Crates `hyperion_corpus`, `hyperion_sema`.
 
-- [ ] `Ast`, `Node`, `Ast::parse` for every form of `DESIGN.md` as Language above amends it,
+- [ ] `Ast`, `Node`, `Ast::parse` for every form of `DESIGN.md`,
   with recovery; `Ast::dump`. Tests beside the corpus: the tree of each precedence pair, of
   `a < b < c` as an error, of `if x == limit { }`, of `Point(x: 0)` and `f(x)`.
 - [ ] `hyperion_corpus`: walk a folder, compare each case with its expectation, collect every

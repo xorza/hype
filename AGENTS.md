@@ -79,5 +79,8 @@ it fast.
   order.
 - **Decisions live here and in doc comments**, each with its reason and source; a crate that
   gathers its own gets its own `AGENTS.md`. Language decisions live in `DESIGN.md`.
-- **`.notes/` holds what is not a decision**: `ISSUES.md` the open issues, `research/` the dated
-  facts and measurements a decision cites.
+- **`.notes/` holds what is not a lasting decision**: `ISSUES.md` the open issues, `research/` the
+  dated facts and measurements a decision cites, and a `proposal-*.md` one piece of work: its
+  plan and the reasons for what it decides. As the work lands, a language rule goes to
+  `DESIGN.md` and a rule of the compiler here or to a doc comment; the proposal is deleted with
+  its last item.
