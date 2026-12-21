@@ -136,8 +136,8 @@ states each as the language's rule; this section keeps the reasons and the sourc
   need a `fn main` in `src/main.hype`; `check` does not. The manifest is lines of
   `key = value` whose values are Hype literals, read by the compiler's own lexer and
   expression parser, so there is no second grammar, as Zig's `build.zig.zon`. Its keys are
-  `name`, `version`, `unsafe`, `dependencies` and `pins`, each below; an unknown key is an error, an empty file is a package
-  with every default, and its errors print with every other, as it is a file of the program. Refused: a `--unsafe` flag until the manifest is designed; a TOML subset or
+  `name`, `version`, `unsafe`, `dependencies` and `pins`, each below; an unknown key is an error, `name` alone is required
+  and every other key has a default, and its errors print with every other, as it is a file of the program. Refused: a `--unsafe` flag until the manifest is designed; a TOML subset or
   JSON, each a second parser; `hype.pkg`, an extension editors do not know. Cost: a file name and
   a syntax fixed before the rest of the manifest is designed.
 - **A number literal has no default type.** It takes the type the place it is written in states:
@@ -797,8 +797,17 @@ states each as the language's rule; this section keeps the reasons and the sourc
   semantic version tag within the repository" ([Go modules](https://go.dev/ref/mod#vcs-version)),
   stated once and unknown to a bare folder; a minimum compiler beside it, a guess until the
   language holds still, as Zig's is "currently advisory only". A licence and a description
-  come with the registry that reads them. Cost: a release is two edits that must agree, the
-  manifest and the tag.
+  come with the registry that reads them. `name` is required of every manifest, as a
+  package is its name and an executable takes it, and `version` only of a package fetched at
+  a tag, where it is checked: a program and a package in a folder invent none. As Cargo:
+  "The only field required by Cargo is" `name`, and `version` "is optional and defaults to
+  `0.0.0`", though "required for publishing packages"
+  ([Cargo: the manifest](https://doc.rust-lang.org/cargo/reference/manifest.html)). Refused:
+  no key required until one is read, where a package learns it has no name in the build of
+  another; both always, as Gleam, whose `name` and `version` each say "This key is required"
+  ([Gleam: `gleam.toml`](https://gleam.run/documentation/gleam-toml-reference)). Cost: a
+  release is two edits that must agree, the manifest and the tag; an empty manifest is no
+  package.
 - **A test is a `@test` function of `main`'s shape, and `hype test` runs them natively**: it
   lives in any module, beside what it tests, may take `heap: Heap`, use effects that have a
   `@default`, and return nothing or a `Result`. Every command checks it, as every module is
@@ -823,7 +832,16 @@ states each as the language's rule; this section keeps the reasons and the sourc
   ([Effective Go](https://go.dev/doc/effective_go#formatting),
   [Go blog: gofmt](https://go.dev/blog/gofmt)). Refused: a formatter with settings, as
   rustfmt's, a debate a project and a code path a setting; none in `hype`, where styles part
-  before a formatter comes to join them. Cost: a width some dislike and none changes. The
+  before a formatter comes to join them. The style is four spaces a level and 100 columns,
+  and the formatter breaks the lines: a list that fits is on one line, one that does not has
+  an item a line and a comma after the last, so the text follows from the tokens alone and
+  `--check` accepts one text for a program. As rustfmt's defaults and unlike gofmt, which
+  leaves the breaks to the author: "Go has no line length limit". Refused: that, where two
+  layouts of one program both pass; a trailing comma that keeps a list an item a line, as
+  Black's, which "will know to always explode your collection into one item per line"
+  ([Black](https://black.readthedocs.io/en/stable/the_black_code_style/current_style.html)),
+  a comma that means something. Cost: a width some dislike and none changes; one more
+  argument can turn a call from one line to many. The
   style itself is set with the formatter.
 - **A substitution is `${expr}`, in a string and in a block alike**: `"${p.name}: ${p.hp} hp"`,
   `"${price:.2}"`. Only `${` is special: a `{`, a `}` and a `$` alone are text, so
@@ -979,6 +997,55 @@ states each as the language's rule; this section keeps the reasons and the sourc
   where no `timeout` bounds code that did not plan for one. Cost: a task that computes and
   does not wait is not stopped before its next wait; each effect that waits has a `Stopped`
   among its errors.
+- **A task may run on any thread, so a closure handed to `Tasks` is a thread's closure**:
+  the library's loop runs tasks on as many threads as it has, and a task goes on after a
+  wait on whichever is free. An `async` closure given to `Tasks.join` is `Send` with all it
+  holds across an `await`, and uses the shared effects alone; the task of `main` is started
+  by no operation, stays on the thread the program starts on and uses any effect. As
+  Tokio's, whose spawned task "may execute on the current thread, or it may be sent to a
+  different thread to be executed" and is `F: Future + Send + 'static`
+  ([tokio: `spawn`](https://docs.rs/tokio/latest/tokio/task/fn.spawn.html)). Refused: a
+  task that stays on its loop's thread, which this proposal recommended, as Seastar "runs
+  one application thread per core, and depends on explicit message passing, not shared
+  memory between threads" ([Seastar](https://seastar.io/shared-nothing/)) and Tokio's
+  `LocalSet` runs "tasks which are executed on the same thread": every effect in a task and
+  no `Send` across a wait, and one core for the network until a loop a thread is designed.
+  Cost: a task reads no `Clock` and uses no effect of the program whose operations take
+  `&mut Self`, so what a server's tasks share holds a `Mutex`; a value that is not `Send`
+  held across an `await` is an error, the one Rust's users know.
+- **A `fn` type and a `dyn Trait` say `+ Send` and `+ Sync` at their end, and are neither
+  without**: `f: &fn(&mut T) + Sync`, `Box[dyn Shape + Send]`,
+  `Box[async fn(&Request) -> Response uses dyn Net + Send + Sync]`, the `+` of a bound and
+  these two traits alone. A type that hides what it holds has no fields to derive from, and
+  a closure that took an arena by `&` or holds an effect that is not shared is neither, so
+  none is assumed. A value is given where such a type is expected only if it is so itself,
+  checked where it is written. What a closure holds for a shared effect is both, and for
+  any other neither, so "a thread's closure uses the shared effects alone" follows and is no
+  rule of its own; `Threads` and `Tasks` declare their closures this way and the compiler
+  knows neither. As Rust's `dyn Trait + Send + Sync`: "The set of traits is made up of a
+  dyn compatible base trait plus any number of auto traits"
+  ([reference: trait objects](https://doc.rust-lang.org/reference/types/trait-object.html)).
+  Refused: a marker before the type, as Swift's "new attribute on function types named
+  `@Sendable`"
+  ([SE-0302](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0302-concurrent-value-and-concurrent-closures.md)),
+  a second spelling of two traits; no spelling, the closure written at a `Threads` call
+  alone crossing, where no function of a program runs a callback on threads and a task
+  calls no stored handler; every such type both, which refuses
+  `players.each(|p| names.push(arena, p.name))`. Cost: after a result type or an effect
+  list the `+` reads as the last name's. It comes with threads, out of scope here: `Ty::Fn`
+  and `Ty::Dyn` gain the two flags then.
+- **A value that fits the return type is returned as it is, and any other is wrapped once**:
+  the return type is what a returned expression is first checked against, so where a
+  function returns `Option[Option[i32]]` a bare `None` is the outer one, the inner is
+  written `Some(None)`, and an `Option[i32]` is wrapped; `Err(e)` in a `Result` of a
+  `Result` is the outer likewise. One rule for every return type. As Swift reads `nil` for
+  an `Int??`, from memory. Refused: an error where a value fits both, a case of its own
+  that a generic `-> Option[T]` does not share; no wrapping, as Rust, an `Ok(…)` at every
+  return, against `DESIGN.md`; every value wrapped, as the `catch` of Rust's RFC 243, "If
+  no exception is thrown, then the result is `Ok(v)` where `v` is the value of the block"
+  ([RFC 243](https://rust-lang.github.io/rfcs/0243-trait-based-exception-handling.html)),
+  where a function that hands on another's `Result` writes `?` to unwrap it first. Cost: in
+  a nested type a reader knows the rule to tell which level a bare `None` is.
 - **`.move()` and `.drop()` end a place whatever its type**: after `n.move()` and `n.drop()` the
   name `n` is unavailable, a number's as a struct's, where the bytes are only copied. Each
   has one meaning, a generic body and its instance are judged alike, and `@derive(Copy)`
@@ -1091,6 +1158,22 @@ states each as the language's rule; this section keeps the reasons and the sourc
   implementation is reached by one operation at a time, though a closure and the function it
   is passed to both hold it: Effects, under Decisions for batches 6 to 16, has the reasons and
   what was refused.
+- **A `fn` type with no `uses` holds a closure whatever effects it uses, in a field as in
+  a parameter.** The closure holds what was in force where it is written as it holds a
+  capture by `&`, so it stays inside the function that wrote it, which declares those
+  effects; a `uses` in the type is for one that outlives its writer, and whoever calls it
+  supplies the effect. This replaced `DESIGN.md`'s "without `uses` it must be pure" of a
+  stored closure, which a parameter of the same type passed into a field went around. As
+  Scala 3, whose `A => B` "stands for a function that can capture arbitrary capabilities"
+  ([Scala 3: capture checking](https://docs.scala-lang.org/scala3/reference/experimental/capture-checking/basics.html)).
+  Refused: a parameter that is only called or passed on, never stored, as Effekt's
+  "second-class by default" functions, boxed before they are stored
+  ([Effekt: captures](https://effekt-lang.org/tour/captures)), where `Rule.new(check)`
+  cannot keep its argument and one spelling still has two meanings; a pure `fn(&T)` beside
+  a longer form that takes effects, as Scala's `A -> B` that "cannot capture any
+  capabilities", written by nearly every function that takes a closure. Cost: a function
+  with no `uses` reaches an effect through a closure in a struct it is handed, and no type
+  asks a closure to be pure.
 - **A closure's effect is the implementation in force where the closure is written.** In
   `players.each(|p| print(p.hp))` nothing inside `each`, which declares no `Out`, redirects the
   closure, and a reader finds the implementation by looking outward from it. As Effekt's
@@ -2055,6 +2138,9 @@ The batches follow what each stands on, and three things come before their first
 
 ## Batch 10a: Packages and the library's items
 
+- [ ] The manifest's `name`, required and checked as `owner.package`, with one in each
+  package of `examples/`, the library and the corpus. Tests: a manifest with none, an empty
+  one and a name of one part, each its error.
 - [ ] The manifest's `dependencies`; `Session::load` over them, depth first, each folder once, a
   cycle `LoadError::Cycle`; a `use` path that starts with a dependency's name. Tests: the exact
   `Manifest` of one and of two dependencies, and each malformed value; a path into a dependency
@@ -2107,7 +2193,9 @@ The batches follow what each stands on, and three things come before their first
   inner type; `fail`; `?`, through `From` where the error types differ; `else`; `catch`;
   `if let`. Tests: each line of `DESIGN.md`'s Errors section to its `Hir` or its error; `?` on an
   `Option` in a function that returns a `Result`; a value already of the outer type is not
-  wrapped twice; `else` after a `Result`; `if let` on an `Option` and on a `Result`, with a
+  wrapped twice; in a function that returns `Option[Option[i32]]`, `None` the outer one,
+  `Some(None)` the inner and an `Option[i32]` wrapped, and `Err(e)` in a `Result` of a
+  `Result` the outer; `else` after a `Result`; `if let` on an `Option` and on a `Result`, with a
   tuple pattern, with an `else` as a value, and on a value that is neither, refused.
 - [ ] The numbers' conversions, the compiler's for every pair: `T.from(x)`, `T.wrapping_from(x)`
   and `T.checked_from(x)`, as an `Rvalue` that panics with `PanicKind::Overflow`, wraps, or
@@ -2192,7 +2280,7 @@ The batches follow what each stands on, and three things come before their first
   parser, and `examples/` and the corpus rewritten; a call's effects within its function's; a closure's effects
   inferred and joined to the call it is passed to. Tests: each line of `DESIGN.md`'s Side
   effects example; an impl that misses an operation, and one that declares an effect; an effect
-  written as a type; a closure with an effect stored where the type names none; a private
+  written as a type; a closure with an effect stored in a field whose type names none, allowed, and one that names it, the caller's to supply; a private
   effect in the `uses` of a `pub` function, its error; a bare `uses Out`, `impl` in a `fn`
   type, and a word on an `extern fn`'s effect, each its error.
 - [ ] Effects as hidden parameters in `Mir`, an `impl` one by its implementation's type in the

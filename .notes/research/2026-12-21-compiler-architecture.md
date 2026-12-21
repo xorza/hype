@@ -445,6 +445,32 @@ Facts the architecture proposal cites. Each names its source; nothing here is a 
   ([book](https://doc.rust-lang.org/book/ch18-02-trait-objects.html)). Zig 0.16's `Io` calls
   through `io.vtable`
   ([release notes](https://ziglang.org/download/0.16.0/release-notes.html#IO-as-an-Interface)).
+- **Where a task runs**: Tokio's `spawn` takes `F: Future + Send + 'static`, and "The
+  spawned task may execute on the current thread, or it may be sent to a different thread to
+  be executed" ([tokio: `spawn`](https://docs.rs/tokio/latest/tokio/task/fn.spawn.html));
+  its `LocalSet` is "A set of tasks which are executed on the same thread", to "run one or
+  more futures that do not implement Send"
+  ([tokio: `LocalSet`](https://docs.rs/tokio/latest/tokio/task/struct.LocalSet.html)).
+  "Seastar runs one application thread per core, and depends on explicit message passing,
+  not shared memory between threads" ([Seastar](https://seastar.io/shared-nothing/)), and
+  Glommio: "Because only one task is executing per thread, the programmer never needs any
+  locking to be held" ([glommio](https://docs.rs/glommio/latest/glommio/)).
+- **How a type that hides its value says it crosses threads**: Rust writes
+  `dyn Trait + Send + Sync`, "The set of traits is made up of a dyn compatible base trait
+  plus any number of auto traits"
+  ([reference: trait objects](https://doc.rust-lang.org/reference/types/trait-object.html));
+  Swift marks the function type, "We propose defining a new attribute on function types
+  named `@Sendable`", and "Closures that have `@Sendable` function type can only use
+  by-value captures"
+  ([SE-0302](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0302-concurrent-value-and-concurrent-closures.md)).
+- **What a function type says of the effects its value holds**: Scala 3, "The usual
+  function type `A => B` now stands for a function that can capture arbitrary capabilities"
+  and "the new single arrow function type `A -> B` stands for a function that cannot capture
+  any capabilities"
+  ([Scala 3: capture checking](https://docs.scala-lang.org/scala3/reference/experimental/capture-checking/basics.html));
+  Effekt, "Computations, such as functions and objects, are second-class _by default_", and
+  "Converting second-class computations to first-class values always needs to be done
+  explicitly by `box`ing them" ([Effekt: captures](https://effekt-lang.org/tour/captures)).
 
 ## Packages
 
@@ -474,6 +500,12 @@ Facts the architecture proposal cites. Each names its source; nothing here is a 
   a `url`; they come from a `hash`", and `name` with `fingerprint` "represent a globally unique
   package identifier"
   ([`build.zig.zon`](https://github.com/ziglang/zig/blob/0.14.1/doc/build.zig.zon.md)).
+- **Which keys a manifest must have**: Cargo, "The only field required by Cargo is" `name`,
+  and of `version`, "This field is optional and defaults to `0.0.0`", "The field is required
+  for publishing packages"
+  ([Cargo: the manifest](https://doc.rust-lang.org/cargo/reference/manifest.html)); Gleam,
+  "The name of your project. This key is required." and "The version of your project. This
+  key is required." ([Gleam: `gleam.toml`](https://gleam.run/documentation/gleam-toml-reference)).
 
 ## Text and tooling
 
@@ -495,6 +527,16 @@ Facts the architecture proposal cites. Each names its source; nothing here is a 
   ([reference](https://doc.rust-lang.org/reference/items/external-blocks.html)).
 - **Go writes DWARF into the executable on Linux and macOS**, and its linker's `-w` omits it
   ([GDB](https://go.dev/doc/gdb), [cmd/link](https://pkg.go.dev/cmd/link)).
+- **Who breaks a formatted line**: gofmt leaves it to the author, "Go has no line length
+  limit" and "If a line feels too long, wrap it and indent with an extra tab"
+  ([Effective Go](https://go.dev/doc/effective_go#formatting)); Black breaks at a width,
+  "*Black* defaults to 88 characters per line", and after a trailing comma "will know to
+  always explode your collection into one item per line"
+  ([Black](https://black.readthedocs.io/en/stable/the_black_code_style/current_style.html)).
+  rustfmt's `max_width` of 100 and `tab_spaces` of 4 were not read word for word.
+- **A block that wraps its value**: the `catch` of Rust's RFC 243, "If no exception is
+  thrown, then the result is `Ok(v)` where `v` is the value of the block"
+  ([RFC 243](https://rust-lang.github.io/rfcs/0243-trait-based-exception-handling.html)).
 
 ## Native code
 

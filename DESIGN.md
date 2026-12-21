@@ -21,7 +21,7 @@ File extension: `.hype`. Library type and function names in the examples are pla
 - Written in Rust: a strict compiler catches errors by itself, and porting to Hype later is almost mechanical.
 - No compatibility with Rust libraries.
 - The standard library is not built into the compiler. It is fetched from a repository like any other package.
-- Each command takes a package folder, the current one by default: `hype check` reports errors, `hype interpret` runs the program in the compiler's interpreter, `hype build` writes an executable, `hype run` builds and runs it. To come: `hype test` runs a package's tests, `hype fmt` writes its files in the one style, which no option changes, and `hype add` and `hype update` change its dependencies.
+- Each command takes a package folder, the current one by default: `hype check` reports errors, `hype interpret` runs the program in the compiler's interpreter, `hype build` writes an executable, `hype run` builds and runs it. To come: `hype test` runs a package's tests, `hype fmt` writes its files in the one style, which no option changes: four spaces a level, and a list on one line where it fits in 100 columns, else an item a line with a comma after the last, so a program has one formatted text; and `hype add` and `hype update` change its dependencies.
 - The native targets are aarch64 Linux, as a static executable that links nothing, and aarch64 macOS, as an executable that loads the system's library: macOS runs no other, and keeps no system call the same from one version to the next. Every target is 64-bit and little-endian.
 - The targets to come are x86-64 Linux, then Windows on both architectures.
 - An executable carries what a debugger needs to step by source line and to name the functions on the stack, and every function keeps a frame record. `hype build --strip` leaves the debug info out. Variables and types are not described yet.
@@ -56,7 +56,7 @@ fn total(items: &[Item]) -> i32 {
 - A function type's effect is always `dyn`, `fn() uses dyn Out`, as its code is reached through a table. A trait's method that `uses impl E` is not called through `dyn Trait`. An external function is passed no implementation and names its effect bare.
 - An effect is not a value: no name is bound to one and no field stores one.
 - Trait methods can do only what the trait declares.
-- A closure's effect set is inferred from its body and becomes part of the effects of the call it is passed to. The closure uses the implementation in force where it is written, not where it is called.
+- A closure's effects are inferred from its body, and are among those of the function it is written in. The closure uses the implementation in force where it is written, not where it is called, and holds it as it holds a capture by reference: it does not outlive the function that wrote it.
 - `main` declares the effects the program needs.
 - An effect's implementation is replaced with a `with` block.
 - A function with no `&mut`, no effects and no `Mutex` in what it is given is deterministic: the same arguments give the same result.
@@ -153,12 +153,14 @@ impl File {
 ### Threads and async
 
 - A thread lives no longer than the call that starts it. Threads run the closures handed to one operation of the library's effect `Threads`, which returns when every one has ended: `Threads.join(|| left(&a), || right(&b))`, `Threads.each(&mut chunks, |c| step(c))`. The closures borrow what they capture, as any closure passed to a function does.
-- A thread's closure uses only the effects made for sharing: those whose operations all take `self: &Self`, so that an implementation is reached from several threads through a `&`. The library declares `Out`, `Fs`, `Net`, `Tasks` and `Threads` so. A closure passed to an operation of such an effect may use that effect: threads start threads.
-- A value moves to another thread where its type is `Send`, and two threads share a `&` to it where it is `Sync`. The compiler derives both from a type's fields: a raw pointer is neither, and with `&` read-only every other type is both. A type built on raw pointers states them itself, `unsafe impl Send for Arena {}`. A thread's closure is `Send`, and the implementation of a shared effect is `Sync`.
+- A value moves to another thread where its type is `Send`, and two threads share a `&` to it where it is `Sync`. The compiler derives both from a type's fields: a raw pointer is neither, and with `&` read-only every other type is both. A type built on raw pointers states them itself, `unsafe impl Send for Arena {}`.
+- A type that hides what it holds, a `fn(...)` type or a `dyn Trait`, is neither unless it says so at its end: `f: &fn(&mut T) + Sync`, `Box[dyn Shape + Send]`, `Box[async fn(&Request) -> Response uses dyn Net + Send + Sync]`. Only these two traits follow a `+` there, and a value is given where such a type is expected only if it is so itself. `Threads` and `Tasks` declare their closures this way.
+- An effect is made for sharing where its operations all take `self: &Self`, so that an implementation is reached from several threads through a `&`; its implementation is `Sync`. The library declares `Out`, `Fs`, `Net`, `Tasks` and `Threads` so. What a closure holds for such an effect is `Send` and `Sync`, and for any other effect neither: so a thread's closure uses the shared effects alone. A closure passed to an operation of a shared effect may use that effect: threads start threads.
 - State that several threads change lies in a `Mutex[T]` of the library, entered by a closure: `counts.lock(|c| c.push(x))` holds the lock for the closure and no longer. `lock` declares no effect, so an effect's implementation may hold a `Mutex`.
 - A function that may wait is declared `async fn` and called under `await`, inside another `async fn` only: `let page = await fetch(url)`. The call gives no value to hold: it is awaited where it is written.
 - `await` marks an expression and changes nothing in it: written first, it covers every `async` call in the expression it starts, so in `let n = await Net.read(s, &mut buf)?` the `?` takes the result. A closure's body is an expression of its own. An `async` call under no `await` is an error, and so is an `await` over none.
 - Several run at once through an operation that takes `async` closures and returns when all have ended, `await Tasks.join(async || await fetch(a), async || await fetch(b))`.
+- A task may run on any thread: the library's loop runs tasks on as many threads as it has, and a task goes on after a wait on whichever is free. So a closure handed to `Tasks` is a thread's closure: it is `Send` with all it holds across an `await`, and uses the shared effects alone. The task of `main` stays on the thread the program starts on, and uses any effect.
 - A task has no stack of its own. The compiler keeps what an `async fn` holds across an `await` in a value of a size it knows, inside its caller's, so a task costs what its locals take.
 - An `async` closure is one value: its captures and the state of its run. Its type is `async fn(A) -> R`. It runs one call at a time, so it is called by value, through `&mut` or in a `Box`, never through `&`. A trait's method and an effect's operation may be `async fn`, and the impl says `async` too.
 - An `async fn` that reaches itself is an error. The call is made through a boxed closure, which holds the state in memory of the allocator's:
@@ -333,6 +335,7 @@ mut counter = 0_i32                // error outside a function
 ### Packages
 
 - A package is the name it declares in its manifest, `name = "hype.std"`: an owner, then the package. A dependency's entry says where to get it, and two entries that lead to one name are one package, so a build holds one copy of each. One name and version with two contents is an error.
+- Every manifest states its `name`. A `version` is asked only of a package fetched at a tag; every other key has a default.
 - `version = "1.4.0"` states what the package is. Where a package is fetched at a tag, the tag names the same version, as `v1.4.0`, or it is an error. An executable is named by the package's part of `name`.
 - A dependency's entry names a minimum version and the hash of its content: `(git: "https://example.org/std", tag: "v1.4.0", hash: "...")`. Of the versions a build's manifests ask of one package it uses the highest, never a newer one, so the manifests alone say what is built and there is no lock file. The newest is found by a command, which writes it into the manifest: `hype add https://example.org/mona/http` adds an entry at the newest tag, and `hype update` moves the entries to theirs. A version only adds: a release that breaks takes a new name.
 - An entry may name a commit in place of a tag, `commit: "9f9f693..."`. It is a minimum too, compared by history: a build takes the commit or tag whose history holds all the others asked of that package, and fails where none does.
@@ -614,7 +617,7 @@ players.each(print_player)                     // a plain function fits too
 
 A closure literal is written directly in the argument, without `&`.
 
-A closure is stored in a field or returned in one of two ways: borrowed as `&fn`, or owned as `Box[fn]`, which needs an allocator. The effects of a stored closure are written in its type; without `uses` it must be pure.
+A closure is stored in a field or returned in one of two ways: borrowed as `&fn`, or owned as `Box[fn]`, which needs an allocator. A `fn` type with no `uses` holds a closure whatever effects it uses, in a field as in a parameter: such a closure carries its effects and stays inside the function that wrote it. One that outlives its writer names its effects in its type, and whoever calls it supplies them.
 
 ```
 struct Rule { check: &fn(&Player) -> bool }             // borrowed: cannot outlive the closure
@@ -629,11 +632,12 @@ fn press(b: &Button) uses impl Out {
 }
 ```
 
+- A `fn` type or a `dyn Trait` ends with `+ Send`, `+ Sync` or both where its value crosses to another thread: `&fn(&mut T) + Sync`, `Box[dyn Shape + Send]`. See Threads and async.
 - In a list, the effects after `uses` go on past a comma only where `impl` or `dyn` follows. So `fn run(f: fn() uses dyn Out, n: i32)` has two parameters, in `Box[fn() uses dyn Out, dyn Net]` both names are effects, and `Pair[fn() uses dyn Out, i32]` has two types.
 
 ## Errors
 
-`Option[T]` and `Result[T, E]` are ordinary generics with no special notation. An absent value is written `None`. A success value is wrapped automatically; an error is returned with `fail`.
+`Option[T]` and `Result[T, E]` are ordinary generics with no special notation. An absent value is written `None`. A success value is wrapped automatically; an error is returned with `fail`. A value that fits the return type is returned as it is, and any other is wrapped once: where a function returns `Option[Option[i32]]`, `None` is the outer one, the inner is written `Some(None)`, and an `Option[i32]` is wrapped.
 
 ```
 fn find(id: u32) -> Option[Player]
@@ -813,8 +817,6 @@ fn update(w: &mut World) uses impl Clock, impl Out {
 
 ## Not decided yet
 
-- Async: whether the library's loop runs tasks on more than one thread, and what a task then has to be.
 - Backend: debug info for variables and types.
-- Errors: what is wrapped where a function returns an `Option` of an `Option`, as a bare `None`.
-- Packages: the registry and the manifest's keys it reads; which keys a manifest may leave out.
-- Tooling: the formatter's style, a language server, the full list of built-in markers.
+- Packages: the registry and the manifest's keys it reads.
+- Tooling: a language server, the full list of built-in markers.
