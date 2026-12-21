@@ -1,6 +1,11 @@
 // The bodies `Program::dump_mir` of `crates/hype_sema` writes, as `Mir::dump` writes each: the
 // function's path, its locals, then its blocks.
 
+const rules = require("../dump_rules.js");
+const { commas } = rules;
+
+const word = ($) => $._name;
+
 module.exports = grammar({
   name: "hype_mir",
 
@@ -11,7 +16,13 @@ module.exports = grammar({
     file: ($) => repeat($.function),
 
     function: ($) =>
-      seq(field("path", $.path), "\n", repeat($.local), repeat1($.block)),
+      seq(
+        field("path", $.path),
+        optional($.args),
+        "\n",
+        repeat($.local),
+        repeat1($.block),
+      ),
 
     // `_1: i64 n`: the local, its type, and the name it has in the source, if any.
     local: ($) =>
@@ -20,7 +31,7 @@ module.exports = grammar({
         field("local", $.local_id),
         ": ",
         field("type", $._type),
-        optional(seq(" ", field("name", $.name))),
+        optional(seq(" ", field("name", choice($.name, alias("?", $.name))))),
         "\n",
       ),
 
@@ -37,7 +48,7 @@ module.exports = grammar({
 
     label: (_) => /bb[0-9]+:/,
 
-    _statement: ($) => choice($.assign, $.storage_live, $.storage_dead),
+    _statement: ($) => choice($.assign, $.storage_live, $.storage_dead, $.deinit),
 
     assign: ($) => seq(field("place", $.place), " = ", field("value", $._rvalue)),
 
@@ -46,7 +57,10 @@ module.exports = grammar({
 
     storage_dead: ($) => seq("StorageDead", "(", field("local", $.local_id), ")"),
 
-    _terminator: ($) => choice($.goto, $.switch, $.call, $.drop, $.return),
+    // What the place held is taken apart.
+    deinit: ($) => seq("Deinit", "(", field("place", $.place), ")"),
+
+    _terminator: ($) => choice($.goto, $.switch, $.call, $.drop, $.assert, $.return),
 
     goto: ($) => seq("goto", " ", field("target", $.block_id)),
 
@@ -64,7 +78,7 @@ module.exports = grammar({
         "]",
       ),
 
-    case: ($) => seq(field("value", $.case_value), ": ", field("target", $.block_id), ", "),
+    case: ($) => seq(field("value", alias($._plain_int, $.case_value)), ": ", field("target", $.block_id), ", "),
 
     call: ($) =>
       seq(
@@ -72,9 +86,13 @@ module.exports = grammar({
         " = ",
         "call",
         " ",
-        field("callee", $.path),
+        choice(
+          seq(field("callee", $.path), optional($.args)),
+          // The function of a `fn` or a `dyn`, which its table holds.
+          seq(optional(seq("slot", " ", alias($._plain_int, $.int), " of ")), $._reached),
+        ),
         "(",
-        optional(seq($._operand, repeat(seq(", ", $._operand)))),
+        optional(commas($._operand)),
         ")",
         " -> ",
         field("next", $.block_id),
@@ -84,47 +102,128 @@ module.exports = grammar({
     drop: ($) =>
       seq("drop", " ", field("place", $.place), " -> ", field("next", $.block_id)),
 
+    // `assert(_5, "index out of bounds") -> bb1`: on where it holds, and else a panic.
+    assert: ($) =>
+      seq(
+        "assert",
+        "(",
+        field("cond", $._operand),
+        ", ",
+        field("message", $.string),
+        ")",
+        " -> ",
+        field("next", $.block_id),
+      ),
+
     return: (_) => "return",
 
-    _rvalue: ($) => choice($._operand, $.operation, $.aggregate, $.ref),
+    _reached: ($) => field("callee", choice($.place, $.move)),
+
+    _rvalue: ($) =>
+      choice($._operand, $.operation, $.measure, $.aggregate, $.tuple, $.array, $.ref),
 
     // `&mut *_1`: a reference to a place.
     ref: ($) => seq("&", optional(seq("mut", " ")), field("place", $.place)),
 
-    // `Add(_1, 2_i64)`: an operator, by the name of its variant, over one operand or two.
+    // `Add(_1, 2_i64)`: an operator, by the name of its variant, over one operand or two. A
+    // conversion and a step of a pointer write a word or a sign between: `Exact(_1 to u8)`,
+    // `Erase(_3 as dyn Shape)`, `Offset(_2 + 1_usize)`.
     operation: ($) =>
       seq(
         field("op", alias($.name, $.op)),
         "(",
         field("operand", $._operand),
-        optional(seq(", ", field("operand", $._operand))),
+        optional(
+          choice(
+            seq(choice(", ", " + ", " - "), field("operand", $._operand)),
+            seq(choice(" as ", " to "), field("type", $._type)),
+          ),
+        ),
         ")",
       ),
 
-    // `Point(x: 1_i64, y: _2)`: a struct, a value for each field.
+    // `SizeOf(i64)`, of a type.
+    measure: ($) =>
+      seq(
+        field("op", alias(choice("SizeOf", "AlignOf"), $.op)),
+        "(",
+        field("type", $._type),
+        ")",
+      ),
+
+    // `Point(x: 1_i64, y: _2)`, a struct with a value for each field, and `Shape.Rect(w: _1)` or
+    // `Shape.Empty`, a variant of an enum.
     aggregate: ($) =>
       seq(
         field("type", alias($.name, $.type)),
-        "(",
-        optional(seq($.field_value, repeat(seq(", ", $.field_value)))),
-        ")",
+        optional($.args),
+        choice(
+          $._field_values,
+          seq(".", field("variant", $.variant), optional($._field_values)),
+        ),
       ),
 
+    // `(a: _1, b: 2_i32)`: a tuple is written as its value is, with no name.
+    tuple: ($) => seq("(", commas($.field_value), ")"),
+
+    _field_values: ($) => seq("(", optional(commas($.field_value)), ")"),
+
+    array: ($) => seq("[", optional(commas($._operand)), "]"),
+
     field_value: ($) => seq(field("field", $.field), ": ", field("value", $._operand)),
+
+    variant: ($) => $._name,
 
     _operand: ($) => choice($.place, $.move, $._constant),
 
     move: ($) => seq("move", " ", field("place", $.place)),
 
-    // A local, then the fields it is read through. A `*` reads through the reference the place
-    // after it holds, and stands in parentheses with it where a field of that is read:
-    // `(*_1).hp`, and `*_1.hp` through the reference the field holds.
+    // A local, then the fields and the values of an array it is read through. A `*` reads
+    // through the reference the place after it holds, and stands in parentheses with it where a
+    // part of that is read: `(*_1).hp`, and `*_1.hp` through the reference the field holds. So
+    // does a variant: `(_1 as Circle).r`.
     place: ($) =>
-      seq(optional("*"), $._place_base, repeat(seq(".", field("field", $.field)))),
+      seq(
+        optional("*"),
+        $._place_base,
+        repeat(choice(seq(".", field("field", $.field)), $.index)),
+      ),
 
-    _place_base: ($) => choice(field("local", $.local_id), seq("(", field("base", $.place), ")")),
+    _place_base: ($) =>
+      choice(
+        field("local", $.local_id),
+        seq(
+          "(",
+          field("base", $.place),
+          optional(seq(" as ", field("variant", $.variant))),
+          ")",
+        ),
+      ),
 
-    _constant: ($) => choice($.int, $.float, $.true, $.false, $.unit, $.string),
+    // `[_3]`, and `[_2.._3]` for a slice.
+    index: ($) =>
+      seq(
+        "[",
+        field("start", $.local_id),
+        optional(seq("..", field("end", $.local_id))),
+        "]",
+      ),
+
+    // A parameter that is a value is written as its name.
+    _constant: ($) =>
+      choice(
+        $.int,
+        $.float,
+        $.true,
+        $.false,
+        $.unit,
+        $.string,
+        alias($.name, $.type),
+        $.const,
+      ),
+
+    // `const main.TABLE`: what a `comptime` binding computed.
+    const: ($) => seq("const", " ", $.path),
 
     // `Value`'s alternate form: the number, then its type.
     int: (_) => /-?[0-9]+_[iu]([0-9]+|size)/,
@@ -132,33 +231,17 @@ module.exports = grammar({
     // Rust's `Debug` of the float: an exponent past its range, and the three that are no number.
     float: (_) => /-?([0-9]+(\.[0-9]+)?(e-?[0-9]+)?|inf|NaN)_f(32|64)/,
 
-    true: (_) => "true",
+    ...rules(word),
 
-    false: (_) => "false",
-
-    unit: (_) => "()",
-
-    // A string literal's text, quoted: each character Rust's `escape_debug` escapes as it does,
-    // and a `$` before a `{` as `\$`.
-    string: (_) => /"([^"\\]|\\.)*"/,
-
-    // A module's names, then the definition's.
-    // A function of a type has the type's name before it, written as a module's is.
-    path: ($) => seq(repeat(seq(field("module", $.name), ".")), field("name", $.name)),
-
-    _type: ($) => choice(alias($.name, $.type), alias("()", $.type), $.reference),
-
-    // `&mut Player`, and `&&u8` for a reference to one.
-    reference: ($) => seq("&", optional(seq("mut", " ")), field("pointee", $._type)),
-
-    local_id: (_) => /_[0-9]+/,
+    // Above a name, which may be spelled so.
+    local_id: (_) => token(prec(1, /_[0-9]+/)),
 
     block_id: (_) => /bb[0-9]+/,
 
-    case_value: (_) => /[0-9]+/,
+    field: ($) => $._name,
 
-    field: (_) => /[A-Za-z_][A-Za-z0-9_]*/,
+    name: ($) => $._name,
 
-    name: (_) => /[A-Za-z_][A-Za-z0-9_]*/,
+    _name: (_) => /[A-Za-z_][A-Za-z0-9_]*/,
   },
 });

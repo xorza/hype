@@ -12,6 +12,8 @@ Zed extension that colors with them, and a VS Code extension of TextMate grammar
   the forms no compiler test prints yet.
 - **`tree-sitter-hype-mir`** — the bodies `Program::dump_mir` writes, with a `test/` file of
   the forms no compiler test prints yet.
+- **`dump_rules.js`** — what the last two grammars share: a type and a path, which both dumps
+  write alike.
 - **`zed`** — the extension: the four languages, and their queries.
 - **`vscode`** — the same four languages for VS Code: a manifest, a TextMate grammar each, and
   the brackets and comments of `.hype` files.

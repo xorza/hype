@@ -29,3 +29,19 @@ world.Ref.Call(mut Ref: &mut Ref, x: &&()) -> &Ref
       Field Ref: Ref
         Deref: Ref
           Binding Ref#1: &mut Ref
+json/parse.<Array[(a: u8, b: Str), 3] as From[&dyn Shape[T]]>.from(?: fn(&T, i32) -> (only: bool), arg0#1: *mut S.Item) -> Range[{float}]
+  Block: json/parse.run.{closure#0}[i32]
+    Let ?: Array[u8, N]
+      Literal N: usize
+    Let mut captures: Buffer["a, b", true, -1]
+      Call *mut T.add[i64]: *mut i64
+        Convert Checked to u7: u7
+          Binding ?#1: u8
+    Match: Never
+      Binding mut Variant: Variant
+      captures: Variant Convert: Self
+      Comptime: Comptime json/world.map.TABLE: [Convert]
+    Eq: AddWrapping: isize
+main.*mut T.at(self: *mut T) -> dyn Shape
+  captures &mut captures, ?#1, &name
+  Return: Never

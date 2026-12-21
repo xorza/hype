@@ -1,0 +1,99 @@
+// What the bodies `Hir::dump` and `Program::dump_mir` of `crates/hype_sema` write have alike: the
+// types, as `TyName` writes one, and the paths, as `DefPath` and `ItemName` do.
+
+const commas = (rule) => seq(rule, repeat(seq(", ", rule)));
+
+// The rules over `word`, a name, which each grammar spells its own way.
+module.exports = (word) => ({
+  _type: ($) =>
+    choice($._named, alias("()", $.type), $.reference, $.pointer, $.slice, $.record, $.fn_type, $.dyn),
+
+  // `Player`, `Array[u8, 3]`, `S.Item`, an associated type of a parameter, `main.run.{closure#0}`,
+  // a closure's own, and `{integer}`.
+  _named: ($) =>
+    prec.right(
+      seq(
+        optional($.package),
+        $._type_part,
+        repeat(seq(".", $._type_part)),
+      ),
+    ),
+
+  _type_part: ($) =>
+    prec.right(seq(choice(alias(word($), $.type), alias($._braced, $.type)), optional($.args))),
+
+  _braced: (_) => /\{[a-z]+(#[0-9]+)?\}/,
+
+  // The arguments of a type and of a call: a type, or a value with no type after it.
+  args: ($) => seq("[", commas(choice($._type, $._plain_value)), "]"),
+
+  // `&mut Player`, and `&&u8` for a reference to one.
+  reference: ($) => seq("&", optional(seq("mut", " ")), field("pointee", $._type)),
+
+  pointer: ($) => seq("*", optional(seq("mut", " ")), field("pointee", $._type)),
+
+  slice: ($) => seq("[", field("item", $._type), "]"),
+
+  // `(a: i32, b: bool)`, a tuple.
+  record: ($) => seq("(", commas($.record_field), ")"),
+
+  record_field: ($) =>
+    seq(field("name", alias(word($), $.field)), ": ", field("type", $._type)),
+
+  // The bracket is of the word, as `()` is a type of its own.
+  fn_type: ($) =>
+    prec.right(
+      seq("fn(", optional(commas($._type)), ")", optional(seq(" -> ", field("result", $._type)))),
+    ),
+
+  dyn: ($) =>
+    prec.right(seq("dyn", " ", field("trait", alias(word($), $.type)), optional($.args))),
+
+  // A package that is a dependency by its folder, a module's names, then the definition's: a
+  // function of a type has the type's before it, written as a module's is.
+  path: ($) => seq(optional($.package), $._item),
+
+  _item: ($) =>
+    seq(
+      repeat(seq(choice(field("module", alias(word($), $.name)), $.impl, $.pointer_owner), ".")),
+      field("name", choice(alias(word($), $.name), alias($._braced, $.name))),
+    ),
+
+  // `<Vec2 as Add[Vec2]>`, before a function of an impl of a trait.
+  impl: ($) =>
+    seq(
+      "<",
+      field("type", $._type),
+      " as ",
+      field("trait", alias(word($), $.type)),
+      optional($.args),
+      ">",
+    ),
+
+  // `*T` or `*mut T`, before a function of a pointer.
+  pointer_owner: ($) => seq("*", optional(seq("mut", " ")), alias(word($), $.type)),
+
+  package: (_) => /[A-Za-z0-9_-]+\//,
+
+  // `Value`'s plain form: a number with no type after it, a quoted text, or the name of a
+  // parameter that is a value.
+  _plain_value: ($) =>
+    choice(alias($._plain_int, $.int), alias($._plain_float, $.float), $.true, $.false, $.string),
+
+  _plain_int: (_) => /-?[0-9]+/,
+
+  // Rust's `Debug` of the float: an exponent past its range, and the three that are no number.
+  _plain_float: (_) => /-?([0-9]+\.[0-9]+(e-?[0-9]+)?|[0-9]+e-?[0-9]+|inf|NaN)/,
+
+  true: (_) => "true",
+
+  false: (_) => "false",
+
+  unit: (_) => "()",
+
+  // A string literal's text, quoted: each character Rust's `escape_debug` escapes as it does,
+  // and a `$` before a `{` as `\$`.
+  string: (_) => /"([^"\\]|\\.)*"/,
+});
+
+module.exports.commas = commas;

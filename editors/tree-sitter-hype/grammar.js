@@ -141,7 +141,7 @@ module.exports = grammar({
 
     entry: ($) =>
       seq(
-        field("key", choice($.name, alias(choice(...KEYWORDS), $.name))),
+        field("key", choice($.name, alias(choice(...KEYWORDS, "type"), $.name))),
         "=",
         field("value", $._expression),
       ),
@@ -154,6 +154,7 @@ module.exports = grammar({
         $.trait,
         $.effect,
         $.impl,
+        $.assoc_type,
         $.use,
         $.let,
         $.comptime_let,
@@ -175,12 +176,25 @@ module.exports = grammar({
         field("name", $.name),
         optional($._generics),
         "(",
-        commaList(field("params", $.param)),
+        optional(
+          choice(
+            seq(
+              field("params", $.param),
+              repeat(seq(",", field("params", $.param))),
+              optional(seq(",", $._variadic)),
+              optional(","),
+            ),
+            seq($._variadic, optional(",")),
+          ),
+        ),
         ")",
         optional(seq("->", field("ret", $._operand))),
         optional($._uses),
         optional(field("body", $.block)),
       ),
+
+    // More arguments after the last parameter, of an external function.
+    _variadic: ($) => field("variadic", alias("...", $.ellipsis)),
 
     param: ($) =>
       seq(
@@ -196,7 +210,15 @@ module.exports = grammar({
       prec(1, seq("[", commaList(field("generics", choice($.type_param, $.value_param))), "]")),
 
     type_param: ($) =>
-      prec(1, seq(field("name", $.name), optional(seq(":", field("bound", $._operand))))),
+      prec(
+        1,
+        seq(
+          repeat(field("attributes", $.attribute)),
+          field("name", $.name),
+          optional(seq(":", field("bound", $._operand))),
+          optional(seq("=", field("default", $._operand))),
+        ),
+      ),
 
     value_param: ($) => seq("comptime", field("name", $.name), ":", field("ty", $._operand)),
 
@@ -288,6 +310,7 @@ module.exports = grammar({
         "trait",
         field("name", $.name),
         optional($._generics),
+        optional(seq(":", field("bounds", $._operand))),
         $._item_body,
       ),
 
@@ -313,6 +336,10 @@ module.exports = grammar({
         ),
         $._item_body,
       ),
+
+    // `type` is no keyword: a name wherever no item starts.
+    assoc_type: ($) =>
+      seq("type", field("name", $.name), optional(seq("=", field("ty", $._operand)))),
 
     _item_body: ($) => seq("{", optional(lines($, field("items", $._item))), "}"),
 

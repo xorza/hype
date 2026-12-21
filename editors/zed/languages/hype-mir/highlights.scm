@@ -12,6 +12,8 @@
 (path
   name: (name) @function)
 
+(package) @module
+
 [
   (label)
   (block_id)
@@ -31,6 +33,8 @@
 (op) @operator
 
 (field) @property
+
+(variant) @variant
 
 [
   (int)
@@ -53,6 +57,7 @@
   "else"
   "call"
   "drop"
+  "assert"
   (return)
 ] @keyword.control
 
@@ -61,6 +66,14 @@
   "mut"
   "StorageLive"
   "StorageDead"
+  "Deinit"
+  "slot"
+  " of "
+  "const"
+  "dyn"
+  "fn("
+  " as "
+  " to "
 ] @keyword
 
 [
@@ -68,6 +81,8 @@
   " -> "
   "&"
   "*"
+  " + "
+  " - "
 ] @operator
 
 [
@@ -75,6 +90,8 @@
   ")"
   "["
   "]"
+  "<"
+  ">"
 ] @punctuation.bracket
 
 [

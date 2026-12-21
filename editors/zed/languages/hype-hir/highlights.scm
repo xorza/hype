@@ -12,14 +12,22 @@
 (path
   name: (name) @function)
 
+(package) @module
+
 (param
   name: (name) @variable.parameter)
+
+(capture
+  name: (name) @variable)
+
+(record_field
+  name: (field) @property)
 
 (type) @type
 
 ; The types the language names: every other is a struct's.
 ((type) @type.builtin
-  (#match? @type.builtin "^([iu]([1-9]|[1-5][0-9]|6[0-4])|[iu]size|f32|f64|bool|Str|Never|\\(\\)|\\{[a-z]+\\})$"))
+  (#match? @type.builtin "^([iu]([1-9]|[1-5][0-9]|6[0-4])|[iu]size|f32|f64|bool|Str|Never|\\(\\)|\\{(integer|float|error)\\})$"))
 
 (label) @property
 
@@ -29,7 +37,7 @@
 ((kind) @operator
   (#any-of? @operator
     "Mul" "Div" "Rem" "Add" "Sub" "Shl" "Shr" "BitAnd" "BitXor" "BitOr"
-    "Eq" "Ne" "Lt" "Le" "Gt" "Ge" "Neg" "Not" "And" "Or"))
+    "Eq" "Ne" "Lt" "Le" "Gt" "Ge" "AddWrapping" "SubWrapping" "MulWrapping" "Neg" "Not" "And" "Or"))
 
 (op) @operator
 
@@ -48,6 +56,9 @@
 (expr
   field: (name) @property)
 
+(expr
+  variant: (name) @variant)
+
 [
   (int)
   (float)
@@ -62,16 +73,28 @@
 
 (string) @string
 
-"mut" @keyword
+[
+  "mut"
+  "dyn"
+  "fn("
+  "captures"
+  " as "
+  " to "
+] @keyword
 
 [
   " -> "
   "&"
+  "*"
 ] @operator
 
 [
   "("
   ")"
+  "["
+  "]"
+  "<"
+  ">"
 ] @punctuation.bracket
 
 [

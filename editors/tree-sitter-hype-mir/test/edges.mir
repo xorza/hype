@@ -27,3 +27,37 @@ bb2:
     _0 = call g() -> bb3
 bb3:
     return
+json/parse.<Array[(a: u8, b: Str), 3] as From[&dyn Shape[T]]>.from[Str, -1, true]
+    _0: fn(&T, i32) -> (only: bool)
+    _1: *mut S.Item ?
+    _2: &dyn Shape
+    _3: json/parse.run.{closure#0}[i32] captures
+    _4: fn() f
+bb0:
+    Deinit((_1 as Circle).at)
+    _0 = Own(_3 as fn(i32) -> i32)
+    _1 = Exact(_2 to u7)
+    _1 = SizeOf(Array[(a: u8, b: Str), 3])
+    _1 = AlignOf(*mut Str)
+    _1 = Offset(move _2 + 1_usize)
+    _1 = Distance(_2 - _3)
+    _1 = N
+    _1 = Add(N, 1_i32)
+    _1 = Option[fn(i32)].Some(value: N)
+    _1 = Shape.Empty
+    _1 = Pair[i32, bool](a: const main.TABLE, b: true)
+    _1 = (a: _2, b: ())
+    _1 = []
+    _1 = [const json/main.TABLE, "a, b"]
+    _1 = &((*_2)[_3] as Rect).w[_4.._5][_3]
+    switch _1 [-3: bb1, else: bb2]
+bb1:
+    _0 = call slot 2 of move _4((*_2).x, N) -> bb2
+bb2:
+    *_0 = call (*_2).run() -> bb3
+bb3:
+    _0 = call json/main.*mut T.add[(a: u8, b: i8), 3](_1) -> bb4
+bb4:
+    assert(true, "index out of bounds") -> bb5
+bb5:
+    drop ((*_1) as Some).value -> bb0

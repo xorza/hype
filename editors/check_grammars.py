@@ -318,6 +318,8 @@ SOURCE_EXPECTATIONS = r"""
 (enum name: (name) @p03.entity.name.type)
 (trait name: (name) @p03.entity.name.type)
 (effect name: (name) @p03.entity.name.type)
+(assoc_type "type" @p03.storage.type)
+(assoc_type name: (name) @p03.entity.name.type)
 (comptime_let name: (name) @p03.variable.other.constant)
 (value_param name: (name) @p03.variable.other.constant)
 (call callee: (name) @p04.entity.name.function (#match? @p04.entity.name.function "^[a-z_]"))
@@ -346,7 +348,7 @@ SOURCE_EXPECTATIONS = r"""
 (binary op: _ @p09.keyword.operator)
 (unary op: _ @p09.keyword.operator)
 (try "?" @p09.keyword.operator)
-["->" "=>"] @p09.keyword.operator
+["->" "=>" (ellipsis)] @p09.keyword.operator
 """
 
 TREE_EXPECTATIONS = r"""
@@ -377,7 +379,7 @@ HIR_EXPECTATIONS = r"""
 (param name: (name) @p01.variable.parameter)
 ((type) @p01.support.type
   (#match? @p01.support.type
-    "^([iu]([1-9]|[1-5][0-9]|6[0-4])|[iu]size|f32|f64|bool|Str|Never|\\(\\)|\\{[a-z]+\\})$"
+    "^([iu]([1-9]|[1-5][0-9]|6[0-4])|[iu]size|f32|f64|bool|Str|Never|\\(\\)|\\{(integer|float|error)\\})$"
   ))
 (type) @p02.entity.name.type
 (label) @p01.variable.other.property
@@ -386,6 +388,8 @@ HIR_EXPECTATIONS = r"""
 (op) @p01.keyword.operator
 (expr binding: (name) @p01.variable.other)
 (expr declares: (name) @p01.entity.name.variable)
+(capture name: (name) @p01.variable.other)
+(expr variant: (name) @p01.variable.other.enummember)
 (expr owner: (name) @p01.entity.name.type)
 (expr callee: (name) @p01.entity.name.function)
 (expr field: (name) @p01.variable.other.property)
@@ -396,6 +400,10 @@ HIR_EXPECTATIONS = r"""
 (string) @p01.string.quoted.double
 "mut" @p01.storage.modifier
 "&" @p01.keyword.operator
+(package) @p01.entity.name.namespace
+(record_field name: (field) @p01.variable.other.property)
+"dyn" @p01.storage.modifier
+"*" @p01.keyword.operator
 """
 
 MIR_EXPECTATIONS = r"""
@@ -413,16 +421,20 @@ MIR_EXPECTATIONS = r"""
 (type) @p02.entity.name.type
 (op) @p01.keyword.operator
 (field) @p01.variable.other.property
+(variant) @p01.variable.other.enummember
 (place "." @p01.punctuation.accessor)
 [(int) (case_value)] @p01.constant.numeric.integer
 (float) @p01.constant.numeric.float
 [(true) (false)] @p01.constant.language.boolean
 (unit) @p01.constant.language.unit
 (string) @p01.string.quoted.double
-["goto" "switch" "else" "call" "drop" (return)] @p01.keyword.control
-["StorageLive" "StorageDead"] @p01.keyword.other
+["goto" "switch" "else" "call" "drop" "assert" (return)] @p01.keyword.control
+["StorageLive" "StorageDead" "Deinit" "slot" "const"] @p01.keyword.other
 ["move" "mut"] @p01.storage.modifier
-["&" "*"] @p01.keyword.operator
+"&" @p01.keyword.operator
+(package) @p01.entity.name.namespace
+"dyn" @p01.storage.modifier
+"*" @p01.keyword.operator
 """
 
 CAPTURE = re.compile(

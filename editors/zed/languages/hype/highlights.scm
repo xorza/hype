@@ -67,6 +67,9 @@
 (effect
   name: (name) @type.interface)
 
+(assoc_type
+  name: (name) @type)
+
 (impl
   implemented: [
     (name) @type.interface
@@ -169,6 +172,7 @@
   "?"
   "->"
   "=>"
+  (ellipsis)
 ] @operator
 
 (closure
@@ -193,6 +197,7 @@
   "pub"
   "struct"
   "trait"
+  "type"
   "unsafe"
   "use"
   "uses"
