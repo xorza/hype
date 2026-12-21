@@ -1855,13 +1855,8 @@ stack holds.
 - **A corpus is a folder of `.hype` files with the expected output beside each**, and one test
   per folder runs them all and lists every mismatch. `HYPE_BLESS=1` rewrites the expectations,
   to be read in the diff. As rustc's UI tests and rust-analyzer's parser tests (research: Tests).
-  `hype_corpus` holds the walk, the comparison and the rewrite. Folders: `syntax/` and
-  `manifest/` in `hype_syntax` (`.ast`, or `.err` for a file that must fail), `check/` in `hype_sema`
-  (`.hir`, each body with its types, or `.err` for a package that must fail; a case is a package,
-  its files split at `//- name` lines), `mir/` beside it (`.mir`, each body's blocks), `run/` in
-  `hype_driver` (`.out`: what the program printed, what the compiler said of how it ended, and
-  the status), with `interpret/` and `build/` beside it for what one of the two alone meets: a
-  bound of the interpreter, a program that is no executable.
+  `hype_corpus` holds the walk, the comparison and the rewrite, and `tests/AGENTS.md` says what
+  each folder holds.
 - **Each `run/` case runs on the interpreter and as an executable**, and both must give the
   expected output: two implementations checking each other. Every host builds each case for
   each target and holds the build to be silent and a file of the target's format; a host that

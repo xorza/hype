@@ -9,12 +9,12 @@ use crate::mismatch::{Mismatch, MismatchKind};
 /// A folder of cases: every file with the case extension, and beside each one file with one of
 /// the expectation extensions.
 #[derive(Debug)]
-pub struct Corpus<'a> {
-    pub folder: &'a Path,
+pub struct Corpus {
+    pub folder: PathBuf,
     /// The extension of a case, as `hype`.
-    pub case_extension: &'a str,
+    pub case_extension: &'static str,
     /// Every extension an expectation may have, so one that no case gives is found.
-    pub expectation_extensions: &'a [&'a str],
+    pub expectation_extensions: &'static [&'static str],
 }
 
 /// What a case gives: the text its expectation file must hold, and that file's extension.
@@ -43,7 +43,7 @@ impl Mode {
     }
 }
 
-impl Corpus<'_> {
+impl Corpus {
     /// Runs every case and panics with the list of every mismatch: what a test calls, with
     /// [`Mode::from_env`]. `run_case` takes a case's file name and its text.
     pub fn check(&self, mode: Mode, run_case: impl FnMut(&str, &str) -> Outcome) {
@@ -127,7 +127,7 @@ impl Corpus<'_> {
     /// The folder's files whose extension `is_wanted` takes, sorted: the order of a folder's
     /// entries is the system's, and a test's must not be.
     fn files(&self, is_wanted: impl Fn(&str) -> bool) -> BTreeSet<PathBuf> {
-        fs::read_dir(self.folder)
+        fs::read_dir(&self.folder)
             .unwrap_or_else(|error| panic!("{}: {error}", self.folder.display()))
             .map(|entry| entry.unwrap().path())
             .filter(|path| {

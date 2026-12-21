@@ -2,7 +2,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 use core::fmt::Write;
 
-use hype_corpus::{Corpus, Mutator};
+use hype_corpus::{Mutator, Suite};
 use hype_source::Span;
 
 use crate::ast::Ast;
@@ -506,14 +506,8 @@ fn any_text_gives_a_tree() {
     const MUTANTS_PER_CASE: usize = 150;
     let mut mutator = Mutator::new(0x9e37_79b9_7f4a_7c15);
     let mut cases = 0;
-    for folder in ["tests/syntax", "tests/manifest"] {
-        let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(folder);
-        let corpus = Corpus {
-            folder: &folder,
-            case_extension: "hype",
-            expectation_extensions: &[],
-        };
-        for path in corpus.cases() {
+    for suite in [Suite::Syntax, Suite::Manifest] {
+        for path in suite.corpus().cases() {
             let case = std::fs::read_to_string(path).unwrap();
             assert_well_formed(&Ast::parse(&case), &case);
             assert_well_formed(&Ast::parse_manifest(&case), &case);

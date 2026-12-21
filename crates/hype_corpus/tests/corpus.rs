@@ -3,7 +3,10 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use hype_corpus::{Corpus, Mismatch, MismatchKind, Mode, Outcome};
+use hype_corpus::{
+    Corpus, Fixture, FixtureModule, FixturePackage, Mismatch, MismatchKind, Mode, Outcome, Suite,
+    tests_folder,
+};
 
 /// A fresh folder under the target directory with the files given.
 fn folder(name: &str, files: &[(&str, &str)]) -> PathBuf {
@@ -18,9 +21,9 @@ fn folder(name: &str, files: &[(&str, &str)]) -> PathBuf {
     folder
 }
 
-const fn corpus(folder: &Path) -> Corpus<'_> {
+fn corpus(folder: &Path) -> Corpus {
     Corpus {
-        folder,
+        folder: folder.to_path_buf(),
         case_extension: "hype",
         expectation_extensions: &["out", "err"],
     }
@@ -215,17 +218,16 @@ fn a_mutator_gives_one_sequence_a_seed() {
 
 #[test]
 fn a_fixture_is_split_at_its_marks() {
-    use hype_corpus::Fixture;
     // No mark: the whole text is the first file, blank or not.
     assert_eq!(
-        Fixture::parse("fn f() { }\n", "main").files(),
+        Fixture::parse("case", "fn f() { }\n").files(),
         [("main", "fn f() { }\n")]
     );
-    assert_eq!(Fixture::parse("", "main").files(), [("main", "")]);
+    assert_eq!(Fixture::parse("case", "").files(), [("main", "")]);
     // A file runs to the next mark, and its text starts on the line after its own.
     let text = "use a\n//- a\nfn f() { }\n\n//- world.map  \n//- last\nx";
     assert_eq!(
-        Fixture::parse(text, "main").files(),
+        Fixture::parse("case", text).files(),
         [
             ("main", "use a\n"),
             ("a", "fn f() { }\n\n"),
@@ -235,12 +237,58 @@ fn a_fixture_is_split_at_its_marks() {
     );
     // Nothing but blank lines before the first mark is no file.
     assert_eq!(
-        Fixture::parse("\n//- package\nunsafe = true\n", "main").files(),
+        Fixture::parse("case", "\n//- package\nunsafe = true\n").files(),
         [("package", "unsafe = true\n")]
     );
     // A mark is a whole line's start: one further in is text.
     assert_eq!(
-        Fixture::parse("  //- a\nx //- b\n", "main").files(),
+        Fixture::parse("case", "  //- a\nx //- b\n").files(),
         [("main", "  //- a\nx //- b\n")]
     );
+}
+
+#[test]
+fn a_fixtures_files_are_of_its_packages() {
+    let text = "use json.parse\n//- json/a.b\nx\n//- package\nunsafe = true\n//- json/c\n";
+    let fixture = Fixture::parse("pair", text);
+    let module = |path, text| FixtureModule { path, text };
+    let built = FixturePackage {
+        folder: "",
+        manifest: String::from("unsafe = true\n"),
+        modules: vec![module("main", "use json.parse\n")],
+    };
+    let json = FixturePackage {
+        folder: "json",
+        manifest: String::from("name = \"corpus.json\"\n"),
+        modules: vec![module("a.b", "x\n"), module("c", "")],
+    };
+    assert_eq!(built.manifest_path(), "package.hype");
+    assert_eq!(built.module_path(&built.modules[0]), "src/main.hype");
+    assert_eq!(json.manifest_path(), "json/package.hype");
+    assert_eq!(json.module_path(&json.modules[0]), "json/src/a/b.hype");
+    assert_eq!(fixture.packages(), [built, json]);
+
+    // One with no manifest is named after its case, and one file changes alone.
+    let packages = fixture.with_text(2, "name = \"mona.pair\"\n").packages();
+    assert_eq!(packages[0].manifest, "name = \"mona.pair\"\n");
+    assert_eq!(packages[0].modules, [module("main", "use json.parse\n")]);
+    let alone = Fixture::parse("pair", "").packages();
+    assert_eq!(alone[0].manifest, "name = \"corpus.pair\"\n");
+}
+
+/// A folder of `tests` that no suite names would be run by nothing.
+#[test]
+fn every_folder_of_the_tests_is_a_suite() {
+    let mut folders: Vec<String> = fs::read_dir(tests_folder())
+        .unwrap()
+        .map(Result::unwrap)
+        .filter(|entry| entry.file_type().unwrap().is_dir())
+        .map(|entry| entry.file_name().into_string().unwrap())
+        .collect();
+    folders.sort();
+    let mut named: Vec<&str> = Suite::ALL.into_iter().map(Suite::name).collect();
+    // Whole packages, which a test names one by one.
+    named.push("packages");
+    named.sort_unstable();
+    assert_eq!(folders, named);
 }

@@ -5,7 +5,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
-use hype_corpus::{Corpus, Fixture, Mode, Mutator, Outcome};
+use hype_corpus::{Fixture, Mode, Mutator, Outcome, Suite};
 use hype_sema::{Machine, PackageId, Program};
 use hype_source::SourceFile;
 use hype_syntax::Ast;
@@ -18,67 +18,32 @@ struct Checked {
     hir: String,
 }
 
-/// The program of a fixture, checked: the file `package` is the manifest, which names the
-/// package alone with none, and every other file is the module of that path, the first one
-/// `main`. A file named `folder/package` or `folder/path` is of the package in that folder,
-/// a dependency, which a manifest names by the last part of its path.
-fn checked(fixture: &str) -> Checked {
-    checked_files(Fixture::parse(fixture, "main").files())
+/// The program of a case's text, checked.
+fn checked(text: &str) -> Checked {
+    checked_fixture(&Fixture::parse("case", text))
 }
 
-/// A file's name in its package's folder, where it is of the package in `folder`: the one
-/// being built where it is empty.
-fn in_folder<'t>(name: &'t str, folder: &str) -> Option<&'t str> {
-    match name.split_once('/') {
-        Some((at, name)) if at == folder => Some(name),
-        None if folder.is_empty() => Some(name),
-        _ => None,
-    }
-}
-
-/// The program of a fixture's files, each a name and a text, checked.
-fn checked_files(files: &[(&str, &str)]) -> Checked {
+/// The program of a case, checked: a manifest names a dependency by the last part of its
+/// path.
+fn checked_fixture(fixture: &Fixture<'_>) -> Checked {
     let file = |name: String, text: &str| SourceFile::new(name, String::from(text)).unwrap();
-    // The package being built first, its files' names without a folder.
-    let mut folders = vec![""];
-    for (name, _) in files {
-        if let Some((folder, _)) = name.split_once('/')
-            && !folders.contains(&folder)
-        {
-            folders.push(folder);
-        }
-    }
     let mut program = Program::new(Target::from_name("aarch64-linux").unwrap());
+    let fixtures = fixture.packages();
     let mut packages = Vec::new();
-    for &folder in &folders {
-        let manifest = files
-            .iter()
-            .find(|(name, _)| in_folder(name, folder) == Some("package"));
-        let named = format!(
-            "name = \"corpus.{}\"\n",
-            if folder.is_empty() { "case" } else { folder }
+    for package in &fixtures {
+        let id = program.add_package(
+            file(package.manifest_path(), &package.manifest),
+            if package.folder.is_empty() {
+                "case"
+            } else {
+                package.folder
+            },
         );
-        let manifest = manifest.map_or(named.as_str(), |(_, text)| text);
-        let prefix = if folder.is_empty() {
-            String::new()
-        } else {
-            format!("{folder}/")
-        };
-        let package = program.add_package(
-            file(format!("{prefix}package.hype"), manifest),
-            if folder.is_empty() { "case" } else { folder },
-        );
-        for &(name, text) in files {
-            match in_folder(name, folder) {
-                Some("package") | None => {}
-                Some(name) => {
-                    let path: Vec<&str> = name.split('.').collect();
-                    let name = format!("{prefix}src/{}.hype", path.join("/"));
-                    program.add_module(package, &path, file(name, text));
-                }
-            }
+        for module in &package.modules {
+            let path: Vec<&str> = module.path.split('.').collect();
+            program.add_module(id, &path, file(package.module_path(module), module.text));
         }
-        packages.push(package);
+        packages.push(id);
     }
     for &from in &packages {
         let Ok(manifest) = program.package(from).manifest() else {
@@ -90,7 +55,7 @@ fn checked_files(files: &[(&str, &str)]) -> Checked {
             .iter()
             .filter_map(|dependency| {
                 let folder = dependency.path.rsplit('/').next().unwrap();
-                let at = folders.iter().position(|&named| named == folder)?;
+                let at = fixtures.iter().position(|it| it.folder == folder)?;
                 (packages[at] != from).then_some((dependency.name, packages[at]))
             })
             .collect();
@@ -137,16 +102,16 @@ fn hir(fixture: &str) -> String {
     checked.hir
 }
 
+/// The name of the case in the file `file`.
+fn case_name(file: &str) -> &str {
+    file.strip_suffix(".hype").unwrap()
+}
+
 #[test]
 fn check() {
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/check");
-    let corpus = Corpus {
-        folder: &folder,
-        case_extension: "hype",
-        expectation_extensions: &["hir", "err"],
-    };
-    corpus.check(Mode::from_env(), |_, text| {
-        let checked = checked(text);
+    let corpus = Suite::Check.corpus();
+    corpus.check(Mode::from_env(), |name, text| {
+        let checked = checked_fixture(&Fixture::parse(case_name(name), text));
         let errors = checked.errors();
         if errors.is_empty() {
             Outcome {
@@ -165,14 +130,9 @@ fn check() {
 /// What the lowering makes of each body: the blocks it runs in.
 #[test]
 fn mir() {
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/mir");
-    let corpus = Corpus {
-        folder: &folder,
-        case_extension: "hype",
-        expectation_extensions: &["mir"],
-    };
-    corpus.check(Mode::from_env(), |_, text| {
-        let checked = checked(text);
+    let corpus = Suite::Mir.corpus();
+    corpus.check(Mode::from_env(), |name, text| {
+        let checked = checked_fixture(&Fixture::parse(case_name(name), text));
         assert_eq!(checked.errors(), "", "{text}");
         let mut text = String::new();
         checked.program.dump_mir(&mut text);
@@ -232,14 +192,8 @@ struct Reached {
 #[test]
 fn any_program_that_parses_is_checked_and_run() {
     let mut cases = Vec::new();
-    for folder in ["tests/check", "tests/mir"] {
-        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join(folder);
-        let corpus = Corpus {
-            folder: &folder,
-            case_extension: "hype",
-            expectation_extensions: &[],
-        };
-        cases.extend(corpus.cases());
+    for suite in [Suite::Check, Suite::Mir] {
+        cases.extend(suite.corpus().cases());
     }
     // The mutants grow with the corpus, so the cases are shared out: a thread for each core.
     let threads = thread::available_parallelism().map_or(1, usize::from);
@@ -283,17 +237,15 @@ fn check_mutants(path: &Path, nth: usize, reached: &mut Reached) {
     let mut mutator = Mutator::new(SEED.wrapping_mul(nth + 1));
     let mut out = String::new();
     let case = std::fs::read_to_string(path).unwrap();
-    let fixture = Fixture::parse(&case, "main");
+    let fixture = Fixture::parse("case", &case);
     for nth in 0..fixture.files().len() {
         for _ in 0..MUTANTS_PER_FILE {
             // One change to one file: a second rarely leaves a text that parses.
             let mut text = String::from(fixture.files()[nth].1);
             mutator.mutate(&mut text);
-            let mut files = fixture.files().to_vec();
-            files[nth].1 = &text;
             let Checked {
                 program, package, ..
-            } = checked_files(&files);
+            } = checked_fixture(&fixture.with_text(nth, &text));
             let mut files = program.files().ids();
             reached.checked += usize::from(files.all(|file| program.ast(file).errors().is_empty()));
             out.clear();

@@ -8,7 +8,7 @@ use std::path::{MAIN_SEPARATOR_STR, Path, PathBuf};
 use std::process::Command;
 use std::thread;
 
-use hype_corpus::{Corpus, Fixture, Mode, Outcome};
+use hype_corpus::{Fixture, Mode, Outcome, Suite, tests_folder};
 
 /// What one run of `hype` gave. Paths in `stderr` are written with `/` on every system.
 #[derive(Debug, PartialEq, Eq)]
@@ -34,7 +34,7 @@ fn hype(folder: &Path, args: &[&str]) -> Run {
 }
 
 fn packages() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/packages")
+    tests_folder().join("packages")
 }
 
 /// A fresh folder under the target directory with the files given, each by its path in it.
@@ -155,14 +155,23 @@ mistyped/src/world/map.hype:2:13: error: expected `u8`, found a float
             ^^^
 mistyped/src/world/my-file.hype: error: `my-file` names no module: a file or a folder under `src` is named as a name is written, and no keyword
 ";
-    assert_eq!(
-        hype(&packages(), &["check", "mistyped"]),
-        Run {
-            status: Some(1),
-            stdout: String::new(),
-            stderr: String::from(expected),
-        }
-    );
+    // What is wrong with a package is the same whatever is asked for.
+    let commands = [
+        &["check", "mistyped"][..],
+        &["interpret", "mistyped"],
+        &["build", "mistyped", "--target", TARGETS[0].0],
+    ];
+    for args in commands {
+        assert_eq!(
+            hype(&packages(), args),
+            Run {
+                status: Some(1),
+                stdout: String::new(),
+                stderr: String::from(expected),
+            },
+            "{args:?}"
+        );
+    }
 }
 
 #[test]
@@ -213,40 +222,18 @@ fn a_command_line_that_is_no_command_prints_the_usage() {
     }
 }
 
-/// A corpus of programs: each case a package, split as the checker's cases are, with what a
-/// run of it gives in the `.out` beside it.
-const fn programs(folder: &Path) -> Corpus<'_> {
-    Corpus {
-        folder,
-        case_extension: "hype",
-        expectation_extensions: &["out"],
-    }
-}
-
 /// Writes a case's package in a fresh folder of its name under `group`, and returns that
 /// name and the folder above it: a run from there names an error's file `case/src/main.hype`,
 /// and a panic's `src/main.hype`, as from any folder.
 fn package(group: &str, case: &str, text: &str) -> (String, PathBuf) {
     let name = case.strip_suffix(".hype").unwrap();
-    let fixture = Fixture::parse(text, "main");
-    // A case that states no manifest is the package of its name, and one that does names it
-    // so too: its executable is looked for under that name.
-    let manifest = format!("name = \"corpus.{name}\"\n");
-    let mut files = vec![(String::from("package.hype"), manifest.as_str())];
-    for &(name, text) in fixture.files() {
-        // A file named `folder/…` is of the package in that folder, a dependency.
-        let (folder, module) = match name.split_once('/') {
-            Some((folder, module)) => (format!("{folder}/"), module),
-            None => (String::new(), name),
-        };
-        if module == "package" && folder.is_empty() {
-            files[0].1 = text;
-        } else if module == "package" {
-            files.push((format!("{folder}package.hype"), text));
-        } else {
-            let path = module.replace('.', "/");
-            files.push((format!("{folder}src/{path}.hype"), text));
+    // Its executable is looked for under that name, so a manifest it states gives it too.
+    let mut files = Vec::new();
+    for package in Fixture::parse(name, text).packages() {
+        for module in &package.modules {
+            files.push((package.module_path(module), String::from(module.text)));
         }
+        files.push((package.manifest_path(), package.manifest));
     }
     let files: Vec<(&str, &[u8])> = files
         .iter()
@@ -301,16 +288,13 @@ fn transcript(run: Run) -> String {
     text
 }
 
-/// Holds each case of a folder of `tests` to what `hype` gives for it, run with `args`
-/// before the package's name.
-fn check_programs(group: &str, args: &[&str]) {
-    let cases = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests")
-        .join(group);
+/// Holds each case of a suite to what `hype` gives for it, run with `args` before the
+/// package's name.
+fn check_programs(suite: Suite, args: &[&str]) {
     // A folder a command, as two tests may run a case at one time.
-    let folder = format!("{group}_{}", args[0]);
+    let folder = format!("{}_{}", suite.name(), args[0]);
     library_beside(&folder);
-    programs(&cases).check(Mode::from_env(), |case, text| {
+    suite.corpus().check(Mode::from_env(), |case, text| {
         let (name, above) = package(&folder, case, text);
         let args: Vec<&str> = args.iter().copied().chain([name.as_str()]).collect();
         Outcome {
@@ -324,13 +308,13 @@ fn check_programs(group: &str, args: &[&str]) {
 /// interpreter.
 #[test]
 fn run() {
-    check_programs("run", &["interpret"]);
+    check_programs(Suite::Run, &["interpret"]);
 }
 
 /// The programs that meet a bound or a function that the interpreter alone has.
 #[test]
 fn interpret() {
-    check_programs("interpret", &["interpret"]);
+    check_programs(Suite::Interpret, &["interpret"]);
 }
 
 /// The programs whose result is their target's: each is built for every target and, where
@@ -339,10 +323,10 @@ fn interpret() {
 #[test]
 fn target() {
     let host = format!("{ARCH}-{OS}");
-    let cases = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/target");
     library_beside("target");
     let mut wrong = String::new();
-    programs(&cases).check(Mode::from_env(), |case, text| {
+    let corpus = Suite::Target.corpus();
+    corpus.check(Mode::from_env(), |case, text| {
         let (name, above) = package("target", case, text);
         let mut out = String::new();
         for (target, _) in TARGETS {
@@ -371,11 +355,11 @@ fn target() {
     assert!(wrong.is_empty(), "{wrong}");
 }
 
-/// The programs with nothing wrong that are no executable, whatever the target.
+/// The programs that are no executable, whatever the target.
 #[test]
 fn build() {
     for (target, _) in TARGETS {
-        check_programs("build", &["build", "--target", target]);
+        check_programs(Suite::Build, &["build", "--target", target]);
     }
 }
 
@@ -386,8 +370,7 @@ fn run_native() {
     // The one place a test asks what machine it is on: an executable runs on one alone.
     let host = format!("{ARCH}-{OS}");
     let is_target = TARGETS.iter().any(|&(target, _)| target == host);
-    let cases = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/run");
-    let cases = programs(&cases).cases();
+    let cases = Suite::Run.corpus().cases();
     library_beside("run_native");
     // A system that holds a new executable to its signature before the first run takes
     // its time for each, so the cases run side by side: a thread for each core.
@@ -418,26 +401,16 @@ fn run_natively(cases: &[PathBuf], host: &str, is_target: bool) -> String {
         let file_name = case.file_name().unwrap().to_str().unwrap();
         let (name, above) = package("run_native", file_name, &text);
 
-        let mut runs = Vec::new();
-        let mut is_built = true;
         for (target, mark) in TARGETS {
             let built = hype(&above, &["build", "--target", target, &name]);
-            if built.status == Some(0) {
-                assert_eq!(transcript(built), "--- status 0\n", "{name} for {target}");
-                let path = above.join(&name).join("build").join(target).join(&name);
-                executable(&path, mark);
-            } else {
-                // What is wrong with a program is the same for every way to run it.
-                is_built = false;
-                runs.push((target, transcript(built)));
-            }
+            assert_eq!(transcript(built), "--- status 0\n", "{name} for {target}");
+            let path = above.join(&name).join("build").join(target).join(&name);
+            executable(&path, mark);
         }
-        if is_built && is_target {
-            runs.push((host, transcript(hype(&above, &["run", &name]))));
-        }
-        for (target, given) in runs {
+        if is_target {
+            let given = transcript(hype(&above, &["run", &name]));
             if given != expected {
-                writeln!(wrong, "{name} for {target}:\n{given}expected:\n{expected}").unwrap();
+                writeln!(wrong, "{name} for {host}:\n{given}expected:\n{expected}").unwrap();
             }
         }
     }
@@ -537,21 +510,25 @@ fn a_program_runs_from_inside_its_package() {
             }
         );
     }
-    let empty = folder(
-        "interpret_no_main",
-        &[
-            ("package.hype", b"name = \"mona.game\""),
-            ("src/a.hype", b""),
-        ],
-    );
-    assert_eq!(
-        hype(&empty, &["interpret"]),
-        Run {
-            status: Some(1),
-            stdout: String::new(),
-            stderr: String::from("src/main.hype: error: no `fn main`\n"),
-        }
-    );
+    // A `main` that is no function is none.
+    for main in ["", "struct main { }"] {
+        let package = folder(
+            "interpret_no_main",
+            &[
+                ("package.hype", b"name = \"mona.game\""),
+                ("src/main.hype", main.as_bytes()),
+            ],
+        );
+        assert_eq!(
+            hype(&package, &["interpret"]),
+            Run {
+                status: Some(1),
+                stdout: String::new(),
+                stderr: String::from("src/main.hype: error: no `fn main`\n"),
+            },
+            "{main:?}"
+        );
+    }
 }
 
 /// The package of `examples/tour` runs as its comments say. In the interpreter alone, which

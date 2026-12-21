@@ -1,19 +1,39 @@
 /// One case that holds several files, as a package of modules: a line `//- name` starts the
 /// file of that name, which runs to the next such line. As rust-analyzer's test fixtures
 /// mark their files with `//- /path`.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Fixture<'t> {
+    case: &'t str,
     files: Vec<(&'t str, &'t str)>,
+}
+
+/// One package of a case.
+#[derive(Debug, PartialEq, Eq)]
+pub struct FixturePackage<'t> {
+    /// The folder beside the package being built, whose own is empty.
+    pub folder: &'t str,
+    /// The text of its manifest: where the case holds none, one that names the package alone.
+    pub manifest: String,
+    pub modules: Vec<FixtureModule<'t>>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct FixtureModule<'t> {
+    /// As the mark writes it: `world.map`.
+    pub path: &'t str,
+    pub text: &'t str,
 }
 
 impl<'t> Fixture<'t> {
     const MARK: &'static str = "//- ";
+    const MANIFEST: &'static str = "package";
 
-    /// Splits a case into its files. What stands before the first mark is the file named
-    /// `first`, left out where it is blank; a file's lines count from the one after its mark.
-    pub fn parse(text: &'t str, first: &'t str) -> Self {
+    /// Splits the text of the case named `case` into its files. What stands before the first
+    /// mark is `main`, left out where it is blank; a file's lines count from the one after its
+    /// mark.
+    pub fn parse(case: &'t str, text: &'t str) -> Self {
         let mut files = Vec::new();
-        let mut name = first;
+        let mut name = "main";
         let mut start = 0;
         let mut at = 0;
         for line in text.split_inclusive('\n') {
@@ -28,11 +48,69 @@ impl<'t> Fixture<'t> {
         if files[0].1.trim().is_empty() && files.len() > 1 {
             files.remove(0);
         }
-        Self { files }
+        Self { case, files }
     }
 
     /// Each file's name and text, in the order written.
     pub fn files(&self) -> &[(&'t str, &'t str)] {
         &self.files
+    }
+
+    /// The case with `text` as its `nth` file.
+    #[must_use]
+    pub fn with_text(&self, nth: usize, text: &'t str) -> Self {
+        let mut changed = self.clone();
+        changed.files[nth].1 = text;
+        changed
+    }
+
+    /// The packages the files are of: the one being built, then each dependency in the order
+    /// its folder is first named. The file `package` is a manifest, and any other the module
+    /// of that path; one named `folder/…` is of the package in that folder. A package without
+    /// a manifest is named `corpus.` and the case, or its folder.
+    pub fn packages(&self) -> Vec<FixturePackage<'t>> {
+        let mut packages = vec![FixturePackage::named("", self.case)];
+        for &(name, text) in &self.files {
+            let (folder, path) = name.split_once('/').unwrap_or(("", name));
+            let at = packages.iter().position(|package| package.folder == folder);
+            let at = at.unwrap_or_else(|| {
+                packages.push(FixturePackage::named(folder, folder));
+                packages.len() - 1
+            });
+            if path == Self::MANIFEST {
+                packages[at].manifest = String::from(text);
+            } else {
+                packages[at].modules.push(FixtureModule { path, text });
+            }
+        }
+        packages
+    }
+}
+
+impl<'t> FixturePackage<'t> {
+    fn named(folder: &'t str, name: &str) -> Self {
+        Self {
+            folder,
+            manifest: format!("name = \"corpus.{name}\"\n"),
+            modules: Vec::new(),
+        }
+    }
+
+    /// Where the manifest lies, from the folder of the package being built.
+    pub fn manifest_path(&self) -> String {
+        self.path("package.hype")
+    }
+
+    /// Where a module's file lies, from the folder of the package being built.
+    pub fn module_path(&self, module: &FixtureModule<'_>) -> String {
+        self.path(&format!("src/{}.hype", module.path.replace('.', "/")))
+    }
+
+    fn path(&self, file: &str) -> String {
+        if self.folder.is_empty() {
+            String::from(file)
+        } else {
+            format!("{}/{file}", self.folder)
+        }
     }
 }

@@ -5,11 +5,11 @@
 - The word lists that copy the compiler's are its lists: the keywords of `token.rs` in
   `grammar.js`, the kinds of `node.rs` with no field in the tree grammar, and the operators of
   `hype_sema` in the HIR queries.
-- Each `<case>.hype` of `crates/hype_syntax/tests` with a `<case>.ast` beside it is parsed by
+- Each `<case>.hype` of `tests` with a `<case>.ast` beside it is parsed by
   `tree-sitter-hype`, its tree printed as `Ast::dump` prints one, and compared with the
   `.ast` file byte for byte. The kinds and the order of their fields are read from `node.rs`.
-- Each `.ast` and `.err` file there and each `.err` file of `crates/hype_sema/tests` is parsed
-  by `tree-sitter-hype-ast` without an error, each `.hir` file of those tests and of
+- Each `.ast` and `.err` file there is parsed by `tree-sitter-hype-ast` without an error, each
+  `.hir` file of `tests` and of
   `tree-sitter-hype-hir/test` by `tree-sitter-hype-hir`, and each `.mir` file by
   `tree-sitter-hype-mir` alike.
 - The VS Code grammars give each token tree-sitter finds in those files the scope its kind
@@ -599,10 +599,10 @@ class Corpus:
         self.root = root
         self.syntax = root / "crates/hype_syntax"
         self.sema = root / "crates/hype_sema"
-        tests = self.syntax / "tests"
-        self.cases = sorted(p for p in tests.glob("*/*.hype") if p.with_suffix(".ast").exists())
-        self.trees = sorted(p for p in tests.glob("*/*") if p.suffix in (".ast", ".err"))
-        self.trees += sorted((self.sema / "tests").glob("*/*.err"))
+        self.tests = root / "tests"
+        cases = self.tests.glob("*/*.hype")
+        self.cases = sorted(p for p in cases if p.with_suffix(".ast").exists())
+        self.trees = sorted(p for p in self.tests.glob("*/*") if p.suffix in (".ast", ".err"))
         # A grammar's own cases hold the forms no compiler test prints yet.
         self.hirs = self.dumps("hir")
         self.mirs = self.dumps("mir")
@@ -610,7 +610,7 @@ class Corpus:
         assert self.trees, "no tree found"
 
     def dumps(self, suffix: str) -> list[Path]:
-        found = sorted((self.sema / "tests").glob(f"*/*.{suffix}"))
+        found = sorted(self.tests.glob(f"*/*.{suffix}"))
         assert found, f"no .{suffix} file found"
         grammar = self.root / f"editors/tree-sitter-hype-{suffix}"
         own = sorted((grammar / "test").glob(f"*.{suffix}"))

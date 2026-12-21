@@ -1,11 +1,9 @@
-//! The parser against its corpora: `syntax/` holds source files and `manifest/` manifests. A
+//! The parser against its suites: `syntax/` holds source files and `manifest/` manifests. A
 //! case that parses expects its tree in a `.ast` file; one that does not expects, in a `.err`
 //! file, its errors as they print and then the tree the parser recovered.
 
-use std::path::Path;
-
 use hype_collections::Table;
-use hype_corpus::{Corpus, Mode, Outcome};
+use hype_corpus::{Mode, Outcome, Suite};
 use hype_source::SourceFile;
 use hype_syntax::Ast;
 
@@ -35,26 +33,18 @@ fn outcome(name: &str, text: &str, ast: &Ast) -> Outcome {
     }
 }
 
-const fn corpus(folder: &Path) -> Corpus<'_> {
-    Corpus {
-        folder,
-        case_extension: "hype",
-        expectation_extensions: &["ast", "err"],
-    }
-}
-
 #[test]
 fn syntax() {
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/syntax");
-    corpus(&folder).check(Mode::from_env(), |name, text| {
+    let corpus = Suite::Syntax.corpus();
+    corpus.check(Mode::from_env(), |name, text| {
         outcome(name, text, &Ast::parse(text))
     });
 }
 
 #[test]
 fn manifest() {
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/manifest");
-    corpus(&folder).check(Mode::from_env(), |name, text| {
+    let corpus = Suite::Manifest.corpus();
+    corpus.check(Mode::from_env(), |name, text| {
         outcome(name, text, &Ast::parse_manifest(text))
     });
 }

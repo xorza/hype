@@ -29,7 +29,7 @@ Decisions:
   change of syntax across two.
 - **The grammar follows the compiler's tree**: a rule per `Node` of `node.rs`, its name in snake
   case, its fields under theirs. `check_grammars.py` holds it there: the tree of every case in
-  `crates/hype_syntax/tests` with an `.ast` file is printed as `Ast::dump` prints one and
+  `tests/` with an `.ast` file is printed as `Ast::dump` prints one and
   compared byte for byte. It runs by hand after a change to the syntax or to a grammar, as CI has
   no tree-sitter CLI. Refused: a grammar of tokens alone, which drifts from nothing but cannot
   give an outline or tell a type from a value by its place.

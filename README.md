@@ -22,10 +22,7 @@ hype check [package]
 ```
 
 reports every error in a package: a folder with a `package.hype` and a `src`, the current folder
-where none is named. So far it checks the manifest, the syntax of every file and, in a package
-that parses, numbers, `bool`, structs and their methods, references, what is copied and what is
-moved, functions, modules and the control flow between them. A part of the language it does not
-check yet is reported as that.
+where none is named. A part of the language it does not check yet is reported as that.
 
 ```
 hype interpret [package]
@@ -34,8 +31,7 @@ hype interpret [package]
 checks a package and runs its program in the compiler, from the `fn main` of `src/main.hype`. A
 panic prints where it happened and ends the run with status 101. Until a library can print, a
 program prints a number through `unsafe extern fn debug_i64(x: i64)`, which the interpreter and an
-executable both answer. A program that holds a reference is checked and not run yet: `interpret`,
-`build` and `run` say where the first one is.
+executable both answer.
 
 ```
 hype build [package] [--target <arch>-<os>] [--output <path>]
