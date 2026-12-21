@@ -1,0 +1,14 @@
+//- package
+name = "corpus.undefined_misaligned"
+unsafe = true
+dependencies = (std: (path: "../library/std"))
+//- main
+// An `i64` read one byte into another.
+fn main() {
+    let values = [1_i64, 2]
+    let p: *i64 = &values[0]
+    let bytes: *u8 = p.cast()
+    let inside: *i64 = unsafe { bytes.add(1) }.cast()
+    let x = unsafe { *inside }
+    x.drop()
+}

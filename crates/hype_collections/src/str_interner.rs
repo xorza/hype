@@ -32,14 +32,15 @@ impl StrInterner {
         self.runs.is_empty()
     }
 
+    /// The id of `text`, where it is interned.
+    pub fn get(&self, text: &str) -> Option<Id<str>> {
+        self.find(fx_hasher::hash(text), text)
+    }
+
     pub fn intern(&mut self, text: &str) -> Id<str> {
         let hash = fx_hasher::hash(text);
-        let (all, runs) = (&self.text, &self.runs);
-        if let Some(index) = self
-            .index
-            .find(hash, |index| all[runs.range(index)] == *text)
-        {
-            return Id::new(index);
+        if let Some(id) = self.find(hash, text) {
+            return id;
         }
         self.text.push_str(text);
         let index = self.runs.push(self.text.len());
@@ -48,6 +49,13 @@ impl StrInterner {
             fx_hasher::hash(&all[runs.range(index)])
         });
         Id::new(index)
+    }
+
+    fn find(&self, hash: u64, text: &str) -> Option<Id<str>> {
+        let (all, runs) = (&self.text, &self.runs);
+        self.index
+            .find(hash, |index| all[runs.range(index)] == *text)
+            .map(Id::new)
     }
 }
 
@@ -79,6 +87,9 @@ mod tests {
             [0, 1, 2, 3]
         );
 
+        assert_eq!(interner.get("ab"), Some(ab));
+        assert_eq!(interner.get("b"), None);
+        assert_eq!(interner.len(), 4);
         assert_eq!(interner.intern("ab"), ab);
         assert_eq!(interner.intern(""), empty);
         assert_eq!(interner.intern("a"), a);

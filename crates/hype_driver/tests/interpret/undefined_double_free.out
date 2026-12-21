@@ -1,0 +1,3 @@
+--- stderr
+undefined_double_free/../library/std/src/alloc.hype:31:18: error: a reference or a pointer is used after what it refers to ended
+--- status 1

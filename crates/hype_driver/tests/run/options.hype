@@ -1,0 +1,72 @@
+//- package
+name = "corpus.options"
+unsafe = true
+dependencies = (std: (path: "../library/std"))
+//- main
+use std.convert.From
+
+unsafe extern fn debug_i64(x: i64)
+
+fn say(x: i64) { unsafe { debug_i64(x) } }
+
+fn say_bool(x: bool) { say(if x { 1 } else { 0 }) }
+
+fn half(n: i64) -> Option[i64] { if n % 2 == 0 { Some(n / 2) } else { None } }
+
+fn checked(n: i64) -> Result[i64, bool] { if n > 0 { Ok(n) } else { Err(n == 0) } }
+
+struct ParseError { at: i64 }
+
+enum Error { Negative, Parse { cause: ParseError } }
+
+impl From[ParseError] for Error {
+    fn from(e: ParseError) -> Error { Error.Parse(cause: e.move()) }
+}
+
+fn code(e: &Error) -> i64 {
+    match *e {
+        Error.Negative => -1,
+        Error.Parse(cause: ParseError(at)) => at,
+    }
+}
+
+// A value wrapped, and an error returned with `fail`.
+fn parse(n: i64) -> Result[i64, ParseError] {
+    if n > 100 { fail ParseError(at: n) }
+    n
+}
+
+// `?` on both, the error converted through `From`.
+fn quarter(n: i64) -> Option[i64] { half(half(n)?) }
+
+fn checked_parse(n: i64) -> Result[i64, Error] {
+    if n < 0 { fail Error.Negative }
+    let parsed = parse(n)?
+    parsed * 2
+}
+
+fn outcome(n: i64) -> i64 {
+    let value = checked_parse(n) catch e { return code(&e) }
+    value
+}
+
+// 1 and 0, whether halves are there; 3 and -1, each or a default; 1 and 0, whether a
+// number checks; 5 and 7, each or a default; 2 and 9, a quarter or none; 20, -1 and 101,
+// a value or the code of its error; 8 and 4, `else` and `if let`.
+fn main() {
+    say_bool(half(6).is_some())
+    say_bool(half(7).is_some())
+    say(half(6).unwrap_or(-1))
+    say(half(7).unwrap_or(-1))
+    say_bool(checked(5).is_ok())
+    say_bool(checked(0).is_ok())
+    say(checked(5).unwrap_or(7))
+    say(checked(-5).unwrap_or(7))
+    say(quarter(8) else 9)
+    say(quarter(6) else 9)
+    say(outcome(10))
+    say(outcome(-3))
+    say(outcome(101))
+    say(half(16) else 0)
+    if let n = half(8) { say(n) } else { say(0) }
+}

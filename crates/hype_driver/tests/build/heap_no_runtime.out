@@ -1,0 +1,3 @@
+--- stderr
+error: an executable's `heap_free` calls the library's `runtime_alloc` and `runtime_free`, which no package declares
+--- status 1

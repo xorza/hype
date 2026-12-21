@@ -1,0 +1,15 @@
+//- package
+name = "corpus.undefined_apart_part"
+unsafe = true
+dependencies = (std: (path: "../library/std"))
+//- main
+// The distance of pointers into one value that are no whole number of its values apart.
+use std.alloc.Alloc
+use std.alloc.Heap
+
+fn main(heap: Heap) {
+    let block = heap.alloc(16, 8)
+    let first: *mut i64 = block.cast()
+    let second: *mut i64 = unsafe { block.add(4) }.cast()
+    unsafe { second.offset_from(first) }.drop()
+}

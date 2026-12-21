@@ -16,3 +16,16 @@ unsafe extern fn lent(r: &i32, w: &mut Pair) -> &i32
 // The one `extern fn` that takes a reference, a `&Str`, by its name, and nothing else of it.
 unsafe extern fn debug_str(s: &Str, w: &mut Str, n: &i64) -> &Str
 unsafe extern fn print(s: &Str)
+
+// `...` on a function of the program's own; too few arguments for one with it; and past it
+// a narrow number, an `f32`, a struct, a reference and a number with no type.
+fn own(x: i32, ...) { }
+unsafe extern fn fcntl(fd: i32, cmd: i32, ...) -> i32
+fn past(path: *u8, pair: Pair) {
+    unsafe {
+        fcntl(1).drop()
+        fcntl(1, 0, 1_u8, 2_i16, 0.5_f32, &path, path).drop()
+        fcntl(1, 0, pair.move()).drop()
+        fcntl(1, 0, 420).drop()
+    }
+}

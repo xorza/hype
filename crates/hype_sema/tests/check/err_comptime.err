@@ -1,0 +1,81 @@
+src/main.hype:5:17: error: `SELF` needs its own value
+comptime SELF = SELF + 1_i32
+                ^^^^
+src/main.hype:5:10: note: declared here
+comptime SELF = SELF + 1_i32
+         ^^^^
+src/main.hype:7:19: error: `FIRST` needs its own value
+comptime SECOND = FIRST
+                  ^^^^^
+src/main.hype:6:10: note: declared here
+comptime FIRST = SECOND
+         ^^^^^
+src/main.hype:8:10: error: computing `PANICS` panicked: division by zero
+comptime PANICS = divide(1, 0)
+         ^^^^^^
+src/main.hype:15:36: note: panicked here
+fn divide(a: i32, b: i32) -> i32 { a / b }
+                                   ^^^^^
+src/main.hype:10:10: error: computing `EXTERN` calls `debug_i64`, an `extern fn`, which runs only in the program
+comptime EXTERN = unsafe { debug_i64(1) }
+         ^^^^^^
+src/main.hype:1:18: note: declared here
+unsafe extern fn debug_i64(x: i64)
+                 ^^^^^^^^^
+src/main.hype:11:10: error: computing `SYSCALL` asks the system, which runs only in the program
+comptime SYSCALL = unsafe { syscall(172, 0, 0, 0, 0, 0, 0) }
+         ^^^^^^^
+src/main.hype:12:25: error: the result refers to `1`, which ends with the call
+comptime REFERS: &i32 = &1
+                        ^^
+src/main.hype:12:25: note: a value in no place ends with its statement
+comptime REFERS: &i32 = &1
+                        ^^
+src/main.hype:16:22: error: `missing` is not declared
+fn broken() -> i32 { missing }
+                     ^^^^^^^
+src/main.hype:20:22: error: `AGAIN` needs its own value
+    comptime AGAIN = itself()
+                     ^^^^^^^^
+src/main.hype:20:14: note: declared here
+    comptime AGAIN = itself()
+             ^^^^^
+src/main.hype:25:5: error: the compiler does not check this yet
+    comptime N = 1_i32
+    ^^^^^^^^^^^^^^^^^^
+src/main.hype:31:18: error: `x` is no comptime value: it is known only as the program runs
+    comptime Y = x + 1
+                 ^
+src/main.hype:32:17: error: `x` is no comptime value: it is known only as the program runs
+    comptime if x > 0 { }
+                ^
+src/main.hype:33:17: error: expected `bool`, found `i32`
+    comptime if 1_i32 { }
+                ^^^^^
+src/main.hype:34:17: error: the compiler does not check this yet
+    comptime if let a = 1_i32 { }
+                ^^^^^^^^^^^^^
+src/main.hype:35:5: error: the compiler does not check this yet
+    comptime for i in 0..2 { }
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:41:33: error: the compiler does not check this yet
+struct Sized { cells: Array[u8, WIDE] }
+                                ^^^^
+src/main.hype:45:22: error: `n` is no comptime value: it is known only as the program runs
+    let a: Array[u8, n] = [1, 2]
+                     ^
+src/main.hype:46:22: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
+    let b: Array[u8, WIDE] = [1, 2, 3, 4]
+                     ^^^^
+src/main.hype:47:22: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
+    let c: Array[u8, TEXT] = [1]
+                     ^^^^
+src/main.hype:48:22: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
+    let d: Array[u8, divide] = [1]
+                     ^^^^^^
+src/main.hype:51:10: error: computing `DEEP` makes more than 10000 calls inside one another, or more than 8 MiB of their locals
+comptime DEEP = forever(1)
+         ^^^^
+src/main.hype:53:29: note: called here
+fn forever(n: i32) -> i32 { forever(n) }
+                            ^^^^^^^^^^

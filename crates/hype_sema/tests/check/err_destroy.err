@@ -1,0 +1,36 @@
+src/main.hype:11:9: error: `Both` has a destructor, so it is not copied
+@derive(Copy)
+        ^^^^
+src/main.hype:16:8: error: the compiler does not check this yet
+effect Clock { fn now(self: &mut Self) -> u64 }
+       ^^^^^
+src/main.hype:18:59: error: the compiler does not check this yet
+impl Destroy for Timed { fn destroy(self: &mut Self) uses impl Clock { } }
+                                                          ^^^^^^^^^^
+src/main.hype:23:6: error: `File` is must-close, so it has no destructor: it is closed by a call written for it
+impl Destroy for File { fn destroy(self: &mut Self) { } }
+     ^^^^^^^
+src/main.hype:24:6: error: a destructor is a struct's or an enum's, not `i32`'s
+impl Destroy for i32 { fn destroy(self: &mut Self) { } }
+     ^^^^^^^
+src/main.hype:33:17: error: `Holder` has a destructor, which runs on the whole value, so no part of it is moved out
+    let guard = h.guard.move()
+                ^^^^^^^
+src/main.hype:34:5: error: `Holder` has a destructor, which runs on the whole value, so no part of it is moved out
+    k.n.drop()
+    ^^^
+src/main.hype:42:11: error: `Slot` has a destructor, which runs on the whole value, so no part of it is moved out
+    match slot.move() {
+          ^^^^
+src/main.hype:50:5: error: a destructor is not called by its name: it runs where the value ends, as at `.drop()`
+    g.destroy()
+    ^^^^^^^^^^^
+src/main.hype:51:5: error: a destructor is not called by its name: it runs where the value ends, as at `.drop()`
+    Destroy.destroy(&mut g)
+    ^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:62:9: error: `x` is lent, and the loan is still used: this assigns to it
+    x = 6
+        ^
+src/main.hype:61:22: note: lent here
+    let w = Watch(r: &x)
+                     ^^

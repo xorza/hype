@@ -7,12 +7,12 @@ src/main.hype:12:13: error: this operator does not take `bool`
 src/main.hype:12:17: error: expected `bool`, found `i32`
     let b = t * 1_i32
                 ^^^^^
-src/main.hype:13:13: error: this operator does not take `Point`
+src/main.hype:13:13: error: this operator calls the trait marked `@lang(sub)`, which no package of the program declares
     let c = p - p
-            ^
-src/main.hype:14:13: error: this operator does not take `()`
+            ^^^^^
+src/main.hype:14:13: error: this operator calls the trait marked `@lang(div)`, which no package of the program declares
     let d = unit() / unit()
-            ^^^^^^
+            ^^^^^^^^^^^^^^^
 src/main.hype:15:13: error: this operator does not take `f32`
     let e = x & x
             ^
@@ -28,12 +28,12 @@ src/main.hype:18:13: error: this operator does not take `bool`
 src/main.hype:19:13: error: this operator does not take `bool`
     let i = t < t
             ^
-src/main.hype:20:13: error: this operator does not take `Point`
+src/main.hype:20:13: error: this operator calls the trait marked `@lang(eq)`, which no package of the program declares
     let j = p == p
-            ^
-src/main.hype:21:13: error: this operator does not take `()`
-    let k = unit() != unit()
             ^^^^^^
+src/main.hype:21:13: error: this operator calls the trait marked `@lang(eq)`, which no package of the program declares
+    let k = unit() != unit()
+            ^^^^^^^^^^^^^^^^
 src/main.hype:22:14: error: this operator does not take `bool`
     let l = -t
              ^
@@ -70,7 +70,7 @@ src/main.hype:30:18: error: expected `bool`, found `u8`
 src/main.hype:31:18: error: expected `u8`, found `i32`
     let y = u << 1_i32
                  ^^^^^
-src/main.hype:32:13: error: the compiler does not check this yet
+src/main.hype:32:13: error: this range is the item marked `@lang(range)`, which no package of the program declares
     let z = 1_i32..2_i32
             ^^^^^^^^^^^^
 src/main.hype:34:5: error: this operator does not take `bool`

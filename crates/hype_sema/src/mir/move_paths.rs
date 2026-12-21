@@ -7,8 +7,9 @@ use crate::mir::{LocalId, Mir, Operand, Place, Point, Projection, Rvalue, Statem
 
 pub(crate) type MovePathId = Id<MovePath>;
 
-/// A place a body may move a value out of by itself: a local, or a field that some statement
-/// moves, and each field on the way to one.
+/// A place a body may move a value out of by itself: a local, or a part that some statement
+/// moves or takes apart, and each part on the way to one. A part is a field, or a field of a
+/// variant.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct MovePath {
     /// The path it is a field of: a local has none.
@@ -24,8 +25,8 @@ pub(crate) struct MovePaths {
     paths: Table<MovePath>,
     /// The path of each local, by the local's index.
     locals: Vec<MovePathId>,
-    /// The path of a field of a path, where the field is one.
-    fields: IndexMap<(MovePathId, u32), MovePathId>,
+    /// The path of a part of a path, a field or a variant's field, where the part is one.
+    fields: IndexMap<(MovePathId, Projection), MovePathId>,
 }
 
 /// The path a place is, or the innermost one it is inside of.
@@ -48,6 +49,8 @@ pub(crate) enum Effect {
     Write(Place),
     /// Ends what it holds: where its scope ends, or before an assignment gives it another.
     Drop(Place),
+    /// Leaves it with no value and ends nothing: what it held is taken apart.
+    Deinit(Place),
 }
 
 impl MovePaths {
@@ -61,15 +64,16 @@ impl MovePaths {
         }
         for at in mir.points() {
             Self::effects(mir, at, |effect| {
-                let Effect::Move(place) = effect else {
+                let (Effect::Move(place) | Effect::Deinit(place)) = effect else {
                     return;
                 };
                 let start = fields.len();
                 for &step in mir.projection(place) {
-                    let Projection::Field(field) = step else {
-                        unreachable!("nothing is moved out of what a reference refers to");
-                    };
-                    fields.push(field);
+                    debug_assert!(
+                        matches!(step, Projection::Field(_) | Projection::VariantField { .. }),
+                        "nothing is moved out of what a reference refers to, or of an array"
+                    );
+                    fields.push(step);
                     keys.push((place.local, start..fields.len()));
                 }
             });
@@ -128,7 +132,10 @@ impl MovePaths {
         let mut has_ends = false;
         for at in mir.points() {
             Self::effects(mir, at, |effect| {
-                has_ends |= matches!(effect, Effect::Move(_) | Effect::Drop(_));
+                has_ends |= matches!(
+                    effect,
+                    Effect::Move(_) | Effect::Drop(_) | Effect::Deinit(_)
+                );
             });
         }
         has_ends
@@ -139,9 +146,10 @@ impl MovePaths {
         self.locals[index::to_usize(local.index())]
     }
 
-    /// The path of a field of a path, where some statement moves the field or a part of it.
-    pub(crate) fn field(&self, path: MovePathId, field: u32) -> Option<MovePathId> {
-        self.fields.get(&(path, field)).copied()
+    /// The path of a part of a path, where some statement moves or takes apart the part or a
+    /// part of it.
+    pub(crate) fn field(&self, path: MovePathId, step: Projection) -> Option<MovePathId> {
+        self.fields.get(&(path, step)).copied()
     }
 
     pub(crate) fn parent(&self, path: MovePathId) -> Option<MovePathId> {
@@ -162,8 +170,8 @@ impl MovePaths {
         let mut path = self.of_local(place.local);
         for &step in mir.projection(place) {
             let inner = match step {
-                Projection::Field(field) => self.field(path, field),
-                Projection::Deref => None,
+                Projection::Field(_) | Projection::VariantField { .. } => self.field(path, step),
+                Projection::Deref | Projection::Index(_) | Projection::Range { .. } => None,
             };
             let Some(inner) = inner else {
                 return Found {
@@ -180,39 +188,77 @@ impl MovePaths {
     }
 
     /// What the statement or the end of a block at a point does with the places it names, in
-    /// the order it does it: its operands as written, then what it writes. A local's storage
-    /// begins and ends around every use of it, and does nothing to what it holds.
+    /// the order it does it: its operands as written, then what it writes, each after the
+    /// positions of the indexes it reads. A local's storage begins and ends around every use
+    /// of it, and does nothing to what it holds.
     pub(crate) fn effects(mir: &Mir, at: Point, mut each: impl FnMut(Effect)) {
+        let mut each = |effect: Effect| {
+            let (Effect::Read(place)
+            | Effect::Move(place)
+            | Effect::Write(place)
+            | Effect::Drop(place)
+            | Effect::Deinit(place)) = effect;
+            for local in mir.index_locals(place) {
+                each(Effect::Read(Place::whole(local)));
+            }
+            each(effect);
+        };
         let of = |operand: &Operand| match *operand {
             Operand::Copy(place) => Some(Effect::Read(place)),
             Operand::Move(place) => Some(Effect::Move(place)),
-            Operand::Const(_) => None,
+            Operand::Const(_) | Operand::Global(_) => None,
         };
         let block = &mir.blocks[at.block];
         if let Some(&statement) = mir.statements(at.block).get(index::to_usize(at.statement)) {
-            let Statement::Assign(place, value) = statement else {
-                return;
+            let (place, value) = match statement {
+                Statement::Assign(place, value) => (place, value),
+                Statement::Deinit(place) => return each(Effect::Deinit(place)),
+                Statement::StorageLive(_) | Statement::StorageDead(_) => return,
             };
             match value {
-                Rvalue::Use(operand) | Rvalue::Unary { operand, .. } => {
+                Rvalue::Use(operand)
+                | Rvalue::Unary { operand, .. }
+                | Rvalue::Convert { operand, .. }
+                | Rvalue::Unsize(operand)
+                | Rvalue::Pointer(operand)
+                | Rvalue::Cast(operand)
+                | Rvalue::Address(operand)
+                | Rvalue::FromAddress(operand)
+                | Rvalue::Erase { operand, .. } => {
                     of(&operand).into_iter().for_each(&mut each);
                 }
-                Rvalue::Binary { lhs, rhs, .. } => {
+                Rvalue::Binary { lhs, rhs, .. }
+                | Rvalue::Offset {
+                    pointer: lhs,
+                    count: rhs,
+                    ..
+                }
+                | Rvalue::Distance {
+                    pointer: lhs,
+                    origin: rhs,
+                } => {
                     [lhs, rhs].iter().filter_map(of).for_each(&mut each);
                 }
-                Rvalue::Aggregate { fields, .. } => {
+                Rvalue::Measure { .. } => {}
+                Rvalue::Aggregate { fields, .. } | Rvalue::Variant { fields, .. } => {
                     mir.operands(fields)
                         .iter()
                         .filter_map(of)
                         .for_each(&mut each);
                 }
-                Rvalue::Ref { place, .. } => each(Effect::Read(place)),
+                Rvalue::Ref { place, .. } | Rvalue::Discriminant(place) | Rvalue::Len(place) => {
+                    each(Effect::Read(place));
+                }
+                // The `fn` owns the closure from here, where it stays.
+                Rvalue::Own { place, .. } => each(Effect::Move(place)),
             }
             return each(Effect::Write(place));
         }
         debug_assert_eq!(at.statement, block.statements.end - block.statements.start);
         match block.terminator {
-            Terminator::Switch { value, .. } => of(&value).into_iter().for_each(&mut each),
+            Terminator::Switch { value, .. } | Terminator::Assert { cond: value, .. } => {
+                of(&value).into_iter().for_each(&mut each);
+            }
             Terminator::Call { args, dest, .. } => {
                 mir.operands(args).iter().filter_map(of).for_each(&mut each);
                 each(Effect::Write(dest));
@@ -228,6 +274,7 @@ mod tests {
     use alloc::string::String;
 
     use hype_source::SourceFile;
+    use hype_target::Target;
 
     use super::*;
     use crate::program::Program;
@@ -249,15 +296,16 @@ fn still(n: u32) -> u32 { n + 1 }";
         let file = |name: &str, text: &str| {
             SourceFile::new(String::from(name), String::from(text)).unwrap()
         };
-        let mut program = Program::default();
-        let package = program.add_package(file("package.hype", "name = \"test.program\""));
+        let mut program = Program::new(Target::from_name("aarch64-linux").unwrap());
+        let package =
+            program.add_package(file("package.hype", "name = \"test.program\""), "program");
         program.add_module(package, &["main"], file("src/main.hype", main));
         program.check();
         assert_eq!(program.diagnostics(), []);
         let body = |name: &str| {
             let mut bodies = program.bodies();
             bodies
-                .find(|&(def, _)| program.name(def) == name)
+                .find(|&(instance, _)| program.name(program.instance(instance).def) == name)
                 .unwrap()
                 .1
         };
@@ -278,7 +326,8 @@ fn still(n: u32) -> u32 { n + 1 }";
                     let (Effect::Read(place)
                     | Effect::Move(place)
                     | Effect::Write(place)
-                    | Effect::Drop(place)) = effect;
+                    | Effect::Drop(place)
+                    | Effect::Deinit(place)) = effect;
                     let mut dump = String::new();
                     mir.dump_place(&program, place, &mut dump);
                     if dump == text {

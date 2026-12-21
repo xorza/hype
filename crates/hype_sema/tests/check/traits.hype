@@ -1,0 +1,124 @@
+// Traits: declared with default methods and associated types, a trait bounded by another,
+// implemented for a type of the module and for a built-in type, derived, and called through a
+// value, a bound and the trait's name.
+use ops.Mul
+use vec.Vec2
+
+@lang(copy)
+pub trait Copy { }
+
+trait Eq {
+    fn eq(self: &Self, other: &Self) -> bool
+
+    fn ne(self: &Self, other: &Self) -> bool { !self.eq(other) }
+}
+
+trait Ord: Eq {
+    fn less(self: &Self, other: &Self) -> bool
+
+    fn at_most(self: &Self, other: &Self) -> bool { self.less(other) || self.eq(other) }
+}
+
+trait Shape {
+    type Unit
+
+    fn area(self: &Self) -> Self.Unit
+}
+
+struct Square { side: i64 }
+
+impl Eq for Square {
+    fn eq(self: &Self, other: &Self) -> bool { self.side == other.side }
+}
+
+impl Ord for Square {
+    fn less(self: &Self, other: &Self) -> bool { self.side < other.side }
+}
+
+impl Shape for Square {
+    type Unit = i64
+
+    fn area(self: &Self) -> Self.Unit { self.side * self.side }
+}
+
+impl Eq for i32 {
+    fn eq(self: &Self, other: &Self) -> bool { *self == *other }
+}
+
+impl Ord for i32 {
+    fn less(self: &Self, other: &Self) -> bool { *self < *other }
+}
+
+fn largest[T: Ord + Copy](a: T, b: T) -> T { if a.less(&b) { b } else { a } }
+
+fn under_ord[T: Ord](a: &T, b: &T) -> bool { a.ne(b) && a.at_most(b) }
+
+fn area_of[S: Shape](s: &S) -> S.Unit { s.area() }
+
+// A trait's function named through a type, a type parameter and a trait's `Self`.
+fn through_types[T: Eq](a: &T, s: &Square) -> bool { T.eq(a, a) && Square.eq(s, s) && i32.ne(&1, &2) }
+
+trait Twice: Eq {
+    fn twice(self: &Self) -> bool { Self.eq(self, self) }
+}
+
+fn calls(s: Square, t: Square) -> bool {
+    let a: i64 = s.area()
+    let b = area_of(&t)
+    let same = Eq.eq(&s, &t)
+    s.at_most(&t) && same && a == b && 3_i32.ne(&4) && under_ord(&s, &t)
+}
+
+// A derived `Copy` copies a `Pair[i32]`, whose field's type is copied.
+@derive(Copy)
+struct Pair[T] { a: T, b: T }
+
+fn pairs() -> i32 {
+    let p = Pair(a: 1_i32, b: 2)
+    let q = p
+    let r = p
+    largest(q.a, r.b)
+}
+
+// A written `Copy` over a `&T`, which is copied whatever `T` is.
+struct Ref[T] { r: &T }
+
+impl[T] Copy for Ref[T] { }
+
+fn refs(s: &Square) -> i64 {
+    let a = Ref(r: s)
+    let b = a
+    let c = a
+    b.r.side + c.r.side
+}
+
+// A trait's method depends on `self`, also of a view, whose own method's result depends on what
+// `self` refers to.
+trait Position {
+    fn at(self: &Self) -> &usize
+}
+
+struct Parser { input: &Str, pos: usize }
+
+impl Position for Parser {
+    fn at(self: &Self) -> &usize { &self.pos }
+}
+
+fn scaled(v: Vec2) -> Vec2 { 2.0_f32.mul(v.move()) }
+//- ops
+pub trait Mul[Rhs] {
+    type Output
+
+    fn mul(self: Self, rhs: Rhs) -> Self.Output
+}
+//- vec
+use ops.Mul
+
+pub struct Vec2 { pub x: f32, pub y: f32 }
+
+// An impl for a built-in type, in the module of a type given to the trait.
+impl Mul[Vec2] for f32 {
+    type Output = Vec2
+
+    fn mul(self: Self, rhs: Vec2) -> Vec2 { Vec2(x: self * rhs.x, y: self * rhs.y) }
+}

@@ -16,6 +16,10 @@ unsafe fn first(p: *u8) -> u8 { *p }
 
 pub unsafe extern fn close(fd: i32) -> i32
 
+unsafe extern fn open(path: *u8, flags: i32, ...) -> i32
+
+unsafe extern fn printf(format: *u8, ...,) -> i32
+
 async fn fetch(url: &Str) -> Bytes uses impl Net
 
 pub async unsafe extern fn wait(fd: i32) -> i32

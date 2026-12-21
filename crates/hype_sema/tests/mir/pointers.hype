@@ -1,0 +1,35 @@
+//- package
+name = "corpus.pointers"
+unsafe = true
+//- main
+@intrinsic
+fn size_of[T]() -> usize
+
+@intrinsic
+fn align_of[T]() -> usize
+
+@lang
+impl[T] *T {
+    @intrinsic
+    pub unsafe fn add(self: Self, count: usize) -> *T
+
+    @intrinsic
+    pub unsafe fn sub(self: Self, count: usize) -> *T
+
+    @intrinsic
+    pub fn cast[U](self: Self) -> *U
+}
+
+fn measure[T]() -> usize { size_of[T]() + align_of[T]() }
+
+fn main() {
+    let values = [1_i64, 2, 3]
+    let p: *i64 = &values[1]
+    let x = unsafe { *p.add(1) + *p.sub(1) }
+    let bytes: *u8 = p.cast()
+    let low = unsafe { *bytes }
+    let sizes = measure[i32]()
+    x.drop()
+    low.drop()
+    sizes.drop()
+}

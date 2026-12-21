@@ -75,6 +75,8 @@ pub enum TokenKind {
     Dot,
     DotDot,
     DotDotEq,
+    /// `...`, which stands for the arguments past an external function's last parameter.
+    DotDotDot,
     Colon,
     At,
     Question,
@@ -228,6 +230,7 @@ impl TokenKind {
             Self::Dot => "`.`",
             Self::DotDot => "`..`",
             Self::DotDotEq => "`..=`",
+            Self::DotDotDot => "`...`",
             Self::Colon => "`:`",
             Self::At => "`@`",
             Self::Question => "`?`",

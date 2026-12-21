@@ -14,15 +14,11 @@ impl Shape { }
 @test
 fn marked() { }
 
-fn generic[T](x: T) -> T { x }
-
 fn effects() uses impl Clock { }
 async fn waits() { }
 
 @derive(Copy)
 struct Marked { x: i32 }
-
-struct Generic[T] { x: T }
 
 struct Fields { @Skip a: i32, b: i32 }
 
@@ -30,7 +26,6 @@ fn usage(shape: Shape, limit: Area) -> Shape {
     let a = MAX
     let b = Shape(r: 1)
     let c: Marked = Marked(x: 1)
-    let d = generic(1)
     let e = Fields(a: 1)
     e.c.drop()
     effects()

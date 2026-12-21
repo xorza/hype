@@ -4,11 +4,13 @@ use hype_collections::{Id, StrInterner};
 use hype_syntax::{FloatType, IntType, Signedness};
 
 pub(crate) mod bin_op;
+pub(crate) mod conversion;
 pub(crate) mod int;
 pub(crate) mod layout;
 pub(crate) mod panic_kind;
 pub(crate) mod scalar;
 pub(crate) mod un_op;
+pub(crate) mod undefined;
 
 pub type ValueId = Id<Value>;
 
@@ -30,6 +32,19 @@ pub enum Value {
     /// The text of a string literal, in the program's interner of names and text. Its value
     /// is a `&Str` to the text, which the program holds as long as it runs.
     Str(Id<str>),
+    /// A `comptime` parameter of the generic definition whose body names it, by its position
+    /// among the definition's parameters, of an integer type: each instance gives it a value.
+    Param {
+        index: u32,
+        name: Id<str>,
+        ty: IntType,
+    },
+    /// A value nothing has stated yet, inside one body's inference: a generic argument of
+    /// the integer type `ty` to be inferred.
+    Infer {
+        index: u32,
+        ty: IntType,
+    },
 }
 
 /// A value as a program writes it: without its type, or with `{:#}` a number with its
@@ -106,6 +121,8 @@ impl fmt::Display for ValueText<'_> {
             Value::Bool(value) => return write!(f, "{value}"),
             Value::Unit => return f.write_str("()"),
             &Value::Str(text) => return Self::quoted(&self.texts[text], f),
+            &Value::Param { name, .. } => return f.write_str(&self.texts[name]),
+            Value::Infer { .. } => return f.write_str("_"),
         };
         if f.alternate() {
             write!(f, "_{ty}")?;

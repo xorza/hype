@@ -1,5 +1,5 @@
 use hype_link::{Object, Relocation, SymbolRef};
-use hype_sema::{DefId, Program};
+use hype_sema::{InstanceId, Program};
 
 use crate::aarch64::assembler::{Assembler, TooLarge};
 use crate::aarch64::emitter::{Buffers, Emitter};
@@ -36,7 +36,7 @@ impl Compiler {
     pub(crate) fn compile(
         mut self,
         program: &Program,
-        entry: DefId,
+        entry: InstanceId,
     ) -> Result<Object, CodegenError> {
         // A function is named once, so this ends after the program's functions and the
         // three of the runtime.
@@ -60,7 +60,7 @@ impl Compiler {
     fn write_next(
         &mut self,
         program: &Program,
-        entry: DefId,
+        entry: InstanceId,
     ) -> Result<Option<Item>, CodegenError> {
         self.symbols.function(Item::Start);
         let Some(item) = self.symbols.next() else {
@@ -69,33 +69,45 @@ impl Compiler {
         self.asm.clear();
         match item {
             Item::Start => {
-                let main = self.symbols.function(Item::Def(entry));
+                let main = self.symbols.function(Item::Instance(entry));
                 self.runtime().start(SymbolRef::Function(main));
             }
             Item::Panic => self.runtime().panic(),
             Item::DebugI64 => self.runtime().debug_i64(),
             Item::DebugStr => self.runtime().debug_str(),
-            Item::Def(def) => {
-                let mir = program.mir(def);
+            Item::Heap(runtime) => {
+                let state = self.symbols.heap_state(program, runtime);
+                let target = self.symbols.function(Item::Instance(runtime));
+                let (params, _) = program.signature_types(runtime);
+                let arg_count = u8::try_from(params.len() - 1).expect("a heap call takes three");
+                self.runtime().heap(
+                    SymbolRef::Datum(state),
+                    SymbolRef::Function(target),
+                    arg_count,
+                );
+            }
+            Item::Instance(instance) => {
+                let mir = program.mir(instance);
                 self.frame
                     .lay_out(program, mir, self.buffers.arguments())
-                    .map_err(|FrameTooLarge| CodegenError::FrameTooLarge { def })?;
+                    .map_err(|FrameTooLarge| CodegenError::FrameTooLarge { instance })?;
                 let emitter = Emitter {
                     program,
-                    def,
+                    instance,
                     mir,
                     frame: &self.frame,
                     asm: &mut self.asm,
                     symbols: &mut self.symbols,
                     buffers: &mut self.buffers,
+                    system: self.system,
                 };
                 emitter.emit()?;
             }
         }
         let finished = self.asm.finish();
         finished.map_err(|TooLarge| match item {
-            Item::Def(def) => CodegenError::FunctionTooLarge { def },
-            Item::Start | Item::Panic | Item::DebugI64 | Item::DebugStr => {
+            Item::Instance(instance) => CodegenError::FunctionTooLarge { instance },
+            Item::Start | Item::Panic | Item::DebugI64 | Item::DebugStr | Item::Heap(_) => {
                 unreachable!("the runtime is a few instructions")
             }
         })?;

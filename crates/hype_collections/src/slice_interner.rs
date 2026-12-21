@@ -8,7 +8,7 @@ use crate::id_table::IdTable;
 use crate::runs::Runs;
 
 /// Each distinct slice once, all of them in one buffer: equal slices get one id.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct SliceInterner<T> {
     items: Vec<T>,
     runs: Runs,

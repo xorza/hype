@@ -1,7 +1,7 @@
 /// The one region of a struct that holds a reference, in a field or in a struct it holds by
 /// value: `DESIGN.md` gives a struct one lifetime for all its references.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct StructRegion {
+pub(crate) struct AdtRegion {
     /// Whether it holds a `&mut`: a struct of `&` references and plain values alone is a
     /// view, and a method's result depends on what it refers to and not on `self`.
     pub(crate) holds_mut: bool,
@@ -17,7 +17,7 @@ pub(crate) enum Variance {
     Invariant,
 }
 
-impl StructRegion {
+impl AdtRegion {
     /// What a struct holds of both.
     pub(crate) fn join(self, other: Self) -> Self {
         Self {

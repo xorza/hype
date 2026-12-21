@@ -1,0 +1,78 @@
+//- package
+name = "corpus.traits"
+unsafe = true
+dependencies = (std: (path: "../library/std"))
+//- main
+use std.cmp.Eq
+use std.cmp.Ord
+use std.cmp.Ordering
+use std.marker.Copy
+use std.ops.Mul
+
+unsafe extern fn debug_i64(x: i64)
+
+fn say(x: i64) { unsafe { debug_i64(x) } }
+
+struct Money { cents: i64 }
+
+impl Eq for Money {
+    fn eq(self: &Self, other: &Self) -> bool { self.cents == other.cents }
+}
+
+impl Ord for Money {
+    fn cmp(self: &Self, other: &Self) -> Ordering {
+        if self.cents < other.cents {
+            Ordering.Less
+        } else if self.cents > other.cents {
+            Ordering.Greater
+        } else {
+            Ordering.Equal
+        }
+    }
+}
+
+// The library's default methods, `lt` and `ne`, each over the impl's own.
+fn largest[T: Ord](a: T, b: T) -> T { if a.lt(&b) { b.move() } else { a.move() } }
+
+fn differ[T: Eq](a: &T, b: &T) -> i64 { if a.ne(b) { 1 } else { 0 } }
+
+// A trait's method with a parameter of its own.
+trait Choose {
+    fn choose[U](self: &Self, a: U, b: U) -> U
+}
+
+impl Choose for Money {
+    fn choose[U](self: &Self, a: U, b: U) -> U { if self.cents > 1 { a.move() } else { b.move() } }
+}
+
+@derive(Copy)
+struct Pair[T] { a: T, b: T }
+
+struct Vec2 { x: i64, y: i64 }
+
+impl Mul[Vec2] for i64 {
+    type Output = Vec2
+
+    fn mul(self: Self, rhs: Vec2) -> Vec2 { Vec2(x: self * rhs.x, y: self * rhs.y) }
+}
+
+// 9, the larger; 1 and 0, two sums that differ and two that do not; 7 from a pair copied;
+// 4 and 6, a vector scaled by a number; 1, `ge` through `Ord.ge`; 20 and 10, chosen.
+fn main() {
+    let small = Money(cents: 5)
+    let big = Money(cents: 9)
+    say(largest(small.move(), big.move()).cents)
+    let one = Money(cents: 1)
+    let two = Money(cents: 2)
+    say(differ(&one, &two))
+    say(differ(&one, &Money(cents: 1)))
+    let p = Pair(a: 3_i64, b: 4)
+    let q = p
+    say(p.a + q.b)
+    let v = 2_i64.mul(Vec2(x: 2, y: 3))
+    say(v.x)
+    say(v.y)
+    say(if Ord.ge(&two, &one) { 1 } else { 0 })
+    say(one.choose(10, 20))
+    say(Choose.choose(&two, 10_i64, 20))
+}

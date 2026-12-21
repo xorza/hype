@@ -1,17 +1,26 @@
 use alloc::vec;
 use alloc::vec::Vec;
 use core::mem;
+use core::ops::Range;
 
 use hype_collections::{SliceInterner, Table, index};
-use hype_syntax::NodeId;
+use hype_syntax::{IntType, NodeId};
+use hype_target::{Arch, Os, Target};
 
-use crate::hir::{Binding, BindingId, Expr, ExprId, Hir, LogicOp};
+use crate::hir::{
+    Binding, BindingId, CaptureBy, ClosureBody, Env, Expr, ExprId, Hir, LogicOp, Pat, PatId,
+};
+use crate::mir::move_paths::{Effect, MovePaths};
 use crate::mir::{
-    Block, BlockId, Case, Local, LocalId, Mir, Operand, Place, Point, Projection, Rvalue,
-    Statement, Terminator,
+    Block, BlockId, Callee, Case, Local, LocalId, Measure, Mir, Operand, Place, Point, Projection,
+    Rvalue, Statement, Step, Terminator,
 };
 use crate::program::Program;
-use crate::program::ty::{TyId, TyKind};
+use crate::program::intrinsic::Intrinsic;
+use crate::program::ty::{Arg, ArgsId, TyId, TyKind};
+use crate::value::Value;
+use crate::value::bin_op::BinOp;
+use crate::value::panic_kind::PanicKind;
 
 /// A body lowered, and what its checks say of it with.
 #[derive(Debug)]
@@ -45,6 +54,46 @@ impl Lowered {
         let read = reads.find(|read| read.at == at && read.place == place);
         read.map(|read| read.node)
     }
+
+    /// Each part the body moves out of a value whose type has a destructor, or takes apart
+    /// whole, to `found`, with where it is written and the type: the destructor runs on the
+    /// whole value, as rustc refuses a move out of a type that implements `Drop`.
+    pub(crate) fn moves_out_of_destroyed(
+        &self,
+        program: &Program,
+        found: &mut Vec<(NodeId, TyId)>,
+    ) {
+        let mir = &self.mir;
+        for at in mir.points() {
+            MovePaths::effects(mir, at, |effect| {
+                let (place, is_whole) = match effect {
+                    Effect::Move(place) => (place, false),
+                    Effect::Deinit(place) => (place, true),
+                    Effect::Read(_) | Effect::Write(_) | Effect::Drop(_) => return,
+                };
+                let projection = mir.projection(place);
+                let mut ty = mir.locals[place.local].ty;
+                for depth in 0..=projection.len() {
+                    if depth == projection.len() && !is_whole {
+                        break;
+                    }
+                    if let TyKind::Adt { def, .. } = program.types[ty]
+                        && program.has_destructor(def)
+                    {
+                        let node = self.find_read(at, place).unwrap_or_else(|| mir.node_of(at));
+                        // A pattern takes each of its parts at one place.
+                        if !found.contains(&(node, ty)) {
+                            found.push((node, ty));
+                        }
+                        return;
+                    }
+                    if let Some(&step) = projection.get(depth) {
+                        ty = Projection::ty_of(program, ty, &[step]);
+                    }
+                }
+            });
+        }
+    }
 }
 
 /// Builds the [`Mir`] of one checked body. The body has no error: every expression has its
@@ -58,10 +107,15 @@ impl Lowered {
 /// to its block's end, in reverse of the order declared; a temporary to the end of its
 /// statement, of a block's last expression, of a condition or of an operand of `&&` and
 /// `||`, as Rust ends one. A parameter has its drop where the function returns, and a place
-/// that is assigned to before its new value is written.
+/// that is assigned to before its new value is written. At each way out of a block its
+/// deferred calls run, the last written first, after what its statement was made with and
+/// before its bindings end, as `DESIGN.md` orders them.
 pub(crate) struct Lowerer<'a> {
-    program: &'a Program,
+    program: &'a mut Program,
     hir: &'a Hir,
+    /// The bounds that hold in the body, a run of the program's `predicates`: a value of a
+    /// parameter bounded by `Copy` is copied.
+    env: Range<u32>,
     /// Every block begun, those nothing reaches among them: a `return` ends one and what is
     /// written after it starts another, which [`finish`](Self::finish) leaves out.
     blocks: Vec<Pending>,
@@ -94,10 +148,34 @@ pub(crate) struct Lowerer<'a> {
     binding_locals: Vec<Option<LocalId>>,
     /// The loops around the place being lowered, the innermost last.
     loops: Vec<Loop>,
+    /// The blocks and the arms of a `match` around the place being lowered, the innermost
+    /// last.
+    scopes: Vec<Scope>,
+    /// The calls deferred by the blocks of `scopes`, each one's a run in the order written.
+    defers: Vec<ExprId>,
+    /// The choice of a side of each `|` of the case of a pattern being lowered: the `|`
+    /// and the side.
+    choices: Vec<(PatId, PatId)>,
+    /// The bindings of the pattern being lowered.
+    pat_bindings: Vec<BindingId>,
     /// The operands of the lists being built, the innermost last.
     operand_stack: Vec<Operand>,
     /// The projection of a place being built.
     projection: Vec<Projection>,
+    /// How many parameters the body has, a closure's captures among them.
+    param_count: u32,
+    /// Where each binding of its function a closure being lowered captures is reached, from
+    /// its captures, which its first parameter holds or refers to.
+    captured: Vec<(BindingId, Place)>,
+}
+
+/// Which body of a [`Hir`] is lowered.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Root {
+    /// Its function's, which returns `ret`.
+    Function { ret: TyId },
+    /// The closure at a position of its closures.
+    Closure(usize),
 }
 
 /// A block while the body is lowered.
@@ -129,6 +207,52 @@ struct Loop {
     exit: BlockId,
     /// How many locals are live around the loop: a `break` and a `continue` end the rest.
     live: usize,
+    /// How many scopes are around the loop: a `break` and a `continue` leave the rest.
+    scopes: usize,
+}
+
+/// A block, or an arm of a `match`, whose locals end together where it is left.
+#[derive(Debug, Clone, Copy)]
+struct Scope {
+    /// Where its locals start in `live`.
+    live: usize,
+    /// Where the temporaries of its statement being lowered start in `live`: its bindings
+    /// are below them.
+    temps: usize,
+    /// Where its deferred calls start in `defers`.
+    defers: usize,
+}
+
+/// What the patterns of a `let` or a `match` do to the place they match.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Taking {
+    /// They read it, and copy what they bind.
+    Read,
+    /// They take it apart: what they bind is moved out, what they leave ends, and the place
+    /// holds nothing after.
+    Apart,
+}
+
+/// How the cases of a pattern are lowered.
+#[derive(Debug, Clone, Copy)]
+struct Cases {
+    taking: Taking,
+    /// What is matched.
+    place: Place,
+    /// Where the place is written.
+    read_node: NodeId,
+    storage: Storage,
+    /// Where a case that matches goes.
+    matched: BlockId,
+}
+
+/// Where the bindings of a pattern have their storage begun.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Storage {
+    /// Before the value is made, as a `let`'s.
+    Begun,
+    /// On each way the pattern matches, as an arm's.
+    PerCase,
 }
 
 /// Where the value of an expression goes.
@@ -153,14 +277,20 @@ impl Dest {
 }
 
 impl<'a> Lowerer<'a> {
-    /// A body that returns `ret`, lowered.
-    pub(crate) fn run(program: &'a Program, hir: &'a Hir, ret: TyId) -> Lowered {
+    /// A body of `hir`, lowered.
+    pub(crate) fn run(
+        program: &'a mut Program,
+        hir: &'a Hir,
+        root: Root,
+        env: Range<u32>,
+    ) -> Lowered {
         let mut projections = SliceInterner::new();
         let whole = projections.intern(&[]);
         debug_assert_eq!(whole, Place::WHOLE);
         let mut lowerer = Self {
             program,
             hir,
+            env,
             blocks: vec![Pending {
                 start: 0,
                 reads_start: 0,
@@ -180,28 +310,98 @@ impl<'a> Lowerer<'a> {
             current: Mir::ENTRY,
             binding_locals: vec![None; index::to_usize(hir.bindings.len())],
             loops: Vec::new(),
+            scopes: Vec::new(),
+            defers: Vec::new(),
+            choices: Vec::new(),
+            pat_bindings: Vec::new(),
             operand_stack: Vec::new(),
             projection: Vec::new(),
+            param_count: 0,
+            captured: Vec::new(),
         };
-        let result = lowerer.locals.push(Local {
-            ty: ret,
-            name: None,
-        });
-        debug_assert_eq!(result, Mir::RESULT);
-        for (nth, binding) in (0..hir.param_count).zip(hir.bindings.ids()) {
-            let local = lowerer.declare(binding);
-            debug_assert_eq!(local, Mir::param(nth));
-        }
+        let body = match root {
+            Root::Function { ret } => {
+                lowerer.locals.push(Local {
+                    ty: ret,
+                    name: None,
+                });
+                for binding in (0..hir.param_count)
+                    .zip(hir.bindings.ids())
+                    .map(|(_, id)| id)
+                {
+                    lowerer.declare(binding);
+                }
+                lowerer.param_count = hir.param_count;
+                hir.root
+            }
+            Root::Closure(nth) => lowerer.closure_params(&hir.closures[nth]),
+        };
+        debug_assert_eq!(lowerer.locals.len(), lowerer.param_count + 1);
         let result = Place::whole(Mir::RESULT);
-        let node = hir.nodes[hir.root];
-        lowerer.lower(hir.root, Dest::Init(result));
-        debug_assert!(lowerer.live.is_empty());
+        let node = hir.nodes[body];
+        lowerer.lower(body, Dest::Init(result));
+        // A function's body is a block, which ends its own; a comptime value's expression
+        // ends the temporaries it is made with here.
+        lowerer.exit(0, node);
         lowerer.end_params(node);
         lowerer.end(Terminator::Return, node);
         debug_assert!(lowerer.loops.is_empty());
+        debug_assert!(lowerer.scopes.is_empty());
+        debug_assert!(lowerer.defers.is_empty());
         debug_assert!(lowerer.operand_stack.is_empty());
         debug_assert!(lowerer.parked.is_empty());
         lowerer.finish()
+    }
+
+    /// The result and the parameters of a closure: what it captures, then its own, each
+    /// binding it captures reached through the first. Its value.
+    fn closure_params(&mut self, closure: &ClosureBody) -> ExprId {
+        self.locals.push(Local {
+            ty: closure.ret,
+            name: None,
+        });
+        let signature = self.program.signature(closure.def);
+        let env_ty = self.program.ty_lists[signature.params][0];
+        let captures_symbol = self.program.symbols.intern("captures");
+        let env = self.locals.push(Local {
+            ty: env_ty,
+            name: Some(captures_symbol),
+        });
+        for binding in closure.params.clone() {
+            self.declare(BindingId::new(binding));
+        }
+        self.param_count = closure.params.end - closure.params.start + 1;
+        let captures = &self.hir.captures
+            [index::to_usize(closure.captures.start)..index::to_usize(closure.captures.end)];
+        for (field, capture) in (0..).zip(captures) {
+            self.projection.clear();
+            if closure.env != Env::Owned {
+                self.projection.push(Projection::Deref);
+            }
+            self.projection.push(Projection::Field(field));
+            if capture.by != CaptureBy::Value {
+                self.projection.push(Projection::Deref);
+            }
+            let projection = self.projections.intern(&self.projection);
+            let place = Place {
+                local: env,
+                projection,
+            };
+            self.captured.push((capture.binding, place));
+        }
+        closure.root
+    }
+
+    /// Where a binding is: its local, or where a closure being lowered holds it.
+    fn binding_place(&self, binding: BindingId) -> Place {
+        match self
+            .captured
+            .iter()
+            .find(|&&(captured, _)| captured == binding)
+        {
+            Some(&(_, place)) => place,
+            None => Place::whole(self.local(binding)),
+        }
     }
 
     /// The local of a binding that is declared.
@@ -272,9 +472,77 @@ impl<'a> Lowerer<'a> {
     /// Ends the locals that began after the first `mark` did, the last first, on a way out
     /// of their scopes that leaves what is written after it to them.
     fn end_above(&mut self, mark: usize, node: NodeId) {
-        for nth in (mark..self.live.len()).rev() {
+        self.end_run(mark..self.live.len(), node);
+    }
+
+    /// Ends a run of `live`, the last first.
+    fn end_run(&mut self, run: Range<usize>, node: NodeId) {
+        for nth in run.rev() {
             self.end_local(self.live[nth], node);
         }
+    }
+
+    /// Leaves the scopes from the `depth`th in, and ends the locals from the first `mark`
+    /// on, on a way out that leaves what is written after it to them: in each scope, the
+    /// innermost first, what its statement is made with, then its deferred calls, the last
+    /// first, then its bindings.
+    fn leave_scopes(&mut self, depth: usize, mark: usize, node: NodeId) {
+        for nth in (depth..self.scopes.len()).rev() {
+            let scope = self.scopes[nth];
+            let (live_end, defers_end) = match self.scopes.get(nth + 1) {
+                Some(inner) => (inner.live, inner.defers),
+                None => (self.live.len(), self.defers.len()),
+            };
+            self.end_run(scope.temps..live_end, node);
+            for defer in (scope.defers..defers_end).rev() {
+                self.lower_deferred(self.defers[defer]);
+            }
+            self.end_run(scope.live..scope.temps, node);
+        }
+        let end = self
+            .scopes
+            .get(depth)
+            .map_or(self.live.len(), |scope| scope.live);
+        self.end_run(mark..end, node);
+    }
+
+    /// A deferred call, run where its block is left.
+    fn lower_deferred(&mut self, call: ExprId) {
+        let mark = self.live.len();
+        self.lower(call, Dest::Discard);
+        self.exit(mark, self.hir.nodes[call]);
+    }
+
+    /// A scope begins, its locals from here on.
+    fn open_scope(&mut self) {
+        self.scopes.push(Scope {
+            live: self.live.len(),
+            temps: self.live.len(),
+            defers: self.defers.len(),
+        });
+    }
+
+    /// The statement lowered next in the innermost scope makes its temporaries from here.
+    fn start_statement(&mut self) -> usize {
+        let mark = self.live.len();
+        self.scopes
+            .last_mut()
+            .expect("a statement is in a scope")
+            .temps = mark;
+        mark
+    }
+
+    /// The innermost scope ends where its last statement did: its deferred calls, then its
+    /// bindings.
+    fn close_scope(&mut self, node: NodeId) {
+        let scope = self.scopes.last().copied().expect("a scope is open");
+        debug_assert_eq!(scope.temps, self.live.len(), "its temporaries have ended");
+        for defer in (scope.defers..self.defers.len()).rev() {
+            self.lower_deferred(self.defers[defer]);
+        }
+        self.defers.truncate(scope.defers);
+        self.exit(scope.live, node);
+        self.scopes.pop();
     }
 
     /// Ends the scope of the locals that began after the first `mark` did.
@@ -301,7 +569,7 @@ impl<'a> Lowerer<'a> {
     /// The parameters end, the last first, where the function returns: their values, as
     /// their storage is the call's.
     fn end_params(&mut self, node: NodeId) {
-        for nth in (0..self.hir.param_count).rev() {
+        for nth in (0..self.param_count).rev() {
             self.drop_local(Mir::param(nth), node);
         }
     }
@@ -379,8 +647,8 @@ impl<'a> Lowerer<'a> {
 
     /// The operand that reads a place holding a value of the type `ty`: what is not copied
     /// leaves the place.
-    fn read(&self, place: Place, ty: TyId) -> Operand {
-        if self.program.is_copy(ty) {
+    fn read(&mut self, place: Place, ty: TyId) -> Operand {
+        if self.program.is_copy(ty, self.env.clone()) {
             Operand::Copy(place)
         } else {
             Operand::Move(place)
@@ -409,11 +677,15 @@ impl<'a> Lowerer<'a> {
     }
 
     /// Whether an expression reads a place where it stands: a binding, a part of one, what a
-    /// reference refers to, or one of them moved.
+    /// reference refers to, a value of an array, or one of them moved.
     fn is_read(&self, expr: ExprId) -> bool {
         matches!(
             self.hir.exprs[expr],
-            Expr::Binding(_) | Expr::Field { .. } | Expr::Deref(_) | Expr::Move(_)
+            Expr::Binding(_)
+                | Expr::Field { .. }
+                | Expr::Deref(_)
+                | Expr::Index { .. }
+                | Expr::Move(_)
         )
     }
 
@@ -430,9 +702,18 @@ impl<'a> Lowerer<'a> {
                     self.push(place, Rvalue::Use(Operand::Const(value)), node);
                 }
             }
+            Expr::Global(global) => {
+                if let Some(place) = dest.place() {
+                    self.push(place, Rvalue::Use(Operand::Global(global)), node);
+                }
+            }
             // A place is read with nowhere for its value to go too: one that holds none is
             // not read, and one that is moved out of holds none after.
-            Expr::Binding(_) | Expr::Field { .. } | Expr::Deref(_) | Expr::Move(_) => {
+            Expr::Binding(_)
+            | Expr::Field { .. }
+            | Expr::Deref(_)
+            | Expr::Index { .. }
+            | Expr::Move(_) => {
                 let value = self.read_named(expr);
                 debug_assert!(
                     dest.place().is_some()
@@ -443,17 +724,79 @@ impl<'a> Lowerer<'a> {
                 let dest = self.place_of(dest, expr);
                 self.push(dest, Rvalue::Use(value), node);
             }
-            Expr::Let { .. } => unreachable!("a `let` is a statement of a block"),
-            Expr::Call { callee, args } => {
+            Expr::Let { .. } | Expr::Defer(_) => {
+                unreachable!("a `let` and a `defer` are statements of a block")
+            }
+            Expr::Arm { .. } => unreachable!("an arm stands in a `match` alone"),
+            Expr::Match { scrutinee, arms } => {
+                self.lower_match(scrutinee, &hir.lists[arms], dest, node);
+            }
+            Expr::Variant { inits, .. } => self.lower_struct(expr, &hir.lists[inits], dest),
+            Expr::Call {
+                callee,
+                generics,
+                args,
+            } => {
                 let mark = self.operand_stack.len();
                 let args = &hir.lists[args];
                 self.push_operands(args.len(), |nth| args[nth]);
+                // What the compiler supplies is done where it is called, but for a call the
+                // interpreter and the backend each answer.
+                let intrinsic = match self.program.intrinsics.get(&callee) {
+                    Some(&Ok(intrinsic)) => Some(intrinsic),
+                    _ => None,
+                };
+                if intrinsic == Some(Intrinsic::OutOfMemory) {
+                    self.operand_stack.truncate(mark);
+                    let next = self.block();
+                    let cond = Operand::Const(self.program.values.intern(Value::Bool(false)));
+                    let kind = PanicKind::OutOfMemory;
+                    self.end(Terminator::Assert { cond, kind, next }, node);
+                    self.enter(next);
+                } else if let Some(intrinsic) = intrinsic.filter(|found| !found.is_call()) {
+                    let value = self.intrinsic(intrinsic, generics, mark, expr);
+                    self.operand_stack.truncate(mark);
+                    let dest = self.place_of(dest, expr);
+                    self.push(dest, value, node);
+                } else {
+                    let args = self.operands.intern(&self.operand_stack[mark..]);
+                    self.operand_stack.truncate(mark);
+                    let dest = self.place_of(dest, expr);
+                    let next = self.block();
+                    let call = Terminator::Call {
+                        callee: Callee::Item {
+                            def: callee,
+                            args: generics,
+                        },
+                        args,
+                        dest,
+                        next,
+                    };
+                    self.end(call, node);
+                    self.enter(next);
+                }
+            }
+            Expr::CallFn { callee, args } => {
+                let mark = self.operand_stack.len();
+                let args = &hir.lists[args];
+                self.push_operands(args.len() + 1, |nth| match nth {
+                    0 => callee,
+                    _ => args[nth - 1],
+                });
                 let args = self.operands.intern(&self.operand_stack[mark..]);
                 self.operand_stack.truncate(mark);
                 let dest = self.place_of(dest, expr);
                 let next = self.block();
+                let fn_ty = match self.program.types[self.ty(callee)] {
+                    TyKind::Fn(fn_ty) => fn_ty,
+                    TyKind::Ref { pointee, .. } => match self.program.types[pointee] {
+                        TyKind::Fn(fn_ty) => fn_ty,
+                        other => unreachable!("a `{other:?}` is called through no `fn`"),
+                    },
+                    other => unreachable!("a `{other:?}` is called through no `fn`"),
+                };
                 let call = Terminator::Call {
-                    callee,
+                    callee: Callee::Fn(fn_ty),
                     args,
                     dest,
                     next,
@@ -463,11 +806,72 @@ impl<'a> Lowerer<'a> {
             }
             Expr::Struct { inits } => self.lower_struct(expr, &hir.lists[inits], dest),
             Expr::Init { .. } => unreachable!("an `Init` stands in a struct value alone"),
+            Expr::Array { items } => {
+                let items = &hir.lists[items];
+                let mark = self.operand_stack.len();
+                self.push_operands(items.len(), |nth| items[nth]);
+                // An array nothing takes is made too: what is moved into it has left its
+                // place.
+                let place = self.place_of(dest, expr);
+                let fields = self.operands.intern(&self.operand_stack[mark..]);
+                self.operand_stack.truncate(mark);
+                // An assignment makes it in a local of its own, so no value reads the place
+                // the values before it are in by then.
+                debug_assert!(!matches!(dest, Dest::Assign(_)));
+                let ty = self.ty(expr);
+                self.push(place, Rvalue::Aggregate { ty, fields }, node);
+            }
+            Expr::Slice { .. } => unreachable!("a slice is borrowed or indexed, and never read"),
+            Expr::Unsize(reference) => {
+                let reference = self.operand(reference);
+                let place = self.place_of(dest, expr);
+                let pointee = self.program.pointee(self.ty(expr));
+                let value = match self.program.types[pointee] {
+                    TyKind::Dyn(_) | TyKind::Fn(_) => Rvalue::Erase {
+                        operand: reference,
+                        ty: pointee,
+                    },
+                    _ => Rvalue::Unsize(reference),
+                };
+                self.push(place, value, node);
+            }
+            Expr::Pointer(reference) => {
+                let reference = self.operand(reference);
+                let place = self.place_of(dest, expr);
+                self.push(place, Rvalue::Pointer(reference), node);
+            }
+            // The closure is made in a local of its own, which the `fn` keeps.
+            Expr::Own(closure) => {
+                let closure = self.place(closure);
+                let place = self.place_of(dest, expr);
+                let ty = self.ty(expr);
+                self.push(place, Rvalue::Own { place: closure, ty }, node);
+            }
+            Expr::Len(of) => {
+                let of = self.place(of);
+                self.note_read(of, node);
+                let place = self.place_of(dest, expr);
+                self.push(place, Rvalue::Len(of), node);
+            }
             // An operation runs with nowhere for its value to go too, as it may panic.
             Expr::Unary { op, operand } => {
                 let operand = self.operand(operand);
                 let place = self.place_of(dest, expr);
                 self.push(place, Rvalue::Unary { op, operand }, node);
+            }
+            Expr::Convert {
+                conversion,
+                value,
+                to,
+            } => {
+                let operand = self.operand(value);
+                let place = self.place_of(dest, expr);
+                let value = Rvalue::Convert {
+                    conversion,
+                    operand,
+                    to,
+                };
+                self.push(place, value, node);
             }
             Expr::Binary { op, lhs, rhs } => {
                 let [lhs, rhs] = self.operand_pair(lhs, rhs);
@@ -503,15 +907,28 @@ impl<'a> Lowerer<'a> {
                         && self.is_inert(value)
                         && self.local_of(value) != place.local;
                     let made = (!is_apart).then(|| self.operand_in_temp(value));
+                    if made.is_some() {
+                        self.check_again(place, node);
+                    }
                     self.drop_place(place, node);
                     let value = made.unwrap_or_else(|| self.operand(value));
                     self.push(place, Rvalue::Use(value), node);
-                } else if place.projection == Place::WHOLE {
+                } else if place.projection == Place::WHOLE
+                    && !matches!(
+                        self.hir.exprs[value],
+                        Expr::Array { .. } | Expr::Struct { .. } | Expr::Variant { .. }
+                    )
+                {
                     self.lower(value, Dest::Assign(place));
                 } else {
                     // A part is written by one statement, the assignment's: what is wrong
-                    // with writing it is reported there.
+                    // with writing it is reported there. So is a value made of values, made
+                    // in a local of its own first, as they may read the place.
+                    let is_inert = self.is_inert(value);
                     let value = self.operand(value);
+                    if !is_inert {
+                        self.check_again(place, node);
+                    }
                     self.push(place, Rvalue::Use(value), node);
                 }
             }
@@ -532,7 +949,11 @@ impl<'a> Lowerer<'a> {
                     self.push(before, Rvalue::Use(lhs), place_node);
                     lhs = self.read(before, ty);
                 }
+                let is_inert = self.is_inert(value);
                 let rhs = self.operand(value);
+                if !is_inert {
+                    self.check_again(place, node);
+                }
                 self.push(place, Rvalue::Binary { op, lhs, rhs }, node);
             }
             Expr::Ref { borrow, place } => {
@@ -544,30 +965,28 @@ impl<'a> Lowerer<'a> {
             }
             Expr::Drop(value) => self.lower(value, Dest::Discard),
             Expr::Block { stmts, tail } => {
-                let block = self.live.len();
+                self.open_scope();
                 for &statement in &hir.lists[stmts] {
                     let node = hir.nodes[statement];
                     // A binding lives to the block's end, and what its value is made with
                     // to the statement's.
-                    let (statement, dest) = match hir.exprs[statement] {
-                        Expr::Let { binding, value } => {
-                            let local = self.declare(binding);
-                            self.begin(local, node);
-                            (value, Dest::Init(Place::whole(local)))
+                    match hir.exprs[statement] {
+                        Expr::Let { pat, value } => self.lower_let(pat, value, node),
+                        Expr::Defer(call) => self.defers.push(call),
+                        _ => {
+                            let mark = self.start_statement();
+                            self.lower(statement, Dest::Discard);
+                            self.exit(mark, node);
                         }
-                        _ => (statement, Dest::Discard),
-                    };
-                    let mark = self.live.len();
-                    self.lower(statement, dest);
-                    self.exit(mark, node);
+                    }
                 }
                 // What the last expression is made with ends before the block's bindings.
                 if let Some(tail) = tail {
-                    let mark = self.live.len();
+                    let mark = self.start_statement();
                     self.lower(tail, dest);
                     self.exit(mark, hir.nodes[tail]);
                 }
-                self.exit(block, node);
+                self.close_scope(node);
             }
             Expr::If {
                 cond,
@@ -655,6 +1074,7 @@ impl<'a> Lowerer<'a> {
                     next: head,
                     exit,
                     live,
+                    scopes: self.scopes.len(),
                 };
                 self.lower_loop_body(body, around, node);
             }
@@ -666,24 +1086,25 @@ impl<'a> Lowerer<'a> {
                     next: body_block,
                     exit,
                     live: self.live.len(),
+                    scopes: self.scopes.len(),
                 };
                 self.lower_loop_body(body, around, node);
             }
             Expr::Break => {
                 let around = *self.loops.last().expect("a `break` is inside a loop");
-                self.end_above(around.live, node);
+                self.leave_scopes(around.scopes, around.live, node);
                 self.leave(Terminator::Goto(around.exit), node);
             }
             Expr::Continue => {
                 let around = *self.loops.last().expect("a `continue` is inside a loop");
-                self.end_above(around.live, node);
+                self.leave_scopes(around.scopes, around.live, node);
                 self.leave(Terminator::Goto(around.next), node);
             }
             Expr::Return(value) => {
                 if let Some(value) = value {
                     self.lower(value, Dest::Init(Place::whole(Mir::RESULT)));
                 }
-                self.end_above(0, node);
+                self.leave_scopes(0, 0, node);
                 self.end_params(node);
                 self.leave(Terminator::Return, node);
             }
@@ -730,8 +1151,87 @@ impl<'a> Lowerer<'a> {
         self.enter(join);
     }
 
-    /// A struct value: its fields' values in the order written, then the struct from them in
-    /// the order declared.
+    /// What a call of `intrinsic` with the generic arguments `generics` makes of its
+    /// arguments, the operands on the stack from `mark` on, as `call` is.
+    fn intrinsic(
+        &mut self,
+        intrinsic: Intrinsic,
+        generics: ArgsId,
+        mark: usize,
+        call: ExprId,
+    ) -> Rvalue {
+        if intrinsic == Intrinsic::Target {
+            return self.target(self.ty(call), self.hir.nodes[call]);
+        }
+        let args = &self.operand_stack[mark..];
+        let measure = |measure| {
+            let Arg::Ty(ty) = self.program.args[generics][0] else {
+                unreachable!("`size_of` and `align_of` take a type");
+            };
+            Rvalue::Measure { measure, ty }
+        };
+        match intrinsic {
+            Intrinsic::SizeOf => measure(Measure::Size),
+            Intrinsic::AlignOf => measure(Measure::Align),
+            Intrinsic::Add | Intrinsic::Sub => Rvalue::Offset {
+                step: match intrinsic {
+                    Intrinsic::Add => Step::Forward,
+                    _ => Step::Back,
+                },
+                pointer: args[0],
+                count: args[1],
+            },
+            Intrinsic::Cast => Rvalue::Cast(args[0]),
+            Intrinsic::OffsetFrom => Rvalue::Distance {
+                pointer: args[0],
+                origin: args[1],
+            },
+            Intrinsic::Address => Rvalue::Address(args[0]),
+            Intrinsic::FromAddress => Rvalue::FromAddress(args[0]),
+            Intrinsic::Target => unreachable!("made above"),
+            Intrinsic::OutOfMemory => unreachable!("a panic ends its block"),
+            Intrinsic::Syscall | Intrinsic::HeapAlloc | Intrinsic::HeapFree => {
+                unreachable!("a call stays one")
+            }
+        }
+    }
+
+    /// The library's `Target`, `ty`, of what the program is compiled for, at `node`: each
+    /// of its fields the variant of the position the compiler's has, as the shapes hold them
+    /// in one order.
+    fn target(&mut self, ty: TyId, node: NodeId) -> Rvalue {
+        let Target { arch, os } = self.program.target();
+        let position = |found: Option<usize>| {
+            index::from_usize(found.expect("each arch and system is among them"))
+        };
+        let variants = [
+            position(Arch::ALL.iter().position(|&it| it == arch)),
+            position(Os::ALL.iter().position(|&it| it == os)),
+        ];
+        let mark = self.operand_stack.len();
+        for (nth, variant) in (0..).zip(variants) {
+            let ty = self.program.field(ty, nth).ty;
+            let value = self.temp(ty, node);
+            let no_fields = self.operands.intern(&[]);
+            self.push(
+                value,
+                Rvalue::Variant {
+                    ty,
+                    variant,
+                    fields: no_fields,
+                },
+                node,
+            );
+            let read = self.read(value, ty);
+            self.operand_stack.push(read);
+        }
+        let fields = self.operands.intern(&self.operand_stack[mark..]);
+        self.operand_stack.truncate(mark);
+        Rvalue::Aggregate { ty, fields }
+    }
+
+    /// A struct, tuple or variant value: its fields' values in the order written, then the
+    /// value from them in the order declared.
     fn lower_struct(&mut self, expr: ExprId, inits: &[ExprId], dest: Dest) {
         let hir = self.hir;
         let node = hir.nodes[expr];
@@ -757,13 +1257,376 @@ impl<'a> Lowerer<'a> {
         // An assignment makes it in a local of its own, so no field reads the place the
         // fields before it are in by then.
         debug_assert!(!matches!(dest, Dest::Assign(_)));
-        self.push(place, Rvalue::Aggregate { ty, fields }, node);
+        let value = match hir.exprs[expr] {
+            Expr::Variant { variant, .. } => Rvalue::Variant {
+                ty,
+                variant,
+                fields,
+            },
+            _ => Rvalue::Aggregate { ty, fields },
+        };
+        self.push(place, value, node);
+    }
+
+    /// `let pattern = value` in the block being lowered: what the pattern binds lives to the
+    /// block's end, and what the value is made with to the statement's.
+    fn lower_let(&mut self, pat: PatId, value: ExprId, node: NodeId) {
+        if let Pat::Binding(binding) = self.hir.pats[pat] {
+            let local = self.declare(binding);
+            self.begin(local, node);
+            let mark = self.start_statement();
+            self.lower(value, Dest::Init(Place::whole(local)));
+            self.exit(mark, node);
+            return;
+        }
+        self.bindings_of(pat);
+        for nth in 0..self.pat_bindings.len() {
+            let local = self.declare(self.pat_bindings[nth]);
+            self.begin(local, node);
+        }
+        self.pat_bindings.clear();
+        let mark = self.start_statement();
+        let (taking, place, read_node) = self.scrutinee(value);
+        let next = self.block();
+        let cases = Cases {
+            taking,
+            place,
+            read_node,
+            storage: Storage::Begun,
+            matched: next,
+        };
+        let untested = self.lower_cases(pat, cases, true);
+        debug_assert_eq!(untested, None, "a `let` matches every value");
+        self.enter(next);
+        self.exit(mark, node);
+    }
+
+    /// The place the patterns of a `let` or a `match` match, and what they do to it: a place
+    /// is read, one written `.move()` and a value in a local of its own taken apart. Where
+    /// the place is written, for what reads it.
+    fn scrutinee(&mut self, scrutinee: ExprId) -> (Taking, Place, NodeId) {
+        let node = self.hir.nodes[scrutinee];
+        match self.hir.exprs[scrutinee] {
+            Expr::Move(moved) => (Taking::Apart, self.place(moved), self.hir.nodes[moved]),
+            Expr::Binding(_) | Expr::Field { .. } | Expr::Deref(_) | Expr::Index { .. } => {
+                (Taking::Read, self.place(scrutinee), node)
+            }
+            _ => (Taking::Apart, self.place(scrutinee), node),
+        }
+    }
+
+    /// `match scrutinee { arms }`: each arm's cases tested in turn, the first that matches
+    /// binding its names for the arm's value, which goes to `dest`.
+    fn lower_match(&mut self, scrutinee: ExprId, arms: &[ExprId], dest: Dest, node: NodeId) {
+        let (taking, place, read_node) = self.scrutinee(scrutinee);
+        let join = self.block();
+        for (nth, &arm) in arms.iter().enumerate() {
+            let Expr::Arm { pat, value } = self.hir.exprs[arm] else {
+                unreachable!("a match's arms are arms");
+            };
+            let arm_node = self.hir.nodes[arm];
+            self.bindings_of(pat);
+            let mut locals = Vec::with_capacity(self.pat_bindings.len());
+            for nth in 0..self.pat_bindings.len() {
+                locals.push(self.declare(self.pat_bindings[nth]));
+            }
+            self.pat_bindings.clear();
+            let body = self.block();
+            let is_last = nth + 1 == arms.len();
+            let cases = Cases {
+                taking,
+                place,
+                read_node,
+                storage: Storage::PerCase,
+                matched: body,
+            };
+            let untested = self.lower_cases(pat, cases, is_last);
+            self.enter(body);
+            self.open_scope();
+            self.live.extend(&locals);
+            let mark = self.start_statement();
+            self.lower(value, dest);
+            self.exit(mark, self.hir.nodes[value]);
+            self.close_scope(arm_node);
+            self.end(Terminator::Goto(join), arm_node);
+            // The next arm is tested where this one's cases do not match.
+            if let Some(untested) = untested {
+                self.enter(untested);
+            }
+        }
+        // With no arm the scrutinee is never made, and what comes here is reached by nothing.
+        if arms.is_empty() {
+            self.end(Terminator::Goto(join), node);
+        }
+        self.enter(join);
+    }
+
+    /// Lowers the cases of a pattern, `|` by `|`: each tested in turn, the first that matches
+    /// binding what it binds, ending what it leaves where it takes the place apart, and going
+    /// to `cases.matched`. The block where no case matches, which the next arm tests from;
+    /// none where this is the last arm, whose last case matches untested, as the patterns
+    /// cover every value.
+    fn lower_cases(&mut self, pat: PatId, cases: Cases, is_last_arm: bool) -> Option<BlockId> {
+        let Cases {
+            taking,
+            place,
+            read_node,
+            storage,
+            matched,
+        } = cases;
+        let count = Self::cases_of(self.hir, pat);
+        let mut untested = None;
+        for case in 0..count {
+            self.choose(pat, case);
+            let is_tested = !(is_last_arm && case + 1 == count);
+            let fail = is_tested.then(|| self.block());
+            if let Some(fail) = fail {
+                self.test(pat, place, read_node, fail);
+            }
+            if storage == Storage::PerCase {
+                self.bindings_of(pat);
+                for nth in 0..self.pat_bindings.len() {
+                    let local = self.local(self.pat_bindings[nth]);
+                    self.statements.push(Statement::StorageLive(local));
+                    self.nodes.push(self.hir.pat_nodes[pat]);
+                }
+                self.pat_bindings.clear();
+            }
+            self.bind(pat, place, read_node, taking);
+            if taking == Taking::Apart {
+                self.end_taken(pat, place, read_node, true);
+            }
+            self.end(Terminator::Goto(matched), self.hir.pat_nodes[pat]);
+            self.choices.clear();
+            match fail {
+                Some(fail) if case + 1 < count => self.enter(fail),
+                fail => untested = fail,
+            }
+        }
+        untested
+    }
+
+    /// How many cases a pattern has: a choice of a side of each `|` in it.
+    fn cases_of(hir: &Hir, pat: PatId) -> usize {
+        match hir.pats[pat] {
+            Pat::Wild | Pat::Binding(_) | Pat::Literal(_) => 1,
+            Pat::Fields(fields) | Pat::Variant { fields, .. } => hir.pat_lists[fields]
+                .iter()
+                .map(|&field| Self::cases_of(hir, field))
+                .product(),
+            Pat::Or(sides) => hir.pat_lists[sides]
+                .iter()
+                .map(|&side| Self::cases_of(hir, side))
+                .sum(),
+        }
+    }
+
+    /// Chooses the sides of the `|`s of the case at a position of a pattern, into `choices`:
+    /// the first field's choices vary fastest, as the cases are counted.
+    fn choose(&mut self, pat: PatId, mut case: usize) {
+        let hir = self.hir;
+        match hir.pats[pat] {
+            Pat::Wild | Pat::Binding(_) | Pat::Literal(_) => {}
+            Pat::Fields(fields) | Pat::Variant { fields, .. } => {
+                for &field in &hir.pat_lists[fields] {
+                    let count = Self::cases_of(hir, field);
+                    self.choose(field, case % count);
+                    case /= count;
+                }
+            }
+            Pat::Or(sides) => {
+                for &side in &hir.pat_lists[sides] {
+                    let count = Self::cases_of(hir, side);
+                    if case < count {
+                        self.choices.push((pat, side));
+                        self.choose(side, case);
+                        return;
+                    }
+                    case -= count;
+                }
+                unreachable!("a case of an `|` is a case of one of its sides");
+            }
+        }
+    }
+
+    /// The side the case being lowered chooses of an `|`.
+    fn chosen(&self, or: PatId) -> PatId {
+        let choice = self.choices.iter().find(|&&(of, _)| of == or);
+        choice.expect("every `|` of the case has a side chosen").1
+    }
+
+    /// The bindings of a pattern, into `pat_bindings`: each once, as every side of an `|`
+    /// binds the same.
+    fn bindings_of(&mut self, pat: PatId) {
+        let hir = self.hir;
+        match hir.pats[pat] {
+            Pat::Binding(binding) => self.pat_bindings.push(binding),
+            Pat::Wild | Pat::Literal(_) => {}
+            Pat::Fields(fields) | Pat::Variant { fields, .. } => {
+                for &field in &hir.pat_lists[fields] {
+                    self.bindings_of(field);
+                }
+            }
+            Pat::Or(sides) => self.bindings_of(hir.pat_lists[sides][0]),
+        }
+    }
+
+    /// The place a field of a pattern matches, in the place `place` that its pattern does.
+    fn field_place(&mut self, pat: PatId, place: Place, field: usize) -> Place {
+        let field = index::from_usize(field);
+        let step = match self.hir.pats[pat] {
+            Pat::Variant { variant, .. } => Projection::VariantField { variant, field },
+            _ => Projection::Field(field),
+        };
+        self.part(place, step)
+    }
+
+    /// Goes on where the case chosen of a pattern matches what `place` holds, and to `fail`
+    /// where it does not: outer tests first, as a part of a variant is read only where the
+    /// enum holds it.
+    fn test(&mut self, pat: PatId, place: Place, read_node: NodeId, fail: BlockId) {
+        let hir = self.hir;
+        let node = hir.pat_nodes[pat];
+        let ty = hir.pat_tys[pat];
+        let fields = match hir.pats[pat] {
+            Pat::Wild | Pat::Binding(_) => return,
+            Pat::Or(_) => return self.test(self.chosen(pat), place, read_node, fail),
+            Pat::Literal(literal) => {
+                let Expr::Literal(value) = hir.exprs[literal] else {
+                    unreachable!("a literal pattern's expression is a literal");
+                };
+                let bits = match self.program.values[value] {
+                    Value::Unit => return,
+                    Value::Bool(value) => u64::from(value),
+                    Value::Int { bits, .. } => bits,
+                    // Compared as `==` does, so `-0.0` matches `0.0`.
+                    Value::Float { .. } => {
+                        let bool_ty = self.program.types.get(&TyKind::Bool);
+                        let bool_ty = bool_ty.expect("`bool` is interned before a body is checked");
+                        let is_equal = self.flag_local(bool_ty);
+                        self.note_read(place, read_node);
+                        let value = Rvalue::Binary {
+                            op: BinOp::Eq,
+                            lhs: Operand::Copy(place),
+                            rhs: Operand::Const(value),
+                        };
+                        self.push(is_equal, value, node);
+                        return self.switch_to(Operand::Copy(is_equal), 1, fail, node);
+                    }
+                    Value::Str(_) | Value::Param { .. } | Value::Infer { .. } => {
+                        unreachable!("a pattern is a literal, and no text yet")
+                    }
+                };
+                self.note_read(place, read_node);
+                return self.switch_to(Operand::Copy(place), bits, fail, node);
+            }
+            Pat::Fields(fields) => fields,
+            Pat::Variant { variant, fields } => {
+                let tag = self.flag_local(self.program.tag_ty(ty));
+                self.note_read(place, read_node);
+                self.push(tag, Rvalue::Discriminant(place), node);
+                self.switch_to(Operand::Copy(tag), u64::from(variant), fail, node);
+                fields
+            }
+        };
+        for (nth, &field) in hir.pat_lists[fields].iter().enumerate() {
+            let part = self.field_place(pat, place, nth);
+            self.test(field, part, read_node, fail);
+        }
+    }
+
+    /// A local for a value tested and read once, whose storage is the call's.
+    fn flag_local(&mut self, ty: TyId) -> Place {
+        Place::whole(self.locals.push(Local { ty, name: None }))
+    }
+
+    /// Goes on where `value` is `bits`, and to `fail` where it is not.
+    fn switch_to(&mut self, value: Operand, bits: u64, fail: BlockId, node: NodeId) {
+        let next = self.block();
+        let cases = self.cases.intern(&[Case {
+            value: bits,
+            target: next,
+        }]);
+        let switch = Terminator::Switch {
+            value,
+            cases,
+            otherwise: fail,
+        };
+        self.end(switch, node);
+        self.enter(next);
+    }
+
+    /// Writes what the case chosen of a pattern binds of `place`: copied where it is read,
+    /// moved out where what is not copied is taken apart.
+    fn bind(&mut self, pat: PatId, place: Place, read_node: NodeId, taking: Taking) {
+        let hir = self.hir;
+        let fields = match hir.pats[pat] {
+            Pat::Wild | Pat::Literal(_) => return,
+            Pat::Or(_) => return self.bind(self.chosen(pat), place, read_node, taking),
+            Pat::Binding(binding) => {
+                let ty = hir.pat_tys[pat];
+                let local = self.local(binding);
+                self.note_read(place, read_node);
+                // What is taken apart holds nothing after, whatever its parts' types.
+                let value = match taking {
+                    Taking::Read => {
+                        debug_assert!(
+                            self.program.is_copy(ty, self.env.clone()),
+                            "a place read binds copies"
+                        );
+                        Operand::Copy(place)
+                    }
+                    Taking::Apart => Operand::Move(place),
+                };
+                self.push(Place::whole(local), Rvalue::Use(value), hir.pat_nodes[pat]);
+                return;
+            }
+            Pat::Fields(fields) | Pat::Variant { fields, .. } => fields,
+        };
+        for (nth, &field) in hir.pat_lists[fields].iter().enumerate() {
+            let part = self.field_place(pat, place, nth);
+            self.bind(field, part, read_node, taking);
+        }
+    }
+
+    /// Ends what the case chosen of a pattern that takes `place` apart leaves of it: a part
+    /// matched by `_` ends, and the place holds nothing after. `is_top` where the place is
+    /// the scrutinee's, which nothing around ends.
+    fn end_taken(&mut self, pat: PatId, place: Place, read_node: NodeId, is_top: bool) {
+        let hir = self.hir;
+        let ty = hir.pat_tys[pat];
+        let node = hir.pat_nodes[pat];
+        match hir.pats[pat] {
+            Pat::Binding(_) => {}
+            Pat::Or(_) => self.end_taken(self.chosen(pat), place, read_node, is_top),
+            Pat::Wild if self.program.needs_drop(ty) => self.drop_place(place, node),
+            Pat::Wild | Pat::Literal(_) => {
+                if is_top {
+                    self.deinit(place, read_node, node);
+                }
+            }
+            Pat::Fields(fields) | Pat::Variant { fields, .. } => {
+                for (nth, &field) in hir.pat_lists[fields].iter().enumerate() {
+                    let part = self.field_place(pat, place, nth);
+                    self.end_taken(field, part, read_node, false);
+                }
+                self.deinit(place, read_node, node);
+            }
+        }
+    }
+
+    fn deinit(&mut self, place: Place, read_node: NodeId, node: NodeId) {
+        self.note_read(place, read_node);
+        self.settle_reads();
+        self.statements.push(Statement::Deinit(place));
+        self.nodes.push(node);
     }
 
     /// The value of an expression as an operand, read where it is or from a local of its own.
     fn operand(&mut self, expr: ExprId) -> Operand {
         match self.hir.exprs[expr] {
             Expr::Literal(value) => Operand::Const(value),
+            Expr::Global(global) => Operand::Global(global),
             _ if self.is_read(expr) => self.read_named(expr),
             _ => self.operand_in_temp(expr),
         }
@@ -786,7 +1649,7 @@ impl<'a> Lowerer<'a> {
         };
         loop {
             match self.hir.exprs[expr] {
-                Expr::Literal(_) | Expr::Binding(_) => return true,
+                Expr::Literal(_) | Expr::Global(_) | Expr::Binding(_) => return true,
                 Expr::Field { base, .. } => expr = base,
                 Expr::Deref(reference) => expr = reference,
                 _ => return false,
@@ -799,7 +1662,7 @@ impl<'a> Lowerer<'a> {
         let mut expr = expr;
         loop {
             expr = match self.hir.exprs[expr] {
-                Expr::Binding(binding) => return self.local(binding),
+                Expr::Binding(binding) => return self.binding_place(binding).local,
                 Expr::Move(place) => place,
                 Expr::Field { base, .. } => base,
                 Expr::Deref(reference) => reference,
@@ -838,7 +1701,7 @@ impl<'a> Lowerer<'a> {
     /// into.
     fn place(&mut self, expr: ExprId) -> Place {
         match self.hir.exprs[expr] {
-            Expr::Binding(binding) => Place::whole(self.local(binding)),
+            Expr::Binding(binding) => self.binding_place(binding),
             Expr::Field { base, field } => {
                 let base = self.place(base);
                 self.part(base, Projection::Field(field))
@@ -847,12 +1710,108 @@ impl<'a> Lowerer<'a> {
                 let reference = self.place(reference);
                 self.part(reference, Projection::Deref)
             }
+            Expr::Index { base, index } => {
+                let base = self.place(base);
+                let step = Projection::Index(self.position(index));
+                self.check_step(base, step, self.hir.nodes[expr]);
+                self.part(base, step)
+            }
+            Expr::Slice { base, start, end } => {
+                let base = self.place(base);
+                let (start, end) = (self.position(start), self.position(end));
+                let step = Projection::Range { start, end };
+                self.check_step(base, step, self.hir.nodes[expr]);
+                self.part(base, step)
+            }
             _ => {
                 let value = self.temp(self.ty(expr), self.hir.nodes[expr]);
                 self.lower(expr, Dest::Init(value));
                 value
             }
         }
+    }
+
+    /// A local of its own that holds the value of a position of an array, a `usize`: what an
+    /// index reads, which nothing assigns to after it.
+    fn position(&mut self, position: ExprId) -> LocalId {
+        let place = self.temp(self.ty(position), self.hir.nodes[position]);
+        self.lower(position, Dest::Init(place));
+        place.local
+    }
+
+    /// Checks an index or a range, `step`, of the array or the slice `of`, written at `node`:
+    /// the body goes on where its positions are inside `of`, and panics where they are not.
+    fn check_step(&mut self, of: Place, step: Projection, node: NodeId) {
+        let usize = self.interned(TyKind::Int(IntType::Usize));
+        let len = self.temp(usize, node);
+        self.note_read(of, node);
+        self.push(len, Rvalue::Len(of), node);
+        match step {
+            Projection::Index(index) => {
+                self.check(
+                    BinOp::Lt,
+                    index,
+                    len.local,
+                    PanicKind::IndexOutOfBounds,
+                    node,
+                );
+            }
+            Projection::Range { start, end } => {
+                self.check(BinOp::Le, start, end, PanicKind::RangeOutOfBounds, node);
+                self.check(BinOp::Le, end, len.local, PanicKind::RangeOutOfBounds, node);
+            }
+            Projection::Field(_) | Projection::VariantField { .. } | Projection::Deref => {
+                unreachable!("only an index or a range is checked")
+            }
+        }
+    }
+
+    /// Checks each index and range of a slice in `place` again, written at `node`: where code
+    /// ran since it was found that may have changed the reference to the slice. An array's
+    /// number of values is its type's, which no code changes.
+    fn check_again(&mut self, place: Place, node: NodeId) {
+        let steps = self.projections[place.projection].len();
+        let mut ty = self.locals[place.local].ty;
+        for nth in 0..steps {
+            let step = self.projections[place.projection][nth];
+            let of = ty;
+            ty = Projection::ty_of(self.program, of, &[step]);
+            let is_of_slice = matches!(self.program.types[of], TyKind::Slice(_));
+            if !is_of_slice || !matches!(step, Projection::Index(_) | Projection::Range { .. }) {
+                continue;
+            }
+            self.projection.clear();
+            self.projection
+                .extend_from_slice(&self.projections[place.projection][..nth]);
+            let of = Place {
+                local: place.local,
+                projection: self.projections.intern(&self.projection),
+            };
+            self.check_step(of, step, node);
+        }
+    }
+
+    /// A type the check of the body interned.
+    fn interned(&self, kind: TyKind) -> TyId {
+        let ty = self.program.types.get(&kind);
+        ty.expect("a type a body's index needs is interned as the body is checked")
+    }
+
+    /// Goes on where `lhs op rhs` holds, two `usize`s, and panics of `kind` where it does not.
+    fn check(&mut self, op: BinOp, lhs: LocalId, rhs: LocalId, kind: PanicKind, node: NodeId) {
+        let bool = self.interned(TyKind::Bool);
+        let cond = self.temp(bool, node);
+        let (lhs, rhs) = (Place::whole(lhs), Place::whole(rhs));
+        let value = Rvalue::Binary {
+            op,
+            lhs: Operand::Copy(lhs),
+            rhs: Operand::Copy(rhs),
+        };
+        self.push(cond, value, node);
+        let next = self.block();
+        let cond = Operand::Copy(cond);
+        self.end(Terminator::Assert { cond, kind, next }, node);
+        self.enter(next);
     }
 
     /// What a place holds one step inwards.
@@ -884,7 +1843,9 @@ impl<'a> Lowerer<'a> {
                     found.extend(self.cases[cases].iter().map(|case| case.target));
                     found.push(otherwise);
                 }
-                Terminator::Call { next, .. } | Terminator::Drop { next, .. } => found.push(next),
+                Terminator::Call { next, .. }
+                | Terminator::Drop { next, .. }
+                | Terminator::Assert { next, .. } => found.push(next),
                 Terminator::Return => {}
             }
         }
@@ -951,6 +1912,11 @@ impl<'a> Lowerer<'a> {
                     dest,
                     next: number(next),
                 },
+                Terminator::Assert { cond, kind, next } => Terminator::Assert {
+                    cond,
+                    kind,
+                    next: number(next),
+                },
                 Terminator::Drop { place, next } => Terminator::Drop {
                     place,
                     next: number(next),
@@ -971,7 +1937,7 @@ impl<'a> Lowerer<'a> {
             projections: mem::take(&mut self.projections),
             operands: mem::take(&mut self.operands),
             cases,
-            param_count: self.hir.param_count,
+            param_count: self.param_count,
         };
         Lowered { mir, reads }
     }

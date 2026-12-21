@@ -2,22 +2,29 @@ use alloc::vec::Vec;
 
 use hype_collections::{Id, IndexMap, index};
 use hype_source::Location;
-use hype_syntax::{IntType, NodeId};
+use hype_syntax::{IntType, NodeId, NumberType};
 
 use crate::machine::memory::{AllocationId, Full, Memory, Pointer};
-use crate::machine::undefined::Undefined;
-use crate::mir::{BlockId, Mir, Operand, Place, Projection, Rvalue, Statement, Terminator};
+use crate::mir::{
+    BlockId, Callee, LocalId, Measure, Mir, Operand, Place, Projection, Rvalue, Statement,
+    Terminator,
+};
 use crate::program::Program;
-use crate::program::def::{DefId, DefKind};
-use crate::program::ty::TyId;
+use crate::program::def::DefId;
+use crate::program::instance::InstanceId;
+use crate::program::intrinsic::Intrinsic;
+use crate::program::ty::{TyId, TyKind};
+use crate::program::vtable::VTableId;
 use crate::value::Value;
+use crate::value::conversion::Conversion;
 use crate::value::int;
+use crate::value::layout::Layout;
 use crate::value::panic_kind::PanicKind;
 use crate::value::scalar::{Repr, Scalar};
 use crate::value::un_op::UnOp;
+use crate::value::undefined::Undefined;
 
 mod memory;
-pub(crate) mod undefined;
 
 /// One run of the interpreter: a function of a checked program, called once.
 ///
@@ -42,11 +49,24 @@ pub struct Machine {
     texts: IndexMap<Id<str>, Pointer>,
     /// Whether the run stopped at an external call, whose result it waits for.
     is_waiting: bool,
+    /// Where the result of the function called first is, once it returned.
+    result: Option<Pointer>,
+}
+
+/// What the function called first returned, as comptime keeps it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Returned {
+    /// A number, a `bool`, `()`, or a `&Str` that is a string literal's text whole.
+    Value(Value),
+    /// A value of no reference, whose bytes are written out.
+    Bytes,
+    /// A value that refers to memory, which no value or bytes stand for.
+    Reference,
 }
 
 #[derive(Debug, Clone, Copy)]
 struct Frame {
-    def: DefId,
+    instance: InstanceId,
     /// The block it goes on at, from the block's start; of a frame that waits for a call,
     /// the block the call ends.
     block: BlockId,
@@ -80,10 +100,13 @@ pub enum Outcome {
     },
 }
 
-/// A call of an external function.
+/// A call the run stops at, for its host to answer: with [`Machine::args`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ExternCall {
-    pub callee: DefId,
+pub enum ExternCall {
+    /// Of an external function.
+    Function { callee: DefId },
+    /// Of the system: `syscall`, whose first argument is the call's number.
+    Syscall,
 }
 
 /// An argument of an external call.
@@ -92,6 +115,9 @@ pub enum ExternArg {
     Value(Value),
     /// A `&Str`, whose bytes [`Machine::text`] gives.
     Text(ExternText),
+    /// A pointer, whose address the run has not: no external function the interpreter
+    /// knows takes one.
+    Pointer,
 }
 
 /// Where the bytes of a text an external call takes are, among those of the call's texts.
@@ -104,6 +130,15 @@ pub struct ExternText {
 /// A result of another type than the external function declares.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WrongType;
+
+/// Where a place is, and what it holds.
+#[derive(Debug, Clone, Copy)]
+struct Located {
+    at: Pointer,
+    ty: TyId,
+    /// The number of values of a slice, which its reference held: none for any other type.
+    len: Option<u64>,
+}
 
 /// Why a step did not finish.
 #[derive(Debug, Clone, Copy)]
@@ -128,6 +163,8 @@ impl Machine {
     /// How many bytes the calls that run take together: the locals of each, and 16 bytes
     /// beside them. So calls nest no deeper than 524 288, whatever bound a machine is given.
     pub const STACK_BYTES_MAX: u64 = Memory::BYTES_MAX;
+    /// How a position and a length are held.
+    const USIZE: Scalar = Scalar::Int(IntType::Usize);
 
     /// A machine that runs `fuel` steps at most, a step a statement or the end of a block,
     /// and `calls_max` calls inside one another, the first among them. Whoever runs a program
@@ -142,17 +179,16 @@ impl Machine {
             arg_texts: Vec::new(),
             texts: IndexMap::new(),
             is_waiting: false,
+            result: None,
         }
     }
 
-    /// Calls a function that takes nothing, and runs until the run stops. `program` is
-    /// checked and has no error, and the machine ran nothing yet: the text of each string
-    /// literal of the program is put in its memory first, as an executable holds it.
-    pub fn call(&mut self, program: &Program, entry: DefId) -> Outcome {
-        assert!(
-            program.is_sound(),
-            "the program is checked and has no error"
-        );
+    /// Calls a function that takes nothing, or values of no bytes, as `main` its heap, and
+    /// runs until the run stops. Every function the
+    /// call reaches has its body, as a program checked with no error has, and the machine ran
+    /// nothing yet: the text of each string literal of the program is put in its memory
+    /// first, as an executable holds it.
+    pub fn call(&mut self, program: &Program, entry: InstanceId) -> Outcome {
         assert!(self.memory.is_empty(), "a machine makes one call");
         for &value in &program.values {
             if let Value::Str(text) = value {
@@ -161,12 +197,16 @@ impl Machine {
             }
         }
         let mir = program.mir(entry);
-        assert_eq!(
-            mir.param_count, 0,
-            "the function called first takes nothing"
-        );
+        for nth in 1..=mir.param_count {
+            let param = mir.locals[LocalId::new(nth)].ty;
+            assert_eq!(
+                Self::size(program, param),
+                0,
+                "the function called first is given nothing"
+            );
+        }
         if self.enter(program, entry).is_err() {
-            let at = program.def_location(entry);
+            let at = program.def_location(program.instance(entry).def);
             return Outcome::TooDeep { at };
         }
         self.run(program)
@@ -191,14 +231,17 @@ impl Machine {
     pub fn resume(&mut self, program: &Program, result: Value) -> Result<Outcome, WrongType> {
         assert!(self.is_waiting, "the run did not stop at an external call");
         let frame = *self.frames.last().expect("a call waits in a frame");
-        let mir = program.mir(frame.def);
+        let mir = program.mir(frame.instance);
         let Terminator::Call {
-            callee, dest, next, ..
+            callee: Callee::Instance(callee),
+            dest,
+            next,
+            ..
         } = mir.blocks[frame.block].terminator
         else {
             unreachable!("a call waits at its block's end");
         };
-        let declared = program.signature(callee).ret;
+        let (_, declared) = program.signature_types(callee);
         // A function that never returns has no result at all, and none returns a text.
         if program.is_never(declared)
             || matches!(result, Value::Str(_))
@@ -210,10 +253,10 @@ impl Machine {
         self.is_waiting = false;
         let written = self
             .place(program, mir, frame.locals, dest)
-            .and_then(|(to, _)| self.memory.write(to, scalar.size(), bits));
+            .and_then(|to| self.memory.write(to.at, scalar.size(), bits));
         if let Err(what) = written {
             let block = &mir.blocks[frame.block];
-            let at = program.location(frame.def, block.node);
+            let at = program.location(program.instance(frame.instance).def, block.node);
             return Ok(Outcome::Undefined { what, at });
         }
         self.frames
@@ -224,15 +267,18 @@ impl Machine {
     }
 
     /// Begins a call: a frame, and an allocation for each local of the function.
-    fn enter(&mut self, program: &Program, def: DefId) -> Result<(), Full> {
+    fn enter(&mut self, program: &Program, instance: InstanceId) -> Result<(), Full> {
         if self.frames.len() == index::to_usize(self.calls_max) {
             return Err(Full);
         }
-        let mir = program.mir(def);
-        let sizes = mir.locals.iter().map(|local| Self::size(program, local.ty));
-        let locals = self.memory.enter(sizes)?;
+        let mir = program.mir(instance);
+        let layouts = mir.locals.iter().map(|local| {
+            let layout = program.layout(local.ty);
+            layout.expect("a type in a checked body has a layout")
+        });
+        let locals = self.memory.enter(layouts)?;
         self.frames.push(Frame {
-            def,
+            instance,
             block: Mir::ENTRY,
             locals,
         });
@@ -252,9 +298,10 @@ impl Machine {
     /// Runs the innermost frame, `frame`, until it calls a function of the program or
     /// returns to one, which is `None`, or the run stops.
     fn run_frame(&mut self, program: &Program, frame: Frame) -> Option<Outcome> {
-        let mir = program.mir(frame.def);
+        let mir = program.mir(frame.instance);
         let locals = frame.locals;
-        let at = |node: NodeId| program.node_location(program.def_file(frame.def), node);
+        let def = program.instance(frame.instance).def;
+        let at = |node: NodeId| program.node_location(program.def_file(def), node);
         let mut block_id = frame.block;
         loop {
             let block = &mir.blocks[block_id];
@@ -266,8 +313,9 @@ impl Machine {
                 let nth = index::to_usize(nth);
                 let (place, value) = match mir.statements[nth] {
                     Statement::Assign(place, value) => (place, value),
-                    // No byte of it is set: it begins with its call, or after it ended.
-                    Statement::StorageLive(_) => continue,
+                    // No byte of it is set: it begins with its call, or after it ended. And a
+                    // place taken apart keeps its bytes, which nothing reads again.
+                    Statement::StorageLive(_) | Statement::Deinit(_) => continue,
                     Statement::StorageDead(local) => {
                         let local = AllocationId::new(locals + local.index());
                         self.memory.renew(local);
@@ -295,7 +343,8 @@ impl Machine {
                 Some(Outcome::Undefined { what, at })
             };
             match block.terminator {
-                // No type has a destructor yet: a value that ends calls nothing.
+                // A drop left ends a value that runs nothing: one that runs a destructor is
+                // written out as its calls.
                 Terminator::Goto(target) | Terminator::Drop { next: target, .. } => {
                     block_id = target;
                 }
@@ -311,18 +360,79 @@ impl Machine {
                     let case = mir.cases[cases].iter().find(|case| case.value == value);
                     block_id = case.map_or(otherwise, |case| case.target);
                 }
-                Terminator::Call { callee, args, .. } => {
+                Terminator::Assert { cond, kind, next } => {
+                    match self.scalar(program, mir, locals, cond) {
+                        Ok((_, 1)) => block_id = next,
+                        Ok((_, bits)) => {
+                            debug_assert_eq!(bits, 0, "a `bool` is 0 or 1");
+                            let at = at(block.node);
+                            return Some(Outcome::Panicked { kind, at });
+                        }
+                        Err(what) => return undefined(what),
+                    }
+                }
+                Terminator::Call {
+                    callee,
+                    args,
+                    dest,
+                    next,
+                } => {
                     let args = &mir.operands[args];
+                    let (callee, through) = match callee {
+                        Callee::Instance(callee) => (callee, false),
+                        Callee::Virtual { slot, .. } => {
+                            match self.table_of(program, mir, locals, args[0]) {
+                                Ok(table) => (program.vtable_slot(table, slot), true),
+                                Err(what) => return undefined(what),
+                            }
+                        }
+                        Callee::Item { .. } | Callee::Fn(_) => {
+                            unreachable!("a call of a body that runs is of its instance")
+                        }
+                    };
                     self.frames.last_mut().expect("a frame runs").block = block_id;
-                    if program.defs[callee].kind == DefKind::ExternFn {
+                    if let Some(intrinsic) = program.intrinsic_of(callee) {
+                        if intrinsic == Intrinsic::Syscall {
+                            self.args.clear();
+                            self.arg_texts.clear();
+                            for &arg in args {
+                                match self.scalar(program, mir, locals, arg) {
+                                    Ok((scalar, bits)) => {
+                                        self.args.push(ExternArg::Value(scalar.value(bits)));
+                                    }
+                                    Err(what) => return undefined(what),
+                                }
+                            }
+                            self.is_waiting = true;
+                            return Some(Outcome::Extern(ExternCall::Syscall));
+                        }
+                        if let Err(what) =
+                            self.heap_call(program, mir, locals, intrinsic, args, dest)
+                        {
+                            return undefined(what);
+                        }
+                        block_id = next;
+                        continue;
+                    }
+                    if program.is_extern(callee) {
                         self.args.clear();
                         self.arg_texts.clear();
                         let (params, _) = program.signature_types(callee);
-                        for (&arg, &param) in args.iter().zip(params) {
-                            let arg = match program.repr(param) {
+                        for (nth, &arg) in args.iter().enumerate() {
+                            // Past a variadic function's parameters an argument is of its
+                            // own type, a number or a raw pointer.
+                            let repr = match params.get(nth) {
+                                Some(&param) => program.repr(param),
+                                None => match self.operand_repr(program, mir, locals, arg) {
+                                    Ok(repr) => repr,
+                                    Err(what) => return undefined(what),
+                                },
+                            };
+                            let arg = match repr {
                                 Repr::Pair(..) => self
                                     .extern_text(program, mir, locals, arg)
                                     .map(ExternArg::Text),
+                                Repr::Scalar(Scalar::Pointer) => Ok(ExternArg::Pointer),
                                 Repr::Scalar(_) | Repr::Aggregate => self
                                     .scalar(program, mir, locals, arg)
                                     .map(|(scalar, bits)| ExternArg::Value(scalar.value(bits))),
@@ -333,7 +443,8 @@ impl Machine {
                             }
                         }
                         self.is_waiting = true;
-                        return Some(Outcome::Extern(ExternCall { callee }));
+                        let callee = program.instance(callee).def;
+                        return Some(Outcome::Extern(ExternCall::Function { callee }));
                     }
                     if self.enter(program, callee).is_err() {
                         return Some(Outcome::TooDeep { at: at(block.node) });
@@ -345,7 +456,17 @@ impl Machine {
                         let to = AllocationId::new(callee_locals + param.index());
                         let to = self.memory.start(to);
                         let ty = callee_mir.locals[param].ty;
-                        if let Err(what) = self.store(program, mir, locals, arg, to, ty) {
+                        // A closure a `fn` owns is given where it is, and its function takes
+                        // it by value.
+                        let stored = if through
+                            && nth == 0
+                            && !matches!(program.types[ty], TyKind::Ref { .. })
+                        {
+                            self.given_where(program, mir, locals, arg, to, ty)
+                        } else {
+                            self.store(program, mir, locals, arg, to, ty)
+                        };
+                        if let Err(what) = stored {
                             return undefined(what);
                         }
                     }
@@ -353,24 +474,25 @@ impl Machine {
                 }
                 Terminator::Return => {
                     self.frames.pop();
+                    let result = AllocationId::new(locals + Mir::RESULT.index());
+                    let result = self.memory.start(result);
                     let Some(&caller) = self.frames.last() else {
-                        self.memory.leave(locals);
+                        // Its locals stay, for its result to be read.
+                        self.result = Some(result);
                         return Some(Outcome::Returned);
                     };
-                    let caller_mir = program.mir(caller.def);
+                    let caller_mir = program.mir(caller.instance);
                     let call = &caller_mir.blocks[caller.block];
                     let Terminator::Call { dest, next, .. } = call.terminator else {
                         unreachable!("a caller waits at a call");
                     };
                     // The result goes to its place as the caller has it when the call ends.
-                    let result = AllocationId::new(locals + Mir::RESULT.index());
-                    let result = self.memory.start(result);
                     let copied = self
                         .place(program, caller_mir, caller.locals, dest)
-                        .and_then(|(to, ty)| self.memory.copy(result, to, Self::size(program, ty)));
+                        .and_then(|to| self.memory.copy(result, to.at, Self::size(program, to.ty)));
                     self.memory.leave(locals);
                     if let Err(what) = copied {
-                        let at = program.location(caller.def, call.node);
+                        let at = program.location(program.instance(caller.instance).def, call.node);
                         return Some(Outcome::Undefined { what, at });
                     }
                     self.frames.last_mut().expect("the caller's frame").block = next;
@@ -386,19 +508,20 @@ impl Machine {
         layout.expect("a type in a checked body has a layout").size
     }
 
-    /// Where a place of the frame whose locals start at `locals` is, and the type it holds:
-    /// through each reference on the way, which may reach nothing.
+    /// Where a place of the frame whose locals start at `locals` is, the type it holds, and
+    /// the number of values of a slice: through each reference on the way, which may reach
+    /// nothing, and each index, which may be past the last value.
     fn place(
         &self,
         program: &Program,
         mir: &Mir,
         locals: u32,
         place: Place,
-    ) -> Result<(Pointer, TyId), Undefined> {
-        let mut at = self
-            .memory
-            .start(AllocationId::new(locals + place.local.index()));
+    ) -> Result<Located, Undefined> {
+        let local = |local: LocalId| AllocationId::new(locals + local.index());
+        let mut at = self.memory.start(local(place.local));
         let mut ty = mir.locals[place.local].ty;
+        let mut len = None;
         for &projection in mir.projection(place) {
             match projection {
                 Projection::Field(field) => {
@@ -407,16 +530,88 @@ impl Machine {
                     at.offset += field.offset;
                     ty = field.ty;
                 }
+                Projection::VariantField { variant, field } => {
+                    let field = program.variant_field_slot(ty, variant, field);
+                    at.offset += field.offset;
+                    ty = field.ty;
+                }
                 Projection::Deref => {
+                    len = match program.repr(ty) {
+                        Repr::Pair(..) => {
+                            let mut second = at;
+                            second.offset += Repr::PAIR_SECOND;
+                            Some(self.memory.read(second, Self::USIZE.size())?)
+                        }
+                        Repr::Scalar(_) | Repr::Aggregate => None,
+                    };
+                    let through = ty;
                     at = self.memory.read_pointer(at)?;
                     ty = program.pointee(ty);
+                    // A reference is aligned as it is made; a pointer, where it is read
+                    // through.
+                    if let TyKind::Ptr { .. } = program.types[through] {
+                        let layout = program.layout(ty);
+                        let layout = layout.expect("a type in a checked body has a layout");
+                        self.memory.aligned(at, layout.align)?;
+                    }
+                }
+                Projection::Index(index) => {
+                    let index = self.usize(local(index))?;
+                    let count = Self::count(program, ty, len.take());
+                    if index >= count {
+                        return Err(Undefined::OutOfBounds);
+                    }
+                    ty = program.elem(ty);
+                    at.offset += index * program.stride(ty);
+                }
+                Projection::Range { start, end } => {
+                    let (start, end) = (self.usize(local(start))?, self.usize(local(end))?);
+                    let count = Self::count(program, ty, len);
+                    if start > end || end > count {
+                        return Err(Undefined::OutOfBounds);
+                    }
+                    let elem = program.elem(ty);
+                    at.offset += start * program.stride(elem);
+                    len = Some(end - start);
+                    let slice = program.types.get(&TyKind::Slice(elem));
+                    ty = slice.expect("a slice a place ranges over is interned");
                 }
             }
         }
-        Ok((at, ty))
+        Ok(Located { at, ty, len })
+    }
+
+    /// The number of values of an array or a slice, `ty`: what its type states, or else
+    /// `len`, what the reference it is reached through holds.
+    fn count(program: &Program, ty: TyId, len: Option<u64>) -> u64 {
+        let count = program.array_len(ty).or(len);
+        count.expect("a slice is reached through a reference, which holds its number of values")
+    }
+
+    /// The `usize` a local holds.
+    fn usize(&self, local: AllocationId) -> Result<u64, Undefined> {
+        self.memory
+            .read(self.memory.start(local), Self::USIZE.size())
     }
 
     /// The bits of an operand that fits a register, and what they stand for.
+    /// How the value an operand reads is held.
+    fn operand_repr(
+        &self,
+        program: &Program,
+        mir: &Mir,
+        locals: u32,
+        operand: Operand,
+    ) -> Result<Repr, Undefined> {
+        Ok(match operand {
+            Operand::Copy(place) | Operand::Move(place) => {
+                program.repr(self.place(program, mir, locals, place)?.ty)
+            }
+            Operand::Const(value) => Repr::Scalar(program.values[value].scalar()),
+            Operand::Global(_) => Repr::Aggregate,
+        })
+    }
+
     fn scalar(
         &self,
         program: &Program,
@@ -430,8 +625,9 @@ impl Machine {
                 let value = program.values[value];
                 return Ok((value.scalar(), value.bits()));
             }
+            Operand::Global(_) => unreachable!("a comptime value of bytes fits no register"),
         };
-        let (at, ty) = self.place(program, mir, locals, place)?;
+        let Located { at, ty, .. } = self.place(program, mir, locals, place)?;
         let Repr::Scalar(scalar) = program.repr(ty) else {
             unreachable!("an operand that is computed with fits a register");
         };
@@ -441,6 +637,7 @@ impl Machine {
             match scalar {
                 // Held extended to its bytes, which a narrower read cuts off.
                 Scalar::Int(ty) => int::extend(ty, raw),
+                Scalar::Bool if raw > 1 => return Err(Undefined::Invalid),
                 Scalar::Bool | Scalar::Float(_) | Scalar::Pointer | Scalar::Unit => raw,
             },
         ))
@@ -469,14 +666,15 @@ impl Machine {
                 };
                 self.literal(program, text)
             }
+            Operand::Global(_) => unreachable!("a comptime value of bytes is no `&Str`"),
             Operand::Copy(place) | Operand::Move(place) => {
-                let (at, _) = self.place(program, mir, locals, place)?;
+                let at = self.place(program, mir, locals, place)?.at;
                 let mut len = at;
                 // Inside the reference, whose size is two words.
                 len.offset += Repr::PAIR_SECOND;
                 (
                     self.memory.read_pointer(at)?,
-                    self.memory.read(len, Scalar::Int(IntType::Usize).size())?,
+                    self.memory.read(len, Self::USIZE.size())?,
                 )
             }
         };
@@ -499,10 +697,23 @@ impl Machine {
         ty: TyId,
     ) -> Result<(), Undefined> {
         match operand {
-            Operand::Copy(place) | Operand::Move(place) => {
-                let (from, _) = self.place(program, mir, locals, place)?;
-                self.memory.copy(from, to, Self::size(program, ty))
-            }
+            // A value that fits a register is read as its type, as Miri checks a typed
+            // copy: a pointer is one, and a number holds no byte of one.
+            Operand::Copy(place) | Operand::Move(place) => match program.repr(ty) {
+                Repr::Scalar(Scalar::Pointer) => {
+                    let from = self.place(program, mir, locals, place)?.at;
+                    let pointer = self.memory.read_pointer(from)?;
+                    self.memory.write_pointer(to, pointer)
+                }
+                Repr::Scalar(scalar) => {
+                    let (_, bits) = self.scalar(program, mir, locals, operand)?;
+                    self.memory.write(to, scalar.size(), bits)
+                }
+                Repr::Pair(..) | Repr::Aggregate => {
+                    let from = self.place(program, mir, locals, place)?.at;
+                    self.memory.copy(from, to, Self::size(program, ty))
+                }
+            },
             Operand::Const(value) => match program.values[value] {
                 // A `&Str`: where the text is, then its length.
                 Value::Str(text) => {
@@ -510,11 +721,65 @@ impl Machine {
                     self.memory.write_pointer(to, bytes)?;
                     let mut to = to;
                     to.offset += Repr::PAIR_SECOND;
-                    self.memory
-                        .write(to, Scalar::Int(IntType::Usize).size(), len)
+                    self.memory.write(to, Self::USIZE.size(), len)
                 }
                 value => self.memory.write(to, value.scalar().size(), value.bits()),
             },
+            Operand::Global(global) => self.memory.write_bytes(to, program.global(global).1),
+        }
+    }
+
+    /// What the function called first returned, of the type `ty`: a value, or its bytes,
+    /// which are appended to `bytes`, padding as zeros.
+    pub(crate) fn result(
+        &self,
+        program: &Program,
+        ty: TyId,
+        bytes: &mut Vec<u8>,
+    ) -> Result<Returned, Undefined> {
+        let at = self.result.expect("the function called first returned");
+        let size = Self::size(program, ty);
+        if let Repr::Pair(..) = program.repr(ty) {
+            let pointee = match program.types[ty] {
+                TyKind::Ref { pointee, .. } => pointee,
+                // Where its closure is, in the run that made it.
+                TyKind::Fn(_) => return Ok(Returned::Reference),
+                _ => unreachable!("a pair is a reference to a value of no size known, or a `fn`"),
+            };
+            // A slice is of an array the run made, which ends with it.
+            if program.types[pointee] != TyKind::Str {
+                return Ok(Returned::Reference);
+            }
+            let pointer = self.memory.read_pointer(at)?;
+            let mut len = at;
+            len.offset += Repr::PAIR_SECOND;
+            let len = self.memory.read(len, Self::USIZE.size())?;
+            let text = self
+                .texts
+                .iter()
+                .find(|&(&text, &bytes)| bytes == pointer && self.literal(program, text).1 == len);
+            return Ok(text.map_or(Returned::Reference, |(&text, _)| {
+                Returned::Value(Value::Str(text))
+            }));
+        }
+        if self.memory.has_pointers(at, size) {
+            return Ok(Returned::Reference);
+        }
+        match program.repr(ty) {
+            Repr::Scalar(Scalar::Pointer) => Ok(Returned::Reference),
+            Repr::Scalar(scalar) => {
+                let bits = self.memory.read(at, scalar.size())?;
+                let bits = match scalar {
+                    Scalar::Int(ty) => int::extend(ty, bits),
+                    _ => bits,
+                };
+                Ok(Returned::Value(scalar.value(bits)))
+            }
+            Repr::Aggregate => {
+                self.memory.copy_out(at, size, bytes)?;
+                Ok(Returned::Bytes)
+            }
+            Repr::Pair(..) => unreachable!("read above"),
         }
     }
 
@@ -526,7 +791,7 @@ impl Machine {
         place: Place,
         value: Rvalue,
     ) -> Result<(), Stop> {
-        let (to, ty) = self.place(program, mir, locals, place)?;
+        let Located { at: to, ty, .. } = self.place(program, mir, locals, place)?;
         match value {
             Rvalue::Use(operand) => self.store(program, mir, locals, operand, to, ty)?,
             Rvalue::Binary { op, lhs, rhs } => {
@@ -558,9 +823,66 @@ impl Machine {
                 };
                 self.memory.write(to, scalar.size(), bits)?;
             }
+            Rvalue::Convert {
+                conversion,
+                operand,
+                to: target,
+            } => {
+                let (scalar, operand) = self.scalar(program, mir, locals, operand)?;
+                let from = match scalar {
+                    Scalar::Int(ty) => NumberType::Int(ty),
+                    Scalar::Float(ty) => NumberType::Float(ty),
+                    Scalar::Bool | Scalar::Pointer | Scalar::Unit => {
+                        unreachable!("a conversion takes a number, as it is checked")
+                    }
+                };
+                let bits = conversion.eval(from, target, operand)?;
+                let result = match (conversion, target) {
+                    (Conversion::Fits, _) => Scalar::Bool,
+                    (_, NumberType::Int(ty)) => Scalar::Int(ty),
+                    (_, NumberType::Float(ty)) => Scalar::Float(ty),
+                };
+                self.memory.write(to, result.size(), bits)?;
+            }
+            // To a slice, with its number of values after where it is.
             Rvalue::Ref { place, .. } => {
-                let (pointer, _) = self.place(program, mir, locals, place)?;
+                let lent = self.place(program, mir, locals, place)?;
+                self.memory.write_pointer(to, lent.at)?;
+                if let Some(len) = lent.len {
+                    self.write_second(to, len)?;
+                }
+            }
+            Rvalue::Len(place) => {
+                let of = self.place(program, mir, locals, place)?;
+                let len = Self::count(program, of.ty, of.len);
+                self.memory.write(to, Self::USIZE.size(), len)?;
+            }
+            Rvalue::Erase { operand, ty } => {
+                let (Operand::Copy(reference) | Operand::Move(reference)) = operand else {
+                    unreachable!("a reference made a `dyn`'s is no constant");
+                };
+                let reference = self.place(program, mir, locals, reference)?;
+                let pointer = self.memory.read_pointer(reference.at)?;
                 self.memory.write_pointer(to, pointer)?;
+                let table = program.vtable(program.pointee(reference.ty), ty);
+                self.write_second(to, u64::from(table.index()))?;
+            }
+            Rvalue::Own { place, ty } => {
+                let closure = self.place(program, mir, locals, place)?;
+                self.memory.write_pointer(to, closure.at)?;
+                let table = program.vtable(closure.ty, ty);
+                self.write_second(to, u64::from(table.index()))?;
+            }
+            Rvalue::Unsize(operand) => {
+                let (Operand::Copy(reference) | Operand::Move(reference)) = operand else {
+                    unreachable!("a reference to an array is no constant");
+                };
+                let reference = self.place(program, mir, locals, reference)?;
+                let array = program.pointee(reference.ty);
+                let pointer = self.memory.read_pointer(reference.at)?;
+                self.memory.write_pointer(to, pointer)?;
+                let len = program.array_len(array);
+                self.write_second(to, len.expect("an array states its number of values"))?;
             }
             Rvalue::Aggregate { ty, fields } => {
                 for (nth, &operand) in (0..).zip(&mir.operands[fields]) {
@@ -570,8 +892,196 @@ impl Machine {
                     self.store(program, mir, locals, operand, to, field.ty)?;
                 }
             }
+            // The tag, then the variant's fields: the bytes of the others stay as they were.
+            Rvalue::Variant {
+                ty,
+                variant,
+                fields,
+            } => {
+                let tag = Scalar::Int(program.tag(ty));
+                self.memory.write(to, tag.size(), u64::from(variant))?;
+                for (nth, &operand) in (0..).zip(&mir.operands[fields]) {
+                    let field = program.variant_field_slot(ty, variant, nth);
+                    let mut to = to;
+                    to.offset += field.offset;
+                    self.store(program, mir, locals, operand, to, field.ty)?;
+                }
+            }
+            Rvalue::Discriminant(place) => {
+                let of = self.place(program, mir, locals, place)?;
+                let tag = Scalar::Int(program.tag(of.ty));
+                let bits = self.memory.read(of.at, tag.size())?;
+                if bits
+                    >= u64::try_from(program.variants_of(of.ty).len())
+                        .expect("a `usize` is 64 bits at most")
+                {
+                    return Err(Undefined::Invalid.into());
+                }
+                self.memory.write(to, tag.size(), bits)?;
+            }
+            Rvalue::Pointer(operand) | Rvalue::Cast(operand) => {
+                self.store(program, mir, locals, operand, to, ty)?;
+            }
+            Rvalue::Offset {
+                step,
+                pointer,
+                count,
+            } => {
+                let (Operand::Copy(pointer) | Operand::Move(pointer)) = pointer else {
+                    unreachable!("a pointer is no constant");
+                };
+                let pointer = self.place(program, mir, locals, pointer)?;
+                let (_, count) = self.scalar(program, mir, locals, count)?;
+                let stride = program.stride(program.pointee(pointer.ty));
+                let at = self.memory.read_pointer(pointer.at)?;
+                let moved = self.memory.moved(at, count.checked_mul(stride), step)?;
+                self.memory.write_pointer(to, moved)?;
+            }
+            Rvalue::Measure { measure, ty } => {
+                let layout = program.layout(ty);
+                let layout = layout.expect("a type in a checked body has a layout");
+                let bits = match measure {
+                    Measure::Size => layout.size,
+                    Measure::Align => layout.align,
+                };
+                self.memory.write(to, Self::USIZE.size(), bits)?;
+            }
+            Rvalue::Distance { pointer, origin } => {
+                let [pointer, origin] = [pointer, origin].map(|operand| {
+                    let (Operand::Copy(place) | Operand::Move(place)) = operand else {
+                        unreachable!("a pointer is no constant");
+                    };
+                    self.place(program, mir, locals, place)
+                });
+                let (pointer, origin) = (pointer?, origin?);
+                let stride = program.stride(program.pointee(pointer.ty));
+                let bytes = self.memory.distance(
+                    self.memory.read_pointer(pointer.at)?,
+                    self.memory.read_pointer(origin.at)?,
+                )?;
+                let stride = i64::try_from(stride).expect("a value's size is below the memory's");
+                if stride == 0 || bytes % stride != 0 {
+                    return Err(Undefined::Apart.into());
+                }
+                self.memory
+                    .write(to, Self::USIZE.size(), (bytes / stride).cast_unsigned())?;
+            }
+            // A pointer of the run has no address: its bytes are read as a number's, which
+            // is undefined.
+            Rvalue::Address(operand) => {
+                let (Operand::Copy(place) | Operand::Move(place)) = operand else {
+                    unreachable!("a pointer is no constant");
+                };
+                let from = self.place(program, mir, locals, place)?;
+                let bits = self.memory.read(from.at, Self::USIZE.size())?;
+                self.memory.write(to, Self::USIZE.size(), bits)?;
+            }
+            // The bytes of a pointer made of a number hold that number, and reach nothing.
+            Rvalue::FromAddress(operand) => {
+                let (_, bits) = self.scalar(program, mir, locals, operand)?;
+                self.memory.write(to, Self::USIZE.size(), bits)?;
+            }
         }
         Ok(())
+    }
+
+    /// Runs a call of `heap_alloc` or `heap_free`, of `args`, whose result goes to `dest`:
+    /// a block of the heap is the memory's own, as Miri keeps one allocation a `malloc`, so a
+    /// use after a free and a free of what was not given are found.
+    fn heap_call(
+        &mut self,
+        program: &Program,
+        mir: &Mir,
+        locals: u32,
+        intrinsic: Intrinsic,
+        args: &[Operand],
+        dest: Place,
+    ) -> Result<(), Undefined> {
+        let number = |machine: &Self, nth: usize| {
+            machine
+                .scalar(program, mir, locals, args[nth])
+                .map(|(_, bits)| bits)
+        };
+        match intrinsic {
+            Intrinsic::HeapAlloc => {
+                let layout = Layout {
+                    size: number(self, 0)?,
+                    align: number(self, 1)?,
+                };
+                let to = self.place(program, mir, locals, dest)?;
+                let option = to.ty;
+                let tag = Scalar::Int(program.tag(option));
+                let (some, none) = program.option_variants();
+                match self.memory.heap_alloc(layout) {
+                    Ok(block) => {
+                        self.memory.write(to.at, tag.size(), u64::from(some))?;
+                        let mut at = to.at;
+                        at.offset += program.variant_field_slot(option, some, 0).offset;
+                        self.memory.write_pointer(at, block)
+                    }
+                    Err(Full) => self.memory.write(to.at, tag.size(), u64::from(none)),
+                }
+            }
+            Intrinsic::HeapFree => {
+                let (Operand::Copy(pointer) | Operand::Move(pointer)) = args[0] else {
+                    unreachable!("a pointer is no constant");
+                };
+                let pointer = self.place(program, mir, locals, pointer)?;
+                let block = self.memory.read_pointer(pointer.at)?;
+                let layout = Layout {
+                    size: number(self, 1)?,
+                    align: number(self, 2)?,
+                };
+                self.memory.heap_free(block, layout)
+            }
+            _ => unreachable!("the heap's calls are these two"),
+        }
+    }
+
+    /// The table the second word of `reference`, a reference to a `dyn`, names.
+    fn table_of(
+        &self,
+        program: &Program,
+        mir: &Mir,
+        locals: u32,
+        reference: Operand,
+    ) -> Result<VTableId, Undefined> {
+        let (Operand::Copy(reference) | Operand::Move(reference)) = reference else {
+            unreachable!("a reference to a `dyn` is no constant");
+        };
+        let mut second = self.place(program, mir, locals, reference)?.at;
+        second.offset += Repr::PAIR_SECOND;
+        let table = self.memory.read(second, Self::USIZE.size())?;
+        let table = u32::try_from(table).expect("a table's id is one a reference was given");
+        Ok(VTableId::new(table))
+    }
+
+    /// Copies the value of the type `ty` the first word of the `fn` `owner` points to, to
+    /// `to`.
+    fn given_where(
+        &mut self,
+        program: &Program,
+        mir: &Mir,
+        locals: u32,
+        owner: Operand,
+        to: Pointer,
+        ty: TyId,
+    ) -> Result<(), Undefined> {
+        let (Operand::Copy(owner) | Operand::Move(owner)) = owner else {
+            unreachable!("a `fn` is no constant");
+        };
+        let owner = self.place(program, mir, locals, owner)?.at;
+        let from = self.memory.read_pointer(owner)?;
+        self.memory.copy(from, to, Self::size(program, ty))
+    }
+
+    /// Writes the second word of a reference that is two, at `to`, after its address: the
+    /// length of a slice, or the table of a `dyn`.
+    fn write_second(&mut self, to: Pointer, len: u64) -> Result<(), Undefined> {
+        let mut second = to;
+        // Inside the reference, whose size is two words.
+        second.offset += Repr::PAIR_SECOND;
+        self.memory.write(second, Self::USIZE.size(), len)
     }
 }
 

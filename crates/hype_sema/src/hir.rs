@@ -1,19 +1,24 @@
 use alloc::string::String;
+use alloc::vec::Vec;
 use core::fmt::{self, Write};
+use core::ops::Range;
 
-use hype_collections::{Id, IdList, ListPool, SideTable, Table};
-use hype_syntax::{Mutability, NodeId};
+use hype_collections::{Id, IdList, ListPool, SideTable, Table, index};
+use hype_syntax::{Mutability, NodeId, NumberType};
 
 use crate::program::Program;
+use crate::program::comptime::GlobalId;
 use crate::program::def::DefId;
 use crate::program::package::Symbol;
-use crate::program::ty::{TyId, TyKind};
+use crate::program::ty::{ArgsId, TyId, TyKind};
 use crate::value::ValueId;
 use crate::value::bin_op::BinOp;
+use crate::value::conversion::Conversion;
 use crate::value::un_op::UnOp;
 
 pub(crate) type ExprId = Id<Expr>;
 pub(crate) type BindingId = Id<Binding>;
+pub(crate) type PatId = Id<Pat>;
 
 /// One function's body, with the type of everything in it. It lives from the check of the
 /// body to its lowering.
@@ -26,9 +31,65 @@ pub(crate) struct Hir {
     pub(crate) lists: ListPool<Expr>,
     /// The parameters first, in their order.
     pub(crate) bindings: Table<Binding>,
+    pub(crate) pats: Table<Pat>,
+    /// The type of the value each pattern matches.
+    pub(crate) pat_tys: SideTable<Pat, TyId>,
+    /// Where each pattern is written, in the tree of the function's file.
+    pub(crate) pat_nodes: SideTable<Pat, NodeId>,
+    pub(crate) pat_lists: ListPool<Pat>,
     pub(crate) param_count: u32,
     /// The body's block.
     pub(crate) root: ExprId,
+    /// Each closure written in the body, in the order written.
+    pub(crate) closures: Vec<ClosureBody>,
+    /// What each closure captures, each one's a run in the order of its fields.
+    pub(crate) captures: Vec<Capture>,
+}
+
+/// A closure's own body, whose expressions and bindings are among its function's.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ClosureBody {
+    pub(crate) def: DefId,
+    /// Its own type, a struct of what it captures.
+    pub(crate) ty: TyId,
+    /// Its value.
+    pub(crate) root: ExprId,
+    /// The bindings of its parameters, in their order.
+    pub(crate) params: Range<u32>,
+    /// Its run of the body's `captures`.
+    pub(crate) captures: Range<u32>,
+    pub(crate) env: Env,
+    pub(crate) ret: TyId,
+}
+
+/// How a closure's function is given its captures, as the closure is taken: `&fn`,
+/// `&mut fn` or `fn`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Env {
+    Shared,
+    Mutable,
+    /// By value: the closure is called once, and its function owns it.
+    Owned,
+}
+
+/// A binding of the function a closure is written in, which the closure uses.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Capture {
+    pub(crate) binding: BindingId,
+    pub(crate) by: CaptureBy,
+    /// Where the closure first names it.
+    pub(crate) node: NodeId,
+}
+
+/// How a closure holds a binding it captures.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CaptureBy {
+    /// A `&` to it: the closure reads it.
+    Ref,
+    /// A `&mut` to it: the closure changes it, or what a `&mut` in it refers to.
+    Mut,
+    /// Its value, moved into the closure: `move`.
+    Value,
 }
 
 /// How a reference lends its place.
@@ -85,20 +146,37 @@ pub(crate) enum Expr {
     Literal(ValueId),
     /// A binding read, or written where it is assigned.
     Binding(BindingId),
-    /// `let` and `mut`: the binding starts with the value.
+    /// `let` and `mut`: what the pattern binds starts with the value. The pattern matches
+    /// every value.
     Let {
-        binding: BindingId,
+        pat: PatId,
         value: ExprId,
     },
+    /// A call of `callee` with the arguments of its generic parameters, `generics`.
     Call {
         callee: DefId,
+        generics: ArgsId,
         args: IdList<Self>,
     },
-    /// A struct value. `inits` are `Init`s in the order written, one a field.
+    /// A call of the closure a `fn`, `callee`, holds or a `&fn` or a `&mut fn` refers to.
+    CallFn {
+        callee: ExprId,
+        args: IdList<Self>,
+    },
+    /// A closure, a struct of what it captures, given where a `fn` is taken by value: the
+    /// `fn` keeps it where it is made.
+    Own(ExprId),
+    /// A struct value, a tuple's, or a closure's of what it captures. `inits` are `Init`s in
+    /// the order written, one a field.
     Struct {
         inits: IdList<Self>,
     },
-    /// `field` is the field's position in its struct.
+    /// A value of the variant at the position `variant` of its enum, `inits` as a struct's.
+    Variant {
+        variant: u32,
+        inits: IdList<Self>,
+    },
+    /// `field` is the field's position in its struct, tuple or variant.
     Init {
         field: u32,
         value: ExprId,
@@ -107,9 +185,44 @@ pub(crate) enum Expr {
         base: ExprId,
         field: u32,
     },
+    /// The bytes a `comptime` binding computed, copied where it is named.
+    Global(GlobalId),
+    /// `[a, b, c]`: an array of the values in the order written.
+    Array {
+        items: IdList<Self>,
+    },
+    /// `base[index]`: the value of an array or a slice at the position `index`, a `usize`.
+    Index {
+        base: ExprId,
+        index: ExprId,
+    },
+    /// `base[start..end]`: the values of an array or a slice from `start` up to `end`, a
+    /// slice, which is borrowed or indexed.
+    Slice {
+        base: ExprId,
+        start: ExprId,
+        end: ExprId,
+    },
+    /// The number of values of the array or the slice the place holds, a `usize`.
+    Len(ExprId),
+    /// A `&Array[T, N]` or a `&mut Array[T, N]` taken where its place states a `&[T]` or a
+    /// `&mut [T]`: a reference to a slice of every value of the array. Or a `&T` or a
+    /// `&mut T` taken where its place states a `&dyn Trait` or a `&mut dyn Trait` that `T`
+    /// implements. Or a `&` or a `&mut` to a closure taken where its place states a `&fn`
+    /// or a `&mut fn`.
+    Unsize(ExprId),
+    /// A reference or a pointer taken where its place states a pointer to what it refers to:
+    /// the pointer.
+    Pointer(ExprId),
     Unary {
         op: UnOp,
         operand: ExprId,
+    },
+    /// A number of one type as one of the type `to`, or whether it fits it.
+    Convert {
+        conversion: Conversion,
+        value: ExprId,
+        to: NumberType,
     },
     Binary {
         op: BinOp,
@@ -157,11 +270,44 @@ pub(crate) enum Expr {
     Loop {
         body: ExprId,
     },
+    /// `arms` are `Arm`s, in the order written. Where the scrutinee is a place, the arms
+    /// read it, and copy what they bind; anything else, a value or a place given with
+    /// `.move()`, an arm takes apart.
+    Match {
+        scrutinee: ExprId,
+        arms: IdList<Self>,
+    },
+    /// An arm of a `match`: `value` is what the match is where the pattern matches.
+    Arm {
+        pat: PatId,
+        value: ExprId,
+    },
+    /// `defer call`: the call is made where the block it is in exits, but by a panic.
+    Defer(ExprId),
     Break,
     Continue,
     Return(Option<ExprId>),
     /// Where an error is already reported.
     Error,
+}
+
+/// What a value is matched against, in a `let` or an arm of a `match`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Pat {
+    /// `_`
+    Wild,
+    /// A name: it matches anything, and binds it.
+    Binding(BindingId),
+    /// A number or a `bool`: an expression of the body, the `Literal` the value equals.
+    Literal(ExprId),
+    /// A struct's, a tuple's or `()`'s fields: a pattern each, in the order of the type's
+    /// fields.
+    Fields(IdList<Self>),
+    /// The variant at the position `variant` of its enum, a pattern for each of its fields in
+    /// their order.
+    Variant { variant: u32, fields: IdList<Self> },
+    /// `A | B`: the sides in the order written, each binding the same bindings.
+    Or(IdList<Self>),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -177,6 +323,7 @@ impl Hir {
         let is_known = |&ty: &TyId| program.types[ty] != TyKind::Error;
         is_known(&ret)
             && self.tys.iter().all(is_known)
+            && self.pat_tys.iter().all(is_known)
             && self.bindings.iter().all(|binding| is_known(&binding.ty))
             && self.exprs.iter().all(|&expr| expr != Expr::Error)
     }
@@ -198,6 +345,36 @@ impl Hir {
         }
         writeln!(out, ") -> {}", program.ty_name(ret)).expect(written);
         self.dump_expr(program, self.root, "", 1, out);
+        for closure in &self.closures {
+            write!(out, "{}(", program.def_path(closure.def)).expect(written);
+            for (nth, binding) in closure.params.clone().enumerate() {
+                if nth > 0 {
+                    out.push_str(", ");
+                }
+                let binding = BindingId::new(binding);
+                let name = self.binding_name(program, binding);
+                let ty = program.ty_name(self.bindings[binding].ty);
+                write!(out, "{name}: {ty}").expect(written);
+            }
+            writeln!(out, ") -> {}", program.ty_name(closure.ret)).expect(written);
+            let captures =
+                index::to_usize(closure.captures.start)..index::to_usize(closure.captures.end);
+            if !captures.is_empty() {
+                out.push_str("  captures");
+                for (nth, capture) in self.captures[captures].iter().enumerate() {
+                    let by = match capture.by {
+                        CaptureBy::Ref => "&",
+                        CaptureBy::Mut => "&mut ",
+                        CaptureBy::Value => "",
+                    };
+                    let separator = if nth == 0 { " " } else { ", " };
+                    let name = self.binding_name(program, capture.binding);
+                    write!(out, "{separator}{by}{name}").expect(written);
+                }
+                out.push('\n');
+            }
+            self.dump_expr(program, closure.root, "", 1, out);
+        }
     }
 
     fn binding_name<'a>(&self, program: &'a Program, id: BindingId) -> BindingName<'a> {
@@ -226,24 +403,76 @@ impl Hir {
         // What the expression holds, in the order it is evaluated.
         let mut children: [(&str, Option<ExprId>); 3] = [("", None); 3];
         let mut list = IdList::default();
+        // A pattern written under the line, before the children.
+        let mut pat_line = None;
+        // The variant whose fields `list` sets.
+        let mut variant_of = None;
         match self.exprs[expr] {
             Expr::Literal(value) => write!(out, "Literal {}", program.value_text(value)),
-            Expr::Binding(id) => write!(out, "Binding {}", binding(id)),
-            Expr::Let { binding: id, value } => {
-                children[0] = ("", Some(value));
-                let mutability = match self.bindings[id].mutability {
-                    Mutability::Shared => "",
-                    Mutability::Mutable => "mut ",
-                };
-                write!(out, "Let {mutability}{}", binding(id))
+            Expr::Global(global) => {
+                let def = program.globals[global].def;
+                write!(out, "Comptime {}", program.def_path(def))
             }
-            Expr::Call { callee, args } => {
+            Expr::Binding(id) => write!(out, "Binding {}", binding(id)),
+            // One that binds a name alone is written as its name.
+            Expr::Let { pat, value } => {
+                children[0] = ("", Some(value));
+                if let Pat::Binding(id) = self.pats[pat] {
+                    let mutability = match self.bindings[id].mutability {
+                        Mutability::Shared => "",
+                        Mutability::Mutable => "mut ",
+                    };
+                    write!(out, "Let {mutability}{}", binding(id))
+                } else {
+                    pat_line = Some(pat);
+                    out.write_str("Let")
+                }
+            }
+            Expr::Call {
+                callee,
+                generics,
+                args,
+            } => {
                 list = args;
-                write!(out, "Call {}", program.item_name(callee))
+                let generics = program.args_text(generics);
+                write!(out, "Call {}{generics}", program.item_name(callee))
+            }
+            Expr::CallFn { callee, args } => {
+                children[0] = ("", Some(callee));
+                list = args;
+                out.write_str("CallFn")
+            }
+            Expr::Own(closure) => {
+                children[0] = ("", Some(closure));
+                out.write_str("Own")
             }
             Expr::Struct { inits } => {
                 list = inits;
-                out.write_str("Struct")
+                out.write_str(match program.types[self.tys[expr]] {
+                    TyKind::Tuple(_) => "Tuple",
+                    TyKind::Closure(_) => "Closure",
+                    _ => "Struct",
+                })
+            }
+            Expr::Variant { variant, inits } => {
+                list = inits;
+                variant_of = Some(variant);
+                let ty = self.tys[expr];
+                write!(out, "Variant {}", program.variant_name(ty, variant))
+            }
+            Expr::Match { scrutinee, arms } => {
+                children[0] = ("", Some(scrutinee));
+                list = arms;
+                out.write_str("Match")
+            }
+            Expr::Arm { pat, value } => {
+                pat_line = Some(pat);
+                children[0] = ("", Some(value));
+                out.write_str("Arm")
+            }
+            Expr::Defer(call) => {
+                children[0] = ("", Some(call));
+                out.write_str("Defer")
             }
             // Under its struct value, which prints it.
             Expr::Init { .. } => unreachable!("an `Init` stands in a struct value alone"),
@@ -251,9 +480,44 @@ impl Hir {
                 children[0] = ("", Some(base));
                 write!(out, "Field {}", program.field_name(self.tys[base], field))
             }
+            Expr::Array { items } => {
+                list = items;
+                out.write_str("Array")
+            }
+            Expr::Index { base, index } => {
+                children[0] = ("", Some(base));
+                children[1] = ("index: ", Some(index));
+                out.write_str("Index")
+            }
+            Expr::Slice { base, start, end } => {
+                children[0] = ("", Some(base));
+                children[1] = ("start: ", Some(start));
+                children[2] = ("end: ", Some(end));
+                out.write_str("Slice")
+            }
+            Expr::Unsize(reference) => {
+                children[0] = ("", Some(reference));
+                out.write_str("Unsize")
+            }
+            Expr::Pointer(reference) => {
+                children[0] = ("", Some(reference));
+                out.write_str("Pointer")
+            }
+            Expr::Len(of) => {
+                children[0] = ("", Some(of));
+                out.write_str("Len")
+            }
             Expr::Unary { op, operand } => {
                 children[0] = ("", Some(operand));
                 write!(out, "{op:?}")
+            }
+            Expr::Convert {
+                conversion,
+                value,
+                to,
+            } => {
+                children[0] = ("", Some(value));
+                write!(out, "Convert {conversion:?} to {to}")
             }
             Expr::Binary { op, lhs, rhs } => {
                 children[0] = ("", Some(lhs));
@@ -327,13 +591,22 @@ impl Hir {
         .expect(written);
         // A `let` shows the type its binding has; the statement's own is always `()`.
         let ty = match self.exprs[expr] {
-            Expr::Let { binding, .. } => self.bindings[binding].ty,
+            Expr::Let { pat, .. } => self.pat_tys[pat],
             _ => self.tys[expr],
         };
         writeln!(out, ": {}", program.ty_name(ty)).expect(written);
+        if let Some(pat) = pat_line {
+            self.dump_pat(program, pat, "", depth + 1, out);
+        }
         for &item in &self.lists[list] {
             if let Expr::Init { field, value } = self.exprs[item] {
-                let label = alloc::format!("{}: ", program.field_name(self.tys[expr], field));
+                let name = match variant_of {
+                    Some(variant) => {
+                        program.variant_fields(self.tys[expr], variant)[index::to_usize(field)].name
+                    }
+                    None => program.field_symbol(self.tys[expr], field),
+                };
+                let label = alloc::format!("{}: ", &program.symbols[name]);
                 self.dump_expr(program, value, &label, depth + 1, out);
             } else {
                 self.dump_expr(program, item, "", depth + 1, out);
@@ -343,6 +616,70 @@ impl Hir {
             if let Some(child) = child {
                 self.dump_expr(program, child, label, depth + 1, out);
             }
+        }
+    }
+
+    /// A pattern and what it holds, as [`dump_expr`](Self::dump_expr) writes an expression:
+    /// `label` names the field it is the pattern of.
+    fn dump_pat(&self, program: &Program, pat: PatId, label: &str, depth: usize, out: &mut String) {
+        let written = "a `String` takes every write";
+        write!(out, "{:width$}{label}", "", width = depth * 2).expect(written);
+        let ty = self.pat_tys[pat];
+        let mut list = IdList::default();
+        let mut variant_of = None;
+        match self.pats[pat] {
+            Pat::Wild => out.write_str("Wild"),
+            Pat::Binding(id) => {
+                let mutability = match self.bindings[id].mutability {
+                    Mutability::Shared => "",
+                    Mutability::Mutable => "mut ",
+                };
+                write!(
+                    out,
+                    "Binding {mutability}{}",
+                    self.binding_name(program, id)
+                )
+            }
+            Pat::Literal(literal) => {
+                let Expr::Literal(value) = self.exprs[literal] else {
+                    unreachable!("a literal pattern's expression is a literal");
+                };
+                write!(out, "Literal {}", program.value_text(value))
+            }
+            Pat::Fields(fields) => {
+                list = fields;
+                out.write_str(match program.types[ty] {
+                    TyKind::Tuple(_) => "Tuple",
+                    TyKind::Unit => "Unit",
+                    _ => "Struct",
+                })
+            }
+            Pat::Variant { variant, fields } => {
+                list = fields;
+                variant_of = Some(variant);
+                write!(out, "Variant {}", program.variant_name(ty, variant))
+            }
+            Pat::Or(sides) => {
+                list = sides;
+                out.write_str("Or")
+            }
+        }
+        .expect(written);
+        writeln!(out, ": {}", program.ty_name(ty)).expect(written);
+        for (nth, &item) in self.pat_lists[list].iter().enumerate() {
+            let nth = index::from_usize(nth);
+            let name = match (self.pats[pat], variant_of) {
+                (Pat::Or(_), _) => None,
+                (_, Some(variant)) => {
+                    Some(program.variant_fields(ty, variant)[index::to_usize(nth)].name)
+                }
+                (_, None) => Some(program.field_symbol(ty, nth)),
+            };
+            let label = match name {
+                Some(name) => alloc::format!("{}: ", &program.symbols[name]),
+                None => String::new(),
+            };
+            self.dump_pat(program, item, &label, depth + 1, out);
         }
     }
 }

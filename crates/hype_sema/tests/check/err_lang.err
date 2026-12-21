@@ -1,0 +1,120 @@
+src/main.hype:6:7: error: `@lang(result)` marks an enum
+@lang(result)
+      ^^^^^^
+src/main.hype:8:7: error: `ranges` names no lang item
+@lang(ranges)
+      ^^^^^^
+src/main.hype:10:7: error: `@lang(range)` marks a struct
+@lang(range)
+      ^^^^^
+src/main.hype:13:6: error: the item `@lang(option)` marks is named `Option`
+enum Maybe[T] { Just { value: T }, Nothing }
+     ^^^^^
+src/main.hype:16:1: error: an item takes one `@lang(name)`, and an `impl` block of a built-in type `@lang` alone
+@lang(option, result)
+^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:18:1: error: an item takes one `@lang(name)`, and an `impl` block of a built-in type `@lang` alone
+@lang
+^^^^^
+src/main.hype:20:1: error: an item takes one `@lang(name)`, and an `impl` block of a built-in type `@lang` alone
+@lang(option)
+^^^^^^^^^^^^^
+src/main.hype:26:6: error: `@lang` marks a block of a built-in type: a struct's or an enum's functions are in a block with no marker
+impl Shape { fn area() { } }
+     ^^^^^
+src/main.hype:30:9: error: the compiler does not check this yet
+impl[T] i64 { fn wide() { } }
+        ^^^
+src/main.hype:32:6: error: `(a: i32, b: i32)` takes a method through a trait alone: an `impl` block with no trait is for a struct of its own module
+impl (a: i32, b: i32) { fn pair() { } }
+     ^^^^^^^^^^^^^^^^
+src/main.hype:34:9: error: the compiler does not check this yet
+impl[T] Array[T, 3] { fn three() { } }
+        ^^^^^^^^^^^
+src/main.hype:36:28: error: the compiler does not check this yet
+impl[comptime N: usize, T] Array[T, N] { fn turned() { } }
+                           ^^^^^^^^^^^
+src/main.hype:42:35: error: the compiler does not check this yet
+    fn twice(self: Self) -> i32 { Self.abs(self) }
+                                  ^^^^
+src/main.hype:46:7: error: `i32` has no method `missing`
+    n.missing()
+      ^^^^^^^
+src/main.hype:47:7: error: `Array[u8, 2]` has no method `len`
+    a.len()
+      ^^^
+src/main.hype:48:7: error: `u8` has no method `abs`
+    u.abs()
+      ^^^
+src/main.hype:49:9: error: `i32` has no method `max`
+    i32.max(n, n)
+        ^^^
+src/main.hype:52:10: error: `Some`, `Ok` and `Err` hold one value, written with no name: `Some(x)`
+    Some(value: n).drop()
+         ^^^^^
+src/main.hype:53:5: error: expected 1 argument, found 2
+    Some(n, n).drop()
+    ^^^^^^^^^^
+src/main.hype:54:5: error: expected 1 argument, found 0
+    Option[i32].Some().drop()
+    ^^^^^^^^^^^^^^^^^^
+src/main.hype:58:13: error: expected a type
+fn typed(x: None) { }
+            ^^^^
+src/other.hype:3:10: error: `Option` is already declared
+pub enum Option[T] { Some { value: T }, None }
+         ^^^^^^
+src/main.hype:3:10: note: declared here
+pub enum Option[T] { Some { value: T }, None }
+         ^^^^^^
+src/other.hype:5:10: error: `@lang(result)` marks an item of another shape: `Result[T, E]` has the variants `Ok`, with one field of type `T`, and `Err`, with one field of type `E`
+pub enum Result[T] { Ok { value: T }, Err { value: T } }
+         ^^^^^^
+src/other.hype:7:11: error: `@lang(copy)` marks an item of another shape: `Copy` is a trait with no item
+pub trait Copy { fn copy(self: &Self) -> Self }
+          ^^^^
+src/other.hype:9:12: error: `@lang(range)` marks an item of another shape: `Range[T]` is a struct with the fields `start: T` and `end: T`
+pub struct Range[T] { start: T, end: i32 }
+           ^^^^^
+src/other.hype:22:5: error: `for` takes an `Option` from `next` of the trait marked `@lang(iterator)`, and it gives `i32`
+    for n in Forever() { }
+    ^^^^^^^^^^^^^^^^^^^^^^
+src/other.hype:26:11: error: `@lang(add)` marks an item of another shape: `Add[Rhs]` is a trait with the associated type `Output` and the function `add(self, rhs)`
+pub trait Add[Rhs] { fn add(self: Self, rhs: Rhs) -> Self }
+          ^^^
+src/other.hype:28:11: error: `@lang(neg)` marks an item of another shape: `Neg` is a trait with the associated type `Output` and the function `neg(self)`
+pub trait Neg {
+          ^^^
+src/other.hype:33:11: error: `@lang(eq)` marks an item of another shape: `Eq` is a trait with the function `eq(self, other)` and the function `ne(self, other)`
+pub trait Eq {
+          ^^
+src/other.hype:45:11: error: `@lang(destroy)` marks an item of another shape: `Destroy` is a trait with the function `destroy(self: &mut Self)`
+pub trait Destroy { fn destroy(self: Self) }
+          ^^^^^^^
+src/other.hype:49:12: error: `@lang(target)` marks an item of another shape: `Target` is a struct with the fields `arch: Arch` and `os: Os`
+pub struct Target { pub arch: i32, pub os: Os }
+           ^^^^^^
+src/other.hype:51:10: error: `@lang(arch)` marks an item of another shape: `Arch` has the variants `Aarch64`, with none, and `X86_64`, with none
+pub enum Arch { Aarch64, Riscv64 }
+         ^^^^
+src/other.hype:55:8: error: the compiler supplies `target` as `fn target() -> Target`
+pub fn target() -> Target
+       ^^^^^^
+src/other.hype:59:12: error: `@lang(heap)` marks an item of another shape: `Heap` is a struct with the fields `private: ()`
+pub struct Heap { size: usize }
+           ^^^^
+src/other.hype:63:4: error: `@lang(runtime_alloc)` marks an item of another shape: `runtime_alloc` is the function `fn runtime_alloc(state: *mut S, size: usize, align: usize) -> Option[*mut u8]`
+fn runtime_alloc[S](state: *mut S, size: usize, align: usize) -> Option[*mut u8] { None }
+   ^^^^^^^^^^^^^
+src/other.hype:65:4: error: `@lang(runtime_free)` marks an item of another shape: `runtime_free` is the function `fn runtime_free(state: *mut S, pointer: *mut u8, size: usize, align: usize)`
+fn runtime_free(state: *mut Other, pointer: *mut u8, size: usize, align: usize) { }
+   ^^^^^^^^^^^^
+src/third.hype:1:6: error: `Option` is the language's name, and a program cannot declare it
+enum Option { A }
+     ^^^^^^
+src/third.hype:4:15: error: `abs` is already declared
+impl i32 { fn abs(self: Self) -> i32 { self } }
+              ^^^
+src/main.hype:40:8: note: declared here
+    fn abs(self: Self) -> i32 { self }
+       ^^^

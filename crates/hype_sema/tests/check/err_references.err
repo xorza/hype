@@ -37,12 +37,12 @@ src/main.hype:14:6: error: a number needs a type here: a suffix, as `5_i32`, or 
 src/main.hype:15:5: error: this value is not used: `.drop()` discards it
     &b
     ^^
-src/main.hype:16:6: error: this operator does not take `&i32`
+src/main.hype:16:6: error: this operator calls the trait marked `@lang(eq)`, which no package of the program declares
     (r == r).drop()
-     ^
-src/main.hype:17:6: error: this operator does not take `&i32`
+     ^^^^^^
+src/main.hype:17:5: error: this operator calls the trait marked `@lang(neg)`, which no package of the program declares
     -r
-     ^
+    ^^
 src/main.hype:18:12: error: `Self` is the type of an `impl` block, and this is in none
     let s: Self = q.move()
            ^^^^

@@ -1,0 +1,51 @@
+src/main.hype:53:33: error: `dyn Generic` calls its trait's functions through a table, and `main.Generic.map` has parameters of its own
+    let generic: &dyn Generic = square
+                                ^^^^^^
+src/main.hype:10:8: note: declared here
+    fn map[T](self: &Self, value: T) -> T
+       ^^^
+src/main.hype:54:27: error: `dyn Made` calls its trait's functions through a table, and `main.Made.new` takes no `self`
+    let made: &dyn Made = square
+                          ^^^^^^
+src/main.hype:14:8: note: declared here
+    fn new() -> i64
+       ^^^
+src/main.hype:55:29: error: `dyn Based` calls its trait's functions through a table, and `main.Compared.same` names `Self` past its `self`
+    let based: &dyn Based = square
+                            ^^^^^^
+src/main.hype:18:8: note: declared here
+    fn same(self: &Self, other: &Self) -> bool
+       ^^^^
+src/main.hype:56:34: error: the compiler does not check this yet
+    let held: &dyn Holds[&i64] = square
+                                 ^^^^^^
+src/main.hype:60:5: error: `dyn Generic` calls its trait's functions through a table, and `main.Generic.map` has parameters of its own
+    generic.map(1_i64) + (*shape).consume()
+    ^^^^^^^^^^^^^^^^^^
+src/main.hype:10:8: note: declared here
+    fn map[T](self: &Self, value: T) -> T
+       ^^^
+src/main.hype:60:27: error: `dyn Shape` is reached through a reference alone, and a function that takes `self` by value is not called through one
+    generic.map(1_i64) + (*shape).consume()
+                          ^^^^^^
+src/main.hype:64:29: error: `i64` does not implement `Shape`
+    let shape: &dyn Shape = value
+                            ^^^^^
+src/main.hype:65:35: error: expected `&mut dyn Shape`, found `&Square`
+    let mutable: &mut dyn Shape = square
+                                  ^^^^^^
+src/main.hype:68:23: error: the compiler does not check this yet
+fn unsupported(shape: dyn Shape, sent: &dyn Shape + Send) { }
+                      ^^^^^^^^^
+src/main.hype:68:41: error: the compiler does not check this yet
+fn unsupported(shape: dyn Shape, sent: &dyn Shape + Send) { }
+                                        ^^^^^^^^^^^^^^^^
+src/main.hype:73:29: error: the compiler does not check this yet
+    let shape: &dyn Shape = area
+                            ^^^^
+src/main.hype:79:28: error: the result refers to `square`, which ends with the call
+    let made: &dyn Shape = &square
+                           ^^^^^^^
+src/main.hype:81:1: note: it ends here
+}
+^

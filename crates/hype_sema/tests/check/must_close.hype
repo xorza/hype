@@ -1,0 +1,42 @@
+//- package
+name = "corpus.must_close"
+unsafe = true
+//- main
+unsafe extern fn close_fd(fd: i32)
+
+@must_close
+struct File { fd: i32 }
+
+// A struct that holds one is must-close too.
+struct Log { file: File, lines: u32 }
+
+impl File {
+    fn open(fd: i32) -> File { File(fd: fd) }
+    fn close(self: Self) {
+        let File(fd) = self
+        unsafe { close_fd(fd) }
+    }
+}
+
+fn logs() -> u32 {
+    let log = Log(file: File.open(3), lines: 1)
+    let Log(file, lines) = log
+    file.close()
+    let other = File.open(4)
+    defer other.close()
+    lines
+}
+
+// A trait marked to take a must-close type, and a body generic over it that closes one.
+@must_close
+trait Close {
+    fn close_it(self: Self)
+}
+
+impl Close for File {
+    fn close_it(self: Self) { self.close() }
+}
+
+fn close_any[@must_close T: Close](x: T) { x.close_it() }
+
+fn closes() { close_any(File.open(5)) }

@@ -1,0 +1,63 @@
+main.Shape.unit() -> Shape
+  Block: Shape
+    value: Variant Circle: Shape
+      r: Literal 1.0: f32
+main.Shape.area(self: &Shape) -> f32
+  Block: f32
+    value: Match: f32
+      Arm: f32
+        Variant Circle: Shape
+          r: Binding r: f32
+        Mul: f32
+          Mul: f32
+            Literal 3.0: f32
+            Binding r: f32
+          Binding r: f32
+      Arm: f32
+        Variant Rect: Shape
+          w: Binding w: f32
+          h: Binding h: f32
+        Mul: f32
+          Binding w: f32
+          Binding h: f32
+      Arm: f32
+        Variant Empty: Shape
+        Literal 0.0: f32
+      Deref: Shape
+        Binding self: &Shape
+main.make(flag: bool) -> Shape
+  Block: Shape
+    value: If: Shape
+      cond: Binding flag: bool
+      then: Block: Shape
+        value: Variant Rect: Shape
+          h: Literal 2.0: f32
+          w: Literal 3.0: f32
+      else: Block: Shape
+        value: Variant Empty: Shape
+main.nested(wrapped: Wrapped) -> f32
+  Block: f32
+    value: Match: f32
+      Arm: f32
+        Variant Full: Wrapped
+          shape: Variant Circle: Shape
+            r: Binding r: f32
+        Binding r: f32
+      Arm: f32
+        Variant Full: Wrapped
+          shape: Binding shape: Shape
+        Call Shape.area: f32
+          Ref: &Shape
+            Binding shape: Shape
+      Arm: f32
+        Variant Hollow: Wrapped
+        Literal 0.0: f32
+      Move: Wrapped
+        Binding wrapped: Wrapped
+main.unit(u: Unit) -> i32
+  Block: i32
+    value: Match: i32
+      Arm: i32
+        Variant Only: Unit
+        Literal 1: i32
+      Binding u: Unit

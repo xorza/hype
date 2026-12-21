@@ -1,0 +1,81 @@
+// What a destructor may not be, and what a value with one may not do.
+@lang(copy)
+pub trait Copy { }
+@lang(destroy)
+pub trait Destroy { fn destroy(self: &mut Self) }
+
+struct Guard { n: i32 }
+impl Destroy for Guard { fn destroy(self: &mut Self) { } }
+
+// Copied, by a derive.
+@derive(Copy)
+struct Both { n: i32 }
+impl Destroy for Both { fn destroy(self: &mut Self) { } }
+
+// With an effect, which no destructor declares, as its trait declares none.
+effect Clock { fn now(self: &mut Self) -> u64 }
+struct Timed { n: i32 }
+impl Destroy for Timed { fn destroy(self: &mut Self) uses impl Clock { } }
+
+// Of a must-close type, which is closed by a call written for it, and of a number.
+@must_close
+struct File { fd: i32 }
+impl Destroy for File { fn destroy(self: &mut Self) { } }
+impl Destroy for i32 { fn destroy(self: &mut Self) { } }
+
+struct Holder { guard: Guard, n: i32 }
+impl Destroy for Holder { fn destroy(self: &mut Self) { } }
+
+// A part moved out, and one ended by itself, though copied: the destructor runs on the
+// whole. A part of one with no destructor of its own moves out.
+struct Loose { guard: Guard }
+fn parts(h: Holder, k: Holder, loose: Loose) {
+    let guard = h.guard.move()
+    k.n.drop()
+    let free = loose.guard.move()
+}
+
+// Taken apart where it is matched.
+enum Slot { Full { guard: Guard }, Empty }
+impl Destroy for Slot { fn destroy(self: &mut Self) { } }
+fn matched(slot: Slot) {
+    match slot.move() {
+        Slot.Full(guard) => guard.drop(),
+        Slot.Empty => { },
+    }
+}
+
+// Called by its name, as a method and through its trait.
+fn called(mut g: Guard) {
+    g.destroy()
+    Destroy.destroy(&mut g)
+}
+
+// A value with a destructor reads what it refers to where it ends, so what it refers to is
+// not changed before.
+struct Watch { r: &i32 }
+impl Destroy for Watch { fn destroy(self: &mut Self) { } }
+struct Glance { r: &i32 }
+fn watched() {
+    mut x = 5_i32
+    let w = Watch(r: &x)
+    x = 6
+    mut y = 5_i32
+    let g = Glance(r: &y)
+    y = 6
+}
+
+// One ended before, or moved away, reads nothing where its block ends.
+fn watch(w: Watch) { }
+fn ended() {
+    mut x = 5_i32
+    let w = Watch(r: &x)
+    w.drop()
+    x = 6
+    mut y = 5_i32
+    let v = Watch(r: &y)
+    watch(v.move())
+    y = 6
+}
+
+fn main() { }

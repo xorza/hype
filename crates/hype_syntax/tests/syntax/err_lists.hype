@@ -13,3 +13,7 @@ fn f() {
         3
     }
 }
+
+// `...` before a parameter, and twice.
+unsafe extern fn open(path: *u8, ..., flags: i32) -> i32
+unsafe extern fn twice(..., ...)

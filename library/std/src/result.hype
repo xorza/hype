@@ -1,0 +1,27 @@
+// A value, or the error that stood in its way.
+
+// `Ok(x)` or `Err(e)`, which a file names with no `use`. Either may be must-close, and its
+// methods are in two blocks, as `Option`'s are.
+@lang(result)
+pub enum Result[@must_close T, @must_close E] { Ok { value: T }, Err { error: E } }
+
+impl[@must_close T, @must_close E] Result[T, E] {
+    pub fn is_ok(self: &Self) -> bool {
+        match *self {
+            Ok(_) => true,
+            Err(_) => false,
+        }
+    }
+
+    pub fn is_err(self: &Self) -> bool { !self.is_ok() }
+}
+
+impl[T, E] Result[T, E] {
+    // The value, or `default` where there is an error, which is dropped.
+    pub fn unwrap_or(self: Self, default: T) -> T {
+        match self.move() {
+            Ok(value) => value,
+            Err(_) => default.move(),
+        }
+    }
+}

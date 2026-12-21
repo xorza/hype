@@ -1,9 +1,9 @@
 use alloc::vec::Vec;
 
 use hype_collections::index;
-use hype_sema::{LocalId, Mir, Program, Repr, Terminator};
+use hype_sema::{Callee, LocalId, Mir, Program, Repr, Terminator};
 
-use crate::aarch64::arguments::Arguments;
+use crate::aarch64::arguments::{Arguments, Convention};
 use crate::aarch64::inst::Inst;
 
 /// Where a function keeps everything it holds between its first instruction and its last:
@@ -53,11 +53,23 @@ impl Frame {
         // The most any one call takes, as a call's are free again when it returns.
         let (mut stack_size, mut copies_size) = (0, 0);
         for block in &mir.blocks {
-            if let Terminator::Call { callee, .. } = block.terminator {
-                arguments.assign(program, program.signature_types(callee).0);
-                stack_size = stack_size.max(arguments.stack_size());
-                copies_size = copies_size.max(arguments.copies_size());
-            }
+            let Terminator::Call { callee, args, .. } = block.terminator else {
+                continue;
+            };
+            let params = match callee {
+                Callee::Instance(callee) => program.signature_types(callee).0,
+                Callee::Virtual { params, .. } => program.ty_list(params),
+                Callee::Item { .. } | Callee::Fn(_) => {
+                    unreachable!("a call of a body that runs is of its instance")
+                }
+            };
+            // Hype's rule gives an argument on the stack 8 bytes, as many as Apple's at the
+            // most.
+            let variadic = mir.operands(args).len() - params.len();
+            let variadic = index::from_usize(variadic);
+            arguments.assign(program, params, Convention::Aapcs, variadic);
+            stack_size = stack_size.max(arguments.stack_size());
+            copies_size = copies_size.max(arguments.copies_size());
         }
 
         // Every sum saturates and is held to the bound at the end: a size is under 2^63.
@@ -162,7 +174,7 @@ fn main() {
         let mir = |name: &str| {
             let mut bodies = program.bodies();
             bodies
-                .find(|&(def, _)| program.name(def) == name)
+                .find(|&(instance, _)| program.name(program.instance(instance).def) == name)
                 .unwrap()
                 .1
         };

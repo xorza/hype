@@ -1,0 +1,9 @@
+=== aarch64-linux: build
+--- status 0
+=== aarch64-linux: interpret
+1
+--- status 0
+=== aarch64-macos: build
+--- stderr
+error: `main.main` makes a system call, which an executable for macOS asks through its library
+--- status 1

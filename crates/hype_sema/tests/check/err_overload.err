@@ -1,0 +1,42 @@
+src/main.hype:113:13: error: `Money` is not copyable: `.move()` gives it away
+    let e = a + b
+            ^
+src/main.hype:113:17: error: `Money` is not copyable: `.move()` gives it away
+    let e = a + b
+                ^
+src/main.hype:114:5: error: `Money` does not implement `AddAssign[Money]`
+    c += d.move()
+    ^^^^^^^^^^^^^
+src/main.hype:119:5: error: `Army` does not implement `IndexMut[usize]`
+    army[0] = unit.move()
+    ^^^^^^^
+src/main.hype:120:5: error: `Army` does not implement `IndexMut[usize]`
+    army[1].hp -= 1
+    ^^^^^^^
+src/main.hype:121:17: error: this is behind a reference, and what is not copyable is not moved out of one
+    let first = army[0]
+                ^^^^^^^
+src/main.hype:122:16: error: the compiler does not check this yet
+    let some = army[0..1]
+               ^^^^^^^^^^
+src/main.hype:126:39: error: `grid` is lent as `&mut`, and the loan is still used: this lends it
+fn copies(mut grid: Grid) { grid[0] = grid[1] }
+                                      ^^^^
+src/main.hype:126:29: note: lent here
+fn copies(mut grid: Grid) { grid[0] = grid[1] }
+                            ^^^^
+src/main.hype:130:13: error: `Point` does not implement `Add[Point]`
+    let q = p.move() + Point(x: 1)
+            ^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:131:13: error: `Point` does not implement `Neg`
+    let r = -Point(x: 1)
+            ^^^^^^^^^^^^
+src/main.hype:132:13: error: this operator does not take `Point`
+    let s = Point(x: 1) & Point(x: 2)
+            ^^^^^^^^^^^
+src/main.hype:133:18: error: expected `Money`, found an integer
+    let t = a == 1
+                 ^
+src/main.hype:134:13: error: `&Money` does not implement `Eq`
+    let u = &a == &b
+            ^^^^^^^^

@@ -1,0 +1,21 @@
+//- package
+name = "corpus.extern_linux"
+unsafe = true
+dependencies = (std: (path: "../library/std"))
+//- main
+// An external function reached on Linux, where an executable links no library: reached
+// though it never runs. On macOS its branch is not compiled.
+use std.target.target
+use std.target.Os
+
+unsafe extern fn debug_i64(x: i64)
+unsafe extern fn getpid() -> i32
+
+fn main() {
+    comptime if target().os == Os.Linux {
+        if false {
+            unsafe { getpid() }.drop()
+        }
+    }
+    unsafe { debug_i64(1) }
+}

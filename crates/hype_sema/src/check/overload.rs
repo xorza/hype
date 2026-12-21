@@ -1,0 +1,332 @@
+//! Operators on a type of the program: each the call of the function of the library's trait
+//! that the operator stands for, its lang item. A number's and a `bool`'s stay the compiler's.
+
+use hype_syntax::{Mutability, NodeId};
+
+use crate::check::{Change, Checker, Expect};
+use crate::hir::{Borrow, Expr, ExprId};
+use crate::program::def::{DefId, Parent};
+use crate::program::error::{LangUse, SemaError};
+use crate::program::lang::LangItem;
+use crate::program::reported::Reported;
+use crate::program::ty::{Arg, TyId, TyKind, VarKind};
+use crate::value::bin_op::BinOp;
+
+/// The trait of a binary operator on a type of the program, and its function.
+const fn binary_trait(op: BinOp) -> Option<(LangItem, &'static str)> {
+    Some(match op {
+        BinOp::Add => (LangItem::Add, "add"),
+        BinOp::Sub => (LangItem::Sub, "sub"),
+        BinOp::Mul => (LangItem::Mul, "mul"),
+        BinOp::Div => (LangItem::Div, "div"),
+        BinOp::Rem => (LangItem::Rem, "rem"),
+        BinOp::Eq => (LangItem::Eq, "eq"),
+        BinOp::Ne => (LangItem::Eq, "ne"),
+        BinOp::Lt => (LangItem::Ord, "lt"),
+        BinOp::Le => (LangItem::Ord, "le"),
+        BinOp::Gt => (LangItem::Ord, "gt"),
+        BinOp::Ge => (LangItem::Ord, "ge"),
+        BinOp::Shl
+        | BinOp::Shr
+        | BinOp::BitAnd
+        | BinOp::BitXor
+        | BinOp::BitOr
+        | BinOp::AddWrapping
+        | BinOp::SubWrapping
+        | BinOp::MulWrapping => return None,
+    })
+}
+
+/// The trait of `op=` on a type of the program, and its function.
+const fn assign_trait(op: BinOp) -> Option<(LangItem, &'static str)> {
+    Some(match op {
+        BinOp::Add => (LangItem::AddAssign, "add_assign"),
+        BinOp::Sub => (LangItem::SubAssign, "sub_assign"),
+        BinOp::Mul => (LangItem::MulAssign, "mul_assign"),
+        BinOp::Div => (LangItem::DivAssign, "div_assign"),
+        BinOp::Rem => (LangItem::RemAssign, "rem_assign"),
+        BinOp::Shl
+        | BinOp::Shr
+        | BinOp::BitAnd
+        | BinOp::BitXor
+        | BinOp::BitOr
+        | BinOp::Eq
+        | BinOp::Ne
+        | BinOp::Lt
+        | BinOp::Le
+        | BinOp::Gt
+        | BinOp::Ge
+        | BinOp::AddWrapping
+        | BinOp::SubWrapping
+        | BinOp::MulWrapping => return None,
+    })
+}
+
+impl Checker<'_> {
+    /// Whether an operator on a value of the type is the compiler's: a number's, a `bool`'s,
+    /// a number literal's whose type is not known yet, and one reported or never reached.
+    pub(super) fn is_builtin_operand(&self, ty: TyId) -> bool {
+        match self.kind(ty) {
+            TyKind::Int(_) | TyKind::Float(_) | TyKind::Bool | TyKind::Never | TyKind::Error => {
+                true
+            }
+            TyKind::Infer(var) => var.kind != VarKind::Any,
+            _ => false,
+        }
+    }
+
+    /// `a == b` or `a + b` where `left`, `a`, is of a type of the program, and `rhs` not checked
+    /// yet: a comparison borrows both operands, of one type, and any other operator takes
+    /// them as arguments, as `DESIGN.md` says.
+    pub(super) fn binary_trait(
+        &mut self,
+        op: BinOp,
+        left: ExprId,
+        rhs: NodeId,
+        node: NodeId,
+    ) -> ExprId {
+        let left_ty = self.ty(left);
+        let def = self.operator_method(binary_trait(op), left, node);
+        let Ok(def) = def else {
+            self.place(rhs, Expect::None);
+            return self.error_expr(node);
+        };
+        if op.is_comparison() {
+            let right = self.place(rhs, Expect::Type(left_ty));
+            let operands = [self.borrowed(left), self.borrowed(right)];
+            return self.lang_call(def, &[Arg::Ty(left_ty)], &operands, node);
+        }
+        let hint = self.rhs_hint(def, left_ty);
+        let right = self.place(rhs, hint);
+        let right_ty = self.ty(right);
+        let operands = [
+            self.given(left, Expect::Type(left_ty), Borrow::TwoPhase),
+            self.given(right, Expect::Type(right_ty), Borrow::TwoPhase),
+        ];
+        let args = [Arg::Ty(left_ty), Arg::Ty(right_ty)];
+        self.lang_call(def, &args, &operands, node)
+    }
+
+    /// `-a` where `value`, `a`, is of a type of the program: the call of `Neg.neg`, which
+    /// takes it.
+    pub(super) fn negation_trait(&mut self, value: ExprId, node: NodeId) -> ExprId {
+        let Ok(def) = self.lang_method(LangItem::Neg, "neg", node) else {
+            return self.error_expr(node);
+        };
+        let ty = self.ty(value);
+        let operand = self.given(value, Expect::Type(ty), Borrow::TwoPhase);
+        self.lang_call(def, &[Arg::Ty(ty)], &[operand], node)
+    }
+
+    /// `a += b` where `place`, `a`, is of a type of the program: the call of the assign
+    /// trait's function, which lends `a` as `&mut` and takes `b`. A type with `+` alone has
+    /// no `+=`.
+    pub(super) fn assign_trait(
+        &mut self,
+        op: BinOp,
+        place: ExprId,
+        rhs: NodeId,
+        node: NodeId,
+    ) -> ExprId {
+        let ty = self.ty(place);
+        let def = self.operator_method(assign_trait(op), place, node);
+        let Ok(def) = def else {
+            self.place(rhs, Expect::None);
+            return self.error_expr(node);
+        };
+        self.changeable(place, Change::Borrow);
+        let lent = self.names.reference(Mutability::Mutable, ty);
+        let lent = self.push(
+            Expr::Ref {
+                borrow: Borrow::TwoPhase,
+                place,
+            },
+            lent,
+            self.node(place),
+        );
+        let hint = self.rhs_hint(def, ty);
+        let value = self.argument(rhs, hint);
+        let args = [Arg::Ty(ty), Arg::Ty(self.ty(value))];
+        self.lang_call(def, &args, &[lent, value], node)
+    }
+
+    /// `s[i]` where `base`, `s`, is of a type of the program: what `Index.index(&s, i)`
+    /// refers to, which [`changeable`](Self::changeable) turns into `IndexMut.index_mut`'s
+    /// where the place is changed.
+    pub(super) fn index_trait(&mut self, base: ExprId, arg: NodeId, node: NodeId) -> ExprId {
+        let Ok(def) = self.lang_method(LangItem::Index, "index", node) else {
+            self.place(arg, Expect::None);
+            return self.error_expr(node);
+        };
+        let ty = self.ty(base);
+        let hint = self.rhs_hint(def, ty);
+        let index = self.argument(arg, hint);
+        let args = [Arg::Ty(ty), Arg::Ty(self.ty(index))];
+        let lent = self.borrowed(base);
+        let call = self.lang_call(def, &args, &[lent, index], node);
+        let ty = self.ty(call);
+        match self.kind(ty) {
+            TyKind::Ref { pointee, .. } => self.push(Expr::Deref(call), pointee, node),
+            // What is wrong with the library's `Index` is reported.
+            _ => self.error_expr(node),
+        }
+    }
+
+    /// Turns the call of `Index.index` that `call` is into one of `IndexMut.index_mut`,
+    /// which lends what it indexes as `&mut`, and returns that place; `None` where `call` is
+    /// no such call.
+    pub(super) fn index_mut(&mut self, call: ExprId) -> Option<ExprId> {
+        let Expr::Call {
+            callee,
+            generics,
+            args,
+        } = self.exprs[call]
+        else {
+            return None;
+        };
+        if Some(callee) != self.lang_function(LangItem::Index, "index") {
+            return None;
+        }
+        let &[lent, _] = &self.lists[args] else {
+            unreachable!("`index` is called with what it indexes and the index");
+        };
+        let Expr::Ref { place: base, .. } = self.exprs[lent] else {
+            unreachable!("what is indexed is lent to `index`");
+        };
+        let node = self.node(call);
+        let Ok(def) = self.lang_method(LangItem::IndexMut, "index_mut", node) else {
+            return Some(base);
+        };
+        let Ok(signature) = self.names.signature(def) else {
+            return Some(base);
+        };
+        let ty = self.ty(base);
+        self.exprs[lent] = Expr::Ref {
+            borrow: Borrow::TwoPhase,
+            place: base,
+        };
+        self.tys[lent] = self.names.reference(Mutability::Mutable, ty);
+        self.exprs[call] = Expr::Call {
+            callee: def,
+            generics,
+            args,
+        };
+        self.tys[call] = self.declared(signature.ret, generics);
+        self.oblige(def, generics, node);
+        Some(base)
+    }
+
+    /// What the operand after `Self` takes where the program has one impl for `ty` of the
+    /// trait of `method`, and it states that parameter: so `grid[0]` indexes by the `usize`
+    /// of `Index[usize]`, as Rust infers a trait's parameter from its one impl. Else
+    /// nothing, and a literal is an `i32`.
+    fn rhs_hint(&self, method: DefId, ty: TyId) -> Expect {
+        let program = &*self.names.program;
+        let Parent::Trait(trait_def) = program.defs[method].parent else {
+            unreachable!("an operator calls a trait's function");
+        };
+        if matches!(self.kind(ty), TyKind::Param(_) | TyKind::Assoc(_)) {
+            return Expect::None;
+        }
+        let mut found = program
+            .trait_impls
+            .iter()
+            .filter(|&&(def, block)| def == trait_def && program.fits_impl_self(block, ty));
+        let (Some(&(_, block)), None) = (found.next(), found.next()) else {
+            return Expect::None;
+        };
+        let header = program.impls[block]
+            .header()
+            .expect("a trait impl is coherent");
+        match program.args[header.args].get(1) {
+            Some(&Arg::Ty(stated)) if program.is_concrete(stated) => Expect::Type(stated),
+            _ => Expect::None,
+        }
+    }
+
+    /// `&place`, as an operator lends it.
+    fn borrowed(&mut self, place: ExprId) -> ExprId {
+        let ty = self.ty(place);
+        let ty = self.names.reference(Mutability::Shared, ty);
+        let expr = Expr::Ref {
+            borrow: Borrow::Shared,
+            place,
+        };
+        self.push(expr, ty, self.node(place))
+    }
+
+    /// The function `name` of the trait the library marks as `item`, where it is one.
+    fn lang_function(&self, item: LangItem, name: &str) -> Option<DefId> {
+        let program = &*self.names.program;
+        let trait_def = program.lang.get(item)?;
+        let symbol = program.symbols.get(name)?;
+        program.trait_items.get(&(trait_def, symbol)).copied()
+    }
+
+    /// The function of a lang trait that an operator at `node` on `operand` calls, `method`:
+    /// where it has none, an error that the operator does not take the operand.
+    fn operator_method(
+        &mut self,
+        method: Option<(LangItem, &str)>,
+        operand: ExprId,
+        node: NodeId,
+    ) -> Result<DefId, Reported> {
+        let Some((item, method)) = method else {
+            let (ty, at) = (self.ty(operand), self.names.at(self.node(operand)));
+            return Err(self.names.error(SemaError::Operand { ty, at }));
+        };
+        self.lang_method(item, method, node)
+    }
+
+    /// The function `method` of the lang trait `item`, which an operator at `node` calls:
+    /// an error where no package declares the trait, and one reported where the trait is
+    /// of another shape.
+    pub(super) fn lang_method(
+        &mut self,
+        item: LangItem,
+        method: &str,
+        node: NodeId,
+    ) -> Result<DefId, Reported> {
+        if self.names.program.lang.get(item).is_none() {
+            let at = self.names.at(node);
+            let by = LangUse::Operator;
+            return Err(self.names.error(SemaError::LangMissing { item, by, at }));
+        }
+        self.lang_function(item, method).ok_or(Reported(()))
+    }
+
+    /// The call of `def`, a lang trait's function, with the trait's arguments `args`, of the
+    /// expressions `operands` at `node`, each held to its parameter.
+    pub(super) fn lang_call(
+        &mut self,
+        def: DefId,
+        args: &[Arg],
+        operands: &[ExprId],
+        node: NodeId,
+    ) -> ExprId {
+        // A lang trait of another shape is reported.
+        let Ok(signature) = self.names.signature(def) else {
+            return self.error_expr(node);
+        };
+        let params = self.names.program.ty_lists[signature.params].to_vec();
+        if self.names.program.generics[def].len() != args.len() || params.len() != operands.len() {
+            return self.error_expr(node);
+        }
+        let instance = self.names.program.args.intern(args);
+        let mark = self.stack.len();
+        for (&operand, param) in operands.iter().zip(params) {
+            let param = self.declared(param, instance);
+            let operand = self.held_to(operand, Expect::Type(param));
+            self.stack.push(operand);
+        }
+        let args = self.take_list(mark);
+        let ty = self.declared(signature.ret, instance);
+        self.oblige(def, instance, node);
+        let call = Expr::Call {
+            callee: def,
+            generics: instance,
+            args,
+        };
+        self.push(call, ty, node)
+    }
+}

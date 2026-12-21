@@ -1,0 +1,96 @@
+src/main.hype:16:19: error: this `match` does not cover `Shape.Rect(w: _, h: _)`
+    let a = match shape {
+                  ^^^^^
+src/main.hype:20:19: error: this `match` does not cover `Wrapped.Full(shape: Shape.Rect(w: _, h: _))`
+    let b = match wrapped {
+                  ^^^^^^^
+src/main.hype:25:19: error: this `match` does not cover `3`
+    let c = match n {
+                  ^
+src/main.hype:29:19: error: this `match` does not cover `(a: true, b: true)`
+    let d = match (a: flag, b: flag) {
+                  ^^^^^^^^^^^^^^^^^^
+src/main.hype:34:9: error: a pattern of `let` or `for` matches every value, and this one does not match `Shape.Rect(w: _, h: _)`
+    let Shape.Circle(r) = Shape.Empty
+        ^^^^^^^^^^^^^^^
+src/main.hype:43:9: error: no value reaches this pattern
+        1 => 2,
+        ^
+src/main.hype:42:9: note: every value it matches is matched here
+        1 => 1_i32,
+        ^
+src/main.hype:49:9: error: no value reaches this pattern
+        _ => 3,
+        ^
+src/main.hype:48:9: note: every value it matches is matched here
+        Shape.Rect(w: _, h: _) | Shape.Empty => 2,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:52:13: error: no value reaches this pattern
+        _ | 1 => 1_i32,
+            ^
+src/main.hype:52:9: note: every value it matches is matched here
+        _ | 1 => 1_i32,
+        ^
+src/main.hype:60:26: error: the first side of `|` binds `x`, and this one does not
+        Point(x, y: 0) | Point(x: 0, y) => 1_i32,
+                         ^^^^^^^^^^^^^^
+src/main.hype:60:38: error: this side of `|` binds `y`, and the first does not
+        Point(x, y: 0) | Point(x: 0, y) => 1_i32,
+                                     ^
+src/main.hype:64:36: error: the sides of `|` bind `x` as `mut` and not
+        Point(x, y: 0) | Point(mut x, y: 1) => x,
+                                   ^
+src/main.hype:71:19: error: `x` is already declared
+    let (a: x, b: x) = pair
+                  ^
+src/main.hype:71:13: note: declared here
+    let (a: x, b: x) = pair
+            ^
+src/main.hype:72:21: error: `y` is already declared
+    let Point(x: y, y) = point
+                    ^
+src/main.hype:72:18: note: declared here
+    let Point(x: y, y) = point
+                 ^
+src/main.hype:79:9: error: the field `y` is missing
+    let Point(x) = point
+        ^^^^^^^^
+src/main.hype:80:18: error: the field `x` is written twice
+    let Point(x, x: z, y) = point
+                 ^
+src/main.hype:81:13: error: each field is written with its name, as `x: 0`
+    let (a, 1) = pair
+            ^
+src/main.hype:82:16: error: `(a: i32, b: i32)` has no field `c`
+    let (a, b, c) = pair
+               ^
+src/main.hype:83:9: error: `Point` is no tuple, and this pattern matches one
+    let (x, y) = point
+        ^^^^^^
+src/main.hype:84:15: error: `Shape` has no variant `Square`
+    let Shape.Square(side) = shape
+              ^^^^^^
+src/main.hype:85:9: error: `Shape.Empty` has no fields, and is written with no `()`
+    let Shape.Empty(size) = shape
+        ^^^^^^^^^^^^^^^^^
+src/main.hype:86:9: error: `Shape.Circle` has fields, which a value of it sets, as a struct's
+    let Shape.Circle = shape
+        ^^^^^^^^^^^^
+src/main.hype:87:18: error: expected `i32`, found a float
+    let Point(x: 1.5, y) = point
+                 ^^^
+src/main.hype:90:23: error: `Pack` is not copyable, and is taken out only of a value given with `.move()`
+        Message.Carry(pack) => 1_i32,
+                      ^^^^
+src/main.hype:103:23: error: `message` was moved, and holds no value here
+    let again = match message.move() {
+                      ^^^^^^^
+src/main.hype:99:24: note: moved here
+    let weight = match message.move() {
+                       ^^^^^^^
+src/main.hype:108:23: error: `lent` is lent, and the loan is still used: this moves it
+    let other = match lent.move() {
+                      ^^^^
+src/main.hype:107:13: note: lent here
+    let r = &lent
+            ^^^^^

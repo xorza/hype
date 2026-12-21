@@ -1,0 +1,59 @@
+main.range(a: i32, b: i32) -> (max: i32, min: i32)
+  Block: (max: i32, min: i32)
+    value: If: (max: i32, min: i32)
+      cond: Lt: bool
+        Binding a: i32
+        Binding b: i32
+      then: Block: (max: i32, min: i32)
+        value: Tuple: (max: i32, min: i32)
+          min: Binding a: i32
+          max: Binding b: i32
+      else: Block: (max: i32, min: i32)
+        value: Tuple: (max: i32, min: i32)
+          max: Binding a: i32
+          min: Binding b: i32
+main.sum(pair: (a: i32, b: bool)) -> i32
+  Block: i32
+    value: If: i32
+      cond: Field b: bool
+        Binding pair: (a: i32, b: bool)
+      then: Block: i32
+        value: Field a: i32
+          Binding pair: (a: i32, b: bool)
+      else: Block: i32
+        value: Literal 0: i32
+main.single() -> (only: u8)
+  Block: (only: u8)
+    value: Tuple: (only: u8)
+      only: Literal 7: u8
+main.tuples() -> i32
+  Block: i32
+    Let ab: (a: i32, b: bool)
+      Tuple: (a: i32, b: bool)
+        b: Literal true: bool
+        a: Literal 1: i32
+    Let ba: (a: i32, b: bool)
+      Binding ab: (a: i32, b: bool)
+    Let r: (max: i32, min: i32)
+      Call range: (max: i32, min: i32)
+        Literal 1: i32
+        Literal 2: i32
+    Let: (max: i32, min: i32)
+      Tuple: (max: i32, min: i32)
+        max: Binding hi: i32
+        min: Binding min: i32
+      Binding r: (max: i32, min: i32)
+    Let nothing: ()
+      Literal (): ()
+    Let seven: u8
+      Field only: u8
+        Call single: (only: u8)
+    value: Add: i32
+      Add: i32
+        Add: i32
+          Call sum: i32
+            Binding ba: (a: i32, b: bool)
+          Field min: i32
+            Binding r: (max: i32, min: i32)
+        Binding min: i32
+      Binding hi: i32

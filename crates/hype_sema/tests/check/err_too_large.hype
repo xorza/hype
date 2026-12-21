@@ -63,5 +63,10 @@ struct S61 { a: S60, b: S60 }
 struct Twice { a: S59, b: S59 }
 struct Most { s59: S59, s58: S58, s57: S57, s56: S56, s55: S55, s54: S54, s53: S53, s52: S52, s51: S51, s50: S50, s49: S49, s48: S48, s47: S47, s46: S46, s45: S45, s44: S44, s43: S43, s42: S42, s41: S41, s40: S40, s39: S39, s38: S38, s37: S37, s36: S36, s35: S35, s34: S34, s33: S33, s32: S32, s31: S31, s30: S30, s29: S29, s28: S28, s27: S27, s26: S26, s25: S25, s24: S24, s23: S23, s22: S22, s21: S21, s20: S20, s19: S19, s18: S18, s17: S17, s16: S16, s15: S15, s14: S14, s13: S13, s12: S12, s11: S11, s10: S10, s9: S9, s8: S8, s7: S7, s6: S6, s5: S5, s4: S4, s3: S3, s2: S2, s1: S1, s0: S0 }
 struct Padded { most: Most, last: u8 }
+// 2^60 values of 8 bytes, and 2^63 - 1 of 1 byte, the largest that is not too large.
+struct Values { a: Array[u64, 0x1000_0000_0000_0000] }
+struct Bytes { a: Array[u8, 0x7FFF_FFFF_FFFF_FFFF] }
+
+fn holds(values: Array[u64, 0x1000_0000_0000_0000], at: &Array[u64, 0x1000_0000_0000_0000]) { }
 
 fn main() { }

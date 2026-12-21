@@ -1,0 +1,14 @@
+//- package
+name = "corpus.panic_from_2147483648"
+unsafe = true
+//- main
+unsafe extern fn debug_i64(x: i64)
+
+fn whole(x: f64) -> i32 { i32.from(x) }
+
+fn main() {
+    unsafe { debug_i64(1) }
+    whole(-2147483648.9).drop()
+    whole(2147483648.0).drop()
+    unsafe { debug_i64(2) }
+}

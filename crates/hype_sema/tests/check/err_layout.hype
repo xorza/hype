@@ -1,0 +1,37 @@
+// What `@layout(c)` takes: a struct whose fields C lays out.
+@layout(c)
+struct Header { a: u8, b: i64, c: u8 }
+@layout(c)
+struct Nested { head: Header, heads: Array[Header, 2], at: *mut u8, flag: bool, x: f32 }
+
+struct Plain { a: i32 }
+enum Kind { A, B }
+
+// Each field C lays out otherwise: a struct not so marked, an enum, a tuple, a reference
+// and a type parameter, which may be any of them.
+@layout(c)
+struct Fields[T] {
+    plain: Plain,
+    plains: Array[Plain, 2],
+    kind: Kind,
+    pair: (a: i32, b: i32),
+    text: &Str,
+    any: T,
+}
+
+// Another layout, none, two, and an enum.
+@layout(d)
+struct D { a: i32 }
+@layout
+struct Bare { a: i32 }
+@layout(c, d)
+struct Both { a: i32 }
+@layout(c)
+enum Tagged { A, B }
+
+fn header(n: u8) -> Header { Header(a: n, b: 2, c: 3) }
+
+fn main() {
+    let n = Nested(head: header(1), heads: [header(2), header(3)], at: &mut 0_u8, flag: true, x: 0.5)
+    n.drop()
+}

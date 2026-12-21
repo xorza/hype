@@ -1,0 +1,114 @@
+//- package
+name = "corpus.destroy"
+unsafe = true
+dependencies = (std: (path: "../library/std"))
+//- main
+// Destructors run where a value ends: where its block ends, the last declared first; at
+// `.drop()`; where a function returns; at its statement's end for a temporary, before the
+// block's bindings for one of its last expression; where its place is given another. A
+// value's own runs first, then its fields', in the order declared.
+use std.ops.Destroy
+
+unsafe extern fn debug_i64(x: i64)
+
+fn say(x: i64) { unsafe { debug_i64(x) } }
+
+struct Loud { n: i64 }
+
+impl Destroy for Loud {
+    fn destroy(self: &mut Self) { say(self.n) }
+}
+
+struct Pair { a: Loud, b: Loud, tag: i64 }
+
+impl Destroy for Pair {
+    fn destroy(self: &mut Self) { say(self.tag) }
+}
+
+// No destructor of its own: its fields' alone.
+struct Quiet { first: Loud, second: Loud }
+
+enum Maybe { Held { loud: Loud }, Empty }
+
+fn make(n: i64) -> Loud { Loud(n: n) }
+
+fn read(loud: &Loud) -> i64 { loud.n * 10 }
+
+fn returns(early: bool) -> i64 {
+    let first = Loud(n: 31)
+    let second = Loud(n: 32)
+    if early { return 1 }
+    2
+}
+
+fn tail() -> i64 {
+    let local = Loud(n: 61)
+    read(&make(62))
+}
+
+fn take(loud: Loud) { say(100) }
+
+// A type parameter's value ends as its argument's does, and a destructor of an impl for some
+// arguments runs for those alone.
+struct Boxed[T] { held: T }
+struct Tagged[T] { tag: T }
+impl Destroy for Tagged[i64] {
+    fn destroy(self: &mut Self) { say(self.tag) }
+}
+
+fn end[T](value: T) { say(110) }
+
+fn call(f: fn()) { f() }
+
+fn main() {
+    // 2, 1
+    {
+        let one = Loud(n: 1)
+        let two = Loud(n: 2)
+    }
+    // `quiet`, declared last, first: 13, 14, then 10, 11, 12
+    {
+        let pair = Pair(a: Loud(n: 11), b: Loud(n: 12), tag: 10)
+        let quiet = Quiet(first: Loud(n: 13), second: Loud(n: 14))
+    }
+    // 21, 22, 20
+    {
+        let later = Loud(n: 20)
+        let now = Loud(n: 21)
+        now.drop()
+        say(22)
+    }
+    // 32, 31, then 1
+    say(returns(true))
+    // 410, then 41
+    say(read(&make(41)))
+    // 51
+    {
+        let held = Maybe.Held(loud: Loud(n: 51))
+        let empty = Maybe.Empty
+    }
+    // the temporary, then the binding: 62, 61, then 620
+    say(tail())
+    // 71, 72, 73
+    { let all = [Loud(n: 71), Loud(n: 72), Loud(n: 73)] }
+    // 91, 93, 92
+    {
+        mut slot = Loud(n: 91)
+        slot = Loud(n: 92)
+        say(93)
+    }
+    // 100, 101: the parameter ends where `take` returns, and nothing here
+    take(Loud(n: 101))
+    // 110, 111, then 120 and no more: a `Tagged[bool]` has no destructor
+    end(Boxed(held: Loud(n: 111)))
+    {
+        let tagged = Tagged(tag: 120_i64)
+        let other = Tagged(tag: true)
+    }
+    // A closure's capture where its statement ends, then a tuple's part: 130, 131, 132
+    {
+        let pair = (loud: Loud(n: 132), n: 0_i64)
+        let kept = Loud(n: 131)
+        call(move || say(kept.n - 1))
+    }
+}

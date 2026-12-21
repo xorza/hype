@@ -1,0 +1,25 @@
+//- package
+name = "corpus.panic_slice"
+unsafe = true
+//- main
+unsafe extern fn debug_i64(x: i64)
+
+fn total(xs: &[i64], count: usize) -> i64 {
+    mut sum = 0_i64
+    mut i = 0_usize
+    while i < count {
+        sum += xs[i]
+        i += 1
+    }
+    sum
+}
+
+// Up to the length is a slice, and one past it is not.
+fn main() {
+    let xs = [1_i64, 2, 3]
+    mut end = 3_usize
+    loop {
+        unsafe { debug_i64(total(&xs[1..end], end - 1)) }
+        end += 1
+    }
+}

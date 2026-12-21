@@ -1,0 +1,13 @@
+//- package
+name = "corpus.undefined_free_other_size"
+unsafe = true
+dependencies = (std: (path: "../library/std"))
+//- main
+// A block of the heap freed with another size than it was asked.
+use std.alloc.Alloc
+use std.alloc.Heap
+
+fn main(heap: Heap) {
+    let block = heap.alloc(16, 8)
+    unsafe { heap.free(block, 8, 8) }
+}

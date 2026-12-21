@@ -1,17 +1,25 @@
 use alloc::format;
-use alloc::string::String;
+use alloc::string::{String, ToString};
 use alloc::vec;
 use alloc::vec::Vec;
 
 use hype_collections::index;
 use hype_source::{Diagnostic, FileId, Location, Note, Place, Span};
-use hype_syntax::{Mutability, NumberType};
+use hype_syntax::{Mutability, Node, NumberType, Safety};
 
+use crate::machine::Machine;
 use crate::program::Program;
-use crate::program::def::DefId;
+use crate::program::def::{DefId, DefKind};
+use crate::program::generic_param::GenericKind;
+use crate::program::instance::InstanceId;
+use crate::program::intrinsic::Intrinsic;
+use crate::program::lang::LangItem;
 use crate::program::module::{Module, ModuleId};
 use crate::program::package::Symbol;
+use crate::program::trait_ref::TraitRef;
 use crate::program::ty::{TyId, TyKind};
+use crate::value::panic_kind::PanicKind;
+use crate::value::undefined::Undefined;
 
 /// One thing wrong with the program that its syntax trees do not already say. `at` is the
 /// place a reader is shown.
@@ -45,6 +53,153 @@ pub(crate) enum SemaError {
     ModuleName {
         module: ModuleId,
         part: Symbol,
+    },
+    /// `@lang(name)` with a name no lang item has. `at` is the name.
+    LangUnknown {
+        at: Location,
+    },
+    /// `@lang(name)` on an item of another kind than the lang item `item`. `at` is the name.
+    LangKind {
+        item: LangItem,
+        at: Location,
+    },
+    /// `@lang(name)` on an item that is not named as the lang item `item`. `at` is the item's
+    /// name.
+    LangName {
+        item: LangItem,
+        at: Location,
+    },
+    /// The lang item `item` declared a second time, at `at`, after `first`.
+    LangTwice {
+        item: LangItem,
+        at: Location,
+        first: Location,
+    },
+    /// The lang item `item`, declared at `at`, of another shape than the compiler's.
+    LangShape {
+        item: LangItem,
+        at: Location,
+    },
+    /// The lang item `item`, which what is written at `at` takes as `by` says, and no
+    /// package of the program declares.
+    LangMissing {
+        item: LangItem,
+        by: LangUse,
+        at: Location,
+    },
+    /// `@lang` with something else than one name, or a second on one item, or bare on an item
+    /// that is no `impl` block. `at` is the marker.
+    LangForm {
+        at: Location,
+    },
+    /// An `@lang` block for a struct or an enum, whose functions its own block holds. `at` is
+    /// the type.
+    LangImplOfType {
+        at: Location,
+    },
+    /// A method two traits give a type, `first` and `second`, neither its own. `at` is its
+    /// name.
+    MethodAmbiguous {
+        at: Location,
+        first: Location,
+        second: Location,
+    },
+    /// An associated type of an impl of a trait that states no type. `at` is its name.
+    AssocTypeUnset {
+        at: Location,
+    },
+    /// An impl for a must-close type, `ty`, of a trait not marked `@must_close`, whose default
+    /// bodies may drop it. `at` is the trait written.
+    ImplMustClose {
+        ty: TyId,
+        at: Location,
+        trait_at: Location,
+    },
+    /// An associated type an impl states as a must-close type, `ty`, which a body generic
+    /// over the trait may drop. `at` is its name.
+    AssocMustClose {
+        ty: TyId,
+        at: Location,
+    },
+    /// A trait its own bounds lead back to. `at` is its name.
+    TraitCycle {
+        at: Location,
+    },
+    /// An impl of a trait written in neither the trait's module nor that of a struct or an
+    /// enum its header names before any bare parameter. `at` is the trait written.
+    ImplOrphan {
+        at: Location,
+        trait_at: Location,
+    },
+    /// A parameter of an impl of a trait that its header does not name, so no use of the
+    /// trait tells its argument. `at` is the parameter.
+    ImplParamUnused {
+        at: Location,
+    },
+    /// An impl of a trait whose header some type fits as well as an earlier one's, `first`.
+    /// `at` is the trait written.
+    ImplOverlap {
+        at: Location,
+        first: Location,
+    },
+    /// An item of an impl of a trait that the trait does not declare. `at` is its name.
+    ImplItemNotInTrait {
+        at: Location,
+        trait_at: Location,
+    },
+    /// An item a trait declares with no default, `declared`, missing from an impl of it,
+    /// `at`.
+    ImplItemMissing {
+        at: Location,
+        declared: Location,
+    },
+    /// A function of an impl of a trait whose parameters, own parameters, bounds or result
+    /// are not the trait's, with the impl's arguments put in. `at` is its name.
+    ImplSignature {
+        at: Location,
+        declared_at: Location,
+    },
+    /// An impl of `Copy` for a type that is no struct and no enum, `ty`, whose copying the
+    /// language decides. `at` is the trait written.
+    CopyOfBuiltin {
+        ty: TyId,
+        at: Location,
+    },
+    /// An impl of `Copy` for a must-close type, `ty`. `at` is the trait written.
+    CopyOfMustClose {
+        ty: TyId,
+        at: Location,
+    },
+    /// An impl of `Copy` for a type with a field, `field_at`, of a type that is not copied,
+    /// `ty`. `at` is the trait written.
+    CopyField {
+        ty: TyId,
+        at: Location,
+        field_at: Location,
+    },
+    /// A name after a type, `T.Output`, that no trait of the type's bounds declares as an
+    /// associated type. `at` is the name.
+    NoAssocType {
+        ty: TyId,
+        at: Location,
+    },
+    /// A trait a type does not have, `goal`, at `at`: what a bound written at `bound_at` asks
+    /// for, where one does, through the impls at `unmet_chains[chain_start..chain_end]`, the
+    /// outermost first. One past the search's depth bound is `is_too_deep`.
+    Unmet {
+        goal: TraitRef,
+        at: Location,
+        bound_at: Option<Location>,
+        chain_start: u32,
+        chain_end: u32,
+        is_too_deep: bool,
+    },
+    /// A dependency named as the first part of the path of a module of its package, `module`,
+    /// so a `use` path that starts with the name could lead to either. `at` is the name in the
+    /// manifest.
+    DependencyNamesModule {
+        at: Location,
+        module: ModuleId,
     },
     /// An item with the name of a module beside it. `at` is the item's name.
     SharesModuleName {
@@ -82,7 +237,7 @@ pub(crate) enum SemaError {
     },
     /// `at` is the method's name.
     NoMethod {
-        ty: TyId,
+        of: FieldsOwner,
         at: Location,
     },
     /// A function of a type that takes no `self`, called on a value. `at` is its name.
@@ -116,6 +271,59 @@ pub(crate) enum SemaError {
         found: TyId,
         at: Location,
     },
+    /// An impl of `Copy` for `ty`, a struct or an enum with a destructor. `at` is the header.
+    CopyOfDestroyed {
+        ty: TyId,
+        at: Location,
+    },
+    /// An impl of `Destroy` for `ty`, no struct or enum. `at` is the header.
+    DestroyOfBuiltin {
+        ty: TyId,
+        at: Location,
+    },
+    /// An impl of `Destroy` for `ty`, a must-close type. `at` is the header.
+    DestroyOfMustClose {
+        ty: TyId,
+        at: Location,
+    },
+    /// A part moved out of a value of `ty`, which has a destructor, or ended by itself. `at`
+    /// is the place.
+    MoveOutOfDestroyed {
+        ty: TyId,
+        at: Location,
+    },
+    /// A call of a destructor by its name. `at` is the call.
+    DestroyCalled {
+        at: Location,
+    },
+    /// `@layout` naming another layout than `c`, or none.
+    LayoutMarker {
+        at: Location,
+    },
+    /// `@layout(c)` on an enum.
+    LayoutOfEnum {
+        at: Location,
+    },
+    /// A field of a `@layout(c)` struct whose type C lays out otherwise, or not at all. `at`
+    /// is its type.
+    LayoutField {
+        at: Location,
+    },
+    /// `...` on a function of the program's own. `at` is the `...`.
+    VariadicOwn {
+        at: Location,
+    },
+    /// Fewer arguments than a variadic function's parameters.
+    ArgumentCountLeast {
+        least: u32,
+        found: u32,
+        at: Location,
+    },
+    /// An argument past `...` of a type a variadic function does not take.
+    VariadicType {
+        ty: TyId,
+        at: Location,
+    },
     /// A number literal with no suffix, in a place that states no type.
     LiteralWithoutType {
         at: Location,
@@ -139,8 +347,9 @@ pub(crate) enum SemaError {
     NotAPlace {
         at: Location,
     },
-    /// What is reached through a `&`, assigned to or lent as `&mut`.
+    /// What is reached through a `&` or a `*T`, assigned to or lent as `&mut`.
     BehindShared {
+        through: Through,
         at: Location,
     },
     /// A place given away by its bare name, of a type that is not copied.
@@ -148,12 +357,77 @@ pub(crate) enum SemaError {
         ty: TyId,
         at: Location,
     },
-    /// What is reached through a reference, given away or taken, of a type that is not copied.
+    /// What is reached through a reference or a pointer, given away or taken, of a type
+    /// that is not copied.
     MoveOutOfReference {
+        through: Through,
         at: Location,
     },
     /// What is reached through a reference, ended by `.move()` or `.drop()`, whatever its type.
     EndBehindReference {
+        through: Through,
+        at: Location,
+    },
+    /// A value of an array or a slice, of a type that is not copied, moved out of it.
+    MoveOutOfIndex {
+        at: Location,
+    },
+    /// A value of an array or a slice ended by `.move()` or `.drop()`, whatever its type.
+    EndOfIndex {
+        at: Location,
+    },
+    /// A slice given as a value, which a reference alone reaches.
+    SliceValue {
+        at: Location,
+    },
+    /// A `dyn`, of the type `ty`, given as a value, which a reference alone reaches.
+    DynValue {
+        ty: TyId,
+        at: Location,
+    },
+    /// What a closure captures, moved out of it where its function does not own it, as
+    /// `why` says.
+    MoveOutOfCapture {
+        name: Symbol,
+        why: CaptureWhy,
+        at: Location,
+    },
+    /// A binding a closure captures, `name`, changed by a closure taken as `&fn`, which
+    /// changes nothing it holds.
+    ClosureChanges {
+        name: Symbol,
+        at: Location,
+    },
+    /// A closure of `found` parameters where its `fn` takes `expected`.
+    ClosureParams {
+        expected: u32,
+        found: u32,
+        at: Location,
+    },
+    /// `return`, `?` or `fail` in a closure, which runs to its last expression.
+    ExitInClosure {
+        exit: ClosureExit,
+        at: Location,
+    },
+    /// A `dyn` of the trait `dyn_def`, whose function `function`, or one of a trait it
+    /// builds on, a table cannot hold, as `why` says.
+    NotDynCompatible {
+        dyn_def: DefId,
+        function: DefId,
+        why: DynWhy,
+        at: Location,
+    },
+    /// An index of other than one position or one range.
+    IndexArgs {
+        at: Location,
+    },
+    /// An index of a value of the type `ty`, which is no array or slice.
+    NotIndexable {
+        ty: TyId,
+        at: Location,
+    },
+    /// `[]` where no type states what its values are.
+    EmptyArray {
         at: Location,
     },
     /// `.move()` of a value in no place: `at` is the value.
@@ -169,20 +443,69 @@ pub(crate) enum SemaError {
     },
     /// `at` is the field's name.
     NoField {
-        ty: TyId,
+        of: FieldsOwner,
         at: Location,
     },
-    /// A struct value that leaves a field out. `at` is the value.
+    /// A struct, tuple or variant value or pattern that leaves a field out. `at` is the
+    /// value or the pattern.
     MissingField {
         name: Symbol,
         at: Location,
     },
-    /// `at` is the field's name, where it is set again.
+    /// `at` is the field's name, where it is written again.
     SetTwice {
         at: Location,
     },
-    /// A value with no name in a struct value.
+    /// A value with no name in a struct, tuple or variant value, or a pattern with none in
+    /// such a pattern.
     UnlabeledField {
+        at: Location,
+    },
+    /// `form` written after a value of `ty`, which is no `Option` or `Result` it takes.
+    NotFallible {
+        form: FallibleForm,
+        ty: TyId,
+        at: Location,
+    },
+    /// The value a number type's `function` converts, of `ty`, which is no number.
+    ConvertedNotNumber {
+        function: NumberFunction,
+        ty: TyId,
+        at: Location,
+    },
+    /// `wrapping_from` from or to `ty`, a float, which has no low bits to keep.
+    WrappingFloat {
+        ty: TyId,
+        at: Location,
+    },
+    /// The value a `for` loop is given, of `ty`, which it goes through no way.
+    NotIterable {
+        ty: TyId,
+        at: Location,
+    },
+    /// `next` of the `Iterator` a `for` loop calls, which gives `ty`, no `Option`: the trait
+    /// marked `@lang(iterator)` declares it so.
+    NextNotOption {
+        ty: TyId,
+        at: Location,
+    },
+    /// `fail` in a function that returns no `Result`.
+    FailOutsideResult {
+        at: Location,
+    },
+    /// `?` on a value of the library's `item`, in a function that returns none.
+    TryReturn {
+        item: LangItem,
+        at: Location,
+    },
+    /// `form`, which drops a `Result`'s error, on one whose error type, `ty`, is must-close.
+    ErrorDropped {
+        form: FallibleForm,
+        ty: TyId,
+        at: Location,
+    },
+    /// A named value of `Some`, `Ok` or `Err`, whose one value has no name.
+    LabeledVariant {
         at: Location,
     },
     /// A named value among a call's arguments.
@@ -205,8 +528,37 @@ pub(crate) enum SemaError {
     UnsafeRefused {
         at: Location,
     },
-    /// A call of an `extern` function outside an `unsafe` block.
+    /// A call of an `unsafe fn` outside an `unsafe` block.
     UnsafeCall {
+        at: Location,
+    },
+    /// What a pointer points to, read or written outside an `unsafe` block. `at` is the `*`.
+    UnsafeDeref {
+        at: Location,
+    },
+    /// An `unsafe fn` given where a `fn` type is taken, which is called outside a block.
+    UnsafeFnValue {
+        at: Location,
+    },
+    /// A function of an impl of a trait written `fn` where the trait's is an `unsafe fn`, or
+    /// the other way. `at` is its name.
+    ImplSafety {
+        declared: Safety,
+        at: Location,
+        declared_at: Location,
+    },
+    /// `@intrinsic` on a function the compiler does not supply. `at` is its name.
+    UnknownIntrinsic {
+        at: Location,
+    },
+    /// `@intrinsic` on a function the compiler supplies, of another shape than the one it
+    /// takes. `at` is its name.
+    IntrinsicShape {
+        intrinsic: Intrinsic,
+        at: Location,
+    },
+    /// A function marked `@intrinsic` with a body. `at` is the body.
+    IntrinsicBody {
         at: Location,
     },
     /// An `extern` function declared without `unsafe`. `at` is its `extern`.
@@ -228,6 +580,12 @@ pub(crate) enum SemaError {
     },
     /// A struct with more bytes than a value has. `at` is its name.
     TooLarge {
+        at: Location,
+    },
+    /// A value of a type no struct holds, of a function at `at`, that is too large to lay
+    /// out: an array of more bytes than a value has.
+    ValueTooLarge {
+        ty: TyId,
         at: Location,
     },
     /// A type an `extern` function does not take or return. `at` is the type.
@@ -268,6 +626,241 @@ pub(crate) enum SemaError {
     MainSignature {
         at: Location,
     },
+    /// A `fn main` with generic parameters. `at` is its name.
+    GenericMain {
+        at: Location,
+    },
+    /// An instance of a generic function made `INSTANCE_DEPTH_MAX` deep inside others, at
+    /// the call that makes it.
+    InstanceTooDeep {
+        instance: InstanceId,
+    },
+    /// The call that makes one instance more than a program may have.
+    TooManyInstances {
+        at: Location,
+        /// The most instances the program may have.
+        max: usize,
+    },
+    /// Generic arguments written for what takes none.
+    NotGeneric {
+        at: Location,
+    },
+    /// Generic arguments of `def`, a struct's, an enum's or a function's, written more than
+    /// it has parameters, or fewer than it has with no default: `found` of them.
+    GenericArgCount {
+        def: DefId,
+        found: u32,
+        at: Location,
+    },
+    /// The argument of a value parameter of the type `ty` written as something else than
+    /// an integer literal of the type, a value parameter of it, or a comptime value of it.
+    ValueArg {
+        ty: TyId,
+        at: Location,
+    },
+    /// A must-close type, `ty`, as the argument of a type parameter, `param` of `def`, with
+    /// no `@must_close`, which may drop it.
+    MustCloseArg {
+        ty: TyId,
+        of: ArgOf,
+        at: Location,
+    },
+    /// `Array` with other than a type and a length, at `at`: `found` arguments.
+    ArrayArgs {
+        found: u32,
+        at: Location,
+    },
+    /// A binding of a body, named at `at` where a value the program is compiled with is
+    /// needed: in a comptime value, or in a type.
+    NotComptime {
+        at: Location,
+    },
+    /// A comptime value, `def`, that needs its own value to be computed, named at `at`.
+    ComptimeCycle {
+        def: DefId,
+        at: Location,
+    },
+    /// A comptime value, named at `at`, under more than `max` others that wait on it.
+    ComptimeTooDeep {
+        max: usize,
+        at: Location,
+    },
+    /// A comptime value, `def`, whose computing panicked at `panicked`.
+    ComptimePanicked {
+        def: DefId,
+        kind: PanicKind,
+        panicked: Location,
+    },
+    /// A comptime value, `def`, whose computing did what no checked program does, in the
+    /// `unsafe` code at `inside`.
+    ComptimeUndefined {
+        def: DefId,
+        what: Undefined,
+        inside: Location,
+    },
+    /// A comptime value, `def`, whose computing calls `callee`, an external function, which
+    /// the compiler does not run.
+    ComptimeExtern {
+        def: DefId,
+        callee: DefId,
+    },
+    /// A comptime value, `def`, whose computing makes a system call.
+    ComptimeSyscall {
+        def: DefId,
+    },
+    /// A comptime value, `def`, whose computing takes more than `fuel` steps.
+    ComptimeOutOfFuel {
+        def: DefId,
+        fuel: u64,
+    },
+    /// A comptime value, `def`, whose calls go deeper than the interpreter takes them, at
+    /// the call `at`.
+    ComptimeTooDeepCalls {
+        def: DefId,
+        at: Location,
+    },
+    /// A type parameter's default that needs itself to be read.
+    DefaultCycle {
+        at: Location,
+    },
+    /// A default given to a function's or an `impl` block's type parameter.
+    DefaultRefused {
+        at: Location,
+    },
+    /// A parameter without a default after one with one, `default`.
+    DefaultNotLast {
+        at: Location,
+        default: Location,
+    },
+    /// A value parameter whose type is no integer type. `at` is the type.
+    ValueParamType {
+        at: Location,
+    },
+    /// A generic argument left out of an expression that nothing in its statement states:
+    /// the parameter's `name`.
+    CannotInfer {
+        name: Symbol,
+        at: Location,
+    },
+    /// A field of a variant written `pub`: a variant's fields are seen where its enum is.
+    PubInVariant {
+        at: Location,
+    },
+    /// A variant or a struct written as its form is not: a variant with fields or a struct
+    /// without `()`, or a variant with none with `()`. `at` is what is written.
+    VariantForm {
+        of: FieldsOwner,
+        at: Location,
+    },
+    /// `at` is the variant's name.
+    NoVariant {
+        def: DefId,
+        at: Location,
+    },
+    /// A part of a place that a pattern binds, of a type that is not copied: the place stays
+    /// where it is, and is given to the pattern with `.move()`. `at` is the binding.
+    MoveInPattern {
+        ty: TyId,
+        at: Location,
+    },
+    /// A `match` that leaves values out: `missing` is one, as a pattern is written.
+    NonExhaustive {
+        missing: Symbol,
+        at: Location,
+    },
+    /// A pattern of `let`, `if let` or `for` that may not match: `missing` is a value it
+    /// does not.
+    Refutable {
+        missing: Symbol,
+        at: Location,
+    },
+    /// An arm, or a side of `|`, that no value reaches: `covered` is where every value it
+    /// matches is matched before it.
+    Unreachable {
+        at: Location,
+        covered: Location,
+    },
+    /// A side of `|` that binds a name the first side does not, or does not bind one it does,
+    /// or binds it as another `mut`. `at` is the side, or the binding.
+    OrBinding {
+        name: Symbol,
+        differs: OrDiffers,
+        at: Location,
+    },
+    /// A `match` or a `let` whose patterns are too many to check: `|` inside `|` multiplies
+    /// the cases each arm has.
+    PatternTooComplex {
+        at: Location,
+    },
+    /// `.drop()` of a must-close value, which ends only by being taken apart.
+    DropMustClose {
+        ty: TyId,
+        at: Location,
+    },
+    /// A must-close value that may end where it is not closed: `name` is the binding it is
+    /// or is a part of, where it is one, and `at` where it ends.
+    NotClosed {
+        name: Option<Symbol>,
+        at: Location,
+    },
+    /// A tuple pattern against a value of `ty`, which is no tuple.
+    TuplePattern {
+        ty: TyId,
+        at: Location,
+    },
+    /// `defer` of what is no call.
+    DeferForm {
+        at: Location,
+    },
+    /// A `break`, a `continue` or a `return` in a deferred call, which would leave it at
+    /// the block's exit.
+    JumpFromDefer {
+        at: Location,
+    },
+}
+
+/// What takes a type argument held to whether it may be must-close.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ArgOf {
+    /// The type parameter `name` of `def`.
+    Param { def: DefId, name: Symbol },
+    /// An array, the type of its values.
+    Element,
+}
+
+/// What a field or a method is looked for in: a type, a struct or an enum named without
+/// its arguments, or a variant of an enum.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FieldsOwner {
+    Ty(TyId),
+    Def(DefId),
+    Variant { def: DefId, variant: u32 },
+}
+
+impl FieldsOwner {
+    /// The owner as a message names it: `Shape.Circle` for a variant.
+    fn phrase(self, program: &Program) -> String {
+        match self {
+            Self::Ty(ty) => program.ty_phrase(ty),
+            Self::Def(def) => format!("`{}`", program.item_name(def)),
+            Self::Variant { def, variant } => format!(
+                "`{}.{}`",
+                program.item_name(def),
+                &program.symbols[program.variants(def)[index::to_usize(variant)].name]
+            ),
+        }
+    }
+}
+
+/// How a side of `|` differs from the first in a name it binds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum OrDiffers {
+    /// The first side binds it, and this one does not.
+    Missing,
+    /// This side binds it, and the first does not.
+    Extra,
+    /// The two sides bind it as `mut` and not.
+    Mutability,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -282,6 +875,10 @@ pub(crate) enum ManifestError {
     DuplicateKey { at: Span },
     /// A value of another form than its key takes. `at` is the value.
     Expected { value: ManifestValue, at: Span },
+    /// A dependency's name that is no name a `use` path starts with. `at` is the name.
+    DependencyName { at: Span },
+    /// A dependency named a second time. `at` is the second.
+    DuplicateDependency { at: Span },
 }
 
 /// The form of a manifest key's value.
@@ -290,6 +887,10 @@ pub(crate) enum ManifestValue {
     Bool,
     /// A string of text alone, with no substitution.
     Str,
+    /// A named tuple, a field a dependency.
+    Dependencies,
+    /// Where a dependency is: `(path: "…")`.
+    Source,
 }
 
 /// What a body does to a place that a loan forbids.
@@ -344,12 +945,111 @@ pub(crate) enum ResultRule {
     Constant,
 }
 
+/// Why a table of a `dyn` cannot hold a function of its trait, as Rust's dyn compatibility
+/// rules say
+/// ([reference: dyn compatibility](https://doc.rust-lang.org/reference/items/traits.html#dyn-compatibility)).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DynWhy {
+    /// It has parameters of its own, a table a slot for each of their arguments.
+    Generic,
+    /// It takes no `self`, which a call through a `dyn` is given.
+    NoSelf,
+    /// It names `Self` past its `self`, which a `dyn` hides.
+    SelfType,
+}
+
+/// What a place that is not the body's own is reached through.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Through {
+    Reference,
+    Pointer,
+}
+
+impl Through {
+    const fn phrase(self) -> &'static str {
+        match self {
+            Self::Reference => "a reference",
+            Self::Pointer => "a pointer",
+        }
+    }
+}
+
+/// Why what a closure captures is not moved out of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CaptureWhy {
+    /// It holds a reference to the binding, written without `move`.
+    ByReference,
+    /// It holds the value, but is taken as `&fn` or `&mut fn`, so it may be called again.
+    CalledAgain,
+}
+
+/// A way out of a function that a closure's body has not.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ClosureExit {
+    Return,
+    Try,
+    Fail,
+}
+
+/// How what is written takes a lang item.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LangUse {
+    /// An operator, as `+` and `?`, calls the trait's function.
+    Operator,
+    /// A name, as `Option` and `Some`, names it.
+    Name,
+    /// `T.checked_from(x)` gives an `Option`.
+    Checked,
+    /// `a..b` is a `Range`.
+    Range,
+}
+
+/// A function of a number type that converts a number, as `DESIGN.md`'s Numbers section
+/// names them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum NumberFunction {
+    From,
+    WrappingFrom,
+    CheckedFrom,
+}
+
+impl NumberFunction {
+    const fn text(self) -> &'static str {
+        match self {
+            Self::From => "`from`",
+            Self::WrappingFrom => "`wrapping_from`",
+            Self::CheckedFrom => "`checked_from`",
+        }
+    }
+}
+
+/// A form of `DESIGN.md`'s Errors section that takes an `Option` or a `Result` apart.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FallibleForm {
+    Try,
+    Else,
+    Catch,
+    IfLet,
+}
+
+impl FallibleForm {
+    const fn text(self) -> &'static str {
+        match self {
+            Self::Try => "`?`",
+            Self::Else => "`else`",
+            Self::Catch => "`catch`",
+            Self::IfLet => "`if let`",
+        }
+    }
+}
+
 /// A kind of thing a place takes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Expected {
     Type,
     Value,
     Function,
+    Trait,
     /// Names with dots between them, as a `use` takes.
     Path,
 }
@@ -375,6 +1075,14 @@ impl SemaError {
         let lent_as = |lent: Lent| match lent.mutability {
             Mutability::Shared => "",
             Mutability::Mutable => " as `&mut`",
+        };
+        // A `comptime if`'s condition has no name of its own.
+        let comptime = |def: DefId| {
+            let file = program.def_file(def);
+            match program.asts[file].node(program.defs[def].node) {
+                Node::Comptime { .. } => String::from("this condition"),
+                _ => format!("`{}`", program.item_name(def)),
+            }
         };
         let mut notes = Vec::new();
         let (message, location) = match *self {
@@ -404,6 +1112,24 @@ impl SemaError {
                         value: ManifestValue::Str,
                         at,
                     } => ("expected a string with no substitution", at),
+                    ManifestError::Expected {
+                        value: ManifestValue::Dependencies,
+                        at,
+                    } => (
+                        "expected a named tuple of dependencies, as `(std: (path: \"../std\"))`",
+                        at,
+                    ),
+                    ManifestError::Expected {
+                        value: ManifestValue::Source,
+                        at,
+                    } => ("expected where the package is, as `(path: \"../std\")`", at),
+                    ManifestError::DependencyName { at } => (
+                        "a dependency is named as a name is written, and no keyword",
+                        at,
+                    ),
+                    ManifestError::DuplicateDependency { at } => {
+                        ("this dependency is named twice", at)
+                    }
                 };
                 (String::from(message), Location { file, span })
             }
@@ -438,6 +1164,240 @@ impl SemaError {
                     notes,
                 };
             }
+            Self::LangUnknown { at } => (format!("`{}` names no lang item", text(at)), at),
+            Self::LangKind { item, at } => (
+                format!(
+                    "`@lang({})` marks {}",
+                    item.marker(),
+                    match item.kind() {
+                        DefKind::Enum => "an enum",
+                        DefKind::Struct => "a struct",
+                        DefKind::Trait => "a trait",
+                        kind => unreachable!("no lang item is a {kind:?}"),
+                    }
+                ),
+                at,
+            ),
+            Self::LangName { item, at } => (
+                format!(
+                    "the item `@lang({})` marks is named `{}`",
+                    item.marker(),
+                    item.name()
+                ),
+                at,
+            ),
+            Self::LangTwice { item, at, first } => {
+                notes = note("declared here", first);
+                (format!("`{}` is already declared", item.name()), at)
+            }
+            Self::LangShape { item, at } => (
+                format!(
+                    "`@lang({})` marks an item of another shape: {}",
+                    item.marker(),
+                    item.shape()
+                ),
+                at,
+            ),
+            Self::LangMissing { item, by, at } => {
+                let what = match by {
+                    LangUse::Operator => "this operator calls the trait",
+                    LangUse::Name => "this names the item",
+                    LangUse::Checked => "`checked_from` gives the item",
+                    LangUse::Range => "this range is the item",
+                };
+                (
+                    format!(
+                        "{what} marked `@lang({})`, which no package of the program declares",
+                        item.marker()
+                    ),
+                    at,
+                )
+            }
+            Self::LangForm { at } => (
+                String::from(
+                    "an item takes one `@lang(name)`, and an `impl` block of a built-in type \
+                     `@lang` alone",
+                ),
+                at,
+            ),
+            Self::LangImplOfType { at } => (
+                String::from(
+                    "`@lang` marks a block of a built-in type: a struct's or an enum's functions \
+                     are in a block with no marker",
+                ),
+                at,
+            ),
+            Self::MethodAmbiguous { at, first, second } => {
+                notes = vec![
+                    Note {
+                        message: String::from("one trait that gives it"),
+                        location: Some(first),
+                    },
+                    Note {
+                        message: String::from("another"),
+                        location: Some(second),
+                    },
+                ];
+                let message = format!(
+                    "two traits give `{}`: name the one called, `Trait.{}(value)`",
+                    text(at),
+                    text(at)
+                );
+                (message, at)
+            }
+            Self::AssocTypeUnset { at } => (
+                format!(
+                    "`{}` of an impl states its type: `type {} = ...`",
+                    text(at),
+                    text(at)
+                ),
+                at,
+            ),
+            Self::ImplMustClose { ty, at, trait_at } => {
+                notes = note("the trait is declared here", trait_at);
+                let message = format!(
+                    "{} is must-close, and `{}` takes none: a trait that does is marked \
+                     `@must_close`",
+                    program.ty_phrase(ty),
+                    text(at)
+                );
+                (message, at)
+            }
+            Self::AssocMustClose { ty, at } => (
+                format!(
+                    "`{}` is {}, which is must-close, and a body generic over the trait may drop \
+                     it",
+                    text(at),
+                    program.ty_phrase(ty)
+                ),
+                at,
+            ),
+            Self::TraitCycle { at } => (
+                format!(
+                    "`{}` is bounded by itself, through its own bounds",
+                    text(at)
+                ),
+                at,
+            ),
+            Self::ImplOrphan { at, trait_at } => {
+                notes = note("the trait is declared here", trait_at);
+                let message = String::from(
+                    "an impl of a trait is written in the module of the trait, or of a struct or \
+                     an enum its header names before any bare parameter",
+                );
+                (message, at)
+            }
+            Self::ImplParamUnused { at } => (
+                format!(
+                    "`{}` is a parameter of the impl that its header does not name",
+                    text(at)
+                ),
+                at,
+            ),
+            Self::ImplOverlap { at, first } => {
+                notes = note("the other impl", first);
+                let message = format!(
+                    "this impl of `{}` overlaps another: some type fits both",
+                    text(at)
+                );
+                (message, at)
+            }
+            Self::ImplItemNotInTrait { at, trait_at } => {
+                notes = note("the trait is declared here", trait_at);
+                (format!("`{}` is no item of the trait", text(at)), at)
+            }
+            Self::ImplItemMissing { at, declared } => {
+                notes = note("declared here", declared);
+                let message = format!(
+                    "the impl lacks `{}`, which the trait declares with no default",
+                    text(declared)
+                );
+                (message, at)
+            }
+            Self::ImplSignature { at, declared_at } => {
+                notes = note("declared here", declared_at);
+                let message = format!(
+                    "`{}` is not of the shape its trait declares, with the impl's arguments put in",
+                    text(at)
+                );
+                (message, at)
+            }
+            Self::CopyOfBuiltin { ty, at } => (
+                format!(
+                    "`Copy` is implemented for a struct or an enum: the language decides whether \
+                     {} is copied",
+                    program.ty_phrase(ty)
+                ),
+                at,
+            ),
+            Self::CopyOfMustClose { ty, at } => (
+                format!(
+                    "{} is must-close, and a must-close value is not copied",
+                    program.ty_phrase(ty)
+                ),
+                at,
+            ),
+            Self::CopyField { ty, at, field_at } => {
+                notes = note("this field", field_at);
+                let message = format!(
+                    "`Copy` is implemented where every field is copied, and {} is not",
+                    program.ty_phrase(ty)
+                );
+                (message, at)
+            }
+            Self::NoAssocType { ty, at } => (
+                format!(
+                    "{} has no associated type `{}` of its bounds",
+                    program.ty_phrase(ty),
+                    text(at)
+                ),
+                at,
+            ),
+            Self::Unmet {
+                goal,
+                at,
+                bound_at,
+                chain_start,
+                chain_end,
+                is_too_deep,
+            } => {
+                for &shown in
+                    &program.unmet_chains[index::to_usize(chain_start)..index::to_usize(chain_end)]
+                {
+                    notes.push(Note {
+                        message: String::from("required by this impl"),
+                        location: Some(shown),
+                    });
+                }
+                if let Some(bound_at) = bound_at {
+                    notes.insert(
+                        0,
+                        Note {
+                            message: String::from("required by this bound"),
+                            location: Some(bound_at),
+                        },
+                    );
+                }
+                let ty = program.ty_phrase(program.self_arg(goal));
+                let message = if is_too_deep {
+                    format!(
+                        "finding whether {ty} implements {} follows more than {} impls",
+                        program.trait_name(goal),
+                        Program::SOLVE_DEPTH_MAX
+                    )
+                } else {
+                    format!("{ty} does not implement {}", program.trait_name(goal))
+                };
+                (message, at)
+            }
+            Self::DependencyNamesModule { at, module } => {
+                let file = program.files()[program.module(module).file()].name();
+                let message = format!(
+                    "the dependency `{}` has the name the module in `{file}` starts with",
+                    text(at)
+                );
+                (message, at)
+            }
             Self::SharesModuleName { at, module } => {
                 let file = program.files()[program.module(module).file()].name();
                 (format!("`{}` is also the module in `{file}`", text(at)), at)
@@ -468,8 +1428,8 @@ impl SemaError {
                 ),
                 at,
             ),
-            Self::NoMethod { ty, at } => (
-                format!("{} has no method `{}`", program.ty_phrase(ty), text(at)),
+            Self::NoMethod { of, at } => (
+                format!("{} has no method `{}`", of.phrase(program), text(at)),
                 at,
             ),
             Self::NoReceiver { at, declared } => {
@@ -509,6 +1469,7 @@ impl SemaError {
                     Expected::Type => "a type",
                     Expected::Value => "a value",
                     Expected::Function => "a function",
+                    Expected::Trait => "a trait",
                     Expected::Path => "names with dots between them",
                 };
                 (format!("expected {what}"), at)
@@ -523,7 +1484,9 @@ impl SemaError {
                 // them apart.
                 if phrases[0] == phrases[1] {
                     phrases = [expected, found].map(|ty| match program.types[ty] {
-                        TyKind::Adt { def } => format!("`{}`", program.def_path(def)),
+                        TyKind::Adt { def, args } => {
+                            format!("`{}{}`", program.def_path(def), program.args_text(args))
+                        }
                         _ => program.ty_phrase(ty),
                     });
                 }
@@ -546,8 +1509,15 @@ impl SemaError {
                 (format!("`{}` is not declared `mut`", symbol(name)), at)
             }
             Self::NotAPlace { at } => (String::from("this cannot be assigned to"), at),
-            Self::BehindShared { at } => (
-                String::from("this is behind a `&`, and only a `&mut` changes what it refers to"),
+            Self::BehindShared { through, at } => (
+                String::from(match through {
+                    Through::Reference => {
+                        "this is behind a `&`, and only a `&mut` changes what it refers to"
+                    }
+                    Through::Pointer => {
+                        "this is behind a `*T`, and only a `*mut T` changes what it points to"
+                    }
+                }),
                 at,
             ),
             Self::NotCopyable { ty, at } => (
@@ -557,15 +1527,132 @@ impl SemaError {
                 ),
                 at,
             ),
-            Self::MoveOutOfReference { at } => (
-                String::from(
-                    "this is behind a reference, and what is not copyable is not moved out of one",
+            Self::MoveOutOfReference { through, at } => (
+                format!(
+                    "this is behind {}, and what is not copyable is not moved out of one",
+                    through.phrase()
                 ),
                 at,
             ),
-            Self::EndBehindReference { at } => (
+            Self::MoveOutOfIndex { at } => (
                 String::from(
-                    "`.move()` and `.drop()` end a place, and this one is behind a reference",
+                    "this is a value of an array, and what is not copyable is not moved out of \
+                     one",
+                ),
+                at,
+            ),
+            Self::EndOfIndex { at } => (
+                String::from("a value of an array is not ended by itself: the array is"),
+                at,
+            ),
+            Self::DynValue { ty, at } => (
+                format!(
+                    "{} is reached through a reference alone, and a function that takes `self` \
+                     by value is not called through one",
+                    program.ty_phrase(ty)
+                ),
+                at,
+            ),
+            Self::MoveOutOfCapture { name, why, at } => {
+                let name = &program.symbols[name];
+                let message = match why {
+                    CaptureWhy::ByReference => format!(
+                        "the closure captures `{name}` by reference, and what is not copyable is \
+                         not moved out of one: `move` captures it by value"
+                    ),
+                    CaptureWhy::CalledAgain => format!(
+                        "the closure moves `{name}` out, so it is called once: it is taken as \
+                         `fn`, not `&fn` or `&mut fn`"
+                    ),
+                };
+                (message, at)
+            }
+            Self::ClosureChanges { name, at } => (
+                format!(
+                    "the closure changes `{}`, and is taken as `&fn`, which changes nothing: \
+                     `&mut fn` does",
+                    &program.symbols[name]
+                ),
+                at,
+            ),
+            Self::ClosureParams {
+                expected,
+                found,
+                at,
+            } => {
+                let parameters = if found == 1 {
+                    "parameter"
+                } else {
+                    "parameters"
+                };
+                (
+                    format!(
+                        "the closure takes {found} {parameters} where its `fn` takes {expected}"
+                    ),
+                    at,
+                )
+            }
+            Self::ExitInClosure { exit, at } => {
+                let exit = match exit {
+                    ClosureExit::Return => "`return`",
+                    ClosureExit::Try => "`?`",
+                    ClosureExit::Fail => "`fail`",
+                };
+                (
+                    format!(
+                        "{exit} would leave the function the closure is written in: a closure \
+                         runs to its last expression"
+                    ),
+                    at,
+                )
+            }
+            Self::NotDynCompatible {
+                dyn_def,
+                function,
+                why,
+                at,
+            } => {
+                notes = note("declared here", program.def_location(function));
+                let does = match why {
+                    DynWhy::Generic => "has parameters of its own",
+                    DynWhy::NoSelf => "takes no `self`",
+                    DynWhy::SelfType => "names `Self` past its `self`",
+                };
+                let message = format!(
+                    "`dyn {}` calls its trait's functions through a table, and `{}` {does}",
+                    program.name(dyn_def),
+                    program.def_path(function)
+                );
+                (message, at)
+            }
+            Self::SliceValue { at } => (
+                String::from("a slice is reached through a reference alone, as `&a[i..j]`"),
+                at,
+            ),
+            Self::IndexArgs { at } => (
+                String::from(
+                    "an array is indexed by one position, as `a[i]`, or one range, as `a[i..j]`",
+                ),
+                at,
+            ),
+            Self::NotIndexable { ty, at } => (
+                format!(
+                    "{} is no array or slice, and has no values to index",
+                    program.ty_phrase(ty)
+                ),
+                at,
+            ),
+            Self::EmptyArray { at } => (
+                String::from(
+                    "nothing states the type of this array's values: state it, as \
+                     `let a: Array[u8, 0] = []`",
+                ),
+                at,
+            ),
+            Self::EndBehindReference { through, at } => (
+                format!(
+                    "`.move()` and `.drop()` end a place, and this one is behind {}",
+                    through.phrase()
                 ),
                 at,
             ),
@@ -583,16 +1670,90 @@ impl SemaError {
                 let message = format!("`{}` was moved, and holds no value here", text(moved));
                 (message, at)
             }
-            Self::NoField { ty, at } => (
-                format!("{} has no field `{}`", program.ty_phrase(ty), text(at)),
+            Self::NoField { of, at } => (
+                format!("{} has no field `{}`", of.phrase(program), text(at)),
                 at,
             ),
             Self::MissingField { name, at } => {
-                (format!("the field `{}` is not set", symbol(name)), at)
+                (format!("the field `{}` is missing", symbol(name)), at)
             }
-            Self::SetTwice { at } => (format!("the field `{}` is set twice", text(at)), at),
+            Self::SetTwice { at } => (format!("the field `{}` is written twice", text(at)), at),
             Self::UnlabeledField { at } => (
-                String::from("a struct value names each field, as `x: 0`"),
+                String::from("each field is written with its name, as `x: 0`"),
+                at,
+            ),
+            Self::NotFallible { form, ty, at } => {
+                let takes = match form {
+                    FallibleForm::Catch => "a `Result`",
+                    FallibleForm::Try | FallibleForm::Else | FallibleForm::IfLet => {
+                        "an `Option` or a `Result`"
+                    }
+                };
+                let message = format!(
+                    "{} takes {takes}, and this is {}",
+                    form.text(),
+                    program.ty_phrase(ty)
+                );
+                (message, at)
+            }
+            Self::ConvertedNotNumber { function, ty, at } => (
+                format!(
+                    "{} converts a number, and this is {}",
+                    function.text(),
+                    program.ty_phrase(ty)
+                ),
+                at,
+            ),
+            Self::WrappingFloat { ty, at } => (
+                format!(
+                    "`wrapping_from` keeps the low bits of an integer, and {} is a float",
+                    program.ty_phrase(ty)
+                ),
+                at,
+            ),
+            Self::NotIterable { ty, at } => (
+                format!(
+                    "`for` takes a range of integers, a reference to an array or a slice, or a \
+                     value whose type implements `Iterator` or `IntoIterator`, and this is {}",
+                    program.ty_phrase(ty)
+                ),
+                at,
+            ),
+            Self::NextNotOption { ty, at } => (
+                format!(
+                    "`for` takes an `Option` from `next` of the trait marked `@lang(iterator)`, \
+                     and it gives {}",
+                    program.ty_phrase(ty)
+                ),
+                at,
+            ),
+            Self::FailOutsideResult { at } => (
+                String::from("`fail` returns an error, and this function returns no `Result`"),
+                at,
+            ),
+            Self::TryReturn { item, at } => {
+                let message = match item {
+                    LangItem::Result => {
+                        "`?` on a `Result` returns its error, and this function returns no `Result`"
+                    }
+                    _ => {
+                        "`?` on an `Option` returns its `None`, and this function returns no `Option`"
+                    }
+                };
+                (String::from(message), at)
+            }
+            Self::ErrorDropped { form, ty, at } => (
+                format!(
+                    "{} drops the error, and {} is must-close: `catch` names it",
+                    form.text(),
+                    program.ty_phrase(ty)
+                ),
+                at,
+            ),
+            Self::LabeledVariant { at } => (
+                String::from(
+                    "`Some`, `Ok` and `Err` hold one value, written with no name: `Some(x)`",
+                ),
                 at,
             ),
             Self::LabeledArgument { at } => {
@@ -613,6 +1774,72 @@ impl SemaError {
                     at,
                 )
             }
+            Self::ArgumentCountLeast { least, found, at } => {
+                let arguments = if least == 1 { "argument" } else { "arguments" };
+                (
+                    format!("expected at least {least} {arguments}, found {found}"),
+                    at,
+                )
+            }
+            Self::CopyOfDestroyed { ty, at } => (
+                format!(
+                    "{} has a destructor, so it is not copied",
+                    program.ty_phrase(ty)
+                ),
+                at,
+            ),
+            Self::DestroyOfBuiltin { ty, at } => (
+                format!(
+                    "a destructor is a struct's or an enum's, not {}'s",
+                    program.ty_phrase(ty)
+                ),
+                at,
+            ),
+            Self::DestroyOfMustClose { ty, at } => (
+                format!(
+                    "{} is must-close, so it has no destructor: it is closed by a call written for it",
+                    program.ty_phrase(ty)
+                ),
+                at,
+            ),
+            Self::MoveOutOfDestroyed { ty, at } => (
+                format!(
+                    "{} has a destructor, which runs on the whole value, so no part of it is moved out",
+                    program.ty_phrase(ty)
+                ),
+                at,
+            ),
+            Self::DestroyCalled { at } => (
+                String::from(
+                    "a destructor is not called by its name: it runs where the value ends, as at `.drop()`",
+                ),
+                at,
+            ),
+            Self::LayoutMarker { at } => (
+                String::from("the one layout a marker names is C's: `@layout(c)`"),
+                at,
+            ),
+            Self::LayoutOfEnum { at } => (
+                String::from("an enum's layout is the compiler's: `@layout(c)` marks a struct"),
+                at,
+            ),
+            Self::LayoutField { at } => (
+                String::from(
+                    "a field of a `@layout(c)` struct is a number, `bool`, a raw pointer, an array of them or a `@layout(c)` struct",
+                ),
+                at,
+            ),
+            Self::VariadicOwn { at } => (
+                String::from("only an `extern` function takes more arguments, past `...`"),
+                at,
+            ),
+            Self::VariadicType { ty, at } => (
+                format!(
+                    "an argument past `...` is an `i32`, `u32`, `i64`, `u64`, `isize`, `usize`, `f64` or a raw pointer, not {}",
+                    program.ty_phrase(ty)
+                ),
+                at,
+            ),
             Self::UnusedResult { at } => (
                 String::from("this value is not used: `.drop()` discards it"),
                 at,
@@ -625,7 +1852,57 @@ impl SemaError {
                 at,
             ),
             Self::UnsafeCall { at } => (
-                String::from("an `extern` function is called in an `unsafe` block"),
+                String::from("an `unsafe fn` is called in an `unsafe` block"),
+                at,
+            ),
+            Self::UnsafeDeref { at } => (
+                String::from("what a pointer points to is read and written in an `unsafe` block"),
+                at,
+            ),
+            Self::UnsafeFnValue { at } => (
+                String::from(
+                    "an `unsafe fn` is no value of a `fn` type, which is called outside an \
+                     `unsafe` block",
+                ),
+                at,
+            ),
+            Self::ImplSafety {
+                declared,
+                at,
+                declared_at,
+            } => {
+                notes = note("declared here", declared_at);
+                let message = match declared {
+                    Safety::Unsafe => {
+                        "the trait declares this an `unsafe fn`, and the impl \
+                                       writes it `fn`"
+                    }
+                    Safety::Safe => {
+                        "the trait declares this a `fn`, and the impl writes it \
+                                     `unsafe fn`"
+                    }
+                };
+                (String::from(message), at)
+            }
+            Self::UnknownIntrinsic { at } => (
+                format!(
+                    "the compiler supplies no function `{}` here: `@intrinsic` marks one it does",
+                    text(at)
+                ),
+                at,
+            ),
+            Self::IntrinsicShape { intrinsic, at } => (
+                format!(
+                    "the compiler supplies `{}` as `{}`",
+                    text(at),
+                    intrinsic.form()
+                ),
+                at,
+            ),
+            Self::IntrinsicBody { at } => (
+                String::from(
+                    "a function marked `@intrinsic` has no body: the compiler supplies it",
+                ),
                 at,
             ),
             Self::SafeExtern { at } => (
@@ -645,6 +1922,14 @@ impl SemaError {
                 format!(
                     "`{}` is too large: a value has less than 2^63 bytes",
                     text(at)
+                ),
+                at,
+            ),
+            Self::ValueTooLarge { ty, at } => (
+                format!(
+                    "this function holds a value of {}, which is too large: a value has less \
+                     than 2^63 bytes",
+                    program.ty_phrase(ty)
                 ),
                 at,
             ),
@@ -717,9 +2002,306 @@ impl SemaError {
                 )
             }
             Self::MainSignature { at } => (
-                String::from("`main` cannot take or return anything yet"),
+                String::from(
+                    "`main` takes the heap, `heap: Heap`, or nothing, and returns nothing yet",
+                ),
                 at,
             ),
+            Self::PubInVariant { at } => (
+                String::from("a variant's fields are seen wherever its enum is, and take no `pub`"),
+                at,
+            ),
+            Self::VariantForm { of, at } => {
+                let form = match of {
+                    FieldsOwner::Ty(_) | FieldsOwner::Def(_) => {
+                        "is a struct, written with its fields in `()`"
+                    }
+                    FieldsOwner::Variant { def, variant } => {
+                        if program.variants(def)[index::to_usize(variant)]
+                            .fields
+                            .is_empty()
+                        {
+                            "has no fields, and is written with no `()`"
+                        } else {
+                            "has fields, which a value of it sets, as a struct's"
+                        }
+                    }
+                };
+                (format!("{} {form}", of.phrase(program)), at)
+            }
+            Self::NoVariant { def, at } => (
+                format!("`{}` has no variant `{}`", program.item_name(def), text(at)),
+                at,
+            ),
+            Self::MoveInPattern { ty, at } => (
+                format!(
+                    "{} is not copyable, and is taken out only of a value given with `.move()`",
+                    program.ty_phrase(ty)
+                ),
+                at,
+            ),
+            Self::NonExhaustive { missing, at } => (
+                format!("this `match` does not cover `{}`", symbol(missing)),
+                at,
+            ),
+            Self::Refutable { missing, at } => (
+                format!(
+                    "a pattern of `let` or `for` matches every value, and this one does not match `{}`",
+                    symbol(missing)
+                ),
+                at,
+            ),
+            Self::Unreachable { at, covered } => {
+                notes = note("every value it matches is matched here", covered);
+                (String::from("no value reaches this pattern"), at)
+            }
+            Self::OrBinding { name, differs, at } => {
+                let name = symbol(name);
+                let message = match differs {
+                    OrDiffers::Missing => {
+                        format!("the first side of `|` binds `{name}`, and this one does not")
+                    }
+                    OrDiffers::Extra => {
+                        format!("this side of `|` binds `{name}`, and the first does not")
+                    }
+                    OrDiffers::Mutability => {
+                        format!("the sides of `|` bind `{name}` as `mut` and not")
+                    }
+                };
+                (message, at)
+            }
+            Self::PatternTooComplex { at } => (
+                String::from("these patterns have too many cases to check"),
+                at,
+            ),
+            Self::DropMustClose { ty, at } => (
+                format!(
+                    "{} is must-close: it ends by being closed, and `.drop()` does not close it",
+                    program.ty_phrase(ty)
+                ),
+                at,
+            ),
+            Self::NotClosed { name, at } => {
+                let what = match name {
+                    Some(name) => format!("`{}`", symbol(name)),
+                    None => String::from("this value"),
+                };
+                (
+                    format!("{what} is must-close, and is neither closed nor passed on here"),
+                    at,
+                )
+            }
+            Self::TuplePattern { ty, at } => (
+                format!(
+                    "{} is no tuple, and this pattern matches one",
+                    program.ty_phrase(ty)
+                ),
+                at,
+            ),
+            Self::DeferForm { at } => (String::from("`defer` takes a call"), at),
+            Self::GenericMain { at } => (String::from("`main` takes no generic parameters"), at),
+            Self::InstanceTooDeep { instance } => {
+                let made = |instance: InstanceId| {
+                    program
+                        .item_name(program.instances[instance].def)
+                        .to_string()
+                };
+                // The calls on the way to it from where the first instance is made, each
+                // once: a function that makes a new instance of itself calls from one place.
+                let mut chain = Vec::new();
+                let mut at = instance;
+                while let Some(caller) = program.callers.get(&at) {
+                    chain.push((caller.at, made(at)));
+                    at = caller.instance;
+                }
+                let at = chain[0].0;
+                chain.reverse();
+                for (nth, (call, callee)) in chain.iter().enumerate() {
+                    if chain[..nth].iter().all(|(seen, _)| seen != call) {
+                        notes.push(Note {
+                            message: format!("an instance of `{callee}` is made here"),
+                            location: Some(*call),
+                        });
+                    }
+                }
+                let message = format!(
+                    "this call makes an instance of `{}` deeper than the {} instances a program \
+                     may make inside one another",
+                    made(instance),
+                    Program::INSTANCE_DEPTH_MAX,
+                );
+                (message, at)
+            }
+            Self::TooManyInstances { at, max } => (
+                format!(
+                    "this call makes an instance of a generic function past the {max} a program \
+                     may have",
+                ),
+                at,
+            ),
+            Self::MustCloseArg {
+                ty,
+                of: ArgOf::Param { def, name },
+                at,
+            } => (
+                format!(
+                    "{} is must-close, and `{}` of `{}` takes no must-close type: a parameter \
+                     marked `@must_close` does",
+                    program.ty_phrase(ty),
+                    symbol(name),
+                    program.item_name(def),
+                ),
+                at,
+            ),
+            Self::MustCloseArg {
+                ty,
+                of: ArgOf::Element,
+                at,
+            } => (
+                format!(
+                    "{} is must-close, and an array holds no must-close values: no pattern \
+                     takes one apart",
+                    program.ty_phrase(ty),
+                ),
+                at,
+            ),
+            Self::ArrayArgs { found, at } => (
+                format!(
+                    "`Array` takes the type of its values and their number, as `Array[u8, 64]`, \
+                     and {found} {} written",
+                    if found == 1 { "is" } else { "are" }
+                ),
+                at,
+            ),
+            Self::NotGeneric { at } => (String::from("this takes no generic arguments"), at),
+            Self::GenericArgCount { def, found, at } => {
+                // A trait's `Self` is no argument written.
+                let first = u32::from(program.defs[def].kind == DefKind::Trait);
+                let params =
+                    &program.generic_params[index::to_usize(program.generics[def].start + first)
+                        ..index::to_usize(program.generics[def].end)];
+                let most = params.len();
+                let least = params
+                    .iter()
+                    .take_while(|param| {
+                        !matches!(
+                            param.kind,
+                            GenericKind::Ty {
+                                default: Some(_),
+                                ..
+                            }
+                        )
+                    })
+                    .count();
+                let takes = match (least, most) {
+                    (1, 1) => String::from("1 generic argument"),
+                    (least, most) if least == most => format!("{most} generic arguments"),
+                    (least, most) => format!("{least} to {most} generic arguments"),
+                };
+                let written = match found {
+                    1 => String::from("1 is written"),
+                    found => format!("{found} are written"),
+                };
+                let name = program.item_name(def);
+                (format!("`{name}` takes {takes}, and {written}"), at)
+            }
+            Self::ValueArg { ty, at } => (
+                format!(
+                    "expected a `{}`: an integer literal, a value parameter of the type, or a \
+                     comptime value of it",
+                    program.ty_name(ty)
+                ),
+                at,
+            ),
+            Self::NotComptime { at } => (
+                format!(
+                    "`{}` is no comptime value: it is known only as the program runs",
+                    text(at)
+                ),
+                at,
+            ),
+            Self::ComptimeCycle { def, at } => {
+                notes = note("declared here", program.def_location(def));
+                let message = format!("{} needs its own value", comptime(def));
+                (message, at)
+            }
+            Self::ComptimeTooDeep { max, at } => (
+                format!("more than {max} comptime values wait on this one"),
+                at,
+            ),
+            Self::ComptimePanicked {
+                def,
+                kind,
+                panicked,
+            } => {
+                notes = note("panicked here", panicked);
+                let message = format!("computing {} panicked: {kind}", comptime(def));
+                (message, program.def_location(def))
+            }
+            Self::ComptimeUndefined { def, what, inside } => {
+                notes = note("here", inside);
+                let message = format!("computing {}: {what}", comptime(def));
+                (message, program.def_location(def))
+            }
+            Self::ComptimeSyscall { def } => (
+                format!(
+                    "computing {} asks the system, which runs only in the program",
+                    comptime(def)
+                ),
+                program.def_location(def),
+            ),
+            Self::ComptimeExtern { def, callee } => {
+                notes = note("declared here", program.def_location(callee));
+                let message = format!(
+                    "computing {} calls `{}`, an `extern fn`, which runs only in the program",
+                    comptime(def),
+                    program.item_name(callee)
+                );
+                (message, program.def_location(def))
+            }
+            Self::ComptimeOutOfFuel { def, fuel } => (
+                format!("computing {} takes more than {fuel} steps", comptime(def)),
+                program.def_location(def),
+            ),
+            Self::ComptimeTooDeepCalls { def, at } => {
+                notes = note("called here", at);
+                let message = format!(
+                    "computing {} makes more than {} calls inside one another, or more than \
+                     {} MiB of their locals",
+                    comptime(def),
+                    Program::COMPTIME_CALLS_MAX,
+                    Machine::STACK_BYTES_MAX / (1024 * 1024)
+                );
+                (message, program.def_location(def))
+            }
+            Self::DefaultCycle { at } => (String::from("this default needs itself"), at),
+            Self::DefaultRefused { at } => (
+                String::from(
+                    "only a struct's or an enum's type parameter takes a default: a function's \
+                     argument left out is inferred",
+                ),
+                at,
+            ),
+            Self::DefaultNotLast { at, default } => {
+                notes = note("a default is given here", default);
+                (
+                    String::from("a parameter after one with a default has one too"),
+                    at,
+                )
+            }
+            Self::ValueParamType { at } => {
+                (String::from("a value parameter is of an integer type"), at)
+            }
+            Self::CannotInfer { name, at } => (
+                format!(
+                    "nothing here states the argument of `{}`: write it in `[]`",
+                    symbol(name)
+                ),
+                at,
+            ),
+            Self::JumpFromDefer { at } => {
+                (format!("`{}` cannot leave a deferred call", text(at)), at)
+            }
         };
         Diagnostic {
             message,

@@ -592,7 +592,7 @@ pub(crate) fn link(object: &Object) -> Result<Vec<u8>, LinkError> {
         return Err(LinkError::TooLarge);
     }
     let page = u64::from(PAGE_SIZE);
-    let data = object.lay_out_data();
+    let mut data = object.lay_out_data();
     let import_count = object.imports.len();
     let has_slots = import_count > 0;
     let has_data = !data.writable.bytes.is_empty();
@@ -660,6 +660,14 @@ pub(crate) fn link(object: &Object) -> Result<Vec<u8>, LinkError> {
         signature,
     };
 
+    let part_addr = |kind: DatumKind| {
+        let part = match kind {
+            DatumKind::ReadOnly => read_only,
+            DatumKind::Writable => writable,
+        };
+        BASE + part.offset
+    };
+    object.patch_data(&mut data, BASE + text.offset, part_addr)?;
     let datum = |datum: DatumId| {
         let part = match object.datums[datum].kind {
             DatumKind::ReadOnly => read_only,
@@ -721,7 +729,7 @@ pub(crate) fn link(object: &Object) -> Result<Vec<u8>, LinkError> {
 mod tests {
     use super::*;
     use crate::file::le;
-    use crate::relocation::{Relocation, RelocationKind, SymbolRef};
+    use crate::relocation::{DataRelocation, Relocation, RelocationKind, SymbolRef};
     use hype_target::{Arch, Os, Target};
 
     const MACOS: Target = Target {
@@ -741,6 +749,23 @@ mod tests {
 
     fn be32(bytes: &[u8], at: usize) -> u32 {
         u32::from_be_bytes(bytes[at..at + 4].try_into().unwrap())
+    }
+
+    #[test]
+    fn a_datum_holds_the_distance_to_a_function() {
+        let mut object = Object::default();
+        let f = object.add_function("f", &RET);
+        let table = object.add_datum(&[0; 4], 4, DatumKind::ReadOnly);
+        object.add_data_relocation(DataRelocation {
+            datum: table,
+            offset: 0,
+            target: f,
+        });
+        let file = object.link(MACOS).unwrap();
+        // The commands of one function and one datum: the code at 0x2c0, and the datum right
+        // after it, at 0x2c4, in the one segment, so 4 bytes back.
+        assert_eq!(file[0x2c0..0x2c4], RET);
+        assert_eq!(file[0x2c4..0x2c8], (-4_i32).to_le_bytes());
     }
 
     #[test]

@@ -5,7 +5,7 @@ use crate::index;
 
 /// The runs one buffer is cut into, back to back: each starts where the one before it ends, so
 /// its end alone is stored.
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default)]
 pub(crate) struct Runs {
     ends: Vec<u32>,
 }

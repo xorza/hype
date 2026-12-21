@@ -1,0 +1,19 @@
+fn say() { }
+fn take(x: i32) { }
+
+fn forms(n: i32) -> i32 {
+    // A `defer` takes a call, and a deferred call does not jump out of its block.
+    defer n
+    loop {
+        defer take(if n > 0 { break } else { 1 })
+        defer say()
+        break
+    }
+    // A loop inside the deferred call is left by its own `break`.
+    defer take({
+        loop { break }
+        1
+    })
+    defer take(return 1)
+    0
+}

@@ -12,21 +12,22 @@ mod aarch64;
 mod error;
 
 use hype_link::Object;
-use hype_sema::{DefId, Program};
+use hype_sema::{InstanceId, Program};
 use hype_target::{Arch, Os, Target};
 
 use crate::aarch64::compiler::Compiler;
 use crate::aarch64::runtime::System;
 pub use crate::error::CodegenError;
 
-/// The code of a program that starts at `entry`, its `main`, for `target`. For a program
-/// that is checked and has no error.
-pub fn compile(program: &Program, entry: DefId, target: Target) -> Result<Object, CodegenError> {
+/// The code of a program that starts at `entry`, its `main`, for the target it is checked
+/// for. For a program that is checked and has no error.
+pub fn compile(program: &Program, entry: InstanceId) -> Result<Object, CodegenError> {
     assert!(
         program.is_sound(),
         "only a program with no error is compiled"
     );
     // The code that starts and ends a program asks its system, so the system is part of it.
+    let target = program.target();
     let system = match target {
         Target {
             arch: Arch::Aarch64,
@@ -47,20 +48,36 @@ pub(crate) mod fixture {
     use alloc::string::String;
     use core::fmt::Write;
 
-    use hype_sema::{DefId, Program};
+    use hype_sema::{InstanceId, Program};
     use hype_source::SourceFile;
+    use hype_target::{Arch, Os, Target};
 
-    /// The checked program of a `main` module that may call `extern` functions, and its
-    /// `main`.
-    pub(crate) fn program(source: &str) -> (Program, DefId) {
+    /// The checked program for Linux of a `main` module that may call `extern` functions,
+    /// and its `main`.
+    pub(crate) fn program(source: &str) -> (Program, InstanceId) {
+        program_for(source, LINUX)
+    }
+
+    pub(crate) const MACOS: Target = Target {
+        arch: Arch::Aarch64,
+        os: Os::Macos,
+    };
+    pub(crate) const LINUX: Target = Target {
+        arch: Arch::Aarch64,
+        os: Os::Linux,
+    };
+
+    /// The checked program for `target` of a `main` module that may call `extern`
+    /// functions, and its `main`.
+    pub(crate) fn program_for(source: &str, target: Target) -> (Program, InstanceId) {
         let file = |name: &str, text: &str| {
             SourceFile::new(String::from(name), String::from(text)).unwrap()
         };
-        let mut program = Program::default();
-        let package = program.add_package(file(
-            "package.hype",
-            "name = \"test.program\"\nunsafe = true",
-        ));
+        let mut program = Program::new(target);
+        let package = program.add_package(
+            file("package.hype", "name = \"test.program\"\nunsafe = true"),
+            "program",
+        );
         // Read under a name no panic line may hold: a line is built from the module's path.
         program.add_module(package, &["main"], file("read/as/this.hype", source));
         program.check();
@@ -70,7 +87,7 @@ pub(crate) mod fixture {
     }
 
     /// Structs of 2^62 bytes: five of them are more bytes than a `u64` counts.
-    pub(crate) fn huge() -> (Program, DefId) {
+    pub(crate) fn huge() -> (Program, InstanceId) {
         let mut source = String::from("struct S0 { a: i64 }\n");
         for nth in 1..=59 {
             let part = nth - 1;
@@ -90,23 +107,15 @@ mod tests {
     use hype_link::LinkError;
 
     use super::*;
-
-    const LINUX: Target = Target {
-        arch: Arch::Aarch64,
-        os: Os::Linux,
-    };
-    const MACOS: Target = Target {
-        arch: Arch::Aarch64,
-        os: Os::Macos,
-    };
+    use crate::fixture::{LINUX, MACOS};
 
     #[test]
     fn every_other_target_is_unsupported() {
-        let (program, entry) = fixture::program("fn main() { }");
-        for arch in [Arch::Aarch64, Arch::X86_64] {
-            for os in [Os::Linux, Os::Macos, Os::Windows] {
+        for arch in Arch::ALL {
+            for os in Os::ALL {
                 let target = Target { arch, os };
-                let compiled = compile(&program, entry, target);
+                let (program, entry) = fixture::program_for("fn main() { }", target);
+                let compiled = compile(&program, entry);
                 if [LINUX, MACOS].contains(&target) {
                     assert!(compiled.is_ok());
                 } else {
@@ -119,10 +128,10 @@ mod tests {
     #[test]
     fn a_frame_past_its_bound_is_an_error_that_names_the_function() {
         let (program, entry) = fixture::huge();
-        let compiled = compile(&program, entry, LINUX);
+        let compiled = compile(&program, entry);
         assert_eq!(
             compiled.err(),
-            Some(CodegenError::FrameTooLarge { def: entry })
+            Some(CodegenError::FrameTooLarge { instance: entry })
         );
     }
 
@@ -142,8 +151,8 @@ fn main() {
 }";
         let build = |target| -> Result<_, LinkError> {
             // A program read anew, as a second run of the compiler has it.
-            let (program, entry) = fixture::program(source);
-            compile(&program, entry, target).unwrap().link(target)
+            let (program, entry) = fixture::program_for(source, target);
+            compile(&program, entry).unwrap().link(target)
         };
         let linux = build(LINUX).unwrap();
         assert!(linux.starts_with(b"\x7fELF"));
@@ -164,5 +173,47 @@ fn main() {
         let imports = b"\0__exit\0_write\0";
         let found = macos.windows(imports.len()).filter(|it| it == imports);
         assert_eq!(found.count(), 2, "to bind, and as symbols");
+    }
+
+    #[test]
+    fn an_external_function_reached_on_macos_is_imported_and_on_linux_refused() {
+        let source = "@lang(target)
+pub struct Target { pub arch: Arch, pub os: Os }
+@lang(arch)
+pub enum Arch { Aarch64, X86_64 }
+@lang(os)
+pub enum Os { Linux, Macos, Windows }
+@intrinsic
+fn target() -> Target
+fn is_macos() -> bool {
+    match target().os {
+        Os.Macos => true,
+        _ => false,
+    }
+}
+unsafe extern fn debug_i64(x: i64)
+unsafe extern fn getpid() -> i32
+unsafe extern fn getppid() -> i32
+fn main() {
+    comptime if is_macos() {
+        unsafe { debug_i64(i64.from(getpid())) }
+    } else {
+        unsafe { debug_i64(i64.from(getppid())) }
+    }
+}";
+        // The runtime's `_exit` where it starts, then what `main` calls, in the order named,
+        // then `debug_i64`'s `write`: `getppid` is of the branch not compiled.
+        let (program, entry) = fixture::program_for(source, MACOS);
+        let macos = compile(&program, entry).unwrap().link(MACOS).unwrap();
+        let imports = b"\0__exit\0_getpid\0_write\0";
+        let found = macos.windows(imports.len()).filter(|it| it == imports);
+        assert_eq!(found.count(), 2, "to bind, and as symbols");
+        assert_eq!(macos.windows(9).filter(|it| it == b"_getppid\0").count(), 0);
+        // On Linux the other branch is compiled, and its call refused.
+        let (program, entry) = fixture::program_for(source, LINUX);
+        let Err(CodegenError::NoLibrary { callee }) = compile(&program, entry) else {
+            panic!("an external function is reached on Linux");
+        };
+        assert_eq!(program.name(callee), "getppid");
     }
 }

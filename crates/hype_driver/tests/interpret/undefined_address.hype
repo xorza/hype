@@ -1,0 +1,11 @@
+//- package
+name = "corpus.undefined_address"
+unsafe = true
+dependencies = (std: (path: "../library/std"))
+//- main
+// The address of a pointer, which a run of the interpreter has none of.
+fn main() {
+    let x = 7_i64
+    let p: *i64 = &x
+    p.address().drop()
+}

@@ -1,0 +1,18 @@
+//- package
+name = "corpus.undefined_invalid_tag"
+unsafe = true
+dependencies = (std: (path: "../library/std"))
+//- main
+// A tag of no variant, written as a byte.
+enum Light { Red, Green }
+
+fn main() {
+    mut light = Light.Red
+    let p: *mut Light = &mut light
+    let tag: *mut u8 = p.cast()
+    unsafe { *tag = 2 }
+    match light {
+        Light.Red => {},
+        Light.Green => {}
+    }
+}

@@ -1,0 +1,22 @@
+// A drop of a value that may run a destructor, written out: its own, given a `&mut` to it,
+// then each part's in the order declared; an enum's by its variant, an array's in a loop.
+@lang(destroy)
+pub trait Destroy { fn destroy(self: &mut Self) }
+
+struct Loud { n: i64 }
+impl Destroy for Loud { fn destroy(self: &mut Self) { } }
+
+struct Pair { a: Loud, n: i64, b: Loud }
+impl Destroy for Pair { fn destroy(self: &mut Self) { } }
+
+enum Maybe { Held { loud: Loud }, Empty }
+
+fn pair(a: Loud, b: Loud) { let pair = Pair(a: a.move(), n: 1, b: b.move()) }
+
+fn maybe(loud: Loud) { let held = Maybe.Held(loud: loud.move()) }
+
+fn array(a: Loud, b: Loud) { let all = [a.move(), b.move()] }
+
+// No destructor: its drop stays.
+struct Quiet { n: i64 }
+fn quiet() { let quiet = Quiet(n: 1) }

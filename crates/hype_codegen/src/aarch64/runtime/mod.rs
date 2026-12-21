@@ -47,6 +47,16 @@ impl Runtime<'_> {
         self.exit(0);
     }
 
+    /// A call of the heap, whose `arg_count` arguments are in `x0` on: gives `runtime` the
+    /// address of `state` before them, and returns what it returns.
+    pub(crate) fn heap(&mut self, state: SymbolRef, runtime: SymbolRef, arg_count: u8) {
+        for nth in (0..arg_count).rev() {
+            self.asm.push(Inst::mov(Reg::x(nth + 1), Reg::x(nth)));
+        }
+        self.asm.address_of(Reg::X0, state);
+        self.asm.jump(runtime);
+    }
+
     /// Prints the `x1` bytes at `x0` to the standard error and ends the program.
     pub(crate) fn panic(&mut self) {
         self.asm.push(Inst::mov(Self::BYTES, Reg::X0));

@@ -1,0 +1,132 @@
+// What `@lang` marks, and how.
+@lang(option)
+pub enum Option[T] { Some { value: T }, None }
+
+// One of the wrong kind; a name no lang item has; an item not named as the one it marks.
+@lang(result)
+struct Result { ok: i32 }
+@lang(ranges)
+enum Range { Full }
+@lang(range)
+enum Span { Full }
+@lang(option)
+enum Maybe[T] { Just { value: T }, Nothing }
+
+// A marker of another form: two names, bare on an item, and named on a block.
+@lang(option, result)
+enum Both { One }
+@lang
+fn bare() { }
+@lang(option)
+impl Shape { }
+
+// A struct's or an enum's functions are its own block's.
+struct Shape { }
+@lang
+impl Shape { fn area() { } }
+
+// A block of a built-in type with parameters, and one of a tuple.
+@lang
+impl[T] i64 { fn wide() { } }
+@lang
+impl (a: i32, b: i32) { fn pair() { } }
+@lang
+impl[T] Array[T, 3] { fn three() { } }
+@lang
+impl[comptime N: usize, T] Array[T, N] { fn turned() { } }
+
+@lang
+impl i32 {
+    fn abs(self: Self) -> i32 { self }
+    // `Self` names the type, not its functions.
+    fn twice(self: Self) -> i32 { Self.abs(self) }
+}
+
+fn calls(n: i32, u: u8, a: Array[u8, 2]) {
+    n.missing()
+    a.len()
+    u.abs()
+    i32.max(n, n)
+    Option.Some(n).drop()
+    // The value of `Some` has no name, and is one.
+    Some(value: n).drop()
+    Some(n, n).drop()
+    Option[i32].Some().drop()
+}
+
+// A variant is no type.
+fn typed(x: None) { }
+
+// A range of the struct of another shape.
+fn ranged() { let r = 0_u8..9 }
+//- other
+// The second of one item; one of another shape; one not marked.
+@lang(option)
+pub enum Option[T] { Some { value: T }, None }
+@lang(result)
+pub enum Result[T] { Ok { value: T }, Err { value: T } }
+@lang(copy)
+pub trait Copy { fn copy(self: &Self) -> Self }
+@lang(range)
+pub struct Range[T] { start: T, end: i32 }
+// An iterator whose `next` gives no `Option`, of the shape the marker asks.
+@lang(iterator)
+pub trait Iterator {
+    type Item
+    fn next(self: &mut Self) -> Self.Item
+}
+struct Forever { }
+impl Iterator for Forever {
+    type Item = i32
+    fn next(self: &mut Self) -> i32 { 1 }
+}
+fn forever() {
+    for n in Forever() { }
+}
+// A trait without an item the compiler calls, and with one of other parameters.
+@lang(add)
+pub trait Add[Rhs] { fn add(self: Self, rhs: Rhs) -> Self }
+@lang(neg)
+pub trait Neg {
+    type Output
+    fn neg(self: Self, by: i32) -> Self.Output
+}
+@lang(eq)
+pub trait Eq {
+    fn eq[U](self: &Self, other: &Self) -> bool
+    fn ne(self: &Self, other: &Self) -> bool
+}
+@lang(index)
+pub trait Index[Idx] {
+    type Output
+    fn index(self: &Self, index: Idx) -> &Self.Output
+    fn extra(self: &Self) { }
+}
+// A destructor given the value, where the compiler lends it.
+@lang(destroy)
+pub trait Destroy { fn destroy(self: Self) }
+// A target of a field that is no lang item, an architecture of another, and what the compiler
+// supplies of them, which is refused: it is built of their shapes.
+@lang(target)
+pub struct Target { pub arch: i32, pub os: Os }
+@lang(arch)
+pub enum Arch { Aarch64, Riscv64 }
+@lang(os)
+pub enum Os { Linux, Macos, Windows }
+@intrinsic
+pub fn target() -> Target
+// A heap with a field to hold; the runtime's functions of a state of a type parameter, and of
+// another state than its first's.
+@lang(heap)
+pub struct Heap { size: usize }
+struct State { n: u8 }
+struct Other { n: u8 }
+@lang(runtime_alloc)
+fn runtime_alloc[S](state: *mut S, size: usize, align: usize) -> Option[*mut u8] { None }
+@lang(runtime_free)
+fn runtime_free(state: *mut Other, pointer: *mut u8, size: usize, align: usize) { }
+//- third
+enum Option { A }
+
+@lang
+impl i32 { fn abs(self: Self) -> i32 { self } }

@@ -13,7 +13,7 @@ use hype_collections::index;
 
 use crate::error::LinkError;
 use crate::file::{File, len};
-use crate::object::{DataLayout, DatumId, DatumKind, Object};
+use crate::object::{DatumId, DatumKind, Object};
 
 /// What a segment is aligned to: the largest page an aarch64 kernel runs.
 const SEGMENT_ALIGN: u32 = 0x1_0000;
@@ -128,20 +128,21 @@ impl Part {
 }
 
 pub(crate) fn link(object: &Object) -> Result<Vec<u8>, LinkError> {
-    let DataLayout {
-        read_only,
-        writable,
-        offsets: datum_offsets,
-    } = object.lay_out_data();
+    let mut layout = object.lay_out_data();
     // The data there is, each kind with how it is mapped and what its section is called. A
     // kind with no datum has no segment and no section.
     let datas = [
-        (&read_only, PF_R, ".rodata", SHF_ALLOC),
-        (&writable, PF_R | PF_W, ".data", SHF_ALLOC | SHF_WRITE),
+        (DatumKind::ReadOnly, PF_R, ".rodata", SHF_ALLOC),
+        (
+            DatumKind::Writable,
+            PF_R | PF_W,
+            ".data",
+            SHF_ALLOC | SHF_WRITE,
+        ),
     ];
     let datas: Vec<_> = datas
         .into_iter()
-        .filter(|(data, ..)| !data.bytes.is_empty())
+        .filter(|&(kind, ..)| !layout.data(kind).bytes.is_empty())
         .collect();
     let data_count = u16::try_from(datas.len()).expect("two kinds at most");
     // The code and the stack's, then the data.
@@ -157,20 +158,19 @@ pub(crate) fn link(object: &Object) -> Result<Vec<u8>, LinkError> {
     };
     let mut parts = Vec::with_capacity(datas.len());
     let mut last = text;
-    for (data, ..) in &datas {
+    for &(kind, ..) in &datas {
+        let data = layout.data(kind);
         last = last.next(len(&data.bytes), data.align);
         parts.push(last);
     }
     let part_of = |kind: DatumKind| {
-        let nth = match kind {
-            DatumKind::ReadOnly => 0,
-            DatumKind::Writable => usize::from(!read_only.bytes.is_empty()),
-        };
-        parts[nth]
+        let nth = datas.iter().position(|&(each, ..)| each == kind);
+        parts[nth.expect("a kind a datum is of has a part")]
     };
+    object.patch_data(&mut layout, text.addr, |kind| part_of(kind).addr)?;
 
     let datum = |datum: DatumId| {
-        let offset = datum_offsets[index::to_usize(datum.index())];
+        let offset = layout.offsets[index::to_usize(datum.index())];
         part_of(object.datums[datum].kind).addr + offset
     };
     let import = |_| unreachable!("a static executable imports nothing");
@@ -279,9 +279,9 @@ pub(crate) fn link(object: &Object) -> Result<Vec<u8>, LinkError> {
     debug_assert_eq!(file.len(), text.offset);
 
     file.bytes(&code);
-    for (part, (data, ..)) in parts.iter().zip(&datas) {
+    for (part, &(kind, ..)) in parts.iter().zip(&datas) {
         file.pad_to(part.offset);
-        file.bytes(&data.bytes);
+        file.bytes(&layout.data(kind).bytes);
     }
     file.pad_to(symtab_offset);
     file.bytes(&symbols.bytes);
@@ -298,7 +298,7 @@ pub(crate) fn link(object: &Object) -> Result<Vec<u8>, LinkError> {
 mod tests {
     use super::*;
     use crate::file::le;
-    use crate::relocation::{Relocation, RelocationKind, SymbolRef};
+    use crate::relocation::{DataRelocation, Relocation, RelocationKind, SymbolRef};
     use hype_target::{Arch, Os, Target};
 
     const LINUX: Target = Target {
@@ -442,7 +442,7 @@ mod tests {
     #[test]
     fn each_kind_of_data_is_a_segment_and_each_datum_at_its_alignment() {
         let mut object = Object::default();
-        object.add_function("start", &[0; 8]);
+        let start = object.add_function("start", &[0; 8]);
         let byte = object.add_datum(&[1], 1, DatumKind::ReadOnly);
         let counter = object.add_datum(&[2; 8], 8, DatumKind::Writable);
         let word = object.add_datum(&[3; 4], 4, DatumKind::ReadOnly);
@@ -455,7 +455,15 @@ mod tests {
                 addend: 0,
             });
         }
-        let _ = (byte, counter);
+        // The distance to the function in the word, and in the second half of the counter.
+        for (datum, offset) in [(word, 0), (counter, 4)] {
+            object.add_data_relocation(DataRelocation {
+                datum,
+                offset,
+                target: start,
+            });
+        }
+        let _ = byte;
         let file = object.link(LINUX).unwrap();
 
         // Four segments: 64 + 4 * 56 = 0x120 bytes of headers, and the code to 0x128. The
@@ -484,10 +492,14 @@ mod tests {
             (0x1_0000, 8),
         ]);
         assert_eq!(segment(2), writable);
-        assert_eq!(
-            file[0x128..0x138],
-            [1, 0, 0, 0, 3, 3, 3, 3, 2, 2, 2, 2, 2, 2, 2, 2]
-        );
+        // The function is at 0x40_0120, the word at 0x41_012c and the counter at 0x42_0130:
+        // -0x1_000c and -0x2_0010.
+        let word = (-0x1_000c_i32).to_le_bytes();
+        let counter = (-0x2_0010_i32).to_le_bytes();
+        assert_eq!(file[0x128..0x12c], [1, 0, 0, 0]);
+        assert_eq!(file[0x12c..0x130], word);
+        assert_eq!(file[0x130..0x134], [2; 4]);
+        assert_eq!(file[0x134..0x138], counter);
 
         // The word is at 0x41_012c: one 4 KiB page of sixteen past the code's, 0x40_0120, so
         // `adrp` holds 16, its low two bits zero and 4 at bit 5, and `add` holds 0x12c.

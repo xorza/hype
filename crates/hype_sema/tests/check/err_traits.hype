@@ -1,0 +1,169 @@
+//- package
+name = "corpus.err_traits"
+dependencies = (other: (path: "other"))
+//- main
+use ops.Mul
+use vec.Vec2
+use other.things.Show
+use other.things.Thing
+
+@lang(copy)
+pub trait Copy { }
+
+trait Eq {
+    fn eq(self: &Self, other: &Self) -> bool
+
+    fn ne(self: &Self, other: &Self) -> bool { !self.eq(other) }
+}
+
+trait Ord: Eq {
+    fn less(self: &Self, other: &Self) -> bool
+}
+
+trait Hidden { }
+
+struct Secret { }
+
+// A private trait bounds a `pub` function, and a private type is in a `pub` trait's method.
+pub fn exposed[T: Hidden](x: T) { }
+
+pub trait Leaks {
+    fn leak(self: &Self) -> Secret
+}
+
+// Two impls that fit one type.
+trait Named { }
+
+struct Box[T] { value: T }
+
+impl[T] Named for Box[T] { }
+
+impl Named for Box[i32] { }
+
+// An impl in a third module of the trait's package, and one in a third package.
+impl Mul[Vec2] for Vec2 {
+    type Output = Vec2
+
+    fn mul(self: Self, rhs: Vec2) -> Vec2 { rhs }
+}
+
+impl Show for Thing { }
+
+// A bound not met, through an impl that asks it of a field's type.
+trait Print { }
+
+struct Text { }
+
+impl[T: Print] Print for Box[T] { }
+
+fn print_it[T: Print](x: T) { }
+
+fn chain() { print_it(Box(value: Text())) }
+
+// `@derive` of a trait with a method that has no default.
+@derive(Eq)
+struct Point { x: i32 }
+
+// A derived `Copy` copies a `Pair[i32]`, and no `Pair[Text]`; one of a field not copied.
+@derive(Copy)
+struct Pair[T] { a: T, b: T }
+
+@derive(Copy)
+struct Holder { text: Text }
+
+fn pairs(p: Pair[Text]) {
+    let q = p
+    let r = p
+}
+
+// An impl of `Ord` with none of `Eq`, and two traits that bound each other.
+struct Plain { }
+
+impl Ord for Plain {
+    fn less(self: &Self, other: &Self) -> bool { false }
+}
+
+trait Up: Down { }
+
+trait Down: Up { }
+
+// What an impl holds that is not its trait's.
+struct Coin { }
+
+impl Eq for Coin {
+    fn eq(self: &Self, other: &Self) -> i32 { 0 }
+
+    fn extra(self: &Self) { }
+}
+
+trait Sized {
+    type Size
+
+    fn size(self: &Self) -> Self.Size
+}
+
+impl Sized for Coin {
+    type Size
+
+    fn size(self: &Self) -> Self.Size { 1 }
+}
+
+impl[T] Eq for Text {
+    fn eq(self: &Self, other: &Self) -> bool { true }
+}
+
+fn missing_assoc[T: Eq](x: T) -> T.Size { loop { } }
+
+impl Copy for i32 { }
+
+@must_close
+struct File { fd: i32 }
+
+impl Copy for File { }
+
+impl Coin for i32 { }
+
+impl Mul for Coin { }
+
+// A method two traits give one type.
+trait Left {
+    fn go(self: &Self)
+}
+
+trait Right {
+    fn go(self: &Self)
+}
+
+impl Left for Coin {
+    fn go(self: &Self) { }
+}
+
+impl Right for Coin {
+    fn go(self: &Self) { }
+}
+
+fn ambiguous(c: Coin) { c.go() }
+
+// `ops`'s `Mul[T]` for any `T` in `Vec2`'s module names no type of it first.
+//- ops
+pub trait Mul[Rhs] {
+    type Output
+
+    fn mul(self: Self, rhs: Rhs) -> Self.Output
+}
+//- vec
+use ops.Mul
+
+pub struct Vec2 { pub x: f32, pub y: f32 }
+
+impl[T] Mul[T] for f32 {
+    type Output = f32
+
+    fn mul(self: Self, rhs: T) -> f32 { self }
+}
+//- other/package
+name = "corpus.other"
+//- other/things
+pub trait Show { }
+
+pub struct Thing { }

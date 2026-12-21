@@ -1,0 +1,54 @@
+src/main.hype:9:11: error: expected `Array[u8, 2]`, found `Array[u8, 3]`
+    takes(three)
+          ^^^^^
+src/main.hype:12:23: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
+fn types(a: Array[u8, i32], b: Array[u8], c: Array[u8, 2, 3]) { }
+                      ^^^
+src/main.hype:12:32: error: `Array` takes the type of its values and their number, as `Array[u8, 64]`, and 1 is written
+fn types(a: Array[u8, i32], b: Array[u8], c: Array[u8, 2, 3]) { }
+                               ^^^^^^^^^
+src/main.hype:12:46: error: `Array` takes the type of its values and their number, as `Array[u8, 64]`, and 3 are written
+fn types(a: Array[u8, i32], b: Array[u8], c: Array[u8, 2, 3]) { }
+                                             ^^^^^^^^^^^^^^^
+src/main.hype:15:19: error: `Handle` is must-close, and an array holds no must-close values: no pattern takes one apart
+    let handles = [handle.move()]
+                  ^^^^^^^^^^^^^^^
+src/main.hype:20:17: error: this is a value of an array, and what is not copyable is not moved out of one
+    let first = boxes[0]
+                ^^^^^^^^
+src/main.hype:21:17: error: a value of an array is not ended by itself: the array is
+    let ended = boxes[0].move()
+                ^^^^^^^^
+src/main.hype:25:15: error: a slice is reached through a reference alone, as `&a[i..j]`
+    let all = xs[0..1]
+              ^^^^^^^^
+src/main.hype:29:13: error: `i32` is no array or slice, and has no values to index
+    let a = n[0]
+            ^^^^
+src/main.hype:30:13: error: an array is indexed by one position, as `a[i]`, or one range, as `a[i..j]`
+    let b = xs[0, 1]
+            ^^^^^^^^
+src/main.hype:31:16: error: expected `usize`, found `i32`
+    let c = xs[1_i32]
+               ^^^^^
+src/main.hype:32:13: error: nothing states the type of this array's values: state it, as `let a: Array[u8, 0] = []`
+    let d = []
+            ^^
+src/main.hype:36:5: error: this is behind a `&`, and only a `&mut` changes what it refers to
+    xs[0] = 1
+    ^^^^^
+src/main.hype:37:5: error: `ys` is not declared `mut`
+    ys[0] = 2
+    ^^^^^
+src/main.hype:35:27: note: declared here
+fn mutability(xs: &[i32], ys: Array[i32, 2]) {
+                          ^^
+src/main.hype:38:25: error: expected `&mut [i32]`, found `&Array[i32, 2]`
+    let r: &mut [i32] = &ys
+                        ^^^
+src/main.hype:41:24: error: this field makes `Itself` hold itself
+struct Itself { cells: Array[Itself, 2] }
+                       ^^^^^^^^^^^^^^^^
+src/main.hype:44:28: error: the compiler does not check this yet
+    let a: Array[u8, 64] = Array.filled(0)
+                           ^^^^^^^^^^^^

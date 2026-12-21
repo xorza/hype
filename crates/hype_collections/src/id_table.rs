@@ -10,7 +10,7 @@ use crate::index;
 ///
 /// Open addressing with linear probing over a power of two of slots, doubled when an insert would
 /// pass 7/8 full. Nothing is removed, so there is no tombstone.
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default)]
 pub(crate) struct IdTable {
     /// Zero for an empty slot, else an index + 1.
     slots: Vec<u32>,

@@ -1,0 +1,99 @@
+//- package
+name = "corpus.enums"
+unsafe = true
+//- main
+unsafe extern fn debug_i64(x: i64)
+
+fn say(x: i64) { unsafe { debug_i64(x) } }
+
+enum Shape {
+    Circle { r: i64 },
+    Rect { w: i64, h: i64 },
+    Empty,
+}
+
+enum Wrapped { Full { shape: Shape, label: u8 }, Hollow }
+
+// 257 variants: the tag is 16 bits, and `V0` holds a `u8` after it.
+enum Many { V0 { x: u8 }, V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16, V17, V18, V19, V20, V21, V22, V23, V24, V25, V26, V27, V28, V29, V30, V31, V32, V33, V34, V35, V36, V37, V38, V39, V40, V41, V42, V43, V44, V45, V46, V47, V48, V49, V50, V51, V52, V53, V54, V55, V56, V57, V58, V59, V60, V61, V62, V63, V64, V65, V66, V67, V68, V69, V70, V71, V72, V73, V74, V75, V76, V77, V78, V79, V80, V81, V82, V83, V84, V85, V86, V87, V88, V89, V90, V91, V92, V93, V94, V95, V96, V97, V98, V99, V100, V101, V102, V103, V104, V105, V106, V107, V108, V109, V110, V111, V112, V113, V114, V115, V116, V117, V118, V119, V120, V121, V122, V123, V124, V125, V126, V127, V128, V129, V130, V131, V132, V133, V134, V135, V136, V137, V138, V139, V140, V141, V142, V143, V144, V145, V146, V147, V148, V149, V150, V151, V152, V153, V154, V155, V156, V157, V158, V159, V160, V161, V162, V163, V164, V165, V166, V167, V168, V169, V170, V171, V172, V173, V174, V175, V176, V177, V178, V179, V180, V181, V182, V183, V184, V185, V186, V187, V188, V189, V190, V191, V192, V193, V194, V195, V196, V197, V198, V199, V200, V201, V202, V203, V204, V205, V206, V207, V208, V209, V210, V211, V212, V213, V214, V215, V216, V217, V218, V219, V220, V221, V222, V223, V224, V225, V226, V227, V228, V229, V230, V231, V232, V233, V234, V235, V236, V237, V238, V239, V240, V241, V242, V243, V244, V245, V246, V247, V248, V249, V250, V251, V252, V253, V254, V255, V256 }
+
+fn area(shape: &Shape) -> i64 {
+    match *shape {
+        Shape.Circle(r) => 3 * r * r,
+        Shape.Rect(w: 0, h: _) | Shape.Empty => 0,
+        Shape.Rect(w, h) => w * h,
+    }
+}
+
+fn inner(wrapped: Wrapped) -> i64 {
+    match wrapped.move() {
+        Wrapped.Full(shape: Shape.Circle(r), label: 7) => r,
+        Wrapped.Full(shape, label: _) => area(&shape),
+        Wrapped.Hollow => -1,
+    }
+}
+
+fn many(value: Many) -> i64 {
+    match value {
+        Many.V0(x: 200) => 200,
+        Many.V0(x: _) => -2,
+        Many.V255 => 255,
+        Many.V256 => 256,
+        _ => -1,
+    }
+}
+
+fn number(n: i64) -> i64 {
+    match n {
+        0 => 1,
+        -5 | 5 => 2,
+        100000 => 3,
+        -9223372036854775808 => 4,
+        _ => 5,
+    }
+}
+
+fn half(x: f64) -> i64 {
+    match x {
+        0.5 => 1,
+        -0.5 => 2,
+        _ => 3,
+    }
+}
+
+fn swap(pair: (a: i64, b: i64)) -> (a: i64, b: i64) {
+    let (a: b, b: a) = pair
+    (b: b, a: a)
+}
+
+fn main() {
+    say(area(&Shape.Circle(r: 2)))
+    say(area(&Shape.Rect(w: 3, h: 4)))
+    say(area(&Shape.Rect(w: 0, h: 4)))
+    say(area(&Shape.Empty))
+    say(inner(Wrapped.Full(shape: Shape.Circle(r: 10), label: 7)))
+    say(inner(Wrapped.Full(shape: Shape.Rect(w: 2, h: 5), label: 7)))
+    say(inner(Wrapped.Hollow))
+    say(many(Many.V0(x: 200)))
+    say(many(Many.V255))
+    say(many(Many.V256))
+    say(many(Many.V1))
+    say(number(0))
+    say(number(-5))
+    say(number(5))
+    say(number(100000))
+    say(number(-9223372036854775808))
+    say(number(6))
+    say(half(0.5))
+    say(half(-0.5))
+    say(half(0.25))
+    let swapped = swap((a: 1, b: 2))
+    say(swapped.a * 10 + swapped.b)
+    let (min: lo, max: hi) = (max: 9_i64, min: 8_i64)
+    say(lo * 10 + hi)
+    // A variant assigned whole of values that read the place, each the area 3 * 2 = 6 it
+    // had: 6 * 6 = 36.
+    mut rect = Shape.Rect(w: 3, h: 2)
+    rect = Shape.Rect(w: area(&rect), h: area(&rect))
+    say(area(&rect))
+}

@@ -10,6 +10,7 @@ description = "The program being compiled: its packages, modules and trees, and 
 hype_collections.workspace = true
 hype_source.workspace = true
 hype_syntax.workspace = true
+hype_target.workspace = true
 
 [dev-dependencies]
 hype_corpus.workspace = true

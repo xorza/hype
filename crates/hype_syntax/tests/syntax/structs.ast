@@ -87,3 +87,43 @@ File
                 FieldDecl visibility=Private
                   name: Name version
                   ty: Name u32
+    Struct visibility=Private name=Vec
+      generics:
+        TypeParam name=T
+        TypeParam name=A
+          bound: Name Alloc
+          default: Name Heap
+        ValueParam name=N
+          ty: Name usize
+      members:
+        FieldDecl visibility=Private
+          name: Name first
+          ty: Name T
+    Enum visibility=Private name=Maybe
+      generics:
+        TypeParam name=T
+          attributes:
+            Attribute
+              value: Name must_close
+      variants:
+        Variant name=Just
+          fields:
+            FieldDecl visibility=Private
+              name: Name value
+              ty: Name T
+        Variant name=Nothing
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=unwrap
+      generics:
+        TypeParam name=T
+          attributes:
+            Attribute
+              value: Name must_close
+        TypeParam name=U
+      params:
+        Param mutability=Shared name=self
+          ty: Bracket
+            base: Name Maybe
+            args:
+              Name T
+      ret: Name T
+      body: Block

@@ -1,18 +1,21 @@
 use alloc::string::String;
+use alloc::vec;
 use alloc::vec::Vec;
 use core::fmt::Write;
 
 use hype_collections::{Id, IndexMap, index};
-use hype_link::{DatumId, DatumKind, FunctionId, ImportId, Object};
-use hype_sema::{DefId, PanicKind, Program, Repr, Scalar};
+use hype_link::{DataRelocation, DatumId, DatumKind, FunctionId, ImportId, Object, SymbolRef};
+use hype_sema::{Arity, GlobalId, InstanceId, PanicKind, Program, Repr, Scalar, VTableId};
 use hype_source::{FileId, Location};
 use hype_syntax::{BitWidth, IntType, Signedness};
 
+use crate::aarch64::runtime::System;
 use crate::error::CodegenError;
 
 /// What the program's code names: its functions, each with the id the object gives it, in
 /// the order they were first named, which is the order they are written in; the lines its
-/// panics print; and the text of its string literals. A function is written because one before it names it, so the object
+/// panics print; the text of its string literals; and the bytes of its comptime values. A
+/// function is written because one before it names it, so the object
 /// holds what `main` reaches and nothing else.
 #[derive(Debug, Default)]
 pub(crate) struct Symbols {
@@ -24,8 +27,15 @@ pub(crate) struct Symbols {
     written: usize,
     lines: IndexMap<(PanicKind, FileId, u32), Text>,
     texts: IndexMap<Id<str>, Text>,
-    /// The functions of the system's library the code calls.
-    imports: IndexMap<Import, ImportId>,
+    /// The bytes of each comptime value a body copies.
+    globals: IndexMap<GlobalId, DatumId>,
+    /// The table of each type a body makes a `dyn` of.
+    tables: IndexMap<VTableId, DatumId>,
+    /// The block the library's heap keeps its state in, where a call of the heap is
+    /// written.
+    heap_state: Option<DatumId>,
+    /// The functions of the system's library the code calls, by their names.
+    imports: IndexMap<String, ImportId>,
     /// A buffer for a line and for a name.
     text: String,
 }
@@ -41,11 +51,14 @@ pub(crate) enum Item {
     DebugI64,
     /// `unsafe extern fn debug_str(s: &Str)`, which prints a text until a library can.
     DebugStr,
-    /// A function with a body.
-    Def(DefId),
+    /// What `heap_alloc` or `heap_free` calls: the library's `runtime_alloc` or
+    /// `runtime_free`, this instance, given the runtime's block before the call's arguments.
+    Heap(InstanceId),
+    /// An instance of a function with a body.
+    Instance(InstanceId),
 }
 
-/// A function of the system's C library.
+/// A function of the system's C library the runtime calls.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum Import {
     /// `write(fd, bytes, len)`
@@ -56,7 +69,7 @@ pub(crate) enum Import {
 
 impl Import {
     /// The name C has it under.
-    const fn name(self) -> &'static str {
+    pub(crate) const fn name(self) -> &'static str {
         match self {
             Self::Write => "write",
             Self::Exit => "_exit",
@@ -73,6 +86,9 @@ pub(crate) struct Text {
 }
 
 impl Symbols {
+    /// The bytes of a slot of a table.
+    pub(crate) const SLOT_SIZE: u32 = 4;
+
     const I64: IntType = IntType::Bits {
         signedness: Signedness::Signed,
         width: BitWidth::new(64).unwrap(),
@@ -89,41 +105,59 @@ impl Symbols {
         id
     }
 
-    /// The function a call of `callee` reaches: its own, or for an external function the one of
-    /// its name and types that the compiler provides.
+    /// What a call of `callee` on `system` reaches: its own function; for an external
+    /// function the one of its name and types that the compiler provides, or another of the
+    /// system's library, which a program for Linux links none of.
     pub(crate) fn callee(
         &mut self,
         program: &Program,
-        callee: DefId,
-    ) -> Result<FunctionId, CodegenError> {
+        callee: InstanceId,
+        system: System,
+    ) -> Result<SymbolRef, CodegenError> {
+        if let Some(intrinsic) = program.intrinsic_of(callee) {
+            let runtime =
+                program
+                    .runtime_function(intrinsic)
+                    .ok_or_else(|| CodegenError::NoRuntime {
+                        callee: program.instance(callee).def,
+                    })?;
+            return Ok(SymbolRef::Function(self.function(Item::Heap(runtime))));
+        }
         if !program.is_extern(callee) {
-            return Ok(self.function(Item::Def(callee)));
+            return Ok(SymbolRef::Function(self.function(Item::Instance(callee))));
         }
         let (params, ret) = program.signature_types(callee);
         let returns_unit =
             program.repr(ret) == Repr::Scalar(Scalar::Unit) && !program.is_never(ret);
-        let takes = |repr| matches!(params, &[param] if program.repr(param) == repr);
-        let item = match program.name(callee) {
-            "debug_i64" if takes(Repr::Scalar(Scalar::Int(Self::I64))) => Item::DebugI64,
+        let callee = program.instance(callee).def;
+        let is_fixed = program.arity(callee) == Arity::Fixed;
+        let takes = |repr| is_fixed && matches!(params, &[param] if program.repr(param) == repr);
+        let provided = match program.name(callee) {
+            "debug_i64" => Some((Item::DebugI64, takes(Repr::Scalar(Scalar::Int(Self::I64))))),
             // The one pair there is: a `&Str`.
-            "debug_str" if takes(Repr::Pair(Scalar::Pointer, Scalar::Int(IntType::Usize))) => {
-                Item::DebugStr
-            }
-            _ => return Err(CodegenError::NoExtern { callee }),
+            "debug_str" => Some((
+                Item::DebugStr,
+                takes(Repr::Pair(Scalar::Pointer, Scalar::Int(IntType::Usize))),
+            )),
+            _ => None,
         };
-        if !returns_unit {
-            return Err(CodegenError::NoExtern { callee });
+        match (provided, system) {
+            (Some((item, true)), _) if returns_unit => Ok(SymbolRef::Function(self.function(item))),
+            (Some(_), _) => Err(CodegenError::NoExtern { callee }),
+            (None, System::Macos) => Ok(SymbolRef::Import(self.import(program.name(callee)))),
+            (None, System::Linux) => Err(CodegenError::NoLibrary { callee }),
         }
-        Ok(self.function(item))
     }
 
-    /// A function of the system's library: imported once, however many calls name it.
-    pub(crate) fn import(&mut self, import: Import) -> ImportId {
-        if let Some(&id) = self.imports.get(&import) {
+    /// The function of the system's library of the name C has it under: imported once,
+    /// however many calls name it.
+    pub(crate) fn import(&mut self, name: &str) -> ImportId {
+        let name = String::from(name);
+        if let Some(&id) = self.imports.get(&name) {
             return id;
         }
-        let id = self.object.add_import(import.name());
-        self.imports.insert(import, id);
+        let id = self.object.add_import(&name);
+        self.imports.insert(name, id);
         id
     }
 
@@ -141,8 +175,13 @@ impl Symbols {
             Item::Panic => self.text.push_str("panic"),
             Item::DebugI64 => self.text.push_str("debug_i64"),
             Item::DebugStr => self.text.push_str("debug_str"),
-            Item::Def(def) => {
-                write!(self.text, "{}", program.def_path(def)).expect("a `String` takes it");
+            Item::Heap(runtime) => {
+                let path = program.instance_path(runtime);
+                write!(self.text, "heap.{path}").expect("a `String` takes it");
+            }
+            Item::Instance(instance) => {
+                let path = program.instance_path(instance);
+                write!(self.text, "{path}").expect("a `String` takes it");
             }
         }
         assert_eq!(Some(item), self.next(), "written in the order named");
@@ -172,6 +211,69 @@ impl Symbols {
         }
         let datum = Self::add_text(&mut self.object, program.text(text));
         self.texts.insert(text, datum);
+        datum
+    }
+
+    /// The bytes a `comptime` binding computed: one datum, however many places name it.
+    pub(crate) fn global(&mut self, program: &Program, global: GlobalId) -> DatumId {
+        if let Some(&datum) = self.globals.get(&global) {
+            return datum;
+        }
+        let (ty, bytes) = program.global(global);
+        let align = program
+            .layout(ty)
+            .expect("a comptime value's type is no error")
+            .align;
+        // A power of two no larger than a value's size, which fits a `u32`.
+        let align = u32::try_from(align).expect("an alignment fits a `u32`");
+        let datum = self.object.add_datum(bytes, align, DatumKind::ReadOnly);
+        self.globals.insert(global, datum);
+        datum
+    }
+
+    /// The table of a `dyn`: four bytes a slot, each the distance from the table's start to
+    /// the function it calls, which a call adds to the table's address. One datum, however
+    /// many places make it.
+    pub(crate) fn table(&mut self, program: &Program, table: VTableId) -> DatumId {
+        if let Some(&datum) = self.tables.get(&table) {
+            return datum;
+        }
+        let instances = program.vtable_instances(table);
+        let size = index::from_usize(instances.len()) * Self::SLOT_SIZE;
+        let bytes = vec![0; index::to_usize(size)];
+        let datum = self
+            .object
+            .add_datum(&bytes, Self::SLOT_SIZE, DatumKind::ReadOnly);
+        for (nth, &instance) in (0..).zip(instances) {
+            let target = self.function(Item::Instance(instance));
+            self.object.add_data_relocation(DataRelocation {
+                datum,
+                offset: nth * Self::SLOT_SIZE,
+                target,
+            });
+        }
+        self.tables.insert(table, datum);
+        datum
+    }
+
+    /// The block of the library's heap, of the type `runtime`, `runtime_alloc` or
+    /// `runtime_free`, takes a `*mut` to first: every byte zero as the program starts, the
+    /// one state the library declares so. One datum, however many calls name it.
+    pub(crate) fn heap_state(&mut self, program: &Program, runtime: InstanceId) -> DatumId {
+        if let Some(datum) = self.heap_state {
+            return datum;
+        }
+        let (params, _) = program.signature_types(runtime);
+        let state = program.pointee(params[0]);
+        let layout = program
+            .layout(state)
+            .expect("the heap's state is a struct with no error");
+        let size = usize::try_from(layout.size).expect("a struct's size fits a `usize`");
+        let align = u32::try_from(layout.align).expect("an alignment fits a `u32`");
+        let datum = self
+            .object
+            .add_datum(&vec![0; size], align, DatumKind::Writable);
+        self.heap_state = Some(datum);
         datum
     }
 

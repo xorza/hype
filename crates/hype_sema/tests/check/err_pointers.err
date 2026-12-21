@@ -1,0 +1,90 @@
+src/main.hype:8:12: error: the compiler supplies `sub` as `unsafe fn sub(self: Self, count: usize) -> *T`
+    pub fn sub(self: Self, count: usize) -> *T
+           ^^^
+src/main.hype:11:12: error: the compiler supplies no function `offset` here: `@intrinsic` marks one it does
+    pub fn offset(self: Self, count: isize) -> *T
+           ^^^^^^
+src/main.hype:15:12: error: the compiler supplies `offset_from` as `unsafe fn offset_from(self: Self, origin: Self) -> isize`
+    pub fn offset_from(self: Self, origin: Self) -> isize
+           ^^^^^^^^^^^
+src/main.hype:18:19: error: the compiler supplies `address` as `fn address(self: Self) -> usize`
+    pub unsafe fn address(self: Self) -> usize
+                  ^^^^^^^
+src/main.hype:21:38: error: a function marked `@intrinsic` has no body: the compiler supplies it
+    pub fn cast[U](self: Self) -> *U { self.cast() }
+                                     ^^^^^^^^^^^^^^^
+src/main.hype:25:4: error: the compiler supplies `size_of` as `fn size_of[T]() -> usize`
+fn size_of() -> usize
+   ^^^^^^^
+src/main.hype:28:4: error: the compiler supplies `align_of` as `fn align_of[T]() -> usize`
+fn align_of[T]() -> u32
+   ^^^^^^^^
+src/main.hype:32:4: error: the compiler supplies `syscall` as `unsafe fn syscall(number: usize, a: usize, b: usize, c: usize, d: usize, e: usize, f: usize) -> isize`
+fn syscall(number: usize, a: usize, b: usize, c: usize, d: usize, e: usize, f: usize) -> isize
+   ^^^^^^^
+src/main.hype:35:11: error: the compiler supplies `heap_free` as `unsafe fn heap_free(pointer: *mut u8, size: usize, align: usize)`
+unsafe fn heap_free(pointer: *mut u8, size: usize)
+          ^^^^^^^^^
+src/main.hype:38:11: error: the compiler supplies `heap_alloc` as `unsafe fn heap_alloc(size: usize, align: usize) -> Option[*mut u8]`
+unsafe fn heap_alloc(size: usize, align: usize) -> *mut u8
+          ^^^^^^^^^^
+src/main.hype:41:4: error: the compiler supplies `out_of_memory` as `fn out_of_memory() -> Never`
+fn out_of_memory()
+   ^^^^^^^^^^^^^
+src/main.hype:44:4: error: the compiler supplies `from_address` as `fn from_address[T](address: usize) -> *mut T`
+fn from_address[T](address: usize) -> *T
+   ^^^^^^^^^^^^
+src/main.hype:54:8: error: the trait declares this an `unsafe fn`, and the impl writes it `fn`
+    fn read(self: &Self) -> i64 { self.value }
+       ^^^^
+src/main.hype:47:15: note: declared here
+    unsafe fn read(self: &Self) -> i64
+              ^^^^
+src/main.hype:55:15: error: the trait declares this a `fn`, and the impl writes it `unsafe fn`
+    unsafe fn safe(self: &Self) -> i64 { self.value }
+              ^^^^
+src/main.hype:48:8: note: declared here
+    fn safe(self: &Self) -> i64
+       ^^^^
+src/main.hype:61:8: error: the compiler supplies no function `cast` here: `@intrinsic` marks one it does
+    fn cast[U](self: Self) -> *U
+       ^^^^
+src/main.hype:68:13: error: what a pointer points to is read and written in an `unsafe` block
+    let x = *p
+            ^
+src/main.hype:75:5: error: an `unsafe fn` is called in an `unsafe` block
+    raw.read() + shown.read() + unsafe { raw.read() }
+    ^^^^^^^^^^
+src/main.hype:75:18: error: an `unsafe fn` is called in an `unsafe` block
+    raw.read() + shown.read() + unsafe { raw.read() }
+                 ^^^^^^^^^^^^
+src/main.hype:81:16: error: what a pointer points to is read and written in an `unsafe` block
+    let read = *p
+               ^
+src/main.hype:82:5: error: what a pointer points to is read and written in an `unsafe` block
+    *p = 2
+    ^
+src/main.hype:82:5: error: this is behind a `*T`, and only a `*mut T` changes what it points to
+    *p = 2
+    ^^
+src/main.hype:83:14: error: this is behind a `*T`, and only a `*mut T` changes what it points to
+    unsafe { *p = 3 }
+             ^^
+src/main.hype:84:23: error: expected `*mut i64`, found `&i64`
+    let m: *mut i64 = &x
+                      ^^
+src/main.hype:88:5: error: an `unsafe fn` is called in an `unsafe` block
+    first(p).drop()
+    ^^^^^^^^
+src/main.hype:90:9: error: an `unsafe fn` is no value of a `fn` type, which is called outside an `unsafe` block
+    run(first)
+        ^^^^^
+src/main.hype:91:5: error: an `unsafe fn` is called in an `unsafe` block
+    p.add(1).drop()
+    ^^^^^^^^
+src/main.hype:94:26: error: this is behind a pointer, and what is not copyable is not moved out of one
+    let taken = unsafe { *q }
+                         ^^
+src/main.hype:95:13: error: the compiler does not check this yet
+    let y = *mut x
+            ^^^^^^

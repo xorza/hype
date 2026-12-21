@@ -1,0 +1,130 @@
+main.i32.abs(self: i32) -> i32
+  Block: i32
+    value: If: i32
+      cond: Lt: bool
+        Binding self: i32
+        Literal 0: i32
+      then: Block: i32
+        value: Neg: i32
+          Binding self: i32
+      else: Block: i32
+        value: Binding self: i32
+main.i32.max(a: i32, b: i32) -> i32
+  Block: i32
+    value: If: i32
+      cond: Gt: bool
+        Binding a: i32
+        Binding b: i32
+      then: Block: i32
+        value: Binding a: i32
+      else: Block: i32
+        value: Binding b: i32
+main.i32.is_bigger(self: &i32, other: i32) -> bool
+  Block: bool
+    value: Gt: bool
+      Deref: i32
+        Binding self: &i32
+      Binding other: i32
+main.bool.flip(self: bool) -> bool
+  Block: bool
+    value: Not: bool
+      Binding self: bool
+main.Array.len(self: &Array[T, N]) -> usize
+  Block: usize
+    value: Literal N: usize
+main.Array.first(self: &Array[T, N]) -> &T
+  Block: &T
+    value: Ref: &T
+      Index: T
+        Deref: Array[T, N]
+          Binding self: &Array[T, N]
+        index: Literal 0: usize
+main.arrays(a: Array[u8, 3], r: &Array[bool, 0]) -> usize
+  Block: usize
+    Let first: &u8
+      Call Array.first[u8, 3]: &u8
+        Ref: &Array[u8, 3]
+          Binding a: Array[u8, 3]
+    value: Add: usize
+      Call Array.len[u8, 3]: usize
+        Ref: &Array[u8, 3]
+          Binding a: Array[u8, 3]
+      Call Array.len[bool, 0]: usize
+        Binding r: &Array[bool, 0]
+main.methods(n: i32, r: &i32) -> bool
+  Block: bool
+    Let a: i32
+      Call i32.abs: i32
+        Binding n: i32
+    Let b: i32
+      Call i32.max: i32
+        Binding a: i32
+        Literal 3: i32
+    Let c: i32
+      Call i32.abs: i32
+        Literal -2: i32
+    value: And: bool
+      Call i32.is_bigger: bool
+        Binding r: &i32
+        Add: i32
+          Binding b: i32
+          Binding c: i32
+      Call bool.flip: bool
+        Literal true: bool
+main.options(flag: bool) -> Option[i32]
+  Block: Option[i32]
+    Let ok: Result[i32, bool]
+      Variant Ok: Result[i32, bool]
+        value: Literal 1: i32
+    value: If: Option[i32]
+      cond: Binding flag: bool
+      then: Block: Option[i32]
+        value: Variant Some: Option[i32]
+          value: Literal 2: i32
+      else: Block: Option[i32]
+        value: Variant None: Option[i32]
+other.names(flag: bool) -> Result[Option[i32], bool]
+  Block: Result[Option[i32], bool]
+    Let some: Option[i32]
+      Variant Some: Option[i32]
+        value: Literal 1: i32
+    Let none: Option[i32]
+      Variant None: Option[i32]
+    value: Match: Result[Option[i32], bool]
+      Arm: Result[Option[i32], bool]
+        Variant Some: Option[i32]
+          value: Binding n: i32
+        Block: Result[Option[i32], bool]
+          value: If: Result[Option[i32], bool]
+            cond: Binding flag: bool
+            then: Block: Result[Option[i32], bool]
+              value: Variant Err: Result[Option[i32], bool]
+                error: Eq: bool
+                  Binding n: i32
+                  Literal 1: i32
+            else: Block: Result[Option[i32], bool]
+              value: Variant Ok: Result[Option[i32], bool]
+                value: Move: Option[i32]
+                  Binding none: Option[i32]
+      Arm: Result[Option[i32], bool]
+        Variant None: Option[i32]
+        Variant Ok: Result[Option[i32], bool]
+          value: Variant Some: Option[i32]
+            value: Literal 2: i32
+      Binding some: Option[i32]
+other.matched(r: Result[i32, bool]) -> i32
+  Block: i32
+    value: Match: i32
+      Arm: i32
+        Variant Ok: Result[i32, bool]
+          value: Binding n: i32
+        Binding n: i32
+      Arm: i32
+        Variant Err: Result[i32, bool]
+          error: Literal true: bool
+        Literal 1: i32
+      Arm: i32
+        Variant Err: Result[i32, bool]
+          error: Literal false: bool
+        Literal 0: i32
+      Binding r: Result[i32, bool]

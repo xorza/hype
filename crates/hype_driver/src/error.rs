@@ -67,11 +67,38 @@ pub(crate) enum LoadError {
     TooDeep {
         path: PathBuf,
     },
+    /// Packages that depend on each other: each folder depends on the next, and the last is
+    /// the first again.
+    Cycle {
+        folders: Vec<PathBuf>,
+    },
 }
 
 impl fmt::Display for LoadError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let (path, reason): (_, &dyn fmt::Display) = match self {
+            Self::Cycle { folders } => {
+                // The current folder is the empty path.
+                let shown = |folder: &PathBuf| {
+                    if folder.as_os_str().is_empty() {
+                        PathBuf::from(".")
+                    } else {
+                        folder.clone()
+                    }
+                };
+                let (first, rest) = folders.split_first().expect("a cycle holds a package");
+                let manifest = first.join("package.hype");
+                write!(
+                    f,
+                    "{}: error: the package depends on itself: ",
+                    manifest.display()
+                )?;
+                write!(f, "{}", shown(first).display())?;
+                for folder in rest {
+                    write!(f, " -> {}", shown(folder).display())?;
+                }
+                return Ok(());
+            }
             Self::Io { path, source } => (path, source),
             Self::NotUtf8 { path } => (path, &"the text is not UTF-8"),
             Self::NameNotUtf8 { path } => (path, &"the name is not UTF-8"),
@@ -105,15 +132,27 @@ pub(crate) enum InterpretError {
     NoExtern {
         callee: DefId,
     },
+    /// A system call the interpreter answers none of, by its number.
+    NoSyscall {
+        number: u64,
+    },
     /// What the program printed could not be written.
     Output(io::Error),
+}
+
+/// No target is named, and this machine is none.
+#[derive(Debug)]
+pub(crate) struct NoTarget;
+
+impl fmt::Display for NoTarget {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("error: this machine is no target: `--target` names one")
+    }
 }
 
 /// A program with nothing wrong that is no executable.
 #[derive(Debug)]
 pub(crate) enum BuildError {
-    /// No target is named, and this machine is none.
-    NoTarget,
     Codegen(CodegenError),
     Link(LinkError),
     /// The executable, or the folder it goes to, could not be written.

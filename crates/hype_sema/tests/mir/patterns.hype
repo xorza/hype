@@ -1,0 +1,46 @@
+struct Pack { weight: u32 }
+
+enum Shape {
+    Circle { r: f32 },
+    Rect { w: f32, h: f32 },
+    Empty,
+}
+
+enum Load { Carry { pack: Pack, count: u8 }, Nothing }
+
+fn area(shape: &Shape) -> f32 {
+    match *shape {
+        Shape.Circle(r) => 3.0 * r * r,
+        Shape.Rect(w: 0.0, h: _) | Shape.Empty => 0.0,
+        Shape.Rect(w, h) => w * h,
+    }
+}
+
+fn number(n: i32) -> i32 {
+    match n {
+        0 => 10_i32,
+        -1 | 1 => 20,
+        _ => 30,
+    }
+}
+
+fn swap(pair: (a: i32, b: i32)) -> (a: i32, b: i32) {
+    let (a: b, b: a) = pair
+    (a: a, b: b)
+}
+
+// What a pattern takes from a value moved in is moved out, and the rest ends where the arm
+// begins.
+fn weight(load: Load) -> u32 {
+    match load.move() {
+        Load.Carry(pack, count: _) => pack.weight,
+        Load.Nothing => 0,
+    }
+}
+
+fn main() {
+    area(&Shape.Rect(w: 1.0, h: 2.0)).drop()
+    number(1).drop()
+    swap((b: 2, a: 1)).drop()
+    weight(Load.Carry(pack: Pack(weight: 3), count: 1)).drop()
+}

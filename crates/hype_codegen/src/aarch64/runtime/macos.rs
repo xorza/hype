@@ -9,11 +9,11 @@ use crate::aarch64::symbols::{Import, Symbols};
 /// `write` gives -1 where it failed.
 pub(super) fn write(asm: &mut Assembler, symbols: &mut Symbols, fd: u64) {
     asm.mov_imm(Reg::X0, fd);
-    asm.call_import(symbols.import(Import::Write));
+    asm.call_import(symbols.import(Import::Write.name()));
 }
 
 /// Not `exit`: the program has nothing of the library to finish.
 pub(super) fn exit(asm: &mut Assembler, symbols: &mut Symbols, status: u64) {
     asm.mov_imm(Reg::X0, status);
-    asm.call_import(symbols.import(Import::Exit));
+    asm.call_import(symbols.import(Import::Exit.name()));
 }

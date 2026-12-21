@@ -1,0 +1,81 @@
+// A `dyn` of a trait a table cannot hold every function of; one of a type that does not
+// implement the trait; and what the check does not take yet: a `dyn` held by value, one of
+// `Send`, one of arguments with a reference, one taken as a `dyn` of a trait it builds on.
+trait Shape {
+    fn area(self: &Self) -> i64
+    fn consume(self: Self) -> i64
+}
+
+trait Generic {
+    fn map[T](self: &Self, value: T) -> T
+}
+
+trait Made {
+    fn new() -> i64
+}
+
+trait Compared {
+    fn same(self: &Self, other: &Self) -> bool
+}
+
+trait Based: Compared { }
+
+trait Holds[T] {
+    fn get(self: &Self) -> i64
+}
+
+struct Square { side: i64 }
+
+impl Shape for Square {
+    fn area(self: &Self) -> i64 { self.side }
+    fn consume(self: Self) -> i64 { self.side }
+}
+
+impl Generic for Square {
+    fn map[T](self: &Self, value: T) -> T { value }
+}
+
+impl Made for Square {
+    fn new() -> i64 { 1 }
+}
+
+impl Compared for Square {
+    fn same(self: &Self, other: &Self) -> bool { true }
+}
+
+impl Based for Square { }
+
+impl Holds[&i64] for Square {
+    fn get(self: &Self) -> i64 { 1 }
+}
+
+fn refused(square: &Square) {
+    let generic: &dyn Generic = square
+    let made: &dyn Made = square
+    let based: &dyn Based = square
+    let held: &dyn Holds[&i64] = square
+}
+
+fn called(shape: &dyn Shape, generic: &dyn Generic) -> i64 {
+    generic.map(1_i64) + (*shape).consume()
+}
+
+fn unmet(value: &i64, square: &Square) {
+    let shape: &dyn Shape = value
+    let mutable: &mut dyn Shape = square
+}
+
+fn unsupported(shape: dyn Shape, sent: &dyn Shape + Send) { }
+
+trait Area: Shape { }
+
+fn upcast(area: &dyn Area) {
+    let shape: &dyn Shape = area
+}
+
+// A `dyn` lives no longer than what it refers to.
+fn outlived(shape: &dyn Shape) -> &dyn Shape {
+    let square = Square(side: 1)
+    let made: &dyn Shape = &square
+    made
+}

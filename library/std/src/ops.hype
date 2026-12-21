@@ -1,0 +1,100 @@
+// The operators a type of a program gives itself, each a trait.
+
+// `a + b`.
+@lang(add)
+pub trait Add[Rhs] {
+    type Output
+
+    fn add(self: Self, rhs: Rhs) -> Self.Output
+}
+
+// `a - b`.
+@lang(sub)
+pub trait Sub[Rhs] {
+    type Output
+
+    fn sub(self: Self, rhs: Rhs) -> Self.Output
+}
+
+// `a * b`.
+@lang(mul)
+pub trait Mul[Rhs] {
+    type Output
+
+    fn mul(self: Self, rhs: Rhs) -> Self.Output
+}
+
+// `a / b`.
+@lang(div)
+pub trait Div[Rhs] {
+    type Output
+
+    fn div(self: Self, rhs: Rhs) -> Self.Output
+}
+
+// `a % b`.
+@lang(rem)
+pub trait Rem[Rhs] {
+    type Output
+
+    fn rem(self: Self, rhs: Rhs) -> Self.Output
+}
+
+// `-a`.
+@lang(neg)
+pub trait Neg {
+    type Output
+
+    fn neg(self: Self) -> Self.Output
+}
+
+// `a += b`, which a type with `+` alone does not have.
+@lang(add_assign)
+pub trait AddAssign[Rhs] {
+    fn add_assign(self: &mut Self, rhs: Rhs)
+}
+
+// `a -= b`.
+@lang(sub_assign)
+pub trait SubAssign[Rhs] {
+    fn sub_assign(self: &mut Self, rhs: Rhs)
+}
+
+// `a *= b`.
+@lang(mul_assign)
+pub trait MulAssign[Rhs] {
+    fn mul_assign(self: &mut Self, rhs: Rhs)
+}
+
+// `a /= b`.
+@lang(div_assign)
+pub trait DivAssign[Rhs] {
+    fn div_assign(self: &mut Self, rhs: Rhs)
+}
+
+// `a %= b`.
+@lang(rem_assign)
+pub trait RemAssign[Rhs] {
+    fn rem_assign(self: &mut Self, rhs: Rhs)
+}
+
+// `a[i]` where the place is read or borrowed.
+@lang(index)
+pub trait Index[Idx] {
+    type Output
+
+    fn index(self: &Self, index: Idx) -> &Self.Output
+}
+
+// `a[i]` where the place is assigned or borrowed to change.
+@lang(index_mut)
+pub trait IndexMut[Idx]: Index[Idx] {
+    fn index_mut(self: &mut Self, index: Idx) -> &mut Self.Output
+}
+
+// What runs where a value of a type ends: where its block ends, at `.drop()`, or where its
+// place is given another. The fields end after it, in the order declared.
+@lang(destroy)
+pub trait Destroy {
+    fn destroy(self: &mut Self)
+}

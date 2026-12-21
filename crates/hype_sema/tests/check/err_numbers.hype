@@ -1,0 +1,18 @@
+// A number type's functions take one number, and `wrapping_from` integers alone; a float
+// and a `bool` wrap nothing.
+fn conversions(flag: bool, x: f64) {
+    let a = u8.from(flag)
+    let b = f32.wrapping_from(1_i32)
+    let c = i32.wrapping_from(x)
+    let d = u8.from(1_i32, 2_i32)
+    let e = u8.from(value: 1_i32)
+    let f = u8.from(5)
+    let g = u8.parse(1_i32)
+}
+
+fn wrapping(x: f64, flag: bool) {
+    let a = x.wrapping_add(1.0)
+    let b = flag.wrapping_add(true)
+    let c = 1_u8.wrapping_add(1_i32)
+    let d = 1_u8.wrapping_add()
+}

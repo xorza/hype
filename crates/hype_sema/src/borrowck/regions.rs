@@ -6,10 +6,11 @@ use hype_collections::{BitSet, Id, index};
 use hype_syntax::Mutability;
 
 use crate::mir::{
-    BlockId, Local, LocalId, Mir, Operand, Place, Point, Projection, Rvalue, Statement, Terminator,
+    Block, BlockId, Local, LocalId, Mir, Operand, Place, Point, Projection, Rvalue, Statement,
+    Terminator,
 };
 use crate::program::Program;
-use crate::program::struct_region::Variance;
+use crate::program::adt_region::Variance;
 use crate::program::ty::{TyId, TyKind};
 
 /// What a region holds: a point of the body, or the end of one of the signature's regions,
@@ -210,8 +211,26 @@ impl Regions {
         let mut regions = self.of_local(place.local);
         for &step in mir.projection(place) {
             match step {
-                Projection::Field(field) => {
-                    let field = program.field(ty, field).ty;
+                // A value of an array, and a slice of it, has the array's one region, as a
+                // field has its struct's.
+                Projection::Field(_)
+                | Projection::VariantField { .. }
+                | Projection::Index(_)
+                | Projection::Range { .. } => {
+                    let field = match step {
+                        Projection::VariantField { variant, field } => {
+                            program.variant_field_ty(ty, variant, field)
+                        }
+                        Projection::Field(field) => program.field_ty(ty, field),
+                        Projection::Index(_) => program.elem(ty),
+                        Projection::Range { .. } => {
+                            let slice = TyKind::Slice(program.elem(ty));
+                            program.types.get(&slice).expect(
+                                "a slice a place ranges over is interned as its body is checked",
+                            )
+                        }
+                        Projection::Deref => unreachable!("matched above"),
+                    };
                     let len = program.region_count(field);
                     regions = if len == 0 {
                         PlaceRegions::EMPTY
@@ -223,18 +242,25 @@ impl Regions {
                     };
                     ty = field;
                 }
-                Projection::Deref => {
-                    let TyKind::Ref {
+                Projection::Deref => match program.types[ty] {
+                    TyKind::Ref {
                         mutability,
                         pointee,
-                    } = program.types[ty]
-                    else {
-                        unreachable!("only a reference is read through");
-                    };
-                    derefs.push((regions.nth(0), mutability));
-                    regions = regions.inner();
-                    ty = pointee;
-                }
+                    } => {
+                        derefs.push((regions.nth(0), mutability));
+                        regions = regions.inner();
+                        ty = pointee;
+                    }
+                    // A pointer has no region of its own, and what is reached through it is
+                    // lent for as long as the code that does so says: no reference before
+                    // it bounds the loan, as rustc's supporting prefixes end at a raw
+                    // pointer's deref.
+                    TyKind::Ptr { pointee, .. } => {
+                        derefs.clear();
+                        ty = pointee;
+                    }
+                    _ => unreachable!("only a reference and a pointer are read through"),
+                },
             }
         }
         (ty, regions)
@@ -272,7 +298,7 @@ impl Regions {
 
     /// Finds what each region holds: the signature's every point and their own end, a local's
     /// the points where the local is live, and each also what every region it outlives holds.
-    pub(crate) fn solve(&mut self, mir: &Mir, points: &Points) {
+    pub(crate) fn solve(&mut self, mir: &Mir, destroying: &BitSet<Block>, points: &Points) {
         debug_assert!(self.values.is_empty());
         let element_count = points.count() + self.universal_count;
         self.values = vec![BitSet::new(element_count); index::to_usize(self.count)];
@@ -282,7 +308,7 @@ impl Regions {
             }
             value.insert(points.end(RegionId::new(nth)));
         }
-        self.add_liveness(mir, points);
+        self.add_liveness(mir, destroying, points);
 
         // Each region's value goes to every region that outlives it, until none grows. A
         // region is queued again only when its value grew, which it does at most once an
@@ -319,8 +345,8 @@ impl Regions {
 
     /// Adds to the regions of each local's type the points where the local is live: where
     /// what it holds is used later, with no assignment of the whole local before. A drop uses
-    /// nothing: no type has a destructor yet.
-    fn add_liveness(&mut self, mir: &Mir, points: &Points) {
+    /// its local where its block is one of `destroying`.
+    fn add_liveness(&mut self, mir: &Mir, destroying: &BitSet<Block>, points: &Points) {
         let local_count = mir.locals.len();
         let block_count = index::to_usize(mir.blocks.len());
         let mut entry: Vec<BitSet<Local>> = vec![BitSet::new(local_count); block_count];
@@ -334,7 +360,7 @@ impl Regions {
             for block in (0..mir.blocks.len()).rev().map(BlockId::new) {
                 Self::live_out(mir, block, &entry, &mut state);
                 for at in Self::points_back(mir, block) {
-                    Self::transfer(mir, at, &mut state);
+                    Self::transfer(mir, at, destroying, &mut state);
                 }
                 is_changed |= entry[index::to_usize(block.index())].union(&state);
             }
@@ -351,7 +377,7 @@ impl Regions {
         for block in mir.blocks.ids() {
             Self::live_out(mir, block, &entry, &mut state);
             for at in Self::points_back(mir, block) {
-                Self::transfer(mir, at, &mut state);
+                Self::transfer(mir, at, destroying, &mut state);
                 let element = points.element(at);
                 for local in state.iter() {
                     if local.index() <= mir.param_count {
@@ -382,8 +408,9 @@ impl Regions {
         });
     }
 
-    /// The locals live before a point, from those live after it.
-    fn transfer(mir: &Mir, at: Point, state: &mut BitSet<Local>) {
+    /// The locals live before a point, from those live after it: a drop uses its local where
+    /// its block is one of `destroying`.
+    fn transfer(mir: &Mir, at: Point, destroying: &BitSet<Block>, state: &mut BitSet<Local>) {
         // A place assigned whole gives its local a value; one assigned through a reference
         // uses the local that holds the reference.
         let write = |state: &mut BitSet<Local>, place: Place| {
@@ -394,25 +421,57 @@ impl Regions {
                 state.insert(place.local);
             }
         };
+        // A place reads the positions of its indexes.
+        let indexes = |state: &mut BitSet<Local>, place: Place| {
+            for local in mir.index_locals(place) {
+                state.insert(local);
+            }
+        };
         let read = |state: &mut BitSet<Local>, operand: Operand| {
             if let Operand::Copy(place) | Operand::Move(place) = operand {
                 state.insert(place.local);
+                indexes(state, place);
             }
         };
         if let Some(&statement) = mir.statements(at.block).get(index::to_usize(at.statement)) {
             match statement {
                 Statement::Assign(place, value) => {
                     write(state, place);
+                    indexes(state, place);
                     match value {
-                        Rvalue::Use(operand) | Rvalue::Unary { operand, .. } => {
+                        Rvalue::Use(operand)
+                        | Rvalue::Unary { operand, .. }
+                        | Rvalue::Convert { operand, .. }
+                        | Rvalue::Unsize(operand)
+                        | Rvalue::Pointer(operand)
+                        | Rvalue::Cast(operand)
+                        | Rvalue::Address(operand)
+                        | Rvalue::FromAddress(operand)
+                        | Rvalue::Erase { operand, .. } => {
                             read(state, operand);
                         }
-                        Rvalue::Binary { lhs, rhs, .. } => {
+                        Rvalue::Binary { lhs, rhs, .. }
+                        | Rvalue::Offset {
+                            pointer: lhs,
+                            count: rhs,
+                            ..
+                        }
+                        | Rvalue::Distance {
+                            pointer: lhs,
+                            origin: rhs,
+                        } => {
                             read(state, lhs);
                             read(state, rhs);
                         }
-                        Rvalue::Ref { place, .. } => state.insert(place.local),
-                        Rvalue::Aggregate { fields, .. } => {
+                        Rvalue::Measure { .. } => {}
+                        Rvalue::Ref { place, .. }
+                        | Rvalue::Own { place, .. }
+                        | Rvalue::Discriminant(place)
+                        | Rvalue::Len(place) => {
+                            state.insert(place.local);
+                            indexes(state, place);
+                        }
+                        Rvalue::Aggregate { fields, .. } | Rvalue::Variant { fields, .. } => {
                             for &operand in mir.operands(fields) {
                                 read(state, operand);
                             }
@@ -422,18 +481,26 @@ impl Regions {
                 Statement::StorageLive(local) | Statement::StorageDead(local) => {
                     state.remove(local);
                 }
+                // Ends what the local holds, as a drop does, and reads nothing.
+                Statement::Deinit(_) => {}
             }
             return;
         }
         match mir.blocks[at.block].terminator {
-            Terminator::Switch { value, .. } => read(state, value),
+            Terminator::Switch { value, .. } | Terminator::Assert { cond: value, .. } => {
+                read(state, value);
+            }
             Terminator::Call { args, dest, .. } => {
                 write(state, dest);
+                indexes(state, dest);
                 for &operand in mir.operands(args) {
                     read(state, operand);
                 }
             }
             Terminator::Return => state.insert(Mir::RESULT),
+            Terminator::Drop { place, .. } if destroying.contains(at.block) => {
+                state.insert(place.local);
+            }
             Terminator::Goto(_) | Terminator::Drop { .. } => {}
         }
     }

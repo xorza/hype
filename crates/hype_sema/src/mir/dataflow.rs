@@ -6,10 +6,13 @@ use hype_collections::{BitSet, index};
 use hype_syntax::NodeId;
 
 use crate::mir::lower::Lowered;
-use crate::mir::move_paths::{Effect, MovePath, MovePathId, MovePaths};
-use crate::mir::{BlockId, Mir, Point};
+use crate::mir::move_paths::{Effect, Found, MovePath, MovePathId, MovePaths};
+use crate::mir::{Block, BlockId, Mir, Point, Projection, Terminator};
 use crate::program::Program;
-use crate::program::ty::TyKind;
+use crate::program::def::DefKind;
+use crate::program::must_close::MustClose;
+use crate::program::package::Symbol;
+use crate::program::ty::{TyId, TyKind};
 
 /// Which places of a body may hold a value and which may hold none, where each of its blocks
 /// starts. Rustc's two analyses of the places that may be initialized and that may not be,
@@ -29,6 +32,16 @@ pub(crate) struct State {
     pub(crate) maybe_init: BitSet<MovePath>,
     /// The paths that hold none on some way here: never given one, moved out of, or ended.
     pub(crate) maybe_uninit: BitSet<MovePath>,
+}
+
+/// A must-close value that may still be held where it ends with no close.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Unclosed {
+    /// The binding it is, or is a part of, where it is of one.
+    pub(crate) name: Option<Symbol>,
+    /// What ends it: the scope it ends with, the pattern that leaves it, or the assignment
+    /// that writes over it.
+    pub(crate) ended: NodeId,
 }
 
 /// A place used where it may hold no value.
@@ -131,6 +144,32 @@ impl Dataflow {
         }
     }
 
+    /// Each block whose end is a drop that may run a destructor to `found`: of a value whose
+    /// type may have one, where its place may hold the value. A destructor reads what the
+    /// value refers to, so the drop uses it, as rustc's drop-liveness does where the place
+    /// may be initialized.
+    pub(crate) fn destroying_drops(&self, program: &Program, mir: &Mir, found: &mut BitSet<Block>) {
+        let mut state = State::new(self.paths.len());
+        for block in mir.blocks.ids() {
+            let Terminator::Drop { place, .. } = mir.blocks[block].terminator else {
+                continue;
+            };
+            if !program.may_destroy(mir.place_ty(program, place)) {
+                continue;
+            }
+            self.at_end(mir, block, &mut state);
+            // A place no statement moves is what its nearest path holds.
+            let path = self.paths.find(mir, place).path;
+            if self
+                .paths
+                .with_inner(path)
+                .any(|inner| state.maybe_init.contains(inner))
+            {
+                found.insert(block);
+            }
+        }
+    }
+
     /// What holds where a block's end starts, after its statements, to `state`.
     pub(crate) fn at_end(&self, mir: &Mir, block: BlockId, state: &mut State) {
         state.set(&self.entry[index::to_usize(block.index())]);
@@ -145,7 +184,7 @@ impl Dataflow {
     fn apply(&self, mir: &Mir, effect: Effect, state: &mut State) {
         match effect {
             Effect::Read(_) => {}
-            Effect::Move(place) | Effect::Drop(place) => {
+            Effect::Move(place) | Effect::Drop(place) | Effect::Deinit(place) => {
                 let found = self.paths.find(mir, place);
                 debug_assert!(found.is_exact || matches!(effect, Effect::Drop(_)));
                 // What an assignment ends in a place that is no path, it gives a value next.
@@ -193,8 +232,9 @@ impl Dataflow {
                     Some(found.path).filter(is_missing)
                 }
             }
-            // What holds no value where it would end is not ended.
-            Effect::Drop(_) => None,
+            // What holds no value where it would end is not ended, and what is taken apart
+            // was read as its parts.
+            Effect::Drop(_) | Effect::Deinit(_) => None,
         }
     }
 
@@ -217,6 +257,80 @@ impl Dataflow {
         }
     }
 
+    /// The body's ends of a must-close value that may hold one, to `found`, which holds none
+    /// of another body: as `DESIGN.md` has it, such a value is closed, taken apart or passed
+    /// on, and never dropped.
+    pub(crate) fn unclosed(&self, program: &Program, mir: &Mir, found: &mut Vec<Unclosed>) {
+        debug_assert!(found.is_empty());
+        let mut state = State::new(self.paths.len());
+        for block in mir.blocks.ids() {
+            self.walk(mir, block, &mut state, |_, _, effect, state| {
+                let Effect::Drop(place) = effect else {
+                    return;
+                };
+                let ty = mir.place_ty(program, place);
+                let at = self.paths.find(mir, place);
+                if self.is_open(program, at, ty, state) {
+                    let ended = mir.blocks[block].node;
+                    found.push(Unclosed {
+                        name: mir.locals[place.local].name,
+                        ended,
+                    });
+                }
+            });
+        }
+    }
+
+    /// Whether a place of the type `ty`, at `at`, may hold a must-close value where `state`
+    /// holds: one marked, or an enum that holds one, while any part of it may hold a value;
+    /// a struct or a tuple that holds one where a field of such a type may.
+    fn is_open(&self, program: &Program, at: Found, ty: TyId, state: &State) -> bool {
+        let is_held = |path| state.maybe_init.contains(path);
+        // Open while any part of it may hold a value.
+        let is_whole_open = || {
+            if at.is_exact {
+                self.paths.with_inner(at.path).any(is_held)
+            } else {
+                is_held(at.path)
+            }
+        };
+        let fields = match program.types[ty] {
+            TyKind::Adt { def, .. } if program.is_must_close(ty) => {
+                // A struct that holds one, by a field or by an argument, is open where a
+                // field is.
+                if program.defs[def].kind == DefKind::Struct
+                    && program.must_close.get(&def) != Some(&MustClose::Marked)
+                {
+                    program.field_count(ty)
+                } else {
+                    return is_whole_open();
+                }
+            }
+            TyKind::Tuple(_) if program.is_must_close(ty) => program.field_count(ty),
+            // A parameter marked `@must_close` is whole, as a marked struct is.
+            TyKind::Param(_) if program.is_must_close(ty) => return is_whole_open(),
+            _ => return false,
+        };
+        (0..fields).any(|field| {
+            let inner = at
+                .is_exact
+                .then(|| self.paths.field(at.path, Projection::Field(field)))
+                .flatten();
+            let at = match inner {
+                Some(path) => Found {
+                    path,
+                    is_exact: true,
+                },
+                // A part that is no path holds what the path it is in does.
+                None => Found {
+                    path: at.path,
+                    is_exact: false,
+                },
+            };
+            self.is_open(program, at, program.field_ty(ty, field), state)
+        })
+    }
+
     /// Where what a statement or a block's end does with a place is written.
     fn written(lowered: &Lowered, at: Point, effect: Effect) -> NodeId {
         let mir = &lowered.mir;
@@ -230,7 +344,9 @@ impl Dataflow {
                 debug_assert!(at.statement < run.end - run.start);
                 mir.nodes[index::to_usize(run.start + at.statement)]
             }
-            Effect::Drop(_) => unreachable!("the end of a value is no use of it"),
+            Effect::Drop(_) | Effect::Deinit(_) => {
+                unreachable!("the end of a value is no use of it")
+            }
         }
     }
 
@@ -256,7 +372,10 @@ impl Dataflow {
                     effects.len()
                 };
                 for &effect in effects[..end].iter().rev() {
-                    let (Effect::Move(place) | Effect::Write(place) | Effect::Drop(place)) = effect
+                    let (Effect::Move(place)
+                    | Effect::Write(place)
+                    | Effect::Drop(place)
+                    | Effect::Deinit(place)) = effect
                     else {
                         continue;
                     };
@@ -264,9 +383,10 @@ impl Dataflow {
                     if !found.is_exact || !self.paths.holds(found.path, path) {
                         continue;
                     }
+                    // A place taken apart is moved out of where the scrutinee is written.
                     return match effect {
-                        Effect::Move(_) => Ok(lowered.read(at, place)),
-                        _ => Err(false),
+                        Effect::Move(_) | Effect::Deinit(_) => Ok(lowered.read(at, place)),
+                        Effect::Write(_) | Effect::Drop(_) | Effect::Read(_) => Err(false),
                     };
                 }
             }

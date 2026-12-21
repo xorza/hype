@@ -20,6 +20,17 @@ pub(crate) struct Arguments {
     copies_size: u64,
 }
 
+/// Whose rule the arguments a call passes on the stack follow.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Convention {
+    /// AAPCS64's, 8 bytes an argument: Hype's own functions keep it on every system.
+    Aapcs,
+    /// Apple's, which a function of macOS's library takes: each argument at its own size,
+    /// aligned to it, as [Apple's arm64 rules](https://developer.apple.com/documentation/xcode/writing-arm64-code-for-apple-platforms#Pass-arguments-to-functions-correctly)
+    /// pack them.
+    Apple,
+}
+
 /// How one argument travels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Arg {
@@ -34,6 +45,9 @@ pub(crate) enum Arg {
         size: u64,
         pointer: ArgLoc,
     },
+    /// An argument past a variadic function's parameters, a number or a raw pointer, at this
+    /// many bytes above the caller's stack pointer.
+    Variadic(u64),
 }
 
 /// Where a value of at most 8 bytes travels.
@@ -50,8 +64,18 @@ impl Arguments {
     /// The bytes of the stack one argument takes.
     const STACK_SLOT: u64 = 8;
 
-    /// Assigns the arguments of a call of a function that takes `params`.
-    pub(crate) fn assign(&mut self, program: &Program, params: &[TyId]) {
+    /// Assigns the arguments of a call of a function that takes `params`, by the rule of
+    /// `convention`, and `variadic` arguments past them. Those take 8 bytes each of the stack
+    /// after the parameters', as [Apple's rule](https://developer.apple.com/documentation/xcode/writing-arm64-code-for-apple-platforms#Update-code-that-passes-arguments-to-variadic-functions)
+    /// passes them: a variadic function is one of the system's library, which only macOS
+    /// links.
+    pub(crate) fn assign(
+        &mut self,
+        program: &Program,
+        params: &[TyId],
+        convention: Convention,
+        variadic: u32,
+    ) {
         self.args.clear();
         self.stack_size = 0;
         self.copies_size = 0;
@@ -97,10 +121,15 @@ impl Arguments {
                         None => ArgLoc::Gp(Reg::x(*next - 1)),
                     }
                 } else {
-                    let at = self.stack_size;
+                    let size = match (convention, repr) {
+                        (Convention::Apple, Repr::Scalar(scalar)) => scalar.size(),
+                        _ => Self::STACK_SLOT,
+                    };
                     // The sizes are held to a frame's bound by the frame, and saturate until
                     // then.
-                    self.stack_size = at.saturating_add(Self::STACK_SLOT);
+                    let at = self.stack_size.checked_next_multiple_of(size);
+                    let at = at.unwrap_or(u64::MAX);
+                    self.stack_size = at.saturating_add(size);
                     ArgLoc::Stack(at)
                 }
             };
@@ -122,6 +151,14 @@ impl Arguments {
                     }
                 }
             });
+        }
+        if variadic > 0 {
+            let first = self.stack_size.checked_next_multiple_of(Self::STACK_SLOT);
+            let first = first.unwrap_or(u64::MAX);
+            let slots = (0..u64::from(variadic)).map(|nth| nth * Self::STACK_SLOT);
+            self.args
+                .extend(slots.map(|slot| Arg::Variadic(first.saturating_add(slot))));
+            self.stack_size = first.saturating_add(u64::from(variadic) * Self::STACK_SLOT);
         }
     }
 
@@ -161,15 +198,21 @@ fn mixed(
 fn none() { }
 fn texts(a: &Str, n1: i64, n2: i64, n3: i64, n4: i64, b: &Str, c: &Str, n5: i64) { }
 fn split(n1: i64, n2: i64, n3: i64, n4: i64, n5: i64, n6: i64, n7: i64, a: &Str, n8: i64) { }
+fn packed(
+    n1: i64, n2: i64, n3: i64, n4: i64, n5: i64, n6: i64, n7: i64, n8: i64,
+    a: i32, b: u8, c: i64, d: u16,
+) { }
 fn main() { }",
         );
         let params = |name: &str| {
             let mut bodies = program.bodies();
-            let (def, _) = bodies.find(|&(def, _)| program.name(def) == name).unwrap();
+            let (def, _) = bodies
+                .find(|&(instance, _)| program.name(program.instance(instance).def) == name)
+                .unwrap();
             program.signature_types(def).0
         };
         let mut arguments = Arguments::default();
-        arguments.assign(&program, params("mixed"));
+        arguments.assign(&program, params("mixed"), Convention::Aapcs, 0);
 
         let scalar = |arg: Arg| match arg {
             Arg::Scalar(_, loc) => loc,
@@ -223,8 +266,10 @@ fn main() { }",
         // Five structs of 2^62 bytes are more than is counted, and the count stays there.
         let (huge, _) = fixture::huge();
         let mut bodies = huge.bodies();
-        let (five, _) = bodies.find(|&(def, _)| huge.name(def) == "five").unwrap();
-        arguments.assign(&huge, huge.signature_types(five).0);
+        let (five, _) = bodies
+            .find(|&(instance, _)| huge.name(huge.instance(instance).def) == "five")
+            .unwrap();
+        arguments.assign(&huge, huge.signature_types(five).0, Convention::Aapcs, 0);
         let copy_at = |nth: usize| match arguments.args()[nth] {
             Arg::Copied { copy_at, size, .. } => (copy_at, size),
             other => panic!("{other:?}"),
@@ -239,7 +284,7 @@ fn main() { }",
             let (address, len) = (Scalar::Pointer, Scalar::Int(IntType::Usize));
             Arg::Pair([(address, locs[0]), (len, locs[1])])
         };
-        arguments.assign(&program, params("texts"));
+        arguments.assign(&program, params("texts"), Convention::Aapcs, 0);
         let args = arguments.args();
         assert_eq!(args[0], text([gp(0), gp(1)]));
         for (nth, reg) in (1..5).zip(2..6) {
@@ -251,15 +296,44 @@ fn main() { }",
         assert_eq!(arguments.stack_size(), 24);
         // Where one register is left, the pair goes to the stack, and so does every integer
         // after it: `x7` is passed over.
-        arguments.assign(&program, params("split"));
+        arguments.assign(&program, params("split"), Convention::Aapcs, 0);
         let args = arguments.args();
         assert_eq!(scalar(args[6]), gp(6));
         assert_eq!(args[7], text([ArgLoc::Stack(0), ArgLoc::Stack(8)]));
         assert_eq!(scalar(args[8]), ArgLoc::Stack(16));
         assert_eq!(arguments.stack_size(), 24);
 
+        // Past the registers, 8 bytes an argument by Hype's rule, and by Apple's each at its
+        // size and aligned to it: the `i32` at 0, the `u8` at 4, the `i64` at 8 and the `u16`
+        // at 16, 18 bytes.
+        let stack = |arguments: &Arguments| -> Vec<ArgLoc> {
+            arguments.args()[8..]
+                .iter()
+                .map(|&arg| scalar(arg))
+                .collect()
+        };
+        arguments.assign(&program, params("packed"), Convention::Aapcs, 0);
+        let slots = [0, 8, 16, 24].map(ArgLoc::Stack);
+        assert_eq!(stack(&arguments), slots);
+        assert_eq!(arguments.stack_size(), 32);
+        arguments.assign(&program, params("packed"), Convention::Apple, 0);
+        assert_eq!(stack(&arguments), [0, 4, 8, 16].map(ArgLoc::Stack));
+        assert_eq!(arguments.stack_size(), 18);
+        // Two arguments past them take 8 bytes each from the next multiple of 8: 24 and 32,
+        // to 40 bytes.
+        arguments.assign(&program, params("packed"), Convention::Apple, 2);
+        assert_eq!(
+            arguments.args()[12..],
+            [Arg::Variadic(24), Arg::Variadic(32)]
+        );
+        assert_eq!(arguments.stack_size(), 40);
+        // With none on the stack before them, from its start.
+        arguments.assign(&program, params("none"), Convention::Apple, 1);
+        assert_eq!(arguments.args(), [Arg::Variadic(0)]);
+        assert_eq!(arguments.stack_size(), 8);
+
         // The buffer is filled anew.
-        arguments.assign(&program, params("none"));
+        arguments.assign(&program, params("none"), Convention::Aapcs, 0);
         assert_eq!(arguments.args(), []);
         assert_eq!(arguments.stack_size(), 0);
         assert_eq!(arguments.copies_size(), 0);

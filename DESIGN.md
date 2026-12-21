@@ -120,13 +120,14 @@ fn main(heap: Heap) uses impl Fs {
 Memory is freed automatically at the end of a block. Everything else is closed explicitly, so the code has no implicit effects.
 
 - A destructor is the method of a trait the compiler knows: `impl Destroy for T { fn destroy(self: &mut Self) { ... } }`. It runs where the value's block ends or at `.drop()`, and the fields are destroyed after it, in the order declared.
+- A destructor is not called by its name, which would run it twice: `.drop()` ends a value early.
 - A destructor cannot have effects: the trait declares none.
 - A type with a destructor is not copied, and a field cannot be moved out of it.
 - A type whose cleanup needs an effect (a file, a socket) has no destructor. It is marked `@must_close`, and so is any type that holds one. It is closed with an explicit call.
 - An unclosed value of such a type is a compile error. `.drop()` is not allowed on it, and it is not copied.
-- A type parameter takes a must-close type only where it is marked: `fn unwrap[@must_close T](self: Option[T]) -> T`. Code under the mark never drops a `T`: it hands it on. A parameter without the mark refuses such a type, as `Vec[File]`. This holds for a parameter of a function, a type or an impl, and for a trait a must-close type implements, `@must_close trait Show`.
-- A must-close value ends by being taken apart with a pattern, `let File(fd) = self`. Only the type's own module can write that, where every field is visible, so the type's author writes the function that closes it.
-- `defer` postpones a call until the block exits, including exits through `?` and `fail`.
+- A type parameter takes a must-close type only where it is marked: `fn unwrap[@must_close T](self: Option[T]) -> T`. Code under the mark never drops a `T`: it hands it on. A parameter without the mark refuses such a type, as `Vec[File]`. This holds for a parameter of a function, a type or an impl, and for a trait a must-close type implements, `@must_close trait Show`. An associated type is never must-close.
+- A must-close value ends by being taken apart with a pattern, `let File(fd) = self`. Only code where every field is visible can write that, the type's own module unless its fields are `pub`, so the type's author writes the function that closes it. A pattern takes apart a must-close value the function owns with no `.move()`.
+- `defer` postpones a call until the block exits, including exits through `?` and `fail`. The whole call runs there, its arguments too, the last `defer` first and before the block's variables end. A deferred call cannot leave its block: a `break`, `continue` or `return` in it is an error.
 
 ```
 fn read(path: &Str) -> Result[Config, Error] uses impl Fs {
@@ -187,6 +188,7 @@ async fn crawl(heap: Heap, url: &Str, depth: u32) uses impl Net {
 - A package must allow `unsafe` in its manifest (`unsafe = true`); otherwise it is a compile error. The manifests show which dependencies have to be trusted.
 - An external function is declared only in such a package, as its signature is taken on trust, and called only in an `unsafe` block.
 - A function that is safe only under a condition is an `unsafe fn`: declared only in such a package and called only in an `unsafe` block. Its body is ordinary code, with `unsafe` blocks of its own. A trait's method may be one, and its impl then says so too: an allocator's `free` is.
+- A raw pointer, `*T` or `*mut T`, is copied, owns nothing and holds no loan. A `&T` or a `*mut T` is taken where a `*T` is, and a `&mut T` where either is. What one points to is read and written only in an `unsafe` block, and through a `*T` it is only read. The library's `p.add(n)` and `p.sub(n)` are `unsafe fn`s that move a pointer by `n` values, within what it points into or to the place past its end; `p.cast()` makes it a pointer to another type; `size_of[T]()` and `align_of[T]()` give a type's size and alignment.
 - An external function is one, and is written `unsafe extern fn`: a call needs an `unsafe` block exactly where the declaration says `unsafe`.
 - The library reaches Linux through `syscall`, a function of its own that the compiler supplies, callable only in `unsafe` code. The executable holds no outside code.
 - An `unsafe extern fn` names a function of a C library. On macOS it is one of the system's library, which the loader binds, and this is how the library reaches macOS. On Linux a call of one is an error at `hype build`, until an executable links a library there. A `syscall` is such an error on macOS.
@@ -284,6 +286,7 @@ loop {
 - No parentheses around the condition; braces are required.
 - `loop` does not return a value, nor do `while` and an `if` without `else`: each has the type `()`, and a `loop` with no `break` the type `Never`. The branches of an `if` with `else` have one type, which is the `if`'s.
 - `break` leaves the innermost loop and `continue` goes to its next turn.
+- `a..b` is the library's `Range`, from `a` and before `b`. `for` counts through a range of integers, lends each value of an array or a slice it is given a `&` or a `&mut` of, and calls `next` of a value whose type implements `Iterator` until it gives `None`, or of what `into_iter` gives for one that implements `IntoIterator`. The value is given as any other: `for n in it.move()`. Its pattern matches every value.
 - Loops have no labels. Nested loops are exited through a function with `return`.
 
 ### Modules
@@ -486,6 +489,8 @@ let area = match shape {
 - `match` must cover every variant; otherwise it is a compile error. An arm that no value reaches is one too, as a `_` after every variant. Arms are separated by commas.
 - A pattern binds fields by name, as a tuple's does. It may also be `_`, which matches anything; a number, `bool`, character or string literal; a pattern inside a pattern, `Some(Shape.Circle(r))`; or `A | B`, whose sides bind the same names. There are no guards and no ranges.
 - A pattern in `let` must match every value.
+- A struct, variant or tuple pattern names each field once, with `_` for one it does not use.
+- A pattern reads the value it matches and copies the parts it binds. A part that is not copied is taken from a value given with `.move()`, `match msg.move() { ... }`, and what the pattern does not bind of that value ends where the arm begins.
 
 ### Tuples
 
@@ -518,6 +523,8 @@ As in Rust, without the complex parts.
 - An operator on a type of the program is the method of a trait. A comparison borrows both operands, so `a == b` leaves them. Any other operator takes its operands as arguments: `a.move() + b.move()`, or `&a + &b` where the operator is implemented for `&Matrix`. `a += b` is a trait of its own, whose method takes `a` by `&mut`: a type with `+` alone has no `+=`.
 - A type gives `a[i]` by two traits: `Index`, whose method takes `&Self` and returns a `&`, where the place is read or borrowed, and `IndexMut`, over `&mut`, where it is assigned or borrowed to change. A type that is only read implements the first.
 - A parameter takes several traits joined by `+`, `T: Eq + Show`, and a trait bounds `Self` the same way: `trait Ord: Eq` is implemented only for a type that implements `Eq`, and may use what `Eq` declares.
+- A `&dyn Shape` or a `&mut dyn Shape` is taken from a reference to any type that implements `Shape`, of the same mutability, and calls `Shape`'s methods, and those of the traits it builds on, through a table of them. As in Rust, a trait has a `dyn` only if each of its functions takes `self` and has no parameters of its own, and names `Self` nowhere past its `self`; one that takes `self` by value is no obstacle, and is not called through the `dyn`.
+- A method is looked for in its type's own `impl` blocks first, then in the traits the file declares or names with `use` that the type implements, or for a type parameter in its bounds. Two traits that give one name are an error: `Eq.eq(&a, &b)` names the trait, and `T.eq(&a, &b)` or `Point.eq(&a, &b)` the type.
 
 ```
 trait Shape { fn area(self: &Self) -> f32 }
@@ -540,7 +547,7 @@ let c = i64.from(n)             // conversion only explicitly
 - A literal with no point and no exponent is an integer: `let x: f32 = 5` is an error.
 - A literal's type is settled inside its own statement, never from a later one: `mut n = 0` is an error whatever is assigned to `n` below it.
 - A `-` written before a number is part of the literal, so `-128_i8` fits its type.
-- `T.from(x)` converts between any two number types and panics if the value does not fit, as an operator does. `T.wrapping_from(x)` keeps the low bits, and `T.checked_from(x)` gives an `Option[T]`. These are the numbers' own and no impl of the `From` trait, which holds the conversions that cannot fail, so `?` never narrows a number. A float to an integer drops its fraction, toward zero, and panics on a NaN; a number to a float rounds to the nearest.
+- `T.from(x)` converts between any two number types and panics if the value does not fit, as an operator does. `T.wrapping_from(x)` keeps the low bits of an integer as an integer's, and `T.checked_from(x)` gives an `Option[T]`. These are the numbers' own and no impl of the `From` trait, which holds the conversions that cannot fail, so `?` never narrows a number. A float to an integer drops its fraction, toward zero, and panics on a NaN; a number to a float rounds to the nearest.
 - `/` rounds toward zero, and `%` has the sign of its left side. Dividing by zero is a panic, with either. The smallest number of a signed type divided by `-1` does not fit and is a panic; its remainder is `0`.
 - A shift by a count below zero, or not below the width of its type, is a panic. `<<` drops the bits it moves out, and `>>` keeps the sign.
 - A float follows IEEE 754: no operation on one panics, and a comparison with a NaN is false, `!=` aside.

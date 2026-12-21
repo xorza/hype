@@ -2055,195 +2055,8 @@ The batches follow what each stands on, and three things come before their first
 - **A batch that held two things is two**, a letter each, so every commit ends at a command
   that does something new and the numbers other sections name stay.
 
-## Batch 8: Enums, tuples and patterns
-
-- [ ] Enums: declarations, `Shape.Circle(r: 1.0)` and `Shape.Empty`, the layout under Types,
-  `Rvalue::Discriminant`, `Projection::Variant`. Tests: the exact layout of an enum of 1, 2, 256
-  and 257 variants, with payloads and without; a private type in a variant's payload of a `pub`
-  enum, its error.
-- [ ] Named tuples: types, values, fields, `()`. Tests: `(a: i32, b: bool)` and
-  `(b: bool, a: i32)` are one type, and a value of either order is taken where the other is
-  expected, its fields evaluated as written; `(a: i32)` against `(a: i64)` and against
-  `(b: i32)` is a mismatch; a tuple of one field.
-- [ ] Patterns, `Pat`, in `let` and in `match`: a name, `mut`, a tuple by name in any order and
-  `(min: lo)`, a variant, a struct where every field is visible, `_`, a literal, a pattern
-  inside one, `A | B`. `match`: its arms, the usefulness check, the lowering to `Switch`. Tests:
-  each pattern form to its exact `Hir`; a missing variant named in the error, a missing nested
-  one, a missing number with no `_`; the two sides of `A | B` binding different names; a `let`
-  pattern that can fail; an arm written twice, a `_` after every variant and a side of `A | B`
-  that another covers, each the error with its note; `let (a, a) = pair`, a pattern that binds
-  a name twice, its error.
-- [ ] `defer`: the call runs at every exit of its block but a panic, the last written first,
-  before the block's drops. Tests: the order printed at a fall off the end, a `break`, a
-  `continue` and a `return`, two `defer`s each; one in a loop body runs every turn.
-- [ ] `@must_close`: a type that holds one is one; the check in the move dataflow, `.drop()`
-  refused, a pattern that takes one apart. Tests: a value closed on one branch alone; one left
-  at a fall off the end, a `break` and a `return`; one taken apart outside its module; an enum
-  that holds one left unclosed.
-
-## Batch 9a: Generics, arrays and slices
-
-- [ ] Type parameters on functions, structs, enums and `impl` blocks; a default, `A = Heap`, on the
-  last of a struct's or an enum's, taken where a type is written and never where an expression
-  infers; value parameters, `comptime N: usize`, their arguments literals until batch 9b. `Arg`,
-  `Instance`, substitution; arguments written, as `Vec[i32].new(a)`, or inferred inside the
-  statement. A generic function is checked once, and `Program::check` collects the instances, to a
-  bound on their number set with this item: the depth of 128 holds none, as two calls a level reach
-  2¹²⁸ under it. Tests: the instances of a program, exactly; the depth bound's error and its chain;
-  the number bound's; a default used, one overridden, one inferred past in `Vec[i32].new(&arena)`,
-  and one on a function refused; `v.push(x)` of a `T` that is a reference allowed, where batch 7
-  refuses a reference parameter stored through another; `Vec[Secret]` of a private `Secret` in
-  what a `pub` item declares, its error.
-- [ ] `@must_close` on a type parameter, which the parser and `Node::TypeParam` gain. Tests: a
-  must-close struct in a generic struct of an unmarked `T`, and one passed for an unmarked `T`,
-  each its error where it is written; a `T` dropped, overwritten and left unused under the
-  mark, each its error in the generic body.
-- [ ] `Array[T, N]`, `[a, b, c]`, an index and its bounds check; `&[T]` and `&mut [T]`, two
-  words; `a[i..j]`; a `&Array[T, N]` taken where a `&[T]` is expected. Tests: the layout of
-  each; an array and a literal passed as a slice, `&` and `&mut`, and one passed to a generic
-  `T` that stays an array; a panic at `len` and none at `len - 1`; a slice of
-  a slice; `Array[u8, 2]` and `Array[u8, 3]` are two types; a function over `comptime N: usize`
-  at two lengths is two instances; a type where a value is declared, refused.
-
-## Batch 9b: Comptime values
-
-- [ ] `comptime` bindings, in a module and in a function: `comptime::eval`, bytes to `Value`;
-  the cycle and the two bounds as errors; a panic and `Outcome::Undefined` as errors at the
-  binding; what names the `Mir` of an expression, which `Machine::call` takes by its instance
-  and no `BodyKey` holds; a result as data of the executable. Tests: a binding that calls a
-  function; two that need each other; one that runs past its fuel; a table read at run time on
-  the interpreter and the backend.
-- [ ] A comptime value as a type's argument; equal values, one type. Tests: `Array[u8, MAX]`
-  against `Array[u8, 64]`; a `let` value refused.
-- [ ] `comptime if`: the branch not taken is not checked. Tests: an error in the branch not
-  taken is not reported; a condition that is no comptime value.
-
-## Batch 10a: Packages and the library's items
-
-- [ ] The manifest's `dependencies`; `Session::load` over them, depth first, each folder once, a
-  cycle `LoadError::Cycle`; a `use` path that starts with a dependency's name. Tests: the exact
-  `Manifest` of one and of two dependencies, and each malformed value; a path into a dependency
-  resolved; a private item of one refused; a cycle of two packages; one package reached by two paths
-  loaded once; a panic in a dependency, its line under the dependency's folder name.
-- [ ] `@lang(…)`: `LangItem`, `LangItems`, and an `@lang` `impl` of a built-in type. An item
-  under `@lang` declares the language's name it stands for, as `Option`, which no other item
-  may. Tests: one item twice; one of the wrong kind; an unknown name; a method the library
-  gives `i32`; `Option` declared with no `@lang` refused.
-
-## Batch 10b: Traits
-
-- [ ] Traits: declarations, default methods, associated types; bounds, several joined by `+`, and a
-  trait's own, `trait Ord: Eq`, which the parser and `Node::Trait` gain; `impl Trait for T`;
-  coherence; the solver; method lookup, inherent first and then the traits in scope, as Rust.
-  `@derive(Trait)` as the empty impl with the trait a bound of each type parameter, `Copy` the
-  first, refused where a field is not copied. `library/std` begins with `ops`, `cmp` and `marker`.
-  Tests: each `check/` error, among them a private trait as a bound of a `pub` function and a
-  private type in a `pub` trait's method, two impls that overlap, an impl in a third module of
-  the trait's package and one in a third package, `impl Mul[Vec2] for f32` in `Vec2`'s module
-  allowed and `impl[T] Mul[T] for f32` there refused, a bound
-  not met with its chain, a `@derive` of a trait with a method that has no default, a
-  `@derive(Copy)` on `Pair[T]` that copies `Pair[i32]` and no `Pair[S]` of a struct `S`, one with a
-  field that is not copied, a written `impl[T] Copy for Ref[T] {}` over a `&T`; an impl of `Ord`
-  with none of `Eq`, two traits that bound each other; `==` called in a default method of `Ord`, and
-  under `T: Ord`; a trait method's `Signature::result_from` is `self` alone, for an impl on a view
-  too, whose inherent method of the same shape depends on what it refers to.
-- [ ] `@must_close` on a trait, which `Node::Trait` gains. Tests: an impl of an unmarked trait
-  for a must-close type, refused; one of a marked trait.
-- [ ] Operators through their traits for every type but the numbers, whose operators stay the
-  compiler's: a comparison borrows both operands, any other takes them as arguments. Tests:
-  `a + b` on a struct is the call of its `add`, exactly, in `Hir`; `a == b` on two structs
-  that are not copied leaves both, and `a + b` on them is the error of a bare name;
-  `a.move() + b.move()`, and `&a + &b` through an impl for `&S`; `a += b` the call of its
-  assign trait, on a local, a field and through a `&mut`, and an error on a type with `+`
-  alone; `Index` and `IndexMut` on a struct over an array: `&s[0]` and `let x = s[0]` the call
-  of `index`, `s[0] = x`, `&mut s[0]` and `s[0].hp -= 1` of `index_mut`, exactly, in `Hir`;
-  `s[0] = x` on a type with `Index` alone refused, and a move out of `s[0]`.
-
-## Batch 11: Options, results and iteration
-
-- [ ] `std`: `option`, `result`, `convert`, `iter`, `range`; `Option`, `Result`, `None`, `Some`,
-  `Ok` and `Err` resolved with no `use`, to the `@lang` items. Tests: each of the six resolved
-  in a file with no `use`; `Vec` unresolved in one; a program with no library that names `None`.
-- [ ] `Option`'s and `Result`'s parameters marked `@must_close`, their impls in two blocks.
-  Tests: `unwrap` on an `Option` of a must-close value allowed and `unwrap_or` not found; a
-  method in both blocks; an `Option` of one left unclosed; `else` and `if let` on a `Result`
-  whose error is one, refused.
-- [ ] A value wrapped where the function returns `Option` or `Result` and the value has the
-  inner type; `fail`; `?`, through `From` where the error types differ; `else`; `catch`;
-  `if let`. Tests: each line of `DESIGN.md`'s Errors section to its `Hir` or its error; `?` on an
-  `Option` in a function that returns a `Result`; a value already of the outer type is not
-  wrapped twice; in a function that returns `Option[Option[i32]]`, `None` the outer one,
-  `Some(None)` the inner and an `Option[i32]` wrapped, and `Err(e)` in a `Result` of a
-  `Result` the outer; `else` after a `Result`; `if let` on an `Option` and on a `Result`, with a
-  tuple pattern, with an `else` as a value, and on a value that is neither, refused.
-- [ ] The numbers' conversions, the compiler's for every pair: `T.from(x)`, `T.wrapping_from(x)`
-  and `T.checked_from(x)`, as an `Rvalue` that panics with `PanicKind::Overflow`, wraps, or
-  answers whether the value fit; `wrapping_add`, `wrapping_sub` and `wrapping_mul`, which
-  `DESIGN.md` names and no item held. Tests, on both engines: `u8.from(255_i32)` and the panic
-  at `256`; `i8.wrapping_from(200_u8)` is `-56`; `u3.checked_from(8_u8)` is `None` and of `7`
-  `Some(7)`; `i32.from(2.9_f64)` is `2`, of `-2.9` is `-2`, and a NaN and `2147483648.0`
-  panic; `f32.from(16777217_i32)` is `16777216.0`; `f32.from(1.0e39_f64)` is an infinity.
-- [ ] `for`: `a..b` as a `Range`, the two iteration traits, the lowering to `loop` and `match`.
-  Tests: `0..0` and `0..1`; over `&` and `&mut` of an array; `break` and `continue` inside.
-
-## Batch 12: `dyn` and closures
-
-- [ ] `dyn Trait`: `&dyn T`, two words, the method table a datum; which traits allow it, as
-  Rust. Tests: the layout; a call through it on the interpreter and the backend; a trait with a
-  generic method refused.
-- [ ] `|p| …` and `move |…| …`: a capture by reference, by `&mut` where the body changes it, by
-  value under `move`; the closure's struct and function; `return`, `?` and `fail` inside
-  refused. Tests: the captures of each closure of `DESIGN.md`'s example, exactly; each of the
-  three in a closure, its error.
-- [ ] `fn(…) -> R` types taken as `&fn`, `&mut fn` and `fn`; a closure or a plain function
-  given where one is expected; the call through the pair. Tests: each line of that example to
-  its error or to none; a closure that outlives what it borrows, the exact `BorrowError`.
-
-## Batch 13a: Unsafe code, the target and destructors
-
-- [ ] `*T` and `*mut T`, copied, `*p` inside `unsafe`; `unsafe fn`, which the parser
-  reads already; `@intrinsic`, and the first of them: `size_of`, `align_of` and the pointer
-  methods, each an `unsafe fn` where it has a condition, which move a pointer by elements and
-  change what it points to, as `DESIGN.md` has no pointer operator but `*p` and no `as`. Tests:
-  one case for each `Undefined`, exact; an `@intrinsic` the compiler does not know; an `unsafe
-  fn` called outside a block, declared in a package without `unsafe = true` and given where a
-  `fn()` is expected, each its error; an operation that needs a block in the body of one, outside
-  a block, refused; an `unsafe fn` of a trait called through a bound and a `dyn` outside a
-  block, and an impl that writes it `fn`, or `unsafe fn` where the trait has `fn`, each its
-  error.
-- [ ] `...` as an external function's last parameter: the parser and `Node::Fn`, the types an
-  argument past it takes, and the target's rule for the call in the backend. Tests: `open`
-  with a mode creates a file with that mode, on each target; the exact code of a call on
-  macOS, its third argument on the stack; an `i8` and a struct past the `...`, a `...` that is
-  not last, and one on a function of Hype's own, each its error.
-- [ ] `@layout(c)` on a struct: the marker, and the fields it takes. Tests: a struct of
-  `a: u8, b: i64, c: u8` under it is 24 bytes at 0, 8 and 16, read through a `*u8` on both
-  engines; a `String`
-  field, an enum and a tuple under it, and `@layout(d)`, each its error.
-- [ ] The target: `Program::new(target)`; `std`'s `Target`, `Arch` and `Os`, `@lang` items the
-  compiler builds `target()`'s answer from; `--target` on `check` and `interpret`, which a
-  machine that is no `Target` must pass, as for `build`; on macOS an external function that is
-  reached is an import of the system's library, and a `syscall` that is reached
-  `CodegenError::NoSyscall`. Tests: a `run/` case that prints its system through `comptime if`,
-  on each target; a `build/` case for macOS whose imports are exactly the runtime's and the one
-  function it calls; `syscall` reached on macOS and an external function reached on Linux, each
-  its error, and neither where the other system's branch holds it.
-- [ ] The destructor trait, `LangItem::Destroy`: a drop that runs calls it and then drops the
-  fields, where batch 7 decided the drop. Tests: the order printed by nested values, at a fall
-  off the end, a `return` and a `.drop()`; a temporary's at its statement's end, and before the
-  locals where it is of a block's last expression; a destructor that declares an effect, a
-  `@derive(Copy)` beside one, a field moved out of one, a destructor on a must-close type: each
-  its exact error.
-
 ## Batch 13b: Allocators and the library's containers
 
-- [ ] `syscall`, in the interpreter as `Outcome::Extern` and in the backend as `svc`; `Heap`,
-  `heap_alloc` and `heap_free`, the runtime's block, the library's allocator over `mmap`, which
-  `platform/linux.hype` asks of the kernel and `platform/macos.hype` of the system's library; the
-  allocator trait, whose `free` is an `unsafe fn`, and allocation through `&A`. Tests: the
-  allocator on a state of the test's own, in the interpreter: sizes at each class boundary, a
-  block freed and given again, alignments of 1 to 4096; a `run/` case that allocates and frees
-  past one `mmap`.
 - [ ] `std`: `Box`, `Vec`, `String`, an arena; `Box[fn]` and `Box[dyn T]`. Tests: `Vec[T]` is
   `Vec[T, Heap]` and holds no allocator; a `Vec[T, &Arena]` that outlives its arena, the exact
   `BorrowError`; a second free and a use after a free, each `Undefined`; a `Vec` of a must-close
@@ -2261,7 +2074,7 @@ The batches follow what each stands on, and three things come before their first
   type, and a word on an `extern fn`'s effect, each its error.
 - [ ] Effects as hidden parameters in `Mir`, an `impl` one by its implementation's type in the
   instance and a `dyn` one as a pair; `with E = x { … }`; `main`'s effects, from the
-  `@default` impls, and its `heap`; the pairs a closure holds. Tests: the exact `Mir` parameters
+  `@default` impls; the pairs a closure holds. Tests: the exact `Mir` parameters
   of a function with two effects; nested `with`; a `with` inside a callee that does not reach
   the closure passed to it; a closure with an unwritten effect that escapes, its exact
   `BorrowError`; `main` with an effect that has no `@default`; a closure that uses `Out` passed
@@ -2558,9 +2371,216 @@ The batches follow what each stands on, and three things come before their first
 - **Batch 6b, a bare `extern fn` is `SemaError::SafeExtern` at its `extern`**, and is still
   declared and checked as the external function it is, so one fix leaves no second error.
 
+- **Batch 8, a variant's field is one projection**, `Projection::VariantField { variant, field }`,
+  where the plan had `Projection::Variant(u32)` before a `Field`: a variant's field means
+  something only with its variant, so a move path, a loan and a slot are reached in one step
+  and no place stops at a variant. rustc's `Downcast` then `Field` is the pair refused.
+- **Batch 8, a place taken apart ends by `Statement::Deinit`**, which leaves it with no value
+  and runs nothing: what a pattern binds is moved out first, and a part matched by `_` or a
+  literal ends where the arm begins, before its body, where Rust's would live to the end of the
+  `match`. The rule is `DESIGN.md`'s; the statement tells the move dataflow the whole is gone,
+  so a later use is an error named at the scrutinee.
+- **Batch 8, a must-close value the body owns is moved into a pattern that takes it apart with
+  no `.move()`**: `let File(fd) = self` is `DESIGN.md`'s form, and every other value that a
+  pattern takes a part of that is not copied is given with `.move()`, `MoveInPattern` without.
+- **Batch 8, a string or `char` literal pattern and a pattern through a reference are
+  `SemaError::Unsupported`**: no `char` type exists yet and a `Str` has no value of its own,
+  and `match *shape` reads the place a reference refers to.
+- **Batch 8, an enum with no variants is `SemaError::Unsupported`**: a type with no value,
+  which `DESIGN.md` does not name, waits for a decision on what `match` of one gives.
+- **Batch 8, a missing case is named by a pattern that the arms miss**, `Shape.Rect(w: _, h: _)`;
+  of a number, the least from 0 up, then from -1 down, that no arm names.
+- **Batch 8, `match` is lowered one case after another**, each test a `Switch` and a case that
+  fails going to the next, where rustc builds a decision tree that tests each place once. Cost:
+  a discriminant is read again for each arm that tests it, until the optimizing work.
+- **Batch 8, a value that is must-close and used as a statement is `NotClosed`**, not
+  `UnusedResult`, whose `.drop()` would be refused. `NotClosed` stands at the `}` where a block
+  falls off its end, and at the jump where one leaves it.
+- **Batch 8, `Program::struct_regions` is `Program::adt_regions`**, an enum's region found from
+  the fields of all its variants as a struct's from its own.
+- **Batch 9a, an instance's `Mir` is its own**: `Program::check` copies a generic body and puts
+  the arguments in once, so `Program::mir(InstanceId)` gives a `&Mir` of concrete types, and
+  there is no `InstanceMir`, `BodyKey` or `Lazy<Mir>` until reflection asks for a body checked
+  per instance. A consumer that substitutes on every read is a place to forget it.
+- **Batch 9a, an `impl` block's type is its struct or enum with the block's parameters, in their
+  order**: `impl[T, A] Vec[T, A]`; any other, as `impl[T] Wrapper[Vec[T]]`, is `Unsupported`.
+  A method's parameters are the block's, then its own, and its instance's arguments the
+  receiver's type's, then its own: nothing is solved to find them, until a trait's `impl`
+  asks for it.
+- **Batch 9a, `Array[T, N]` is a type of the compiler, `TyKind::Array { elem, len }`**, beside
+  `TyKind::Slice`, not an `Adt` of a definition: no struct declares its fields, its layout is
+  its values one after another, and `Builtin::Array` names it as `Str` is named. The library
+  gives it methods by an `@lang` `impl` in 10a, as it gives `i32` its own; until then a slice
+  has no `len()`. As rustc's `ty::Array` and Zig's `[N]T`.
+- **Batch 9b, a comptime value checks what it runs before it runs, and the machine never asks
+  for a `Mir`**: `Outcome::Needs` is not built. Before a value runs, every function its body
+  reaches is checked where it is not yet and every instance it reaches made, the walk
+  `check` ends with too, so the run stops only where the program does. The texts a run
+  holds are put in memory as it starts, which a body checked mid-run could not add to.
+- **Batch 9b, a comptime value is not computed in a struct's or an enum's fields, in an
+  `impl` block's type, or in a generic function**: each is `Unsupported`. The fields are read
+  and held to each other by walks over every struct before any body is checked, and a body a
+  comptime value runs may name any of them; the walks run on demand with traits. One of a
+  generic function is computed once an instance, with reflection.
+- **Batch 9b, a comptime result that refers to memory is `Unsupported`**: a number, a `bool`,
+  `()` and a string literal's `&Str` are a `Value`, and a struct, a tuple, an enum or an array
+  that holds no reference is bytes, which the executable holds as read-only data. A reference
+  waits for data that refers to other data, a relocation the linker writes.
+- **Batch 10a, a dependency is `(path: "…")` alone, and a package is its folder**: a `git`
+  source is `Unsupported` at the entry, and two folders that declare one name are two packages,
+  each loaded once by where it is on disk. Telling packages apart by their names, and an error
+  for one name with two contents, come with fetching, which no batch holds yet.
+- **Batch 10a, `LangItem` holds `Option` and `Result` alone**: each other item joins with the
+  batch that first reads it, `Copy` and `Add` with traits in 10b, as a crate gets its code with
+  its first use: a slot nothing reads is code the gate holds to nothing.
+- **Batch 10a, an `@lang` block is for a number, `bool` or `Array[T, N]`**, the last with its
+  parameters `T` and `comptime N: usize` in this order, as a struct's block. A reference, a
+  slice and `Str` wait for `@intrinsic` in 13a, which reads a slice's length, so a slice still
+  has no `len()`. An array's function is called on a value alone: `Array[i32, 3].len(&a)` and
+  `Self.len(a)` in a built-in type's block are `Unsupported`, where `i32.abs(n)` is not.
+- **Batch 10a, `@lang(option)`'s shape is its parameters and its variants**, each variant's one
+  field of its parameter; the field's name is the library's, which no program writes.
+- **Batch 10b, traits land without what waits on other items**: `std.cmp.Eq` has no default
+  `eq`, which `DESIGN.md` writes with reflection, in 16; a trait's
+  parameter takes no default, so `ops` is `Add[Rhs]` with no `= Self` until operators need it.
+  A bound on a struct's or an enum's parameter is `Unsupported`: holding every use of the type
+  to it is well-formedness, which no item asks for yet. An associated type is found where its
+  arguments are concrete, or the impl's own `Self.Output`; one of an impl over parameters stays
+  `T.Output` in a generic body, as no bound there names the impl. Method lookup takes the type
+  through every reference, so a trait implemented for `&S` alone is not found by a call on a
+  value: its operator reaches it.
+- **Batch 11, `Option`'s and `Result`'s parameters are marked, their methods in two blocks**,
+  as planned, but a method of the unmarked block, `unwrap_or` on an `Option[File]`, is
+  refused at the call, as Batch 9a decided, where the item said not found; `std` has no
+  `unwrap` until `panic` in 13a, so the corpus case writes its own; `else` and `if let` on a
+  `Result` whose error is must-close are tested with those forms, in the next item.
+- **Batch 11, `for` counts through a range of integers and an array or a slice it is lent
+  itself**, a `while` in `Hir`, and goes through `Iterator` and `IntoIterator` for every other
+  type, a `loop` and a `match`: `std` cannot implement `Iterator` for `Range[T]` of 130
+  integer types, which share no trait, nor for a lent slice before an iterator can hold one
+  through its associated type, the cost the views decision names. As a number's operators stay
+  the compiler's.
+- **Batch 12, `dyn Trait` is `TyKind::Dyn(DynTy)`, the trait and its arguments after `Self`**,
+  not a `TraitRef`, whose `Self` a `dyn` would have to name itself. What the check does not
+  take yet is `Unsupported`: a `dyn` held by value, `+ Send` and `+ Sync`, one taken as a
+  `dyn` of a trait it builds on, and one whose arguments hold a reference, whose regions it
+  would hide. A trait a table cannot hold is refused where a `dyn` of it is made or called
+  through, not where the type is written: a type is read while signatures are, and the
+  trait's functions may not be read yet.
+- **Batch 13a, a pointer's generic arguments are not written on a method call**:
+  `p.cast[u8]()` is `Unsupported`, as every method's written arguments are, so `cast`'s `U`
+  is inferred from where its result is taken. A pointer passed to an external function in the
+  interpreter is `ExternArg::Pointer`, which no function it answers takes.
+- **Batch 13a, the target lands before `...`**, whose test calls `open` on macOS, an import
+  the target item makes. Its cases are `tests/target/`, a part of the `.out` a target, where a
+  `run/` case has one `.out` for every target and a system's name differs; the imports of a
+  macOS executable are `hype_codegen`'s test, as a build's transcript shows none.
+  `NoSyscall` waits for `syscall`, in 13b's first item.
+- **Batch 13a, `...` runs no `open` yet**: on Linux `open` is a `syscall`, 13b's first item,
+  and the interpreter answers no function of a system's library, so the case that creates a
+  file with a mode lands with 13b's `platform/` files. The exact code of the call on macOS is
+  `hype_codegen`'s test, with its third argument on the stack.
+- **Batch 13a, `@layout(c)` is refused a `String` field later**: the library has no `String`
+  yet, so the case refuses a struct not so marked, an array of them, a reference and a type
+  parameter beside the enum and the tuple.
+- **Batch 13a, a destructor that declares an effect is refused as every `uses` is**, the
+  "does not check this yet" of batch 14's effects: a rule of its own lands with them. A
+  closure held as a `fn` by value runs no destructor of its captures where it is called, as
+  batch 12 lends it: its captures end where it is written, and the table's slot for them
+  waits for `Box[fn]` in 13b.
+
+- **Batch 13b, `main` takes `heap: Heap` already**, which batch 14 had with `main`'s
+  effects: the heap is no effect, and the item's `run/` cases allocate on it. `Heap` has no
+  byte, so neither engine passes anything.
+- **Batch 13b, the pointer's `offset_from` and `address`, and `ptr.from_address`, land with
+  the heap**: the allocator's test measures where its blocks lie with `offset_from`, and
+  Linux's `mmap` returns its pages as a number. `from_address` is a function of the module,
+  as no method's type arguments are written yet. A pointer made of a number cannot be copied
+  in the interpreter, which holds such bytes to be no pointer.
+- **Batch 13b, `heap_alloc` returns `Option[*mut u8]` and `out_of_memory()` panics**, so the
+  library's `Heap.alloc` decides where it has none, and the panic is the language's, with its
+  place, in both engines. A heap call that asks an alignment of no power of two, or above
+  4096, is given `None` by the interpreter and by the pool alike.
+- **Batch 13b, the interpreter answers no system call yet**: `syscall` stops the run as
+  `ExternCall::Syscall`, which the driver reports as `NoSyscall` with its number, and a
+  comptime value that makes one is an error. The table of calls lands with `Out` and `Fs` in
+  batch 14. On macOS the backend refuses `syscall` with `CodegenError::NoSyscall`.
+- **Batch 13b, the runtime's block is one zeroed state the library declares**, whose
+  `is_started` is false until the first call: zero bytes are no `Pool`, as `Option`'s `None`
+  is its second variant.
+
 ## Decisions
 
 Taken while the plan was carried out; each stays when its item is deleted.
+
+- **Batch 9a, generic arguments an expression leaves out are inferred in the statement**: each
+  is a type variable, `VarKind::Any`, bound where two types must be one, with an occurs check
+  so no type holds itself, and a value parameter's a value variable bound the same way. One
+  still free when its statement ends is `CannotInfer`, at the expression that names the item.
+  Local and unidirectional, as Rust's inference stays inside a body; the statement is
+  `DESIGN.md`'s scope for a literal's type too. Refused: a default taken in an expression,
+  which `DESIGN.md` refuses, and inference across statements, which a reader must follow
+  further.
+- **Batch 9a, instances are collected from every function with no parameters, breadth first**,
+  as rustc's monomorphization collector walks from its roots
+  ([rustc dev guide: Monomorphization](https://rustc-dev-guide.rust-lang.org/backend/monomorph.html)).
+  An instance made 128 deep inside others is `InstanceTooDeep`, with the calls that led to it,
+  as rustc's `recursion_limit`, whose default is 128
+  ([reference](https://doc.rust-lang.org/reference/attributes/limits.html#the-recursion_limit-attribute));
+  the 2²⁰th instance is `TooManyInstances` at the call that makes it, as the depth bounds no
+  number. Breadth first, each is reached as shallow as it can be, so the chain an error shows is
+  the shortest.
+- **Batch 9a, a call of a generic function makes the regions of each type parameter's
+  arguments one region**: the generic body sees no region in a `T`, and may keep one value of
+  `T` in another, as `v.push(x)` keeps `x` in `v`. Rust's `fn push<T>(v: &mut Vec<T>, x: T)`
+  does the same where `T` is `&i64`: both arguments are of one type, one lifetime. So a
+  reference parameter stored through another, which batch 7 refuses in a signature with
+  references, is allowed through a `T`, and the caller holds it.
+- **Batch 9a, a type with arguments has its field types and its layout by its `TyId`**:
+  `Program::fill` finds them once for each type a body holds, the first time, and a struct's
+  `Field` keeps its declared type alone; the offsets moved from `Field` to a run a type, since
+  `Pair[u8, i64]` and `Pair[i64, i64]` lay one field out at two offsets.
+- **Batch 9a, a type argument is held to its parameter's mark where it is stated**: where it
+  is written, where a default stands for it, and at the end of the statement that infers it,
+  at the item named. A struct or an enum with arguments is must-close where one it holds by
+  value is, so `Kept[File]` is and `Ref[File]` of a `&T` field is not; a `T` marked
+  `@must_close` is must-close in its generic body, held as a marked struct is, whole. A method
+  of an `impl` block whose `T` is unmarked, on a type whose `T` is marked, refuses a
+  must-close argument at the call: the block may drop it, as Swift 6 refuses a method of an
+  extension without `~Copyable` on a noncopyable argument
+  ([SE-0427](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0427-noncopyable-generics.md)).
+  Refused: the rule checked on each instance, which `DESIGN.md` refuses.
+- **Batch 9a, an enum's tag types are interned as the check starts**: `u8`, `u16` and `u32`,
+  so a generic body that reads a tag finds its type, though no layout of the enum exists.
+- **Batch 9a, an error names a struct or an enum without its arguments where the arguments are
+  not what is wrong**: `FieldsOwner::Def` and `NoVariant { def }`, so a variant looked up on
+  `Maybe` names `Maybe`, and not a type with a variable in it.
+- **Batch 9a, an index is checked by a block's end, `Terminator::Assert`, on `Rvalue::Len`**,
+  and the place it reaches, `Projection::Index` or `Projection::Range`, holds a local of its
+  own that nothing writes after the check, as rustc's MIR checks
+  ([`TerminatorKind::Assert`](https://doc.rust-lang.org/nightly/nightly-rustc/rustc_middle/mir/enum.TerminatorKind.html#variant.Assert)).
+  So the interpreter and the backend read a place that is inside, and each finds a panic at
+  the `Assert` alone. A slice's length is the second word of its reference, read where the
+  place goes through it. Refused: a check inside the projection, which every reader of a
+  place would repeat.
+- **Batch 9a, an index is checked where it is written, and again before an assignment whose
+  value ran code, where it is of a slice**: `DESIGN.md` runs what is written first first, so
+  `a[i] = f()` finds `i` before `f` runs, where Rust evaluates `f()` first
+  ([reference: assignment expressions](https://doc.rust-lang.org/reference/expressions/operator-expr.html#assignment-expressions)).
+  `f` may change which slice the place reaches, never an array's length, which its type holds.
+- **Batch 9a, the panics are "index out of bounds" and "slice bounds out of range"**, Rust's
+  words for the first and Go's for the second
+  ([Go runtime: boundsError](https://go.dev/src/runtime/error.go)), so the two read apart.
+- **Batch 9a, an array holds no must-close value**: `[handle]` and `Array[File, 2]` are
+  `MustCloseArg` with `ArgOf::Element`, as nothing moves a value out of an array, by an index
+  or a pattern, to close it. Refused: must-close arrays, which no program could end.
+- **Batch 9a, a value of an array is never moved out of it**: `let b = boxes[0]` is
+  `MoveOutOfIndex` and `.move()` on one `EndOfIndex`, as Rust refuses a move out of an index;
+  a slice is reached through a reference alone, `SliceValue`. `[]` takes its values' type from
+  the place, or is `EmptyArray`, and `&[1, 2]` takes it from the `&[T]` the place states.
+- **Batch 9a, a local too large to lay out is `ValueTooLarge` at its function**: a struct too
+  large is reported where it is declared, and an array is a type no item declares, so the
+  first function that holds one names it, once a type.
 
 - **The lexer reports what is wrong with a token, and still emits the token**: `Tokens::lex`
   appends to the caller's error list, so the parser's errors join the same one, and `5u8` or a
@@ -2831,3 +2851,337 @@ Taken while the plan was carried out; each stays when its item is deleted.
   the macOS one. Every other host builds each case and checks the file's form. Refused for a
   developer's machine: an emulator or a virtual machine, software to install that the project
   does not ask for.
+- **A tuple type is its fields sorted by name**, interned as one slice, `TyKind::Tuple`: two
+  orders of the same names and types are one `TyId`, as `DESIGN.md` has them one type, and a
+  value's fields are evaluated in the order written and stored at their sorted place. `()`
+  stays `TyKind::Unit`.
+- **The usefulness check is bounded**: 1024 rows once every `|` is expanded and 65536 steps of
+  the algorithm, past either `PatternTooComplex` at the `match`, as the depth bounds of
+  Bounds stop the walks over a tree.
+- **A deferred call is a call alone, and nothing in it jumps out of its block**: anything else
+  after `defer` is `DeferForm`, and a `break`, `continue` or `return` that leaves the call
+  `JumpFromDefer`. As Zig, where "inside a defer expression the return statement is not
+  allowed" ([Zig: `defer`](https://ziglang.org/documentation/master/#defer)), and Swift, whose
+  deferred statements "can't contain any code that would transfer control out of the
+  statements, such as a `break` or a `return`"
+  ([Swift: Specifying Cleanup Actions](https://docs.swift.org/swift-book/documentation/the-swift-programming-language/errorhandling/#Specifying-Cleanup-Actions)).
+  The whole call runs at the exit, its arguments too, so `defer f.close()` moves `f` there and
+  the block uses `f` until then, as `DESIGN.md`'s example does.
+- **A type is must-close where it is marked, `MustClose::Marked`, or holds one,
+  `MustClose::Holds`**, found once every struct's and enum's fields are read by a walk repeated
+  until nothing changes, at most a round a definition. An enum is open while any of its
+  variants' fields may be, a struct while any field is, and a marked type while it may hold a
+  value at all.
+- **A body is checked when first asked for**: by the check of every function, or by a comptime
+  value that runs it, its state in `Program::bodies`, as rustc's type check is a query run on
+  demand ([rustc-dev-guide: Queries](https://rustc-dev-guide.rust-lang.org/query.html)). A body
+  asked for while it is being checked is in a circle with the comptime value that runs it, and
+  that is the error.
+- **A comptime binding of a body, and a `comptime if`'s condition, is a definition of its own**,
+  `DefKind::Comptime`, made where the check meets it, its `Mir` the instance of it with no
+  arguments, as rustc gives each anonymous constant a `DefId`
+  ([rustc-dev-guide: The HIR](https://rustc-dev-guide.rust-lang.org/hir.html#identifiers-in-the-hir)).
+  It sees the comptime bindings its body declared before it; a `let` there is `NotComptime`, as
+  `DESIGN.md` refuses a `let` value in a type.
+- **A comptime value of bytes is copied where it is named**, `Operand::Global`, as Rust's
+  constants are "essentially inlined wherever they are used"
+  ([Rust reference: Constant items](https://doc.rust-lang.org/reference/items/constant-items.html)).
+  Refused: a `static` the program refers to, an address that `DESIGN.md`'s values do not have.
+- **A comptime value runs within its fuel, 100 million steps, and 10 000 calls inside one
+  another**, as Bounds states them, each an error at the binding that names the bound; a panic
+  is an error there with a note where it panicked, and a call of an `extern fn` one that names
+  it. The machine's interpreter runs it, the one `hype interpret` runs, as Zig's comptime and
+  Rust's const evaluation run on their compiler's interpreter
+  ([rustc-dev-guide: Const eval](https://rustc-dev-guide.rust-lang.org/const-eval.html)).
+- **`comptime if` checks the branch it picks alone**, as `DESIGN.md` states, and a value of
+  the `if` is that branch's; with no `else`, its value is `()`. `comptime if let` waits for
+  patterns of comptime values.
+- **Dependencies load depth first, each folder once by its canonical path, and a cycle is an
+  error**: a package reached by two paths, as `../text` and `../app/../text`, is one, as Cargo
+  makes one package of one `path` source; a package that depends on itself, through others or
+  not, is `LoadError::Cycle`, as Cargo refuses "cyclic package dependency"
+  ([Cargo: the resolver](https://doc.rust-lang.org/cargo/reference/resolver.html)) and Go "import
+  cycle not allowed". The files of a dependency are read by the path joined from its manifest's,
+  so an error names them as they were reached.
+- **A `use` path that starts with a dependency's name, and goes on, is a path in it**, and a
+  dependency named as the first part of a module of its package is an error at the manifest, as
+  `DESIGN.md` gives every name one place of declaration. A dependency's items are what its
+  modules declare `pub`, as within a package.
+- **A dependency's files and definitions are named under its folder**, `std/src/vec.hype` in a
+  panic and `std/vec.push` in a symbol and a dump, as `DESIGN.md` names a dependency's panic.
+- **A lang item is one slot of a closed list, filled once**: a second is an error and is not
+  declared, as rustc's "duplicate lang item" ([E0152](https://doc.rust-lang.org/error_codes/E0152.html));
+  a marker on an item of another kind is one, as [E0718](https://doc.rust-lang.org/error_codes/E0718.html),
+  and so is a name no item has. The compiler finds each by its slot, never by a path
+  ([rustc-dev-guide: Lang items](https://rustc-dev-guide.rust-lang.org/lang-items.html)).
+- **A lang item's shape is checked once its enum is read**: its parameters, its variants by
+  name and in order, and what each holds, as rustc checks a lang item's generic parameters.
+  Refused: trusting the library, where a wrong `Option` would be the compiler's crash.
+- **An `@lang` item alone declares the language's name it stands for, and its variants'**:
+  `Option`, `Some` and `None` stay reserved in every other place, as the plan reserves them.
+- **A built-in type's functions are kept by their type, `Owner`**, beside a struct's: a number
+  or `bool` by its type, an array for every element and length, as rustc keeps a primitive's
+  inherent impls by its simplified type. They are called on a value and through the type,
+  `i32.abs(n)`, as a struct's are; two blocks that give one type one name are `Redeclared`.
+- **`type` is a word only before a name**, `type Output`, and a name everywhere else, as Rust
+  keeps `union` a contextual keyword
+  ([Reference: weak keywords](https://doc.rust-lang.org/reference/keywords.html#weak-keywords)):
+  `DESIGN.md` reads a field's type as `f.type`. Refused: a keyword, which breaks that.
+- **A trait's first generic parameter is `Self`**, and an item of a trait has the trait's
+  parameters before its own, as rustc's generics of a trait and its items
+  ([rustc-dev-guide: Generics](https://rustc-dev-guide.rust-lang.org/generics.html)); a trait's
+  item has `Self: Trait` as its first bound, then the trait's own, as rustc's `predicates_of`.
+- **The solver matches an impl's header one way and follows its bounds**, a bound of the body
+  with what each trait it names is bounded by, to a depth of 128, rustc's recursion limit
+  ([rustc-dev-guide: Trait resolution](https://rustc-dev-guide.rust-lang.org/traits/resolution.html)).
+  A goal with nothing inferred is answered once. A call's bounds are held once its body's types
+  are known, as rustc's fulfillment context holds obligations; one not met names the impls
+  that asked for it in turn.
+- **Two impls overlap where their headers unify**, a bound never telling them apart, as Rust's
+  overlap check ([RFC 1023](https://rust-lang.github.io/rfcs/1023-rebalancing-coherence.html));
+  an impl's parameter its header does not name is refused, as
+  [E0207](https://doc.rust-lang.org/error_codes/E0207.html). The orphan rule is `DESIGN.md`'s at
+  the width of a module.
+- **`Copy` is the lang trait `@lang(copy)`**: the language answers for its own types, and an
+  impl for a struct or an enum, refused for any other type, as
+  [E0206](https://doc.rust-lang.org/error_codes/E0206.html), for a must-close type, and where a
+  field is not copied under the impl's bounds. A derive is an impl of the type's parameters,
+  each bounded by the trait, as `DESIGN.md` writes it.
+- **A method is looked for in the type's blocks, then in the traits in scope**: declared or
+  imported in the module, or for a parameter its bounds, as Rust's
+  [method lookup](https://doc.rust-lang.org/reference/expressions/method-call-expr.html); two
+  traits that give the name are an error, as [E0034](https://doc.rust-lang.org/error_codes/E0034.html).
+- **A call of a trait's function runs the impl's that its instance's arguments name**, or the
+  trait's default, found where instances are reached, as rustc's `Instance::resolve`. A
+  function of an impl of a trait is named `<Square as Eq>.eq`, as rustc names it.
+- **The standard library is `library/std`, copied beside the driver's cases**, which name it
+  `(path: "../library/std")`, as any program does. Refused: a path from the case into the
+  repository, which depends on where the target folder is.
+- **A trait's `@must_close` marks its `Self`**, as `DESIGN.md` marks a parameter: an impl of an
+  unmarked trait for a must-close type is refused, and a marked trait's default bodies hold a
+  `Self` as must-close. An associated type an impl states is never must-close, as no mark says
+  which a generic body must close. Refused: a `@must_close type Output`, a form `DESIGN.md`
+  does not have.
+- **Batch 10b, an operator on any type but a number's and `bool` is its trait's function**,
+  the trait found by its lang item, `@lang(add)`, as rustc's operator lang items: a
+  comparison lends both operands as `&`, of one type, and finds no impl through a reference,
+  `&a == &b` needing an `Eq` for `&S`; `s[i]` is `*Index.index(&s, i)`, turned into
+  `IndexMut.index_mut`'s where the place is changed, as Rust's
+  ([reference: index expressions](https://doc.rust-lang.org/reference/expressions/array-expr.html#array-and-slice-indexing-expressions)).
+  A lang trait's shape is the items the compiler calls, each function by its parameters,
+  among any others; a marker such as `Copy` holds none. Refused: stripping references
+  before comparing, a rule the library's impls state in Rust; a number's operators through
+  impls, which `DESIGN.md` keeps the compiler's.
+- **Batch 10b, the operand after `Self` takes the type the type's one impl states**: `grid[0]`
+  indexes by `Index[usize]`'s `usize`, as rustc infers a trait's parameter from its only
+  candidate impl. Refused: an `i32` literal, which no impl over `usize` takes.
+- **Batch 10b, `grid[0] = grid[1]` is refused where `grid` has `IndexMut`**: the place is
+  lent before the value runs, as `DESIGN.md`'s "what is written first runs first" orders
+  them. Refused: Rust's order, the value before the place
+  ([reference: assignment](https://doc.rust-lang.org/reference/expressions/operator-expr.html#assignment-expressions)),
+  a second order for one operator. Cost: `let top = grid[1]` first.
+- **Batch 11, the library's six names resolve after a module's own**: `Option`, `Result`,
+  `Some`, `None`, `Ok` and `Err` are the language's names, which `DESIGN.md` gives every file
+  and no item but the `@lang` one declares, so a module's item or `use` is looked up first and
+  the lang item last; a program whose packages declare none is told so where it names one, as
+  Rust's prelude is a scope below a module's own
+  ([reference: preludes](https://doc.rust-lang.org/reference/names/preludes.html)). A pattern
+  `None` matches the variant, as no binding is named so. Refused: a `use` the compiler writes
+  into each file, a second spelling of the lookup.
+- **Batch 11, a lang variant's one value is written with no name, and only so**: `Some(x)`,
+  `Option.Some(x)` and the pattern `Ok(n)`, where `Some(value: x)` is an error, as `DESIGN.md`
+  makes these the exception to named variant data. Refused: both forms, two spellings of one
+  value.
+- **Batch 11, `T.wrapping_from(x)` converts an integer to an integer alone**: a float has no low bits to
+  keep, and `DESIGN.md` gives none to it, so a float on either side is an error;
+  `DESIGN.md`'s Numbers section says so now. Refused: a float's whole part wrapped, Rust's
+  `as` saturating instead
+  ([reference](https://doc.rust-lang.org/reference/expressions/operator-expr.html#numeric-cast)),
+  each a rule `DESIGN.md` does not state.
+- **Batch 11, a NaN converted to an integer panics as `integer overflow`**, `PanicKind::Overflow`, as the
+  plan's item said: the value is no integer the type holds. Refused: a panic kind of its own,
+  a fixed text `DESIGN.md` does not list.
+- **Batch 11, `T.checked_from(x)` is `let v = x; if fits(v) { Some(T.from(v)) } else { None }` in `Hir`**,
+  over one `Rvalue::Convert` whose `Conversion::Fits` asks what `Conversion::Exact` would
+  panic on, so the two cannot disagree. Refused: an `Rvalue` that builds the `Option`, which
+  would make `Mir` know the library's enum.
+- **Batch 11, the backend holds a float to an integer's range by comparing it, as a float, with bounds
+  it holds exactly**: `x >= 2^w` past the top, and below the least `x <= -2^(w-1) - 1` where
+  the float holds that, `x < -2^(w-1)` where it does not, then `fcvtzs` or `fcvtzu`. Refused:
+  converting first and checking the integer, as `fcvtzs` saturates (the Arm A64 reference's
+  `FCVTZS`, scalar, integer), and an `i64` cannot tell `2^63` from `i64::MAX` then.
+- **Batch 11, `?`, `else`, `catch` and `if let` are a `match` of the library's enum in `Hir`**, built by
+  the checker, as rustc lowers `?` and `for` to a `match` in its HIR
+  ([`MatchSource`](https://doc.rust-lang.org/nightly/nightly-rustc/rustc_hir/hir/enum.MatchSource.html)'s
+  `TryDesugar`); `fail e` is
+  `return Err(e)` and a wrapped value `Some(v)` or `Ok(v)`. So no later stage, the move check,
+  `Mir` and the interpreter among them, knows the forms. Refused: an `Hir` node for each, which
+  every later stage would learn.
+- **Batch 11, whether a returned value is wrapped is asked before it is held to the return type, by a
+  check that binds no type not known yet**: a value that could be the result is not wrapped,
+  and one that could be only what the result holds is. An operator's operand where the
+  function returns an `Option` or a `Result` is hinted with what it holds, so
+  `w.damage + p.hp` is the value wrapped. Refused: holding the value to the result first,
+  whose failure has already bound a literal's type to the wrong level.
+- **Batch 11, `?` calls `From.from` only where the two error types differ**, and passes the error as it
+  is where they are one. Rust calls it always, through its blanket `impl<T> From<T> for T`
+  ([`?` in the reference](https://doc.rust-lang.org/reference/expressions/operator-expr.html#the-try-propagation-expression)),
+  which a program here cannot write beside its own `From` impls without overlap. Refused:
+  that blanket impl, which coherence refuses as written.
+- **Batch 11, what `?`, `else`, `catch` and `if let` take out of a place the function owns, of a type
+  not copied, is given with `.move()`**, `p.move()?`, as `match` takes it, under "moves
+  written". Refused: a move at `?` that `match` does not make, a second rule for one pattern.
+- **Batch 11, `fail` needs a function that returns a `Result`**: an `Option` holds no error to return,
+  and `return None` says that. Refused: `fail` as `return None`, which would read the value
+  it is given and drop it.
+- **Batch 11, `for` takes an `Iterator` as it is and an `IntoIterator` through `into_iter`**, asked in
+  that order of the value's type; the value is given as any other, so an iterator in a
+  binding is written `it.move()`. Rust has one route, `IntoIterator::into_iter` of every
+  value, through `impl<I: Iterator> IntoIterator for I`
+  ([reference: `for`](https://doc.rust-lang.org/reference/expressions/loop-expr.html#iterator-loops)).
+  Refused for now: that blanket impl, which the coherence here, with no reasoning that a type
+  does not implement a trait, reads as overlapping every other impl of `IntoIterator`.
+- **Batch 12, a trait has a `dyn` as Rust's dyn compatibility says**: each function takes
+  `self`, has no parameters of its own and names `Self` nowhere past `self`, and one that
+  takes `self` by value is no obstacle and is not in the table, as Rust reads it bounded by
+  `Self: Sized`
+  ([reference: dyn compatibility](https://doc.rust-lang.org/reference/items/traits.html#dyn-compatibility)).
+  So a function that returns `Self.Item` is refused, as `dyn Iterator` waits for a `dyn` that
+  names its associated types. Refused: `where Self: Sized` to opt a function out, which
+  needs `Sized`.
+- **Batch 12, a slot of a table is the distance from the table to the function, four bytes
+  with a sign**, which the call adds to the table's address, as Swift's metadata holds
+  relative pointers
+  ([Swift ABI: type metadata](https://github.com/swiftlang/swift/blob/main/docs/ABI/TypeMetadata.rst))
+  and Clang's relative vtables do. Refused: absolute addresses, which a position-independent
+  executable has the loader rebase, fixups in every table of a Mach-O and a relocation
+  section the ELF writer does not have.
+- **Batch 12, `&'a dyn Trait` holds what lives as long as `'a`**: every region of the value a
+  `dyn` is made of outlives the reference, as Rust's default object lifetime reads
+  `&'a dyn Trait` as `&'a (dyn Trait + 'a)`
+  ([reference: default trait object lifetimes](https://doc.rust-lang.org/reference/lifetime-elision.html#default-trait-object-lifetimes)).
+- **Batch 12, the interpreter's second word of a `&dyn` is the table's id**, and the
+  executable's the table's address, one `Repr::Pair` for both, as a slice's second word is
+  its length in each.
+- **Batch 12, a closure captures by `&`, by `&mut` where its body changes what it captures or
+  changes through a captured `&mut`, and by value under `move`**, as Rust infers a capture
+  mode from the body
+  ([reference: capture modes](https://doc.rust-lang.org/reference/types/closure.html#capture-modes)),
+  of the whole binding, never a field of it. Its struct holds the captures in the order of
+  their names, so a `.hir` and a `.mir` read the same whatever order the body names them in.
+- **Batch 12, a closure is written only where a `&fn`, a `&mut fn` or a `fn` is taken**, its
+  parameters' types from that `fn`: `let f = |x| x` has nothing to infer them from, where
+  Rust infers them from the first call. Not checked yet, each `SemaError::Unsupported`: a
+  closure inside a closure, an `async` one, one in a body run at compile time, a parameter
+  pattern of more than a name, a must-close value captured by value, a generic or an external
+  function given as a value, `&` of a `fn` held by value, and a `fn` field called as a method.
+- **Batch 12, a `fn` by value is a `&mut` loan of the closure's storage**, its two words the
+  captures' address and the table, as `&mut fn`'s are: the captures do not move into the
+  callee, so a closure given to `let f: fn() = …` ends with its statement, as every temporary
+  does. The table holds the code alone; what ends the captures, their size and alignment come
+  with destructors in 13a and `Box[fn]` in 13b, the first that owns a closure apart from where
+  it was written.
+- **Batch 12, the regions in a `fn` type's parameters and result are the call's own**, as
+  Rust's `Fn` bounds are higher-ranked
+  ([reference: higher-ranked trait bounds](https://doc.rust-lang.org/reference/trait-bounds.html#higher-ranked-trait-bounds)):
+  a result borrows from the `&` and `&mut` parameters as a function's does. The `fn`'s own
+  region covers its captures and no call gives it out, as `&'a dyn Trait` reads
+  `dyn Trait + 'a`.
+- **Batch 12, a plain function given where a `fn` is taken is a closure that captures nothing
+  and calls it**, its signature held to the `fn`'s exactly, as Rust's function items
+  implement the `Fn` traits
+  ([reference: function item types](https://doc.rust-lang.org/reference/types/function-item.html)).
+- **Batch 12, `?` on a value that never is, `continue?`, is `NotFallible`**, as Rust's `!`
+  implements no `Try`: it was let through, and lowered to a body with no `Mir`.
+- **Batch 13a, a pointer is made where a reference is taken as one**: `&T` and `*mut T` where a
+  `*T` is taken, `&mut T` where either is, `Hir`'s `Expr::Pointer`, as Rust coerces them
+  ([reference: coercion types](https://doc.rust-lang.org/reference/type-coercions.html#coercion-types)).
+  `DESIGN.md` has no `as` and no operator that makes one, and its example passes a `*mut u8`
+  where `write` takes a `*u8`. Refused: a method `ptr()` on references, a second way to one
+  result.
+- **Batch 13a, a pointer has no region of its own and holds the regions of what it points
+  to**, covariant in a `*T` and invariant in a `*mut T`, as Rust's are
+  ([reference: variance](https://doc.rust-lang.org/reference/subtyping.html#variance)); a place
+  reached through one is lent with no loan, and the supporting prefixes that bound a loan stop
+  at its deref, as rustc ignores a borrow behind a raw pointer
+  ([`ignore_borrow`](https://doc.rust-lang.org/nightly/nightly-rustc/rustc_borrowck/place_ext/trait.PlaceExt.html)).
+  A cast pointer relates no region, as Rust's `as`.
+- **Batch 13a, an intrinsic is lowered where it is called**: `Rvalue::Measure`, `Offset` and
+  `Cast`, as rustc's MIR holds `NullOp::SizeOf`, `BinOp::Offset` and a pointer cast, so the
+  interpreter and the backend each do it in place and neither knows a library name. Its
+  declaration is held to the compiler's shape, `IntrinsicShape`, safety included, so a
+  library that writes `add` safe is refused rather than trusted. `add` and `sub` are unsafe
+  with Rust's condition, within the allocation or one past it, and by zero always allowed
+  ([`pointer::add`](https://doc.rust-lang.org/std/primitive.pointer.html#method.add)); `cast`
+  is safe, as reading through its result is what needs a block.
+- **Batch 13a, the interpreter checks what Miri checks, with no addresses**: a read through a
+  pointer is aligned where its offset is a multiple of the value's alignment and its
+  allocation's is no less, Miri's `-Zmiri-symbolic-alignment-check`
+  ([Miri README](https://github.com/rust-lang/miri#miri--z-flags-and-environment-variables)),
+  so a run's answer does not hang on where a local lands; a value that fits a register is
+  copied as its type, so the bytes of a pointer read as a number are `PointerRead`, bytes of a
+  number read as a pointer `NoPointer`, and a `bool` other than 0 and 1, or an enum's tag of no
+  variant, `Invalid`. A run gives no pointer an address, so it has no integer to give.
+- **Batch 13a, the target is the program's, given to `Program::new`**, and `compile` reads it
+  there, so `target()` and the code agree by construction; `check` and `interpret` take
+  `--target` as `build` does, this machine where none is named. Refused: a target passed to
+  the check and again to `compile`, two sources of one answer.
+- **Batch 13a, `target()` is an intrinsic lowered to the library's `Target`**: the variants of
+  `@lang(arch)` and `@lang(os)` are `hype_target`'s, in its order, which a test holds, so a
+  variant is found by its position. `Eq` on them is the library's, written as `Ordering`'s.
+- **Batch 13a, an external function on macOS is an import of the system's library, called by
+  Apple's rule**: past the registers each argument takes its own size, aligned to it
+  ([Apple: arm64 function calling conventions](https://developer.apple.com/documentation/xcode/writing-arm64-code-for-apple-platforms#Pass-arguments-to-functions-correctly)),
+  where Hype's own functions keep 8 bytes an argument. On Linux one reached is `NoLibrary`;
+  `debug_i64` and `debug_str` of other types stay `NoExtern` on both.
+- **Batch 13a, an argument past `...` is held to its types once the body's are known**, where
+  every literal has its type: one checked where it is written would meet a variable a later
+  statement settles. A literal past it with no suffix is the error of any literal no place
+  types. `debug_i64` and `debug_str` declared with `...` are not the compiler's.
+- **Batch 13a, past `...` each argument takes 8 bytes of the stack**, as Apple's rule
+  ["assign[s] the variadic argument to the appropriate number of 8-byte stack
+  slots"](https://developer.apple.com/documentation/xcode/writing-arm64-code-for-apple-platforms#Update-code-that-passes-arguments-to-variadic-functions),
+  after the named ones, which keep their registers. AAPCS64's own rule, which passes them as
+  named ones, is not written: only macOS links a library.
+- **Batch 13a, a drop is written out once the body's types are known**, where a body is kept:
+  a call of `Destroy.destroy` given a `&mut` to the value, then each part that may run one in
+  the order declared, an enum's by a switch on its tag and an array's in a loop, as rustc's
+  drop glue ([reference: destructors](https://doc.rust-lang.org/reference/destructors.html)).
+  A generic body's is written for each instance. Refused: a `Drop` the interpreter and the
+  backend each walk, two engines for one order.
+- **Batch 13a, which types may run a destructor is found once, as must-close types are**: a
+  struct or an enum with an impl of `Destroy` for some arguments, one that holds such a value,
+  and a type parameter held by value, asked of its argument. The impl for some arguments
+  alone is solved for the type the drop ends.
+- **Batch 13a, a drop that may run a destructor uses what it ends**, where its place may hold
+  a value, as rustc's drop-liveness
+  ([RFC 2094: accommodating dropck](https://rust-lang.github.io/rfcs/2094-nll.html#layer-3-accommodating-dropck)):
+  a value with a destructor keeps its loans to its block's end, one moved or ended before
+  does not. This replaces batch 7b's "a drop uses nothing".
+- **Batch 13a, no part moves out of a value with a destructor, nor ends by itself**, nor is
+  it taken apart by a pattern, as Rust's E0509; a destructor is never called by its name, as
+  E0040; a type with one is not `Copy`, as E0184; and a must-close type or a builtin has none.
+  Each is checked on the `Mir` as lowered, beside the moves.
+- **Batch 13a, `@layout(c)` is read from a struct's declaration where it is asked**, as
+  `@lang` is: a struct asks it of the structs it holds before their fields are read, and a
+  table filled as fields are read would need an order between them. Every struct is laid
+  out in the order written today, so the marker adds a check and moves nothing. A field C
+  lays out otherwise is reported and the struct keeps its fields, so a use of it says no
+  more.
+- **Batch 13b, a call of the heap stays a call in `Mir`**, of the intrinsic's instance, which
+  the interpreter answers with an allocation of its own and the backend sends to the library's
+  `runtime_alloc` or `runtime_free` through a few instructions that give it the runtime's block
+  first. Refused: the lowering choosing per engine, which would make the two `Mir`s differ;
+  an `Item` for the block's address in the library's code, which no Hype code can name.
+- **Batch 13b, the library's allocator is a pool of size classes**, powers of two from 16 to
+  2048 bytes cut from runs of 64 KiB, each class a free list threaded through its blocks, and
+  anything larger its own pages, as the small sizes of
+  [mimalloc](https://www.microsoft.com/en-us/research/uploads/prod/2019/06/mimalloc-tr-v1.pdf)
+  and jemalloc are kept. Its pages come from a `Pages` trait, so a test's pool takes its pages
+  from the interpreter's heap. Refused: a general-purpose allocator with coalescing, whose
+  worth no program measures yet.
+- **Batch 13b, Linux's system calls on aarch64 take the number in `x8` and six words from
+  `x0`, `svc #0`**, as [syscall(2)](https://man7.org/linux/man-pages/man2/syscall.2.html)
+  states; macOS is asked through its library alone, as Go's runtime moved to `libSystem` for
+  in [Go 1.11](https://go.dev/doc/go1.11#runtime): the kernel's interface is not the stable
+  one there.

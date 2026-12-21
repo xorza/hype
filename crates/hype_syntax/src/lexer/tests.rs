@@ -107,6 +107,7 @@ fn every_word_and_mark_is_one_token() {
         (".", K::Dot),
         ("..", K::DotDot),
         ("..=", K::DotDotEq),
+        ("...", K::DotDotDot),
         (":", K::Colon),
         ("@", K::At),
         ("?", K::Question),
@@ -159,7 +160,8 @@ fn every_word_and_mark_is_one_token() {
 
 #[test]
 fn a_mark_is_the_longest_that_fits() {
-    assert_eq!(kinds("..."), [K::DotDot, K::Dot]);
+    assert_eq!(kinds("...."), [K::DotDotDot, K::Dot]);
+    assert_eq!(kinds("..=."), [K::DotDotEq, K::Dot]);
     assert_eq!(kinds("..=="), [K::DotDotEq, K::Eq]);
     assert_eq!(kinds("&&&"), [K::AmpAmp, K::Amp]);
     assert_eq!(kinds("|||"), [K::PipePipe, K::Pipe]);

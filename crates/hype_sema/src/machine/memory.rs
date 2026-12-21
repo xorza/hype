@@ -1,16 +1,18 @@
 use alloc::vec::Vec;
+use core::mem;
 use core::ops::Range;
 
 use hype_collections::{Id, index};
 
-use crate::machine::undefined::Undefined;
+use crate::mir::Step;
 use crate::value::layout::Layout;
+use crate::value::undefined::Undefined;
 
 pub(crate) type AllocationId = Id<Allocation>;
 
 /// The interpreter's memory: the program's data, then the bytes of every local of the calls
-/// that run, the innermost call's last, which of them are set, and where pointers stand among
-/// them. As rustc's
+/// that run, the innermost call's last, and apart from them the blocks of the heap, which of
+/// their bytes are set, and where pointers stand among them. As rustc's
 /// interpreter, a value is its bytes and a place an allocation and an offset in it, so each
 /// local is bounded apart from the next, and a pointer is kept beside the bytes it is written
 /// to, so what it points to is known wherever it is copied.
@@ -26,6 +28,13 @@ pub(crate) struct Memory {
     live_bytes: u64,
     /// How many lives have begun, the next one's number.
     lives: u64,
+    /// The heap's blocks, live and freed, which a block begins in again.
+    heap: Vec<Allocation>,
+    /// The blocks of `heap` that were freed.
+    heap_free: Vec<AllocationId>,
+    /// The bytes of the live blocks of the heap together, and [`Memory::BLOCK_BYTES`] for
+    /// each.
+    heap_bytes: u64,
     /// The pointers a copy carries, gathered before any is written: a buffer.
     carried: Vec<(u64, Pointer)>,
 }
@@ -34,6 +43,10 @@ pub(crate) struct Memory {
 #[derive(Debug, Default)]
 pub(crate) struct Allocation {
     bytes: Vec<u8>,
+    /// What its start is aligned to: its type's alignment, which a value at an offset in it
+    /// has where the offset is a multiple of the value's. As Miri's symbolic alignment
+    /// check, so whether a read is aligned does not depend on where the run put the local.
+    align: u64,
     /// Whether each byte is set. A byte a byte, so a run of them is filled, tested and copied
     /// as a slice.
     is_set: Vec<bool>,
@@ -49,9 +62,18 @@ pub(crate) struct Allocation {
 /// A place in memory: in an allocation, during one of its lives.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Pointer {
-    allocation: AllocationId,
+    base: Base,
     life: u64,
     pub(crate) offset: u64,
+}
+
+/// The allocation a pointer points into.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Base {
+    /// The program's data or a call's local.
+    Stack(AllocationId),
+    /// A block of the heap.
+    Heap(AllocationId),
 }
 
 /// More bytes than the memory holds: [`Memory::BYTES_MAX`].
@@ -62,6 +84,12 @@ impl Allocation {
     /// How many bytes it has: no more than the memory's bound.
     const fn size(&self) -> u64 {
         self.bytes.len() as u64
+    }
+
+    /// Copies the bytes `source` of `from` to `dest` of `to`, and whether each is set.
+    fn copy_between(from: &Self, source: Range<usize>, to: &mut Self, dest: Range<usize>) {
+        to.bytes[dest.clone()].copy_from_slice(&from.bytes[source.clone()]);
+        to.is_set[dest].copy_from_slice(&from.is_set[source]);
     }
 
     /// Forgets every pointer whose bytes `range` writes over, part of them or all.
@@ -83,11 +111,20 @@ impl Memory {
     /// deep here as its executable does.
     pub(crate) const CALL_BYTES: u64 = 16;
     const POINTER_SIZE: u64 = Layout::POINTER.size;
+    /// The bytes the heap's blocks take together. An executable's heap may take as many
+    /// more as the system gives; here each byte is a byte of the host, and one more that
+    /// says whether it is set.
+    pub(crate) const HEAP_BYTES_MAX: u64 = 1024 * 1024 * 1024;
+    /// What a block of the heap takes beside its bytes, as an allocator keeps its size: so
+    /// blocks of no byte are bounded too.
+    const BLOCK_BYTES: u64 = 16;
+    /// The largest alignment a block of the heap is given: a page's.
+    pub(crate) const HEAP_ALIGN_MAX: u64 = 4096;
 
-    /// Begins a call: an allocation of each of `sizes` bytes, none of them set, after every
+    /// Begins a call: an allocation of each of `layouts`, none of its bytes set, after every
     /// live one, the first of them the one returned. Where the call does not fit, none
     /// begins.
-    pub(crate) fn enter(&mut self, sizes: impl IntoIterator<Item = u64>) -> Result<u32, Full> {
+    pub(crate) fn enter(&mut self, layouts: impl IntoIterator<Item = Layout>) -> Result<u32, Full> {
         let first = self.live_count;
         // Both are within the bound, far below a `u64`'s end.
         let live_bytes = self.live_bytes + Self::CALL_BYTES;
@@ -95,8 +132,8 @@ impl Memory {
             return Err(Full);
         }
         self.live_bytes = live_bytes;
-        for size in sizes {
-            if self.push(size).is_err() {
+        for layout in layouts {
+            if self.push(layout).is_err() {
                 self.leave(first);
                 return Err(Full);
             }
@@ -130,11 +167,13 @@ impl Memory {
         let allocation = &mut self.allocations[index::to_usize(id.index())];
         allocation.bytes.extend_from_slice(bytes);
         allocation.is_set.resize(bytes.len(), true);
+        allocation.align = 1;
         self.start(id)
     }
 
-    /// Begins an allocation of `size` bytes, none of them set, after every live one.
-    fn push(&mut self, size: u64) -> Result<AllocationId, Full> {
+    /// Begins an allocation of `layout`, none of its bytes set, after every live one.
+    fn push(&mut self, layout: Layout) -> Result<AllocationId, Full> {
+        let size = layout.size;
         let live_bytes = self.live_bytes.checked_add(size).ok_or(Full)?;
         if live_bytes > Self::BYTES_MAX {
             return Err(Full);
@@ -145,6 +184,7 @@ impl Memory {
         let allocation = &mut self.allocations[index::to_usize(id.index())];
         allocation.bytes.resize(size, 0);
         allocation.is_set.resize(size, false);
+        allocation.align = layout.align;
         Ok(id)
     }
 
@@ -178,9 +218,85 @@ impl Memory {
         assert!(allocation.index() < self.live_count, "the allocation ended");
         let life = self.allocations[index::to_usize(allocation.index())].life;
         Pointer {
-            allocation,
+            base: Base::Stack(allocation),
             life,
             offset: 0,
+        }
+    }
+
+    /// Begins a block of the heap of `layout`, none of its bytes set, where the heap has
+    /// room for it, and its alignment is a power of two of [`HEAP_ALIGN_MAX`] at most.
+    ///
+    /// [`HEAP_ALIGN_MAX`]: Self::HEAP_ALIGN_MAX
+    pub(crate) fn heap_alloc(&mut self, layout: Layout) -> Result<Pointer, Full> {
+        if !layout.align.is_power_of_two() || layout.align > Self::HEAP_ALIGN_MAX {
+            return Err(Full);
+        }
+        let heap_bytes = layout
+            .size
+            .checked_add(Self::BLOCK_BYTES)
+            .and_then(|size| self.heap_bytes.checked_add(size))
+            .filter(|&bytes| bytes <= Self::HEAP_BYTES_MAX)
+            .ok_or(Full)?;
+        self.heap_bytes = heap_bytes;
+        let id = self.heap_free.pop().unwrap_or_else(|| {
+            self.heap.push(Allocation::default());
+            AllocationId::new(index::from_usize(self.heap.len() - 1))
+        });
+        let life = self.begin_life();
+        let size = usize::try_from(layout.size).expect("under the bound, which a `usize` holds");
+        let block = &mut self.heap[index::to_usize(id.index())];
+        block.bytes.clear();
+        block.bytes.resize(size, 0);
+        block.is_set.clear();
+        block.is_set.resize(size, false);
+        block.pointers.clear();
+        block.align = layout.align;
+        block.life = life;
+        Ok(Pointer {
+            base: Base::Heap(id),
+            life,
+            offset: 0,
+        })
+    }
+
+    /// Ends the block of the heap `at` is the start of, which [`heap_alloc`] began with
+    /// `layout`: a pointer to it reaches nothing from here.
+    ///
+    /// [`heap_alloc`]: Self::heap_alloc
+    pub(crate) fn heap_free(&mut self, at: Pointer, layout: Layout) -> Result<(), Undefined> {
+        self.range(at, 0)?;
+        let Base::Heap(id) = at.base else {
+            return Err(Undefined::FreeMismatch);
+        };
+        let block = &self.heap[index::to_usize(id.index())];
+        if at.offset != 0 || block.size() != layout.size || block.align != layout.align {
+            return Err(Undefined::FreeMismatch);
+        }
+        self.heap_bytes -= layout.size + Self::BLOCK_BYTES;
+        let life = self.begin_life();
+        let block = &mut self.heap[index::to_usize(id.index())];
+        block.life = life;
+        // Its buffers go: a block freed may be the largest the run had.
+        block.bytes = Vec::new();
+        block.is_set = Vec::new();
+        block.pointers.clear();
+        self.heap_free.push(id);
+        Ok(())
+    }
+
+    /// The allocation `base` names, live or not.
+    fn allocation(&self, base: Base) -> &Allocation {
+        match base {
+            Base::Stack(id) => &self.allocations[index::to_usize(id.index())],
+            Base::Heap(id) => &self.heap[index::to_usize(id.index())],
+        }
+    }
+
+    fn allocation_mut(&mut self, base: Base) -> &mut Allocation {
+        match base {
+            Base::Stack(id) => &mut self.allocations[index::to_usize(id.index())],
+            Base::Heap(id) => &mut self.heap[index::to_usize(id.index())],
         }
     }
 
@@ -198,8 +314,12 @@ impl Memory {
     /// The bytes of an allocation from `at` on, `size` of them, as a range of its buffers,
     /// where `at`'s life has not ended.
     fn range(&self, at: Pointer, size: u64) -> Result<Range<usize>, Undefined> {
-        let allocation = self.allocations.get(index::to_usize(at.allocation.index()));
-        let allocation = allocation.filter(|_| at.allocation.index() < self.live_count);
+        // A stack's allocation past the live ones keeps the life it ended in.
+        let is_live = match at.base {
+            Base::Stack(id) => id.index() < self.live_count,
+            Base::Heap(_) => true,
+        };
+        let allocation = is_live.then(|| self.allocation(at.base));
         let allocation = allocation.filter(|allocation| allocation.life == at.life);
         let len = allocation.ok_or(Undefined::Dead)?.size();
         let end = at.offset.checked_add(size).filter(|&end| end <= len);
@@ -208,17 +328,73 @@ impl Memory {
         Ok(at.offset as usize..end as usize)
     }
 
-    /// The `size` bytes from `at` on, each of them set.
+    /// The `size` bytes from `at` on, each of them set, as a number or a text: no byte of a
+    /// pointer among them, whose address the run has not.
     pub(crate) fn bytes(&self, at: Pointer, size: u64) -> Result<&[u8], Undefined> {
+        let range = self.set_range(at, size)?;
+        if self.has_pointers(at, size) {
+            return Err(Undefined::PointerRead);
+        }
+        let allocation = self.allocation(at.base);
+        Ok(&allocation.bytes[range])
+    }
+
+    /// The bytes of an allocation from `at` on, `size` of them, each of them set.
+    fn set_range(&self, at: Pointer, size: u64) -> Result<Range<usize>, Undefined> {
         let range = self.range(at, size)?;
-        let allocation = &self.allocations[index::to_usize(at.allocation.index())];
+        let allocation = self.allocation(at.base);
         if !allocation.is_set[range.clone()]
             .iter()
             .all(|&is_set| is_set)
         {
             return Err(Undefined::Unset);
         }
-        Ok(&allocation.bytes[range])
+        Ok(range)
+    }
+
+    /// Whether a value of an alignment `align` may be at `at`: its offset is a multiple of
+    /// it, and the allocation's start is aligned to it at the least.
+    pub(crate) fn aligned(&self, at: Pointer, align: u64) -> Result<(), Undefined> {
+        self.range(at, 0)?;
+        let allocation = self.allocation(at.base);
+        if allocation.align < align || !at.offset.is_multiple_of(align) {
+            return Err(Undefined::Misaligned);
+        }
+        Ok(())
+    }
+
+    /// `at` moved by `bytes`, forward or back as `step` says: a place of its allocation or
+    /// the one past its end. One moved by nothing is `at` wherever it is, as Rust's `add`
+    /// asks nothing of a pointer it moves by no byte.
+    pub(crate) fn moved(
+        &self,
+        at: Pointer,
+        bytes: Option<u64>,
+        step: Step,
+    ) -> Result<Pointer, Undefined> {
+        if bytes == Some(0) {
+            return Ok(at);
+        }
+        self.range(at, 0)?;
+        let allocation = self.allocation(at.base);
+        let offset = bytes.and_then(|bytes| match step {
+            Step::Forward => at.offset.checked_add(bytes),
+            Step::Back => at.offset.checked_sub(bytes),
+        });
+        let offset = offset.filter(|&offset| offset <= allocation.size());
+        let offset = offset.ok_or(Undefined::OutOfBounds)?;
+        Ok(Pointer { offset, ..at })
+    }
+
+    /// How many bytes `pointer` is past `origin`, both in one live allocation's life.
+    pub(crate) fn distance(&self, pointer: Pointer, origin: Pointer) -> Result<i64, Undefined> {
+        self.range(pointer, 0)?;
+        self.range(origin, 0)?;
+        if pointer.base != origin.base {
+            return Err(Undefined::Apart);
+        }
+        // Both are inside one allocation, below the memory's bound.
+        Ok(pointer.offset.cast_signed() - origin.offset.cast_signed())
     }
 
     /// Reads a value of 1, 2, 4 or 8 bytes, the low byte first, into the low bits.
@@ -232,30 +408,71 @@ impl Memory {
     /// Writes the low `size` bytes of `bits`, the low byte first: 1, 2, 4 or 8 of them.
     pub(crate) fn write(&mut self, at: Pointer, size: u64, bits: u64) -> Result<(), Undefined> {
         let range = self.range(at, size)?;
-        let allocation = &mut self.allocations[index::to_usize(at.allocation.index())];
+        let allocation = self.allocation_mut(at.base);
         allocation.bytes[range.clone()].copy_from_slice(&bits.to_le_bytes()[..range.len()]);
         allocation.is_set[range].fill(true);
         allocation.forget(at.offset..at.offset + size);
         Ok(())
     }
 
-    /// Reads the pointer written at `at`.
+    /// Writes `bytes` from `at` on, every one set, over any pointer there.
+    pub(crate) fn write_bytes(&mut self, at: Pointer, bytes: &[u8]) -> Result<(), Undefined> {
+        let size = u64::try_from(bytes.len()).expect("a `usize` is 64 bits at most");
+        let range = self.range(at, size)?;
+        let allocation = self.allocation_mut(at.base);
+        allocation.bytes[range.clone()].copy_from_slice(bytes);
+        allocation.is_set[range].fill(true);
+        allocation.forget(at.offset..at.offset + size);
+        Ok(())
+    }
+
+    /// Appends the `size` bytes from `at` on to `out`, one that is not set, as the padding of
+    /// a struct, as zero.
+    pub(crate) fn copy_out(
+        &self,
+        at: Pointer,
+        size: u64,
+        out: &mut Vec<u8>,
+    ) -> Result<(), Undefined> {
+        let range = self.range(at, size)?;
+        let allocation = self.allocation(at.base);
+        let bytes = allocation.bytes[range.clone()].iter();
+        let set = allocation.is_set[range].iter();
+        out.extend(
+            bytes
+                .zip(set)
+                .map(|(&byte, &is_set)| if is_set { byte } else { 0 }),
+        );
+        Ok(())
+    }
+
+    /// Whether a byte of a pointer is among the `size` bytes from `at` on.
+    pub(crate) fn has_pointers(&self, at: Pointer, size: u64) -> bool {
+        let allocation = self.allocation(at.base);
+        let end = at.offset + size;
+        allocation
+            .pointers
+            .iter()
+            .any(|&(offset, _)| offset < end && offset + Self::POINTER_SIZE > at.offset)
+    }
+
+    /// Reads the pointer written at `at`: bytes that hold a number, or part of a pointer,
+    /// hold none.
     pub(crate) fn read_pointer(&self, at: Pointer) -> Result<Pointer, Undefined> {
-        self.read(at, Self::POINTER_SIZE)?;
-        let allocation = &self.allocations[index::to_usize(at.allocation.index())];
+        self.set_range(at, Self::POINTER_SIZE)?;
+        let allocation = self.allocation(at.base);
         let found = allocation
             .pointers
             .iter()
             .find(|&&(offset, _)| offset == at.offset);
-        // A value is read as the type it was written as, and a pointer is copied whole.
-        let &(_, pointer) = found.expect("the bytes of a pointer hold one");
+        let &(_, pointer) = found.ok_or(Undefined::NoPointer)?;
         Ok(pointer)
     }
 
     /// Writes `pointer` at `at`.
     pub(crate) fn write_pointer(&mut self, at: Pointer, pointer: Pointer) -> Result<(), Undefined> {
         self.write(at, Self::POINTER_SIZE, pointer.offset)?;
-        let allocation = &mut self.allocations[index::to_usize(at.allocation.index())];
+        let allocation = self.allocation_mut(at.base);
         allocation.pointers.push((at.offset, pointer));
         Ok(())
     }
@@ -264,33 +481,48 @@ impl Memory {
     /// not set, as the padding of a struct, is copied as not set.
     pub(crate) fn copy(&mut self, from: Pointer, to: Pointer, size: u64) -> Result<(), Undefined> {
         let (source, dest) = (self.range(from, size)?, self.range(to, size)?);
-        let (from_slot, to_slot) = (
-            index::to_usize(from.allocation.index()),
-            index::to_usize(to.allocation.index()),
-        );
         let end = from.offset + size;
-        self.carried.clear();
-        let pointers = &self.allocations[from_slot].pointers;
+        let mut carried = mem::take(&mut self.carried);
+        carried.clear();
+        let pointers = &self.allocation(from.base).pointers;
         let inside = pointers
             .iter()
             .filter(|&&(at, _)| at >= from.offset && at + Self::POINTER_SIZE <= end);
-        let carried = inside.map(|&(at, pointer)| (at - from.offset + to.offset, pointer));
-        self.carried.extend(carried);
-        if from_slot == to_slot {
-            let allocation = &mut self.allocations[from_slot];
-            allocation.bytes.copy_within(source.clone(), dest.start);
-            allocation.is_set.copy_within(source, dest.start);
-        } else {
-            let [from, to] = self
-                .allocations
-                .get_disjoint_mut([from_slot, to_slot])
-                .expect("two live allocations");
-            to.bytes[dest.clone()].copy_from_slice(&from.bytes[source.clone()]);
-            to.is_set[dest].copy_from_slice(&from.is_set[source]);
+        carried.extend(inside.map(|&(at, pointer)| (at - from.offset + to.offset, pointer)));
+        match (from.base, to.base) {
+            (from_base, to_base) if from_base == to_base => {
+                let allocation = self.allocation_mut(from_base);
+                allocation.bytes.copy_within(source.clone(), dest.start);
+                allocation.is_set.copy_within(source, dest.start);
+            }
+            (Base::Stack(from_id), Base::Stack(to_id)) => {
+                let slots = [from_id, to_id].map(|id| index::to_usize(id.index()));
+                let [from, to] = self
+                    .allocations
+                    .get_disjoint_mut(slots)
+                    .expect("two live allocations");
+                Allocation::copy_between(from, source, to, dest);
+            }
+            (Base::Heap(from_id), Base::Heap(to_id)) => {
+                let slots = [from_id, to_id].map(|id| index::to_usize(id.index()));
+                let [from, to] = self.heap.get_disjoint_mut(slots).expect("two live blocks");
+                Allocation::copy_between(from, source, to, dest);
+            }
+            (Base::Stack(from_id), Base::Heap(to_id)) => {
+                let from = &self.allocations[index::to_usize(from_id.index())];
+                let to = &mut self.heap[index::to_usize(to_id.index())];
+                Allocation::copy_between(from, source, to, dest);
+            }
+            (Base::Heap(from_id), Base::Stack(to_id)) => {
+                let from = &self.heap[index::to_usize(from_id.index())];
+                let to = &mut self.allocations[index::to_usize(to_id.index())];
+                Allocation::copy_between(from, source, to, dest);
+            }
         }
-        let allocation = &mut self.allocations[to_slot];
+        let allocation = self.allocation_mut(to.base);
         allocation.forget(to.offset..to.offset + size);
-        allocation.pointers.extend_from_slice(&self.carried);
+        allocation.pointers.extend_from_slice(&carried);
+        self.carried = carried;
         Ok(())
     }
 }
@@ -298,6 +530,16 @@ impl Memory {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Of a value of `size` bytes aligned to one.
+    const fn bytes(size: u64) -> Layout {
+        Layout { size, align: 1 }
+    }
+
+    /// Of values of `sizes` bytes, each aligned to one.
+    fn sized<const N: usize>(sizes: [u64; N]) -> [Layout; N] {
+        sizes.map(bytes)
+    }
 
     /// A place in a live allocation, in its life now.
     fn at(memory: &Memory, allocation: AllocationId, offset: u64) -> Pointer {
@@ -310,7 +552,7 @@ mod tests {
     #[test]
     fn a_value_is_read_as_written_low_byte_first() {
         let mut memory = Memory::default();
-        let a = memory.push(16).unwrap();
+        let a = memory.push(bytes(16)).unwrap();
         assert_eq!(
             memory.write(at(&memory, a, 0), 8, 0x0102_0304_0506_0708),
             Ok(())
@@ -329,7 +571,7 @@ mod tests {
     #[test]
     fn a_byte_never_written_is_not_read() {
         let mut memory = Memory::default();
-        let a = memory.push(8).unwrap();
+        let a = memory.push(bytes(8)).unwrap();
         assert_eq!(memory.read(at(&memory, a, 0), 1), Err(Undefined::Unset));
         memory.write(at(&memory, a, 0), 4, 7).unwrap();
         assert_eq!(memory.read(at(&memory, a, 0), 4), Ok(7));
@@ -337,7 +579,7 @@ mod tests {
         assert_eq!(memory.read(at(&memory, a, 3), 2), Err(Undefined::Unset));
         assert_eq!(memory.read(at(&memory, a, 0), 8), Err(Undefined::Unset));
         // What ended is not read either, and the allocation beside it is as it was.
-        let b = memory.push(4).unwrap();
+        let b = memory.push(bytes(4)).unwrap();
         memory.write(at(&memory, b, 0), 4, 9).unwrap();
         memory.renew(a);
         assert_eq!(memory.read(at(&memory, a, 0), 4), Err(Undefined::Unset));
@@ -351,8 +593,8 @@ mod tests {
     #[test]
     fn a_place_past_its_allocation_is_refused() {
         let mut memory = Memory::default();
-        let a = memory.push(4).unwrap();
-        let b = memory.push(4).unwrap();
+        let a = memory.push(bytes(4)).unwrap();
+        let b = memory.push(bytes(4)).unwrap();
         memory.write(at(&memory, b, 0), 4, 1).unwrap();
         assert_eq!(
             memory.read(at(&memory, a, 1), 4),
@@ -383,8 +625,8 @@ mod tests {
     #[test]
     fn a_copy_keeps_which_bytes_are_set() {
         let mut memory = Memory::default();
-        let a = memory.push(8).unwrap();
-        let b = memory.push(8).unwrap();
+        let a = memory.push(bytes(8)).unwrap();
+        let b = memory.push(bytes(8)).unwrap();
         // As a struct of a `u8`, a byte of padding and a `u16`.
         memory.write(at(&memory, a, 0), 1, 0x11).unwrap();
         memory.write(at(&memory, a, 2), 2, 0x3322).unwrap();
@@ -404,7 +646,7 @@ mod tests {
     #[test]
     fn a_pointer_is_copied_with_its_bytes_and_reaches_nothing_past_its_life() {
         let mut memory = Memory::default();
-        assert_eq!(memory.enter([8, 24, 8]), Ok(0));
+        assert_eq!(memory.enter(sized([8, 24, 8])), Ok(0));
         let [a, b, c] = [0, 1, 2].map(AllocationId::new);
         let target = at(&memory, a, 4);
         memory.write(target, 4, 7).unwrap();
@@ -412,8 +654,15 @@ mod tests {
         memory.write(at(&memory, b, 0), 4, 1).unwrap();
         assert_eq!(memory.write_pointer(at(&memory, b, 8), target), Ok(()));
         assert_eq!(memory.read_pointer(at(&memory, b, 8)), Ok(target));
-        // Its bytes hold its offset.
-        assert_eq!(memory.read(at(&memory, b, 8), 8), Ok(4));
+        // Its bytes are no number, whole or in part.
+        assert_eq!(
+            memory.read(at(&memory, b, 8), 8),
+            Err(Undefined::PointerRead)
+        );
+        assert_eq!(
+            memory.read(at(&memory, b, 15), 1),
+            Err(Undefined::PointerRead)
+        );
 
         // The struct 8 bytes on, over itself: the pointer goes with it, and the padding
         // copied over the one it had leaves no pointer there.
@@ -457,7 +706,7 @@ mod tests {
         let target = at(&memory, a, 0);
         memory.leave(0);
         assert_eq!(memory.read(target, 0), Err(Undefined::Dead));
-        assert_eq!(memory.enter([8]), Ok(0));
+        assert_eq!(memory.enter(sized([8])), Ok(0));
         memory.write(at(&memory, a, 0), 8, 1).unwrap();
         assert_eq!(memory.read(target, 8), Err(Undefined::Dead));
         assert_eq!(
@@ -467,28 +716,131 @@ mod tests {
     }
 
     #[test]
+    fn a_number_is_no_pointer_and_a_pointer_no_number() {
+        let mut memory = Memory::default();
+        let a = memory.push(bytes(16)).unwrap();
+        let target = at(&memory, a, 0);
+        memory.write(at(&memory, a, 0), 8, 1).unwrap();
+        memory.write_pointer(at(&memory, a, 8), target).unwrap();
+        // Bytes that hold a number, or the start of a pointer past their own, hold none.
+        assert_eq!(
+            memory.read_pointer(at(&memory, a, 0)),
+            Err(Undefined::NoPointer)
+        );
+        assert_eq!(
+            memory.read_pointer(at(&memory, a, 4)),
+            Err(Undefined::NoPointer)
+        );
+        assert_eq!(memory.read_pointer(at(&memory, a, 8)), Ok(target));
+        // A read that ends in the pointer, or starts in it, reaches its bytes.
+        assert_eq!(
+            memory.bytes(at(&memory, a, 0), 8),
+            Ok(&[1, 0, 0, 0, 0, 0, 0, 0][..])
+        );
+        assert_eq!(
+            memory.bytes(at(&memory, a, 4), 5),
+            Err(Undefined::PointerRead)
+        );
+        assert_eq!(
+            memory.read(at(&memory, a, 12), 4),
+            Err(Undefined::PointerRead)
+        );
+    }
+
+    #[test]
+    fn a_place_is_aligned_by_its_allocation_and_its_offset() {
+        let mut memory = Memory::default();
+        let wide = memory.push(Layout { size: 16, align: 8 }).unwrap();
+        let narrow = memory.push(Layout { size: 16, align: 2 }).unwrap();
+        // 8 is a multiple of 1, 2, 4 and 8, and 4 of no more than 4.
+        for align in [1, 2, 4, 8] {
+            assert_eq!(memory.aligned(at(&memory, wide, 8), align), Ok(()));
+        }
+        assert_eq!(memory.aligned(at(&memory, wide, 4), 4), Ok(()));
+        assert_eq!(
+            memory.aligned(at(&memory, wide, 4), 8),
+            Err(Undefined::Misaligned)
+        );
+        assert_eq!(
+            memory.aligned(at(&memory, wide, 1), 2),
+            Err(Undefined::Misaligned)
+        );
+        // An offset of 8 into an allocation aligned to 2 is no more than 2 aligned.
+        assert_eq!(memory.aligned(at(&memory, narrow, 8), 2), Ok(()));
+        assert_eq!(
+            memory.aligned(at(&memory, narrow, 8), 4),
+            Err(Undefined::Misaligned)
+        );
+        let place = at(&memory, wide, 0);
+        memory.renew(wide);
+        assert_eq!(memory.aligned(place, 1), Err(Undefined::Dead));
+    }
+
+    #[test]
+    fn a_pointer_moves_inside_its_allocation_and_to_its_end() {
+        let mut memory = Memory::default();
+        let a = memory.push(bytes(16)).unwrap();
+        let start = at(&memory, a, 0);
+        let moved = |memory: &Memory, from, bytes, step| {
+            memory
+                .moved(at(memory, a, from), bytes, step)
+                .map(|at| at.offset)
+        };
+        assert_eq!(moved(&memory, 0, Some(8), Step::Forward), Ok(8));
+        assert_eq!(moved(&memory, 8, Some(8), Step::Forward), Ok(16));
+        assert_eq!(
+            moved(&memory, 8, Some(9), Step::Forward),
+            Err(Undefined::OutOfBounds)
+        );
+        assert_eq!(moved(&memory, 16, Some(16), Step::Back), Ok(0));
+        assert_eq!(
+            moved(&memory, 4, Some(5), Step::Back),
+            Err(Undefined::OutOfBounds)
+        );
+        // A count whose bytes overflow is past every end.
+        assert_eq!(
+            moved(&memory, 4, None, Step::Forward),
+            Err(Undefined::OutOfBounds)
+        );
+        assert_eq!(
+            moved(&memory, 4, Some(u64::MAX), Step::Forward),
+            Err(Undefined::OutOfBounds)
+        );
+        // By nothing, a pointer stays wherever it is, one to what ended too.
+        memory.renew(a);
+        assert_eq!(memory.moved(start, Some(0), Step::Forward), Ok(start));
+        assert_eq!(
+            memory.moved(start, Some(1), Step::Forward),
+            Err(Undefined::Dead)
+        );
+    }
+
+    #[test]
     fn an_allocation_begins_unset_and_within_the_bound() {
         let mut memory = Memory::default();
-        assert_eq!(memory.enter([4]), Ok(0));
+        assert_eq!(memory.enter(sized([4])), Ok(0));
         let a = AllocationId::new(0);
         memory.write(at(&memory, a, 0), 4, 9).unwrap();
         memory.leave(0);
         assert_eq!(memory.live_count, 0);
         // The same slot again, longer: nothing of the last use is left.
-        assert_eq!(memory.enter([8]), Ok(0));
+        assert_eq!(memory.enter(sized([8])), Ok(0));
         assert_eq!(memory.read(at(&memory, a, 0), 4), Err(Undefined::Unset));
         assert_eq!(memory.read(at(&memory, a, 7), 1), Err(Undefined::Unset));
 
         // The call and its 8 bytes took 24. Exactly the rest fits, in one allocation or in
         // several, and one byte more does not.
-        assert_eq!(memory.push(Memory::BYTES_MAX - 24).map(Id::index), Ok(1));
-        assert_eq!(memory.push(0).map(Id::index), Ok(2));
-        assert_eq!(memory.push(1), Err(Full));
-        assert_eq!(memory.push(u64::MAX), Err(Full));
+        assert_eq!(
+            memory.push(bytes(Memory::BYTES_MAX - 24)).map(Id::index),
+            Ok(1)
+        );
+        assert_eq!(memory.push(bytes(0)).map(Id::index), Ok(2));
+        assert_eq!(memory.push(bytes(1)), Err(Full));
+        assert_eq!(memory.push(bytes(u64::MAX)), Err(Full));
         assert_eq!(memory.live_count, 3);
         memory.leave(0);
         assert_eq!(memory.live_count, 0);
-        assert_eq!(memory.enter([8, Memory::BYTES_MAX - 24]), Ok(0));
+        assert_eq!(memory.enter(sized([8, Memory::BYTES_MAX - 24])), Ok(0));
     }
 
     #[test]
@@ -508,7 +860,7 @@ mod tests {
         assert_eq!(memory.bytes(empty, 1), Err(Undefined::OutOfBounds));
         // A call's allocations follow it, and the whole bound is theirs; what it leaves is
         // the data.
-        assert_eq!(memory.enter([Memory::BYTES_MAX - 16]), Ok(2));
+        assert_eq!(memory.enter(sized([Memory::BYTES_MAX - 16])), Ok(2));
         let local = AllocationId::new(2);
         assert_eq!(
             memory.bytes(at(&memory, local, 0), 1),
@@ -524,27 +876,27 @@ mod tests {
         // A call with no local: 8 MiB / 16 = 524 288 of them fit inside one another.
         let mut memory = Memory::default();
         for _ in 0..524_288 {
-            assert_eq!(memory.enter([]), Ok(0));
+            assert_eq!(memory.enter(sized([])), Ok(0));
         }
-        assert_eq!(memory.enter([]), Err(Full));
+        assert_eq!(memory.enter(sized([])), Err(Full));
         memory.leave(0);
-        assert_eq!(memory.enter([]), Ok(0));
-        assert_eq!(memory.enter([]), Err(Full));
+        assert_eq!(memory.enter(sized([])), Ok(0));
+        assert_eq!(memory.enter(sized([])), Err(Full));
 
         // One call holds the bound less its own 16 bytes, and not a byte more.
         let mut memory = Memory::default();
-        assert_eq!(memory.enter([Memory::BYTES_MAX - 15]), Err(Full));
+        assert_eq!(memory.enter(sized([Memory::BYTES_MAX - 15])), Err(Full));
         // A call that does not fit took nothing: neither the 16 bytes nor the local before
         // the one too many.
-        assert_eq!(memory.enter([8, Memory::BYTES_MAX]), Err(Full));
+        assert_eq!(memory.enter(sized([8, Memory::BYTES_MAX])), Err(Full));
         assert_eq!(memory.live_count, 0);
-        assert_eq!(memory.enter([Memory::BYTES_MAX - 16]), Ok(0));
+        assert_eq!(memory.enter(sized([Memory::BYTES_MAX - 16])), Ok(0));
         assert_eq!(memory.live_count, 1);
-        assert_eq!(memory.enter([]), Err(Full));
+        assert_eq!(memory.enter(sized([])), Err(Full));
         // The next call's locals follow the first's.
         memory.leave(0);
-        assert_eq!(memory.enter([1, 2]), Ok(0));
-        assert_eq!(memory.enter([3]), Ok(2));
+        assert_eq!(memory.enter(sized([1, 2])), Ok(0));
+        assert_eq!(memory.enter(sized([3])), Ok(2));
         assert_eq!(memory.live_count, 3);
         memory.leave(2);
         assert_eq!(memory.live_count, 2);

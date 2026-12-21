@@ -1,0 +1,196 @@
+main.Eq.ne(self: &Self, other: &Self) -> bool
+  Block: bool
+    value: Not: bool
+      Call Eq.eq[Self]: bool
+        Binding self: &Self
+        Binding other: &Self
+main.Ord.at_most(self: &Self, other: &Self) -> bool
+  Block: bool
+    value: Or: bool
+      Call Ord.less[Self]: bool
+        Binding self: &Self
+        Binding other: &Self
+      Call Eq.eq[Self]: bool
+        Binding self: &Self
+        Binding other: &Self
+main.<Square as Eq>.eq(self: &Square, other: &Square) -> bool
+  Block: bool
+    value: Eq: bool
+      Field side: i64
+        Deref: Square
+          Binding self: &Square
+      Field side: i64
+        Deref: Square
+          Binding other: &Square
+main.<Square as Ord>.less(self: &Square, other: &Square) -> bool
+  Block: bool
+    value: Lt: bool
+      Field side: i64
+        Deref: Square
+          Binding self: &Square
+      Field side: i64
+        Deref: Square
+          Binding other: &Square
+main.<Square as Shape>.area(self: &Square) -> i64
+  Block: i64
+    value: Mul: i64
+      Field side: i64
+        Deref: Square
+          Binding self: &Square
+      Field side: i64
+        Deref: Square
+          Binding self: &Square
+main.<i32 as Eq>.eq(self: &i32, other: &i32) -> bool
+  Block: bool
+    value: Eq: bool
+      Deref: i32
+        Binding self: &i32
+      Deref: i32
+        Binding other: &i32
+main.<i32 as Ord>.less(self: &i32, other: &i32) -> bool
+  Block: bool
+    value: Lt: bool
+      Deref: i32
+        Binding self: &i32
+      Deref: i32
+        Binding other: &i32
+main.largest(a: T, b: T) -> T
+  Block: T
+    value: If: T
+      cond: Call Ord.less[T]: bool
+        Ref: &T
+          Binding a: T
+        Ref: &T
+          Binding b: T
+      then: Block: T
+        value: Binding b: T
+      else: Block: T
+        value: Binding a: T
+main.under_ord(a: &T, b: &T) -> bool
+  Block: bool
+    value: And: bool
+      Call Eq.ne[T]: bool
+        Binding a: &T
+        Binding b: &T
+      Call Ord.at_most[T]: bool
+        Binding a: &T
+        Binding b: &T
+main.area_of(s: &S) -> S.Unit
+  Block: S.Unit
+    value: Call Shape.area[S]: S.Unit
+      Binding s: &S
+main.through_types(a: &T, s: &Square) -> bool
+  Block: bool
+    value: And: bool
+      And: bool
+        Call Eq.eq[T]: bool
+          Binding a: &T
+          Binding a: &T
+        Call Eq.eq[Square]: bool
+          Binding s: &Square
+          Binding s: &Square
+      Call Eq.ne[i32]: bool
+        Ref: &i32
+          Literal 1: i32
+        Ref: &i32
+          Literal 2: i32
+main.Twice.twice(self: &Self) -> bool
+  Block: bool
+    value: Call Eq.eq[Self]: bool
+      Binding self: &Self
+      Binding self: &Self
+main.calls(s: Square, t: Square) -> bool
+  Block: bool
+    Let a: i64
+      Call Shape.area[Square]: i64
+        Ref: &Square
+          Binding s: Square
+    Let b: i64
+      Call area_of[Square]: i64
+        Ref: &Square
+          Binding t: Square
+    Let same: bool
+      Call Eq.eq[Square]: bool
+        Ref: &Square
+          Binding s: Square
+        Ref: &Square
+          Binding t: Square
+    value: And: bool
+      And: bool
+        And: bool
+          And: bool
+            Call Ord.at_most[Square]: bool
+              Ref: &Square
+                Binding s: Square
+              Ref: &Square
+                Binding t: Square
+            Binding same: bool
+          Eq: bool
+            Binding a: i64
+            Binding b: i64
+        Call Eq.ne[i32]: bool
+          Ref: &i32
+            Literal 3: i32
+          Ref: &i32
+            Literal 4: i32
+      Call under_ord[Square]: bool
+        Ref: &Square
+          Binding s: Square
+        Ref: &Square
+          Binding t: Square
+main.pairs() -> i32
+  Block: i32
+    Let p: Pair[i32]
+      Struct: Pair[i32]
+        a: Literal 1: i32
+        b: Literal 2: i32
+    Let q: Pair[i32]
+      Binding p: Pair[i32]
+    Let r: Pair[i32]
+      Binding p: Pair[i32]
+    value: Call largest[i32]: i32
+      Field a: i32
+        Binding q: Pair[i32]
+      Field b: i32
+        Binding r: Pair[i32]
+main.refs(s: &Square) -> i64
+  Block: i64
+    Let a: Ref[Square]
+      Struct: Ref[Square]
+        r: Binding s: &Square
+    Let b: Ref[Square]
+      Binding a: Ref[Square]
+    Let c: Ref[Square]
+      Binding a: Ref[Square]
+    value: Add: i64
+      Field side: i64
+        Deref: Square
+          Field r: &Square
+            Binding b: Ref[Square]
+      Field side: i64
+        Deref: Square
+          Field r: &Square
+            Binding c: Ref[Square]
+main.<Parser as Position>.at(self: &Parser) -> &usize
+  Block: &usize
+    value: Ref: &usize
+      Field pos: usize
+        Deref: Parser
+          Binding self: &Parser
+main.scaled(v: Vec2) -> Vec2
+  Block: Vec2
+    value: Call Mul.mul[f32, Vec2]: Vec2
+      Literal 2.0: f32
+      Move: Vec2
+        Binding v: Vec2
+vec.<f32 as Mul[Vec2]>.mul(self: f32, rhs: Vec2) -> Vec2
+  Block: Vec2
+    value: Struct: Vec2
+      x: Mul: f32
+        Binding self: f32
+        Field x: f32
+          Binding rhs: Vec2
+      y: Mul: f32
+        Binding self: f32
+        Field y: f32
+          Binding rhs: Vec2

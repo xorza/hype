@@ -344,6 +344,7 @@ impl<'t, 'e> Lexer<'t, 'e> {
             (b'@', ..) => (T::At, 1),
             (b'?', ..) => (T::Question, 1),
             (b'.', b'.', b'=') => (T::DotDotEq, 3),
+            (b'.', b'.', b'.') => (T::DotDotDot, 3),
             (b'.', b'.', _) => (T::DotDot, 2),
             (b'.', ..) => (T::Dot, 1),
             (b'=', b'=', _) => (T::EqEq, 2),

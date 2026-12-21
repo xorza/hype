@@ -1,0 +1,10 @@
+//- package
+name = "corpus.extern_variadic"
+unsafe = true
+//- main
+// `debug_i64` takes one `i64`, and no more past it.
+unsafe extern fn debug_i64(x: i64, ...)
+
+fn main() {
+    unsafe { debug_i64(1) }
+}

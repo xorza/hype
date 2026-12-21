@@ -1,0 +1,21 @@
+//- package
+name = "corpus.comptime_types"
+//- main
+use world
+
+comptime MAX = 4_usize
+comptime HALF = world.SIZE / 2
+
+fn fill(buffer: &mut Array[u8, MAX]) { }
+
+fn both() {
+    // `MAX` is 4, so both are one type.
+    mut buffer: Array[u8, 4] = [0, 0, 0, 0]
+    fill(&mut buffer)
+    comptime N = 2_usize
+    let pair: Array[i32, N] = [1, 2]
+    let half: Array[i32, HALF] = [3, 4]
+    let other: Array[u8, world.SIZE] = [5, 6, 7, 8]
+}
+//- world
+pub comptime SIZE = 4_usize

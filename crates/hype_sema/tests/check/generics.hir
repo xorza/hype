@@ -1,0 +1,113 @@
+main.id(x: T) -> T
+  Block: T
+    value: Move: T
+      Binding x: T
+main.Pair.new(first: A, second: B) -> Pair[A, B]
+  Block: Pair[A, B]
+    value: Struct: Pair[A, B]
+      first: Move: A
+        Binding first: A
+      second: Move: B
+        Binding second: B
+main.Pair.first(self: &Pair[A, B]) -> &A
+  Block: &A
+    value: Ref: &A
+      Field first: A
+        Deref: Pair[A, B]
+          Binding self: &Pair[A, B]
+main.Pair.swap(self: Pair[A, B]) -> Pair[B, A]
+  Block: Pair[B, A]
+    Let: Pair[A, B]
+      Struct: Pair[A, B]
+        first: Binding first: A
+        second: Binding second: B
+      Move: Pair[A, B]
+        Binding self: Pair[A, B]
+    value: Struct: Pair[B, A]
+      first: Move: B
+        Binding second: B
+      second: Move: A
+        Binding first: A
+main.or(maybe: Maybe[T], other: T) -> T
+  Block: T
+    value: Match: T
+      Arm: T
+        Variant Just: Maybe[T]
+          value: Binding value: T
+        Move: T
+          Binding value: T
+      Arm: T
+        Variant Nothing: Maybe[T]
+        Move: T
+          Binding other: T
+      Move: Maybe[T]
+        Binding maybe: Maybe[T]
+main.capacity(buffer: &Buffer[N]) -> usize
+  Block: usize
+    value: Sub: usize
+      Literal N: usize
+      Field used: usize
+        Deref: Buffer[N]
+          Binding buffer: &Buffer[N]
+main.Boxed.new(value: T, alloc: A) -> Boxed[T, A]
+  Block: Boxed[T, A]
+    value: Struct: Boxed[T, A]
+      value: Move: T
+        Binding value: T
+      alloc: Move: A
+        Binding alloc: A
+main.boxed(b: Boxed[i32, Heap]) -> Boxed[i32, Heap]
+  Block: Boxed[i32, Heap]
+    value: Move: Boxed[i32, Heap]
+      Binding b: Boxed[i32, Heap]
+main.in_arena(b: Boxed[i32, Arena]) -> Boxed[i32, Arena]
+  Block: Boxed[i32, Arena]
+    value: Move: Boxed[i32, Arena]
+      Binding b: Boxed[i32, Arena]
+main.main() -> ()
+  Block: ()
+    Let a: i32
+      Call id[i32]: i32
+        Literal 1: i32
+    Let b: bool
+      Call id[bool]: bool
+        Literal true: bool
+    Let pair: Pair[i32, bool]
+      Call Pair.new[i32, bool]: Pair[i32, bool]
+        Binding a: i32
+        Binding b: bool
+    Let first: &i32
+      Call Pair.first[i32, bool]: &i32
+        Ref: &Pair[i32, bool]
+          Binding pair: Pair[i32, bool]
+    Let swapped: Pair[bool, i32]
+      Call Pair.swap[i32, bool]: Pair[bool, i32]
+        Move: Pair[i32, bool]
+          Binding pair: Pair[i32, bool]
+    Let written: Pair[u8, u8]
+      Call Pair.new[u8, u8]: Pair[u8, u8]
+        Literal 1: u8
+        Literal 2: u8
+    Let n: i64
+      Call or[i64]: i64
+        Variant Just: Maybe[i64]
+          value: Literal 3: i64
+        Literal 4: i64
+    Let none: Maybe[i64]
+      Variant Nothing: Maybe[i64]
+    Let m: i64
+      Call or[i64]: i64
+        Move: Maybe[i64]
+          Binding none: Maybe[i64]
+        Literal 5: i64
+    Let buffer: Buffer[8]
+      Struct: Buffer[8]
+        used: Literal 3: usize
+    Let left: usize
+      Call capacity[8]: usize
+        Ref: &Buffer[8]
+          Binding buffer: Buffer[8]
+    Let inferred: Boxed[i32, Arena]
+      Call Boxed.new[i32, Arena]: Boxed[i32, Arena]
+        Literal 1: i32
+        Struct: Arena

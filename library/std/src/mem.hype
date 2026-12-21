@@ -1,0 +1,9 @@
+// How values lie in memory.
+
+// The bytes a value of `T` takes, and how far apart two of them lie in an array.
+@intrinsic
+pub fn size_of[T]() -> usize
+
+// What the address of a value of `T` is a multiple of.
+@intrinsic
+pub fn align_of[T]() -> usize

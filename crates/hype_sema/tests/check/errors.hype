@@ -1,0 +1,126 @@
+// The forms of DESIGN.md's Errors section, each a match of the library's enum.
+@lang(option)
+enum Option[@must_close T] { Some { value: T }, None }
+
+@lang(result)
+enum Result[@must_close T, @must_close E] { Ok { value: T }, Err { error: E } }
+
+@lang(from)
+trait From[T] {
+    fn from(value: T) -> Self
+}
+
+struct World { hp: i32 }
+
+struct Player { hp: i32 }
+
+struct Weapon { damage: i32 }
+
+impl World {
+    fn find(self: &Self, id: u32) -> Option[Player] {
+        if id == 0 { None } else { Player(hp: self.hp) }
+    }
+}
+
+impl Player {
+    fn weapon(self: &Self) -> Option[Weapon] {
+        if self.hp > 0 { Weapon(damage: self.hp) } else { None }
+    }
+}
+
+struct ParseError { at: u32 }
+
+enum Error { Empty, NotFound, Parse { cause: ParseError } }
+
+impl From[ParseError] for Error {
+    fn from(e: ParseError) -> Error { Error.Parse(cause: e.move()) }
+}
+
+fn report(e: &Error) { }
+
+fn report_n(n: i32) { }
+
+// A value wrapped, and an error returned with `fail`.
+fn parse(empty: bool) -> Result[i32, Error] {
+    if empty { fail Error.Empty }
+    42
+}
+
+fn parse_int(text: u32) -> Result[i32, ParseError] {
+    if text == 0 { fail ParseError(at: 0) }
+    7
+}
+
+// `?` on an `Option`, twice, and on a `Result` whose error is converted through `From`.
+fn damage(world: &World, id: u32) -> Option[i32] {
+    let dmg = world.find(id)?.weapon()?.damage
+    dmg
+}
+
+fn converted(text: u32) -> Result[i32, Error] {
+    let n = parse_int(text)?
+    n
+}
+
+// `else` with a default value and with an exit, `catch` naming the error, and `if let`.
+fn defaults(world: &World, player: &Player, id: u32) -> Result[i32, Error] {
+    let w = player.weapon() else Weapon(damage: 1)
+    let p = world.find(id) else { fail Error.NotFound }
+    w.damage + p.hp
+}
+
+fn loads(path: bool) {
+    let cfg = parse(path) catch e {
+        report(&e)
+        return
+    }
+    report_n(cfg)
+}
+
+fn shows(world: &World, id: u32) {
+    if let p = world.find(id) { report_n(p.hp) }
+}
+
+// `?` on a value the function owns, given away.
+fn owned(p: Option[Player]) -> Option[i32] {
+    let x = p.move()?
+    x.hp
+}
+
+// A value of a parameter's type wrapped, and of an associated type.
+trait Source {
+    type Item
+    fn first(self: &Self) -> Self.Item
+}
+
+fn some[T](x: T) -> Option[T] { x }
+
+fn first[S: Source](s: &S) -> Option[S.Item] { s.first() }
+
+// A value of the result's type returned as it is; the outer `None`, the inner, and an
+// `Option[i32]` wrapped; the outer `Err`, and an `Ok` of the inner type wrapped.
+fn same(o: Option[i32]) -> Option[i32] { o }
+
+fn nested(n: i32, o: Option[i32]) -> Option[Option[i32]] {
+    if n == 0 {
+        None
+    } else if n == 1 {
+        Some(None)
+    } else if n == 2 {
+        Some(1)
+    } else {
+        o
+    }
+}
+
+fn results(n: i32, e: bool) -> Result[Result[i32, bool], bool] {
+    if n == 0 { Err(e) } else { Ok(n) }
+}
+
+// `else` after a `Result`, and `if let` on a `Result`, with a tuple, and as a value.
+fn lets(o: Option[(a: i32, b: i32)], r: Result[i32, bool], empty: bool) -> i32 {
+    let parsed = parse(empty) else 0
+    if let (a, b) = o { report_n(a + b) }
+    let x = if let n = r { n } else { 0 }
+    parsed + x
+}

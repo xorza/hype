@@ -1,0 +1,14 @@
+//- package
+name = "corpus.undefined_pointer_read"
+unsafe = true
+dependencies = (std: (path: "../library/std"))
+//- main
+// A pointer read as a number.
+fn main() {
+    let x = 7_i64
+    let p: *i64 = &x
+    let to_pointer: **i64 = &p
+    let as_number: *u64 = to_pointer.cast()
+    let read = unsafe { *as_number }
+    read.drop()
+}

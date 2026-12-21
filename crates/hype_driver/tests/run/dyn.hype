@@ -1,0 +1,70 @@
+//- package
+name = "corpus.dyn"
+unsafe = true
+//- main
+// Calls through a `dyn`: two types behind one trait, a function of the trait it builds on, a
+// `&mut` that changes what it refers to, a `dyn` made in a generic function, and arguments
+// and a result after `self`, a struct among them.
+unsafe extern fn debug_i64(x: i64)
+
+fn say(x: i64) { unsafe { debug_i64(x) } }
+
+trait Named {
+    fn name(self: &Self) -> i64
+}
+
+trait Shape: Named {
+    fn area(self: &Self) -> i64
+    fn grow(self: &mut Self, by: i64)
+    fn scaled(self: &Self, by: Pair) -> Pair
+}
+
+struct Pair { a: i64, b: i64 }
+
+struct Square { side: i64 }
+
+struct Rect { w: i64, h: i64 }
+
+impl Named for Square {
+    fn name(self: &Self) -> i64 { 4 }
+}
+
+impl Shape for Square {
+    fn area(self: &Self) -> i64 { self.side * self.side }
+    fn grow(self: &mut Self, by: i64) { self.side += by }
+    fn scaled(self: &Self, by: Pair) -> Pair { Pair(a: self.side * by.a, b: self.side * by.b) }
+}
+
+impl Named for Rect {
+    fn name(self: &Self) -> i64 { 2 }
+}
+
+impl Shape for Rect {
+    fn area(self: &Self) -> i64 { self.w * self.h }
+    fn grow(self: &mut Self, by: i64) { self.w += by }
+    fn scaled(self: &Self, by: Pair) -> Pair { Pair(a: self.w * by.a, b: self.h * by.b) }
+}
+
+fn show(shape: &dyn Shape) {
+    say(shape.name())
+    say(shape.area())
+    let scaled = shape.scaled(Pair(a: 10, b: 100))
+    say(scaled.a + scaled.b)
+}
+
+fn grown(shape: &mut dyn Shape, by: i64) { shape.grow(by) }
+
+fn through[T: Shape](value: &T) { show(value) }
+
+// 4 9 330 of a square of 3, then 2 6 320 of a rectangle 2 by 3; 4 16 440 once the square
+// grows by 1; 2 12 340 once the rectangle's width grows by 2, through a generic function.
+fn main() {
+    mut square = Square(side: 3)
+    mut rect = Rect(w: 2, h: 3)
+    show(&square)
+    show(&rect)
+    grown(&mut square, 1)
+    show(&square)
+    grown(&mut rect, 2)
+    through(&rect)
+}

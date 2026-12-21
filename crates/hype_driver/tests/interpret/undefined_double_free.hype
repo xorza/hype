@@ -1,0 +1,14 @@
+//- package
+name = "corpus.undefined_double_free"
+unsafe = true
+dependencies = (std: (path: "../library/std"))
+//- main
+// A block of the heap freed twice.
+use std.alloc.Alloc
+use std.alloc.Heap
+
+fn main(heap: Heap) {
+    let block = heap.alloc(16, 8)
+    unsafe { heap.free(block, 16, 8) }
+    unsafe { heap.free(block, 16, 8) }
+}

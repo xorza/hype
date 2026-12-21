@@ -2,10 +2,17 @@ use hype_collections::Id;
 use hype_syntax::{FloatType, IntType, Mutability};
 
 use crate::program::def::DefId;
+use crate::program::package::Symbol;
+use crate::value::ValueId;
 
 pub type TyId = Id<TyKind>;
 /// A list of types, interned: a function's parameters.
 pub(crate) type TysId = Id<[TyId]>;
+/// A tuple's fields, interned in the order of their names' text, so two tuples of one set of
+/// fields are one type whatever order each was written in.
+pub(crate) type TupleId = Id<[TupleField]>;
+/// The arguments of a generic definition, interned: a type's or an instance's.
+pub type ArgsId = Id<[Arg]>;
 
 /// A type. Interned, so two types are equal exactly when their ids are.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -19,17 +26,52 @@ pub enum TyKind {
     Never,
     /// UTF-8 text, which a reference reaches: its length is the reference's.
     Str,
-    /// A struct.
+    /// A struct or an enum, with an argument for each of its generic parameters.
     Adt {
         def: DefId,
+        args: ArgsId,
     },
+    /// A tuple of one field or more: `()` is `Unit`.
+    Tuple(TupleId),
+    /// `Array[T, N]`: `len` values of `elem`, one after another. `len` is a `usize`: a
+    /// number, a value parameter of the body being read, or one being inferred.
+    Array {
+        elem: TyId,
+        len: ValueId,
+    },
+    /// `[T]`: any number of values of `elem`, one after another, which a reference reaches:
+    /// their number is the reference's.
+    Slice(TyId),
     /// `&T` or `&mut T`. One to an error is the error itself, so a type with something wrong
     /// in it is wrong whole.
     Ref {
         mutability: Mutability,
         pointee: TyId,
     },
-    /// The type of a number literal that nothing has stated yet, inside one body's inference.
+    /// `*T` or `*mut T`: an address, copied, which owns nothing and holds no loan. What it
+    /// points to is read and written in `unsafe` code alone.
+    Ptr {
+        mutability: Mutability,
+        pointee: TyId,
+    },
+    /// `dyn Trait`: a value of any type that implements the trait, which a reference reaches
+    /// with the trait's functions for that type.
+    Dyn(DynTy),
+    /// `fn(A) -> R`: a closure of any captures, or a function, that takes `A` and returns
+    /// `R`. A reference reaches it with the code for its captures, as a `dyn`; held by value
+    /// it is two words, where its captures are and that code, and whoever holds it owns the
+    /// captures where their writer keeps them, to call it once.
+    Fn(FnTy),
+    /// The value a closure, `def`, makes of what it captures: a struct of its captures, which
+    /// `Program::closure_captures` gives as a tuple, and of no other type.
+    Closure(ClosureTy),
+    /// A generic parameter of the declaration or the body being read.
+    Param(ParamTy),
+    /// `T.Output`: the type an impl of a trait gives an associated type, where its arguments
+    /// say no impl yet, as under a bound. One whose arguments name an impl is that impl's.
+    Assoc(AssocTy),
+    /// A type that nothing has stated yet, inside one body's inference: a number literal's,
+    /// or a generic argument to be inferred.
     Infer(InferVar),
     /// Where an error is already reported. It matches every type, so nothing more is.
     Error,
@@ -37,15 +79,80 @@ pub enum TyKind {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct InferVar {
-    pub(crate) kind: LiteralKind,
+    pub(crate) kind: VarKind,
     /// Its position among the variables of its body.
     pub(crate) index: u32,
 }
 
-/// What a number literal with no suffix can be.
+/// What a type nothing has stated yet can be.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) enum LiteralKind {
-    /// No point and no exponent.
+pub(crate) enum VarKind {
+    /// An integer type: a number literal's with no point and no exponent.
     Int,
+    /// A float type: one with either.
     Float,
+    /// Any type: a generic argument's.
+    Any,
+}
+
+/// The trait of a `dyn Trait`, `def`, with the arguments of its parameters after `Self`, which
+/// is the type the value has.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct DynTy {
+    pub(crate) def: DefId,
+    pub(crate) args: ArgsId,
+}
+
+/// What a `fn` type takes and returns.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct FnTy {
+    pub(crate) params: TysId,
+    pub(crate) ret: TyId,
+}
+
+/// A closure, `def`, in an instance of the function it is written in, whose arguments are
+/// `args`: what its captures' types are written with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct ClosureTy {
+    pub(crate) def: DefId,
+    pub(crate) args: ArgsId,
+}
+
+/// An associated type of a trait, `item`, for the trait's arguments `args`, `Self` the first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct AssocTy {
+    pub(crate) item: DefId,
+    pub(crate) args: ArgsId,
+}
+
+/// A generic parameter, by its position among its definition's: a function of an `impl`
+/// block has the block's first, then its own. Its name is what a type prints.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct ParamTy {
+    pub(crate) index: u32,
+    pub(crate) name: Symbol,
+    pub(crate) closing: Closing,
+}
+
+/// Whether a type parameter takes a must-close type: one marked `@must_close` does, and its
+/// values are held to the rule a must-close value is in the generic body.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum Closing {
+    Dropped,
+    MustClose,
+}
+
+/// An argument of a generic definition: a type for a type parameter, a value for a
+/// `comptime` one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Arg {
+    Ty(TyId),
+    Value(ValueId),
+}
+
+/// A field of a tuple.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct TupleField {
+    pub(crate) name: Symbol,
+    pub(crate) ty: TyId,
 }

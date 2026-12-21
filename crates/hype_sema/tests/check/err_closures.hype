@@ -1,0 +1,82 @@
+//- package
+name = "corpus.err_closures"
+unsafe = true
+//- main
+// Closures refused: one that changes what it captures where it is taken as `&fn`, one that
+// moves out what it captures by reference or what it may be called again after, `return`, `?`
+// and `fail` in one, one of another number of parameters or of another parameter type, a
+// function of another `fn`, one that outlives what it borrows or borrows what is lent
+// already, and what is not checked yet.
+@lang(option)
+enum Option[@must_close T] { Some { value: T }, None }
+
+struct Player { hp: i32 }
+
+fn each(f: &fn(&Player)) { }
+
+fn for_each(f: &mut fn(&Player)) { }
+
+fn run(f: fn()) { }
+
+fn add(f: &fn(i32, i32) -> i32) { }
+
+fn store(p: Player) { }
+
+fn half(n: i32) -> i32 { n / 2 }
+
+fn generic[T](value: T) -> T { value }
+
+unsafe extern fn debug_i64(x: i64)
+
+fn find() -> Option[i32] {
+    run(|| {
+        let n = find()?
+    })
+    run(|| fail 1_i32)
+    run(|| return)
+    None
+}
+
+fn pass(f: &fn() -> i32) -> &fn() -> i32 { f }
+
+fn kept() -> i32 {
+    let g = {
+        let x = 1_i32
+        pass(|| x)
+    }
+    g()
+}
+
+fn lent() {
+    mut total = 0_i32
+    let seen = &total
+    for_each(|p| total += p.hp)
+    let read = *seen
+}
+
+fn main() {
+    mut total = 0_i32
+    each(|p| total += p.hp)
+    let name = Player(hp: 1)
+    run(|| store(name.move()))
+    let other = Player(hp: 2)
+    for_each(move |p| store(other.move()))
+    add(|a| a)
+    add(|a, b: i64| a)
+    add(half)
+    add(generic)
+    let a: fn() = || { }
+    let n = 1_i32
+    n()
+    let f = |x| x
+    run(|| run(|| { }))
+    run(async || { })
+    run(debug_i64)
+    each(&|p| { })
+}
+
+fn lend(f: fn()) {
+    each_unit(&f)
+}
+
+fn each_unit(f: &fn()) { }

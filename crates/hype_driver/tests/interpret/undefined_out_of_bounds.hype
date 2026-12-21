@@ -1,0 +1,11 @@
+//- package
+name = "corpus.undefined_out_of_bounds"
+unsafe = true
+dependencies = (std: (path: "../library/std"))
+//- main
+// A pointer moved past the one after the array's end.
+fn main() {
+    let values = [1_i64, 2, 3]
+    let p: *i64 = &values[0]
+    unsafe { p.add(4) }.drop()
+}

@@ -1,0 +1,69 @@
+src/main.hype:29:17: error: `?` would leave the function the closure is written in: a closure runs to its last expression
+        let n = find()?
+                ^^^^^^^
+src/main.hype:31:12: error: `fail` would leave the function the closure is written in: a closure runs to its last expression
+    run(|| fail 1_i32)
+           ^^^^^^^^^^
+src/main.hype:32:12: error: `return` would leave the function the closure is written in: a closure runs to its last expression
+    run(|| return)
+           ^^^^^^
+src/main.hype:41:14: error: `|| x` ends while a reference to it is still used
+        pass(|| x)
+             ^^^^
+src/main.hype:41:9: note: a value in no place ends with its statement
+        pass(|| x)
+        ^^^^^^^^^^
+src/main.hype:41:17: error: `x` ends while a reference to it is still used
+        pass(|| x)
+                ^
+src/main.hype:42:5: note: it ends here
+    }
+    ^
+src/main.hype:49:18: error: `total` is lent, and the loan is still used: this lends it as `&mut`
+    for_each(|p| total += p.hp)
+                 ^^^^^
+src/main.hype:48:16: note: lent here
+    let seen = &total
+               ^^^^^^
+src/main.hype:55:14: error: the closure changes `total`, and is taken as `&fn`, which changes nothing: `&mut fn` does
+    each(|p| total += p.hp)
+             ^^^^^
+src/main.hype:57:18: error: the closure captures `name` by reference, and what is not copyable is not moved out of one: `move` captures it by value
+    run(|| store(name.move()))
+                 ^^^^
+src/main.hype:59:29: error: the closure moves `other` out, so it is called once: it is taken as `fn`, not `&fn` or `&mut fn`
+    for_each(move |p| store(other.move()))
+                            ^^^^^
+src/main.hype:60:9: error: the closure takes 1 parameter where its `fn` takes 2
+    add(|a| a)
+        ^^^^^
+src/main.hype:61:16: error: expected `i32`, found `i64`
+    add(|a, b: i64| a)
+               ^^^
+src/main.hype:62:9: error: expected `fn(i32, i32) -> i32`, found `fn(i32) -> i32`
+    add(half)
+        ^^^^
+src/main.hype:63:9: error: the compiler does not check this yet
+    add(generic)
+        ^^^^^^^
+src/main.hype:66:5: error: expected a function
+    n()
+    ^
+src/main.hype:67:13: error: the compiler does not check this yet
+    let f = |x| x
+            ^^^^^
+src/main.hype:68:16: error: the compiler does not check this yet
+    run(|| run(|| { }))
+               ^^^^^^
+src/main.hype:69:9: error: the compiler does not check this yet
+    run(async || { })
+        ^^^^^^^^^^^^
+src/main.hype:70:9: error: the compiler does not check this yet
+    run(debug_i64)
+        ^^^^^^^^^
+src/main.hype:71:11: error: the compiler does not check this yet
+    each(&|p| { })
+          ^^^^^^^
+src/main.hype:75:15: error: the compiler does not check this yet
+    each_unit(&f)
+              ^^

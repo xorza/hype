@@ -1,20 +1,22 @@
 use alloc::vec::Vec;
 
 use hype_collections::index;
-use hype_link::SymbolRef;
+use hype_link::{FunctionId, ImportId, SymbolRef};
 use hype_sema::{
-    BinOp, BlockId, DefId, Mir, Operand, PanicKind, Place, Program, Projection, Repr, Rvalue,
-    Scalar, Statement, Terminator, TyId, UnOp, Value,
+    BinOp, BlockId, Callee, Conversion, InstanceId, Intrinsic, LocalId, Measure, Mir, Operand,
+    PanicKind, Place, Program, Projection, Repr, Rvalue, Scalar, Statement, Step, Terminator, TyId,
+    UnOp, Value,
 };
-use hype_syntax::{FloatType, IntType, NodeId, Signedness};
+use hype_syntax::{FloatType, IntType, NodeId, NumberType, Signedness};
 
-use crate::aarch64::arguments::{Arg, ArgLoc, Arguments};
+use crate::aarch64::arguments::{Arg, ArgLoc, Arguments, Convention};
 use crate::aarch64::assembler::{Assembler, Label};
 use crate::aarch64::frame::{Frame, Home};
 use crate::aarch64::inst::{
     BinaryOp, Cond, Extension, FloatOp, FloatSize, ImmOp, Inst, LoadKind, MulAddOp, Width,
 };
 use crate::aarch64::reg::{FpReg, Reg};
+use crate::aarch64::runtime::System;
 use crate::aarch64::symbols::{Item, Symbols};
 use crate::error::CodegenError;
 
@@ -22,16 +24,19 @@ use crate::error::CodegenError;
 /// operands from their slots into `x9` and `x10`, computes, and stores the result, as
 /// Ghuloum's compiler keeps every value on the stack. `x16` holds the address written to and
 /// `x17` the address read from, where an instruction does not reach one from the stack
-/// pointer, or a reference holds it. `x11` holds an offset past an instruction's reach.
+/// pointer, or a reference holds it. `x11` holds an offset past an instruction's reach, and
+/// `x12` to `x14` what an index of an array or a slice needs on the way to a place.
 #[derive(Debug)]
 pub(crate) struct Emitter<'a> {
     pub(crate) program: &'a Program,
-    pub(crate) def: DefId,
+    pub(crate) instance: InstanceId,
     pub(crate) mir: &'a Mir,
     pub(crate) frame: &'a Frame,
     pub(crate) asm: &'a mut Assembler,
     pub(crate) symbols: &'a mut Symbols,
     pub(crate) buffers: &'a mut Buffers,
+    /// What the program runs on, which decides what an external function is.
+    pub(crate) system: System,
 }
 
 /// What an emitter fills for one function and the next one fills again.
@@ -87,6 +92,11 @@ impl Emitter<'_> {
     /// The address written to, and the address read from.
     const TO: Reg = Reg::X16;
     const FROM: Reg = Reg::X17;
+    /// A position of an array or a slice, the distance between two of its values, and the
+    /// number of values of the slice a place is, once it reaches one.
+    const INDEX: Reg = Reg::X12;
+    const STRIDE: Reg = Reg::X14;
+    const LEN: Reg = Reg::X13;
 
     pub(crate) fn emit(mut self) -> Result<(), CodegenError> {
         let Self { program, mir, .. } = self;
@@ -109,14 +119,14 @@ impl Emitter<'_> {
                     self.assign(place, rvalue, node);
                 }
             }
-            self.terminator(block.terminator)?;
+            self.terminator(block.terminator, block.node)?;
         }
 
         // Each check's failure: the line it prints, then the routine that never returns.
         for nth in 0..self.buffers.checks.len() {
             let Check { kind, node, label } = self.buffers.checks[nth];
             self.asm.bind(label);
-            let at = program.location(self.def, node);
+            let at = program.location(program.instance(self.instance).def, node);
             let line = self.symbols.panic_line(program, kind, at);
             self.asm.address_of(Reg::X0, SymbolRef::Datum(line.datum));
             self.asm.mov_imm(Reg::X1, u64::from(line.len));
@@ -152,8 +162,10 @@ impl Emitter<'_> {
             self.store(Width::X, Reg::X8, Self::slot(result));
         }
 
-        let (params, _) = program.signature_types(self.def);
-        self.buffers.arguments.assign(program, params);
+        let (params, _) = program.signature_types(self.instance);
+        self.buffers
+            .arguments
+            .assign(program, params, Convention::Aapcs, 0);
         for nth in 0..mir.param_count {
             let (Home::Direct(at) | Home::Indirect(at)) = self.frame.home(Mir::param(nth));
             let to = Self::slot(at);
@@ -165,6 +177,7 @@ impl Emitter<'_> {
                     self.param(second.size(), second_loc, Self::second(to));
                 }
                 Arg::Copied { pointer, .. } => self.param(8, pointer, to),
+                Arg::Variadic(_) => unreachable!("no function of the program's own is variadic"),
             }
         }
     }
@@ -318,8 +331,9 @@ impl Emitter<'_> {
     }
 
     /// Where a place is, and the type of what it holds. `scratch` holds the address of what
-    /// a reference on the way refers to, and of a struct that is a parameter, which is in its
-    /// caller's copy.
+    /// a reference on the way refers to, of a struct that is a parameter, which is in its
+    /// caller's copy, and of a value of an array; `x13` the number of values of a slice the
+    /// place is. Each index is inside what it indexes, as the `Assert` before it holds.
     fn place(&mut self, place: Place, scratch: Reg) -> (Mem, TyId) {
         let Self { program, mir, .. } = *self;
         let mut mem = match self.frame.home(place.local) {
@@ -339,15 +353,62 @@ impl Emitter<'_> {
                     mem.offset += field.offset;
                     ty = field.ty;
                 }
+                Projection::VariantField { variant, field } => {
+                    let field = program.variant_field_slot(ty, variant, field);
+                    mem.offset += field.offset;
+                    ty = field.ty;
+                }
                 Projection::Deref => {
+                    if let Repr::Pair(..) = program.repr(ty) {
+                        self.load(LoadKind::X, Self::LEN, Self::second(mem));
+                    }
+                    ty = program.pointee(ty);
                     self.load(LoadKind::X, scratch, mem);
                     let base = scratch;
                     mem = Mem { base, offset: 0 };
-                    ty = program.pointee(ty);
+                }
+                Projection::Index(index) => {
+                    ty = program.elem(ty);
+                    mem = self.advance(mem, index, ty, scratch);
+                }
+                Projection::Range { start, end } => {
+                    let elem = program.elem(ty);
+                    mem = self.advance(mem, start, elem, scratch);
+                    self.load(LoadKind::X, Self::LEN, self.local_slot(end));
+                    let len = Self::LEN;
+                    self.asm.binary(BinaryOp::Sub, len, len, Self::INDEX);
+                    ty = mir.place_ty(program, place);
                 }
             }
         }
         (mem, ty)
+    }
+
+    /// The address `scratch` holds of the value of the type `elem` at the position a local
+    /// holds, `x12` after, of the array or the slice at `mem`.
+    fn advance(&mut self, mem: Mem, position: LocalId, elem: TyId, scratch: Reg) -> Mem {
+        self.load(LoadKind::X, Self::INDEX, self.local_slot(position));
+        self.address(scratch, mem);
+        self.asm.mov_imm(Self::STRIDE, self.program.stride(elem));
+        self.asm.push(Inst::MulAdd {
+            op: MulAddOp::Madd,
+            rd: scratch,
+            rn: Self::INDEX,
+            rm: Self::STRIDE,
+            ra: scratch,
+        });
+        Mem {
+            base: scratch,
+            offset: 0,
+        }
+    }
+
+    /// The slot of a local that is no parameter: an index's position.
+    fn local_slot(&self, local: LocalId) -> Mem {
+        let Home::Direct(at) = self.frame.home(local) else {
+            unreachable!("a position is a local of its own, which is no parameter");
+        };
+        Self::slot(at)
     }
 
     /// How a value held as a scalar is.
@@ -387,6 +448,7 @@ impl Emitter<'_> {
                 }
                 value.scalar()
             }
+            Operand::Global(_) => unreachable!("a comptime value of bytes fits no register"),
             Operand::Copy(place) | Operand::Move(place) => {
                 let (mem, ty) = self.place(place, Self::FROM);
                 let scalar = self.scalar(ty);
@@ -410,6 +472,7 @@ impl Emitter<'_> {
                 let len = Scalar::Int(IntType::Usize);
                 [(Scalar::Pointer, regs[0]), (len, regs[1])]
             }
+            Operand::Global(_) => unreachable!("a comptime value of bytes is no pair"),
             Operand::Copy(place) | Operand::Move(place) => {
                 let (mem, ty) = self.place(place, Self::FROM);
                 let Repr::Pair(first, second) = self.program.repr(ty) else {
@@ -431,11 +494,17 @@ impl Emitter<'_> {
 
     /// `x17` holds the address of an operand that is a struct.
     fn operand_address(&mut self, operand: Operand) {
-        let (Operand::Copy(place) | Operand::Move(place)) = operand else {
-            unreachable!("a struct is no constant");
-        };
-        let (mem, _) = self.place(place, Self::FROM);
-        self.address(Self::FROM, mem);
+        match operand {
+            Operand::Const(_) => unreachable!("a struct is no constant"),
+            Operand::Global(global) => {
+                let datum = self.symbols.global(self.program, global);
+                self.asm.address_of(Self::FROM, SymbolRef::Datum(datum));
+            }
+            Operand::Copy(place) | Operand::Move(place) => {
+                let (mem, _) = self.place(place, Self::FROM);
+                self.address(Self::FROM, mem);
+            }
+        }
     }
 
     /// Writes an operand of the type `ty` to a place, `inside` bytes into it.
@@ -539,6 +608,28 @@ impl Emitter<'_> {
                 }
                 return;
             }
+            // The tag, then the variant's fields: the bytes of the others stay as they were.
+            Rvalue::Variant {
+                ty,
+                variant,
+                fields,
+            } => {
+                let tag = Scalar::Int(program.tag(ty));
+                self.asm.mov_imm(Self::LHS, u64::from(variant));
+                let (to, _) = self.place(place, Self::TO);
+                self.store_scalar(tag, Self::LHS, to);
+                for (nth, &operand) in (0..).zip(mir.operands(fields)) {
+                    let field = program.variant_field_slot(ty, variant, nth);
+                    self.write(place, field.offset, field.ty, operand);
+                }
+                return;
+            }
+            Rvalue::Discriminant(of) => {
+                let (from, ty) = self.place(of, Self::FROM);
+                let tag = Scalar::Int(program.tag(ty));
+                self.load_scalar(tag, Self::LHS, from);
+                tag
+            }
             Rvalue::Binary { op, lhs, rhs } => {
                 let scalar = self.operand(lhs, Self::LHS);
                 self.operand(rhs, Self::RHS);
@@ -554,14 +645,156 @@ impl Emitter<'_> {
                 self.unary(op, scalar, node);
                 scalar
             }
-            Rvalue::Ref { place, .. } => {
-                let (mem, _) = self.place(place, Self::FROM);
+            Rvalue::Convert {
+                conversion,
+                operand,
+                to,
+            } => {
+                let from = match self.operand(operand, Self::LHS) {
+                    Scalar::Int(ty) => NumberType::Int(ty),
+                    Scalar::Float(ty) => NumberType::Float(ty),
+                    scalar @ (Scalar::Bool | Scalar::Pointer | Scalar::Unit) => {
+                        unreachable!("a conversion takes no {scalar:?}")
+                    }
+                };
+                self.convert(conversion, from, to, node)
+            }
+            Rvalue::Ref { place: lent, .. } => {
+                let (mem, _) = self.place(lent, Self::FROM);
                 self.address(Self::LHS, mem);
+                match program.repr(mir.place_ty(program, place)) {
+                    Repr::Pair(..) => {
+                        // Its number of values after where it is.
+                        self.asm.offset(ImmOp::Add, Self::RHS, Self::LEN, 0);
+                        let (to, _) = self.place(place, Self::TO);
+                        self.store_pair(Self::slice_pair(), to);
+                        return;
+                    }
+                    Repr::Scalar(_) | Repr::Aggregate => Scalar::Pointer,
+                }
+            }
+            Rvalue::Len(of) => {
+                let ty = mir.place_ty(program, of);
+                if let Some(len) = program.array_len(ty) {
+                    self.asm.mov_imm(Self::LHS, len);
+                } else {
+                    self.place(of, Self::FROM);
+                    self.asm.offset(ImmOp::Add, Self::LHS, Self::LEN, 0);
+                }
+                Scalar::Int(IntType::Usize)
+            }
+            Rvalue::Erase { operand, ty } => {
+                let (Operand::Copy(reference) | Operand::Move(reference)) = operand else {
+                    unreachable!("a reference made a `dyn`'s is no constant");
+                };
+                let pointee = program.pointee(mir.place_ty(program, reference));
+                let table = self.symbols.table(program, program.vtable(pointee, ty));
+                self.operand(operand, Self::LHS);
+                self.asm.address_of(Self::RHS, SymbolRef::Datum(table));
+                let (to, _) = self.place(place, Self::TO);
+                let table = Scalar::Int(IntType::Usize);
+                self.store_pair([(Scalar::Pointer, Self::LHS), (table, Self::RHS)], to);
+                return;
+            }
+            // Where the closure is, and its table.
+            Rvalue::Own { place: closure, ty } => {
+                let closure_ty = mir.place_ty(program, closure);
+                let table = self.symbols.table(program, program.vtable(closure_ty, ty));
+                let (mem, _) = self.place(closure, Self::FROM);
+                self.address(Self::LHS, mem);
+                self.asm.address_of(Self::RHS, SymbolRef::Datum(table));
+                let (to, _) = self.place(place, Self::TO);
+                let table = Scalar::Int(IntType::Usize);
+                self.store_pair([(Scalar::Pointer, Self::LHS), (table, Self::RHS)], to);
+                return;
+            }
+            Rvalue::Pointer(operand) | Rvalue::Cast(operand) | Rvalue::FromAddress(operand) => {
+                self.operand(operand, Self::LHS)
+            }
+            // A pointer is its address.
+            Rvalue::Address(operand) => {
+                self.operand(operand, Self::LHS);
+                Scalar::Int(IntType::Usize)
+            }
+            // The bytes between them, a whole number of values, divided by a value's.
+            Rvalue::Distance { pointer, origin } => {
+                let (Operand::Copy(of) | Operand::Move(of)) = pointer else {
+                    unreachable!("a pointer is no constant");
+                };
+                let pointee = program.pointee(mir.place_ty(program, of));
+                self.operand(pointer, Self::LHS);
+                self.operand(origin, Self::RHS);
+                self.asm
+                    .binary(BinaryOp::Sub, Self::LHS, Self::LHS, Self::RHS);
+                self.asm.mov_imm(Self::STRIDE, program.stride(pointee));
+                self.asm
+                    .binary(BinaryOp::Sdiv, Self::LHS, Self::LHS, Self::STRIDE);
+                Scalar::Int(IntType::Isize)
+            }
+            // Moved by its count of values: `madd` adds the product to it and `msub` takes it
+            // away.
+            Rvalue::Offset {
+                step,
+                pointer,
+                count,
+            } => {
+                let (Operand::Copy(of) | Operand::Move(of)) = pointer else {
+                    unreachable!("a pointer is no constant");
+                };
+                let pointee = program.pointee(mir.place_ty(program, of));
+                self.operand(pointer, Self::LHS);
+                self.operand(count, Self::RHS);
+                self.asm.mov_imm(Self::STRIDE, program.stride(pointee));
+                let op = match step {
+                    Step::Forward => MulAddOp::Madd,
+                    Step::Back => MulAddOp::Msub,
+                };
+                self.asm.push(Inst::MulAdd {
+                    op,
+                    rd: Self::LHS,
+                    rn: Self::RHS,
+                    rm: Self::STRIDE,
+                    ra: Self::LHS,
+                });
                 Scalar::Pointer
+            }
+            Rvalue::Measure { measure, ty } => {
+                let layout = program.layout(ty);
+                let layout = layout.expect("a type of a checked body has its layout");
+                self.asm.mov_imm(
+                    Self::LHS,
+                    match measure {
+                        Measure::Size => layout.size,
+                        Measure::Align => layout.align,
+                    },
+                );
+                Scalar::Int(IntType::Usize)
+            }
+            Rvalue::Unsize(reference) => {
+                let (Operand::Copy(array) | Operand::Move(array)) = reference else {
+                    unreachable!("a reference to an array is no constant");
+                };
+                let array = program.pointee(mir.place_ty(program, array));
+                self.operand(reference, Self::LHS);
+                let len = program.array_len(array);
+                let len = len.expect("an array states its number of values");
+                self.asm.mov_imm(Self::RHS, len);
+                let (to, _) = self.place(place, Self::TO);
+                self.store_pair(Self::slice_pair(), to);
+                return;
             }
         };
         let (to, _) = self.place(place, Self::TO);
         self.store_scalar(scalar, Self::LHS, to);
+    }
+
+    /// A reference to a slice as `x9` and `x10` hold it: where it is, and its number of
+    /// values.
+    const fn slice_pair() -> [(Scalar, Reg); 2] {
+        [
+            (Scalar::Pointer, Self::LHS),
+            (Scalar::Int(IntType::Usize), Self::RHS),
+        ]
     }
 
     /// Branches to the code that panics where a condition holds.
@@ -592,6 +825,200 @@ impl Emitter<'_> {
         ));
         self.asm.push(Inst::cmp(extended, value));
         self.check(Cond::Ne, PanicKind::Overflow, node);
+    }
+
+    /// `x9 = x9` of the number type `from` as one of `to`, or whether it fits, as
+    /// `conversion` says: the result as it is held.
+    fn convert(
+        &mut self,
+        conversion: Conversion,
+        from: NumberType,
+        to: NumberType,
+        node: NodeId,
+    ) -> Scalar {
+        let is_checked = match (from, to) {
+            (NumberType::Int(from), NumberType::Int(to)) => !Self::holds(to, from),
+            (NumberType::Float(_), NumberType::Int(_)) => true,
+            (_, NumberType::Float(_)) => false,
+        };
+        match conversion {
+            Conversion::Fits if is_checked => {
+                let (unfit, done) = (self.asm.label(), self.asm.label());
+                self.fits(from, to, Unfit::Branch(unfit));
+                self.asm.mov_imm(Self::LHS, 1);
+                self.asm.branch(done);
+                self.asm.bind(unfit);
+                self.asm.mov_imm(Self::LHS, 0);
+                self.asm.bind(done);
+                return Scalar::Bool;
+            }
+            Conversion::Fits => {
+                self.asm.mov_imm(Self::LHS, 1);
+                return Scalar::Bool;
+            }
+            Conversion::Exact if is_checked => self.fits(from, to, Unfit::Panic(node)),
+            Conversion::Exact => {}
+            Conversion::Wrapping => debug_assert!(
+                matches!((from, to), (NumberType::Int(_), NumberType::Int(_))),
+                "`wrapping_from` takes integers alone, as it is checked"
+            ),
+        }
+        let value = Self::LHS;
+        match (from, to) {
+            (NumberType::Int(_), NumberType::Int(to)) => {
+                // A number that fits is held as `to` holds it already; one that wraps keeps
+                // the low bits.
+                if conversion == Conversion::Wrapping && to.bits() < 64 {
+                    let extension = Self::extension(to);
+                    self.asm
+                        .push(Inst::extend(extension, value, value, to.bits()));
+                }
+                Scalar::Int(to)
+            }
+            (NumberType::Int(from), NumberType::Float(to)) => {
+                let size = FloatSize::from(to);
+                self.asm.push(Inst::IntToFloat {
+                    extension: Self::extension(from),
+                    size,
+                    rd: FpReg::V0,
+                    rn: value,
+                });
+                self.asm.push(Inst::FmovFromFp {
+                    size,
+                    rd: value,
+                    rn: FpReg::V0,
+                });
+                Scalar::Float(to)
+            }
+            (NumberType::Float(from), NumberType::Int(to)) => {
+                let size = FloatSize::from(from);
+                let (rd, rn) = (FpReg::V0, value);
+                self.asm.push(Inst::FmovToFp { size, rd, rn });
+                // The integer is held extended to 64 bits, as these give it.
+                self.asm.push(Inst::FloatToInt {
+                    extension: Self::extension(to),
+                    size,
+                    rd: value,
+                    rn: FpReg::V0,
+                });
+                Scalar::Int(to)
+            }
+            (NumberType::Float(from), NumberType::Float(to)) => {
+                if from != to {
+                    let (size, rd, rn) = (FloatSize::from(from), FpReg::V0, value);
+                    self.asm.push(Inst::FmovToFp { size, rd, rn });
+                    let to_size = FloatSize::from(to);
+                    self.asm.push(Inst::Fcvt {
+                        to: to_size,
+                        rd,
+                        rn: rd,
+                    });
+                    self.asm.push(Inst::FmovFromFp {
+                        size: to_size,
+                        rd: value,
+                        rn: rd,
+                    });
+                }
+                Scalar::Float(to)
+            }
+        }
+    }
+
+    /// Whether every number of `from` is one of `to`.
+    const fn holds(to: IntType, from: IntType) -> bool {
+        match (from.signedness(), to.signedness()) {
+            (Signedness::Signed, Signedness::Signed)
+            | (Signedness::Unsigned, Signedness::Unsigned) => to.bits() >= from.bits(),
+            (Signedness::Unsigned, Signedness::Signed) => to.bits() > from.bits(),
+            (Signedness::Signed, Signedness::Unsigned) => false,
+        }
+    }
+
+    /// Goes where `unfit` says unless `x9`, a number of `from`, is one of `to`: an integer
+    /// that `to` holds, or a float that is no NaN whose whole part `to` holds.
+    fn fits(&mut self, from: NumberType, to: NumberType, unfit: Unfit) {
+        let (value, temp) = (Self::LHS, Self::TEMP);
+        match (from, to) {
+            (NumberType::Int(from), NumberType::Int(to)) => {
+                let is_wide_unsigned =
+                    from.bits() == 64 && from.signedness() == Signedness::Unsigned;
+                if is_wide_unsigned && to.signedness() == Signedness::Signed {
+                    // Past `i64`, which `to` extends like `from` alone below it.
+                    self.asm.push(Inst::cmp_imm(value, 0));
+                    self.unfit_if(Cond::Lt, unfit);
+                }
+                if to.bits() < 64 {
+                    let extension = Self::extension(to);
+                    self.asm
+                        .push(Inst::extend(extension, temp, value, to.bits()));
+                    self.asm.push(Inst::cmp(temp, value));
+                    self.unfit_if(Cond::Ne, unfit);
+                } else if from.signedness() == Signedness::Signed {
+                    // To `u64`: below zero.
+                    self.asm.push(Inst::cmp_imm(value, 0));
+                    self.unfit_if(Cond::Lt, unfit);
+                }
+            }
+            (NumberType::Float(from), NumberType::Int(to)) => {
+                let size = FloatSize::from(from);
+                let (number, bound) = (FpReg::V0, FpReg::V1);
+                self.asm.push(Inst::FmovToFp {
+                    size,
+                    rd: number,
+                    rn: value,
+                });
+                // A NaN is unordered with itself.
+                self.asm.push(Inst::Fcmp {
+                    size,
+                    rn: number,
+                    rm: number,
+                });
+                self.unfit_if(Cond::Vs, unfit);
+                let width = i32::from(to.bits());
+                let (past, least, below) = match to.signedness() {
+                    // `x <= -2^(w-1) - 1` drops past the least where a float holds that
+                    // bound; where it does not, a float below the least is a whole number
+                    // below it.
+                    Signedness::Signed if width <= Self::precision(from) => {
+                        (pow2(width - 1), -pow2(width - 1) - 1.0, Cond::Ls)
+                    }
+                    Signedness::Signed => (pow2(width - 1), -pow2(width - 1), Cond::Mi),
+                    Signedness::Unsigned => (pow2(width), -1.0, Cond::Ls),
+                };
+                for (bound_value, cond) in [(past, Cond::Ge), (least, below)] {
+                    self.asm.mov_imm(temp, float_bits(from, bound_value));
+                    self.asm.push(Inst::FmovToFp {
+                        size,
+                        rd: bound,
+                        rn: temp,
+                    });
+                    self.asm.push(Inst::Fcmp {
+                        size,
+                        rn: number,
+                        rm: bound,
+                    });
+                    self.unfit_if(cond, unfit);
+                }
+            }
+            (_, NumberType::Float(_)) => unreachable!("every number is a float's"),
+        }
+    }
+
+    /// The bits of a float's significand, the one before its point among them: the widest
+    /// whole numbers it holds all of.
+    const fn precision(ty: FloatType) -> i32 {
+        match ty {
+            FloatType::F32 => 24,
+            FloatType::F64 => 53,
+        }
+    }
+
+    /// Goes where `unfit` says where `cond` holds.
+    fn unfit_if(&mut self, cond: Cond, unfit: Unfit) {
+        match unfit {
+            Unfit::Panic(node) => self.check(cond, PanicKind::Overflow, node),
+            Unfit::Branch(label) => self.asm.branch_if(cond, label),
+        }
     }
 
     /// What an integer type's sign picks.
@@ -731,6 +1158,24 @@ impl Emitter<'_> {
                     self.asm.binary(shift, lhs, lhs, rhs);
                 }
             }
+            BinOp::AddWrapping | BinOp::SubWrapping | BinOp::MulWrapping => {
+                // The low 64 bits of the result are the 64 bits' own, then the type's.
+                match op {
+                    BinOp::AddWrapping => self.asm.binary(BinaryOp::Add, lhs, lhs, rhs),
+                    BinOp::SubWrapping => self.asm.binary(BinaryOp::Sub, lhs, lhs, rhs),
+                    _ => self.asm.push(Inst::MulAdd {
+                        op: MulAddOp::Madd,
+                        rd: lhs,
+                        rn: lhs,
+                        rm: rhs,
+                        ra: Reg::ZR,
+                    }),
+                }
+                if !is_full {
+                    let extension = Self::extension(ty);
+                    self.asm.push(Inst::extend(extension, lhs, lhs, ty.bits()));
+                }
+            }
             BinOp::BitAnd | BinOp::BitXor | BinOp::BitOr => {
                 let op = match op {
                     BinOp::BitAnd => BinaryOp::And,
@@ -787,9 +1232,15 @@ impl Emitter<'_> {
                 });
                 return;
             }
-            BinOp::Rem | BinOp::Shl | BinOp::Shr | BinOp::BitAnd | BinOp::BitXor | BinOp::BitOr => {
-                unreachable!("{op:?} takes no float")
-            }
+            BinOp::Rem
+            | BinOp::Shl
+            | BinOp::Shr
+            | BinOp::BitAnd
+            | BinOp::BitXor
+            | BinOp::BitOr
+            | BinOp::AddWrapping
+            | BinOp::SubWrapping
+            | BinOp::MulWrapping => unreachable!("{op:?} takes no float"),
         };
         self.asm.push(Inst::Float {
             op,
@@ -859,7 +1310,8 @@ impl Emitter<'_> {
         }
     }
 
-    fn terminator(&mut self, terminator: Terminator) -> Result<(), CodegenError> {
+    /// The end of a block, written at `node`.
+    fn terminator(&mut self, terminator: Terminator, node: NodeId) -> Result<(), CodegenError> {
         let Self { program, mir, .. } = *self;
         match terminator {
             // No type has a destructor yet: a value that ends calls nothing.
@@ -891,7 +1343,20 @@ impl Emitter<'_> {
                 dest,
                 next,
             } => {
-                self.call(callee, mir.operands(args), dest)?;
+                let program = self.program;
+                if let Callee::Instance(called) = callee
+                    && program.intrinsic_of(called) == Some(Intrinsic::Syscall)
+                {
+                    self.syscall(mir.operands(args), dest)?;
+                } else {
+                    self.call(callee, mir.operands(args), dest)?;
+                }
+                self.goto(next);
+            }
+            Terminator::Assert { cond, kind, next } => {
+                self.operand(cond, Self::LHS);
+                self.asm.push(Inst::cmp_imm(Self::LHS, 0));
+                self.check(Cond::Eq, kind, node);
                 self.goto(next);
             }
             Terminator::Return => {
@@ -937,14 +1402,58 @@ impl Emitter<'_> {
         Ok(())
     }
 
+    /// A system call of Linux: its number in `x8` and the six words after it from `x0` on,
+    /// as the kernel takes them on aarch64
+    /// ([syscall(2)](https://man7.org/linux/man-pages/man2/syscall.2.html)), and its result
+    /// from `x0` where `dest` is. macOS is asked through its library alone.
+    fn syscall(&mut self, args: &[Operand], dest: Place) -> Result<(), CodegenError> {
+        if self.system == System::Macos {
+            return Err(CodegenError::NoSyscall {
+                caller: self.instance,
+            });
+        }
+        let (number, words) = args.split_first().expect("a system call has a number");
+        for (nth, &word) in (0..).zip(words) {
+            self.operand(word, Reg::x(nth));
+        }
+        self.operand(*number, Reg::X8);
+        self.asm.push(Inst::Svc);
+        let (to, _) = self.place(dest, Self::TO);
+        self.store_scalar(Scalar::Int(IntType::Isize), Reg::X0, to);
+        Ok(())
+    }
+
     /// A call: every argument where it travels, then the result where `dest` is.
-    fn call(&mut self, callee: DefId, args: &[Operand], dest: Place) -> Result<(), CodegenError> {
+    fn call(&mut self, callee: Callee, args: &[Operand], dest: Place) -> Result<(), CodegenError> {
         let program = self.program;
-        let function = self.symbols.callee(program, callee)?;
-        let (params, ret) = program.signature_types(callee);
-        self.buffers.arguments.assign(program, params);
+        let is_extern = matches!(callee, Callee::Instance(callee) if program.is_extern(callee));
+        let (target, (params, ret)) = match callee {
+            Callee::Instance(callee) => {
+                let target = match self.symbols.callee(program, callee, self.system)? {
+                    SymbolRef::Function(function) => Target::Function(function),
+                    SymbolRef::Import(import) => Target::Import(import),
+                    SymbolRef::Datum(_) => unreachable!("a call reaches a function"),
+                };
+                (target, program.signature_types(callee))
+            }
+            Callee::Virtual { params, ret, slot } => {
+                (Target::Slot(slot), (program.ty_list(params), ret))
+            }
+            Callee::Item { .. } | Callee::Fn(_) => {
+                unreachable!("a call of a body that runs is of its instance")
+            }
+        };
+        let convention = match target {
+            Target::Import(_) => Convention::Apple,
+            Target::Function(_) | Target::Slot(_) => Convention::Aapcs,
+        };
+        let variadic = index::from_usize(args.len() - params.len());
+        self.buffers
+            .arguments
+            .assign(program, params, convention, variadic);
         for (nth, &operand) in args.iter().enumerate() {
-            let (value, loc) = match self.buffers.arguments.args()[nth] {
+            // A value on the stack takes its own bytes, which Apple's rule packs.
+            let (value, loc, width) = match self.buffers.arguments.args()[nth] {
                 Arg::None => continue,
                 Arg::Pair([(_, first), (_, second)]) => {
                     let regs =
@@ -960,13 +1469,28 @@ impl Emitter<'_> {
                     }
                     continue;
                 }
-                Arg::Scalar(_, loc) => {
+                Arg::Scalar(scalar, loc) => {
                     let value = match loc {
                         ArgLoc::Gp(reg) => reg,
                         ArgLoc::Fp(..) | ArgLoc::Stack(_) => Self::LHS,
                     };
-                    self.operand(operand, value);
-                    (value, loc)
+                    // A function of a table is given the first word of the reference to the
+                    // `dyn`, or of the `fn`: where its closure is, which it takes by
+                    // reference or as its own copy.
+                    if nth == 0
+                        && let Target::Slot(_) = target
+                    {
+                        self.pair(operand, [value, Self::TEMP]);
+                    } else {
+                        self.operand(operand, value);
+                    }
+                    (value, loc, Width::of(scalar.size()))
+                }
+                Arg::Variadic(offset) => {
+                    let scalar = self.operand(operand, Self::LHS);
+                    let width = Width::of(scalar.size());
+                    self.store(width, Self::LHS, Self::slot(Self::in_frame(offset)));
+                    continue;
                 }
                 Arg::Copied {
                     copy_at,
@@ -982,7 +1506,7 @@ impl Emitter<'_> {
                         ArgLoc::Fp(..) | ArgLoc::Stack(_) => Self::LHS,
                     };
                     self.address(value, copy);
-                    (value, pointer)
+                    (value, pointer, Width::X)
                 }
             };
             match loc {
@@ -995,7 +1519,7 @@ impl Emitter<'_> {
                     });
                 }
                 ArgLoc::Stack(offset) => {
-                    self.store(Width::X, value, Self::slot(Self::in_frame(offset)));
+                    self.store(width, value, Self::slot(Self::in_frame(offset)));
                 }
             }
         }
@@ -1006,7 +1530,31 @@ impl Emitter<'_> {
             let (to, _) = self.place(dest, Reg::X8);
             self.address(Reg::X8, to);
         }
-        self.asm.call(SymbolRef::Function(function));
+        match target {
+            Target::Function(function) => self.asm.call(SymbolRef::Function(function)),
+            Target::Import(import) => self.asm.call_import(import),
+            // The table's address, the second word of the first argument, then the distance
+            // in its slot to the function, added to it.
+            Target::Slot(slot) => {
+                let [_, (_, table)] = self.pair(args[0], [Self::LHS, Self::TEMP]);
+                let offset = u64::from(slot * Symbols::SLOT_SIZE);
+                self.load(
+                    LoadKind::Sw,
+                    Self::TO,
+                    Mem {
+                        base: table,
+                        offset,
+                    },
+                );
+                self.asm.push(Inst::Binary {
+                    op: BinaryOp::Add,
+                    rd: Self::TO,
+                    rn: table,
+                    rm: Self::TO,
+                });
+                self.asm.push(Inst::Blr { rn: Self::TO });
+            }
+        }
         let scalar = match result {
             Repr::Scalar(scalar) => scalar,
             Repr::Pair(first, second) => {
@@ -1026,7 +1574,7 @@ impl Emitter<'_> {
                 });
                 Self::LHS
             }
-            Scalar::Int(ty) if program.is_extern(callee) && ty.bits() < 64 => {
+            Scalar::Int(ty) if is_extern && ty.bits() < 64 => {
                 // Foreign code leaves the bits above a result's type unspecified.
                 let extension = Self::extension(ty);
                 self.asm
@@ -1039,4 +1587,46 @@ impl Emitter<'_> {
         self.store_scalar(scalar, value, to);
         Ok(())
     }
+}
+
+/// Where a number that a conversion's type does not hold goes.
+#[derive(Debug, Clone, Copy)]
+enum Unfit {
+    /// To the panic of the operation at the node.
+    Panic(NodeId),
+    /// To the label, as `checked_from` asks whether it fits.
+    Branch(Label),
+}
+
+/// `2^exponent`, which a float holds exactly for the exponents of an integer's width.
+fn pow2(exponent: i32) -> f64 {
+    debug_assert!((0..=64).contains(&exponent));
+    f64::from_bits(u64::try_from(1023 + exponent).expect("a positive exponent") << 52)
+}
+
+/// The bits of `value` as a float of the type `ty` holds them, which holds it exactly.
+fn float_bits(ty: FloatType, value: f64) -> u64 {
+    match ty {
+        FloatType::F32 => {
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "the bound is a whole number an `f32` holds exactly"
+            )]
+            let narrow = value as f32;
+            debug_assert_eq!(f64::from(narrow), value);
+            u64::from(narrow.to_bits())
+        }
+        FloatType::F64 => value.to_bits(),
+    }
+}
+
+/// What a call jumps to.
+#[derive(Debug, Clone, Copy)]
+enum Target {
+    Function(FunctionId),
+    /// A function of macOS's library.
+    Import(ImportId),
+    /// The function in this slot of the table that the second word of the first argument, a
+    /// reference to a `dyn`, is the address of.
+    Slot(u32),
 }

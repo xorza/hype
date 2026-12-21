@@ -1,0 +1,16 @@
+//- package
+name = "corpus.panic_out_of_memory"
+unsafe = true
+dependencies = (std: (path: "../library/std"))
+//- main
+// More of the heap than any system gives: the allocator panics, where the library asks.
+use std.alloc.Alloc
+use std.alloc.Heap
+
+unsafe extern fn debug_i64(x: i64)
+
+fn main(heap: Heap) {
+    unsafe { debug_i64(1) }
+    let block = heap.alloc(1 << 62, 8)
+    unsafe { debug_i64(2) }
+}

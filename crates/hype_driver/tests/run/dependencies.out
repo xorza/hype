@@ -1,0 +1,5 @@
+5
+-1
+--- stderr
+numbers/src/math.hype:3:37: panic: division by zero
+--- status 101

@@ -1,0 +1,21 @@
+//- package
+name = "corpus.defer"
+unsafe = true
+//- main
+unsafe extern fn debug_i64(x: i64)
+
+fn say(x: i64) { unsafe { debug_i64(x) } }
+
+fn ends(n: i64) -> i64 {
+    defer say(1)
+    defer say(2)
+    mut i = 0_i64
+    loop {
+        defer say(3)
+        i += 1
+        if i == n { break }
+        if i == 2 { continue }
+        if i == 5 { return i }
+    }
+    i
+}

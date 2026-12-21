@@ -9,11 +9,11 @@ use std::path::{Path, PathBuf};
 use std::process::{self, ExitCode};
 use std::thread;
 
-use hype_sema::{DefId, Module, PackageId};
+use hype_sema::{InstanceId, Module, PackageId};
 use hype_target::Target;
 
 use crate::command::Command;
-use crate::error::{BuildError, RunError};
+use crate::error::{BuildError, NoTarget, RunError};
 use crate::session::Session;
 
 mod command;
@@ -45,7 +45,7 @@ fn main() -> ExitCode {
     let compiler = thread::Builder::new()
         .name(String::from("hype"))
         .stack_size(STACK_BYTES)
-        .spawn(move || run(command));
+        .spawn(move || run(command).unwrap_or_else(|status| status));
     match compiler {
         Ok(compiler) => compiler
             .join()
@@ -60,38 +60,55 @@ fn main() -> ExitCode {
     }
 }
 
-fn run(command: Command) -> ExitCode {
-    let done = match command {
+/// Runs a command, to the status `hype` ends with: an error is printed where it is met.
+fn run(command: Command) -> Result<ExitCode, ExitCode> {
+    match command {
         Command::Help => {
             print(io::stdout(), Command::USAGE);
             Ok(ExitCode::SUCCESS)
         }
-        Command::Check { package } => checked(&package).map(|_| ExitCode::SUCCESS),
-        Command::Interpret { package } => program(&package).map(|(session, _, entry)| {
+        Command::Check { package, target } => {
+            checked(&package, target_of(target)?)?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::Interpret { package, target } => {
+            let (session, _, entry) = program(&package, target_of(target)?)?;
             let mut report = String::new();
             let status = session.interpret(entry, &mut io::stdout().lock(), &mut report);
             print(io::stderr(), &report);
-            status
-        }),
+            Ok(status)
+        }
         Command::Build {
             package,
             target,
             output,
-        } => build(&package, target, output).map(|_| ExitCode::SUCCESS),
-        Command::Run { package } => build(&package, None, None).and_then(|executable| {
+        } => {
+            build(&package, target_of(target)?, output)?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::Run { package } => {
+            let executable = build(&package, target_of(None)?, None)?;
             execute(&executable).map_err(|error| {
                 print(io::stderr(), &format!("{error}\n"));
                 ExitCode::FAILURE
             })
-        }),
-    };
-    done.unwrap_or_else(|status| status)
+        }
+    }
 }
 
-/// Reads a package and checks it. With anything wrong, that is printed and the status is a
-/// failure.
-fn checked(package: &Path) -> Result<(Session, PackageId), ExitCode> {
-    let mut session = Session::default();
+/// What a program is compiled for: the target named, and this machine where none is. With
+/// neither, that is printed and the status is a failure.
+fn target_of(named: Option<Target>) -> Result<Target, ExitCode> {
+    named.or_else(host::target).ok_or_else(|| {
+        print(io::stderr(), &format!("{NoTarget}\n"));
+        ExitCode::FAILURE
+    })
+}
+
+/// Reads a package and checks it for `target`. With anything wrong, that is printed and the
+/// status is a failure.
+fn checked(package: &Path, target: Target) -> Result<(Session, PackageId), ExitCode> {
+    let mut session = Session::new(target);
     let id = match session.load(package) {
         Ok(id) => id,
         Err(error) => {
@@ -110,8 +127,8 @@ fn checked(package: &Path) -> Result<(Session, PackageId), ExitCode> {
 
 /// Reads and checks a package whose program is to run, and finds where it starts. With
 /// anything wrong or no `fn main`, that is printed and the status is a failure.
-fn program(package: &Path) -> Result<(Session, PackageId, DefId), ExitCode> {
-    let (session, id) = checked(package)?;
+fn program(package: &Path, target: Target) -> Result<(Session, PackageId, InstanceId), ExitCode> {
+    let (session, id) = checked(package, target)?;
     let Some(entry) = session.entry(id) else {
         let main = package.join(Module::FOLDER).join("main");
         let main = main.with_extension(Module::EXTENSION);
@@ -124,14 +141,9 @@ fn program(package: &Path) -> Result<(Session, PackageId, DefId), ExitCode> {
 
 /// Builds a package's program and writes its executable, whose path is returned. With
 /// anything in the way, that is printed and the status is a failure.
-fn build(
-    package: &Path,
-    target: Option<Target>,
-    output: Option<PathBuf>,
-) -> Result<PathBuf, ExitCode> {
-    let (session, id, entry) = program(package)?;
-    let written = target_of(target, host::target()).and_then(|target| {
-        let bytes = session.build(entry, target)?;
+fn build(package: &Path, target: Target, output: Option<PathBuf>) -> Result<PathBuf, ExitCode> {
+    let (session, id, entry) = program(package, target)?;
+    let written = session.build(entry).and_then(|bytes| {
         let path =
             output.unwrap_or_else(|| default_output(package, session.package_name(id), target));
         let failed = |source| BuildError::Output {
@@ -148,11 +160,6 @@ fn build(
         print(io::stderr(), &format!("{}\n", session.describe(&error)));
         ExitCode::FAILURE
     })
-}
-
-/// What an executable is built for: the target named, and this machine where none is.
-fn target_of(named: Option<Target>, host: Option<Target>) -> Result<Target, BuildError> {
-    named.or(host).ok_or(BuildError::NoTarget)
 }
 
 /// Where an executable goes when no path is named: `build/<target>/<package>` in the
@@ -185,17 +192,6 @@ fn print(mut stream: impl Write, text: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn an_executable_is_built_for_the_target_named_or_this_machine() {
-        let linux = Target::from_name("aarch64-linux").unwrap();
-        let macos = Target::from_name("aarch64-macos").unwrap();
-        assert_eq!(target_of(Some(linux), Some(macos)).ok(), Some(linux));
-        assert_eq!(target_of(Some(linux), None).ok(), Some(linux));
-        assert_eq!(target_of(None, Some(macos)).ok(), Some(macos));
-        // `hype run`, which names none, on a machine that is none.
-        assert!(matches!(target_of(None, None), Err(BuildError::NoTarget)));
-    }
 
     #[test]
     fn an_executable_goes_to_the_build_folder_of_its_package() {

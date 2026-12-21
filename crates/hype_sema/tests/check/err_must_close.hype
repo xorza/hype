@@ -1,0 +1,190 @@
+//- package
+name = "corpus.err_must_close"
+unsafe = true
+//- main
+use fs
+
+unsafe extern fn close_fd(fd: i32)
+
+@must_close
+struct File { fd: i32 }
+
+// An enum that holds one is must-close.
+enum Maybe { Open { file: File }, Shut }
+
+impl File {
+    fn open(fd: i32) -> File { File(fd: fd) }
+    fn close(self: Self) {
+        let File(fd) = self
+        unsafe { close_fd(fd) }
+    }
+}
+
+// Closed on one branch alone.
+fn branch(flag: bool) {
+    let file = File.open(1)
+    if flag { file.close() }
+}
+
+// Left at a fall off the end, a `break` and a `return`.
+fn fall() {
+    let file = File.open(1)
+}
+
+fn breaks() {
+    loop {
+        let file = File.open(1)
+        break
+    }
+}
+
+fn returns(flag: bool) -> i32 {
+    let file = File.open(1)
+    if flag { return 1 }
+    file.close()
+    0
+}
+
+fn enums() {
+    let maybe = Maybe.Open(file: File.open(1))
+}
+
+// A part matched by `_` is left unclosed, and so is one bound and left.
+fn parts(maybe: Maybe) {
+    match maybe.move() {
+        Maybe.Open(file: _) => { },
+        Maybe.Shut => { },
+    }
+}
+
+fn bound(maybe: Maybe) {
+    match maybe.move() {
+        Maybe.Open(file) => { },
+        Maybe.Shut => { },
+    }
+}
+
+// `.drop()` is refused, and so is a value nothing names.
+fn dropped() {
+    File.open(1).drop()
+    File.open(2)
+}
+
+// Taken apart outside its module, where its field is not visible.
+fn apart(handle: fs.Handle) {
+    let fs.Handle(fd) = handle.move()
+}
+
+// A type parameter takes a must-close type where it is marked, and refuses one where it is
+// not: written in a field, and inferred in a call.
+struct Holder[T] { value: T }
+struct Kept[@must_close T] { value: T }
+struct Holders { file: Holder[File], kept: Kept[File] }
+
+fn keep[T](value: T) -> T { value.move() }
+fn pass[@must_close T](value: T) -> T { value.move() }
+
+fn passed() {
+    let file = keep(File.open(1))
+    pass(File.open(2)).close()
+}
+
+// A marked `T` is must-close to what it is passed to, and a method of a block whose `T`
+// is not marked refuses one: the block may drop it.
+fn forwards[@must_close T](value: T) -> T { keep(value.move()) }
+
+impl[T] Kept[T] {
+    fn drop_value(self: Self) { }
+}
+
+impl[@must_close T] Holder[T] { }
+
+fn methods() {
+    Kept(value: File.open(1)).drop_value()
+    Kept(value: 1_i32).drop_value()
+}
+
+// A `Kept[File]` is must-close, and a `Kept[i32]` is not.
+fn kept() {
+    let file = Kept(value: File.open(1))
+    let number = Kept(value: 1_i32)
+}
+
+// Under the mark a `T` is held to the rule: dropped, overwritten and left unused.
+fn drops[@must_close T](value: T) { }
+
+fn overwrites[@must_close T](value: T, other: T) -> T {
+    mut held = value.move()
+    held = other.move()
+    held.move()
+}
+
+fn unused[@must_close T](value: T) {
+    pass(value.move())
+}
+
+// An impl for a must-close type of a trait not marked; an associated type that is one; a
+// marked trait's default body that drops its `Self`.
+trait Show {
+    fn show(self: &Self)
+}
+
+impl Show for File {
+    fn show(self: &Self) { }
+}
+
+trait Opener {
+    type Opened
+
+    fn open_it(self: &Self) -> Self.Opened
+}
+
+struct Opens { }
+
+impl Opener for Opens {
+    type Opened = File
+
+    fn open_it(self: &Self) -> File { File.open(1) }
+}
+
+@must_close
+trait Lose {
+    fn lose(self: Self) { }
+}
+// `Option` takes a must-close value, and a block whose `T` is not marked gives a method that
+// refuses one: `unwrap` hands it on, and `unwrap_or` may drop it.
+@lang(option)
+enum Option[@must_close T] { Some { value: T }, None }
+
+impl[@must_close T] Option[T] {
+    fn unwrap(self: Self) -> T {
+        match self.move() {
+            Some(value) => value,
+            None => stop(),
+        }
+    }
+}
+
+impl[T] Option[T] {
+    fn unwrap_or(self: Self, default: T) -> T {
+        match self.move() {
+            Some(value) => value,
+            None => default.move(),
+        }
+    }
+
+    fn unwrap(self: Self) -> T { self.unwrap_or(stop()) }
+}
+
+fn stop() -> Never { loop { } }
+
+fn options() {
+    Some(File.open(1)).unwrap().close()
+    Some(File.open(2)).unwrap_or(File.open(3)).close()
+}
+
+// An `Option[File]` is must-close.
+fn left() { let left = Some(File.open(4)) }
+//- fs
+@must_close
+pub struct Handle { fd: i32 }

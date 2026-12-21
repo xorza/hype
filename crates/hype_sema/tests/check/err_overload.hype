@@ -1,0 +1,135 @@
+// Operators on types of the program that are refused.
+@lang(add)
+trait Add[Rhs] {
+    type Output
+
+    fn add(self: Self, rhs: Rhs) -> Self.Output
+}
+
+@lang(neg)
+trait Neg {
+    type Output
+
+    fn neg(self: Self) -> Self.Output
+}
+
+@lang(add_assign)
+trait AddAssign[Rhs] {
+    fn add_assign(self: &mut Self, rhs: Rhs)
+}
+
+@lang(eq)
+trait Eq {
+    fn eq(self: &Self, other: &Self) -> bool
+
+    fn ne(self: &Self, other: &Self) -> bool { !self.eq(other) }
+}
+
+enum Ordering { Less, Equal, Greater }
+
+impl Eq for Ordering {
+    fn eq(self: &Self, other: &Self) -> bool {
+        match *self {
+            Ordering.Less => match *other {
+                Ordering.Less => true,
+                _ => false,
+            },
+            Ordering.Equal => match *other {
+                Ordering.Equal => true,
+                _ => false,
+            },
+            Ordering.Greater => match *other {
+                Ordering.Greater => true,
+                _ => false,
+            },
+        }
+    }
+}
+
+// `==` in a default method, through the trait's own bound.
+@lang(ord)
+trait Ord: Eq {
+    fn cmp(self: &Self, other: &Self) -> Ordering
+
+    fn lt(self: &Self, other: &Self) -> bool { self.cmp(other) == Ordering.Less }
+
+    fn le(self: &Self, other: &Self) -> bool { !other.lt(self) }
+
+    fn gt(self: &Self, other: &Self) -> bool { other.lt(self) }
+
+    fn ge(self: &Self, other: &Self) -> bool { !self.lt(other) }
+}
+
+@lang(index)
+trait Index[Idx] {
+    type Output
+
+    fn index(self: &Self, index: Idx) -> &Self.Output
+}
+
+@lang(index_mut)
+trait IndexMut[Idx]: Index[Idx] {
+    fn index_mut(self: &mut Self, index: Idx) -> &mut Self.Output
+}
+
+struct Money { cents: i64 }
+
+impl Add[Money] for Money {
+    type Output = Money
+
+    fn add(self: Self, rhs: Money) -> Money { Money(cents: self.cents + rhs.cents) }
+}
+
+impl Eq for Money {
+    fn eq(self: &Self, other: &Self) -> bool { self.cents == other.cents }
+}
+
+struct Unit { hp: i32 }
+
+struct Army { units: Array[Unit, 2] }
+
+impl Index[usize] for Army {
+    type Output = Unit
+
+    fn index(self: &Self, index: usize) -> &Unit { &self.units[index] }
+}
+
+struct Grid { cells: Array[i32, 2] }
+
+impl Index[usize] for Grid {
+    type Output = i32
+
+    fn index(self: &Self, index: usize) -> &i32 { &self.cells[index] }
+}
+
+impl IndexMut[usize] for Grid {
+    fn index_mut(self: &mut Self, index: usize) -> &mut i32 { &mut self.cells[index] }
+}
+
+struct Point { x: i32 }
+
+// Taken as arguments, two names that are not copied; `+=` on a type with `+` alone.
+fn adds(a: Money, b: Money, mut c: Money, d: Money) {
+    let e = a + b
+    c += d.move()
+}
+
+// Changed where `IndexMut` is not, and a value moved out.
+fn indexes(mut army: Army, unit: Unit) {
+    army[0] = unit.move()
+    army[1].hp -= 1
+    let first = army[0]
+    let some = army[0..1]
+}
+
+// What is assigned to is lent before the value runs, as what is written first runs first.
+fn copies(mut grid: Grid) { grid[0] = grid[1] }
+
+// No impl, an operator with no trait, operands of two types, and references compared.
+fn others(p: Point, a: Money, b: Money) {
+    let q = p.move() + Point(x: 1)
+    let r = -Point(x: 1)
+    let s = Point(x: 1) & Point(x: 2)
+    let t = a == 1
+    let u = &a == &b
+}

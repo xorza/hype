@@ -1,0 +1,16 @@
+//- package
+name = "corpus.err_dependencies"
+dependencies = (json: (path: "json"), main: (path: "text"))
+//- main
+use json.parse.hidden
+use json.parse.missing
+use json
+use json.nothing.here
+
+fn main() { }
+//- json/package
+name = "corpus.json"
+//- json/parse
+fn hidden() { }
+//- text/package
+name = "corpus.text"

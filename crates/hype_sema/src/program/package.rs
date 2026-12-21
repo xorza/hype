@@ -1,4 +1,7 @@
+use alloc::string::String;
+
 use hype_collections::{Id, IndexMap};
+use hype_source::FileId;
 
 use crate::program::def::DefId;
 use crate::program::manifest::Manifest;
@@ -15,7 +18,16 @@ pub type PackageId = Id<Package>;
 #[derive(Debug)]
 pub struct Package {
     pub(crate) manifest: Result<Manifest, Reported>,
+    /// The file of its manifest.
+    pub(crate) manifest_file: FileId,
+    /// The name of its folder, which a panic in it names its file under where it is a
+    /// dependency: `std/src/vec.hype`.
+    pub(crate) folder: String,
     pub(crate) modules: IndexMap<PathId, ModuleId>,
+    /// The packages its manifest depends on, by the names its `use` paths start with.
+    pub(crate) dependencies: IndexMap<Symbol, PackageId>,
+    /// Whether another package depends on it, so it is not the one being built.
+    pub(crate) is_dependency: bool,
     /// The `fn main` of its module `main`, found by the check.
     pub(crate) entry: Option<DefId>,
 }

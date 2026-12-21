@@ -1,0 +1,23 @@
+struct Hidden { x: i32 }
+
+// A variant's payload of a private type in a `pub` enum.
+pub enum Open { Has { hidden: Hidden }, Not }
+
+enum Twice { A, B { x: i32 }, A }
+
+enum Methods { Go }
+
+impl Methods {
+    fn Go() -> Methods { Methods.Go }
+}
+
+enum Pub { Field { pub x: i32 } }
+
+enum Nothing { }
+
+fn values() {
+    let a = Open.Missing
+    let b = Open.Has
+    let c = Open.Not(x: 1)
+    let d = Open.Has(hidden: Hidden(x: 1), x: 1)
+}

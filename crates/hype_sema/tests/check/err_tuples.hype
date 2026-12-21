@@ -1,0 +1,14 @@
+fn wide(pair: (a: i64)) { }
+fn named(pair: (b: i32)) { }
+
+fn tuples() {
+    // `(a: i32)` against `(a: i64)` and against `(b: i32)`.
+    let one = (a: 1_i32)
+    wide(one)
+    named(one)
+    let twice = (a: 1_i32, a: 2_i32)
+    let bare = (1_i32, 2_i32)
+    let none = one.b
+}
+
+fn types(a: (x: i32, x: bool), b: (i32, bool)) { }

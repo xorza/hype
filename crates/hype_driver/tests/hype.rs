@@ -62,9 +62,11 @@ Commands:
   run          Build a package's program for this machine and run it
   help         Print this text
 
+Options of check, interpret and build:
+  --target <arch>-<os>    What the program is compiled for, as aarch64-linux: this machine
+                          where none is named
+
 Options of build:
-  --target <arch>-<os>    What the executable runs on, as aarch64-linux: this machine where
-                          none is named
   --output <path>         Where the executable is written: build/<target>/<package> in the
                           package where none is named
 
@@ -89,6 +91,9 @@ fn a_package_with_nothing_wrong_prints_nothing() {
     assert_eq!(hype(&packages(), &["check", "clean"]), silent);
     assert_eq!(hype(&packages().join("clean"), &["check"]), silent);
     assert_eq!(hype(&packages().join("clean"), &["check", "."]), silent);
+    // The standard library too, which a case of `tests/run` names.
+    let library = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../library");
+    assert_eq!(hype(&library, &["check", "std"]), silent);
 }
 
 #[test]
@@ -228,11 +233,19 @@ fn package(group: &str, case: &str, text: &str) -> (String, PathBuf) {
     // so too: its executable is looked for under that name.
     let manifest = format!("name = \"corpus.{name}\"\n");
     let mut files = vec![(String::from("package.hype"), manifest.as_str())];
-    for &(module, text) in fixture.files() {
-        if module == "package" {
+    for &(name, text) in fixture.files() {
+        // A file named `folder/…` is of the package in that folder, a dependency.
+        let (folder, module) = match name.split_once('/') {
+            Some((folder, module)) => (format!("{folder}/"), module),
+            None => (String::new(), name),
+        };
+        if module == "package" && folder.is_empty() {
             files[0].1 = text;
+        } else if module == "package" {
+            files.push((format!("{folder}package.hype"), text));
         } else {
-            files.push((format!("src/{}.hype", module.replace('.', "/")), text));
+            let path = module.replace('.', "/");
+            files.push((format!("{folder}src/{path}.hype"), text));
         }
     }
     let files: Vec<(&str, &[u8])> = files
@@ -241,6 +254,38 @@ fn package(group: &str, case: &str, text: &str) -> (String, PathBuf) {
         .collect();
     let package = folder(&format!("{group}/{name}"), &files);
     (String::from(name), PathBuf::from(package.parent().unwrap()))
+}
+
+/// Copies the repository's `library` beside the cases of `group`, which name a package of it
+/// by the path `../library/<package>`.
+fn library_beside(group: &str) {
+    let library = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(group)
+        .join("library");
+    if library.exists() {
+        fs::remove_dir_all(&library).unwrap();
+    }
+    copy_tree(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../library"),
+        &library,
+        0,
+    );
+}
+
+/// Copies the folder `from` to `to`, as deep as `library` nests: `depth` folders down.
+fn copy_tree(from: &Path, to: &Path, depth: u32) {
+    const DEPTH_MAX: u32 = 8;
+    assert!(depth <= DEPTH_MAX, "{} nests too deep", from.display());
+    fs::create_dir_all(to).unwrap();
+    for entry in fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let to = to.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy_tree(&entry.path(), &to, depth + 1);
+        } else {
+            fs::copy(entry.path(), to).unwrap();
+        }
+    }
 }
 
 /// What a run gave, as an expectation holds it: what it printed, what the compiler or the
@@ -262,9 +307,11 @@ fn check_programs(group: &str, args: &[&str]) {
     let cases = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests")
         .join(group);
+    // A folder a command, as two tests may run a case at one time.
+    let folder = format!("{group}_{}", args[0]);
+    library_beside(&folder);
     programs(&cases).check(Mode::from_env(), |case, text| {
-        // A folder a command, as two tests may run a case at one time.
-        let (name, above) = package(&format!("{group}_{}", args[0]), case, text);
+        let (name, above) = package(&folder, case, text);
         let args: Vec<&str> = args.iter().copied().chain([name.as_str()]).collect();
         Outcome {
             extension: "out",
@@ -286,6 +333,44 @@ fn interpret() {
     check_programs("interpret", &["interpret"]);
 }
 
+/// The programs whose result is their target's: each is built for every target and, where
+/// it builds, run in the interpreter for it, with a part of the `.out` each. Where this
+/// machine is the target, the executable runs to what the interpreter gives.
+#[test]
+fn target() {
+    let host = format!("{ARCH}-{OS}");
+    let cases = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/target");
+    library_beside("target");
+    let mut wrong = String::new();
+    programs(&cases).check(Mode::from_env(), |case, text| {
+        let (name, above) = package("target", case, text);
+        let mut out = String::new();
+        for (target, _) in TARGETS {
+            let built = hype(&above, &["build", "--target", target, &name]);
+            let is_built = built.status == Some(0);
+            writeln!(out, "=== {target}: build").unwrap();
+            out.push_str(&transcript(built));
+            if !is_built {
+                continue;
+            }
+            let interpreted = transcript(hype(&above, &["interpret", "--target", target, &name]));
+            if target == host {
+                let native = transcript(hype(&above, &["run", &name]));
+                if native != interpreted {
+                    writeln!(wrong, "{name}:\n{native}expected:\n{interpreted}").unwrap();
+                }
+            }
+            writeln!(out, "=== {target}: interpret").unwrap();
+            out.push_str(&interpreted);
+        }
+        Outcome {
+            extension: "out",
+            text: out,
+        }
+    });
+    assert!(wrong.is_empty(), "{wrong}");
+}
+
 /// The programs with nothing wrong that are no executable, whatever the target.
 #[test]
 fn build() {
@@ -303,6 +388,7 @@ fn run_native() {
     let is_target = TARGETS.iter().any(|&(target, _)| target == host);
     let cases = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/run");
     let cases = programs(&cases).cases();
+    library_beside("run_native");
     // A system that holds a new executable to its signature before the first run takes
     // its time for each, so the cases run side by side: a thread for each core.
     let threads = thread::available_parallelism().map_or(1, usize::from);
@@ -552,5 +638,70 @@ fn folders_nest_to_a_bound() {
     assert_not_loaded(
         &past_bound,
         &format!("{}: error: folders are nested too deep\n", nested(33)),
+    );
+}
+
+#[test]
+fn a_package_reached_by_two_paths_is_loaded_once() {
+    // `app` reaches `text` itself and through `json`, by two paths to one folder: loaded
+    // twice, its module would be two, and the error in it printed twice.
+    let packages = folder(
+        "two_paths",
+        &[
+            (
+                "app/package.hype",
+                b"name = \"mona.app\"\ndependencies = (json: (path: \"../json\"), text: (path: \"../text/\"))",
+            ),
+            ("app/src/main.hype", b"use text.words\nfn main() { words.f() }"),
+            (
+                "json/package.hype",
+                b"name = \"mona.json\"\ndependencies = (text: (path: \"../app/../text\"))",
+            ),
+            ("json/src/parse.hype", b""),
+            ("text/package.hype", b"name = \"mona.text\""),
+            ("text/src/words.hype", b"pub fn f() { 1_i32 }"),
+        ],
+    );
+    let run = hype(&packages.join("app"), &["check"]);
+    assert_eq!(
+        run,
+        Run {
+            status: Some(1),
+            stdout: String::new(),
+            stderr: String::from(
+                "../json/../app/../text/src/words.hype:1:14: error: this value is not used: \
+                 `.drop()` discards it
+pub fn f() { 1_i32 }
+             ^^^^^
+"
+            ),
+        }
+    );
+}
+
+#[test]
+fn packages_that_depend_on_each_other_are_not_loaded() {
+    let manifest = |name: &str, other: &str| {
+        format!("name = \"mona.{name}\"\ndependencies = ({other}: (path: \"../{other}\"))")
+    };
+    let (a, b) = (manifest("a", "b"), manifest("b", "a"));
+    let packages = folder(
+        "cycle",
+        &[
+            ("a/package.hype", a.as_bytes()),
+            ("a/src/main.hype", b"fn main() { }"),
+            ("b/package.hype", b.as_bytes()),
+            ("b/src/lib.hype", b""),
+        ],
+    );
+    assert_eq!(
+        hype(&packages.join("a"), &["check"]),
+        Run {
+            status: Some(1),
+            stdout: String::new(),
+            stderr: String::from(
+                "package.hype: error: the package depends on itself: . -> ../b -> ../b/../a\n"
+            ),
+        }
     );
 }

@@ -11,10 +11,15 @@ pub(crate) enum Command {
     /// Report every error in a package.
     Check {
         package: PathBuf,
+        /// What the program is checked for: this machine where none is named.
+        target: Option<Target>,
     },
     /// Run a package's program in the compiler's interpreter.
     Interpret {
         package: PathBuf,
+        /// What the program is compiled for, as `target()` gives it: this machine where none
+        /// is named.
+        target: Option<Target>,
     },
     /// Compile a package's program to an executable.
     Build {
@@ -50,9 +55,11 @@ Commands:
   run          Build a package's program for this machine and run it
   help         Print this text
 
+Options of check, interpret and build:
+  --target <arch>-<os>    What the program is compiled for, as aarch64-linux: this machine
+                          where none is named
+
 Options of build:
-  --target <arch>-<os>    What the executable runs on, as aarch64-linux: this machine where
-                          none is named
   --output <path>         Where the executable is written: build/<target>/<package> in the
                           package where none is named
 
@@ -63,7 +70,10 @@ A package is a folder with a `package.hype` and a `src`: the current folder wher
     pub(crate) fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Self, UsageError> {
         let mut args = args.into_iter();
         let name = args.next().ok_or(UsageError::NoCommand)?;
-        let takes_options = name == "build";
+        let takes_target = ["check", "interpret", "build"]
+            .iter()
+            .any(|command| name == *command);
+        let takes_output = name == "build";
         let is_command = ["check", "interpret", "build", "run", "help", "--help", "-h"]
             .iter()
             .any(|command| name == *command);
@@ -82,8 +92,8 @@ A package is a folder with a `package.hype` and a `src`: the current folder wher
                 continue;
             }
             let option = match argument.to_str() {
-                Some("--target") if takes_options => "--target",
-                Some("--output") if takes_options => "--output",
+                Some("--target") if takes_target => "--target",
+                Some("--output") if takes_output => "--output",
                 _ => return Err(UsageError::UnknownOption(argument)),
             };
             let value = args.next().ok_or(UsageError::NoValue { option })?;
@@ -106,8 +116,8 @@ A package is a folder with a `package.hype` and a `src`: the current folder wher
         } = arguments;
         let package = package.unwrap_or_else(|| PathBuf::from("."));
         Ok(match name.to_str() {
-            Some("check") => Self::Check { package },
-            Some("interpret") => Self::Interpret { package },
+            Some("check") => Self::Check { package, target },
+            Some("interpret") => Self::Interpret { package, target },
             Some("build") => Self::Build {
                 package,
                 target,
@@ -132,26 +142,46 @@ mod tests {
         assert_eq!(
             parse(&["check", "games/pong"]),
             Ok(Command::Check {
-                package: PathBuf::from("games/pong")
+                package: PathBuf::from("games/pong"),
+                target: None,
             })
         );
         // The current folder where no package is named.
         assert_eq!(
             parse(&["check"]),
             Ok(Command::Check {
-                package: PathBuf::from(".")
+                package: PathBuf::from("."),
+                target: None,
             })
         );
         assert_eq!(
             parse(&["interpret", "games/pong"]),
             Ok(Command::Interpret {
-                package: PathBuf::from("games/pong")
+                package: PathBuf::from("games/pong"),
+                target: None,
             })
         );
         assert_eq!(
             parse(&["interpret"]),
             Ok(Command::Interpret {
-                package: PathBuf::from(".")
+                package: PathBuf::from("."),
+                target: None,
+            })
+        );
+        // A check and a run in the compiler are for a target too.
+        let macos = Target::from_name("aarch64-macos");
+        assert_eq!(
+            parse(&["check", "--target", "aarch64-macos", "pong"]),
+            Ok(Command::Check {
+                package: PathBuf::from("pong"),
+                target: macos,
+            })
+        );
+        assert_eq!(
+            parse(&["interpret", "pong", "--target", "aarch64-macos"]),
+            Ok(Command::Interpret {
+                package: PathBuf::from("pong"),
+                target: macos,
             })
         );
         assert_eq!(
@@ -239,8 +269,8 @@ mod tests {
             parse(&["build", "--target=aarch64-linux"]),
             option("--target=aarch64-linux")
         );
-        // Only `build` takes an option.
-        for command in ["check", "interpret", "run", "help"] {
+        // `run` is for this machine, and `build` alone writes a file.
+        for command in ["run", "help"] {
             assert_eq!(
                 parse(&[command, "--target", "aarch64-linux"]),
                 option("--target")

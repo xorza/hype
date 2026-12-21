@@ -161,7 +161,9 @@ impl<'a> Elaborator<'a> {
             self.steps.push(Step { place, flag: None });
             return;
         }
-        if paths.with_inner(path).count() == 1 {
+        // An enum is ended whole: what a pattern takes out of it, it takes apart before
+        // anything ends, so its parts lack their values together.
+        if paths.with_inner(path).count() == 1 || program.is_enum(ty) {
             self.flagged.insert(path);
             let flag = Some(path);
             self.steps.push(Step { place, flag });
@@ -172,12 +174,12 @@ impl<'a> Elaborator<'a> {
         let holds = state.maybe_init.contains(path);
         let lacks = state.maybe_uninit.contains(path);
         for field in 0..program.field_count(ty) {
-            let field_ty = program.field(ty, field).ty;
+            let field_ty = program.field_ty(ty, field);
             if !program.needs_drop(field_ty) {
                 continue;
             }
             let place = self.field(place, field);
-            if let Some(inner) = paths.field(path, field) {
+            if let Some(inner) = paths.field(path, Projection::Field(field)) {
                 self.decide_path(inner, place, field_ty, state);
             } else if holds {
                 if lacks {
@@ -226,7 +228,7 @@ impl<'a> Elaborator<'a> {
     fn follow(&mut self, effect: Effect, node: NodeId) {
         let paths = &self.flow.paths;
         match effect {
-            Effect::Move(place) => {
+            Effect::Move(place) | Effect::Deinit(place) => {
                 let moved = paths.find(&self.mir, place).path;
                 self.set_flags(moved, false, node);
             }
@@ -345,6 +347,11 @@ impl<'a> Elaborator<'a> {
                     let path = found.is_exact.then_some(found.path);
                     self.steps_to(steps, path, self.number(next), node)
                 }
+                Terminator::Assert { cond, kind, next } => Terminator::Assert {
+                    cond,
+                    kind,
+                    next: self.number(next),
+                },
                 Terminator::Return => Terminator::Return,
             };
             let end = index::from_usize(self.statements.len());

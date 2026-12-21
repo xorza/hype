@@ -1,0 +1,33 @@
+src/main.hype:4:21: error: `from` converts a number, and this is `bool`
+    let a = u8.from(flag)
+                    ^^^^
+src/main.hype:5:13: error: `wrapping_from` keeps the low bits of an integer, and `f32` is a float
+    let b = f32.wrapping_from(1_i32)
+            ^^^
+src/main.hype:6:31: error: `wrapping_from` keeps the low bits of an integer, and `f64` is a float
+    let c = i32.wrapping_from(x)
+                              ^
+src/main.hype:7:13: error: expected 1 argument, found 2
+    let d = u8.from(1_i32, 2_i32)
+            ^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:8:21: error: a call does not name its arguments
+    let e = u8.from(value: 1_i32)
+                    ^^^^^^^^^^^^
+src/main.hype:9:21: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    let f = u8.from(5)
+                    ^
+src/main.hype:10:16: error: `u8` has no method `parse`
+    let g = u8.parse(1_i32)
+               ^^^^^
+src/main.hype:14:15: error: `f64` has no method `wrapping_add`
+    let a = x.wrapping_add(1.0)
+              ^^^^^^^^^^^^
+src/main.hype:15:18: error: `bool` has no method `wrapping_add`
+    let b = flag.wrapping_add(true)
+                 ^^^^^^^^^^^^
+src/main.hype:16:31: error: expected `u8`, found `i32`
+    let c = 1_u8.wrapping_add(1_i32)
+                              ^^^^^
+src/main.hype:17:13: error: expected 1 argument, found 0
+    let d = 1_u8.wrapping_add()
+            ^^^^^^^^^^^^^^^^^^^

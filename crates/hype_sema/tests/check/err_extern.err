@@ -43,3 +43,27 @@ unsafe extern fn debug_str(s: &Str, w: &mut Str, n: &i64) -> &Str
 src/main.hype:14:27: error: an `extern` function takes and returns only numbers, `bool` and raw pointers
 unsafe extern fn print(s: &Str)
                           ^^^^
+src/main.hype:18:16: error: only an `extern` function takes more arguments, past `...`
+fn own(x: i32, ...) { }
+               ^^^
+src/main.hype:22:9: error: expected at least 2 arguments, found 1
+        fcntl(1).drop()
+        ^^^^^^^^
+src/main.hype:23:21: error: an argument past `...` is an `i32`, `u32`, `i64`, `u64`, `isize`, `usize`, `f64` or a raw pointer, not `u8`
+        fcntl(1, 0, 1_u8, 2_i16, 0.5_f32, &path, path).drop()
+                    ^^^^
+src/main.hype:23:27: error: an argument past `...` is an `i32`, `u32`, `i64`, `u64`, `isize`, `usize`, `f64` or a raw pointer, not `i16`
+        fcntl(1, 0, 1_u8, 2_i16, 0.5_f32, &path, path).drop()
+                          ^^^^^
+src/main.hype:23:34: error: an argument past `...` is an `i32`, `u32`, `i64`, `u64`, `isize`, `usize`, `f64` or a raw pointer, not `f32`
+        fcntl(1, 0, 1_u8, 2_i16, 0.5_f32, &path, path).drop()
+                                 ^^^^^^^
+src/main.hype:23:43: error: an argument past `...` is an `i32`, `u32`, `i64`, `u64`, `isize`, `usize`, `f64` or a raw pointer, not `&*u8`
+        fcntl(1, 0, 1_u8, 2_i16, 0.5_f32, &path, path).drop()
+                                          ^^^^^
+src/main.hype:24:21: error: an argument past `...` is an `i32`, `u32`, `i64`, `u64`, `isize`, `usize`, `f64` or a raw pointer, not `Pair`
+        fcntl(1, 0, pair.move()).drop()
+                    ^^^^
+src/main.hype:25:21: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+        fcntl(1, 0, 420).drop()
+                    ^^^

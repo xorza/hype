@@ -5,6 +5,7 @@ use core::fmt::Write as _;
 use hype_source::{SourceFile, Span};
 
 use hype_syntax::FloatType;
+use hype_target::Target;
 
 use super::*;
 
@@ -15,7 +16,7 @@ const CALLS_MAX: u32 = 10_000;
 /// A program of one module, `main`, with nothing wrong, and its `fn main`.
 struct Checked {
     program: Program,
-    entry: DefId,
+    entry: InstanceId,
 }
 
 /// How a run ended, and what it gave `debug_i64` until then.
@@ -29,11 +30,14 @@ impl Checked {
     /// Each program prints through `debug_i64`, which the test answers.
     fn new(main: &str) -> Self {
         let file = |name: &str, text: String| SourceFile::new(String::from(name), text).unwrap();
-        let mut program = Program::default();
-        let package = program.add_package(file(
-            "package.hype",
-            String::from("name = \"test.program\"\nunsafe = true"),
-        ));
+        let mut program = Program::new(Target::from_name("aarch64-linux").unwrap());
+        let package = program.add_package(
+            file(
+                "package.hype",
+                String::from("name = \"test.program\"\nunsafe = true"),
+            ),
+            "program",
+        );
         let main = format!("unsafe extern fn debug_i64(x: i64)\n{main}");
         program.add_module(package, &["main"], file("src/main.hype", main));
         program.check();
@@ -57,8 +61,8 @@ impl Checked {
         let mut machine = Machine::new(fuel, calls_max);
         let mut outcome = machine.call(program, self.entry);
         let mut printed = Vec::new();
-        while let Outcome::Extern(call) = outcome {
-            assert_eq!(program.name(call.callee), "debug_i64");
+        while let Outcome::Extern(ExternCall::Function { callee }) = outcome {
+            assert_eq!(program.name(callee), "debug_i64");
             let &[ExternArg::Value(Value::Int { ty, bits })] = machine.args() else {
                 panic!("`debug_i64` takes one integer, not {:?}", machine.args());
             };
@@ -75,7 +79,7 @@ impl Checked {
     }
 
     fn text(&self) -> &str {
-        self.program.files()[self.program.def_file(self.entry)].text()
+        self.program.files()[self.program.def_file(self.program.instance(self.entry).def)].text()
     }
 
     /// Where `text` is first written in the module.
@@ -89,7 +93,7 @@ impl Checked {
     }
 
     fn at_offset(&self, start: usize, text: &str) -> Location {
-        let file = self.program.def_file(self.entry);
+        let file = self.program.def_file(self.program.instance(self.entry).def);
         let offset = |offset: usize| u32::try_from(offset).unwrap();
         Location {
             file,
@@ -397,9 +401,13 @@ fn an_external_call_waits_for_a_result_of_its_type() {
 unsafe extern fn get(flag: bool, x: f32, n: i7) -> i64
 unsafe extern fn exit(status: i32) -> Never
 unsafe extern fn debug_str(text: &Str, other: &Str)
+unsafe extern fn fcntl(fd: i32, ...) -> i32
 
 fn main() {
     let x = unsafe { get(true, 1.5, -3) }
+    let p: *i64 = &x
+    let n = 7_u32
+    unsafe { fcntl(2, p, n, -1_i64, 0.5_f64).drop() }
     let s = "é\t!"
     let r = &s
     unsafe { debug_str(*r, "") }
@@ -408,10 +416,10 @@ fn main() {
 }"#;
     let Checked { program, entry } = Checked::new(main);
     let mut machine = Machine::new(u64::MAX, CALLS_MAX);
-    let Outcome::Extern(call) = machine.call(&program, entry) else {
+    let Outcome::Extern(ExternCall::Function { callee }) = machine.call(&program, entry) else {
         panic!("the run stops at `get`");
     };
-    assert_eq!(program.name(call.callee), "get");
+    assert_eq!(program.name(callee), "get");
     let i64 = int::named("i64");
     let minus_three = Value::Int {
         ty: int::named("i7"),
@@ -429,11 +437,45 @@ fn main() {
     assert_eq!(machine.resume(&program, Value::Unit), Err(WrongType));
     assert_eq!(machine.resume(&program, Value::Bool(true)), Err(WrongType));
     assert_eq!(machine.resume(&program, minus_three), Err(WrongType));
-    let Ok(Outcome::Extern(call)) = machine.resume(&program, Value::Int { ty: i64, bits: 41 })
+    let Ok(Outcome::Extern(ExternCall::Function { callee })) =
+        machine.resume(&program, Value::Int { ty: i64, bits: 41 })
     else {
+        panic!("the run stops at `fcntl`");
+    };
+    assert_eq!(program.name(callee), "fcntl");
+    // Past `...` each argument of its own type: a pointer, a binding's and literals'.
+    assert_eq!(
+        machine.args(),
+        [
+            ExternArg::Value(Value::Int {
+                ty: int::named("i32"),
+                bits: 2,
+            }),
+            ExternArg::Pointer,
+            ExternArg::Value(Value::Int {
+                ty: int::named("u32"),
+                bits: 7,
+            }),
+            ExternArg::Value(Value::Int {
+                ty: i64,
+                bits: u64::MAX,
+            }),
+            ExternArg::Value(Value::Float {
+                ty: FloatType::F64,
+                bits: 0.5_f64.to_bits(),
+            }),
+        ]
+    );
+    let Ok(Outcome::Extern(ExternCall::Function { callee })) = machine.resume(
+        &program,
+        Value::Int {
+            ty: int::named("i32"),
+            bits: 0,
+        },
+    ) else {
         panic!("the run stops at `debug_str`");
     };
-    assert_eq!(program.name(call.callee), "debug_str");
+    assert_eq!(program.name(callee), "debug_str");
     // Each text is the bytes it refers to: through a reference, and a literal's own.
     let &[ExternArg::Text(text), ExternArg::Text(other)] = machine.args() else {
         panic!("`debug_str` takes two texts, not {:?}", machine.args());
@@ -447,19 +489,23 @@ fn main() {
         .find(|value| matches!(value, Value::Str(_)));
     assert_eq!(machine.resume(&program, *literal.unwrap()), Err(WrongType));
 
-    let Ok(Outcome::Extern(call)) = machine.resume(&program, Value::Unit) else {
+    let Ok(Outcome::Extern(ExternCall::Function { callee })) =
+        machine.resume(&program, Value::Unit)
+    else {
         panic!("the run stops at `debug_i64`");
     };
-    assert_eq!(program.name(call.callee), "debug_i64");
+    assert_eq!(program.name(callee), "debug_i64");
     assert_eq!(
         machine.args(),
         [ExternArg::Value(Value::Int { ty: i64, bits: 42 })]
     );
 
-    let Ok(Outcome::Extern(call)) = machine.resume(&program, Value::Unit) else {
+    let Ok(Outcome::Extern(ExternCall::Function { callee })) =
+        machine.resume(&program, Value::Unit)
+    else {
         panic!("the run stops at `exit`");
     };
-    assert_eq!(program.name(call.callee), "exit");
+    assert_eq!(program.name(callee), "exit");
     // A function that does not return has no result to give.
     assert_eq!(machine.resume(&program, Value::Unit), Err(WrongType));
 }
@@ -474,11 +520,11 @@ fn a_run_that_ended_has_no_arguments() {
 }
 
 #[test]
-#[should_panic(expected = "the program is checked and has no error")]
+#[should_panic(expected = "an instance of a program that runs has its body")]
 fn a_program_with_an_error_is_not_run() {
     let file = |name: &str, text: &str| SourceFile::new(name.into(), text.into()).unwrap();
-    let mut program = Program::default();
-    let package = program.add_package(file("package.hype", "name = \"test.program\""));
+    let mut program = Program::new(Target::from_name("aarch64-linux").unwrap());
+    let package = program.add_package(file("package.hype", "name = \"test.program\""), "program");
     program.add_module(
         package,
         &["main"],

@@ -13,25 +13,25 @@ src/main.hype:12:9: error: `i32` has no field `y`
 src/main.hype:13:14: error: `i32` has no field `x`
     number().x.drop()
              ^
-src/main.hype:14:13: error: the field `y` is not set
+src/main.hype:14:13: error: the field `y` is missing
     let a = Point(x: 1)
             ^^^^^^^^^^^
-src/main.hype:15:13: error: the field `x` is not set
+src/main.hype:15:13: error: the field `x` is missing
     let b = Point()
             ^^^^^^^
-src/main.hype:15:13: error: the field `y` is not set
+src/main.hype:15:13: error: the field `y` is missing
     let b = Point()
             ^^^^^^^
-src/main.hype:16:19: error: a struct value names each field, as `x: 0`
+src/main.hype:16:19: error: each field is written with its name, as `x: 0`
     let c = Point(1, 2)
                   ^
-src/main.hype:16:22: error: a struct value names each field, as `x: 0`
+src/main.hype:16:22: error: each field is written with its name, as `x: 0`
     let c = Point(1, 2)
                      ^
 src/main.hype:17:31: error: `Point` has no field `z`
     let d = Point(x: 1, y: 2, z: 3)
                               ^
-src/main.hype:18:25: error: the field `x` is set twice
+src/main.hype:18:25: error: the field `x` is written twice
     let e = Point(x: 1, x: 2, y: 3)
                         ^
 src/main.hype:19:19: error: `Empty` has no field `x`

@@ -48,6 +48,8 @@ pub enum SyntaxErrorKind {
     },
     /// An attribute or `pub` before an item that takes neither.
     Unmarkable,
+    /// `...` before another parameter.
+    VariadicNotLast,
     /// `async`, `unsafe`, `extern` or `pub` before `fn`, after a word it stands before.
     WordOrder,
     /// An item where a statement stands, in a body.
@@ -108,6 +110,7 @@ impl SyntaxErrorKind {
             }
             Self::FloatSuffixOnPrefixed => "a float type cannot follow a number with a base prefix",
             Self::Unmarkable => "an attribute or `pub` cannot stand before this",
+            Self::VariadicNotLast => "`...` is the last parameter",
             Self::WordOrder => {
                 "the words before `fn` stand in one order: `pub async unsafe extern fn`"
             }

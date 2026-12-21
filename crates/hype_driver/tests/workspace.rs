@@ -43,7 +43,12 @@ const USES: [Uses; 9] = [
     },
     Uses {
         name: "hype_sema",
-        crates: &["hype_collections", "hype_source", "hype_syntax"],
+        crates: &[
+            "hype_collections",
+            "hype_source",
+            "hype_syntax",
+            "hype_target",
+        ],
         tests: &["hype_corpus"],
     },
     Uses {

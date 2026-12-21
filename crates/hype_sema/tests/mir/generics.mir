@@ -1,0 +1,155 @@
+main.pair
+    _0: Pair[A, B]
+    _1: A first
+    _2: B second
+bb0:
+    _0 = Pair[A, B](first: move _1, second: move _2)
+    return
+main.second
+    _0: B
+    _1: Pair[A, B] pair
+    _2: A first
+    _3: B second
+    _4: A
+bb0:
+    StorageLive(_2)
+    StorageLive(_3)
+    _2 = move _1.first
+    _3 = move _1.second
+    Deinit(_1)
+    goto bb1
+bb1:
+    StorageLive(_4)
+    _4 = move _2
+    drop _4 -> bb2
+bb2:
+    StorageDead(_4)
+    _0 = move _3
+    StorageDead(_3)
+    StorageDead(_2)
+    return
+main.both
+    _0: Pair[T, T]
+    _1: T x
+    _2: T y
+bb0:
+    _0 = call main.pair[T, T](move _1, move _2) -> bb1
+bb1:
+    return
+main.left
+    _0: usize
+    _1: Buffer[N] buffer
+bb0:
+    _0 = Sub(N, _1.used)
+    drop _1 -> bb1
+bb1:
+    return
+main.main
+    _0: ()
+    _1: Pair[i64, i64] p
+    _2: i64 s
+    _3: usize l
+    _4: Buffer[8]
+    _5: u8 q
+    _6: Pair[bool, u8]
+bb0:
+    StorageLive(_1)
+    _1 = call main.both[i64](1_i64, 2_i64) -> bb1
+bb1:
+    StorageLive(_2)
+    _2 = call main.second[i64, i64](move _1) -> bb2
+bb2:
+    StorageLive(_3)
+    StorageLive(_4)
+    _4 = Buffer[8](used: 3_usize)
+    _3 = call main.left[8](move _4) -> bb3
+bb3:
+    StorageDead(_4)
+    StorageLive(_5)
+    StorageLive(_6)
+    _6 = call main.pair[bool, u8](true, 2_u8) -> bb4
+bb4:
+    _5 = call main.second[bool, u8](move _6) -> bb5
+bb5:
+    StorageDead(_6)
+    StorageDead(_5)
+    StorageDead(_3)
+    StorageDead(_2)
+    StorageDead(_1)
+    return
+main.both[i64]
+    _0: Pair[i64, i64]
+    _1: i64 x
+    _2: i64 y
+bb0:
+    _0 = call main.pair[i64, i64](move _1, move _2) -> bb1
+bb1:
+    return
+main.second[i64, i64]
+    _0: i64
+    _1: Pair[i64, i64] pair
+    _2: i64 first
+    _3: i64 second
+    _4: i64
+bb0:
+    StorageLive(_2)
+    StorageLive(_3)
+    _2 = move _1.first
+    _3 = move _1.second
+    Deinit(_1)
+    goto bb1
+bb1:
+    StorageLive(_4)
+    _4 = move _2
+    drop _4 -> bb2
+bb2:
+    StorageDead(_4)
+    _0 = move _3
+    StorageDead(_3)
+    StorageDead(_2)
+    return
+main.left[8]
+    _0: usize
+    _1: Buffer[8] buffer
+bb0:
+    _0 = Sub(8_usize, _1.used)
+    drop _1 -> bb1
+bb1:
+    return
+main.pair[bool, u8]
+    _0: Pair[bool, u8]
+    _1: bool first
+    _2: u8 second
+bb0:
+    _0 = Pair[bool, u8](first: move _1, second: move _2)
+    return
+main.second[bool, u8]
+    _0: u8
+    _1: Pair[bool, u8] pair
+    _2: bool first
+    _3: u8 second
+    _4: bool
+bb0:
+    StorageLive(_2)
+    StorageLive(_3)
+    _2 = move _1.first
+    _3 = move _1.second
+    Deinit(_1)
+    goto bb1
+bb1:
+    StorageLive(_4)
+    _4 = move _2
+    drop _4 -> bb2
+bb2:
+    StorageDead(_4)
+    _0 = move _3
+    StorageDead(_3)
+    StorageDead(_2)
+    return
+main.pair[i64, i64]
+    _0: Pair[i64, i64]
+    _1: i64 first
+    _2: i64 second
+bb0:
+    _0 = Pair[i64, i64](first: move _1, second: move _2)
+    return

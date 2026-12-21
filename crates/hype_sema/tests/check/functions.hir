@@ -70,7 +70,7 @@ main.main() -> ()
         then: Block: Never
           value: Call exit: Never
             Literal 1: i32
-    value: If: ()
+    If: ()
       cond: And: bool
         Call is_even: bool
           Literal 10: u32
@@ -80,3 +80,33 @@ main.main() -> ()
           Literal 120: u64
       then: Block: Never
         value: Call quit: Never
+    Let name: Array[u8, 2]
+      Array: Array[u8, 2]
+        Literal 97: u8
+        Literal 0: u8
+    Let path: *u8
+      Pointer: *u8
+        Ref: &u8
+          Index: u8
+            Binding name: Array[u8, 2]
+            index: Literal 0: usize
+    Let mode: u32
+      Literal 420: u32
+    value: Block: ()
+      Drop: ()
+        Call open: i32
+          Binding path: *u8
+          Literal 0: i32
+      Drop: ()
+        Call open: i32
+          Binding path: *u8
+          Literal 1537: i32
+          Binding mode: u32
+      value: Drop: ()
+        Call open: i32
+          Binding path: *u8
+          Literal 1: i32
+          Literal -1: i64
+          Literal 2: usize
+          Literal 0.5: f64
+          Binding path: *u8

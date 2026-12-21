@@ -1,0 +1,3 @@
+--- stderr
+undefined_out_of_bounds/src/main.hype:5:14: error: a value is read or written past its end, or a pointer moved past it
+--- status 1

@@ -30,8 +30,9 @@ one direction, each after the crates it uses:
   output beside each, a case split into the files of a package, and the mutations of a case that
   a stage must survive.
 
-Beside them, `editors/` holds the tree-sitter grammars, the Zed extension and the VS Code one,
-with an [`AGENTS.md`](editors/AGENTS.md) of their own.
+Beside them, `library/` holds the standard library, `std`, an ordinary package a program
+names among its dependencies, and `editors/` the tree-sitter grammars, the Zed extension and
+the VS Code one, with an [`AGENTS.md`](editors/AGENTS.md) of their own.
 
 Decisions:
 
@@ -107,10 +108,16 @@ it fast.
   print, `.err`, for one with any; its `tests/mir/` holds the blocks each body runs in, `.mir`.
   `hype_driver`'s `tests/run/` holds what a program gives however it runs, `.out`: what it
   prints, what the compiler says of how it ended, and the status. Beside it `tests/interpret/`
-  holds what `hype interpret` alone meets, as the bound of its stack, and `tests/build/` the
-  programs `hype build` refuses. A case of these is a package: a line `//- world.map` starts the module of that path, `//- package` the
+  holds what `hype interpret` alone meets, as the bound of its stack, `tests/build/` the
+  programs `hype build` refuses, and `tests/target/` what a program gives on each target: its
+  build, and where it builds its run in the interpreter, which an executable gives too where
+  the machine is that target. A case of these is a package: a line `//- world.map` starts the module of that path, `//- package` the
   manifest, and what stands before the first is `main`, as rust-analyzer's fixtures are split at
   [`//- /path`](https://github.com/rust-lang/rust-analyzer/blob/master/crates/test-fixture/src/lib.rs).
+  A line `//- json/package` starts the manifest of a dependency in the folder `json` beside
+  them, and `//- json/parse` its module, which a manifest names as `(path: "json")`. The
+  repository's `library` is copied beside the cases of `hype_driver`, so one names the standard
+  library as `(path: "../library/std")`.
   A manifest names its package `corpus.<case>`, as the one a case without a manifest is given:
   `tests/run/` looks for a case's executable under that name.
 - **A `tests/run/` case runs twice, and the two must agree**: in the interpreter, and as the

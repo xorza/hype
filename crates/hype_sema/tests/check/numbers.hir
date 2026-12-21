@@ -1,0 +1,53 @@
+main.conversions(n: i32, x: f64, big: u64) -> ()
+  Block: ()
+    Let byte: u8
+      Convert Exact to u8: u8
+        Binding n: i32
+    Let wide: i64
+      Convert Exact to i64: i64
+        Binding n: i32
+    Let whole: i32
+      Convert Exact to i32: i32
+        Binding x: f64
+    Let float: f32
+      Convert Exact to f32: f32
+        Binding x: f64
+    Let unsigned: u64
+      Convert Exact to u64: u64
+        Binding n: i32
+    Let wrapped: i8
+      Convert Wrapping to i8: i8
+        Binding big: u64
+    Let checked: Option[u3]
+      Block: Option[u3]
+        Let checked_from: i32
+          Binding n: i32
+        value: If: Option[u3]
+          cond: Convert Fits to u3: bool
+            Binding checked_from: i32
+          then: Variant Some: Option[u3]
+            value: Convert Exact to u3: u3
+              Binding checked_from: i32
+          else: Variant None: Option[u3]
+    Let parsed: f64
+      Convert Exact to f64: f64
+        Literal 5: u8
+main.wrapping(a: u8, r: &i32) -> i32
+  Block: i32
+    Let sum: u8
+      MulWrapping: u8
+        AddWrapping: u8
+          Binding a: u8
+          Literal 1: u8
+        Binding a: u8
+    Let product: i32
+      SubWrapping: i32
+        Deref: i32
+          Binding r: &i32
+        Literal 2: i32
+    Let literal: i32
+      AddWrapping: i32
+        Literal 5: i32
+        Deref: i32
+          Binding r: &i32
+    value: Binding product: i32

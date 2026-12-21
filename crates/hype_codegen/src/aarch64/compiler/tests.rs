@@ -19,10 +19,19 @@ struct Written {
     links: Vec<Link>,
 }
 
-/// Every function of a program's executable, in the order written.
+/// Every function of a program's executable for Linux, in the order written.
 fn written(source: &str) -> Result<Vec<Written>, CodegenError> {
-    let (program, entry) = fixture::program(source);
-    let mut compiler = Compiler::new(System::Linux);
+    written_on(source, System::Linux)
+}
+
+/// Every function of a program's executable for `system`, in the order written.
+fn written_on(source: &str, system: System) -> Result<Vec<Written>, CodegenError> {
+    let target = match system {
+        System::Linux => fixture::LINUX,
+        System::Macos => fixture::MACOS,
+    };
+    let (program, entry) = fixture::program_for(source, target);
+    let mut compiler = Compiler::new(system);
     let mut functions = Vec::new();
     while let Some(item) = compiler.write_next(&program, entry)? {
         let name = match item {
@@ -30,7 +39,10 @@ fn written(source: &str) -> Result<Vec<Written>, CodegenError> {
             Item::Panic => String::from("panic"),
             Item::DebugI64 => String::from("debug_i64"),
             Item::DebugStr => String::from("debug_str"),
-            Item::Def(def) => String::from(program.name(def)),
+            Item::Heap(runtime) => {
+                format!("heap.{}", program.name(program.instance(runtime).def))
+            }
+            Item::Instance(instance) => String::from(program.name(program.instance(instance).def)),
         };
         functions.push(Written {
             name,
@@ -206,6 +218,96 @@ fn main() {
 }
 
 #[test]
+fn a_system_call_passes_its_number_in_x8_on_linux_alone() {
+    let source = "@intrinsic
+unsafe fn syscall(number: usize, a: usize, b: usize, c: usize, d: usize, e: usize, f: usize) -> isize
+fn main() { unsafe { syscall(172, 1, 2, 3, 4, 5, 6) }.drop() }";
+    let functions = written_on(source, System::Linux).unwrap();
+    let main = functions.iter().find(|it| it.name == "main").unwrap();
+    let svc = words(&[Inst::Svc])[0];
+    let call = main.words.iter().position(|&word| word == svc).unwrap();
+    let mov = |rd, imm| Inst::MovZ { rd, imm, word: 0 };
+    // The six words from `x0` on, the number in `x8`, then the call; its result from `x0`.
+    assert_eq!(
+        main.words[call - 7..=call],
+        words(&[
+            mov(Reg::X0, 1),
+            mov(Reg::X1, 2),
+            mov(Reg::X2, 3),
+            mov(Reg::x(3), 4),
+            mov(Reg::x(4), 5),
+            mov(Reg::x(5), 6),
+            mov(Reg::X8, 172),
+            Inst::Svc,
+        ])[..]
+    );
+    assert!(matches!(
+        written_on(source, System::Macos),
+        Err(CodegenError::NoSyscall { .. })
+    ));
+}
+
+#[test]
+fn an_argument_past_dots_is_passed_on_the_stack() {
+    let functions = written_on(
+        "unsafe extern fn open(path: *u8, flags: i32, ...) -> i32
+fn opened(path: *u8) -> i32 { unsafe { open(path, 1537, 420_u32) } }
+fn main() {
+    let name = [97_u8, 0]
+    opened(&name[0]).drop()
+}",
+        System::Macos,
+    )
+    .unwrap();
+    let opened = functions.iter().find(|it| it.name == "opened").unwrap();
+    let blr = words(&[Inst::Blr { rn: Reg::X16 }])[0];
+    let call = opened.words.iter().position(|&word| word == blr).unwrap();
+    // `path` and `flags` in the first two registers, as named; `mode` in the first 8 bytes
+    // above the stack pointer, past them, at its own 4; then the library's function.
+    assert_eq!(
+        opened.words[call - 7..=call],
+        words(&[
+            Inst::Load {
+                kind: LoadKind::X,
+                rt: Reg::X0,
+                base: Reg::SP,
+                offset: 24,
+            },
+            Inst::MovZ {
+                rd: Reg::X1,
+                imm: 1537,
+                word: 0,
+            },
+            Inst::MovZ {
+                rd: Reg::X9,
+                imm: 420,
+                word: 0,
+            },
+            Inst::Store {
+                width: Width::W,
+                rt: Reg::X9,
+                base: Reg::SP,
+                offset: 0,
+            },
+            Inst::Adrp { rd: Reg::X16 },
+            Inst::Imm {
+                op: ImmOp::Add,
+                rd: Reg::X16,
+                rn: Reg::X16,
+                imm: 0,
+            },
+            Inst::Load {
+                kind: LoadKind::X,
+                rt: Reg::X16,
+                base: Reg::X16,
+                offset: 0,
+            },
+            Inst::Blr { rn: Reg::X16 },
+        ])[..]
+    );
+}
+
+#[test]
 fn an_external_function_is_one_the_compiler_provides() {
     let no_extern = |source: &str| match written(source) {
         Err(CodegenError::NoExtern { .. }) => true,
@@ -216,14 +318,19 @@ fn an_external_function_is_one_the_compiler_provides() {
     assert!(!no_extern(
         "unsafe extern fn debug_i64(x: i64)\nfn main() { unsafe { debug_i64(1) } }"
     ));
-    assert!(no_extern(
-        "unsafe extern fn debug_u64(x: i64)\nfn main() { unsafe { debug_u64(1) } }"
+    // Another name is the system library's, of which an executable for Linux links none.
+    assert!(matches!(
+        written("unsafe extern fn debug_u64(x: i64)\nfn main() { unsafe { debug_u64(1) } }"),
+        Err(CodegenError::NoLibrary { .. })
     ));
     assert!(no_extern(
         "unsafe extern fn debug_i64(x: u64)\nfn main() { unsafe { debug_i64(1) } }"
     ));
     assert!(no_extern(
         "unsafe extern fn debug_i64(x: i64, y: i64)\nfn main() { unsafe { debug_i64(1, 2) } }"
+    ));
+    assert!(no_extern(
+        "unsafe extern fn debug_i64(x: i64, ...)\nfn main() { unsafe { debug_i64(1) } }"
     ));
     assert!(no_extern(
         "unsafe extern fn debug_i64(x: i64) -> i64\nfn main() { unsafe { debug_i64(1).drop() } }"
