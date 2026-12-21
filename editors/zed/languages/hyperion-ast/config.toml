@@ -1,0 +1,4 @@
+name = "Hyperion AST"
+grammar = "hyperion_ast"
+path_suffixes = ["ast", "err"]
+tab_size = 2

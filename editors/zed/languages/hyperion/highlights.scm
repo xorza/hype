@@ -1,0 +1,214 @@
+; A later pattern wins over an earlier one, so the general ones come first.
+
+(name) @variable
+
+(field
+  name: (name) @property)
+
+(labeled
+  name: (name) @property)
+
+(field_decl
+  name: (name) @property)
+
+(entry
+  key: (name) @property)
+
+(call
+  callee: (name) @function)
+
+(call
+  callee: (field
+    name: (name) @function.method))
+
+; A type is written as an expression, so its name is told from a value's by its spelling alone.
+((name) @type
+  (#match? @type "^[A-Z]"))
+
+((name) @constant
+  (#match? @constant "^[A-Z][A-Z0-9_]+$"))
+
+; What a file sees with no `use` (DESIGN.md, "Modules").
+((name) @type.builtin
+  (#match? @type.builtin "^([iu]([1-9]|[1-5][0-9]|6[0-4])|[iu]size|f32|f64|bool)$"))
+
+((name) @type.builtin
+  (#any-of? @type.builtin "Str" "Fmt" "Type" "Never" "Array" "Option" "Result"))
+
+((name) @variant
+  (#any-of? @variant "Some" "None" "Ok" "Err"))
+
+(fn
+  name: (name) @function.definition)
+
+(param
+  name: (name) @variable.parameter)
+
+(closure_param
+  pattern: (name) @variable.parameter)
+
+((name) @variable.special
+  (#eq? @variable.special "self"))
+
+(wildcard) @variable.special
+
+(struct
+  name: (name) @type)
+
+(enum
+  name: (name) @type)
+
+(variant
+  name: (name) @variant)
+
+(trait
+  name: (name) @type.interface)
+
+(effect
+  name: (name) @type.interface)
+
+(impl
+  implemented: [
+    (name) @type.interface
+    (bracket
+      base: (name) @type.interface)
+  ])
+
+(type_param
+  name: (name) @type)
+
+(value_param
+  name: (name) @constant)
+
+(comptime_let
+  name: (name) @constant)
+
+(attribute
+  "@" @attribute)
+
+(attribute
+  value: (name) @attribute)
+
+(attribute
+  value: (call
+    callee: (name) @attribute))
+
+[
+  (int)
+  (float)
+] @number
+
+[
+  (true)
+  (false)
+] @boolean
+
+(char) @string
+
+(str) @string
+
+(escape) @string.escape
+
+(fmt_spec) @string.special
+
+(comment) @comment
+
+[
+  "("
+  ")"
+  "["
+  "]"
+  "{"
+  "}"
+] @punctuation.bracket
+
+[
+  "."
+  ","
+  ":"
+] @punctuation.delimiter
+
+; After the brackets, which match the braces of a substitution too.
+(subst
+  "{" @punctuation.special
+  "}" @punctuation.special) @embedded
+
+[
+  "="
+  "+="
+  "-="
+  "*="
+  "/="
+  "%="
+  "&="
+  "|="
+  "^="
+  "<<="
+  ">>="
+  ".."
+  "..="
+  "||"
+  "&&"
+  "=="
+  "!="
+  "<"
+  "<="
+  ">"
+  ">="
+  "|"
+  "^"
+  "&"
+  "<<"
+  ">>"
+  "+"
+  "-"
+  "*"
+  "/"
+  "%"
+  "!"
+  "?"
+  "->"
+  "=>"
+] @operator
+
+(closure
+  [
+    "|"
+    "||"
+  ] @punctuation.bracket)
+
+[
+  "comptime"
+  "defer"
+  "dyn"
+  "effect"
+  "enum"
+  "extern"
+  "fn"
+  "impl"
+  "let"
+  "move"
+  "mut"
+  "pub"
+  "struct"
+  "trait"
+  "unsafe"
+  "use"
+  "uses"
+  "with"
+] @keyword
+
+[
+  "catch"
+  "else"
+  "fail"
+  "for"
+  "if"
+  "in"
+  "loop"
+  "match"
+  "return"
+  "while"
+  (break)
+  (continue)
+] @keyword.control

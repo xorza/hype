@@ -22,6 +22,9 @@ one direction, each after the crates it uses:
 - **`hyperion_corpus`** — test support, a dev-dependency: a folder of cases with the expected
   output beside each.
 
+Beside them, `editors/` holds the tree-sitter grammars and the Zed extension, with an
+[`AGENTS.md`](editors/AGENTS.md) of their own.
+
 Decisions:
 
 - **Flat `crates/`, the folder named as the crate**, as matklad's

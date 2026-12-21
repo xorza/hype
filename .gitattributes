@@ -1,3 +1,10 @@
 # Every checkout holds the bytes the index holds, so a test reading a file it embeds sees the
 # same text on Windows as on Linux and macOS.
 * text=auto eol=lf
+
+# What `tree-sitter generate` writes: generated, as `tree-sitter init` marks it, and out of diffs,
+# where one change to a grammar rewrites thousands of its lines.
+editors/*/src/grammar.json linguist-generated -diff
+editors/*/src/node-types.json linguist-generated -diff
+editors/*/src/parser.c linguist-generated -diff
+editors/*/src/tree_sitter/** linguist-generated -diff
