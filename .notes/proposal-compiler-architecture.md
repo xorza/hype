@@ -464,7 +464,7 @@ states each as the language's rule; this section keeps the reasons and the sourc
 - **The library asks what it is built for, and holds each system's code as a module**: `std`
   declares `Target`, `Arch` and `Os` and `@intrinsic fn target() -> Target`, a value known at
   compile time, and `comptime if target().os == Os.Macos { macos.write(…) } else { … }` picks.
-  `sys/linux.hype`, over `syscall`, and `sys/macos.hype`, over `unsafe extern fn`s of the
+  `platform/linux.hype`, over `syscall`, and `platform/macos.hype`, over `unsafe extern fn`s of the
   system's library, are modules as any other, checked on every machine; the branch not taken
   alone is not. On macOS an external function that is reached is an import the loader binds, as
   the runtime's `write` and `_exit` are, and a `syscall` that is reached is
@@ -504,6 +504,94 @@ states each as the language's rule; this section keeps the reasons and the sourc
   escapes `DESIGN.md` takes. Refused: `Char`, beside `Str`, the one scalar with a capital;
   `rune`, Go's word, where `DESIGN.md` says character throughout. Cost: C's `char` is a byte,
   and a `Str` is still indexed by bytes.
+- **A binding may take a name that is already visible, and hides it from the next statement
+  on**: another binding's, a parameter's, an item's or a `use`'s, in its own block or one
+  inside. Its own initializer still reads the earlier one, `let n = clamp(n)`, and a hidden
+  value lives to the end of its own block, its borrows with it. A pattern binds a name once,
+  and two parameters of one function do not share one. As Rust's shadowing
+  ([reference: scopes](https://doc.rust-lang.org/reference/names/scopes.html#shadowing)).
+  Refused: the error batch 4 took, as Zig's "Identifiers are never allowed to hide other
+  identifiers" (research: Semantics), where a value refined in steps takes a name a step;
+  locals hiding items and no locals, a rule in two halves. Cost: two values under one name in
+  one function, and under explicit `.move()` a reader finds which one moved.
+- **A file or a folder under `src/` is named as a name is written, and no keyword**: one that
+  is not, as `my-file.hype`, `2d.hype` or `fn.hype`, is an error that names the file, where it
+  was a module that nothing could import. A name mistyped is caught where it is made. As Java
+  refuses a file whose name is not its class's. Refused: the module nothing imports, dead by
+  construction, beside a `use my_file` that finds no module; a file that is not read, as Rust
+  reads what a `mod` names, where a file drops out of the build without a word. Cost: no file
+  is parked under `src/` under a name of its own.
+- **What a `pub` item declares names only `pub` types, traits and effects**: a function's
+  parameters, result, bounds and `uses`, a `pub` field's type, a variant's payload, a trait
+  method's signature, as an argument of a type too, `Vec[Secret]`. What another module
+  receives it can write down, and a type whose insides are hidden is a `pub` struct with
+  private fields. A `pub` method of a private type is reached by nobody outside and is held to
+  nothing. As C#: "The return type and each of the types referenced in the formal parameter
+  list of a method must be at least as accessible as the method itself"
+  ([CS0050](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/compiler-messages/cs0050)).
+  Refused: allowed, as Go and Zig, and as Rust warns of it
+  ([rustc: `private_interfaces`](https://doc.rust-lang.org/rustc/lints/listing/warn-by-default.html#private-interfaces)),
+  where a value is held in a `let` and in no field or signature of the caller's, and Hype has
+  no warning. Cost: a function made `pub` may take a type with it.
+- **A trait's method and an effect's operation may be an `unsafe fn`, and the impl's says it
+  too**: a call needs an `unsafe` block through the type, a bound and a `dyn` alike, and such
+  a trait is declared and implemented only in a package that allows `unsafe`. The allocator
+  trait's `free` is one: a pointer it did not give, or given twice, is undefined. As Rust,
+  whose `GlobalAlloc` declares `unsafe fn alloc` and `unsafe fn dealloc`
+  ([std: `GlobalAlloc`](https://doc.rust-lang.org/std/alloc/trait.GlobalAlloc.html)). Refused:
+  every trait method safe to call, where `heap.free(p, size)` is written in safe code and the
+  guarantee has a hole where every container passes. Cost: a package with an allocator of its
+  own allows `unsafe`, which writing one needs.
+- **`T.from(x)` converts between any two number types and panics where the value does not
+  fit**, in every build, as `x + 10` does; `T.wrapping_from(x)` keeps the low bits, and
+  `T.checked_from(x)` is an `Option[T]`. A float to an integer drops its fraction toward
+  zero, as `/` does, and panics on a NaN or out of range; a number to a float rounds to the
+  nearest, and an `f64` too large for an `f32` is an infinity, as no operation on a float
+  panics. `char.from(n)` panics on a surrogate and above `0x10FFFF`, where
+  `char.checked_from(n)` is `None`. They are the numbers' own, as their operators are, for
+  every pair of 130 types; the `From` trait keeps the conversions that cannot fail. As Swift,
+  whose `init(_:)` is for "when you're sure that the value passed is representable in the new
+  type" and a runtime error otherwise, beside `init(exactly:)` and `init(truncatingIfNeeded:)`
+  ([Swift: `BinaryInteger`](https://developer.apple.com/documentation/swift/binaryinteger)).
+  Refused: `from` where every value fits and `try_from` elsewhere, as Rust, whose `From` "must
+  not fail" ([std: `From`](https://doc.rust-lang.org/std/convert/trait.From.html)): an `else`
+  at each narrowing of a value known to fit, in a program whose `+` panics with none. Cost: a
+  conversion can panic, and the call does not say which can.
+- **A struct's layout is promised to `unsafe` code only under `@layout(c)`**: its fields lie
+  in the order written, each at the next multiple of its alignment, and its size is rounded
+  up to the largest, C's rule. Its fields are numbers, `bool`, raw pointers, arrays of them
+  and structs so marked. Of any other struct, of an enum and of a tuple a program knows
+  `size_of` and `align_of` and no more. The marker adds a promise and changes no field, so
+  `DESIGN.md`'s "an attribute never changes a type" stands. As Rust's `#[repr(C)]`, beside a
+  default whose "ordering does not have to be the same as the order in which the fields are
+  specified" ([reference: type layout](https://doc.rust-lang.org/reference/type-layout.html)),
+  and Zig's `extern struct`. Refused: the order written promised for every struct, C's and
+  Go's way, after which the compiler never moves a field; no promise at all, where a
+  structure a system fills is read at offsets written as numbers, a set for each system. Cost:
+  two kinds of struct, and a marker that changes nothing until a struct's fields are moved.
+- **`main` returns nothing, a `u8`, or a `Result` of either, and a program ends with a status
+  only by returning one**: `fn main() -> u8` gives the status; under `Result[(), E]` or
+  `Result[u8, E]`, with an `E` that is shown and is not must-close, an error prints `error: `
+  and the error on standard error and ends with status 1. There is no `exit`: at the end every
+  `defer` has run and every block has closed. As Rust, whose `main` returns `()`, an
+  `ExitCode` or a `Result<T, E: Debug>`, "in case of a failure, `libc::EXIT_FAILURE`"
+  ([std: `Termination`](https://doc.rust-lang.org/std/process/trait.Termination.html)); a `u8`
+  is what Linux and macOS keep of a status. Refused: no `Result`, where each program that can
+  fail writes the same lines around its `main`; an `exit` operation beside them, as Rust's
+  `process::exit`, which leaves a must-close value unclosed with no panic. Cost: a status
+  decided deep in a program comes up as a value or an error, and `main` prints with no `Out`,
+  as a panic does.
+- **A program reads its arguments through an effect of the library, `Env`**:
+  `fn main() uses Env { let args = Env.args() … }`, a `&[&Str]` that lives as long as the
+  program, as an operation's result depends on no implementation. Reading them is reading the
+  outside world: it is declared as `Fs` is, and replaced in a test by `with Env = …`, whose
+  implementation gives a literal. `hype run` and `hype interpret` pass what follows `--`.
+  Refused: a parameter of `main`, beside the heap, as C's `main(argc, argv)` and Zig 0.16's
+  `std.process.Init`
+  ([Zig 0.16: Juicy Main](https://ziglang.org/download/0.16.0/release-notes.html#Juicy-Main)),
+  plain data passed down by hand; a function any code calls, as Rust's `std::env::args`, which
+  is global state. Cost: a function that reads its arguments is not deterministic by the
+  language's rule, for data that never changes.
 - **A destructor is the method of an `@lang` trait**:
   `impl Destroy for Vec[T, A] { fn destroy(self: &mut Self) { … } }`, as Rust's `Drop`
   ([std: `Drop`](https://doc.rust-lang.org/std/ops/trait.Drop.html)). It runs where the value's
@@ -1377,15 +1465,11 @@ test runner, threads, a language server.
 
 Small; `DESIGN.md` lists each under "Not decided yet", and each is asked when its item starts.
 
-- **Batch 4.** Whether a source file whose name `use` cannot write, as `my-file.hype`, is an
-  error. Until it is decided such a file is a module that is checked and that nothing imports.
-  Whether a binding may take a name that is already visible. Until it is decided it is an
-  error. Whether a `pub` item may name a private type in what it declares. Until it is decided
-  it may.
-- **Batch 13.** Whether a trait may declare an `unsafe fn`: until it is decided it may not.
-- **Batch 15.** How a number that may be no character becomes a `char`.
-- **Later.** Whether a struct's layout is promised to `unsafe` code. Whether `main` may return a
-  `Result`. How a program reads its arguments and ends with a status of its own.
+- **Batch 14.** What an argument that is not UTF-8 is, as a `Str` is UTF-8: until it is decided
+  `Env.args()` panics on one, as Rust's `args` "will panic during iteration if any argument to
+  the process is not valid Unicode"
+  ([std: `args`](https://doc.rust-lang.org/std/env/fn.args.html)). Whether `Env` gives the
+  environment's variables.
 
 # Part 2: Plan
 
@@ -1409,6 +1493,18 @@ The batches follow what each stands on, and three things come before their first
 
 ## Batch 7a: References and moves
 
+- [ ] A binding hides a name that is visible, from the statement after its own: the checker's
+  error of batch 4 goes, and a scope keeps the latest. Tests: `let n = clamp(n)` reads the
+  parameter; a binding that hides a function, and one in an inner block that ends; a hidden
+  value destroyed at its block's end, after the one that hides it; `let (a, a) = pair` and
+  two parameters of one name, each its error.
+- [ ] A file or a folder under `src/` whose name is no name, or a keyword, is an error at the
+  file, from `Program::add_module`. Tests: `my-file.hype`, `fn.hype` and a file under
+  `my-dir/`, each its error; `_private.hype` none.
+- [ ] A `pub` item that names a private type, trait or effect in what it declares is an error
+  at the name. Tests: a result, a parameter, a `pub` field, a variant's payload and
+  `Vec[Secret]`, each its error; a private field of a private type in a `pub` struct, and a
+  `pub` method of a private type, none.
 - [ ] `Machine::new` takes the bound on calls, and a call is charged 16 bytes of the 8 MiB:
   `hype interpret` passes none, a test 10 000. Tests: `interpret/too_deep` ends at the bytes;
   a `run/` case that recurses 20 000 deep, on both engines; a function with no locals that
@@ -1560,6 +1656,13 @@ The batches follow what each stands on, and three things come before their first
   `Option` in a function that returns a `Result`; a value already of the outer type is not
   wrapped twice; `else` after a `Result`; `if let` on an `Option` and on a `Result`, with a
   tuple pattern, with an `else` as a value, and on a value that is neither, refused.
+- [ ] The numbers' conversions, the compiler's for every pair: `T.from(x)`, `T.wrapping_from(x)`
+  and `T.checked_from(x)`, as an `Rvalue` that panics with `PanicKind::Overflow`, wraps, or
+  answers whether the value fit; `wrapping_add`, `wrapping_sub` and `wrapping_mul`, which
+  `DESIGN.md` names and no item held. Tests, on both engines: `u8.from(255_i32)` and the panic
+  at `256`; `i8.wrapping_from(200_u8)` is `-56`; `u3.checked_from(8_u8)` is `None` and of `7`
+  `Some(7)`; `i32.from(2.9_f64)` is `2`, of `-2.9` is `-2`, and a NaN and `2147483648.0`
+  panic; `f32.from(16777217_i32)` is `16777216.0`; `f32.from(1.0e39_f64)` is an infinity.
 - [ ] `for`: `a..b` as a `Range`, the two iteration traits, the lowering to `loop` and `match`.
   Tests: `0..0` and `0..1`; over `&` and `&mut` of an array; `break` and `continue` inside.
 
@@ -1578,17 +1681,23 @@ The batches follow what each stands on, and three things come before their first
 
 ## Batch 13a: Unsafe code, the target and destructors
 
-- [ ] `*T` and `*mut T`, copied, `*p` inside `unsafe`; `unsafe fn`, which the parser and
-  `Node::Fn` gain; `@intrinsic`, and the first of them: `size_of`, `align_of` and the pointer
+- [ ] `*T` and `*mut T`, copied, `*p` inside `unsafe`; `unsafe fn`, which the parser
+  reads already; `@intrinsic`, and the first of them: `size_of`, `align_of` and the pointer
   methods, each an `unsafe fn` where it has a condition, which move a pointer by elements and
   change what it points to, as `DESIGN.md` has no pointer operator but `*p` and no `as`. Tests:
   one case for each `Undefined`, exact; an `@intrinsic` the compiler does not know; an `unsafe
   fn` called outside a block, declared in a package without `unsafe = true` and given where a
   `fn()` is expected, each its error; an operation that needs a block in the body of one, outside
-  a block, refused.
+  a block, refused; an `unsafe fn` of a trait called through a bound and a `dyn` outside a
+  block, and an impl that writes it `fn`, or `unsafe fn` where the trait has `fn`, each its
+  error.
 - [ ] An external function is written `unsafe extern fn`: `Linkage` and the new mark checked
   together, every `extern fn` of the tests, the corpus, `README.md` and the editor grammars
   rewritten. Tests: a bare `extern fn`, its error and the fix it names.
+- [ ] `@layout(c)` on a struct: the marker, and the fields it takes. Tests: a struct of
+  `a: u8, b: i64, c: u8` under it is 24 bytes at 0, 8 and 16, read through a `*u8` on both
+  engines; a `String`
+  field, an enum and a tuple under it, and `@layout(d)`, each its error.
 - [ ] The target: `Program::new(target)`; `std`'s `Target`, `Arch` and `Os`, `@lang` items the
   compiler builds `target()`'s answer from; `--target` on `check` and `interpret`, which a
   machine that is no `Target` must pass, as for `build`; on macOS an external function that is
@@ -1608,10 +1717,11 @@ The batches follow what each stands on, and three things come before their first
 
 - [ ] `syscall`, in the interpreter as `Outcome::Extern` and in the backend as `svc`; `Heap`,
   `heap_alloc` and `heap_free`, the runtime's block, the library's allocator over `mmap`, which
-  `sys/linux.hype` asks of the kernel and `sys/macos.hype` of the system's library; the
-  allocator trait, and allocation through `&A`. Tests: the allocator on a state of the test's
-  own, in the interpreter: sizes at each class boundary, a block freed and given again,
-  alignments of 1 to 4096; a `run/` case that allocates and frees past one `mmap`.
+  `platform/linux.hype` asks of the kernel and `platform/macos.hype` of the system's library; the
+  allocator trait, whose `free` is an `unsafe fn`, and allocation through `&A`. Tests: the
+  allocator on a state of the test's own, in the interpreter: sizes at each class boundary, a
+  block freed and given again, alignments of 1 to 4096; a `run/` case that allocates and frees
+  past one `mmap`.
 - [ ] `std`: `Box`, `Vec`, `String`, an arena; `Box[fn]` and `Box[dyn T]`. Tests: `Vec[T]` is
   `Vec[T, Heap]` and holds no allocator; a `Vec[T, &Arena]` that outlives its arena, the exact
   `BorrowError`; a second free and a use after a free, each `Undefined`; a `Vec` of a must-close
@@ -1634,18 +1744,23 @@ The batches follow what each stands on, and three things come before their first
   error.
 - [ ] A call with an effect in a `comptime` binding is an error at the binding. Tests: one that
   calls a function that `uses Clock`.
-- [ ] `std`'s `Out`, `Fs` and `Clock` over `sys`, and the driver's table of answers for `hype
+- [ ] `std`'s `Out`, `Fs` and `Clock` over `platform`, and the driver's table of answers for `hype
   interpret`: Linux's system calls by number, macOS's functions by name. Tests: `DESIGN.md`'s `read`
   and `bad`; `run/` cases that write, that read a file of the case's folder, and that replace `Out`
   with a buffer and print what it caught; a system call and an external function outside the table,
   each its exact error.
+- [ ] `Env` and `Env.args()`: the runtime keeps where the system left the arguments, on both
+  systems, and builds the slice before `main`; `hype run` and `hype interpret` pass what
+  follows `--`. Tests: a `run/` case that prints its three arguments, and none; `with Env` in a
+  test that gives a literal; an argument that is not UTF-8, its panic.
 
 ## Batch 15: Text
 
 - [ ] `char`: the name, `TyKind::Char` in four bytes, a character literal checked and matched,
-  its comparisons, `u32.from(c)`. Tests: the layout; each escape to its exact number;
-  `'a' < 'b'` and a `match` on one, on both engines; a `char` beside a `u32` under `==`,
-  refused.
+  its comparisons, `u32.from(c)`, `char.from(n)` and `char.checked_from(n)`. Tests: the layout;
+  each escape to its exact number; `'a' < 'b'` and a `match` on one, on both engines; a `char`
+  beside a `u32` under `==`, refused; `char.from(0xD800_u32)` panics, and its `checked_from` is
+  `None`.
 - [ ] `Fmt`: a literal with substitutions is a `Fmt` of its pieces and its borrowed arguments,
   evaluated left to right where it is written, and a literal with none is one where a `Fmt` is
   expected; `:.2`, `:x` and `:5` checked against the argument's type. `Show` and `Writer` in
@@ -1654,6 +1769,10 @@ The batches follow what each stands on, and three things come before their first
 - [ ] `panic`, and `assert` in `std` on it. Tests: the line and status of a `panic` with a
   substitution, on the interpreter and the backend; a `panic` at comptime is a compile error
   with its message.
+- [ ] `main`'s result: nothing, a `u8`, or a `Result` of either with an error that is shown.
+  Tests, on both engines: a status of 3 returned; an `Err` prints `error: ` and its text and
+  ends with 1; a `defer` in `main` has run before either; a `main` that returns an `i32`, and
+  one whose error is must-close, each its error.
 - [ ] `print`, `String.from(heap, …)`, `append`. `debug_i64` and `debug_str` are deleted, every
   `run/` case prints through `std`, and every `extern fn` that is called is
   `CodegenError::NoExtern` on Linux.
@@ -1882,7 +2001,7 @@ Taken while the plan was carried out; each stays when its item is deleted.
 - **A link under `src` is what it leads to**, a folder or a file, and folders nest to 32, which
   ends the walk where a link leads to a folder above itself. A file or folder whose name is
   not UTF-8 is `LoadError::NameNotUtf8`; any other name is a module's, also one no `use` can
-  write, as `my-file.hype`: an open question below.
+  write, as `my-file.hype`, until batch 7a refuses it.
 - **A manifest with any error is no manifest**: `Package::manifest` is `Err(Reported)`, every
   wrong line is reported, and a key that was wrong the first time is not set by it. Until
   batch 10 `dependencies` is a key no manifest has.
@@ -1905,10 +2024,6 @@ Taken while the plan was carried out; each stays when its item is deleted.
   an item, a field, a parameter, a binding and a `use`, as the plan already had it for `i1` and
   `u2`, after Zig's primitives. So a file is read without asking what `bool` is in it. Batch 10
   lets the library's `@lang` item declare its own.
-- **A name is declared once where it is visible**, in a file and in a body: a binding with the
-  name of another, of a parameter, of an item or of a `use` is an error, as Zig refuses a name
-  that hides another (research: Semantics). An open question, taken this way because an error
-  can be lifted later and a meaning cannot be taken back. Refused for now: Rust's shadowing.
 - **Operators take what Rust's take, less two**: `& | ^` take integers and no `bool`, as `&&`
   and `||` are there, and a shift's operands have one type like every other operator's, where
   Rust takes any integer on the right (research: Semantics). Both are the narrower rule, which

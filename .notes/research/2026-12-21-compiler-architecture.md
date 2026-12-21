@@ -133,6 +133,35 @@ Facts the architecture proposal cites. Each names its source; nothing here is a 
   The same edition warns, and does not refuse, an unsafe operation in the body of an `unsafe fn`
   outside a block
   ([edition guide: `unsafe_op_in_unsafe_fn`](https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html)).
+- **Rust's default layout promises no field order, and `#[repr(C)]` does**: of the default, "The
+  only data layout guarantees made by this representation are those required for soundness" and
+  "The ordering does not have to be the same as the order in which the fields are specified";
+  under `repr(C)` each field is placed "in declaration order"
+  ([reference: type layout](https://doc.rust-lang.org/reference/type-layout.html)).
+- **Rust's `main` returns a `Termination`**: `()`, an `ExitCode`, or a `Result<T: Termination,
+  E: Debug>`; "In case of a failure, `libc::EXIT_FAILURE` is returned"
+  ([std: `Termination`](https://doc.rust-lang.org/std/process/trait.Termination.html)). Its
+  `args` "will panic during iteration if any argument to the process is not valid Unicode"
+  ([std: `args`](https://doc.rust-lang.org/std/env/fn.args.html)).
+- **Rust's allocator trait has unsafe methods**: `unsafe fn alloc(&self, layout: Layout) -> *mut u8`
+  and `unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout)`, in an `unsafe trait`
+  ([std: `GlobalAlloc`](https://doc.rust-lang.org/std/alloc/trait.GlobalAlloc.html)).
+- **A conversion that may not fit, in Rust and in Swift**: Rust's `From` "must not fail" and
+  `TryFrom` is for conversions "that may fail in a controlled way"
+  ([std: `From`](https://doc.rust-lang.org/std/convert/trait.From.html),
+  [`TryFrom`](https://doc.rust-lang.org/std/convert/trait.TryFrom.html)); Swift's `init(_:)` is
+  for "when you're sure that the value passed is representable in the new type" and a runtime
+  error otherwise, beside `init(exactly:)`, `init(truncatingIfNeeded:)` and `init(clamping:)`
+  ([Swift: `BinaryInteger`](https://developer.apple.com/documentation/swift/binaryinteger)).
+- **A private type in a public declaration is an error in C# and a warning in Rust**: "The return
+  type and each of the types referenced in the formal parameter list of a method must be at
+  least as accessible as the method itself"
+  ([CS0050](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/compiler-messages/cs0050));
+  rustc's `private_interfaces` and `private_bounds` are warnings by default
+  ([rustc: lints](https://doc.rust-lang.org/rustc/lints/listing/warn-by-default.html)).
+- **Swift 6 has a generic parameter copyable unless it says otherwise**: "generic parameters now
+  conform to `Copyable` by default", and `T: ~Copyable` takes every type, on an extension too
+  ([SE-0427](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0427-noncopyable-generics.md)).
 - **Zig refuses a name that hides another**: "Identifiers are never allowed to "hide" other
   identifiers by using the same name"
   ([Zig: shadowing](https://ziglang.org/documentation/master/#Shadowing)).

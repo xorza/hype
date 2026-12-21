@@ -36,7 +36,7 @@ A function can affect only three things:
 - data it received through `&mut`;
 - the outside world, through effects declared in its signature after `uses`.
 
-Reading the outside world also requires an effect. The library declares the effects that reach the system: files, network, clock, random numbers, output. Any package may declare its own.
+Reading the outside world also requires an effect. The library declares the effects that reach the system: files, network, clock, random numbers, output, and the program's arguments, `Env.args()`, a `&[&Str]` that lives as long as the program. Any package may declare its own.
 
 ```
 fn total(items: &[Item]) -> i32                          // computes only
@@ -151,12 +151,13 @@ impl File {
 - An external function is declared with the effects its author assigns to it. The compiler takes this on trust.
 - A package must allow `unsafe` in its manifest (`unsafe = true`); otherwise it is a compile error. The manifests show which dependencies have to be trusted.
 - An external function is declared only in such a package, as its signature is taken on trust, and called only in an `unsafe` block.
-- A function that is safe only under a condition is an `unsafe fn`: declared only in such a package and called only in an `unsafe` block. Its body is ordinary code, with `unsafe` blocks of its own.
+- A function that is safe only under a condition is an `unsafe fn`: declared only in such a package and called only in an `unsafe` block. Its body is ordinary code, with `unsafe` blocks of its own. A trait's method may be one, and its impl then says so too: an allocator's `free` is.
 - An external function is one, and is written `unsafe extern fn`: a call needs an `unsafe` block exactly where the declaration says `unsafe`.
 - The library reaches Linux through the built-in function `syscall`, callable only in `unsafe` code. The executable holds no outside code.
 - An `unsafe extern fn` names a function of a C library. On macOS it is one of the system's library, which the loader binds, and this is how the library reaches macOS. On Linux a call of one is an error at `hype build`, until an executable links a library there. A `syscall` is such an error on macOS.
 - `target()` of the standard library gives what the program is built for, as a value known at compile time: `comptime if target().os == Os.Macos { ... } else { ... }`. Code for each system is a module like any other, checked on every machine.
 - An external function takes and returns only what a register passes: numbers, `bool` and raw pointers. It may return nothing, or `Never`.
+- `unsafe` code may rely on a struct's layout only where the struct is marked `@layout(c)`: its fields lie in the order written, as C lays them out, and are numbers, `bool`, raw pointers, arrays of them and structs so marked. The layout of any other type is the compiler's.
 
 ```
 unsafe extern fn write(fd: i32, buf: *u8, len: usize) -> isize uses Out
@@ -223,6 +224,8 @@ fn count(mut n: i32) -> i32
 let (a, mut b) = pair
 ```
 
+- A binding may take a name that is already visible: another binding's, a parameter's, an item's. It hides the earlier one from the next statement on, so `let n = clamp(n)` reads the old `n`. The hidden value lives to the end of its own block.
+
 ### Conditions and loops
 
 `if` and `match` are expressions. There is no ternary operator.
@@ -247,7 +250,7 @@ loop {
 
 ### Modules
 
-A package is a folder with a manifest, `package.hype`, and a `src/` folder. A file is a module. It does not need to be declared anywhere: the path in `use` matches the path to the file. A program starts at `fn main` in `src/main.hype`.
+A package is a folder with a manifest, `package.hype`, and a `src/` folder. A file is a module. It does not need to be declared anywhere: the path in `use` matches the path to the file. A program starts at `fn main` in `src/main.hype`. `main` returns nothing, a `u8` that is the program's status, or a `Result` of either: an error is printed on standard error after `error: ` and the status is 1. A program ends with a status only by returning from `main`.
 
 ```
 package.hype
@@ -277,13 +280,13 @@ comptime MAX_PLAYERS = 10_usize    // allowed
 mut counter = 0_i32                // error outside a function
 ```
 
-- Every `.hype` file under `src/` is a module and is checked, used or not. A module and an item of its parent module cannot share a name.
+- Every `.hype` file under `src/` is a module and is checked, used or not. A file or a folder there is named as a name is written, and no keyword: `my-file.hype` is an error. A module and an item of its parent module cannot share a name.
 - There are no glob imports (`use world.map.*`), no renaming on import and no re-exports. Every name has one place of declaration and one spelling, so a plain search finds it.
 - A `use` names a module, or one item of a module, by its path from the package's `src/`. The last name of the path is the one it declares in the file.
 - Without `use`, a file sees only what the language names: the number types, `bool`, `char`, `Str`, `Fmt`, `Type`, `Never`, `Array`, `Option`, `Result`, `Some`, `None`, `Ok` and `Err`. Every other name takes a `use` line, `Vec` and `print` among them.
 - A name the language declares is declared by nothing else: no item, field, parameter, binding or `use` is named `bool`, `u2` or `Option`.
 - A file declares a name once: two items, or an item and a `use`, cannot share one. Nor can an item have the name of a module under its own: `world.map` is the item `map` of `src/world.hype` or the module `src/world/map.hype`, never both.
-- Everything is private by default. `pub` makes it visible outside: an item outside its module, a field outside its struct's module. So a struct with a private field is built only in its own module.
+- Everything is private by default. `pub` makes it visible outside: an item outside its module, a field outside its struct's module. So a struct with a private field is built only in its own module. What a `pub` item declares names only `pub` types, traits and effects: `pub fn spawn() -> Secret` is an error where `Secret` is private.
 - At module level the only allowed binding is `comptime`. This is what guarantees the absence of global state.
 
 ## Values and memory
@@ -478,6 +481,7 @@ let c = i64.from(n)             // conversion only explicitly
 - A literal with no point and no exponent is an integer: `let x: f32 = 5` is an error.
 - A literal's type is settled inside its own statement, never from a later one: `mut n = 0` is an error whatever is assigned to `n` below it.
 - A `-` written before a number is part of the literal, so `-128_i8` fits its type.
+- `T.from(x)` converts between any two number types and panics if the value does not fit, as an operator does. `T.wrapping_from(x)` keeps the low bits, and `T.checked_from(x)` gives an `Option[T]`. A float to an integer drops its fraction, toward zero, and panics on a NaN; a number to a float rounds to the nearest.
 - `/` rounds toward zero, and `%` has the sign of its left side. Dividing by zero is a panic, with either. The smallest number of a signed type divided by `-1` does not fit and is a panic; its remainder is `0`.
 - A shift by a count below zero, or not below the width of its type, is a panic. `<<` drops the bits it moves out, and `>>` keeps the sign.
 - A float follows IEEE 754: no operation on one panics, and a comparison with a NaN is false, `!=` aside.
@@ -513,7 +517,7 @@ print("{{ and }}")                   // a literal brace
 ```
 
 - A string closes on the line it opens on. Its escapes are Rust's: `\n`, `\r`, `\t`, `\\`, `\"`, `\'`, `\0`, `\xNN` and `\u{...}`.
-- A character is written `'a'`, with the same escapes. Its type is `char`: one Unicode scalar value, stored in four bytes, compared as its number is, and turned into a `u32` only by `u32.from(c)`.
+- A character is written `'a'`, with the same escapes. Its type is `char`: one Unicode scalar value, stored in four bytes, compared as its number is, and turned into a `u32` only by `u32.from(c)`. `char.from(n)` panics on a number that is no character, where `char.checked_from(n)` is `None`.
 - Substitutions are checked at compile time.
 - A value is turned into text by the `Show` trait, which can be derived.
 - Substitutions are evaluated at once, left to right. Their effects belong to the function the literal is written in.
@@ -726,7 +730,7 @@ struct Player {
 }
 ```
 
-Some markers are understood by the compiler and tools: `@test`; `@must_close`; `@default`, on the implementation of an effect that `main` starts with; `@lang(name)`, which names a library item the compiler must find, such as `Option` or `Destroy`; and `@intrinsic`, on a function with no body, which the compiler supplies. Any package may hold `@lang` items, so a smaller library can stand in for the standard one. Behaviour is added around a function not by an attribute but by an ordinary function that takes a closure, so the effects stay visible.
+Some markers are understood by the compiler and tools: `@test`; `@must_close`; `@default`, on the implementation of an effect that `main` starts with; `@lang(name)`, which names a library item the compiler must find, such as `Option` or `Destroy`; `@layout(c)`, on a struct whose layout `unsafe` code relies on; and `@intrinsic`, on a function with no body, which the compiler supplies. Any package may hold `@lang` items, so a smaller library can stand in for the standard one. Behaviour is added around a function not by an attribute but by an ordinary function that takes a closure, so the effects stay visible.
 
 ```
 @test
@@ -756,11 +760,5 @@ fn update(w: &mut World) uses Clock, Out {
 - Tooling: formatter, tests, the full list of built-in markers.
 - Strings: a form for text of several lines.
 - Documentation comments: `///` is an ordinary comment until they are designed.
-- Whether a source file whose name `use` cannot write, as `my-file.hype`, is an error.
-- Whether a binding may take a name that is already visible, as Rust's shadowing allows. Until it is decided it is an error.
-- Whether a `pub` item may name a private type in what it declares. Until it is decided it may.
-- How a number that may be no character becomes a `char`.
-- Whether a trait may declare an `unsafe fn`. Until it is decided it may not.
-- Whether a struct's layout is promised to `unsafe` code.
-- Whether `main` may return a `Result`.
-- How a program reads its arguments and ends with a status of its own.
+- What an argument that is not UTF-8 is. Until it is decided `Env.args()` panics on one.
+- Whether `Env` gives the environment's variables.
