@@ -9,10 +9,10 @@ repository = "https://github.com/xorza/hyperion"
 # `rev`: the commit of the grammars' last change (`editors/AGENTS.md`).
 [grammars.hyperion]
 repository = "https://github.com/xorza/hyperion"
-rev = "0000000000000000000000000000000000000000"
+rev = "93f2c0dc53219acd21e3dcbc783d94f37b58fbc2"
 path = "editors/tree-sitter-hyperion"
 
 [grammars.hyperion_ast]
 repository = "https://github.com/xorza/hyperion"
-rev = "0000000000000000000000000000000000000000"
+rev = "93f2c0dc53219acd21e3dcbc783d94f37b58fbc2"
 path = "editors/tree-sitter-hyperion-ast"
