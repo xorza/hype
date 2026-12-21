@@ -1,0 +1,24 @@
+world.map.bb0
+    _0: ()
+    _1: Never
+    _2: Empty e
+    _3: f32
+    _4: f64
+    _5: bool on
+bb0:
+    _0 = ()
+    _3 = Neg(-1.5_f32)
+    _4 = Add(inf_f64, 1e-7_f64)
+    _4 = -inf_f64
+    _3 = NaN_f32
+    _2 = Empty()
+    _5 = Not(false)
+    _6 = -9223372036854775808_i64
+    _7 = 3_usize
+    switch _5 [0: bb1, 1: bb2, else: bb3]
+bb1:
+    _0 = call world.f((), move _2.x, true) -> bb2
+bb2:
+    _0 = call g() -> bb3
+bb3:
+    return

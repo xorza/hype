@@ -1,0 +1,170 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Hyperion MIR",
+  "scopeName": "source.hyperion.mir",
+  "patterns": [
+    {
+      "include": "#header"
+    },
+    {
+      "include": "#label"
+    },
+    {
+      "include": "#local"
+    },
+    {
+      "include": "#statement"
+    }
+  ],
+  "repository": {
+    "header": {
+      "comment": "A function's path, alone on its line.",
+      "begin": "^(?=[A-Za-z_][A-Za-z0-9_.]*$)",
+      "end": "$",
+      "patterns": [
+        {
+          "include": "#path"
+        }
+      ]
+    },
+    "path": {
+      "patterns": [
+        {
+          "match": "[A-Za-z_][A-Za-z0-9_]*(?=\\.)",
+          "name": "entity.name.namespace.hyperion-mir"
+        },
+        {
+          "match": "\\.",
+          "name": "punctuation.accessor.hyperion-mir"
+        },
+        {
+          "match": "[A-Za-z_][A-Za-z0-9_]*",
+          "name": "entity.name.function.hyperion-mir"
+        }
+      ]
+    },
+    "label": {
+      "match": "^bb[0-9]+:$",
+      "name": "entity.name.label.hyperion-mir"
+    },
+    "local": {
+      "comment": "`_1: i64 n`: a local, its type, and its name in the source.",
+      "match": "^    (_[0-9]+)(:) (?:([iu](?:[1-9]|[1-5][0-9]|6[0-4])|[iu]size|f32|f64|bool|Never|\\(\\))|([A-Za-z_][A-Za-z0-9_]*))(?: ([A-Za-z_][A-Za-z0-9_]*))?$",
+      "captures": {
+        "1": {
+          "name": "variable.other.local.hyperion-mir"
+        },
+        "2": {
+          "name": "punctuation.separator.colon.hyperion-mir"
+        },
+        "3": {
+          "name": "support.type.hyperion-mir"
+        },
+        "4": {
+          "name": "entity.name.type.hyperion-mir"
+        },
+        "5": {
+          "name": "entity.name.variable.hyperion-mir"
+        }
+      }
+    },
+    "statement": {
+      "patterns": [
+        {
+          "begin": "\\b(call) ",
+          "beginCaptures": {
+            "1": {
+              "name": "keyword.control.hyperion-mir"
+            }
+          },
+          "end": "(?=\\()",
+          "patterns": [
+            {
+              "include": "#path"
+            }
+          ]
+        },
+        {
+          "match": "\\b(?:goto|switch|else|return)\\b",
+          "name": "keyword.control.hyperion-mir"
+        },
+        {
+          "match": "\\bmove\\b",
+          "name": "storage.modifier.hyperion-mir"
+        },
+        {
+          "match": "\\bbb[0-9]+\\b",
+          "name": "entity.name.label.hyperion-mir"
+        },
+        {
+          "match": "\\b_[0-9]+\\b",
+          "name": "variable.other.local.hyperion-mir"
+        },
+        {
+          "match": "(\\.)([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": {
+              "name": "punctuation.accessor.hyperion-mir"
+            },
+            "2": {
+              "name": "variable.other.property.hyperion-mir"
+            }
+          }
+        },
+        {
+          "match": "(?<![A-Za-z0-9_.])-?(?:[0-9]+(?:\\.[0-9]+)?(?:e-?[0-9]+)?|inf|NaN)_f(?:32|64)\\b",
+          "name": "constant.numeric.float.hyperion-mir"
+        },
+        {
+          "match": "(?<![A-Za-z0-9_.])-?[0-9]+_[iu](?:[0-9]+|size)\\b",
+          "name": "constant.numeric.integer.hyperion-mir"
+        },
+        {
+          "match": "(?<![A-Za-z0-9_.])[0-9]+\\b",
+          "name": "constant.numeric.integer.hyperion-mir"
+        },
+        {
+          "match": "\\b(?:true|false)\\b",
+          "name": "constant.language.boolean.hyperion-mir"
+        },
+        {
+          "match": "(?<![A-Za-z0-9_)])\\(\\)",
+          "name": "constant.language.unit.hyperion-mir"
+        },
+        {
+          "comment": "An operator takes operands, a struct a value for each field.",
+          "match": "\\b[A-Za-z_][A-Za-z0-9_]*(?=\\((?![A-Za-z_][A-Za-z0-9_]*: |\\)))",
+          "name": "keyword.operator.hyperion-mir"
+        },
+        {
+          "match": "\\b[A-Za-z_][A-Za-z0-9_]*(?=\\()",
+          "name": "entity.name.type.hyperion-mir"
+        },
+        {
+          "match": "\\b[A-Za-z_][A-Za-z0-9_]*(?=: )",
+          "name": "variable.other.property.hyperion-mir"
+        },
+        {
+          "match": "(?<= )=(?= )",
+          "name": "keyword.operator.assignment.hyperion-mir"
+        },
+        {
+          "match": "->",
+          "name": "keyword.operator.arrow.hyperion-mir"
+        },
+        {
+          "match": ",",
+          "name": "punctuation.separator.comma.hyperion-mir"
+        },
+        {
+          "match": ":",
+          "name": "punctuation.separator.colon.hyperion-mir"
+        },
+        {
+          "match": "[()\\[\\]]",
+          "name": "punctuation.brackets.hyperion-mir"
+        }
+      ]
+    }
+  }
+}

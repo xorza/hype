@@ -1,7 +1,7 @@
 {
   "name": "hyperion",
   "displayName": "Hyperion",
-  "description": "The Hyperion programming language, and the tree dumps of its compiler's tests",
+  "description": "The Hyperion programming language, and the tree and MIR dumps of its compiler's tests",
   "version": "0.1.0",
   "publisher": "xorza",
   "license": "MIT OR Apache-2.0",
@@ -37,6 +37,15 @@
           ".ast",
           ".err"
         ]
+      },
+      {
+        "id": "hyperion-mir",
+        "aliases": [
+          "Hyperion MIR"
+        ],
+        "extensions": [
+          ".mir"
+        ]
       }
     ],
     "grammars": [
@@ -52,6 +61,11 @@
         "embeddedLanguages": {
           "meta.embedded.line.hyperion": "hyperion"
         }
+      },
+      {
+        "language": "hyperion-mir",
+        "scopeName": "source.hyperion.mir",
+        "path": "./syntaxes/hyperion-mir.tmLanguage.json"
       }
     ]
   }
