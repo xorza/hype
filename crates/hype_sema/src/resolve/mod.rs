@@ -22,7 +22,7 @@ use crate::program::must_close::MustClose;
 use crate::program::package::Symbol;
 use crate::program::reported::Reported;
 use crate::program::signature::{ResultSource, Signature};
-use crate::program::ty::{Arg, ParamTy, TupleField, TyId, TyKind, TysId};
+use crate::program::ty::{Arg, Closing, ParamTy, TupleField, TyId, TyKind, TysId};
 use crate::program::variant::Variant;
 use crate::value::{Value, ValueId};
 
@@ -57,6 +57,36 @@ pub(crate) struct Resolver<'p> {
     /// The parameters whose default is being read, the innermost last: one that is again is
     /// in a circle.
     defaults_open: Vec<(DefId, u32)>,
+    /// The arguments of type parameters written before every struct and enum is known
+    /// must-close or not, which wait for it: none once [`structs`](Self::structs) knows.
+    closing_args: Option<Vec<ClosingArg>>,
+}
+
+/// A type argument, `ty`, of a type parameter, `param` of `def`, whose mark it is held to: one
+/// with no `@must_close` refuses a must-close type.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct ClosingArg {
+    pub(crate) ty: TyId,
+    pub(crate) def: DefId,
+    pub(crate) param: Symbol,
+    pub(crate) closing: Closing,
+    /// Where the argument is written, the type that takes it by default, or the item an
+    /// expression names, whose argument is inferred.
+    pub(crate) at: Location,
+}
+
+impl ClosingArg {
+    /// What is wrong with the argument, where anything is.
+    fn error(self, program: &Program) -> Option<SemaError> {
+        (self.closing == Closing::Dropped && program.is_must_close(self.ty)).then_some(
+            SemaError::MustCloseArg {
+                ty: self.ty,
+                def: self.def,
+                param: self.param,
+                at: self.at,
+            },
+        )
+    }
 }
 
 /// What a name stands for where no binding of a body has it.
@@ -120,6 +150,7 @@ impl<'p> Resolver<'p> {
             generic_scope: 0..0,
             args: Vec::new(),
             defaults_open: Vec::new(),
+            closing_args: Some(Vec::new()),
         }
     }
 
@@ -176,9 +207,10 @@ impl<'p> Resolver<'p> {
     pub(crate) fn param_arg(&mut self, nth: u32) -> Result<Arg, Reported> {
         let param = self.program.generic_params[index::to_usize(self.generic_scope.start + nth)];
         Ok(match param.kind {
-            GenericKind::Ty { .. } => Arg::Ty(self.intern(TyKind::Param(ParamTy {
+            GenericKind::Ty { closing, .. } => Arg::Ty(self.intern(TyKind::Param(ParamTy {
                 index: nth,
                 name: param.name,
+                closing,
             }))),
             GenericKind::Value(ty) => {
                 let value = Value::Param {
@@ -515,9 +547,10 @@ impl<'p> Resolver<'p> {
             return self.not_generic(node);
         }
         match param.kind {
-            GenericKind::Ty { .. } => self.intern(TyKind::Param(ParamTy {
+            GenericKind::Ty { closing, .. } => self.intern(TyKind::Param(ParamTy {
                 index: nth,
                 name: param.name,
+                closing,
             })),
             GenericKind::Value(_) => {
                 let kind = self.not_a_type(node);
@@ -584,12 +617,26 @@ impl<'p> Resolver<'p> {
             let arg = match (written, param.kind) {
                 (Some(written), _) if nth < found => {
                     let arg = self.nth(written, nth);
-                    self.arg(param, arg, visibility)
+                    self.arg(def, param, arg, visibility)
                 }
-                (_, GenericKind::Ty { default: Some(_) }) => {
+                (
+                    _,
+                    GenericKind::Ty {
+                        default: Some(_),
+                        closing,
+                    },
+                ) => {
                     let default = self.default_ty(def, nth);
                     let before = self.program.args.intern(&self.args[mark..]);
-                    Ok(Arg::Ty(self.program.subst(default, before)))
+                    let ty = self.program.subst(default, before);
+                    self.closing_arg(ClosingArg {
+                        ty,
+                        def,
+                        param: param.name,
+                        closing,
+                        at,
+                    });
+                    Ok(Arg::Ty(ty))
                 }
                 _ => Err(self.error(SemaError::GenericArgCount { def, found, at })),
             };
@@ -612,15 +659,29 @@ impl<'p> Resolver<'p> {
         self.intern(ty)
     }
 
-    /// The argument written at `node` for the generic parameter `param`.
+    /// Holds the argument of a type parameter to the parameter's mark, now or once every
+    /// struct and enum is known must-close or not.
+    pub(crate) fn closing_arg(&mut self, arg: ClosingArg) {
+        match &mut self.closing_args {
+            Some(pending) => pending.push(arg),
+            None => {
+                if let Some(error) = arg.error(self.program) {
+                    self.error(error);
+                }
+            }
+        }
+    }
+
+    /// The argument written at `node` for the generic parameter `param` of `def`.
     pub(crate) fn arg(
         &mut self,
+        def: DefId,
         param: GenericParam,
         node: NodeId,
         visibility: Visibility,
     ) -> Result<Arg, Reported> {
         match param.kind {
-            GenericKind::Ty { .. } => {
+            GenericKind::Ty { closing, .. } => {
                 if matches!(
                     self.node(node),
                     Node::Int | Node::Float | Node::Unary { .. }
@@ -633,6 +694,14 @@ impl<'p> Resolver<'p> {
                 if self.program.types[ty] == TyKind::Error {
                     return Err(Reported(()));
                 }
+                let at = self.at(node);
+                self.closing_arg(ClosingArg {
+                    ty,
+                    def,
+                    param: param.name,
+                    closing,
+                    at,
+                });
                 Ok(Arg::Ty(ty))
             }
             GenericKind::Value(ty) => self.value_arg(node, ty?).map(Arg::Value),
@@ -695,6 +764,7 @@ impl<'p> Resolver<'p> {
         let slot = index::to_usize(self.program.generics[def].start + nth);
         let GenericKind::Ty {
             default: Some(TyDefault { node, ty }),
+            ..
         } = self.program.generic_params[slot].kind
         else {
             unreachable!("a parameter with a default is read");
@@ -717,6 +787,7 @@ impl<'p> Resolver<'p> {
         self.defaults_open.pop();
         let GenericKind::Ty {
             default: Some(default),
+            ..
         } = &mut self.program.generic_params[slot].kind
         else {
             unreachable!("read above");
@@ -1027,10 +1098,20 @@ impl<'p> Resolver<'p> {
             let start = self.program.generics[def].start;
             for nth in 0..index::from_usize(self.program.generics[def].len()) {
                 let param = self.program.generic_params[index::to_usize(start + nth)];
-                if let GenericKind::Ty { default: Some(_) } = param.kind {
+                if let GenericKind::Ty {
+                    default: Some(_), ..
+                } = param.kind
+                {
                     self.default_ty(def, nth);
                 }
             }
+        }
+        let pending = self
+            .closing_args
+            .take()
+            .expect("the arguments wait until here, once");
+        for arg in pending {
+            self.closing_arg(arg);
         }
     }
 
@@ -1088,10 +1169,12 @@ impl<'p> Resolver<'p> {
             let node = self.nth(list, nth);
             let (name, kind) = match self.node(node) {
                 Node::TypeParam {
+                    attributes,
                     name,
                     bound,
                     default,
                 } => {
+                    let closing = self.param_markers(attributes);
                     // A bound names a trait, which comes with traits.
                     if let Some(bound) = bound {
                         self.unsupported(bound);
@@ -1107,7 +1190,7 @@ impl<'p> Resolver<'p> {
                             None
                         }
                     });
-                    (name, GenericKind::Ty { default })
+                    (name, GenericKind::Ty { default, closing })
                 }
                 Node::ValueParam { name, ty } => {
                     (name, GenericKind::Value(self.value_param_ty(ty)))
@@ -1115,8 +1198,18 @@ impl<'p> Resolver<'p> {
                 _ => unreachable!("a tree with no error holds whole parameters"),
             };
             match (kind, first_default) {
-                (GenericKind::Ty { default: Some(_) }, None) => first_default = Some(node),
-                (GenericKind::Ty { default: Some(_) }, Some(_)) => {}
+                (
+                    GenericKind::Ty {
+                        default: Some(_), ..
+                    },
+                    None,
+                ) => first_default = Some(node),
+                (
+                    GenericKind::Ty {
+                        default: Some(_), ..
+                    },
+                    Some(_),
+                ) => {}
                 (_, Some(first)) => {
                     let (at, default) = (self.at(node), self.at(first));
                     self.error(SemaError::DefaultNotLast { at, default });
@@ -1147,6 +1240,25 @@ impl<'p> Resolver<'p> {
                 held: Held::default(),
             });
         }
+    }
+
+    /// Reads the markers of a type parameter: `@must_close` is the one it takes.
+    fn param_markers(&mut self, attributes: NodeList) -> Closing {
+        let mut closing = Closing::Dropped;
+        for nth in 0..attributes.len() {
+            let attribute = self.nth(attributes, nth);
+            let Node::Attribute { value } = self.node(attribute) else {
+                unreachable!("a list of attributes holds attributes");
+            };
+            if self.node(value) == Node::Name
+                && self.token_text(self.first_token(value)) == "must_close"
+            {
+                closing = Closing::MustClose;
+            } else {
+                self.unsupported(attribute);
+            }
+        }
+        closing
     }
 
     /// The type of a value parameter, written at `node`: an integer type's name.

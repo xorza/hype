@@ -61,6 +61,9 @@ unsafe pub impl V { }
 err_items.hype:27:13: error: expected `{`, found a name
 impl unsafe W { }
             ^
+err_items.hype:30:27: error: an attribute or `pub` cannot stand before this
+struct Marked[@must_close comptime N: usize] { }
+                          ^^^^^^^^
 
 File
   items:
@@ -126,3 +129,7 @@ File
     Impl safety=Safe
       ty: Unsafe
         body: Error W
+    Struct visibility=Private name=Marked
+      generics:
+        ValueParam name=N
+          ty: Name usize

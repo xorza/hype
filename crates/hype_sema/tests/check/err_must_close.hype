@@ -75,6 +75,54 @@ fn apart(handle: fs.Handle) {
     let fs.Handle(fd) = handle.move()
 }
 
+// A type parameter takes a must-close type where it is marked, and refuses one where it is
+// not: written in a field, and inferred in a call.
+struct Holder[T] { value: T }
+struct Kept[@must_close T] { value: T }
+struct Holders { file: Holder[File], kept: Kept[File] }
+
+fn keep[T](value: T) -> T { value.move() }
+fn pass[@must_close T](value: T) -> T { value.move() }
+
+fn passed() {
+    let file = keep(File.open(1))
+    pass(File.open(2)).close()
+}
+
+// A marked `T` is must-close to what it is passed to, and a method of a block whose `T`
+// is not marked refuses one: the block may drop it.
+fn forwards[@must_close T](value: T) -> T { keep(value.move()) }
+
+impl[T] Kept[T] {
+    fn drop_value(self: Self) { }
+}
+
+impl[@must_close T] Holder[T] { }
+
+fn methods() {
+    Kept(value: File.open(1)).drop_value()
+    Kept(value: 1_i32).drop_value()
+}
+
+// A `Kept[File]` is must-close, and a `Kept[i32]` is not.
+fn kept() {
+    let file = Kept(value: File.open(1))
+    let number = Kept(value: 1_i32)
+}
+
+// Under the mark a `T` is held to the rule: dropped, overwritten and left unused.
+fn drops[@must_close T](value: T) { }
+
+fn overwrites[@must_close T](value: T, other: T) -> T {
+    mut held = value.move()
+    held = other.move()
+    held.move()
+}
+
+fn unused[@must_close T](value: T) {
+    pass(value.move())
+}
+
 //- fs
 @must_close
 pub struct Handle { fd: i32 }

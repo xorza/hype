@@ -25,3 +25,6 @@ fn outer() {
 fn marks(a: dyn Shape + 1, b: fn() + , c: i32)
 unsafe pub impl V { }
 impl unsafe W { }
+
+// A value parameter takes no marker.
+struct Marked[@must_close comptime N: usize] { }

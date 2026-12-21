@@ -304,6 +304,14 @@ pub(crate) enum SemaError {
         ty: TyId,
         at: Location,
     },
+    /// A must-close type, `ty`, as the argument of a type parameter, `param` of `def`, with
+    /// no `@must_close`, which may drop it.
+    MustCloseArg {
+        ty: TyId,
+        def: DefId,
+        param: Symbol,
+        at: Location,
+    },
     /// A type parameter's default that needs itself to be read.
     DefaultCycle {
         at: Location,
@@ -1022,6 +1030,16 @@ impl SemaError {
                 ),
                 at,
             ),
+            Self::MustCloseArg { ty, def, param, at } => (
+                format!(
+                    "{} is must-close, and `{}` of `{}` takes no must-close type: a parameter \
+                     marked `@must_close` does",
+                    program.ty_phrase(ty),
+                    symbol(param),
+                    program.item_name(def),
+                ),
+                at,
+            ),
             Self::NotGeneric { at } => (String::from("this takes no generic arguments"), at),
             Self::GenericArgCount { def, found, at } => {
                 let params = &program.generic_params[index::to_usize(program.generics[def].start)
@@ -1029,7 +1047,15 @@ impl SemaError {
                 let most = params.len();
                 let least = params
                     .iter()
-                    .take_while(|param| !matches!(param.kind, GenericKind::Ty { default: Some(_) }))
+                    .take_while(|param| {
+                        !matches!(
+                            param.kind,
+                            GenericKind::Ty {
+                                default: Some(_),
+                                ..
+                            }
+                        )
+                    })
                     .count();
                 let takes = match (least, most) {
                     (1, 1) => String::from("1 generic argument"),

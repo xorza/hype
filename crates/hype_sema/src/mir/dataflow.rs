@@ -260,6 +260,14 @@ impl Dataflow {
     /// a struct or a tuple that holds one where a field of such a type may.
     fn is_open(&self, program: &Program, at: Found, ty: TyId, state: &State) -> bool {
         let is_held = |path| state.maybe_init.contains(path);
+        // Open while any part of it may hold a value.
+        let is_whole_open = || {
+            if at.is_exact {
+                self.paths.with_inner(at.path).any(is_held)
+            } else {
+                is_held(at.path)
+            }
+        };
         let fields = match program.types[ty] {
             TyKind::Adt { def, .. } if program.is_must_close(ty) => {
                 // A struct that holds one, by a field or by an argument, is open where a
@@ -269,14 +277,12 @@ impl Dataflow {
                 {
                     program.field_count(ty)
                 } else {
-                    return if at.is_exact {
-                        self.paths.with_inner(at.path).any(is_held)
-                    } else {
-                        is_held(at.path)
-                    };
+                    return is_whole_open();
                 }
             }
             TyKind::Tuple(_) if program.is_must_close(ty) => program.field_count(ty),
+            // A parameter marked `@must_close` is whole, as a marked struct is.
+            TyKind::Param(_) if program.is_must_close(ty) => return is_whole_open(),
             _ => return false,
         };
         (0..fields).any(|field| {

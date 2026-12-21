@@ -25,7 +25,9 @@ use crate::program::module::{Module, ModuleId};
 use crate::program::must_close::MustClose;
 use crate::program::package::{Package, PackageId, Symbol};
 use crate::program::signature::{ResultSource, Signature};
-use crate::program::ty::{Arg, ArgsId, ParamTy, TupleField, TupleId, TyId, TyKind, VarKind};
+use crate::program::ty::{
+    Arg, ArgsId, Closing, ParamTy, TupleField, TupleId, TyId, TyKind, VarKind,
+};
 use crate::program::variant::Variant;
 use crate::resolve::Resolver;
 use crate::resolve::collect::Collector;
@@ -682,18 +684,30 @@ impl Program {
     }
 
     /// Whether a value of the type is must-close: of a struct or an enum that is, or that
-    /// has a must-close type for a parameter, or a tuple that holds one.
+    /// holds a must-close argument by value, a tuple that holds one, or a type parameter
+    /// marked `@must_close`, whose argument may be one.
     pub(crate) fn is_must_close(&self, ty: TyId) -> bool {
+        self.closes(ty, Params::AsMarked)
+    }
+
+    /// [`is_must_close`](Self::is_must_close), with each type parameter taken as `params`
+    /// says.
+    fn closes(&self, ty: TyId, params: Params) -> bool {
         match self.types[ty] {
             TyKind::Adt { def, args } => {
+                let start = index::to_usize(self.generics[def].start);
                 self.must_close.contains_key(&def)
-                    || self.args[args]
-                        .iter()
-                        .any(|&arg| matches!(arg, Arg::Ty(ty) if self.is_must_close(ty)))
+                    || self.args[args].iter().enumerate().any(|(nth, &arg)| {
+                        matches!(arg, Arg::Ty(arg) if self.generic_params[start + nth].held.by_value
+                            && self.closes(arg, params))
+                    })
             }
             TyKind::Tuple(fields) => self.tuples[fields]
                 .iter()
-                .any(|field| self.is_must_close(field.ty)),
+                .any(|field| self.closes(field.ty, params)),
+            TyKind::Param(param) => {
+                params == Params::AsMarked && param.closing == Closing::MustClose
+            }
             _ => false,
         }
     }
@@ -732,10 +746,11 @@ impl Program {
                 let Some(fields) = self.adt_fields(def) else {
                     continue;
                 };
+                // A field of a parameter makes the type must-close where its argument is.
                 if self
                     .fields(fields)
                     .iter()
-                    .any(|field| self.is_must_close(field.ty))
+                    .any(|field| self.closes(field.ty, Params::Dropped))
                 {
                     self.must_close.insert(def, MustClose::Holds);
                     is_changed = true;
@@ -1457,6 +1472,16 @@ impl Program {
             _ => alloc::format!("`{}`", self.ty_name(ty)),
         }
     }
+}
+
+/// What a type parameter is taken as, where whether a type is must-close is asked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Params {
+    /// As its mark says: a value of a marked one may be must-close.
+    AsMarked,
+    /// As one that drops: what a type holds through a parameter is its argument's, which
+    /// the type with its arguments is asked.
+    Dropped,
 }
 
 /// The line a panic prints.

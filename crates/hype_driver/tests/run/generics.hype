@@ -40,6 +40,21 @@ fn total(pair: Pair[u8, i64]) -> i64 {
 // A reference as the argument: what `keep` holds lives as long as what it refers to.
 fn keep[T](pair: &mut Pair[T, T], x: T) { pair.second = x.move() }
 
+// A must-close value handed through a parameter marked to take it, then closed.
+@must_close
+struct Token { id: i64 }
+
+impl Token {
+    fn close(self: Self) -> i64 {
+        let Token(id) = self
+        id
+    }
+}
+
+enum Slot[@must_close T] { Full { value: T }, Empty }
+
+fn pass_on[@must_close T](value: T) -> T { value.move() }
+
 fn main() {
     let pair = Pair.new(7_u8, 40_i64)
     say(if *pair.first() == 7 { 1 } else { 0 })
@@ -56,4 +71,9 @@ fn main() {
     mut refs = Pair(first: &a, second: &a)
     keep(&mut refs, &b)
     say(*refs.first + *refs.second)
+    let slot = Slot.Full(value: pass_on(Token(id: 4)))
+    match slot.move() {
+        Slot.Full(value) => say(value.close()),
+        Slot.Empty => say(0),
+    }
 }

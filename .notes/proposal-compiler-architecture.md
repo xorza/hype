@@ -2057,10 +2057,6 @@ The batches follow what each stands on, and three things come before their first
 
 ## Batch 9a: Generics, arrays and slices
 
-- [ ] `@must_close` on a type parameter, which the parser and `Node::TypeParam` gain. Tests: a
-  must-close struct in a generic struct of an unmarked `T`, and one passed for an unmarked `T`,
-  each its error where it is written; a `T` dropped, overwritten and left unused under the
-  mark, each its error in the generic body.
 - [ ] `Array[T, N]`, `[a, b, c]`, an index and its bounds check; `&[T]` and `&mut [T]`, two
   words; `a[i..j]`; a `&Array[T, N]` taken where a `&[T]` is expected. Tests: the layout of
   each; an array and a literal passed as a slice, `&` and `&mut`, and one passed to a generic
@@ -2589,6 +2585,16 @@ Taken while the plan was carried out; each stays when its item is deleted.
   `Program::fill` finds them once for each type a body holds, the first time, and a struct's
   `Field` keeps its declared type alone; the offsets moved from `Field` to a run a type, since
   `Pair[u8, i64]` and `Pair[i64, i64]` lay one field out at two offsets.
+- **Batch 9a, a type argument is held to its parameter's mark where it is stated**: where it
+  is written, where a default stands for it, and at the end of the statement that infers it,
+  at the item named. A struct or an enum with arguments is must-close where one it holds by
+  value is, so `Kept[File]` is and `Ref[File]` of a `&T` field is not; a `T` marked
+  `@must_close` is must-close in its generic body, held as a marked struct is, whole. A method
+  of an `impl` block whose `T` is unmarked, on a type whose `T` is marked, refuses a
+  must-close argument at the call: the block may drop it, as Swift 6 refuses a method of an
+  extension without `~Copyable` on a noncopyable argument
+  ([SE-0427](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0427-noncopyable-generics.md)).
+  Refused: the rule checked on each instance, which `DESIGN.md` refuses.
 - **Batch 9a, an enum's tag types are interned as the check starts**: `u8`, `u16` and `u32`,
   so a generic body that reads a tag finds its type, though no layout of the enum exists.
 - **Batch 9a, an error names a struct or an enum without its arguments where the arguments are

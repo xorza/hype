@@ -29,8 +29,8 @@ use crate::program::manifest::UnsafeCode;
 use crate::program::module::ModuleId;
 use crate::program::package::Symbol;
 use crate::program::reported::Reported;
-use crate::program::ty::{Arg, ArgsId, TupleField, TyId, TyKind, VarKind};
-use crate::resolve::{Named, Resolver};
+use crate::program::ty::{Arg, ArgsId, Closing, TupleField, TyId, TyKind, VarKind};
+use crate::resolve::{ClosingArg, Named, Resolver};
 use crate::value::bin_op::{BinOp, Operands};
 use crate::value::un_op::UnOp;
 use crate::value::{Value, ValueId};
@@ -93,6 +93,9 @@ pub(crate) struct Checker<'p> {
     literals: Vec<Literal>,
     /// The generic arguments of the statement being checked that were left to infer.
     inferred: Vec<Inferred>,
+    /// The type arguments of the statement being checked that the type a parameter's mark
+    /// is asked of waits for: each inferred one, and one a method takes from its receiver.
+    held: Vec<ClosingArg>,
     /// The arguments of the types being resolved, the innermost last.
     arg_stack: Vec<Arg>,
     /// The operands of `-` in the statement being checked whose type is not stated yet.
@@ -222,6 +225,7 @@ struct Marks {
     literals: usize,
     negations: usize,
     inferred: usize,
+    held: usize,
 }
 
 impl<'p> Checker<'p> {
@@ -260,6 +264,7 @@ impl<'p> Checker<'p> {
             infer: InferTable::default(),
             literals: Vec::new(),
             inferred: Vec::new(),
+            held: Vec::new(),
             arg_stack: Vec::new(),
             negations: Vec::new(),
             loops: Vec::new(),
@@ -378,6 +383,7 @@ impl<'p> Checker<'p> {
                 literals: 0,
                 negations: 0,
                 inferred: 0,
+                held: 0,
             });
             // Every literal and every argument has its type by now, so no type is a variable
             // past this.
@@ -494,6 +500,7 @@ impl<'p> Checker<'p> {
         self.infer.clear();
         debug_assert!(self.literals.is_empty());
         debug_assert!(self.inferred.is_empty());
+        debug_assert!(self.held.is_empty());
         debug_assert!(self.arg_stack.is_empty());
         debug_assert!(self.negations.is_empty());
         debug_assert!(self.loops.is_empty());
@@ -1174,6 +1181,7 @@ impl<'p> Checker<'p> {
             literals: self.literals.len(),
             negations: self.negations.len(),
             inferred: self.inferred.len(),
+            held: self.held.len(),
         }
     }
 
@@ -1276,6 +1284,13 @@ impl<'p> Checker<'p> {
             }
         }
         self.inferred.truncate(marks.inferred);
+        // One left free is the error by now.
+        for nth in marks.held..self.held.len() {
+            let mut held = self.held[nth];
+            held.ty = self.resolved(held.ty);
+            self.names.closing_arg(held);
+        }
+        self.held.truncate(marks.held);
     }
 
     fn name(&mut self, node: NodeId) -> ExprId {
@@ -2130,18 +2145,54 @@ impl<'p> Checker<'p> {
         Ok(self.take_args(def, mark, pushed?, node))
     }
 
-    /// The generic arguments of a method of a struct or an enum, `def`, called on a value
-    /// of it with the arguments `owner`: the method's own are inferred.
-    fn method_args(&mut self, def: DefId, owner: ArgsId, node: NodeId) -> Result<ArgsId, Reported> {
+    /// The generic arguments of a method, `def`, of the struct or enum `owner` with its
+    /// arguments, as the value it is called on or the type before the dot has them: the
+    /// method's own are inferred. An argument of the type's parameter marked `@must_close`
+    /// is held to the `impl` block's, which may not be.
+    fn method_args(
+        &mut self,
+        def: DefId,
+        owner: Instance,
+        node: NodeId,
+    ) -> Result<ArgsId, Reported> {
         let params = self.names.program.generics[def].clone();
-        let owned = index::from_usize(self.names.program.args[owner].len());
+        let owned = index::from_usize(self.names.program.args[owner.args].len());
         debug_assert!(owned <= params.end - params.start);
+        let types = self.names.program.generics[owner.def].start;
+        for nth in 0..owned {
+            let of_type = self.names.program.generic_params[index::to_usize(types + nth)];
+            let of_impl = self.names.program.generic_params[index::to_usize(params.start + nth)];
+            if let (
+                GenericKind::Ty {
+                    closing: Closing::MustClose,
+                    ..
+                },
+                GenericKind::Ty {
+                    closing: Closing::Dropped,
+                    ..
+                },
+                Arg::Ty(ty),
+            ) = (
+                of_type.kind,
+                of_impl.kind,
+                self.names.program.args[owner.args][index::to_usize(nth)],
+            ) {
+                let at = self.names.at(node);
+                self.held.push(ClosingArg {
+                    ty,
+                    def,
+                    param: of_impl.name,
+                    closing: Closing::Dropped,
+                    at,
+                });
+            }
+        }
         if owned == params.end - params.start {
-            return Ok(owner);
+            return Ok(owner.args);
         }
         let mark = self.arg_stack.len();
         for nth in 0..index::to_usize(owned) {
-            let arg = self.names.program.args[owner][nth];
+            let arg = self.names.program.args[owner.args][nth];
             self.arg_stack.push(arg);
         }
         let pushed = self.push_args(def, params.start + owned..params.end, None, node);
@@ -2177,11 +2228,20 @@ impl<'p> Checker<'p> {
             let arg = match (written, param.kind) {
                 (Some(written), _) if nth < found => {
                     let arg = self.names.nth(written, nth);
-                    self.names.arg(param, arg, Visibility::Private)
+                    self.names.arg(def, param, arg, Visibility::Private)
                 }
-                (_, GenericKind::Ty { .. }) => {
+                (_, GenericKind::Ty { closing, .. }) => {
                     let types = &mut self.names.program.types;
-                    Ok(Arg::Ty(self.infer.fresh(VarKind::Any, types)))
+                    let ty = self.infer.fresh(VarKind::Any, types);
+                    let at = self.names.at(node);
+                    self.held.push(ClosingArg {
+                        ty,
+                        def,
+                        param: param.name,
+                        closing,
+                        at,
+                    });
+                    Ok(Arg::Ty(ty))
                 }
                 (_, GenericKind::Value(ty)) => ty.map(|ty| {
                     let values = &mut self.names.program.values;
@@ -2311,7 +2371,11 @@ impl<'p> Checker<'p> {
         let called = owner.and_then(|(owner, written)| {
             let def = self.method_named(owner, name)?;
             let owner_args = self.item_args(owner, written, base)?;
-            let instance = self.method_args(def, owner_args, node);
+            let of = Instance {
+                def: owner,
+                args: owner_args,
+            };
+            let instance = self.method_args(def, of, node);
             if instance.is_err() {
                 self.forget_args(owner_args);
             }
@@ -2387,7 +2451,10 @@ impl<'p> Checker<'p> {
         }
         let at = self.names.at_token(name);
         let method = match self.kind(ty) {
-            TyKind::Adt { def, args } => self.method_named(def, name).map(|def| (def, args)),
+            TyKind::Adt { def, args } => self.method_named(def, name).map(|method| {
+                let owner = Instance { def, args };
+                (method, owner)
+            }),
             TyKind::Error => Err(Reported(())),
             _ => {
                 let of = FieldsOwner::Ty(ty);

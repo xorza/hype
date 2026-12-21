@@ -72,6 +72,15 @@ pub(crate) enum VarKind {
 pub struct ParamTy {
     pub(crate) index: u32,
     pub(crate) name: Symbol,
+    pub(crate) closing: Closing,
+}
+
+/// Whether a type parameter takes a must-close type: one marked `@must_close` does, and its
+/// values are held to the rule a must-close value is in the generic body.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum Closing {
+    Dropped,
+    MustClose,
 }
 
 /// An argument of a generic definition: a type for a type parameter, a value for a

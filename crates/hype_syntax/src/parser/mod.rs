@@ -576,7 +576,7 @@ impl<'a> Parser<'a> {
         )
     }
 
-    /// `[T, A: Bound = Heap, comptime N: usize]`, or nothing.
+    /// `[T, A: Bound = Heap, @must_close U, comptime N: usize]`, or nothing.
     fn generics(&mut self) -> NodeList {
         if self.eat(T::LBracket) {
             self.comma_list(T::RBracket, Self::generic_param)
@@ -587,6 +587,11 @@ impl<'a> Parser<'a> {
 
     fn generic_param(&mut self) -> NodeId {
         let start = self.pos;
+        let attributes = self.attributes();
+        // A value parameter takes no marker.
+        if !attributes.is_empty() && self.at(T::KwComptime) {
+            self.error(SyntaxErrorKind::Unmarkable);
+        }
         let is_value = self.eat(T::KwComptime);
         let Some(name) = self.name() else {
             return self.finish(start, Node::Error);
@@ -599,6 +604,7 @@ impl<'a> Parser<'a> {
             let bound = self.eat(T::Colon).then(|| self.ty());
             let default = self.eat(T::Eq).then(|| self.ty());
             Node::TypeParam {
+                attributes,
                 name,
                 bound,
                 default,

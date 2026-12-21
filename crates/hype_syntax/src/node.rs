@@ -305,8 +305,13 @@ nodes! {
     UsedEffect { passing: Passing, effect: NodeId },
     /// `mut n: i32`, a parameter of a function.
     Param { mutability: Mutability, name: TokenId, ty: NodeId },
-    /// `T`, `T: Shape` or `A = Heap`, a generic parameter that is a type.
-    TypeParam { name: TokenId, bound: Option<NodeId>, default: Option<NodeId> },
+    /// `T`, `T: Shape`, `A = Heap` or `@must_close T`, a generic parameter that is a type.
+    TypeParam {
+        attributes: NodeList,
+        name: TokenId,
+        bound: Option<NodeId>,
+        default: Option<NodeId>,
+    },
     /// `comptime N: usize`, a generic parameter that is a value.
     ValueParam { name: TokenId, ty: NodeId },
     Struct {
