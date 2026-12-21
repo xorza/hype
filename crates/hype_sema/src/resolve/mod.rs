@@ -20,6 +20,7 @@ use crate::program::generic_param::{GenericKind, GenericParam, Held, TyDefault};
 use crate::program::impl_block::{ImplBlock, ImplId, ImplMark, ImplOf, Owner};
 use crate::program::intrinsic::Intrinsic;
 use crate::program::lang::{LangFieldTy, LangItem, LangMarker};
+use crate::program::lang_operator::LangOperator;
 use crate::program::layout_marker::LayoutMarker;
 use crate::program::lazy::Lazy;
 use crate::program::module::{Entity, Import, ModuleId};
@@ -524,7 +525,7 @@ impl<'p> Resolver<'p> {
 
     /// Whether `def`, the struct marked as `item`, has the shape the compiler builds it by:
     /// one type parameter, and the fields `item` names in their order, each of its type.
-    pub(crate) fn is_lang_struct(&self, item: LangItem, def: DefId) -> bool {
+    fn is_lang_struct(&self, item: LangItem, def: DefId) -> bool {
         let program = &*self.program;
         let Some(fields) = program.adt_fields(def) else {
             return false;
@@ -859,9 +860,11 @@ impl<'p> Resolver<'p> {
             }
             Ok(Named::Builtin(Builtin::Array)) => unreachable!("read above"),
             Ok(Named::Def(def)) => match self.program.defs[def].kind {
-                DefKind::Fn | DefKind::ExternFn => self.not_a_type(node),
+                DefKind::Fn | DefKind::ExternFn | DefKind::Trait | DefKind::Comptime => {
+                    self.not_a_type(node)
+                }
                 // Reported where it is declared.
-                DefKind::Trait | DefKind::Effect | DefKind::Comptime => TyKind::Error,
+                DefKind::Effect => TyKind::Error,
                 DefKind::Struct | DefKind::Enum => unreachable!("read above"),
                 DefKind::Closure => unreachable!("a closure has no name a program writes"),
                 DefKind::AssocType => unreachable!("an associated type is named after its type"),
@@ -1896,71 +1899,89 @@ impl<'p> Resolver<'p> {
     }
 
     /// Reports each lang item of another shape than the compiler's, once its variants are
-    /// read.
-    pub(crate) fn lang_shapes(&mut self) {
+    /// read. An error where one is, or is read with an error of its own: the compiler calls
+    /// and builds each as it states it, so no body means anything beside such a library.
+    pub(crate) fn lang_shapes(&mut self) -> Result<(), Reported> {
         let items: Vec<_> = self.program.lang.iter().collect();
+        let mut shapes = Ok(());
         for (item, def) in items {
-            if item.kind() == DefKind::Trait {
-                // A marker trait holds no item; another, the items the compiler calls, among
-                // any others the library's.
-                let is_marker = item.items().is_empty();
-                let has_any = self
-                    .program
-                    .trait_items
-                    .keys()
-                    .any(|&(owner, _)| owner == def);
-                let has_items = item.items().iter().all(|declared| {
-                    let name = self.program.symbols.intern(declared.name);
-                    let Some(&found) = self.program.trait_items.get(&(def, name)) else {
-                        return false;
-                    };
-                    if self.program.defs[found].kind != declared.kind() {
-                        return false;
-                    }
-                    let Some(params) = declared.params else {
-                        return true;
-                    };
-                    // A function's own parameters, which a call does not state, are none.
-                    let is_own_generic =
-                        self.program.generics[found].len() != self.program.generics[def].len();
-                    // An error in its signature is reported.
-                    let arity = self.signature(found).map_or(params.len(), |signature| {
-                        self.program.ty_lists[signature.params].len()
-                    });
-                    !is_own_generic && arity == params.len()
-                });
-                let is_shape = self.program.generics[def].len() == 1 + item.params().len();
-                let is_typed = item != LangItem::Destroy || self.is_destroy_typed(def);
-                if (is_marker && has_any) || !has_items || !is_shape || !is_typed {
+            let is_shape = match item.kind() {
+                DefKind::Trait => self.is_lang_trait(item, def),
+                DefKind::Fn => self
+                    .signature(def)
+                    .map(|signature| self.is_runtime_typed(item, def, signature)),
+                DefKind::Struct => match self.program.adt_fields(def) {
+                    Some(_) => Ok(self.is_lang_struct(item, def)),
+                    None => Err(Reported(())),
+                },
+                _ => match self.enum_variants(def) {
+                    Ok(_) => Ok(self.is_lang_enum(item, def)),
+                    Err(reported) => Err(reported),
+                },
+            };
+            match is_shape {
+                Ok(true) => {}
+                Ok(false) => {
                     let at = self.program.def_location(def);
-                    self.error(SemaError::LangShape { item, at });
+                    shapes = Err(self.error(SemaError::LangShape { item, at }));
                 }
-                continue;
-            }
-            if item.kind() == DefKind::Fn {
-                // A signature in error is reported.
-                if let Ok(signature) = self.signature(def)
-                    && !self.is_runtime_typed(item, def, signature)
-                {
-                    let at = self.program.def_location(def);
-                    self.error(SemaError::LangShape { item, at });
-                }
-                continue;
-            }
-            if item.kind() == DefKind::Struct {
-                // A struct whose fields are in error is reported.
-                if self.program.adt_fields(def).is_some() && !self.is_lang_struct(item, def) {
-                    let at = self.program.def_location(def);
-                    self.error(SemaError::LangShape { item, at });
-                }
-                continue;
-            }
-            // An enum whose variants are in error is reported.
-            if self.enum_variants(def).is_ok() && !self.is_lang_enum(item, def) {
-                let at = self.program.def_location(def);
-                self.error(SemaError::LangShape { item, at });
+                Err(reported) => shapes = Err(reported),
             }
         }
+        shapes
+    }
+
+    /// Whether the trait `def` holds what the compiler calls of `item`, each as it is called,
+    /// where no signature of those is in error. A marker trait holds nothing; another may
+    /// hold more, which is the library's.
+    fn is_lang_trait(&mut self, item: LangItem, def: DefId) -> Result<bool, Reported> {
+        if self.program.generics[def].len() != 1 + item.params().len() {
+            return Ok(false);
+        }
+        if item.items().is_empty() {
+            let mut owners = self.program.trait_items.keys().map(|&(owner, _)| owner);
+            return Ok(!owners.any(|owner| owner == def));
+        }
+        for declared in item.items() {
+            let name = self.program.symbols.intern(declared.name);
+            let Some(&found) = self.program.trait_items.get(&(def, name)) else {
+                return Ok(false);
+            };
+            if self.program.defs[found].kind != declared.kind() {
+                return Ok(false);
+            }
+            let Some(shape) = declared.signature else {
+                continue;
+            };
+            // A function's own parameters, which a call does not state, are none.
+            if self.program.generics[found].len() != self.program.generics[def].len() {
+                return Ok(false);
+            }
+            let signature = self.signature(found)?;
+            let program = &*self.program;
+            let params = &program.ty_lists[signature.params];
+            let is_typed = params.len() == shape.params.len()
+                && params
+                    .iter()
+                    .zip(shape.params)
+                    .all(|(&param, &(_, shape))| program.is_lang_ty(param, shape))
+                && program.is_lang_ty(signature.ret, shape.ret);
+            if !is_typed {
+                return Ok(false);
+            }
+        }
+        // A number has an operator's trait with no impl, which would state any other item.
+        let program = &*self.program;
+        let mut declared = program.trait_items.iter();
+        Ok(!LangOperator::is_trait(item)
+            || declared.all(|(&(owner, name), &found)| {
+                owner != def
+                    || program.has_default(found)
+                    || item
+                        .items()
+                        .iter()
+                        .any(|known| *known.name == program.symbols[name])
+            }))
     }
 
     /// Whether `runtime_alloc` or `runtime_free`, `def`, of `signature`, is declared as an
@@ -2020,29 +2041,6 @@ impl<'p> Resolver<'p> {
             mutability: Mutability::Mutable,
             pointee: u8_ty,
         })
-    }
-
-    /// Whether the trait `Destroy`, `def`, whose `destroy` is found, declares it as the
-    /// compiler calls it: given a `&mut` to the value, and giving nothing.
-    fn is_destroy_typed(&mut self, def: DefId) -> bool {
-        let name = self.program.symbols.intern("destroy");
-        let Some(&destroy) = self.program.trait_items.get(&(def, name)) else {
-            return false;
-        };
-        let Ok(signature) = self.signature(destroy) else {
-            return true;
-        };
-        let program = &*self.program;
-        let is_self =
-            |ty: TyId| matches!(program.types[ty], TyKind::Param(param) if param.index == 0);
-        let is_receiver = match program.ty_lists[signature.params] {
-            [param] => matches!(
-                program.types[param],
-                TyKind::Ref { mutability: Mutability::Mutable, pointee } if is_self(pointee)
-            ),
-            _ => false,
-        };
-        is_receiver && program.types[signature.ret] == TyKind::Unit
     }
 
     /// Whether the enum `def`, whose variants are read, has the shape of the lang item

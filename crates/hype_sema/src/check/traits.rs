@@ -10,6 +10,7 @@ use crate::check::{Checker, Inference, Obligation};
 use crate::program::Program;
 use crate::program::def::{DefId, DefKind, Parent};
 use crate::program::error::{FieldsOwner, SemaError};
+use crate::program::lang_operator::LangOperator;
 use crate::program::module::Entity;
 use crate::program::reported::Reported;
 use crate::program::solve::Source;
@@ -79,17 +80,27 @@ impl Checker<'_> {
             }
         } else {
             let module = &program.modules[module_id];
+            let is_in_scope = |def: DefId| {
+                program.defs[def].module == module_id
+                    || module
+                        .imports
+                        .values()
+                        .any(|import| import.target == Ok(Entity::Def(def)))
+            };
             for &(def, block) in &program.trait_impls {
-                let is_in_scope = |def: DefId| {
-                    program.defs[def].module == module_id
-                        || module
-                            .imports
-                            .values()
-                            .any(|import| import.target == Ok(Entity::Def(def)))
-                };
                 if has_method(program, def)
                     && !found.iter().any(|candidate| candidate.def == def)
                     && program.fits_impl_self(block, ty)
+                    && is_in_scope(def)
+                {
+                    found.push(Candidate { def, args: None });
+                }
+            }
+            // The traits of the operators a number has are the compiler's to give.
+            for (item, def) in program.lang.iter() {
+                if LangOperator::is_builtin(item, program.types[ty])
+                    && has_method(program, def)
+                    && !found.iter().any(|candidate| candidate.def == def)
                     && is_in_scope(def)
                 {
                     found.push(Candidate { def, args: None });

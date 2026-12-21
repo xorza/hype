@@ -6,16 +6,18 @@ use crate::program::def::{DefId, Parent};
 use crate::program::impl_block::ImplId;
 use crate::program::instance::Instance;
 use crate::program::lang::LangItem;
+use crate::program::lang_operator::LangOperator;
 use crate::program::reported::Reported;
 use crate::program::trait_ref::TraitRef;
 use crate::program::ty::{Arg, ArgsId, AssocTy, ClosureTy, DynTy, FnTy, TyId, TyKind};
 use crate::program::{CopyRule, Program};
 use crate::value::{Value, ValueId};
 use hype_collections::index;
+use hype_syntax::IntType;
 
 /// What gives a type a trait: an impl with its arguments, a bound of the body being read,
-/// the language, as `Copy` of a number, or a `dyn`, which implements its trait and every
-/// trait that trait builds on through its table.
+/// the language, as `Copy` or `Ord` of a number, or a `dyn`, which implements its trait and
+/// every trait that trait builds on through its table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Source {
     Impl { block: ImplId, args: ArgsId },
@@ -156,6 +158,18 @@ impl Program {
         {
             return found;
         }
+        if self.has_builtin(goal) {
+            // What the library's trait bounds its `Self` by holds of a number too.
+            for nth in self.bounds[goal.def].clone() {
+                let bound = self.predicates[index::to_usize(nth)].trait_ref;
+                let sub = TraitRef {
+                    def: bound.def,
+                    args: self.subst_args(bound.args, goal.args),
+                };
+                self.solve_at(sub, env, depth + 1, chain)?;
+            }
+            return Ok(Source::Builtin);
+        }
         if let TyKind::Dyn(dyn_ty) = self.types[self.self_arg(goal)]
             && self.dyn_traits(dyn_ty).contains(&goal)
         {
@@ -201,6 +215,52 @@ impl Program {
             return Ok(Source::Impl { block, args });
         }
         Err(unmet(chain, false))
+    }
+
+    /// Whether the compiler gives a type the trait `goal`: a number or a `bool` that of an
+    /// operator it has, of two operands of the one type.
+    pub(crate) fn has_builtin(&self, goal: TraitRef) -> bool {
+        let Some(item) = self.lang.item_of(goal.def) else {
+            return false;
+        };
+        let args = &self.args[goal.args];
+        args.iter().all(|&arg| arg == args[0])
+            && LangOperator::is_builtin(item, self.types[self.self_arg(goal)])
+    }
+
+    /// The operator that a call of `called`, whose arguments hold no parameter, is: where it
+    /// is of a trait the compiler gives the type.
+    pub(crate) fn builtin_operator(&self, called: Instance) -> Option<LangOperator> {
+        let Instance { def, args } = called;
+        let Parent::Trait(trait_def) = self.defs[def].parent else {
+            return None;
+        };
+        let item = self.lang.item_of(trait_def)?;
+        let operator = LangOperator::find(item, &self.symbols[self.defs[def].name])?;
+        let goal = TraitRef {
+            def: trait_def,
+            args,
+        };
+        self.has_builtin(goal).then_some(operator)
+    }
+
+    /// Whether some type the compiler gives the trait `header` fits the header, of `count`
+    /// parameters.
+    pub(crate) fn overlaps_builtin(&mut self, header: TraitRef, count: u32) -> bool {
+        // Every operand is of one type: the first the header states, or any number.
+        let stated = self.args[header.args].iter().find_map(|&arg| match arg {
+            Arg::Ty(ty) if !matches!(self.types[ty], TyKind::Param(_)) => Some(ty),
+            Arg::Ty(_) | Arg::Value(_) => None,
+        });
+        // `isize` has every operator an integer has.
+        let ty = stated.unwrap_or_else(|| self.types.intern(TyKind::Int(IntType::Isize)));
+        let args = vec![Arg::Ty(ty); self.args[header.args].len()];
+        let args = self.args.intern(&args);
+        let goal = TraitRef {
+            def: header.def,
+            args,
+        };
+        self.has_builtin(goal) && self.overlaps(header.args, count, args, 0)
     }
 
     /// Whether the language copies a value of the type `goal` asks `Copy` of, where it says:
@@ -310,13 +370,15 @@ impl Program {
             let slot = self.dyn_slot(dyn_ty, def, trait_args);
             return Ok(Called::Virtual { slot });
         }
+        if found == Ok(Source::Builtin) {
+            return Ok(Called::Instance(Instance { def, args }));
+        }
         let Ok(Source::Impl {
             block,
             args: impl_args,
         }) = found
         else {
-            // A call is checked to have its bounds, and a trait with a function is no
-            // language's: only an impl reported, as one whose supertrait is unmet, is not
+            // A call is checked to have its bounds: only an impl reported, as one whose supertrait is unmet, is not
             // there.
             assert!(
                 !self.errors.is_empty(),
@@ -699,7 +761,13 @@ impl Program {
                 Value::Param { .. } | Value::Infer { .. }
             ),
         });
-        if is_known && let Ok(Source::Impl { block, args }) = self.solve(goal, 0..0) {
+        let found = is_known.then(|| self.solve(goal, 0..0));
+        if found == Some(Ok(Source::Builtin)) {
+            // The one associated type of an operator's trait is what it gives, of the type of
+            // its operands.
+            return self.self_arg(goal);
+        }
+        if let Some(Ok(Source::Impl { block, args })) = found {
             let name = self.defs[assoc.item].name;
             if let Some(&value) = self.impl_items.get(&(block, name)) {
                 match self.assoc_values.get(&value) {

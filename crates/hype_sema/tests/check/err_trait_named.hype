@@ -1,0 +1,23 @@
+// A trait, and a `comptime` value, named where a value, a type or a function is.
+trait Shape {
+    fn area(self: &Self) -> i32
+    fn unit() -> i32
+}
+comptime SIDE = 3_i32
+comptime TRAIT = Shape
+struct Square { side: SIDE, shape: Shape }
+impl Shape { }
+impl SIDE { }
+
+fn parameter(shape: Shape) { }
+fn result() -> SIDE { 3 }
+unsafe extern fn foreign(side: SIDE)
+trait Sides { fn required(side: SIDE) }
+fn value() { let x = Shape }
+fn function() { let f = Shape.area }
+fn no_function() { let f = Shape.nope }
+fn called() { Shape(side: 1) }
+fn assigned() { Shape = 1 }
+fn stated() { let x: Shape = 1 }
+fn generic[T]() { }
+fn argument() { generic[Shape]() }

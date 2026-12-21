@@ -217,20 +217,7 @@ impl Regions {
                 | Projection::VariantField { .. }
                 | Projection::Index(_)
                 | Projection::Range { .. } => {
-                    let field = match step {
-                        Projection::VariantField { variant, field } => {
-                            program.variant_field_ty(ty, variant, field)
-                        }
-                        Projection::Field(field) => program.field_ty(ty, field),
-                        Projection::Index(_) => program.elem(ty),
-                        Projection::Range { .. } => {
-                            let slice = TyKind::Slice(program.elem(ty));
-                            program.types.get(&slice).expect(
-                                "a slice a place ranges over is interned as its body is checked",
-                            )
-                        }
-                        Projection::Deref => unreachable!("matched above"),
-                    };
+                    let field = Projection::ty_of(program, ty, &[step]);
                     let len = program.region_count(field);
                     regions = if len == 0 {
                         PlaceRegions::EMPTY

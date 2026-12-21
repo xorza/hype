@@ -9,6 +9,7 @@ pub trait Eq {
 }
 
 // Where one value stands beside another.
+@lang(ordering)
 pub enum Ordering { Less, Equal, Greater }
 
 impl Eq for Ordering {
@@ -30,7 +31,8 @@ impl Eq for Ordering {
     }
 }
 
-// Values in one order, each of which is equal to itself: `<`, `<=`, `>` and `>=`.
+// Values in one order, each of which is equal to itself: `<`, `<=`, `>` and `>=`. A float has
+// none, as a NaN is not equal to itself.
 @lang(ord)
 pub trait Ord: Eq {
     fn cmp(self: &Self, other: &Self) -> Ordering

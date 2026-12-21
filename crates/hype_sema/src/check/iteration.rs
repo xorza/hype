@@ -57,10 +57,6 @@ impl Checker<'_> {
         let Ok(range) = range else {
             return self.error_expr(node);
         };
-        // A struct of another shape is reported.
-        if !self.names.is_lang_struct(LangItem::Range, range) {
-            return self.error_expr(node);
-        }
         let args = self.names.program.args.intern(&[Arg::Ty(bound)]);
         let ty = self.names.intern(TyKind::Adt { def: range, args });
         let mark = self.stack.len();
@@ -343,11 +339,7 @@ impl Checker<'_> {
             .fallible(call_ty)
             .filter(|option| option.item == LangItem::Option);
         let Some(option) = option else {
-            let ty = self.resolved(call_ty);
-            if !matches!(self.kind(ty), TyKind::Error) {
-                let at = self.names.at(node);
-                self.names.error(SemaError::NextNotOption { ty, at });
-            }
+            // What is wrong with the type's `Item` is reported.
             return self.unlooped(pattern, body, node);
         };
         let scope = self.names.locals_mark();

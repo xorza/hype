@@ -35,30 +35,6 @@ impl[T] Array[T, 3] { fn three() { } }
 @lang
 impl[comptime N: usize, T] Array[T, N] { fn turned() { } }
 
-@lang
-impl i32 {
-    fn abs(self: Self) -> i32 { self }
-    // `Self` names the type, not its functions.
-    fn twice(self: Self) -> i32 { Self.abs(self) }
-}
-
-fn calls(n: i32, u: u8, a: Array[u8, 2]) {
-    n.missing()
-    a.len()
-    u.abs()
-    i32.max(n, n)
-    Option.Some(n).drop()
-    // The value of `Some` has no name, and is one.
-    Some(value: n).drop()
-    Some(n, n).drop()
-    Option[i32].Some().drop()
-}
-
-// A variant is no type.
-fn typed(x: None) { }
-
-// A range of the struct of another shape.
-fn ranged() { let r = 0_u8..9 }
 //- other
 // The second of one item; one of another shape; one not marked.
 @lang(option)
@@ -74,14 +50,6 @@ pub struct Range[T] { start: T, end: i32 }
 pub trait Iterator {
     type Item
     fn next(self: &mut Self) -> Self.Item
-}
-struct Forever { }
-impl Iterator for Forever {
-    type Item = i32
-    fn next(self: &mut Self) -> i32 { 1 }
-}
-fn forever() {
-    for n in Forever() { }
 }
 // A trait without an item the compiler calls, and with one of other parameters.
 @lang(add)
@@ -102,6 +70,23 @@ pub trait Index[Idx] {
     fn index(self: &Self, index: Idx) -> &Self.Output
     fn extra(self: &Self) { }
 }
+// An index that lends nothing, one given its value, and an order that is no answer.
+@lang(index_mut)
+pub trait IndexMut[Idx]: Index[Idx] {
+    fn index_mut(self: &mut Self, index: Idx) -> Self.Output
+}
+@lang(add_assign)
+pub trait AddAssign[Rhs] { fn add_assign(self: Self, rhs: Rhs) }
+@lang(ord)
+pub trait Ord {
+    fn lt(self: &Self, other: &Self) -> bool
+    fn le(self: &Self, other: &Self) -> bool
+    fn gt(self: &Self, other: &Self) -> bool
+    fn ge(self: &Self, other: &Self) -> i32
+}
+// The runtime's function as a struct.
+@lang(runtime_free)
+struct Runtime { }
 // A destructor given the value, where the compiler lends it.
 @lang(destroy)
 pub trait Destroy { fn destroy(self: Self) }
@@ -130,3 +115,11 @@ enum Option { A }
 
 @lang
 impl i32 { fn abs(self: Self) -> i32 { self } }
+//- fourth
+// An operator's trait of an item with no default, which a number has nothing to give for.
+@lang(sub)
+trait Sub[Rhs] {
+    type Output
+    fn sub(self: Self, rhs: Rhs) -> Self.Output
+    fn zero() -> Self
+}

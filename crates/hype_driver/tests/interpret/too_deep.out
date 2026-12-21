@@ -1,4 +1,4 @@
 0
 --- stderr
-too_deep/src/main.hype:4:5: error: the interpreter's stack is full: 8 MiB
+src/main.hype:4:5: error: the interpreter's stack is full: 8 MiB
 --- status 1

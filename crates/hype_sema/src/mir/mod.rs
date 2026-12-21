@@ -25,6 +25,7 @@ pub(crate) mod destroy;
 pub(crate) mod elaborate;
 pub(crate) mod lower;
 pub(crate) mod move_paths;
+pub(crate) mod operators;
 
 pub type BlockId = Id<Block>;
 pub type LocalId = Id<Local>;
@@ -341,6 +342,41 @@ impl Mir {
     /// The local of the parameter at a position.
     pub const fn param(nth: u32) -> LocalId {
         LocalId::new(nth + 1)
+    }
+
+    /// `place` one step further in.
+    fn project(&mut self, place: Place, step: Projection) -> Place {
+        let mut projection = self.projections[place.projection].to_vec();
+        projection.push(step);
+        Place {
+            local: place.local,
+            projection: self.projections.intern(&projection),
+        }
+    }
+
+    /// A local of the type `ty` a pass adds, whose storage is the call's, as a flag's is.
+    fn push_local(&mut self, ty: TyId) -> Place {
+        Place::whole(self.locals.push(Local { ty, name: None }))
+    }
+
+    /// A block of `statements` and `terminator`, all written at `node`, after the body's
+    /// others.
+    fn push_block(
+        &mut self,
+        statements: &[Statement],
+        terminator: Terminator,
+        node: NodeId,
+    ) -> BlockId {
+        let start = index::from_usize(self.statements.len());
+        self.statements.extend_from_slice(statements);
+        self.nodes
+            .extend(core::iter::repeat_n(node, statements.len()));
+        let end = index::from_usize(self.statements.len());
+        self.blocks.push(Block {
+            statements: start..end,
+            terminator,
+            node,
+        })
     }
 
     pub fn operands(&self, operands: OperandsId) -> &[Operand] {
@@ -764,14 +800,12 @@ impl Mir {
             match part {
                 Projection::Field(field) => {
                     write!(text, ".{}", program.field_name(ty, field)).expect(written);
-                    ty = program.field_ty(ty, field);
                 }
                 Projection::VariantField { variant, field } => {
                     let of_variant = &program.variant_fields(ty, variant)[index::to_usize(field)];
                     let name = &program.symbols[of_variant.name];
                     text =
                         alloc::format!("({text} as {}).{name}", program.variant_name(ty, variant));
-                    ty = program.variant_field_ty(ty, variant, field);
                 }
                 Projection::Deref => {
                     text = if nth + 1 == projection.len() {
@@ -779,17 +813,15 @@ impl Mir {
                     } else {
                         alloc::format!("(*{text})")
                     };
-                    ty = program.pointee(ty);
                 }
                 Projection::Index(local) => {
                     write!(text, "[_{}]", local.index()).expect(written);
-                    ty = program.elem(ty);
                 }
                 Projection::Range { start, end } => {
                     write!(text, "[_{}.._{}]", start.index(), end.index()).expect(written);
-                    ty = program.elem(ty);
                 }
             }
+            ty = Projection::ty_of(program, ty, &[part]);
         }
         out.push_str(&text);
     }

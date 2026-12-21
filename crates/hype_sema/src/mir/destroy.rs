@@ -5,8 +5,7 @@ use hype_syntax::{IntType, Mutability, NodeId};
 
 use crate::hir::Borrow;
 use crate::mir::{
-    Block, BlockId, Callee, Case, Local, Mir, Operand, Place, Projection, Rvalue, Statement,
-    Terminator,
+    Block, BlockId, Callee, Case, Mir, Operand, Place, Projection, Rvalue, Statement, Terminator,
 };
 use crate::program::Program;
 use crate::program::def::{DefId, DefKind};
@@ -32,8 +31,6 @@ pub(crate) struct Destroyer<'a> {
     trait_def: DefId,
     /// `Destroy`'s `destroy`, which a call names.
     destroy: DefId,
-    /// A place's way in from its local, while the place is built.
-    projection: Vec<Projection>,
 }
 
 impl<'a> Destroyer<'a> {
@@ -51,7 +48,6 @@ impl<'a> Destroyer<'a> {
             mir,
             trait_def,
             destroy,
-            projection: Vec::new(),
         };
         // The blocks the drops add follow, and end in no `Drop` of their own.
         let block_count = destroyer.mir.blocks.len();
@@ -85,7 +81,7 @@ impl<'a> Destroyer<'a> {
                 for field in (0..self.program.field_count(ty)).rev() {
                     let part = self.program.field_ty(ty, field);
                     if self.program.may_destroy(part) {
-                        let at = self.project(place, Projection::Field(field));
+                        let at = self.mir.project(place, Projection::Field(field));
                         next = self.end(at, part, next, node);
                     }
                 }
@@ -120,8 +116,8 @@ impl<'a> Destroyer<'a> {
             pointee: ty,
         });
         let unit = self.program.types.intern(TyKind::Unit);
-        let to = self.local(reference);
-        let result = self.local(unit);
+        let to = self.mir.push_local(reference);
+        let result = self.mir.push_local(unit);
         let lend = Statement::Assign(
             to,
             Rvalue::Ref {
@@ -139,7 +135,7 @@ impl<'a> Destroyer<'a> {
             dest: result,
             next,
         };
-        self.block(&[lend], call, node)
+        self.mir.push_block(&[lend], call, node)
     }
 
     /// The end of each part of the variant an enum, `ty`, holds in `place`, after a switch on
@@ -154,7 +150,9 @@ impl<'a> Destroyer<'a> {
             for field in (0..fields.end - fields.start).rev() {
                 let part = self.program.variant_field_ty(ty, variant, field);
                 if self.program.may_destroy(part) {
-                    let at = self.project(place, Projection::VariantField { variant, field });
+                    let at = self
+                        .mir
+                        .project(place, Projection::VariantField { variant, field });
                     first = self.end(at, part, first, node);
                 }
             }
@@ -168,14 +166,14 @@ impl<'a> Destroyer<'a> {
         if cases.is_empty() {
             return next;
         }
-        let tag = self.local(self.program.tag_ty(ty));
+        let tag = self.mir.push_local(self.program.tag_ty(ty));
         let read = Statement::Assign(tag, Rvalue::Discriminant(place));
         let switch = Terminator::Switch {
             value: Operand::Copy(tag),
             cases: self.mir.cases.intern(&cases),
             otherwise: next,
         };
-        self.block(&[read], switch, node)
+        self.mir.push_block(&[read], switch, node)
     }
 
     /// The end of each of the `len` values of the array `place` holds, of the type `elem`,
@@ -197,10 +195,10 @@ impl<'a> Destroyer<'a> {
             };
             Operand::Const(self.program.values.intern(value))
         });
-        let at = self.local(usize_ty);
-        let is_below = self.local(bool_ty);
+        let at = self.mir.push_local(usize_ty);
+        let is_below = self.mir.push_local(bool_ty);
         // The test's block is written first, with no way on yet: each other one leads there.
-        let test = self.block(&[], Terminator::Goto(next), node);
+        let test = self.mir.push_block(&[], Terminator::Goto(next), node);
         let step = Statement::Assign(
             at,
             Rvalue::Binary {
@@ -209,8 +207,8 @@ impl<'a> Destroyer<'a> {
                 rhs: one,
             },
         );
-        let step = self.block(&[step], Terminator::Goto(test), node);
-        let value = self.project(place, Projection::Index(at.local));
+        let step = self.mir.push_block(&[step], Terminator::Goto(test), node);
+        let value = self.mir.project(place, Projection::Index(at.local));
         let body = self.end(value, elem, step, node);
         let compare = Statement::Assign(
             is_below,
@@ -234,38 +232,6 @@ impl<'a> Destroyer<'a> {
             otherwise: next,
         };
         let begin = Statement::Assign(at, Rvalue::Use(zero));
-        self.block(&[begin], Terminator::Goto(test), node)
-    }
-
-    /// `place` one step further in.
-    fn project(&mut self, place: Place, step: Projection) -> Place {
-        self.projection.clear();
-        self.projection
-            .extend_from_slice(self.mir.projection(place));
-        self.projection.push(step);
-        Place {
-            local: place.local,
-            projection: self.mir.projections.intern(&self.projection),
-        }
-    }
-
-    /// A local of the type `ty`, whose storage is the call's, as a flag's is.
-    fn local(&mut self, ty: TyId) -> Place {
-        Place::whole(self.mir.locals.push(Local { ty, name: None }))
-    }
-
-    /// A block of `statements` and `terminator`, after the body's others.
-    fn block(&mut self, statements: &[Statement], terminator: Terminator, node: NodeId) -> BlockId {
-        let start = index::from_usize(self.mir.statements.len());
-        self.mir.statements.extend_from_slice(statements);
-        self.mir
-            .nodes
-            .extend(core::iter::repeat_n(node, statements.len()));
-        let end = index::from_usize(self.mir.statements.len());
-        self.mir.blocks.push(Block {
-            statements: start..end,
-            terminator,
-            node,
-        })
+        self.mir.push_block(&[begin], Terminator::Goto(test), node)
     }
 }

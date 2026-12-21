@@ -1,0 +1,79 @@
+// What a number has no trait of, and impls that fit a type which has the trait already.
+@lang(eq)
+trait Eq {
+    fn eq(self: &Self, other: &Self) -> bool
+    fn ne(self: &Self, other: &Self) -> bool { !self.eq(other) }
+}
+
+@lang(ordering)
+enum Ordering { Less, Equal, Greater }
+
+@lang(ord)
+trait Ord: Eq {
+    fn cmp(self: &Self, other: &Self) -> Ordering
+    fn lt(self: &Self, other: &Self) -> bool { false }
+    fn le(self: &Self, other: &Self) -> bool { false }
+    fn gt(self: &Self, other: &Self) -> bool { false }
+    fn ge(self: &Self, other: &Self) -> bool { false }
+}
+
+@lang(neg)
+trait Neg {
+    type Output
+    fn neg(self: Self) -> Self.Output
+}
+
+@lang(mul)
+trait Mul[Rhs] {
+    type Output
+    fn mul(self: Self, rhs: Rhs) -> Self.Output
+}
+
+@lang(rem)
+trait Rem[Rhs] {
+    type Output
+    fn rem(self: Self, rhs: Rhs) -> Self.Output
+}
+
+struct Vec2 { x: f32, y: f32 }
+
+// Refused: a number has these.
+impl Eq for u7 { fn eq(self: &Self, other: &Self) -> bool { true } }
+impl[T] Mul[T] for T {
+    type Output = T
+    fn mul(self: T, rhs: T) -> T { rhs }
+}
+
+// Taken: none is of an operator's two operands of one type, or the type has no operator.
+impl Mul[Vec2] for f32 {
+    type Output = Vec2
+    fn mul(self: f32, rhs: Vec2) -> Vec2 { rhs }
+}
+impl Neg for u8 {
+    type Output = i32
+    fn neg(self: u8) -> i32 { 0 }
+}
+impl Rem[f64] for f64 {
+    type Output = f64
+    fn rem(self: f64, rhs: f64) -> f64 { rhs }
+}
+
+fn ordered[T: Ord](x: T) { }
+fn negated[T: Neg](x: T) { }
+fn multiplied[T: Mul[U], U](x: T, y: U) { }
+fn divided[T: Rem[T]](x: T) { }
+
+fn main() {
+    ordered(1_i32)
+    ordered(1.0_f32)
+    ordered(true)
+    negated(1_i32)
+    negated(1_u32)
+    negated(1_u8)
+    multiplied(2_i32, 3_i32)
+    multiplied(2_i32, 3_i64)
+    multiplied(2.0_f32, Vec2(x: 1.0, y: 2.0))
+    divided(1_u16)
+    divided(1.0_f64)
+    divided(1.0_f32)
+}

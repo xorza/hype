@@ -1,0 +1,26 @@
+// The functions of a block of a built-in type, and a variant of the library's, each called or
+// named wrongly.
+@lang(option)
+enum Option[T] { Some { value: T }, None }
+
+@lang
+impl i32 {
+    fn abs(self: Self) -> i32 { self }
+    // `Self` names the type, not its functions.
+    fn twice(self: Self) -> i32 { Self.abs(self) }
+}
+
+fn calls(n: i32, u: u8, a: Array[u8, 2]) {
+    n.missing()
+    a.len()
+    u.abs()
+    i32.max(n, n)
+    Option.Some(n).drop()
+    // The value of `Some` has no name, and is one.
+    Some(value: n).drop()
+    Some(n, n).drop()
+    Option[i32].Some().drop()
+}
+
+// A variant is no type.
+fn typed(x: None) { }

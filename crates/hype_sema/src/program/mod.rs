@@ -14,6 +14,7 @@ use hype_target::Target;
 
 use crate::check::Checker;
 use crate::mir::destroy::Destroyer;
+use crate::mir::operators::Operators;
 use crate::mir::{BlockId, Callee, Mir, Operand, Projection, Rvalue, Slot, Statement, Terminator};
 use crate::program::adt_region::{AdtRegion, Variance};
 use crate::program::comptime::{Comptime, Global, GlobalId};
@@ -25,7 +26,7 @@ use crate::program::generic_param::{GenericParam, Held};
 use crate::program::impl_block::{ImplBlock, ImplId, ImplOf, Owner};
 use crate::program::instance::{Caller, Instance, InstanceId};
 use crate::program::intrinsic::Intrinsic;
-use crate::program::lang::{LangItem, LangItems};
+use crate::program::lang::{LangItem, LangItems, LangTy};
 use crate::program::layout_marker::LayoutMarker;
 use crate::program::lazy::Lazy;
 use crate::program::manifest::Manifest;
@@ -63,6 +64,7 @@ pub(crate) mod impl_block;
 pub(crate) mod instance;
 pub(crate) mod intrinsic;
 pub(crate) mod lang;
+pub(crate) mod lang_operator;
 pub(crate) mod layout_marker;
 pub(crate) mod lazy;
 pub(crate) mod manifest;
@@ -467,7 +469,9 @@ impl Program {
         resolver.assoc_values();
         resolver.coherence();
         resolver.structs();
-        resolver.lang_shapes();
+        if resolver.lang_shapes().is_err() {
+            return;
+        }
         resolver.trait_impls();
         resolver.program.are_structs_read = true;
         Checker::new(resolver).run();
@@ -475,7 +479,21 @@ impl Program {
         let roots = self.mirs.keys().map(|&root| (root, 0)).collect();
         // Every body is checked, and one with an error reported, so what is not reached is
         // not asked for.
-        let _reached = self.reach_instances(roots);
+        if self.reach_instances(roots).is_err() {
+            self.assert_reported();
+        }
+    }
+
+    /// Holds what a [`Reported`] says where a part of the program is left out for it: some
+    /// error was told. So a wrong program that nothing is said of stops the compiler and is
+    /// never taken for a right one, as rustc's
+    /// [`delayed_bug`](https://doc.rust-lang.org/nightly/nightly-rustc/rustc_errors/struct.DiagCtxtHandle.html#method.delayed_bug)
+    /// does.
+    pub(crate) fn assert_reported(&self) {
+        assert!(
+            !self.errors.is_empty(),
+            "a part of the program is wrong, and no error says so"
+        );
     }
 
     /// What the `comptime` binding or condition `def` computes, named at `at`: computed the
@@ -759,7 +777,9 @@ impl Program {
                     }
                     continue;
                 }
-                if let Err(error) = self.body(def, node, caller) {
+                let called = Instance { def, args };
+                let is_operator = self.builtin_operator(called).is_some();
+                if !is_operator && let Err(error) = self.body(def, node, caller) {
                     reached = Err(error);
                     continue;
                 }
@@ -780,21 +800,29 @@ impl Program {
                         self.errors.push(SemaError::TooManyInstances { at, max });
                         return Err(Reported(()));
                     }
-                    // One whose generic function has an error has no body, which is reported.
-                    let Some(generic) = self.generic_mirs.get(&def) else {
-                        reached = Err(Reported(()));
-                        continue;
-                    };
-                    let mut mir = generic.clone();
-                    mir.substitute(self, args);
-                    self.prepare(&mir, def);
-                    self.keep_mir(instance, mir);
                     let signature = self.signature(def);
                     let signature = Signature {
                         params: self.subst_tys(signature.params, args),
                         ret: self.subst(signature.ret, args),
                         ..signature
                     };
+                    let mir = if is_operator {
+                        let at = self.defs[def].node;
+                        let params = &self.ty_lists[signature.params];
+                        Mir::of_operator(called, params, signature.ret, at)
+                    } else {
+                        // One whose generic function has an error has no body, which is
+                        // reported.
+                        let Some(generic) = self.generic_mirs.get(&def) else {
+                            reached = Err(Reported(()));
+                            continue;
+                        };
+                        let mut mir = generic.clone();
+                        mir.substitute(self, args);
+                        mir
+                    };
+                    self.prepare(&mir, def);
+                    self.keep_mir(instance, mir);
                     self.instance_signatures.insert(instance, signature);
                 }
                 let depth = if self.args[args].is_empty() {
@@ -1184,17 +1212,24 @@ impl Program {
         self.node_location(self.def_file(def), node)
     }
 
-    /// The line a panic at a place prints, without its end: `path:line:col: panic: ` and
-    /// what failed. The interpreter's and a backend's are this one. The path is the module's
-    /// under its package's folder, with `/` on every system, and never the name its file was
-    /// read under: an executable holds nothing of the machine that built it, as Go's
-    /// `-trimpath` records a file by its module
+    /// A place in a function that ran, as all that is said of a run names it:
+    /// `path:line:col`. The path is the module's under its package's folder, with `/` on
+    /// every system, and never the name its file was read under: an executable holds nothing
+    /// of the machine that built it, as Go's `-trimpath` records a file by its module
     /// ([`go build`](https://pkg.go.dev/cmd/go#hdr-Compile_packages_and_dependencies)).
+    pub fn run_place(&self, at: Location) -> RunPlace<'_> {
+        RunPlace {
+            program: self,
+            module: self.file_modules[at.file].expect("what runs is in a module's file"),
+            at: self.files[at.file].line_col(at.span.start()),
+        }
+    }
+
+    /// The line a panic at a place prints, without its end: `path:line:col: panic: ` and
+    /// what failed. The interpreter's and a backend's are this one.
     pub fn panic_line(&self, kind: PanicKind, at: Location) -> PanicLine<'_> {
         PanicLine {
-            program: self,
-            module: self.file_modules[at.file].expect("a panic is in a module's file"),
-            at: self.files[at.file].line_col(at.span.start()),
+            place: self.run_place(at),
             kind,
         }
     }
@@ -2109,7 +2144,10 @@ impl Program {
                 let at = self.def_location(def);
                 self.errors.push(SemaError::TooLarge { at });
             }
-            Err(Unlaid::Reported) => self.field_offsets.truncate(index::to_usize(start)),
+            Err(Unlaid::Reported) => {
+                self.assert_reported();
+                self.field_offsets.truncate(index::to_usize(start));
+            }
         }
     }
 
@@ -2211,15 +2249,55 @@ impl Program {
         signature
     }
 
+    /// Whether an item of a trait, `def`, is a function with a body.
+    pub(crate) fn has_default(&self, def: DefId) -> bool {
+        matches!(
+            self.asts[self.def_file(def)].node(self.defs[def].node),
+            Node::Fn { body: Some(_), .. }
+        )
+    }
+
     /// The file a definition is declared in.
     pub(crate) fn def_file(&self, def: DefId) -> FileId {
         self.modules[self.defs[def].module].file
     }
 
-    /// Keeps the body of `instance`, whose types are known, with its drops written out.
+    /// Keeps the body of `instance`, whose types are known, with its drops written out, and
+    /// its calls of a number's operators.
     pub(crate) fn keep_mir(&mut self, instance: InstanceId, mut mir: Mir) {
+        Operators::run(self, &mut mir);
         Destroyer::run(self, &mut mir);
         self.mirs.insert(instance, mir);
+    }
+
+    /// Whether `ty`, of a function of a trait, is the one `shape` states.
+    pub(crate) fn is_lang_ty(&self, ty: TyId, shape: LangTy) -> bool {
+        let is_param =
+            |ty: TyId, nth| matches!(self.types[ty], TyKind::Param(param) if param.index == nth);
+        match (shape, self.types[ty]) {
+            (LangTy::SelfTy, _) => is_param(ty, 0),
+            (LangTy::Param(nth), _) => is_param(ty, nth + 1),
+            (LangTy::Assoc(name), TyKind::Assoc(AssocTy { item, args })) => {
+                self.symbols[self.defs[item].name] == *name
+                    && matches!(self.args[args], [Arg::Ty(of), ..] if is_param(of, 0))
+            }
+            (
+                LangTy::Ref(shared, inner),
+                TyKind::Ref {
+                    mutability,
+                    pointee,
+                },
+            ) => mutability == shared && self.is_lang_ty(pointee, *inner),
+            (LangTy::Option(inner), TyKind::Adt { def, args }) => {
+                self.lang.get(LangItem::Option) == Some(def)
+                    && matches!(self.args[args], [Arg::Ty(value)] if self.is_lang_ty(value, *inner))
+            }
+            (LangTy::Item(item), TyKind::Adt { def, args }) => {
+                self.lang.get(item) == Some(def) && args == Self::NO_ARGS
+            }
+            (LangTy::Bool, TyKind::Bool) | (LangTy::Unit, TyKind::Unit) => true,
+            _ => false,
+        }
     }
 
     /// Whether `ty` is `Option[inner]`.
@@ -2412,19 +2490,31 @@ enum Params {
 /// The line a panic prints.
 #[derive(Debug, Clone, Copy)]
 pub struct PanicLine<'p> {
-    program: &'p Program,
-    module: ModuleId,
-    at: LineCol,
+    place: RunPlace<'p>,
     kind: PanicKind,
 }
 
 impl fmt::Display for PanicLine<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Self { place, kind } = self;
+        write!(f, "{place}: panic: {kind}")
+    }
+}
+
+/// A place in a function that ran, shown as `path:line:col`.
+#[derive(Debug, Clone, Copy)]
+pub struct RunPlace<'p> {
+    program: &'p Program,
+    module: ModuleId,
+    at: LineCol,
+}
+
+impl fmt::Display for RunPlace<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let Self {
             program,
             module,
             at: LineCol { line, col },
-            kind,
         } = *self;
         program.package_folder(program.modules[module].package, f)?;
         f.write_str(Module::FOLDER)?;
@@ -2432,7 +2522,7 @@ impl fmt::Display for PanicLine<'_> {
             write!(f, "/{}", &program.symbols[part])?;
         }
         let extension = Module::EXTENSION;
-        write!(f, ".{extension}:{}:{}: panic: {kind}", line + 1, col + 1)
+        write!(f, ".{extension}:{}:{}", line + 1, col + 1)
     }
 }
 

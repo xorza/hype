@@ -3,9 +3,10 @@ use alloc::string::String;
 use core::fmt;
 
 use hype_collections::index;
-use hype_syntax::{Ast, Node, NodeId};
+use hype_syntax::{Ast, Mutability, Node, NodeId};
 
 use crate::program::def::{DefId, DefKind};
+use crate::program::lang_operator::LangOperator;
 
 /// A library item the compiler must find, which a marker `@lang(option)` names: a closed
 /// list, as rustc's lang items are.
@@ -28,6 +29,7 @@ pub(crate) enum LangItem {
     RemAssign,
     Eq,
     Ord,
+    Ordering,
     Index,
     IndexMut,
     From,
@@ -125,25 +127,60 @@ impl LangSpec {
     }
 }
 
-/// A function of a lang trait, with no generic parameter of its own, of the parameters
-/// `params`.
-const fn function(name: &'static str, params: &'static [&'static str]) -> LangTraitItem {
+/// A function of a lang trait, with no generic parameter of its own.
+const fn function(
+    name: &'static str,
+    params: &'static [(&'static str, LangTy)],
+    ret: LangTy,
+) -> LangTraitItem {
     LangTraitItem {
         name,
-        params: Some(params),
+        signature: Some(LangSignature { params, ret }),
     }
 }
 
-const OUTPUT: LangTraitItem = LangTraitItem {
-    name: "Output",
-    params: None,
-};
+/// An associated type of a lang trait.
+const fn assoc(name: &'static str) -> LangTraitItem {
+    LangTraitItem {
+        name,
+        signature: None,
+    }
+}
 
-const BINARY: &[&str] = &["self", "rhs"];
+const OUTPUT: LangTraitItem = assoc("Output");
 
-const COMPARE: &[&str] = &["self", "other"];
+/// `a + b`, which takes both.
+const fn operator(name: &'static str) -> LangTraitItem {
+    function(
+        name,
+        &[("self", LangTy::SelfTy), ("rhs", LangTy::Param(0))],
+        LangTy::Assoc("Output"),
+    )
+}
 
-const INDEX: &[&str] = &["self", "index"];
+/// `a += b`, which takes `b` and changes `a`.
+const fn assigning(name: &'static str) -> LangTraitItem {
+    function(
+        name,
+        &[
+            ("self", LangTy::Ref(Mutability::Mutable, &LangTy::SelfTy)),
+            ("rhs", LangTy::Param(0)),
+        ],
+        LangTy::Unit,
+    )
+}
+
+/// `a == b`, which borrows both.
+const fn comparison(name: &'static str) -> LangTraitItem {
+    function(
+        name,
+        &[
+            ("self", LangTy::Ref(Mutability::Shared, &LangTy::SelfTy)),
+            ("other", LangTy::Ref(Mutability::Shared, &LangTy::SelfTy)),
+        ],
+        LangTy::Bool,
+    )
+}
 
 /// A variant of no field.
 const fn bare(name: &'static str) -> LangVariant {
@@ -183,80 +220,126 @@ const SPECS: [LangSpec; LangItem::ALL.len()] = [
         ],
     ),
     LangSpec::traits("copy", "Copy", &[], &[]),
-    // The compiler calls `destroy` itself, with a `&mut` to the value, so its shape names the
-    // type.
     LangSpec::traits(
         "destroy",
         "Destroy",
         &[],
-        &[function("destroy", &["self: &mut Self"])],
+        &[function(
+            "destroy",
+            &[("self", LangTy::Ref(Mutability::Mutable, &LangTy::SelfTy))],
+            LangTy::Unit,
+        )],
     ),
-    LangSpec::traits("add", "Add", &["Rhs"], &[OUTPUT, function("add", BINARY)]),
-    LangSpec::traits("sub", "Sub", &["Rhs"], &[OUTPUT, function("sub", BINARY)]),
-    LangSpec::traits("mul", "Mul", &["Rhs"], &[OUTPUT, function("mul", BINARY)]),
-    LangSpec::traits("div", "Div", &["Rhs"], &[OUTPUT, function("div", BINARY)]),
-    LangSpec::traits("rem", "Rem", &["Rhs"], &[OUTPUT, function("rem", BINARY)]),
-    LangSpec::traits("neg", "Neg", &[], &[OUTPUT, function("neg", &["self"])]),
+    LangSpec::traits("add", "Add", &["Rhs"], &[OUTPUT, operator("add")]),
+    LangSpec::traits("sub", "Sub", &["Rhs"], &[OUTPUT, operator("sub")]),
+    LangSpec::traits("mul", "Mul", &["Rhs"], &[OUTPUT, operator("mul")]),
+    LangSpec::traits("div", "Div", &["Rhs"], &[OUTPUT, operator("div")]),
+    LangSpec::traits("rem", "Rem", &["Rhs"], &[OUTPUT, operator("rem")]),
+    LangSpec::traits(
+        "neg",
+        "Neg",
+        &[],
+        &[
+            OUTPUT,
+            function("neg", &[("self", LangTy::SelfTy)], LangTy::Assoc("Output")),
+        ],
+    ),
     LangSpec::traits(
         "add_assign",
         "AddAssign",
         &["Rhs"],
-        &[function("add_assign", BINARY)],
+        &[assigning("add_assign")],
     ),
     LangSpec::traits(
         "sub_assign",
         "SubAssign",
         &["Rhs"],
-        &[function("sub_assign", BINARY)],
+        &[assigning("sub_assign")],
     ),
     LangSpec::traits(
         "mul_assign",
         "MulAssign",
         &["Rhs"],
-        &[function("mul_assign", BINARY)],
+        &[assigning("mul_assign")],
     ),
     LangSpec::traits(
         "div_assign",
         "DivAssign",
         &["Rhs"],
-        &[function("div_assign", BINARY)],
+        &[assigning("div_assign")],
     ),
     LangSpec::traits(
         "rem_assign",
         "RemAssign",
         &["Rhs"],
-        &[function("rem_assign", BINARY)],
+        &[assigning("rem_assign")],
     ),
-    LangSpec::traits(
-        "eq",
-        "Eq",
-        &[],
-        &[function("eq", COMPARE), function("ne", COMPARE)],
-    ),
+    LangSpec::traits("eq", "Eq", &[], &[comparison("eq"), comparison("ne")]),
     LangSpec::traits(
         "ord",
         "Ord",
         &[],
         &[
-            function("lt", COMPARE),
-            function("le", COMPARE),
-            function("gt", COMPARE),
-            function("ge", COMPARE),
+            function(
+                "cmp",
+                &[
+                    ("self", LangTy::Ref(Mutability::Shared, &LangTy::SelfTy)),
+                    ("other", LangTy::Ref(Mutability::Shared, &LangTy::SelfTy)),
+                ],
+                LangTy::Item(LangItem::Ordering),
+            ),
+            comparison("lt"),
+            comparison("le"),
+            comparison("gt"),
+            comparison("ge"),
         ],
+    ),
+    // What `Ord.cmp` of a number is made of.
+    LangSpec::enumeration(
+        "ordering",
+        "Ordering",
+        &[],
+        &[bare("Less"), bare("Equal"), bare("Greater")],
     ),
     LangSpec::traits(
         "index",
         "Index",
         &["Idx"],
-        &[OUTPUT, function("index", INDEX)],
+        &[
+            OUTPUT,
+            function(
+                "index",
+                &[
+                    ("self", LangTy::Ref(Mutability::Shared, &LangTy::SelfTy)),
+                    ("index", LangTy::Param(0)),
+                ],
+                LangTy::Ref(Mutability::Shared, &LangTy::Assoc("Output")),
+            ),
+        ],
     ),
     LangSpec::traits(
         "index_mut",
         "IndexMut",
         &["Idx"],
-        &[function("index_mut", INDEX)],
+        &[function(
+            "index_mut",
+            &[
+                ("self", LangTy::Ref(Mutability::Mutable, &LangTy::SelfTy)),
+                ("index", LangTy::Param(0)),
+            ],
+            LangTy::Ref(Mutability::Mutable, &LangTy::Assoc("Output")),
+        )],
     ),
-    LangSpec::traits("from", "From", &["T"], &[function("from", &["value"])]),
+    LangSpec::traits(
+        "from",
+        "From",
+        &["T"],
+        &[function(
+            "from",
+            &[("value", LangTy::Param(0))],
+            LangTy::SelfTy,
+        )],
+    ),
     LangSpec::structure(
         "range",
         "Range",
@@ -277,11 +360,12 @@ const SPECS: [LangSpec; LangItem::ALL.len()] = [
         "Iterator",
         &[],
         &[
-            LangTraitItem {
-                name: "Item",
-                params: None,
-            },
-            function("next", &["self"]),
+            assoc("Item"),
+            function(
+                "next",
+                &[("self", LangTy::Ref(Mutability::Mutable, &LangTy::SelfTy))],
+                LangTy::Option(&LangTy::Assoc("Item")),
+            ),
         ],
     ),
     LangSpec::traits(
@@ -289,11 +373,12 @@ const SPECS: [LangSpec; LangItem::ALL.len()] = [
         "IntoIterator",
         &[],
         &[
-            LangTraitItem {
-                name: "IntoIter",
-                params: None,
-            },
-            function("into_iter", &["self"]),
+            assoc("IntoIter"),
+            function(
+                "into_iter",
+                &[("self", LangTy::SelfTy)],
+                LangTy::Assoc("IntoIter"),
+            ),
         ],
     ),
     // The variants of `Arch` and `Os` are `hype_target`'s, in its order.
@@ -344,7 +429,7 @@ const SPECS: [LangSpec; LangItem::ALL.len()] = [
 ];
 
 impl LangItem {
-    const ALL: [Self; 29] = [
+    const ALL: [Self; 30] = [
         Self::Option,
         Self::Result,
         Self::Copy,
@@ -362,6 +447,7 @@ impl LangItem {
         Self::RemAssign,
         Self::Eq,
         Self::Ord,
+        Self::Ordering,
         Self::Index,
         Self::IndexMut,
         Self::From,
@@ -444,14 +530,65 @@ impl LangItem {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct LangTraitItem {
     pub(crate) name: &'static str,
-    /// A function's parameters, by the names its shape is told with; `None` for an
-    /// associated type.
-    pub(crate) params: Option<&'static [&'static str]>,
+    /// A function's; `None` for an associated type.
+    pub(crate) signature: Option<LangSignature>,
+}
+
+/// What a function of a lang trait takes and gives, as the compiler calls it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct LangSignature {
+    /// Each by the name its shape is told with, which the library need not give it.
+    pub(crate) params: &'static [(&'static str, LangTy)],
+    pub(crate) ret: LangTy,
+}
+
+/// A type in the signature of a lang trait's function.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LangTy {
+    /// `Self`.
+    SelfTy,
+    /// The trait's parameter of this position, `Self` not counted.
+    Param(u32),
+    /// The associated type of this name of `Self`.
+    Assoc(&'static str),
+    Ref(Mutability, &'static Self),
+    /// The library's `Option` of the type.
+    Option(&'static Self),
+    /// Another lang item, of no parameter.
+    Item(LangItem),
+    Bool,
+    Unit,
+}
+
+impl LangTy {
+    /// Writes the type as the trait `item` declares it.
+    fn write(self, item: LangItem, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::SelfTy => f.write_str("Self"),
+            Self::Param(nth) => f.write_str(item.params()[index::to_usize(nth)]),
+            Self::Assoc(name) => write!(f, "Self.{name}"),
+            Self::Ref(mutability, pointee) => {
+                f.write_str(match mutability {
+                    Mutability::Shared => "&",
+                    Mutability::Mutable => "&mut ",
+                })?;
+                pointee.write(item, f)
+            }
+            Self::Option(value) => {
+                f.write_str("Option[")?;
+                value.write(item, f)?;
+                f.write_str("]")
+            }
+            Self::Item(item) => f.write_str(item.name()),
+            Self::Bool => f.write_str("bool"),
+            Self::Unit => f.write_str("()"),
+        }
+    }
 }
 
 impl LangTraitItem {
     pub(crate) const fn kind(self) -> DefKind {
-        match self.params {
+        match self.signature {
             Some(_) => DefKind::Fn,
             None => DefKind::AssocType,
         }
@@ -512,15 +649,25 @@ impl fmt::Display for LangShape {
                     _ if nth + 1 == items.len() => " and ",
                     _ => ", ",
                 };
-                match declared.params {
-                    Some(params) => write!(
-                        f,
-                        "{before}the function `{}({})`",
-                        declared.name,
-                        params.join(", ")
-                    )?,
-                    None => write!(f, "{before}the associated type `{}`", declared.name)?,
+                let Some(LangSignature { params, ret }) = declared.signature else {
+                    write!(f, "{before}the associated type `{}`", declared.name)?;
+                    continue;
+                };
+                write!(f, "{before}the function `{}(", declared.name)?;
+                for (nth, (name, ty)) in params.iter().enumerate() {
+                    write!(f, "{}{name}: ", if nth == 0 { "" } else { ", " })?;
+                    ty.write(item, f)?;
                 }
+                f.write_str(")")?;
+                if ret != LangTy::Unit {
+                    f.write_str(" -> ")?;
+                    ret.write(item, f)?;
+                }
+                f.write_str("`")?;
+            }
+            // A number has the trait with no impl, which would state them.
+            if LangOperator::is_trait(item) {
+                f.write_str(", and any other item is a function with a default")?;
             }
             return Ok(());
         }
@@ -683,7 +830,8 @@ mod tests {
         assert_eq!(
             LangItem::Add.shape().to_string(),
             "`Add[Rhs]` is a trait with the associated type `Output` and the function \
-             `add(self, rhs)`"
+             `add(self: Self, rhs: Rhs) -> Self.Output`, and any other item is a function with \
+             a default"
         );
         assert_eq!(
             LangItem::Range.shape().to_string(),
@@ -709,13 +857,22 @@ mod tests {
         );
         assert_eq!(
             LangItem::Iterator.shape().to_string(),
-            "`Iterator` is a trait with the associated type `Item` and the function `next(self)`"
+            "`Iterator` is a trait with the associated type `Item` and the function \
+             `next(self: &mut Self) -> Option[Self.Item]`"
         );
         assert_eq!(
             LangItem::Ord.shape().to_string(),
-            "`Ord` is a trait with the function `lt(self, other)`, the function \
-             `le(self, other)`, the function `gt(self, other)` and the function \
-             `ge(self, other)`"
+            "`Ord` is a trait with the function `cmp(self: &Self, other: &Self) -> Ordering`, \
+             the function `lt(self: &Self, other: &Self) -> bool`, the \
+             function `le(self: &Self, other: &Self) -> bool`, the function \
+             `gt(self: &Self, other: &Self) -> bool` and the function \
+             `ge(self: &Self, other: &Self) -> bool`, and any other item is a function with a \
+             default"
+        );
+        assert_eq!(
+            LangItem::IndexMut.shape().to_string(),
+            "`IndexMut[Idx]` is a trait with the function \
+             `index_mut(self: &mut Self, index: Idx) -> &mut Self.Output`"
         );
     }
 }

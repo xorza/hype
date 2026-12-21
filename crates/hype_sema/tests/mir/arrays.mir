@@ -49,6 +49,104 @@ bb2:
     StorageDead(_3)
     StorageDead(_2)
     return
+main.inner
+    _0: &[i64]
+    _1: &[i64] xs
+    _2: usize
+    _3: usize
+    _4: usize
+    _5: bool
+    _6: bool
+    _7: usize
+    _8: usize
+    _9: usize
+    _10: bool
+    _11: bool
+bb0:
+    StorageLive(_2)
+    _2 = 1_usize
+    StorageLive(_3)
+    _3 = 4_usize
+    StorageLive(_4)
+    _4 = Len(*_1)
+    StorageLive(_5)
+    _5 = Le(_2, _3)
+    assert(_5, "slice bounds out of range") -> bb1
+bb1:
+    StorageLive(_6)
+    _6 = Le(_3, _4)
+    assert(_6, "slice bounds out of range") -> bb2
+bb2:
+    StorageLive(_7)
+    _7 = 0_usize
+    StorageLive(_8)
+    _8 = 2_usize
+    StorageLive(_9)
+    _9 = Len((*_1)[_2.._3])
+    StorageLive(_10)
+    _10 = Le(_7, _8)
+    assert(_10, "slice bounds out of range") -> bb3
+bb3:
+    StorageLive(_11)
+    _11 = Le(_8, _9)
+    assert(_11, "slice bounds out of range") -> bb4
+bb4:
+    _0 = &(*_1)[_2.._3][_7.._8]
+    StorageDead(_11)
+    StorageDead(_10)
+    StorageDead(_9)
+    StorageDead(_8)
+    StorageDead(_7)
+    StorageDead(_6)
+    StorageDead(_5)
+    StorageDead(_4)
+    StorageDead(_3)
+    StorageDead(_2)
+    return
+main.second
+    _0: i64
+    _1: &[i64] xs
+    _2: usize
+    _3: usize
+    _4: usize
+    _5: bool
+    _6: bool
+    _7: usize
+    _8: usize
+    _9: bool
+bb0:
+    StorageLive(_2)
+    _2 = 1_usize
+    StorageLive(_3)
+    _3 = 4_usize
+    StorageLive(_4)
+    _4 = Len(*_1)
+    StorageLive(_5)
+    _5 = Le(_2, _3)
+    assert(_5, "slice bounds out of range") -> bb1
+bb1:
+    StorageLive(_6)
+    _6 = Le(_3, _4)
+    assert(_6, "slice bounds out of range") -> bb2
+bb2:
+    StorageLive(_7)
+    _7 = 1_usize
+    StorageLive(_8)
+    _8 = Len((*_1)[_2.._3])
+    StorageLive(_9)
+    _9 = Lt(_7, _8)
+    assert(_9, "index out of bounds") -> bb3
+bb3:
+    _0 = (*_1)[_2.._3][_7]
+    StorageDead(_9)
+    StorageDead(_8)
+    StorageDead(_7)
+    StorageDead(_6)
+    StorageDead(_5)
+    StorageDead(_4)
+    StorageDead(_3)
+    StorageDead(_2)
+    return
 main.main
     _0: ()
     _1: Array[i64, 4] xs

@@ -41,7 +41,7 @@ pub use crate::program::ty::{
     Arg, ArgsId, AssocTy, ClosureTy, DynTy, FnTy, InferVar, ParamTy, TupleField, TyId, TyKind,
 };
 pub use crate::program::vtable::{VTable, VTableId};
-pub use crate::program::{DefPath, InstancePath, PanicLine, Program};
+pub use crate::program::{DefPath, InstancePath, PanicLine, Program, RunPlace};
 pub use crate::value::bin_op::BinOp;
 pub use crate::value::conversion::Conversion;
 pub use crate::value::layout::Layout;

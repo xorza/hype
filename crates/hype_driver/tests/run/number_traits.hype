@@ -1,0 +1,75 @@
+//- package
+name = "corpus.number_traits"
+unsafe = true
+dependencies = (std: (path: "../library/std"))
+//- main
+// A number and a `bool` have the trait of each operator they take, with no impl: generic
+// code runs the operator itself.
+use std.cmp.Eq
+use std.cmp.Ord
+use std.cmp.Ordering
+use std.marker.Copy
+use std.ops.Add
+use std.ops.AddAssign
+use std.ops.Neg
+use std.ops.Rem
+
+unsafe extern fn debug_i64(x: i64)
+
+fn show(x: i64) { unsafe { debug_i64(x) } }
+
+fn code(x: bool) -> i64 { if x { 1 } else { 0 } }
+
+fn largest[T: Ord + Copy](a: T, b: T) -> T { if a < b { b } else { a } }
+
+fn sum[T: Add[T] + Copy](a: T, b: T) -> T.Output { a + b }
+
+fn grow[T: AddAssign[T] + Copy](mut a: T, b: T) -> T {
+    a += b
+    a
+}
+
+fn left[T: Rem[T] + Copy](a: T, b: T) -> T.Output { a % b }
+
+fn against[T: Neg + Copy](a: T) -> T.Output { -a }
+
+fn same[T: Eq](a: &T, b: &T) -> bool { *a == *b }
+
+fn differ[T: Eq](a: &T, b: &T) -> bool { *a != *b }
+
+fn place[T: Ord](a: &T, b: &T) -> i64 {
+    match a.cmp(b) {
+        Ordering.Less => -1,
+        Ordering.Equal => 0,
+        Ordering.Greater => 1,
+    }
+}
+
+fn bump(total: &mut dyn AddAssign[i64]) { total.add_assign(5) }
+
+fn main() {
+    show(largest(3_i64, 8))
+    show(i64.from(largest(200_u8, 7)))
+    show(i64.from(largest(-3_i7, -5)))
+    show(sum(40_i64, 2))
+    show(i64.from(sum(0.5_f64, 0.25) * 100.0))
+    show(grow(1_i64, 9))
+    show(left(17_i64, 5))
+    show(against(6_i64))
+    show(i64.from(against(1.5_f64) * 10.0))
+    show(code(same(&true, &true)))
+    show(code(differ(&true, &true)))
+    // A NaN equals nothing, not even itself.
+    let nan = 0.0_f64 / 0.0
+    show(code(same(&nan, &nan)))
+    show(code(differ(&nan, &nan)))
+    show(place(&1_u3, &2))
+    show(place(&2_u3, &2))
+    show(place(&3_u3, &2))
+    show(place(&7_i64, &-7))
+    mut total = 10_i64
+    bump(&mut total)
+    show(total)
+    // The line that wrote the `+` is the one that panics.
+    show(i64.from(sum(200_u8, 100)))
+}

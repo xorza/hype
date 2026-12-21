@@ -22,6 +22,9 @@ src/main.hype:20:9: error: `Copy` is not declared
 src/main.hype:23:17: error: the compiler does not check this yet
 struct Fields { @Skip a: i32, b: i32 }
                 ^^^^^
+src/main.hype:25:31: error: expected a type
+fn usage(shape: Shape, limit: Area) -> Shape {
+                              ^^^^
 src/main.hype:27:13: error: expected a function
     let b = Shape(r: 1)
             ^^^^^

@@ -10,7 +10,7 @@ use hype_codegen::CodegenError;
 use hype_sema::{
     Arity, ExternArg, ExternCall, InstanceId, Machine, Module, Outcome, PackageId, Program, Value,
 };
-use hype_source::{Location, Position, SourceFile};
+use hype_source::SourceFile;
 use hype_syntax::{BitWidth, IntType, Signedness};
 use hype_target::Target;
 
@@ -214,12 +214,12 @@ impl Session {
                 return ExitCode::from(Self::EXIT_PANIC);
             }
             InterpretError::Undefined { what, at } => {
-                writeln!(report, "{}: error: {what}", self.place(at))
+                writeln!(report, "{}: error: {what}", self.program.run_place(at))
             }
             InterpretError::TooDeep { at } => writeln!(
                 report,
                 "{}: error: the interpreter's stack is full: {} MiB",
-                self.place(at),
+                self.program.run_place(at),
                 Machine::STACK_BYTES_MAX / (1024 * 1024)
             ),
             InterpretError::NoExtern { callee } => writeln!(
@@ -286,11 +286,6 @@ impl Session {
                 format!("{}: error: {source}", path.display())
             }
         }
-    }
-
-    /// The place a location starts at, as it prints.
-    fn place(&self, at: Location) -> Position<'_> {
-        self.program.files()[at.file].position(at.span.start())
     }
 
     /// Runs the program from `entry` to the end of its `main`.

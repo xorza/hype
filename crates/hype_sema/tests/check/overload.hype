@@ -25,6 +25,7 @@ trait Eq {
     fn ne(self: &Self, other: &Self) -> bool { !self.eq(other) }
 }
 
+@lang(ordering)
 enum Ordering { Less, Equal, Greater }
 
 impl Eq for Ordering {

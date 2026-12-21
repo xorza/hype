@@ -1,0 +1,51 @@
+src/main.hype:7:18: error: expected a value
+comptime TRAIT = Shape
+                 ^^^^^
+src/main.hype:8:23: error: expected a type
+struct Square { side: SIDE, shape: Shape }
+                      ^^^^
+src/main.hype:8:36: error: expected a type
+struct Square { side: SIDE, shape: Shape }
+                                   ^^^^^
+src/main.hype:9:6: error: expected a type
+impl Shape { }
+     ^^^^^
+src/main.hype:10:6: error: expected a type
+impl SIDE { }
+     ^^^^
+src/main.hype:12:21: error: expected a type
+fn parameter(shape: Shape) { }
+                    ^^^^^
+src/main.hype:13:16: error: expected a type
+fn result() -> SIDE { 3 }
+               ^^^^
+src/main.hype:14:18: error: this package does not allow unsafe code: its manifest has no `unsafe = true`
+unsafe extern fn foreign(side: SIDE)
+                 ^^^^^^^
+src/main.hype:14:32: error: expected a type
+unsafe extern fn foreign(side: SIDE)
+                               ^^^^
+src/main.hype:15:33: error: expected a type
+trait Sides { fn required(side: SIDE) }
+                                ^^^^
+src/main.hype:16:22: error: expected a value
+fn value() { let x = Shape }
+                     ^^^^^
+src/main.hype:17:25: error: expected a value
+fn function() { let f = Shape.area }
+                        ^^^^^
+src/main.hype:18:28: error: expected a value
+fn no_function() { let f = Shape.nope }
+                           ^^^^^
+src/main.hype:19:15: error: expected a function
+fn called() { Shape(side: 1) }
+              ^^^^^
+src/main.hype:20:17: error: expected a value
+fn assigned() { Shape = 1 }
+                ^^^^^
+src/main.hype:21:22: error: expected a type
+fn stated() { let x: Shape = 1 }
+                     ^^^^^
+src/main.hype:23:25: error: expected a type
+fn argument() { generic[Shape]() }
+                        ^^^^^

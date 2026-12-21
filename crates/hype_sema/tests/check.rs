@@ -2,6 +2,8 @@
 //! body with its types, and the blocks it is lowered to.
 
 use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::thread;
 
 use hype_corpus::{Corpus, Fixture, Mode, Mutator, Outcome};
 use hype_sema::{Machine, PackageId, Program};
@@ -218,17 +220,18 @@ fn through_a_value(mut p: Player, w: &mut Player) -> Pack {
     assert_eq!(through_its_type, body("through_a_value"));
 }
 
+/// How many mutants parsed, and so reached the checker, and how many of them ran.
+#[derive(Debug, Clone, Copy, Default)]
+struct Reached {
+    checked: usize,
+    ran: usize,
+}
+
 /// A mutant of a case is checked whatever it says, and one with nothing wrong is run: no
 /// text makes a stage panic.
 #[test]
 fn any_program_that_parses_is_checked_and_run() {
-    const MUTANTS_PER_FILE: usize = 200;
-    /// More steps than a case takes, and few enough for a mutant that never ends.
-    const FUEL: u64 = 10_000;
-    let mut mutator = Mutator::new(0x9e37_79b9_7f4a_7c15);
-    // How many mutants parsed, and so reached the checker, and how many of them ran.
-    let (mut checked, mut ran) = (0_usize, 0_usize);
-    let mut out = String::new();
+    let mut cases = Vec::new();
     for folder in ["tests/check", "tests/mir"] {
         let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join(folder);
         let corpus = Corpus {
@@ -236,41 +239,77 @@ fn any_program_that_parses_is_checked_and_run() {
             case_extension: "hype",
             expectation_extensions: &[],
         };
-        for path in corpus.cases() {
-            let case = std::fs::read_to_string(path).unwrap();
-            let fixture = Fixture::parse(&case, "main");
-            for nth in 0..fixture.files().len() {
-                for _ in 0..MUTANTS_PER_FILE {
-                    // One change to one file: a second rarely leaves a text that parses.
-                    let mut text = String::from(fixture.files()[nth].1);
-                    mutator.mutate(&mut text);
-                    let mut files = fixture.files().to_vec();
-                    files[nth].1 = &text;
-                    let Checked {
-                        program, package, ..
-                    } = checked_files(&files);
-                    let mut files = program.files().ids();
-                    checked += usize::from(files.all(|file| program.ast(file).errors().is_empty()));
-                    out.clear();
-                    let diagnostics = program.diagnostics();
-                    for diagnostic in &diagnostics {
-                        diagnostic.render(program.files(), &mut out);
-                    }
-                    // Every body with nothing wrong was lowered as it was checked.
-                    program.dump_mir(&mut out);
-                    if let (true, Some(entry)) = (diagnostics.is_empty(), program.entry(package)) {
-                        // It ends somehow, or stops at the first external call.
-                        let _outcome = Machine::new(FUEL, u32::MAX).call(&program, entry);
-                        ran += 1;
-                    }
-                }
-            }
-        }
+        cases.extend(corpus.cases());
     }
+    // The mutants grow with the corpus, so the cases are shared out: a thread for each core.
+    let threads = thread::available_parallelism().map_or(1, usize::from);
+    let next = AtomicUsize::new(0);
+    let reached: Vec<Reached> = thread::scope(|scope| {
+        let work = || {
+            let mut reached = Reached::default();
+            loop {
+                let nth = next.fetch_add(1, Ordering::Relaxed);
+                let Some(case) = cases.get(nth) else {
+                    return reached;
+                };
+                check_mutants(case, nth, &mut reached);
+            }
+        };
+        #[expect(
+            clippy::needless_collect,
+            reason = "every thread is started before the first is waited for"
+        )]
+        let running: Vec<_> = (0..threads).map(|_| scope.spawn(work)).collect();
+        let ended = running.into_iter();
+        ended.map(|thread| thread.join().unwrap()).collect()
+    });
+    let checked: usize = reached.iter().map(|reached| reached.checked).sum();
+    let ran: usize = reached.iter().map(|reached| reached.ran).sum();
     // About a seventh of the mutants parse; far fewer would be a test of the parser alone.
     assert!(checked > 1000, "{checked}");
     // About one in twenty of those has nothing wrong and a `main`.
     assert!(ran > 50, "{ran}");
+}
+
+/// Checks the mutants of the case at `path`, the `nth` of all, and runs those with nothing
+/// wrong. They are the same whichever thread takes the case.
+fn check_mutants(path: &Path, nth: usize, reached: &mut Reached) {
+    const MUTANTS_PER_FILE: usize = 200;
+    /// More steps than a case takes, and few enough for a mutant that never ends.
+    const FUEL: u64 = 10_000;
+    /// Odd, so that no case's multiple of it is zero.
+    const SEED: u64 = 0x9e37_79b9_7f4a_7c15;
+    let nth = u64::try_from(nth).unwrap();
+    let mut mutator = Mutator::new(SEED.wrapping_mul(nth + 1));
+    let mut out = String::new();
+    let case = std::fs::read_to_string(path).unwrap();
+    let fixture = Fixture::parse(&case, "main");
+    for nth in 0..fixture.files().len() {
+        for _ in 0..MUTANTS_PER_FILE {
+            // One change to one file: a second rarely leaves a text that parses.
+            let mut text = String::from(fixture.files()[nth].1);
+            mutator.mutate(&mut text);
+            let mut files = fixture.files().to_vec();
+            files[nth].1 = &text;
+            let Checked {
+                program, package, ..
+            } = checked_files(&files);
+            let mut files = program.files().ids();
+            reached.checked += usize::from(files.all(|file| program.ast(file).errors().is_empty()));
+            out.clear();
+            let diagnostics = program.diagnostics();
+            for diagnostic in &diagnostics {
+                diagnostic.render(program.files(), &mut out);
+            }
+            // Every body with nothing wrong was lowered as it was checked.
+            program.dump_mir(&mut out);
+            if let (true, Some(entry)) = (diagnostics.is_empty(), program.entry(package)) {
+                // It ends somehow, or stops at the first external call.
+                let _outcome = Machine::new(FUEL, u32::MAX).call(&program, entry);
+                reached.ran += 1;
+            }
+        }
+    }
 }
 
 #[test]
@@ -400,6 +439,6 @@ fn the_deepest_tree_is_checked_on_a_small_stack() {
             assert_eq!(errors(&fixture(depth)), "", "form {nth} at {depth}");
         }
     };
-    let checker = std::thread::Builder::new().stack_size(STACK_BYTES);
+    let checker = thread::Builder::new().stack_size(STACK_BYTES);
     checker.spawn(check).unwrap().join().unwrap();
 }

@@ -8,59 +8,11 @@ use crate::hir::{Borrow, Expr, ExprId};
 use crate::program::def::{DefId, Parent};
 use crate::program::error::{LangUse, SemaError};
 use crate::program::lang::LangItem;
+use crate::program::lang_operator::LangOperator;
 use crate::program::reported::Reported;
+use crate::program::trait_ref::TraitRef;
 use crate::program::ty::{Arg, TyId, TyKind, VarKind};
 use crate::value::bin_op::BinOp;
-
-/// The trait of a binary operator on a type of the program, and its function.
-const fn binary_trait(op: BinOp) -> Option<(LangItem, &'static str)> {
-    Some(match op {
-        BinOp::Add => (LangItem::Add, "add"),
-        BinOp::Sub => (LangItem::Sub, "sub"),
-        BinOp::Mul => (LangItem::Mul, "mul"),
-        BinOp::Div => (LangItem::Div, "div"),
-        BinOp::Rem => (LangItem::Rem, "rem"),
-        BinOp::Eq => (LangItem::Eq, "eq"),
-        BinOp::Ne => (LangItem::Eq, "ne"),
-        BinOp::Lt => (LangItem::Ord, "lt"),
-        BinOp::Le => (LangItem::Ord, "le"),
-        BinOp::Gt => (LangItem::Ord, "gt"),
-        BinOp::Ge => (LangItem::Ord, "ge"),
-        BinOp::Shl
-        | BinOp::Shr
-        | BinOp::BitAnd
-        | BinOp::BitXor
-        | BinOp::BitOr
-        | BinOp::AddWrapping
-        | BinOp::SubWrapping
-        | BinOp::MulWrapping => return None,
-    })
-}
-
-/// The trait of `op=` on a type of the program, and its function.
-const fn assign_trait(op: BinOp) -> Option<(LangItem, &'static str)> {
-    Some(match op {
-        BinOp::Add => (LangItem::AddAssign, "add_assign"),
-        BinOp::Sub => (LangItem::SubAssign, "sub_assign"),
-        BinOp::Mul => (LangItem::MulAssign, "mul_assign"),
-        BinOp::Div => (LangItem::DivAssign, "div_assign"),
-        BinOp::Rem => (LangItem::RemAssign, "rem_assign"),
-        BinOp::Shl
-        | BinOp::Shr
-        | BinOp::BitAnd
-        | BinOp::BitXor
-        | BinOp::BitOr
-        | BinOp::Eq
-        | BinOp::Ne
-        | BinOp::Lt
-        | BinOp::Le
-        | BinOp::Gt
-        | BinOp::Ge
-        | BinOp::AddWrapping
-        | BinOp::SubWrapping
-        | BinOp::MulWrapping => return None,
-    })
-}
 
 impl Checker<'_> {
     /// Whether an operator on a value of the type is the compiler's: a number's, a `bool`'s,
@@ -86,7 +38,7 @@ impl Checker<'_> {
         node: NodeId,
     ) -> ExprId {
         let left_ty = self.ty(left);
-        let def = self.operator_method(binary_trait(op), left, node);
+        let def = self.operator_method(LangOperator::Binary(op), left, node);
         let Ok(def) = def else {
             self.place(rhs, Expect::None);
             return self.error_expr(node);
@@ -98,7 +50,48 @@ impl Checker<'_> {
         }
         let hint = self.rhs_hint(def, left_ty);
         let right = self.place(rhs, hint);
-        let right_ty = self.ty(right);
+        self.binary_call(def, left, right, node)
+    }
+
+    /// The function of the trait of `operator` that an impl gives the types `left`, a
+    /// number's, and `right`, another's: `f32 * Vec2` is `Mul[Vec2]`'s of `f32`. `None` where
+    /// no impl fits, as the operator is then the number's own.
+    pub(super) fn mixed_operator(
+        &mut self,
+        operator: LangOperator,
+        left: TyId,
+        right: TyId,
+    ) -> Option<DefId> {
+        let (left, right) = (self.resolved(left), self.resolved(right));
+        if self.is_builtin_operand(right)
+            || !matches!(self.kind(left), TyKind::Int(_) | TyKind::Float(_))
+        {
+            return None;
+        }
+        let (item, method) = operator.method()?;
+        let function = self.lang_function(item, method)?;
+        let program = &mut *self.names.program;
+        let def = program.lang.get(item)?;
+        // A comparison is of one type.
+        if program.generics[def].len() != 2 {
+            return None;
+        }
+        let args = program.args.intern(&[Arg::Ty(left), Arg::Ty(right)]);
+        let env = self.names.env();
+        let found = self.names.program.solve(TraitRef { def, args }, env);
+        found.is_ok().then_some(function)
+    }
+
+    /// The call of `def`, a binary operator's function that is no comparison's, on two
+    /// operands, each taken as an argument.
+    pub(super) fn binary_call(
+        &mut self,
+        def: DefId,
+        left: ExprId,
+        right: ExprId,
+        node: NodeId,
+    ) -> ExprId {
+        let (left_ty, right_ty) = (self.ty(left), self.ty(right));
         let operands = [
             self.given(left, Expect::Type(left_ty), Borrow::TwoPhase),
             self.given(right, Expect::Type(right_ty), Borrow::TwoPhase),
@@ -129,11 +122,26 @@ impl Checker<'_> {
         node: NodeId,
     ) -> ExprId {
         let ty = self.ty(place);
-        let def = self.operator_method(assign_trait(op), place, node);
+        let def = self.operator_method(LangOperator::Assign(op), place, node);
         let Ok(def) = def else {
             self.place(rhs, Expect::None);
             return self.error_expr(node);
         };
+        let hint = self.rhs_hint(def, ty);
+        let value = self.argument(rhs, hint);
+        self.assign_call(def, place, value, node)
+    }
+
+    /// The call of `def`, an assign operator's function, which lends `place` and takes
+    /// `value`, given to it.
+    pub(super) fn assign_call(
+        &mut self,
+        def: DefId,
+        place: ExprId,
+        value: ExprId,
+        node: NodeId,
+    ) -> ExprId {
+        let ty = self.ty(place);
         self.changeable(place, Change::Borrow);
         let lent = self.names.reference(Mutability::Mutable, ty);
         let lent = self.push(
@@ -144,8 +152,6 @@ impl Checker<'_> {
             lent,
             self.node(place),
         );
-        let hint = self.rhs_hint(def, ty);
-        let value = self.argument(rhs, hint);
         let args = [Arg::Ty(ty), Arg::Ty(self.ty(value))];
         self.lang_call(def, &args, &[lent, value], node)
     }
@@ -263,15 +269,15 @@ impl Checker<'_> {
         program.trait_items.get(&(trait_def, symbol)).copied()
     }
 
-    /// The function of a lang trait that an operator at `node` on `operand` calls, `method`:
+    /// The function of a lang trait that an operator at `node` on `operand` calls for `operator`:
     /// where it has none, an error that the operator does not take the operand.
     fn operator_method(
         &mut self,
-        method: Option<(LangItem, &str)>,
+        operator: LangOperator,
         operand: ExprId,
         node: NodeId,
     ) -> Result<DefId, Reported> {
-        let Some((item, method)) = method else {
+        let Some((item, method)) = operator.method() else {
             let (ty, at) = (self.ty(operand), self.names.at(self.node(operand)));
             return Err(self.names.error(SemaError::Operand { ty, at }));
         };
@@ -279,8 +285,7 @@ impl Checker<'_> {
     }
 
     /// The function `method` of the lang trait `item`, which an operator at `node` calls:
-    /// an error where no package declares the trait, and one reported where the trait is
-    /// of another shape.
+    /// an error where no package declares the trait.
     pub(super) fn lang_method(
         &mut self,
         item: LangItem,
@@ -292,7 +297,8 @@ impl Checker<'_> {
             let by = LangUse::Operator;
             return Err(self.names.error(SemaError::LangMissing { item, by, at }));
         }
-        self.lang_function(item, method).ok_or(Reported(()))
+        let function = self.lang_function(item, method);
+        Ok(function.expect("a lang trait holds the functions the compiler calls"))
     }
 
     /// The call of `def`, a lang trait's function, with the trait's arguments `args`, of the
@@ -304,14 +310,11 @@ impl Checker<'_> {
         operands: &[ExprId],
         node: NodeId,
     ) -> ExprId {
-        // A lang trait of another shape is reported.
-        let Ok(signature) = self.names.signature(def) else {
-            return self.error_expr(node);
-        };
+        let signature = self.names.signature(def);
+        let signature = signature.expect("a lang trait's functions are read with no error");
         let params = self.names.program.ty_lists[signature.params].to_vec();
-        if self.names.program.generics[def].len() != args.len() || params.len() != operands.len() {
-            return self.error_expr(node);
-        }
+        debug_assert_eq!(self.names.program.generics[def].len(), args.len());
+        debug_assert_eq!(params.len(), operands.len());
         let instance = self.names.program.args.intern(args);
         let mark = self.stack.len();
         for (&operand, param) in operands.iter().zip(params) {

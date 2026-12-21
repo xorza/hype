@@ -18,6 +18,18 @@ trait AddAssign[Rhs] {
     fn add_assign(self: &mut Self, rhs: Rhs)
 }
 
+@lang(mul)
+trait Mul[Rhs] {
+    type Output
+
+    fn mul(self: Self, rhs: Rhs) -> Self.Output
+}
+
+@lang(mul_assign)
+trait MulAssign[Rhs] {
+    fn mul_assign(self: &mut Self, rhs: Rhs)
+}
+
 @lang(eq)
 trait Eq {
     fn eq(self: &Self, other: &Self) -> bool
@@ -25,6 +37,7 @@ trait Eq {
     fn ne(self: &Self, other: &Self) -> bool { !self.eq(other) }
 }
 
+@lang(ordering)
 enum Ordering { Less, Equal, Greater }
 
 impl Eq for Ordering {
@@ -132,4 +145,28 @@ fn others(p: Point, a: Money, b: Money) {
     let s = Point(x: 1) & Point(x: 2)
     let t = a == 1
     let u = &a == &b
+}
+
+impl Mul[Point] for f32 {
+    type Output = Point
+
+    fn mul(self: Self, rhs: Point) -> Point { rhs.move() }
+}
+
+impl MulAssign[Point] for f32 {
+    fn mul_assign(self: &mut Self, rhs: Point) { }
+}
+
+// A number on the left: one no impl is of, a literal nothing states the type of, an operator
+// with no impl, a comparison, which is of one type, and a value not moved.
+fn numbers(p: Point) {
+    let a = 2.0_f64 * Point(x: 1)
+    let b = 2.0 * Point(x: 1)
+    let c = 2.0_f32 + Point(x: 1)
+    let d = 2.0_f32 == Point(x: 1)
+    let e: Point = 2.0_f32 * p
+    let n: f32 = 1.0
+    n *= Point(x: 1)
+    mut m: f64 = 1.0
+    m *= Point(x: 1)
 }

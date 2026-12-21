@@ -142,6 +142,11 @@ pub(crate) enum SemaError {
         at: Location,
         first: Location,
     },
+    /// An impl of the trait of an operator that fits a number or a `bool`, which has it from
+    /// the compiler. `at` is the trait written.
+    ImplOfBuiltin {
+        at: Location,
+    },
     /// An item of an impl of a trait that the trait does not declare. `at` is its name.
     ImplItemNotInTrait {
         at: Location,
@@ -480,12 +485,6 @@ pub(crate) enum SemaError {
     },
     /// The value a `for` loop is given, of `ty`, which it goes through no way.
     NotIterable {
-        ty: TyId,
-        at: Location,
-    },
-    /// `next` of the `Iterator` a `for` loop calls, which gives `ty`, no `Option`: the trait
-    /// marked `@lang(iterator)` declares it so.
-    NextNotOption {
         ty: TyId,
         at: Location,
     },
@@ -1173,6 +1172,7 @@ impl SemaError {
                         DefKind::Enum => "an enum",
                         DefKind::Struct => "a struct",
                         DefKind::Trait => "a trait",
+                        DefKind::Fn => "a function",
                         kind => unreachable!("no lang item is a {kind:?}"),
                     }
                 ),
@@ -1302,6 +1302,14 @@ impl SemaError {
                 );
                 (message, at)
             }
+            Self::ImplOfBuiltin { at } => (
+                format!(
+                    "this impl of `{}` fits a number or a `bool`, which has the trait of each \
+                     operator it takes from the language",
+                    text(at)
+                ),
+                at,
+            ),
             Self::ImplItemNotInTrait { at, trait_at } => {
                 notes = note("the trait is declared here", trait_at);
                 (format!("`{}` is no item of the trait", text(at)), at)
@@ -1715,14 +1723,6 @@ impl SemaError {
                 format!(
                     "`for` takes a range of integers, a reference to an array or a slice, or a \
                      value whose type implements `Iterator` or `IntoIterator`, and this is {}",
-                    program.ty_phrase(ty)
-                ),
-                at,
-            ),
-            Self::NextNotOption { ty, at } => (
-                format!(
-                    "`for` takes an `Option` from `next` of the trait marked `@lang(iterator)`, \
-                     and it gives {}",
                     program.ty_phrase(ty)
                 ),
                 at,

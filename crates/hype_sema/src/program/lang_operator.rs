@@ -1,0 +1,175 @@
+use hype_syntax::Signedness;
+
+use crate::program::lang::LangItem;
+use crate::program::ty::TyKind;
+use crate::value::bin_op::{BinOp, Operands};
+
+/// A function of a library's trait that an operator calls on a type of the program. On a
+/// number or a `bool` the operator is the compiler's, and so is the trait: the type has it
+/// with no impl, as rustc gives a tuple `Clone`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LangOperator {
+    /// `a + b` and `a < b`.
+    Binary(BinOp),
+    /// `a += b`.
+    Assign(BinOp),
+    /// `-a`.
+    Neg,
+    /// `Ord.cmp`, which no operator writes: what `<` and `==` say at once.
+    Cmp,
+}
+
+impl LangOperator {
+    const ALL: [Self; 18] = [
+        Self::Binary(BinOp::Add),
+        Self::Binary(BinOp::Sub),
+        Self::Binary(BinOp::Mul),
+        Self::Binary(BinOp::Div),
+        Self::Binary(BinOp::Rem),
+        Self::Binary(BinOp::Eq),
+        Self::Binary(BinOp::Ne),
+        Self::Binary(BinOp::Lt),
+        Self::Binary(BinOp::Le),
+        Self::Binary(BinOp::Gt),
+        Self::Binary(BinOp::Ge),
+        Self::Assign(BinOp::Add),
+        Self::Assign(BinOp::Sub),
+        Self::Assign(BinOp::Mul),
+        Self::Assign(BinOp::Div),
+        Self::Assign(BinOp::Rem),
+        Self::Neg,
+        Self::Cmp,
+    ];
+
+    /// The trait and the name of its function, where the operator has one.
+    pub(crate) const fn method(self) -> Option<(LangItem, &'static str)> {
+        Some(match self {
+            Self::Binary(BinOp::Add) => (LangItem::Add, "add"),
+            Self::Binary(BinOp::Sub) => (LangItem::Sub, "sub"),
+            Self::Binary(BinOp::Mul) => (LangItem::Mul, "mul"),
+            Self::Binary(BinOp::Div) => (LangItem::Div, "div"),
+            Self::Binary(BinOp::Rem) => (LangItem::Rem, "rem"),
+            Self::Binary(BinOp::Eq) => (LangItem::Eq, "eq"),
+            Self::Binary(BinOp::Ne) => (LangItem::Eq, "ne"),
+            Self::Binary(BinOp::Lt) => (LangItem::Ord, "lt"),
+            Self::Binary(BinOp::Le) => (LangItem::Ord, "le"),
+            Self::Binary(BinOp::Gt) => (LangItem::Ord, "gt"),
+            Self::Binary(BinOp::Ge) => (LangItem::Ord, "ge"),
+            Self::Assign(BinOp::Add) => (LangItem::AddAssign, "add_assign"),
+            Self::Assign(BinOp::Sub) => (LangItem::SubAssign, "sub_assign"),
+            Self::Assign(BinOp::Mul) => (LangItem::MulAssign, "mul_assign"),
+            Self::Assign(BinOp::Div) => (LangItem::DivAssign, "div_assign"),
+            Self::Assign(BinOp::Rem) => (LangItem::RemAssign, "rem_assign"),
+            Self::Neg => (LangItem::Neg, "neg"),
+            Self::Cmp => (LangItem::Ord, "cmp"),
+            Self::Binary(
+                BinOp::Shl
+                | BinOp::Shr
+                | BinOp::BitAnd
+                | BinOp::BitXor
+                | BinOp::BitOr
+                | BinOp::AddWrapping
+                | BinOp::SubWrapping
+                | BinOp::MulWrapping,
+            )
+            | Self::Assign(_) => return None,
+        })
+    }
+
+    /// The operator whose function is `name` of the trait `item`.
+    pub(crate) fn find(item: LangItem, name: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|operator| operator.method() == Some((item, name)))
+    }
+
+    /// Whether `item` is the trait of an operator, which a number has with no impl.
+    pub(crate) fn is_trait(item: LangItem) -> bool {
+        Self::ALL.into_iter().any(|operator| operator.is_of(item))
+    }
+
+    /// Whether the compiler gives a type of the kind `ty` the trait `item`: that of each
+    /// operator the type has, but `Ord` for a float, as a NaN stands nowhere in an order.
+    /// Rust has it so of [`Ord`](https://doc.rust-lang.org/core/cmp/trait.Ord.html).
+    pub(crate) fn is_builtin(item: LangItem, ty: TyKind) -> bool {
+        Self::ALL
+            .into_iter()
+            .any(|operator| operator.is_of(item) && operator.takes(ty))
+    }
+
+    fn is_of(self, item: LangItem) -> bool {
+        self.method().is_some_and(|(of, _)| of == item)
+    }
+
+    fn takes(self, ty: TyKind) -> bool {
+        match (self, ty) {
+            (Self::Cmp, _) => matches!(ty, TyKind::Int(_)),
+            (Self::Neg, TyKind::Int(int)) => int.signedness() == Signedness::Signed,
+            (Self::Neg, _) => matches!(ty, TyKind::Float(_)),
+            (Self::Binary(op), TyKind::Float(_)) if self.is_of(LangItem::Ord) => {
+                debug_assert!(op.is_comparison());
+                false
+            }
+            (Self::Binary(op) | Self::Assign(op), _) => match op.operands() {
+                Operands::Numbers => matches!(ty, TyKind::Int(_) | TyKind::Float(_)),
+                Operands::Integers => matches!(ty, TyKind::Int(_)),
+                Operands::Equal => {
+                    matches!(ty, TyKind::Int(_) | TyKind::Float(_) | TyKind::Bool)
+                }
+            },
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use hype_syntax::{FloatType, IntType};
+
+    use super::*;
+
+    #[test]
+    fn a_builtin_type_has_the_trait_of_each_operator_it_has() {
+        let kinds = [
+            TyKind::Int(IntType::Usize),
+            TyKind::Int(IntType::Isize),
+            TyKind::Float(FloatType::F32),
+            TyKind::Bool,
+            TyKind::Unit,
+        ];
+        let numbers = [true, true, true, false, false];
+        let integers = [true, true, false, false, false];
+        let cases = [
+            (LangItem::Eq, [true, true, true, true, false]),
+            (LangItem::Ord, integers),
+            (LangItem::Add, numbers),
+            (LangItem::Sub, numbers),
+            (LangItem::Mul, numbers),
+            (LangItem::Div, numbers),
+            (LangItem::Rem, integers),
+            (LangItem::Neg, [false, true, true, false, false]),
+            (LangItem::AddAssign, numbers),
+            (LangItem::SubAssign, numbers),
+            (LangItem::MulAssign, numbers),
+            (LangItem::DivAssign, numbers),
+            (LangItem::RemAssign, integers),
+            (LangItem::Copy, [false; 5]),
+            (LangItem::Index, [false; 5]),
+        ];
+        for (item, expected) in cases {
+            let found = kinds.map(|kind| LangOperator::is_builtin(item, kind));
+            assert_eq!(found, expected, "{item:?}");
+        }
+    }
+
+    #[test]
+    fn an_operator_is_found_by_its_function() {
+        for operator in LangOperator::ALL {
+            let (item, name) = operator.method().unwrap();
+            assert_eq!(LangOperator::find(item, name), Some(operator));
+            assert!(item.items().iter().any(|declared| declared.name == name));
+        }
+        assert_eq!(LangOperator::find(LangItem::Ord, "eq"), None);
+        assert_eq!(LangOperator::Binary(BinOp::Shl).method(), None);
+        assert_eq!(LangOperator::Assign(BinOp::Eq).method(), None);
+    }
+}

@@ -10,6 +10,8 @@ use std.ops.Add
 use std.ops.AddAssign
 use std.ops.Index
 use std.ops.IndexMut
+use std.ops.Mul
+use std.ops.MulAssign
 use std.ops.Neg
 
 unsafe extern fn debug_i64(x: i64)
@@ -64,6 +66,22 @@ impl Ord for Vec2 {
     }
 }
 
+impl Mul[Vec2] for i64 {
+    type Output = Vec2
+
+    fn mul(self: Self, rhs: Vec2) -> Vec2 { Vec2(x: self * rhs.x, y: self * rhs.y) }
+}
+
+impl Mul[&Vec2] for i64 {
+    type Output = i64
+
+    fn mul(self: Self, rhs: &Vec2) -> i64 { self * (rhs.x + rhs.y) }
+}
+
+impl MulAssign[Vec2] for i64 {
+    fn mul_assign(self: &mut Self, rhs: Vec2) { *self *= rhs.x * rhs.y }
+}
+
 struct Grid { cells: Array[i64, 3] }
 
 impl Index[usize] for Grid {
@@ -81,7 +99,8 @@ fn largest[T: Ord](a: T, b: T) -> T { if a >= b { a.move() } else { b.move() } }
 fn equal[T: Ord](a: &T, b: &T) -> bool { *a == *b }
 
 // 4, a sum of references; 4, negated and added to; 0, 1, 1 and 0, compared; 3, the larger;
-// 1, equal under `Ord`; 3, a sum of values; 36, 30 + 7 - 1 from a grid indexed.
+// 1, equal under `Ord`; 3, a sum of values; 36, 30 + 7 - 1 from a grid indexed;
+// 14, 2 * (3 + 4), 8, 2 * 4, and 60, 5 * 3 * 4, a number on the left of another type.
 fn main() {
     let a = Vec2(x: 1, y: 2)
     let b = Vec2(x: 3, y: 4)
@@ -106,4 +125,12 @@ fn main() {
     let cell = &mut grid[2]
     *cell = -1
     say(grid[0] + grid[1] + grid[2])
+    let v = Vec2(x: 3, y: 4)
+    say(2_i64 * &v)
+    let two: i64 = 2
+    let scaled: Vec2 = two * v.move()
+    say(scaled.y)
+    mut n: i64 = 5
+    n *= Vec2(x: 3, y: 4)
+    say(n)
 }

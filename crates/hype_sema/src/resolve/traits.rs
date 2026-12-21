@@ -393,7 +393,7 @@ impl Resolver<'_> {
             let Some(header) = self.program.impls[block].header() else {
                 continue;
             };
-            let ImplBlock { module, node, .. } = self.program.impls[block];
+            let ImplBlock { module, .. } = self.program.impls[block];
             self.enter(module);
             if !self.is_placed(header, block) {
                 let at = self.header_at(block);
@@ -411,7 +411,15 @@ impl Resolver<'_> {
                     is_whole = false;
                 }
             }
-            let _ = node;
+            if is_whole
+                && self
+                    .program
+                    .overlaps_builtin(header, index::from_usize(row.len()))
+            {
+                let at = self.header_at(block);
+                self.error(SemaError::ImplOfBuiltin { at });
+                continue;
+            }
             if is_whole {
                 found.push((header.def, block));
             }
@@ -682,13 +690,7 @@ impl Resolver<'_> {
             if self.program.impl_items.contains_key(&(block, name)) {
                 continue;
             }
-            // The trait may be another file's.
-            let file = self.program.def_file(item);
-            let has_default = matches!(
-                self.program.asts[file].node(self.program.defs[item].node),
-                Node::Fn { body: Some(_), .. }
-            );
-            if !has_default {
+            if !self.program.has_default(item) {
                 let at = self.header_at(block);
                 let declared = self.program.def_location(item);
                 self.error(SemaError::ImplItemMissing { at, declared });

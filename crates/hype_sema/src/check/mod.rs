@@ -33,6 +33,7 @@ use crate::program::error::{
 use crate::program::generic_param::GenericKind;
 use crate::program::impl_block::Owner;
 use crate::program::instance::Instance;
+use crate::program::lang_operator::LangOperator;
 use crate::program::lazy::Lazy;
 use crate::program::manifest::UnsafeCode;
 use crate::program::module::ModuleId;
@@ -456,6 +457,7 @@ impl<'p> Checker<'p> {
             self.names.error(SemaError::UnsafeRefused { at });
         }
         let Ok(signature) = signature else {
+            self.names.program.assert_reported();
             return;
         };
         self.ret = signature.ret;
@@ -597,6 +599,7 @@ impl<'p> Checker<'p> {
         // written.
         let program = &*self.names.program;
         if program.errors.len() != error_count || !hir.is_whole(program, signature.ret) {
+            program.assert_reported();
             return None;
         }
         let program = &mut *self.names.program;
@@ -1839,10 +1842,10 @@ impl<'p> Checker<'p> {
         match named {
             Named::Def(def) => match self.names.program.defs[def].kind {
                 DefKind::Fn | DefKind::ExternFn => return self.function_value(def, node, expect),
-                DefKind::Struct | DefKind::Enum => {}
+                DefKind::Struct | DefKind::Enum | DefKind::Trait => {}
                 DefKind::Comptime => return self.comptime_value(def, node),
                 // Reported where it is declared.
-                DefKind::Trait | DefKind::Effect => return self.error_expr(node),
+                DefKind::Effect => return self.error_expr(node),
                 DefKind::AssocType => unreachable!("an associated type is named after its type"),
                 DefKind::Closure => unreachable!("a closure has no name a program writes"),
             },
@@ -2279,14 +2282,25 @@ impl<'p> Checker<'p> {
                 if !self.is_builtin_operand(left_ty) {
                     return self.binary_trait(op, left, rhs, node);
                 }
-                let left = self.held_to(left, hint);
-                let left_ty = self.ty(left);
                 // The operand beside it states a literal's type.
                 let beside = match self.kind(left_ty) {
                     TyKind::Never => hint,
                     _ => Expect::Type(left_ty),
                 };
-                let right = self.place(rhs, beside);
+                let right = self.infer_expr(rhs, beside);
+                let operator = LangOperator::Binary(op);
+                let right_ty = self.ty(right);
+                if let Some(def) = self.mixed_operator(operator, left_ty, right_ty) {
+                    return self.binary_call(def, left, right, node);
+                }
+                // The operator is the number's own, whose type the place does state.
+                let left = self.held_to(left, hint);
+                let left_ty = self.ty(left);
+                let beside = match self.kind(left_ty) {
+                    TyKind::Never => hint,
+                    _ => Expect::Type(left_ty),
+                };
+                let right = self.held_to(right, beside);
                 let ty = match self.kind(left_ty) {
                     TyKind::Never => self.ty(right),
                     _ => self.resolved(left_ty),
@@ -2339,11 +2353,22 @@ impl<'p> Checker<'p> {
         {
             return self.assign_trait(op, place, rhs, node);
         }
+        let value = self.infer_expr(rhs, Expect::Type(ty));
+        if let Some(op) = op {
+            let operator = LangOperator::Assign(op);
+            let value_ty = self.ty(value);
+            if let Some(def) = self.mixed_operator(operator, ty, value_ty) {
+                let value = self.given(value, Expect::Type(value_ty), Borrow::TwoPhase);
+                return self.assign_call(def, place, value, node);
+            }
+        }
         self.changeable(place, Change::Assign);
         if let Some(op) = op {
             ty = self.operand(op, ty, lhs);
         }
-        let value = self.expr(rhs, Expect::Type(ty));
+        let expect = Expect::Type(ty);
+        let value = self.given(value, expect, Borrow::Mutable);
+        let value = self.held_to(value, expect);
         self.push(Expr::Assign { op, place, value }, self.unit, node)
     }
 
@@ -3088,9 +3113,10 @@ impl<'p> Checker<'p> {
                     }
                 }
                 DefKind::Struct => return self.struct_value(def, written, args, node),
-                DefKind::Enum => self.expected(Expected::Function, callee),
+                DefKind::Enum | DefKind::Trait => self.expected(Expected::Function, callee),
                 // Reported where it is declared.
-                DefKind::Trait | DefKind::Effect | DefKind::Comptime => {}
+                DefKind::Effect => {}
+                DefKind::Comptime => unreachable!("a comptime binding called is a value"),
                 DefKind::AssocType => unreachable!("an associated type is named after its type"),
                 DefKind::Closure => unreachable!("a closure has no name a program writes"),
             },
@@ -3229,7 +3255,10 @@ impl<'p> Checker<'p> {
                         DefKind::Fn | DefKind::ExternFn => Err(self.names.unsupported(callee)),
                         DefKind::Closure => unreachable!("a closure has no name a program writes"),
                         // Reported where it is declared.
-                        DefKind::Effect | DefKind::Comptime => Err(Reported(())),
+                        DefKind::Effect => Err(Reported(())),
+                        DefKind::Comptime => {
+                            unreachable!("a comptime binding before a dot is a value")
+                        }
                         DefKind::AssocType => {
                             unreachable!("an associated type is named after its type")
                         }
