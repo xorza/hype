@@ -36,7 +36,7 @@ pub use crate::program::package::{Package, PackageId, PathId, Symbol};
 pub use crate::program::package_name::PackageName;
 pub use crate::program::reported::Reported;
 pub use crate::program::ty::{
-    Arg, ArgsId, AssocTy, DynTy, InferVar, ParamTy, TupleField, TyId, TyKind,
+    Arg, ArgsId, AssocTy, ClosureTy, DynTy, FnTy, InferVar, ParamTy, TupleField, TyId, TyKind,
 };
 pub use crate::program::vtable::{VTable, VTableId};
 pub use crate::program::{DefPath, InstancePath, PanicLine, Program};

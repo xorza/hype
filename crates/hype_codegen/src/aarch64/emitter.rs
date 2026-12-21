@@ -676,13 +676,25 @@ impl Emitter<'_> {
                 }
                 Scalar::Int(IntType::Usize)
             }
-            Rvalue::Dyn { operand, ty } => {
+            Rvalue::Erase { operand, ty } => {
                 let (Operand::Copy(reference) | Operand::Move(reference)) = operand else {
                     unreachable!("a reference made a `dyn`'s is no constant");
                 };
                 let pointee = program.pointee(mir.place_ty(program, reference));
                 let table = self.symbols.table(program, program.vtable(pointee, ty));
                 self.operand(operand, Self::LHS);
+                self.asm.address_of(Self::RHS, SymbolRef::Datum(table));
+                let (to, _) = self.place(place, Self::TO);
+                let table = Scalar::Int(IntType::Usize);
+                self.store_pair([(Scalar::Pointer, Self::LHS), (table, Self::RHS)], to);
+                return;
+            }
+            // Where the closure is, and its table.
+            Rvalue::Own { place: closure, ty } => {
+                let closure_ty = mir.place_ty(program, closure);
+                let table = self.symbols.table(program, program.vtable(closure_ty, ty));
+                let (mem, _) = self.place(closure, Self::FROM);
+                self.address(Self::LHS, mem);
                 self.asm.address_of(Self::RHS, SymbolRef::Datum(table));
                 let (to, _) = self.place(place, Self::TO);
                 let table = Scalar::Int(IntType::Usize);
@@ -1317,15 +1329,19 @@ impl Emitter<'_> {
     /// A call: every argument where it travels, then the result where `dest` is.
     fn call(&mut self, callee: Callee, args: &[Operand], dest: Place) -> Result<(), CodegenError> {
         let program = self.program;
-        let (target, callee) = match callee {
+        let is_extern = matches!(callee, Callee::Instance(callee) if program.is_extern(callee));
+        let (target, (params, ret)) = match callee {
             Callee::Instance(callee) => {
                 let function = self.symbols.callee(program, callee)?;
-                (Target::Function(function), callee)
+                (Target::Function(function), program.signature_types(callee))
             }
-            Callee::Virtual { instance, slot } => (Target::Slot(slot), instance),
-            Callee::Item { .. } => unreachable!("a call of a body that runs is of its instance"),
+            Callee::Virtual { params, ret, slot } => {
+                (Target::Slot(slot), (program.ty_list(params), ret))
+            }
+            Callee::Item { .. } | Callee::Fn(_) => {
+                unreachable!("a call of a body that runs is of its instance")
+            }
         };
-        let (params, ret) = program.signature_types(callee);
         self.buffers.arguments.assign(program, params);
         for (nth, &operand) in args.iter().enumerate() {
             let (value, loc) = match self.buffers.arguments.args()[nth] {
@@ -1350,7 +1366,8 @@ impl Emitter<'_> {
                         ArgLoc::Fp(..) | ArgLoc::Stack(_) => Self::LHS,
                     };
                     // A function of a table is given the first word of the reference to the
-                    // `dyn`.
+                    // `dyn`, or of the `fn`: where its closure is, which it takes by
+                    // reference or as its own copy.
                     if nth == 0
                         && let Target::Slot(_) = target
                     {
@@ -1441,7 +1458,7 @@ impl Emitter<'_> {
                 });
                 Self::LHS
             }
-            Scalar::Int(ty) if program.is_extern(callee) && ty.bits() < 64 => {
+            Scalar::Int(ty) if is_extern && ty.bits() < 64 => {
                 // Foreign code leaves the bits above a result's type unspecified.
                 let extension = Self::extension(ty);
                 self.asm

@@ -8,18 +8,20 @@ use crate::program::error::DynWhy;
 use crate::program::instance::InstanceId;
 use crate::program::lazy::Lazy;
 use crate::program::trait_ref::TraitRef;
-use crate::program::ty::{Arg, ArgsId, AssocTy, DynTy, TyId, TyKind};
+use crate::program::ty::{Arg, ArgsId, AssocTy, ClosureTy, DynTy, FnTy, TyId, TyKind};
 
 pub type VTableId = Id<VTable>;
 
-/// The functions a `dyn` of a trait calls for one type that implements it: what the second
-/// word of a reference to the `dyn` names. Its slots are the functions of the trait, and of
-/// those it builds on, that take `self` by reference, each filled with the type's instance.
+/// The functions a `dyn` or a `fn`, `of`, calls for one type it is made of: what the second
+/// word of a reference to the `dyn`, or of the `fn`, names. A `dyn`'s slots are the functions
+/// of its trait, and of those it builds on, that take `self` by reference, each filled with
+/// the type's instance; a `fn`'s one is its closure's function.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct VTable {
-    /// The type the value has, which holds no parameter.
+    /// The type the value has, which holds no parameter: one that implements the trait, or
+    /// a closure.
     pub(crate) ty: TyId,
-    pub(crate) dyn_ty: DynTy,
+    pub(crate) of: TyId,
 }
 
 impl Program {
@@ -140,7 +142,14 @@ impl Program {
             TyKind::Param(param) => param.index == 0,
             TyKind::Adt { args, .. }
             | TyKind::Assoc(AssocTy { args, .. })
-            | TyKind::Dyn(DynTy { args, .. }) => names(args),
+            | TyKind::Dyn(DynTy { args, .. })
+            | TyKind::Closure(ClosureTy { args, .. }) => names(args),
+            TyKind::Fn(FnTy { params, ret }) => {
+                self.ty_lists[params]
+                    .iter()
+                    .any(|&param| self.names_self(param))
+                    || self.names_self(ret)
+            }
             TyKind::Ref { pointee, .. }
             | TyKind::Slice(pointee)
             | TyKind::Array { elem: pointee, .. } => self.names_self(pointee),
@@ -176,13 +185,10 @@ impl Program {
         &self.vtable_slots[index::to_usize(run.start)..index::to_usize(run.end)]
     }
 
-    /// The table of `ty`, which implements the trait of `dyn_ty`, a `dyn`: one reached by a
-    /// body that runs.
-    pub fn vtable(&self, ty: TyId, dyn_ty: TyId) -> VTableId {
-        let TyKind::Dyn(dyn_ty) = self.types[dyn_ty] else {
-            unreachable!("a table is of a `dyn`");
-        };
-        let table = self.vtables.get(&VTable { ty, dyn_ty });
+    /// The table of `ty` for `of`, a `dyn` of a trait `ty` implements or a `fn` of a closure
+    /// `ty` is: one reached by a body that runs.
+    pub fn vtable(&self, ty: TyId, of: TyId) -> VTableId {
+        let table = self.vtables.get(&VTable { ty, of });
         table.expect("a table a body that runs makes is reached with it")
     }
 }

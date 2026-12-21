@@ -16,9 +16,6 @@ src/main.hype:12:13: error: expected a value
 src/main.hype:13:13: error: the compiler does not check this yet
     let g = f
             ^
-src/main.hype:14:13: error: expected a function
-    let h = a()
-            ^
 src/main.hype:15:13: error: expected a function
     let i = map()
             ^^^

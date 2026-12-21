@@ -12,7 +12,7 @@ use hype_source::{Diagnostic, FileId, LineCol, Location, Place, SourceFile};
 use hype_syntax::{Ast, BitWidth, IntType, Mutability, Node, NodeId, Signedness, TokenId};
 
 use crate::check::Checker;
-use crate::mir::{Callee, Mir, Operand, Projection, Rvalue, Slot, Statement, Terminator};
+use crate::mir::{BlockId, Callee, Mir, Operand, Projection, Rvalue, Slot, Statement, Terminator};
 use crate::program::adt_region::{AdtRegion, Variance};
 use crate::program::comptime::{Comptime, Global, GlobalId};
 use crate::program::def::{Def, DefId, DefKind, Parent};
@@ -32,7 +32,8 @@ use crate::program::signature::{ResultSource, Signature};
 use crate::program::solve::{Called, Source, Unmet};
 use crate::program::trait_ref::{Bound, TraitRef};
 use crate::program::ty::{
-    Arg, ArgsId, AssocTy, Closing, DynTy, ParamTy, TupleField, TupleId, TyId, TyKind, VarKind,
+    Arg, ArgsId, AssocTy, Closing, ClosureTy, DynTy, FnTy, ParamTy, TupleField, TupleId, TyId,
+    TyKind, TysId, VarKind,
 };
 use crate::program::variant::Variant;
 use crate::program::vtable::VTable;
@@ -46,6 +47,7 @@ use crate::value::{Value, ValueId, ValueText};
 
 pub(crate) mod adt_region;
 pub(crate) mod builtin;
+pub(crate) mod closure;
 pub(crate) mod comptime;
 pub(crate) mod def;
 pub(crate) mod error;
@@ -162,8 +164,7 @@ pub struct Program {
     pub(crate) mirs: IndexMap<InstanceId, Mir>,
     /// The body of each generic function checked without an error, its parameters in it.
     pub(crate) generic_mirs: IndexMap<DefId, Mir>,
-    /// What each instance of a generic function with a body states, its arguments put in,
-    /// and each function called through a `dyn` with the reference it is given for `self`.
+    /// What each instance of a generic function with a body states, its arguments put in.
     pub(crate) instance_signatures: IndexMap<InstanceId, Signature>,
     /// The table of each type a body that runs makes a `dyn` of, each one's instances a run
     /// of `vtable_slots`, in the order of `vtable_runs`.
@@ -173,6 +174,12 @@ pub struct Program {
     /// Whether each trait a `dyn` is made of is one a table holds every function of, and
     /// where not, the first function it cannot hold and why: asked once a body makes one.
     pub(crate) dyn_refusals: IndexMap<DefId, Option<(DefId, DynWhy)>>,
+    /// What each closure captures, as a tuple of a field for each, by the name it has in
+    /// the body: `&T`, `&mut T` or `T`, in the types of the body's own parameters. `()`
+    /// where it captures nothing.
+    pub(crate) closure_captures: IndexMap<DefId, TyId>,
+    /// The captures of each closure type a body holds, with its arguments put in.
+    pub(crate) closure_tuples: IndexMap<TyId, TyId>,
     /// Whether each function's body is checked, which is done when first asked for: by the
     /// check of every one, or by a comptime value that runs it.
     pub(crate) bodies: SideTable<Def, Lazy<()>>,
@@ -526,15 +533,18 @@ impl Program {
                     calls.push((block, callee, node));
                 }
                 for &statement in mir.statements(block) {
-                    if let Statement::Assign(_, Rvalue::Dyn { operand, ty }) = statement {
-                        let (Operand::Copy(place) | Operand::Move(place)) = operand else {
-                            unreachable!("a reference made a `dyn`'s is no constant");
-                        };
-                        let reference = mir.place_ty(self, place);
-                        let TyKind::Dyn(dyn_ty) = self.types[ty] else {
-                            unreachable!("a reference is made to a `dyn` of a `dyn`'s type");
-                        };
-                        tables.push((self.pointee(reference), dyn_ty, node));
+                    match statement {
+                        Statement::Assign(_, Rvalue::Erase { operand, ty }) => {
+                            let (Operand::Copy(place) | Operand::Move(place)) = operand else {
+                                unreachable!("a reference erased is no constant");
+                            };
+                            let reference = mir.place_ty(self, place);
+                            tables.push((self.pointee(reference), ty, node));
+                        }
+                        Statement::Assign(_, Rvalue::Own { place, ty }) => {
+                            tables.push((mir.place_ty(self, place), ty, node));
+                        }
+                        _ => {}
                     }
                 }
             }
@@ -551,28 +561,51 @@ impl Program {
                                 reaches.push((instance, node));
                                 Callee::Instance(instance)
                             }
-                            Called::Virtual { slot } => Callee::Virtual {
-                                instance: self.virtual_instance(Instance { def, args }),
-                                slot,
-                            },
+                            Called::Virtual { slot } => {
+                                let signature = self.signature(def);
+                                // What it takes after `self`, which the table's function
+                                // takes as the first word of the reference to the `dyn`.
+                                let params = self.ty_lists[signature.params][1..].to_vec();
+                                let params = self.ty_lists.intern(&params);
+                                let (params, ret) = (
+                                    self.subst_tys(params, args),
+                                    self.subst(signature.ret, args),
+                                );
+                                self.virtual_callee(params, ret, slot)
+                            }
                         };
-                        let mir = self.mirs.get_mut(&caller).expect("walked as it has a body");
-                        let Terminator::Call { callee, .. } = &mut mir.blocks[block].terminator
-                        else {
-                            unreachable!("found as a call above");
-                        };
-                        *callee = written;
+                        self.rewrite_callee(caller, block, written);
+                    }
+                    Callee::Fn(FnTy { params, ret }) => {
+                        let written = self.virtual_callee(params, ret, 0);
+                        self.rewrite_callee(caller, block, written);
                     }
                     Callee::Instance(instance) => reaches.push((instance, node)),
                     Callee::Virtual { .. } => {}
                 }
             }
             // A table calls each instance it holds wherever it is made.
-            for &(ty, dyn_ty, node) in &tables {
-                if self.vtables.get(&VTable { ty, dyn_ty }).is_some() {
+            for &(ty, of, node) in &tables {
+                if self.vtables.get(&VTable { ty, of }).is_some() {
                     continue;
                 }
                 let start = index::from_usize(self.vtable_slots.len());
+                let dyn_ty = match self.types[of] {
+                    TyKind::Dyn(dyn_ty) => dyn_ty,
+                    TyKind::Fn(_) => {
+                        let TyKind::Closure(ClosureTy { def, args }) = self.types[ty] else {
+                            unreachable!("a `fn` is made of a closure");
+                        };
+                        let instance = self.reached_by(Instance { def, args }, caller, node);
+                        self.vtable_slots.push(instance);
+                        reaches.push((instance, node));
+                        self.vtables.intern(VTable { ty, of });
+                        self.vtable_runs
+                            .push(start..index::from_usize(self.vtable_slots.len()));
+                        continue;
+                    }
+                    _ => unreachable!("a table is of a `dyn` or a `fn`"),
+                };
                 for (def, trait_args) in self.dyn_slots(dyn_ty) {
                     let mut args = self.args[trait_args].to_vec();
                     args[0] = Arg::Ty(ty);
@@ -592,7 +625,7 @@ impl Program {
                     self.vtable_slots.push(instance);
                     reaches.push((instance, node));
                 }
-                self.vtables.intern(VTable { ty, dyn_ty });
+                self.vtables.intern(VTable { ty, of });
                 self.vtable_runs
                     .push(start..index::from_usize(self.vtable_slots.len()));
             }
@@ -635,12 +668,8 @@ impl Program {
                     self.prepare(&mir, def);
                     self.mirs.insert(instance, mir);
                     let signature = self.signature(def);
-                    let mut params = Vec::with_capacity(self.ty_lists[signature.params].len());
-                    for nth in 0..self.ty_lists[signature.params].len() {
-                        params.push(self.subst(self.ty_lists[signature.params][nth], args));
-                    }
                     let signature = Signature {
-                        params: self.ty_lists.intern(&params),
+                        params: self.subst_tys(signature.params, args),
                         ret: self.subst(signature.ret, args),
                         ..signature
                     };
@@ -676,34 +705,32 @@ impl Program {
         instance
     }
 
-    /// The instance of a function of a `dyn`'s trait for the `dyn`, which has no body: its
-    /// signature takes for `self` the first word of the reference to the `dyn`, a reference
-    /// of one word, as each function its table holds takes a reference to its own type.
-    fn virtual_instance(&mut self, called: Instance) -> InstanceId {
-        let instance = self.instances.intern(called);
-        if self.instance_signatures.contains_key(&instance) {
-            return instance;
-        }
-        let signature = self.signature(called.def);
-        let mut params = Vec::with_capacity(self.ty_lists[signature.params].len());
-        for nth in 0..self.ty_lists[signature.params].len() {
-            params.push(self.subst(self.ty_lists[signature.params][nth], called.args));
-        }
-        let TyKind::Ref { mutability, .. } = self.types[params[0]] else {
-            unreachable!("a function called through a `dyn` takes `self` by reference");
-        };
+    /// The call of the function in the slot `slot` of a table, which takes `params` after
+    /// what it is called on and returns `ret`: it is given the first word of the reference to
+    /// the `dyn`, or of the `fn`, as each function a table holds takes where its value is.
+    fn virtual_callee(&mut self, params: TysId, ret: TyId, slot: u32) -> Callee {
         let unit = self.types.intern(TyKind::Unit);
-        params[0] = self.types.intern(TyKind::Ref {
-            mutability,
+        let first = self.types.intern(TyKind::Ref {
+            mutability: Mutability::Shared,
             pointee: unit,
         });
-        let signature = Signature {
-            params: self.ty_lists.intern(&params),
-            ret: self.subst(signature.ret, called.args),
-            ..signature
+        let mut all = Vec::with_capacity(self.ty_lists[params].len() + 1);
+        all.push(first);
+        all.extend_from_slice(&self.ty_lists[params]);
+        Callee::Virtual {
+            params: self.ty_lists.intern(&all),
+            ret,
+            slot,
+        }
+    }
+
+    /// Writes what the call that ends `block` of the body of `caller` runs.
+    fn rewrite_callee(&mut self, caller: InstanceId, block: BlockId, written: Callee) {
+        let mir = self.mirs.get_mut(&caller).expect("walked as it has a body");
+        let Terminator::Call { callee, .. } = &mut mir.blocks[block].terminator else {
+            unreachable!("found as a call");
         };
-        self.instance_signatures.insert(instance, signature);
-        instance
+        *callee = written;
     }
 
     /// The body of the function `def`, called at `node` of `caller`, checked where it is not
@@ -829,6 +856,11 @@ impl Program {
         self.defs[self.instances[instance].def].kind == DefKind::ExternFn
     }
 
+    /// The types of a list a call through a table names.
+    pub fn ty_list(&self, tys: TysId) -> &[TyId] {
+        &self.ty_lists[tys]
+    }
+
     /// The types an instance of a program with nothing wrong takes, and the type it
     /// returns.
     pub fn signature_types(&self, instance: InstanceId) -> (&[TyId], TyId) {
@@ -856,15 +888,21 @@ impl Program {
             TyKind::Int(ty) => Repr::Scalar(Scalar::Int(ty)),
             TyKind::Float(ty) => Repr::Scalar(Scalar::Float(ty)),
             TyKind::Unit | TyKind::Never => Repr::Scalar(Scalar::Unit),
-            TyKind::Adt { .. } | TyKind::Tuple(_) | TyKind::Array { .. } => Repr::Aggregate,
-            // The second word of a reference to a `dyn` is its table: in the interpreter the
-            // table's id, and its address in an executable.
+            // A closure's value is held in memory however small, so a function called
+            // through a table is given where it is.
+            TyKind::Adt { .. } | TyKind::Tuple(_) | TyKind::Array { .. } | TyKind::Closure(_) => {
+                Repr::Aggregate
+            }
+            // The second word of a reference to a `dyn` or a `fn`, and of a `fn` held by
+            // value, is its table: in the interpreter the table's id, and its address in an
+            // executable.
             TyKind::Ref { pointee, .. } => match self.types[pointee] {
-                TyKind::Str | TyKind::Slice(_) | TyKind::Dyn(_) => {
+                TyKind::Str | TyKind::Slice(_) | TyKind::Dyn(_) | TyKind::Fn(_) => {
                     Repr::Pair(Scalar::Pointer, Scalar::Int(IntType::Usize))
                 }
                 _ => Repr::Scalar(Scalar::Pointer),
             },
+            TyKind::Fn(_) => Repr::Pair(Scalar::Pointer, Scalar::Int(IntType::Usize)),
             TyKind::Str | TyKind::Slice(_) | TyKind::Dyn(_) => {
                 unreachable!("a `Str`, a slice and a `dyn` are reached through a reference alone")
             }
@@ -904,6 +942,7 @@ impl Program {
     pub fn field_slot(&self, ty: TyId, field: u32) -> Slot {
         let fields = match self.types[ty] {
             TyKind::Tuple(fields) => fields,
+            TyKind::Closure(_) => return self.field_slot(self.captures(ty), field),
             TyKind::Array { elem, .. } => {
                 return Slot {
                     offset: u64::from(field) * self.stride(elem),
@@ -1020,9 +1059,13 @@ impl Program {
                 _ => None,
             },
             TyKind::Ref { pointee, .. } => Some(match self.types[pointee] {
-                TyKind::Str | TyKind::Slice(_) | TyKind::Dyn(_) => Layout::WIDE_POINTER,
+                TyKind::Str | TyKind::Slice(_) | TyKind::Dyn(_) | TyKind::Fn(_) => {
+                    Layout::WIDE_POINTER
+                }
                 _ => Layout::POINTER,
             }),
+            TyKind::Fn(_) => Some(Layout::WIDE_POINTER),
+            TyKind::Closure(_) => self.layout(self.captures(ty)),
             TyKind::Str | TyKind::Slice(_) | TyKind::Dyn(_) => {
                 unreachable!("a `Str`, a slice and a `dyn` are reached through a reference alone")
             }
@@ -1086,7 +1129,12 @@ impl Program {
                 Mutability::Shared => CopyRule::Copied,
                 Mutability::Mutable => CopyRule::Moved,
             },
-            TyKind::Str | TyKind::Slice(_) | TyKind::Dyn(_) => CopyRule::Moved,
+            // A closure is written where a `fn` is taken, and moved there.
+            TyKind::Str
+            | TyKind::Slice(_)
+            | TyKind::Dyn(_)
+            | TyKind::Fn(_)
+            | TyKind::Closure(_) => CopyRule::Moved,
             TyKind::Tuple(fields) => {
                 CopyRule::Parts(self.tuples[fields].iter().map(|field| field.ty).collect())
             }
@@ -1096,10 +1144,12 @@ impl Program {
     }
 
     /// Whether the end of a value of the type is written as a drop: a struct's and an
-    /// enum's, which is where what they hold ends, and a tuple's that holds one.
+    /// enum's, which is where what they hold ends, a tuple's and a closure's that holds one,
+    /// and a `fn` held by value, which owns what its closure captured.
     pub(crate) fn needs_drop(&self, ty: TyId) -> bool {
         match self.types[ty] {
-            TyKind::Adt { .. } | TyKind::Param(_) => true,
+            TyKind::Adt { .. } | TyKind::Param(_) | TyKind::Fn(_) => true,
+            TyKind::Closure(_) => self.needs_drop(self.captures(ty)),
             TyKind::Tuple(fields) => self.tuples[fields]
                 .iter()
                 .any(|field| self.needs_drop(field.ty)),
@@ -1127,6 +1177,7 @@ impl Program {
                             && self.closes(arg, params))
                     })
             }
+            TyKind::Closure(_) => self.closes(self.captures(ty), params),
             TyKind::Tuple(fields) => self.tuples[fields]
                 .iter()
                 .any(|field| self.closes(field.ty, params)),
@@ -1306,6 +1357,11 @@ impl Program {
         });
         let holds_mut = match self.types[ty] {
             TyKind::Ref { mutability, .. } => mutability == Mutability::Mutable,
+            // It owns what its closure captured, and changes it as it is called.
+            TyKind::Fn(_) => true,
+            TyKind::Closure(_) => self
+                .field_region(self.captures(ty))
+                .is_some_and(|region| region.holds_mut),
             TyKind::Adt { def, args } => self
                 .adt_region(def, args)
                 .is_some_and(|region| region.holds_mut),
@@ -1367,6 +1423,14 @@ impl Program {
                     }
                     ty = pointee;
                 }
+                // How long what its closure captured lives, which no call of it gives out:
+                // `fn` is `dyn Trait + 'a` to Rust.
+                TyKind::Fn(_) => {
+                    each(variance);
+                    return;
+                }
+                // Its captures, as a tuple of them.
+                TyKind::Closure(_) => ty = self.captures(ty),
                 TyKind::Adt { def, args } => {
                     if let Some(region) = self.adt_region(def, args) {
                         each(variance.max(region.variance));
@@ -1410,11 +1474,16 @@ impl Program {
 
     /// How many fields a struct whose fields are read, or a tuple, `ty`, has.
     pub(crate) fn field_count(&self, ty: TyId) -> u32 {
-        if let TyKind::Tuple(fields) = self.types[ty] {
-            index::from_usize(self.tuples[fields].len())
-        } else {
-            let fields = self.struct_run(ty);
-            fields.end - fields.start
+        match self.types[ty] {
+            TyKind::Tuple(fields) => index::from_usize(self.tuples[fields].len()),
+            TyKind::Closure(_) => match self.types[self.captures(ty)] {
+                TyKind::Tuple(fields) => index::from_usize(self.tuples[fields].len()),
+                _ => 0,
+            },
+            _ => {
+                let fields = self.struct_run(ty);
+                fields.end - fields.start
+            }
         }
     }
 
@@ -1423,6 +1492,7 @@ impl Program {
     pub(crate) fn field_ty(&self, ty: TyId, field: u32) -> TyId {
         match self.types[ty] {
             TyKind::Tuple(fields) => self.tuples[fields][index::to_usize(field)].ty,
+            TyKind::Closure(_) => self.field_ty(self.captures(ty), field),
             _ => self.adt_field_ty(ty, field),
         }
     }
@@ -1523,6 +1593,14 @@ impl Program {
                 let inner = self.subst_args(inner, args);
                 self.types.intern(TyKind::Adt { def, args: inner })
             }
+            TyKind::Closure(ClosureTy { def, args: inner }) => {
+                let args = self.subst_args(inner, args);
+                self.types.intern(TyKind::Closure(ClosureTy { def, args }))
+            }
+            TyKind::Fn(fn_ty) => {
+                let fn_ty = self.subst_fn(fn_ty, args);
+                self.types.intern(TyKind::Fn(fn_ty))
+            }
             TyKind::Ref {
                 mutability,
                 pointee,
@@ -1607,7 +1685,15 @@ impl Program {
     pub(crate) fn is_concrete(&self, ty: TyId) -> bool {
         match self.types[ty] {
             TyKind::Param(_) | TyKind::Assoc(_) | TyKind::Infer(_) | TyKind::Error => false,
-            TyKind::Adt { args, .. } | TyKind::Dyn(DynTy { args, .. }) => {
+            TyKind::Fn(FnTy { params, ret }) => {
+                self.ty_lists[params]
+                    .iter()
+                    .all(|&param| self.is_concrete(param))
+                    && self.is_concrete(ret)
+            }
+            TyKind::Adt { args, .. }
+            | TyKind::Dyn(DynTy { args, .. })
+            | TyKind::Closure(ClosureTy { args, .. }) => {
                 self.args[args].iter().all(|&arg| match arg {
                     Arg::Ty(ty) => self.is_concrete(ty),
                     Arg::Value(value) => !matches!(
@@ -1669,6 +1755,10 @@ impl Program {
                 }
             }
             TyKind::Array { elem, .. } | TyKind::Slice(elem) => self.fill(elem),
+            TyKind::Closure(_) => {
+                self.fill_closure(ty);
+                self.fill(self.captures(ty));
+            }
             _ => {}
         }
     }
@@ -1868,10 +1958,12 @@ impl Program {
         &self.symbols[self.field_symbol(ty, field)]
     }
 
-    /// The name of the field at a position in a struct whose fields are read, or a tuple.
+    /// The name of the field at a position in a struct whose fields are read, a tuple, or a
+    /// closure: the name of what it captures there.
     pub(crate) fn field_symbol(&self, ty: TyId, field: u32) -> Symbol {
         match self.types[ty] {
             TyKind::Tuple(fields) => self.tuples[fields][index::to_usize(field)].name,
+            TyKind::Closure(_) => self.field_symbol(self.captures(ty), field),
             _ => self.field(ty, field).name,
         }
     }
@@ -2066,6 +2158,7 @@ impl fmt::Display for ItemName<'_> {
         let symbols = &program.symbols;
         match program.defs[self.def].parent {
             Parent::Module => {}
+            Parent::Body(owner) => write!(f, "{}.", program.item_name(owner))?,
             Parent::Trait(owner) => write!(f, "{}.", &symbols[program.defs[owner].name])?,
             // As rustc writes a function of an impl of a trait: `<Point as Eq>`.
             Parent::Impl(block) => match (program.impls[block].header(), program.owner(self.def)) {
@@ -2155,6 +2248,25 @@ impl fmt::Display for TyName<'_> {
                 let program = self.program;
                 let name = &program.symbols[program.defs[def].name];
                 write!(f, "dyn {name}{}", program.args_text(args))
+            }
+            TyKind::Fn(FnTy { params, ret }) => {
+                let program = self.program;
+                f.write_str("fn(")?;
+                for (nth, &param) in program.ty_lists[params].iter().enumerate() {
+                    if nth > 0 {
+                        f.write_str(", ")?;
+                    }
+                    program.ty_name(param).fmt(f)?;
+                }
+                f.write_str(")")?;
+                if program.types[ret] != TyKind::Unit {
+                    write!(f, " -> {}", program.ty_name(ret))?;
+                }
+                Ok(())
+            }
+            TyKind::Closure(ClosureTy { def, args }) => {
+                let program = self.program;
+                write!(f, "{}{}", program.def_path(def), program.args_text(args))
             }
             TyKind::Adt { def, args } => {
                 let program = self.program;

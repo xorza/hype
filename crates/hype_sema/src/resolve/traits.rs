@@ -19,7 +19,7 @@ use crate::program::lazy::Lazy;
 use crate::program::reported::Reported;
 use crate::program::solve::Unmet;
 use crate::program::trait_ref::{Bound, TraitRef};
-use crate::program::ty::{Arg, ArgsId, AssocTy, Closing, DynTy, TyId, TyKind};
+use crate::program::ty::{Arg, ArgsId, AssocTy, Closing, ClosureTy, DynTy, FnTy, TyId, TyKind};
 use crate::resolve::collect::derive_list;
 use crate::resolve::{Named, Resolver, SelfOf};
 use crate::value::Value;
@@ -256,6 +256,7 @@ impl Resolver<'_> {
         let inherited = match parent {
             Parent::Module => 0..0,
             Parent::Impl(block) => self.program.impl_bounds[block].clone(),
+            Parent::Body(_) => unreachable!("a closure has the bounds of its body"),
             Parent::Trait(owner) => {
                 let row = self.program.generics[owner].len();
                 let mut args = Vec::with_capacity(row);
@@ -282,6 +283,7 @@ impl Resolver<'_> {
             Parent::Module => 0,
             Parent::Impl(block) => self.program.impl_generics[block].len(),
             Parent::Trait(owner) => self.program.generics[owner].len(),
+            Parent::Body(_) => unreachable!("a closure has the bounds of its body"),
         };
         let before = index::from_usize(before);
         match self.node(node) {
@@ -512,9 +514,16 @@ impl Resolver<'_> {
             TyKind::Param(param) => param.index == nth,
             TyKind::Adt { args, .. }
             | TyKind::Assoc(AssocTy { args, .. })
-            | TyKind::Dyn(DynTy { args, .. }) => self.args_hold_param(args, nth),
+            | TyKind::Dyn(DynTy { args, .. })
+            | TyKind::Closure(ClosureTy { args, .. }) => self.args_hold_param(args, nth),
             TyKind::Ref { pointee, .. } | TyKind::Slice(pointee) => {
                 self.ty_holds_param(pointee, nth)
+            }
+            TyKind::Fn(FnTy { params, ret }) => {
+                self.program.ty_lists[params]
+                    .iter()
+                    .any(|&param| self.ty_holds_param(param, nth))
+                    || self.ty_holds_param(ret, nth)
             }
             TyKind::Array { elem, len } => {
                 self.ty_holds_param(elem, nth)

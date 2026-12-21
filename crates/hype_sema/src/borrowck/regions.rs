@@ -434,7 +434,7 @@ impl Regions {
                         | Rvalue::Unary { operand, .. }
                         | Rvalue::Convert { operand, .. }
                         | Rvalue::Unsize(operand)
-                        | Rvalue::Dyn { operand, .. } => {
+                        | Rvalue::Erase { operand, .. } => {
                             read(state, operand);
                         }
                         Rvalue::Binary { lhs, rhs, .. } => {
@@ -442,6 +442,7 @@ impl Regions {
                             read(state, rhs);
                         }
                         Rvalue::Ref { place, .. }
+                        | Rvalue::Own { place, .. }
                         | Rvalue::Discriminant(place)
                         | Rvalue::Len(place) => {
                             state.insert(place.local);

@@ -23,11 +23,12 @@ fn open(id: u32) -> Result[i32, File] { if id == 0 { fail File(fd: 0) } else { 1
 
 fn parse(id: u32) -> Result[i32, ParseError] { if id == 0 { fail ParseError(at: 0) } else { 1_i32 } }
 
-// `?` on an `Option` where the function returns a `Result`, on a value that is neither, and
-// on an error with no `From` to the function's.
+// `?` on an `Option` where the function returns a `Result`, on a value that is neither, one
+// of them that never is among them, and on an error with no `From` to the function's.
 fn tries(id: u32) -> Result[i32, Error] {
     let a = find(id)?
     let b = id?
+    loop { continue? }
     let c = parse(id)?
     a + c
 }

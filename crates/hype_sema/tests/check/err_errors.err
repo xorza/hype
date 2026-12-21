@@ -4,36 +4,39 @@ src/main.hype:29:21: error: `?` on an `Option` returns its `None`, and this func
 src/main.hype:30:13: error: `?` takes an `Option` or a `Result`, and this is `u32`
     let b = id?
             ^^
-src/main.hype:31:13: error: `Error` does not implement `From[ParseError]`
+src/main.hype:31:12: error: `?` takes an `Option` or a `Result`, and this is `Never`
+    loop { continue? }
+           ^^^^^^^^
+src/main.hype:32:13: error: `Error` does not implement `From[ParseError]`
     let c = parse(id)?
             ^^^^^^^^^^
-src/main.hype:38:22: error: `?` on a `Result` returns its error, and this function returns no `Result`
+src/main.hype:39:22: error: `?` on a `Result` returns its error, and this function returns no `Result`
     let a = parse(id)?
                      ^
-src/main.hype:39:5: error: `fail` returns an error, and this function returns no `Result`
+src/main.hype:40:5: error: `fail` returns an error, and this function returns no `Result`
     fail Error.Empty
     ^^^^
-src/main.hype:44:13: error: `else` drops the error, and `File` is must-close: `catch` names it
+src/main.hype:45:13: error: `else` drops the error, and `File` is must-close: `catch` names it
     let a = open(id) else 0_i32
             ^^^^^^^^^^^^^^^^^^^
-src/main.hype:45:5: error: `if let` drops the error, and `File` is must-close: `catch` names it
+src/main.hype:46:5: error: `if let` drops the error, and `File` is must-close: `catch` names it
     if let b = open(id) { }
     ^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:46:13: error: `catch` takes a `Result`, and this is `Option[i32]`
+src/main.hype:47:13: error: `catch` takes a `Result`, and this is `Option[i32]`
     let c = find(id) catch e { 0_i32 }
             ^^^^^^^^
-src/main.hype:51:16: error: `if let` takes an `Option` or a `Result`, and this is `u32`
+src/main.hype:52:16: error: `if let` takes an `Option` or a `Result`, and this is `u32`
     if let a = id { }
                ^^
-src/main.hype:52:5: error: expected `Option[i32]`, found `bool`
+src/main.hype:53:5: error: expected `Option[i32]`, found `bool`
     true
     ^^^^
-src/main.hype:57:14: error: `ParseError` is not copyable, and is taken out only of a value given with `.move()`
+src/main.hype:58:14: error: `ParseError` is not copyable, and is taken out only of a value given with `.move()`
     let x = p?
              ^
-src/main.hype:63:13: error: `e` is must-close, and is neither closed nor passed on here
+src/main.hype:64:13: error: `e` is must-close, and is neither closed nor passed on here
     let a = open(id) catch e { 0_i32 }
             ^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:68:12: error: a pattern of `let` or `for` matches every value, and this one does not match `0`
+src/main.hype:69:12: error: a pattern of `let` or `for` matches every value, and this one does not match `0`
     if let 1 = find(id) { }
            ^

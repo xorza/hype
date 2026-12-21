@@ -12,7 +12,7 @@ use crate::program::comptime::GlobalId;
 use crate::program::def::DefId;
 use crate::program::instance::{Instance, InstanceId};
 use crate::program::package::Symbol;
-use crate::program::ty::{ArgsId, TyId, TyKind};
+use crate::program::ty::{ArgsId, FnTy, TyId, TyKind, TysId};
 use crate::value::ValueId;
 use crate::value::bin_op::BinOp;
 use crate::value::conversion::Conversion;
@@ -121,11 +121,15 @@ pub enum Callee {
     Item { def: DefId, args: ArgsId },
     /// The instance it is in a body that runs, as `Program::check` finds them.
     Instance(InstanceId),
-    /// In a body that runs, a function of a `dyn`'s trait: the one in the slot `slot` of the
-    /// table the second word of the first argument, a reference to the `dyn`, names, which
-    /// is given the reference's first word. `instance` is the trait's function for the
-    /// `dyn`, whose signature takes that word.
-    Virtual { instance: InstanceId, slot: u32 },
+    /// As lowered, the function of the `fn` the first argument is or refers to, which takes
+    /// the others: its closure's, which its table names.
+    Fn(FnTy),
+    /// In a body that runs, a function of a `dyn`'s trait or of a `fn`: the one in the slot
+    /// `slot` of the table the second word of the first argument names, which is given the
+    /// argument's first word, where the closure's captures or the value of the `dyn` are.
+    /// What the call gives and gets is `params`, the first a reference of one word, and
+    /// `ret`.
+    Virtual { params: TysId, ret: TyId, slot: u32 },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -264,10 +268,17 @@ pub enum Rvalue {
     /// A reference to a slice of every value of the array a reference refers to, of the
     /// mutability of the place it is assigned to.
     Unsize(Operand),
-    /// A reference to `ty`, a `dyn`, of what the reference `operand` refers to: its first
-    /// word, and the table of the type of what it refers to for the second.
-    Dyn {
+    /// A reference to `ty`, a `dyn` or a `fn`, of what the reference `operand` refers to: its
+    /// first word, and the table of the type of what it refers to for the second.
+    Erase {
         operand: Operand,
+        ty: TyId,
+    },
+    /// `ty`, a `fn` held by value, of the closure `place` holds, which gives it up: the
+    /// place's address, and the closure's table. The place's storage outlives the `fn`, as
+    /// it would a `&mut` of it.
+    Own {
+        place: Place,
         ty: TyId,
     },
 }
@@ -381,7 +392,7 @@ impl Mir {
                         | Rvalue::Unary { operand: value, .. }
                         | Rvalue::Convert { operand: value, .. }
                         | Rvalue::Unsize(value)
-                        | Rvalue::Dyn { operand: value, .. } => {
+                        | Rvalue::Erase { operand: value, .. } => {
                             operand(value, &mut each);
                         }
                         Rvalue::Binary { lhs, rhs, .. } => {
@@ -389,6 +400,7 @@ impl Mir {
                             operand(rhs, &mut each);
                         }
                         Rvalue::Ref { place, .. }
+                        | Rvalue::Own { place, .. }
                         | Rvalue::Discriminant(place)
                         | Rvalue::Len(place) => each(place),
                         Rvalue::Aggregate { fields, .. } | Rvalue::Variant { fields, .. } => {
@@ -480,8 +492,12 @@ impl Mir {
                     fields: list(fields),
                 },
                 Rvalue::Unsize(operand) => Rvalue::Unsize(constant(operand, program)),
-                Rvalue::Dyn { operand, ty } => Rvalue::Dyn {
+                Rvalue::Erase { operand, ty } => Rvalue::Erase {
                     operand: constant(operand, program),
+                    ty: program.subst(ty, args),
+                },
+                Rvalue::Own { place, ty } => Rvalue::Own {
+                    place,
                     ty: program.subst(ty, args),
                 },
                 rvalue @ (Rvalue::Ref { .. } | Rvalue::Discriminant(_) | Rvalue::Len(_)) => rvalue,
@@ -498,11 +514,16 @@ impl Mir {
                     ..
                 } => {
                     *operands = list(*operands);
-                    let Callee::Item { def, args: inner } = *callee else {
-                        unreachable!("a generic body's calls are as lowered");
+                    *callee = match *callee {
+                        Callee::Item { def, args: inner } => Callee::Item {
+                            def,
+                            args: program.subst_args(inner, args),
+                        },
+                        Callee::Fn(fn_ty) => Callee::Fn(program.subst_fn(fn_ty, args)),
+                        Callee::Instance(_) | Callee::Virtual { .. } => {
+                            unreachable!("a generic body's calls are as lowered")
+                        }
                     };
-                    let inner = program.subst_args(inner, args);
-                    *callee = Callee::Item { def, args: inner };
                 }
                 Terminator::Goto(_) | Terminator::Drop { .. } | Terminator::Return => {}
             }
@@ -581,19 +602,38 @@ impl Mir {
                 } => {
                     self.dump_place(program, dest, out);
                     let instance = match callee {
-                        Callee::Item { def, args } => Instance { def, args },
-                        Callee::Instance(instance) | Callee::Virtual { instance, .. } => {
-                            program.instance(instance)
-                        }
+                        Callee::Item { def, args } => Some(Instance { def, args }),
+                        Callee::Instance(instance) => Some(program.instance(instance)),
+                        Callee::Fn(_) | Callee::Virtual { .. } => None,
                     };
-                    let args_text = program.args_text(instance.args);
-                    write!(
-                        out,
-                        " = call {}{args_text}(",
-                        program.def_path(instance.def)
-                    )
-                    .expect(written);
-                    self.dump_operands(program, args, |_, _| {}, out);
+                    let mut args = &self.operands[args];
+                    // A call through a `fn` or a `dyn` names no function: its first argument
+                    // holds the table it is found in, and where the closure or the value is.
+                    match (instance, callee) {
+                        (Some(instance), _) => {
+                            let args_text = program.args_text(instance.args);
+                            let path = program.def_path(instance.def);
+                            write!(out, " = call {path}{args_text}(").expect(written);
+                        }
+                        (None, Callee::Virtual { slot, .. }) => {
+                            write!(out, " = call slot {slot} of ").expect(written);
+                            self.dump_operand(program, args[0], out);
+                            out.push('(');
+                            args = &args[1..];
+                        }
+                        (None, _) => {
+                            out.push_str(" = call ");
+                            self.dump_operand(program, args[0], out);
+                            out.push('(');
+                            args = &args[1..];
+                        }
+                    }
+                    for (nth, &arg) in args.iter().enumerate() {
+                        if nth > 0 {
+                            out.push_str(", ");
+                        }
+                        self.dump_operand(program, arg, out);
+                    }
                     write!(out, ") -> bb{}", next.index())
                 }
                 Terminator::Drop { place, next } => {
@@ -775,9 +815,14 @@ impl Mir {
                 self.dump_operand(program, operand, out);
                 out.push(')');
             }
-            Rvalue::Dyn { operand, ty } => {
-                out.push_str("Dyn(");
+            Rvalue::Erase { operand, ty } => {
+                out.push_str("Erase(");
                 self.dump_operand(program, operand, out);
+                write!(out, " as {})", program.ty_name(ty)).expect("a `String` takes every write");
+            }
+            Rvalue::Own { place, ty } => {
+                out.push_str("Own(");
+                self.dump_place(program, place, out);
                 write!(out, " as {})", program.ty_name(ty)).expect("a `String` takes every write");
             }
         }

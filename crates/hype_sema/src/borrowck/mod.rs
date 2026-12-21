@@ -25,7 +25,7 @@ use crate::program::Program;
 use crate::program::adt_region::Variance;
 use crate::program::error::{Access, Ended, Lent, Outlived, ResultRule, SemaError};
 use crate::program::signature::{ResultSource, Signature};
-use crate::program::ty::{Arg, ArgsId, TyId, TyKind};
+use crate::program::ty::{Arg, ArgsId, FnTy, TyId, TyKind};
 
 mod regions;
 
@@ -107,6 +107,8 @@ pub(crate) struct Borrowck<'a> {
     groups: Vec<Option<RegionId>>,
     /// The generic parameters a type of a signature holds, for the type being read.
     params: Vec<u32>,
+    /// What the result of the call being read depends on, kept between calls.
+    sources: Vec<ResultSource>,
 }
 
 impl LoanState {
@@ -156,6 +158,7 @@ impl<'a> Borrowck<'a> {
             derefs: Vec::new(),
             groups: Vec::new(),
             params: Vec::new(),
+            sources: Vec::new(),
         };
         check.constrain();
         check.regions.solve(mir, &check.points);
@@ -186,17 +189,35 @@ impl<'a> Borrowck<'a> {
                     // reference to it: `&'a dyn Shape` is `&'a (dyn Shape + 'a)`, as Rust
                     // reads it
                     // ([reference: lifetime elision](https://doc.rust-lang.org/reference/lifetime-elision.html#default-trait-object-lifetimes)).
-                    Rvalue::Dyn { operand, .. } => {
+                    // A `fn` has a region of its own for its closure's, which those outlive
+                    // with the reference.
+                    Rvalue::Erase { operand, .. } => {
                         if let Some((_, value)) = self.operand(operand) {
-                            for nth in 0..value.len() {
-                                self.regions.outlives(value.nth(nth), dest.nth(0), at);
+                            for (long, short) in value
+                                .iter()
+                                .flat_map(|long| dest.iter().map(move |short| (long, short)))
+                            {
+                                self.regions.outlives(long, short, at);
                             }
                         }
                     }
                     Rvalue::Ref {
                         borrow,
                         place: lent,
-                    } => self.lend(borrow, lent, place, dest, at),
+                    } => {
+                        let (ty, inner) = self.lend(borrow, lent, place, dest, at);
+                        let variance = match borrow {
+                            Borrow::Shared => Variance::Covariant,
+                            Borrow::Mutable | Borrow::TwoPhase => Variance::Invariant,
+                        };
+                        self.regions
+                            .relate(program, ty, inner, dest.inner(), variance, at);
+                    }
+                    // A `fn` held by value keeps the closure where it was written, which it
+                    // changes as a `&mut` would, and hides its captures as a `&mut fn` does.
+                    Rvalue::Own { place: lent, .. } => {
+                        self.lend(Borrow::Mutable, lent, place, dest, at);
+                    }
                     // Each reference a field holds is the struct's, the tuple's or the enum's
                     // one.
                     Rvalue::Aggregate { fields, .. } | Rvalue::Variant { fields, .. } => {
@@ -252,7 +273,14 @@ impl<'a> Borrowck<'a> {
 
     /// `holder = &lent`, whose regions are `dest`: a loan whose region outlives the
     /// reference's, of a place whose regions are those of what the reference refers to.
-    fn lend(&mut self, borrow: Borrow, lent: Place, holder: Place, dest: PlaceRegions, at: Point) {
+    fn lend(
+        &mut self,
+        borrow: Borrow,
+        lent: Place,
+        holder: Place,
+        dest: PlaceRegions,
+        at: Point,
+    ) -> (TyId, PlaceRegions) {
         let region = self.regions.add();
         let loan = self.loans.push(Loan {
             place: lent,
@@ -270,12 +298,6 @@ impl<'a> Borrowck<'a> {
         }
         self.regions.outlives(region, dest.nth(0), at);
         let (ty, inner) = self.place(lent);
-        let variance = match borrow {
-            Borrow::Shared => Variance::Covariant,
-            Borrow::Mutable | Borrow::TwoPhase => Variance::Invariant,
-        };
-        self.regions
-            .relate(self.program, ty, inner, dest.inner(), variance, at);
         // What the place refers to outlives the loan, as a type's references outlive a
         // reference to it.
         for through in inner.iter() {
@@ -290,24 +312,35 @@ impl<'a> Borrowck<'a> {
                 break;
             }
         }
+        (ty, inner)
     }
 
     /// A call's result lives no longer than what the signature says it depends on.
     fn call(&mut self, callee: Callee, args: OperandsId, dest: Place, at: Point) {
-        let Callee::Item {
-            def: callee,
-            args: generics,
-        } = callee
-        else {
-            unreachable!("a body is checked as it is lowered");
-        };
         let program = self.program;
         let (_, results) = self.place(dest);
-        let signature = program.signature(callee);
-        if !program.args[generics].is_empty() {
-            self.relate_params(signature, generics, args, dest, at);
+        let mut sources = mem::take(&mut self.sources);
+        sources.clear();
+        match callee {
+            Callee::Item {
+                def: callee,
+                args: generics,
+            } => {
+                let signature = program.signature(callee);
+                if !program.args[generics].is_empty() {
+                    self.relate_params(signature, generics, args, dest, at);
+                }
+                sources.extend_from_slice(&program.result_sources[signature.result_from]);
+            }
+            // What a closure's function is given after its captures.
+            Callee::Fn(FnTy { params, ret }) => {
+                sources.extend(program.result_borrows(params, ret, 1));
+            }
+            Callee::Instance(_) | Callee::Virtual { .. } => {
+                unreachable!("a body is checked as it is lowered")
+            }
         }
-        for &source in &program.result_sources[signature.result_from] {
+        for &source in &sources {
             let (ResultSource::Borrow(nth) | ResultSource::Inner(nth)) = source;
             let arg = self.mir.operands(args)[index::to_usize(nth)];
             let Some((ty, arg)) = self.operand(arg) else {
@@ -320,6 +353,7 @@ impl<'a> Borrowck<'a> {
                 }
             }
         }
+        self.sources = sources;
     }
 
     /// Makes every region of a call's arguments that stands for one generic parameter of its
@@ -642,7 +676,7 @@ impl<'a> Borrowck<'a> {
                             | Rvalue::Unary { operand, .. }
                             | Rvalue::Convert { operand, .. }
                             | Rvalue::Unsize(operand)
-                            | Rvalue::Dyn { operand, .. } => {
+                            | Rvalue::Erase { operand, .. } => {
                                 if let Some((read, kind)) = read(operand) {
                                     used(read, Depth::Deep, kind, state);
                                 }
@@ -661,6 +695,11 @@ impl<'a> Borrowck<'a> {
                             Rvalue::Discriminant(place) | Rvalue::Len(place) => {
                                 used(place, Depth::Deep, UseKind::Read, state);
                             }
+                            // The closure is moved where it is, and stays there lent.
+                            Rvalue::Own { place: lent, .. } => {
+                                used(lent, Depth::Deep, UseKind::Lend(Mutability::Mutable), state);
+                                used(lent, Depth::Deep, UseKind::Move, state);
+                            }
                             Rvalue::Ref {
                                 borrow,
                                 place: lent,
@@ -675,7 +714,7 @@ impl<'a> Borrowck<'a> {
                         }
                         used(place, Depth::Shallow, UseKind::Assign, state);
                         self.kill(place, state);
-                        if let Rvalue::Ref { .. } = value {
+                        if let Rvalue::Ref { .. } | Rvalue::Own { .. } = value {
                             let loan = self.loan_at.get(&self.points.index(at));
                             let loan = *loan.expect("each `&` and `&mut` is a loan");
                             state.in_scope.insert(loan);

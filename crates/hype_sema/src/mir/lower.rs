@@ -6,7 +6,9 @@ use core::ops::Range;
 use hype_collections::{SliceInterner, Table, index};
 use hype_syntax::{IntType, NodeId};
 
-use crate::hir::{Binding, BindingId, Expr, ExprId, Hir, LogicOp, Pat, PatId};
+use crate::hir::{
+    Binding, BindingId, CaptureBy, ClosureBody, Env, Expr, ExprId, Hir, LogicOp, Pat, PatId,
+};
 use crate::mir::{
     Block, BlockId, Callee, Case, Local, LocalId, Mir, Operand, Place, Point, Projection, Rvalue,
     Statement, Terminator,
@@ -117,6 +119,20 @@ pub(crate) struct Lowerer<'a> {
     operand_stack: Vec<Operand>,
     /// The projection of a place being built.
     projection: Vec<Projection>,
+    /// How many parameters the body has, a closure's captures among them.
+    param_count: u32,
+    /// Where each binding of its function a closure being lowered captures is reached, from
+    /// its captures, which its first parameter holds or refers to.
+    captured: Vec<(BindingId, Place)>,
+}
+
+/// Which body of a [`Hir`] is lowered.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Root {
+    /// Its function's, which returns `ret`.
+    Function { ret: TyId },
+    /// The closure at a position of its closures.
+    Closure(usize),
 }
 
 /// A block while the body is lowered.
@@ -218,11 +234,11 @@ impl Dest {
 }
 
 impl<'a> Lowerer<'a> {
-    /// A body that returns `ret`, lowered.
+    /// A body of `hir`, lowered.
     pub(crate) fn run(
         program: &'a mut Program,
         hir: &'a Hir,
-        ret: TyId,
+        root: Root,
         env: Range<u32>,
     ) -> Lowered {
         let mut projections = SliceInterner::new();
@@ -257,19 +273,30 @@ impl<'a> Lowerer<'a> {
             pat_bindings: Vec::new(),
             operand_stack: Vec::new(),
             projection: Vec::new(),
+            param_count: 0,
+            captured: Vec::new(),
         };
-        let result = lowerer.locals.push(Local {
-            ty: ret,
-            name: None,
-        });
-        debug_assert_eq!(result, Mir::RESULT);
-        for (nth, binding) in (0..hir.param_count).zip(hir.bindings.ids()) {
-            let local = lowerer.declare(binding);
-            debug_assert_eq!(local, Mir::param(nth));
-        }
+        let body = match root {
+            Root::Function { ret } => {
+                lowerer.locals.push(Local {
+                    ty: ret,
+                    name: None,
+                });
+                for binding in (0..hir.param_count)
+                    .zip(hir.bindings.ids())
+                    .map(|(_, id)| id)
+                {
+                    lowerer.declare(binding);
+                }
+                lowerer.param_count = hir.param_count;
+                hir.root
+            }
+            Root::Closure(nth) => lowerer.closure_params(&hir.closures[nth]),
+        };
+        debug_assert_eq!(lowerer.locals.len(), lowerer.param_count + 1);
         let result = Place::whole(Mir::RESULT);
-        let node = hir.nodes[hir.root];
-        lowerer.lower(hir.root, Dest::Init(result));
+        let node = hir.nodes[body];
+        lowerer.lower(body, Dest::Init(result));
         // A function's body is a block, which ends its own; a comptime value's expression
         // ends the temporaries it is made with here.
         lowerer.exit(0, node);
@@ -281,6 +308,57 @@ impl<'a> Lowerer<'a> {
         debug_assert!(lowerer.operand_stack.is_empty());
         debug_assert!(lowerer.parked.is_empty());
         lowerer.finish()
+    }
+
+    /// The result and the parameters of a closure: what it captures, then its own, each
+    /// binding it captures reached through the first. Its value.
+    fn closure_params(&mut self, closure: &ClosureBody) -> ExprId {
+        self.locals.push(Local {
+            ty: closure.ret,
+            name: None,
+        });
+        let signature = self.program.signature(closure.def);
+        let env_ty = self.program.ty_lists[signature.params][0];
+        let captures_symbol = self.program.symbols.intern("captures");
+        let env = self.locals.push(Local {
+            ty: env_ty,
+            name: Some(captures_symbol),
+        });
+        for binding in closure.params.clone() {
+            self.declare(BindingId::new(binding));
+        }
+        self.param_count = closure.params.end - closure.params.start + 1;
+        let captures = &self.hir.captures
+            [index::to_usize(closure.captures.start)..index::to_usize(closure.captures.end)];
+        for (field, capture) in (0..).zip(captures) {
+            self.projection.clear();
+            if closure.env != Env::Owned {
+                self.projection.push(Projection::Deref);
+            }
+            self.projection.push(Projection::Field(field));
+            if capture.by != CaptureBy::Value {
+                self.projection.push(Projection::Deref);
+            }
+            let projection = self.projections.intern(&self.projection);
+            let place = Place {
+                local: env,
+                projection,
+            };
+            self.captured.push((capture.binding, place));
+        }
+        closure.root
+    }
+
+    /// Where a binding is: its local, or where a closure being lowered holds it.
+    fn binding_place(&self, binding: BindingId) -> Place {
+        match self
+            .captured
+            .iter()
+            .find(|&&(captured, _)| captured == binding)
+        {
+            Some(&(_, place)) => place,
+            None => Place::whole(self.local(binding)),
+        }
     }
 
     /// The local of a binding that is declared.
@@ -448,7 +526,7 @@ impl<'a> Lowerer<'a> {
     /// The parameters end, the last first, where the function returns: their values, as
     /// their storage is the call's.
     fn end_params(&mut self, node: NodeId) {
-        for nth in (0..self.hir.param_count).rev() {
+        for nth in (0..self.param_count).rev() {
             self.drop_local(Mir::param(nth), node);
         }
     }
@@ -635,6 +713,34 @@ impl<'a> Lowerer<'a> {
                 self.end(call, node);
                 self.enter(next);
             }
+            Expr::CallFn { callee, args } => {
+                let mark = self.operand_stack.len();
+                let args = &hir.lists[args];
+                self.push_operands(args.len() + 1, |nth| match nth {
+                    0 => callee,
+                    _ => args[nth - 1],
+                });
+                let args = self.operands.intern(&self.operand_stack[mark..]);
+                self.operand_stack.truncate(mark);
+                let dest = self.place_of(dest, expr);
+                let next = self.block();
+                let fn_ty = match self.program.types[self.ty(callee)] {
+                    TyKind::Fn(fn_ty) => fn_ty,
+                    TyKind::Ref { pointee, .. } => match self.program.types[pointee] {
+                        TyKind::Fn(fn_ty) => fn_ty,
+                        other => unreachable!("a `{other:?}` is called through no `fn`"),
+                    },
+                    other => unreachable!("a `{other:?}` is called through no `fn`"),
+                };
+                let call = Terminator::Call {
+                    callee: Callee::Fn(fn_ty),
+                    args,
+                    dest,
+                    next,
+                };
+                self.end(call, node);
+                self.enter(next);
+            }
             Expr::Struct { inits } => self.lower_struct(expr, &hir.lists[inits], dest),
             Expr::Init { .. } => unreachable!("an `Init` stands in a struct value alone"),
             Expr::Array { items } => {
@@ -658,13 +764,20 @@ impl<'a> Lowerer<'a> {
                 let place = self.place_of(dest, expr);
                 let pointee = self.program.pointee(self.ty(expr));
                 let value = match self.program.types[pointee] {
-                    TyKind::Dyn(_) => Rvalue::Dyn {
+                    TyKind::Dyn(_) | TyKind::Fn(_) => Rvalue::Erase {
                         operand: reference,
                         ty: pointee,
                     },
                     _ => Rvalue::Unsize(reference),
                 };
                 self.push(place, value, node);
+            }
+            // The closure is made in a local of its own, which the `fn` keeps.
+            Expr::Own(closure) => {
+                let closure = self.place(closure);
+                let place = self.place_of(dest, expr);
+                let ty = self.ty(expr);
+                self.push(place, Rvalue::Own { place: closure, ty }, node);
             }
             Expr::Len(of) => {
                 let of = self.place(of);
@@ -1396,7 +1509,7 @@ impl<'a> Lowerer<'a> {
         let mut expr = expr;
         loop {
             expr = match self.hir.exprs[expr] {
-                Expr::Binding(binding) => return self.local(binding),
+                Expr::Binding(binding) => return self.binding_place(binding).local,
                 Expr::Move(place) => place,
                 Expr::Field { base, .. } => base,
                 Expr::Deref(reference) => reference,
@@ -1435,7 +1548,7 @@ impl<'a> Lowerer<'a> {
     /// into.
     fn place(&mut self, expr: ExprId) -> Place {
         match self.hir.exprs[expr] {
-            Expr::Binding(binding) => Place::whole(self.local(binding)),
+            Expr::Binding(binding) => self.binding_place(binding),
             Expr::Field { base, field } => {
                 let base = self.place(base);
                 self.part(base, Projection::Field(field))
@@ -1671,7 +1784,7 @@ impl<'a> Lowerer<'a> {
             projections: mem::take(&mut self.projections),
             operands: mem::take(&mut self.operands),
             cases,
-            param_count: self.hir.param_count,
+            param_count: self.param_count,
         };
         Lowered { mir, reads }
     }

@@ -1,0 +1,44 @@
+// `DESIGN.md`'s closures: each captures what it uses, by `&` where it reads it, by `&mut`
+// where it changes it, by value under `move`; a plain function where a `fn` is taken; and a
+// closure in a generic function, whose `fn` names its parameter.
+struct Player { hp: i32 }
+
+struct Players { list: Array[Player, 2] }
+
+impl Players {
+    fn each(self: &Self, f: &fn(&Player)) {
+        f(&self.list[0])
+        f(&self.list[1])
+    }
+
+    fn for_each(self: &Self, f: &mut fn(&Player)) {
+        f(&self.list[0])
+        f(&self.list[1])
+    }
+}
+
+fn run(f: fn()) { f() }
+
+fn print(n: i32) { }
+
+fn store(p: Player) { }
+
+fn print_player(p: &Player) { }
+
+fn pick[T](a: &T, b: &T, choose: &fn(&T, &T) -> &T) -> &T { choose(a, b) }
+
+fn main() {
+    let players = Players(list: [Player(hp: 1), Player(hp: 2)])
+    let bonus = 10_i32
+    players.each(|p| print(p.hp + bonus))
+    players.each(|p| {
+        let doubled = p.hp * 2
+        print(doubled)
+    })
+    mut total = 0_i32
+    players.for_each(|p| total += p.hp)
+    let name = Player(hp: 3)
+    run(move || store(name.move()))
+    players.each(print_player)
+    let first = pick(&1_i32, &2, |a, b: &i32| a)
+}

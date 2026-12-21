@@ -9,7 +9,7 @@ use hype_syntax::{Mutability, NodeId, TokenId, TokenKind};
 
 use crate::check::{Checker, Expect, FieldsOf, Matched};
 use crate::hir::{BindingId, Borrow, Expr, ExprId, Pat, PatId};
-use crate::program::error::{FallibleForm, SemaError};
+use crate::program::error::{ClosureExit, FallibleForm, SemaError};
 use crate::program::lang::LangItem;
 use crate::program::ty::{Arg, DynTy, TyId, TyKind, VarKind};
 use crate::value::{Value, ValueId};
@@ -224,6 +224,10 @@ impl Checker<'_> {
 
     /// `fail value`: `return Err(value)` in a function that returns a `Result`.
     pub(super) fn fail(&mut self, value: NodeId, node: NodeId) -> ExprId {
+        if self.exit_in_closure(ClosureExit::Fail, node) {
+            self.expr(value, Expect::Type(self.error));
+            return self.error_expr(node);
+        }
         self.jump_from_defer(usize::MAX, node);
         let ret = self
             .fallible(self.ret)
@@ -243,6 +247,10 @@ impl Checker<'_> {
     /// `value?`: what `Some` or `Ok` holds, where the function returns the `None` or the
     /// error, an error of another type converted through `From`, as `DESIGN.md` says.
     pub(super) fn try_(&mut self, value: NodeId, node: NodeId) -> ExprId {
+        if self.exit_in_closure(ClosureExit::Try, node) {
+            self.expr(value, Expect::Type(self.error));
+            return self.error_expr(node);
+        }
         let token = self.names.last_token(node);
         let Some((scrutinee, fallible)) = self.taken_apart(value, FallibleForm::Try, node) else {
             return self.error_expr(node);
@@ -324,8 +332,9 @@ impl Checker<'_> {
     ) -> Option<(ExprId, Fallible)> {
         let scrutinee = self.place(value, Expect::None);
         let ty = self.ty(scrutinee);
+        // `Never` is no `Option` or `Result` either, as Rust's `!` implements no `Try`.
         let Some(fallible) = self.fallible(ty) else {
-            if !matches!(self.kind(ty), TyKind::Error | TyKind::Never) {
+            if self.kind(ty) != TyKind::Error {
                 let at = self.names.at(value);
                 self.names.error(SemaError::NotFallible { form, ty, at });
             }

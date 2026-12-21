@@ -53,19 +53,19 @@ impl Frame {
         // The most any one call takes, as a call's are free again when it returns.
         let (mut stack_size, mut copies_size) = (0, 0);
         for block in &mir.blocks {
-            if let Terminator::Call {
-                callee:
-                    Callee::Instance(callee)
-                    | Callee::Virtual {
-                        instance: callee, ..
-                    },
-                ..
-            } = block.terminator
-            {
-                arguments.assign(program, program.signature_types(callee).0);
-                stack_size = stack_size.max(arguments.stack_size());
-                copies_size = copies_size.max(arguments.copies_size());
-            }
+            let Terminator::Call { callee, .. } = block.terminator else {
+                continue;
+            };
+            let params = match callee {
+                Callee::Instance(callee) => program.signature_types(callee).0,
+                Callee::Virtual { params, .. } => program.ty_list(params),
+                Callee::Item { .. } | Callee::Fn(_) => {
+                    unreachable!("a call of a body that runs is of its instance")
+                }
+            };
+            arguments.assign(program, params);
+            stack_size = stack_size.max(arguments.stack_size());
+            copies_size = copies_size.max(arguments.copies_size());
         }
 
         // Every sum saturates and is held to the bound at the end: a size is under 2^63.

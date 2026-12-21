@@ -17,10 +17,10 @@ main.total
     _3: i64
 bb0:
     StorageLive(_2)
-    _2 = call main.Shape.area[dyn Shape](_1) -> bb1
+    _2 = call slot 0 of _1() -> bb1
 bb1:
     StorageLive(_3)
-    _3 = call main.Named.name[dyn Shape](_1) -> bb2
+    _3 = call slot 1 of _1() -> bb2
 bb2:
     _0 = Add(_2, _3)
     StorageDead(_3)
@@ -38,7 +38,7 @@ bb0:
     StorageLive(_2)
     StorageLive(_3)
     _3 = &_1
-    _2 = Dyn(_3 as dyn Shape)
+    _2 = Erase(_3 as dyn Shape)
     StorageLive(_4)
     _4 = call main.total(_2) -> bb1
 bb1:

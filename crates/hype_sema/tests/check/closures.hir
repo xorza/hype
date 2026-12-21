@@ -1,0 +1,150 @@
+main.Players.each(self: &Players, f: &fn(&Player)) -> ()
+  Block: ()
+    CallFn: ()
+      Ref: &Player
+        Index: Player
+          Field list: Array[Player, 2]
+            Deref: Players
+              Binding self: &Players
+          index: Literal 0: usize
+      Binding f: &fn(&Player)
+    value: CallFn: ()
+      Ref: &Player
+        Index: Player
+          Field list: Array[Player, 2]
+            Deref: Players
+              Binding self: &Players
+          index: Literal 1: usize
+      Binding f: &fn(&Player)
+main.Players.for_each(self: &Players, f: &mut fn(&Player)) -> ()
+  Block: ()
+    CallFn: ()
+      Ref: &Player
+        Index: Player
+          Field list: Array[Player, 2]
+            Deref: Players
+              Binding self: &Players
+          index: Literal 0: usize
+      Ref mut: &mut fn(&Player)
+        Deref: fn(&Player)
+          Binding f: &mut fn(&Player)
+    value: CallFn: ()
+      Ref: &Player
+        Index: Player
+          Field list: Array[Player, 2]
+            Deref: Players
+              Binding self: &Players
+          index: Literal 1: usize
+      Ref mut: &mut fn(&Player)
+        Deref: fn(&Player)
+          Binding f: &mut fn(&Player)
+main.run(f: fn()) -> ()
+  Block: ()
+    value: CallFn: ()
+      Move: fn()
+        Binding f: fn()
+main.print(n: i32) -> ()
+  Block: ()
+main.store(p: Player) -> ()
+  Block: ()
+main.print_player(p: &Player) -> ()
+  Block: ()
+main.pick(a: &T, b: &T, choose: &fn(&T, &T) -> &T) -> &T
+  Block: &T
+    value: CallFn: &T
+      Binding a: &T
+      Binding b: &T
+      Binding choose: &fn(&T, &T) -> &T
+main.main() -> ()
+  Block: ()
+    Let players: Players
+      Struct: Players
+        list: Array: Array[Player, 2]
+          Struct: Player
+            hp: Literal 1: i32
+          Struct: Player
+            hp: Literal 2: i32
+    Let bonus: i32
+      Literal 10: i32
+    Call Players.each: ()
+      Ref: &Players
+        Binding players: Players
+      Unsize: &fn(&Player)
+        Ref: &main.main.{closure#0}
+          Closure: main.main.{closure#0}
+            bonus: Ref: &i32
+              Binding bonus: i32
+    Call Players.each: ()
+      Ref: &Players
+        Binding players: Players
+      Unsize: &fn(&Player)
+        Ref: &main.main.{closure#1}
+          Closure: main.main.{closure#1}
+    Let mut total: i32
+      Literal 0: i32
+    Call Players.for_each: ()
+      Ref: &Players
+        Binding players: Players
+      Unsize: &mut fn(&Player)
+        Ref mut: &mut main.main.{closure#2}
+          Closure: main.main.{closure#2}
+            total: Ref mut: &mut i32
+              Binding total: i32
+    Let name: Player
+      Struct: Player
+        hp: Literal 3: i32
+    Call run: ()
+      Own: fn()
+        Closure: main.main.{closure#3}
+          name: Move: Player
+            Binding name: Player
+    Call Players.each: ()
+      Ref: &Players
+        Binding players: Players
+      Unsize: &fn(&Player)
+        Ref: &main.main.{closure#4}
+          Closure: main.main.{closure#4}
+    Let first: &i32
+      Call pick[i32]: &i32
+        Ref: &i32
+          Literal 1: i32
+        Ref: &i32
+          Literal 2: i32
+        Unsize: &fn(&i32, &i32) -> &i32
+          Ref: &main.main.{closure#5}
+            Closure: main.main.{closure#5}
+main.main.{closure#0}(p: &Player) -> ()
+  captures &bonus
+  Call print: ()
+    Add: i32
+      Field hp: i32
+        Deref: Player
+          Binding p: &Player
+      Binding bonus: i32
+main.main.{closure#1}(p#1: &Player) -> ()
+  Block: ()
+    Let doubled: i32
+      Mul: i32
+        Field hp: i32
+          Deref: Player
+            Binding p#1: &Player
+        Literal 2: i32
+    value: Call print: ()
+      Binding doubled: i32
+main.main.{closure#2}(p#2: &Player) -> ()
+  captures &mut total
+  Assign Add: ()
+    Binding total: i32
+    Field hp: i32
+      Deref: Player
+        Binding p#2: &Player
+main.main.{closure#3}() -> ()
+  captures name
+  Call store: ()
+    Move: Player
+      Binding name: Player
+main.main.{closure#4}(arg0: &Player) -> ()
+  Call print_player: ()
+    Binding arg0: &Player
+main.main.{closure#5}(a: &i32, b: &i32) -> &i32
+  Binding a: &i32

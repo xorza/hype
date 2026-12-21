@@ -16,9 +16,6 @@ fn types(b: *u8, c: [u8], e: fn(i32) -> i32, f: Str) { }
 src/main.hype:6:21: error: the compiler does not check this yet
 fn types(b: *u8, c: [u8], e: fn(i32) -> i32, f: Str) { }
                     ^^^^
-src/main.hype:6:30: error: the compiler does not check this yet
-fn types(b: *u8, c: [u8], e: fn(i32) -> i32, f: Str) { }
-                             ^^^^^^^^^^^^^^
 src/main.hype:6:49: error: the compiler does not check this yet
 fn types(b: *u8, c: [u8], e: fn(i32) -> i32, f: Str) { }
                                                 ^^^

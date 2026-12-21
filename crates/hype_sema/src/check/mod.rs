@@ -11,20 +11,23 @@ use hype_syntax::{
 };
 
 use crate::borrowck::Borrowck;
+use crate::check::closure::ClosureFrame;
 use crate::check::infer::InferTable;
 use crate::check::operator::Operator;
 use crate::check::pattern::{OrFrame, OrName, PatName};
 use crate::check::usefulness::{Finding, Usefulness};
-use crate::hir::{Binding, BindingId, Borrow, Expr, ExprId, Hir, LogicOp, Pat, PatId};
+use crate::hir::{
+    Binding, BindingId, Borrow, Capture, ClosureBody, Expr, ExprId, Hir, LogicOp, Pat, PatId,
+};
 use crate::mir::Mir;
 use crate::mir::dataflow::{Dataflow, MovedUse, Unclosed};
 use crate::mir::elaborate::Elaborator;
-use crate::mir::lower::Lowerer;
+use crate::mir::lower::{Lowerer, Root};
 use crate::mir::move_paths::MovePaths;
 use crate::program::Program;
 use crate::program::builtin::Builtin;
 use crate::program::def::{Def, DefId, DefKind, Parent};
-use crate::program::error::{ArgOf, Expected, FieldsOwner, SemaError};
+use crate::program::error::{ArgOf, CaptureWhy, ClosureExit, Expected, FieldsOwner, SemaError};
 use crate::program::generic_param::GenericKind;
 use crate::program::impl_block::Owner;
 use crate::program::instance::Instance;
@@ -34,12 +37,15 @@ use crate::program::module::ModuleId;
 use crate::program::package::Symbol;
 use crate::program::reported::Reported;
 use crate::program::signature::Signature;
-use crate::program::ty::{Arg, ArgsId, AssocTy, Closing, DynTy, TupleField, TyId, TyKind, VarKind};
+use crate::program::ty::{
+    Arg, ArgsId, AssocTy, Closing, DynTy, FnTy, TupleField, TyId, TyKind, VarKind,
+};
 use crate::resolve::{ClosingArg, Local, Named, Resolver};
 use crate::value::bin_op::{BinOp, Operands};
 use crate::value::un_op::UnOp;
 use crate::value::{Value, ValueId};
 
+mod closure;
 mod comptime;
 mod fallible;
 mod infer;
@@ -129,6 +135,14 @@ pub(crate) struct Checker<'p> {
     unclosed: Vec<Unclosed>,
     /// What the borrows of a body break.
     borrow_errors: Vec<SemaError>,
+    /// The closure whose body is being checked.
+    closure: Option<ClosureFrame>,
+    /// The closures of the body, in the order written.
+    closures: Vec<ClosureBody>,
+    /// What each closure of the body captures, each one's a run.
+    captures: Vec<Capture>,
+    /// The closures of the body, which end as it does.
+    closure_defs: Vec<DefId>,
     unit: TyId,
     bool: TyId,
     never: TyId,
@@ -179,6 +193,9 @@ enum Reach {
     /// A value of an array or a slice, or a part of one: what is not copied stays where it
     /// is, as the array is given away whole.
     Indexed,
+    /// A binding the closure being checked captures, or a part of one, which the closure
+    /// does not own, as `why` says.
+    Captured(BindingId, CaptureWhy),
 }
 
 /// What a value with fields is of, whose fields are set or matched by name.
@@ -319,6 +336,10 @@ impl<'p> Checker<'p> {
             moved_uses: Vec::new(),
             unclosed: Vec::new(),
             borrow_errors: Vec::new(),
+            closure: None,
+            closures: Vec::new(),
+            captures: Vec::new(),
+            closure_defs: Vec::new(),
             unit,
             bool,
             never,
@@ -342,7 +363,8 @@ impl<'p> Checker<'p> {
                 | DefKind::Enum
                 | DefKind::Trait
                 | DefKind::Effect
-                | DefKind::AssocType => {}
+                | DefKind::AssocType
+                | DefKind::Closure => {}
             }
         }
     }
@@ -369,12 +391,15 @@ impl<'p> Checker<'p> {
         let error_count = self.names.program.errors.len();
         self.body(def, kind, node, error_count);
         self.end_body();
-        self.names.program.bodies[def] =
-            Lazy::Done(if self.names.program.errors.len() == error_count {
-                Ok(())
-            } else {
-                Err(Reported(()))
-            });
+        let body = if self.names.program.errors.len() == error_count {
+            Ok(())
+        } else {
+            Err(Reported(()))
+        };
+        self.names.program.bodies[def] = Lazy::Done(body);
+        for closure in self.closure_defs.drain(..) {
+            self.names.program.bodies[closure] = Lazy::Done(body);
+        }
     }
 
     fn body(&mut self, def: DefId, kind: DefKind, node: NodeId, error_count: usize) {
@@ -460,17 +485,23 @@ impl<'p> Checker<'p> {
             let root = self.expr(body, expect);
             self.settle_body();
             if let Some(mir) = self.lower_body(def, root, signature, params.len(), error_count) {
-                let program = &mut *self.names.program;
-                if program.generics[def].is_empty() {
-                    let instance = program.instances.intern(Instance {
-                        def,
-                        args: Program::NO_ARGS,
-                    });
-                    program.mirs.insert(instance, mir);
-                } else {
-                    program.generic_mirs.insert(def, mir);
-                }
+                self.keep_mir(def, mir);
             }
+        }
+    }
+
+    /// Keeps the `Mir` of `def`, a function or a closure of one: of its one instance where
+    /// it has no generic parameters.
+    fn keep_mir(&mut self, def: DefId, mir: Mir) {
+        let program = &mut *self.names.program;
+        if program.generics[def].is_empty() {
+            let instance = program.instances.intern(Instance {
+                def,
+                args: Program::NO_ARGS,
+            });
+            program.mirs.insert(instance, mir);
+        } else {
+            program.generic_mirs.insert(def, mir);
         }
     }
 
@@ -507,6 +538,7 @@ impl<'p> Checker<'p> {
         for pat in self.pats.ids() {
             self.pat_tys[pat] = self.resolved(self.pat_tys[pat]);
         }
+        self.settle_closures();
         // What is read of the fields of a type with arguments, from here on, is found once.
         let program = &mut *self.names.program;
         for &ty in self.tys.iter().chain(self.pat_tys.iter()) {
@@ -517,7 +549,8 @@ impl<'p> Checker<'p> {
     }
 
     /// The body checked, as its `Mir`, where nothing is wrong with it, nor with its moves and
-    /// its borrows: `root` is its value, of the type `signature` returns.
+    /// its borrows: `root` is its value, of the type `signature` returns. The `Mir` of each
+    /// closure in it is kept likewise.
     fn lower_body(
         &mut self,
         def: DefId,
@@ -526,7 +559,6 @@ impl<'p> Checker<'p> {
         param_count: u32,
         error_count: usize,
     ) -> Option<Mir> {
-        let mut lowered_mir = None;
         let hir = Hir {
             exprs: mem::take(&mut self.exprs),
             tys: mem::take(&mut self.tys),
@@ -539,62 +571,83 @@ impl<'p> Checker<'p> {
             pat_lists: mem::take(&mut self.pat_lists),
             param_count,
             root,
+            closures: mem::take(&mut self.closures),
+            captures: mem::take(&mut self.captures),
         };
         // Only a body with nothing wrong goes on: one with an error says less than was
         // written.
-        let env = self.names.env();
         let program = &*self.names.program;
-        if program.errors.len() == error_count && hir.is_whole(program, signature.ret) {
-            let program = &mut *self.names.program;
-            if let Some(out) = program.hir_dump.as_mut() {
-                let mut text = mem::take(out);
-                hir.dump(program, def, signature.ret, &mut text);
-                program.hir_dump = Some(text);
-            }
-            let lowered = Lowerer::run(program, &hir, signature.ret, env);
-            program.prepare(&lowered.mir, def);
-            // A body that neither moves nor ends a value has nothing to hold it to.
-            let flow =
-                MovePaths::has_ends(&lowered.mir).then(|| Dataflow::run(program, &lowered.mir));
-            if let Some(flow) = &flow {
-                flow.uses_after_moves(&lowered, &mut self.moved_uses);
-                flow.unclosed(program, &lowered.mir, &mut self.unclosed);
-            }
-            // Borrows are checked on the body as lowered, as rustc checks them before it
-            // elaborates drops: what elaboration decides is drops alone, which no borrow
-            // reads while no type has a destructor.
-            let file = program.def_file(def);
-            Borrowck::run(program, &lowered, signature, file, &mut self.borrow_errors);
-            // A body with something wrong is not run.
-            if self.moved_uses.is_empty()
-                && self.unclosed.is_empty()
-                && self.borrow_errors.is_empty()
-            {
-                lowered_mir = Some(match &flow {
-                    Some(flow) => Elaborator::run(program, lowered.mir, flow),
-                    None => lowered.mir,
-                });
-            }
-            for MovedUse { used, moved } in self.moved_uses.drain(..) {
-                let (at, moved) = (self.names.at(used), self.names.at(moved));
-                self.names.error(SemaError::UseAfterMove { at, moved });
-            }
-            for nth in 0..self.unclosed.len() {
-                let Unclosed { name, ended } = self.unclosed[nth];
-                // A scope ends at its last token, `}`.
-                let at = match self.names.node(ended) {
-                    Node::Block { .. } => {
-                        let file = self.names.program.def_file(def);
-                        let (_, last) = self.names.program.asts[file].token_range(ended);
-                        self.names.at_token(last)
-                    }
-                    _ => self.names.at(ended),
-                };
-                self.names.error(SemaError::NotClosed { name, at });
-            }
-            self.unclosed.clear();
-            self.names.program.errors.append(&mut self.borrow_errors);
+        if program.errors.len() != error_count || !hir.is_whole(program, signature.ret) {
+            return None;
         }
+        let program = &mut *self.names.program;
+        if let Some(out) = program.hir_dump.as_mut() {
+            let mut text = mem::take(out);
+            hir.dump(program, def, signature.ret, &mut text);
+            program.hir_dump = Some(text);
+        }
+        let root = Root::Function { ret: signature.ret };
+        let mir = self.lower_checked(def, &hir, root, signature);
+        for (nth, closure) in hir.closures.iter().enumerate() {
+            let signature = self.names.program.signature(closure.def);
+            if let Some(mir) = self.lower_checked(def, &hir, Root::Closure(nth), signature) {
+                self.keep_mir(closure.def, mir);
+            }
+        }
+        mir
+    }
+
+    /// A body of `hir`, of the function `def`, as its `Mir`, where nothing is wrong with its
+    /// moves and its borrows: `root` says which, of `signature`.
+    fn lower_checked(
+        &mut self,
+        def: DefId,
+        hir: &Hir,
+        root: Root,
+        signature: Signature,
+    ) -> Option<Mir> {
+        let mut lowered_mir = None;
+        let env = self.names.env();
+        let program = &mut *self.names.program;
+        let lowered = Lowerer::run(program, hir, root, env);
+        program.prepare(&lowered.mir, def);
+        // A body that neither moves nor ends a value has nothing to hold it to.
+        let flow = MovePaths::has_ends(&lowered.mir).then(|| Dataflow::run(program, &lowered.mir));
+        if let Some(flow) = &flow {
+            flow.uses_after_moves(&lowered, &mut self.moved_uses);
+            flow.unclosed(program, &lowered.mir, &mut self.unclosed);
+        }
+        // Borrows are checked on the body as lowered, as rustc checks them before it
+        // elaborates drops: what elaboration decides is drops alone, which no borrow
+        // reads while no type has a destructor.
+        let file = program.def_file(def);
+        Borrowck::run(program, &lowered, signature, file, &mut self.borrow_errors);
+        // A body with something wrong is not run.
+        if self.moved_uses.is_empty() && self.unclosed.is_empty() && self.borrow_errors.is_empty() {
+            lowered_mir = Some(match &flow {
+                Some(flow) => Elaborator::run(program, lowered.mir, flow),
+                None => lowered.mir,
+            });
+        }
+        for MovedUse { used, moved } in self.moved_uses.drain(..) {
+            let (at, moved) = (self.names.at(used), self.names.at(moved));
+            self.names.error(SemaError::UseAfterMove { at, moved });
+        }
+        for nth in 0..self.unclosed.len() {
+            let Unclosed { name, ended } = self.unclosed[nth];
+            // A scope ends at its last token, `}`.
+            let at = match self.names.node(ended) {
+                Node::Block { .. } => {
+                    let file = self.names.program.def_file(def);
+                    let (_, last) = self.names.program.asts[file].token_range(ended);
+                    self.names.at_token(last)
+                }
+                _ => self.names.at(ended),
+            };
+            self.names.error(SemaError::NotClosed { name, at });
+        }
+        self.unclosed.clear();
+        self.names.program.errors.append(&mut self.borrow_errors);
         lowered_mir
     }
 
@@ -627,6 +680,9 @@ impl<'p> Checker<'p> {
         debug_assert!(self.tuple_fields.is_empty());
         debug_assert_eq!(self.defer_loops, None);
         debug_assert_eq!(self.unsafe_depth, 0);
+        debug_assert!(self.closure.is_none());
+        self.closures.clear();
+        self.captures.clear();
     }
 
     /// Holds the patterns of each `let` and `match` of the body to the values they match:
@@ -724,10 +780,12 @@ impl<'p> Checker<'p> {
             | TyKind::Array { .. }
             | TyKind::Slice(_)
             | TyKind::Dyn(_)
+            | TyKind::Fn(_)
             | TyKind::Ref { .. }
             | TyKind::Param(_)
             | TyKind::Assoc(_) => false,
             TyKind::Infer(_) => unreachable!("a signature states its types"),
+            TyKind::Closure(_) => unreachable!("a closure's type is written nowhere"),
         }
     }
 
@@ -827,6 +885,20 @@ impl<'p> Checker<'p> {
                 Ok(args) => self.names.intern(TyKind::Dyn(DynTy { def, args })),
                 Err(Reported(())) => self.error,
             },
+            TyKind::Fn(FnTy { params, ret }) => {
+                let count = self.names.program.ty_lists[params].len();
+                let mut resolved = Vec::with_capacity(count);
+                for nth in 0..count {
+                    let param = self.names.program.ty_lists[params][nth];
+                    resolved.push(self.resolved(param));
+                }
+                let ret = self.resolved(ret);
+                if resolved.contains(&self.error) || ret == self.error {
+                    return self.error;
+                }
+                let params = self.names.program.ty_lists.intern(&resolved);
+                self.names.intern(TyKind::Fn(FnTy { params, ret }))
+            }
             TyKind::Array { elem, len } => {
                 let resolved = self.resolved(elem);
                 let values = &self.names.program.values;
@@ -954,7 +1026,9 @@ impl<'p> Checker<'p> {
         let mut is_field = false;
         loop {
             match self.exprs[expr] {
-                Expr::Binding(_) => return Some(Reach::Owned),
+                Expr::Binding(binding) => {
+                    return Some(self.captured_reach(binding).unwrap_or(Reach::Owned));
+                }
                 Expr::Deref(_) => return Some(Reach::Borrowed),
                 Expr::Index { .. } | Expr::Slice { .. } => return Some(Reach::Indexed),
                 Expr::Field { base, .. } => (expr, is_field) = (base, true),
@@ -1009,6 +1083,7 @@ impl<'p> Checker<'p> {
             _ if matches!(self.kind(ty), TyKind::Dyn(_)) => SemaError::DynValue { ty, at },
             (Reach::Borrowed, _) => SemaError::MoveOutOfReference { at },
             (Reach::Indexed, _) => SemaError::MoveOutOfIndex { at },
+            (Reach::Captured(binding, why), _) => self.out_of_capture(binding, why, at),
             (Reach::Owned, Expect::Returned(_)) => return self.push(Expr::Move(expr), ty, node),
             (Reach::Owned, _) => SemaError::NotCopyable { ty, at },
         };
@@ -1024,11 +1099,12 @@ impl<'p> Checker<'p> {
         let is_copy = self.names.program.is_copy(ty, self.names.env());
         match self.reach(expr) {
             Some(Reach::Owned) if !is_copy => self.push(Expr::Move(expr), ty, node),
-            Some(reach @ (Reach::Borrowed | Reach::Indexed)) if !is_copy => {
+            Some(reach @ (Reach::Borrowed | Reach::Indexed | Reach::Captured(..))) if !is_copy => {
                 let at = self.names.at(node);
                 self.names.error(match reach {
                     _ if matches!(self.kind(ty), TyKind::Dyn(_)) => SemaError::DynValue { ty, at },
                     Reach::Indexed => SemaError::MoveOutOfIndex { at },
+                    Reach::Captured(binding, why) => self.out_of_capture(binding, why, at),
                     _ => SemaError::MoveOutOfReference { at },
                 });
                 self.tys[expr] = self.error;
@@ -1235,6 +1311,19 @@ impl<'p> Checker<'p> {
             (TyKind::Dyn(found), TyKind::Dyn(expected)) => {
                 found.def == expected.def && self.is_same_args(found.args, expected.args)
             }
+            (TyKind::Fn(found), TyKind::Fn(expected)) => {
+                let count = self.names.program.ty_lists[found.params].len();
+                count == self.names.program.ty_lists[expected.params].len()
+                    && (0..count).all(|nth| {
+                        let program = &self.names.program;
+                        let (found, expected) = (
+                            program.ty_lists[found.params][nth],
+                            program.ty_lists[expected.params][nth],
+                        );
+                        self.is_same(found, expected)
+                    })
+                    && self.is_same(found.ret, expected.ret)
+            }
             (
                 TyKind::Array {
                     elem: found,
@@ -1297,6 +1386,12 @@ impl<'p> Checker<'p> {
                     }
                 })
             }
+            TyKind::Fn(FnTy { params, ret }) => {
+                (0..self.names.program.ty_lists[params].len()).any(|nth| {
+                    let param = self.names.program.ty_lists[params][nth];
+                    self.holds_var(param, index)
+                }) || self.holds_var(ret, index)
+            }
             _ => false,
         }
     }
@@ -1333,7 +1428,13 @@ impl<'p> Checker<'p> {
             Node::False => self.constant(Value::Bool(false), self.bool, node),
             Node::Unit => self.constant(Value::Unit, self.unit, node),
             Node::Str { pieces } => self.string(pieces, node),
-            Node::Name => self.name(node),
+            Node::Name => self.name(node, expect),
+            Node::Closure {
+                asyncness,
+                capture,
+                params,
+                body,
+            } => self.closure(node, asyncness, capture, params, body, expect),
             Node::Block { statements } => self.block(statements, node, expect),
             Node::Unsafe { body } => self.unsafe_block(body, node, expect),
             Node::If {
@@ -1363,7 +1464,7 @@ impl<'p> Checker<'p> {
             Node::Unary { op, operand } => self.unary(op, operand, node, expect),
             Node::Binary { op, lhs, rhs } => self.binary(op, lhs, rhs, node, expect),
             Node::Call { callee, args } => self.call(callee, args, node),
-            Node::Field { base, name } => self.field(base, name, node),
+            Node::Field { base, name } => self.field(base, name, node, expect),
             Node::Tuple { fields } => self.tuple_value(fields, node, expect),
             Node::Array { items } => self.array_value(items, node, expect),
             Node::Bracket { base, args } => self.index(base, args, node),
@@ -1560,11 +1661,12 @@ impl<'p> Checker<'p> {
         self.held.truncate(marks.held);
     }
 
-    fn name(&mut self, node: NodeId) -> ExprId {
+    fn name(&mut self, node: NodeId, expect: Expect) -> ExprId {
         let token = self.names.first_token(node);
         let name = self.names.symbol(token);
         match self.names.local(name) {
             Some(Local::Binding(binding)) => {
+                self.capture(binding, node);
                 return self.push(Expr::Binding(binding), self.bindings[binding].ty, node);
             }
             Some(Local::Comptime(def)) => return self.comptime_value(def, node),
@@ -1592,22 +1694,22 @@ impl<'p> Checker<'p> {
             };
         }
         match self.names.name(token) {
-            Ok(named) => self.named_value(named, node),
+            Ok(named) => self.named_value(named, node, expect),
             Err(Reported(())) => self.error_expr(node),
         }
     }
 
-    /// A name that is no binding, written at `node` where a value is.
-    fn named_value(&mut self, named: Named, node: NodeId) -> ExprId {
+    /// A name that is no binding, written at `node` where a value is, which `expect` takes.
+    fn named_value(&mut self, named: Named, node: NodeId, expect: Expect) -> ExprId {
         match named {
             Named::Def(def) => match self.names.program.defs[def].kind {
-                // A function is a value from the batch that brings closures.
-                DefKind::Fn | DefKind::ExternFn => return self.unsupported(node),
+                DefKind::Fn | DefKind::ExternFn => return self.function_value(def, node, expect),
                 DefKind::Struct | DefKind::Enum => {}
                 DefKind::Comptime => return self.comptime_value(def, node),
                 // Reported where it is declared.
                 DefKind::Trait | DefKind::Effect => return self.error_expr(node),
                 DefKind::AssocType => unreachable!("an associated type is named after its type"),
+                DefKind::Closure => unreachable!("a closure has no name a program writes"),
             },
             Named::Variant { def, variant } => return self.unit_variant(def, None, variant, node),
             Named::Builtin(Builtin::Unchecked) => return self.unsupported(node),
@@ -1865,6 +1967,12 @@ impl<'p> Checker<'p> {
     }
 
     fn return_(&mut self, value: Option<NodeId>, node: NodeId) -> ExprId {
+        if self.exit_in_closure(ClosureExit::Return, node) {
+            if let Some(value) = value {
+                self.expr(value, Expect::Type(self.error));
+            }
+            return self.error_expr(node);
+        }
         self.jump_from_defer(usize::MAX, node);
         let value = value.map(|value| self.expr(value, Expect::Returned(self.ret)));
         if value.is_none() && !matches!(self.kind(self.ret), TyKind::Unit | TyKind::Error) {
@@ -1940,6 +2048,10 @@ impl<'p> Checker<'p> {
                     TyKind::Ref { pointee, .. } if matches!(self.kind(pointee), TyKind::Dyn(_)) => {
                         Expect::None
                     }
+                    // A closure is written with no `&` where a `&fn` is taken.
+                    TyKind::Ref { pointee, .. } if matches!(self.kind(pointee), TyKind::Fn(_)) => {
+                        Expect::None
+                    }
                     TyKind::Ref { pointee, .. } => Expect::Type(pointee),
                     // What is reported states nothing, and takes everything.
                     TyKind::Error => Expect::Type(ty),
@@ -1960,6 +2072,10 @@ impl<'p> Checker<'p> {
             self.changeable(place, Change::Borrow);
         }
         let pointee = self.ty(place);
+        // The closure a `fn` owns is reached through it, a place no lowering reads yet.
+        if let TyKind::Fn(_) = self.kind(pointee) {
+            return self.unsupported(node);
+        }
         let ty = self.names.reference(mutability, pointee);
         let borrow = Borrow::from(mutability);
         self.push(Expr::Ref { borrow, place }, ty, node)
@@ -2125,7 +2241,9 @@ impl<'p> Checker<'p> {
                     }
                 }
                 Expr::Binding(binding) if !is_through_mut => break binding,
-                Expr::Binding(_) | Expr::Error => return,
+                // What a `&mut` a closure captures refers to is changed through it.
+                Expr::Binding(binding) => return self.capture_changed(binding, at),
+                Expr::Error => return,
                 _ => {
                     if change == Change::Assign && !is_through_mut {
                         self.names.error(SemaError::NotAPlace { at });
@@ -2134,6 +2252,7 @@ impl<'p> Checker<'p> {
                 }
             }
         };
+        self.capture_changed(binding, at);
         let Binding {
             name, mutability, ..
         } = self.bindings[binding];
@@ -2145,10 +2264,10 @@ impl<'p> Checker<'p> {
         }
     }
 
-    fn field(&mut self, base: NodeId, name: TokenId, node: NodeId) -> ExprId {
+    fn field(&mut self, base: NodeId, name: TokenId, node: NodeId, expect: Expect) -> ExprId {
         if let Some(module) = self.module_before_dot(base) {
             return match self.names.member(module, name) {
-                Ok(def) => self.named_value(Named::Def(def), node),
+                Ok(def) => self.named_value(Named::Def(def), node, expect),
                 Err(Reported(())) => self.error_expr(node),
             };
         }
@@ -2162,7 +2281,7 @@ impl<'p> Checker<'p> {
                     self.variant_without_fields(def, written, name, node)
                 }
                 Ok(named) => {
-                    self.named_value(named, base);
+                    self.named_value(named, base, Expect::None);
                     self.error_expr(node)
                 }
                 Err(Reported(())) => self.error_expr(node),
@@ -2811,13 +2930,14 @@ impl<'p> Checker<'p> {
                         .name(self.names.first_token(callee))
                         .map(|named| (named, None))
                 }
+                // A binding, which may hold a `fn` or refer to one.
                 None if self.names.node(callee) == Node::Name => {
-                    self.expected(Expected::Function, callee);
-                    Err(Reported(()))
+                    return self.call_fn(callee, args, node);
                 }
                 // A value indexed, which is called in no batch yet.
                 None => Err(self.names.unsupported(callee)),
             },
+            Node::Paren { .. } => return self.call_fn(callee, args, node),
             _ => Err(self.names.unsupported(callee)),
         };
         match named {
@@ -2832,6 +2952,7 @@ impl<'p> Checker<'p> {
                 // Reported where it is declared.
                 DefKind::Trait | DefKind::Effect | DefKind::Comptime => {}
                 DefKind::AssocType => unreachable!("an associated type is named after its type"),
+                DefKind::Closure => unreachable!("a closure has no name a program writes"),
             },
             Ok((Named::Variant { def, variant }, _)) => {
                 return self.variant_value(def, None, variant, args, node);
@@ -2964,6 +3085,7 @@ impl<'p> Checker<'p> {
                         }
                         DefKind::Trait => Ok((BeforeDot::Trait(def), written)),
                         DefKind::Fn | DefKind::ExternFn => Err(self.names.unsupported(callee)),
+                        DefKind::Closure => unreachable!("a closure has no name a program writes"),
                         // Reported where it is declared.
                         DefKind::Effect | DefKind::Comptime => Err(Reported(())),
                         DefKind::AssocType => {
@@ -3344,10 +3466,11 @@ impl<'p> Checker<'p> {
         let (ty, node) = (self.ty(place), self.node(place));
         match reach {
             Reach::Owned => self.push(Expr::Move(place), ty, node),
-            Reach::Borrowed | Reach::Indexed => {
+            Reach::Borrowed | Reach::Indexed | Reach::Captured(..) => {
                 let at = self.names.at(node);
                 self.names.error(match reach {
                     Reach::Indexed => SemaError::EndOfIndex { at },
+                    Reach::Captured(binding, why) => self.out_of_capture(binding, why, at),
                     _ => SemaError::EndBehindReference { at },
                 });
                 self.tys[place] = self.error;

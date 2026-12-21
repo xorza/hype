@@ -220,7 +220,7 @@ impl MovePaths {
                 | Rvalue::Unary { operand, .. }
                 | Rvalue::Convert { operand, .. }
                 | Rvalue::Unsize(operand)
-                | Rvalue::Dyn { operand, .. } => {
+                | Rvalue::Erase { operand, .. } => {
                     of(&operand).into_iter().for_each(&mut each);
                 }
                 Rvalue::Binary { lhs, rhs, .. } => {
@@ -235,6 +235,8 @@ impl MovePaths {
                 Rvalue::Ref { place, .. } | Rvalue::Discriminant(place) | Rvalue::Len(place) => {
                     each(Effect::Read(place));
                 }
+                // The `fn` owns the closure from here, where it stays.
+                Rvalue::Own { place, .. } => each(Effect::Move(place)),
             }
             return each(Effect::Write(place));
         }

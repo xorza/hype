@@ -51,6 +51,14 @@ pub enum TyKind {
     /// `dyn Trait`: a value of any type that implements the trait, which a reference reaches
     /// with the trait's functions for that type.
     Dyn(DynTy),
+    /// `fn(A) -> R`: a closure of any captures, or a function, that takes `A` and returns
+    /// `R`. A reference reaches it with the code for its captures, as a `dyn`; held by value
+    /// it is two words, where its captures are and that code, and whoever holds it owns the
+    /// captures where their writer keeps them, to call it once.
+    Fn(FnTy),
+    /// The value a closure, `def`, makes of what it captures: a struct of its captures, which
+    /// `Program::closure_captures` gives as a tuple, and of no other type.
+    Closure(ClosureTy),
     /// A generic parameter of the declaration or the body being read.
     Param(ParamTy),
     /// `T.Output`: the type an impl of a trait gives an associated type, where its arguments
@@ -85,6 +93,21 @@ pub(crate) enum VarKind {
 /// is the type the value has.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct DynTy {
+    pub(crate) def: DefId,
+    pub(crate) args: ArgsId,
+}
+
+/// What a `fn` type takes and returns.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct FnTy {
+    pub(crate) params: TysId,
+    pub(crate) ret: TyId,
+}
+
+/// A closure, `def`, in an instance of the function it is written in, whose arguments are
+/// `args`: what its captures' types are written with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct ClosureTy {
     pub(crate) def: DefId,
     pub(crate) args: ArgsId,
 }

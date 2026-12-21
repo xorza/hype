@@ -674,6 +674,7 @@ impl Checker<'_> {
                 Reach::Owned => SemaError::MoveInPattern { ty, at },
                 Reach::Borrowed => SemaError::MoveOutOfReference { at },
                 Reach::Indexed => SemaError::MoveOutOfIndex { at },
+                Reach::Captured(binding, why) => self.out_of_capture(binding, why, at),
             });
         }
         scrutinee

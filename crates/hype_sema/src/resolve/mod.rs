@@ -5,8 +5,8 @@ use core::ops::Range;
 use hype_collections::{Id, index};
 use hype_source::{FileId, Location};
 use hype_syntax::{
-    IntType, Mutability, Node, NodeId, NodeList, NumberLiteral, NumberType, TokenId, TokenKind,
-    UnaryOp, Visibility,
+    Asyncness, IntType, Mutability, Node, NodeId, NodeList, NumberLiteral, NumberType, TokenId,
+    TokenKind, UnaryOp, Visibility,
 };
 
 use crate::hir::BindingId;
@@ -25,7 +25,7 @@ use crate::program::must_close::MustClose;
 use crate::program::package::{Package, Symbol};
 use crate::program::reported::Reported;
 use crate::program::signature::{ResultSource, Signature};
-use crate::program::ty::{Arg, Closing, DynTy, ParamTy, TupleField, TyId, TyKind, TysId};
+use crate::program::ty::{Arg, Closing, DynTy, FnTy, ParamTy, TupleField, TyId, TyKind, TysId};
 use crate::program::variant::Variant;
 use crate::value::{Value, ValueId};
 
@@ -261,6 +261,7 @@ impl<'p> Resolver<'p> {
             Parent::Module => None,
             Parent::Impl(block) => Some(self.block_self(block)),
             Parent::Trait(_) => Some(Ok(SelfOf::Trait)),
+            Parent::Body(_) => unreachable!("a closure is checked with its body"),
         };
         self.item = Some(def);
         self.env = self.program.bounds[def].clone();
@@ -724,6 +725,21 @@ impl<'p> Resolver<'p> {
                 return self.reference(mutability, pointee);
             }
             Node::Dyn { ty, marks } => return self.dyn_ty(ty, marks, visibility, behind, node),
+            Node::FnType {
+                asyncness,
+                params,
+                ret,
+                uses,
+                marks,
+            } => {
+                // An `async fn`, the effects a `fn` names and a mark after it are not
+                // checked yet.
+                if asyncness == Asyncness::Async || !uses.is_empty() || !marks.is_empty() {
+                    self.unsupported(node);
+                    return self.intern(TyKind::Error);
+                }
+                return self.fn_ty(params, ret, visibility);
+            }
             Node::Bracket { base, args } => (base, Some(args)),
             // `[u8]`: a slice, which a reference reaches.
             Node::Array { items } if items.len() == 1 => {
@@ -820,6 +836,7 @@ impl<'p> Resolver<'p> {
                 // Reported where it is declared.
                 DefKind::Trait | DefKind::Effect | DefKind::Comptime => TyKind::Error,
                 DefKind::Struct | DefKind::Enum => unreachable!("read above"),
+                DefKind::Closure => unreachable!("a closure has no name a program writes"),
                 DefKind::AssocType => unreachable!("an associated type is named after its type"),
             },
             Ok(Named::Module(_) | Named::Variant { .. }) => self.not_a_type(node),
@@ -1258,6 +1275,27 @@ impl<'p> Resolver<'p> {
     }
 
     /// A tuple type, `(w: i32, h: i32)`: a field each name once, in any order.
+    /// `fn(A, B) -> R`, of the parameters `params` and the result `ret`, `()` where none is
+    /// written.
+    fn fn_ty(&mut self, params: NodeList, ret: Option<NodeId>, visibility: Visibility) -> TyId {
+        let mut tys = Vec::with_capacity(index::to_usize(params.len()));
+        let mut is_known = true;
+        for nth in 0..params.len() {
+            let ty = self.ty(self.nth(params, nth), visibility);
+            is_known &= self.program.types[ty] != TyKind::Error;
+            tys.push(ty);
+        }
+        let ret = match ret {
+            Some(ret) => self.ty(ret, visibility),
+            None => self.intern(TyKind::Unit),
+        };
+        if !is_known || self.program.types[ret] == TyKind::Error {
+            return self.intern(TyKind::Error);
+        }
+        let params = self.program.ty_lists.intern(&tys);
+        self.intern(TyKind::Fn(FnTy { params, ret }))
+    }
+
     fn tuple_ty(&mut self, fields: NodeList, visibility: Visibility) -> TyId {
         let mark = self.tuple_fields.len();
         let mut result = Ok(());
@@ -1440,37 +1478,31 @@ impl<'p> Resolver<'p> {
         ret: TyId,
         method_of: Option<SelfOf>,
     ) -> Id<[ResultSource]> {
+        let Some(owner) = method_of else {
+            return self.program.function_result_from(params, ret, 0);
+        };
         let program = &*self.program;
         let mut sources = Vec::new();
         if program.region_count(ret) > 0 {
             let params = &program.ty_lists[params];
             let is_reference = |ty: TyId| matches!(program.types[ty], TyKind::Ref { .. });
-            if let Some(owner) = method_of {
-                let region = match owner {
-                    SelfOf::Type(Owner::Adt(def)) => program.adt_regions.get(&def),
-                    SelfOf::Type(Owner::Builtin(_) | Owner::Array) => None,
-                    SelfOf::Impl(_) | SelfOf::Trait => {
-                        sources.push(if is_reference(params[0]) {
-                            ResultSource::Borrow(0)
-                        } else {
-                            ResultSource::Inner(0)
-                        });
-                        return self.program.result_sources.intern(&sources);
-                    }
-                };
-                let is_view = region.is_some_and(|region| !region.holds_mut);
-                if is_reference(params[0]) && !is_view {
-                    sources.push(ResultSource::Borrow(0));
-                } else if region.is_some() {
-                    sources.push(ResultSource::Inner(0));
+            let region = match owner {
+                SelfOf::Type(Owner::Adt(def)) => program.adt_regions.get(&def),
+                SelfOf::Type(Owner::Builtin(_) | Owner::Array) => None,
+                SelfOf::Impl(_) | SelfOf::Trait => {
+                    sources.push(if is_reference(params[0]) {
+                        ResultSource::Borrow(0)
+                    } else {
+                        ResultSource::Inner(0)
+                    });
+                    return self.program.result_sources.intern(&sources);
                 }
-            } else {
-                sources.extend(
-                    (0..)
-                        .zip(params)
-                        .filter(|&(_, &ty)| is_reference(ty))
-                        .map(|(nth, _)| ResultSource::Borrow(nth)),
-                );
+            };
+            let is_view = region.is_some_and(|region| !region.holds_mut);
+            if is_reference(params[0]) && !is_view {
+                sources.push(ResultSource::Borrow(0));
+            } else if region.is_some() {
+                sources.push(ResultSource::Inner(0));
             }
         }
         self.program.result_sources.intern(&sources)
@@ -1546,9 +1578,13 @@ impl<'p> Resolver<'p> {
                     | TyKind::Never
                     | TyKind::Ref { .. }
                     | TyKind::Array { .. }
+                    | TyKind::Fn(_)
                     | TyKind::Param(_)
                     | TyKind::Assoc(_),
                 ) => Err(self.error(SemaError::Unsupported { at })),
+                (ImplMark::Lang, TyKind::Closure(_)) => {
+                    unreachable!("a closure's type is written nowhere")
+                }
                 (
                     ImplMark::Lang,
                     TyKind::Infer(_) | TyKind::Str | TyKind::Slice(_) | TyKind::Dyn(_),
@@ -1617,9 +1653,12 @@ impl<'p> Resolver<'p> {
             | TyKind::Ref { .. }
             | TyKind::Tuple(_)
             | TyKind::Array { .. } => Err(self.error(SemaError::ImplBuiltin { ty, at })),
-            TyKind::Param(_) | TyKind::Assoc(_) => Err(self.error(SemaError::Unsupported { at })),
+            TyKind::Param(_) | TyKind::Assoc(_) | TyKind::Fn(_) => {
+                Err(self.error(SemaError::Unsupported { at }))
+            }
             TyKind::Error => Err(Reported(())),
             TyKind::Infer(_) => unreachable!("a type written is stated"),
+            TyKind::Closure(_) => unreachable!("a closure's type is written nowhere"),
             TyKind::Str | TyKind::Slice(_) | TyKind::Dyn(_) => {
                 unreachable!("a `Str`, a slice and a `dyn` are reached through a reference alone")
             }
@@ -1788,6 +1827,7 @@ impl<'p> Resolver<'p> {
                 Parent::Module => 0..0,
                 Parent::Impl(block) => self.program.impl_generics[block].clone(),
                 Parent::Trait(owner) => self.program.generics[owner].clone(),
+                Parent::Body(_) => unreachable!("a closure has the parameters of its body"),
             };
             self.program
                 .generic_params

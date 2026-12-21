@@ -355,15 +355,15 @@ impl Machine {
                 }
                 Terminator::Call { callee, args, .. } => {
                     let args = &mir.operands[args];
-                    let callee = match callee {
-                        Callee::Instance(callee) => callee,
+                    let (callee, through) = match callee {
+                        Callee::Instance(callee) => (callee, false),
                         Callee::Virtual { slot, .. } => {
                             match self.table_of(program, mir, locals, args[0]) {
-                                Ok(table) => program.vtable_slot(table, slot),
+                                Ok(table) => (program.vtable_slot(table, slot), true),
                                 Err(what) => return undefined(what),
                             }
                         }
-                        Callee::Item { .. } => {
+                        Callee::Item { .. } | Callee::Fn(_) => {
                             unreachable!("a call of a body that runs is of its instance")
                         }
                     };
@@ -400,7 +400,17 @@ impl Machine {
                         let to = AllocationId::new(callee_locals + param.index());
                         let to = self.memory.start(to);
                         let ty = callee_mir.locals[param].ty;
-                        if let Err(what) = self.store(program, mir, locals, arg, to, ty) {
+                        // A closure a `fn` owns is given where it is, and its function takes
+                        // it by value.
+                        let stored = if through
+                            && nth == 0
+                            && !matches!(program.types[ty], TyKind::Ref { .. })
+                        {
+                            self.given_where(program, mir, locals, arg, to, ty)
+                        } else {
+                            self.store(program, mir, locals, arg, to, ty)
+                        };
+                        if let Err(what) = stored {
                             return undefined(what);
                         }
                     }
@@ -635,8 +645,11 @@ impl Machine {
         let at = self.result.expect("the function called first returned");
         let size = Self::size(program, ty);
         if let Repr::Pair(..) = program.repr(ty) {
-            let TyKind::Ref { pointee, .. } = program.types[ty] else {
-                unreachable!("a pair is a reference to a value of no size known");
+            let pointee = match program.types[ty] {
+                TyKind::Ref { pointee, .. } => pointee,
+                // Where its closure is, in the run that made it.
+                TyKind::Fn(_) => return Ok(Returned::Reference),
+                _ => unreachable!("a pair is a reference to a value of no size known, or a `fn`"),
             };
             // A slice is of an array the run made, which ends with it.
             if program.types[pointee] != TyKind::Str {
@@ -749,7 +762,7 @@ impl Machine {
                 let len = Self::count(program, of.ty, of.len);
                 self.memory.write(to, Self::USIZE.size(), len)?;
             }
-            Rvalue::Dyn { operand, ty } => {
+            Rvalue::Erase { operand, ty } => {
                 let (Operand::Copy(reference) | Operand::Move(reference)) = operand else {
                     unreachable!("a reference made a `dyn`'s is no constant");
                 };
@@ -757,6 +770,12 @@ impl Machine {
                 let pointer = self.memory.read_pointer(reference.at)?;
                 self.memory.write_pointer(to, pointer)?;
                 let table = program.vtable(program.pointee(reference.ty), ty);
+                self.write_second(to, u64::from(table.index()))?;
+            }
+            Rvalue::Own { place, ty } => {
+                let closure = self.place(program, mir, locals, place)?;
+                self.memory.write_pointer(to, closure.at)?;
+                let table = program.vtable(closure.ty, ty);
                 self.write_second(to, u64::from(table.index()))?;
             }
             Rvalue::Unsize(operand) => {
@@ -819,6 +838,25 @@ impl Machine {
         let table = self.memory.read(second, Self::USIZE.size())?;
         let table = u32::try_from(table).expect("a table's id is one a reference was given");
         Ok(VTableId::new(table))
+    }
+
+    /// Copies the value of the type `ty` the first word of the `fn` `owner` points to, to
+    /// `to`.
+    fn given_where(
+        &mut self,
+        program: &Program,
+        mir: &Mir,
+        locals: u32,
+        owner: Operand,
+        to: Pointer,
+        ty: TyId,
+    ) -> Result<(), Undefined> {
+        let (Operand::Copy(owner) | Operand::Move(owner)) = owner else {
+            unreachable!("a `fn` is no constant");
+        };
+        let owner = self.place(program, mir, locals, owner)?.at;
+        let from = self.memory.read_pointer(owner)?;
+        self.memory.copy(from, to, Self::size(program, ty))
     }
 
     /// Writes the second word of a reference that is two, at `to`, after its address: the

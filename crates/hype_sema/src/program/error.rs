@@ -327,6 +327,30 @@ pub(crate) enum SemaError {
         ty: TyId,
         at: Location,
     },
+    /// What a closure captures, moved out of it where its function does not own it, as
+    /// `why` says.
+    MoveOutOfCapture {
+        name: Symbol,
+        why: CaptureWhy,
+        at: Location,
+    },
+    /// A binding a closure captures, `name`, changed by a closure taken as `&fn`, which
+    /// changes nothing it holds.
+    ClosureChanges {
+        name: Symbol,
+        at: Location,
+    },
+    /// A closure of `found` parameters where its `fn` takes `expected`.
+    ClosureParams {
+        expected: u32,
+        found: u32,
+        at: Location,
+    },
+    /// `return`, `?` or `fail` in a closure, which runs to its last expression.
+    ExitInClosure {
+        exit: ClosureExit,
+        at: Location,
+    },
     /// A `dyn` of the trait `dyn_def`, whose function `function`, or one of a trait it
     /// builds on, a table cannot hold, as `why` says.
     NotDynCompatible {
@@ -841,6 +865,23 @@ pub(crate) enum DynWhy {
     NoSelf,
     /// It names `Self` past its `self`, which a `dyn` hides.
     SelfType,
+}
+
+/// Why what a closure captures is not moved out of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CaptureWhy {
+    /// It holds a reference to the binding, written without `move`.
+    ByReference,
+    /// It holds the value, but is taken as `&fn` or `&mut fn`, so it may be called again.
+    CalledAgain,
+}
+
+/// A way out of a function that a closure's body has not.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ClosureExit {
+    Return,
+    Try,
+    Fail,
 }
 
 /// How what is written takes a lang item.
@@ -1397,6 +1438,59 @@ impl SemaError {
                 ),
                 at,
             ),
+            Self::MoveOutOfCapture { name, why, at } => {
+                let name = &program.symbols[name];
+                let message = match why {
+                    CaptureWhy::ByReference => format!(
+                        "the closure captures `{name}` by reference, and what is not copyable is \
+                         not moved out of one: `move` captures it by value"
+                    ),
+                    CaptureWhy::CalledAgain => format!(
+                        "the closure moves `{name}` out, so it is called once: it is taken as \
+                         `fn`, not `&fn` or `&mut fn`"
+                    ),
+                };
+                (message, at)
+            }
+            Self::ClosureChanges { name, at } => (
+                format!(
+                    "the closure changes `{}`, and is taken as `&fn`, which changes nothing: \
+                     `&mut fn` does",
+                    &program.symbols[name]
+                ),
+                at,
+            ),
+            Self::ClosureParams {
+                expected,
+                found,
+                at,
+            } => {
+                let parameters = if found == 1 {
+                    "parameter"
+                } else {
+                    "parameters"
+                };
+                (
+                    format!(
+                        "the closure takes {found} {parameters} where its `fn` takes {expected}"
+                    ),
+                    at,
+                )
+            }
+            Self::ExitInClosure { exit, at } => {
+                let exit = match exit {
+                    ClosureExit::Return => "`return`",
+                    ClosureExit::Try => "`?`",
+                    ClosureExit::Fail => "`fail`",
+                };
+                (
+                    format!(
+                        "{exit} would leave the function the closure is written in: a closure \
+                         runs to its last expression"
+                    ),
+                    at,
+                )
+            }
             Self::NotDynCompatible {
                 dyn_def,
                 function,

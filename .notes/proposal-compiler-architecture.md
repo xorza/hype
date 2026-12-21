@@ -2055,16 +2055,6 @@ The batches follow what each stands on, and three things come before their first
 - **A batch that held two things is two**, a letter each, so every commit ends at a command
   that does something new and the numbers other sections name stay.
 
-## Batch 12: `dyn` and closures
-
-- [ ] `|p| …` and `move |…| …`: a capture by reference, by `&mut` where the body changes it, by
-  value under `move`; the closure's struct and function; `return`, `?` and `fail` inside
-  refused. Tests: the captures of each closure of `DESIGN.md`'s example, exactly; each of the
-  three in a closure, its error.
-- [ ] `fn(…) -> R` types taken as `&fn`, `&mut fn` and `fn`; a closure or a plain function
-  given where one is expected; the call through the pair. Tests: each line of that example to
-  its error or to none; a closure that outlives what it borrows, the exact `BorrowError`.
-
 ## Batch 13a: Unsafe code, the target and destructors
 
 - [ ] `*T` and `*mut T`, copied, `*p` inside `unsafe`; `unsafe fn`, which the parser
@@ -3075,3 +3065,33 @@ Taken while the plan was carried out; each stays when its item is deleted.
 - **Batch 12, the interpreter's second word of a `&dyn` is the table's id**, and the
   executable's the table's address, one `Repr::Pair` for both, as a slice's second word is
   its length in each.
+- **Batch 12, a closure captures by `&`, by `&mut` where its body changes what it captures or
+  changes through a captured `&mut`, and by value under `move`**, as Rust infers a capture
+  mode from the body
+  ([reference: capture modes](https://doc.rust-lang.org/reference/types/closure.html#capture-modes)),
+  of the whole binding, never a field of it. Its struct holds the captures in the order of
+  their names, so a `.hir` and a `.mir` read the same whatever order the body names them in.
+- **Batch 12, a closure is written only where a `&fn`, a `&mut fn` or a `fn` is taken**, its
+  parameters' types from that `fn`: `let f = |x| x` has nothing to infer them from, where
+  Rust infers them from the first call. Not checked yet, each `SemaError::Unsupported`: a
+  closure inside a closure, an `async` one, one in a body run at compile time, a parameter
+  pattern of more than a name, a must-close value captured by value, a generic or an external
+  function given as a value, `&` of a `fn` held by value, and a `fn` field called as a method.
+- **Batch 12, a `fn` by value is a `&mut` loan of the closure's storage**, its two words the
+  captures' address and the table, as `&mut fn`'s are: the captures do not move into the
+  callee, so a closure given to `let f: fn() = …` ends with its statement, as every temporary
+  does. The table holds the code alone; what ends the captures, their size and alignment come
+  with destructors in 13a and `Box[fn]` in 13b, the first that owns a closure apart from where
+  it was written.
+- **Batch 12, the regions in a `fn` type's parameters and result are the call's own**, as
+  Rust's `Fn` bounds are higher-ranked
+  ([reference: higher-ranked trait bounds](https://doc.rust-lang.org/reference/trait-bounds.html#higher-ranked-trait-bounds)):
+  a result borrows from the `&` and `&mut` parameters as a function's does. The `fn`'s own
+  region covers its captures and no call gives it out, as `&'a dyn Trait` reads
+  `dyn Trait + 'a`.
+- **Batch 12, a plain function given where a `fn` is taken is a closure that captures nothing
+  and calls it**, its signature held to the `fn`'s exactly, as Rust's function items
+  implement the `Fn` traits
+  ([reference: function item types](https://doc.rust-lang.org/reference/types/function-item.html)).
+- **Batch 12, `?` on a value that never is, `continue?`, is `NotFallible`**, as Rust's `!`
+  implements no `Try`: it was let through, and lowered to a body with no `Mir`.

@@ -1,5 +1,7 @@
 use alloc::string::String;
+use alloc::vec::Vec;
 use core::fmt::{self, Write};
+use core::ops::Range;
 
 use hype_collections::{Id, IdList, ListPool, SideTable, Table, index};
 use hype_syntax::{Mutability, NodeId, NumberType};
@@ -38,6 +40,56 @@ pub(crate) struct Hir {
     pub(crate) param_count: u32,
     /// The body's block.
     pub(crate) root: ExprId,
+    /// Each closure written in the body, in the order written.
+    pub(crate) closures: Vec<ClosureBody>,
+    /// What each closure captures, each one's a run in the order of its fields.
+    pub(crate) captures: Vec<Capture>,
+}
+
+/// A closure's own body, whose expressions and bindings are among its function's.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ClosureBody {
+    pub(crate) def: DefId,
+    /// Its own type, a struct of what it captures.
+    pub(crate) ty: TyId,
+    /// Its value.
+    pub(crate) root: ExprId,
+    /// The bindings of its parameters, in their order.
+    pub(crate) params: Range<u32>,
+    /// Its run of the body's `captures`.
+    pub(crate) captures: Range<u32>,
+    pub(crate) env: Env,
+    pub(crate) ret: TyId,
+}
+
+/// How a closure's function is given its captures, as the closure is taken: `&fn`,
+/// `&mut fn` or `fn`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Env {
+    Shared,
+    Mutable,
+    /// By value: the closure is called once, and its function owns it.
+    Owned,
+}
+
+/// A binding of the function a closure is written in, which the closure uses.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Capture {
+    pub(crate) binding: BindingId,
+    pub(crate) by: CaptureBy,
+    /// Where the closure first names it.
+    pub(crate) node: NodeId,
+}
+
+/// How a closure holds a binding it captures.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CaptureBy {
+    /// A `&` to it: the closure reads it.
+    Ref,
+    /// A `&mut` to it: the closure changes it, or what a `&mut` in it refers to.
+    Mut,
+    /// Its value, moved into the closure: `move`.
+    Value,
 }
 
 /// How a reference lends its place.
@@ -106,7 +158,16 @@ pub(crate) enum Expr {
         generics: ArgsId,
         args: IdList<Self>,
     },
-    /// A struct value, or a tuple's. `inits` are `Init`s in the order written, one a field.
+    /// A call of the closure a `fn`, `callee`, holds or a `&fn` or a `&mut fn` refers to.
+    CallFn {
+        callee: ExprId,
+        args: IdList<Self>,
+    },
+    /// A closure, a struct of what it captures, given where a `fn` is taken by value: the
+    /// `fn` keeps it where it is made.
+    Own(ExprId),
+    /// A struct value, a tuple's, or a closure's of what it captures. `inits` are `Init`s in
+    /// the order written, one a field.
     Struct {
         inits: IdList<Self>,
     },
@@ -147,7 +208,8 @@ pub(crate) enum Expr {
     /// A `&Array[T, N]` or a `&mut Array[T, N]` taken where its place states a `&[T]` or a
     /// `&mut [T]`: a reference to a slice of every value of the array. Or a `&T` or a
     /// `&mut T` taken where its place states a `&dyn Trait` or a `&mut dyn Trait` that `T`
-    /// implements.
+    /// implements. Or a `&` or a `&mut` to a closure taken where its place states a `&fn`
+    /// or a `&mut fn`.
     Unsize(ExprId),
     Unary {
         op: UnOp,
@@ -280,6 +342,36 @@ impl Hir {
         }
         writeln!(out, ") -> {}", program.ty_name(ret)).expect(written);
         self.dump_expr(program, self.root, "", 1, out);
+        for closure in &self.closures {
+            write!(out, "{}(", program.def_path(closure.def)).expect(written);
+            for (nth, binding) in closure.params.clone().enumerate() {
+                if nth > 0 {
+                    out.push_str(", ");
+                }
+                let binding = BindingId::new(binding);
+                let name = self.binding_name(program, binding);
+                let ty = program.ty_name(self.bindings[binding].ty);
+                write!(out, "{name}: {ty}").expect(written);
+            }
+            writeln!(out, ") -> {}", program.ty_name(closure.ret)).expect(written);
+            let captures =
+                index::to_usize(closure.captures.start)..index::to_usize(closure.captures.end);
+            if !captures.is_empty() {
+                out.push_str("  captures");
+                for (nth, capture) in self.captures[captures].iter().enumerate() {
+                    let by = match capture.by {
+                        CaptureBy::Ref => "&",
+                        CaptureBy::Mut => "&mut ",
+                        CaptureBy::Value => "",
+                    };
+                    let separator = if nth == 0 { " " } else { ", " };
+                    let name = self.binding_name(program, capture.binding);
+                    write!(out, "{separator}{by}{name}").expect(written);
+                }
+                out.push('\n');
+            }
+            self.dump_expr(program, closure.root, "", 1, out);
+        }
     }
 
     fn binding_name<'a>(&self, program: &'a Program, id: BindingId) -> BindingName<'a> {
@@ -342,10 +434,20 @@ impl Hir {
                 let generics = program.args_text(generics);
                 write!(out, "Call {}{generics}", program.item_name(callee))
             }
+            Expr::CallFn { callee, args } => {
+                children[0] = ("", Some(callee));
+                list = args;
+                out.write_str("CallFn")
+            }
+            Expr::Own(closure) => {
+                children[0] = ("", Some(closure));
+                out.write_str("Own")
+            }
             Expr::Struct { inits } => {
                 list = inits;
                 out.write_str(match program.types[self.tys[expr]] {
                     TyKind::Tuple(_) => "Tuple",
+                    TyKind::Closure(_) => "Closure",
                     _ => "Struct",
                 })
             }

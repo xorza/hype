@@ -1,0 +1,112 @@
+main.read
+    _0: i64
+    _1: &fn(i64) -> i64 f
+bb0:
+    _0 = call slot 0 of _1(1_i64) -> bb1
+bb1:
+    return
+main.change
+    _0: ()
+    _1: &mut fn(i64) f
+    _2: &mut fn(i64)
+bb0:
+    StorageLive(_2)
+    _2 = &mut *_1
+    _0 = call slot 0 of move _2(2_i64) -> bb1
+bb1:
+    StorageDead(_2)
+    return
+main.own
+    _0: i64
+    _1: fn() -> i64 f
+bb0:
+    _0 = call slot 0 of move _1() -> bb1
+bb1:
+    return
+main.main
+    _0: ()
+    _1: i64 bonus
+    _2: i64 a
+    _3: &fn(i64) -> i64
+    _4: &main.main.{closure#0}
+    _5: main.main.{closure#0}
+    _6: &i64
+    _7: i64 total
+    _8: &mut fn(i64)
+    _9: &mut main.main.{closure#1}
+    _10: main.main.{closure#1}
+    _11: &mut i64
+    _12: ()
+    _13: i64 b
+    _14: fn() -> i64
+    _15: main.main.{closure#2}
+bb0:
+    StorageLive(_1)
+    _1 = 10_i64
+    StorageLive(_2)
+    StorageLive(_3)
+    StorageLive(_4)
+    StorageLive(_5)
+    StorageLive(_6)
+    _6 = &_1
+    _5 = (bonus: _6)
+    _4 = &_5
+    _3 = Erase(_4 as fn(i64) -> i64)
+    _2 = call main.read(_3) -> bb1
+bb1:
+    StorageDead(_6)
+    StorageDead(_5)
+    StorageDead(_4)
+    StorageDead(_3)
+    StorageLive(_7)
+    _7 = 0_i64
+    StorageLive(_8)
+    StorageLive(_9)
+    StorageLive(_10)
+    StorageLive(_11)
+    _11 = &mut _7
+    _10 = (total: move _11)
+    _9 = &mut _10
+    _8 = Erase(move _9 as fn(i64))
+    StorageLive(_12)
+    _12 = call main.change(move _8) -> bb2
+bb2:
+    StorageDead(_12)
+    StorageDead(_11)
+    StorageDead(_10)
+    StorageDead(_9)
+    StorageDead(_8)
+    StorageLive(_13)
+    StorageLive(_14)
+    StorageLive(_15)
+    _15 = (bonus: _1, total: _7)
+    _14 = Own(_15 as fn() -> i64)
+    _13 = call main.own(move _14) -> bb3
+bb3:
+    StorageDead(_15)
+    StorageDead(_14)
+    StorageDead(_13)
+    StorageDead(_7)
+    StorageDead(_2)
+    StorageDead(_1)
+    return
+main.main.{closure#0}
+    _0: i64
+    _1: &main.main.{closure#0} captures
+    _2: i64 x
+bb0:
+    _0 = Add(_2, *(*_1).bonus)
+    return
+main.main.{closure#1}
+    _0: ()
+    _1: &mut main.main.{closure#1} captures
+    _2: i64 x
+bb0:
+    *(*_1).total = Add(*(*_1).total, _2)
+    return
+main.main.{closure#2}
+    _0: i64
+    _1: main.main.{closure#2} captures
+bb0:
+    _0 = Add(_1.bonus, _1.total)
+    return

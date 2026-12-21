@@ -190,6 +190,7 @@ impl Collector<'_> {
         let visibility = match parent {
             Parent::Trait(def) => self.program.defs[def].visibility,
             Parent::Module | Parent::Impl(_) => visibility,
+            Parent::Body(_) => unreachable!("a closure is declared where its body is checked"),
         };
         let at = self.program.token_location(file, name);
         if kind == DefKind::Effect {
@@ -224,6 +225,7 @@ impl Collector<'_> {
             Parent::Module => self.program.modules[module].items.get(&symbol),
             Parent::Trait(def) => self.program.trait_items.get(&(def, symbol)),
             Parent::Impl(block) => self.program.impl_items.get(&(block, symbol)),
+            Parent::Body(_) => unreachable!("a closure is declared where its body is checked"),
         };
         if let Some(&first) = first {
             let first = self.program.def_location(first);
@@ -253,6 +255,7 @@ impl Collector<'_> {
                     self.program.impl_items.insert((block, symbol), def);
                 }
             }
+            Parent::Body(_) => unreachable!("a closure is declared where its body is checked"),
         }
         if let Ok(Some(item)) = lang {
             self.program.lang.set(item, def);

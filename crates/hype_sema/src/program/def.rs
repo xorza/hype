@@ -28,6 +28,8 @@ pub(crate) enum Parent {
     Impl(ImplId),
     /// A trait, `def`: a method, with its body where it has a default, or an associated type.
     Trait(DefId),
+    /// The body of the function `def`: a closure written in it.
+    Body(DefId),
 }
 
 impl Parent {
@@ -35,7 +37,7 @@ impl Parent {
     pub(crate) const fn block(self) -> Option<ImplId> {
         match self {
             Self::Impl(block) => Some(block),
-            Self::Module | Self::Trait(_) => None,
+            Self::Module | Self::Trait(_) | Self::Body(_) => None,
         }
     }
 }
@@ -55,6 +57,10 @@ pub(crate) enum DefKind {
     /// declared where the check meets it, as rustc gives an anonymous constant its own
     /// [`DefId`](https://rustc-dev-guide.rust-lang.org/hir.html#identifiers-in-the-hir).
     Comptime,
+    /// A closure, the function a body writes in itself, declared where the check meets it
+    /// as a body's comptime value is. Its name is `{closure#N}`, the closures of its body
+    /// counted from 0.
+    Closure,
 }
 
 impl Def {
@@ -62,7 +68,7 @@ impl Def {
     /// condition of a `comptime if`, its `comptime`.
     pub(crate) fn name_token(&self, ast: &Ast) -> TokenId {
         match ast.node(self.node) {
-            Node::Comptime { .. } => ast.token_range(self.node).0,
+            Node::Comptime { .. } | Node::Closure { .. } => ast.token_range(self.node).0,
             Node::Fn { name, .. }
             | Node::Struct { name, .. }
             | Node::Enum { name, .. }

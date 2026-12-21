@@ -8,7 +8,7 @@ use crate::program::instance::Instance;
 use crate::program::lang::LangItem;
 use crate::program::reported::Reported;
 use crate::program::trait_ref::TraitRef;
-use crate::program::ty::{Arg, ArgsId, AssocTy, DynTy, TyId, TyKind};
+use crate::program::ty::{Arg, ArgsId, AssocTy, ClosureTy, DynTy, FnTy, TyId, TyKind};
 use crate::program::{CopyRule, Program};
 use crate::value::{Value, ValueId};
 use hype_collections::index;
@@ -108,8 +108,15 @@ impl Program {
             TyKind::Infer(_) => true,
             TyKind::Adt { args, .. }
             | TyKind::Assoc(AssocTy { args, .. })
-            | TyKind::Dyn(DynTy { args, .. }) => self.args_hold_infer(args),
+            | TyKind::Dyn(DynTy { args, .. })
+            | TyKind::Closure(ClosureTy { args, .. }) => self.args_hold_infer(args),
             TyKind::Ref { pointee, .. } | TyKind::Slice(pointee) => self.holds_infer(pointee),
+            TyKind::Fn(FnTy { params, ret }) => {
+                self.ty_lists[params]
+                    .iter()
+                    .any(|&param| self.holds_infer(param))
+                    || self.holds_infer(ret)
+            }
             TyKind::Array { elem, len } => {
                 self.holds_infer(elem) || matches!(self.values[len], Value::Infer { .. })
             }
@@ -391,7 +398,29 @@ impl Program {
                     def: to,
                     args: to_args,
                 }),
+            )
+            | (
+                TyKind::Closure(ClosureTy { def, args }),
+                TyKind::Closure(ClosureTy {
+                    def: to,
+                    args: to_args,
+                }),
             ) => def == to && self.match_args(args, to_args, bindings),
+            (
+                TyKind::Fn(FnTy { params, ret }),
+                TyKind::Fn(FnTy {
+                    params: to,
+                    ret: to_ret,
+                }),
+            ) => {
+                let count = self.ty_lists[params].len();
+                count == self.ty_lists[to].len()
+                    && (0..count).all(|nth| {
+                        let (param, to) = (self.ty_lists[params][nth], self.ty_lists[to][nth]);
+                        self.match_ty(param, to, bindings)
+                    })
+                    && self.match_ty(ret, to_ret, bindings)
+            }
             (
                 TyKind::Ref {
                     mutability,
@@ -473,6 +502,13 @@ impl Program {
                     def: other,
                     args: other_args,
                 }),
+            )
+            | (
+                TyKind::Closure(ClosureTy { def, args }),
+                TyKind::Closure(ClosureTy {
+                    def: other,
+                    args: other_args,
+                }),
             ) => {
                 def == other
                     && self.args[args]
@@ -518,6 +554,26 @@ impl Program {
             (TyKind::Slice(elem), TyKind::Slice(other)) => {
                 let (x, y) = pair(Arg::Ty(elem), Arg::Ty(other));
                 self.unify(x, y, holes, depth + 1)
+            }
+            (
+                TyKind::Fn(FnTy { params, ret }),
+                TyKind::Fn(FnTy {
+                    params: other,
+                    ret: other_ret,
+                }),
+            ) => {
+                let count = self.ty_lists[params].len();
+                count == self.ty_lists[other].len()
+                    && (0..count).all(|nth| {
+                        let (param, other) =
+                            (self.ty_lists[params][nth], self.ty_lists[other][nth]);
+                        let (x, y) = pair(Arg::Ty(param), Arg::Ty(other));
+                        self.unify(x, y, holes, depth + 1)
+                    })
+                    && {
+                        let (x, y) = pair(Arg::Ty(ret), Arg::Ty(other_ret));
+                        self.unify(x, y, holes, depth + 1)
+                    }
             }
             _ => false,
         }
@@ -578,8 +634,15 @@ impl Program {
             return false;
         };
         let parts: Vec<Arg> = match self.types[ty] {
-            TyKind::Adt { args, .. } | TyKind::Dyn(DynTy { args, .. }) => self.args[args].to_vec(),
+            TyKind::Adt { args, .. }
+            | TyKind::Dyn(DynTy { args, .. })
+            | TyKind::Closure(ClosureTy { args, .. }) => self.args[args].to_vec(),
             TyKind::Ref { pointee, .. } | TyKind::Slice(pointee) => vec![Arg::Ty(pointee)],
+            TyKind::Fn(FnTy { params, ret }) => self.ty_lists[params]
+                .iter()
+                .chain([&ret])
+                .map(|&ty| Arg::Ty(ty))
+                .collect(),
             TyKind::Tuple(fields) => self.tuples[fields]
                 .iter()
                 .map(|field| Arg::Ty(field.ty))
