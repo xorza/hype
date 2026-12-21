@@ -3,7 +3,7 @@ use alloc::vec::Vec;
 use core::mem;
 use core::ops::Range;
 
-use hype_collections::{BitSet, Id, SliceInterner, Table, index};
+use hype_collections::{BitSet, SliceInterner, Table, index};
 use hype_syntax::NodeId;
 
 use crate::mir::dataflow::{Dataflow, State};
@@ -55,7 +55,6 @@ pub(crate) struct Elaborator<'a> {
     case_list: Vec<Case>,
     /// A place's way in from its local, while the place is built.
     projection: Vec<Projection>,
-    no_projection: Id<[Projection]>,
     on: ValueId,
     off: ValueId,
 }
@@ -79,12 +78,11 @@ struct Added {
 
 impl<'a> Elaborator<'a> {
     /// The body with every drop decided.
-    pub(crate) fn run(program: &'a mut Program, mut mir: Mir, flow: &'a Dataflow) -> Mir {
+    pub(crate) fn run(program: &'a mut Program, mir: Mir, flow: &'a Dataflow) -> Mir {
         let on = program.values.intern(Value::Bool(true));
         let off = program.values.intern(Value::Bool(false));
         let bool = program.types.intern(TyKind::Bool);
         let block_count = index::to_usize(mir.blocks.len());
-        let no_projection = mir.projections.intern(&[]);
         let mut elaborator = Self {
             program,
             flow,
@@ -101,7 +99,6 @@ impl<'a> Elaborator<'a> {
             cases: SliceInterner::new(),
             case_list: Vec::new(),
             projection: Vec::new(),
-            no_projection,
             on,
             off,
         };
@@ -192,14 +189,6 @@ impl<'a> Elaborator<'a> {
         }
     }
 
-    /// A local as a place.
-    const fn whole(&self, local: LocalId) -> Place {
-        Place {
-            local,
-            projection: self.no_projection,
-        }
-    }
-
     /// A field of a place.
     fn field(&mut self, of: Place, field: u32) -> Place {
         self.projection.clear();
@@ -225,7 +214,7 @@ impl<'a> Elaborator<'a> {
         let value = if value { self.on } else { self.off };
         for inner in self.flow.paths.with_inner(path) {
             if let Some(flag) = self.flag(inner) {
-                let flag = self.whole(flag);
+                let flag = Place::whole(flag);
                 let value = Rvalue::Use(Operand::Const(value));
                 self.statements.push(Statement::Assign(flag, value));
                 self.nodes.push(node);
@@ -432,7 +421,7 @@ impl<'a> Elaborator<'a> {
                         target: after,
                     }]);
                     Terminator::Switch {
-                        value: Operand::Copy(self.whole(flag)),
+                        value: Operand::Copy(Place::whole(flag)),
                         cases,
                         otherwise: dropped,
                     }

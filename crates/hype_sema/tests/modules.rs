@@ -5,14 +5,18 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 /// Each module of the crate's root with the ones its files name, in the order of `lib.rs`.
-const USES: [(&str, &[&str]); 7] = [
+const USES: [(&str, &[&str]); 8] = [
     ("value", &[]),
     ("program", &["check", "mir", "resolve", "value"]),
     ("hir", &["program", "value"]),
     ("mir", &["hir", "program", "value"]),
+    ("borrowck", &["hir", "mir", "program"]),
     ("machine", &["mir", "program", "value"]),
     ("resolve", &["program", "value"]),
-    ("check", &["hir", "mir", "program", "resolve", "value"]),
+    (
+        "check",
+        &["borrowck", "hir", "mir", "program", "resolve", "value"],
+    ),
 ];
 
 /// The one module that names a later one: every pass works on `Program`, and it starts them.

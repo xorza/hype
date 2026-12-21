@@ -13,15 +13,13 @@ fn read(p: &Player) -> i32 {
 fn locals(mut a: i32) -> i32 {
     let r = &a
     let n = *r
+    let rr: &&i32 = &r
+    let sum = **rr + n
     let w = &mut a
     *w = n + 1
-    let rr: &&i32 = &r
-    let five: &i64 = &5
-    let six = &mut 6_u8
-    *six += 1
-    let sum = **rr + n
+    *&mut 6_u8 += 1
     (*w + sum).drop()
-    (*five == 5).drop()
+    (*&5_i64 == 5).drop()
     *&a
 }
 

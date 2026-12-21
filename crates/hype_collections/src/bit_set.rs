@@ -45,6 +45,23 @@ impl<T> BitSet<T> {
         self.words[word] &= !bit;
     }
 
+    /// Takes every row out.
+    pub fn clear(&mut self) {
+        self.words.fill(0);
+    }
+
+    /// The rows in the set, in the order of the table.
+    pub fn iter(&self) -> impl Iterator<Item = Id<T>> + '_ {
+        self.words.iter().zip(0_u32..).flat_map(|(&word, nth)| {
+            let mut left = word;
+            core::iter::from_fn(move || {
+                let bit = (left != 0).then(|| left.trailing_zeros())?;
+                left &= left - 1;
+                Some(Id::new(nth * u64::BITS + bit))
+            })
+        })
+    }
+
     /// Adds every row of `other`, a set over a table as long, and says whether one was new.
     pub fn union(&mut self, other: &Self) -> bool {
         assert_eq!(self.row_count, other.row_count, "sets over one table");
@@ -85,7 +102,9 @@ mod tests {
 
     fn rows(set: &BitSet<u8>) -> Vec<u32> {
         let all = 0..set.row_count;
-        all.filter(|&row| set.contains(Id::new(row))).collect()
+        let rows: Vec<u32> = all.filter(|&row| set.contains(Id::new(row))).collect();
+        assert!(set.iter().map(Id::index).eq(rows.iter().copied()));
+        rows
     }
 
     #[test]
@@ -105,6 +124,10 @@ mod tests {
         set.remove(Id::new(5));
         assert_eq!(rows(&set), [0, 64, 129]);
         assert_eq!(std::format!("{set:?}"), "{0, 64, 129}");
+
+        set.clear();
+        assert_eq!(rows(&set), []);
+        assert_eq!(set.words, [0, 0, 0]);
     }
 
     #[test]

@@ -31,6 +31,29 @@ pub(crate) struct Hir {
     pub(crate) root: ExprId,
 }
 
+/// How a reference lends its place.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Borrow {
+    /// `&`: the place is read, and not changed, while the reference is used.
+    Shared,
+    /// `&mut`: nothing but the reference reaches the place while it is used.
+    Mutable,
+    /// A `&mut` lent to a call, a method's `self` or a `&mut` passed on, in two phases: as a
+    /// `&` until the call, so its other arguments still read the place, and as a `&mut` from
+    /// the call on, as rustc lends one
+    /// ([two-phase borrows](https://rustc-dev-guide.rust-lang.org/borrow-check/two-phase-borrows.html)).
+    TwoPhase,
+}
+
+impl From<Mutability> for Borrow {
+    fn from(mutability: Mutability) -> Self {
+        match mutability {
+            Mutability::Shared => Self::Shared,
+            Mutability::Mutable => Self::Mutable,
+        }
+    }
+}
+
 /// A name a body declares: a parameter, a `let` or a `mut`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Binding {
@@ -107,7 +130,7 @@ pub(crate) enum Expr {
     },
     /// `&place` or `&mut place`, written or what a method call lends its receiver as.
     Ref {
-        mutability: Mutability,
+        borrow: Borrow,
         place: ExprId,
     },
     /// `*reference`, written or what a field or a method reached through a reference goes
@@ -250,11 +273,11 @@ impl Hir {
                     None => out.write_str("Assign"),
                 }
             }
-            Expr::Ref { mutability, place } => {
+            Expr::Ref { borrow, place } => {
                 children[0] = ("", Some(place));
-                out.write_str(match mutability {
-                    Mutability::Shared => "Ref",
-                    Mutability::Mutable => "Ref mut",
+                out.write_str(match borrow {
+                    Borrow::Shared => "Ref",
+                    Borrow::Mutable | Borrow::TwoPhase => "Ref mut",
                 })
             }
             Expr::Deref(reference) => {

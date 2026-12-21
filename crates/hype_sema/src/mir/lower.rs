@@ -2,7 +2,7 @@ use alloc::vec;
 use alloc::vec::Vec;
 use core::mem;
 
-use hype_collections::{Id, SliceInterner, Table, index};
+use hype_collections::{SliceInterner, Table, index};
 use hype_syntax::NodeId;
 
 use crate::hir::{Binding, BindingId, Expr, ExprId, Hir, LogicOp};
@@ -35,10 +35,15 @@ impl Lowered {
     /// Where the read of `place` at a point is written: of a place the body names, which has
     /// one at every point that reads it.
     pub(crate) fn read(&self, at: Point, place: Place) -> NodeId {
+        self.find_read(at, place)
+            .expect("a place the body names is read where it is written")
+    }
+
+    /// Where the read of `place` at a point is written, where the body names the place.
+    pub(crate) fn find_read(&self, at: Point, place: Place) -> Option<NodeId> {
         let mut reads = self.reads.iter();
         let read = reads.find(|read| read.at == at && read.place == place);
-        read.expect("a place the body names is read where it is written")
-            .node
+        read.map(|read| read.node)
     }
 }
 
@@ -93,7 +98,6 @@ pub(crate) struct Lowerer<'a> {
     operand_stack: Vec<Operand>,
     /// The projection of a place being built.
     projection: Vec<Projection>,
-    no_projection: Id<[Projection]>,
 }
 
 /// A block while the body is lowered.
@@ -152,7 +156,8 @@ impl<'a> Lowerer<'a> {
     /// A body that returns `ret`, lowered.
     pub(crate) fn run(program: &'a Program, hir: &'a Hir, ret: TyId) -> Lowered {
         let mut projections = SliceInterner::new();
-        let no_projection = projections.intern(&[]);
+        let whole = projections.intern(&[]);
+        debug_assert_eq!(whole, Place::WHOLE);
         let mut lowerer = Self {
             program,
             hir,
@@ -177,7 +182,6 @@ impl<'a> Lowerer<'a> {
             loops: Vec::new(),
             operand_stack: Vec::new(),
             projection: Vec::new(),
-            no_projection,
         };
         let result = lowerer.locals.push(Local {
             ty: ret,
@@ -188,7 +192,7 @@ impl<'a> Lowerer<'a> {
             let local = lowerer.declare(binding);
             debug_assert_eq!(local, Mir::param(nth));
         }
-        let result = lowerer.whole(Mir::RESULT);
+        let result = Place::whole(Mir::RESULT);
         let node = hir.nodes[hir.root];
         lowerer.lower(hir.root, Dest::Init(result));
         debug_assert!(lowerer.live.is_empty());
@@ -222,7 +226,7 @@ impl<'a> Lowerer<'a> {
     fn temp(&mut self, ty: TyId, node: NodeId) -> Place {
         let local = self.locals.push(Local { ty, name: None });
         self.begin(local, node);
-        self.whole(local)
+        Place::whole(local)
     }
 
     /// Where the value of `expr` goes: the place of `dest`, or a local of its own for a
@@ -252,7 +256,7 @@ impl<'a> Lowerer<'a> {
     /// The value a local holds ends, where its type has one that does.
     fn drop_local(&mut self, local: LocalId, node: NodeId) {
         if self.program.needs_drop(self.locals[local].ty) {
-            self.drop_place(self.whole(local), node);
+            self.drop_place(Place::whole(local), node);
         }
     }
 
@@ -311,14 +315,6 @@ impl<'a> Lowerer<'a> {
         let reads = self.pending.drain(..);
         self.reads
             .extend(reads.map(|(place, node)| Read { at, place, node }));
-    }
-
-    /// A local as a place.
-    const fn whole(&self, local: LocalId) -> Place {
-        Place {
-            local,
-            projection: self.no_projection,
-        }
     }
 
     fn push(&mut self, place: Place, value: Rvalue, node: NodeId) {
@@ -510,7 +506,7 @@ impl<'a> Lowerer<'a> {
                     self.drop_place(place, node);
                     let value = made.unwrap_or_else(|| self.operand(value));
                     self.push(place, Rvalue::Use(value), node);
-                } else if place.projection == self.no_projection {
+                } else if place.projection == Place::WHOLE {
                     self.lower(value, Dest::Assign(place));
                 } else {
                     // A part is written by one statement, the assignment's: what is wrong
@@ -539,12 +535,12 @@ impl<'a> Lowerer<'a> {
                 let rhs = self.operand(value);
                 self.push(place, Rvalue::Binary { op, lhs, rhs }, node);
             }
-            Expr::Ref { mutability, place } => {
+            Expr::Ref { borrow, place } => {
                 let place_node = hir.nodes[place];
                 let place = self.place(place);
                 self.note_read(place, place_node);
                 let dest = self.place_of(dest, expr);
-                self.push(dest, Rvalue::Ref { mutability, place }, node);
+                self.push(dest, Rvalue::Ref { borrow, place }, node);
             }
             Expr::Drop(value) => self.lower(value, Dest::Discard),
             Expr::Block { stmts, tail } => {
@@ -557,7 +553,7 @@ impl<'a> Lowerer<'a> {
                         Expr::Let { binding, value } => {
                             let local = self.declare(binding);
                             self.begin(local, node);
-                            (value, Dest::Init(self.whole(local)))
+                            (value, Dest::Init(Place::whole(local)))
                         }
                         _ => (statement, Dest::Discard),
                     };
@@ -685,7 +681,7 @@ impl<'a> Lowerer<'a> {
             }
             Expr::Return(value) => {
                 if let Some(value) = value {
-                    self.lower(value, Dest::Init(self.whole(Mir::RESULT)));
+                    self.lower(value, Dest::Init(Place::whole(Mir::RESULT)));
                 }
                 self.end_above(0, node);
                 self.end_params(node);
@@ -842,7 +838,7 @@ impl<'a> Lowerer<'a> {
     /// into.
     fn place(&mut self, expr: ExprId) -> Place {
         match self.hir.exprs[expr] {
-            Expr::Binding(binding) => self.whole(self.local(binding)),
+            Expr::Binding(binding) => Place::whole(self.local(binding)),
             Expr::Field { base, field } => {
                 let base = self.place(base);
                 self.part(base, Projection::Field(field))

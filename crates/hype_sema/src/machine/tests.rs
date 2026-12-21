@@ -284,41 +284,6 @@ fn a_panic_is_where_the_operation_is_written() {
 }
 
 #[test]
-fn a_reference_past_its_target_s_life_is_undefined() {
-    // (the lines of `main`, the statement that reads through the reference)
-    let cases = [
-        // A local of a call that returned, and a parameter of one, read as an operand.
-        ("let r = local()\nlet v = *r", "*r"),
-        ("let r = param(3)\nlet v = *r + 1", "*r + 1"),
-        // A temporary, whose statement ended.
-        ("let r = &half(4)\nlet v = *r", "*r"),
-        // A local of a loop's turn, read in the next.
-        (
-            "let zero = 0_i64\nmut kept = &zero\nmut i = 0_i64\n\
-             while i < 2 {\nlet v = *kept\nlet n = i\nkept = &n\ni += 1\n}",
-            "*kept",
-        ),
-    ];
-    for (lines, read) in cases {
-        let main = format!(
-            "fn half(x: i64) -> i64 {{ x / 2 }}\n\
-             fn local() -> &i64 {{\nlet n = 5_i64\n&n\n}}\n\
-             fn param(x: i64) -> &i64 {{ &x }}\n\
-             fn main() {{\nunsafe {{ debug_i64(1) }}\n{lines}\nunsafe {{ debug_i64(2) }}\n}}"
-        );
-        let checked = Checked::new(&main);
-        let expected = Run {
-            outcome: Outcome::Undefined {
-                what: Undefined::Dead,
-                at: checked.at_last(read),
-            },
-            printed: Vec::from([1]),
-        };
-        assert_eq!(checked.run(u64::MAX), expected, "{lines}");
-    }
-}
-
-#[test]
 fn what_does_not_panic_at_an_end_goes_on() {
     let main = "
 fn main() {

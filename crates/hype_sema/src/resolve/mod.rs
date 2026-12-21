@@ -2,7 +2,7 @@ use alloc::vec;
 use alloc::vec::Vec;
 use core::ops::Range;
 
-use hype_collections::index;
+use hype_collections::{Id, index};
 use hype_source::{FileId, Location};
 use hype_syntax::{
     Mutability, Node, NodeId, NodeList, NumberType, TokenId, TokenKind, UnaryOp, Visibility,
@@ -18,8 +18,8 @@ use crate::program::lazy::Lazy;
 use crate::program::module::{Entity, Import, ModuleId};
 use crate::program::package::Symbol;
 use crate::program::reported::Reported;
-use crate::program::signature::Signature;
-use crate::program::ty::{TyId, TyKind};
+use crate::program::signature::{ResultSource, Signature};
+use crate::program::ty::{TyId, TyKind, TysId};
 use crate::value::layout::Layout;
 
 pub(crate) mod collect;
@@ -516,11 +516,50 @@ impl<'p> Resolver<'p> {
             Some(ret) => self.ty(ret, visibility),
             None => self.intern(TyKind::Unit),
         };
+        let has_receiver = receiver?;
+        let result_from = self.result_from(params, ret, owner.filter(|_| has_receiver));
         Ok(Signature {
             params,
             ret,
-            has_receiver: receiver?,
+            has_receiver,
+            result_from,
         })
+    }
+
+    /// The parameters a function's result depends on, by `DESIGN.md`'s rules: a method's on
+    /// `self`, or on what `self` refers to where its struct is a view; a function's on every
+    /// reference parameter. A result that holds no reference depends on nothing, and one with
+    /// nothing to depend on refers to the program's constant data. `method_of` is the struct
+    /// of a method, which `self` is or refers to.
+    fn result_from(
+        &mut self,
+        params: TysId,
+        ret: TyId,
+        method_of: Option<DefId>,
+    ) -> Id<[ResultSource]> {
+        let program = &*self.program;
+        let mut sources = Vec::new();
+        if program.region_count(ret) > 0 {
+            let params = &program.ty_lists[params];
+            let is_reference = |ty: TyId| matches!(program.types[ty], TyKind::Ref { .. });
+            if let Some(owner) = method_of {
+                let region = program.struct_regions.get(&owner);
+                let is_view = region.is_some_and(|region| !region.holds_mut);
+                if is_reference(params[0]) && !is_view {
+                    sources.push(ResultSource::Borrow(0));
+                } else if region.is_some() {
+                    sources.push(ResultSource::Inner(0));
+                }
+            } else {
+                sources.extend(
+                    (0..)
+                        .zip(params)
+                        .filter(|&(_, &ty)| is_reference(ty))
+                        .map(|(nth, _)| ResultSource::Borrow(nth)),
+                );
+            }
+        }
+        self.program.result_sources.intern(&sources)
     }
 
     /// Whether a type is one a method's `self` has: the struct `owner`, or a reference to
@@ -601,6 +640,7 @@ impl<'p> Resolver<'p> {
             }
         }
         self.nest();
+        self.program.find_struct_regions();
     }
 
     /// The fields of a struct, as a run of the program's, read once.

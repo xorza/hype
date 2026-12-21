@@ -22,8 +22,9 @@ fn moves(a: Player, mut b: Player) -> Player {
 fn borrows(mut p: Player, n: i32) -> i32 {
     let r = &p
     let hp = &r.hp
+    let sum = *hp + read(r)
     let w = &mut p
-    w.heal(*hp + read(r))
+    w.heal(sum)
     let count = &n
     *count + **&count
 }

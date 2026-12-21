@@ -8,9 +8,10 @@ use hype_syntax::{
     TokenId, TokenKind, UnaryOp, Visibility,
 };
 
+use crate::borrowck::Borrowck;
 use crate::check::infer::InferTable;
 use crate::check::operator::Operator;
-use crate::hir::{Binding, BindingId, Expr, ExprId, Hir, LogicOp};
+use crate::hir::{Binding, BindingId, Borrow, Expr, ExprId, Hir, LogicOp};
 use crate::mir::dataflow::{Dataflow, MovedUse};
 use crate::mir::elaborate::Elaborator;
 use crate::mir::lower::Lowerer;
@@ -70,6 +71,8 @@ pub(crate) struct Checker<'p> {
     text: String,
     /// The uses of a body's places after their moves.
     moved_uses: Vec<MovedUse>,
+    /// What the borrows of a body break.
+    borrow_errors: Vec<SemaError>,
     unit: TyId,
     bool: TyId,
     never: TyId,
@@ -172,6 +175,7 @@ impl<'p> Checker<'p> {
             set_fields: Vec::new(),
             text: String::new(),
             moved_uses: Vec::new(),
+            borrow_errors: Vec::new(),
             unit,
             bool,
             never,
@@ -306,22 +310,29 @@ impl<'p> Checker<'p> {
                 }
                 let lowered = Lowerer::run(program, &hir, signature.ret);
                 // A body that neither moves nor ends a value has nothing to hold it to.
-                let mir = if MovePaths::has_ends(&lowered.mir) {
-                    let flow = Dataflow::run(program, &lowered.mir);
+                let flow =
+                    MovePaths::has_ends(&lowered.mir).then(|| Dataflow::run(program, &lowered.mir));
+                if let Some(flow) = &flow {
                     flow.uses_after_moves(&lowered, &mut self.moved_uses);
-                    // A body that uses a place after its move is not run.
-                    let is_sound = self.moved_uses.is_empty();
-                    is_sound.then(|| Elaborator::run(program, lowered.mir, &flow))
-                } else {
-                    Some(lowered.mir)
-                };
-                if let Some(mir) = mir {
+                }
+                // Borrows are checked on the body as lowered, as rustc checks them before it
+                // elaborates drops: what elaboration decides is drops alone, which no borrow
+                // reads while no type has a destructor.
+                let file = program.def_file(def);
+                Borrowck::run(program, &lowered, signature, file, &mut self.borrow_errors);
+                // A body with something wrong is not run.
+                if self.moved_uses.is_empty() && self.borrow_errors.is_empty() {
+                    let mir = match &flow {
+                        Some(flow) => Elaborator::run(program, lowered.mir, flow),
+                        None => lowered.mir,
+                    };
                     program.mirs.insert(def, mir);
                 }
                 for MovedUse { used, moved } in self.moved_uses.drain(..) {
                     let (at, moved) = (self.names.at(used), self.names.at(moved));
                     self.names.error(SemaError::UseAfterMove { at, moved });
                 }
+                self.names.program.errors.append(&mut self.borrow_errors);
             }
         }
         self.leave(0);
@@ -463,8 +474,21 @@ impl<'p> Checker<'p> {
     /// what the place takes. What does not fit is reported, and has the error type from then
     /// on, so the places around it say nothing more.
     fn expr(&mut self, node: NodeId, expect: Expect) -> ExprId {
+        self.lent_as(node, expect, Borrow::Mutable)
+    }
+
+    /// Checks an argument of a call, as [`expr`](Self::expr): a `&mut` it lends on is lent
+    /// in two phases, so the call's other arguments still read what it refers to, as rustc
+    /// lends one ([two-phase borrows](https://rustc-dev-guide.rust-lang.org/borrow-check/two-phase-borrows.html)).
+    fn argument(&mut self, node: NodeId, expect: Expect) -> ExprId {
+        self.lent_as(node, expect, Borrow::TwoPhase)
+    }
+
+    /// Checks an expression whose value is given to the place it is written in, a `&mut`
+    /// lent on as `lend`.
+    fn lent_as(&mut self, node: NodeId, expect: Expect, lend: Borrow) -> ExprId {
         let expr = self.infer_expr(node, expect);
-        let expr = self.given(expr, expect);
+        let expr = self.given(expr, expect, lend);
         self.held_to(expr, expect)
     }
 
@@ -493,7 +517,7 @@ impl<'p> Checker<'p> {
     /// its type is, and a `&mut` lent: as shared where a `&` is taken, as a `&mut` in no place
     /// is there too. Anything else a place holds stays, unless the function returns it:
     /// `.move()` gives it away.
-    fn given(&mut self, expr: ExprId, expect: Expect) -> ExprId {
+    fn given(&mut self, expr: ExprId, expect: Expect, lend: Borrow) -> ExprId {
         if expect == Expect::Discard {
             return expr;
         }
@@ -517,7 +541,11 @@ impl<'p> Checker<'p> {
                 self.changeable(place, Change::Borrow);
             }
             let ty = self.names.reference(mutability, pointee);
-            return self.push(Expr::Ref { mutability, place }, ty, node);
+            let borrow = match mutability {
+                Mutability::Shared => Borrow::Shared,
+                Mutability::Mutable => lend,
+            };
+            return self.push(Expr::Ref { borrow, place }, ty, node);
         }
         let Some(reach) = reach else {
             return expr;
@@ -1049,7 +1077,8 @@ impl<'p> Checker<'p> {
         }
         let pointee = self.ty(place);
         let ty = self.names.reference(mutability, pointee);
-        self.push(Expr::Ref { mutability, place }, ty, node)
+        let borrow = Borrow::from(mutability);
+        self.push(Expr::Ref { borrow, place }, ty, node)
     }
 
     /// `*operand`
@@ -1415,10 +1444,14 @@ impl<'p> Checker<'p> {
             } if self.ty(receiver) == this => receiver,
             TyKind::Ref { mutability, .. } => {
                 let place = self.through_references(receiver);
-                if mutability == Mutability::Mutable {
-                    self.changeable(place, Change::Borrow);
-                }
-                self.push(Expr::Ref { mutability, place }, this, base)
+                let borrow = match mutability {
+                    Mutability::Shared => Borrow::Shared,
+                    Mutability::Mutable => {
+                        self.changeable(place, Change::Borrow);
+                        Borrow::TwoPhase
+                    }
+                };
+                self.push(Expr::Ref { borrow, place }, this, base)
             }
             _ => {
                 let value = self.through_references(receiver);
@@ -1468,7 +1501,7 @@ impl<'p> Checker<'p> {
                 self.names.error(SemaError::LabeledArgument { at });
                 (arg, param) = (value, None);
             }
-            let arg = self.expr(arg, Expect::Type(param.unwrap_or(self.error)));
+            let arg = self.argument(arg, Expect::Type(param.unwrap_or(self.error)));
             self.stack.push(arg);
         }
         let args = self.take_list(mark);

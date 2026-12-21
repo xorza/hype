@@ -4,8 +4,9 @@ use core::fmt::Write;
 use core::ops::Range;
 
 use hype_collections::{Id, SliceInterner, Table, index};
-use hype_syntax::{Mutability, NodeId};
+use hype_syntax::NodeId;
 
+use crate::hir::Borrow;
 use crate::program::Program;
 use crate::program::def::DefId;
 use crate::program::package::Symbol;
@@ -112,6 +113,19 @@ pub struct Place {
     pub(crate) projection: Id<[Projection]>,
 }
 
+impl Place {
+    /// The projection of a local whole: the first of a body's, as lowering interns it first.
+    pub(crate) const WHOLE: Id<[Projection]> = Id::new(0);
+
+    /// A local as a place.
+    pub(crate) const fn whole(local: LocalId) -> Self {
+        Self {
+            local,
+            projection: Self::WHOLE,
+        }
+    }
+}
+
 /// A step from a place to a part of it, or to what it refers to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Projection {
@@ -153,7 +167,7 @@ pub enum Rvalue {
     },
     /// A reference to the place.
     Ref {
-        mutability: Mutability,
+        borrow: Borrow,
         place: Place,
     },
     /// A struct of the type `ty`, from a value a field in the order declared. No operand reads
@@ -388,10 +402,10 @@ impl Mir {
                 self.dump_operand(program, operand, out);
                 out.push(')');
             }
-            Rvalue::Ref { mutability, place } => {
-                out.push_str(match mutability {
-                    Mutability::Shared => "&",
-                    Mutability::Mutable => "&mut ",
+            Rvalue::Ref { borrow, place } => {
+                out.push_str(match borrow {
+                    Borrow::Shared => "&",
+                    Borrow::Mutable | Borrow::TwoPhase => "&mut ",
                 });
                 self.dump_place(program, place, out);
             }

@@ -20,7 +20,8 @@ use crate::program::lazy::Lazy;
 use crate::program::manifest::Manifest;
 use crate::program::module::{Module, ModuleId};
 use crate::program::package::{Package, PackageId, Symbol};
-use crate::program::signature::Signature;
+use crate::program::signature::{ResultSource, Signature};
+use crate::program::struct_region::{StructRegion, Variance};
 use crate::program::ty::{LiteralKind, TyId, TyKind};
 use crate::resolve::Resolver;
 use crate::resolve::collect::Collector;
@@ -41,6 +42,7 @@ pub(crate) mod package;
 pub(crate) mod package_name;
 pub(crate) mod reported;
 pub(crate) mod signature;
+pub(crate) mod struct_region;
 pub(crate) mod ty;
 
 /// Everything known about the packages being compiled, and the one owner of it. It reads no
@@ -66,12 +68,17 @@ pub struct Program {
     pub(crate) values: Interner<Value>,
     /// What each function's declaration states, read when first asked for.
     pub(crate) signatures: SideTable<Def, Lazy<Signature>>,
+    /// Each function's run of the parameters its result depends on, by `Signature`.
+    pub(crate) result_sources: SliceInterner<ResultSource>,
     /// The fields of every struct read so far, each struct's a run in the order declared.
     pub(crate) fields: Vec<Field>,
     /// Each struct's run of `fields`, read when first asked for.
     pub(crate) struct_fields: SideTable<Def, Lazy<Range<u32>>>,
     /// Where each struct's field of a name is in the struct.
     pub(crate) field_indices: IndexMap<(DefId, Symbol), u32>,
+    /// The region of each struct that holds a reference, found once every struct's fields
+    /// are read.
+    pub(crate) struct_regions: IndexMap<DefId, StructRegion>,
     /// The layout of each struct that has one. A type that is no struct has its own by what
     /// it is: [`layout`](Self::layout) gives both.
     pub(crate) layouts: IndexMap<TyId, Layout>,
@@ -388,6 +395,102 @@ impl Program {
     /// where what it holds ends.
     pub(crate) fn needs_drop(&self, ty: TyId) -> bool {
         matches!(self.types[ty], TyKind::Adt { .. })
+    }
+
+    /// Finds the region of each struct that holds a reference, once every struct's fields are
+    /// read and none holds itself by value. What a struct holds of its fields' structs only
+    /// grows, from nothing to a region that holds a `&mut` and is invariant, so each round
+    /// but the last makes one of the three steps for some struct.
+    pub(crate) fn find_struct_regions(&mut self) {
+        let structs = self.struct_fields.len();
+        for _ in 0..=3 * structs {
+            let mut is_changed = false;
+            for def in self.defs.ids() {
+                if self.defs[def].kind != DefKind::Struct {
+                    continue;
+                }
+                // A struct whose fields are an error holds what is reported.
+                let Lazy::Done(Ok(fields)) = &self.struct_fields[def] else {
+                    continue;
+                };
+                let found = self
+                    .fields(fields.clone())
+                    .iter()
+                    .filter_map(|field| self.field_region(field.ty))
+                    .reduce(StructRegion::join);
+                if let Some(found) = found
+                    && self.struct_regions.get(&def) != Some(&found)
+                {
+                    self.struct_regions.insert(def, found);
+                    is_changed = true;
+                }
+            }
+            if !is_changed {
+                return;
+            }
+        }
+        unreachable!("each round but the last makes a step");
+    }
+
+    /// What a field of the type gives its struct's region: every region of the field is the
+    /// struct's one, which is invariant where any of them is.
+    fn field_region(&self, ty: TyId) -> Option<StructRegion> {
+        let mut variance = None;
+        self.region_variances(ty, Variance::Covariant, |each| {
+            variance = Some(variance.map_or(each, |found: Variance| found.max(each)));
+        });
+        let holds_mut = match self.types[ty] {
+            TyKind::Ref { mutability, .. } => mutability == Mutability::Mutable,
+            TyKind::Adt { def } => self
+                .struct_regions
+                .get(&def)
+                .is_some_and(|region| region.holds_mut),
+            _ => false,
+        };
+        variance.map(|variance| StructRegion {
+            holds_mut,
+            variance,
+        })
+    }
+
+    /// Each region of a type in its order, with how it relates where a value of the type is
+    /// given to a place of it, under `outer`: a reference's own, then those of what it refers
+    /// to, then a struct's one.
+    pub(crate) fn region_variances(
+        &self,
+        ty: TyId,
+        outer: Variance,
+        mut each: impl FnMut(Variance),
+    ) {
+        let (mut ty, mut variance) = (ty, outer);
+        loop {
+            match self.types[ty] {
+                TyKind::Ref {
+                    mutability,
+                    pointee,
+                } => {
+                    each(variance);
+                    if mutability == Mutability::Mutable {
+                        variance = Variance::Invariant;
+                    }
+                    ty = pointee;
+                }
+                TyKind::Adt { def } => {
+                    if let Some(region) = self.struct_regions.get(&def) {
+                        each(variance.max(region.variance));
+                    }
+                    return;
+                }
+                _ => return,
+            }
+        }
+    }
+
+    /// How many regions a type has: one a reference, and a struct's one.
+    pub(crate) fn region_count(&self, ty: TyId) -> u32 {
+        let mut count = 0;
+        self.region_variances(ty, Variance::Covariant, |_| count += 1);
+        count
     }
 
     /// How many fields a struct, `ty`, whose fields are read, has.
@@ -913,6 +1016,115 @@ mod tests {
     }
 
     /// The layout of the struct `name` of a program checked, and where each field starts.
+    #[test]
+    fn a_result_depends_on_what_design_md_s_rules_say() {
+        use ResultSource::{Borrow, Inner};
+
+        let (mut program, package) = package(&named(""));
+        // `DESIGN.md`'s Lifetimes example, `Buf` standing in for a `Vec`: it owns what it
+        // holds.
+        let main = "
+struct Player { hp: i64 }
+struct Buf { first: i64 }
+struct Parser { input: &Str, pos: usize }
+struct Cursor { bytes: &mut i64 }
+struct Lexer { parser: Parser }
+struct Deep { cursor: Cursor }
+struct Shown { cursor: &Cursor }
+struct Node { next: &Node, back: &mut Node }
+
+fn pick(a: &Str, b: &Str) -> &Str { a }
+fn with_input(s: &Str) -> Parser { Parser(input: s, pos: 0) }
+fn count(s: &Str, n: i64) -> i64 { n }
+fn constant() -> &Str { \"text\" }
+fn unowned(p: Parser, s: &Str) -> &Str { s }
+fn mixed(n: i64, a: &mut i64, p: Parser, b: &&Str) -> &i64 { a }
+
+impl Player {
+    fn name(self: &Self) -> &Str { \"Ann\" }
+    fn heal(self: &mut Self, by: i64) { }
+}
+impl Buf {
+    fn first(self: &Self) -> &i64 { &self.first }
+}
+impl Parser {
+    fn next(self: &mut Self) -> &Str { self.input }
+    fn into_input(self: Self) -> &Str { self.input }
+    fn set_input(self: &mut Self, s: &Str) { }
+}
+impl Cursor {
+    fn rest(self: &mut Self) -> &mut i64 { &mut *self.bytes }
+    fn bytes(self: &Self) -> &i64 { &*self.bytes }
+    fn into_rest(self: Self) -> &mut i64 { self.bytes }
+}
+impl Lexer {
+    fn lexed(self: &Self) -> &Str { self.parser.input }
+}
+impl Deep {
+    fn deep(self: &Self) -> &i64 { &*self.cursor.bytes }
+}
+impl Shown {
+    fn shown(self: &Self) -> &i64 { &*self.cursor.bytes }
+}
+";
+        program.add_module(package, &["main"], file("src/main.hype", main));
+        program.check();
+        assert_eq!(program.errors, []);
+        let def = |name: &str| {
+            program
+                .defs
+                .ids()
+                .find(|&def| program.name(def) == name)
+                .unwrap()
+        };
+        let sources = |name| &program.result_sources[program.signature(def(name)).result_from];
+        let region = |name| program.struct_regions.get(&def(name)).copied();
+        let region_of = |holds_mut, variance| {
+            Some(StructRegion {
+                holds_mut,
+                variance,
+            })
+        };
+
+        assert_eq!(region("Player"), None);
+        assert_eq!(region("Buf"), None);
+        assert_eq!(region("Parser"), region_of(false, Variance::Covariant));
+        // A `&mut` to what has no region leaves the struct's covariant.
+        assert_eq!(region("Cursor"), region_of(true, Variance::Covariant));
+        // A struct held by value gives what it holds; one behind a `&` has its `&mut` read
+        // through a `&`.
+        assert_eq!(region("Lexer"), region_of(false, Variance::Covariant));
+        assert_eq!(region("Deep"), region_of(true, Variance::Covariant));
+        assert_eq!(region("Shown"), region_of(false, Variance::Covariant));
+        // A `&mut` to what has the struct's region could write a shorter one into it.
+        assert_eq!(region("Node"), region_of(true, Variance::Invariant));
+
+        // A function's result depends on every reference parameter, and on nothing where
+        // it holds no reference or no parameter is one: a struct of references by value is
+        // none.
+        assert_eq!(sources("pick"), [Borrow(0), Borrow(1)]);
+        assert_eq!(sources("with_input"), [Borrow(0)]);
+        assert_eq!(sources("count"), []);
+        assert_eq!(sources("constant"), []);
+        assert_eq!(sources("unowned"), [Borrow(1)]);
+        assert_eq!(sources("mixed"), [Borrow(1), Borrow(3)]);
+        // A method of a struct that owns, or holds a `&mut`, depends on `self`.
+        assert_eq!(sources("name"), [Borrow(0)]);
+        assert_eq!(sources("heal"), []);
+        assert_eq!(sources("first"), [Borrow(0)]);
+        assert_eq!(sources("rest"), [Borrow(0)]);
+        assert_eq!(sources("bytes"), [Borrow(0)]);
+        assert_eq!(sources("deep"), [Borrow(0)]);
+        // A view's, on what `self` refers to; and so a method that takes `self` by value,
+        // whose borrow there is none of.
+        assert_eq!(sources("next"), [Inner(0)]);
+        assert_eq!(sources("into_input"), [Inner(0)]);
+        assert_eq!(sources("set_input"), []);
+        assert_eq!(sources("into_rest"), [Inner(0)]);
+        assert_eq!(sources("lexed"), [Inner(0)]);
+        assert_eq!(sources("shown"), [Inner(0)]);
+    }
+
     fn struct_layout(program: &mut Program, name: &str) -> (Option<Layout>, Vec<u64>) {
         let def = program.defs.ids().find(|&def| program.name(def) == name);
         let ty = program.types.intern(TyKind::Adt { def: def.unwrap() });

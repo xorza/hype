@@ -1,10 +1,10 @@
 //! The program being compiled. `Program` owns every file, tree and table of it, and each
 //! cross-reference is an id into one of its tables.
 //!
-//! Its modules stand in the order `value`, `program`, `hir`, `mir`, `machine`, `resolve`,
-//! `check`, and each uses only the ones before it. `Program` is the one exception: every pass
-//! works on it, it keeps each body's `Mir`, and `Program::check` starts the passes. The test
-//! `tests/modules.rs` holds the code to this.
+//! Its modules stand in the order `value`, `program`, `hir`, `mir`, `borrowck`, `machine`,
+//! `resolve`, `check`, and each uses only the ones before it. `Program` is the one exception:
+//! every pass works on it, it keeps each body's `Mir`, and `Program::check` starts the passes.
+//! The test `tests/modules.rs` holds the code to this.
 
 #![no_std]
 
@@ -12,6 +12,7 @@ extern crate alloc;
 #[cfg(test)]
 extern crate std;
 
+mod borrowck;
 mod check;
 mod hir;
 mod machine;
@@ -20,6 +21,7 @@ mod program;
 mod resolve;
 mod value;
 
+pub use crate::hir::Borrow;
 pub use crate::machine::undefined::Undefined;
 pub use crate::machine::{ExternArg, ExternCall, ExternText, Machine, Outcome, WrongType};
 pub use crate::mir::{

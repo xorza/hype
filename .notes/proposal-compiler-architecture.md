@@ -1918,8 +1918,9 @@ with its item.
   Lowering writes a drop for every local where its scope ends. One forward dataflow over move
   paths then reports a use after a move and a value left unclosed, and decides each drop: it
   runs, it does not, or it runs behind a flag the moves clear, as rustc elaborates drops
-  (research: Ownership). The borrow checker reads that finished `Mir` last, and a body with an
-  error in any of the three is `Failed`: comptime, the interpreter and the backend run no body
+  (research: Ownership). The borrow checker reads the `Mir` as lowered, before its drops are
+  decided, as rustc checks borrows before it elaborates drops (research: Ownership), and a body
+  with an error in any of the three is `Failed`: comptime, the interpreter and the backend run no body
   with anything wrong, as rustc borrow-checks a body before its interpreter may load it
   (research: Ownership). Refused: a crate of its own that the driver runs after
   `Program::check`, where comptime runs a body before its borrows are checked, a dangling
@@ -1931,9 +1932,9 @@ with its item.
 - **Borrows are checked as RFC 2094 does**: a region is a set of points of one `Mir`, a
   reference that is live at a point puts the point in its region, an assignment or a call
   relates regions, and an access that conflicts with a loan whose region holds the point is an
-  error. A method's receiver is borrowed in two phases, so `v.push(v.len())` is allowed
-  (research: Ownership). Refused: Polonius, more precise and more to build than "as in Rust"
-  asks.
+  error. A `&mut` lent to a call, a method's receiver or a `&mut` name passed on, is borrowed
+  in two phases, so `v.push(v.len())` is allowed (research: Ownership). Refused: Polonius,
+  more precise and more to build than "as in Rust" asks.
 - **A signature's regions are `DESIGN.md`'s rules, computed once** into
   `Signature::result_from`. A struct is a view when it holds a `&` reference, no `&mut`, and
   nothing in it is destroyed, its fields' types counted with it; the result of any other
@@ -2053,17 +2054,6 @@ The batches follow what each stands on, and three things come before their first
   Reflection stays last: it stands on traits and on text.
 - **A batch that held two things is two**, a letter each, so every commit ends at a command
   that does something new and the numbers other sections name stay.
-
-## Batch 7b: Borrows
-
-- [ ] `Signature::result_from` by `DESIGN.md`'s rules, a trait's with batch 10. Tests: each
-  signature of `DESIGN.md`'s Lifetimes example to its exact sources, a struct standing in for
-  `Vec`; a struct that owns, one that views, and one that holds a `&mut`, whose `rest` and
-  `bytes` depend on `self`.
-- [ ] `borrowck/`, the last step of a body: regions, liveness, loans, the two-phase receiver.
-  Tests: each `DESIGN.md` example marked an error or allowed, a struct standing in for `Vec`,
-  to its exact `BorrowError` or to none; a reference returned to a local; a `&mut` used while a
-  `&` lives; a temporary borrowed for its call allowed, and `let r = &make()` refused; a reference parameter stored through another, `BorrowError::OutlivesOwner`.
 
 ## Batch 8: Enums, tuples and patterns
 
@@ -2505,6 +2495,39 @@ The batches follow what each stands on, and three things come before their first
 - **Batch 7a, an offset past what an instruction reaches is added through `x11`**: a field
   deep in a struct reached through a reference is inside a value, whose size is bounded, but
   not inside the frame's 16 MiB.
+- **Batch 7b, a borrow error is a variant of `SemaError`**, `LentConflict`, `EndedWhileLent`,
+  `OutlivesOwner` and `ResultSource`, where the plan had `SemaError::Borrow(BorrowError)`, as
+  `UseAfterMove` stands among the others. A move of a place that is lent is a `LentConflict`
+  whose access is a move, where the plan had `MovedWhileBorrowed`: the two differ in their
+  verb alone.
+- **Batch 7b, borrows are checked on the `Mir` as lowered**, before elaboration decides its
+  drops, where the plan had the finished `Mir`: the lowering's reads name each place an error
+  points at, and a drop uses nothing while no type has a destructor, so elaboration changes
+  nothing a borrow reads. As rustc checks borrows before it elaborates drops.
+- **Batch 7b, a type has a region a reference and a struct's one**, the plan's "at most one
+  region" read as a struct's: `&Parser` has the borrow's and the struct's, which
+  `ResultSource::Borrow` and `ResultSource::Inner` tell apart, as `DESIGN.md`'s
+  `fn next(self: &mut Parser) -> &Str` depends on the second. A struct's region is invariant
+  where it holds a `&mut` to what has a region, and covariant otherwise; `Program::struct_regions`
+  holds each struct's, found once every struct's fields are read. `Signature::result_from` is a
+  run of `Program::result_sources`.
+- **Batch 7b, a function's result depends on its `&` and `&mut` parameters alone**, as
+  `DESIGN.md` words the rule: a struct of references taken by value is none, so
+  `fn unowned(p: Parser) -> &Str { p.input }` is `ResultSource`. A method that takes a view, or
+  a struct that holds a `&mut`, by value depends on what it refers to. The narrower rule widens
+  without breaking a program.
+- **Batch 7b, a `&mut` name passed to a call is lent in two phases**, as a method's receiver
+  is, as rustc lends both; a `&mut v` written in the call is not, as in Rust, so
+  `Buf.push(&mut v, v.len())` is an error where `v.push(v.len())` is not. `Expr::Ref` and
+  `Rvalue::Ref` hold a `Borrow`, `Shared`, `Mutable` or `TwoPhase`, where they held a
+  `Mutability`; a dump prints a two-phase as `&mut`, as rustc's does.
+- **Batch 7b, a reference to a literal is a reference to a temporary**: `let five = &5` is an
+  error, as `let r = &make()` is, where Rust promotes a constant expression to static data
+  ([reference: constant promotion](https://doc.rust-lang.org/reference/destructors.html#constant-promotion)).
+  `DESIGN.md` names no promotion, and the narrower rule widens without breaking a program.
+- **Batch 7b, no program reaches `Undefined::Dead` through a reference**: the interpreter's
+  test of four programs that read past a target's end is the borrow corpus's four errors, and
+  `Memory`'s test keeps the interpreter's check until unsafe code reaches it again.
 - **Batch 6b, the parser reads what `DESIGN.md`'s examples now hold**, ahead of the batches
   that check it, as every fenced example is parsed whole: `${expr}` and `\$`, batch 15's
   item; `uses impl E` and `uses dyn E`, batch 14's; `async fn`, `await` and an `async`

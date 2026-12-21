@@ -18,6 +18,15 @@ main.locals(mut a: i32) -> i32
     Let n: i32
       Deref: i32
         Binding r: &i32
+    Let rr: &&i32
+      Ref: &&i32
+        Binding r: &i32
+    Let sum: i32
+      Add: i32
+        Deref: i32
+          Deref: &i32
+            Binding rr: &&i32
+        Binding n: i32
     Let w: &mut i32
       Ref mut: &mut i32
         Binding a: i32
@@ -27,25 +36,11 @@ main.locals(mut a: i32) -> i32
       Add: i32
         Binding n: i32
         Literal 1: i32
-    Let rr: &&i32
-      Ref: &&i32
-        Binding r: &i32
-    Let five: &i64
-      Ref: &i64
-        Literal 5: i64
-    Let six: &mut u8
-      Ref mut: &mut u8
-        Literal 6: u8
     Assign Add: ()
       Deref: u8
-        Binding six: &mut u8
+        Ref mut: &mut u8
+          Literal 6: u8
       Literal 1: u8
-    Let sum: i32
-      Add: i32
-        Deref: i32
-          Deref: &i32
-            Binding rr: &&i32
-        Binding n: i32
     Drop: ()
       Add: i32
         Deref: i32
@@ -54,7 +49,8 @@ main.locals(mut a: i32) -> i32
     Drop: ()
       Eq: bool
         Deref: i64
-          Binding five: &i64
+          Ref: &i64
+            Literal 5: i64
         Literal 5: i64
     value: Deref: i32
       Ref: &i32

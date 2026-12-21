@@ -1,0 +1,97 @@
+// `Buf` stands in for a `Vec`: it owns what it holds.
+struct Buf { first: i64, len: i64 }
+
+impl Buf {
+    fn first(self: &Self) -> &i64 { &self.first }
+    fn len(self: &Self) -> i64 { self.len }
+    fn push(self: &mut Self, x: i64) { self.len += x }
+}
+
+struct Parser { input: &Str, pos: usize }
+
+impl Parser {
+    fn set_input(self: &mut Self, s: &Str) { self.input = s }
+    fn at(self: &Self) -> &usize { &self.pos }
+}
+
+struct Player { hp: i64 }
+
+impl Player {
+    fn pick(self: &Self, other: &i64) -> &i64 { other }
+}
+
+fn make() -> Buf { Buf(first: 1, len: 1) }
+fn keep(b: Buf) { b.drop() }
+fn show(n: &i64) {}
+
+fn pushed() {
+    mut v = make()
+    let first = v.first()
+    v.push(4)
+    show(first)
+}
+
+fn lent_shared(mut b: Buf) {
+    let r = &b
+    let w = &mut b
+    show(&w.first)
+    show(&r.first)
+}
+
+fn lent_mutable(mut b: Buf) {
+    let w = &mut b
+    let n = b.len
+    let r = &b.first
+    w.len = n
+    show(r)
+}
+
+fn assigned(mut n: i64) {
+    let r = &n
+    n = 5
+    show(r)
+}
+
+fn moved(b: Buf) {
+    let r = &b.first
+    keep(b.move())
+    show(r)
+}
+
+fn explicit(mut v: Buf) {
+    Buf.push(&mut v, v.len())
+}
+
+fn reserved(mut v: Buf) {
+    let w = &mut v
+    v.push(1)
+    w.len = 2
+}
+
+fn local() -> &i64 {
+    let n = 5_i64
+    &n
+}
+
+fn param(x: i64) -> &i64 { &x }
+
+fn temporary() {
+    let r = &make()
+    show(&r.first)
+}
+
+fn turns() {
+    let zero = 0_i64
+    mut kept = &zero
+    mut i = 0_i64
+    while i < 2 {
+        show(kept)
+        let n = i
+        kept = &n
+        i += 1
+    }
+}
+
+fn swap(a: &mut &i64, b: &i64) { *a = b }
+
+fn unowned(p: Parser) -> &Str { p.input }

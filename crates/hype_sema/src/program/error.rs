@@ -5,7 +5,7 @@ use alloc::vec::Vec;
 
 use hype_collections::index;
 use hype_source::{Diagnostic, FileId, Location, Note, Place, Span};
-use hype_syntax::NumberType;
+use hype_syntax::{Mutability, NumberType};
 
 use crate::program::Program;
 use crate::program::def::DefId;
@@ -234,6 +234,35 @@ pub(crate) enum SemaError {
     ExternType {
         at: Location,
     },
+    /// A use of a place that a loan of it still in use forbids: any while it is lent as
+    /// `&mut`, and one that changes, moves or lends it as `&mut` while it is lent as `&`.
+    /// `at` is what uses it.
+    LentConflict {
+        at: Location,
+        access: Access,
+        lent: Lent,
+    },
+    /// A place that ends while a reference to it may still be used.
+    EndedWhileLent {
+        lent: Lent,
+        ended: Ended,
+        outlived: Outlived,
+    },
+    /// A reference from the parameter `stored` stored in what the parameter `owner` reaches,
+    /// which no signature can show: the caller would have to keep `stored` as long as
+    /// `owner`. `at` is what stores it.
+    OutlivesOwner {
+        at: Location,
+        stored: Symbol,
+        owner: Symbol,
+    },
+    /// A result that refers to what the parameter `from` refers to, which the function's
+    /// result does not depend on by `rule`. `at` is what gives the result.
+    ResultSource {
+        at: Location,
+        from: Symbol,
+        rule: ResultRule,
+    },
     /// A `main` that takes or returns something, which the compiler has no way to start yet.
     /// `at` is its name.
     MainSignature {
@@ -263,6 +292,58 @@ pub(crate) enum ManifestValue {
     Str,
 }
 
+/// What a body does to a place that a loan forbids.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Access {
+    Read,
+    Assign,
+    Lend,
+    LendMut,
+    Move,
+}
+
+/// A loan an error is about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Lent {
+    /// The place lent, as the body names it: none for a value in no place.
+    pub(crate) place: Option<Location>,
+    /// What lends it.
+    pub(crate) at: Location,
+    pub(crate) mutability: Mutability,
+}
+
+/// Where a place that a reference outlives ends.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Ended {
+    /// A binding's, where its block ends, or a parameter's, where the function does: `at` is
+    /// the end.
+    Scope { at: Location },
+    /// A value in no place's, where its statement ends: `at` is the value.
+    Statement { at: Location },
+}
+
+/// What a reference to a place that ends is still used as.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Outlived {
+    /// By what comes after the place's end in the body.
+    Use,
+    /// As the function's result, or what the result refers to.
+    Result,
+}
+
+/// The rule of `DESIGN.md` that says what a function's result depends on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ResultRule {
+    /// A function's: every reference parameter.
+    Params,
+    /// A method's: `self`.
+    SelfBorrow,
+    /// A view's method's: what `self` refers to.
+    SelfInner,
+    /// One with nothing to depend on: the program's constant data.
+    Constant,
+}
+
 /// A kind of thing a place takes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Expected {
@@ -286,6 +367,14 @@ impl SemaError {
                 message: String::from(message),
                 location: Some(location),
             }]
+        };
+        let lent_place = |lent: Lent| match lent.place {
+            Some(place) => format!("`{}`", text(place)),
+            None => String::from("this value"),
+        };
+        let lent_as = |lent: Lent| match lent.mutability {
+            Mutability::Shared => "",
+            Mutability::Mutable => " as `&mut`",
         };
         let mut notes = Vec::new();
         let (message, location) = match *self {
@@ -565,6 +654,68 @@ impl SemaError {
                 ),
                 at,
             ),
+            Self::LentConflict { at, access, lent } => {
+                notes = note("lent here", lent.at);
+                let does = match access {
+                    Access::Read => "reads it",
+                    Access::Assign => "assigns to it",
+                    Access::Lend => "lends it",
+                    Access::LendMut => "lends it as `&mut`",
+                    Access::Move => "moves it",
+                };
+                let message = format!(
+                    "{} is lent{}, and the loan is still used: this {does}",
+                    lent_place(lent),
+                    lent_as(lent),
+                );
+                (message, at)
+            }
+            Self::EndedWhileLent {
+                lent,
+                ended,
+                outlived,
+            } => {
+                let place = lent_place(lent);
+                let message = match outlived {
+                    Outlived::Use => format!("{place} ends while a reference to it is still used"),
+                    Outlived::Result => {
+                        format!("the result refers to {place}, which ends with the call")
+                    }
+                };
+                notes = match ended {
+                    Ended::Scope { at } => note("it ends here", at),
+                    Ended::Statement { at } => {
+                        note("a value in no place ends with its statement", at)
+                    }
+                };
+                (message, lent.at)
+            }
+            Self::OutlivesOwner { at, stored, owner } => (
+                format!(
+                    "a reference from `{}` is stored in what `{}` reaches, which no signature can \
+                     show: the function returns a new value instead",
+                    symbol(stored),
+                    symbol(owner)
+                ),
+                at,
+            ),
+            Self::ResultSource { at, from, rule } => {
+                let rule = match rule {
+                    ResultRule::Params => "a function's result depends on its reference parameters",
+                    ResultRule::SelfBorrow => "a method's result depends on `self`",
+                    ResultRule::SelfInner => {
+                        "the result of a view's method depends on what `self` refers to"
+                    }
+                    ResultRule::Constant => {
+                        "a result with no reference parameter to depend on refers to the \
+                         program's constant data"
+                    }
+                };
+                (
+                    format!("the result refers to `{}`, and {rule} alone", symbol(from)),
+                    at,
+                )
+            }
             Self::MainSignature { at } => (
                 String::from("`main` cannot take or return anything yet"),
                 at,

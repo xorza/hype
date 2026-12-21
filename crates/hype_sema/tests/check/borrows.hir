@@ -1,0 +1,171 @@
+main.Buf.first(self: &Buf) -> &i64
+  Block: &i64
+    value: Ref: &i64
+      Field first: i64
+        Deref: Buf
+          Binding self: &Buf
+main.Buf.len(self: &Buf) -> i64
+  Block: i64
+    value: Field len: i64
+      Deref: Buf
+        Binding self: &Buf
+main.Buf.push(self: &mut Buf, x: i64) -> ()
+  Block: ()
+    value: Assign Add: ()
+      Field len: i64
+        Deref: Buf
+          Binding self: &mut Buf
+      Binding x: i64
+main.Parser.next(self: &mut Parser) -> &Str
+  Block: &Str
+    Assign Add: ()
+      Field pos: usize
+        Deref: Parser
+          Binding self: &mut Parser
+      Literal 1: usize
+    value: Field input: &Str
+      Deref: Parser
+        Binding self: &mut Parser
+main.Cursor.rest(self: &mut Cursor) -> &mut i64
+  Block: &mut i64
+    value: Ref mut: &mut i64
+      Deref: i64
+        Field bytes: &mut i64
+          Deref: Cursor
+            Binding self: &mut Cursor
+main.Cursor.bytes(self: &Cursor) -> &i64
+  Block: &i64
+    value: Ref: &i64
+      Deref: i64
+        Field bytes: &mut i64
+          Deref: Cursor
+            Binding self: &Cursor
+main.make() -> Buf
+  Block: Buf
+    value: Struct: Buf
+      first: Literal 1: i64
+      len: Literal 1: i64
+main.show(n: &i64) -> ()
+  Block: ()
+main.pick(a: &Str, b: &Str, first: bool) -> &Str
+  Block: &Str
+    value: If: &Str
+      cond: Binding first: bool
+      then: Block: &Str
+        value: Binding a: &Str
+      else: Block: &Str
+        value: Binding b: &Str
+main.with_input(s: &Str) -> Parser
+  Block: Parser
+    value: Struct: Parser
+      input: Binding s: &Str
+      pos: Literal 0: usize
+main.grow(v: &mut Buf) -> ()
+  Block: ()
+    value: Call Buf.push: ()
+      Ref mut: &mut Buf
+        Deref: Buf
+          Binding v: &mut Buf
+      Call Buf.len: i64
+        Ref: &Buf
+          Deref: Buf
+            Binding v: &mut Buf
+main.main() -> ()
+  Block: ()
+    Let mut v: Buf
+      Call make: Buf
+    Call Buf.push: ()
+      Ref mut: &mut Buf
+        Binding v: Buf
+      Call Buf.len: i64
+        Ref: &Buf
+          Binding v: Buf
+    Let first: &i64
+      Call Buf.first: &i64
+        Ref: &Buf
+          Binding v: Buf
+    Call show: ()
+      Binding first: &i64
+    Call Buf.push: ()
+      Ref mut: &mut Buf
+        Binding v: Buf
+      Literal 4: i64
+    Call grow: ()
+      Ref mut: &mut Buf
+        Binding v: Buf
+    Call show: ()
+      Ref: &i64
+        Field first: i64
+          Call make: Buf
+    Let mut p: Parser
+      Call with_input: Parser
+        Literal "abc": &Str
+    Let a: &Str
+      Call Parser.next: &Str
+        Ref mut: &mut Parser
+          Binding p: Parser
+    Let b: &Str
+      Call Parser.next: &Str
+        Ref mut: &mut Parser
+          Binding p: Parser
+    Drop: ()
+      Call pick: &Str
+        Binding a: &Str
+        Binding b: &Str
+        Literal true: bool
+    Let mut n: i64
+      Literal 1: i64
+    Let mut c: Cursor
+      Struct: Cursor
+        bytes: Ref mut: &mut i64
+          Binding n: i64
+    Assign Add: ()
+      Deref: i64
+        Call Cursor.rest: &mut i64
+          Ref mut: &mut Cursor
+            Binding c: Cursor
+      Literal 1: i64
+    Call show: ()
+      Call Cursor.bytes: &i64
+        Ref: &Cursor
+          Binding c: Cursor
+    Let zero: i64
+      Literal 0: i64
+    Let one: i64
+      Literal 1: i64
+    Let mut kept: &i64
+      Ref: &i64
+        Binding zero: i64
+    Let mut i: i64
+      Literal 0: i64
+    While: ()
+      cond: Lt: bool
+        Binding i: i64
+        Literal 2: i64
+      body: Block: ()
+        Call show: ()
+          Binding kept: &i64
+        Assign: ()
+          Binding kept: &i64
+          Ref: &i64
+            Binding one: i64
+        value: Assign Add: ()
+          Binding i: i64
+          Literal 1: i64
+    Let mut r: &i64
+      Ref: &i64
+        Field first: i64
+          Binding v: Buf
+    Call show: ()
+      Binding r: &i64
+    Assign: ()
+      Binding r: &i64
+      Ref: &i64
+        Field len: i64
+          Binding v: Buf
+    Assign: ()
+      Field first: i64
+        Binding v: Buf
+      Literal 2: i64
+    value: Call show: ()
+      Binding r: &i64

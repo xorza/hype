@@ -1,0 +1,65 @@
+// `Buf` stands in for a `Vec`: it owns what it holds.
+struct Buf { first: i64, len: i64 }
+
+impl Buf {
+    fn first(self: &Self) -> &i64 { &self.first }
+    fn len(self: &Self) -> i64 { self.len }
+    fn push(self: &mut Self, x: i64) { self.len += x }
+}
+
+struct Parser { input: &Str, pos: usize }
+
+impl Parser {
+    fn next(self: &mut Self) -> &Str {
+        self.pos += 1
+        self.input
+    }
+}
+
+struct Cursor { bytes: &mut i64 }
+
+impl Cursor {
+    fn rest(self: &mut Self) -> &mut i64 { &mut *self.bytes }
+    fn bytes(self: &Self) -> &i64 { &*self.bytes }
+}
+
+fn make() -> Buf { Buf(first: 1, len: 1) }
+fn show(n: &i64) {}
+fn pick(a: &Str, b: &Str, first: bool) -> &Str { if first { a } else { b } }
+fn with_input(s: &Str) -> Parser { Parser(input: s, pos: 0) }
+fn grow(v: &mut Buf) { Buf.push(v, v.len()) }
+
+fn main() {
+    mut v = make()
+    v.push(v.len())
+    let first = v.first()
+    show(first)
+    v.push(4)
+    grow(&mut v)
+    show(&make().first)
+
+    mut p = with_input("abc")
+    let a = p.next()
+    let b = p.next()
+    pick(a, b, true).drop()
+
+    mut n = 1_i64
+    mut c = Cursor(bytes: &mut n)
+    *c.rest() += 1
+    show(c.bytes())
+
+    let zero = 0_i64
+    let one = 1_i64
+    mut kept = &zero
+    mut i = 0_i64
+    while i < 2 {
+        show(kept)
+        kept = &one
+        i += 1
+    }
+    mut r = &v.first
+    show(r)
+    r = &v.len
+    v.first = 2
+    show(r)
+}
