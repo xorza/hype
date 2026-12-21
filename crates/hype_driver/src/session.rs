@@ -1,0 +1,257 @@
+use std::fmt::Write as _;
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use hype_codegen::CodegenError;
+use hype_link::Target;
+use hype_sema::{DefId, Machine, Outcome, PackageId, Program, Value};
+use hype_source::{Location, Position, SourceFile};
+use hype_syntax::{BitWidth, IntType, Signedness};
+
+use crate::error::{BuildError, InterpretError, LoadError};
+
+/// One run of `hype`: the program, and every read of a file.
+#[derive(Debug, Default)]
+pub(crate) struct Session {
+    program: Program,
+}
+
+impl Session {
+    /// The source files' extension.
+    const EXTENSION: &str = "hype";
+    /// How deep folders nest under `src`: more than a package has, and what ends the walk
+    /// where a link leads to a folder above itself.
+    const FOLDER_DEPTH_MAX: usize = 32;
+    /// The status of a program that panicked, as `DESIGN.md` states it.
+    const EXIT_PANIC: u8 = 101;
+    const I64: IntType = IntType::Bits {
+        signedness: Signedness::Signed,
+        width: BitWidth::new(64).unwrap(),
+    };
+
+    /// Reads a package: its `package.hype`, and every source file under its `src`, each
+    /// folder's entries in the order of their names, so a run is the same on every system.
+    pub(crate) fn load(&mut self, package: &Path) -> Result<PackageId, LoadError> {
+        // A path that starts at the current folder is shown without the `./`.
+        let package = package.strip_prefix(".").unwrap_or(package);
+        let manifest = Self::read(package.join("package.hype"))?;
+        let id = self.program.add_package(manifest);
+
+        let src = package.join("src");
+        // The folders still to read, each with the module path it stands for.
+        let mut folders = vec![(src, Vec::<String>::new())];
+        while let Some((folder, mut path)) = folders.pop() {
+            let mut entries = Vec::new();
+            for entry in Self::io(&folder, fs::read_dir(&folder))? {
+                entries.push(Self::io(&folder, entry)?.path());
+            }
+            // A folder's files are read before its folders, each kind in the order of the
+            // names.
+            entries.sort();
+            let mut subfolders = Vec::new();
+            for entry in entries {
+                // A link is what it leads to.
+                let is_folder = Self::io(&entry, fs::metadata(&entry))?.is_dir();
+                let is_source = entry.extension().is_some_and(|it| it == Self::EXTENSION);
+                if !is_folder && !is_source {
+                    continue;
+                }
+                let name = if is_folder {
+                    entry.file_name()
+                } else {
+                    entry.file_stem()
+                };
+                let Some(name) = name.and_then(|name| name.to_str()) else {
+                    return Err(LoadError::NameNotUtf8 { path: entry });
+                };
+                path.push(String::from(name));
+                if is_folder {
+                    if path.len() > Self::FOLDER_DEPTH_MAX {
+                        return Err(LoadError::TooDeep { path: entry });
+                    }
+                    subfolders.push((entry, path.clone()));
+                } else {
+                    let file = Self::read(entry)?;
+                    let names: Vec<&str> = path.iter().map(String::as_str).collect();
+                    self.program.add_module(id, &names, file);
+                }
+                path.pop();
+            }
+            // Reversed, so they come off the stack in the order of their names.
+            folders.extend(subfolders.into_iter().rev());
+        }
+        Ok(id)
+    }
+
+    fn read(path: PathBuf) -> Result<SourceFile, LoadError> {
+        let bytes = Self::io(&path, fs::read(&path))?;
+        let Ok(text) = String::from_utf8(bytes) else {
+            return Err(LoadError::NotUtf8 { path });
+        };
+        let Some(name) = path.to_str() else {
+            return Err(LoadError::NameNotUtf8 { path });
+        };
+        SourceFile::new(String::from(name), text)
+            .map_err(|source| LoadError::Source { path, source })
+    }
+
+    fn io<T>(path: &Path, result: io::Result<T>) -> Result<T, LoadError> {
+        result.map_err(|source| LoadError::Io {
+            path: PathBuf::from(path),
+            source,
+        })
+    }
+
+    /// Checks what was loaded.
+    pub(crate) fn check(&mut self) {
+        self.program.check();
+    }
+
+    /// Appends every error of the program as it prints, in the program's order, and counts
+    /// them.
+    pub(crate) fn report(&self, out: &mut String) -> usize {
+        let program = &self.program;
+        let diagnostics = program.diagnostics();
+        for diagnostic in &diagnostics {
+            diagnostic.render(program.files(), out);
+        }
+        diagnostics.len()
+    }
+
+    /// The function a package's program starts at, where it has one. For a program that is
+    /// checked.
+    pub(crate) fn entry(&self, package: PackageId) -> Option<DefId> {
+        self.program.entry(package)
+    }
+
+    /// Runs the program from `entry` in the interpreter. What it prints goes to `out` as it
+    /// prints, and how it ended short of its end is appended to `report`. The status is the
+    /// program's. For a program that is checked and has no error.
+    pub(crate) fn interpret(
+        &self,
+        entry: DefId,
+        out: &mut impl io::Write,
+        report: &mut String,
+    ) -> ExitCode {
+        let Err(error) = self.run(entry, out) else {
+            return ExitCode::SUCCESS;
+        };
+        let written = "a `String` takes every write";
+        match error {
+            InterpretError::Panicked { kind, at } => {
+                writeln!(report, "{}", self.program.panic_line(kind, at)).expect(written);
+                return ExitCode::from(Self::EXIT_PANIC);
+            }
+            InterpretError::Undefined { what, at } => {
+                writeln!(report, "{}: error: {what}", self.place(at))
+            }
+            InterpretError::TooDeep { at } => writeln!(
+                report,
+                "{}: error: the interpreter's stack is full: {} calls or {} MiB",
+                self.place(at),
+                Machine::FRAMES_MAX,
+                Machine::STACK_BYTES_MAX / (1024 * 1024)
+            ),
+            InterpretError::NoExtern { callee } => writeln!(
+                report,
+                "error: the interpreter has no `extern fn {}` of these types",
+                self.program.name(callee)
+            ),
+            InterpretError::Output(error) => {
+                writeln!(report, "error: nothing more is printed: {error}")
+            }
+        }
+        .expect(written);
+        ExitCode::FAILURE
+    }
+
+    /// The bytes of the program's executable for a target. For a program that is checked and
+    /// has no error.
+    pub(crate) fn build(&self, entry: DefId, target: Target) -> Result<Vec<u8>, BuildError> {
+        let object = hype_codegen::compile(&self.program, entry, target)?;
+        Ok(object.link(target)?)
+    }
+
+    /// Why a build failed, as it prints, with no line end.
+    pub(crate) fn describe(&self, error: &BuildError) -> String {
+        let path = |def| self.program.def_path(def);
+        match error {
+            BuildError::NoTarget => {
+                String::from("error: this machine is no target: `--target` names one")
+            }
+            BuildError::Codegen(CodegenError::Unsupported(target)) => {
+                format!("error: no code is generated for `{target}` yet")
+            }
+            BuildError::Codegen(CodegenError::NoExtern { callee }) => format!(
+                "error: an executable has no `extern fn {}` of these types",
+                self.program.name(*callee)
+            ),
+            BuildError::Codegen(CodegenError::FrameTooLarge { def }) => {
+                format!("error: `{}` holds 16 MiB of locals or more", path(*def))
+            }
+            BuildError::Codegen(CodegenError::FunctionTooLarge { def }) => {
+                format!("error: `{}` is more than 1 MiB of code", path(*def))
+            }
+            BuildError::Link(error) => format!("error: {error}"),
+            BuildError::NoPackageName { package } => format!(
+                "{}: error: the folder has no name for its executable: `--output` names one",
+                package.display()
+            ),
+            BuildError::Output { path, source } => {
+                format!("{}: error: {source}", path.display())
+            }
+        }
+    }
+
+    /// The place a location starts at, as it prints.
+    fn place(&self, at: Location) -> Position<'_> {
+        self.program.files()[at.file].position(at.span.start())
+    }
+
+    /// Runs the program from `entry` to the end of its `main`.
+    fn run(&self, entry: DefId, out: &mut impl io::Write) -> Result<(), InterpretError> {
+        let program = &self.program;
+        // The fuel of a run that is asked for is all there is: only the program says when
+        // it ends.
+        let mut machine = Machine::new(u64::MAX);
+        let mut outcome = machine.call(program, entry);
+        loop {
+            let call = match outcome {
+                Outcome::Returned => return Ok(()),
+                Outcome::Panicked { kind, at } => {
+                    return Err(InterpretError::Panicked { kind, at });
+                }
+                Outcome::Undefined { what, at } => {
+                    return Err(InterpretError::Undefined { what, at });
+                }
+                Outcome::TooDeep { at } => return Err(InterpretError::TooDeep { at }),
+                Outcome::OutOfFuel => unreachable!("a run of `u64::MAX` steps outlives its host"),
+                Outcome::Extern(call) => call,
+            };
+            let no_extern = InterpretError::NoExtern {
+                callee: call.callee,
+            };
+            // The one function the interpreter answers until a library can print:
+            // `extern fn debug_i64(x: i64)`.
+            let &[
+                Value::Int {
+                    ty: Self::I64,
+                    bits,
+                },
+            ] = machine.args()
+            else {
+                return Err(no_extern);
+            };
+            if program.name(call.callee) != "debug_i64" {
+                return Err(no_extern);
+            }
+            let Ok(next) = machine.resume(program, Value::Unit) else {
+                return Err(no_extern);
+            };
+            writeln!(out, "{}", bits.cast_signed()).map_err(InterpretError::Output)?;
+            outcome = next;
+        }
+    }
+}

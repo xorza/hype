@@ -1,16 +1,16 @@
 # Editors
 
 Editor support for `.hype` files, for the `.ast` and `.err` expectations of the parser corpus,
-and for the `.hir`, `.mir` and `.err` ones of `hyperion_sema`: four tree-sitter grammars and the
+and for the `.hir`, `.mir` and `.err` ones of `hype_sema`: four tree-sitter grammars and the
 Zed extension that colors with them, and a VS Code extension of TextMate grammars.
 
-- **`tree-sitter-hyperion`** — the grammar of a `.hype` file, a source file or a manifest.
-- **`tree-sitter-hyperion-ast`** — the tree `Ast::dump` writes, under the diagnostics of an `.err`
+- **`tree-sitter-hype`** — the grammar of a `.hype` file, a source file or a manifest.
+- **`tree-sitter-hype-ast`** — the tree `Ast::dump` writes, under the diagnostics of an `.err`
   file, whose quoted source lines it hands to the first grammar; a checker's `.err` file holds
   the diagnostics alone.
-- **`tree-sitter-hyperion-hir`** — the typed bodies `Hir::dump` writes, with a `test/` file of
+- **`tree-sitter-hype-hir`** — the typed bodies `Hir::dump` writes, with a `test/` file of
   the forms no compiler test prints yet.
-- **`tree-sitter-hyperion-mir`** — the bodies `Program::dump_mir` writes, with a `test/` file of
+- **`tree-sitter-hype-mir`** — the bodies `Program::dump_mir` writes, with a `test/` file of
   the forms no compiler test prints yet.
 - **`zed`** — the extension: the four languages, and their queries.
 - **`vscode`** — the same four languages for VS Code: a manifest, a TextMate grammar each, and
@@ -27,7 +27,7 @@ Decisions:
   change of syntax across two.
 - **The grammar follows the compiler's tree**: a rule per `Node` of `node.rs`, its name in snake
   case, its fields under theirs. `check_grammars.py` holds it there: the tree of every case in
-  `crates/hyperion_syntax/tests` with an `.ast` file is printed as `Ast::dump` prints one and
+  `crates/hype_syntax/tests` with an `.ast` file is printed as `Ast::dump` prints one and
   compared byte for byte. It runs by hand after a change to the syntax or to a grammar, as CI has
   no tree-sitter CLI. Refused: a grammar of tokens alone, which drifts from nothing but cannot
   give an outline or tell a type from a value by its place.

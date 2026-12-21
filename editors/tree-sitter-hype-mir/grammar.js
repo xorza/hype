@@ -1,0 +1,137 @@
+// The bodies `Program::dump_mir` of `crates/hype_sema` writes, as `Mir::dump` writes each: the
+// function's path, its locals, then its blocks.
+
+module.exports = grammar({
+  name: "hype_mir",
+
+  // Every blank and line end is part of the format.
+  extras: (_) => [],
+
+  rules: {
+    file: ($) => repeat($.function),
+
+    function: ($) =>
+      seq(field("path", $.path), "\n", repeat($.local), repeat1($.block)),
+
+    // `_1: i64 n`: the local, its type, and the name it has in the source, if any.
+    local: ($) =>
+      seq(
+        "    ",
+        field("local", $.local_id),
+        ": ",
+        field("type", $._type),
+        optional(seq(" ", field("name", $.name))),
+        "\n",
+      ),
+
+    // The label takes its colon, so `bb0:` is a block and a function named `bb0` stays a path.
+    block: ($) =>
+      seq(
+        field("label", $.label),
+        "\n",
+        repeat(seq("    ", $.assign, "\n")),
+        "    ",
+        field("terminator", $._terminator),
+        "\n",
+      ),
+
+    label: (_) => /bb[0-9]+:/,
+
+    assign: ($) => seq(field("place", $.place), " = ", field("value", $._rvalue)),
+
+    _terminator: ($) => choice($.goto, $.switch, $.call, $.return),
+
+    goto: ($) => seq("goto", " ", field("target", $.block_id)),
+
+    switch: ($) =>
+      seq(
+        "switch",
+        " ",
+        field("value", $._operand),
+        " ",
+        "[",
+        repeat($.case),
+        "else",
+        ": ",
+        field("otherwise", $.block_id),
+        "]",
+      ),
+
+    case: ($) => seq(field("value", $.case_value), ": ", field("target", $.block_id), ", "),
+
+    call: ($) =>
+      seq(
+        field("dest", $.place),
+        " = ",
+        "call",
+        " ",
+        field("callee", $.path),
+        "(",
+        optional(seq($._operand, repeat(seq(", ", $._operand)))),
+        ")",
+        " -> ",
+        field("next", $.block_id),
+      ),
+
+    return: (_) => "return",
+
+    _rvalue: ($) => choice($._operand, $.operation, $.aggregate),
+
+    // `Add(_1, 2_i64)`: an operator, by the name of its variant, over one operand or two.
+    operation: ($) =>
+      seq(
+        field("op", alias($.name, $.op)),
+        "(",
+        field("operand", $._operand),
+        optional(seq(", ", field("operand", $._operand))),
+        ")",
+      ),
+
+    // `Point(x: 1_i64, y: _2)`: a struct, a value for each field.
+    aggregate: ($) =>
+      seq(
+        field("type", alias($.name, $.type)),
+        "(",
+        optional(seq($.field_value, repeat(seq(", ", $.field_value)))),
+        ")",
+      ),
+
+    field_value: ($) => seq(field("field", $.field), ": ", field("value", $._operand)),
+
+    _operand: ($) => choice($.place, $.move, $._constant),
+
+    move: ($) => seq("move", " ", field("place", $.place)),
+
+    // A local, then the fields it is read through.
+    place: ($) => seq(field("local", $.local_id), repeat(seq(".", field("field", $.field)))),
+
+    _constant: ($) => choice($.int, $.float, $.true, $.false, $.unit),
+
+    // `Value`'s alternate form: the number, then its type.
+    int: (_) => /-?[0-9]+_[iu]([0-9]+|size)/,
+
+    // Rust's `Debug` of the float: an exponent past its range, and the three that are no number.
+    float: (_) => /-?([0-9]+(\.[0-9]+)?(e-?[0-9]+)?|inf|NaN)_f(32|64)/,
+
+    true: (_) => "true",
+
+    false: (_) => "false",
+
+    unit: (_) => "()",
+
+    // A module's names, then the definition's.
+    path: ($) => seq(repeat(seq(field("module", $.name), ".")), field("name", $.name)),
+
+    _type: ($) => choice(alias($.name, $.type), alias("()", $.type)),
+
+    local_id: (_) => /_[0-9]+/,
+
+    block_id: (_) => /bb[0-9]+/,
+
+    case_value: (_) => /[0-9]+/,
+
+    field: (_) => /[A-Za-z_][A-Za-z0-9_]*/,
+
+    name: (_) => /[A-Za-z_][A-Za-z0-9_]*/,
+  },
+});

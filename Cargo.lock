@@ -3,65 +3,65 @@
 version = 4
 
 [[package]]
-name = "hyperion_codegen"
+name = "hype_codegen"
 version = "0.1.0"
 dependencies = [
- "hyperion_collections",
- "hyperion_link",
- "hyperion_sema",
- "hyperion_source",
- "hyperion_syntax",
+ "hype_collections",
+ "hype_link",
+ "hype_sema",
+ "hype_source",
+ "hype_syntax",
 ]
 
 [[package]]
-name = "hyperion_collections"
+name = "hype_collections"
 version = "0.1.0"
 
 [[package]]
-name = "hyperion_corpus"
+name = "hype_corpus"
 version = "0.1.0"
 
 [[package]]
-name = "hyperion_driver"
+name = "hype_driver"
 version = "0.1.0"
 dependencies = [
- "hyperion_codegen",
- "hyperion_corpus",
- "hyperion_link",
- "hyperion_sema",
- "hyperion_source",
- "hyperion_syntax",
+ "hype_codegen",
+ "hype_corpus",
+ "hype_link",
+ "hype_sema",
+ "hype_source",
+ "hype_syntax",
 ]
 
 [[package]]
-name = "hyperion_link"
+name = "hype_link"
 version = "0.1.0"
 dependencies = [
- "hyperion_collections",
+ "hype_collections",
 ]
 
 [[package]]
-name = "hyperion_sema"
+name = "hype_sema"
 version = "0.1.0"
 dependencies = [
- "hyperion_collections",
- "hyperion_corpus",
- "hyperion_source",
- "hyperion_syntax",
+ "hype_collections",
+ "hype_corpus",
+ "hype_source",
+ "hype_syntax",
 ]
 
 [[package]]
-name = "hyperion_source"
+name = "hype_source"
 version = "0.1.0"
 dependencies = [
- "hyperion_collections",
+ "hype_collections",
 ]
 
 [[package]]
-name = "hyperion_syntax"
+name = "hype_syntax"
 version = "0.1.0"
 dependencies = [
- "hyperion_collections",
- "hyperion_corpus",
- "hyperion_source",
+ "hype_collections",
+ "hype_corpus",
+ "hype_source",
 ]

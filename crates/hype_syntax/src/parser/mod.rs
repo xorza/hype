@@ -1,0 +1,737 @@
+use alloc::vec::Vec;
+
+use hype_collections::{Id, index};
+
+use crate::ast::Ast;
+use crate::error::{Expected, SyntaxError, SyntaxErrorKind};
+use crate::node::{Linkage, Mutability, Node, NodeId, NodeList, Shown, Visibility};
+use crate::token::{TokenId, TokenKind as T};
+
+mod expression;
+
+/// One run over a text's tokens, which fills the tree it is given. Recursive descent, with a
+/// Pratt loop for operators. It never fails: where no tree fits, it reports, leaves an `Error`
+/// node and reads on from the next line end, closing bracket or item.
+pub(crate) struct Parser<'a> {
+    ast: &'a mut Ast,
+    text: &'a str,
+    /// The index of the token to read next. It stays on `Eof` once there.
+    pos: u32,
+    depth: u16,
+    /// How tall each node built stands, itself counted: a row a node of the tree.
+    heights: Vec<u16>,
+    /// The children of the lists being built, the innermost list last.
+    scratch: Vec<NodeId>,
+    /// The token of the last error: a second one at the same token says nothing new.
+    last_error: Option<u32>,
+    /// Set once the nesting bound is passed: the rest of the text is not read, so what is
+    /// missing from it is not reported either.
+    is_abandoned: bool,
+}
+
+/// What stands between the braces of an `if` or a `for`.
+#[derive(Clone, Copy)]
+pub(super) enum Body {
+    Statements,
+    /// The members of a struct, under `comptime`.
+    Members,
+}
+
+impl<'a> Parser<'a> {
+    /// How deep the parser recurses into brackets, blocks and operators, and how tall a tree
+    /// stands under its root, so whoever walks one recurses no deeper: more than written code
+    /// has, and few enough frames for the stack, which a test holds it to. As clang's default
+    /// `-fbracket-depth`
+    /// ([`LangOptions.def`](https://github.com/llvm/llvm-project/blob/main/clang/include/clang/Basic/LangOptions.def)).
+    /// Refused: growing the stack as rustc does, which takes unsafe code.
+    pub(crate) const DEPTH_MAX: u16 = 256;
+
+    pub(crate) const fn new(ast: &'a mut Ast, text: &'a str) -> Self {
+        Self {
+            ast,
+            text,
+            pos: 0,
+            depth: 0,
+            heights: Vec::new(),
+            scratch: Vec::new(),
+            last_error: None,
+            is_abandoned: false,
+        }
+    }
+
+    pub(crate) fn file(mut self) {
+        let mark = self.scratch.len();
+        loop {
+            self.item_run();
+            if self.at(T::Eof) {
+                break;
+            }
+            // A `}` that nothing opened.
+            self.expected(Expected::Item);
+            self.bump();
+        }
+        let items = self.list_finish(mark);
+        self.finish_root(&Node::File { items });
+    }
+
+    pub(crate) fn manifest(mut self) {
+        let mark = self.scratch.len();
+        loop {
+            self.skip_newlines();
+            if self.at(T::Eof) {
+                break;
+            }
+            let before = self.pos;
+            let entry = self.entry();
+            self.scratch.push(entry);
+            self.end_line();
+            self.ensure_progress(before);
+        }
+        let entries = self.list_finish(mark);
+        self.finish_root(&Node::Manifest { entries });
+    }
+
+    /// Items and statements mixed, as an example in `DESIGN.md` has them.
+    #[cfg(test)]
+    pub(crate) fn snippet(mut self) {
+        let mark = self.scratch.len();
+        loop {
+            self.skip_newlines();
+            if self.at(T::Eof) {
+                break;
+            }
+            let before = self.pos;
+            let is_item = matches!(
+                self.kind(),
+                T::KwFn
+                    | T::KwStruct
+                    | T::KwEnum
+                    | T::KwTrait
+                    | T::KwEffect
+                    | T::KwImpl
+                    | T::KwUse
+                    | T::KwExtern
+                    | T::KwPub
+                    | T::At
+            );
+            let node = if is_item {
+                self.item()
+            } else {
+                self.statement()
+            };
+            self.scratch.push(node);
+            self.end_line();
+            self.ensure_progress(before);
+        }
+        let items = self.list_finish(mark);
+        self.finish_root(&Node::File { items });
+    }
+
+    fn entry(&mut self) -> NodeId {
+        let start = self.pos;
+        if !self.kind().is_word() {
+            self.expected(Expected::Key);
+            return self.finish(start, Node::Error);
+        }
+        let key = self.bump();
+        self.expect(T::Eq);
+        let value = self.expression();
+        self.finish(start, Node::Entry { key, value })
+    }
+
+    fn kind(&self) -> T {
+        self.ast.tokens().kind_at(self.pos)
+    }
+
+    /// The kind of the token `n` after the next one, `Eof` past the end.
+    fn nth(&self, n: u32) -> T {
+        let tokens = self.ast.tokens();
+        tokens.kind_at((self.pos + n).min(tokens.count() - 1))
+    }
+
+    fn at(&self, kind: T) -> bool {
+        self.kind() == kind
+    }
+
+    /// Takes the next token, unless it is `Eof`.
+    fn bump(&mut self) -> TokenId {
+        let id = Id::new(self.pos);
+        if !self.at(T::Eof) {
+            self.pos += 1;
+        }
+        id
+    }
+
+    fn eat(&mut self, kind: T) -> bool {
+        let is_next = self.at(kind);
+        if is_next {
+            self.bump();
+        }
+        is_next
+    }
+
+    fn expect(&mut self, kind: T) -> bool {
+        let is_next = self.eat(kind);
+        if !is_next {
+            self.expected(Expected::Token(kind));
+        }
+        is_next
+    }
+
+    fn name(&mut self) -> Option<TokenId> {
+        if self.at(T::Ident) {
+            Some(self.bump())
+        } else {
+            self.expected(Expected::Token(T::Ident));
+            None
+        }
+    }
+
+    fn skip_newlines(&mut self) {
+        while self.eat(T::Newline) {}
+    }
+
+    /// The kind of the next token that is no line end.
+    fn after_newlines(&self) -> T {
+        let mut n = 0;
+        while self.nth(n) == T::Newline {
+            n += 1;
+        }
+        self.nth(n)
+    }
+
+    fn expected(&mut self, expected: Expected) {
+        let found = self.kind();
+        self.error(SyntaxErrorKind::Expected { expected, found });
+    }
+
+    /// Reports `kind` at the next token, unless the lexer reported that token as no token.
+    fn error(&mut self, kind: SyntaxErrorKind) {
+        if self.is_abandoned || self.last_error == Some(self.pos) || self.at(T::Invalid) {
+            return;
+        }
+        self.last_error = Some(self.pos);
+        let at = self.ast.tokens().span(self.text, Id::new(self.pos));
+        self.ast.push_error(SyntaxError { kind, at });
+    }
+
+    /// Adds a node that runs from the token `start` to the last one taken, or is `start` alone
+    /// where none was. A node that would stand taller than the bound is an `Error` node, and
+    /// the text is abandoned: a chain of operators nests the tree by its length, with no
+    /// recursion here to count.
+    fn finish(&mut self, start: u32, node: Node) -> NodeId {
+        let last = if self.pos > start {
+            self.pos - 1
+        } else {
+            start
+        };
+        let (ast, heights) = (&*self.ast, &self.heights);
+        let mut below = 0;
+        let mut see = |child: NodeId| below = below.max(heights[index::to_usize(child.index())]);
+        node.fields(|_, shown| match shown {
+            Shown::Node(Some(child)) => see(child),
+            Shown::List(list) => ast.list(list).iter().copied().for_each(&mut see),
+            Shown::Token(_) | Shown::Node(None) | Shown::Tag(_) => {}
+        });
+        let (node, below) = if below == Self::DEPTH_MAX {
+            self.abandon();
+            (Node::Error, 0)
+        } else {
+            (node, below)
+        };
+        self.heights.push(below + 1);
+        self.ast.push(&node, Id::new(start), Id::new(last))
+    }
+
+    /// Adds the root over the items or entries built, which may stand as tall as the bound.
+    fn finish_root(&mut self, root: &Node) {
+        let last = self.pos.saturating_sub(1);
+        self.ast.push(root, Id::new(0), Id::new(last));
+    }
+
+    /// Reports that the text nests past the bound, and stops reading it: what is built so far
+    /// is closed at the end of the file, with nothing more reported.
+    fn abandon(&mut self) {
+        self.error(SyntaxErrorKind::TooDeep);
+        self.is_abandoned = true;
+        self.pos = self.ast.tokens().count() - 1;
+    }
+
+    /// The first token of a node already built, where a node that wraps it starts.
+    fn start_of(&self, node: NodeId) -> u32 {
+        self.ast.token_range(node).0.index()
+    }
+
+    fn list_finish(&mut self, mark: usize) -> NodeList {
+        let list = self.ast.push_list(&self.scratch[mark..]);
+        self.scratch.truncate(mark);
+        list
+    }
+
+    /// Runs `parse` one level deeper, or abandons the text where that passes the bound.
+    fn nested(&mut self, parse: impl FnOnce(&mut Self) -> NodeId) -> NodeId {
+        if self.depth == Self::DEPTH_MAX {
+            self.abandon();
+            return self.finish(self.pos, Node::Error);
+        }
+        self.depth += 1;
+        let node = parse(self);
+        self.depth -= 1;
+        node
+    }
+
+    /// Skips to a token `stops` accepts, a line end, a closing bracket whose opener was not
+    /// skipped, or `Eof`, and takes none of them. A bracketed group is skipped whole.
+    fn skip_until(&mut self, stops: impl Fn(T) -> bool) {
+        let mut depth = 0_u32;
+        loop {
+            let kind = self.kind();
+            match kind {
+                T::Eof => break,
+                _ if depth == 0 && (kind == T::Newline || stops(kind)) => break,
+                T::LParen | T::LBracket | T::LBrace => depth += 1,
+                T::RParen | T::RBracket | T::RBrace => {
+                    if depth == 0 {
+                        break;
+                    }
+                    depth -= 1;
+                }
+                _ => {}
+            }
+            self.bump();
+        }
+    }
+
+    /// A statement, an item or a manifest's line ends at its line's end, before a `}` or at
+    /// `Eof`. Anything else is reported and skipped, up to a keyword that starts nothing but a
+    /// statement or an item, which is read as the next one.
+    fn end_line(&mut self) {
+        if !matches!(self.kind(), T::Newline | T::RBrace | T::Eof) {
+            self.expected(Expected::LineEnd);
+            self.skip_until(|kind| {
+                matches!(
+                    kind,
+                    T::KwLet
+                        | T::KwDefer
+                        | T::KwFn
+                        | T::KwStruct
+                        | T::KwEnum
+                        | T::KwTrait
+                        | T::KwEffect
+                        | T::KwImpl
+                        | T::KwUse
+                        | T::KwPub
+                        | T::KwExtern
+                        | T::At
+                )
+            });
+        }
+    }
+
+    /// Every loop of the parser takes a token a turn. Where a turn took none, as on a closing
+    /// bracket nothing opened, this takes the one in the way, which has been reported.
+    fn ensure_progress(&mut self, before: u32) {
+        if self.pos == before {
+            self.expected(Expected::LineEnd);
+            self.bump();
+        }
+    }
+
+    /// Adds items to the list being built, up to a `}` or `Eof`, which it does not take.
+    fn item_run(&mut self) {
+        loop {
+            self.skip_newlines();
+            if matches!(self.kind(), T::RBrace | T::Eof) {
+                break;
+            }
+            let before = self.pos;
+            let item = self.item();
+            self.scratch.push(item);
+            self.end_line();
+            self.ensure_progress(before);
+        }
+    }
+
+    fn attributes(&mut self) -> NodeList {
+        let mark = self.scratch.len();
+        while self.at(T::At) {
+            let start = self.pos;
+            self.bump();
+            let value = self.postfix();
+            let attribute = self.finish(start, Node::Attribute { value });
+            self.scratch.push(attribute);
+            self.skip_newlines();
+        }
+        self.list_finish(mark)
+    }
+
+    fn visibility(&mut self) -> Visibility {
+        if self.eat(T::KwPub) {
+            Visibility::Public
+        } else {
+            Visibility::Private
+        }
+    }
+
+    fn item(&mut self) -> NodeId {
+        self.nested(Self::item_unguarded)
+    }
+
+    fn item_unguarded(&mut self) -> NodeId {
+        let start = self.pos;
+        let attributes = self.attributes();
+        let marked = self.pos > start;
+        let visibility = self.visibility();
+        let kind = self.kind();
+        // An item that takes no attribute, and one that takes no `pub` either.
+        let unmarkable = match kind {
+            T::KwComptime => marked,
+            T::KwImpl => visibility == Visibility::Public,
+            T::KwUse | T::KwLet | T::KwMut => self.pos > start,
+            _ => false,
+        };
+        if unmarkable {
+            self.error(SyntaxErrorKind::Unmarkable);
+        }
+        match kind {
+            T::KwFn => self.function(start, attributes, visibility, Linkage::Own),
+            T::KwExtern => {
+                self.bump();
+                if self.at(T::KwFn) {
+                    self.function(start, attributes, visibility, Linkage::Extern)
+                } else {
+                    self.expected(Expected::Token(T::KwFn));
+                    self.error_line(start)
+                }
+            }
+            T::KwStruct | T::KwEnum | T::KwTrait | T::KwEffect => {
+                self.type_item(start, attributes, visibility)
+            }
+            T::KwImpl => self.implementation(start, attributes),
+            T::KwUse => {
+                self.bump();
+                let path = self.postfix();
+                self.finish(start, Node::Use { path })
+            }
+            T::KwComptime if !matches!(self.nth(1), T::KwIf | T::KwFor) => {
+                self.comptime_let(start, visibility)
+            }
+            T::KwLet | T::KwMut => self.statement(),
+            _ => {
+                self.expected(Expected::Item);
+                self.error_line(start)
+            }
+        }
+    }
+
+    /// An `Error` node for an item or a statement that cannot be read: the rest of its line.
+    fn error_line(&mut self, start: u32) -> NodeId {
+        self.skip_until(|_| false);
+        self.finish(start, Node::Error)
+    }
+
+    fn function(
+        &mut self,
+        start: u32,
+        attributes: NodeList,
+        visibility: Visibility,
+        linkage: Linkage,
+    ) -> NodeId {
+        self.bump();
+        let Some(name) = self.name() else {
+            return self.error_line(start);
+        };
+        let generics = self.generics();
+        let params = if self.expect(T::LParen) {
+            self.comma_list(T::RParen, Self::param)
+        } else {
+            NodeList::EMPTY
+        };
+        let ret = self.eat(T::Arrow).then(|| self.ty());
+        let uses = self.uses();
+        let body = self.at(T::LBrace).then(|| self.block());
+        let function = Node::Fn {
+            attributes,
+            visibility,
+            linkage,
+            name,
+            generics,
+            params,
+            ret,
+            uses,
+            body,
+        };
+        self.finish(start, function)
+    }
+
+    fn param(&mut self) -> NodeId {
+        let start = self.pos;
+        let mutability = if self.eat(T::KwMut) {
+            Mutability::Mutable
+        } else {
+            Mutability::Shared
+        };
+        let Some(name) = self.name() else {
+            return self.finish(start, Node::Error);
+        };
+        self.expect(T::Colon);
+        let ty = self.ty();
+        self.finish(
+            start,
+            Node::Param {
+                mutability,
+                name,
+                ty,
+            },
+        )
+    }
+
+    /// `[T, A: Bound, comptime N: usize]`, or nothing.
+    fn generics(&mut self) -> NodeList {
+        if self.eat(T::LBracket) {
+            self.comma_list(T::RBracket, Self::generic_param)
+        } else {
+            NodeList::EMPTY
+        }
+    }
+
+    fn generic_param(&mut self) -> NodeId {
+        let start = self.pos;
+        let is_value = self.eat(T::KwComptime);
+        let Some(name) = self.name() else {
+            return self.finish(start, Node::Error);
+        };
+        let node = if is_value {
+            self.expect(T::Colon);
+            let ty = self.ty();
+            Node::ValueParam { name, ty }
+        } else {
+            let bound = self.eat(T::Colon).then(|| self.ty());
+            Node::TypeParam { name, bound }
+        };
+        self.finish(start, node)
+    }
+
+    /// `uses Fs, Net`, or nothing. Where a function type stands in a list, the comma after an
+    /// effect may be the list's own: it is the effects' only before a name that is no label, so
+    /// `f: fn() uses Out, n: i32` is two parameters and `Box[fn() uses Out, Net]` one type.
+    pub(super) fn uses(&mut self) -> NodeList {
+        if !self.eat(T::KwUses) {
+            return NodeList::EMPTY;
+        }
+        let mark = self.scratch.len();
+        loop {
+            let effect = self.ty();
+            self.scratch.push(effect);
+            let goes_on = self.at(T::Comma) && self.nth(1) == T::Ident && self.nth(2) != T::Colon;
+            if !goes_on {
+                break;
+            }
+            self.bump();
+        }
+        self.list_finish(mark)
+    }
+
+    /// A struct, an enum, a trait or an effect: a name, generics, and members in braces.
+    fn type_item(&mut self, start: u32, attributes: NodeList, visibility: Visibility) -> NodeId {
+        let keyword = self.kind();
+        self.bump();
+        let Some(name) = self.name() else {
+            return self.error_line(start);
+        };
+        let generics = self.generics();
+        let node = match keyword {
+            T::KwStruct => Node::Struct {
+                attributes,
+                visibility,
+                name,
+                generics,
+                members: self.brace_list(Self::member),
+            },
+            T::KwEnum => Node::Enum {
+                attributes,
+                visibility,
+                name,
+                generics,
+                variants: self.brace_list(Self::variant),
+            },
+            T::KwTrait => Node::Trait {
+                attributes,
+                visibility,
+                name,
+                generics,
+                items: self.item_body(),
+            },
+            T::KwEffect => Node::Effect {
+                attributes,
+                visibility,
+                name,
+                generics,
+                items: self.item_body(),
+            },
+            _ => unreachable!("the caller saw one of the four keywords"),
+        };
+        self.finish(start, node)
+    }
+
+    fn item_body(&mut self) -> NodeList {
+        if !self.expect(T::LBrace) {
+            return NodeList::EMPTY;
+        }
+        let mark = self.scratch.len();
+        self.item_run();
+        self.expect(T::RBrace);
+        self.list_finish(mark)
+    }
+
+    fn implementation(&mut self, start: u32, attributes: NodeList) -> NodeId {
+        self.bump();
+        // A `[` here is always the block's generics, so a slice type is implemented as
+        // `impl[T] [T]`.
+        let generics = self.generics();
+        let first = self.ty();
+        let (implemented, ty) = if self.eat(T::KwFor) {
+            (Some(first), self.ty())
+        } else {
+            (None, first)
+        };
+        let items = self.item_body();
+        let node = Node::Impl {
+            attributes,
+            generics,
+            implemented,
+            ty,
+            items,
+        };
+        self.finish(start, node)
+    }
+
+    /// A field of a struct or of a variant, or a `comptime if` or `comptime for` over them.
+    fn member(&mut self) -> NodeId {
+        let start = self.pos;
+        if self.at(T::KwComptime) {
+            return self.comptime(Body::Members);
+        }
+        let attributes = self.attributes();
+        let visibility = self.visibility();
+        let name = self.postfix();
+        self.expect(T::Colon);
+        let ty = self.ty();
+        self.finish(
+            start,
+            Node::FieldDecl {
+                attributes,
+                visibility,
+                name,
+                ty,
+            },
+        )
+    }
+
+    pub(super) fn members_block(&mut self) -> NodeId {
+        self.nested(|parser| {
+            let start = parser.pos;
+            let members = parser.brace_list(Self::member);
+            parser.finish(start, Node::Members { members })
+        })
+    }
+
+    fn variant(&mut self) -> NodeId {
+        let start = self.pos;
+        let attributes = self.attributes();
+        let Some(name) = self.name() else {
+            return self.finish(start, Node::Error);
+        };
+        let fields = if self.at(T::LBrace) {
+            self.brace_list(Self::member)
+        } else {
+            NodeList::EMPTY
+        };
+        self.finish(
+            start,
+            Node::Variant {
+                attributes,
+                name,
+                fields,
+            },
+        )
+    }
+
+    /// `comptime name: ty = value`, at the `comptime`.
+    pub(super) fn comptime_let(&mut self, start: u32, visibility: Visibility) -> NodeId {
+        self.bump();
+        let Some(name) = self.name() else {
+            return self.error_line(start);
+        };
+        let ty = self.eat(T::Colon).then(|| self.ty());
+        self.expect(T::Eq);
+        let value = self.expression();
+        self.finish(
+            start,
+            Node::ComptimeLet {
+                visibility,
+                name,
+                ty,
+                value,
+            },
+        )
+    }
+
+    /// After the opening bracket: items between commas up to `close`, which it takes. A line
+    /// end closes the list too, reported: a missing bracket does not take the lines below.
+    pub(super) fn comma_list(&mut self, close: T, item: fn(&mut Self) -> NodeId) -> NodeList {
+        let mark = self.scratch.len();
+        while !self.at(close) && !self.at(T::Eof) {
+            let node = item(self);
+            self.scratch.push(node);
+            if self.eat(T::Comma) {
+                continue;
+            }
+            if !self.at(close) {
+                self.expected(Expected::CommaOr(close));
+                // Not into a `{`: where the closing bracket is missing, the block after the
+                // list is read as one.
+                self.skip_until(|kind| kind == T::Comma || kind == close || kind == T::LBrace);
+                if self.eat(T::Comma) {
+                    continue;
+                }
+            }
+            break;
+        }
+        self.expect(close);
+        self.list_finish(mark)
+    }
+
+    /// Items between commas in braces, each on lines of its own or not. A `comptime` block
+    /// among them needs no comma after it.
+    pub(super) fn brace_list(&mut self, item: fn(&mut Self) -> NodeId) -> NodeList {
+        if !self.expect(T::LBrace) {
+            return NodeList::EMPTY;
+        }
+        let mark = self.scratch.len();
+        loop {
+            self.skip_newlines();
+            if matches!(self.kind(), T::RBrace | T::Eof) {
+                break;
+            }
+            let before = self.pos;
+            let node = item(self);
+            self.scratch.push(node);
+            let is_block = matches!(self.ast.node(node), Node::Comptime { .. });
+            let is_last = matches!(self.after_newlines(), T::RBrace | T::Eof);
+            if !self.eat(T::Comma) && !is_block && !is_last {
+                // Reported where the comma is missing. At a line's end nothing is skipped, so
+                // the item on the next line is read.
+                self.expected(Expected::CommaOr(T::RBrace));
+                self.skip_until(|kind| kind == T::Comma);
+                self.eat(T::Comma);
+            }
+            self.ensure_progress(before);
+        }
+        self.expect(T::RBrace);
+        self.list_finish(mark)
+    }
+}
+
+#[cfg(test)]
+mod tests;

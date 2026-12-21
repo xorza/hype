@@ -1,0 +1,21 @@
+{
+  "$schema": "https://tree-sitter.github.io/tree-sitter/assets/schemas/config.schema.json",
+  "grammars": [
+    {
+      "name": "hype_mir",
+      "scope": "source.hype.mir",
+      "path": ".",
+      "file-types": [
+        "mir"
+      ]
+    }
+  ],
+  "metadata": {
+    "version": "0.1.0",
+    "license": "MIT OR Apache-2.0",
+    "description": "The function bodies the Hype compiler dumps as MIR",
+    "links": {
+      "repository": "https://github.com/xorza/hype"
+    }
+  }
+}

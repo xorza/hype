@@ -1,0 +1,21 @@
+{
+  "$schema": "https://tree-sitter.github.io/tree-sitter/assets/schemas/config.schema.json",
+  "grammars": [
+    {
+      "name": "hype",
+      "scope": "source.hype",
+      "path": ".",
+      "file-types": [
+        "hype"
+      ]
+    }
+  ],
+  "metadata": {
+    "version": "0.1.0",
+    "license": "MIT OR Apache-2.0",
+    "description": "The Hype programming language",
+    "links": {
+      "repository": "https://github.com/xorza/hype"
+    }
+  }
+}

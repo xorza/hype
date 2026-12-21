@@ -1,0 +1,328 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Hype AST",
+  "scopeName": "text.hype.ast",
+  "patterns": [
+    {
+      "include": "#diagnostic"
+    },
+    {
+      "include": "#remark"
+    },
+    {
+      "include": "#list"
+    },
+    {
+      "include": "#leaf"
+    },
+    {
+      "include": "#node"
+    }
+  ],
+  "repository": {
+    "diagnostic": {
+      "begin": "^([^:\\s][^:]*:[0-9]+:[0-9]+)(:) (error|note)(:) (.*)$",
+      "beginCaptures": {
+        "1": {
+          "name": "markup.underline.link.hype-ast"
+        },
+        "2": {
+          "name": "punctuation.separator.hype-ast"
+        },
+        "3": {
+          "name": "keyword.other.severity.hype-ast"
+        },
+        "4": {
+          "name": "punctuation.separator.hype-ast"
+        }
+      },
+      "end": "^\\s*\\^+\\s*$",
+      "endCaptures": {
+        "0": {
+          "name": "keyword.operator.caret.hype-ast"
+        }
+      },
+      "patterns": [
+        {
+          "begin": "^(?!\\s*\\^+\\s*$)",
+          "end": "$",
+          "contentName": "meta.embedded.line.hype",
+          "patterns": [
+            {
+              "include": "source.hype"
+            }
+          ]
+        }
+      ]
+    },
+    "remark": {
+      "match": "^(note)(:) (.*)$",
+      "captures": {
+        "1": {
+          "name": "keyword.other.severity.hype-ast"
+        },
+        "2": {
+          "name": "punctuation.separator.hype-ast"
+        }
+      }
+    },
+    "list": {
+      "match": "^\\s*([a-z_]+)(:)$",
+      "captures": {
+        "1": {
+          "name": "variable.other.property.hype-ast"
+        },
+        "2": {
+          "name": "punctuation.separator.hype-ast"
+        }
+      }
+    },
+    "leaf": {
+      "patterns": [
+        {
+          "match": "^\\s*(?:([a-z_]+)(:) )?(Int)(?: (.*))?$",
+          "captures": {
+            "1": {
+              "name": "variable.other.property.hype-ast"
+            },
+            "2": {
+              "name": "punctuation.separator.hype-ast"
+            },
+            "3": {
+              "name": "entity.name.type.hype-ast"
+            },
+            "4": {
+              "name": "constant.numeric.hype-ast"
+            }
+          }
+        },
+        {
+          "match": "^\\s*(?:([a-z_]+)(:) )?(Float)(?: (.*))?$",
+          "captures": {
+            "1": {
+              "name": "variable.other.property.hype-ast"
+            },
+            "2": {
+              "name": "punctuation.separator.hype-ast"
+            },
+            "3": {
+              "name": "entity.name.type.hype-ast"
+            },
+            "4": {
+              "name": "constant.numeric.hype-ast"
+            }
+          }
+        },
+        {
+          "match": "^\\s*(?:([a-z_]+)(:) )?(Char)(?: (.*))?$",
+          "captures": {
+            "1": {
+              "name": "variable.other.property.hype-ast"
+            },
+            "2": {
+              "name": "punctuation.separator.hype-ast"
+            },
+            "3": {
+              "name": "entity.name.type.hype-ast"
+            },
+            "4": {
+              "name": "string.unquoted.hype-ast"
+            }
+          }
+        },
+        {
+          "match": "^\\s*(?:([a-z_]+)(:) )?(StrText)(?: (.*))?$",
+          "captures": {
+            "1": {
+              "name": "variable.other.property.hype-ast"
+            },
+            "2": {
+              "name": "punctuation.separator.hype-ast"
+            },
+            "3": {
+              "name": "entity.name.type.hype-ast"
+            },
+            "4": {
+              "name": "string.unquoted.hype-ast"
+            }
+          }
+        },
+        {
+          "match": "^\\s*(?:([a-z_]+)(:) )?(True)(?: (.*))?$",
+          "captures": {
+            "1": {
+              "name": "variable.other.property.hype-ast"
+            },
+            "2": {
+              "name": "punctuation.separator.hype-ast"
+            },
+            "3": {
+              "name": "entity.name.type.hype-ast"
+            },
+            "4": {
+              "name": "constant.language.boolean.hype-ast"
+            }
+          }
+        },
+        {
+          "match": "^\\s*(?:([a-z_]+)(:) )?(False)(?: (.*))?$",
+          "captures": {
+            "1": {
+              "name": "variable.other.property.hype-ast"
+            },
+            "2": {
+              "name": "punctuation.separator.hype-ast"
+            },
+            "3": {
+              "name": "entity.name.type.hype-ast"
+            },
+            "4": {
+              "name": "constant.language.boolean.hype-ast"
+            }
+          }
+        },
+        {
+          "match": "^\\s*(?:([a-z_]+)(:) )?(Name)(?: (.*))?$",
+          "captures": {
+            "1": {
+              "name": "variable.other.property.hype-ast"
+            },
+            "2": {
+              "name": "punctuation.separator.hype-ast"
+            },
+            "3": {
+              "name": "entity.name.type.hype-ast"
+            },
+            "4": {
+              "name": "variable.other.hype-ast"
+            }
+          }
+        },
+        {
+          "match": "^\\s*(?:([a-z_]+)(:) )?(Break)(?: (.*))?$",
+          "captures": {
+            "1": {
+              "name": "variable.other.property.hype-ast"
+            },
+            "2": {
+              "name": "punctuation.separator.hype-ast"
+            },
+            "3": {
+              "name": "entity.name.type.hype-ast"
+            },
+            "4": {
+              "name": "keyword.control.hype-ast"
+            }
+          }
+        },
+        {
+          "match": "^\\s*(?:([a-z_]+)(:) )?(Continue)(?: (.*))?$",
+          "captures": {
+            "1": {
+              "name": "variable.other.property.hype-ast"
+            },
+            "2": {
+              "name": "punctuation.separator.hype-ast"
+            },
+            "3": {
+              "name": "entity.name.type.hype-ast"
+            },
+            "4": {
+              "name": "keyword.control.hype-ast"
+            }
+          }
+        },
+        {
+          "match": "^\\s*(?:([a-z_]+)(:) )?(Wildcard)(?: (.*))?$",
+          "captures": {
+            "1": {
+              "name": "variable.other.property.hype-ast"
+            },
+            "2": {
+              "name": "punctuation.separator.hype-ast"
+            },
+            "3": {
+              "name": "entity.name.type.hype-ast"
+            },
+            "4": {
+              "name": "variable.language.wildcard.hype-ast"
+            }
+          }
+        },
+        {
+          "match": "^\\s*(?:([a-z_]+)(:) )?(Unit)(?: (.*))?$",
+          "captures": {
+            "1": {
+              "name": "variable.other.property.hype-ast"
+            },
+            "2": {
+              "name": "punctuation.separator.hype-ast"
+            },
+            "3": {
+              "name": "entity.name.type.hype-ast"
+            }
+          }
+        },
+        {
+          "match": "^\\s*(?:([a-z_]+)(:) )?(Error)(?: (.*))?$",
+          "captures": {
+            "1": {
+              "name": "variable.other.property.hype-ast"
+            },
+            "2": {
+              "name": "punctuation.separator.hype-ast"
+            },
+            "3": {
+              "name": "invalid.illegal.hype-ast"
+            }
+          }
+        }
+      ]
+    },
+    "node": {
+      "begin": "^\\s*(?:([a-z_]+)(:) )?([A-Z][A-Za-z]*)",
+      "beginCaptures": {
+        "1": {
+          "name": "variable.other.property.hype-ast"
+        },
+        "2": {
+          "name": "punctuation.separator.hype-ast"
+        },
+        "3": {
+          "name": "entity.name.type.hype-ast"
+        }
+      },
+      "end": "$",
+      "patterns": [
+        {
+          "match": "(spec)(=)(.*)$",
+          "captures": {
+            "1": {
+              "name": "entity.other.attribute-name.hype-ast"
+            },
+            "2": {
+              "name": "punctuation.separator.hype-ast"
+            },
+            "3": {
+              "name": "constant.other.hype-ast"
+            }
+          }
+        },
+        {
+          "match": "([a-z_]+)(=)(\\S+)",
+          "captures": {
+            "1": {
+              "name": "entity.other.attribute-name.hype-ast"
+            },
+            "2": {
+              "name": "punctuation.separator.hype-ast"
+            },
+            "3": {
+              "name": "constant.other.hype-ast"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

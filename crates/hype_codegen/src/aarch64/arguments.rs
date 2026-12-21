@@ -1,0 +1,211 @@
+use alloc::vec::Vec;
+
+use hype_sema::{Program, Repr, Scalar, TyId};
+
+use crate::aarch64::inst::FloatSize;
+use crate::aarch64::reg::{FpReg, Reg};
+
+/// How the arguments of one call travel, as AAPCS64 passes them: the first eight integers
+/// and pointers in `x0` to `x7`, the first eight floats in `v0` to `v7`, and the rest in
+/// 8 bytes each of the stack, from the caller's stack pointer upwards. A struct travels as a
+/// pointer to a copy the caller makes in its own frame, which the callee may write to.
+/// Assigned anew for each call and each function, into the same buffer.
+#[derive(Debug, Default)]
+pub(crate) struct Arguments {
+    args: Vec<Arg>,
+    stack_size: u64,
+    copies_size: u64,
+}
+
+/// How one argument travels.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Arg {
+    /// A value of no bytes is not passed.
+    None,
+    Scalar(Scalar, ArgLoc),
+    Copied {
+        /// Where the copy starts in the caller's copies.
+        copy_at: u64,
+        size: u64,
+        pointer: ArgLoc,
+    },
+}
+
+/// Where a value of at most 8 bytes travels.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ArgLoc {
+    Gp(Reg),
+    /// A float, of this size.
+    Fp(FpReg, FloatSize),
+    /// At this many bytes above the caller's stack pointer.
+    Stack(u64),
+}
+
+impl Arguments {
+    /// The bytes of the stack one argument takes.
+    const STACK_SLOT: u64 = 8;
+
+    /// Assigns the arguments of a call of a function that takes `params`.
+    pub(crate) fn assign(&mut self, program: &Program, params: &[TyId]) {
+        self.args.clear();
+        self.stack_size = 0;
+        self.copies_size = 0;
+        // The next register of each kind: past the last, the kind goes to the stack for
+        // good.
+        let (mut gp, mut fp) = (0, 0);
+        for &param in params {
+            let repr = program.repr(param);
+            let float = match repr {
+                Repr::Scalar(Scalar::Float(ty)) => Some(FloatSize::from(ty)),
+                Repr::Scalar(_) | Repr::Aggregate => None,
+            };
+            let next = if float.is_some() { &mut fp } else { &mut gp };
+            let mut loc = || {
+                if *next < Reg::ARGUMENT_COUNT {
+                    *next += 1;
+                    match float {
+                        Some(size) => ArgLoc::Fp(FpReg::v(*next - 1), size),
+                        None => ArgLoc::Gp(Reg::x(*next - 1)),
+                    }
+                } else {
+                    let at = self.stack_size;
+                    // The sizes are held to a frame's bound by the frame, and saturate until
+                    // then.
+                    self.stack_size = at.saturating_add(Self::STACK_SLOT);
+                    ArgLoc::Stack(at)
+                }
+            };
+            self.args.push(match repr {
+                Repr::Scalar(Scalar::Unit) => Arg::None,
+                Repr::Scalar(scalar) => Arg::Scalar(scalar, loc()),
+                Repr::Aggregate => {
+                    let pointer = loc();
+                    let layout = program.layout(param);
+                    let layout = layout.expect("a type of a checked body has its layout");
+                    let copy_at = self.copies_size.checked_next_multiple_of(layout.align);
+                    let copy_at = copy_at.unwrap_or(u64::MAX);
+                    self.copies_size = copy_at.saturating_add(layout.size);
+                    Arg::Copied {
+                        copy_at,
+                        size: layout.size,
+                        pointer,
+                    }
+                }
+            });
+        }
+    }
+
+    /// The arguments, in their order.
+    pub(crate) fn args(&self) -> &[Arg] {
+        &self.args
+    }
+
+    /// The bytes of the stack the arguments take.
+    pub(crate) const fn stack_size(&self) -> u64 {
+        self.stack_size
+    }
+
+    /// The bytes the copies of the structs take.
+    pub(crate) const fn copies_size(&self) -> u64 {
+        self.copies_size
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use hype_syntax::{FloatType, IntType};
+
+    use super::*;
+    use crate::fixture;
+
+    #[test]
+    fn each_kind_fills_its_eight_registers_then_the_stack() {
+        let (program, _) = fixture::program(
+            "struct Pair { x: i64, y: i64 }
+struct Odd { a: u8, b: u8, c: u8 }
+fn mixed(
+    a: i64, x: f64, unit: (), b: bool, pair: Pair, c: u8, d: i64, e: i64, f: i64, g: i64,
+    ninth: i64, y: f32, odd: Odd, tenth: u16,
+    f2: f64, f3: f64, f4: f64, f5: f64, f6: f64, f7: f64, ninth_float: f64, tenth_float: f32,
+) { }
+fn none() { }
+fn main() { }",
+        );
+        let params = |name: &str| {
+            let mut bodies = program.bodies();
+            let (def, _) = bodies.find(|&(def, _)| program.name(def) == name).unwrap();
+            program.signature_types(def).0
+        };
+        let mut arguments = Arguments::default();
+        arguments.assign(&program, params("mixed"));
+
+        let scalar = |arg: Arg| match arg {
+            Arg::Scalar(_, loc) => loc,
+            other => panic!("{other:?}"),
+        };
+        let gp = |n| ArgLoc::Gp(Reg::x(n));
+        let fp = |n| ArgLoc::Fp(FpReg::v(n), FloatSize::D);
+        let args = arguments.args();
+        assert_eq!(args.len(), 22);
+        assert_eq!(scalar(args[0]), gp(0));
+        assert_eq!(scalar(args[1]), fp(0));
+        assert_eq!(scalar(args[11]), ArgLoc::Fp(FpReg::v(1), FloatSize::S));
+        assert_eq!(args[2], Arg::None);
+        assert_eq!(args[3], Arg::Scalar(Scalar::Bool, gp(1)));
+        // A struct is its address, an integer register like any other, and a copy.
+        let pair = Arg::Copied {
+            copy_at: 0,
+            size: 16,
+            pointer: gp(2),
+        };
+        assert_eq!(args[4], pair);
+        for (nth, reg) in (5..10).zip(3..8) {
+            assert_eq!(scalar(args[nth]), gp(reg), "{nth}");
+        }
+        // The ninth integer and what follows it go to the stack, 8 bytes each, while the
+        // floats still have registers.
+        assert_eq!(scalar(args[10]), ArgLoc::Stack(0));
+        assert!(matches!(
+            args[11],
+            Arg::Scalar(Scalar::Float(FloatType::F32), _)
+        ));
+        let odd = Arg::Copied {
+            copy_at: 16,
+            size: 3,
+            pointer: ArgLoc::Stack(8),
+        };
+        assert_eq!(args[12], odd);
+        assert!(matches!(
+            args[13],
+            Arg::Scalar(Scalar::Int(IntType::Bits { .. }), ArgLoc::Stack(16))
+        ));
+        for (nth, reg) in (14..21).zip(2..8) {
+            assert_eq!(scalar(args[nth]), fp(reg), "{nth}");
+        }
+        // The ninth float and the tenth join them there.
+        assert_eq!(scalar(args[20]), ArgLoc::Stack(24));
+        assert_eq!(scalar(args[21]), ArgLoc::Stack(32));
+        assert_eq!(arguments.stack_size(), 40);
+        assert_eq!(arguments.copies_size(), 19);
+
+        // Five structs of 2^62 bytes are more than is counted, and the count stays there.
+        let (huge, _) = fixture::huge();
+        let mut bodies = huge.bodies();
+        let (five, _) = bodies.find(|&(def, _)| huge.name(def) == "five").unwrap();
+        arguments.assign(&huge, huge.signature_types(five).0);
+        let copy_at = |nth: usize| match arguments.args()[nth] {
+            Arg::Copied { copy_at, size, .. } => (copy_at, size),
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(copy_at(0), (0, 1 << 62));
+        assert_eq!(copy_at(3), (3 << 62, 1 << 62));
+        assert_eq!(copy_at(4), (u64::MAX, 1 << 62));
+        assert_eq!(arguments.copies_size(), u64::MAX);
+
+        // The buffer is filled anew.
+        arguments.assign(&program, params("none"));
+        assert_eq!(arguments.args(), []);
+        assert_eq!(arguments.stack_size(), 0);
+        assert_eq!(arguments.copies_size(), 0);
+    }
+}

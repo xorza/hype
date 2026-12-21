@@ -1,6 +1,6 @@
-<p align="center"><img src="assets/logo.svg" alt="Hyperion logo" width="196" height="196"></p>
+<p align="center"><img src="assets/logo.svg" alt="Hype logo" width="196" height="196"></p>
 
-# Hyperion
+# Hype
 
 A safe, strictly typed, compiled programming language with effects in every signature, no global
 state and comptime metaprogramming. Its compiler, `hype`, is one executable with its own backend.

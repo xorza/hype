@@ -1,0 +1,13 @@
+[package]
+name = "hype_source"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Source files, positions in them, and the report that points at one"
+
+[dependencies]
+hype_collections.workspace = true
+
+[lints]
+workspace = true

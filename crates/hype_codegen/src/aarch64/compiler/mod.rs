@@ -1,0 +1,120 @@
+use hype_link::{Object, Relocation, SymbolRef};
+use hype_sema::{DefId, Program};
+
+use crate::aarch64::assembler::{Assembler, TooLarge};
+use crate::aarch64::emitter::{Buffers, Emitter};
+use crate::aarch64::frame::{Frame, FrameTooLarge};
+use crate::aarch64::runtime::{Runtime, System};
+use crate::aarch64::symbols::{Item, Symbols};
+use crate::error::CodegenError;
+
+/// One compilation of a program: the object being filled, and the buffers each function is
+/// written in before it joins the object.
+#[derive(Debug)]
+pub(crate) struct Compiler {
+    /// What the program runs on, which the code that starts and ends it asks.
+    system: System,
+    symbols: Symbols,
+    asm: Assembler,
+    frame: Frame,
+    buffers: Buffers,
+}
+
+impl Compiler {
+    pub(crate) fn new(system: System) -> Self {
+        Self {
+            system,
+            symbols: Symbols::default(),
+            asm: Assembler::default(),
+            frame: Frame::default(),
+            buffers: Buffers::default(),
+        }
+    }
+
+    /// The code of a program: where it starts, then every function `entry` reaches, each
+    /// after the one that first names it.
+    pub(crate) fn compile(
+        mut self,
+        program: &Program,
+        entry: DefId,
+    ) -> Result<Object, CodegenError> {
+        // A function is named once, so this ends after the program's functions and the
+        // three of the runtime.
+        while let Some(item) = self.write_next(program, entry)? {
+            self.add(program, item);
+        }
+        Ok(self.symbols.object)
+    }
+
+    const fn runtime(&mut self) -> Runtime<'_> {
+        Runtime {
+            asm: &mut self.asm,
+            symbols: &mut self.symbols,
+            system: self.system,
+        }
+    }
+
+    /// Writes the code of the next function named into the assembler, in place of what it
+    /// held: the first is where the program starts. `None` when every one named is in the
+    /// object.
+    fn write_next(
+        &mut self,
+        program: &Program,
+        entry: DefId,
+    ) -> Result<Option<Item>, CodegenError> {
+        self.symbols.function(Item::Start);
+        let Some(item) = self.symbols.next() else {
+            return Ok(None);
+        };
+        self.asm.clear();
+        match item {
+            Item::Start => {
+                let main = self.symbols.function(Item::Def(entry));
+                self.runtime().start(SymbolRef::Function(main));
+            }
+            Item::Panic => self.runtime().panic(),
+            Item::DebugI64 => self.runtime().debug_i64(),
+            Item::Def(def) => {
+                let mir = program.mir(def);
+                self.frame
+                    .lay_out(program, mir, self.buffers.arguments())
+                    .map_err(|FrameTooLarge| CodegenError::FrameTooLarge { def })?;
+                let emitter = Emitter {
+                    program,
+                    def,
+                    mir,
+                    frame: &self.frame,
+                    asm: &mut self.asm,
+                    symbols: &mut self.symbols,
+                    buffers: &mut self.buffers,
+                };
+                emitter.emit()?;
+            }
+        }
+        let finished = self.asm.finish();
+        finished.map_err(|TooLarge| match item {
+            Item::Def(def) => CodegenError::FunctionTooLarge { def },
+            Item::Start | Item::Panic | Item::DebugI64 => {
+                unreachable!("the runtime is a few instructions")
+            }
+        })?;
+        Ok(Some(item))
+    }
+
+    /// Moves the function the assembler holds into the object.
+    fn add(&mut self, program: &Program, item: Item) {
+        let start = self.symbols.object.code_len();
+        self.symbols.add(program, item, self.asm.code());
+        for link in self.asm.links() {
+            self.symbols.object.add_relocation(Relocation {
+                offset: start + link.at,
+                kind: link.kind,
+                target: link.target,
+                addend: 0,
+            });
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

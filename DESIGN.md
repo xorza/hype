@@ -1,6 +1,6 @@
-<p align="center"><img src="assets/logo.svg" alt="Hyperion logo" width="196" height="196"></p>
+<p align="center"><img src="assets/logo.svg" alt="Hype logo" width="196" height="196"></p>
 
-# Hyperion
+# Hype
 
 File extension: `.hype`. Library type and function names in the examples are placeholders, and the examples leave out their `use` lines.
 
@@ -18,7 +18,7 @@ File extension: `.hype`. Library type and function names in the examples are pla
 ## Implementation
 
 - Its own compiler and backend in a single executable, `hype`, without LLVM.
-- Written in Rust: a strict compiler catches errors by itself, and porting to Hyperion later is almost mechanical.
+- Written in Rust: a strict compiler catches errors by itself, and porting to Hype later is almost mechanical.
 - No compatibility with Rust libraries.
 - The standard library is not built into the compiler. It is fetched from a repository like any other package.
 - Four commands, each taking a package folder, the current one by default: `hype check` reports errors, `hype interpret` runs the program in the compiler's interpreter, `hype build` writes an executable, `hype run` builds and runs it.
@@ -253,7 +253,7 @@ src/
     map.hype           // module world.map
 ```
 
-The manifest is lines of `key = value`, each value a Hyperion literal. Its keys are `unsafe` and `dependencies`: a named tuple with a field per dependency, the field's name the one `use` paths start with. The standard library is listed like any other package.
+The manifest is lines of `key = value`, each value a Hype literal. Its keys are `unsafe` and `dependencies`: a named tuple with a field per dependency, the field's name the one `use` paths start with. The standard library is listed like any other package.
 
 ```
 unsafe = true

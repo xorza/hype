@@ -1,28 +1,28 @@
-id = "hyperion"
-name = "Hyperion"
+id = "hype"
+name = "Hype"
 version = "0.1.0"
 schema_version = 1
 authors = ["xorza"]
-description = "The Hyperion programming language, and the tree, HIR and MIR dumps of its compiler's tests"
-repository = "https://github.com/xorza/hyperion"
+description = "The Hype programming language, and the tree, HIR and MIR dumps of its compiler's tests"
+repository = "https://github.com/xorza/hype"
 
 # `rev`: the commit of the grammars' last change (`editors/AGENTS.md`).
-[grammars.hyperion]
-repository = "https://github.com/xorza/hyperion"
+[grammars.hype]
+repository = "https://github.com/xorza/hype"
 rev = "6201e0cf3d5ec1d6c4ec94870bba44a651b8c239"
-path = "editors/tree-sitter-hyperion"
+path = "editors/tree-sitter-hype"
 
-[grammars.hyperion_ast]
-repository = "https://github.com/xorza/hyperion"
+[grammars.hype_ast]
+repository = "https://github.com/xorza/hype"
 rev = "6201e0cf3d5ec1d6c4ec94870bba44a651b8c239"
-path = "editors/tree-sitter-hyperion-ast"
+path = "editors/tree-sitter-hype-ast"
 
-[grammars.hyperion_mir]
-repository = "https://github.com/xorza/hyperion"
+[grammars.hype_mir]
+repository = "https://github.com/xorza/hype"
 rev = "6201e0cf3d5ec1d6c4ec94870bba44a651b8c239"
-path = "editors/tree-sitter-hyperion-mir"
+path = "editors/tree-sitter-hype-mir"
 
-[grammars.hyperion_hir]
-repository = "https://github.com/xorza/hyperion"
+[grammars.hype_hir]
+repository = "https://github.com/xorza/hype"
 rev = "6201e0cf3d5ec1d6c4ec94870bba44a651b8c239"
-path = "editors/tree-sitter-hyperion-hir"
+path = "editors/tree-sitter-hype-hir"

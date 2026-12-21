@@ -223,7 +223,7 @@ Facts the architecture proposal cites. Each names its source; nothing here is a 
 - **Checking the deepest tree the parser builds takes under 192 KiB of stack** at the test
   profile on a 64-bit machine, parsing it included: twelve forms nested or chained as far as each
   goes, 84 to 253 levels, pass on a thread of 192 KiB and overflow one of 160 KiB (measured
-  2026-12-21, `hyperion_sema`'s `the_deepest_tree_is_checked_on_a_small_stack`).
+  2026-12-21, `hype_sema`'s `the_deepest_tree_is_checked_on_a_small_stack`).
 
 ## Ownership
 

@@ -1,4 +1,4 @@
-# Hyperion
+# Hype
 
 A programming language and its compiler, written in Rust. [`DESIGN.md`](DESIGN.md) is the
 language: what it states is decided, and its "Not decided yet" list waits for the user. A
@@ -12,20 +12,20 @@ not built into it: it is fetched like any other package.
 The workspace is a virtual manifest over the flat folder `crates/`, a crate where data crosses in
 one direction, each after the crates it uses:
 
-- **`hyperion_collections`** — typed ids, and the flat tables, maps and interners they index.
-- **`hyperion_source`** — source files, positions in them, and the `Diagnostic` a reader sees.
-- **`hyperion_syntax`** — source text to tokens and to a tree: the lexer and the parser.
-- **`hyperion_sema`** — the program being compiled: its packages, modules and trees, what each
+- **`hype_collections`** — typed ids, and the flat tables, maps and interners they index.
+- **`hype_source`** — source files, positions in them, and the `Diagnostic` a reader sees.
+- **`hype_syntax`** — source text to tokens and to a tree: the lexer and the parser.
+- **`hype_sema`** — the program being compiled: its packages, modules and trees, what each
   name in them stands for, each function's body with its types and as the blocks it runs in,
   what is wrong with them, and the interpreter that runs a program with nothing wrong.
-- **`hyperion_link`** — machine code and data, with the places an address goes, to the bytes of
+- **`hype_link`** — machine code and data, with the places an address goes, to the bytes of
   an executable: one file a format. It knows no `Mir` and no type.
-- **`hyperion_codegen`** — a checked program's blocks to machine code for the linker, and the
+- **`hype_codegen`** — a checked program's blocks to machine code for the linker, and the
   few functions no source file holds: where a program starts, what a panic runs. One folder an
   architecture, and in it one file a system for what those functions ask of it.
-- **`hyperion_driver`** — the `hype` binary: the command line, every file read and written, the
+- **`hype_driver`** — the `hype` binary: the command line, every file read and written, the
   order the stages run in, and the one module that asks what machine it is on.
-- **`hyperion_corpus`** — test support, a dev-dependency: a folder of cases with the expected
+- **`hype_corpus`** — test support, a dev-dependency: a folder of cases with the expected
   output beside each, a case split into the files of a package, and the mutations of a case that
   a stage must survive.
 
@@ -38,13 +38,13 @@ Decisions:
   [Large Rust Workspaces](https://matklad.github.io/2021/08/22/large-rust-workspaces.html)
   lays them out and rust-analyzer and ruff do. Refused: a tree of folders, whose grouping drifts
   from the dependency graph it cannot state.
-- **Every crate is `hyperion_<stage>`**, as ruff, oxc and rustc prefix theirs, so no name meets a
+- **Every crate is `hype_<stage>`**, as ruff, oxc and rustc prefix theirs, so no name meets a
   crates.io crate's. The binary alone is named `hype`, through its `[[bin]]` target.
 - **A stage gets its crate with its first code.** Refused: a crate for each planned stage up front,
   empty code the gate cannot hold to anything.
 - **Crates take each other by path through `[workspace.dependencies]`**, and every crate inherits
   `[workspace.package]` and `[lints] workspace = true`.
-- **A stage does no I/O: every crate but `hyperion_driver` and the tests' `hyperion_corpus` is
+- **A stage does no I/O: every crate but `hype_driver` and the tests' `hype_corpus` is
   `#![no_std]` over `alloc`**, with `extern crate std` in its tests alone, so a file read, a
   clock or a thread in a stage fails to compile. The driver reads each file and hands over its text, as
   [sans-I/O](https://sans-io.readthedocs.io/) libraries are built, and a stage runs the same in a
@@ -58,8 +58,8 @@ Decisions:
 - **Every line the compiler builds from is in this repository**, besides `core`, `alloc` and `std`,
   which ship with the toolchain. No dependency from crates.io, a git repository or a path outside
   `crates/`, dev and build dependencies included: DESIGN.md asks for an all-in-one compiler whose
-  port to Hyperion is mechanical, and a port carries no foreign code. As the Zig compiler and TCC
-  hold none. `hyperion_driver`'s `lockfile_holds_only_workspace_crates` holds `Cargo.lock` to the
+  port to Hype is mechanical, and a port carries no foreign code. As the Zig compiler and TCC
+  hold none. `hype_driver`'s `lockfile_holds_only_workspace_crates` holds `Cargo.lock` to the
   folders of `crates/`, and CI's `--locked` keeps the lockfile current.
 - **The project writes its own harnesses**, so `~/.agents/rules/rust.md`'s optional `criterion`
   does not apply: a bench times with `std::time` and `core::hint::black_box`, and an expected-output
@@ -82,12 +82,12 @@ it fast.
 
 - **A corpus test compares each case of a folder with the file beside it** and lists every one
   that differs. `HYPE_BLESS=1 cargo gate-test <name>` writes those files anew, to be read in the
-  diff, as rustc's UI tests are blessed. `hyperion_syntax`'s `tests/syntax/` and
+  diff, as rustc's UI tests are blessed. `hype_syntax`'s `tests/syntax/` and
   `tests/manifest/` hold a tree, `.ast`, for a case that parses, and for one that does not its
-  errors as they print and the tree recovered, `.err`. `hyperion_sema`'s `tests/check/` holds
+  errors as they print and the tree recovered, `.err`. `hype_sema`'s `tests/check/` holds
   each function's body with its types, `.hir`, for a case with no error, and its errors as they
   print, `.err`, for one with any; its `tests/mir/` holds the blocks each body runs in, `.mir`.
-  `hyperion_driver`'s `tests/run/` holds what a program gives however it runs, `.out`: what it
+  `hype_driver`'s `tests/run/` holds what a program gives however it runs, `.out`: what it
   prints, what the compiler says of how it ended, and the status. Beside it `tests/interpret/`
   holds what `hype interpret` alone meets, as its bound on calls, and `tests/build/` the
   programs `hype build` refuses. A case of these is a package: a line `//- world.map` starts the module of that path, `//- package` the

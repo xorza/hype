@@ -1,0 +1,155 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Hype HIR",
+  "scopeName": "source.hype.hir",
+  "patterns": [
+    {
+      "include": "#signature"
+    },
+    {
+      "include": "#expression"
+    }
+  ],
+  "repository": {
+    "signature": {
+      "comment": "`main.log(mut level: u8) -> ()`: a function's path, parameters and result.",
+      "begin": "^(?=[A-Za-z_][A-Za-z0-9_.]*\\()",
+      "end": "$",
+      "patterns": [
+        {
+          "match": "[A-Za-z_][A-Za-z0-9_]*(?=\\.)",
+          "name": "entity.name.namespace.hype-hir"
+        },
+        {
+          "match": "[A-Za-z_][A-Za-z0-9_]*(?=\\()",
+          "name": "entity.name.function.hype-hir"
+        },
+        {
+          "match": "\\.",
+          "name": "punctuation.accessor.hype-hir"
+        },
+        {
+          "match": "\\bmut\\b",
+          "name": "storage.modifier.hype-hir"
+        },
+        {
+          "match": "[A-Za-z_][A-Za-z0-9_]*(?=: )",
+          "name": "variable.parameter.hype-hir"
+        },
+        {
+          "match": "(?<=: )(?:([iu](?:[1-9]|[1-5][0-9]|6[0-4])|[iu]size|f32|f64|bool|Never|\\(\\)|\\{[a-z]+\\})|([A-Za-z_][A-Za-z0-9_]*))(?=[,)]|$)",
+          "captures": {
+            "1": {
+              "name": "support.type.hype-hir"
+            },
+            "2": {
+              "name": "entity.name.type.hype-hir"
+            }
+          }
+        },
+        {
+          "match": "(?<=-> )(?:([iu](?:[1-9]|[1-5][0-9]|6[0-4])|[iu]size|f32|f64|bool|Never|\\(\\)|\\{[a-z]+\\})|([A-Za-z_][A-Za-z0-9_]*))(?=[,)]|$)",
+          "captures": {
+            "1": {
+              "name": "support.type.hype-hir"
+            },
+            "2": {
+              "name": "entity.name.type.hype-hir"
+            }
+          }
+        },
+        {
+          "match": "->",
+          "name": "keyword.operator.arrow.hype-hir"
+        },
+        {
+          "match": ",",
+          "name": "punctuation.separator.comma.hype-hir"
+        },
+        {
+          "match": ":",
+          "name": "punctuation.separator.colon.hype-hir"
+        },
+        {
+          "match": "[()]",
+          "name": "punctuation.brackets.hype-hir"
+        }
+      ]
+    },
+    "expression": {
+      "comment": "`value: Binding n: u32`: a label, a kind and its text, and a type.",
+      "match": "^ +(?:([A-Za-z_][A-Za-z0-9_]*)(: ))?(?:(Literal) (?:(-?(?:[0-9]+\\.[0-9]+(?:e-?[0-9]+)?|[0-9]+e-?[0-9]+|inf|NaN))|(-?[0-9]+)|(true|false)|(\\(\\)))|(Binding) ([A-Za-z_][A-Za-z0-9_]*)|(Let) (?:(mut) )?([A-Za-z_][A-Za-z0-9_]*)|(Call) ([A-Za-z_][A-Za-z0-9_]*)|(Field) ([A-Za-z_][A-Za-z0-9_]*)|(Assign)(?: ([A-Za-z_][A-Za-z0-9_]*))?|(Mul|Div|Rem|Add|Sub|Shl|Shr|BitAnd|BitXor|BitOr|Eq|Ne|Lt|Le|Gt|Ge|Neg|Not|And|Or)|([A-Za-z_][A-Za-z0-9_]*))(: )(?:([iu](?:[1-9]|[1-5][0-9]|6[0-4])|[iu]size|f32|f64|bool|Never|\\(\\)|\\{[a-z]+\\})|([A-Za-z_][A-Za-z0-9_]*))$",
+      "captures": {
+        "1": {
+          "name": "variable.other.property.hype-hir"
+        },
+        "2": {
+          "name": "punctuation.separator.colon.hype-hir"
+        },
+        "3": {
+          "name": "keyword.other.hype-hir"
+        },
+        "4": {
+          "name": "constant.numeric.float.hype-hir"
+        },
+        "5": {
+          "name": "constant.numeric.integer.hype-hir"
+        },
+        "6": {
+          "name": "constant.language.boolean.hype-hir"
+        },
+        "7": {
+          "name": "constant.language.unit.hype-hir"
+        },
+        "8": {
+          "name": "keyword.other.hype-hir"
+        },
+        "9": {
+          "name": "variable.other.hype-hir"
+        },
+        "10": {
+          "name": "keyword.other.hype-hir"
+        },
+        "11": {
+          "name": "storage.modifier.hype-hir"
+        },
+        "12": {
+          "name": "entity.name.variable.hype-hir"
+        },
+        "13": {
+          "name": "keyword.other.hype-hir"
+        },
+        "14": {
+          "name": "entity.name.function.hype-hir"
+        },
+        "15": {
+          "name": "keyword.other.hype-hir"
+        },
+        "16": {
+          "name": "variable.other.property.hype-hir"
+        },
+        "17": {
+          "name": "keyword.other.hype-hir"
+        },
+        "18": {
+          "name": "keyword.operator.hype-hir"
+        },
+        "19": {
+          "name": "keyword.operator.hype-hir"
+        },
+        "20": {
+          "name": "keyword.other.hype-hir"
+        },
+        "21": {
+          "name": "punctuation.separator.colon.hype-hir"
+        },
+        "22": {
+          "name": "support.type.hype-hir"
+        },
+        "23": {
+          "name": "entity.name.type.hype-hir"
+        }
+      }
+    }
+  }
+}

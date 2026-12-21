@@ -1,0 +1,369 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Hype",
+  "scopeName": "source.hype",
+  "patterns": [
+    {
+      "include": "#code"
+    }
+  ],
+  "repository": {
+    "code": {
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "include": "#string"
+        },
+        {
+          "include": "#char"
+        },
+        {
+          "include": "#number"
+        },
+        {
+          "include": "#attribute"
+        },
+        {
+          "include": "#declaration"
+        },
+        {
+          "include": "#member"
+        },
+        {
+          "include": "#keyword"
+        },
+        {
+          "include": "#call"
+        },
+        {
+          "include": "#name"
+        },
+        {
+          "include": "#operator"
+        },
+        {
+          "include": "#punctuation"
+        }
+      ]
+    },
+    "comment": {
+      "match": "(//).*",
+      "name": "comment.line.double-slash.hype",
+      "captures": {
+        "1": {
+          "name": "punctuation.definition.comment.hype"
+        }
+      }
+    },
+    "string": {
+      "begin": "\"",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.definition.string.begin.hype"
+        }
+      },
+      "end": "\"|$",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.definition.string.end.hype"
+        }
+      },
+      "name": "string.quoted.double.hype",
+      "patterns": [
+        {
+          "include": "#escape"
+        },
+        {
+          "match": "\\{\\{|\\}\\}",
+          "name": "constant.character.escape.hype"
+        },
+        {
+          "include": "#substitution"
+        },
+        {
+          "match": "\\}",
+          "name": "invalid.illegal.brace.hype"
+        }
+      ]
+    },
+    "escape": {
+      "patterns": [
+        {
+          "match": "\\\\(?:[nrt0\\\\\\\"']|x[0-9a-fA-F]{2}|u\\{[0-9a-fA-F]{1,6}\\})",
+          "name": "constant.character.escape.hype"
+        },
+        {
+          "match": "\\\\.?",
+          "name": "invalid.illegal.escape.hype"
+        }
+      ]
+    },
+    "substitution": {
+      "begin": "\\{",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.section.interpolation.begin.hype"
+        }
+      },
+      "end": "\\}|(?=\")|$",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.interpolation.end.hype"
+        }
+      },
+      "name": "meta.embedded.line.hype",
+      "patterns": [
+        {
+          "include": "#substitution-group"
+        },
+        {
+          "match": ":[^}\"]*",
+          "name": "constant.other.placeholder.hype"
+        },
+        {
+          "include": "#code"
+        }
+      ]
+    },
+    "substitution-group": {
+      "patterns": [
+        {
+          "begin": "\\(",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.brackets.hype"
+            }
+          },
+          "end": "\\)|(?=\")|$",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.brackets.hype"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#substitution-group"
+            },
+            {
+              "include": "#code"
+            }
+          ]
+        },
+        {
+          "begin": "\\[",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.brackets.hype"
+            }
+          },
+          "end": "\\]|(?=\")|$",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.brackets.hype"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#substitution-group"
+            },
+            {
+              "include": "#code"
+            }
+          ]
+        }
+      ]
+    },
+    "char": {
+      "begin": "'",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.definition.string.begin.hype"
+        }
+      },
+      "end": "'|$",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.definition.string.end.hype"
+        }
+      },
+      "name": "string.quoted.single.hype",
+      "patterns": [
+        {
+          "include": "#escape"
+        }
+      ]
+    },
+    "number": {
+      "patterns": [
+        {
+          "match": "\\b[0-9][0-9_]*(?:\\.[0-9][0-9_]*(?:[eE][+-]?[0-9][0-9_]*)?|[eE][+-]?[0-9][0-9_]*)[A-Za-z0-9_]*",
+          "name": "constant.numeric.float.hype"
+        },
+        {
+          "match": "\\b[0-9][A-Za-z0-9_]*",
+          "name": "constant.numeric.integer.hype"
+        }
+      ]
+    },
+    "attribute": {
+      "match": "(@)\\s*([A-Za-z_][A-Za-z0-9_]*)",
+      "captures": {
+        "1": {
+          "name": "punctuation.definition.attribute.hype"
+        },
+        "2": {
+          "name": "entity.other.attribute-name.hype"
+        }
+      }
+    },
+    "declaration": {
+      "patterns": [
+        {
+          "match": "\\b(fn)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": {
+              "name": "storage.type.function.hype"
+            },
+            "2": {
+              "name": "entity.name.function.hype"
+            }
+          }
+        },
+        {
+          "match": "\\b(struct|enum|trait|effect)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": {
+              "name": "storage.type.hype"
+            },
+            "2": {
+              "name": "entity.name.type.hype"
+            }
+          }
+        },
+        {
+          "match": "\\b(comptime)\\s+(?!(?:if|for)\\b)([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": {
+              "name": "storage.modifier.hype"
+            },
+            "2": {
+              "name": "variable.other.constant.hype"
+            }
+          }
+        }
+      ]
+    },
+    "member": {
+      "patterns": [
+        {
+          "match": "(\\.)\\s*([a-z_][A-Za-z0-9_]*)(?=\\s*\\()",
+          "captures": {
+            "1": {
+              "name": "punctuation.accessor.hype"
+            },
+            "2": {
+              "name": "entity.name.function.method.hype"
+            }
+          }
+        },
+        {
+          "match": "(\\.)\\s*([a-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": {
+              "name": "punctuation.accessor.hype"
+            },
+            "2": {
+              "name": "variable.other.property.hype"
+            }
+          }
+        }
+      ]
+    },
+    "keyword": {
+      "patterns": [
+        {
+          "match": "\\b(?:break|catch|continue|else|fail|for|if|in|loop|match|return|while)\\b",
+          "name": "keyword.control.hype"
+        },
+        {
+          "match": "\\bfn\\b",
+          "name": "storage.type.function.hype"
+        },
+        {
+          "match": "\\b(?:struct|enum|trait|effect|impl)\\b",
+          "name": "storage.type.hype"
+        },
+        {
+          "match": "\\b(?:let|mut|comptime|pub|extern|unsafe|move|dyn)\\b",
+          "name": "storage.modifier.hype"
+        },
+        {
+          "match": "\\b(?:use|uses|with|defer)\\b",
+          "name": "keyword.other.hype"
+        },
+        {
+          "match": "\\b(?:true|false)\\b",
+          "name": "constant.language.boolean.hype"
+        },
+        {
+          "match": "\\bself\\b",
+          "name": "variable.language.self.hype"
+        },
+        {
+          "match": "\\b_\\b",
+          "name": "variable.language.wildcard.hype"
+        }
+      ]
+    },
+    "call": {
+      "match": "\\b[a-z_][A-Za-z0-9_]*(?=\\s*\\()",
+      "name": "entity.name.function.hype"
+    },
+    "name": {
+      "patterns": [
+        {
+          "match": "\\b(?:[iu](?:[1-9]|[1-5][0-9]|6[0-4])|[iu]size|f32|f64|bool|Str|Fmt|Type|Never|Array|Option|Result)\\b",
+          "name": "support.type.hype"
+        },
+        {
+          "match": "\\b(?:Some|None|Ok|Err)\\b",
+          "name": "support.constant.hype"
+        },
+        {
+          "match": "\\b[A-Z][A-Z0-9_]+\\b",
+          "name": "variable.other.constant.hype"
+        },
+        {
+          "match": "\\b[A-Z][A-Za-z0-9_]*\\b",
+          "name": "entity.name.type.hype"
+        }
+      ]
+    },
+    "operator": {
+      "match": "\\.\\.=?|->|=>|<<=?|>>=?|[=!<>]=|&&|\\|\\||[-+*/%&|^]=|[-+*/%&|^!<>=?]",
+      "name": "keyword.operator.hype"
+    },
+    "punctuation": {
+      "patterns": [
+        {
+          "match": ",",
+          "name": "punctuation.separator.comma.hype"
+        },
+        {
+          "match": ":",
+          "name": "punctuation.separator.colon.hype"
+        },
+        {
+          "match": "\\.",
+          "name": "punctuation.accessor.hype"
+        },
+        {
+          "match": "[(){}\\[\\]]",
+          "name": "punctuation.brackets.hype"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,4 @@
+name = "Hype AST"
+grammar = "hype_ast"
+path_suffixes = ["ast", "err"]
+tab_size = 2

@@ -23,7 +23,7 @@ text ─lex→ Tokens ─parse→ Ast ─collect, resolve, check→ Hir ─lower
   operands, where moves, drops, `defer` and `?` are explicit. As rustc's AST, THIR and MIR
   (research: Pipeline). Refused: type checking straight into `Mir`, which leaves the checker
   building a graph while it still infers types; a second tree between `Ast` and `Hir` for name
-  resolution alone, which Hyperion does not need, as it has no macros and no glob imports.
+  resolution alone, which Hype does not need, as it has no macros and no glob imports.
 - **`Hir` lives from the check of a body to its lowering, and is then dropped**, as rustc drops
   its THIR once MIR is built. Signatures are written in full, so no body reads another's `Hir`.
 - **`Mir` is the one definition of what a program does.** The borrow checker, the interpreter and
@@ -41,7 +41,7 @@ text ─lex→ Tokens ─parse→ Ast ─collect, resolve, check→ Hir ─lower
 - **Every form is flat tables addressed by 32-bit ids.** No tree of boxes, no `Rc`, no arena
   lifetimes: a node is a row, a child is an id, a list of children is a run in a side array. As
   Zig's AST, which this layout cut to 13 bytes a node (research: Data layout). It also ports to
-  Hyperion as written, where a reference cannot be stored without a lifetime rule.
+  Hype as written, where a reference cannot be stored without a lifetime rule.
 - **Semantic analysis is driven by demand, one definition at a time, with no query framework.**
   A table per result holds `Lazy::Pending`, `Running` or `Done`; asking for a `Running` one is a
   cycle error. Refused: a fixed pass order, which cannot exist, as a type can name a comptime
@@ -52,9 +52,9 @@ text ─lex→ Tokens ─parse→ Ast ─collect, resolve, check→ Hir ─lower
   returns tables. The driver reads every file once, keeps it for the run, and writes the output
   once. As the sans-I/O shape (research: Tests). This is `DESIGN.md`'s own rule, "a signature
   shows everything a function can affect", held by the compiler for itself.
-- **Every crate but `hyperion_driver` and `hyperion_corpus` is `#![no_std]` with `alloc`**, so
+- **Every crate but `hype_driver` and `hype_corpus` is `#![no_std]` with `alloc`**, so
   rustc refuses a file, a clock, an environment variable or a thread in a stage, and a port to
-  Hyperion replaces `Vec`, `String` and `Box` alone. As wasmparser and gimli build. Cost: `core`'s
+  Hype replaces `Vec`, `String` and `Box` alone. As wasmparser and gimli build. Cost: `core`'s
   float functions only, so a float intrinsic the interpreter needs is written here; a test names
   `std` itself. Refused: std with the I/O modules banned in `clippy.toml`, a list someone keeps
   complete; a rule in `AGENTS.md` alone, which nothing holds.
@@ -110,7 +110,7 @@ states each as the language's rule; this section keeps the reasons and the sourc
   an error, as `DESIGN.md` gives every name one place of declaration.
 - **A package is a folder with a `package.hype` and a `src/`.** `interpret`, `build` and `run`
   need a `fn main` in `src/main.hype`; `check` does not. The manifest is lines of
-  `key = value` whose values are Hyperion literals, read by the compiler's own lexer and
+  `key = value` whose values are Hype literals, read by the compiler's own lexer and
   expression parser, so there is no second grammar, as Zig's `build.zig.zon`. Its keys are
   `unsafe = true`, `DESIGN.md`'s, and `dependencies`, below; an unknown key is an error, an empty file is a package
   with every default, and its errors print with every other, as it is a file of the program. Refused: a `--unsafe` flag until the manifest is designed; a TOML subset or
@@ -183,7 +183,7 @@ states each as the language's rule; this section keeps the reasons and the sourc
   ([Gleam: records](https://tour.gleam.run/data-types/records/)) and Swift a
   memberwise initializer. So a `{` after an expression always opens a block, `if x == limit {`
   has one reading, and `Some(x)` is the same shape. A value has no `Point(x, y)` shorthand, which
-  would read as a call; a label is what tells the two apart, as Hyperion has no named arguments.
+  would read as a call; a label is what tells the two apart, as Hype has no named arguments.
   Declarations keep their braces. This replaced `DESIGN.md`'s first form, `Name { field: value }`. Refused:
   that form with parentheses required in a condition, as Rust and Go; a look past the `{`, which
   Rust refused; `Point.{ x: 0 }`, punctuation for this alone that leaves a tuple and a struct
@@ -360,41 +360,41 @@ states each as the language's rule; this section keeps the reasons and the sourc
 
 | Crate | Holds | Uses |
 |---|---|---|
-| `hyperion_collections` | Typed ids and tables, bit sets, the hasher, the ordered map, interners | — |
-| `hyperion_source` | Source files, spans, line and column, and the report that points into them | collections |
-| `hyperion_syntax` | Lexer, `Tokens`, parser, `Ast`, the tree dump | collections, source |
-| `hyperion_sema` | `Program`: packages and their manifests, definitions, types, `Hir`, `Mir`, moves, drops and borrows, layout, the interpreter, comptime | syntax and below |
-| `hyperion_link` | Code and data with relocations → the bytes of an executable; one file a format | collections |
-| `hyperion_codegen` | `Mir` → machine code, one folder an architecture | sema and below, link |
-| `hyperion_driver` | `hype`: the command line, files, packages, the order of stages, printing | all |
-| `hyperion_corpus` | Test support, a dev-dependency: a folder of cases with expected output beside each | — |
+| `hype_collections` | Typed ids and tables, bit sets, the hasher, the ordered map, interners | — |
+| `hype_source` | Source files, spans, line and column, and the report that points into them | collections |
+| `hype_syntax` | Lexer, `Tokens`, parser, `Ast`, the tree dump | collections, source |
+| `hype_sema` | `Program`: packages and their manifests, definitions, types, `Hir`, `Mir`, moves, drops and borrows, layout, the interpreter, comptime | syntax and below |
+| `hype_link` | Code and data with relocations → the bytes of an executable; one file a format | collections |
+| `hype_codegen` | `Mir` → machine code, one folder an architecture | sema and below, link |
+| `hype_driver` | `hype`: the command line, files, packages, the order of stages, printing | all |
+| `hype_corpus` | Test support, a dev-dependency: a folder of cases with expected output beside each | — |
 
 ```text
-hyperion_collections → hyperion_source → hyperion_syntax → hyperion_sema → hyperion_codegen → hyperion_driver
-hyperion_collections → hyperion_link → hyperion_codegen
+hype_collections → hype_source → hype_syntax → hype_sema → hype_codegen → hype_driver
+hype_collections → hype_link → hype_codegen
 ```
 
 - **A crate boundary sits where data crosses it in one direction.** `Ast` goes up from syntax;
   `Mir` goes up from sema to the backend, which returns bytes and is never called back.
-- **`hyperion_sema` is one crate, because its parts call each other.** Checking a type can
+- **`hype_sema` is one crate, because its parts call each other.** Checking a type can
   evaluate a comptime value, which lowers and interprets a function, which checks its types. As
   rust-analyzer's `hir-ty`, which holds inference, MIR lowering, the MIR interpreter and layout
   (research: Pipeline). Its modules keep a stated order, and that cycle is the one exception.
   Refused: a crate per pass with the calls turned around through a table of function pointers,
   as rustc's queries, or through a trait: dynamic dispatch as the architecture, to split what is
   one recursion.
-- **The borrow checker is a module of `hyperion_sema`**, the last step before a body is `Done`,
+- **The borrow checker is a module of `hype_sema`**, the last step before a body is `Done`,
   so comptime runs no body whose borrows are unchecked: Ownership, under Decisions for batches
   6 to 16, has the order and what was refused.
-- **`hyperion_link` knows no `Mir` and no type.** It takes bytes, symbols and relocations and
+- **`hype_link` knows no `Mir` and no type.** It takes bytes, symbols and relocations and
   writes a file format, so it is tested on its own against exact bytes, and a format is one file
   behind one function.
-- **A position in text and the report about it are one crate**, `hyperion_source`: every crate
-  that names a span also builds a report. Refused: `hyperion_diagnostics` beside it, a split no
+- **A position in text and the report about it are one crate**, `hype_source`: every crate
+  that names a span also builds a report. Refused: `hype_diagnostics` beside it, a split no
   user of either would see.
-- **Later crates, each with its own proposal**: `hyperion_fmt` (the formatter, over `Ast` and the
-  comments between tokens, as `zig fmt`), `hyperion_package` (versions, dependencies, fetching).
-  Until then the manifest's two keys are read in `hyperion_sema`, beside the checks that use them.
+- **Later crates, each with its own proposal**: `hype_fmt` (the formatter, over `Ast` and the
+  comments between tokens, as `zig fmt`), `hype_package` (versions, dependencies, fetching).
+  Until then the manifest's two keys are read in `hype_sema`, beside the checks that use them.
 
 ## Base data types
 
@@ -405,7 +405,7 @@ A small type that a declaration names and this document does not declare, as `Sc
 `ExternCall`, `Callee`, `Frame`, `Import`, `Pat` or `RelocationKind`, is declared in the batch
 that brings its owner.
 
-### `hyperion_collections`
+### `hype_collections`
 
 ```rust
 // id.rs — the index of one `T` in the table that holds it. Stored as index + 1, so
@@ -469,7 +469,7 @@ impl StrInterner { pub fn intern(&mut self, text: &str) -> Id<str>; }
 - **`Interner` is also the set**: a set of values that iterates in order and numbers its members
   is the same structure. Refused: an `IndexSet` beside it.
 
-### `hyperion_source`
+### `hype_source`
 
 ```rust
 // source_file.rs — one file's text, read once. `new` refuses text of 4 GiB or more.
@@ -513,7 +513,7 @@ pub enum SourceError { TooLarge { bytes: u64 } }
 - **Errors only.** `DESIGN.md` makes an unused result an error and names no warning, so
   `Diagnostic` has no severity until a warning exists.
 
-### `hyperion_syntax`
+### `hype_syntax`
 
 ```rust
 // token.rs
@@ -591,7 +591,7 @@ impl SyntaxError { pub fn diagnostic(&self, file: FileId) -> Diagnostic; }
   (research: Syntax). No later stage meets an `Error` node: a program with a syntax error is not
   checked past its syntax, as Decisions under Execution has it.
 
-### `hyperion_sema`
+### `hype_sema`
 
 ```rust
 // program.rs — everything known about the packages being compiled. The one owner.
@@ -662,7 +662,7 @@ pub enum Visibility { Private, Public }
 // ty.rs
 pub type TyId = Id<TyKind>;
 pub enum TyKind {
-    Bool, Char, Int(IntType), Float(FloatType), Str, Unit, Never,   // the number types are `hyperion_syntax`'s
+    Bool, Char, Int(IntType), Float(FloatType), Str, Unit, Never,   // the number types are `hype_syntax`'s
     Type,                                               // what a type is, at comptime
     Ref { mutability: Mutability, pointee: TyId },
     RawPtr { mutability: Mutability, pointee: TyId },
@@ -790,10 +790,10 @@ check → comptime                                        the one cycle
   reference in a `Mir` its region and derives a signature's relations from `DESIGN.md`'s four
   rules.
 
-### `hyperion_link` and `hyperion_codegen`
+### `hype_link` and `hype_codegen`
 
 ```rust
-// hyperion_link
+// hype_link
 pub struct Target { pub arch: Arch, pub os: Os }
 pub enum Arch { Aarch64, X86_64 }
 pub enum Os { Linux, Macos, Windows }
@@ -816,7 +816,7 @@ impl Object {
 }
 pub enum LinkError { Unsupported(Target), TooLarge }
 
-// hyperion_codegen
+// hype_codegen
 pub fn compile(program: &Program, entry: DefId, target: Target) -> Result<Object, CodegenError>;
 pub enum CodegenError { Unsupported(Target), NoExtern { callee: DefId }, FrameTooLarge { def: DefId }, FunctionTooLarge { def: DefId } }
 // aarch64/ — one file a type.
@@ -826,7 +826,7 @@ pub(crate) struct Assembler { code: Vec<u8>, labels: Vec<Option<u32>>, branches:
 pub(crate) struct Arguments { args: Vec<Arg>, stack_size: u64, copies_size: u64 }   // where each argument of one signature travels
 pub(crate) struct Frame { homes: Vec<Home>, copies: u32, result: Option<u32>, size: u32 }
 pub(crate) enum Home { Direct(u32), Indirect(u32) }               // a slot, or a slot that holds the address of the caller's copy
-pub(crate) struct Symbols { object: Object, functions: IndexMap<Item, Id<Function>>, queue: Vec<Item>, written: usize, lines: IndexMap<(PanicKind, FileId, u32), PanicLine>, imports: IndexMap<Import, Id<hyperion_link::Import>>, text: String }
+pub(crate) struct Symbols { object: Object, functions: IndexMap<Item, Id<Function>>, queue: Vec<Item>, written: usize, lines: IndexMap<(PanicKind, FileId, u32), PanicLine>, imports: IndexMap<Import, Id<hype_link::Import>>, text: String }
 pub(crate) enum Item { Start, Panic, DebugI64, Def(DefId) }
 pub(crate) enum Import { Write, Exit }
 // aarch64/runtime/ — the functions no source file holds, and a file a system for what they ask of it.
@@ -839,7 +839,7 @@ pub(crate) struct Compiler { system: System, symbols: Symbols, asm: Assembler, f
 `Target` is a sum of what exists; a pair no backend handles is `Unsupported`, a case of the API
 and not a hole. A function is named by its `DefId` until batch 9 makes instances.
 
-### `hyperion_driver`
+### `hype_driver`
 
 ```rust
 // command.rs — the command line, parsed once.
@@ -869,9 +869,9 @@ pub(crate) fn write_executable(path: &Path, bytes: &[u8]) -> io::Result<()>;
 ## Ownership
 
 ```text
-main                                                    hyperion_driver
+main                                                    hype_driver
 └─ owns Session
-   └─ owns Program                                      hyperion_sema
+   └─ owns Program                                      hype_sema
       ├─ owns Table<SourceFile>                         text, read once
       ├─ owns SideTable<SourceFile, Ast>                one tree a file
       ├─ owns StrInterner, SliceInterner<Symbol>        handle Symbol, PathId
@@ -883,7 +883,7 @@ main                                                    hyperion_driver
       ├─ owns Memory                                    comptime results; handle Origin::Global
       └─ owns Vec<SemaError>
 
-Checker (one body)                                      hyperion_sema, inside Program::check
+Checker (one body)                                      hype_sema, inside Program::check
 ├─ borrows &mut Program, for the check of the body
 └─ owns Hir ─ moved to Lowerer, dropped when the Mir is built
 
@@ -897,14 +897,14 @@ removes a row. A comptime evaluation owns its `Machine` for its duration; what i
 is copied into `Program::globals`, pointers rewritten from `Origin::Machine` to `Origin::Global`,
 and the `Machine` is dropped.
 
-Threads: none at first. The shape leaves one place for them: `hyperion_codegen` per function over
+Threads: none at first. The shape leaves one place for them: `hype_codegen` per function over
 the `&Program` that `check` leaves. Parsing per file is a function of text alone, `Ast::parse`,
 and moves out of `Program::add_module` to run beside it when a measurement asks.
 
 ## Calls
 
 ```text
-hype check <dir>                                        hyperion_driver
+hype check <dir>                                        hype_driver
 ├─ Session::load(&mut self, &Path) -> Result<PackageId, LoadError>          [I/O: reads package.hype and every .hype under src/]
 │  ├─ SourceFile::new(String, String) -> Result<SourceFile, SourceError>
 │  ├─ Program::add_package(&mut self, SourceFile) -> PackageId
@@ -939,7 +939,7 @@ hype interpret <dir>          = check; with no error:
 hype build <dir>              = check; with no error:
 ├─ Session::entry(&self, PackageId) -> Option<InstanceId>
 ├─ Session::build(&self, InstanceId, Target) -> Result<Vec<u8>, BuildError>
-│  ├─ hyperion_codegen::compile(&Program, InstanceId, Target) -> Result<Object, CodegenError>
+│  ├─ hype_codegen::compile(&Program, InstanceId, Target) -> Result<Object, CodegenError>
 │  │  └─ Program::mir(&self, InstanceId), Program::layout(&self, TyId)   per instance reached from `main`
 │  └─ Object::link(&self, Target) -> Result<Vec<u8>, LinkError>
 └─ host::write_executable(&Path, &[u8])                 [I/O: one write]
@@ -981,11 +981,11 @@ stack holds.
 - **A corpus is a folder of `.hype` files with the expected output beside each**, and one test
   per folder runs them all and lists every mismatch. `HYPE_BLESS=1` rewrites the expectations,
   to be read in the diff. As rustc's UI tests and rust-analyzer's parser tests (research: Tests).
-  `hyperion_corpus` holds the walk, the comparison and the rewrite. Folders: `syntax/` and
-  `manifest/` in `hyperion_syntax` (`.ast`, or `.err` for a file that must fail), `check/` in `hyperion_sema`
+  `hype_corpus` holds the walk, the comparison and the rewrite. Folders: `syntax/` and
+  `manifest/` in `hype_syntax` (`.ast`, or `.err` for a file that must fail), `check/` in `hype_sema`
   (`.hir`, each body with its types, or `.err` for a package that must fail; a case is a package,
   its files split at `//- name` lines), `mir/` beside it (`.mir`, each body's blocks), `run/` in
-  `hyperion_driver` (`.out`: what the program printed, what the compiler said of how it ended, and
+  `hype_driver` (`.out`: what the program printed, what the compiler said of how it ended, and
   the status), with `interpret/` and `build/` beside it for what one of the two alone meets: a
   bound of the interpreter, a program that is no executable.
 - **Each `run/` case runs on the interpreter and as an executable**, and both must give the
@@ -1052,7 +1052,7 @@ with its item.
   reference in safe code is the interpreter's to catch, and a second list of errors is merged
   into the one order; that crate called back through a function the driver hands in, dynamic
   dispatch as the architecture; no move on one branch alone, as Austral, which needs no flag,
-  where `DESIGN.md` says ownership works as in Rust. Cost: `hyperion_sema` holds the regions
+  where `DESIGN.md` says ownership works as in Rust. Cost: `hype_sema` holds the regions
   and the loans too.
 - **Borrows are checked as RFC 2094 does**: a region is a set of points of one `Mir`, a
   reference that is live at a point puts the point in its region, an assignment or a call
@@ -1132,7 +1132,7 @@ with its item.
   past an end are `Outcome::Undefined`, as Miri keeps one allocation a `malloc` (research:
   Pipeline). The backend calls the library's allocator, an `@lang` function over `mmap` that
   takes its state as a parameter, and hands it the one zeroed block the runtime reserves: the
-  only static a program has, which no Hyperion code can name. The allocator is tested in the
+  only static a program has, which no Hype code can name. The allocator is tested in the
   interpreter as ordinary code, on a state the test owns. Refused: an allocator written through
   the assembler; an `mmap` for each allocation, a page and a system call apiece.
 - **`hype interpret` runs the program as `aarch64-linux` would, and the driver answers its
@@ -1425,7 +1425,7 @@ every feature lands in the interpreter and, from batch 6, in the backend in the 
   said nothing. The tests the item names for literals are cases of it, `literals`,
   `err_literals` and `err_names`, and `Value`'s unit tests hold the exact ends of the widths 1,
   7, 8 and 64.
-- **Batch 4, `Fixture` and `Mutator` are `hyperion_corpus`'s.** A case of the checker is a
+- **Batch 4, `Fixture` and `Mutator` are `hype_corpus`'s.** A case of the checker is a
   package of several files, and the checker takes the mutations that were the parser's own
   test helper.
 
@@ -1454,7 +1454,7 @@ every feature lands in the interpreter and, from batch 6, in the backend in the 
   function: each check's place is a different line, so a shared tail would need the line passed
   in a register at every branch, an instruction more on the path that does not panic.
 - **Batch 6, `Datum` holds a `DatumKind`**, `ReadOnly` or `Writable`, where the plan had a
-  `Mutability`: the name `hyperion_sema` uses for a binding. `Object` holds the functions' names
+  `Mutability`: the name `hype_sema` uses for a binding. `Object` holds the functions' names
   for the symbol table and no `entry`: the first function added is where the program starts.
 - **Batch 6, the driver's errors.** `RunError` is `NotStarted` and `Ended`, where the plan had
   `ForeignTarget` and `Io`: `hype run` names no target, so a machine that is none is
@@ -1513,9 +1513,9 @@ Taken while the plan was carried out; each stays when its item is deleted.
 - **`self` and `Self` are names, not keywords.** `DESIGN.md` writes `self` as a parameter with
   its type, like any other, so the checker resolves both. `move` is a keyword, also after a
   dot, where the parser takes it as the operation's name.
-- **The number types are declared in `hyperion_syntax`**, as `NumberType`, with the one function
+- **The number types are declared in `hype_syntax`**, as `NumberType`, with the one function
   that reads a type's name: a literal's suffix and a type written in a signature spell the same
-  names. `hyperion_sema`'s `TyKind` holds these types in place of the `IntTy` first declared
+  names. `hype_sema`'s `TyKind` holds these types in place of the `IntTy` first declared
   there.
 - **A carriage return is blank between tokens and ends a line inside a string**, so a file with
   `\r\n` line ends lexes as one with `\n`, and the `Newline` token is the `\n`.
@@ -1536,11 +1536,11 @@ Taken while the plan was carried out; each stays when its item is deleted.
 - **An offset inside a character has the line and column of the character's start.** Refused: a
   panic, as `str` slicing gives: a span is data from a stage, and a report of an error is no
   place for a second one.
-- **`hyperion_collections::index` is the one place a `u32` index, count or offset becomes a
+- **`hype_collections::index` is the one place a `u32` index, count or offset becomes a
   `usize` and back**: `to_usize` is lossless on every host the compiler runs on, and `from_usize`
   panics past 32 bits, which the bounds above rule out. Refused: `as` at each site, which states
   no reason; `usize::try_from` at each site, an error no host produces.
-- **`hyperion_source` joins `[workspace.dependencies]` with its first user**, as cargo's
+- **`hype_source` joins `[workspace.dependencies]` with its first user**, as cargo's
   `unused_workspace_dependencies` fails the gate on an entry no crate takes.
 
 - **The parser's errors are deduplicated by token**: a second error at the token of the last

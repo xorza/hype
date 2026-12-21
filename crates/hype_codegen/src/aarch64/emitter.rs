@@ -1,0 +1,915 @@
+use alloc::vec::Vec;
+
+use hype_collections::index;
+use hype_link::SymbolRef;
+use hype_sema::{
+    BinOp, BlockId, DefId, Mir, Operand, PanicKind, Place, Program, Repr, Rvalue, Scalar, Slot,
+    Statement, Terminator, TyId, UnOp,
+};
+use hype_syntax::{FloatType, IntType, NodeId, Signedness};
+
+use crate::aarch64::arguments::{Arg, ArgLoc, Arguments};
+use crate::aarch64::assembler::{Assembler, Label};
+use crate::aarch64::frame::{Frame, Home};
+use crate::aarch64::inst::{
+    BinaryOp, Cond, Extension, FloatOp, FloatSize, ImmOp, Inst, LoadKind, MulAddOp, Width,
+};
+use crate::aarch64::reg::{FpReg, Reg};
+use crate::aarch64::symbols::{Item, Symbols};
+use crate::error::CodegenError;
+
+/// Writes the code of one function from its `Mir`, in one pass: a statement loads its
+/// operands from their slots into `x9` and `x10`, computes, and stores the result, as
+/// Ghuloum's compiler keeps every value on the stack. `x16` holds the address written to and
+/// `x17` the address read from, where an instruction does not reach one from the stack
+/// pointer.
+#[derive(Debug)]
+pub(crate) struct Emitter<'a> {
+    pub(crate) program: &'a Program,
+    pub(crate) def: DefId,
+    pub(crate) mir: &'a Mir,
+    pub(crate) frame: &'a Frame,
+    pub(crate) asm: &'a mut Assembler,
+    pub(crate) symbols: &'a mut Symbols,
+    pub(crate) buffers: &'a mut Buffers,
+}
+
+/// What an emitter fills for one function and the next one fills again.
+#[derive(Debug, Default)]
+pub(crate) struct Buffers {
+    arguments: Arguments,
+    /// The label of each block, by its index.
+    blocks: Vec<Label>,
+    /// The index of the block being written.
+    current: u32,
+    checks: Vec<Check>,
+}
+
+/// A check that failed: the code after the function's last block that panics for it.
+#[derive(Debug, Clone, Copy)]
+struct Check {
+    kind: PanicKind,
+    /// The operation that is checked.
+    node: NodeId,
+    label: Label,
+}
+
+/// An address: a register and a number of bytes above it, below 2^24.
+#[derive(Debug, Clone, Copy)]
+struct Mem {
+    base: Reg,
+    offset: u32,
+}
+
+impl Buffers {
+    /// The buffer a frame is laid out with.
+    pub(crate) const fn arguments(&mut self) -> &mut Arguments {
+        &mut self.arguments
+    }
+}
+
+impl Emitter<'_> {
+    /// How far apart the stack's pages are touched as a frame grows: the smallest page an
+    /// aarch64 kernel runs, so no step is over the pages that guard the stack's end.
+    const PROBE_STEP: u32 = 4096;
+    /// The bytes the caller's frame pointer and the address to return to take.
+    const RECORD_SIZE: u32 = 16;
+    /// The most bytes of a struct copied by an instruction for each 8 of them; a longer one
+    /// is copied by a loop.
+    const COPY_UNROLLED_MAX: u64 = 64;
+
+    /// The operands of an operation and its result.
+    const LHS: Reg = Reg::X9;
+    const RHS: Reg = Reg::X10;
+    const TEMP: Reg = Reg::X11;
+    /// The address written to, and the address read from.
+    const TO: Reg = Reg::X16;
+    const FROM: Reg = Reg::X17;
+
+    pub(crate) fn emit(mut self) -> Result<(), CodegenError> {
+        let Self { program, mir, .. } = self;
+        self.buffers.blocks.clear();
+        self.buffers.checks.clear();
+        for _ in mir.blocks.ids() {
+            let label = self.asm.label();
+            self.buffers.blocks.push(label);
+        }
+
+        self.prologue();
+        for (id, block) in mir.blocks.ids().zip(&mir.blocks) {
+            self.buffers.current = id.index();
+            self.asm.bind(self.block(id));
+            for statement in block.statements.clone() {
+                let node = mir.nodes[index::to_usize(statement)];
+                let Statement::Assign(place, rvalue) = mir.statements[index::to_usize(statement)];
+                self.assign(place, rvalue, node);
+            }
+            self.terminator(block.terminator)?;
+        }
+
+        // Each check's failure: the line it prints, then the routine that never returns.
+        for nth in 0..self.buffers.checks.len() {
+            let Check { kind, node, label } = self.buffers.checks[nth];
+            self.asm.bind(label);
+            let at = program.location(self.def, node);
+            let line = self.symbols.panic_line(program, kind, at);
+            self.asm.address_of(Reg::X0, SymbolRef::Datum(line.datum));
+            self.asm.mov_imm(Reg::X1, u64::from(line.len));
+            let panic = self.symbols.function(Item::Panic);
+            self.asm.jump(SymbolRef::Function(panic));
+        }
+        Ok(())
+    }
+
+    fn block(&self, block: BlockId) -> Label {
+        self.buffers.blocks[index::to_usize(block.index())]
+    }
+
+    /// Goes on at a block: by a branch, unless it is the one written next.
+    fn goto(&mut self, block: BlockId) {
+        if block.index() != self.buffers.current + 1 {
+            self.asm.branch(self.block(block));
+        }
+    }
+
+    /// The frame is made and every parameter is in its slot.
+    fn prologue(&mut self) {
+        let Self { program, mir, .. } = *self;
+        self.asm.push(Inst::StpPre {
+            rt: Reg::FP,
+            rt2: Reg::LR,
+            base: Reg::SP,
+            offset: -16,
+        });
+        self.asm.offset(ImmOp::Add, Reg::FP, Reg::SP, 0);
+        self.grow();
+        if let Some(result) = self.frame.result() {
+            self.store(Width::X, Reg::X8, Self::slot(result));
+        }
+
+        let (params, _) = program.signature_types(self.def);
+        self.buffers.arguments.assign(program, params);
+        for nth in 0..mir.param_count {
+            let (Home::Direct(at) | Home::Indirect(at)) = self.frame.home(Mir::param(nth));
+            let (size, loc) = match self.buffers.arguments.args()[index::to_usize(nth)] {
+                Arg::None => continue,
+                Arg::Scalar(scalar, loc) => (scalar.size(), loc),
+                Arg::Copied { pointer, .. } => (8, pointer),
+            };
+            let value = match loc {
+                ArgLoc::Gp(reg) => reg,
+                ArgLoc::Fp(reg, size) => {
+                    self.asm.push(Inst::FmovFromFp {
+                        size,
+                        rd: Self::LHS,
+                        rn: reg,
+                    });
+                    Self::LHS
+                }
+                ArgLoc::Stack(offset) => {
+                    // Above this frame and the two registers saved over it.
+                    let offset = Self::in_frame(offset) + Self::RECORD_SIZE;
+                    let base = Reg::FP;
+                    self.load(LoadKind::X, Self::LHS, Mem { base, offset });
+                    Self::LHS
+                }
+            };
+            self.store(Width::of(size), value, Self::slot(at));
+        }
+    }
+
+    /// Moves the stack pointer down by the frame's size, and writes to every page on the way
+    /// where that is more than one: the write that leaves the stack is in the pages that
+    /// guard its end, and ends the program, where a step over them would write to another
+    /// mapping.
+    fn grow(&mut self) {
+        let size = self.frame.size();
+        if size == 0 {
+            return;
+        }
+        if size + Self::RECORD_SIZE <= Self::PROBE_STEP {
+            // The two registers saved are a write at the top of this page's worth.
+            self.asm.offset(ImmOp::Sub, Reg::SP, Reg::SP, size);
+            return;
+        }
+        let touch = Inst::Store {
+            width: Width::X,
+            rt: Reg::ZR,
+            base: Reg::SP,
+            offset: 0,
+        };
+        let (steps, rest) = (size / Self::PROBE_STEP, size % Self::PROBE_STEP);
+        if steps > 0 {
+            let counter = Self::TO;
+            self.asm.mov_imm(counter, u64::from(steps));
+            let step = self.asm.label();
+            self.asm.bind(step);
+            self.asm
+                .offset(ImmOp::Sub, Reg::SP, Reg::SP, Self::PROBE_STEP);
+            self.asm.push(touch);
+            self.asm.push(Inst::Imm {
+                op: ImmOp::Subs,
+                rd: counter,
+                rn: counter,
+                imm: 1,
+            });
+            self.asm.branch_if(Cond::Ne, step);
+        }
+        if rest > 0 {
+            self.asm.offset(ImmOp::Sub, Reg::SP, Reg::SP, rest);
+            self.asm.push(touch);
+        }
+    }
+
+    /// An offset the frame's bound holds below 2^24.
+    fn in_frame(offset: u64) -> u32 {
+        let offset = u32::try_from(offset).ok();
+        let offset = offset.filter(|&offset| offset <= Frame::SIZE_MAX);
+        offset.expect("an offset of a frame that was laid out is inside it")
+    }
+
+    /// The slot at a number of bytes above the stack pointer.
+    const fn slot(offset: u32) -> Mem {
+        let base = Reg::SP;
+        Mem { base, offset }
+    }
+
+    /// A load from an address. Where the instruction does not reach it, the register loaded
+    /// holds the address first.
+    fn load(&mut self, kind: LoadKind, rt: Reg, mem: Mem) {
+        let Mem {
+            mut base,
+            mut offset,
+        } = mem;
+        if !Inst::is_scaled(offset, kind.width()) {
+            self.asm.offset(ImmOp::Add, rt, base, offset);
+            (base, offset) = (rt, 0);
+        }
+        self.asm.push(Inst::Load {
+            kind,
+            rt,
+            base,
+            offset,
+        });
+    }
+
+    /// A store to an address. Where the instruction does not reach it, `x16` holds the
+    /// address first.
+    fn store(&mut self, width: Width, rt: Reg, mem: Mem) {
+        let Mem {
+            mut base,
+            mut offset,
+        } = mem;
+        if !Inst::is_scaled(offset, width) {
+            assert_ne!(rt, Self::TO, "the address would replace the value");
+            self.asm.offset(ImmOp::Add, Self::TO, base, offset);
+            (base, offset) = (Self::TO, 0);
+        }
+        self.asm.push(Inst::Store {
+            width,
+            rt,
+            base,
+            offset,
+        });
+    }
+
+    /// `rd` is an address.
+    fn address(&mut self, rd: Reg, mem: Mem) {
+        if mem.base != rd || mem.offset != 0 {
+            self.asm.offset(ImmOp::Add, rd, mem.base, mem.offset);
+        }
+    }
+
+    /// Where a place is, and the type of what it holds. `scratch` holds the pointer to a
+    /// local that is reached through one.
+    fn place(&mut self, place: Place, scratch: Reg) -> (Mem, TyId) {
+        let Slot { offset, ty } = self.mir.locate(self.program, place);
+        let offset = Self::in_frame(offset);
+        let mem = match self.frame.home(place.local) {
+            Home::Direct(at) => Self::slot(at + offset),
+            Home::Indirect(at) => {
+                self.load(LoadKind::X, scratch, Self::slot(at));
+                let base = scratch;
+                Mem { base, offset }
+            }
+        };
+        (mem, ty)
+    }
+
+    /// How a value held as a scalar is.
+    fn scalar(&self, ty: TyId) -> Scalar {
+        match self.program.repr(ty) {
+            Repr::Scalar(scalar) => scalar,
+            Repr::Aggregate => unreachable!("a struct is no operand of an operation"),
+        }
+    }
+
+    /// The load that fills a register with a scalar from its slot, extended as its type
+    /// says.
+    fn load_scalar(&mut self, scalar: Scalar, rt: Reg, mem: Mem) {
+        let extension = match scalar {
+            Scalar::Unit => return,
+            Scalar::Int(ty) => Self::extension(ty),
+            Scalar::Bool | Scalar::Float(_) => Extension::Zero,
+        };
+        self.load(LoadKind::of(scalar.size(), extension), rt, mem);
+    }
+
+    fn store_scalar(&mut self, scalar: Scalar, rt: Reg, mem: Mem) {
+        if scalar != Scalar::Unit {
+            self.store(Width::of(scalar.size()), rt, mem);
+        }
+    }
+
+    /// `rt` holds an operand that is a scalar, which is returned.
+    fn operand(&mut self, operand: Operand, rt: Reg) -> Scalar {
+        match operand {
+            Operand::Const(value) => {
+                let value = self.program.value(value);
+                if value.scalar() != Scalar::Unit {
+                    self.asm.mov_imm(rt, value.bits());
+                }
+                value.scalar()
+            }
+            Operand::Copy(place) | Operand::Move(place) => {
+                let (mem, ty) = self.place(place, Self::FROM);
+                let scalar = self.scalar(ty);
+                self.load_scalar(scalar, rt, mem);
+                scalar
+            }
+        }
+    }
+
+    /// `x17` holds the address of an operand that is a struct.
+    fn operand_address(&mut self, operand: Operand) {
+        let (Operand::Copy(place) | Operand::Move(place)) = operand else {
+            unreachable!("a struct is no constant");
+        };
+        let (mem, _) = self.place(place, Self::FROM);
+        self.address(Self::FROM, mem);
+    }
+
+    /// Writes an operand of the type `ty` to a place, `inside` bytes into it.
+    fn write(&mut self, place: Place, inside: u64, ty: TyId, operand: Operand) {
+        let to = |emitter: &mut Self| {
+            let (Mem { base, offset }, _) = emitter.place(place, Self::TO);
+            let offset = offset + Self::in_frame(inside);
+            Mem { base, offset }
+        };
+        match self.program.repr(ty) {
+            Repr::Scalar(scalar) => {
+                self.operand(operand, Self::LHS);
+                let to = to(self);
+                self.store_scalar(scalar, Self::LHS, to);
+            }
+            Repr::Aggregate => {
+                self.operand_address(operand);
+                let to = to(self);
+                self.address(Self::TO, to);
+                self.copy(self.size(ty));
+            }
+        }
+    }
+
+    fn size(&self, ty: TyId) -> u64 {
+        let layout = self.program.layout(ty);
+        layout
+            .expect("a type of a checked body has its layout")
+            .size
+    }
+
+    /// Copies `size` bytes from the address in `x17` to the one in `x16`, which do not
+    /// overlap unless they are equal. Both registers, `x9` and `x10` are lost.
+    fn copy(&mut self, size: u64) {
+        let (to, from, data) = (Self::TO, Self::FROM, Self::RHS);
+        let chunk = |emitter: &mut Self, width: Width, offset: u32| {
+            let (kind, rt) = (
+                LoadKind::of(u64::from(width.bytes()), Extension::Zero),
+                data,
+            );
+            let base = from;
+            emitter.asm.push(Inst::Load {
+                kind,
+                rt,
+                base,
+                offset,
+            });
+            let base = to;
+            emitter.asm.push(Inst::Store {
+                width,
+                rt,
+                base,
+                offset,
+            });
+        };
+        let (words, rest) = (size / 8, size % 8);
+        // Where the bytes after the words start, from the two addresses.
+        let mut offset = 0;
+        if size <= Self::COPY_UNROLLED_MAX {
+            for _ in 0..words {
+                chunk(self, Width::X, offset);
+                offset += 8;
+            }
+        } else {
+            let (counter, step) = (Self::LHS, self.asm.label());
+            self.asm.mov_imm(counter, words);
+            self.asm.bind(step);
+            chunk(self, Width::X, 0);
+            for (op, rd) in [(ImmOp::Add, from), (ImmOp::Add, to), (ImmOp::Subs, counter)] {
+                let (rn, imm) = (rd, if rd == counter { 1 } else { 8 });
+                self.asm.push(Inst::Imm { op, rd, rn, imm });
+            }
+            self.asm.branch_if(Cond::Ne, step);
+        }
+        for width in [Width::W, Width::H, Width::B] {
+            if rest & u64::from(width.bytes()) != 0 {
+                chunk(self, width, offset);
+                offset += width.bytes();
+            }
+        }
+    }
+
+    fn assign(&mut self, place: Place, rvalue: Rvalue, node: NodeId) {
+        let Self { program, mir, .. } = *self;
+        let scalar = match rvalue {
+            Rvalue::Use(operand) => {
+                let ty = mir.locate(program, place).ty;
+                self.write(place, 0, ty, operand);
+                return;
+            }
+            Rvalue::Aggregate { ty, fields } => {
+                for (nth, &operand) in (0..).zip(mir.operands(fields)) {
+                    let field = program.field_slot(ty, nth);
+                    self.write(place, field.offset, field.ty, operand);
+                }
+                return;
+            }
+            Rvalue::Binary { op, lhs, rhs } => {
+                let scalar = self.operand(lhs, Self::LHS);
+                self.operand(rhs, Self::RHS);
+                self.binary(op, scalar, node);
+                if op.is_comparison() {
+                    Scalar::Bool
+                } else {
+                    scalar
+                }
+            }
+            Rvalue::Unary { op, operand } => {
+                let scalar = self.operand(operand, Self::LHS);
+                self.unary(op, scalar, node);
+                scalar
+            }
+        };
+        let (to, _) = self.place(place, Self::TO);
+        self.store_scalar(scalar, Self::LHS, to);
+    }
+
+    /// Branches to the code that panics where a condition holds.
+    fn check(&mut self, cond: Cond, kind: PanicKind, node: NodeId) {
+        // An operation with two checks of one kind, as a product has, writes one after the
+        // other, and they share the code.
+        let checks = &mut self.buffers.checks;
+        let label = match checks.last() {
+            Some(check) if check.kind == kind && check.node == node => check.label,
+            _ => {
+                let label = self.asm.label();
+                checks.push(Check { kind, node, label });
+                label
+            }
+        };
+        self.asm.branch_if(cond, label);
+    }
+
+    /// Panics unless `x9` is a value of an integer type narrower than a register: unless
+    /// extending its low bits as the type says gives it back.
+    fn check_fits(&mut self, ty: IntType, node: NodeId) {
+        let (value, extended) = (Self::LHS, Self::TEMP);
+        self.asm.push(Inst::extend(
+            Self::extension(ty),
+            extended,
+            value,
+            ty.bits(),
+        ));
+        self.asm.push(Inst::cmp(extended, value));
+        self.check(Cond::Ne, PanicKind::Overflow, node);
+    }
+
+    /// What an integer type's sign picks.
+    fn by_sign<T>(ty: IntType, signed: T, unsigned: T) -> T {
+        match ty.signedness() {
+            Signedness::Signed => signed,
+            Signedness::Unsigned => unsigned,
+        }
+    }
+
+    fn extension(ty: IntType) -> Extension {
+        Self::by_sign(ty, Extension::Sign, Extension::Zero)
+    }
+
+    /// `x9 = x9 op x10`, each held as `scalar` is.
+    fn binary(&mut self, op: BinOp, scalar: Scalar, node: NodeId) {
+        match scalar {
+            Scalar::Int(ty) => self.binary_int(op, ty, node),
+            Scalar::Float(ty) => self.binary_float(op, ty),
+            Scalar::Bool => {
+                let cond = match op {
+                    BinOp::Eq => Cond::Eq,
+                    BinOp::Ne => Cond::Ne,
+                    _ => unreachable!("{op:?} takes no `bool`"),
+                };
+                self.asm.push(Inst::cmp(Self::LHS, Self::RHS));
+                self.asm.push(Inst::Cset {
+                    rd: Self::LHS,
+                    cond,
+                });
+            }
+            Scalar::Unit => unreachable!("no operator takes `()`"),
+        }
+    }
+
+    /// An integer is held extended to 64 bits as its type says, so an operation on 64 bits
+    /// gives the exact result of a narrower type, which is then held to the type's range.
+    fn binary_int(&mut self, op: BinOp, ty: IntType, node: NodeId) {
+        let (lhs, rhs, temp) = (Self::LHS, Self::RHS, Self::TEMP);
+        let is_signed = ty.signedness() == Signedness::Signed;
+        let is_full = ty.bits() == 64;
+        let signed = |signed: Cond, unsigned: Cond| Self::by_sign(ty, signed, unsigned);
+        match op {
+            BinOp::Add | BinOp::Sub if is_full => {
+                // The flags say whether 64 bits held the result: the overflow of a signed
+                // one, the carry of an unsigned sum and the borrow of an unsigned difference.
+                let (op, carry) = match op {
+                    BinOp::Add => (BinaryOp::Adds, Cond::Hs),
+                    _ => (BinaryOp::Subs, Cond::Lo),
+                };
+                self.asm.binary(op, lhs, lhs, rhs);
+                self.check(signed(Cond::Vs, carry), PanicKind::Overflow, node);
+            }
+            BinOp::Add | BinOp::Sub => {
+                let op = match op {
+                    BinOp::Add => BinaryOp::Add,
+                    _ => BinaryOp::Sub,
+                };
+                self.asm.binary(op, lhs, lhs, rhs);
+                self.check_fits(ty, node);
+            }
+            BinOp::Mul => {
+                // The product has 128 bits: the high half must be what extends the low one.
+                self.asm.push(Inst::MulAdd {
+                    op: MulAddOp::Madd,
+                    rd: temp,
+                    rn: lhs,
+                    rm: rhs,
+                    ra: Reg::ZR,
+                });
+                if is_signed {
+                    self.asm.binary(BinaryOp::Smulh, rhs, lhs, rhs);
+                    self.asm.push(Inst::sign_of(lhs, temp));
+                    self.asm.push(Inst::cmp(rhs, lhs));
+                } else {
+                    self.asm.binary(BinaryOp::Umulh, rhs, lhs, rhs);
+                    self.asm.push(Inst::cmp_imm(rhs, 0));
+                }
+                self.check(Cond::Ne, PanicKind::Overflow, node);
+                self.asm.push(Inst::mov(lhs, temp));
+                if !is_full {
+                    self.check_fits(ty, node);
+                }
+            }
+            BinOp::Div | BinOp::Rem => {
+                self.asm.push(Inst::cmp_imm(rhs, 0));
+                self.check(Cond::Eq, PanicKind::DivisionByZero, node);
+                let divide = Self::by_sign(ty, BinaryOp::Sdiv, BinaryOp::Udiv);
+                if op == BinOp::Rem {
+                    // The least value by -1 gives a quotient that wraps or is too wide, and
+                    // the remainder 0 from either.
+                    self.asm.binary(divide, temp, lhs, rhs);
+                    self.asm.push(Inst::MulAdd {
+                        op: MulAddOp::Msub,
+                        rd: lhs,
+                        rn: temp,
+                        rm: rhs,
+                        ra: lhs,
+                    });
+                } else if is_signed && is_full {
+                    // The least value by -1 is the one quotient 64 bits do not hold:
+                    // `rhs + 1` is zero, and then `lhs - 1` overflows.
+                    self.asm.push(Inst::Imm {
+                        op: ImmOp::Adds,
+                        rd: Reg::ZR,
+                        rn: rhs,
+                        imm: 1,
+                    });
+                    self.asm.push(Inst::Ccmp {
+                        rn: lhs,
+                        imm: 1,
+                        nzcv: 0,
+                        cond: Cond::Eq,
+                    });
+                    self.check(Cond::Vs, PanicKind::Overflow, node);
+                    self.asm.binary(divide, lhs, lhs, rhs);
+                } else {
+                    self.asm.binary(divide, lhs, lhs, rhs);
+                    if is_signed {
+                        self.check_fits(ty, node);
+                    }
+                }
+            }
+            BinOp::Shl | BinOp::Shr => {
+                // A count below zero is, read without its sign, past every width.
+                self.asm.push(Inst::cmp_imm(rhs, u32::from(ty.bits())));
+                self.check(Cond::Hs, PanicKind::Overflow, node);
+                if op == BinOp::Shl {
+                    self.asm.binary(BinaryOp::Lsl, lhs, lhs, rhs);
+                    if !is_full {
+                        // The bits shifted out of the type are dropped.
+                        let extension = Self::extension(ty);
+                        self.asm.push(Inst::extend(extension, lhs, lhs, ty.bits()));
+                    }
+                } else {
+                    let shift = Self::by_sign(ty, BinaryOp::Asr, BinaryOp::Lsr);
+                    self.asm.binary(shift, lhs, lhs, rhs);
+                }
+            }
+            BinOp::BitAnd | BinOp::BitXor | BinOp::BitOr => {
+                let op = match op {
+                    BinOp::BitAnd => BinaryOp::And,
+                    BinOp::BitXor => BinaryOp::Eor,
+                    _ => BinaryOp::Orr,
+                };
+                self.asm.binary(op, lhs, lhs, rhs);
+            }
+            BinOp::Eq | BinOp::Ne | BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge => {
+                let cond = match op {
+                    BinOp::Eq => Cond::Eq,
+                    BinOp::Ne => Cond::Ne,
+                    BinOp::Lt => signed(Cond::Lt, Cond::Lo),
+                    BinOp::Le => signed(Cond::Le, Cond::Ls),
+                    BinOp::Gt => signed(Cond::Gt, Cond::Hi),
+                    _ => signed(Cond::Ge, Cond::Hs),
+                };
+                self.asm.push(Inst::cmp(lhs, rhs));
+                self.asm.push(Inst::Cset { rd: lhs, cond });
+            }
+        }
+    }
+
+    /// A float is held as its bits, and computed with in `v0` and `v1`.
+    fn binary_float(&mut self, op: BinOp, ty: FloatType) {
+        let size = FloatSize::from(ty);
+        let (rd, rn, rm) = (FpReg::V0, FpReg::V0, FpReg::V1);
+        for (fp, gp) in [(rn, Self::LHS), (rm, Self::RHS)] {
+            self.asm.push(Inst::FmovToFp {
+                size,
+                rd: fp,
+                rn: gp,
+            });
+        }
+        let op = match op {
+            BinOp::Add => FloatOp::Add,
+            BinOp::Sub => FloatOp::Sub,
+            BinOp::Mul => FloatOp::Mul,
+            BinOp::Div => FloatOp::Div,
+            BinOp::Eq | BinOp::Ne | BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge => {
+                // The conditions that are false of a comparison with a NaN, but `!=`.
+                let cond = match op {
+                    BinOp::Eq => Cond::Eq,
+                    BinOp::Ne => Cond::Ne,
+                    BinOp::Lt => Cond::Mi,
+                    BinOp::Le => Cond::Ls,
+                    BinOp::Gt => Cond::Gt,
+                    _ => Cond::Ge,
+                };
+                self.asm.push(Inst::Fcmp { size, rn, rm });
+                self.asm.push(Inst::Cset {
+                    rd: Self::LHS,
+                    cond,
+                });
+                return;
+            }
+            BinOp::Rem | BinOp::Shl | BinOp::Shr | BinOp::BitAnd | BinOp::BitXor | BinOp::BitOr => {
+                unreachable!("{op:?} takes no float")
+            }
+        };
+        self.asm.push(Inst::Float {
+            op,
+            size,
+            rd,
+            rn,
+            rm,
+        });
+        self.asm.push(Inst::FmovFromFp {
+            size,
+            rd: Self::LHS,
+            rn: rd,
+        });
+    }
+
+    /// `x9 = op x9`.
+    fn unary(&mut self, op: UnOp, scalar: Scalar, node: NodeId) {
+        let value = Self::LHS;
+        match (op, scalar) {
+            (UnOp::Neg, Scalar::Int(ty)) => {
+                let is_full = ty.bits() == 64;
+                let op = if is_full {
+                    BinaryOp::Subs
+                } else {
+                    BinaryOp::Sub
+                };
+                self.asm.binary(op, value, Reg::ZR, value);
+                if is_full {
+                    // As a difference from zero: a signed one overflows, an unsigned one
+                    // borrows.
+                    let cond = Self::by_sign(ty, Cond::Vs, Cond::Lo);
+                    self.check(cond, PanicKind::Overflow, node);
+                } else {
+                    self.check_fits(ty, node);
+                }
+            }
+            (UnOp::Not, Scalar::Int(ty)) => {
+                self.asm.binary(BinaryOp::Orn, value, Reg::ZR, value);
+                // The bits above an unsigned type's are zero again; a signed one's are still
+                // its sign.
+                if ty.signedness() == Signedness::Unsigned && ty.bits() < 64 {
+                    self.asm
+                        .push(Inst::extend(Extension::Zero, value, value, ty.bits()));
+                }
+            }
+            (UnOp::Not, Scalar::Bool) => {
+                self.asm.push(Inst::cmp_imm(value, 0));
+                self.asm.push(Inst::Cset {
+                    rd: value,
+                    cond: Cond::Eq,
+                });
+            }
+            (UnOp::Neg, Scalar::Float(ty)) => {
+                let size = FloatSize::from(ty);
+                let (rd, rn) = (FpReg::V0, value);
+                self.asm.push(Inst::FmovToFp { size, rd, rn });
+                let rn = rd;
+                self.asm.push(Inst::Fneg { size, rd, rn });
+                let rd = value;
+                self.asm.push(Inst::FmovFromFp { size, rd, rn });
+            }
+            (UnOp::Neg, Scalar::Bool) | (UnOp::Not, Scalar::Float(_)) | (_, Scalar::Unit) => {
+                unreachable!("{op:?} takes no {scalar:?}")
+            }
+        }
+    }
+
+    fn terminator(&mut self, terminator: Terminator) -> Result<(), CodegenError> {
+        let Self { program, mir, .. } = *self;
+        match terminator {
+            Terminator::Goto(block) => self.goto(block),
+            Terminator::Switch {
+                value,
+                cases,
+                otherwise,
+            } => {
+                let (value_reg, case_reg) = (Self::LHS, Self::RHS);
+                self.operand(value, value_reg);
+                for case in mir.cases(cases) {
+                    match u32::try_from(case.value) {
+                        Ok(value) if value < 1 << 12 => {
+                            self.asm.push(Inst::cmp_imm(value_reg, value));
+                        }
+                        _ => {
+                            self.asm.mov_imm(case_reg, case.value);
+                            self.asm.push(Inst::cmp(value_reg, case_reg));
+                        }
+                    }
+                    self.asm.branch_if(Cond::Eq, self.block(case.target));
+                }
+                self.goto(otherwise);
+            }
+            Terminator::Call {
+                callee,
+                args,
+                dest,
+                next,
+            } => {
+                self.call(callee, mir.operands(args), dest)?;
+                self.goto(next);
+            }
+            Terminator::Return => {
+                let result = Mir::RESULT;
+                let Home::Direct(at) = self.frame.home(result) else {
+                    unreachable!("the result is no parameter");
+                };
+                let ty = mir.locals[result].ty;
+                match program.repr(ty) {
+                    Repr::Scalar(Scalar::Float(float)) => {
+                        self.load_scalar(Scalar::Float(float), Self::LHS, Self::slot(at));
+                        self.asm.push(Inst::FmovToFp {
+                            size: FloatSize::from(float),
+                            rd: FpReg::V0,
+                            rn: Self::LHS,
+                        });
+                    }
+                    Repr::Scalar(scalar) => self.load_scalar(scalar, Reg::X0, Self::slot(at)),
+                    Repr::Aggregate => {
+                        // To where the caller asked for it, when nothing more reads this
+                        // frame.
+                        let to = self.frame.result();
+                        let to = to.expect("a struct is returned to an address");
+                        self.address(Self::FROM, Self::slot(at));
+                        self.load(LoadKind::X, Self::TO, Self::slot(to));
+                        self.copy(self.size(ty));
+                    }
+                }
+                self.asm.offset(ImmOp::Add, Reg::SP, Reg::FP, 0);
+                self.asm.push(Inst::LdpPost {
+                    rt: Reg::FP,
+                    rt2: Reg::LR,
+                    base: Reg::SP,
+                    offset: 16,
+                });
+                self.asm.push(Inst::Ret);
+            }
+        }
+        Ok(())
+    }
+
+    /// A call: every argument where it travels, then the result where `dest` is.
+    fn call(&mut self, callee: DefId, args: &[Operand], dest: Place) -> Result<(), CodegenError> {
+        let program = self.program;
+        let function = self.symbols.callee(program, callee)?;
+        let (params, ret) = program.signature_types(callee);
+        self.buffers.arguments.assign(program, params);
+        for (nth, &operand) in args.iter().enumerate() {
+            let (value, loc) = match self.buffers.arguments.args()[nth] {
+                Arg::None => continue,
+                Arg::Scalar(_, loc) => {
+                    let value = match loc {
+                        ArgLoc::Gp(reg) => reg,
+                        ArgLoc::Fp(..) | ArgLoc::Stack(_) => Self::LHS,
+                    };
+                    self.operand(operand, value);
+                    (value, loc)
+                }
+                Arg::Copied {
+                    copy_at,
+                    size,
+                    pointer,
+                } => {
+                    let copy = Self::slot(self.frame.copies() + Self::in_frame(copy_at));
+                    self.operand_address(operand);
+                    self.address(Self::TO, copy);
+                    self.copy(size);
+                    let value = match pointer {
+                        ArgLoc::Gp(reg) => reg,
+                        ArgLoc::Fp(..) | ArgLoc::Stack(_) => Self::LHS,
+                    };
+                    self.asm.offset(ImmOp::Add, value, copy.base, copy.offset);
+                    (value, pointer)
+                }
+            };
+            match loc {
+                ArgLoc::Gp(_) => {}
+                ArgLoc::Fp(reg, size) => {
+                    self.asm.push(Inst::FmovToFp {
+                        size,
+                        rd: reg,
+                        rn: value,
+                    });
+                }
+                ArgLoc::Stack(offset) => {
+                    self.store(Width::X, value, Self::slot(Self::in_frame(offset)));
+                }
+            }
+        }
+
+        let result = program.repr(ret);
+        if result == Repr::Aggregate {
+            // The callee writes the result there as it returns, when it reads nothing more.
+            let (to, _) = self.place(dest, Reg::X8);
+            self.address(Reg::X8, to);
+        }
+        self.asm.call(SymbolRef::Function(function));
+        let Repr::Scalar(scalar) = result else {
+            return Ok(());
+        };
+        let value = match scalar {
+            Scalar::Unit => return Ok(()),
+            Scalar::Float(ty) => {
+                self.asm.push(Inst::FmovFromFp {
+                    size: FloatSize::from(ty),
+                    rd: Self::LHS,
+                    rn: FpReg::V0,
+                });
+                Self::LHS
+            }
+            Scalar::Int(ty) if program.is_extern(callee) && ty.bits() < 64 => {
+                // Foreign code leaves the bits above a result's type unspecified.
+                let extension = Self::extension(ty);
+                self.asm
+                    .push(Inst::extend(extension, Reg::X0, Reg::X0, ty.bits()));
+                Reg::X0
+            }
+            Scalar::Int(_) | Scalar::Bool => Reg::X0,
+        };
+        let (to, _) = self.place(dest, Self::TO);
+        self.store_scalar(scalar, value, to);
+        Ok(())
+    }
+}

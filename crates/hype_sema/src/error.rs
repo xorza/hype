@@ -1,0 +1,363 @@
+use alloc::format;
+use alloc::string::String;
+use alloc::vec;
+use alloc::vec::Vec;
+
+use hype_collections::index;
+use hype_source::{Diagnostic, FileId, Location, Note, Span};
+use hype_syntax::NumberType;
+
+use crate::def::DefId;
+use crate::module::ModuleId;
+use crate::package::Symbol;
+use crate::program::Program;
+use crate::ty::{TyId, TyKind};
+
+/// One thing wrong with the program that its syntax trees do not already say. `at` is the
+/// place a reader is shown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SemaError {
+    Manifest {
+        file: FileId,
+        error: ManifestError,
+    },
+    /// A part of the language the compiler does not check yet.
+    Unsupported {
+        at: Location,
+    },
+    /// A `let` or a `mut` outside a function.
+    GlobalBinding {
+        at: Location,
+    },
+    /// A declaration of a name the language declares. `at` is the name.
+    ReservedName {
+        at: Location,
+    },
+    /// A declaration of a name where one of that name is visible. `at` is the name.
+    Redeclared {
+        at: Location,
+        first: Location,
+    },
+    /// An item with the name of a module beside it. `at` is the item's name.
+    SharesModuleName {
+        at: Location,
+        module: ModuleId,
+    },
+    /// A `use` whose path leads to no module and no item of one.
+    UnresolvedPath {
+        at: Location,
+    },
+    /// A name nothing declares. `at` is the name.
+    Unresolved {
+        at: Location,
+    },
+    /// A name used outside the module it is private to. `at` is the name.
+    Private {
+        at: Location,
+        declared: Location,
+    },
+    /// A name, or what is written in its place, that is of another kind.
+    Expected {
+        what: Expected,
+        at: Location,
+    },
+    Mismatch {
+        expected: TyId,
+        found: TyId,
+        at: Location,
+    },
+    /// A number literal with no suffix, in a place that states no type.
+    LiteralWithoutType {
+        at: Location,
+    },
+    LiteralOutOfRange {
+        ty: NumberType,
+        at: Location,
+    },
+    /// An operand of a type its operator does not take.
+    Operand {
+        ty: TyId,
+        at: Location,
+    },
+    /// An assignment to what is not declared `mut`. `at` is what is assigned to.
+    NotMutable {
+        name: Symbol,
+        at: Location,
+        declared: Location,
+    },
+    /// An assignment to what is no binding and no field of one.
+    NotAPlace {
+        at: Location,
+    },
+    /// `at` is the field's name.
+    NoField {
+        ty: TyId,
+        at: Location,
+    },
+    /// A struct value that leaves a field out. `at` is the value.
+    MissingField {
+        name: Symbol,
+        at: Location,
+    },
+    /// `at` is the field's name, where it is set again.
+    SetTwice {
+        at: Location,
+    },
+    /// A value with no name in a struct value.
+    UnlabeledField {
+        at: Location,
+    },
+    /// A named value among a call's arguments.
+    LabeledArgument {
+        at: Location,
+    },
+    ArgumentCount {
+        expected: u32,
+        found: u32,
+        at: Location,
+    },
+    UnusedResult {
+        at: Location,
+    },
+    /// A `break` or a `continue` outside every loop.
+    OutsideLoop {
+        at: Location,
+    },
+    /// An `unsafe` block or an `extern` function in a package that does not allow them.
+    UnsafeRefused {
+        at: Location,
+    },
+    /// A call of an `extern` function outside an `unsafe` block.
+    UnsafeCall {
+        at: Location,
+    },
+    /// A function with no body that is not `extern`. `at` is its name.
+    MissingBody {
+        at: Location,
+    },
+    /// An `extern` function with a body. `at` is the body.
+    ExternBody {
+        at: Location,
+    },
+    /// A struct that holds itself by value. `at` is the field's type that closes the circle.
+    Cycle {
+        def: DefId,
+        at: Location,
+    },
+    /// A struct with more bytes than a value has. `at` is its name.
+    TooLarge {
+        at: Location,
+    },
+    /// A type an `extern` function does not take or return. `at` is the type.
+    ExternType {
+        at: Location,
+    },
+    /// A `main` that takes or returns something, which the compiler has no way to start yet.
+    /// `at` is its name.
+    MainSignature {
+        at: Location,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ManifestError {
+    /// A key no manifest has. `at` is the key.
+    UnknownKey { at: Span },
+    /// A key set a second time. `at` is the second.
+    DuplicateKey { at: Span },
+    /// A value of another form than its key takes. `at` is the value.
+    Expected { value: ManifestValue, at: Span },
+}
+
+/// The form of a manifest key's value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ManifestValue {
+    Bool,
+}
+
+/// A kind of thing a place takes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Expected {
+    Type,
+    Value,
+    Function,
+    /// Names with dots between them, as a `use` takes.
+    Path,
+}
+
+impl SemaError {
+    /// The error as a reader sees it, in the program it was found in.
+    pub(crate) fn diagnostic(&self, program: &Program) -> Diagnostic {
+        let text = |at: Location| {
+            let (start, end) = (at.span.start(), at.span.end());
+            &program.files()[at.file].text()[index::to_usize(start)..index::to_usize(end)]
+        };
+        let symbol = |name: Symbol| &program.symbols[name];
+        let note = |message: &str, location: Location| {
+            vec![Note {
+                message: String::from(message),
+                location: Some(location),
+            }]
+        };
+        let mut notes = Vec::new();
+        let (message, location) = match *self {
+            Self::Manifest { file, error } => {
+                let (message, span) = match error {
+                    ManifestError::UnknownKey { at } => ("a manifest has no key of this name", at),
+                    ManifestError::DuplicateKey { at } => ("this key is set twice", at),
+                    ManifestError::Expected {
+                        value: ManifestValue::Bool,
+                        at,
+                    } => ("expected `true` or `false`", at),
+                };
+                (String::from(message), Location { file, span })
+            }
+            Self::Unsupported { at } => (String::from("the compiler does not check this yet"), at),
+            Self::GlobalBinding { at } => (
+                String::from(
+                    "a binding outside a function is `comptime`: a program has no global state",
+                ),
+                at,
+            ),
+            Self::ReservedName { at } => (
+                format!(
+                    "`{}` is the language's name, and a program cannot declare it",
+                    text(at)
+                ),
+                at,
+            ),
+            Self::Redeclared { at, first } => {
+                notes = note("declared here", first);
+                (format!("`{}` is already declared", text(at)), at)
+            }
+            Self::SharesModuleName { at, module } => {
+                let file = program.files()[program.module(module).file()].name();
+                (format!("`{}` is also the module in `{file}`", text(at)), at)
+            }
+            Self::UnresolvedPath { at } => (String::from("no module or item is at this path"), at),
+            Self::Unresolved { at } => (format!("`{}` is not declared", text(at)), at),
+            Self::Private { at, declared } => {
+                notes = note("declared here", declared);
+                (format!("`{}` is private to its module", text(at)), at)
+            }
+            Self::Expected { what, at } => {
+                let what = match what {
+                    Expected::Type => "a type",
+                    Expected::Value => "a value",
+                    Expected::Function => "a function",
+                    Expected::Path => "names with dots between them",
+                };
+                (format!("expected {what}"), at)
+            }
+            Self::Mismatch {
+                expected,
+                found,
+                at,
+            } => {
+                let mut phrases = [expected, found].map(|ty| program.ty_phrase(ty));
+                // Two types that read the same are structs of one name: their modules tell
+                // them apart.
+                if phrases[0] == phrases[1] {
+                    phrases = [expected, found].map(|ty| match program.types[ty] {
+                        TyKind::Adt { def } => format!("`{}`", program.def_path(def)),
+                        _ => program.ty_phrase(ty),
+                    });
+                }
+                let [expected, found] = phrases;
+                (format!("expected {expected}, found {found}"), at)
+            }
+            Self::LiteralWithoutType { at } => (
+                String::from(
+                    "a number needs a type here: a suffix, as `5_i32`, or a place that states one",
+                ),
+                at,
+            ),
+            Self::LiteralOutOfRange { ty, at } => (format!("this number does not fit `{ty}`"), at),
+            Self::Operand { ty, at } => (
+                format!("this operator does not take {}", program.ty_phrase(ty)),
+                at,
+            ),
+            Self::NotMutable { name, at, declared } => {
+                notes = note("declared here", declared);
+                (format!("`{}` is not declared `mut`", symbol(name)), at)
+            }
+            Self::NotAPlace { at } => (String::from("this cannot be assigned to"), at),
+            Self::NoField { ty, at } => (
+                format!("{} has no field `{}`", program.ty_phrase(ty), text(at)),
+                at,
+            ),
+            Self::MissingField { name, at } => {
+                (format!("the field `{}` is not set", symbol(name)), at)
+            }
+            Self::SetTwice { at } => (format!("the field `{}` is set twice", text(at)), at),
+            Self::UnlabeledField { at } => (
+                String::from("a struct value names each field, as `x: 0`"),
+                at,
+            ),
+            Self::LabeledArgument { at } => {
+                (String::from("a call does not name its arguments"), at)
+            }
+            Self::ArgumentCount {
+                expected,
+                found,
+                at,
+            } => {
+                let arguments = if expected == 1 {
+                    "argument"
+                } else {
+                    "arguments"
+                };
+                (
+                    format!("expected {expected} {arguments}, found {found}"),
+                    at,
+                )
+            }
+            Self::UnusedResult { at } => (
+                String::from("this value is not used: `.drop()` discards it"),
+                at,
+            ),
+            Self::OutsideLoop { at } => (format!("`{}` is outside a loop", text(at)), at),
+            Self::UnsafeRefused { at } => (
+                String::from(
+                    "this package does not allow unsafe code: its manifest has no `unsafe = true`",
+                ),
+                at,
+            ),
+            Self::UnsafeCall { at } => (
+                String::from("an `extern` function is called in an `unsafe` block"),
+                at,
+            ),
+            Self::MissingBody { at } => (String::from("this function has no body"), at),
+            Self::ExternBody { at } => (String::from("an `extern` function has no body"), at),
+            Self::Cycle { def, at } => (
+                format!(
+                    "this field makes `{}` hold itself",
+                    symbol(program.defs[def].name)
+                ),
+                at,
+            ),
+            Self::TooLarge { at } => (
+                format!(
+                    "`{}` is too large: a value has less than 2^63 bytes",
+                    text(at)
+                ),
+                at,
+            ),
+            Self::ExternType { at } => (
+                String::from(
+                    "an `extern` function takes and returns only numbers, `bool` and raw pointers",
+                ),
+                at,
+            ),
+            Self::MainSignature { at } => (
+                String::from("`main` cannot take or return anything yet"),
+                at,
+            ),
+        };
+        Diagnostic {
+            message,
+            location,
+            notes,
+        }
+    }
+}

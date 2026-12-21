@@ -1,0 +1,105 @@
+// The bodies `Hir::dump` of `crates/hype_sema` writes: a function's path, parameters and
+// result, then its expressions a line each, indented by depth, each with its type.
+
+// The kinds `Hir::dump` writes a text after.
+const TEXT_KINDS = ["Literal", "Binding", "Call", "Field", "Let", "Assign"];
+
+// A name may be spelled as a kind: a struct `Literal`, a field `Call`. The lexer reads such a word
+// as the kind's string wherever that is valid, so each place a name stands takes those strings too.
+const word = ($) => choice($._name, ...TEXT_KINDS);
+
+module.exports = grammar({
+  name: "hype_hir",
+
+  // Every blank and line end is part of the format.
+  extras: (_) => [],
+
+  // `Block: ()` is a kind and its type, `value: Block: ()` a label first: the line end tells.
+  conflicts: ($) => [
+    [$.label, $.kind],
+    [$.label, $.expr],
+  ],
+
+  rules: {
+    file: ($) => repeat($.function),
+
+    // `main.log(mut level: u8) -> ()`.
+    function: ($) =>
+      seq(
+        field("path", $.path),
+        "(",
+        optional(seq($.param, repeat(seq(", ", $.param)))),
+        ")",
+        " -> ",
+        field("result", $.type),
+        "\n",
+        repeat($.expr),
+      ),
+
+    param: ($) =>
+      seq(
+        optional(seq("mut", " ")),
+        field("name", alias(word($), $.name)),
+        ": ",
+        field("type", $.type),
+      ),
+
+    // `value: Binding n: u32`: a label, where the expression's place does not say what it is to
+    // the one it is under, its kind and text, and its type.
+    expr: ($) =>
+      seq(
+        / +/,
+        optional(seq(field("label", $.label), ": ")),
+        choice(
+          seq(field("kind", alias("Literal", $.kind)), " ", field("value", $._value)),
+          seq(field("kind", alias("Binding", $.kind)), " ", field("binding", $.name)),
+          seq(field("kind", alias("Call", $.kind)), " ", field("callee", $.name)),
+          seq(field("kind", alias("Field", $.kind)), " ", field("field", $.name)),
+          seq(
+            field("kind", alias("Let", $.kind)),
+            " ",
+            optional(seq("mut", " ")),
+            field("declares", $.name),
+          ),
+          seq(field("kind", alias("Assign", $.kind)), optional(seq(" ", field("op", $.op)))),
+          field("kind", $.kind),
+        ),
+        ": ",
+        field("type", $.type),
+        "\n",
+      ),
+
+    label: ($) => word($),
+
+    kind: ($) => $._name,
+
+    name: ($) => word($),
+
+    op: ($) => $._name,
+
+    type: ($) => choice(word($), "()", /\{[a-z]+\}/),
+
+    // `Value`'s plain form: the number with no type after it.
+    _value: ($) => choice($.int, $.float, $.true, $.false, $.unit),
+
+    int: (_) => /-?[0-9]+/,
+
+    // Rust's `Debug` of the float: an exponent past its range, and the three that are no number.
+    float: (_) => /-?([0-9]+\.[0-9]+(e-?[0-9]+)?|[0-9]+e-?[0-9]+|inf|NaN)/,
+
+    true: (_) => "true",
+
+    false: (_) => "false",
+
+    unit: (_) => "()",
+
+    // A module's names, then the definition's.
+    path: ($) =>
+      seq(
+        repeat(seq(field("module", alias(word($), $.name)), ".")),
+        field("name", alias(word($), $.name)),
+      ),
+
+    _name: (_) => /[A-Za-z_][A-Za-z0-9_]*/,
+  },
+});

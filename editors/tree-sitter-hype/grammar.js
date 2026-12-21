@@ -1,0 +1,602 @@
+// The grammar of a `.hype` file, as `crates/hype_syntax` reads one: a rule for each `Node` of
+// `node.rs`, under its name in snake_case and with its fields, so a tree here and a tree the
+// compiler dumps name the same things. Where the parser calls one function for a type, a pattern
+// and an expression, so does this grammar.
+//
+// It takes more than the compiler does where taking less would cost a level of rules: a pattern
+// is any operand, and a line end closes a statement wherever one may end, whatever its last token.
+
+// `Power` of `parser/expression.rs`, loosest first. `TAIL` is below them all: a `return`, a
+// `fail`, a closure and a function type take everything to their right that fits. `CLOSURE_PARAM`
+// sits above `|`, so a parameter's type stops at the `|` that closes the list.
+const POWER = {
+  TAIL: -1,
+  ASSIGNMENT: 1,
+  ELSE: 2,
+  RANGE: 3,
+  OR: 4,
+  AND: 5,
+  COMPARISON: 6,
+  BIT_OR: 7,
+  CLOSURE_PARAM: 8,
+  BIT_XOR: 9,
+  BIT_AND: 10,
+  SHIFT: 11,
+  SUM: 12,
+  PRODUCT: 13,
+  PREFIX: 14,
+  POSTFIX: 15,
+};
+
+const BINARY_OPS = [
+  ["..", POWER.RANGE],
+  ["..=", POWER.RANGE],
+  ["||", POWER.OR],
+  ["&&", POWER.AND],
+  ["==", POWER.COMPARISON],
+  ["!=", POWER.COMPARISON],
+  ["<", POWER.COMPARISON],
+  ["<=", POWER.COMPARISON],
+  [">", POWER.COMPARISON],
+  [">=", POWER.COMPARISON],
+  ["|", POWER.BIT_OR],
+  ["^", POWER.BIT_XOR],
+  ["&", POWER.BIT_AND],
+  ["<<", POWER.SHIFT],
+  [">>", POWER.SHIFT],
+  ["+", POWER.SUM],
+  ["-", POWER.SUM],
+  ["*", POWER.PRODUCT],
+  ["/", POWER.PRODUCT],
+  ["%", POWER.PRODUCT],
+];
+
+const ASSIGNMENT_OPS = ["=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<=", ">>="];
+
+// `TokenKind::is_word`: what a manifest's key may be, beside a name.
+const KEYWORDS = [
+  "break",
+  "catch",
+  "comptime",
+  "continue",
+  "defer",
+  "dyn",
+  "effect",
+  "else",
+  "enum",
+  "extern",
+  "fail",
+  "false",
+  "fn",
+  "for",
+  "if",
+  "impl",
+  "in",
+  "let",
+  "loop",
+  "match",
+  "move",
+  "mut",
+  "pub",
+  "return",
+  "struct",
+  "trait",
+  "true",
+  "unsafe",
+  "use",
+  "uses",
+  "while",
+  "with",
+];
+
+const DIGITS = /[0-9][0-9_]*/;
+const EXPONENT = /[eE][+-]?[0-9][0-9_]*/;
+// What follows a number's digits is part of it, so `5u8` is one wrong number.
+const NUMBER_REST = /[0-9a-zA-Z_]*/;
+
+// `Parser::comma_list`, between its brackets.
+function commaList(rule) {
+  return optional(seq(rule, repeat(seq(",", rule)), optional(",")));
+}
+
+// `Parser::brace_list`: items between commas, and blocks that need none after them.
+function braceList(name, item, block) {
+  const separated = seq(field(name, item), ",");
+  const entry =
+    block === undefined ? separated : choice(separated, seq(field(name, block), optional(",")));
+  return seq("{", repeat(entry), optional(field(name, item)), "}");
+}
+
+// Items or statements, a line each.
+function lines($, rule) {
+  return seq(rule, repeat(seq($._newline, rule)), optional($._newline));
+}
+
+function comptimeBinding($) {
+  return seq(
+    "comptime",
+    field("name", $.name),
+    optional(seq(":", field("ty", $._operand))),
+    "=",
+    field("value", $._expression),
+  );
+}
+
+module.exports = grammar({
+  name: "hype",
+
+  // `src/scanner.c`: the line end that closes a statement, and the comma that goes on a `uses`
+  // list where the list around it has commas of its own.
+  externals: ($) => [$._newline, $._effect_comma],
+
+  extras: ($) => [/[ \t\r\n]/, $.comment],
+
+  word: ($) => $.name,
+
+  rules: {
+    // A source file's items or a manifest's entries: one extension names both.
+    file: ($) => optional(lines($, choice(field("items", $._item), field("entries", $.entry)))),
+
+    entry: ($) =>
+      seq(
+        field("key", choice($.name, alias(choice(...KEYWORDS), $.name))),
+        "=",
+        field("value", $._expression),
+      ),
+
+    _item: ($) =>
+      choice(
+        $.fn,
+        $.struct,
+        $.enum,
+        $.trait,
+        $.effect,
+        $.impl,
+        $.use,
+        $.let,
+        $.comptime_let,
+        alias($._pub_comptime_let, $.comptime_let),
+      ),
+
+    _attributes: ($) => repeat1(seq(field("attributes", $.attribute), optional($._newline))),
+
+    attribute: ($) => seq("@", field("value", $._postfix)),
+
+    fn: ($) =>
+      seq(
+        optional($._attributes),
+        optional(field("visibility", "pub")),
+        optional(field("linkage", "extern")),
+        "fn",
+        field("name", $.name),
+        optional($._generics),
+        "(",
+        commaList(field("params", $.param)),
+        ")",
+        optional(seq("->", field("ret", $._operand))),
+        optional($._uses),
+        optional(field("body", $.block)),
+      ),
+
+    param: ($) =>
+      seq(
+        optional(field("mutability", "mut")),
+        field("name", $.name),
+        ":",
+        field("ty", $._operand),
+      ),
+
+    // Above an array, and its names above names: after `impl`, a `[` opens generics and never a
+    // slice (`Parser::implementation`).
+    _generics: ($) =>
+      prec(1, seq("[", commaList(field("generics", choice($.type_param, $.value_param))), "]")),
+
+    type_param: ($) =>
+      prec(1, seq(field("name", $.name), optional(seq(":", field("bound", $._operand))))),
+
+    value_param: ($) => seq("comptime", field("name", $.name), ":", field("ty", $._operand)),
+
+    // Right: an effect that is a function type with effects of its own takes the commas.
+    _uses: ($) =>
+      prec.right(
+        seq(
+          "uses",
+          field("uses", $._operand),
+          repeat(seq(alias($._effect_comma, ","), field("uses", $._operand))),
+        ),
+      ),
+
+    struct: ($) =>
+      seq(
+        optional($._attributes),
+        optional(field("visibility", "pub")),
+        "struct",
+        field("name", $.name),
+        optional($._generics),
+        braceList("members", $.field_decl, alias($._member_comptime, $.comptime)),
+      ),
+
+    field_decl: ($) =>
+      seq(
+        optional($._attributes),
+        optional(field("visibility", "pub")),
+        field("name", $._postfix),
+        ":",
+        field("ty", $._operand),
+      ),
+
+    // Above a block: a `comptime` that starts a member holds members, and is no field's name.
+    members: ($) =>
+      prec(1, braceList("members", $.field_decl, alias($._member_comptime, $.comptime))),
+
+    _member_comptime: ($) =>
+      seq(
+        "comptime",
+        field("inner", choice(alias($._member_if, $.if), alias($._member_for, $.for))),
+      ),
+
+    _member_if: ($) =>
+      seq(
+        "if",
+        field("condition", choice($._operand, $.let_condition)),
+        field("then", $.members),
+        optional(seq("else", field("otherwise", choice(alias($._member_if, $.if), $.members)))),
+      ),
+
+    _member_for: ($) =>
+      seq(
+        "for",
+        field("pattern", $._operand),
+        "in",
+        field("iterable", $._operand),
+        field("body", $.members),
+      ),
+
+    enum: ($) =>
+      seq(
+        optional($._attributes),
+        optional(field("visibility", "pub")),
+        "enum",
+        field("name", $.name),
+        optional($._generics),
+        braceList("variants", $.variant),
+      ),
+
+    variant: ($) =>
+      seq(
+        optional($._attributes),
+        field("name", $.name),
+        optional(braceList("fields", $.field_decl, alias($._member_comptime, $.comptime))),
+      ),
+
+    trait: ($) =>
+      seq(
+        optional($._attributes),
+        optional(field("visibility", "pub")),
+        "trait",
+        field("name", $.name),
+        optional($._generics),
+        $._item_body,
+      ),
+
+    effect: ($) =>
+      seq(
+        optional($._attributes),
+        optional(field("visibility", "pub")),
+        "effect",
+        field("name", $.name),
+        optional($._generics),
+        $._item_body,
+      ),
+
+    impl: ($) =>
+      seq(
+        optional($._attributes),
+        "impl",
+        optional($._generics),
+        choice(
+          seq(field("implemented", $._operand), "for", field("ty", $._operand)),
+          field("ty", $._operand),
+        ),
+        $._item_body,
+      ),
+
+    _item_body: ($) => seq("{", optional(lines($, field("items", $._item))), "}"),
+
+    use: ($) => seq("use", field("path", $._postfix)),
+
+    _statement: ($) => choice($.let, $.comptime_let, $.defer, $._expression),
+
+    // Above an expression that starts with `mut name`: a statement that does is a binding.
+    let: ($) =>
+      prec(
+        1,
+        seq(
+          choice(seq("let", field("pattern", $._operand)), field("pattern", $.mut_bind)),
+          optional(seq(":", field("ty", $._operand))),
+          "=",
+          field("value", $._expression),
+        ),
+      ),
+
+    comptime_let: ($) => comptimeBinding($),
+
+    _pub_comptime_let: ($) => seq(field("visibility", "pub"), comptimeBinding($)),
+
+    defer: ($) => seq("defer", field("value", $._expression)),
+
+    // `Parser::expression`: every operator.
+    _expression: ($) => choice($._handled, alias($._assignment, $.binary)),
+
+    // What a `return` and a `fail` take: all but an assignment.
+    _handled: ($) => choice($._operand, $.else, $.catch),
+
+    // `Parser::ty` and `Parser::head`: no assignment, no `else` and no `catch`.
+    _operand: ($) => choice($.binary, $._prefixed),
+
+    _prefixed: ($) => choice($.unary, $._postfix),
+
+    _postfix: ($) => choice($._primary, $.call, $.bracket, $.field, $.try),
+
+    _primary: ($) =>
+      choice(
+        $.name,
+        $.wildcard,
+        $.int,
+        $.float,
+        $.char,
+        $.true,
+        $.false,
+        $.str,
+        $.unit,
+        $.paren,
+        $.tuple,
+        $.array,
+        $.block,
+        $.unsafe,
+        $.if,
+        $.match,
+        $.while,
+        $.loop,
+        $.for,
+        $.comptime,
+        $.with,
+        $.closure,
+        $.return,
+        $.break,
+        $.continue,
+        $.fail,
+        $.fn_type,
+        $.mut_bind,
+      ),
+
+    _assignment: ($) =>
+      prec.right(
+        POWER.ASSIGNMENT,
+        seq(
+          field("lhs", $._handled),
+          field("op", choice(...ASSIGNMENT_OPS)),
+          field("rhs", $._expression),
+        ),
+      ),
+
+    else: ($) =>
+      prec.right(
+        POWER.ELSE,
+        seq(field("value", $._handled), "else", field("otherwise", $._handled)),
+      ),
+
+    catch: ($) =>
+      prec.right(
+        POWER.ELSE,
+        seq(field("value", $._handled), "catch", field("name", $.name), field("handler", $.block)),
+      ),
+
+    binary: ($) =>
+      choice(
+        ...BINARY_OPS.map(([op, power]) =>
+          prec.left(
+            power,
+            seq(field("lhs", $._operand), field("op", op), field("rhs", $._operand)),
+          ),
+        ),
+      ),
+
+    // Where the lexer has one `&&`, the grammar reads two `&`: no rule takes `&&` at the start
+    // of an operand.
+    unary: ($) =>
+      prec(
+        POWER.PREFIX,
+        seq(
+          field("op", choice("-", "!", "dyn", "*", seq("*", "mut"), "&", seq("&", "mut"))),
+          field("operand", $._prefixed),
+        ),
+      ),
+
+    call: ($) =>
+      prec(
+        POWER.POSTFIX,
+        seq(field("callee", $._postfix), "(", commaList(field("args", $._argument)), ")"),
+      ),
+
+    bracket: ($) =>
+      prec(
+        POWER.POSTFIX,
+        seq(field("base", $._postfix), "[", commaList(field("args", $._expression)), "]"),
+      ),
+
+    field: ($) =>
+      prec(
+        POWER.POSTFIX,
+        seq(field("base", $._postfix), ".", field("name", choice($.name, alias("move", $.name)))),
+      ),
+
+    try: ($) => prec(POWER.POSTFIX, seq(field("value", $._postfix), "?")),
+
+    _argument: ($) => choice($.labeled, $._expression),
+
+    labeled: ($) => seq(field("name", $.name), ":", field("value", $._expression)),
+
+    unit: (_) => seq("(", ")"),
+
+    paren: ($) => seq("(", field("inner", $._expression), optional(","), ")"),
+
+    // More than one field, or one with a name.
+    tuple: ($) =>
+      seq(
+        "(",
+        choice(
+          seq(field("fields", $.labeled), repeat(seq(",", field("fields", $._argument)))),
+          seq(field("fields", $._expression), repeat1(seq(",", field("fields", $._argument)))),
+        ),
+        optional(","),
+        ")",
+      ),
+
+    array: ($) => seq("[", commaList(field("items", $._expression)), "]"),
+
+    block: ($) => seq("{", optional(lines($, field("statements", $._statement))), "}"),
+
+    unsafe: ($) => seq("unsafe", field("body", $.block)),
+
+    // Right: an `else` after the block is this `if`'s, not the operator's.
+    if: ($) =>
+      prec.right(
+        seq(
+          "if",
+          field("condition", choice($._operand, $.let_condition)),
+          field("then", $.block),
+          optional(seq("else", field("otherwise", choice($.if, $.block)))),
+        ),
+      ),
+
+    let_condition: ($) =>
+      seq("let", field("pattern", $._operand), "=", field("value", $._operand)),
+
+    match: ($) => seq("match", field("scrutinee", $._operand), braceList("arms", $.arm)),
+
+    arm: ($) => seq(field("pattern", $._operand), "=>", field("value", $._expression)),
+
+    while: ($) => seq("while", field("condition", $._operand), field("body", $.block)),
+
+    loop: ($) => seq("loop", field("body", $.block)),
+
+    for: ($) =>
+      seq(
+        "for",
+        field("pattern", $._operand),
+        "in",
+        field("iterable", $._operand),
+        field("body", $.block),
+      ),
+
+    comptime: ($) => seq("comptime", field("inner", choice($.if, $.for))),
+
+    with: ($) =>
+      seq(
+        "with",
+        field("effect", $._operand),
+        "=",
+        field("value", $._operand),
+        field("body", $.block),
+      ),
+
+    closure: ($) =>
+      prec.right(
+        POWER.TAIL,
+        seq(
+          optional(field("capture", "move")),
+          choice("||", seq("|", commaList(field("params", $.closure_param)), "|")),
+          field("body", $._expression),
+        ),
+      ),
+
+    closure_param: ($) =>
+      prec(
+        POWER.CLOSURE_PARAM,
+        seq(field("pattern", $._postfix), optional(seq(":", field("ty", $._operand)))),
+      ),
+
+    return: ($) => prec.right(POWER.TAIL, seq("return", optional(field("value", $._handled)))),
+
+    break: (_) => "break",
+
+    continue: (_) => "continue",
+
+    fail: ($) => prec.right(POWER.TAIL, seq("fail", field("value", $._handled))),
+
+    fn_type: ($) =>
+      prec.right(
+        POWER.TAIL,
+        seq(
+          "fn",
+          "(",
+          commaList(field("params", $._operand)),
+          ")",
+          optional(seq("->", field("ret", $._operand))),
+          optional($._uses),
+        ),
+      ),
+
+    // Below a name that is an operand: `&mut a` is one operator on `a`.
+    mut_bind: ($) => prec(-1, seq("mut", field("name", $.name))),
+
+    // Its text closes on its line. A run of it is above a comment, so `"//"` is a string.
+    str: ($) => seq('"', repeat(field("pieces", choice($.str_text, $.subst))), '"'),
+
+    str_text: ($) =>
+      prec.right(
+        repeat1(
+          choice(
+            token.immediate(prec(1, /[^"\\{}\n\r]+/)),
+            $.escape,
+            alias(token.immediate("{{"), $.escape),
+            alias(token.immediate("}}"), $.escape),
+          ),
+        ),
+      ),
+
+    subst: ($) =>
+      seq(
+        token.immediate("{"),
+        field("value", $._expression),
+        optional(field("spec", $.fmt_spec)),
+        "}",
+      ),
+
+    fmt_spec: (_) => /:[^}"\n\r]*/,
+
+    char: ($) =>
+      seq(
+        "'",
+        choice(token.immediate(prec(1, /[^\\'\n\r]/)), $.escape),
+        token.immediate("'"),
+      ),
+
+    escape: (_) => token.immediate(/\\([nrt0\\"']|x[0-9a-fA-F]{2}|u\{[0-9a-fA-F]{1,6}\})/),
+
+    int: (_) => token(seq(/[0-9]/, NUMBER_REST)),
+
+    // Above an integer, which takes the same text where an exponent follows the digits.
+    float: (_) =>
+      token(
+        prec(
+          1,
+          choice(
+            seq(DIGITS, ".", DIGITS, optional(EXPONENT), NUMBER_REST),
+            seq(DIGITS, EXPONENT, NUMBER_REST),
+          ),
+        ),
+      ),
+
+    true: (_) => "true",
+
+    false: (_) => "false",
+
+    wildcard: (_) => "_",
+
+    name: (_) => /[a-zA-Z_][a-zA-Z0-9_]*/,
+
+    comment: (_) => token(seq("//", /[^\n]*/)),
+  },
+});

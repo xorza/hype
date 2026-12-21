@@ -1,4 +1,0 @@
-name = "Hyperion HIR"
-grammar = "hyperion_hir"
-path_suffixes = ["hir"]
-tab_size = 2

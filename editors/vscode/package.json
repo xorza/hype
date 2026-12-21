@@ -1,13 +1,13 @@
 {
-  "name": "hyperion",
-  "displayName": "Hyperion",
-  "description": "The Hyperion programming language, and the tree, HIR and MIR dumps of its compiler's tests",
+  "name": "hype",
+  "displayName": "Hype",
+  "description": "The Hype programming language, and the tree, HIR and MIR dumps of its compiler's tests",
   "version": "0.1.0",
   "publisher": "xorza",
   "license": "MIT OR Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "https://github.com/xorza/hyperion",
+    "url": "https://github.com/xorza/hype",
     "directory": "editors/vscode"
   },
   "engines": {
@@ -19,9 +19,9 @@
   "contributes": {
     "languages": [
       {
-        "id": "hyperion",
+        "id": "hype",
         "aliases": [
-          "Hyperion"
+          "Hype"
         ],
         "extensions": [
           ".hype"
@@ -29,9 +29,9 @@
         "configuration": "./language-configuration.json"
       },
       {
-        "id": "hyperion-ast",
+        "id": "hype-ast",
         "aliases": [
-          "Hyperion AST"
+          "Hype AST"
         ],
         "extensions": [
           ".ast",
@@ -39,18 +39,18 @@
         ]
       },
       {
-        "id": "hyperion-hir",
+        "id": "hype-hir",
         "aliases": [
-          "Hyperion HIR"
+          "Hype HIR"
         ],
         "extensions": [
           ".hir"
         ]
       },
       {
-        "id": "hyperion-mir",
+        "id": "hype-mir",
         "aliases": [
-          "Hyperion MIR"
+          "Hype MIR"
         ],
         "extensions": [
           ".mir"
@@ -59,27 +59,27 @@
     ],
     "grammars": [
       {
-        "language": "hyperion",
-        "scopeName": "source.hyperion",
-        "path": "./syntaxes/hyperion.tmLanguage.json"
+        "language": "hype",
+        "scopeName": "source.hype",
+        "path": "./syntaxes/hype.tmLanguage.json"
       },
       {
-        "language": "hyperion-ast",
-        "scopeName": "text.hyperion.ast",
-        "path": "./syntaxes/hyperion-ast.tmLanguage.json",
+        "language": "hype-ast",
+        "scopeName": "text.hype.ast",
+        "path": "./syntaxes/hype-ast.tmLanguage.json",
         "embeddedLanguages": {
-          "meta.embedded.line.hyperion": "hyperion"
+          "meta.embedded.line.hype": "hype"
         }
       },
       {
-        "language": "hyperion-hir",
-        "scopeName": "source.hyperion.hir",
-        "path": "./syntaxes/hyperion-hir.tmLanguage.json"
+        "language": "hype-hir",
+        "scopeName": "source.hype.hir",
+        "path": "./syntaxes/hype-hir.tmLanguage.json"
       },
       {
-        "language": "hyperion-mir",
-        "scopeName": "source.hyperion.mir",
-        "path": "./syntaxes/hyperion-mir.tmLanguage.json"
+        "language": "hype-mir",
+        "scopeName": "source.hype.mir",
+        "path": "./syntaxes/hype-mir.tmLanguage.json"
       }
     ]
   }

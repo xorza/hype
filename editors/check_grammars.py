@@ -4,14 +4,14 @@
   compiles the committed one.
 - The word lists that copy the compiler's are its lists: the keywords of `token.rs` in
   `grammar.js` and `src/scanner.c`, the kinds of `node.rs` with no field in the tree grammar, and
-  the operators of `hyperion_sema` in the HIR queries.
-- Each `<case>.hype` of `crates/hyperion_syntax/tests` with a `<case>.ast` beside it is parsed by
-  `tree-sitter-hyperion`, its tree printed as `Ast::dump` prints one, and compared with the
+  the operators of `hype_sema` in the HIR queries.
+- Each `<case>.hype` of `crates/hype_syntax/tests` with a `<case>.ast` beside it is parsed by
+  `tree-sitter-hype`, its tree printed as `Ast::dump` prints one, and compared with the
   `.ast` file byte for byte. The kinds and the order of their fields are read from `node.rs`.
-- Each `.ast` and `.err` file there and each `.err` file of `crates/hyperion_sema/tests` is parsed
-  by `tree-sitter-hyperion-ast` without an error, each `.hir` file of those tests and of
-  `tree-sitter-hyperion-hir/test` by `tree-sitter-hyperion-hir`, and each `.mir` file by
-  `tree-sitter-hyperion-mir` alike.
+- Each `.ast` and `.err` file there and each `.err` file of `crates/hype_sema/tests` is parsed
+  by `tree-sitter-hype-ast` without an error, each `.hir` file of those tests and of
+  `tree-sitter-hype-hir/test` by `tree-sitter-hype-hir`, and each `.mir` file by
+  `tree-sitter-hype-mir` alike.
 - The VS Code grammars give each token tree-sitter finds in those files the scope its kind
   expects, read by `textmate.py` as VS Code reads them, and every keyword a keyword's scope.
 
@@ -210,11 +210,11 @@ def textmate_keywords(editors: Path) -> set[str]:
 def check_word_lists(editors: Path, corpus: "Corpus", table) -> int:
     words = compiler_words(corpus.syntax)
     operators = set(compiler_operators(corpus.sema))
-    hir_queries = (editors / "zed/languages/hyperion-hir/highlights.scm").read_text()
+    hir_queries = (editors / "zed/languages/hype-hir/highlights.scm").read_text()
     hir_line = json.loads((editors / TEXTMATE_HIR).read_text())["repository"]["expression"]["match"]
-    source_grammar = (editors / "tree-sitter-hyperion/grammar.js").read_text()
-    scanner = (editors / "tree-sitter-hyperion/src/scanner.c").read_text()
-    tree_grammar = (editors / "tree-sitter-hyperion-ast/grammar.js").read_text()
+    source_grammar = (editors / "tree-sitter-hype/grammar.js").read_text()
+    scanner = (editors / "tree-sitter-hype/src/scanner.c").read_text()
+    tree_grammar = (editors / "tree-sitter-hype-ast/grammar.js").read_text()
     lists = {
         "grammar.js KEYWORDS": (quoted(source_grammar, "const KEYWORDS", "];"), words - {"_"}),
         "scanner.c NOT_NAMES": (quoted(scanner, "NOT_NAMES[]", "};"), words),
@@ -269,7 +269,7 @@ def check_source_grammar(config: Path, root: Path, cases: list[Path], table) -> 
         except (AssertionError, KeyError, ValueError) as error:
             failed += 1
             print(f"FAIL  {case.relative_to(root)}: {error}")
-    print(f"tree-sitter-hyperion: {len(cases) - failed} of {len(cases)} trees match the compiler's")
+    print(f"tree-sitter-hype: {len(cases) - failed} of {len(cases)} trees match the compiler's")
     return failed
 
 
@@ -285,10 +285,10 @@ def check_parses(config: Path, root: Path, grammar: str, files: list[Path]) -> i
     return failed
 
 
-TEXTMATE_SOURCE = "vscode/syntaxes/hyperion.tmLanguage.json"
-TEXTMATE_TREE = "vscode/syntaxes/hyperion-ast.tmLanguage.json"
-TEXTMATE_HIR = "vscode/syntaxes/hyperion-hir.tmLanguage.json"
-TEXTMATE_MIR = "vscode/syntaxes/hyperion-mir.tmLanguage.json"
+TEXTMATE_SOURCE = "vscode/syntaxes/hype.tmLanguage.json"
+TEXTMATE_TREE = "vscode/syntaxes/hype-ast.tmLanguage.json"
+TEXTMATE_HIR = "vscode/syntaxes/hype-hir.tmLanguage.json"
+TEXTMATE_MIR = "vscode/syntaxes/hype-mir.tmLanguage.json"
 
 # What the TextMate grammars must give the tokens tree-sitter finds, as queries: a capture `pNN.x`
 # expects scope `x` on each of its characters, the lowest `NN` on a character the one checked; a
@@ -361,7 +361,7 @@ TREE_EXPECTATIONS = r"""
 (location) @p01.markup.underline.link
 (severity) @p01.keyword.other.severity
 (carets) @p01.keyword.operator.caret
-(source) @all.meta.embedded.line.hyperion
+(source) @all.meta.embedded.line.hype
 """
 
 HIR_EXPECTATIONS = r"""
@@ -539,7 +539,7 @@ def check_textmate(config: Path, editors: Path, corpus: "Corpus", registry_type)
     # A line each, as a declaration's name after `fn` or `struct` is read as a name.
     failed = 0
     kinds = ("keyword", "storage", "constant.language", "variable.language")
-    for word, scopes in zip(words, registry.tokenize("source.hyperion", "\n".join(words))):
+    for word, scopes in zip(words, registry.tokenize("source.hype", "\n".join(words))):
         if not all(any(has_scope(stack, kind) for kind in kinds) for stack in scopes):
             failed += 1
             print(f"FAIL  the TextMate grammar reads `{word}` as no keyword: {scopes[0][1:]}")
@@ -547,10 +547,10 @@ def check_textmate(config: Path, editors: Path, corpus: "Corpus", registry_type)
     files = 0
     checked = 0
     for paths, query, scope_name in [
-        (corpus.cases, SOURCE_EXPECTATIONS, "source.hyperion"),
-        (corpus.trees, TREE_EXPECTATIONS, "text.hyperion.ast"),
-        (corpus.hirs, HIR_EXPECTATIONS.replace("OPERATORS", operators), "source.hyperion.hir"),
-        (corpus.mirs, MIR_EXPECTATIONS, "source.hyperion.mir"),
+        (corpus.cases, SOURCE_EXPECTATIONS, "source.hype"),
+        (corpus.trees, TREE_EXPECTATIONS, "text.hype.ast"),
+        (corpus.hirs, HIR_EXPECTATIONS.replace("OPERATORS", operators), "source.hype.hir"),
+        (corpus.mirs, MIR_EXPECTATIONS, "source.hype.mir"),
     ]:
         for path in paths:
             files += 1
@@ -572,8 +572,8 @@ class Corpus:
 
     def __init__(self, root: Path):
         self.root = root
-        self.syntax = root / "crates/hyperion_syntax"
-        self.sema = root / "crates/hyperion_sema"
+        self.syntax = root / "crates/hype_syntax"
+        self.sema = root / "crates/hype_sema"
         tests = self.syntax / "tests"
         self.cases = sorted(p for p in tests.glob("*/*.hype") if p.with_suffix(".ast").exists())
         self.trees = sorted(p for p in tests.glob("*/*") if p.suffix in (".ast", ".err"))
@@ -587,7 +587,7 @@ class Corpus:
     def dumps(self, suffix: str) -> list[Path]:
         found = sorted((self.sema / "tests").glob(f"*/*.{suffix}"))
         assert found, f"no .{suffix} file found"
-        grammar = self.root / f"editors/tree-sitter-hyperion-{suffix}"
+        grammar = self.root / f"editors/tree-sitter-hype-{suffix}"
         own = sorted((grammar / "test").glob(f"*.{suffix}"))
         assert own, f"no .{suffix} file of the grammar's own"
         return found + own
@@ -602,7 +602,7 @@ def main():
     corpus = Corpus(editors.parent)
     table = node_table((corpus.syntax / "src/node.rs").read_text())
     grammars = ["", "-ast", "-hir", "-mir"]
-    failed = sum(check_generated(editors / f"tree-sitter-hyperion{name}") for name in grammars)
+    failed = sum(check_generated(editors / f"tree-sitter-hype{name}") for name in grammars)
     failed += check_word_lists(editors, corpus, table)
     # The CLI finds a grammar in the folders its configuration names, and warns where there is none.
     with tempfile.TemporaryDirectory() as folder:
@@ -612,9 +612,9 @@ def main():
         # and one compiled from another checkout's newer sources would stand in for this one's.
         os.environ["TREE_SITTER_LIBDIR"] = folder
         failed += check_source_grammar(config, corpus.root, corpus.cases, table)
-        failed += check_parses(config, corpus.root, "tree-sitter-hyperion-ast", corpus.trees)
-        failed += check_parses(config, corpus.root, "tree-sitter-hyperion-hir", corpus.hirs)
-        failed += check_parses(config, corpus.root, "tree-sitter-hyperion-mir", corpus.mirs)
+        failed += check_parses(config, corpus.root, "tree-sitter-hype-ast", corpus.trees)
+        failed += check_parses(config, corpus.root, "tree-sitter-hype-hir", corpus.hirs)
+        failed += check_parses(config, corpus.root, "tree-sitter-hype-mir", corpus.mirs)
         failed += check_tokenizer(Registry)
         failed += check_textmate(config, editors, corpus, Registry)
     sys.exit(1 if failed else 0)
