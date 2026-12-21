@@ -1,2 +1,3 @@
-pub fn load(name: &Str) {
+pub fn load(level: u8) -> u8 {
+    level + 1
 }

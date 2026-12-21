@@ -1,5 +1,6 @@
 use world.map
 
 fn main() {
-    map.load("level 1")
+    let level = map.load(1)
+    level.drop()
 }

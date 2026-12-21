@@ -88,6 +88,27 @@ Facts the architecture proposal cites. Each names its source; nothing here is a 
   [Koka book](https://koka-lang.github.io/koka/doc/book.html)).
 - **Zig's comptime code has no side effects**: "no syscalls, no IO"
   ([Hashimoto](https://mitchellh.com/writing/zig-comptime-conditional-disable)).
+- **Go's compiler does not type-check a package with a syntax error**: the function that hands
+  the parsed files to the type checker begins `if base.SyntaxErrors() != 0 { base.ErrorExit() }`
+  ([`checkFiles`](https://github.com/golang/go/blob/master/src/cmd/compile/internal/noder/irgen.go)).
+- **In Rust a `-` before a number is an operator**: "`-1i8`, for example, is an application of the
+  negation operator to the literal expression `1i8`, not a single integer literal expression",
+  and the lint that refuses a literal out of its type's range makes the most negative value its
+  exception ([reference: literal expressions](https://doc.rust-lang.org/reference/expressions/literal-expr.html)).
+- **Rust's operators by operand type**: `-` on floats and on integers "only for signed integer
+  types"; `!` is "Bitwise NOT" on an integer and "Logical NOT" on a `bool`; `& | ^` take integers
+  and `bool`, `<< >>` integers
+  ([reference: operator expressions](https://doc.rust-lang.org/reference/expressions/operator-expr.html)).
+- **Zig refuses a name that hides another**: "Identifiers are never allowed to "hide" other
+  identifiers by using the same name"
+  ([Zig: shadowing](https://ziglang.org/documentation/master/#Shadowing)).
+- **A Rust struct that holds itself by value is an error**: "A recursive type has infinite size
+  because it doesn't have an indirection"
+  ([E0072](https://doc.rust-lang.org/error_codes/E0072.html)).
+- **A Rust function declared in an external block is called in `unsafe` code**: "Calling unsafe
+  functions or accessing unsafe statics that are declared in external blocks is only allowed in
+  an unsafe context"
+  ([reference: external blocks](https://doc.rust-lang.org/reference/items/external-blocks.html)).
 
 ## Backends without LLVM
 
@@ -127,6 +148,13 @@ Facts the architecture proposal cites. Each names its source; nothing here is a 
   [matklad on testing](https://matklad.github.io/2021/05/31/how-to-test.html)).
 - **A library that takes bytes and returns bytes, with the I/O in its caller**, is the sans-I/O
   shape ([sans-io](https://sans-io.readthedocs.io/)).
+- **rust-analyzer writes a test's several files as one text**, each begun by a line
+  `//- /main.rs` that may carry the file's crate and dependencies
+  ([test-fixture](https://github.com/rust-lang/rust-analyzer/blob/master/crates/test-fixture/src/lib.rs)).
+- **Checking the deepest tree the parser builds takes under 192 KiB of stack** at the test
+  profile on a 64-bit machine, parsing it included: twelve forms nested or chained as far as each
+  goes, 84 to 253 levels, pass on a thread of 192 KiB and overflow one of 160 KiB (measured
+  2026-12-21, `hyperion_sema`'s `the_deepest_tree_is_checked_on_a_small_stack`).
 
 ## Ownership
 

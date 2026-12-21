@@ -1,0 +1,24 @@
+struct Point { x: i32, y: i32 }
+
+struct Twice { a: i32, b: bool, a: u8 }
+
+struct Empty { }
+
+fn number() -> i32 { 1 }
+
+fn main() {
+    let p = Point(x: 1, y: 2)
+    p.z.drop()
+    p.x.y.drop()
+    number().x.drop()
+    let a = Point(x: 1)
+    let b = Point()
+    let c = Point(1, 2)
+    let d = Point(x: 1, y: 2, z: 3)
+    let e = Point(x: 1, x: 2, y: 3)
+    let f = Empty(x: 1)
+    let g = Twice(a: 1, b: true)
+    g.a.drop()
+    true.x.drop()
+    1.x.drop()
+}

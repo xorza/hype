@@ -1,0 +1,46 @@
+main.main() -> ()
+  Block: ()
+    Let p: Player
+      Call spawn: Player
+        Literal 3: u32
+    Let tile: Tile
+      Call at: Tile
+        Field id: u32
+          Binding p: Player
+        Call size: u32
+    Drop: ()
+      Field height: u32
+        Binding tile: Tile
+    Let other: Tile
+      Struct: Tile
+        height: Literal 1: u32
+        solid: Eq: bool
+          Field id: u32
+            Binding p: Player
+          Literal 0: u32
+    value: Drop: ()
+      Field solid: bool
+        Binding other: Tile
+player.spawn(id: u32) -> Player
+  Block: Player
+    value: Struct: Player
+      id: Binding id: u32
+      hp: Call full: i32
+player.full() -> i32
+  Block: i32
+    value: Literal 100: i32
+world.size() -> u32
+  Block: u32
+    Let tile: Tile
+      Struct: Tile
+        height: Literal 4: u32
+        solid: Literal false: bool
+    value: Field height: u32
+      Binding tile: Tile
+world.map.at(x: u32, y: u32) -> Tile
+  Block: Tile
+    value: Struct: Tile
+      height: Add: u32
+        Binding x: u32
+        Binding y: u32
+      solid: Literal false: bool

@@ -16,10 +16,14 @@ pub(crate) struct Number {
     pub(crate) end: usize,
     /// The first thing wrong with it.
     pub(crate) error: Option<SyntaxError>,
+    pub(crate) base: Base,
+    /// From the first digit to where the suffix starts: no base prefix, and in a float the
+    /// point and the exponent too.
+    pub(crate) digits: Range<usize>,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Base {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Base {
     Binary,
     Octal,
     Decimal,
@@ -27,6 +31,15 @@ enum Base {
 }
 
 impl Base {
+    pub(crate) const fn radix(self) -> u32 {
+        match self {
+            Self::Binary => 2,
+            Self::Octal => 8,
+            Self::Decimal => 10,
+            Self::Hex => 16,
+        }
+    }
+
     const fn has_digit(self, byte: u8) -> bool {
         match self {
             Self::Binary => matches!(byte, b'0' | b'1'),
@@ -99,6 +112,8 @@ impl Number {
                 kind,
                 at: Span::new(index::from_usize(at.start), index::from_usize(at.end)),
             }),
+            base,
+            digits: runs[0].start..rest.start,
         }
     }
 

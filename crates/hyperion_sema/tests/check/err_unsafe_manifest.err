@@ -1,0 +1,3 @@
+package.hype:1:10: error: expected `true` or `false`
+unsafe = 1
+         ^

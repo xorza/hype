@@ -1,0 +1,7 @@
+use world.map
+
+fn main() {
+    let level: bool = map.load(1)
+    map.secret()
+    level
+}

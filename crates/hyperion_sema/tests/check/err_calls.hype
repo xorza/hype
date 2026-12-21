@@ -1,0 +1,23 @@
+struct Point { x: i32 }
+
+fn none() { }
+
+fn two(a: i32, b: bool) -> i32 { a }
+
+fn main() {
+    none(1)
+    none(1_i32, true)
+    two().drop()
+    two(1).drop()
+    two(1, true, 2).drop()
+    two(a: 1, b: true).drop()
+    two(1, b: true).drop()
+    two(1, true)(2)
+    (two)(1, true)
+    let x = 1_i32
+    x.double().drop()
+    x.drop(1)
+    x.drop().drop()
+    x.move().drop()
+    Point(x: 1).x(2)
+}

@@ -1,0 +1,36 @@
+//- package
+unsafe = true
+//- main
+extern fn write(fd: i32, len: usize) -> isize
+
+pub extern fn exit(status: i32) -> Never
+
+fn factorial(n: u64) -> u64 {
+    if n == 0 { 1 } else { n * factorial(n - 1) }
+}
+
+fn is_even(n: u32) -> bool {
+    if n == 0 { true } else { is_odd(n - 1) }
+}
+
+fn is_odd(n: u32) -> bool {
+    if n == 0 { false } else { is_even(n - 1) }
+}
+
+fn log(mut level: u8) {
+    level += 1
+}
+
+fn quit() -> Never {
+    unsafe { exit(1) }
+}
+
+fn main() {
+    log(3)
+    let written = unsafe { write(1, 64) }
+    unsafe {
+        write(2, 0).drop()
+        if written < 0 { exit(1) }
+    }
+    if is_even(10) && factorial(5) == 120 { quit() }
+}

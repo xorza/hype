@@ -2,6 +2,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 use core::fmt::Write;
 
+use hyperion_corpus::{Corpus, Mutator};
 use hyperion_source::Span;
 
 use crate::ast::Ast;
@@ -433,57 +434,6 @@ fn design_md_examples_parse_clean() {
     assert!(blocks > 0);
 }
 
-/// A fixed sequence of numbers that look random: xorshift64*, so a run that fails fails again.
-struct Random(u64);
-
-impl Random {
-    fn next(&mut self) -> u64 {
-        self.0 ^= self.0 >> 12;
-        self.0 ^= self.0 << 25;
-        self.0 ^= self.0 >> 27;
-        self.0.wrapping_mul(0x2545_f491_4f6c_dd1d)
-    }
-
-    /// A number under `bound`, which is not zero.
-    fn below(&mut self, bound: usize) -> usize {
-        usize::try_from(self.next() % u64::try_from(bound).unwrap()).unwrap()
-    }
-
-    /// A place in `text` between two characters, its ends included.
-    fn boundary(&mut self, text: &str) -> usize {
-        let mut at = self.below(text.len() + 1);
-        while !text.is_char_boundary(at) {
-            at -= 1;
-        }
-        at
-    }
-
-    /// `text` with a piece cut out, doubled, moved or replaced by a token.
-    fn mutate(&mut self, text: &mut String) {
-        const PIECES: [&str; 28] = [
-            "{", "}", "(", ")", "[", "]", "\"", "'", "\n", " ", ",", ".", ":", "=", "=>", "|", "@",
-            "?", "..", "fn", "if", "else", "comptime", "let", "x", "1_u8", "\\", "é",
-        ];
-        let (a, b) = (self.boundary(text), self.boundary(text));
-        let (start, end) = (a.min(b), a.max(b));
-        match self.below(5) {
-            0 => text.replace_range(start..end, ""),
-            1 => {
-                let piece = String::from(&text[start..end]);
-                text.insert_str(end, &piece);
-            }
-            2 => {
-                let piece = String::from(&text[start..end]);
-                text.replace_range(start..end, "");
-                let at = self.boundary(text);
-                text.insert_str(at, &piece);
-            }
-            3 => text.truncate(start),
-            _ => text.insert_str(start, PIECES[self.below(PIECES.len())]),
-        }
-    }
-}
-
 /// What holds for the tree of any text.
 fn assert_well_formed(ast: &Ast, text: &str) {
     let token_count = ast.tokens().count();
@@ -518,6 +468,10 @@ fn assert_well_formed(ast: &Ast, text: &str) {
             ast.node(id),
             ast.span(text, id)
         );
+        // What lets a stage that reads a tree with no error take every node as written.
+        if ast.errors().is_empty() {
+            assert_ne!(ast.node(id), Node::Error, "{text:?}");
+        }
     }
     assert!(matches!(
         ast.node(ast.root()),
@@ -536,21 +490,16 @@ fn assert_well_formed(ast: &Ast, text: &str) {
 #[test]
 fn any_text_gives_a_tree() {
     const MUTANTS_PER_CASE: usize = 150;
-    let mut random = Random(0x9e37_79b9_7f4a_7c15);
+    let mut mutator = Mutator::new(0x9e37_79b9_7f4a_7c15);
     let mut cases = 0;
     for folder in ["tests/syntax", "tests/manifest"] {
         let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(folder);
-        let mut paths: Vec<_> = std::fs::read_dir(folder)
-            .unwrap()
-            .map(|entry| entry.unwrap().path())
-            .filter(|path| {
-                path.extension()
-                    .is_some_and(|extension| extension == "hype")
-            })
-            .collect();
-        // The order of a folder's entries is the system's, and the sequence must not be.
-        paths.sort();
-        for path in paths {
+        let corpus = Corpus {
+            folder: &folder,
+            case_extension: "hype",
+            expectation_extensions: &[],
+        };
+        for path in corpus.cases() {
             let case = std::fs::read_to_string(path).unwrap();
             assert_well_formed(&Ast::parse(&case), &case);
             assert_well_formed(&Ast::parse_manifest(&case), &case);
@@ -561,7 +510,7 @@ fn any_text_gives_a_tree() {
                 if nth % 10 == 0 {
                     text.clone_from(&case);
                 }
-                random.mutate(&mut text);
+                mutator.mutate(&mut text);
                 assert_well_formed(&Ast::parse(&text), &text);
                 assert_well_formed(&Ast::parse_manifest(&text), &text);
             }

@@ -1,0 +1,29 @@
+struct Empty { }
+
+struct Vec2 { x: f32, y: f32 }
+
+struct Body { position: Vec2, velocity: Vec2, mass: f32, tag: Empty }
+
+fn origin() -> Vec2 {
+    Vec2(x: 0.0, y: 0.0)
+}
+
+fn step(mut body: Body, dt: f32) -> Body {
+    body.position.x += body.velocity.x * dt
+    body.position.y = body.position.y + body.velocity.y * dt
+    body.velocity = origin()
+    body
+}
+
+fn make(mass: f32) -> Body {
+    Body(
+        mass: mass,
+        velocity: Vec2(y: 1.0, x: -1.0),
+        tag: Empty(),
+        position: origin(),
+    )
+}
+
+fn weight(body: Body) -> f32 {
+    step(make(body.mass), 0.5).mass * 9.81
+}

@@ -15,12 +15,13 @@ one direction, each after the crates it uses:
 - **`hyperion_collections`** — typed ids, and the flat tables, maps and interners they index.
 - **`hyperion_source`** — source files, positions in them, and the `Diagnostic` a reader sees.
 - **`hyperion_syntax`** — source text to tokens and to a tree: the lexer and the parser.
-- **`hyperion_sema`** — the program being compiled: its packages, modules and trees, and what is
-  wrong with them.
+- **`hyperion_sema`** — the program being compiled: its packages, modules and trees, what each
+  name in them stands for, each function's body with its types, and what is wrong with them.
 - **`hyperion_driver`** — the `hype` binary: the command line, every file read, and the order the
   stages run in.
 - **`hyperion_corpus`** — test support, a dev-dependency: a folder of cases with the expected
-  output beside each.
+  output beside each, a case split into the files of a package, and the mutations of a case that
+  a stage must survive.
 
 Beside them, `editors/` holds the tree-sitter grammars, the Zed extension and the VS Code one,
 with an [`AGENTS.md`](editors/AGENTS.md) of their own.
@@ -77,7 +78,12 @@ it fast.
   that differs. `HYPE_BLESS=1 cargo gate-test <name>` writes those files anew, to be read in the
   diff, as rustc's UI tests are blessed. `hyperion_syntax`'s `tests/syntax/` and
   `tests/manifest/` hold a tree, `.ast`, for a case that parses, and for one that does not its
-  errors as they print and the tree recovered, `.err`.
+  errors as they print and the tree recovered, `.err`. `hyperion_sema`'s `tests/check/` holds
+  each function's body with its types, `.hir`, for a case with no error, and its errors as they
+  print, `.err`, for one with any. A case there is a package: a line `//- world.map` starts the
+  module of that path, `//- package` the manifest, and what stands before the first is `main`,
+  as rust-analyzer's fixtures are split at
+  [`//- /path`](https://github.com/rust-lang/rust-analyzer/blob/master/crates/test-fixture/src/lib.rs).
 - **`gate-doctest` is a lane of its own**: `cargo test --tests` leaves doc examples out, and
   `--doc` runs nothing else.
 - **CI runs on [`xorza/rust-ci`](https://github.com/xorza/rust-ci)**, pinned by commit; its README

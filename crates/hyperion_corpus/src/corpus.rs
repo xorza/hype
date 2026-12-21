@@ -69,26 +69,8 @@ impl Corpus<'_> {
         mode: Mode,
         mut run_case: impl FnMut(&str, &str) -> Outcome,
     ) -> Vec<Mismatch> {
-        let mut cases = Vec::new();
-        let mut stale = BTreeSet::new();
-        let entries = fs::read_dir(self.folder)
-            .unwrap_or_else(|error| panic!("{}: {error}", self.folder.display()));
-        for entry in entries {
-            let path = entry.unwrap().path();
-            let extension = path.extension().and_then(|extension| extension.to_str());
-            if extension == Some(self.case_extension) {
-                cases.push(path);
-            } else if extension.is_some_and(|it| self.expectation_extensions.contains(&it)) {
-                stale.insert(path);
-            }
-        }
-        assert!(
-            !cases.is_empty(),
-            "{}: no .{} case",
-            self.folder.display(),
-            self.case_extension
-        );
-        cases.sort();
+        let cases = self.cases();
+        let mut stale = self.files(|extension| self.expectation_extensions.contains(&extension));
 
         let mut mismatches = Vec::new();
         for case in &cases {
@@ -127,6 +109,32 @@ impl Corpus<'_> {
             }
         }
         mismatches
+    }
+
+    /// The path of every case, in the order of the file names. A corpus with no case is a
+    /// wrong path, and panics.
+    pub fn cases(&self) -> Vec<PathBuf> {
+        let cases = self.files(|extension| extension == self.case_extension);
+        assert!(
+            !cases.is_empty(),
+            "{}: no .{} case",
+            self.folder.display(),
+            self.case_extension
+        );
+        cases.into_iter().collect()
+    }
+
+    /// The folder's files whose extension `is_wanted` takes, sorted: the order of a folder's
+    /// entries is the system's, and a test's must not be.
+    fn files(&self, is_wanted: impl Fn(&str) -> bool) -> BTreeSet<PathBuf> {
+        fs::read_dir(self.folder)
+            .unwrap_or_else(|error| panic!("{}: {error}", self.folder.display()))
+            .map(|entry| entry.unwrap().path())
+            .filter(|path| {
+                let extension = path.extension().and_then(|extension| extension.to_str());
+                extension.is_some_and(&is_wanted)
+            })
+            .collect()
     }
 }
 

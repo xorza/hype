@@ -65,6 +65,7 @@ fn run(command: Command) -> ExitCode {
                 print(io::stderr(), &format!("{error}\n"));
                 return ExitCode::FAILURE;
             }
+            session.check();
             let mut report = String::new();
             let status = session.report(&mut report);
             print(io::stderr(), &report);

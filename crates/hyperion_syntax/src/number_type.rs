@@ -1,3 +1,4 @@
+use core::fmt;
 use core::num::NonZero;
 
 /// A built-in number type, as a literal's suffix and a type's name spell it.
@@ -49,6 +50,59 @@ impl BitWidth {
 
     pub const fn bits(self) -> u8 {
         self.0.get()
+    }
+}
+
+impl IntType {
+    /// The bits of a value: 64 for `isize` and `usize`, as every target is 64-bit.
+    pub const fn bits(self) -> u8 {
+        match self {
+            Self::Bits { width, .. } => width.bits(),
+            Self::Isize | Self::Usize => BitWidth::MAX,
+        }
+    }
+
+    pub const fn signedness(self) -> Signedness {
+        match self {
+            Self::Bits { signedness, .. } => signedness,
+            Self::Isize => Signedness::Signed,
+            Self::Usize => Signedness::Unsigned,
+        }
+    }
+}
+
+/// The type's name, as [`NumberType::from_name`] reads it.
+impl fmt::Display for IntType {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Bits { signedness, width } => {
+                let letter = match signedness {
+                    Signedness::Signed => 'i',
+                    Signedness::Unsigned => 'u',
+                };
+                write!(f, "{letter}{}", width.bits())
+            }
+            Self::Isize => f.write_str("isize"),
+            Self::Usize => f.write_str("usize"),
+        }
+    }
+}
+
+impl fmt::Display for FloatType {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::F32 => "f32",
+            Self::F64 => "f64",
+        })
+    }
+}
+
+impl fmt::Display for NumberType {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Int(ty) => ty.fmt(f),
+            Self::Float(ty) => ty.fmt(f),
+        }
     }
 }
 

@@ -1,0 +1,37 @@
+fn outside() {
+    break
+    continue
+    if true { break }
+    {
+        continue
+    }
+}
+
+fn inside() {
+    loop {
+        break
+    }
+    break
+    while true {
+        continue
+    }
+    continue
+}
+
+fn value() -> i32 {
+    while true { return 1 }
+}
+
+fn breaks() -> Never {
+    loop { break }
+}
+
+fn condition() {
+    while break { }
+}
+
+fn leaves_the_outer() -> Never {
+    loop {
+        while break { }
+    }
+}

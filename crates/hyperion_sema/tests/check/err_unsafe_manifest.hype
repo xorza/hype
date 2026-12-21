@@ -1,0 +1,8 @@
+//- package
+unsafe = 1
+//- main
+extern fn write(fd: i32) -> isize
+
+fn main() {
+    unsafe { write(1).drop() }
+}

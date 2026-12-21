@@ -1,0 +1,53 @@
+main.origin() -> Vec2
+  Block: Vec2
+    value: Struct: Vec2
+      x: Literal 0.0: f32
+      y: Literal 0.0: f32
+main.step(mut body: Body, dt: f32) -> Body
+  Block: Body
+    Assign Add: ()
+      Field x: f32
+        Field position: Vec2
+          Binding body: Body
+      Mul: f32
+        Field x: f32
+          Field velocity: Vec2
+            Binding body: Body
+        Binding dt: f32
+    Assign: ()
+      Field y: f32
+        Field position: Vec2
+          Binding body: Body
+      Add: f32
+        Field y: f32
+          Field position: Vec2
+            Binding body: Body
+        Mul: f32
+          Field y: f32
+            Field velocity: Vec2
+              Binding body: Body
+          Binding dt: f32
+    Assign: ()
+      Field velocity: Vec2
+        Binding body: Body
+      Call origin: Vec2
+    value: Binding body: Body
+main.make(mass: f32) -> Body
+  Block: Body
+    value: Struct: Body
+      mass: Binding mass: f32
+      velocity: Struct: Vec2
+        y: Literal 1.0: f32
+        x: Literal -1.0: f32
+      tag: Struct: Empty
+      position: Call origin: Vec2
+main.weight(body: Body) -> f32
+  Block: f32
+    value: Mul: f32
+      Field mass: f32
+        Call step: Body
+          Call make: Body
+            Field mass: f32
+              Binding body: Body
+          Literal 0.5: f32
+      Literal 9.81: f32

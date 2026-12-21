@@ -1,0 +1,44 @@
+fn takes(n: u8) { }
+
+fn main() {
+    // No place states a type.
+    let a = 5
+    let b = 1.5
+    let c = 1 + 2
+    let d = if true { 1 } else { 2 }
+    let e = 1 < 2
+    5
+    -3
+    3.drop()
+    mut f = 0
+    // Not from a later statement.
+    f = 1_u8
+
+    // An integer is no float, and a float no integer.
+    let g: f32 = 5
+    let h: i32 = 1.5
+    let i = 1 + 1.5
+    let j = 2.0_f32 * 2
+    let k: bool = 1
+    takes(1.0)
+
+    // Past the type.
+    let l: i1 = 1
+    let m: i1 = -2
+    let n: u1 = 2
+    let o: i7 = 64
+    let p: i7 = -65
+    let q: u7 = 128
+    let r: i8 = 128
+    let s: i8 = -129
+    let t: u8 = 256
+    let u: u8 = -1
+    let v: i64 = 9223372036854775808
+    let w: i64 = -9223372036854775809
+    let x: u64 = 18446744073709551616
+    let y = 3.5e38_f32
+    let z: f64 = 1.8e308
+    takes(300)
+    let last = 128_i8
+    let parens = -(128_i8)
+}

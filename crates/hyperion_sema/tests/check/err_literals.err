@@ -1,0 +1,102 @@
+src/main.hype:5:13: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    let a = 5
+            ^
+src/main.hype:6:13: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    let b = 1.5
+            ^^^
+src/main.hype:7:13: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    let c = 1 + 2
+            ^
+src/main.hype:8:23: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    let d = if true { 1 } else { 2 }
+                      ^
+src/main.hype:9:13: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    let e = 1 < 2
+            ^
+src/main.hype:10:5: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    5
+    ^
+src/main.hype:11:5: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    -3
+    ^^
+src/main.hype:12:5: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    3.drop()
+    ^
+src/main.hype:13:13: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    mut f = 0
+            ^
+src/main.hype:18:18: error: expected `f32`, found an integer
+    let g: f32 = 5
+                 ^
+src/main.hype:19:18: error: expected `i32`, found a float
+    let h: i32 = 1.5
+                 ^^^
+src/main.hype:20:13: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    let i = 1 + 1.5
+            ^
+src/main.hype:20:17: error: expected an integer, found a float
+    let i = 1 + 1.5
+                ^^^
+src/main.hype:21:23: error: expected `f32`, found an integer
+    let j = 2.0_f32 * 2
+                      ^
+src/main.hype:22:19: error: expected `bool`, found an integer
+    let k: bool = 1
+                  ^
+src/main.hype:23:11: error: expected `u8`, found a float
+    takes(1.0)
+          ^^^
+src/main.hype:26:17: error: this number does not fit `i1`
+    let l: i1 = 1
+                ^
+src/main.hype:27:17: error: this number does not fit `i1`
+    let m: i1 = -2
+                ^^
+src/main.hype:28:17: error: this number does not fit `u1`
+    let n: u1 = 2
+                ^
+src/main.hype:29:17: error: this number does not fit `i7`
+    let o: i7 = 64
+                ^^
+src/main.hype:30:17: error: this number does not fit `i7`
+    let p: i7 = -65
+                ^^^
+src/main.hype:31:17: error: this number does not fit `u7`
+    let q: u7 = 128
+                ^^^
+src/main.hype:32:17: error: this number does not fit `i8`
+    let r: i8 = 128
+                ^^^
+src/main.hype:33:17: error: this number does not fit `i8`
+    let s: i8 = -129
+                ^^^^
+src/main.hype:34:17: error: this number does not fit `u8`
+    let t: u8 = 256
+                ^^^
+src/main.hype:35:17: error: this number does not fit `u8`
+    let u: u8 = -1
+                ^^
+src/main.hype:36:18: error: this number does not fit `i64`
+    let v: i64 = 9223372036854775808
+                 ^^^^^^^^^^^^^^^^^^^
+src/main.hype:37:18: error: this number does not fit `i64`
+    let w: i64 = -9223372036854775809
+                 ^^^^^^^^^^^^^^^^^^^^
+src/main.hype:38:18: error: this number does not fit `u64`
+    let x: u64 = 18446744073709551616
+                 ^^^^^^^^^^^^^^^^^^^^
+src/main.hype:39:13: error: this number does not fit `f32`
+    let y = 3.5e38_f32
+            ^^^^^^^^^^
+src/main.hype:40:18: error: this number does not fit `f64`
+    let z: f64 = 1.8e308
+                 ^^^^^^^
+src/main.hype:41:11: error: this number does not fit `u8`
+    takes(300)
+          ^^^
+src/main.hype:42:16: error: this number does not fit `i8`
+    let last = 128_i8
+               ^^^^^^
+src/main.hype:43:20: error: this number does not fit `i8`
+    let parens = -(128_i8)
+                   ^^^^^^

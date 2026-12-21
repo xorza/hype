@@ -106,6 +106,36 @@ fn f() { a b }
 }
 
 #[test]
+fn a_package_that_parses_is_checked() {
+    // By file in the order read, in a file by place, a note after its error.
+    let expected = "\
+mistyped/src/main.hype:4:23: error: expected `bool`, found `u8`
+    let level: bool = map.load(1)
+                      ^^^^^^^^^^^
+mistyped/src/main.hype:5:9: error: `secret` is private to its module
+    map.secret()
+        ^^^^^^
+mistyped/src/world/map.hype:5:4: note: declared here
+fn secret() { }
+   ^^^^^^
+mistyped/src/main.hype:6:5: error: this value is not used: `.drop()` discards it
+    level
+    ^^^^^
+mistyped/src/world/map.hype:2:13: error: expected `u8`, found a float
+    level + 1.5
+            ^^^
+";
+    assert_eq!(
+        hype(&packages(), &["check", "mistyped"]),
+        Run {
+            status: Some(1),
+            stdout: String::new(),
+            stderr: String::from(expected),
+        }
+    );
+}
+
+#[test]
 fn a_command_line_that_is_no_command_prints_the_usage() {
     let cases = [
         (&[][..], "no command"),

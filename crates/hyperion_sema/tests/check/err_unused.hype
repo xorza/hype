@@ -1,0 +1,33 @@
+struct Point { x: i32 }
+
+fn number() -> i32 { 1 }
+
+fn unit() { }
+
+fn tail() {
+    number()
+}
+
+fn branches(flag: bool) {
+    if flag { number() } else { unit() }
+    if flag { 1_u8 }
+    while flag { number() }
+    loop { flag }
+}
+
+fn main() {
+    number()
+    1_i32
+    number() + 1
+    number() == 1
+    Point(x: 1)
+    Point(x: 1).x
+    true
+    { number() }
+    unsafe_free()
+    if true { number() } else { number() }
+    unit()
+    number().drop()
+}
+
+fn unsafe_free() -> bool { true }

@@ -1,0 +1,30 @@
+src/main.hype:2:5: error: `break` is outside a loop
+    break
+    ^^^^^
+src/main.hype:3:5: error: `continue` is outside a loop
+    continue
+    ^^^^^^^^
+src/main.hype:4:15: error: `break` is outside a loop
+    if true { break }
+              ^^^^^
+src/main.hype:6:9: error: `continue` is outside a loop
+        continue
+        ^^^^^^^^
+src/main.hype:14:5: error: `break` is outside a loop
+    break
+    ^^^^^
+src/main.hype:18:5: error: `continue` is outside a loop
+    continue
+    ^^^^^^^^
+src/main.hype:22:5: error: expected `i32`, found `()`
+    while true { return 1 }
+    ^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:26:5: error: expected `Never`, found `()`
+    loop { break }
+    ^^^^^^^^^^^^^^
+src/main.hype:30:11: error: `break` is outside a loop
+    while break { }
+          ^^^^^
+src/main.hype:34:5: error: expected `Never`, found `()`
+    loop {
+    ^^^^^^

@@ -1,0 +1,33 @@
+use player.Player
+use player.spawn
+use world.map
+use world
+
+fn main() {
+    let p: Player = spawn(3)
+    let tile: map.Tile = map.at(p.id, world.size())
+    tile.height.drop()
+    let other = map.Tile(height: 1, solid: p.id == 0)
+    other.solid.drop()
+}
+//- player
+pub struct Player { pub id: u32, hp: i32 }
+
+pub fn spawn(id: u32) -> Player {
+    Player(id: id, hp: full())
+}
+
+fn full() -> i32 { 100 }
+//- world
+use world.map.Tile
+
+pub fn size() -> u32 {
+    let tile = Tile(height: 4, solid: false)
+    tile.height
+}
+//- world.map
+pub struct Tile { pub height: u32, pub solid: bool }
+
+pub fn at(x: u32, y: u32) -> Tile {
+    Tile(height: x + y, solid: false)
+}

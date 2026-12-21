@@ -1,0 +1,66 @@
+fn sign(n: i32) -> i32 {
+    if n < 0 {
+        -1
+    } else if n == 0 {
+        0
+    } else {
+        1
+    }
+}
+
+fn count(limit: u32) -> u32 {
+    mut n = 0_u32
+    while n < limit {
+        n += 1
+    }
+    n
+}
+
+fn search(limit: u32) -> u32 {
+    mut n = 0_u32
+    loop {
+        n += 1
+        if n % 2 == 0 { continue }
+        if n > limit { break }
+    }
+    n
+}
+
+fn forever() -> Never {
+    loop { }
+}
+
+fn first(limit: u32) -> u32 {
+    mut n = 0_u32
+    loop {
+        if n * n > limit { return n }
+        n += 1
+    }
+}
+
+fn either(flag: bool) -> u8 {
+    if flag {
+        return 1
+    } else {
+        return 2
+    }
+}
+
+fn nothing(flag: bool) {
+    if flag { return }
+    let unit = if flag { () } else { return }
+    unit
+}
+
+fn nested(flag: bool) -> i32 {
+    let a = {
+        let b = 2_i32
+        b * b
+    }
+    let c: i32 = if flag { a } else { forever() }
+    while flag {
+        loop { break }
+        break
+    }
+    c
+}

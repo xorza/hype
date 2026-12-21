@@ -1,0 +1,15 @@
+src/main.hype:6:5: error: an `extern` function is called in an `unsafe` block
+    write(1).drop()
+    ^^^^^^^^
+src/main.hype:7:13: error: an `extern` function is called in an `unsafe` block
+    let a = write(2)
+            ^^^^^^^^
+src/main.hype:13:9: error: an `extern` function is called in an `unsafe` block
+        write(5).drop()
+        ^^^^^^^^
+src/main.hype:15:5: error: an `extern` function is called in an `unsafe` block
+    exit(1)
+    ^^^^^^^
+src/main.hype:16:5: error: `sys` is not declared
+    sys.exit(2)
+    ^^^

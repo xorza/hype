@@ -1,0 +1,45 @@
+struct Point { x: i32, y: i32 }
+
+struct Other { x: i32, y: i32 }
+
+fn unit() { }
+
+fn number() -> i32 { 1 }
+
+fn takes(a: i32, flag: bool) -> u8 { 0 }
+
+fn returns() -> i32 {
+    if number() > 0 { return true }
+    if number() > 1 { return }
+    unit()
+}
+
+fn no_value() -> u8 {
+    let a = 1_i32
+}
+
+fn never() -> Never {
+    unit()
+}
+
+fn main() {
+    let a: i32 = true
+    let b: bool = number()
+    let c: u8 = number()
+    let d: Point = Other(x: 1, y: 2)
+    let e: () = number()
+    let f: i32 = unit()
+    let g: i64 = 1_i32
+    takes(true, 1).drop()
+    takes(number(), number() > 0) + 1_i32
+    if number() { }
+    while 1_u8 { }
+    let h = if true { 1_i32 } else { false }
+    let i = if true { 1_u8 } else { 2_u16 }
+    let j = Point(x: true, y: 2.5)
+    mut k = 1_i32
+    k = false
+    k += 1_u8
+    let l: i32 = if true { 1 } else { 1.5 }
+    let m: bool = { 1_i32 }
+}

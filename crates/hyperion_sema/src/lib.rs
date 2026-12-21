@@ -7,14 +7,24 @@ extern crate alloc;
 #[cfg(test)]
 extern crate std;
 
+mod builtin;
+mod check;
+mod collect;
+mod def;
 mod error;
+mod field;
+mod hir;
+mod lazy;
 mod manifest;
 mod module;
 mod package;
 mod program;
 mod reported;
+mod resolve;
+mod signature;
+mod ty;
+mod value;
 
-pub use crate::error::{ManifestError, ManifestValue, SemaError};
 pub use crate::manifest::{Manifest, UnsafeCode};
 pub use crate::module::{Module, ModuleId};
 pub use crate::package::{Package, PackageId, PathId, Symbol};

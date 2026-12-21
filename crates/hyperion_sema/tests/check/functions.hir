@@ -1,0 +1,82 @@
+main.factorial(n: u64) -> u64
+  Block: u64
+    value: If: u64
+      cond: Eq: bool
+        Binding n: u64
+        Literal 0: u64
+      then: Block: u64
+        value: Literal 1: u64
+      else: Block: u64
+        value: Mul: u64
+          Binding n: u64
+          Call factorial: u64
+            Sub: u64
+              Binding n: u64
+              Literal 1: u64
+main.is_even(n: u32) -> bool
+  Block: bool
+    value: If: bool
+      cond: Eq: bool
+        Binding n: u32
+        Literal 0: u32
+      then: Block: bool
+        value: Literal true: bool
+      else: Block: bool
+        value: Call is_odd: bool
+          Sub: u32
+            Binding n: u32
+            Literal 1: u32
+main.is_odd(n: u32) -> bool
+  Block: bool
+    value: If: bool
+      cond: Eq: bool
+        Binding n: u32
+        Literal 0: u32
+      then: Block: bool
+        value: Literal false: bool
+      else: Block: bool
+        value: Call is_even: bool
+          Sub: u32
+            Binding n: u32
+            Literal 1: u32
+main.log(mut level: u8) -> ()
+  Block: ()
+    value: Assign Add: ()
+      Binding level: u8
+      Literal 1: u8
+main.quit() -> Never
+  Block: Never
+    value: Block: Never
+      value: Call exit: Never
+        Literal 1: i32
+main.main() -> ()
+  Block: ()
+    Call log: ()
+      Literal 3: u8
+    Let written: isize
+      Block: isize
+        value: Call write: isize
+          Literal 1: i32
+          Literal 64: usize
+    Block: ()
+      Drop: ()
+        Call write: isize
+          Literal 2: i32
+          Literal 0: usize
+      value: If: ()
+        cond: Lt: bool
+          Binding written: isize
+          Literal 0: isize
+        then: Block: Never
+          value: Call exit: Never
+            Literal 1: i32
+    value: If: ()
+      cond: And: bool
+        Call is_even: bool
+          Literal 10: u32
+        Eq: bool
+          Call factorial: u64
+            Literal 5: u64
+          Literal 120: u64
+      then: Block: Never
+        value: Call quit: Never

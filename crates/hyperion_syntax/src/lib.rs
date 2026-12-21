@@ -13,6 +13,7 @@ mod escape;
 mod lexer;
 mod node;
 mod number;
+mod number_literal;
 mod number_type;
 mod parser;
 mod token;
@@ -23,6 +24,7 @@ pub use crate::error::{Expected, SyntaxError, SyntaxErrorKind};
 pub use crate::node::{
     BinaryOp, Capture, Linkage, Mutability, Node, NodeId, NodeList, UnaryOp, Visibility,
 };
+pub use crate::number_literal::NumberLiteral;
 pub use crate::number_type::{BitWidth, FloatType, IntType, NumberType, Signedness};
 pub use crate::token::{Token, TokenId, TokenKind};
 pub use crate::tokens::Tokens;

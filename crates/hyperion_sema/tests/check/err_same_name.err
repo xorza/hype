@@ -1,0 +1,3 @@
+src/main.hype:5:22: error: expected `a.Point`, found `b.Point`
+    let p: a.Point = b.origin()
+                     ^^^^^^^^^^

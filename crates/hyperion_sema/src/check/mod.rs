@@ -1,0 +1,1095 @@
+use alloc::string::String;
+use alloc::vec::Vec;
+use core::mem;
+
+use hyperion_collections::{IdList, ListPool, SideTable, Table, index};
+use hyperion_syntax::{
+    BinaryOp, Mutability, Node, NodeId, NodeList, NumberLiteral, NumberType, Signedness, TokenId,
+    UnaryOp, Visibility,
+};
+
+use crate::builtin::Builtin;
+use crate::check::infer::InferTable;
+use crate::check::operator::{Operands, Operator};
+use crate::def::{Def, DefId, DefKind};
+use crate::error::{Expected, SemaError};
+use crate::hir::{BinOp, Binding, BindingId, Expr, ExprId, Hir, LogicOp, UnOp};
+use crate::manifest::UnsafeCode;
+use crate::module::ModuleId;
+use crate::package::Symbol;
+use crate::reported::Reported;
+use crate::resolve::{Named, Resolver};
+use crate::ty::{LiteralKind, TyId, TyKind};
+use crate::value::Value;
+
+mod infer;
+mod operator;
+
+/// Checks the body of each function, and builds its [`Hir`]. One body at a time: the tables
+/// below are the body's, and start over with the next.
+pub(crate) struct Checker<'p> {
+    names: Resolver<'p>,
+    exprs: Table<Expr>,
+    tys: SideTable<Expr, TyId>,
+    /// Where each expression is written in the tree of the function's file, by the
+    /// expression's index.
+    nodes: Vec<NodeId>,
+    lists: ListPool<Expr>,
+    bindings: Table<Binding>,
+    /// Where each binding's name is written, by the binding's index.
+    binding_tokens: Vec<TokenId>,
+    /// The binding each name stands for at the place being checked, by the name's index.
+    visible: Vec<Option<BindingId>>,
+    /// What each declaration of an open block stood for before, to put back at the block's
+    /// end.
+    hidden: Vec<(Symbol, Option<BindingId>)>,
+    infer: InferTable,
+    /// The number literals of the statement being checked.
+    literals: Vec<Literal>,
+    /// The operands of `-` in the statement being checked whose type is not stated yet.
+    negations: Vec<ExprId>,
+    /// One per loop around the place being checked: whether a `break` leaves it.
+    loops: Vec<bool>,
+    /// How many `unsafe` blocks are around the place being checked.
+    unsafe_depth: u32,
+    /// What the function returns.
+    ret: TyId,
+    /// The expressions of the lists being built, the innermost last.
+    stack: Vec<ExprId>,
+    /// Which fields the struct values being built have set, the innermost last.
+    set_fields: Vec<bool>,
+    /// The digits of a float being read.
+    decimal: String,
+    unit: TyId,
+    bool: TyId,
+    never: TyId,
+    error: TyId,
+}
+
+/// What the place an expression is written in takes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Expect {
+    /// Anything: the expression states its own type.
+    None,
+    Type(TyId),
+    /// No value: the place drops what it is given, so a value there would be lost.
+    Discard,
+}
+
+impl Expect {
+    /// What an operand takes from the place of an operator whose result has the operand's
+    /// type.
+    const fn operand(self) -> Self {
+        match self {
+            Self::Type(_) => self,
+            Self::None | Self::Discard => Self::None,
+        }
+    }
+}
+
+/// A number literal whose value is read at the end of its statement, when its type is known.
+#[derive(Debug, Clone, Copy)]
+struct Literal {
+    expr: ExprId,
+    /// The literal's own node, where `expr` is written as `-` before it.
+    node: NodeId,
+    is_negative: bool,
+}
+
+/// How long the lists of a statement were when it began.
+#[derive(Debug, Clone, Copy)]
+struct Marks {
+    literals: usize,
+    negations: usize,
+}
+
+impl<'p> Checker<'p> {
+    pub(crate) fn new(mut names: Resolver<'p>) -> Self {
+        let unit = names.intern(TyKind::Unit);
+        let bool = names.intern(TyKind::Bool);
+        let never = names.intern(TyKind::Never);
+        let error = names.intern(TyKind::Error);
+        Self {
+            names,
+            exprs: Table::new(),
+            tys: SideTable::new(),
+            nodes: Vec::new(),
+            lists: ListPool::new(),
+            bindings: Table::new(),
+            binding_tokens: Vec::new(),
+            visible: Vec::new(),
+            hidden: Vec::new(),
+            infer: InferTable::default(),
+            literals: Vec::new(),
+            negations: Vec::new(),
+            loops: Vec::new(),
+            unsafe_depth: 0,
+            ret: unit,
+            stack: Vec::new(),
+            set_fields: Vec::new(),
+            decimal: String::new(),
+            unit,
+            bool,
+            never,
+            error,
+        }
+    }
+
+    /// Checks every function of the program.
+    pub(crate) fn run(mut self) {
+        for def in self.names.program.defs.ids() {
+            if matches!(
+                self.names.program.defs[def].kind,
+                DefKind::Fn | DefKind::ExternFn
+            ) {
+                self.function(def);
+            }
+        }
+    }
+
+    fn function(&mut self, def: DefId) {
+        let Def {
+            kind, module, node, ..
+        } = self.names.program.defs[def];
+        self.names.enter(module);
+        let Node::Fn {
+            name, params, body, ..
+        } = self.names.node(node)
+        else {
+            unreachable!("a function's node is its declaration");
+        };
+        match (kind, body) {
+            (DefKind::Fn, None) => {
+                let at = self.names.at_token(name);
+                self.names.error(SemaError::MissingBody { at });
+            }
+            (DefKind::ExternFn, Some(body)) => {
+                let at = self.names.at(body);
+                self.names.error(SemaError::ExternBody { at });
+            }
+            _ => {}
+        }
+        if kind == DefKind::ExternFn && self.is_unsafe_refused() {
+            let at = self.names.at_token(name);
+            self.names.error(SemaError::UnsafeRefused { at });
+        }
+        let Ok(signature) = self.names.signature(def) else {
+            return;
+        };
+        self.ret = signature.ret;
+        for nth in 0..params.len() {
+            let Node::Param {
+                mutability, name, ..
+            } = self.names.node(self.names.nth(params, nth))
+            else {
+                unreachable!("a tree with no error holds whole parameters");
+            };
+            let ty = self.names.program.ty_lists[signature.params][index::to_usize(nth)];
+            self.declare(name, ty, mutability);
+        }
+        if let (DefKind::Fn, Some(body)) = (kind, body) {
+            let expect = if signature.ret == self.unit {
+                Expect::Discard
+            } else {
+                Expect::Type(signature.ret)
+            };
+            let root = self.expr(body, expect);
+            // What the body's value holds is the last statement there is.
+            self.settle(Marks {
+                literals: 0,
+                negations: 0,
+            });
+            // Every literal has its type by now, so no type is a variable past this.
+            for expr in self.exprs.ids() {
+                self.tys[expr] = self.resolved(self.tys[expr]);
+                debug_assert!(!matches!(self.kind(self.tys[expr]), TyKind::Infer(_)));
+            }
+            for binding in self.bindings.ids() {
+                self.bindings[binding].ty = self.resolved(self.bindings[binding].ty);
+            }
+            let hir = Hir {
+                exprs: mem::take(&mut self.exprs),
+                tys: mem::take(&mut self.tys),
+                lists: mem::take(&mut self.lists),
+                bindings: mem::take(&mut self.bindings),
+                param_count: params.len(),
+                root,
+            };
+            self.names.program.hirs.insert(def, hir);
+        }
+        self.leave(0);
+        self.nodes.clear();
+        self.bindings = Table::new();
+        self.binding_tokens.clear();
+        self.infer.clear();
+        debug_assert!(self.literals.is_empty());
+        debug_assert!(self.negations.is_empty());
+        debug_assert!(self.loops.is_empty());
+        debug_assert!(self.stack.is_empty());
+        debug_assert!(self.set_fields.is_empty());
+        debug_assert_eq!(self.unsafe_depth, 0);
+    }
+
+    fn is_unsafe_refused(&self) -> bool {
+        let program = &*self.names.program;
+        let package = program.modules[self.names.module()].package;
+        // A manifest that is wrong states nothing, so nothing is refused by it.
+        program.packages[package]
+            .manifest()
+            .is_ok_and(|manifest| manifest.unsafe_code() == UnsafeCode::Refused)
+    }
+
+    fn push(&mut self, expr: Expr, ty: TyId, node: NodeId) -> ExprId {
+        let id = self.exprs.push(expr);
+        let ty_row = self.tys.push(ty);
+        debug_assert_eq!(ty_row, id);
+        self.nodes.push(node);
+        debug_assert_eq!(self.nodes.len(), index::to_usize(self.exprs.len()));
+        id
+    }
+
+    /// Where an expression is written.
+    fn node(&self, expr: ExprId) -> NodeId {
+        self.nodes[index::to_usize(expr.index())]
+    }
+
+    /// An expression that stands where an error is already reported.
+    fn error_expr(&mut self, node: NodeId) -> ExprId {
+        self.push(Expr::Error, self.error, node)
+    }
+
+    fn unsupported(&mut self, node: NodeId) -> ExprId {
+        self.names.unsupported(node);
+        self.error_expr(node)
+    }
+
+    /// The list of the expressions pushed on the stack since it was `mark` long.
+    fn take_list(&mut self, mark: usize) -> IdList<Expr> {
+        let list = self.lists.push(&self.stack[mark..]);
+        self.stack.truncate(mark);
+        list
+    }
+
+    fn resolved(&mut self, ty: TyId) -> TyId {
+        self.infer.resolve(&self.names.program.types, ty)
+    }
+
+    /// The type of an expression, as far as it is known now.
+    fn ty(&mut self, expr: ExprId) -> TyId {
+        self.resolved(self.tys[expr])
+    }
+
+    fn kind(&self, ty: TyId) -> TyKind {
+        self.names.program.types[ty]
+    }
+
+    fn binding_named(&self, name: Symbol) -> Option<BindingId> {
+        *self.visible.get(index::to_usize(name.index()))?
+    }
+
+    /// Declares a binding at its name. A name that is taken is reported, and the binding is
+    /// declared all the same, so what uses it is checked against it.
+    fn declare(&mut self, token: TokenId, ty: TyId, mutability: Mutability) -> BindingId {
+        let name = self.names.symbol(token);
+        let binding = self.bindings.push(Binding {
+            name,
+            ty,
+            mutability,
+        });
+        self.binding_tokens.push(token);
+        // The language's name stays the language's.
+        if self.names.declarable(token).is_err() {
+            return binding;
+        }
+        let first = match self.binding_named(name) {
+            Some(first) => {
+                let first = self.binding_tokens[index::to_usize(first.index())];
+                Some(self.names.at_token(first))
+            }
+            None => self.names.declared(name),
+        };
+        if let Some(first) = first {
+            let at = self.names.at_token(token);
+            self.names.error(SemaError::Redeclared { at, first });
+        }
+        let slot = index::to_usize(name.index());
+        if slot >= self.visible.len() {
+            self.visible.resize(slot + 1, None);
+        }
+        self.hidden
+            .push((name, self.visible[slot].replace(binding)));
+        binding
+    }
+
+    /// Ends the blocks opened since `hidden` was `mark` long.
+    fn leave(&mut self, mark: usize) {
+        while self.hidden.len() > mark {
+            let (name, before) = self.hidden.pop().expect("longer than the mark");
+            self.visible[index::to_usize(name.index())] = before;
+        }
+    }
+
+    /// Checks an expression against what its place takes. What does not fit is reported, and
+    /// has the error type from then on, so the places around it say nothing more.
+    fn expr(&mut self, node: NodeId, expect: Expect) -> ExprId {
+        let expr = self.infer_expr(node, expect);
+        let found = self.ty(expr);
+        let at = self.node(expr);
+        let error = match expect {
+            Expect::None => return expr,
+            Expect::Type(expected) => {
+                let expected = self.resolved(expected);
+                if self.fits(found, expected) {
+                    return expr;
+                }
+                SemaError::Mismatch {
+                    expected,
+                    found,
+                    at: self.names.at(at),
+                }
+            }
+            Expect::Discard => match self.kind(found) {
+                // A literal with no type is reported as that, at the end of its statement.
+                TyKind::Unit | TyKind::Never | TyKind::Error | TyKind::Infer(_) => return expr,
+                _ => SemaError::UnusedResult {
+                    at: self.names.at(at),
+                },
+            },
+        };
+        self.names.error(error);
+        self.tys[expr] = self.error;
+        expr
+    }
+
+    /// Whether a value of the type `found` is taken where `expected` is, both resolved. A
+    /// literal's type that is not stated yet becomes the other.
+    fn fits(&mut self, found: TyId, expected: TyId) -> bool {
+        if found == expected {
+            return true;
+        }
+        let takes = |var: LiteralKind, ty: TyKind| match (var, ty) {
+            (LiteralKind::Int, TyKind::Int(_)) | (LiteralKind::Float, TyKind::Float(_)) => true,
+            (_, TyKind::Infer(other)) => other.kind == var,
+            _ => false,
+        };
+        match (self.kind(found), self.kind(expected)) {
+            (TyKind::Infer(var), TyKind::Error) | (TyKind::Error, TyKind::Infer(var)) => {
+                self.infer.bind(var, self.error);
+                true
+            }
+            (TyKind::Error | TyKind::Never, _) | (_, TyKind::Error) => true,
+            (TyKind::Infer(var), other) if takes(var.kind, other) => {
+                self.infer.bind(var, expected);
+                true
+            }
+            (other, TyKind::Infer(var)) if takes(var.kind, other) => {
+                self.infer.bind(var, found);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Checks an expression by its own form. `expect` is a hint here: it gives a literal its
+    /// type and is handed to the parts whose value is the expression's.
+    fn infer_expr(&mut self, node: NodeId, expect: Expect) -> ExprId {
+        match self.names.node(node) {
+            Node::Paren { inner } => self.expr(inner, expect),
+            Node::Int | Node::Float => self.literal(node, node, false, expect),
+            Node::True => self.constant(Value::Bool(true), self.bool, node),
+            Node::False => self.constant(Value::Bool(false), self.bool, node),
+            Node::Unit => self.constant(Value::Unit, self.unit, node),
+            Node::Name => self.name(node),
+            Node::Block { statements } => self.block(statements, node, expect),
+            Node::Unsafe { body } => self.unsafe_block(body, node, expect),
+            Node::If {
+                condition,
+                then,
+                otherwise,
+            } => self.if_else(condition, then, otherwise, node, expect),
+            Node::While { condition, body } => {
+                let cond = self.expr(condition, Expect::Type(self.bool));
+                let (body, _) = self.loop_body(body);
+                self.push(Expr::While { cond, body }, self.unit, node)
+            }
+            Node::Loop { body } => {
+                let (body, has_break) = self.loop_body(body);
+                let ty = if has_break { self.unit } else { self.never };
+                self.push(Expr::Loop { body }, ty, node)
+            }
+            Node::Break => self.jump(Expr::Break, node),
+            Node::Continue => self.jump(Expr::Continue, node),
+            Node::Return { value } => self.return_(value, node),
+            Node::Unary { op, operand } => self.unary(op, operand, node, expect),
+            Node::Binary { op, lhs, rhs } => self.binary(op, lhs, rhs, node, expect),
+            Node::Call { callee, args } => self.call(callee, args, node),
+            Node::Field { base, name } => self.field(base, name, node),
+            _ => self.unsupported(node),
+        }
+    }
+
+    fn constant(&mut self, value: Value, ty: TyId, node: NodeId) -> ExprId {
+        let value = self.names.program.values.intern(value);
+        self.push(Expr::Literal(value), ty, node)
+    }
+
+    /// A number literal, written at `literal`, with `-` before it where `is_negative`: its
+    /// type now, and its value when the statement ends.
+    fn literal(
+        &mut self,
+        node: NodeId,
+        literal: NodeId,
+        is_negative: bool,
+        expect: Expect,
+    ) -> ExprId {
+        let number = self.number(literal);
+        let ty = match number.suffix() {
+            Some(NumberType::Int(ty)) => self.names.intern(TyKind::Int(ty)),
+            Some(NumberType::Float(ty)) => self.names.intern(TyKind::Float(ty)),
+            None => {
+                let kind = if number.has_point_or_exponent() {
+                    LiteralKind::Float
+                } else {
+                    LiteralKind::Int
+                };
+                let stated = match expect {
+                    Expect::Type(ty) => Some(self.resolved(ty)),
+                    Expect::None | Expect::Discard => None,
+                };
+                match (kind, stated.map(|ty| (ty, self.kind(ty)))) {
+                    (LiteralKind::Int, Some((ty, TyKind::Int(_))))
+                    | (LiteralKind::Float, Some((ty, TyKind::Float(_)))) => ty,
+                    _ => self.infer.fresh(kind, &mut self.names.program.types),
+                }
+            }
+        };
+        // The value until the statement ends; an assignment to it is one to a value.
+        let expr = self.constant(Value::Unit, ty, node);
+        self.literals.push(Literal {
+            expr,
+            node: literal,
+            is_negative,
+        });
+        expr
+    }
+
+    fn number(&self, literal: NodeId) -> NumberLiteral<'_> {
+        let text = self.names.token_text(self.names.first_token(literal));
+        NumberLiteral::read(text).expect("a tree with no error holds well-formed numbers")
+    }
+
+    const fn marks(&self) -> Marks {
+        Marks {
+            literals: self.literals.len(),
+            negations: self.negations.len(),
+        }
+    }
+
+    /// Ends a statement that began at `marks`: each of its literals has its type by now, or
+    /// is reported, and has its value read.
+    fn settle(&mut self, marks: Marks) {
+        for nth in marks.literals..self.literals.len() {
+            let Literal {
+                expr,
+                node,
+                is_negative,
+            } = self.literals[nth];
+            let ty = self.ty(expr);
+            let value = match self.kind(ty) {
+                TyKind::Int(ty) => self
+                    .number(node)
+                    .int_value()
+                    .and_then(|magnitude| Value::int(ty, magnitude, is_negative))
+                    .ok_or(NumberType::Int(ty)),
+                TyKind::Float(ty) => {
+                    let mut decimal = mem::take(&mut self.decimal);
+                    decimal.clear();
+                    self.number(node).push_decimal(&mut decimal);
+                    let value = Value::float(ty, &decimal, is_negative);
+                    self.decimal = decimal;
+                    value.ok_or(NumberType::Float(ty))
+                }
+                TyKind::Infer(var) => {
+                    let at = self.names.at(self.node(expr));
+                    self.names.error(SemaError::LiteralWithoutType { at });
+                    self.infer.bind(var, self.error);
+                    self.exprs[expr] = Expr::Error;
+                    continue;
+                }
+                TyKind::Error => {
+                    self.exprs[expr] = Expr::Error;
+                    continue;
+                }
+                other => unreachable!("a literal is no {other:?}"),
+            };
+            self.exprs[expr] = match value {
+                Ok(value) => Expr::Literal(self.names.program.values.intern(value)),
+                Err(ty) => {
+                    let at = self.names.at(self.node(expr));
+                    self.names.error(SemaError::LiteralOutOfRange { ty, at });
+                    Expr::Error
+                }
+            };
+        }
+        self.literals.truncate(marks.literals);
+
+        for nth in marks.negations..self.negations.len() {
+            let operand = self.negations[nth];
+            let ty = self.ty(operand);
+            if let TyKind::Int(int) = self.kind(ty)
+                && int.signedness() == Signedness::Unsigned
+            {
+                let at = self.names.at(self.node(operand));
+                self.names.error(SemaError::Operand { ty, at });
+            }
+        }
+        self.negations.truncate(marks.negations);
+    }
+
+    fn name(&mut self, node: NodeId) -> ExprId {
+        let token = self.names.first_token(node);
+        let name = self.names.symbol(token);
+        if let Some(binding) = self.binding_named(name) {
+            return self.push(Expr::Binding(binding), self.bindings[binding].ty, node);
+        }
+        match self.names.name(token) {
+            Ok(named) => self.named_value(named, node),
+            Err(Reported(())) => self.error_expr(node),
+        }
+    }
+
+    /// A name that is no binding, written at `node` where a value is.
+    fn named_value(&mut self, named: Named, node: NodeId) -> ExprId {
+        match named {
+            Named::Def(def) => match self.names.program.defs[def].kind {
+                // A function is a value from the batch that brings closures.
+                DefKind::Fn | DefKind::ExternFn => return self.unsupported(node),
+                DefKind::Struct => {}
+                // Reported where it is declared.
+                DefKind::Enum | DefKind::Trait | DefKind::Effect | DefKind::Comptime => {
+                    return self.error_expr(node);
+                }
+            },
+            Named::Builtin(Builtin::Unchecked) => return self.unsupported(node),
+            Named::Module(_) | Named::Builtin(_) => {}
+        }
+        self.expected(Expected::Value, node);
+        self.error_expr(node)
+    }
+
+    fn expected(&mut self, what: Expected, node: NodeId) {
+        let at = self.names.at(node);
+        self.names.error(SemaError::Expected { what, at });
+    }
+
+    /// The module a name before a dot stands for, where no binding has the name.
+    fn module_before_dot(&mut self, base: NodeId) -> Option<ModuleId> {
+        let Node::Name = self.names.node(base) else {
+            return None;
+        };
+        let name = self.names.symbol(self.names.first_token(base));
+        if self.binding_named(name).is_some() {
+            return None;
+        }
+        self.names.imported_module(name)
+    }
+
+    fn block(&mut self, statements: NodeList, node: NodeId, expect: Expect) -> ExprId {
+        let scope = self.hidden.len();
+        let mark = self.stack.len();
+        let mut value = None;
+        for nth in 0..statements.len() {
+            let statement = self.names.nth(statements, nth);
+            let is_statement = matches!(
+                self.names.node(statement),
+                Node::Let { .. } | Node::ComptimeLet { .. } | Node::Defer { .. }
+            );
+            if nth + 1 == statements.len() && !is_statement {
+                // The block's value is no statement: it belongs to the one the block is in.
+                value = Some(self.expr(statement, expect));
+            } else {
+                let statement = self.statement(statement);
+                self.stack.push(statement);
+            }
+        }
+        self.leave(scope);
+        let stmts = self.take_list(mark);
+        let ty = match value {
+            Some(value) => self.ty(value),
+            None => self.unit,
+        };
+        self.push(Expr::Block { stmts, tail: value }, ty, node)
+    }
+
+    fn statement(&mut self, node: NodeId) -> ExprId {
+        let marks = self.marks();
+        let statement = match self.names.node(node) {
+            Node::Let { pattern, ty, value } => self.let_(pattern, ty, value, node),
+            Node::ComptimeLet { .. } | Node::Defer { .. } => self.unsupported(node),
+            _ => self.expr(node, Expect::Discard),
+        };
+        self.settle(marks);
+        statement
+    }
+
+    fn let_(&mut self, pattern: NodeId, ty: Option<NodeId>, value: NodeId, node: NodeId) -> ExprId {
+        let stated = ty.map(|ty| self.names.ty(ty));
+        let value = self.expr(value, stated.map_or(Expect::None, Expect::Type));
+        let ty = stated.unwrap_or(self.tys[value]);
+        let (name, mutability) = match self.names.node(pattern) {
+            Node::Name => (self.names.first_token(pattern), Mutability::Shared),
+            Node::MutBind { name } => (name, Mutability::Mutable),
+            _ => return self.unsupported(pattern),
+        };
+        let binding = self.declare(name, ty, mutability);
+        self.push(Expr::Let { binding, value }, self.unit, node)
+    }
+
+    fn unsafe_block(&mut self, body: NodeId, node: NodeId, expect: Expect) -> ExprId {
+        if self.is_unsafe_refused() {
+            let at = self.names.at_token(self.names.first_token(node));
+            self.names.error(SemaError::UnsafeRefused { at });
+        }
+        self.unsafe_depth += 1;
+        let body = self.expr(body, expect);
+        self.unsafe_depth -= 1;
+        body
+    }
+
+    fn if_else(
+        &mut self,
+        condition: NodeId,
+        then: NodeId,
+        otherwise: Option<NodeId>,
+        node: NodeId,
+        expect: Expect,
+    ) -> ExprId {
+        let cond = self.expr(condition, Expect::Type(self.bool));
+        let Some(otherwise) = otherwise else {
+            // With no `else` there is no value where the condition does not hold.
+            let then = self.expr(then, Expect::Discard);
+            let expr = Expr::If {
+                cond,
+                then,
+                otherwise: None,
+            };
+            return self.push(expr, self.unit, node);
+        };
+        let then = self.expr(then, expect);
+        let then_ty = self.ty(then);
+        let is_typed = !matches!(self.kind(then_ty), TyKind::Never | TyKind::Error);
+        // With nothing stated, the first branch that has a type states it.
+        let expect = match expect {
+            Expect::None if is_typed => Expect::Type(then_ty),
+            _ => expect,
+        };
+        let otherwise = self.expr(otherwise, expect);
+        let ty = if self.kind(then_ty) == TyKind::Never {
+            self.ty(otherwise)
+        } else {
+            self.resolved(then_ty)
+        };
+        let expr = Expr::If {
+            cond,
+            then,
+            otherwise: Some(otherwise),
+        };
+        self.push(expr, ty, node)
+    }
+
+    /// The body of a loop, and whether a `break` leaves the loop.
+    fn loop_body(&mut self, body: NodeId) -> (ExprId, bool) {
+        self.loops.push(false);
+        let body = self.expr(body, Expect::Discard);
+        let has_break = self.loops.pop().expect("pushed above");
+        (body, has_break)
+    }
+
+    /// A `break` or a `continue`.
+    fn jump(&mut self, jump: Expr, node: NodeId) -> ExprId {
+        if let Some(has_break) = self.loops.last_mut() {
+            *has_break |= jump == Expr::Break;
+        } else {
+            let at = self.names.at(node);
+            self.names.error(SemaError::OutsideLoop { at });
+        }
+        self.push(jump, self.never, node)
+    }
+
+    fn return_(&mut self, value: Option<NodeId>, node: NodeId) -> ExprId {
+        let value = value.map(|value| self.expr(value, Expect::Type(self.ret)));
+        if value.is_none() && !matches!(self.kind(self.ret), TyKind::Unit | TyKind::Error) {
+            let at = self.names.at(node);
+            self.names.error(SemaError::Mismatch {
+                expected: self.ret,
+                found: self.unit,
+                at,
+            });
+        }
+        self.push(Expr::Return(value), self.never, node)
+    }
+
+    fn unary(&mut self, op: UnaryOp, operand: NodeId, node: NodeId, expect: Expect) -> ExprId {
+        let op = match op {
+            // A `-` written before a number is the number's own: `-128_i8` fits.
+            UnaryOp::Neg if matches!(self.names.node(operand), Node::Int | Node::Float) => {
+                return self.literal(node, operand, true, expect);
+            }
+            UnaryOp::Neg => UnOp::Neg,
+            UnaryOp::Not => UnOp::Not,
+            UnaryOp::Deref | UnaryOp::DerefMut | UnaryOp::Ref | UnaryOp::RefMut | UnaryOp::Dyn => {
+                return self.unsupported(node);
+            }
+        };
+        let value = self.expr(operand, expect.operand());
+        let mut ty = self.ty(value);
+        let is_taken = match (op, self.kind(ty)) {
+            (_, TyKind::Never | TyKind::Error)
+            | (UnOp::Neg, TyKind::Float(_))
+            | (UnOp::Not, TyKind::Bool | TyKind::Int(_)) => true,
+            (UnOp::Neg, TyKind::Int(int)) => int.signedness() == Signedness::Signed,
+            (UnOp::Neg, TyKind::Infer(_)) => {
+                // Whether it has a sign is known when the statement ends.
+                self.negations.push(value);
+                true
+            }
+            (UnOp::Not, TyKind::Infer(var)) => var.kind == LiteralKind::Int,
+            _ => false,
+        };
+        if !is_taken {
+            let at = self.names.at(operand);
+            self.names.error(SemaError::Operand { ty, at });
+            ty = self.error;
+        }
+        self.push(Expr::Unary { op, operand: value }, ty, node)
+    }
+
+    fn binary(
+        &mut self,
+        op: BinaryOp,
+        lhs: NodeId,
+        rhs: NodeId,
+        node: NodeId,
+        expect: Expect,
+    ) -> ExprId {
+        match Operator::from(op) {
+            Operator::Value(op) => {
+                let hint = if op.is_comparison() {
+                    Expect::None
+                } else {
+                    expect.operand()
+                };
+                let left = self.expr(lhs, hint);
+                let left_ty = self.ty(left);
+                // The operand beside it states a literal's type.
+                let beside = match self.kind(left_ty) {
+                    TyKind::Never => hint,
+                    _ => Expect::Type(left_ty),
+                };
+                let right = self.expr(rhs, beside);
+                let ty = match self.kind(left_ty) {
+                    TyKind::Never => self.ty(right),
+                    _ => self.resolved(left_ty),
+                };
+                let ty = self.operand(op, ty, lhs);
+                let ty = if op.is_comparison() { self.bool } else { ty };
+                let expr = Expr::Binary {
+                    op,
+                    lhs: left,
+                    rhs: right,
+                };
+                self.push(expr, ty, node)
+            }
+            Operator::Logic(op) => self.logic(op, lhs, rhs, node),
+            Operator::Assign(op) => self.assign(op, lhs, rhs, node),
+            Operator::Range => self.unsupported(node),
+        }
+    }
+
+    /// The operands' type where the operator takes it, and the error type where it is
+    /// reported for not being taken.
+    fn operand(&mut self, op: BinOp, ty: TyId, operand: NodeId) -> TyId {
+        let is_taken = match (op.operands(), self.kind(ty)) {
+            (_, TyKind::Never | TyKind::Error | TyKind::Int(_))
+            | (Operands::Numbers | Operands::Equal, TyKind::Float(_) | TyKind::Infer(_))
+            | (Operands::Equal, TyKind::Bool) => true,
+            (Operands::Integers, TyKind::Infer(var)) => var.kind == LiteralKind::Int,
+            _ => false,
+        };
+        if is_taken {
+            return ty;
+        }
+        let at = self.names.at(operand);
+        self.names.error(SemaError::Operand { ty, at });
+        self.error
+    }
+
+    fn logic(&mut self, op: LogicOp, lhs: NodeId, rhs: NodeId, node: NodeId) -> ExprId {
+        let lhs = self.expr(lhs, Expect::Type(self.bool));
+        let rhs = self.expr(rhs, Expect::Type(self.bool));
+        self.push(Expr::Logic { op, lhs, rhs }, self.bool, node)
+    }
+
+    fn assign(&mut self, op: Option<BinOp>, lhs: NodeId, rhs: NodeId, node: NodeId) -> ExprId {
+        let place = self.expr(lhs, Expect::None);
+        self.place(place);
+        let mut ty = self.ty(place);
+        if let Some(op) = op {
+            ty = self.operand(op, ty, lhs);
+        }
+        let value = self.expr(rhs, Expect::Type(ty));
+        self.push(Expr::Assign { op, place, value }, self.unit, node)
+    }
+
+    /// Reports what is assigned to where it is no `mut` binding and no field of one.
+    fn place(&mut self, place: ExprId) {
+        let at = self.names.at(self.node(place));
+        let mut expr = place;
+        let binding = loop {
+            match self.exprs[expr] {
+                Expr::Field { base, .. } => expr = base,
+                Expr::Binding(binding) => break binding,
+                Expr::Error => return,
+                _ => {
+                    self.names.error(SemaError::NotAPlace { at });
+                    return;
+                }
+            }
+        };
+        let Binding {
+            name, mutability, ..
+        } = self.bindings[binding];
+        if mutability == Mutability::Shared {
+            let declared = self.binding_tokens[index::to_usize(binding.index())];
+            let declared = self.names.at_token(declared);
+            self.names
+                .error(SemaError::NotMutable { name, at, declared });
+        }
+    }
+
+    fn field(&mut self, base: NodeId, name: TokenId, node: NodeId) -> ExprId {
+        if let Some(module) = self.module_before_dot(base) {
+            return match self.names.member(module, name) {
+                Ok(def) => self.named_value(Named::Def(def), node),
+                Err(Reported(())) => self.error_expr(node),
+            };
+        }
+        if self.names.token_text(name) == "move" {
+            return self.unsupported(node);
+        }
+        let base = self.expr(base, Expect::None);
+        let ty = self.ty(base);
+        let field = match self.kind(ty) {
+            TyKind::Adt { def } => self
+                .field_index(def, name)
+                .and_then(|field| Ok((field, self.field_ty(def, field, name)?))),
+            TyKind::Never | TyKind::Error => Err(Reported(())),
+            _ => {
+                let at = self.names.at_token(name);
+                Err(self.names.error(SemaError::NoField { ty, at }))
+            }
+        };
+        match field {
+            Ok((field, ty)) => self.push(Expr::Field { base, field }, ty, node),
+            Err(Reported(())) => self.error_expr(node),
+        }
+    }
+
+    /// The position in a struct of the field named at `name`.
+    fn field_index(&mut self, owner: DefId, name: TokenId) -> Result<u32, Reported> {
+        self.names.struct_fields(owner)?;
+        let symbol = self.names.symbol(name);
+        if let Some(&field) = self.names.program.field_indices.get(&(owner, symbol)) {
+            return Ok(field);
+        }
+        let ty = self.names.intern(TyKind::Adt { def: owner });
+        let at = self.names.at_token(name);
+        Err(self.names.error(SemaError::NoField { ty, at }))
+    }
+
+    /// The type of a struct's field, which the module being checked may name, at `name`.
+    fn field_ty(&mut self, owner: DefId, field: u32, name: TokenId) -> Result<TyId, Reported> {
+        let fields = self.names.struct_fields(owner)?;
+        let program = &*self.names.program;
+        let field = program.fields(fields)[index::to_usize(field)];
+        if field.visibility == Visibility::Private
+            && program.defs[owner].module != self.names.module()
+        {
+            let declared = program.field_location(owner, &field);
+            let at = self.names.at_token(name);
+            return Err(self.names.error(SemaError::Private { at, declared }));
+        }
+        Ok(field.ty)
+    }
+
+    fn call(&mut self, callee: NodeId, args: NodeList, node: NodeId) -> ExprId {
+        let named = match self.names.node(callee) {
+            Node::Field { base, name } => match self.module_before_dot(base) {
+                Some(module) => self.names.member(module, name).map(Named::Def),
+                None if self.names.token_text(name) == "drop" => {
+                    return self.drop(base, args, node);
+                }
+                None => Err(self.method(base, callee)),
+            },
+            Node::Name => {
+                let token = self.names.first_token(callee);
+                let name = self.names.symbol(token);
+                if self.binding_named(name).is_some() {
+                    self.expected(Expected::Function, callee);
+                    Err(Reported(()))
+                } else {
+                    self.names.name(token)
+                }
+            }
+            _ => Err(self.names.unsupported(callee)),
+        };
+        match named {
+            Ok(Named::Def(def)) => match self.names.program.defs[def].kind {
+                DefKind::Fn | DefKind::ExternFn => return self.call_function(def, args, node),
+                DefKind::Struct => return self.struct_value(def, args, node),
+                // Reported where it is declared.
+                DefKind::Enum | DefKind::Trait | DefKind::Effect | DefKind::Comptime => {}
+            },
+            Ok(Named::Builtin(Builtin::Unchecked)) => {
+                self.names.unsupported(callee);
+            }
+            Ok(Named::Module(_) | Named::Builtin(_)) => self.expected(Expected::Function, callee),
+            Err(Reported(())) => {}
+        }
+        // Nothing states what the arguments are, so each is checked by itself.
+        for nth in 0..args.len() {
+            let arg = match self.names.node(self.names.nth(args, nth)) {
+                Node::Labeled { value, .. } => value,
+                _ => self.names.nth(args, nth),
+            };
+            self.expr(arg, Expect::Type(self.error));
+        }
+        self.error_expr(node)
+    }
+
+    /// A call of a method, or of a function of a type: neither is checked yet. What stands
+    /// before the dot is, so a name nothing declares is reported as that.
+    fn method(&mut self, base: NodeId, callee: NodeId) -> Reported {
+        let token = self.names.first_token(base);
+        let is_item = matches!(self.names.node(base), Node::Name) && {
+            let name = self.names.symbol(token);
+            self.binding_named(name).is_none()
+        };
+        let is_known = if is_item {
+            self.names.name(token).is_ok()
+        } else {
+            let base = self.expr(base, Expect::None);
+            self.tys[base] != self.error
+        };
+        if is_known {
+            self.names.unsupported(callee)
+        } else {
+            Reported(())
+        }
+    }
+
+    fn call_function(&mut self, def: DefId, args: NodeList, node: NodeId) -> ExprId {
+        if self.names.program.defs[def].kind == DefKind::ExternFn && self.unsafe_depth == 0 {
+            let at = self.names.at(node);
+            self.names.error(SemaError::UnsafeCall { at });
+        }
+        let signature = self.names.signature(def);
+        let param_count = signature.map_or(args.len(), |signature| {
+            index::from_usize(self.names.program.ty_lists[signature.params].len())
+        });
+        if args.len() != param_count {
+            let at = self.names.at(node);
+            self.names.error(SemaError::ArgumentCount {
+                expected: param_count,
+                found: args.len(),
+                at,
+            });
+        }
+        let mark = self.stack.len();
+        for nth in 0..args.len() {
+            let mut arg = self.names.nth(args, nth);
+            let mut param = signature.ok().and_then(|signature| {
+                let params = &self.names.program.ty_lists[signature.params];
+                params.get(index::to_usize(nth)).copied()
+            });
+            if let Node::Labeled { value, .. } = self.names.node(arg) {
+                let at = self.names.at(arg);
+                self.names.error(SemaError::LabeledArgument { at });
+                (arg, param) = (value, None);
+            }
+            let arg = self.expr(arg, Expect::Type(param.unwrap_or(self.error)));
+            self.stack.push(arg);
+        }
+        let args = self.take_list(mark);
+        let ty = signature.map_or(self.error, |signature| signature.ret);
+        self.push(Expr::Call { callee: def, args }, ty, node)
+    }
+
+    fn struct_value(&mut self, def: DefId, args: NodeList, node: NodeId) -> ExprId {
+        let fields = self.names.struct_fields(def);
+        let field_count = fields.as_ref().map_or(0, ExactSizeIterator::len);
+        let set_mark = self.set_fields.len();
+        self.set_fields.resize(set_mark + field_count, false);
+        let mark = self.stack.len();
+        // Whether every value says which field it is, so the fields left out are known.
+        let mut is_labeled = true;
+        for nth in 0..args.len() {
+            let arg = self.names.nth(args, nth);
+            let Node::Labeled { name, value } = self.names.node(arg) else {
+                let at = self.names.at(arg);
+                self.names.error(SemaError::UnlabeledField { at });
+                self.expr(arg, Expect::Type(self.error));
+                is_labeled = false;
+                continue;
+            };
+            let Ok(field) = self.field_index(def, name) else {
+                self.expr(value, Expect::Type(self.error));
+                continue;
+            };
+            let ty = self.field_ty(def, field, name).unwrap_or(self.error);
+            let value = self.expr(value, Expect::Type(ty));
+            if mem::replace(
+                &mut self.set_fields[set_mark + index::to_usize(field)],
+                true,
+            ) {
+                let at = self.names.at_token(name);
+                self.names.error(SemaError::SetTwice { at });
+                continue;
+            }
+            let init = self.push(Expr::Init { field, value }, ty, arg);
+            self.stack.push(init);
+        }
+        if let Ok(fields) = &fields
+            && is_labeled
+        {
+            for (nth, field) in fields.clone().enumerate() {
+                if !self.set_fields[set_mark + nth] {
+                    let name = self.names.program.fields[index::to_usize(field)].name;
+                    let at = self.names.at(node);
+                    self.names.error(SemaError::MissingField { name, at });
+                }
+            }
+        }
+        self.set_fields.truncate(set_mark);
+        let inits = self.take_list(mark);
+        let ty = match fields {
+            Ok(_) => self.names.intern(TyKind::Adt { def }),
+            Err(Reported(())) => self.error,
+        };
+        self.push(Expr::Struct { inits }, ty, node)
+    }
+
+    /// `value.drop()`
+    fn drop(&mut self, value: NodeId, args: NodeList, node: NodeId) -> ExprId {
+        if !args.is_empty() {
+            let at = self.names.at(node);
+            self.names.error(SemaError::ArgumentCount {
+                expected: 0,
+                found: args.len(),
+                at,
+            });
+        }
+        let value = self.expr(value, Expect::None);
+        self.push(Expr::Drop(value), self.unit, node)
+    }
+}

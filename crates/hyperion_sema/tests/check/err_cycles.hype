@@ -1,0 +1,21 @@
+struct Own { next: Own }
+
+pub struct A { b: B, n: i32 }
+struct B { c: C }
+struct C { a: A, own: Own }
+
+struct Fine { a: Leaf, b: Leaf }
+struct Leaf { x: i32 }
+
+struct Twice { first: Twice, second: Twice }
+
+fn main() {
+    let leaf = Leaf(x: 1)
+    let fine = Fine(a: leaf, b: leaf)
+    fine.a.x.drop()
+}
+//- other
+use main.A
+
+pub struct Outer { a: A, inner: Inner }
+struct Inner { outer: Outer }

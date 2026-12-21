@@ -4,7 +4,11 @@
 //! to be read in the diff. As rustc's UI tests and rust-analyzer's parser tests.
 
 mod corpus;
+mod fixture;
 mod mismatch;
+mod mutator;
 
 pub use crate::corpus::{Corpus, Mode, Outcome};
+pub use crate::fixture::Fixture;
 pub use crate::mismatch::{Mismatch, MismatchKind};
+pub use crate::mutator::Mutator;

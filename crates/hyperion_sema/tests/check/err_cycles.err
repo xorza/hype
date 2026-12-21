@@ -1,0 +1,15 @@
+src/main.hype:1:20: error: this field makes `Own` hold itself
+struct Own { next: Own }
+                   ^^^
+src/main.hype:5:15: error: this field makes `A` hold itself
+struct C { a: A, own: Own }
+              ^
+src/main.hype:10:23: error: this field makes `Twice` hold itself
+struct Twice { first: Twice, second: Twice }
+                      ^^^^^
+src/main.hype:10:38: error: this field makes `Twice` hold itself
+struct Twice { first: Twice, second: Twice }
+                                     ^^^^^
+src/other.hype:4:23: error: this field makes `Outer` hold itself
+struct Inner { outer: Outer }
+                      ^^^^^

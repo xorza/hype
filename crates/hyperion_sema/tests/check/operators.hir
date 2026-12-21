@@ -1,0 +1,165 @@
+main.integers(a: i32, b: i32) -> i32
+  Block: i32
+    Let sum: i32
+      Sub: i32
+        Add: i32
+          Binding a: i32
+          Binding b: i32
+        Rem: i32
+          Div: i32
+            Mul: i32
+              Binding a: i32
+              Binding b: i32
+            Binding a: i32
+          Binding b: i32
+    Let bits: i32
+      BitOr: i32
+        BitAnd: i32
+          Binding a: i32
+          Binding b: i32
+        BitXor: i32
+          Binding a: i32
+          Binding b: i32
+    Let shifted: i32
+      Shr: i32
+        Shl: i32
+          Binding a: i32
+          Binding b: i32
+        Binding b: i32
+    Let negated: i32
+      Neg: i32
+        Binding a: i32
+    Let inverted: i32
+      Not: i32
+        Binding a: i32
+    value: Add: i32
+      Add: i32
+        Add: i32
+          Add: i32
+            Binding sum: i32
+            Binding bits: i32
+          Binding shifted: i32
+        Binding negated: i32
+      Binding inverted: i32
+main.unsigned(a: u8, b: u8) -> u8
+  Block: u8
+    value: BitAnd: u8
+      Not: u8
+        Binding a: u8
+      Binding b: u8
+main.floats(x: f64, y: f64) -> f64
+  Block: f64
+    value: Sub: f64
+      Add: f64
+        Neg: f64
+          Binding x: f64
+        Binding y: f64
+      Rem: f64
+        Div: f64
+          Mul: f64
+            Binding x: f64
+            Binding y: f64
+          Binding x: f64
+        Binding y: f64
+main.comparisons(a: i32, b: i32, x: f32, flag: bool) -> bool
+  Block: bool
+    Let equal: bool
+      Eq: bool
+        Binding a: i32
+        Binding b: i32
+    Let ordered: bool
+      Or: bool
+        Or: bool
+          Or: bool
+            Lt: bool
+              Binding a: i32
+              Binding b: i32
+            Le: bool
+              Binding a: i32
+              Binding b: i32
+          Gt: bool
+            Binding a: i32
+            Binding b: i32
+        Ge: bool
+          Binding a: i32
+          Binding b: i32
+    Let close: bool
+      And: bool
+        Ne: bool
+          Binding x: f32
+          Literal 0.0: f32
+        Lt: bool
+          Binding x: f32
+          Literal 1.0: f32
+    Let same: bool
+      Eq: bool
+        Binding flag: bool
+        Literal true: bool
+    value: And: bool
+      And: bool
+        And: bool
+          Not: bool
+            Binding equal: bool
+          Binding ordered: bool
+        Binding close: bool
+      Ne: bool
+        Binding same: bool
+        Binding flag: bool
+main.assignments(mut a: i32, b: i32) -> ()
+  Block: ()
+    Assign: ()
+      Binding a: i32
+      Binding b: i32
+    Assign Add: ()
+      Binding a: i32
+      Binding b: i32
+    Assign Sub: ()
+      Binding a: i32
+      Binding b: i32
+    Assign Mul: ()
+      Binding a: i32
+      Binding b: i32
+    Assign Div: ()
+      Binding a: i32
+      Binding b: i32
+    Assign Rem: ()
+      Binding a: i32
+      Binding b: i32
+    Assign BitAnd: ()
+      Binding a: i32
+      Binding b: i32
+    Assign BitOr: ()
+      Binding a: i32
+      Binding b: i32
+    Assign BitXor: ()
+      Binding a: i32
+      Binding b: i32
+    Assign Shl: ()
+      Binding a: i32
+      Binding b: i32
+    Assign Shr: ()
+      Binding a: i32
+      Binding b: i32
+    Let nothing: ()
+      Assign: ()
+        Binding a: i32
+        Literal 1: i32
+    value: Binding nothing: ()
+main.precedence(a: i32, b: i32) -> bool
+  Block: bool
+    value: And: bool
+      Eq: bool
+        BitAnd: i32
+          Binding a: i32
+          Binding b: i32
+        Binding b: i32
+      Lt: bool
+        Add: i32
+          Neg: i32
+            Binding a: i32
+          Literal 1: i32
+        Mul: i32
+          Add: i32
+            Binding a: i32
+            Literal 1: i32
+          Literal 2: i32

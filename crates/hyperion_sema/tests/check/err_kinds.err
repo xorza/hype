@@ -1,0 +1,36 @@
+src/main.hype:8:12: error: expected a type
+    let a: f = 1_i32
+           ^
+src/main.hype:9:12: error: expected a type
+    let b: map = 2_i32
+           ^^^
+src/main.hype:10:13: error: expected a value
+    let c = Point
+            ^^^^^
+src/main.hype:11:13: error: expected a value
+    let d = i32
+            ^^^
+src/main.hype:12:13: error: expected a value
+    let e = map
+            ^^^
+src/main.hype:13:13: error: the compiler does not check this yet
+    let g = f
+            ^
+src/main.hype:14:13: error: expected a function
+    let h = a()
+            ^
+src/main.hype:15:13: error: expected a function
+    let i = map()
+            ^^^
+src/main.hype:16:13: error: expected a function
+    let j = bool(1_i32)
+            ^^^^
+src/main.hype:17:13: error: the compiler does not check this yet
+    let k = map.size
+            ^^^^^^^^
+src/main.hype:18:13: error: expected a value
+    let l = map.Tile
+            ^^^^^^^^
+src/main.hype:19:12: error: expected a type
+    let m: map.size = 3_i32
+           ^^^^^^^^

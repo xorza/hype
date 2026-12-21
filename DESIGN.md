@@ -147,6 +147,7 @@ impl File {
 - All language guarantees hold for code without `unsafe`. Inside an `unsafe` block the author is responsible for them.
 - An external function is declared with the effects its author assigns to it. The compiler takes this on trust.
 - A package must allow `unsafe` in its manifest (`unsafe = true`); otherwise it is a compile error. The manifests show which dependencies have to be trusted.
+- An external function is declared only in such a package, as its signature is taken on trust, and called only in an `unsafe` block.
 - The library reaches the system through the built-in function `syscall`, callable only in `unsafe` code. The executable holds no outside code.
 - An `extern fn` names a function of a C library. On Linux it is an error at `hype build` until dynamic linking exists.
 
@@ -169,7 +170,7 @@ unsafe {
 - A comment runs from `//` to the end of its line. There is no other form.
 - Operators and their precedence are Rust's, without `as`. Comparisons do not chain: `a < b < c` is an error. An assignment is an expression of type `()`.
 - The last expression of a block is its value.
-- A value cannot be lost silently: an unused result is a compile error. It can be discarded only explicitly, with `.drop()`.
+- A value cannot be lost silently: an unused result is a compile error. It can be discarded only explicitly, with `.drop()`. A statement's value must be `()`, and so must the last expression of a block whose own value is dropped: a function that returns nothing, a loop's body, an `if` without `else`.
 - Names are always accessed with a dot.
 - Generics are written in square brackets. Parameterized types are declared only as generics; functions over `Type` are for reflection and attributes.
 - A fixed-size array is an ordinary generic, `Array[T, N]`. A slice is written `[u8]`, a literal `[1, 2, 3]`.
@@ -231,7 +232,7 @@ loop {
 ```
 
 - No parentheses around the condition; braces are required.
-- `loop` does not return a value.
+- `loop` does not return a value, nor do `while` and an `if` without `else`: each has the type `()`. The branches of an `if` with `else` have one type, which is the `if`'s.
 - `break` leaves the innermost loop and `continue` goes to its next turn.
 - Loops have no labels. Nested loops are exited through a function with `return`.
 
@@ -269,8 +270,11 @@ mut counter = 0_i32                // error outside a function
 
 - Every `.hype` file under `src/` is a module and is checked, used or not. A module and an item of its parent module cannot share a name.
 - There are no glob imports (`use world.map.*`), no renaming on import and no re-exports. Every name has one place of declaration and one spelling, so a plain search finds it.
+- A `use` names a module, or one item of a module, by its path from the package's `src/`. The last name of the path is the one it declares in the file.
 - Without `use`, a file sees only what the language names: the number types, `bool`, `Str`, `Fmt`, `Type`, `Never`, `Array`, `Option`, `Result`, `Some`, `None`, `Ok` and `Err`. Every other name takes a `use` line, `Vec` and `print` among them.
-- Everything is private by default. `pub` makes it visible outside.
+- A name the language declares is declared by nothing else: no item, field, parameter, binding or `use` is named `bool`, `u2` or `Option`.
+- A file declares a name once: two items, or an item and a `use`, cannot share one. Nor can an item have the name of a module under its own: `world.map` is the item `map` of `src/world.hype` or the module `src/world/map.hype`, never both.
+- Everything is private by default. `pub` makes it visible outside: an item outside its module, a field outside its struct's module. So a struct with a private field is built only in its own module.
 - At module level the only allowed binding is `comptime`. This is what guarantees the absence of global state.
 
 ## Values and memory
@@ -363,7 +367,7 @@ fn with_input(s: &Str) -> Parser                               // allowed: the r
 
 ### Structs and methods
 
-Struct fields are always named: there is no `struct Meters(f32)` form. A value is written as the type's name before a named tuple; there is no positional form. Methods are declared in an `impl` block. The `self` parameter is written with an explicit type, like any other. Type parameters are declared once per block. A trait is implemented the same way.
+Struct fields are always named: there is no `struct Meters(f32)` form. A value is written as the type's name before a named tuple, which sets every field once, in any order; there is no positional form. A struct cannot hold itself by value, directly or through the fields of other structs. Methods are declared in an `impl` block. The `self` parameter is written with an explicit type, like any other. Type parameters are declared once per block. A trait is implemented the same way.
 
 ```
 struct Player { name: String, hp: i32 }
@@ -445,7 +449,7 @@ fn total[T: Shape](xs: &[T]) -> f32
 
 ### Numbers
 
-Overflow is always a panic, the same in debug and release builds. There are no implicit conversions.
+Overflow is always a panic, the same in debug and release builds. There are no implicit conversions: the two operands of an operator have one type.
 
 ```
 let a: u8 = x + 10              // panic if the result does not fit
@@ -457,6 +461,9 @@ let c = i64.from(n)             // conversion only explicitly
 - A number literal has no default type. It takes the type its place states: an annotation, a parameter, a field, the return type, or the operand, branch or element beside it. Elsewhere it carries a suffix, always after an underscore: `5_i32`, never `5i32`.
 - Numbers are written as in Rust: decimal, `0x`, `0o`, `0b`, with `_` between digits. A float has a digit on both sides of the point, so `5.drop()` is a method call.
 - A literal with no point and no exponent is an integer: `let x: f32 = 5` is an error.
+- A literal's type is settled inside its own statement, never from a later one: `mut n = 0` is an error whatever is assigned to `n` below it.
+- A `-` written before a number is part of the literal, so `-128_i8` fits its type.
+- `+ - * / %` and `< <= > >=` take numbers. `& | ^ << >>` take integers, a shift's two operands of one type like any other's. `==` and `!=` take numbers and `bool`. `&&` and `||` take `bool`, and `!` a `bool` or an integer, whose bits it flips. `-x` takes a float or an integer with a sign.
 
 ```
 let n = 5_i32
@@ -731,6 +738,9 @@ fn update(w: &mut World) uses Clock, Out {
 - Strings: a form for text of several lines.
 - Documentation comments: `///` is an ordinary comment until they are designed.
 - Whether a source file whose name `use` cannot write, as `my-file.hype`, is an error.
+- Whether a binding may take a name that is already visible, as Rust's shadowing allows. Until it is decided it is an error.
+- Whether a `pub` item may name a private type in what it declares. Until it is decided it may.
+- The name of the character type. Until it is decided a character literal is not checked.
 - Whether a `match` arm that nothing reaches is an error.
 - Whether `&Array[T, N]` is taken where `&[T]` is expected, or `a[..]` is written.
 - Whether `a += b` on a type with its own `+` is `a = a + b` or a trait of its own.

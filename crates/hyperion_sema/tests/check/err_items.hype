@@ -1,0 +1,38 @@
+let table = 1_i32
+mut counter = 0_i32
+comptime MAX = 64_usize
+pub comptime LIMIT: u8 = 255
+
+enum Shape { Circle { r: f32 }, Empty }
+
+trait Area { fn area(self: &Self) -> f32 }
+
+effect Clock { fn now(self: &mut Self) -> u64 }
+
+impl Shape { }
+
+@test
+fn marked() { }
+
+fn generic[T](x: T) -> T { x }
+
+fn effects() uses Clock { }
+
+@derive(Copy)
+struct Marked { x: i32 }
+
+struct Generic[T] { x: T }
+
+struct Fields { @Skip a: i32, b: i32 }
+
+fn usage(shape: Shape, limit: Area) -> Shape {
+    let a = MAX
+    let b = Shape(r: 1)
+    let c: Marked = Marked(x: 1)
+    let d = generic(1)
+    let e = Fields(a: 1)
+    e.c.drop()
+    effects()
+    marked()
+    shape
+}

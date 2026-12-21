@@ -1,0 +1,128 @@
+main.takes(wide: i64, small: f32) -> u16
+  Block: u16
+    value: Literal 7: u16
+main.early() -> i7
+  Block: Never
+    value: Return: Never
+      Literal 63: i7
+main.main() -> ()
+  Block: ()
+    Let a: i32
+      Literal 5: i32
+    Let b: u64
+      Literal 1000000: u64
+    Let c: u8
+      Literal 255: u8
+    Let d: f32
+      Literal 0.5: f32
+    Let e: f64
+      Literal 0.0025: f64
+    Let f: f32
+      Literal 5.0: f32
+    Let g: u3
+      Literal 5: u3
+    Let h: usize
+      Literal 15: usize
+    Let i: f32
+      Literal 5.0: f32
+    Let j: u3
+      Literal 5: u3
+    Let k: isize
+      Literal -1: isize
+    Let l: f64
+      Literal 1000000000.0: f64
+    Drop: ()
+      Call takes: u16
+        Literal 1: i64
+        Literal 2.5: f32
+    Let s: Sample
+      Struct: Sample
+        byte: Literal 255: u8
+        ratio: Literal 0.25: f64
+    Let m: i32
+      Add: i32
+        Binding a: i32
+        Literal 1: i32
+    Let n: i32
+      Sub: i32
+        Mul: i32
+          Literal 2: i32
+          Binding a: i32
+        Literal 3: i32
+    Let o: i32
+      If: i32
+        cond: Gt: bool
+          Binding a: i32
+          Literal 0: i32
+        then: Block: i32
+          value: Literal 1: i32
+        else: Block: i32
+          value: Binding a: i32
+    Let p: u64
+      If: u64
+        cond: Gt: bool
+          Binding a: i32
+          Literal 0: i32
+        then: Block: u64
+          value: Binding b: u64
+        else: Block: u64
+          value: Literal 0: u64
+    Let q: i32
+      Mul: i32
+        Add: i32
+          Literal 1: i32
+          Literal 2: i32
+        Binding a: i32
+    Let r: bool
+      Lt: bool
+        Literal 1: i32
+        Binding a: i32
+    Let t: bool
+      Eq: bool
+        Binding d: f32
+        Literal 0.0: f32
+    Let mut u: u8
+      Literal 0: u8
+    Assign: ()
+      Binding u: u8
+      Literal 200: u8
+    Assign Add: ()
+      Binding u: u8
+      Literal 55: u8
+    value: Drop: ()
+      Field byte: u8
+        Binding s: Sample
+main.bounds() -> ()
+  Block: ()
+    Let a: i1
+      Literal -1: i1
+    Let b: i1
+      Literal 0: i1
+    Let c: u1
+      Literal 1: u1
+    Let d: i7
+      Literal -64: i7
+    Let e: i7
+      Literal 63: i7
+    Let f: u7
+      Literal 127: u7
+    Let g: i8
+      Literal -128: i8
+    Let h: i8
+      Literal 127: i8
+    Let i: u8
+      Literal 255: u8
+    Let j: i64
+      Literal -9223372036854775808: i64
+    Let k: i64
+      Literal 9223372036854775807: i64
+    Let l: u64
+      Literal 18446744073709551615: u64
+    Let m: u8
+      Literal 0: u8
+    Let n: i8
+      Literal -128: i8
+    Let o: f64
+      Literal -1500.0: f64
+    Let p: f32
+      Literal 3.4028235e38: f32

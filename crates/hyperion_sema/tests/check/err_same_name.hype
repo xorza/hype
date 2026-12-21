@@ -1,0 +1,14 @@
+use a
+use b
+
+fn main() {
+    let p: a.Point = b.origin()
+    p.drop()
+    let q: b.Point = b.origin()
+    q.drop()
+}
+//- a
+pub struct Point { }
+//- b
+pub struct Point { }
+pub fn origin() -> Point { Point() }

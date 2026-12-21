@@ -1,0 +1,123 @@
+main.sign(n: i32) -> i32
+  Block: i32
+    value: If: i32
+      cond: Lt: bool
+        Binding n: i32
+        Literal 0: i32
+      then: Block: i32
+        value: Literal -1: i32
+      else: If: i32
+        cond: Eq: bool
+          Binding n: i32
+          Literal 0: i32
+        then: Block: i32
+          value: Literal 0: i32
+        else: Block: i32
+          value: Literal 1: i32
+main.count(limit: u32) -> u32
+  Block: u32
+    Let mut n: u32
+      Literal 0: u32
+    While: ()
+      cond: Lt: bool
+        Binding n: u32
+        Binding limit: u32
+      body: Block: ()
+        value: Assign Add: ()
+          Binding n: u32
+          Literal 1: u32
+    value: Binding n: u32
+main.search(limit: u32) -> u32
+  Block: u32
+    Let mut n: u32
+      Literal 0: u32
+    Loop: ()
+      Block: ()
+        Assign Add: ()
+          Binding n: u32
+          Literal 1: u32
+        If: ()
+          cond: Eq: bool
+            Rem: u32
+              Binding n: u32
+              Literal 2: u32
+            Literal 0: u32
+          then: Block: Never
+            value: Continue: Never
+        value: If: ()
+          cond: Gt: bool
+            Binding n: u32
+            Binding limit: u32
+          then: Block: Never
+            value: Break: Never
+    value: Binding n: u32
+main.forever() -> Never
+  Block: Never
+    value: Loop: Never
+      Block: ()
+main.first(limit: u32) -> u32
+  Block: Never
+    Let mut n: u32
+      Literal 0: u32
+    value: Loop: Never
+      Block: ()
+        If: ()
+          cond: Gt: bool
+            Mul: u32
+              Binding n: u32
+              Binding n: u32
+            Binding limit: u32
+          then: Block: Never
+            value: Return: Never
+              Binding n: u32
+        value: Assign Add: ()
+          Binding n: u32
+          Literal 1: u32
+main.either(flag: bool) -> u8
+  Block: Never
+    value: If: Never
+      cond: Binding flag: bool
+      then: Block: Never
+        value: Return: Never
+          Literal 1: u8
+      else: Block: Never
+        value: Return: Never
+          Literal 2: u8
+main.nothing(flag: bool) -> ()
+  Block: ()
+    If: ()
+      cond: Binding flag: bool
+      then: Block: Never
+        value: Return: Never
+    Let unit: ()
+      If: ()
+        cond: Binding flag: bool
+        then: Block: ()
+          value: Literal (): ()
+        else: Block: Never
+          value: Return: Never
+    value: Binding unit: ()
+main.nested(flag: bool) -> i32
+  Block: i32
+    Let a: i32
+      Block: i32
+        Let b: i32
+          Literal 2: i32
+        value: Mul: i32
+          Binding b: i32
+          Binding b: i32
+    Let c: i32
+      If: i32
+        cond: Binding flag: bool
+        then: Block: i32
+          value: Binding a: i32
+        else: Block: Never
+          value: Call forever: Never
+    While: ()
+      cond: Binding flag: bool
+      body: Block: Never
+        Loop: ()
+          Block: Never
+            value: Break: Never
+        value: Break: Never
+    value: Binding c: i32

@@ -1,0 +1,5 @@
+pub fn load(level: u8) -> u8 {
+    level + 1.5
+}
+
+fn secret() { }

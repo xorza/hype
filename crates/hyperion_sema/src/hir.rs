@@ -1,0 +1,270 @@
+use alloc::string::String;
+use core::fmt::Write;
+
+use hyperion_collections::{Id, IdList, ListPool, SideTable, Table};
+use hyperion_syntax::Mutability;
+
+use crate::def::DefId;
+use crate::package::Symbol;
+use crate::program::Program;
+use crate::ty::TyId;
+use crate::value::ValueId;
+
+pub(crate) type ExprId = Id<Expr>;
+pub(crate) type BindingId = Id<Binding>;
+
+/// One function's body, with the type of everything in it.
+#[derive(Debug)]
+pub(crate) struct Hir {
+    pub(crate) exprs: Table<Expr>,
+    pub(crate) tys: SideTable<Expr, TyId>,
+    pub(crate) lists: ListPool<Expr>,
+    /// The parameters first, in their order.
+    pub(crate) bindings: Table<Binding>,
+    pub(crate) param_count: u32,
+    /// The body's block.
+    pub(crate) root: ExprId,
+}
+
+/// A name a body declares: a parameter, a `let` or a `mut`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Binding {
+    pub(crate) name: Symbol,
+    pub(crate) ty: TyId,
+    pub(crate) mutability: Mutability,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Expr {
+    Literal(ValueId),
+    /// A binding read, or written where it is assigned.
+    Binding(BindingId),
+    /// `let` and `mut`: the binding starts with the value.
+    Let {
+        binding: BindingId,
+        value: ExprId,
+    },
+    Call {
+        callee: DefId,
+        args: IdList<Self>,
+    },
+    /// A struct value. `inits` are `Init`s in the order written, one a field.
+    Struct {
+        inits: IdList<Self>,
+    },
+    /// `field` is the field's position in its struct.
+    Init {
+        field: u32,
+        value: ExprId,
+    },
+    Field {
+        base: ExprId,
+        field: u32,
+    },
+    Unary {
+        op: UnOp,
+        operand: ExprId,
+    },
+    Binary {
+        op: BinOp,
+        lhs: ExprId,
+        rhs: ExprId,
+    },
+    /// `&&` and `||`: `rhs` is evaluated only where `lhs` does not decide.
+    Logic {
+        op: LogicOp,
+        lhs: ExprId,
+        rhs: ExprId,
+    },
+    /// `place = value`, or `place op= value` with an operator.
+    Assign {
+        op: Option<BinOp>,
+        place: ExprId,
+        value: ExprId,
+    },
+    /// `value.drop()`
+    Drop(ExprId),
+    Block {
+        stmts: IdList<Self>,
+        tail: Option<ExprId>,
+    },
+    If {
+        cond: ExprId,
+        then: ExprId,
+        otherwise: Option<ExprId>,
+    },
+    While {
+        cond: ExprId,
+        body: ExprId,
+    },
+    Loop {
+        body: ExprId,
+    },
+    Break,
+    Continue,
+    Return(Option<ExprId>),
+    /// Where an error is already reported.
+    Error,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum UnOp {
+    Neg,
+    /// `!`: of a `bool`, or of every bit of an integer.
+    Not,
+}
+
+/// An operator of two values that evaluates both.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum BinOp {
+    Mul,
+    Div,
+    Rem,
+    Add,
+    Sub,
+    Shl,
+    Shr,
+    BitAnd,
+    BitXor,
+    BitOr,
+    Eq,
+    Ne,
+    Lt,
+    Le,
+    Gt,
+    Ge,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LogicOp {
+    And,
+    Or,
+}
+
+impl Hir {
+    /// Appends the body as text, a line an expression with its type, what it holds indented
+    /// under it.
+    pub(crate) fn dump(&self, program: &Program, out: &mut String) {
+        self.dump_expr(program, self.root, "", 1, out);
+    }
+
+    /// `label` says what the expression is to the one it is under, where its place does not.
+    fn dump_expr(
+        &self,
+        program: &Program,
+        expr: ExprId,
+        label: &str,
+        depth: usize,
+        out: &mut String,
+    ) {
+        let written = "a `String` takes every write";
+        write!(out, "{:width$}{label}", "", width = depth * 2).expect(written);
+        let binding = |binding: BindingId| &program.symbols[self.bindings[binding].name];
+        // What the expression holds, in the order it is evaluated.
+        let mut children: [(&str, Option<ExprId>); 3] = [("", None); 3];
+        let mut list = IdList::default();
+        match self.exprs[expr] {
+            Expr::Literal(value) => write!(out, "Literal {}", program.values[value]),
+            Expr::Binding(id) => write!(out, "Binding {}", binding(id)),
+            Expr::Let { binding: id, value } => {
+                children[0] = ("", Some(value));
+                let mutability = match self.bindings[id].mutability {
+                    Mutability::Shared => "",
+                    Mutability::Mutable => "mut ",
+                };
+                write!(out, "Let {mutability}{}", binding(id))
+            }
+            Expr::Call { callee, args } => {
+                list = args;
+                write!(out, "Call {}", &program.symbols[program.defs[callee].name])
+            }
+            Expr::Struct { inits } => {
+                list = inits;
+                out.write_str("Struct")
+            }
+            // Under its struct value, which prints it.
+            Expr::Init { .. } => unreachable!("an `Init` stands in a struct value alone"),
+            Expr::Field { base, field } => {
+                children[0] = ("", Some(base));
+                write!(out, "Field {}", program.field_name(self.tys[base], field))
+            }
+            Expr::Unary { op, operand } => {
+                children[0] = ("", Some(operand));
+                write!(out, "{op:?}")
+            }
+            Expr::Binary { op, lhs, rhs } => {
+                children[0] = ("", Some(lhs));
+                children[1] = ("", Some(rhs));
+                write!(out, "{op:?}")
+            }
+            Expr::Logic { op, lhs, rhs } => {
+                children[0] = ("", Some(lhs));
+                children[1] = ("", Some(rhs));
+                write!(out, "{op:?}")
+            }
+            Expr::Assign { op, place, value } => {
+                children[0] = ("", Some(place));
+                children[1] = ("", Some(value));
+                match op {
+                    Some(op) => write!(out, "Assign {op:?}"),
+                    None => out.write_str("Assign"),
+                }
+            }
+            Expr::Drop(value) => {
+                children[0] = ("", Some(value));
+                out.write_str("Drop")
+            }
+            Expr::Block { stmts, tail } => {
+                list = stmts;
+                children[0] = ("value: ", tail);
+                out.write_str("Block")
+            }
+            Expr::If {
+                cond,
+                then,
+                otherwise,
+            } => {
+                children[0] = ("cond: ", Some(cond));
+                children[1] = ("then: ", Some(then));
+                children[2] = ("else: ", otherwise);
+                out.write_str("If")
+            }
+            Expr::While { cond, body } => {
+                children[0] = ("cond: ", Some(cond));
+                children[1] = ("body: ", Some(body));
+                out.write_str("While")
+            }
+            Expr::Loop { body } => {
+                children[0] = ("", Some(body));
+                out.write_str("Loop")
+            }
+            Expr::Break => out.write_str("Break"),
+            Expr::Continue => out.write_str("Continue"),
+            Expr::Return(value) => {
+                children[0] = ("", value);
+                out.write_str("Return")
+            }
+            Expr::Error => out.write_str("Error"),
+        }
+        .expect(written);
+        // A `let` shows the type its binding has; the statement's own is always `()`.
+        let ty = match self.exprs[expr] {
+            Expr::Let { binding, .. } => self.bindings[binding].ty,
+            _ => self.tys[expr],
+        };
+        writeln!(out, ": {}", program.ty_name(ty)).expect(written);
+        for &item in &self.lists[list] {
+            if let Expr::Init { field, value } = self.exprs[item] {
+                let label = alloc::format!("{}: ", program.field_name(self.tys[expr], field));
+                self.dump_expr(program, value, &label, depth + 1, out);
+            } else {
+                self.dump_expr(program, item, "", depth + 1, out);
+            }
+        }
+        for (label, child) in children {
+            if let Some(child) = child {
+                self.dump_expr(program, child, label, depth + 1, out);
+            }
+        }
+    }
+}

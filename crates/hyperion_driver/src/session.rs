@@ -2,8 +2,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use hyperion_sema::{PackageId, Program, SemaError};
-use hyperion_source::{Diagnostic, SourceFile};
+use hyperion_sema::{PackageId, Program};
+use hyperion_source::SourceFile;
 
 use crate::error::LoadError;
 
@@ -93,22 +93,16 @@ impl Session {
         })
     }
 
-    /// Appends every error of the program as it prints: file by file in the order they were
-    /// read, in a file by place, and at one place the syntax's before the rest. The status is
-    /// a failure where there is one.
+    /// Checks what was loaded.
+    pub(crate) fn check(&mut self) {
+        self.program.check();
+    }
+
+    /// Appends every error of the program as it prints, in the program's order. The status
+    /// is a failure where there is one.
     pub(crate) fn report(&self, out: &mut String) -> ExitCode {
         let program = &self.program;
-        let mut diagnostics: Vec<Diagnostic> = Vec::new();
-        for file in program.files().ids() {
-            let errors = program.ast(file).errors();
-            diagnostics.extend(errors.iter().map(|error| error.diagnostic(file)));
-        }
-        diagnostics.extend(program.errors().iter().map(SemaError::diagnostic));
-        // Stable, so what is equal stays in the order above.
-        diagnostics.sort_by_key(|diagnostic| {
-            let location = diagnostic.location;
-            (location.file, location.span.start(), location.span.end())
-        });
+        let diagnostics = program.diagnostics();
         for diagnostic in &diagnostics {
             diagnostic.render(program.files(), out);
         }

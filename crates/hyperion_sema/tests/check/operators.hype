@@ -1,0 +1,44 @@
+fn integers(a: i32, b: i32) -> i32 {
+    let sum = a + b - a * b / a % b
+    let bits = a & b | a ^ b
+    let shifted = a << b >> b
+    let negated = -a
+    let inverted = !a
+    sum + bits + shifted + negated + inverted
+}
+
+fn unsigned(a: u8, b: u8) -> u8 {
+    !a & b
+}
+
+fn floats(x: f64, y: f64) -> f64 {
+    -x + y - x * y / x % y
+}
+
+fn comparisons(a: i32, b: i32, x: f32, flag: bool) -> bool {
+    let equal = a == b
+    let ordered = a < b || a <= b || a > b || a >= b
+    let close = x != 0.0 && x < 1.0
+    let same = flag == true
+    !equal && ordered && close && same != flag
+}
+
+fn assignments(mut a: i32, b: i32) {
+    a = b
+    a += b
+    a -= b
+    a *= b
+    a /= b
+    a %= b
+    a &= b
+    a |= b
+    a ^= b
+    a <<= b
+    a >>= b
+    let nothing: () = a = 1
+    nothing
+}
+
+fn precedence(a: i32, b: i32) -> bool {
+    a & b == b && -a + 1 < (a + 1) * 2
+}

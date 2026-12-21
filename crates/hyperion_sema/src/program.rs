@@ -1,31 +1,65 @@
+use alloc::string::String;
 use alloc::vec::Vec;
+use core::fmt;
+use core::fmt::Write;
+use core::ops::Range;
 
-use hyperion_collections::{IndexMap, SideTable, SliceInterner, StrInterner, Table};
-use hyperion_source::{FileId, SourceFile};
-use hyperion_syntax::Ast;
+use hyperion_collections::{
+    IndexMap, Interner, SideTable, SliceInterner, StrInterner, Table, index,
+};
+use hyperion_source::{Diagnostic, FileId, Location, SourceFile};
+use hyperion_syntax::{Ast, Mutability, Node, NodeId, TokenId};
 
+use crate::check::Checker;
+use crate::collect::Collector;
+use crate::def::{Def, DefId};
 use crate::error::SemaError;
+use crate::field::Field;
+use crate::hir::Hir;
+use crate::lazy::Lazy;
 use crate::manifest::Manifest;
 use crate::module::{Module, ModuleId};
 use crate::package::{Package, PackageId, Symbol};
+use crate::reported::Reported;
+use crate::resolve::Resolver;
+use crate::signature::Signature;
+use crate::ty::{LiteralKind, TyId, TyKind};
+use crate::value::Value;
 
 /// Everything known about the packages being compiled, and the one owner of it. It reads no
 /// file: whoever does hands each one over as its text.
 #[derive(Debug, Default)]
 pub struct Program {
-    files: Table<SourceFile>,
+    pub(crate) files: Table<SourceFile>,
     /// The tree of each file, parsed as the file is added.
-    asts: SideTable<SourceFile, Ast>,
-    symbols: StrInterner,
-    paths: SliceInterner<Symbol>,
-    packages: Table<Package>,
-    modules: Table<Module>,
-    errors: Vec<SemaError>,
+    pub(crate) asts: SideTable<SourceFile, Ast>,
+    pub(crate) symbols: StrInterner,
+    pub(crate) paths: SliceInterner<Symbol>,
+    pub(crate) packages: Table<Package>,
+    pub(crate) modules: Table<Module>,
+    pub(crate) defs: Table<Def>,
+    pub(crate) types: Interner<TyKind>,
+    pub(crate) ty_lists: SliceInterner<TyId>,
+    pub(crate) values: Interner<Value>,
+    /// What each function's declaration states, read when first asked for.
+    pub(crate) signatures: SideTable<Def, Lazy<Signature>>,
+    /// The fields of every struct read so far, each struct's a run in the order declared.
+    pub(crate) fields: Vec<Field>,
+    /// Each struct's run of `fields`, read when first asked for.
+    pub(crate) struct_fields: SideTable<Def, Lazy<Range<u32>>>,
+    /// Where each struct's field of a name is in the struct.
+    pub(crate) field_indices: IndexMap<(DefId, Symbol), u32>,
+    /// The body of each function checked.
+    pub(crate) hirs: IndexMap<DefId, Hir>,
+    /// What is wrong with the program beyond its syntax, which each tree holds.
+    pub(crate) errors: Vec<SemaError>,
+    is_checked: bool,
 }
 
 impl Program {
     /// Adds a package by its manifest, which is parsed and read here.
     pub fn add_package(&mut self, manifest: SourceFile) -> PackageId {
+        assert!(!self.is_checked, "a checked program takes no package");
         let ast = Ast::parse_manifest(manifest.text());
         let file = self.files.push(manifest);
         let manifest = Manifest::read(&ast, self.files[file].text(), file, &mut self.errors);
@@ -40,13 +74,20 @@ impl Program {
     /// package, a name a part, as `["world", "map"]` for `src/world/map.hype`: not empty, and
     /// not one the package already has a module at.
     pub fn add_module(&mut self, package: PackageId, path: &[&str], file: SourceFile) -> ModuleId {
+        assert!(!self.is_checked, "a checked program takes no module");
         assert!(!path.is_empty(), "a module has a name");
         let ast = Ast::parse(file.text());
         let file = self.files.push(file);
         self.add_ast(file, ast);
         let symbols: Vec<Symbol> = path.iter().map(|name| self.symbols.intern(name)).collect();
         let path = self.paths.intern(&symbols);
-        let module = self.modules.push(Module { file });
+        let module = self.modules.push(Module {
+            package,
+            path,
+            file,
+            items: IndexMap::new(),
+            imports: IndexMap::new(),
+        });
         let previous = self.packages[package].modules.insert(path, module);
         assert!(previous.is_none(), "a package has one module at a path");
         module
@@ -55,6 +96,28 @@ impl Program {
     fn add_ast(&mut self, file: FileId, ast: Ast) {
         let row = self.asts.push(ast);
         debug_assert_eq!(row, file);
+    }
+
+    /// Checks every module added, once: what is wrong is in
+    /// [`diagnostics`](Self::diagnostics) after it.
+    /// A program with a syntax error is not checked: a tree with a part missing is not what
+    /// was written, and an error found in it could be an error of the tree alone. As Go's
+    /// compiler stops after the parser where a file does not parse.
+    pub fn check(&mut self) {
+        assert!(!self.is_checked, "a program is checked once");
+        self.is_checked = true;
+        if self.asts.iter().any(|ast| !ast.errors().is_empty()) {
+            return;
+        }
+        // Each pass starts at the first module, and a program with none has nothing in it.
+        let Some(first) = self.modules.ids().next() else {
+            return;
+        };
+        Collector { program: self }.run();
+        let mut resolver = Resolver::new(self, first);
+        resolver.imports();
+        resolver.structs();
+        Checker::new(resolver).run();
     }
 
     /// Every file added, manifests among them, in the order they were.
@@ -74,23 +137,168 @@ impl Program {
         &self.modules[module]
     }
 
-    /// What is wrong with the program beyond its syntax, which each tree holds.
-    pub fn errors(&self) -> &[SemaError] {
-        &self.errors
+    /// Every error of the program as a reader sees it, in the one order they print in: file
+    /// by file as the files were added, in a file by place, and at one place the syntax's
+    /// before the rest.
+    pub fn diagnostics(&self) -> Vec<Diagnostic> {
+        let mut diagnostics = Vec::new();
+        for (file, ast) in self.files.ids().zip(&self.asts) {
+            diagnostics.extend(ast.errors().iter().map(|error| error.diagnostic(file)));
+        }
+        diagnostics.extend(self.errors.iter().map(|error| error.diagnostic(self)));
+        // Stable, so what is equal stays in the order above.
+        diagnostics.sort_by_key(|diagnostic| {
+            let location = diagnostic.location;
+            (location.file, location.span.start(), location.span.end())
+        });
+        diagnostics
+    }
+
+    /// Appends every function's body checked, as text: each expression with its type.
+    pub fn dump_hir(&self, out: &mut String) {
+        let written = "a `String` takes every write";
+        for (&def, hir) in &self.hirs {
+            write!(out, "{}(", self.def_path(def)).expect(written);
+            for (nth, binding) in (0..hir.param_count).zip(&hir.bindings) {
+                if nth > 0 {
+                    out.push_str(", ");
+                }
+                if binding.mutability == Mutability::Mutable {
+                    out.push_str("mut ");
+                }
+                let name = &self.symbols[binding.name];
+                write!(out, "{name}: {}", self.ty_name(binding.ty)).expect(written);
+            }
+            let Ok(signature) = self.signature(def) else {
+                unreachable!("a body is checked under its signature");
+            };
+            writeln!(out, ") -> {}", self.ty_name(signature.ret)).expect(written);
+            hir.dump(self, out);
+        }
+    }
+
+    /// The signature of a function whose body is checked.
+    fn signature(&self, def: DefId) -> Result<Signature, Reported> {
+        match self.signatures[def] {
+            Lazy::Done(signature) => signature,
+            Lazy::Pending => unreachable!("every function is checked"),
+        }
+    }
+
+    /// The fields of a struct whose fields are read.
+    pub(crate) fn fields(&self, fields: Range<u32>) -> &[Field] {
+        &self.fields[index::to_usize(fields.start)..index::to_usize(fields.end)]
+    }
+
+    /// The name of the field at a position in a struct, `ty`, whose fields are read.
+    pub(crate) fn field_name(&self, ty: TyId, field: u32) -> &str {
+        let TyKind::Adt { def } = self.types[ty] else {
+            unreachable!("a field is a struct's");
+        };
+        let Lazy::Done(Ok(fields)) = &self.struct_fields[def] else {
+            unreachable!("a field is of a struct whose fields are read");
+        };
+        &self.symbols[self.fields(fields.clone())[index::to_usize(field)].name]
+    }
+
+    pub(crate) fn node_location(&self, file: FileId, node: NodeId) -> Location {
+        let span = self.asts[file].span(self.files[file].text(), node);
+        Location { file, span }
+    }
+
+    pub(crate) fn token_location(&self, file: FileId, token: TokenId) -> Location {
+        let span = self.asts[file]
+            .tokens()
+            .span(self.files[file].text(), token);
+        Location { file, span }
+    }
+
+    /// Where a definition's name is written.
+    pub(crate) fn def_location(&self, def: DefId) -> Location {
+        let def = &self.defs[def];
+        let file = self.modules[def.module].file;
+        self.token_location(file, def.name_token(&self.asts[file]))
+    }
+
+    /// Where a field's name is written. `owner` is its struct.
+    pub(crate) fn field_location(&self, owner: DefId, field: &Field) -> Location {
+        let file = self.modules[self.defs[owner].module].file;
+        let Node::FieldDecl { name, .. } = self.asts[file].node(field.node) else {
+            unreachable!("a field's node is its declaration");
+        };
+        self.node_location(file, name)
+    }
+
+    /// A definition by its module's path and its name, as `world.map.load`.
+    pub(crate) const fn def_path(&self, def: DefId) -> DefPath<'_> {
+        DefPath { program: self, def }
+    }
+
+    /// The type as a program writes it.
+    pub(crate) const fn ty_name(&self, ty: TyId) -> TyName<'_> {
+        TyName { program: self, ty }
+    }
+
+    /// The type as a sentence names it: in backticks, or a literal's that nothing states by
+    /// what the literal is.
+    pub(crate) fn ty_phrase(&self, ty: TyId) -> String {
+        match self.types[ty] {
+            TyKind::Infer(var) => String::from(match var.kind {
+                LiteralKind::Int => "an integer",
+                LiteralKind::Float => "a float",
+            }),
+            _ => alloc::format!("`{}`", self.ty_name(ty)),
+        }
+    }
+}
+
+/// A definition, shown by its module's path and its name.
+pub(crate) struct DefPath<'p> {
+    program: &'p Program,
+    def: DefId,
+}
+
+impl fmt::Display for DefPath<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Def { name, module, .. } = self.program.defs[self.def];
+        for &part in &self.program.paths[self.program.modules[module].path] {
+            write!(f, "{}.", &self.program.symbols[part])?;
+        }
+        f.write_str(&self.program.symbols[name])
+    }
+}
+
+/// A type, shown as a program writes it.
+pub(crate) struct TyName<'p> {
+    program: &'p Program,
+    ty: TyId,
+}
+
+impl fmt::Display for TyName<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.program.types[self.ty] {
+            TyKind::Bool => f.write_str("bool"),
+            TyKind::Int(ty) => ty.fmt(f),
+            TyKind::Float(ty) => ty.fmt(f),
+            TyKind::Unit => f.write_str("()"),
+            TyKind::Never => f.write_str("Never"),
+            TyKind::Adt { def } => f.write_str(&self.program.symbols[self.program.defs[def].name]),
+            TyKind::Infer(var) => f.write_str(match var.kind {
+                LiteralKind::Int => "{integer}",
+                LiteralKind::Float => "{float}",
+            }),
+            TyKind::Error => f.write_str("{error}"),
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use alloc::string::String;
-
     use hyperion_source::Span;
-    use hyperion_syntax::Node;
 
     use super::*;
     use crate::error::{ManifestError, ManifestValue};
     use crate::manifest::UnsafeCode;
-    use crate::reported::Reported;
 
     fn file(name: &str, text: &str) -> SourceFile {
         SourceFile::new(String::from(name), String::from(text)).unwrap()
@@ -105,7 +313,7 @@ mod tests {
 
     fn unsafe_code(manifest: &str) -> UnsafeCode {
         let (program, package) = package(manifest);
-        assert_eq!(program.errors(), []);
+        assert_eq!(program.errors, []);
         program.package(package).manifest().unwrap().unsafe_code()
     }
 
@@ -123,9 +331,12 @@ mod tests {
         assert_eq!(program.package(package).manifest(), Err(Reported(())));
         let file = program.files().ids().next().unwrap();
         program
-            .errors()
+            .errors
             .iter()
-            .map(|&SemaError::Manifest { file: at, error }| {
+            .map(|error| {
+                let &SemaError::Manifest { file: at, error } = error else {
+                    panic!("{error:?} is no error of a manifest");
+                };
                 assert_eq!(at, file);
                 error
             })
@@ -203,8 +414,8 @@ mod tests {
     fn an_error_prints_at_its_place() {
         let (program, _) = package("unsafe = true\nname = 1\n");
         let mut out = String::new();
-        for error in program.errors() {
-            error.diagnostic().render(program.files(), &mut out);
+        for error in &program.errors {
+            error.diagnostic(&program).render(program.files(), &mut out);
         }
         assert_eq!(
             out,
@@ -242,7 +453,7 @@ mod tests {
         ));
         assert_eq!(main_ast.errors(), []);
         assert_eq!(program.ast(program.module(map).file()).errors().len(), 1);
-        assert_eq!(program.errors(), []);
+        assert_eq!(program.errors, []);
 
         // Another package may have a module at the same path.
         let second = program.add_package(file("b/package.hype", ""));

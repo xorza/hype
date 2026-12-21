@@ -1,0 +1,42 @@
+main.value() -> i32
+  Block: i32
+    value: Literal 1: i32
+main.unit() -> ()
+  Block: ()
+main.main() -> ()
+  Block: ()
+    Let a: i32
+      Call value: i32
+    Let mut b: i32
+      Binding a: i32
+    Assign: ()
+      Binding b: i32
+      Binding b: i32
+    Drop: ()
+      Call value: i32
+    Drop: ()
+      Binding a: i32
+    Call unit: ()
+    Drop: ()
+      Call unit: ()
+    Let nothing: ()
+      Call unit: ()
+    Binding nothing: ()
+    Block: ()
+      Let inner: i32
+        Binding b: i32
+      value: Drop: ()
+        Binding inner: i32
+    Let inner: i32
+      Block: i32
+        value: Binding b: i32
+    Drop: ()
+      Add: i32
+        Binding inner: i32
+        Literal 1: i32
+    Drop: ()
+      Literal (): ()
+    Drop: ()
+      Literal 5: u8
+    value: Drop: ()
+      Literal true: bool

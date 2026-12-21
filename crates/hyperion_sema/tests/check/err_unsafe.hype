@@ -1,0 +1,14 @@
+extern fn write(fd: i32) -> isize
+
+extern fn body() { }
+
+fn none()
+
+fn main() {
+    unsafe {
+        write(1).drop()
+    }
+    write(2).drop()
+    let n = unsafe { 1_i32 }
+    n.drop()
+}

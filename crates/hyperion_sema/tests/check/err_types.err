@@ -1,0 +1,78 @@
+src/main.hype:12:30: error: expected `i32`, found `bool`
+    if number() > 0 { return true }
+                             ^^^^
+src/main.hype:13:23: error: expected `i32`, found `()`
+    if number() > 1 { return }
+                      ^^^^^^
+src/main.hype:14:5: error: expected `i32`, found `()`
+    unit()
+    ^^^^^^
+src/main.hype:17:21: error: expected `u8`, found `()`
+fn no_value() -> u8 {
+                    ^
+src/main.hype:22:5: error: expected `Never`, found `()`
+    unit()
+    ^^^^^^
+src/main.hype:26:18: error: expected `i32`, found `bool`
+    let a: i32 = true
+                 ^^^^
+src/main.hype:27:19: error: expected `bool`, found `i32`
+    let b: bool = number()
+                  ^^^^^^^^
+src/main.hype:28:17: error: expected `u8`, found `i32`
+    let c: u8 = number()
+                ^^^^^^^^
+src/main.hype:29:20: error: expected `Point`, found `Other`
+    let d: Point = Other(x: 1, y: 2)
+                   ^^^^^^^^^^^^^^^^^
+src/main.hype:30:17: error: expected `()`, found `i32`
+    let e: () = number()
+                ^^^^^^^^
+src/main.hype:31:18: error: expected `i32`, found `()`
+    let f: i32 = unit()
+                 ^^^^^^
+src/main.hype:32:18: error: expected `i64`, found `i32`
+    let g: i64 = 1_i32
+                 ^^^^^
+src/main.hype:33:11: error: expected `i32`, found `bool`
+    takes(true, 1).drop()
+          ^^^^
+src/main.hype:33:17: error: expected `bool`, found an integer
+    takes(true, 1).drop()
+                ^
+src/main.hype:34:5: error: this value is not used: `.drop()` discards it
+    takes(number(), number() > 0) + 1_i32
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:34:37: error: expected `u8`, found `i32`
+    takes(number(), number() > 0) + 1_i32
+                                    ^^^^^
+src/main.hype:35:8: error: expected `bool`, found `i32`
+    if number() { }
+       ^^^^^^^^
+src/main.hype:36:11: error: expected `bool`, found `u8`
+    while 1_u8 { }
+          ^^^^
+src/main.hype:37:38: error: expected `i32`, found `bool`
+    let h = if true { 1_i32 } else { false }
+                                     ^^^^^
+src/main.hype:38:37: error: expected `u8`, found `u16`
+    let i = if true { 1_u8 } else { 2_u16 }
+                                    ^^^^^
+src/main.hype:39:22: error: expected `i32`, found `bool`
+    let j = Point(x: true, y: 2.5)
+                     ^^^^
+src/main.hype:39:31: error: expected `i32`, found a float
+    let j = Point(x: true, y: 2.5)
+                              ^^^
+src/main.hype:41:9: error: expected `i32`, found `bool`
+    k = false
+        ^^^^^
+src/main.hype:42:10: error: expected `i32`, found `u8`
+    k += 1_u8
+         ^^^^
+src/main.hype:43:39: error: expected `i32`, found a float
+    let l: i32 = if true { 1 } else { 1.5 }
+                                      ^^^
+src/main.hype:44:21: error: expected `bool`, found `i32`
+    let m: bool = { 1_i32 }
+                    ^^^^^

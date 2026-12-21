@@ -1,0 +1,22 @@
+//- package
+unsafe = true
+//- main
+use sys.exit
+
+extern fn write(fd: i32) -> isize
+
+fn main() {
+    write(1).drop()
+    let a = write(2)
+    unsafe { write(3).drop() }
+    if a > 0 {
+        unsafe {
+            if a > 1 { write(4).drop() }
+        }
+        write(5).drop()
+    }
+    exit(1)
+    sys.exit(2)
+}
+//- sys
+pub extern fn exit(status: i32)

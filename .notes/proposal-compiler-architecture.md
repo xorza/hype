@@ -569,7 +569,8 @@ impl Program {
     pub fn ast(&self, file: FileId) -> &Ast;
     pub fn package(&self, package: PackageId) -> &Package;
     pub fn module(&self, module: ModuleId) -> &Module;
-    pub fn errors(&self) -> &[SemaError];
+    pub fn diagnostics(&self) -> Vec<Diagnostic>;       // every error, the syntax's among them, in the one order they print in
+    pub fn dump_hir(&self, out: &mut String);           // each body checked, with its types: what the `check/` corpus holds
     pub fn entry(&self, package: PackageId) -> Option<InstanceId>;               // its `fn main`, after a `check` with no error
     pub fn bodies(&self) -> impl Iterator<Item = (BodyKey, &Mir)>;               // each checked without error
     pub fn mir(&self, instance: InstanceId) -> Result<InstanceMir<'_>, MirError>;
@@ -577,7 +578,7 @@ impl Program {
 }
 pub struct InstanceMir<'p> { pub mir: &'p Mir, pub args: ArgsId }   // `args` is empty where the `Mir` is the instance's own
 pub enum MirError { Pending, Failed(Reported) }         // `Pending` only before `check` returns
-pub enum Lazy<T> { Pending, Running, Done(Result<T, Reported>) }
+pub(crate) enum Lazy<T> { Pending, Running, Done(Result<T, Reported>) }
 pub struct Reported(());                                // an error is already in `errors`
 
 // package.rs
@@ -591,8 +592,8 @@ pub struct LangItems { defs: Vec<Option<DefId>> }       // one slot a `LangItem`
 pub struct Manifest { unsafe_code: UnsafeCode, dependencies: Vec<Dependency> }
 pub enum UnsafeCode { Refused, Allowed }
 pub struct Dependency { pub name: Symbol, pub path: String, pub at: Span }   // `path` as written; the driver resolves it
-pub enum ManifestError { UnknownKey { at: Span }, DuplicateKey { at: Span }, Expected { value: ManifestValue, at: Span } }
-pub enum ManifestValue { Bool, Tuple, Str }
+pub(crate) enum ManifestError { UnknownKey { at: Span }, DuplicateKey { at: Span }, Expected { value: ManifestValue, at: Span } }
+pub(crate) enum ManifestValue { Bool, Tuple, Str }
 // module.rs — one file.
 pub struct Module { package: PackageId, path: PathId, file: FileId, items: IndexMap<Symbol, DefId>, imports: IndexMap<Symbol, Import> }
 // def.rs
@@ -632,7 +633,7 @@ pub enum BodyKey { Def(DefId), Instance(InstanceId) }   // `Instance` for a func
 
 // value.rs — a comptime value a type can name: a tree of scalars, so equal values are one id.
 pub type ValueId = Id<Value>;
-pub enum Value { Int { ty: IntType, bits: u64 }, Bool(bool), Char(char), Unit, Type(TyId), Aggregate { ty: TyId, fields: ValuesId }, /* … */ }
+pub enum Value { Int { ty: IntType, bits: u64 }, Float { ty: FloatType, bits: u64 }, Bool(bool), Char(char), Unit, Type(TyId), Aggregate { ty: TyId, fields: ValuesId }, /* … */ }
 
 // hir.rs — one body, typed. Built by `Checker`, read by `Lowerer`, then dropped.
 pub struct Hir { exprs: Table<Expr>, tys: SideTable<Expr, TyId>, nodes: SideTable<Expr, NodeId>, lists: ListPool<Expr>, bindings: Table<Binding>, pats: Table<Pat>, root: ExprId }
@@ -681,8 +682,8 @@ impl Machine {
     pub fn memory(&mut self) -> &mut Memory;             // for the caller answering an external call
 }
 
-// error.rs
-pub enum SemaError { Manifest { file: FileId, error: ManifestError }, Unresolved { name: Symbol, at: Location }, UseAfterMove { .. }, NotClosed { .. }, Mismatch { expected: TyId, found: TyId, at: Location }, Cycle { def: DefId, at: Location }, /* … */ }
+// error.rs — read by the driver as `Program::diagnostics`, so the cases stay the crate's.
+pub(crate) enum SemaError { Manifest { file: FileId, error: ManifestError }, Unresolved { name: Symbol, at: Location }, UseAfterMove { .. }, NotClosed { .. }, Mismatch { expected: TyId, found: TyId, at: Location }, Cycle { def: DefId, at: Location }, /* … */ }
 ```
 
 Files of the crate, each after the ones it uses; a pass is a private type with the `&mut Program`
@@ -846,6 +847,7 @@ hype check <dir>                                        hyperion_driver
 │  │  └─ instances reached from every non-generic function: body and layouts of each
 │  └─ hyperion_borrowck::check(&Program) -> Vec<BorrowError>
 └─ Session::report(&self) -> ExitCode                   [I/O: stderr]
+   ├─ Program::diagnostics(&self) -> Vec<Diagnostic>
    └─ Diagnostic::render(&self, &Table<SourceFile>, &mut String)
 
 hype interpret <dir>          = check; with no error:
@@ -874,6 +876,7 @@ hype run <dir>                = build; then
 | One source file | under 4 GiB, as offsets are `u32` | `SourceError::TooLarge` |
 | Rows of one table | under 2³² − 1 | an assert: syntax tables are bounded by the file, the rest by the limits below |
 | Nesting the parser recurses into, and the height of a tree under its root | 256 | `SyntaxError::TooDeep` |
+| Stack a stage that recurses over a tree takes | 512 KiB in its test, of the driver's 8 MiB | the test fails |
 | Folders nested under a package's `src` | 32 | `LoadError::TooDeep` |
 | Instantiation depth of generics, and of the bounds a trait's solving follows | 128 | a `SemaError` naming the chain |
 | Comptime evaluations waiting on each other | 128 | a `SemaError` naming the chain |
@@ -894,12 +897,14 @@ long as it likes.
   to be read in the diff. As rustc's UI tests and rust-analyzer's parser tests (research: Tests).
   `hyperion_corpus` holds the walk, the comparison and the rewrite. Folders: `syntax/` and
   `manifest/` in `hyperion_syntax` (`.ast`, or `.err` for a file that must fail), `check/` in `hyperion_sema`
-  (`.err`, empty when it must pass), `run/` in `hyperion_driver` (`.out`: what the program printed
+  (`.hir`, each body with its types, or `.err` for a package that must fail; a case is a package,
+  its files split at `//- name` lines), `run/` in `hyperion_driver` (`.out`: what the program printed
   and how it ended).
 - **Each `run/` case runs on the interpreter and on every backend the host can execute**, and
   all must give the expected output: two implementations checking each other.
 - **The parser is total**: a test feeds it a fixed pseudo-random sequence of mutated corpus files
-  and requires a tree and no panic.
+  and requires a tree and no panic. The checker takes the same sequence over its own corpus, and
+  must check every mutant that parses.
 
 ## Decisions for batches 6 to 16
 
@@ -1023,11 +1028,16 @@ Small; `DESIGN.md` lists each under "Not decided yet", and each is asked when it
 
 - **Batch 4.** Whether a source file whose name `use` cannot write, as `my-file.hype`, is an
   error. Until it is decided such a file is a module that is checked and that nothing imports.
+  Whether a binding may take a name that is already visible. Until it is decided it is an
+  error. Whether a `pub` item may name a private type in what it declares. Until it is decided
+  it may.
 - **Batch 8.** Whether an arm nothing reaches is an error.
 - **Batch 9.** Whether `&Array[T, N]` is taken where `&[T]` is expected, or `a[..]` is written.
 - **Batch 10.** Whether `a += b` on a type with its own `+` is `a = a + b` or a trait of its own.
 - **Batch 14.** Whether a must-close type may be the type argument of a generic function, and
   how such a function says it never drops one.
+- **Batch 15.** The name of the character type, which `DESIGN.md` has a literal for and no
+  name. Until it is decided a character literal is not checked.
 - **Later.** Whether a struct's layout is promised to `unsafe` code. Whether `main` may return a
   `Result`.
 
@@ -1037,28 +1047,10 @@ Each batch leaves the gate green and ends at a command that does something new. 
 every feature lands in the interpreter and, from batch 6, in the backend in the same batch, with
 `run/` cases that pass on both. Whoever lands an item deletes it.
 
-## Batch 4: The first checker slice
-
-Integers of every width, floats, `bool`, unit, `Never`, structs and their values, functions,
-`extern fn`,
-`unsafe` blocks and their refusal in a package that does not allow them, `let` and `mut`,
-operators, `if`, `while`, `loop`, `break`, `continue`, `return`, modules, `use` and `pub`, the
-unused-result error and `.drop()` on a value that needs no cleanup.
-
-- [ ] `Package`, `Module`, `Def`, `Collector`, `Resolver`: items, `use`, dotted paths, visibility.
-- [ ] `TyKind`, `Signature`, `Lazy`, `Reported`; signatures and struct fields on demand; the
-  cycle error.
-- [ ] `Hir`, `Expr`, `Binding`, `Checker`: a body with local inference; `SemaError` and its
-  `Diagnostic`. Tests: a literal typed by each place Language names and refused with none; a
-  literal out of its type's range at the widths 1, 7, 8 and 64; `i0` and `u65` unresolved, `i1`
-  refused as a declared name.
-- [ ] `check/` corpus: one case per error and per accepted form; `hype check` reports them, in
-  the one order.
-
 ## Batch 5: `Mir` and the interpreter
 
 - [ ] `Mir` and its parts, `Lowerer`, `Mir::dump`; `Program::check` leaves a `Mir` for every
-  body. Tests: the exact `Mir` of a straight line, an `if`, a `while`, a `loop` with `break`, a
+  body, and `Hir` gains `nodes`, which the lowering reads. Tests: the exact `Mir` of a straight line, an `if`, a `while`, a `loop` with `break`, a
   call, a struct field assigned.
 - [ ] `Layout` for numbers, `bool`, unit and structs, fields in declared order at their
   alignment. Tests: the exact size, alignment and offsets of each, an empty struct and a nested
@@ -1158,8 +1150,10 @@ program exists to compile, as Ghuloum grows a compiler (research: Backends).
   begins with `ops`, `cmp` and `marker`. Tests: the exact `Manifest` of one and of two
   dependencies, and each malformed value; a path into a dependency resolved; a private item of
   one refused; a cycle of two packages; one package reached by two paths loaded once.
-- [ ] `@lang(…)`: `LangItem`, `LangItems`, and an `@lang` `impl` of a built-in type. Tests: one
-  item twice; one of the wrong kind; an unknown name; a method the library gives `i32`.
+- [ ] `@lang(…)`: `LangItem`, `LangItems`, and an `@lang` `impl` of a built-in type. An item
+  under `@lang` declares the language's name it stands for, as `Option`, which no other item
+  may. Tests: one item twice; one of the wrong kind; an unknown name; a method the library
+  gives `i32`; `Option` declared with no `@lang` refused.
 - [ ] Traits: declarations, default methods, associated types, bounds; `impl Trait for T`;
   coherence; the solver; method lookup, inherent first and then the traits in scope, as Rust.
   `@derive(Trait)` as the empty impl, `Copy` the first. Tests: each `check/` error, among them
@@ -1290,6 +1284,31 @@ program exists to compile, as Ghuloum grows a compiler (research: Backends).
 - **Batch 3, `Session::report` appends to a text the caller prints**, so the driver writes to
   the terminal once and a test reads what a run prints. `Command` gains `Help`.
 
+- **Batch 4, what waits for its first reader.** `Lazy` has no `Running`, as no demand re-enters
+  one yet; `Def` no `parent`, as nothing nests under a definition; `Hir` no `nodes` and no
+  `pats`, as nothing reads where an expression was written once its body is checked;
+  `TyKind::Adt` no `args` and `Signature` only `params` and `ret`, as nothing is generic or has
+  effects. Each comes with the batch whose code reads it: a field no code reads fails the gate.
+  For the same reason the crate publishes `Program`, the ids a driver holds and `Reported`
+  alone, and a type goes public with the first crate that names it.
+- **Batch 4, `Program::diagnostics` stands where `Program::errors` did.** A syntax error and a
+  checker's error at one place need one order, which the owner of both gives; the driver only
+  prints. `SemaError` and what it names stay inside the crate, and a test reads what prints.
+- **Batch 4, a struct's fields are a run of one table**, `fields: Vec<Field>` with a range a
+  struct and `field_indices: IndexMap<(DefId, Symbol), u32>`, not an interned list: a field holds
+  where it is declared, for a note, and the walk for a struct that holds itself rewrites a
+  field's type, neither of which an interned list allows.
+- **Batch 4, a float literal is a `Value`**, `Float { ty, bits }`: the bits, so equal values are
+  one id as an integer's are.
+- **Batch 4, the `check/` corpus holds `.hir` for a package with no error**, not an empty
+  `.err`: what the checker concluded of each expression is read in the diff, not only that it
+  said nothing. The tests the item names for literals are cases of it, `literals`,
+  `err_literals` and `err_names`, and `Value`'s unit tests hold the exact ends of the widths 1,
+  7, 8 and 64.
+- **Batch 4, `Fixture` and `Mutator` are `hyperion_corpus`'s.** A case of the checker is a
+  package of several files, and the checker takes the mutations that were the parser's own
+  test helper.
+
 ## Decisions
 
 Taken while the plan was carried out; each stays when its item is deleted.
@@ -1415,3 +1434,57 @@ Taken while the plan was carried out; each stays when its item is deleted.
 - **A manifest with any error is no manifest**: `Package::manifest` is `Err(Reported)`, every
   wrong line is reported, and a key that was wrong the first time is not set by it. Until
   batch 10 `dependencies` is a key no manifest has.
+- **A program with a syntax error is not checked past its syntax.** A tree with a part missing
+  is not what was written, and an error found in it may be the recovery's alone. As Go's
+  compiler, which exits before its type checker where a file did not parse (research:
+  Semantics). The parser's test holds what the checker then relies on: a tree with no error
+  holds no `Error` node. Refused: checking the recovered trees, as rustc and rust-analyzer do,
+  which an editor needs and a compiler run from a terminal does not. Cost: a round that has a
+  syntax error shows no other.
+- **One mistake, one error.** What does not fit has the error type from then on, which fits
+  everywhere, as rustc's `ty::Error` behind `ErrorGuaranteed` (research: Pipeline): a `use` that
+  fails still declares its name, a struct with a field in doubt has no fields, and a call of
+  what is not declared still checks its arguments, each by itself.
+- **What the compiler does not check yet is an error at the place**, "the compiler does not
+  check this yet", once where the form is declared or used. Refused: accepting a form unchecked,
+  which a later batch would turn into errors in code that was called correct.
+- **A name the language declares is declared by nothing else**: the number types, `bool`,
+  `Never`, `Str`, `Fmt`, `Type`, `Array`, `Option`, `Result`, `Some`, `None`, `Ok` and `Err`, for
+  an item, a field, a parameter, a binding and a `use`, as the plan already had it for `i1` and
+  `u2`, after Zig's primitives. So a file is read without asking what `bool` is in it. Batch 10
+  lets the library's `@lang` item declare its own.
+- **A name is declared once where it is visible**, in a file and in a body: a binding with the
+  name of another, of a parameter, of an item or of a `use` is an error, as Zig refuses a name
+  that hides another (research: Semantics). An open question, taken this way because an error
+  can be lifted later and a meaning cannot be taken back. Refused for now: Rust's shadowing.
+- **Operators take what Rust's take, less two**: `& | ^` take integers and no `bool`, as `&&`
+  and `||` are there, and a shift's operands have one type like every other operator's, where
+  Rust takes any integer on the right (research: Semantics). Both are the narrower rule, which
+  widens without breaking a program. The operands of an operator have one type, and a
+  comparison gives `bool`.
+- **A `-` written before a number is the number's**, so `-128_i8` is in range and `-(128_i8)`
+  is not, and `-0_u8` is zero. Rust reads it as an operator and excepts the most negative value
+  in a lint (research: Semantics); with no lints the exception has no place to live.
+- **A literal's type is settled when its statement ends**, and a block's value belongs to the
+  statement the block is in. Number literals are the only types inferred: each without a suffix
+  or a stated type is a variable of one body's union-find, and one still free at the end of its
+  statement is the error. Its value is read then, against the type's range.
+- **A value where none is taken is the unused-result error**: a statement, the value of a block
+  whose own value is dropped, a function that returns `()`. An `if` without `else` is `()` and
+  its block gives no value; `while` is `()`; `loop` is `Never` with no `break` in it and `()`
+  with one. A block has the type of its last expression, and nothing tracks that a statement
+  before it never returns. A `break` in the condition of a `while` leaves the loop around it.
+- **An `extern fn` is declared only where the manifest has `unsafe = true`, and called only in
+  an `unsafe` block**, as Rust's external functions (research: Semantics): its signature is
+  taken on trust. A manifest that is wrong refuses nothing, as what it would state is not known.
+  A function that is not `extern` has a body, and one that is has none.
+- **A `use` names a module, or an item of a module**, by the whole path from `src/`, and
+  declares its last name. A folder with no file of its name is no module.
+- **A struct cannot hold itself by value**, as Rust's E0072 (research: Semantics). The walk that
+  finds it keeps its own stack, as structs nest without a bound; the field that closes the
+  circle is reported and has the error type.
+- **The checker recurses over the tree, and a test holds its stack**: the deepest tree the
+  parser builds of each form checks on a 512 KiB thread, a sixteenth of the driver's, where the
+  measured need is under 192 KiB (research: Tests).
+- **Two structs of one name print with their modules** in a mismatch, `a.Point` and `b.Point`:
+  the one place two types read the same.

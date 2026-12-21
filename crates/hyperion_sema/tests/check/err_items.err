@@ -1,0 +1,42 @@
+src/main.hype:1:1: error: a binding outside a function is `comptime`: a program has no global state
+let table = 1_i32
+^^^^^^^^^^^^^^^^^
+src/main.hype:2:1: error: a binding outside a function is `comptime`: a program has no global state
+mut counter = 0_i32
+^^^^^^^^^^^^^^^^^^^
+src/main.hype:3:10: error: the compiler does not check this yet
+comptime MAX = 64_usize
+         ^^^
+src/main.hype:4:14: error: the compiler does not check this yet
+pub comptime LIMIT: u8 = 255
+             ^^^^^
+src/main.hype:6:6: error: the compiler does not check this yet
+enum Shape { Circle { r: f32 }, Empty }
+     ^^^^^
+src/main.hype:8:7: error: the compiler does not check this yet
+trait Area { fn area(self: &Self) -> f32 }
+      ^^^^
+src/main.hype:10:8: error: the compiler does not check this yet
+effect Clock { fn now(self: &mut Self) -> u64 }
+       ^^^^^
+src/main.hype:12:1: error: the compiler does not check this yet
+impl Shape { }
+^^^^
+src/main.hype:14:1: error: the compiler does not check this yet
+@test
+^^^^^
+src/main.hype:17:12: error: the compiler does not check this yet
+fn generic[T](x: T) -> T { x }
+           ^
+src/main.hype:19:19: error: the compiler does not check this yet
+fn effects() uses Clock { }
+                  ^^^^^
+src/main.hype:21:1: error: the compiler does not check this yet
+@derive(Copy)
+^^^^^^^^^^^^^
+src/main.hype:24:16: error: the compiler does not check this yet
+struct Generic[T] { x: T }
+               ^
+src/main.hype:26:17: error: the compiler does not check this yet
+struct Fields { @Skip a: i32, b: i32 }
+                ^^^^^

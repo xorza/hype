@@ -1,0 +1,59 @@
+struct Sample { byte: u8, ratio: f64 }
+
+fn takes(wide: i64, small: f32) -> u16 { 7 }
+
+fn early() -> i7 {
+    return 63
+}
+
+fn main() {
+    // A suffix.
+    let a = 5_i32
+    let b = 1_000_000_u64
+    let c = 0xff_u8
+    let d = 0.5_f32
+    let e = 2.5e-3_f64
+    let f = 5_f32
+    let g = 0b101_u3
+    let h = 0o17_usize
+
+    // An annotation.
+    let i: f32 = 5.0
+    let j: u3 = 0b101
+    let k: isize = -1
+    let l: f64 = 1e9
+
+    // A parameter, a field, the operand beside it and the branch beside it.
+    takes(1, 2.5).drop()
+    let s = Sample(byte: 255, ratio: 0.25)
+    let m = a + 1
+    let n = 2 * a - 3
+    let o = if a > 0 { 1 } else { a }
+    let p = if a > 0 { b } else { 0 }
+    let q = (1 + 2) * a
+    let r = 1 < a
+    let t = d == 0.0
+    mut u = 0_u8
+    u = 200
+    u += 55
+    s.byte.drop()
+}
+
+fn bounds() {
+    let a: i1 = -1
+    let b: i1 = 0
+    let c: u1 = 1
+    let d: i7 = -64
+    let e: i7 = 63
+    let f: u7 = 127
+    let g: i8 = -128
+    let h: i8 = 127
+    let i: u8 = 255
+    let j: i64 = -9223372036854775808
+    let k: i64 = 9_223_372_036_854_775_807
+    let l: u64 = 0xffff_ffff_ffff_ffff
+    let m: u8 = -0
+    let n = -128_i8
+    let o = -1.5e3_f64
+    let p: f32 = 3.4028235e38
+}

@@ -1,0 +1,24 @@
+fn value() -> i32 { 1 }
+
+fn unit() { }
+
+fn main() {
+    let a = value()
+    mut b: i32 = a
+    b = (b)
+    value().drop()
+    a.drop()
+    unit()
+    unit().drop()
+    let nothing = unit()
+    nothing
+    {
+        let inner = b
+        inner.drop()
+    }
+    let inner = { b }
+    (inner + 1).drop()
+    ().drop()
+    5_u8.drop()
+    true.drop()
+}

@@ -1,0 +1,84 @@
+src/main.hype:11:13: error: this operator does not take `bool`
+    let a = t + t
+            ^
+src/main.hype:12:13: error: this operator does not take `bool`
+    let b = t * 1_i32
+            ^
+src/main.hype:12:17: error: expected `bool`, found `i32`
+    let b = t * 1_i32
+                ^^^^^
+src/main.hype:13:13: error: this operator does not take `Point`
+    let c = p - p
+            ^
+src/main.hype:14:13: error: this operator does not take `()`
+    let d = unit() / unit()
+            ^^^^^^
+src/main.hype:15:13: error: this operator does not take `f32`
+    let e = x & x
+            ^
+src/main.hype:16:13: error: this operator does not take `f32`
+    let f = x | 1.5
+            ^
+src/main.hype:17:13: error: this operator does not take `f32`
+    let g = x << x
+            ^
+src/main.hype:18:13: error: this operator does not take `bool`
+    let h = t ^ t
+            ^
+src/main.hype:19:13: error: this operator does not take `bool`
+    let i = t < t
+            ^
+src/main.hype:20:13: error: this operator does not take `Point`
+    let j = p == p
+            ^
+src/main.hype:21:13: error: this operator does not take `()`
+    let k = unit() != unit()
+            ^^^^^^
+src/main.hype:22:14: error: this operator does not take `bool`
+    let l = -t
+             ^
+src/main.hype:23:14: error: this operator does not take `u8`
+    let m = -u
+             ^
+src/main.hype:24:14: error: this operator does not take `f32`
+    let n = !x
+             ^
+src/main.hype:25:14: error: this operator does not take `Point`
+    let o = !p
+             ^
+src/main.hype:26:15: error: this operator does not take `u8`
+    let q = -(1 + 1) + u
+              ^^^^^
+src/main.hype:27:13: error: this operator does not take a float
+    let r = 1.5 >> 2.5
+            ^^^
+src/main.hype:27:13: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    let r = 1.5 >> 2.5
+            ^^^
+src/main.hype:28:14: error: this operator does not take a float
+    let s = !1.5
+             ^^^
+src/main.hype:28:14: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    let s = !1.5
+             ^^^
+src/main.hype:29:13: error: expected `bool`, found `i32`
+    let v = 1_i32 && t
+            ^^^^^
+src/main.hype:30:18: error: expected `bool`, found `u8`
+    let w = t || 0_u8
+                 ^^^^
+src/main.hype:31:18: error: expected `u8`, found `i32`
+    let y = u << 1_i32
+                 ^^^^^
+src/main.hype:32:13: error: the compiler does not check this yet
+    let z = 1_i32..2_i32
+            ^^^^^^^^^^^^
+src/main.hype:34:5: error: this operator does not take `bool`
+    flag += true
+    ^^^^
+src/main.hype:36:5: error: this operator does not take `f32`
+    ratio &= ratio
+    ^^^^^
+src/main.hype:37:5: error: this operator does not take `f32`
+    ratio <<= 1.0
+    ^^^^^

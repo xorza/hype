@@ -1,0 +1,42 @@
+src/main.hype:7:5: error: `a` is not declared `mut`
+    a = 2
+    ^
+src/main.hype:6:9: note: declared here
+    let a = 1_i32
+        ^
+src/main.hype:8:5: error: `a` is not declared `mut`
+    a += 1
+    ^
+src/main.hype:6:9: note: declared here
+    let a = 1_i32
+        ^
+src/main.hype:9:5: error: `count` is not declared `mut`
+    count = 3
+    ^^^^^
+src/main.hype:5:9: note: declared here
+fn main(count: i32, mut total: i32) {
+        ^^^^^
+src/main.hype:12:5: error: `p` is not declared `mut`
+    p.x = 5
+    ^^^
+src/main.hype:11:9: note: declared here
+    let p = make()
+        ^
+src/main.hype:15:5: error: this cannot be assigned to
+    make().x = 7
+    ^^^^^^^^
+src/main.hype:16:5: error: this cannot be assigned to
+    1_i32 = a
+    ^^^^^
+src/main.hype:17:5: error: this cannot be assigned to
+    5 = a
+    ^
+src/main.hype:18:5: error: this cannot be assigned to
+    a + a = 8
+    ^^^^^
+src/main.hype:19:5: error: this cannot be assigned to
+    make() = q
+    ^^^^^^
+src/main.hype:21:5: error: the compiler does not check this yet
+    main = 10_i32
+    ^^^^

@@ -1,0 +1,47 @@
+use player.Player
+use player.secret
+use player.Hidden
+use player.missing
+use nowhere
+use nowhere.thing
+use world.map.deep.other
+use player
+use player
+use player.Player
+use world.map
+use world.map.map
+use main.helper
+use 5
+use player.spawn()
+use bool
+use world.i8
+
+struct map { }
+
+fn helper() { }
+
+fn main() {
+    let p = Player(name: 1, hp: 2)
+    p.hp.drop()
+    p.name.drop()
+    player.secret()
+    player.missing()
+    player.spawn().hp.drop()
+    let h: player.Hidden = player.spawn()
+    world.map.load()
+    map.load()
+    Player.new()
+    let t: player.Player.Inner = 1_i32
+}
+//- player
+pub struct Player { pub name: u8, hp: i32 }
+struct Hidden { }
+pub fn spawn() -> Player { Player(name: 1, hp: 2) }
+fn secret() { }
+//- world.map
+pub fn map() { }
+pub fn load() { }
+//- world
+fn map() { }
+pub fn i8() { }
+//- bool

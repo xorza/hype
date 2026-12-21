@@ -1,0 +1,38 @@
+struct Point { x: i32 }
+
+fn unit() { }
+
+fn main() {
+    let t = true
+    let u = 1_u8
+    let x = 1.5_f32
+    let p = Point(x: 1)
+
+    let a = t + t
+    let b = t * 1_i32
+    let c = p - p
+    let d = unit() / unit()
+    let e = x & x
+    let f = x | 1.5
+    let g = x << x
+    let h = t ^ t
+    let i = t < t
+    let j = p == p
+    let k = unit() != unit()
+    let l = -t
+    let m = -u
+    let n = !x
+    let o = !p
+    let q = -(1 + 1) + u
+    let r = 1.5 >> 2.5
+    let s = !1.5
+    let v = 1_i32 && t
+    let w = t || 0_u8
+    let y = u << 1_i32
+    let z = 1_i32..2_i32
+    mut flag = true
+    flag += true
+    mut ratio = 1.5_f32
+    ratio &= ratio
+    ratio <<= 1.0
+}
