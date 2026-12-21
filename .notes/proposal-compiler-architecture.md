@@ -117,7 +117,8 @@ text ─lex→ Tokens ─parse→ Ast ─collect, resolve, check→ Hir ─lower
   is an error where the host cannot run the target. Each takes a package folder, the current one
   by default. As `cargo run` and `cargo miri run` are two commands. Refused: `run --interpret`, a
   flag that changes what a command does; a `run` that interprets where it cannot execute, which
-  behaves differently per machine.
+  behaves differently per machine. `test`, `fmt`, `add` and `update` come with their own
+  proposals, each decided under Language.
 - **Errors print in one order**: by file in the order loaded, then by position, whichever stage
   found them, so a run's output does not depend on the order the stages ran in.
 - **No `unsafe` Rust.** `unsafe_code = "forbid"` joins the workspace lints: the interpreter's
@@ -135,7 +136,7 @@ states each as the language's rule; this section keeps the reasons and the sourc
   need a `fn main` in `src/main.hype`; `check` does not. The manifest is lines of
   `key = value` whose values are Hype literals, read by the compiler's own lexer and
   expression parser, so there is no second grammar, as Zig's `build.zig.zon`. Its keys are
-  `unsafe = true`, `DESIGN.md`'s, and `dependencies`, below; an unknown key is an error, an empty file is a package
+  `name`, `version`, `unsafe`, `dependencies` and `pins`, each below; an unknown key is an error, an empty file is a package
   with every default, and its errors print with every other, as it is a file of the program. Refused: a `--unsafe` flag until the manifest is designed; a TOML subset or
   JSON, each a second parser; `hype.pkg`, an extension editors do not know. Cost: a file name and
   a syntax fixed before the rest of the manifest is designed.
@@ -169,13 +170,11 @@ states each as the language's rule; this section keeps the reasons and the sourc
   ([Rust reference: literals](https://doc.rust-lang.org/reference/tokens.html#character-and-string-literals)).
   A missing quote is then an error on its own line and the rest of the file still parses, as Go,
   Zig and C end a string at the line end. Refused: a string across lines, as Rust, where one
-  missing quote takes the rest of the file; a second, multi-line form now, before anything needs
-  it. Cost: text of several lines is written with `\n` until such a form is designed.
+  missing quote takes the rest of the file. Text of several lines is the `"""` block, below.
 - **A comment runs from `//` to the end of its line, and there is no other form**, as in Zig
   ([Zig: comments](https://ziglang.org/documentation/master/#Comments)): one way to write one,
   and a line is read without the lines around it. Refused: `/* */`, nested as Rust's or plain as
-  C's, where a missing `*/` hides the rest of the file. `///` is an ordinary comment until
-  documentation is designed.
+  C's, where a missing `*/` hides the rest of the file. `///` and `//!` are documentation, below.
 - **A line end closes the statement only after a token that can end one**: a name, a literal,
   `)`, `]`, `}`, `?`, `break`, `continue` or `return`. So a line that ends in an operator, `,`,
   `=`, `=>`, `->`, `:` or an open bracket continues, which is Go's rule read from the other side
@@ -184,7 +183,8 @@ states each as the language's rule; this section keeps the reasons and the sourc
   let a call close on its own line with no trailing comma. This widened `DESIGN.md`'s first sentence,
   which named a binary operator, a comma and an open bracket. Refused: that list to the letter,
   where `let x =` cannot break before its value; Go's rule alone, where the last argument needs
-  a comma. An `else` starts no line: it follows its `}`.
+  a comma. An `else` starts no line: it follows its `}`. A list between brackets may end
+  with a comma, whatever it lists, as the parser's one `comma_list` reads them all.
 - **The operators and their precedence are Rust's, without `as`**
   ([Rust reference: expression precedence](https://doc.rust-lang.org/reference/expressions.html#expression-precedence)):
   `+ - * / %`, `& | ^ << >>`, `!`, `== != < <= > >=`, `&& ||`, `..` and `..=`, and the compound
@@ -207,7 +207,9 @@ states each as the language's rule; this section keeps the reasons and the sourc
   memberwise initializer. So a `{` after an expression always opens a block, `if x == limit {`
   has one reading, and `Some(x)` is the same shape. A value has no `Point(x, y)` shorthand, which
   would read as a call; a label is what tells the two apart, as Hype has no named arguments.
-  Declarations keep their braces. This replaced `DESIGN.md`'s first form, `Name { field: value }`. Refused:
+  Declarations keep their braces: parentheses there, `struct Player(name: String)` beside
+  `enum Shape { Circle(r: f32) }`, were offered for the symmetry with a value and refused, as
+  an `enum` would keep braces around variants in parentheses. This replaced `DESIGN.md`'s first form, `Name { field: value }`. Refused:
   that form with parentheses required in a condition, as Rust and Go; a look past the `{`, which
   Rust refused; `Point.{ x: 0 }`, punctuation for this alone that leaves a tuple and a struct
   two unrelated literals.
@@ -220,7 +222,7 @@ states each as the language's rule; this section keeps the reasons and the sourc
   smaller library can stand in for `std`. Refused: a fixed path in a package named `std`, as Zig
   finds `std.builtin`, which ties the compiler to the library's files; the items defined inside
   the compiler, against `DESIGN.md`'s library that is not built in.
-- **A file sees without `use` only what the language names**: the number types, `bool`, `Str`,
+- **A file sees without `use` only what the language names**: the number types, `bool`, `char`, `Str`,
   `Fmt`, `Type`, `Never`, `Array`, and `Some`, `None`, `Ok` and `Err` with their types `Option` and
   `Result`, which `DESIGN.md` calls built in and which resolve to the library's `@lang` items.
   Every other name, `Vec` and `print` among them, takes a `use` line, as in Go and Zig, so a
@@ -693,10 +695,21 @@ states each as the language's rule; this section keeps the reasons and the sourc
   an effect could call. Cost: no lock spans two statements of its caller, two locks taken in
   two orders deadlock, and a function given a `Mutex` is not deterministic.
 - **A function that may wait is an `async fn`, and it is awaited where it is called**:
-  `let page = await fetch(url)`, inside another `async fn` alone. A call gives no value to
+  `let page = await fetch(url)`, inside another `async fn` alone. `await` marks an
+  expression and changes nothing in it: written first, it covers every `async` call of the
+  expression it starts, a closure's body aside, so in `await Net.read(s, &mut buf)?` the `?`
+  takes the result; an `async` call under none is an error, and so is an `await` over none.
+  As Swift's, which "merely marks that an asynchronous call is being made" and whose operand
+  "may contain more than one potential suspension point" (SE-0296). Refused: no mark, as
+  Kotlin's "normal sequential invocation"
+  ([Kotlin](https://kotlinlang.org/docs/composing-suspending-functions.html)), which this
+  proposal recommended, the signature saying `async` as it says `uses`; a postfix
+  `.await()`, as Rust's `Expression . await`
+  ([reference](https://doc.rust-lang.org/reference/expressions/await-expr.html)), a method
+  on what is no value. A call gives no value to
   hold, so nothing is pinned or stored and its borrows are an ordinary call's; several run at
   once as threads do, through an operation that takes `async` closures and returns when all
-  have ended, `await Tasks.join(async || fetch(a), async || fetch(b))`. It is compiled to a
+  have ended, `await Tasks.join(async || await fetch(a), async || await fetch(b))`. It is compiled to a
   state machine with no stack of its own. As Swift, whose `async` functions are "distinct from
   synchronous functions" where "Futures are relatively heavyweight types, and forming one for
   every async operation has nontrivial costs", and where "only `async` code can call other
@@ -730,8 +743,8 @@ states each as the language's rule; this section keeps the reasons and the sourc
   that meets both fails.
 - **A manifest names minimums, a build takes the highest asked for, and `latest` is a
   command**: an entry is `(git: "…", tag: "v1.4.0", hash: "…")`, and of the versions a
-  build's manifests ask of one package it uses the highest, never a newer one. `hype add mona.http@latest`
-  and `hype update` look the newest up once and write it down as the
+  build's manifests ask of one package it uses the highest, never a newer one. `hype add https://example.org/mona/http`
+  and `hype update` look the newest tag up once and write it down as the
   minimum, with the hash of its content. So the manifests alone say what is built, the same
   next year, and no lock file states it a second time; the hash, which is of the files and
   not of how they came, refuses a tag that was moved. A version only adds: a release that
@@ -750,8 +763,9 @@ states each as the language's rule; this section keeps the reasons and the sourc
   `commit:` where another has `tag:` is a minimum too, and of the commits and tags asked of
   one package a build takes the one whose history holds all the others, and fails where none
   does: a package with no tag is used today, through other packages too. A pin is apart,
-  `pins = ((path: "../std"), (git: "…", commit: "…"))`: each entry replaces the package of
-  its name for the whole build, by an exact version, a commit or a folder, and is read in the
+  `pins = (std: (path: "../std"), json: (git: "…", commit: "…"))`, a named tuple as
+  `dependencies` is, a field's name a label alone: each entry replaces the package of the
+  name it declares for the whole build, by an exact version, a commit or a folder, and is read in the
   manifest of the package being built alone. As Go, whose pseudo-version "compares higher
   than its base version, but lower than the next tagged version" and whose "`replace`
   directives only apply in the main module's `go.mod` file and are ignored in other modules"
@@ -879,7 +893,7 @@ states each as the language's rule; this section keeps the reasons and the sourc
   type is `async fn(A) -> R`, no value of `fn(A) -> R`; a trait's method and an effect's
   operation may be `async fn`, and the impl says `async` too, as with `unsafe`. Three rules
   follow. An `async fn` that reaches itself is an error that says to box the call,
-  `let next = Box.new(heap, async || crawl(heap, link, depth - 1))` then `await next()`,
+  `let next = Box.new(heap, async || await crawl(heap, link, depth - 1))` then `await next()`,
   where `crawl` holds a pointer: `Box` of a closure is `DESIGN.md`'s, and nothing is known
   to the compiler for it. An awaited operation of an effect under `dyn` takes the room of
   the largest implementation of it the program puts in force: an implementation declares no
@@ -899,7 +913,7 @@ states each as the language's rule; this section keeps the reasons and the sourc
   run a closure at a time, so many at once are many closures; a pass that sizes each
   operation of an effect by its implementations; no `dyn Trait` with an `async` method,
   which may be opened later and not closed. The argument is this document's own.
-- **Each effect after `uses` says `impl` or `dyn`**: `fn fetch(url: &Str) -> Bytes uses impl Net`
+- **Each effect after `uses` says `impl` or `dyn`**: `fn load(path: &Str) -> Config uses impl Fs`
   is compiled for each implementation that reaches it and calls its operations directly, as
   a generic function is for each type; `uses dyn Net` is compiled once and reaches the
   implementation through a table, as a `dyn` reference does. A function of either kind calls
@@ -950,8 +964,7 @@ states each as the language's rule; this section keeps the reasons and the sourc
   as Rust's `std::net` beside Tokio's, a library above them written twice. Cost: a program
   with one socket has an `async fn main`, and a read written without `blocking` holds its
   task's thread until the disk answers.
-- **A task is stopped by its own waits, which return an error**: `Tasks.timeout(d, async ||
-  fetch(url))` and `Tasks.race(a, b)` mark a task stopped, and each operation that waits in
+- **A task is stopped by its own waits, which return an error**: `await Tasks.timeout(d, async || await fetch(url))` and `await Tasks.race(a, b)` mark a task stopped, and each operation that waits in
   it returns at once from then on, `Err(NetError.Stopped)`. The task leaves by `?` as on any
   failure, closing what it must and running its `defer`s, and the operation that stopped it
   returns when the task has ended: none is left running. An operation that waits is
@@ -1015,7 +1028,8 @@ states each as the language's rule; this section keeps the reasons and the sourc
   trait is given**: `impl Shape for Circle` stands in the file that declares `Shape` or the
   one that declares `Circle`, and `impl Mul[Vec2] for f32`, which is `2.0 * v`, in `Vec2`'s.
   A type given to the trait counts where it is the type itself and no bare type parameter
-  stands before it, in the order `Self`, then the arguments. So no two packages write one
+  stands before it, in the order `Self`, then the arguments; a `&T` stands for its `T`, as
+  `DESIGN.md` writes an operator for `&Matrix`. So no two packages write one
   impl, a reader opens the files the impl names and no other, and the rule is that of a
   type's own methods; an effect's impl is placed alike. As Rust's orphan rule, at a crate's
   width: "At least one of the types `T0..=Tn` must be a local type", with "No uncovered
@@ -1030,6 +1044,16 @@ states each as the language's rule; this section keeps the reasons and the sourc
   the trait or the type alone, where `2.0 * v` has no impl outside the library. Cost: no
   module gathers a package's impls, and one that needs a third module's private parts is
   not written beside them.
+- **A tuple's type is its fields' names and types, in any order**: `(h: 600, w: 800)` is a
+  `(w: i32, h: i32)`, as a struct's value sets its fields in any order and a pattern binds
+  them by name; a value's fields are evaluated as written. As the records of Elm and
+  PureScript, from memory. Refused: the order as part of the type, `DESIGN.md`'s first rule
+  and Swift's labeled tuples, the one place where an order of fields meant something.
+- **The words before `fn` stand in one order, `pub async unsafe extern fn`**, and a closure's
+  as `async move ||`, as Rust orders its own. One spelling of each combination.
+- **A marker the compiler knows is in lower case and takes a name**, `@layout(c)`,
+  `@lang(option)`, `@derive(Eq)`, where a program's marker is a struct's value with its
+  fields, `@Range(min: 0, max: 100)`: the case tells the two apart.
 - **A destructor is the method of an `@lang` trait**:
   `impl Destroy for Vec[T, A] { fn destroy(self: &mut Self) { … } }`, as Rust's `Drop`
   ([std: `Drop`](https://doc.rust-lang.org/std/ops/trait.Drop.html)). It runs where the value's
@@ -1981,8 +2005,10 @@ The batches follow what each stands on, and three things come before their first
   `Rvalue::Discriminant`, `Projection::Variant`. Tests: the exact layout of an enum of 1, 2, 256
   and 257 variants, with payloads and without; a private type in a variant's payload of a `pub`
   enum, its error.
-- [ ] Named tuples: types, values, fields, `()`. Tests: `(a: i32, b: bool)` against
-  `(b: bool, a: i32)` is a mismatch; a tuple of one field.
+- [ ] Named tuples: types, values, fields, `()`. Tests: `(a: i32, b: bool)` and
+  `(b: bool, a: i32)` are one type, and a value of either order is taken where the other is
+  expected, its fields evaluated as written; `(a: i32)` against `(a: i64)` and against
+  `(b: i32)` is a mismatch; a tuple of one field.
 - [ ] Patterns, `Pat`, in `let` and in `match`: a name, `mut`, a tuple by name in any order and
   `(min: lo)`, a variant, a struct where every field is visible, `_`, a literal, a pattern
   inside one, `A | B`. `match`: its arms, the usefulness check, the lowering to `Switch`. Tests:

@@ -420,6 +420,13 @@ Facts the architecture proposal cites. Each names its source; nothing here is a 
   cancellation signals, and other request-scoped values across API boundaries", passed
   "explicitly to each function that needs it" ([Go: `context`](https://pkg.go.dev/context)).
 
+- **How a call that waits is marked**: Swift's `await` "has no additional semantics; like
+  `try`, it merely marks that an asynchronous call is being made", and "An `await` operand
+  may contain more than one potential suspension point" (SE-0296); Kotlin marks none, "We use
+  a normal sequential invocation"
+  ([Kotlin](https://kotlinlang.org/docs/composing-suspending-functions.html)); Rust's is
+  postfix, `Expression . await`
+  ([reference](https://doc.rust-lang.org/reference/expressions/await-expr.html)).
 - **Rust boxes an `async` method behind `dyn`**: `async-trait` exists because Rust 1.75 "did
   not include support for using traits containing async functions as `dyn Trait`", and its
   methods "return `Pin<Box<dyn Future + Send + 'async_trait>>`"

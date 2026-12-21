@@ -21,7 +21,7 @@ File extension: `.hype`. Library type and function names in the examples are pla
 - Written in Rust: a strict compiler catches errors by itself, and porting to Hype later is almost mechanical.
 - No compatibility with Rust libraries.
 - The standard library is not built into the compiler. It is fetched from a repository like any other package.
-- Four commands, each taking a package folder, the current one by default: `hype check` reports errors, `hype interpret` runs the program in the compiler's interpreter, `hype build` writes an executable, `hype run` builds and runs it. `hype test` is to run a package's tests, `hype fmt` to write its files in the one style, which no option changes, and `hype add` and `hype update` to change its dependencies.
+- Each command takes a package folder, the current one by default: `hype check` reports errors, `hype interpret` runs the program in the compiler's interpreter, `hype build` writes an executable, `hype run` builds and runs it. To come: `hype test` runs a package's tests, `hype fmt` writes its files in the one style, which no option changes, and `hype add` and `hype update` change its dependencies.
 - The native targets are aarch64 Linux, as a static executable that links nothing, and aarch64 macOS, as an executable that loads the system's library: macOS runs no other, and keeps no system call the same from one version to the next. Every target is 64-bit and little-endian.
 - The targets to come are x86-64 Linux, then Windows on both architectures.
 - An executable carries what a debugger needs to step by source line and to name the functions on the stack, and every function keeps a frame record. `hype build --strip` leaves the debug info out. Variables and types are not described yet.
@@ -43,7 +43,7 @@ Reading the outside world also requires an effect. The library declares the effe
 ```
 fn total(items: &[Item]) -> i32                               // computes only
 fn load(path: &Str) -> Result[Config, Error] uses impl Fs     // may read files
-fn fetch(url: &Str) -> Bytes uses impl Net                    // may use the network
+async fn fetch(url: &Str) -> Bytes uses impl Net              // may use the network, and wait
 fn report(lines: &[Line]) uses dyn Out                        // compiled once, whatever Out is
 
 fn total(items: &[Item]) -> i32 {
@@ -54,7 +54,7 @@ fn total(items: &[Item]) -> i32 {
 - A function may call only functions whose effects are included in its own.
 - Each effect after `uses` says how its implementation is passed. Under `uses impl Net` the function is compiled for each implementation that reaches it and calls its operations directly, as a generic function is compiled for each type. Under `uses dyn Net` it is compiled once and reaches the implementation through a table, as a `dyn` reference does. A function of either kind calls one of the other. A bare `uses Net` is an error.
 - A function type's effect is always `dyn`, `fn() uses dyn Out`, as its code is reached through a table. A trait's method that `uses impl E` is not called through `dyn Trait`. An external function is passed no implementation and names its effect bare.
-- An effect is not a value: it cannot be stored in a field or captured by a closure.
+- An effect is not a value: no name is bound to one and no field stores one.
 - Trait methods can do only what the trait declares.
 - A closure's effect set is inferred from its body and becomes part of the effects of the call it is passed to. The closure uses the implementation in force where it is written, not where it is called.
 - `main` declares the effects the program needs.
@@ -65,7 +65,7 @@ fn total(items: &[Item]) -> i32 {
 ```
 trait Shape { fn area(self: &Self) -> f32 }    // no implementation can use the network
 
-fn main() uses impl Fs, impl Net {
+async fn main() uses impl Fs, impl Net {
     let cfg = load("a.toml") else default_config()
 }
 
@@ -135,7 +135,7 @@ fn read(path: &Str) -> Result[Config, Error] uses impl Fs {
     parse(&f.read_all()?)
 }
 
-fn bad() uses impl Fs {
+fn bad() -> Result[(), Error] uses impl Fs {
     let f = open("a.txt")?
 }                                // error: f is neither closed nor passed on
 
@@ -156,7 +156,9 @@ impl File {
 - A thread's closure uses only the effects made for sharing: those whose operations all take `self: &Self`, so that an implementation is reached from several threads through a `&`. The library declares `Out`, `Fs`, `Net`, `Tasks` and `Threads` so. A closure passed to an operation of such an effect may use that effect: threads start threads.
 - A value moves to another thread where its type is `Send`, and two threads share a `&` to it where it is `Sync`. The compiler derives both from a type's fields: a raw pointer is neither, and with `&` read-only every other type is both. A type built on raw pointers states them itself, `unsafe impl Send for Arena {}`. A thread's closure is `Send`, and the implementation of a shared effect is `Sync`.
 - State that several threads change lies in a `Mutex[T]` of the library, entered by a closure: `counts.lock(|c| c.push(x))` holds the lock for the closure and no longer. `lock` declares no effect, so an effect's implementation may hold a `Mutex`.
-- A function that may wait is declared `async fn` and called with `await`, inside another `async fn` only: `let page = await fetch(url)`. The call gives no value to hold: it is awaited where it is written. Several run at once through an operation that takes `async` closures and returns when all have ended, `await Tasks.join(async || fetch(a), async || fetch(b))`.
+- A function that may wait is declared `async fn` and called under `await`, inside another `async fn` only: `let page = await fetch(url)`. The call gives no value to hold: it is awaited where it is written.
+- `await` marks an expression and changes nothing in it: written first, it covers every `async` call in the expression it starts, so in `let n = await Net.read(s, &mut buf)?` the `?` takes the result. A closure's body is an expression of its own. An `async` call under no `await` is an error, and so is an `await` over none.
+- Several run at once through an operation that takes `async` closures and returns when all have ended, `await Tasks.join(async || await fetch(a), async || await fetch(b))`.
 - A task has no stack of its own. The compiler keeps what an `async fn` holds across an `await` in a value of a size it knows, inside its caller's, so a task costs what its locals take.
 - An `async` closure is one value: its captures and the state of its run. Its type is `async fn(A) -> R`. It runs one call at a time, so it is called by value, through `&mut` or in a `Box`, never through `&`. A trait's method and an effect's operation may be `async fn`, and the impl says `async` too.
 - An `async fn` that reaches itself is an error. The call is made through a boxed closure, which holds the state in memory of the allocator's:
@@ -165,7 +167,7 @@ impl File {
 async fn crawl(heap: Heap, url: &Str, depth: u32) uses impl Net {
     let page = await fetch(url)
     for link in page.links() {
-        let next = Box.new(heap, async || crawl(heap, link, depth - 1))
+        let next = Box.new(heap, async || await crawl(heap, link, depth - 1))
         await next()
     }
 }
@@ -173,7 +175,7 @@ async fn crawl(heap: Heap, url: &Str, depth: u32) uses impl Net {
 
 - `main` may be an `async fn`, and so may a test: the program's entry runs it on the library's loop. A function that is not `async` starts no `async` one, so a program that waits anywhere has an `async fn main`.
 - What waits on others is `async`, with no plain twin: `Net`, a timer's `sleep`, a child process. `Fs`, `Out`, `Env` and the clock's `now` are plain, and are called from `async` code as from any. A long read leaves the loop by `await Tasks.blocking(|| load(path))`, which runs a plain closure on another thread.
-- A task is stopped by its own waits. `Tasks.timeout(d, async || fetch(url))` and `Tasks.race(a, b)` mark a task stopped, and from then on each operation that waits in it returns an error at once, as `Err(NetError.Stopped)`. The task leaves by `?` as on any failure, closing what it must, and the operation that stopped it returns when the task has ended.
+- A task is stopped by its own waits. `await Tasks.timeout(d, async || await fetch(url))` and `await Tasks.race(a, b)` mark a task stopped, and from then on each operation that waits in it returns an error at once, as `Err(NetError.Stopped)`. The task leaves by `?` as on any failure, closing what it must, and the operation that stopped it returns when the task has ended.
 - An awaited operation of an effect under `dyn` allocates nothing: it takes the room of the largest implementation the program puts in force. An `async` method is not called through `dyn Trait`: a generic stands in, or a boxed closure, `Box[async fn(&Request) -> Response uses dyn Net]`.
 
 ### Unsafe code
@@ -184,7 +186,7 @@ async fn crawl(heap: Heap, url: &Str, depth: u32) uses impl Net {
 - An external function is declared only in such a package, as its signature is taken on trust, and called only in an `unsafe` block.
 - A function that is safe only under a condition is an `unsafe fn`: declared only in such a package and called only in an `unsafe` block. Its body is ordinary code, with `unsafe` blocks of its own. A trait's method may be one, and its impl then says so too: an allocator's `free` is.
 - An external function is one, and is written `unsafe extern fn`: a call needs an `unsafe` block exactly where the declaration says `unsafe`.
-- The library reaches Linux through the built-in function `syscall`, callable only in `unsafe` code. The executable holds no outside code.
+- The library reaches Linux through `syscall`, a function of its own that the compiler supplies, callable only in `unsafe` code. The executable holds no outside code.
 - An `unsafe extern fn` names a function of a C library. On macOS it is one of the system's library, which the loader binds, and this is how the library reaches macOS. On Linux a call of one is an error at `hype build`, until an executable links a library there. A `syscall` is such an error on macOS.
 - `target()` of the standard library gives what the program is built for, as a value known at compile time: `comptime if target().os == Os.Macos { ... } else { ... }`. Code for each system is a module like any other, checked on every machine.
 - An external function takes and returns only what a register passes: numbers, `bool` and raw pointers. It may return nothing, or `Never`.
@@ -217,6 +219,8 @@ unsafe {
 - The last type parameters of a struct or an enum may have a default, `struct Vec[T, A = Heap]`. A type written with fewer arguments takes it, as `Vec[String]`; in an expression an omitted argument is inferred, as in `Vec.new(&arena)`.
 - A fixed-size array is an ordinary generic, `Array[T, N]`. A slice is written `[u8]`, a literal `[1, 2, 3]`. A reference to an array is taken where one to a slice is expected: `total(&buf)`, `sum(&[1, 2, 3])`.
 - A `{` after an expression always opens a block: a struct value is written with parentheses, `Point(x: 0, y: 0)`.
+- A list between brackets may end with a comma, whatever it lists.
+- The words before `fn` stand in one order, `pub async unsafe extern fn`, and a closure's as `async move ||`.
 
 ```
 let total = price
@@ -330,9 +334,9 @@ mut counter = 0_i32                // error outside a function
 
 - A package is the name it declares in its manifest, `name = "hype.std"`: an owner, then the package. A dependency's entry says where to get it, and two entries that lead to one name are one package, so a build holds one copy of each. One name and version with two contents is an error.
 - `version = "1.4.0"` states what the package is. Where a package is fetched at a tag, the tag names the same version, as `v1.4.0`, or it is an error. An executable is named by the package's part of `name`.
-- A dependency's entry names a minimum version and the hash of its content: `(git: "https://example.org/std", tag: "v1.4.0", hash: "...")`. Of the versions a build's manifests ask of one package it uses the highest, never a newer one, so the manifests alone say what is built and there is no lock file. The newest is found by a command, `hype add mona.http@latest` or `hype update`, which writes it into the manifest. A version only adds: a release that breaks takes a new name.
+- A dependency's entry names a minimum version and the hash of its content: `(git: "https://example.org/std", tag: "v1.4.0", hash: "...")`. Of the versions a build's manifests ask of one package it uses the highest, never a newer one, so the manifests alone say what is built and there is no lock file. The newest is found by a command, which writes it into the manifest: `hype add https://example.org/mona/http` adds an entry at the newest tag, and `hype update` moves the entries to theirs. A version only adds: a release that breaks takes a new name.
 - An entry may name a commit in place of a tag, `commit: "9f9f693..."`. It is a minimum too, compared by history: a build takes the commit or tag whose history holds all the others asked of that package, and fails where none does.
-- A pin replaces a package for the whole build by an exact version, a commit or a folder: `pins = ((path: "../std"))`. Pins are read only in the manifest of the package being built, never in a dependency's.
+- A pin replaces a package for the whole build by an exact version, a commit or a folder: `pins = (std: (path: "../std"))`, a named tuple as `dependencies` is, a field's name a label alone. Pins are read only in the manifest of the package being built, never in a dependency's.
 - A command that compiles fetches a package that is missing: it runs the machine's `git`, checks the content against the entry's hash, and keeps it in a cache of the user's, once. What is built is what the manifests say, as content that differs is refused.
 
 ## Values and memory
@@ -498,7 +502,7 @@ for (key, value) in &scores { ... }
 
 - There are no unnamed tuples and no access by index (`.0`).
 - Methods and traits cannot be added to a tuple: use a struct for that.
-- Two tuples are the same type if their names, types and field order match.
+- Two tuples are the same type if their names and types match, in any order: `(h: 600, w: 800)` is a `(w: i32, h: i32)`.
 - The empty `()` means "no value".
 
 ### Traits
@@ -507,7 +511,7 @@ As in Rust, without the complex parts.
 
 - Included: methods, default implementations, bounds on parameters, associated types, operator overloading, `dyn`.
 - Not included: specialization, generic associated types, `impl Trait` in arguments.
-- An impl of a trait is written in the module that declares the trait, or the type it is for, or a type given to the trait: `impl Mul[Vec2] for f32` stands in `Vec2`'s module. Such a type is written itself, with no bare type parameter before it. An effect's impl is placed the same way. No two impls of one trait fit one type.
+- An impl of a trait is written in the module that declares the trait, or the type it is for, or a type given to the trait: `impl Mul[Vec2] for f32` stands in `Vec2`'s module. Such a type is written itself, with no bare type parameter before it, and a `&T` stands for its `T`. An effect's impl is placed the same way. No two impls of one trait fit one type.
 - An operator on a type of the program is the method of a trait. A comparison borrows both operands, so `a == b` leaves them. Any other operator takes its operands as arguments: `a.move() + b.move()`, or `&a + &b` where the operator is implemented for `&Matrix`. `a += b` is a trait of its own, whose method takes `a` by `&mut`: a type with `+` alone has no `+=`.
 - A type gives `a[i]` by two traits: `Index`, whose method takes `&Self` and returns a `&`, where the place is read or borrowed, and `IndexMut`, over `&mut`, where it is assigned or borrowed to change. A type that is only read implements the first.
 - A parameter takes several traits joined by `+`, `T: Eq + Show`, and a trait bounds `Self` the same way: `trait Ord: Eq` is implemented only for a type that implements `Eq`, and may use what `Eq` declares.
@@ -533,7 +537,7 @@ let c = i64.from(n)             // conversion only explicitly
 - A literal with no point and no exponent is an integer: `let x: f32 = 5` is an error.
 - A literal's type is settled inside its own statement, never from a later one: `mut n = 0` is an error whatever is assigned to `n` below it.
 - A `-` written before a number is part of the literal, so `-128_i8` fits its type.
-- `T.from(x)` converts between any two number types and panics if the value does not fit, as an operator does. `T.wrapping_from(x)` keeps the low bits, and `T.checked_from(x)` gives an `Option[T]`. A float to an integer drops its fraction, toward zero, and panics on a NaN; a number to a float rounds to the nearest.
+- `T.from(x)` converts between any two number types and panics if the value does not fit, as an operator does. `T.wrapping_from(x)` keeps the low bits, and `T.checked_from(x)` gives an `Option[T]`. These are the numbers' own and no impl of the `From` trait, which holds the conversions that cannot fail, so `?` never narrows a number. A float to an integer drops its fraction, toward zero, and panics on a NaN; a number to a float rounds to the nearest.
 - `/` rounds toward zero, and `%` has the sign of its left side. Dividing by zero is a panic, with either. The smallest number of a signed type divided by `-1` does not fit and is a panic; its remainder is `0`.
 - A shift by a count below zero, or not below the width of its type, is a panic. `<<` drops the bits it moves out, and `>>` keeps the sign.
 - A float follows IEEE 754: no operation on one panics, and a comparison with a NaN is false, `!=` aside.
@@ -668,7 +672,7 @@ if let p = world.find(id) { print(p.hp) }
 A panic ends the program immediately, without stack unwinding; this simplifies the backend. It is the only thing a function can do without showing it in its signature. At compile time a panic becomes a compile error.
 
 - A panic prints `path:line:col: panic: message` on standard error and the program exits with status 101, the same when interpreted. The path starts at the package's folder, `src/main.hype`, and a dependency's at its folder's name, `std/src/vec.hype`, with `/` on every system.
-- A program panics by calling the built-in `panic("index ${i} out of range")`. The built-in checks print fixed text: `integer overflow`, `division by zero`, `index out of bounds`.
+- A program panics by calling the library's `panic("index ${i} out of range")`, which the compiler supplies. The built-in checks print fixed text: `integer overflow`, `division by zero`, `index out of bounds`.
 - `panic` returns `Never`: the built-in type with no value, taken wherever any type is expected. It is also the type of `return`, `break`, `continue`, `fail` and a `loop` with no `break`. A function that never returns declares it: `fn fatal(message: &Str) -> Never`.
 
 ## Comptime
@@ -784,7 +788,7 @@ struct Player {
 }
 ```
 
-Some markers are understood by the compiler and tools: `@test`; `@must_close`; `@default`, on the implementation of an effect that `main` starts with; `@lang(name)`, which names a library item the compiler must find, such as `Option` or `Destroy`; `@layout(c)`, on a struct whose layout `unsafe` code relies on; and `@intrinsic`, on a function with no body, which the compiler supplies. Any package may hold `@lang` items, so a smaller library can stand in for the standard one. Behaviour is added around a function not by an attribute but by an ordinary function that takes a closure, so the effects stay visible.
+A marker the compiler knows is written in lower case, and what it takes is a name, not fields: `@layout(c)`, `@derive(Eq)`. Some markers are understood by the compiler and tools: `@test`; `@must_close`; `@default`, on the implementation of an effect that `main` starts with; `@lang(name)`, which names a library item the compiler must find, such as `Option` or `Destroy`; `@layout(c)`, on a struct whose layout `unsafe` code relies on; and `@intrinsic`, on a function with no body, which the compiler supplies. Any package may hold `@lang` items, so a smaller library can stand in for the standard one. Behaviour is added around a function not by an attribute but by an ordinary function that takes a closure, so the effects stay visible.
 
 A test is a function marked `@test`, in any module, beside the code it tests. It has `main`'s shape: it may take `heap: Heap`, use effects that have a `@default`, and return nothing or a `Result`. Every command checks it; `hype test` alone compiles the package's tests into one executable, runs each and reports it. A test fails by a panic or an error, and the tests after it still run.
 
@@ -793,9 +797,9 @@ A test is a function marked `@test`, in any module, beside the code it tests. It
 fn adds_numbers() { assert(add(2, 2) == 4) }
 
 fn timed[R](name: &Str, f: fn() -> R) -> R uses impl Clock, impl Out {
-    let start = now()
+    let start = Clock.now()
     let result = f()
-    print("${name}: ${now() - start}")
+    print("${name}: ${Clock.now() - start}")
     result
 }
 
@@ -811,5 +815,6 @@ fn update(w: &mut World) uses impl Clock, impl Out {
 
 - Async: whether the library's loop runs tasks on more than one thread, and what a task then has to be.
 - Backend: debug info for variables and types.
+- Errors: what is wrapped where a function returns an `Option` of an `Option`, as a bare `None`.
 - Packages: the registry and the manifest's keys it reads; which keys a manifest may leave out.
 - Tooling: the formatter's style, a language server, the full list of built-in markers.
