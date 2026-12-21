@@ -374,6 +374,23 @@ impl Program {
         }
     }
 
+    /// Whether the end of a value of the type is written as a drop: a struct's, which is
+    /// where what it holds ends.
+    pub(crate) fn needs_drop(&self, ty: TyId) -> bool {
+        matches!(self.types[ty], TyKind::Adt { .. })
+    }
+
+    /// How many fields a struct, `ty`, whose fields are read, has.
+    pub(crate) fn field_count(&self, ty: TyId) -> u32 {
+        let TyKind::Adt { def } = self.types[ty] else {
+            unreachable!("a field is a struct's");
+        };
+        let Lazy::Done(Ok(fields)) = &self.struct_fields[def] else {
+            unreachable!("a field is of a struct whose fields are read");
+        };
+        fields.end - fields.start
+    }
+
     /// What a function of a program with nothing wrong declares of its types.
     pub(crate) fn signature(&self, def: DefId) -> Signature {
         let Lazy::Done(Ok(signature)) = self.signatures[def] else {

@@ -101,8 +101,11 @@ impl Emitter<'_> {
             self.asm.bind(self.block(id));
             for statement in block.statements.clone() {
                 let node = mir.nodes[index::to_usize(statement)];
-                let Statement::Assign(place, rvalue) = mir.statements[index::to_usize(statement)];
-                self.assign(place, rvalue, node);
+                // A local has its slot of the frame for the whole call.
+                if let Statement::Assign(place, rvalue) = mir.statements[index::to_usize(statement)]
+                {
+                    self.assign(place, rvalue, node);
+                }
             }
             self.terminator(block.terminator)?;
         }
@@ -761,7 +764,8 @@ impl Emitter<'_> {
     fn terminator(&mut self, terminator: Terminator) -> Result<(), CodegenError> {
         let Self { program, mir, .. } = *self;
         match terminator {
-            Terminator::Goto(block) => self.goto(block),
+            // No type has a destructor yet: a value that ends calls nothing.
+            Terminator::Goto(block) | Terminator::Drop { next: block, .. } => self.goto(block),
             Terminator::Switch {
                 value,
                 cases,

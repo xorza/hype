@@ -50,12 +50,15 @@
   "switch"
   "else"
   "call"
+  "drop"
   (return)
 ] @keyword.control
 
 [
   "move"
   "mut"
+  "StorageLive"
+  "StorageDead"
 ] @keyword
 
 [

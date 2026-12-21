@@ -1,0 +1,660 @@
+main.make
+    _0: Pack
+    _1: u32 weight
+bb0:
+    _0 = Pack(weight: _1)
+    return
+main.keep
+    _0: ()
+    _1: Pack pack
+    _2: Pack
+bb0:
+    StorageLive(_2)
+    _2 = move _1
+    drop _2 -> bb1
+bb1:
+    StorageDead(_2)
+    return
+main.weigh
+    _0: u32
+    _1: &Pack pack
+bb0:
+    _0 = (*_1).weight
+    return
+main.is_heavy
+    _0: bool
+    _1: Pack pack
+bb0:
+    _0 = Gt(_1.weight, 9_u32)
+    drop _1 -> bb1
+bb1:
+    return
+main.scalars
+    _0: u32
+    _1: u32 n
+    _2: u32 twice
+bb0:
+    StorageLive(_2)
+    _2 = Add(_1, _1)
+    _0 = _2
+    StorageDead(_2)
+    return
+main.scope_ends
+    _0: ()
+    _1: u32 n
+    _2: Pack first
+    _3: Pack second
+bb0:
+    StorageLive(_2)
+    _2 = call main.make(_1) -> bb1
+bb1:
+    StorageLive(_3)
+    _3 = call main.make(1_u32) -> bb2
+bb2:
+    drop _3 -> bb3
+bb3:
+    StorageDead(_3)
+    drop _2 -> bb4
+bb4:
+    StorageDead(_2)
+    return
+main.hidden
+    _0: u32
+    _1: u32 n
+    _2: Pack pack
+    _3: Pack pack
+bb0:
+    StorageLive(_2)
+    _2 = call main.make(_1) -> bb1
+bb1:
+    StorageLive(_3)
+    _3 = call main.make(_2.weight) -> bb2
+bb2:
+    _0 = _3.weight
+    drop _3 -> bb3
+bb3:
+    StorageDead(_3)
+    drop _2 -> bb4
+bb4:
+    StorageDead(_2)
+    return
+main.on_one_branch
+    _0: ()
+    _1: bool flag
+    _2: Pack pack
+    _3: ()
+    _4: bool
+bb0:
+    _4 = false
+    StorageLive(_2)
+    _2 = call main.make(1_u32) -> bb1
+bb1:
+    _4 = true
+    switch _1 [0: bb4, else: bb2]
+bb2:
+    StorageLive(_3)
+    _4 = false
+    _3 = call main.keep(move _2) -> bb3
+bb3:
+    StorageDead(_3)
+    goto bb4
+bb4:
+    switch _4 [0: bb6, else: bb7]
+bb5:
+    StorageDead(_2)
+    return
+bb6:
+    _4 = false
+    goto bb5
+bb7:
+    drop _2 -> bb6
+main.on_both_branches
+    _0: ()
+    _1: bool flag
+    _2: Pack pack
+    _3: Pack
+bb0:
+    switch _1 [0: bb3, else: bb1]
+bb1:
+    _0 = call main.keep(move _2) -> bb2
+bb2:
+    goto bb5
+bb3:
+    StorageLive(_3)
+    _3 = move _2
+    drop _3 -> bb4
+bb4:
+    StorageDead(_3)
+    goto bb5
+bb5:
+    return
+main.a_part
+    _0: ()
+    _1: bool flag
+    _2: Player player
+    _3: ()
+    _4: bool
+bb0:
+    _4 = true
+    switch _1 [0: bb3, else: bb1]
+bb1:
+    StorageLive(_3)
+    _4 = false
+    _3 = call main.keep(move _2.pack) -> bb2
+bb2:
+    StorageDead(_3)
+    goto bb3
+bb3:
+    switch _4 [0: bb6, else: bb7]
+bb4:
+    return
+bb5:
+    _4 = false
+    goto bb4
+bb6:
+    drop _2.spare -> bb5
+bb7:
+    drop _2.pack -> bb6
+main.a_part_always
+    _0: Pack
+    _1: Player player
+bb0:
+    _0 = move _1.spare
+    drop _1.pack -> bb1
+bb1:
+    return
+main.temporary_in_a_statement
+    _0: u32
+    _1: u32 n
+    _2: Pack
+    _3: u32 weight
+    _4: Pack
+bb0:
+    StorageLive(_2)
+    _2 = call main.make(_1) -> bb1
+bb1:
+    drop _2 -> bb2
+bb2:
+    StorageDead(_2)
+    StorageLive(_3)
+    StorageLive(_4)
+    _4 = call main.make(_1) -> bb3
+bb3:
+    _3 = _4.weight
+    drop _4 -> bb4
+bb4:
+    StorageDead(_4)
+    _0 = _3
+    StorageDead(_3)
+    return
+main.temporary_at_the_end
+    _0: u32
+    _1: u32 n
+    _2: Pack pack
+    _3: Pack
+bb0:
+    StorageLive(_2)
+    _2 = call main.make(_1) -> bb1
+bb1:
+    StorageLive(_3)
+    _3 = call main.make(_2.weight) -> bb2
+bb2:
+    _0 = _3.weight
+    drop _3 -> bb3
+bb3:
+    StorageDead(_3)
+    drop _2 -> bb4
+bb4:
+    StorageDead(_2)
+    return
+main.temporary_in_a_condition
+    _0: u32
+    _1: u32 n
+    _2: Pack pack
+    _3: bool
+    _4: Pack
+    _5: bool
+    _6: u32
+    _7: &Pack
+    _8: Pack
+    _9: Pack
+    _10: ()
+bb0:
+    StorageLive(_2)
+    _2 = call main.make(_1) -> bb1
+bb1:
+    StorageLive(_3)
+    StorageLive(_4)
+    _4 = call main.make(_1) -> bb2
+bb2:
+    _3 = call main.is_heavy(move _4) -> bb3
+bb3:
+    switch _3 [0: bb6, else: bb4]
+bb4:
+    StorageDead(_4)
+    StorageDead(_3)
+    _0 = _2.weight
+    drop _2 -> bb5
+bb5:
+    StorageDead(_2)
+    return
+bb6:
+    StorageDead(_4)
+    StorageDead(_3)
+    goto bb7
+bb7:
+    goto bb8
+bb8:
+    StorageLive(_5)
+    StorageLive(_6)
+    StorageLive(_7)
+    _7 = &_2
+    _6 = call main.weigh(_7) -> bb9
+bb9:
+    StorageLive(_8)
+    _8 = call main.make(_1) -> bb10
+bb10:
+    _5 = Gt(_6, _8.weight)
+    switch _5 [0: bb11, else: bb13]
+bb11:
+    drop _8 -> bb12
+bb12:
+    StorageDead(_8)
+    StorageDead(_7)
+    StorageDead(_6)
+    StorageDead(_5)
+    goto bb17
+bb13:
+    drop _8 -> bb14
+bb14:
+    StorageDead(_8)
+    StorageDead(_7)
+    StorageDead(_6)
+    StorageDead(_5)
+    StorageLive(_9)
+    _9 = call main.make(1_u32) -> bb15
+bb15:
+    StorageLive(_10)
+    _10 = call main.keep(move _9) -> bb16
+bb16:
+    StorageDead(_10)
+    StorageDead(_9)
+    goto bb8
+bb17:
+    _0 = 0_u32
+    drop _2 -> bb18
+bb18:
+    StorageDead(_2)
+    return
+main.leaves
+    _0: u32
+    _1: u32 n
+    _2: Pack outer
+    _3: u32 turn
+    _4: Pack inner
+    _5: Pack innermost
+    _6: bool
+    _7: bool
+    _8: bool
+    _9: ()
+bb0:
+    StorageLive(_2)
+    _2 = call main.make(_1) -> bb1
+bb1:
+    StorageLive(_3)
+    _3 = 0_u32
+    goto bb2
+bb2:
+    StorageLive(_4)
+    _4 = call main.make(_3) -> bb3
+bb3:
+    StorageLive(_5)
+    _5 = call main.make(1_u32) -> bb4
+bb4:
+    _3 = Add(_3, 1_u32)
+    StorageLive(_6)
+    _6 = Eq(_3, 2_u32)
+    switch _6 [0: bb8, else: bb5]
+bb5:
+    StorageDead(_6)
+    drop _5 -> bb6
+bb6:
+    StorageDead(_5)
+    drop _4 -> bb7
+bb7:
+    StorageDead(_4)
+    goto bb2
+bb8:
+    StorageDead(_6)
+    goto bb9
+bb9:
+    StorageLive(_7)
+    _7 = Eq(_3, _1)
+    switch _7 [0: bb13, else: bb10]
+bb10:
+    StorageDead(_7)
+    drop _5 -> bb11
+bb11:
+    StorageDead(_5)
+    drop _4 -> bb12
+bb12:
+    StorageDead(_4)
+    goto bb23
+bb13:
+    StorageDead(_7)
+    goto bb14
+bb14:
+    StorageLive(_8)
+    _8 = Gt(_3, 9_u32)
+    switch _8 [0: bb19, else: bb15]
+bb15:
+    StorageDead(_8)
+    _0 = _5.weight
+    drop _5 -> bb16
+bb16:
+    StorageDead(_5)
+    drop _4 -> bb17
+bb17:
+    StorageDead(_4)
+    StorageDead(_3)
+    drop _2 -> bb18
+bb18:
+    StorageDead(_2)
+    return
+bb19:
+    StorageDead(_8)
+    goto bb20
+bb20:
+    drop _5 -> bb21
+bb21:
+    StorageDead(_5)
+    StorageLive(_9)
+    _9 = call main.keep(move _4) -> bb22
+bb22:
+    StorageDead(_9)
+    StorageDead(_4)
+    goto bb2
+bb23:
+    _0 = _2.weight
+    StorageDead(_3)
+    drop _2 -> bb24
+bb24:
+    StorageDead(_2)
+    return
+main.moved_in_a_loop
+    _0: ()
+    _1: Pack pack
+    _2: u32 n
+    _3: u32 turn
+    _4: bool
+    _5: ()
+    _6: Pack
+bb0:
+    StorageLive(_3)
+    _3 = 0_u32
+    goto bb1
+bb1:
+    StorageLive(_4)
+    _4 = Lt(_3, _2)
+    switch _4 [0: bb2, else: bb3]
+bb2:
+    StorageDead(_4)
+    goto bb6
+bb3:
+    StorageDead(_4)
+    StorageLive(_5)
+    _5 = call main.keep(move _1) -> bb4
+bb4:
+    StorageDead(_5)
+    StorageLive(_6)
+    _6 = call main.make(_3) -> bb5
+bb5:
+    _1 = move _6
+    StorageDead(_6)
+    _3 = Add(_3, 1_u32)
+    goto bb1
+bb6:
+    StorageDead(_3)
+    drop _1 -> bb7
+bb7:
+    return
+main.store
+    _0: ()
+    _1: Player player
+    _2: Player
+bb0:
+    StorageLive(_2)
+    _2 = move _1
+    drop _2 -> bb1
+bb1:
+    StorageDead(_2)
+    return
+main.a_part_of_a_part
+    _0: ()
+    _1: bool flag
+    _2: Team team
+    _3: ()
+    _4: bool
+bb0:
+    _4 = true
+    switch _1 [0: bb3, else: bb1]
+bb1:
+    StorageLive(_3)
+    _4 = false
+    _3 = call main.keep(move _2.lead.pack) -> bb2
+bb2:
+    StorageDead(_3)
+    goto bb3
+bb3:
+    switch _4 [0: bb7, else: bb8]
+bb4:
+    return
+bb5:
+    _4 = false
+    goto bb4
+bb6:
+    drop _2.bench -> bb5
+bb7:
+    drop _2.lead.spare -> bb6
+bb8:
+    drop _2.lead.pack -> bb7
+main.a_part_or_the_whole
+    _0: ()
+    _1: bool flag
+    _2: bool other
+    _3: Player player
+    _4: ()
+    _5: bool
+    _6: bool
+bb0:
+    _5 = true
+    _6 = true
+    switch _1 [0: bb3, else: bb1]
+bb1:
+    _6 = false
+    _0 = call main.keep(move _3.pack) -> bb2
+bb2:
+    goto bb7
+bb3:
+    switch _2 [0: bb6, else: bb4]
+bb4:
+    StorageLive(_4)
+    _5 = false
+    _6 = false
+    _4 = call main.store(move _3) -> bb5
+bb5:
+    StorageDead(_4)
+    goto bb6
+bb6:
+    goto bb7
+bb7:
+    switch _6 [0: bb11, else: bb12]
+bb8:
+    return
+bb9:
+    _5 = false
+    _6 = false
+    goto bb8
+bb10:
+    drop _3.spare -> bb9
+bb11:
+    switch _5 [0: bb9, else: bb10]
+bb12:
+    drop _3.pack -> bb11
+main.flag_in_a_loop
+    _0: ()
+    _1: u32 n
+    _2: u32 turn
+    _3: bool
+    _4: Pack pack
+    _5: bool
+    _6: ()
+    _7: bool
+bb0:
+    _7 = false
+    StorageLive(_2)
+    _2 = 0_u32
+    goto bb1
+bb1:
+    StorageLive(_3)
+    _3 = Lt(_2, _1)
+    switch _3 [0: bb2, else: bb3]
+bb2:
+    StorageDead(_3)
+    goto bb10
+bb3:
+    StorageDead(_3)
+    StorageLive(_4)
+    _4 = call main.make(_2) -> bb4
+bb4:
+    _7 = true
+    StorageLive(_5)
+    _5 = Eq(_2, 1_u32)
+    switch _5 [0: bb7, else: bb5]
+bb5:
+    StorageDead(_5)
+    StorageLive(_6)
+    _7 = false
+    _6 = call main.keep(move _4) -> bb6
+bb6:
+    StorageDead(_6)
+    goto bb8
+bb7:
+    StorageDead(_5)
+    goto bb8
+bb8:
+    _2 = Add(_2, 1_u32)
+    switch _7 [0: bb11, else: bb12]
+bb9:
+    StorageDead(_4)
+    goto bb1
+bb10:
+    StorageDead(_2)
+    return
+bb11:
+    _7 = false
+    goto bb9
+bb12:
+    drop _4 -> bb11
+main.assigned
+    _0: ()
+    _1: Pack pack
+    _2: u32 n
+    _3: Pack
+    _4: Pack
+bb0:
+    StorageLive(_3)
+    _3 = call main.make(_2) -> bb1
+bb1:
+    drop _1 -> bb2
+bb2:
+    _1 = move _3
+    StorageDead(_3)
+    StorageLive(_4)
+    _4 = move _1
+    _1 = move _4
+    StorageDead(_4)
+    drop _1 -> bb3
+bb3:
+    return
+main.assigned_from_a_place
+    _0: ()
+    _1: Pack pack
+    _2: Pack other
+    _3: Player player
+    _4: Player
+    _5: Pack
+    _6: Pack
+bb0:
+    drop _1 -> bb1
+bb1:
+    _1 = move _2
+    drop _3.pack -> bb2
+bb2:
+    _3.pack = move _1
+    _1 = move _3.spare
+    StorageLive(_4)
+    StorageLive(_5)
+    _5 = move _1
+    StorageLive(_6)
+    _6 = call main.make(2_u32) -> bb3
+bb3:
+    _4 = Player(hp: 1_i32, pack: move _5, spare: move _6)
+    drop _3.pack -> bb4
+bb4:
+    _3 = move _4
+    StorageDead(_6)
+    StorageDead(_5)
+    StorageDead(_4)
+    drop _3 -> bb5
+bb5:
+    return
+main.assigned_from_itself
+    _0: ()
+    _1: bool flag
+    _2: Player player
+    _3: Pack
+    _4: Pack
+    _5: bool
+bb0:
+    _5 = true
+    StorageLive(_3)
+    _3 = move _2.spare
+    _5 = false
+    drop _2.pack -> bb1
+bb1:
+    _2.pack = move _3
+    StorageDead(_3)
+    switch _1 [0: bb4, else: bb2]
+bb2:
+    StorageLive(_4)
+    _4 = call main.make(1_u32) -> bb3
+bb3:
+    _2.spare = move _4
+    _5 = true
+    StorageDead(_4)
+    goto bb4
+bb4:
+    drop _2.pack -> bb8
+bb5:
+    return
+bb6:
+    _5 = false
+    goto bb5
+bb7:
+    drop _2.spare -> bb6
+bb8:
+    switch _5 [0: bb6, else: bb7]
+main.assigned_through
+    _0: ()
+    _1: &mut Player player
+    _2: Pack
+bb0:
+    StorageLive(_2)
+    _2 = call main.make(3_u32) -> bb1
+bb1:
+    drop (*_1).pack -> bb2
+bb2:
+    (*_1).pack = move _2
+    StorageDead(_2)
+    return

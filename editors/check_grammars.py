@@ -415,7 +415,8 @@ MIR_EXPECTATIONS = r"""
 (float) @p01.constant.numeric.float
 [(true) (false)] @p01.constant.language.boolean
 (unit) @p01.constant.language.unit
-["goto" "switch" "else" "call" (return)] @p01.keyword.control
+["goto" "switch" "else" "call" "drop" (return)] @p01.keyword.control
+["StorageLive" "StorageDead"] @p01.keyword.other
 ["move" "mut"] @p01.storage.modifier
 ["&" "*"] @p01.keyword.operator
 """

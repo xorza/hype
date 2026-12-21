@@ -105,8 +105,13 @@
           ]
         },
         {
-          "match": "\\b(?:goto|switch|else|return)\\b",
+          "match": "\\b(?:goto|switch|else|drop|return)\\b",
           "name": "keyword.control.hype-mir"
+        },
+        {
+          "comment": "Where a local's storage begins, and where it ends.",
+          "match": "\\b(?:StorageLive|StorageDead)(?=\\()",
+          "name": "keyword.other.hype-mir"
         },
         {
           "match": "\\b(?:move|mut)\\b",

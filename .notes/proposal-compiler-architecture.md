@@ -1961,15 +1961,6 @@ The batches follow what each stands on, and three things come before their first
 
 ## Batch 7a: References and moves
 
-- [ ] Where a local ends: lowering writes `StorageLive` and `StorageDead` for each local and a
-  `Drop` where its scope ends, at every exit of its block, a temporary's at its statement's
-  end; `elaborate.rs` decides each drop from the move dataflow: it runs, it does not, or it
-  runs behind a flag the moves clear, locals in reverse of their declaration and a struct's
-  fields in order, as Rust. No type has a destructor before batch 13, so a drop that runs ends
-  its value and calls nothing. Tests: the exact `Mir` after elaboration of a move on one
-  branch, of a `break`, a `continue` and a `return` out of two blocks, and of a temporary in a
-  statement and as a block's last expression; a hidden value destroyed at its block's end,
-  after the one that hides it.
 - [ ] A reference in the interpreter is a `Pointer`, and one used past its target's life is
   `Outcome::Undefined`, which safe code never reaches; in the backend it is an address.
   `Program::not_run_yet`, `Program::unrun` and what asks them are deleted. Tests: `run/reference`
@@ -2396,6 +2387,28 @@ The batches follow what each stands on, and three things come before their first
   writing the part is reported at the assignment. Cost: one more local and one more copy for
   `a.x = f()`, until a pass removes them. A place that is read and discarded is read into a
   local too, so `a.hp.drop()` after `a` is moved is an error.
+- **Batch 7a, an assignment ends what its place holds**, by a `Drop` before the write, which
+  the item on where a local ends did not name: `DESIGN.md` has ownership work as in Rust,
+  where an assignment runs the destructor of its left side if that holds a value
+  ([reference: destructors](https://doc.rust-lang.org/reference/destructors.html)).
+  The new value is made in a local of its own first, unless it is read where it stands from
+  another local. Cost: one more local and one more copy for `a = f()`, until a pass removes
+  them.
+- **Batch 7a, a temporary of a condition ends before the branch runs**: of an `if`'s and a
+  `while`'s condition and of each operand of `&&` and `||`, as Rust ends one
+  ([reference: temporary scopes](https://doc.rust-lang.org/reference/destructors.html#temporary-scopes)),
+  where `DESIGN.md` names the statement's end alone. A `while`'s cannot live to its
+  statement's end, and the narrower rule widens without breaking a program.
+- **Batch 7a, every struct has a drop, and a parameter its own where the function returns**,
+  after the locals and the last parameter first, as Rust: until the destructor trait and
+  `@must_close` say which types need one, `Program::needs_drop` is true of a struct and of
+  nothing else. A drop that does not run leaves no block: elaboration joins its block to the
+  next, where rustc leaves a `goto` to a later pass, as every struct moved out of a temporary
+  would cost one. The dataflow holds two sets, the places that may hold a value and those
+  that may hold none, as rustc's two analyses: a drop is decided from both.
+- **Batch 7a, the interpreter unsets a local's bytes where its storage ends**, as rustc's
+  ends the local's allocation: a read past it is `Undefined::Unset`, which the item on
+  references stands on. A storage statement costs a step of fuel, as any statement.
 
 ## Decisions
 

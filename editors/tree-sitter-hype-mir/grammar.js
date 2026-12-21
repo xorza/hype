@@ -29,7 +29,7 @@ module.exports = grammar({
       seq(
         field("label", $.label),
         "\n",
-        repeat(seq("    ", $.assign, "\n")),
+        repeat(seq("    ", $._statement, "\n")),
         "    ",
         field("terminator", $._terminator),
         "\n",
@@ -37,9 +37,16 @@ module.exports = grammar({
 
     label: (_) => /bb[0-9]+:/,
 
+    _statement: ($) => choice($.assign, $.storage_live, $.storage_dead),
+
     assign: ($) => seq(field("place", $.place), " = ", field("value", $._rvalue)),
 
-    _terminator: ($) => choice($.goto, $.switch, $.call, $.return),
+    // Where a local's storage begins, and where it ends.
+    storage_live: ($) => seq("StorageLive", "(", field("local", $.local_id), ")"),
+
+    storage_dead: ($) => seq("StorageDead", "(", field("local", $.local_id), ")"),
+
+    _terminator: ($) => choice($.goto, $.switch, $.call, $.drop, $.return),
 
     goto: ($) => seq("goto", " ", field("target", $.block_id)),
 
@@ -72,6 +79,10 @@ module.exports = grammar({
         " -> ",
         field("next", $.block_id),
       ),
+
+    // `drop _1.pack -> bb2`: what a place holds ends.
+    drop: ($) =>
+      seq("drop", " ", field("place", $.place), " -> ", field("next", $.block_id)),
 
     return: (_) => "return",
 

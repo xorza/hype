@@ -13,6 +13,7 @@ use crate::check::infer::InferTable;
 use crate::check::operator::Operator;
 use crate::hir::{Binding, BindingId, Expr, ExprId, Hir, LogicOp};
 use crate::mir::dataflow::{Dataflow, MovedUse};
+use crate::mir::elaborate::Elaborator;
 use crate::mir::lower::Lowerer;
 use crate::mir::move_paths::MovePaths;
 use crate::program::builtin::Builtin;
@@ -292,16 +293,22 @@ impl<'p> Checker<'p> {
                     hir.dump(program, def, signature.ret, out);
                 }
                 let lowered = Lowerer::run(program, &hir, signature.ret);
-                if MovePaths::has_moves(&lowered.mir) {
-                    Dataflow::run(&lowered).uses_after_moves(&mut self.moved_uses);
-                }
-                // A body that uses a place after its move is not run.
-                if self.moved_uses.is_empty() {
+                // A body that neither moves nor ends a value has nothing to hold it to.
+                let mir = if MovePaths::has_ends(&lowered.mir) {
+                    let flow = Dataflow::run(program, &lowered.mir);
+                    flow.uses_after_moves(&lowered, &mut self.moved_uses);
+                    // A body that uses a place after its move is not run.
+                    let is_sound = self.moved_uses.is_empty();
+                    is_sound.then(|| Elaborator::run(program, lowered.mir, &flow))
+                } else {
+                    Some(lowered.mir)
+                };
+                if let Some(mir) = mir {
                     // A body with a reference is checked, and not run yet.
                     if let Some(at) = reference {
                         program.unrun.get_or_insert(at);
                     }
-                    program.mirs.insert(def, lowered.mir);
+                    program.mirs.insert(def, mir);
                 }
                 for MovedUse { used, moved } in self.moved_uses.drain(..) {
                     let (at, moved) = (self.names.at(used), self.names.at(moved));

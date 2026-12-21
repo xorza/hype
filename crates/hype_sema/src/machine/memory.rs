@@ -110,6 +110,14 @@ impl Memory {
         Ok(id)
     }
 
+    /// Ends what a live allocation holds: none of its bytes is set.
+    pub(crate) fn unset(&mut self, allocation: AllocationId) {
+        assert!(allocation.index() < self.live_count, "the allocation ended");
+        self.allocations[index::to_usize(allocation.index())]
+            .is_set
+            .fill(false);
+    }
+
     /// The bytes of a live allocation from `at` on, `size` of them, as a range of its buffers.
     fn range(&self, at: Pointer, size: u64) -> Result<Range<usize>, Undefined> {
         assert!(
@@ -205,6 +213,16 @@ mod tests {
         // One byte of the eight is enough.
         assert_eq!(memory.read(at(a, 3), 2), Err(Undefined::Unset));
         assert_eq!(memory.read(at(a, 0), 8), Err(Undefined::Unset));
+        // What ended is not read either, and the allocation beside it is as it was.
+        let b = memory.push(4).unwrap();
+        memory.write(at(b, 0), 4, 9).unwrap();
+        memory.unset(a);
+        assert_eq!(memory.read(at(a, 0), 4), Err(Undefined::Unset));
+        assert_eq!(memory.read(at(a, 0), 1), Err(Undefined::Unset));
+        assert_eq!(memory.read(at(b, 0), 4), Ok(9));
+        memory.write(at(a, 0), 1, 5).unwrap();
+        assert_eq!(memory.read(at(a, 0), 1), Ok(5));
+        assert_eq!(memory.read(at(a, 1), 1), Err(Undefined::Unset));
     }
 
     #[test]

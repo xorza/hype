@@ -110,6 +110,10 @@
             "named": true
           },
           {
+            "type": "drop",
+            "named": true
+          },
+          {
             "type": "goto",
             "named": true
           },
@@ -130,6 +134,14 @@
       "types": [
         {
           "type": "assign",
+          "named": true
+        },
+        {
+          "type": "storage_dead",
+          "named": true
+        },
+        {
+          "type": "storage_live",
           "named": true
         }
       ]
@@ -225,6 +237,32 @@
         "types": [
           {
             "type": "case_value",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
+    "type": "drop",
+    "named": true,
+    "fields": {
+      "next": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "block_id",
+            "named": true
+          }
+        ]
+      },
+      "place": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "place",
             "named": true
           }
         ]
@@ -563,6 +601,38 @@
     }
   },
   {
+    "type": "storage_dead",
+    "named": true,
+    "fields": {
+      "local": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "local_id",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
+    "type": "storage_live",
+    "named": true,
+    "fields": {
+      "local": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "local_id",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
     "type": "switch",
     "named": true,
     "fields": {
@@ -685,6 +755,14 @@
     "named": false
   },
   {
+    "type": "StorageDead",
+    "named": false
+  },
+  {
+    "type": "StorageLive",
+    "named": false
+  },
+  {
     "type": "[",
     "named": false
   },
@@ -703,6 +781,10 @@
   {
     "type": "case_value",
     "named": true
+  },
+  {
+    "type": "drop",
+    "named": false
   },
   {
     "type": "else",

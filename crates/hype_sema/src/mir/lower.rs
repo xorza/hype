@@ -47,6 +47,13 @@ impl Lowered {
 ///
 /// What is evaluated first in the source runs first: an operand read from a binding is
 /// copied out before a later operand that could assign to the binding runs.
+///
+/// A local that is no parameter has its storage from where it is declared to where its scope
+/// ends, and one whose type needs it a drop there, at every way out of the scope: a binding
+/// to its block's end, in reverse of the order declared; a temporary to the end of its
+/// statement, of a block's last expression, of a condition or of an operand of `&&` and
+/// `||`, as Rust ends one. A parameter has its drop where the function returns, and a place
+/// that is assigned to before its new value is written.
 pub(crate) struct Lowerer<'a> {
     program: &'a Program,
     hir: &'a Hir,
@@ -62,6 +69,15 @@ pub(crate) struct Lowerer<'a> {
     /// from the body's first until [`finish`](Self::finish) counts it from its block's, and
     /// its block is the one whose run of the reads it is in.
     reads: Vec<Read>,
+    /// The reads of the assignment or the end of a block that comes next, until it is
+    /// written and they get its point.
+    pending: Vec<(Place, NodeId)>,
+    /// The locals whose storage is live where the lowering stands, in the order begun: the
+    /// innermost scope's last.
+    live: Vec<LocalId>,
+    /// The temporaries of the conditions being branched on, which each way on ends for
+    /// itself: the innermost condition's last.
+    parked: Vec<LocalId>,
     locals: Table<Local>,
     projections: SliceInterner<Projection>,
     operands: SliceInterner<Operand>,
@@ -107,6 +123,8 @@ struct Loop {
     next: BlockId,
     /// Where `break` goes.
     exit: BlockId,
+    /// How many locals are live around the loop: a `break` and a `continue` end the rest.
+    live: usize,
 }
 
 /// Where the value of an expression goes.
@@ -116,7 +134,8 @@ enum Dest {
     Discard,
     /// To a place nothing in the expression reads, as it holds no value yet.
     Init(Place),
-    /// To a place that holds a value, which the expression may read until it is done.
+    /// To a place that holds a value, which the expression may read until it is done: one
+    /// of a type whose values end with no drop.
     Assign(Place),
 }
 
@@ -146,6 +165,9 @@ impl<'a> Lowerer<'a> {
             statements: Vec::new(),
             nodes: Vec::new(),
             reads: Vec::new(),
+            pending: Vec::new(),
+            live: Vec::new(),
+            parked: Vec::new(),
             locals: Table::new(),
             projections,
             operands: SliceInterner::new(),
@@ -167,14 +189,24 @@ impl<'a> Lowerer<'a> {
             debug_assert_eq!(local, Mir::param(nth));
         }
         let result = lowerer.whole(Mir::RESULT);
+        let node = hir.nodes[hir.root];
         lowerer.lower(hir.root, Dest::Init(result));
-        lowerer.end(Terminator::Return, hir.nodes[hir.root]);
+        debug_assert!(lowerer.live.is_empty());
+        lowerer.end_params(node);
+        lowerer.end(Terminator::Return, node);
         debug_assert!(lowerer.loops.is_empty());
         debug_assert!(lowerer.operand_stack.is_empty());
+        debug_assert!(lowerer.parked.is_empty());
         lowerer.finish()
     }
 
-    /// The local of a binding, which begins here.
+    /// The local of a binding that is declared.
+    fn local(&self, binding: BindingId) -> LocalId {
+        let local = self.binding_locals[index::to_usize(binding.index())];
+        local.expect("a binding is declared before it is read")
+    }
+
+    /// The local of a binding, which is declared here.
     fn declare(&mut self, binding: BindingId) -> LocalId {
         let Binding { name, ty, .. } = self.hir.bindings[binding];
         let local = self.locals.push(Local {
@@ -185,9 +217,11 @@ impl<'a> Lowerer<'a> {
         local
     }
 
-    /// A local of its own for a value in between.
-    fn temp(&mut self, ty: TyId) -> Place {
+    /// A local of its own for a value in between, which lives to the end of the scope the
+    /// lowering stands in. `node` is what needs it.
+    fn temp(&mut self, ty: TyId, node: NodeId) -> Place {
         let local = self.locals.push(Local { ty, name: None });
+        self.begin(local, node);
         self.whole(local)
     }
 
@@ -196,8 +230,87 @@ impl<'a> Lowerer<'a> {
     fn place_of(&mut self, dest: Dest, expr: ExprId) -> Place {
         match dest.place() {
             Some(place) => place,
-            None => self.temp(self.ty(expr)),
+            None => self.temp(self.ty(expr), self.hir.nodes[expr]),
         }
+    }
+
+    /// The storage of a local begins, to end with the scope the lowering stands in.
+    fn begin(&mut self, local: LocalId, node: NodeId) {
+        self.statements.push(Statement::StorageLive(local));
+        self.nodes.push(node);
+        self.live.push(local);
+    }
+
+    /// A local ends: the value it holds, then its storage. `node` is what ends it.
+    fn end_local(&mut self, local: LocalId, node: NodeId) {
+        debug_assert!(self.pending.is_empty(), "a read is of what is written next");
+        self.drop_local(local, node);
+        self.statements.push(Statement::StorageDead(local));
+        self.nodes.push(node);
+    }
+
+    /// The value a local holds ends, where its type has one that does.
+    fn drop_local(&mut self, local: LocalId, node: NodeId) {
+        if self.program.needs_drop(self.locals[local].ty) {
+            self.drop_place(self.whole(local), node);
+        }
+    }
+
+    /// The value a place holds ends. Whether it holds one there is decided later, by
+    /// [`Elaborator`](crate::mir::elaborate::Elaborator), which counts on the block entered
+    /// here following the drop with no other way to it.
+    fn drop_place(&mut self, place: Place, node: NodeId) {
+        let next = self.block();
+        self.end(Terminator::Drop { place, next }, node);
+        self.enter(next);
+    }
+
+    /// Ends the locals that began after the first `mark` did, the last first, on a way out
+    /// of their scopes that leaves what is written after it to them.
+    fn end_above(&mut self, mark: usize, node: NodeId) {
+        for nth in (mark..self.live.len()).rev() {
+            self.end_local(self.live[nth], node);
+        }
+    }
+
+    /// Ends the scope of the locals that began after the first `mark` did.
+    fn exit(&mut self, mark: usize, node: NodeId) {
+        self.end_above(mark, node);
+        self.live.truncate(mark);
+    }
+
+    /// Sets the locals that began after the first `mark` did aside, for each way a branch
+    /// goes on to end them: where the ones set aside start.
+    fn park(&mut self, mark: usize) -> usize {
+        let parked = self.parked.len();
+        self.parked.extend(self.live.drain(mark..));
+        parked
+    }
+
+    /// Ends the locals set aside from `parked` on, the last first, on one of the ways on.
+    fn end_parked(&mut self, parked: usize, node: NodeId) {
+        for nth in (parked..self.parked.len()).rev() {
+            self.end_local(self.parked[nth], node);
+        }
+    }
+
+    /// The parameters end, the last first, where the function returns: their values, as
+    /// their storage is the call's.
+    fn end_params(&mut self, node: NodeId) {
+        for nth in (0..self.hir.param_count).rev() {
+            self.drop_local(Mir::param(nth), node);
+        }
+    }
+
+    /// The reads noted get the point of the assignment or the end of a block written next.
+    fn settle_reads(&mut self) {
+        let at = Point {
+            block: self.current,
+            statement: index::from_usize(self.statements.len()),
+        };
+        let reads = self.pending.drain(..);
+        self.reads
+            .extend(reads.map(|(place, node)| Read { at, place, node }));
     }
 
     /// A local as a place.
@@ -209,6 +322,7 @@ impl<'a> Lowerer<'a> {
     }
 
     fn push(&mut self, place: Place, value: Rvalue, node: NodeId) {
+        self.settle_reads();
         self.statements.push(Statement::Assign(place, value));
         self.nodes.push(node);
     }
@@ -227,6 +341,7 @@ impl<'a> Lowerer<'a> {
 
     /// Ends the block statements go to. One is entered before the next statement.
     fn end(&mut self, terminator: Terminator, node: NodeId) {
+        self.settle_reads();
         let end = End {
             statement: index::from_usize(self.statements.len()),
             reads_end: self.reads.len(),
@@ -276,14 +391,10 @@ impl<'a> Lowerer<'a> {
         }
     }
 
-    /// Notes that the statement or the end of a block that comes next reads `place`, which is
-    /// written at `node`.
+    /// Notes that the assignment or the end of a block that comes next reads `place`, which
+    /// is written at `node`.
     fn note_read(&mut self, place: Place, node: NodeId) {
-        let at = Point {
-            block: self.current,
-            statement: index::from_usize(self.statements.len()),
-        };
-        self.reads.push(Read { at, place, node });
+        self.pending.push((place, node));
     }
 
     /// The operand that reads the place a place expression names, for the statement or the
@@ -333,10 +444,7 @@ impl<'a> Lowerer<'a> {
                 let dest = self.place_of(dest, expr);
                 self.push(dest, Rvalue::Use(value), node);
             }
-            Expr::Let { binding, value } => {
-                let local = self.declare(binding);
-                self.lower(value, Dest::Init(self.whole(local)));
-            }
+            Expr::Let { .. } => unreachable!("a `let` is a statement of a block"),
             Expr::Call { callee, args } => {
                 let mark = self.operand_stack.len();
                 let args = &hir.lists[args];
@@ -372,12 +480,12 @@ impl<'a> Lowerer<'a> {
                 // The right side may read the place, which the left side's value is in by
                 // then.
                 Dest::Assign(place) => {
-                    let value = self.temp(self.ty(expr));
+                    let value = self.temp(self.ty(expr), node);
                     self.lower_logic(op, lhs, rhs, value, node);
                     self.push(place, Rvalue::Use(Operand::Copy(value)), node);
                 }
                 Dest::Discard => {
-                    let value = self.temp(self.ty(expr));
+                    let value = self.temp(self.ty(expr), node);
                     self.lower_logic(op, lhs, rhs, value, node);
                 }
             },
@@ -386,8 +494,20 @@ impl<'a> Lowerer<'a> {
                 place,
                 value,
             } => {
+                let ty = self.ty(place);
                 let place = self.place(place);
-                if place.projection == self.no_projection {
+                if self.program.needs_drop(ty) {
+                    // As Rust: the new value is made, what the place holds ends, and the
+                    // new value is written. One read where it is, from another local, is
+                    // read as it is written: nothing in between runs to tell.
+                    let is_apart = self.is_read(value)
+                        && self.is_inert(value)
+                        && self.local_of(value) != place.local;
+                    let made = (!is_apart).then(|| self.operand_in_temp(value));
+                    self.drop_place(place, node);
+                    let value = made.unwrap_or_else(|| self.operand(value));
+                    self.push(place, Rvalue::Use(value), node);
+                } else if place.projection == self.no_projection {
                     self.lower(value, Dest::Assign(place));
                 } else {
                     // A part is written by one statement, the assignment's: what is wrong
@@ -409,7 +529,7 @@ impl<'a> Lowerer<'a> {
                 self.note_read(place, place_node);
                 let mut lhs = self.read(place, ty);
                 if !self.is_inert(value) {
-                    let before = self.temp(ty);
+                    let before = self.temp(ty, place_node);
                     self.push(before, Rvalue::Use(lhs), place_node);
                     lhs = self.read(before, ty);
                 }
@@ -425,33 +545,58 @@ impl<'a> Lowerer<'a> {
             }
             Expr::Drop(value) => self.lower(value, Dest::Discard),
             Expr::Block { stmts, tail } => {
+                let block = self.live.len();
                 for &statement in &hir.lists[stmts] {
-                    self.lower(statement, Dest::Discard);
+                    let node = hir.nodes[statement];
+                    // A binding lives to the block's end, and what its value is made with
+                    // to the statement's.
+                    let (statement, dest) = match hir.exprs[statement] {
+                        Expr::Let { binding, value } => {
+                            let local = self.declare(binding);
+                            self.begin(local, node);
+                            (value, Dest::Init(self.whole(local)))
+                        }
+                        _ => (statement, Dest::Discard),
+                    };
+                    let mark = self.live.len();
+                    self.lower(statement, dest);
+                    self.exit(mark, node);
                 }
+                // What the last expression is made with ends before the block's bindings.
                 if let Some(tail) = tail {
+                    let mark = self.live.len();
                     self.lower(tail, dest);
+                    self.exit(mark, hir.nodes[tail]);
                 }
+                self.exit(block, node);
             }
             Expr::If {
                 cond,
                 then,
                 otherwise,
             } => {
+                let cond_node = hir.nodes[cond];
+                let mark = self.live.len();
                 let value = self.operand(cond);
+                let has_temps = self.live.len() > mark;
                 let then_block = self.block();
-                let else_block = otherwise.map(|otherwise| (otherwise, self.block()));
+                // The way past the `then`: an `else`, or where what the condition was made
+                // with ends for the way that takes none.
+                let else_block = (otherwise.is_some() || has_temps).then(|| self.block());
                 let join = self.block();
                 let cases = self.cases.intern(&[Case {
                     value: 0,
-                    target: else_block.map_or(join, |(_, block)| block),
+                    target: else_block.unwrap_or(join),
                 }]);
                 let switch = Terminator::Switch {
                     value,
                     cases,
                     otherwise: then_block,
                 };
-                self.end(switch, hir.nodes[cond]);
+                self.end(switch, cond_node);
+                let parked = self.park(mark);
                 self.enter(then_block);
+                self.end_parked(parked, cond_node);
                 // With no `else` the block gives no value.
                 self.lower(
                     then,
@@ -462,31 +607,57 @@ impl<'a> Lowerer<'a> {
                     },
                 );
                 self.end(Terminator::Goto(join), node);
-                if let Some((otherwise, else_block)) = else_block {
+                if let Some(else_block) = else_block {
                     self.enter(else_block);
-                    self.lower(otherwise, dest);
+                    self.end_parked(parked, cond_node);
+                    if let Some(otherwise) = otherwise {
+                        self.lower(otherwise, dest);
+                    }
                     self.end(Terminator::Goto(join), node);
                 }
+                self.parked.truncate(parked);
                 self.enter(join);
             }
             Expr::While { cond, body } => {
                 let (head, body_block, exit) = (self.block(), self.block(), self.block());
                 self.end(Terminator::Goto(head), node);
                 self.enter(head);
+                let cond_node = hir.nodes[cond];
+                let live = self.live.len();
                 // Outside the loop: a `break` in the condition leaves the loop around this one.
                 let value = self.operand(cond);
+                // Where what the condition was made with ends for the way out: a `break`
+                // comes from where it has ended.
+                let done = if self.live.len() > live {
+                    self.block()
+                } else {
+                    exit
+                };
                 let cases = self.cases.intern(&[Case {
                     value: 0,
-                    target: exit,
+                    target: done,
                 }]);
                 let switch = Terminator::Switch {
                     value,
                     cases,
                     otherwise: body_block,
                 };
-                self.end(switch, hir.nodes[cond]);
+                self.end(switch, cond_node);
+                let parked = self.park(live);
+                if done != exit {
+                    self.enter(done);
+                    self.end_parked(parked, cond_node);
+                    self.end(Terminator::Goto(exit), cond_node);
+                }
                 self.enter(body_block);
-                self.lower_loop_body(body, Loop { next: head, exit }, node);
+                self.end_parked(parked, cond_node);
+                self.parked.truncate(parked);
+                let around = Loop {
+                    next: head,
+                    exit,
+                    live,
+                };
+                self.lower_loop_body(body, around, node);
             }
             Expr::Loop { body } => {
                 let (body_block, exit) = (self.block(), self.block());
@@ -495,21 +666,26 @@ impl<'a> Lowerer<'a> {
                 let around = Loop {
                     next: body_block,
                     exit,
+                    live: self.live.len(),
                 };
                 self.lower_loop_body(body, around, node);
             }
             Expr::Break => {
-                let around = self.loops.last().expect("a `break` is inside a loop");
+                let around = *self.loops.last().expect("a `break` is inside a loop");
+                self.end_above(around.live, node);
                 self.leave(Terminator::Goto(around.exit), node);
             }
             Expr::Continue => {
-                let around = self.loops.last().expect("a `continue` is inside a loop");
+                let around = *self.loops.last().expect("a `continue` is inside a loop");
+                self.end_above(around.live, node);
                 self.leave(Terminator::Goto(around.next), node);
             }
             Expr::Return(value) => {
                 if let Some(value) = value {
                     self.lower(value, Dest::Init(self.whole(Mir::RESULT)));
                 }
+                self.end_above(0, node);
+                self.end_params(node);
                 self.leave(Terminator::Return, node);
             }
             Expr::Error => unreachable!("a body with an error is not lowered"),
@@ -529,7 +705,9 @@ impl<'a> Lowerer<'a> {
     /// `&&` or `||` into a place neither side reads: the left side's value, and the right
     /// side's over it where the left does not decide.
     fn lower_logic(&mut self, op: LogicOp, lhs: ExprId, rhs: ExprId, place: Place, node: NodeId) {
+        let mark = self.live.len();
         self.lower(lhs, Dest::Init(place));
+        self.exit(mark, self.hir.nodes[lhs]);
         let (rhs_block, join) = (self.block(), self.block());
         // `false` decides an `&&`, and `true` an `||`.
         let (on_false, on_true) = match op {
@@ -548,6 +726,7 @@ impl<'a> Lowerer<'a> {
         self.end(switch, node);
         self.enter(rhs_block);
         self.lower(rhs, Dest::Init(place));
+        self.exit(mark, self.hir.nodes[rhs]);
         self.end(Terminator::Goto(join), node);
         self.enter(join);
     }
@@ -576,15 +755,10 @@ impl<'a> Lowerer<'a> {
             .intern(&self.operand_stack[mark + inits.len()..]);
         self.operand_stack.truncate(mark);
         let ty = self.ty(expr);
-        let value = Rvalue::Aggregate { ty, fields };
-        if matches!(dest, Dest::Assign(_)) {
-            // A field may read the place, which the fields before it are in by then.
-            let whole = self.temp(ty);
-            self.push(whole, value, node);
-            self.push(place, Rvalue::Use(Operand::Move(whole)), node);
-        } else {
-            self.push(place, value, node);
-        }
+        // An assignment makes it in a local of its own, so no field reads the place the
+        // fields before it are in by then.
+        debug_assert!(!matches!(dest, Dest::Assign(_)));
+        self.push(place, Rvalue::Aggregate { ty, fields }, node);
     }
 
     /// The value of an expression as an operand, read where it is or from a local of its own.
@@ -598,7 +772,7 @@ impl<'a> Lowerer<'a> {
 
     fn operand_in_temp(&mut self, expr: ExprId) -> Operand {
         let ty = self.ty(expr);
-        let value = self.temp(ty);
+        let value = self.temp(ty, self.hir.nodes[expr]);
         self.lower(expr, Dest::Init(value));
         self.read(value, ty)
     }
@@ -618,6 +792,20 @@ impl<'a> Lowerer<'a> {
                 Expr::Deref(reference) => expr = reference,
                 _ => return false,
             }
+        }
+    }
+
+    /// The local an expression that writes to no place reads, or reads a part of.
+    fn local_of(&self, expr: ExprId) -> LocalId {
+        let mut expr = expr;
+        loop {
+            expr = match self.hir.exprs[expr] {
+                Expr::Binding(binding) => return self.local(binding),
+                Expr::Move(place) => place,
+                Expr::Field { base, .. } => base,
+                Expr::Deref(reference) => reference,
+                other => unreachable!("{other:?} names no place"),
+            };
         }
     }
 
@@ -651,10 +839,7 @@ impl<'a> Lowerer<'a> {
     /// into.
     fn place(&mut self, expr: ExprId) -> Place {
         match self.hir.exprs[expr] {
-            Expr::Binding(binding) => {
-                let local = self.binding_locals[index::to_usize(binding.index())];
-                self.whole(local.expect("a binding is declared before it is read"))
-            }
+            Expr::Binding(binding) => self.whole(self.local(binding)),
             Expr::Field { base, field } => {
                 let base = self.place(base);
                 self.part(base, Projection::Field(field))
@@ -664,7 +849,7 @@ impl<'a> Lowerer<'a> {
                 self.part(reference, Projection::Deref)
             }
             _ => {
-                let value = self.temp(self.ty(expr));
+                let value = self.temp(self.ty(expr), self.hir.nodes[expr]);
                 self.lower(expr, Dest::Init(value));
                 value
             }
@@ -700,7 +885,7 @@ impl<'a> Lowerer<'a> {
                     found.extend(self.cases[cases].iter().map(|case| case.target));
                     found.push(otherwise);
                 }
-                Terminator::Call { next, .. } => found.push(next),
+                Terminator::Call { next, .. } | Terminator::Drop { next, .. } => found.push(next),
                 Terminator::Return => {}
             }
         }
@@ -765,6 +950,10 @@ impl<'a> Lowerer<'a> {
                     callee,
                     args,
                     dest,
+                    next: number(next),
+                },
+                Terminator::Drop { place, next } => Terminator::Drop {
+                    place,
                     next: number(next),
                 },
                 Terminator::Return => Terminator::Return,

@@ -15,6 +15,7 @@ use crate::value::bin_op::BinOp;
 use crate::value::un_op::UnOp;
 
 pub(crate) mod dataflow;
+pub(crate) mod elaborate;
 pub(crate) mod lower;
 pub(crate) mod move_paths;
 
@@ -62,6 +63,12 @@ pub struct Local {
 pub enum Statement {
     /// The value is computed whole, then written.
     Assign(Place, Rvalue),
+    /// The local has its storage from here, and holds no value yet. The result, the
+    /// parameters and the flags of the drops have theirs for the whole call, and no
+    /// statement for it.
+    StorageLive(LocalId),
+    /// The local's storage ends: a reference to it refers to nothing from here.
+    StorageDead(LocalId),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -78,6 +85,13 @@ pub enum Terminator {
         callee: DefId,
         args: OperandsId,
         dest: Place,
+        next: BlockId,
+    },
+    /// The value the place holds ends, and `next` runs: where the place's scope ends, or
+    /// before an assignment gives it another. In a checked body the place holds a value
+    /// wherever one runs.
+    Drop {
+        place: Place,
         next: BlockId,
     },
     /// The first local holds the result.
@@ -206,9 +220,26 @@ impl Mir {
                 self.cases[cases].iter().for_each(|case| each(case.target));
                 each(otherwise);
             }
-            Terminator::Call { next, .. } => each(next),
+            Terminator::Call { next, .. } | Terminator::Drop { next, .. } => each(next),
             Terminator::Return => {}
         }
+    }
+
+    /// The type of what a place holds.
+    pub(crate) fn place_ty(&self, program: &Program, place: Place) -> TyId {
+        let mut ty = self.locals[place.local].ty;
+        for &projection in &self.projections[place.projection] {
+            ty = match projection {
+                Projection::Field(field) => program.field(ty, field).ty,
+                Projection::Deref => {
+                    let TyKind::Ref { pointee, .. } = program.types[ty] else {
+                        unreachable!("only a reference is read through");
+                    };
+                    pointee
+                }
+            };
+        }
+        ty
     }
 
     /// Where a place is in its local, and the type of what it holds. For a place of a body
@@ -242,13 +273,21 @@ impl Mir {
         }
         for (nth, block) in self.blocks.iter().enumerate() {
             writeln!(out, "bb{nth}:").expect(written);
-            for &Statement::Assign(place, rvalue) in
-                self.statements(BlockId::new(index::from_usize(nth)))
-            {
+            for &statement in self.statements(BlockId::new(index::from_usize(nth))) {
                 out.push_str("    ");
-                self.dump_place(program, place, out);
-                out.push_str(" = ");
-                self.dump_rvalue(program, rvalue, out);
+                match statement {
+                    Statement::Assign(place, rvalue) => {
+                        self.dump_place(program, place, out);
+                        out.push_str(" = ");
+                        self.dump_rvalue(program, rvalue, out);
+                    }
+                    Statement::StorageLive(local) => {
+                        write!(out, "StorageLive(_{})", local.index()).expect(written);
+                    }
+                    Statement::StorageDead(local) => {
+                        write!(out, "StorageDead(_{})", local.index()).expect(written);
+                    }
+                }
                 out.push('\n');
             }
             out.push_str("    ");
@@ -277,6 +316,11 @@ impl Mir {
                     write!(out, " = call {}(", program.def_path(callee)).expect(written);
                     self.dump_operands(program, args, |_, _| {}, out);
                     write!(out, ") -> bb{}", next.index())
+                }
+                Terminator::Drop { place, next } => {
+                    out.push_str("drop ");
+                    self.dump_place(program, place, out);
+                    write!(out, " -> bb{}", next.index())
                 }
                 Terminator::Return => out.write_str("return"),
             }

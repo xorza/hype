@@ -341,9 +341,10 @@ fn calls_with_no_local_nest_as_deep_as_the_bytes() {
 
 #[test]
 fn locals_take_as_many_bytes_as_the_bound() {
-    // `S7` is 8 * 2^7 bytes. A call of `deep` holds one beside a `u32`, a `bool` and the
-    // `u32` of `n - 1`, 1033 bytes, and its own 16: 1049. `main` holds one `S7` and its 16, so
-    // with 8 MiB (8 388 608 - 1040) / 1049 = 7995.8 calls of `deep` fit: `deep` of 7994 to 0.
+    // `S7` is 8 * 2^7 bytes. A call of `deep` holds one beside a `u32`, a `bool`, the `u32`
+    // of `n - 1` and the flag that says whether `s` still holds its value, 1034 bytes, and
+    // its own 16: 1050. `main` holds one `S7` and its 16, so with 8 MiB
+    // (8 388 608 - 1040) / 1050 = 7988.2 calls of `deep` fit: `deep` of 7987 to 0.
     let source = |depth: u32| {
         let mut main = String::from("struct S0 { a: u64 }\nfn s0() -> S0 { S0(a: 0) }\n");
         for (m, n) in (0..7).zip(1..) {
@@ -362,9 +363,9 @@ fn locals_take_as_many_bytes_as_the_bound() {
         .unwrap();
         main
     };
-    assert_eq!(Checked::new(&source(7_994)).outcome(), Outcome::Returned);
+    assert_eq!(Checked::new(&source(7_987)).outcome(), Outcome::Returned);
 
-    let deeper = Checked::new(&source(7_995));
+    let deeper = Checked::new(&source(7_988));
     let at = deeper.at("deep(n - 1, s.move())");
     assert_eq!(deeper.outcome(), Outcome::TooDeep { at });
 }
@@ -375,11 +376,13 @@ fn a_run_takes_as_many_steps_as_its_fuel() {
     assert_eq!(empty.run(1).outcome, Outcome::Returned);
     assert_eq!(empty.run(0).outcome, Outcome::OutOfFuel);
 
-    // `i = 0` and a jump; four times the condition and its branch; three times `i += 1`
-    // and a jump; the return: 2 + 4 * 2 + 3 * 2 + 1.
+    // The storage of `i`, `i = 0` and a jump; four times the storage of the condition, the
+    // condition and its branch; three times that storage's end, `i += 1` and a jump; once
+    // that storage's end and a jump out; the end of `i`'s storage and the return:
+    // 3 + 4 * 3 + 3 * 3 + 2 + 2.
     let counted = Checked::new("fn main() {\nmut i = 0_u8\nwhile i < 3 { i += 1 }\n}");
-    assert_eq!(counted.run(17).outcome, Outcome::Returned);
-    assert_eq!(counted.run(16).outcome, Outcome::OutOfFuel);
+    assert_eq!(counted.run(28).outcome, Outcome::Returned);
+    assert_eq!(counted.run(27).outcome, Outcome::OutOfFuel);
 
     let endless = Checked::new("fn main() { loop { } }");
     assert_eq!(endless.run(1_000).outcome, Outcome::OutOfFuel);

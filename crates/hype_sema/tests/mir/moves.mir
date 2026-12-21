@@ -16,7 +16,11 @@ main.store
     _1: Player player
     _2: Player
 bb0:
+    StorageLive(_2)
     _2 = move _1
+    drop _2 -> bb1
+bb1:
+    StorageDead(_2)
     return
 main.read
     _0: i32
@@ -30,9 +34,15 @@ main.change
     _2: Player
     _3: Pack
 bb0:
+    StorageLive(_2)
+    StorageLive(_3)
     _3 = Pack(weight: 2_u32)
     _2 = Player(hp: 1_i32, pack: move _3)
+    drop *_1 -> bb1
+bb1:
     *_1 = move _2
+    StorageDead(_3)
+    StorageDead(_2)
     return
 main.moves
     _0: Player
@@ -45,17 +55,31 @@ main.moves
     _7: Player
     _8: Pack
 bb0:
+    StorageLive(_3)
     _3 = move _1.pack
+    StorageLive(_4)
     _4 = call main.store(move _2) -> bb1
 bb1:
+    StorageDead(_4)
+    StorageLive(_5)
     _5 = Player(hp: _1.hp, pack: move _3)
     _2 = move _5
+    StorageDead(_5)
+    StorageLive(_6)
+    StorageLive(_7)
+    StorageLive(_8)
     _8 = Pack(weight: 3_u32)
     _7 = Player(hp: 2_i32, pack: move _8)
     _6 = call main.Player.retire(move _7) -> bb2
 bb2:
+    drop _2.pack -> bb3
+bb3:
     _2.pack = move _6
+    StorageDead(_8)
+    StorageDead(_7)
+    StorageDead(_6)
     _0 = move _2
+    StorageDead(_3)
     return
 main.borrows
     _0: i32
@@ -73,20 +97,44 @@ main.borrows
     _12: i32
     _13: &&i32
 bb0:
+    StorageLive(_3)
     _3 = &_1
+    StorageLive(_4)
     _4 = &(*_3).hp
+    StorageLive(_5)
     _5 = &mut _1
+    StorageLive(_6)
     _6 = &mut *_5
+    StorageLive(_7)
+    StorageLive(_8)
     _8 = *_4
+    StorageLive(_9)
     _9 = call main.read(_3) -> bb1
 bb1:
     _7 = Add(_8, _9)
+    StorageLive(_10)
     _10 = call main.Player.heal(move _6, _7) -> bb2
 bb2:
+    StorageDead(_10)
+    StorageDead(_9)
+    StorageDead(_8)
+    StorageDead(_7)
+    StorageDead(_6)
+    StorageLive(_11)
     _11 = &_2
+    StorageLive(_12)
     _12 = *_11
+    StorageLive(_13)
     _13 = &_11
     _0 = Add(_12, *(*_13))
+    StorageDead(_13)
+    StorageDead(_12)
+    StorageDead(_11)
+    StorageDead(_5)
+    StorageDead(_4)
+    StorageDead(_3)
+    drop _1 -> bb3
+bb3:
     return
 main.lends
     _0: i32
@@ -104,23 +152,47 @@ main.lends
     _12: i32
     _13: &Player
 bb0:
+    StorageLive(_3)
     _3 = &mut *_1
+    StorageLive(_4)
     _4 = call main.change(move _3) -> bb1
 bb1:
+    StorageDead(_4)
+    StorageDead(_3)
+    StorageLive(_5)
     _5 = &mut *_1
+    StorageLive(_6)
+    StorageLive(_7)
     _7 = &*_1
     _6 = call main.read(_7) -> bb2
 bb2:
+    StorageLive(_8)
     _8 = call main.Player.heal(move _5, _6) -> bb3
 bb3:
+    StorageDead(_8)
+    StorageDead(_7)
+    StorageDead(_6)
+    StorageDead(_5)
     (*_1).pack.weight = Add((*_1).pack.weight, 1_u32)
+    StorageLive(_9)
     _9 = move _2.best
+    StorageLive(_10)
     _10 = Pack(weight: 3_u32)
-    (*_9).pack = move _10
-    _11 = call main.change(move _9) -> bb4
+    drop (*_9).pack -> bb4
 bb4:
-    _13 = &*_1
-    _12 = call main.read(_13) -> bb5
+    (*_9).pack = move _10
+    StorageDead(_10)
+    StorageLive(_11)
+    _11 = call main.change(move _9) -> bb5
 bb5:
+    StorageDead(_11)
+    StorageLive(_12)
+    StorageLive(_13)
+    _13 = &*_1
+    _12 = call main.read(_13) -> bb6
+bb6:
     _0 = Add(_12, *_2.count)
+    StorageDead(_13)
+    StorageDead(_12)
+    StorageDead(_9)
     return

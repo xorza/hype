@@ -5,10 +5,14 @@ main.sum
     _3: i64 c
     _4: i64 d
 bb0:
+    StorageLive(_3)
     _3 = Add(_1, _2)
+    StorageLive(_4)
     _4 = Mul(_3, 2_i64)
     _4 = Sub(_4, 1_i64)
     _0 = _4
+    StorageDead(_4)
+    StorageDead(_3)
     return
 main.nothing
     _0: ()
@@ -20,7 +24,13 @@ main.constants
     _2: i8 small
     _3: () unit
 bb0:
+    StorageLive(_1)
     _1 = Not(true)
+    StorageLive(_2)
     _2 = Neg(5_i8)
+    StorageLive(_3)
     _0 = -1.5_f32
+    StorageDead(_3)
+    StorageDead(_2)
+    StorageDead(_1)
     return

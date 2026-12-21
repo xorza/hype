@@ -224,7 +224,16 @@ impl Machine {
                 }
                 self.fuel -= 1;
                 let nth = index::to_usize(nth);
-                let Statement::Assign(place, value) = mir.statements[nth];
+                let (place, value) = match mir.statements[nth] {
+                    Statement::Assign(place, value) => (place, value),
+                    // No byte of it is set: it begins with its call, or after it ended.
+                    Statement::StorageLive(_) => continue,
+                    Statement::StorageDead(local) => {
+                        let local = AllocationId::new(locals + local.index());
+                        self.memory.unset(local);
+                        continue;
+                    }
+                };
                 match self.assign(program, mir, locals, place, value) {
                     Ok(()) => {}
                     Err(Stop::Panic(kind)) => {
@@ -246,7 +255,10 @@ impl Machine {
                 Some(Outcome::Undefined { what, at })
             };
             match block.terminator {
-                Terminator::Goto(target) => block_id = target,
+                // No type has a destructor yet: a value that ends calls nothing.
+                Terminator::Goto(target) | Terminator::Drop { next: target, .. } => {
+                    block_id = target;
+                }
                 Terminator::Switch {
                     value,
                     cases,

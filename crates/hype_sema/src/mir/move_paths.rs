@@ -46,6 +46,8 @@ pub(crate) enum Effect {
     Move(Place),
     /// Gives it a value.
     Write(Place),
+    /// Ends what it holds: where its scope ends, or before an assignment gives it another.
+    Drop(Place),
 }
 
 impl MovePaths {
@@ -115,16 +117,31 @@ impl MovePaths {
         self.paths.len()
     }
 
-    /// Whether the body moves a value out of a place anywhere: where it does not, every
-    /// place holds its value wherever it is read.
-    pub(crate) fn has_moves(mir: &Mir) -> bool {
-        let mut has_moves = false;
+    /// How many locals the body had when its paths were found: each has one.
+    pub(crate) fn local_count(&self) -> u32 {
+        index::from_usize(self.locals.len())
+    }
+
+    /// Whether the body moves a value out of a place or ends one anywhere: where it does
+    /// neither, every place holds its value wherever it is read, and no drop is to decide.
+    pub(crate) fn has_ends(mir: &Mir) -> bool {
+        let mut has_ends = false;
         for at in mir.points() {
             Self::effects(mir, at, |effect| {
-                has_moves |= matches!(effect, Effect::Move(_));
+                has_ends |= matches!(effect, Effect::Move(_) | Effect::Drop(_));
             });
         }
-        has_moves
+        has_ends
+    }
+
+    /// The path of a local.
+    pub(crate) fn of_local(&self, local: LocalId) -> MovePathId {
+        self.locals[index::to_usize(local.index())]
+    }
+
+    /// The path of a field of a path, where some statement moves the field or a part of it.
+    pub(crate) fn field(&self, path: MovePathId, field: u32) -> Option<MovePathId> {
+        self.fields.get(&(path, field)).copied()
     }
 
     pub(crate) fn parent(&self, path: MovePathId) -> Option<MovePathId> {
@@ -142,13 +159,13 @@ impl MovePaths {
     }
 
     pub(crate) fn find(&self, mir: &Mir, place: Place) -> Found {
-        let mut path = self.locals[index::to_usize(place.local.index())];
+        let mut path = self.of_local(place.local);
         for &step in mir.projection(place) {
             let inner = match step {
-                Projection::Field(field) => self.fields.get(&(path, field)),
+                Projection::Field(field) => self.field(path, field),
                 Projection::Deref => None,
             };
-            let Some(&inner) = inner else {
+            let Some(inner) = inner else {
                 return Found {
                     path,
                     is_exact: false,
@@ -163,7 +180,8 @@ impl MovePaths {
     }
 
     /// What the statement or the end of a block at a point does with the places it names, in
-    /// the order it does it: its operands as written, then what it writes.
+    /// the order it does it: its operands as written, then what it writes. A local's storage
+    /// begins and ends around every use of it, and does nothing to what it holds.
     pub(crate) fn effects(mir: &Mir, at: Point, mut each: impl FnMut(Effect)) {
         let of = |operand: &Operand| match *operand {
             Operand::Copy(place) => Some(Effect::Read(place)),
@@ -171,9 +189,10 @@ impl MovePaths {
             Operand::Const(_) => None,
         };
         let block = &mir.blocks[at.block];
-        if let Some(&Statement::Assign(place, value)) =
-            mir.statements(at.block).get(index::to_usize(at.statement))
-        {
+        if let Some(&statement) = mir.statements(at.block).get(index::to_usize(at.statement)) {
+            let Statement::Assign(place, value) = statement else {
+                return;
+            };
             match value {
                 Rvalue::Use(operand) | Rvalue::Unary { operand, .. } => {
                     of(&operand).into_iter().for_each(&mut each);
@@ -198,6 +217,7 @@ impl MovePaths {
                 mir.operands(args).iter().filter_map(of).for_each(&mut each);
                 each(Effect::Write(dest));
             }
+            Terminator::Drop { place, .. } => each(Effect::Drop(place)),
             Terminator::Goto(_) | Terminator::Return => {}
         }
     }
@@ -241,13 +261,13 @@ fn still(n: u32) -> u32 { n + 1 }";
                 .unwrap()
                 .1
         };
-        assert!(!MovePaths::has_moves(body("still")));
+        assert!(!MovePaths::has_ends(body("still")));
 
         // The result, the three parameters, a `()` of each call and the sum of the first two
         // fields are locals 0 to 6. `_1.inner` and `_1.inner.b` follow `_1`, so `_2` is the
         // path 4 and `_3` the path 5.
         let mir = body("paths");
-        assert!(MovePaths::has_moves(mir));
+        assert!(MovePaths::has_ends(mir));
         let paths = MovePaths::new(mir);
         assert_eq!(paths.len(), 9);
         let path = MovePathId::new;
@@ -255,7 +275,10 @@ fn still(n: u32) -> u32 { n + 1 }";
             let mut found = None;
             for at in mir.points() {
                 MovePaths::effects(mir, at, |effect| {
-                    let (Effect::Read(place) | Effect::Move(place) | Effect::Write(place)) = effect;
+                    let (Effect::Read(place)
+                    | Effect::Move(place)
+                    | Effect::Write(place)
+                    | Effect::Drop(place)) = effect;
                     let mut dump = String::new();
                     mir.dump_place(&program, place, &mut dump);
                     if dump == text {

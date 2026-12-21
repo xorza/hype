@@ -1,0 +1,154 @@
+struct Pack { weight: u32 }
+struct Player { hp: i32, pack: Pack, spare: Pack }
+
+fn make(weight: u32) -> Pack { Pack(weight: weight) }
+fn keep(pack: Pack) { pack.drop() }
+fn weigh(pack: &Pack) -> u32 { pack.weight }
+fn is_heavy(pack: Pack) -> bool { pack.weight > 9 }
+
+fn scalars(n: u32) -> u32 {
+    let twice = n + n
+    twice
+}
+
+fn scope_ends(n: u32) {
+    let first = make(n)
+    let second = make(1)
+}
+
+fn hidden(n: u32) -> u32 {
+    let pack = make(n)
+    let pack = make(pack.weight)
+    pack.weight
+}
+
+fn on_one_branch(flag: bool) {
+    let pack = make(1)
+    if flag {
+        keep(pack.move())
+    }
+}
+
+fn on_both_branches(flag: bool, pack: Pack) {
+    if flag {
+        keep(pack.move())
+    } else {
+        pack.drop()
+    }
+}
+
+fn a_part(flag: bool, player: Player) {
+    if flag {
+        keep(player.pack.move())
+    }
+}
+
+fn a_part_always(player: Player) -> Pack {
+    player.spare.move()
+}
+
+fn temporary_in_a_statement(n: u32) -> u32 {
+    make(n).drop()
+    let weight = make(n).weight
+    weight
+}
+
+fn temporary_at_the_end(n: u32) -> u32 {
+    let pack = make(n)
+    make(pack.weight).weight
+}
+
+fn temporary_in_a_condition(n: u32) -> u32 {
+    let pack = make(n)
+    if is_heavy(make(n)) {
+        return pack.weight
+    }
+    while weigh(&pack) > make(n).weight {
+        keep(make(1))
+    }
+    0
+}
+
+fn leaves(n: u32) -> u32 {
+    let outer = make(n)
+    mut turn = 0_u32
+    loop {
+        let inner = make(turn)
+        {
+            let innermost = make(1)
+            turn += 1
+            if turn == 2 {
+                continue
+            }
+            if turn == n {
+                break
+            }
+            if turn > 9 {
+                return innermost.weight
+            }
+        }
+        keep(inner.move())
+    }
+    outer.weight
+}
+
+fn moved_in_a_loop(mut pack: Pack, n: u32) {
+    mut turn = 0_u32
+    while turn < n {
+        keep(pack.move())
+        pack = make(turn)
+        turn += 1
+    }
+}
+
+struct Team { lead: Player, size: u32, bench: Pack }
+
+fn store(player: Player) { player.drop() }
+
+fn a_part_of_a_part(flag: bool, team: Team) {
+    if flag {
+        keep(team.lead.pack.move())
+    }
+}
+
+fn a_part_or_the_whole(flag: bool, other: bool, player: Player) {
+    if flag {
+        keep(player.pack.move())
+    } else if other {
+        store(player.move())
+    }
+}
+
+fn flag_in_a_loop(n: u32) {
+    mut turn = 0_u32
+    while turn < n {
+        let pack = make(turn)
+        if turn == 1 {
+            keep(pack.move())
+        }
+        turn += 1
+    }
+}
+
+fn assigned(mut pack: Pack, n: u32) {
+    pack = make(n)
+    pack = pack.move()
+}
+
+fn assigned_from_a_place(mut pack: Pack, other: Pack, mut player: Player) {
+    pack = other.move()
+    player.pack = pack.move()
+    pack = player.spare.move()
+    player = Player(hp: 1, pack: pack.move(), spare: make(2))
+}
+
+fn assigned_from_itself(flag: bool, mut player: Player) {
+    player.pack = player.spare.move()
+    if flag {
+        player.spare = make(1)
+    }
+}
+
+fn assigned_through(player: &mut Player) {
+    player.pack = make(3)
+}

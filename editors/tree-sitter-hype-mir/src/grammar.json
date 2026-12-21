@@ -124,7 +124,7 @@
               },
               {
                 "type": "SYMBOL",
-                "name": "assign"
+                "name": "_statement"
               },
               {
                 "type": "STRING",
@@ -155,6 +155,23 @@
       "type": "PATTERN",
       "value": "bb[0-9]+:"
     },
+    "_statement": {
+      "type": "CHOICE",
+      "members": [
+        {
+          "type": "SYMBOL",
+          "name": "assign"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "storage_live"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "storage_dead"
+        }
+      ]
+    },
     "assign": {
       "type": "SEQ",
       "members": [
@@ -180,6 +197,56 @@
         }
       ]
     },
+    "storage_live": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "STRING",
+          "value": "StorageLive"
+        },
+        {
+          "type": "STRING",
+          "value": "("
+        },
+        {
+          "type": "FIELD",
+          "name": "local",
+          "content": {
+            "type": "SYMBOL",
+            "name": "local_id"
+          }
+        },
+        {
+          "type": "STRING",
+          "value": ")"
+        }
+      ]
+    },
+    "storage_dead": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "STRING",
+          "value": "StorageDead"
+        },
+        {
+          "type": "STRING",
+          "value": "("
+        },
+        {
+          "type": "FIELD",
+          "name": "local",
+          "content": {
+            "type": "SYMBOL",
+            "name": "local_id"
+          }
+        },
+        {
+          "type": "STRING",
+          "value": ")"
+        }
+      ]
+    },
     "_terminator": {
       "type": "CHOICE",
       "members": [
@@ -194,6 +261,10 @@
         {
           "type": "SYMBOL",
           "name": "call"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "drop"
         },
         {
           "type": "SYMBOL",
@@ -378,6 +449,39 @@
         {
           "type": "STRING",
           "value": ")"
+        },
+        {
+          "type": "STRING",
+          "value": " -> "
+        },
+        {
+          "type": "FIELD",
+          "name": "next",
+          "content": {
+            "type": "SYMBOL",
+            "name": "block_id"
+          }
+        }
+      ]
+    },
+    "drop": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "STRING",
+          "value": "drop"
+        },
+        {
+          "type": "STRING",
+          "value": " "
+        },
+        {
+          "type": "FIELD",
+          "name": "place",
+          "content": {
+            "type": "SYMBOL",
+            "name": "place"
+          }
         },
         {
           "type": "STRING",
