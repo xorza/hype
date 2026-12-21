@@ -26,4 +26,6 @@ fn main() {
     fail a
     with Clock = a { }
     comptime if true { }
+    await main()
+    let t = "${a}"
 }

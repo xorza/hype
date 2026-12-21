@@ -19,40 +19,63 @@ unsafe struct U {}
 err_items.hype:8:19: error: expected `fn`, found `struct`
 pub unsafe extern struct T {}
                   ^^^^^^
-err_items.hype:10:5: error: an item cannot stand inside a body
+err_items.hype:9:8: error: the words before `fn` stand in one order: `pub async unsafe extern fn`
+unsafe async fn a() { }
+       ^^^^^
+err_items.hype:10:8: error: the words before `fn` stand in one order: `pub async unsafe extern fn`
+extern unsafe fn b()
+       ^^^^^^
+err_items.hype:11:7: error: the words before `fn` stand in one order: `pub async unsafe extern fn`
+async pub fn c() { }
+      ^^^
+err_items.hype:12:7: error: the words before `fn` stand in one order: `pub async unsafe extern fn`
+async async fn d() { }
+      ^^^^^
+err_items.hype:13:1: error: expected an item, found `async`
+async struct E {}
+^^^^^
+err_items.hype:15:5: error: an item cannot stand inside a body
     struct S { }
     ^^^^^^
-err_items.hype:11:5: error: an item cannot stand inside a body
+err_items.hype:16:5: error: an item cannot stand inside a body
     fn inner(a: i32) -> i32 {
     ^^
-err_items.hype:14:5: error: an item cannot stand inside a body
+err_items.hype:19:5: error: an item cannot stand inside a body
     pub unsafe fn other() { }
     ^^^
-err_items.hype:15:5: error: an item cannot stand inside a body
+err_items.hype:20:5: error: an item cannot stand inside a body
     @test use a.b
     ^
-err_items.hype:15:11: error: an attribute or `pub` cannot stand before this
+err_items.hype:20:11: error: an attribute or `pub` cannot stand before this
     @test use a.b
           ^^^
 
 File
   items:
     Error
-    Fn visibility=Private safety=Safe linkage=Own name=f
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=f
       body: Block
     Error
-    Fn visibility=Private safety=Safe linkage=Own name=g
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=g
       body: Block
-    Fn visibility=Private safety=Safe linkage=Own name=h
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=h
       body: Block
     Error
     Error
     Error
-    Fn visibility=Private safety=Safe linkage=Own name=outer
+    Fn visibility=Private asyncness=Async safety=Unsafe linkage=Own name=a
+      body: Block
+    Fn visibility=Private asyncness=Plain safety=Unsafe linkage=Extern name=b
+    Fn visibility=Public asyncness=Async safety=Safe linkage=Own name=c
+      body: Block
+    Fn visibility=Private asyncness=Async safety=Safe linkage=Own name=d
+      body: Block
+    Error
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=outer
       body: Block
         statements:
           Struct visibility=Private name=S
-          Fn visibility=Private safety=Safe linkage=Own name=inner
+          Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=inner
             params:
               Param mutability=Shared name=a
                 ty: Name i32
@@ -60,14 +83,14 @@ File
             body: Block
               statements:
                 Name a
-          Fn visibility=Public safety=Unsafe linkage=Own name=other
+          Fn visibility=Public asyncness=Plain safety=Unsafe linkage=Own name=other
             body: Block
           Use
             path: Field name=b
               base: Name a
           Let
             pattern: Name f
-            value: FnType
+            value: FnType asyncness=Plain
               params:
                 Name i32
               ret: Name i32

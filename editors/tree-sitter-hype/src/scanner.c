@@ -4,28 +4,14 @@
 // statement, unless the next line starts with `.`, `)` or `]`. Here the parser says whether a
 // statement may end, which is the same question for a text the compiler accepts.
 //
-// A comma goes on a `uses` list only before a name with no `:` after it (`Parser::uses`), so
-// `f: fn() uses Out, n: i32` is two parameters.
+// A comma goes on the `uses` list of a function type only before `impl` or `dyn`
+// (`Parser::uses`), so `f: fn() uses dyn Out, n: i32` is two parameters.
 
 #include "tree_sitter/parser.h"
 
 enum TokenType {
     NEWLINE,
     EFFECT_COMMA,
-};
-
-// `TokenKind::of_word`: the words that are no name. `KEYWORDS` of `grammar.js` holds all but `_`.
-static const char *const NOT_NAMES[] = {
-    "_",      "break", "catch",  "comptime", "continue", "defer", "dyn",    "effect", "else",
-    "enum",   "extern", "fail",  "false",    "fn",       "for",   "if",     "impl",   "in",
-    "let",    "loop",  "match",  "move",     "mut",      "pub",   "return", "struct", "trait",
-    "true",   "unsafe", "use",   "uses",     "while",    "with",
-};
-
-enum {
-    NOT_NAME_COUNT = sizeof(NOT_NAMES) / sizeof(NOT_NAMES[0]),
-    // `comptime` and `continue`.
-    NOT_NAME_LEN_MAX = 8,
 };
 
 void *tree_sitter_hype_external_scanner_create(void) {
@@ -52,12 +38,8 @@ static bool is_blank(int32_t c) {
     return c == ' ' || c == '\t' || c == '\r';
 }
 
-static bool starts_word(int32_t c) {
-    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';
-}
-
 static bool is_word_part(int32_t c) {
-    return starts_word(c) || (c >= '0' && c <= '9');
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
 }
 
 // Passes blanks, line ends and comments. False where it stops after a lone `/`, which it has
@@ -80,31 +62,15 @@ static bool skip_trivia(TSLexer *lexer) {
     }
 }
 
-// Takes a word and says whether it is a name.
-static bool scan_name(TSLexer *lexer) {
-    char word[NOT_NAME_LEN_MAX + 1];
-    unsigned len = 0;
-    while (is_word_part(lexer->lookahead)) {
-        if (len <= NOT_NAME_LEN_MAX) {
-            word[len] = (char)lexer->lookahead;
-        }
-        len += 1;
-        lexer->advance(lexer, false);
-    }
-    if (len > NOT_NAME_LEN_MAX) {
-        return true;
-    }
-    for (unsigned i = 0; i < NOT_NAME_COUNT; i += 1) {
-        const char *not_name = NOT_NAMES[i];
-        unsigned at = 0;
-        while (at < len && not_name[at] == word[at]) {
-            at += 1;
-        }
-        if (at == len && not_name[at] == '\0') {
+// Takes the word here where it is `word`, and says whether it was.
+static bool scan_word(TSLexer *lexer, const char *word) {
+    for (; *word != '\0'; word += 1) {
+        if (lexer->lookahead != *word) {
             return false;
         }
+        lexer->advance(lexer, false);
     }
-    return true;
+    return !is_word_part(lexer->lookahead);
 }
 
 bool tree_sitter_hype_external_scanner_scan(void *payload, TSLexer *lexer, const bool *valid_symbols) {
@@ -128,14 +94,11 @@ bool tree_sitter_hype_external_scanner_scan(void *payload, TSLexer *lexer, const
         lexer->advance(lexer, false);
         lexer->mark_end(lexer);
         lexer->result_symbol = EFFECT_COMMA;
-        if (!skip_trivia(lexer) || !starts_word(lexer->lookahead) || !scan_name(lexer)) {
+        if (!skip_trivia(lexer)) {
             return false;
         }
-        // A line end after the name is a token of its own, or none: either way no `:`.
-        while (is_blank(lexer->lookahead)) {
-            lexer->advance(lexer, false);
-        }
-        return lexer->lookahead != ':';
+        // The two words start with different letters, so one is tried.
+        return scan_word(lexer, lexer->lookahead == 'i' ? "impl" : "dyn");
     }
 
     return false;

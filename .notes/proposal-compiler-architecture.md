@@ -2042,6 +2042,43 @@ The batches follow what each stands on, and three things come before their first
 - **A batch that held two things is two**, a letter each, so every commit ends at a command
   that does something new and the numbers other sections name stay.
 
+## Batch 6b: What is built, brought to `DESIGN.md`
+
+`DESIGN.md` has moved on since the lexer, the parser, the checker and the driver were written,
+and each item here is a place where one of them now does otherwise than it says. What it says
+of moves and methods is the third item of batch 7a. A form the parser does not read yet waits
+for the batch that gives it a meaning, where its item stands: a default of a type parameter
+and `@must_close` on one in 9a, `dependencies` in 10a, `trait Ord: Eq` in 10b, `...` and
+`--target` on `check` and `interpret` in 13a, `///`, `"""`, `char`'s type and `main`'s result
+in 15. The line table and `--strip` are their own proposal, as Out of scope has it, and so are
+the checks of `async` and `await`, which the parser reads.
+
+- [ ] `char` is a name the language declares, `Builtin::Unchecked` until batch 15 gives it a
+  type, and the editors' lists of those names gain it. Tests: an item, a field, a parameter, a
+  binding and a `use` named `char`, each `SemaError::ReservedName`.
+- [ ] The manifest's keys: `name`, required and checked as `owner.package`, with one in each
+  package of `examples/` and the corpus; `version`, a string the manifest keeps; `dependencies`
+  and `pins`, which the reader knows and reports as `SemaError::Unsupported` until batch 10a
+  reads them, where `ManifestError::UnknownKey` says today that no manifest has them. An
+  executable takes the package's part of `name`, where the driver takes the folder's. Tests: a
+  manifest with no `name`, an empty one and a name of one part, each its error; a `version`
+  that is no string; `build/<target>/game` for `name = "mona.game"` in a folder of another
+  name, and built from `.`.
+- [ ] An external function is written `unsafe extern fn`: `Linkage` and the new mark checked
+  together, every `extern fn` of the tests, the corpus, `examples/`, `README.md` and the editor
+  grammars rewritten. Tests: a bare `extern fn`, its error and the fix it names.
+- [ ] The parser reads `unsafe impl Send for Arena {}` and the `+ Send` and `+ Sync` that end
+  a `fn` type and a `dyn Trait`. `Node::Impl` gains `safety`. `Node::FnType` gains `marks`,
+  the names after its `+`, its result read from the prefix operators down, so the `+` is the
+  type's; `dyn Shape + Send` is a `Node::Dyn` of the trait and its marks, where `UnaryOp::Dyn`
+  leaves the `+` to the operators and `&fn(&mut T) + Sync` is read as the sum of a reference
+  and `Sync`. The checker reports each as `SemaError::Unsupported`, as threads are out of
+  scope, and the grammars under `editors/` follow. Cost: a result that is itself a `dyn Trait`
+  with a mark takes the `+` for its own. Tests: the tree of `&fn(&mut T) + Sync`,
+  `Box[dyn Shape + Send]` and
+  `Box[async fn(&Request) -> Response uses dyn Net + Send + Sync]`, and of the impl; a bound
+  `T: Eq + Show` stays the operator's; `unsafe struct`, its error as today.
+
 ## Batch 7a: References and moves
 
 - [ ] A reference in the interpreter is a `Pointer`, and one used past its target's life is
@@ -2138,9 +2175,6 @@ The batches follow what each stands on, and three things come before their first
 
 ## Batch 10a: Packages and the library's items
 
-- [ ] The manifest's `name`, required and checked as `owner.package`, with one in each
-  package of `examples/`, the library and the corpus. Tests: a manifest with none, an empty
-  one and a name of one part, each its error.
 - [ ] The manifest's `dependencies`; `Session::load` over them, depth first, each folder once, a
   cycle `LoadError::Cycle`; a `use` path that starts with a dependency's name. Tests: the exact
   `Manifest` of one and of two dependencies, and each malformed value; a path into a dependency
@@ -2232,9 +2266,6 @@ The batches follow what each stands on, and three things come before their first
   a block, refused; an `unsafe fn` of a trait called through a bound and a `dyn` outside a
   block, and an impl that writes it `fn`, or `unsafe fn` where the trait has `fn`, each its
   error.
-- [ ] An external function is written `unsafe extern fn`: `Linkage` and the new mark checked
-  together, every `extern fn` of the tests, the corpus, `README.md` and the editor grammars
-  rewritten. Tests: a bare `extern fn`, its error and the fix it names.
 - [ ] `...` as an external function's last parameter: the parser and `Node::Fn`, the types an
   argument past it takes, and the target's rule for the call in the backend. Tests: `open`
   with a mode creates a file with that mode, on each target; the exact code of a call on
@@ -2276,8 +2307,8 @@ The batches follow what each stands on, and three things come before their first
 ## Batch 14: Effects
 
 - [ ] `effect` declarations, their impls, `E.op(…)`; `uses` on a function, a trait method, an
-  `extern fn` and a `fn` type, each effect `impl` or `dyn`, with the list's rule in the
-  parser, and `examples/` and the corpus rewritten; a call's effects within its function's; a closure's effects
+  `extern fn` and a `fn` type, each effect the `Node::UsedEffect` the parser reads, `impl`,
+  `dyn` or bare; a call's effects within its function's; a closure's effects
   inferred and joined to the call it is passed to. Tests: each line of `DESIGN.md`'s Side
   effects example; an impl that misses an operation, and one that declares an effect; an effect
   written as a type; a closure with an effect stored in a field whose type names none, allowed, and one that names it, the caller's to supply; a private
@@ -2317,10 +2348,6 @@ The batches follow what each stands on, and three things come before their first
   the file. Tests: the tree of a documented struct, field, variant and method, and of a file
   under `//!`; `////` a comment; a `///` before a statement, at a block's end and at a file's
   end, and a `//!` below an item, each its error.
-- [ ] `${expr}`: a substitution opens at `${` in the lexer, `{{` and `}}` are two braces
-  each, `\$` is an escape; the grammars under `editors/`, `examples/` and the corpus are
-  rewritten. Tests: `"${a} {b} $c"` to its pieces, one substitution and the rest text;
-  `"\${a}"` the text `${a}`; `"${"` its error.
 - [ ] `"""` blocks: the lexer's token over lines, the indentation taken, `${expr}` as an
   ordinary literal's substitution. Tests: a block to its exact text, with a `{`, a `"` and a
   `\` inside, indented by spaces and by none; four quotes around `"""`; a block with a
@@ -2497,6 +2524,21 @@ The batches follow what each stands on, and three things come before their first
 - **Batch 7a, the interpreter unsets a local's bytes where its storage ends**, as rustc's
   ends the local's allocation: a read past it is `Undefined::Unset`, which the item on
   references stands on. A storage statement costs a step of fuel, as any statement.
+- **Batch 6b, the parser reads what `DESIGN.md`'s examples now hold**, ahead of the batches
+  that check it, as every fenced example is parsed whole: `${expr}` and `\$`, batch 15's
+  item; `uses impl E` and `uses dyn E`, batch 14's; `async fn`, `await` and an `async`
+  closure, which no batch holds. The checker reports each as `SemaError::Unsupported`.
+- **Batch 6b, a function's own `uses` goes on past every comma**, and the rule of `impl` or
+  `dyn` after the comma is the function type's alone, as Decisions has it: so an external
+  function lists its bare effects, `uses Out, Err`. An effect is a path, read as `use` reads
+  one, so a `+ Send` after it is not the effect's.
+- **Batch 6b, `await` takes everything to its right**, an assignment too, as a closure takes
+  its body: `await total += size(url)` is one mark over the statement. `DESIGN.md` has it
+  written first in the expression it covers; written after an operator it covers the rest of
+  that expression, and whether that is an error is left to the proposal that checks `async`.
+- **Batch 6b, the words before `fn` are read in any order and reported out of theirs**,
+  `SyntaxErrorKind::WordOrder`, so `unsafe async fn` is one error that names the order and
+  the function is still read.
 
 ## Decisions
 

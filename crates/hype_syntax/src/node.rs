@@ -141,6 +141,15 @@ tags! {
 }
 
 tags! {
+    /// Whether a function may wait, and is called under `await`.
+    Asyncness {
+        Plain,
+        /// `async fn`
+        Async,
+    }
+}
+
+tags! {
     /// Whether a function is called only in an `unsafe` block.
     Safety {
         Safe,
@@ -155,6 +164,18 @@ tags! {
         Own,
         /// `extern fn`: a function of another language's library.
         Extern,
+    }
+}
+
+tags! {
+    /// How a function is passed the implementation of an effect it uses.
+    Passing {
+        /// `uses Out`: an external function is passed none.
+        Bare,
+        /// `uses impl Fs`: by its type, the function compiled for each.
+        Impl,
+        /// `uses dyn Out`: through a table.
+        Dyn,
     }
 }
 
@@ -272,6 +293,7 @@ nodes! {
     Fn {
         attributes: NodeList,
         visibility: Visibility,
+        asyncness: Asyncness,
         safety: Safety,
         linkage: Linkage,
         name: TokenId,
@@ -281,6 +303,8 @@ nodes! {
         uses: NodeList,
         body: Option<NodeId>,
     },
+    /// `impl Fs` or `dyn Out` after `uses`, or `Out` alone. `effect` is its path.
+    UsedEffect { passing: Passing, effect: NodeId },
     /// `mut n: i32`, a parameter of a function.
     Param { mutability: Mutability, name: TokenId, ty: NodeId },
     /// `T` or `T: Shape`, a generic parameter that is a type.
@@ -374,12 +398,15 @@ nodes! {
     Comptime { inner: NodeId },
     /// `with Fs = value { … }`
     With { effect: NodeId, value: NodeId, body: NodeId },
-    Closure { capture: Capture, params: NodeList, body: NodeId },
+    /// `async move |x| x`
+    Closure { asyncness: Asyncness, capture: Capture, params: NodeList, body: NodeId },
     ClosureParam { pattern: NodeId, ty: Option<NodeId> },
     Return { value: Option<NodeId> },
     Break,
     Continue,
     Fail { value: NodeId },
+    /// `await value`: a mark over every `async` call in `value`.
+    Await { value: NodeId },
     Unary { op: UnaryOp, operand: NodeId },
     Binary { op: BinaryOp, lhs: NodeId, rhs: NodeId },
     /// `value else otherwise`
@@ -394,8 +421,8 @@ nodes! {
     Bracket { base: NodeId, args: NodeList },
     /// `a.b`: a field, a method, a variant or a module's member. `name` is a name or `move`.
     Field { base: NodeId, name: TokenId },
-    /// `fn(&T) -> bool uses Out`, the type of a closure.
-    FnType { params: NodeList, ret: Option<NodeId>, uses: NodeList },
+    /// `fn(&T) -> bool uses dyn Out`, the type of a closure, and `async fn(A) -> R`.
+    FnType { asyncness: Asyncness, params: NodeList, ret: Option<NodeId>, uses: NodeList },
     /// `mut name`, in a pattern.
     MutBind { name: TokenId },
     /// `_`, in a pattern.

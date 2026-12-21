@@ -1,6 +1,6 @@
 File
   items:
-    Fn visibility=Private safety=Safe linkage=Own name=area
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=area
       params:
         Param mutability=Shared name=w
           ty: Name i32
@@ -12,12 +12,12 @@ File
           Binary op=Mul
             lhs: Name w
             rhs: Name h
-    Fn visibility=Private safety=Safe linkage=Own name=count
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=count
       params:
         Param mutability=Mutable name=n
           ty: Name i32
       ret: Name i32
-    Fn visibility=Public safety=Safe linkage=Own name=load
+    Fn visibility=Public asyncness=Plain safety=Safe linkage=Own name=load
       params:
         Param mutability=Shared name=path
           ty: Unary op=Ref
@@ -28,15 +28,17 @@ File
           Name Config
           Name Error
       uses:
-        Name Fs
-        Name Net
+        UsedEffect passing=Impl
+          effect: Name Fs
+        UsedEffect passing=Dyn
+          effect: Name Net
       body: Block
         statements:
           Call
             callee: Name parse
             args:
               Name path
-    Fn visibility=Private safety=Safe linkage=Own name=total
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=total
       generics:
         TypeParam name=T
           bound: Name Shape
@@ -48,7 +50,7 @@ File
               items:
                 Name T
       ret: Name f32
-    Fn visibility=Private safety=Safe linkage=Own name=fill
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=fill
       generics:
         TypeParam name=T
         ValueParam name=N
@@ -61,7 +63,7 @@ File
               args:
                 Name T
                 Name N
-    Fn visibility=Private safety=Safe linkage=Extern name=write
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Extern name=write
       params:
         Param mutability=Shared name=fd
           ty: Name i32
@@ -72,8 +74,13 @@ File
           ty: Name usize
       ret: Name isize
       uses:
-        Name Out
-    Fn visibility=Private safety=Unsafe linkage=Own name=first
+        UsedEffect passing=Bare
+          effect: Name Out
+        UsedEffect passing=Bare
+          effect: Field name=Err
+            base: Field name=io
+              base: Name std
+    Fn visibility=Private asyncness=Plain safety=Unsafe linkage=Own name=first
       params:
         Param mutability=Shared name=p
           ty: Unary op=Deref
@@ -83,10 +90,86 @@ File
         statements:
           Unary op=Deref
             operand: Name p
-    Fn visibility=Public safety=Unsafe linkage=Extern name=close
+    Fn visibility=Public asyncness=Plain safety=Unsafe linkage=Extern name=close
       params:
         Param mutability=Shared name=fd
           ty: Name i32
       ret: Name i32
-    Fn visibility=Private safety=Safe linkage=Own name=main
+    Fn visibility=Private asyncness=Async safety=Safe linkage=Own name=fetch
+      params:
+        Param mutability=Shared name=url
+          ty: Unary op=Ref
+            operand: Name Str
+      ret: Name Bytes
+      uses:
+        UsedEffect passing=Impl
+          effect: Name Net
+    Fn visibility=Public asyncness=Async safety=Unsafe linkage=Extern name=wait
+      params:
+        Param mutability=Shared name=fd
+          ty: Name i32
+      ret: Name i32
+    Fn visibility=Private asyncness=Async safety=Safe linkage=Own name=crawl
+      params:
+        Param mutability=Shared name=heap
+          ty: Name Heap
+        Param mutability=Shared name=url
+          ty: Unary op=Ref
+            operand: Name Str
+      uses:
+        UsedEffect passing=Impl
+          effect: Name Net
+      body: Block
+        statements:
+          Let
+            pattern: Name page
+            value: Await
+              value: Call
+                callee: Name fetch
+                args:
+                  Name url
+          Let
+            pattern: Name n
+            value: Await
+              value: Try
+                value: Call
+                  callee: Field name=read
+                    base: Name Net
+                  args:
+                    Name s
+                    Unary op=RefMut
+                      operand: Name buf
+          Await
+            value: Binary op=AddAssign
+              lhs: Name total
+              rhs: Else
+                value: Call
+                  callee: Name size
+                  args:
+                    Name url
+                otherwise: Int 0
+          Binary op=Assign
+            lhs: Name total
+            rhs: Binary op=Add
+              lhs: Call
+                callee: Name left
+              rhs: Await
+                value: Binary op=Mul
+                  lhs: Call
+                    callee: Name right
+                  rhs: Int 2
+          If
+            condition: Await
+              value: Call
+                callee: Name ready
+            then: Block
+              statements:
+                Return
+                  value: Await
+                    value: Call
+                      callee: Name last
+          Await
+            value: Call
+              callee: Name next
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=main
       body: Block

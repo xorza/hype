@@ -2,6 +2,7 @@
 
 (fn
   "pub"? @context
+  "async"? @context
   "unsafe"? @context
   "extern"? @context
   "fn" @context

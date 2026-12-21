@@ -1,5 +1,5 @@
 use hype_collections::index;
-use hype_syntax::{Linkage, Node, NodeId, NodeList, Safety};
+use hype_syntax::{Asyncness, Linkage, Node, NodeId, NodeList, Safety};
 
 use crate::program::Program;
 use crate::program::builtin::Builtin;
@@ -92,6 +92,7 @@ impl Collector<'_> {
         let (kind, name, visibility) = match ast.node(item) {
             Node::Fn {
                 visibility,
+                asyncness,
                 safety,
                 linkage,
                 name,
@@ -110,8 +111,11 @@ impl Collector<'_> {
                     return;
                 }
                 // An external function is called in an `unsafe` block with the mark and
-                // without it; one of the program's own with it is not checked yet.
-                if (safety, linkage) == (Safety::Unsafe, Linkage::Own) {
+                // without it; one of the program's own with it is not checked yet, nor is
+                // one that waits.
+                if (safety, linkage) == (Safety::Unsafe, Linkage::Own)
+                    || asyncness == Asyncness::Async
+                {
                     self.program.errors.push(unsupported);
                 }
                 (kind, name, visibility)

@@ -7,8 +7,8 @@
 // is any operand, and a line end closes a statement wherever one may end, whatever its last token.
 
 // `Power` of `parser/expression.rs`, loosest first. `TAIL` is below them all: a `return`, a
-// `fail`, a closure and a function type take everything to their right that fits. `CLOSURE_PARAM`
-// sits above `|`, so a parameter's type stops at the `|` that closes the list.
+// `fail`, an `await`, a closure and a function type take everything to their right that fits.
+// `CLOSURE_PARAM` sits above `|`, so a parameter's type stops at the `|` that closes the list.
 const POWER = {
   TAIL: -1,
   ASSIGNMENT: 1,
@@ -55,6 +55,8 @@ const ASSIGNMENT_OPS = ["=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<
 
 // `TokenKind::is_word`: what a manifest's key may be, beside a name.
 const KEYWORDS = [
+  "async",
+  "await",
   "break",
   "catch",
   "comptime",
@@ -125,8 +127,8 @@ function comptimeBinding($) {
 module.exports = grammar({
   name: "hype",
 
-  // `src/scanner.c`: the line end that closes a statement, and the comma that goes on a `uses`
-  // list where the list around it has commas of its own.
+  // `src/scanner.c`: the line end that closes a statement, and the comma that goes on the `uses`
+  // list of a function type, where the list around it has commas of its own.
   externals: ($) => [$._newline, $._effect_comma],
 
   extras: ($) => [/[ \t\r\n]/, $.comment],
@@ -166,6 +168,7 @@ module.exports = grammar({
       seq(
         optional($._attributes),
         optional(field("visibility", "pub")),
+        optional(field("asyncness", "async")),
         optional(field("safety", "unsafe")),
         optional(field("linkage", "extern")),
         "fn",
@@ -197,15 +200,23 @@ module.exports = grammar({
 
     value_param: ($) => seq("comptime", field("name", $.name), ":", field("ty", $._operand)),
 
-    // Right: an effect that is a function type with effects of its own takes the commas.
+    // `UsesOf::Function`: every comma goes on.
     _uses: ($) =>
+      seq("uses", field("uses", $.used_effect), repeat(seq(",", field("uses", $.used_effect)))),
+
+    // `UsesOf::FnType`: a comma goes on before `impl` or `dyn`. Right: an effect that is a
+    // function type with effects of its own takes the commas.
+    _type_uses: ($) =>
       prec.right(
         seq(
           "uses",
-          field("uses", $._operand),
-          repeat(seq(alias($._effect_comma, ","), field("uses", $._operand))),
+          field("uses", $.used_effect),
+          repeat(seq(alias($._effect_comma, ","), field("uses", $.used_effect))),
         ),
       ),
+
+    used_effect: ($) =>
+      seq(optional(field("passing", choice("impl", "dyn"))), field("effect", $._postfix)),
 
     struct: ($) =>
       seq(
@@ -367,6 +378,7 @@ module.exports = grammar({
         $.break,
         $.continue,
         $.fail,
+        $.await,
         $.fn_type,
         $.mut_bind,
       ),
@@ -506,6 +518,7 @@ module.exports = grammar({
       prec.right(
         POWER.TAIL,
         seq(
+          optional(field("asyncness", "async")),
           optional(field("capture", "move")),
           choice("||", seq("|", commaList(field("params", $.closure_param)), "|")),
           field("body", $._expression),
@@ -526,16 +539,19 @@ module.exports = grammar({
 
     fail: ($) => prec.right(POWER.TAIL, seq("fail", field("value", $._handled))),
 
+    await: ($) => prec.right(POWER.TAIL, seq("await", field("value", $._expression))),
+
     fn_type: ($) =>
       prec.right(
         POWER.TAIL,
         seq(
+          optional(field("asyncness", "async")),
           "fn",
           "(",
           commaList(field("params", $._operand)),
           ")",
           optional(seq("->", field("ret", $._operand))),
-          optional($._uses),
+          optional($._type_uses),
         ),
       ),
 
@@ -545,21 +561,17 @@ module.exports = grammar({
     // Its text closes on its line. A run of it is above a comment, so `"//"` is a string.
     str: ($) => seq('"', repeat(field("pieces", choice($.str_text, $.subst))), '"'),
 
+    // A `$` is text where no `{` follows it: there the longer `${` is taken.
     str_text: ($) =>
       prec.right(
         repeat1(
-          choice(
-            token.immediate(prec(1, /[^"\\{}\n\r]+/)),
-            $.escape,
-            alias(token.immediate("{{"), $.escape),
-            alias(token.immediate("}}"), $.escape),
-          ),
+          choice(token.immediate(prec(1, /[^"\\$\n\r]+/)), token.immediate("$"), $.escape),
         ),
       ),
 
     subst: ($) =>
       seq(
-        token.immediate("{"),
+        token.immediate("${"),
         field("value", $._expression),
         optional(field("spec", $.fmt_spec)),
         "}",
@@ -574,7 +586,7 @@ module.exports = grammar({
         token.immediate("'"),
       ),
 
-    escape: (_) => token.immediate(/\\([nrt0\\"']|x[0-9a-fA-F]{2}|u\{[0-9a-fA-F]{1,6}\})/),
+    escape: (_) => token.immediate(/\\([nrt0\\"'$]|x[0-9a-fA-F]{2}|u\{[0-9a-fA-F]{1,6}\})/),
 
     int: (_) => token(seq(/[0-9]/, NUMBER_REST)),
 

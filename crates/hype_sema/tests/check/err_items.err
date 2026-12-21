@@ -26,14 +26,17 @@ src/main.hype:17:12: error: the compiler does not check this yet
 fn generic[T](x: T) -> T { x }
            ^
 src/main.hype:19:19: error: the compiler does not check this yet
-fn effects() uses Clock { }
-                  ^^^^^
-src/main.hype:21:1: error: the compiler does not check this yet
+fn effects() uses impl Clock { }
+                  ^^^^^^^^^^
+src/main.hype:20:10: error: the compiler does not check this yet
+async fn waits() { }
+         ^^^^^
+src/main.hype:22:1: error: the compiler does not check this yet
 @derive(Copy)
 ^^^^^^^^^^^^^
-src/main.hype:24:16: error: the compiler does not check this yet
+src/main.hype:25:16: error: the compiler does not check this yet
 struct Generic[T] { x: T }
                ^
-src/main.hype:26:17: error: the compiler does not check this yet
+src/main.hype:27:17: error: the compiler does not check this yet
 struct Fields { @Skip a: i32, b: i32 }
                 ^^^^^

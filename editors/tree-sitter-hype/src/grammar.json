@@ -102,6 +102,14 @@
                   "members": [
                     {
                       "type": "STRING",
+                      "value": "async"
+                    },
+                    {
+                      "type": "STRING",
+                      "value": "await"
+                    },
+                    {
+                      "type": "STRING",
                       "value": "break"
                     },
                     {
@@ -369,6 +377,22 @@
               "content": {
                 "type": "STRING",
                 "value": "pub"
+              }
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
+        },
+        {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "FIELD",
+              "name": "asyncness",
+              "content": {
+                "type": "STRING",
+                "value": "async"
               }
             },
             {
@@ -749,6 +773,43 @@
       ]
     },
     "_uses": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "STRING",
+          "value": "uses"
+        },
+        {
+          "type": "FIELD",
+          "name": "uses",
+          "content": {
+            "type": "SYMBOL",
+            "name": "used_effect"
+          }
+        },
+        {
+          "type": "REPEAT",
+          "content": {
+            "type": "SEQ",
+            "members": [
+              {
+                "type": "STRING",
+                "value": ","
+              },
+              {
+                "type": "FIELD",
+                "name": "uses",
+                "content": {
+                  "type": "SYMBOL",
+                  "name": "used_effect"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "_type_uses": {
       "type": "PREC_RIGHT",
       "value": 0,
       "content": {
@@ -763,7 +824,7 @@
             "name": "uses",
             "content": {
               "type": "SYMBOL",
-              "name": "_operand"
+              "name": "used_effect"
             }
           },
           {
@@ -785,7 +846,7 @@
                   "name": "uses",
                   "content": {
                     "type": "SYMBOL",
-                    "name": "_operand"
+                    "name": "used_effect"
                   }
                 }
               ]
@@ -793,6 +854,44 @@
           }
         ]
       }
+    },
+    "used_effect": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "FIELD",
+              "name": "passing",
+              "content": {
+                "type": "CHOICE",
+                "members": [
+                  {
+                    "type": "STRING",
+                    "value": "impl"
+                  },
+                  {
+                    "type": "STRING",
+                    "value": "dyn"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
+        },
+        {
+          "type": "FIELD",
+          "name": "effect",
+          "content": {
+            "type": "SYMBOL",
+            "name": "_postfix"
+          }
+        }
+      ]
     },
     "struct": {
       "type": "SEQ",
@@ -2152,6 +2251,10 @@
         {
           "type": "SYMBOL",
           "name": "fail"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "await"
         },
         {
           "type": "SYMBOL",
@@ -3938,6 +4041,22 @@
             "members": [
               {
                 "type": "FIELD",
+                "name": "asyncness",
+                "content": {
+                  "type": "STRING",
+                  "value": "async"
+                }
+              },
+              {
+                "type": "BLANK"
+              }
+            ]
+          },
+          {
+            "type": "CHOICE",
+            "members": [
+              {
+                "type": "FIELD",
                 "name": "capture",
                 "content": {
                   "type": "STRING",
@@ -4135,12 +4254,49 @@
         ]
       }
     },
+    "await": {
+      "type": "PREC_RIGHT",
+      "value": -1,
+      "content": {
+        "type": "SEQ",
+        "members": [
+          {
+            "type": "STRING",
+            "value": "await"
+          },
+          {
+            "type": "FIELD",
+            "name": "value",
+            "content": {
+              "type": "SYMBOL",
+              "name": "_expression"
+            }
+          }
+        ]
+      }
+    },
     "fn_type": {
       "type": "PREC_RIGHT",
       "value": -1,
       "content": {
         "type": "SEQ",
         "members": [
+          {
+            "type": "CHOICE",
+            "members": [
+              {
+                "type": "FIELD",
+                "name": "asyncness",
+                "content": {
+                  "type": "STRING",
+                  "value": "async"
+                }
+              },
+              {
+                "type": "BLANK"
+              }
+            ]
+          },
           {
             "type": "STRING",
             "value": "fn"
@@ -4236,7 +4392,7 @@
             "members": [
               {
                 "type": "SYMBOL",
-                "name": "_uses"
+                "name": "_type_uses"
               },
               {
                 "type": "BLANK"
@@ -4315,37 +4471,20 @@
                 "value": 1,
                 "content": {
                   "type": "PATTERN",
-                  "value": "[^\"\\\\{}\\n\\r]+"
+                  "value": "[^\"\\\\$\\n\\r]+"
                 }
+              }
+            },
+            {
+              "type": "IMMEDIATE_TOKEN",
+              "content": {
+                "type": "STRING",
+                "value": "$"
               }
             },
             {
               "type": "SYMBOL",
               "name": "escape"
-            },
-            {
-              "type": "ALIAS",
-              "content": {
-                "type": "IMMEDIATE_TOKEN",
-                "content": {
-                  "type": "STRING",
-                  "value": "{{"
-                }
-              },
-              "named": true,
-              "value": "escape"
-            },
-            {
-              "type": "ALIAS",
-              "content": {
-                "type": "IMMEDIATE_TOKEN",
-                "content": {
-                  "type": "STRING",
-                  "value": "}}"
-                }
-              },
-              "named": true,
-              "value": "escape"
             }
           ]
         }
@@ -4358,7 +4497,7 @@
           "type": "IMMEDIATE_TOKEN",
           "content": {
             "type": "STRING",
-            "value": "{"
+            "value": "${"
           }
         },
         {
@@ -4435,7 +4574,7 @@
       "type": "IMMEDIATE_TOKEN",
       "content": {
         "type": "PATTERN",
-        "value": "\\\\([nrt0\\\\\"']|x[0-9a-fA-F]{2}|u\\{[0-9a-fA-F]{1,6}\\})"
+        "value": "\\\\([nrt0\\\\\"'$]|x[0-9a-fA-F]{2}|u\\{[0-9a-fA-F]{1,6}\\})"
       }
     },
     "int": {

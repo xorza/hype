@@ -7,7 +7,7 @@ err_statement_end.hype:3:7: error: expected the end of the line, found a name
 
 File
   items:
-    Fn visibility=Private safety=Safe linkage=Own name=f
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=f
       body: Block
         statements:
           Let

@@ -1,6 +1,6 @@
 File
   items:
-    Fn visibility=Private safety=Safe linkage=Own name=f
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=f
       body: Block
         statements:
           Int 5
@@ -54,7 +54,7 @@ File
             pieces:
               Subst spec=:.2
                 value: Name price
-              StrText  {{literal}} 
+              StrText  {literal} $5 \${n} 
               Subst
                 value: Binary op=Add
                   lhs: Name a

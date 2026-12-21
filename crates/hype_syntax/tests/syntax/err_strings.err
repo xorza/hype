@@ -1,31 +1,31 @@
 err_strings.hype:2:13: error: the string is not closed on its line
     let s = "abc
             ^^^^
-err_strings.hype:3:19: error: expected an expression, found the end of a string
-    let t = "{a + "
-                  ^
-err_strings.hype:4:17: error: expected `}` of a substitution, found a name
-    let u = "{a b} {c"
-                ^
-err_strings.hype:4:22: error: expected `}` of a substitution, found the end of a string
-    let u = "{a b} {c"
-                     ^
+err_strings.hype:3:20: error: expected an expression, found the end of a string
+    let t = "${a + "
+                   ^
+err_strings.hype:4:18: error: expected `}` of a substitution, found a name
+    let u = "${a b} ${c"
+                 ^
+err_strings.hype:4:24: error: expected `}` of a substitution, found the end of a string
+    let u = "${a b} ${c"
+                       ^
 err_strings.hype:5:14: error: no escape has this name
     let v = "\q }"
              ^^
-err_strings.hype:5:17: error: a `}` in a string is written `}}`
-    let v = "\q }"
-                ^
-err_strings.hype:6:13: error: a character literal holds exactly one character
+err_strings.hype:6:16: error: expected an expression, found the end of a string
+    let w = "${"
+               ^
+err_strings.hype:7:13: error: a character literal holds exactly one character
     let c = 'ab'
             ^^^^
-err_strings.hype:7:13: error: the character literal is not closed on its line
+err_strings.hype:8:13: error: the character literal is not closed on its line
     let d = 'x
             ^^
 
 File
   items:
-    Fn visibility=Private safety=Safe linkage=Own name=f
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=f
       body: Block
         statements:
           Let
@@ -55,6 +55,12 @@ File
             value: Str
               pieces:
                 StrText \q }
+          Let
+            pattern: Name w
+            value: Str
+              pieces:
+                Subst
+                  value: Error "
           Let
             pattern: Name c
             value: Char 'ab'

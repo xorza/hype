@@ -1,6 +1,6 @@
 File
   items:
-    Fn visibility=Private safety=Safe linkage=Own name=each
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=each
       params:
         Param mutability=Shared name=self
           ty: Unary op=Ref
@@ -10,11 +10,11 @@ File
                 Name T
         Param mutability=Shared name=f
           ty: Unary op=Ref
-            operand: FnType
+            operand: FnType asyncness=Plain
               params:
                 Unary op=Ref
                   operand: Name T
-    Fn visibility=Private safety=Safe linkage=Own name=for_each
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=for_each
       params:
         Param mutability=Shared name=self
           ty: Unary op=Ref
@@ -24,15 +24,15 @@ File
                 Name T
         Param mutability=Shared name=f
           ty: Unary op=RefMut
-            operand: FnType
+            operand: FnType asyncness=Plain
               params:
                 Unary op=Ref
                   operand: Name T
-    Fn visibility=Private safety=Safe linkage=Own name=run
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=run
       params:
         Param mutability=Shared name=f
-          ty: FnType
-    Fn visibility=Private safety=Safe linkage=Own name=timed
+          ty: FnType asyncness=Plain
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=timed
       generics:
         TypeParam name=R
       params:
@@ -40,50 +40,73 @@ File
           ty: Unary op=Ref
             operand: Name Str
         Param mutability=Shared name=f
-          ty: FnType
+          ty: FnType asyncness=Plain
             ret: Name R
       ret: Name R
       uses:
-        Name Clock
-        Name Out
-    Fn visibility=Private safety=Safe linkage=Own name=both
+        UsedEffect passing=Impl
+          effect: Name Clock
+        UsedEffect passing=Impl
+          effect: Name Out
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=both
       params:
         Param mutability=Shared name=f
-          ty: FnType
+          ty: FnType asyncness=Plain
             uses:
-              Name Out
-              Name Net
+              UsedEffect passing=Dyn
+                effect: Name Out
+              UsedEffect passing=Dyn
+                effect: Name Net
         Param mutability=Shared name=n
           ty: Name i32
         Param mutability=Shared name=g
-          ty: FnType
+          ty: FnType asyncness=Plain
             uses:
-              Name Out
-    Fn visibility=Private safety=Safe linkage=Own name=pair
+              UsedEffect passing=Dyn
+                effect: Name Out
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=pair
       params:
         Param mutability=Shared name=p
           ty: Bracket
             base: Name Pair
             args:
-              Paren
-                inner: FnType
-                  uses:
-                    Name Out
+              FnType asyncness=Plain
+                uses:
+                  UsedEffect passing=Dyn
+                    effect: Name Out
               Name i32
         Param mutability=Shared name=b
           ty: Bracket
             base: Name Box
             args:
-              FnType
+              FnType asyncness=Plain
                 uses:
-                  Name Out
-                  Name Net
+                  UsedEffect passing=Dyn
+                    effect: Name Out
+                  UsedEffect passing=Dyn
+                    effect: Name Net
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=serve
+      params:
+        Param mutability=Shared name=h
+          ty: Bracket
+            base: Name Box
+            args:
+              FnType asyncness=Async
+                params:
+                  Unary op=Ref
+                    operand: Name Request
+                ret: Name Response
+                uses:
+                  UsedEffect passing=Dyn
+                    effect: Name Net
+        Param mutability=Shared name=f
+          ty: FnType asyncness=Async
     Struct visibility=Private name=Rule
       members:
         FieldDecl visibility=Private
           name: Name check
           ty: Unary op=Ref
-            operand: FnType
+            operand: FnType asyncness=Plain
               params:
                 Unary op=Ref
                   operand: Name Player
@@ -92,17 +115,20 @@ File
       members:
         FieldDecl visibility=Private
           name: Name start
-          ty: FnType
+          ty: FnType asyncness=Plain
             uses:
-              Name Clock
-              Name Out
+              UsedEffect passing=Dyn
+                effect: Name Clock
+              UsedEffect passing=Dyn
+                effect: Name Out
         FieldDecl visibility=Private
           name: Name stop
-          ty: FnType
+          ty: FnType asyncness=Plain
             uses:
-              Field name=Out
-                base: Field name=io
-                  base: Name std
+              UsedEffect passing=Dyn
+                effect: Field name=Out
+                  base: Field name=io
+                    base: Name std
     Struct visibility=Private name=Button
       members:
         FieldDecl visibility=Private
@@ -113,17 +139,18 @@ File
           ty: Bracket
             base: Name Box
             args:
-              FnType
+              FnType asyncness=Plain
                 uses:
-                  Name Out
-    Fn visibility=Private safety=Safe linkage=Own name=f
+                  UsedEffect passing=Dyn
+                    effect: Name Out
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=f
       body: Block
         statements:
           Call
             callee: Field name=each
               base: Name players
             args:
-              Closure capture=ByRef
+              Closure asyncness=Plain capture=ByRef
                 params:
                   ClosureParam
                     pattern: Name p
@@ -138,7 +165,7 @@ File
             callee: Field name=for_each
               base: Name players
             args:
-              Closure capture=ByRef
+              Closure asyncness=Plain capture=ByRef
                 params:
                   ClosureParam
                     pattern: Name p
@@ -149,7 +176,7 @@ File
           Call
             callee: Name run
             args:
-              Closure capture=ByValue
+              Closure asyncness=Plain capture=ByValue
                 body: Call
                   callee: Name store
                   args:
@@ -161,7 +188,7 @@ File
               base: Name Box
             args:
               Name heap
-              Closure capture=ByValue
+              Closure asyncness=Plain capture=ByValue
                 params:
                   ClosureParam
                     pattern: Name x
@@ -171,7 +198,7 @@ File
           Call
             callee: Name map
             args:
-              Closure capture=ByRef
+              Closure asyncness=Plain capture=ByRef
                 params:
                   ClosureParam
                     pattern: Name x
@@ -183,12 +210,34 @@ File
                         Name b
                 body: Name x
           Call
+            callee: Field name=join
+              base: Name Tasks
+            args:
+              Closure asyncness=Async capture=ByRef
+                body: Await
+                  value: Call
+                    callee: Name fetch
+                    args:
+                      Name a
+              Closure asyncness=Async capture=ByValue
+                params:
+                  ClosureParam
+                    pattern: Name x
+                body: Await
+                  value: Call
+                    callee: Name fetch
+                    args:
+                      Name x
+          Return
+            value: Closure asyncness=Async capture=ByRef
+              body: Int 1
+          Call
             callee: Name timed
             args:
               Str
                 pieces:
                   StrText update
-              Closure capture=ByRef
+              Closure asyncness=Plain capture=ByRef
                 body: Block
                   statements:
                     Call

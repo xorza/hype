@@ -1,6 +1,6 @@
 File
   items:
-    Fn visibility=Private safety=Safe linkage=Own name=f
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=f
       params:
         Param mutability=Shared name=a
           ty: Unary op=Ref
@@ -60,7 +60,7 @@ File
                   Int 8
               Int 8
         Param mutability=Shared name=n
-          ty: FnType
+          ty: FnType asyncness=Plain
             params:
               Name i32
               Unary op=Ref

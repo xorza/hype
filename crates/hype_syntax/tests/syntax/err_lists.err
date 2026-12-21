@@ -38,7 +38,7 @@ File
             FieldDecl visibility=Private
               name: Name x
               ty: Name i32
-    Fn visibility=Private safety=Safe linkage=Own name=f
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=f
       body: Block
         statements:
           Match

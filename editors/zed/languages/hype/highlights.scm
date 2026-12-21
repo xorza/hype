@@ -130,7 +130,7 @@
 
 ; After the brackets, which match the braces of a substitution too.
 (subst
-  "{" @punctuation.special
+  "${" @punctuation.special
   "}" @punctuation.special) @embedded
 
 [
@@ -178,6 +178,7 @@
   ] @punctuation.bracket)
 
 [
+  "async"
   "comptime"
   "defer"
   "dyn"
@@ -199,6 +200,7 @@
 ] @keyword
 
 [
+  "await"
   "catch"
   "else"
   "fail"

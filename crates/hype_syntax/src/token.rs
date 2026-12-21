@@ -17,9 +17,9 @@ pub enum TokenKind {
     Char,
     /// The `"` that opens a string.
     StrStart,
-    /// A run of a string's text, its escapes and its `{{` and `}}` as written.
+    /// A run of a string's text, its escapes as written.
     StrText,
-    /// The `{` that opens a substitution in a string.
+    /// The `${` that opens a substitution in a string.
     SubstOpen,
     /// A substitution's format, from its `:` up to the closing `}`.
     FmtSpec,
@@ -30,6 +30,8 @@ pub enum TokenKind {
     /// A line end that closes a statement.
     Newline,
 
+    KwAsync,
+    KwAwait,
     KwBreak,
     KwCatch,
     KwComptime,
@@ -122,6 +124,8 @@ impl TokenKind {
     pub(crate) fn of_word(word: &str) -> Self {
         match word {
             "_" => Self::Underscore,
+            "async" => Self::KwAsync,
+            "await" => Self::KwAwait,
             "break" => Self::KwBreak,
             "catch" => Self::KwCatch,
             "comptime" => Self::KwComptime,
@@ -161,7 +165,7 @@ impl TokenKind {
     /// Whether this is a name or a keyword: what a manifest's key may be.
     pub(crate) const fn is_word(self) -> bool {
         matches!(self, Self::Ident)
-            || (Self::KwBreak as u8 <= self as u8 && self as u8 <= Self::KwWith as u8)
+            || (Self::KwAsync as u8 <= self as u8 && self as u8 <= Self::KwWith as u8)
     }
 
     /// The token as an error message names it.
@@ -173,13 +177,15 @@ impl TokenKind {
             Self::Char => "a character literal",
             Self::StrStart => "a string",
             Self::StrText => "a string's text",
-            Self::SubstOpen => "`{` in a string",
+            Self::SubstOpen => "`${` in a string",
             Self::FmtSpec => "a format",
             Self::SubstClose => "`}` of a substitution",
             Self::StrEnd => "the end of a string",
             Self::Newline => "the end of the line",
             Self::Eof => "the end of the file",
             Self::Invalid => "an unknown character",
+            Self::KwAsync => "`async`",
+            Self::KwAwait => "`await`",
             Self::KwBreak => "`break`",
             Self::KwCatch => "`catch`",
             Self::KwComptime => "`comptime`",

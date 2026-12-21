@@ -27,8 +27,6 @@ pub enum SyntaxErrorKind {
     UnknownEscape,
     /// A `\x` or `\u` escape that is cut short or names no character.
     InvalidEscape,
-    /// A `}` in a string's text that is not written `}}`.
-    LoneBrace,
     /// A number with a base prefix and no digit after it.
     NoDigits,
     /// A digit its number's base does not have.
@@ -50,6 +48,8 @@ pub enum SyntaxErrorKind {
     },
     /// An attribute or `pub` before an item that takes neither.
     Unmarkable,
+    /// `async`, `unsafe`, `extern` or `pub` before `fn`, after a word it stands before.
+    WordOrder,
     /// An item where a statement stands, in a body.
     ItemInBody,
     /// `a < b < c`: comparisons do not chain.
@@ -96,7 +96,6 @@ impl SyntaxErrorKind {
             Self::NotOneChar => "a character literal holds exactly one character",
             Self::UnknownEscape => "no escape has this name",
             Self::InvalidEscape => "the escape is cut short or names no character",
-            Self::LoneBrace => "a `}` in a string is written `}}`",
             Self::NoDigits => "the number has no digit",
             Self::InvalidDigit => "the number's base has no such digit",
             Self::MisplacedUnderscore => {
@@ -109,6 +108,9 @@ impl SyntaxErrorKind {
             }
             Self::FloatSuffixOnPrefixed => "a float type cannot follow a number with a base prefix",
             Self::Unmarkable => "an attribute or `pub` cannot stand before this",
+            Self::WordOrder => {
+                "the words before `fn` stand in one order: `pub async unsafe extern fn`"
+            }
             Self::ItemInBody => "an item cannot stand inside a body",
             Self::ChainedComparison => "comparisons do not chain: put one of them in parentheses",
             Self::TooDeep => {

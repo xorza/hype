@@ -1,17 +1,18 @@
 fn each(self: &Vec[T], f: &fn(&T))
 fn for_each(self: &Vec[T], f: &mut fn(&T))
 fn run(f: fn())
-fn timed[R](name: &Str, f: fn() -> R) -> R uses Clock, Out
+fn timed[R](name: &Str, f: fn() -> R) -> R uses impl Clock, impl Out
 
-fn both(f: fn() uses Out, Net, n: i32, g: fn() uses Out)
-fn pair(p: Pair[(fn() uses Out), i32], b: Box[fn() uses Out, Net])
+fn both(f: fn() uses dyn Out, dyn Net, n: i32, g: fn() uses dyn Out)
+fn pair(p: Pair[fn() uses dyn Out, i32], b: Box[fn() uses dyn Out, dyn Net])
+fn serve(h: Box[async fn(&Request) -> Response uses dyn Net], f: async fn())
 
 struct Rule { check: &fn(&Player) -> bool }
 struct Hooks {
-    start: fn() uses Clock, Out,
-    stop: fn() uses std.io.Out,
+    start: fn() uses dyn Clock, dyn Out,
+    stop: fn() uses dyn std.io.Out,
 }
-struct Button { label: String, on_click: Box[fn() uses Out] }
+struct Button { label: String, on_click: Box[fn() uses dyn Out] }
 
 fn f() {
     players.each(|p| print(p.hp + bonus))
@@ -19,6 +20,8 @@ fn f() {
     run(move || store(name.move()))
     Box.new(heap, move |x| x + n)
     map(|x: i32, (a, b)| x)
+    Tasks.join(async || await fetch(a), async move |x| await fetch(x))
+    return async || 1
     timed("update", || {
         move_units(w)
         resolve_hits(w)

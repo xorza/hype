@@ -22,7 +22,8 @@ mod tokens;
 pub use crate::ast::Ast;
 pub use crate::error::{Expected, SyntaxError, SyntaxErrorKind};
 pub use crate::node::{
-    BinaryOp, Capture, Linkage, Mutability, Node, NodeId, NodeList, Safety, UnaryOp, Visibility,
+    Asyncness, BinaryOp, Capture, Linkage, Mutability, Node, NodeId, NodeList, Passing, Safety,
+    UnaryOp, Visibility,
 };
 pub use crate::number_literal::NumberLiteral;
 pub use crate::number_type::{BitWidth, FloatType, IntType, NumberType, Signedness};

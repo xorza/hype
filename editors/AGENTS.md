@@ -36,7 +36,7 @@ Decisions:
   writes them with the CLI's own JavaScript engine, without Node.
 - **The scanner is C**, the one language Zed compiles a grammar's code from. It reads the two
   tokens the compiler tells apart by looking past the next one: the line end that closes a
-  statement, and the comma that goes on a `uses` list.
+  statement, and the comma that goes on a function type's `uses` list.
 - **`extension.toml` pins the commit of the grammars' last change**, which Zed fetches from GitHub:
   a change to a grammar is pushed, then the pin moves to its commit.
 - **VS Code colors from TextMate grammars**, the one way an extension adds a language's colors

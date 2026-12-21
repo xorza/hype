@@ -48,6 +48,8 @@ fn text_with_no_token_is_eof_alone() {
 #[test]
 fn every_word_and_mark_is_one_token() {
     let cases = [
+        ("async", K::KwAsync),
+        ("await", K::KwAwait),
         ("break", K::KwBreak),
         ("catch", K::KwCatch),
         ("comptime", K::KwComptime),
@@ -175,7 +177,7 @@ fn a_mark_is_the_longest_that_fits() {
 #[test]
 fn lines_of_design_md() {
     assert_eq!(
-        tokens("fn load(path: &Str) -> Result[Config, Error] uses Fs     // may read files"),
+        tokens("fn load(path: &Str) -> Result[Config, Error] uses impl Fs     // may read files"),
         [
             (K::KwFn, "fn"),
             (K::Ident, "load"),
@@ -193,6 +195,7 @@ fn lines_of_design_md() {
             (K::Ident, "Error"),
             (K::RBracket, "]"),
             (K::KwUses, "uses"),
+            (K::KwImpl, "impl"),
             (K::Ident, "Fs"),
         ]
     );
@@ -411,6 +414,8 @@ fn a_line_end_closes_a_statement_after_a_token_that_can_end_one() {
         "a +=",
         "use",
         "uses",
+        "async",
+        "await",
         "match",
         "if",
         "-",
@@ -512,28 +517,29 @@ fn a_string_is_lexed_in_pieces() {
         ]
     );
     assert_eq!(tokens(r#""""#), [(K::StrStart, "\""), (K::StrEnd, "\"")]);
-    // Escapes and doubled braces stay in the text as written; `//` is no comment in a string.
+    // Escapes stay in the text as written; a brace and a `$` alone are text, and `//` is no
+    // comment in a string.
     assert_eq!(
-        tokens(r#""a\n\"b\u{e9} {{x}} // é""#),
+        tokens(r#""a\n\"b\u{e9} {x} }{ $5 $ // é""#),
         [
             (K::StrStart, "\""),
-            (K::StrText, r#"a\n\"b\u{e9} {{x}} // é"#),
+            (K::StrText, r#"a\n\"b\u{e9} {x} }{ $5 $ // é"#),
             (K::StrEnd, "\""),
         ]
     );
     assert_eq!(
-        tokens(r#"print("{p.name}: {p.hp} hp")"#),
+        tokens(r#"print("${p.name}: ${p.hp} hp")"#),
         [
             (K::Ident, "print"),
             (K::LParen, "("),
             (K::StrStart, "\""),
-            (K::SubstOpen, "{"),
+            (K::SubstOpen, "${"),
             (K::Ident, "p"),
             (K::Dot, "."),
             (K::Ident, "name"),
             (K::SubstClose, "}"),
             (K::StrText, ": "),
-            (K::SubstOpen, "{"),
+            (K::SubstOpen, "${"),
             (K::Ident, "p"),
             (K::Dot, "."),
             (K::Ident, "hp"),
@@ -543,16 +549,42 @@ fn a_string_is_lexed_in_pieces() {
             (K::RParen, ")"),
         ]
     );
-    // `{{` and `}}` around a substitution.
+    // One substitution: a `{` with no `$` before it and a `$` with no `{` after it open none.
     assert_eq!(
-        tokens(r#""{{{x}}}""#),
+        tokens(r#""${a} {b} $c""#),
         [
             (K::StrStart, "\""),
-            (K::StrText, "{{"),
-            (K::SubstOpen, "{"),
+            (K::SubstOpen, "${"),
+            (K::Ident, "a"),
+            (K::SubstClose, "}"),
+            (K::StrText, " {b} $c"),
+            (K::StrEnd, "\""),
+        ]
+    );
+    // Braces around a substitution, and a `$` before one.
+    assert_eq!(
+        tokens(r#""{$${x}}""#),
+        [
+            (K::StrStart, "\""),
+            (K::StrText, "{$"),
+            (K::SubstOpen, "${"),
             (K::Ident, "x"),
             (K::SubstClose, "}"),
-            (K::StrText, "}}"),
+            (K::StrText, "}"),
+            (K::StrEnd, "\""),
+        ]
+    );
+    // A `$` that ends the text.
+    assert_eq!(
+        tokens(r#""a$""#),
+        [(K::StrStart, "\""), (K::StrText, "a$"), (K::StrEnd, "\""),]
+    );
+    // `\$` keeps a `${` text.
+    assert_eq!(
+        tokens(r#""\${a}""#),
+        [
+            (K::StrStart, "\""),
+            (K::StrText, r"\${a}"),
             (K::StrEnd, "\""),
         ]
     );
@@ -561,12 +593,12 @@ fn a_string_is_lexed_in_pieces() {
 #[test]
 #[expect(
     clippy::literal_string_with_formatting_args,
-    reason = "Hype source, whose substitutions are written as Rust's"
+    reason = "Hype source, whose formats are written as Rust's"
 )]
 fn a_substitution_holds_brackets_and_a_format() {
     // The braces of a block inside one are its own: the last `}` closes the substitution.
     assert_eq!(
-        kinds(r#""{if a { b } else { c }}""#),
+        kinds(r#""${if a { b } else { c }}""#),
         [
             K::StrStart,
             K::SubstOpen,
@@ -584,19 +616,19 @@ fn a_substitution_holds_brackets_and_a_format() {
         ]
     );
     assert_eq!(
-        tokens(r#""{price:.2} {id:x}{n:5}""#),
+        tokens(r#""${price:.2} ${id:x}${n:5}""#),
         [
             (K::StrStart, "\""),
-            (K::SubstOpen, "{"),
+            (K::SubstOpen, "${"),
             (K::Ident, "price"),
             (K::FmtSpec, ":.2"),
             (K::SubstClose, "}"),
             (K::StrText, " "),
-            (K::SubstOpen, "{"),
+            (K::SubstOpen, "${"),
             (K::Ident, "id"),
             (K::FmtSpec, ":x"),
             (K::SubstClose, "}"),
-            (K::SubstOpen, "{"),
+            (K::SubstOpen, "${"),
             (K::Ident, "n"),
             (K::FmtSpec, ":5"),
             (K::SubstClose, "}"),
@@ -605,7 +637,7 @@ fn a_substitution_holds_brackets_and_a_format() {
     );
     // A colon inside brackets is the expression's own.
     assert_eq!(
-        kinds(r#""{f(P(x: 1)):>4}""#),
+        kinds(r#""${f(P(x: 1)):>4}""#),
         [
             K::StrStart,
             K::SubstOpen,
@@ -624,16 +656,16 @@ fn a_substitution_holds_brackets_and_a_format() {
         ]
     );
     assert_eq!(
-        tokens(r#""{a[i]}{'}'}""#),
+        tokens(r#""${a[i]}${'}'}""#),
         [
             (K::StrStart, "\""),
-            (K::SubstOpen, "{"),
+            (K::SubstOpen, "${"),
             (K::Ident, "a"),
             (K::LBracket, "["),
             (K::Ident, "i"),
             (K::RBracket, "]"),
             (K::SubstClose, "}"),
-            (K::SubstOpen, "{"),
+            (K::SubstOpen, "${"),
             (K::Char, "'}'"),
             (K::SubstClose, "}"),
             (K::StrEnd, "\""),
@@ -643,8 +675,8 @@ fn a_substitution_holds_brackets_and_a_format() {
 
 #[test]
 fn what_is_wrong_in_a_string() {
-    use SyntaxErrorKind::{InvalidEscape, LoneBrace, UnknownEscape};
-    // `\q` is bytes 2..4, the `}` byte 5, `\x9` bytes 7..10.
+    use SyntaxErrorKind::{InvalidEscape, UnknownEscape};
+    // `\q` is bytes 2..4 and `\x9` bytes 7..10. The `}` between them is text.
     let (tokens, errors) = lex(r#""a\q }.\x9""#);
     assert_eq!(
         tokens,
@@ -656,20 +688,16 @@ fn what_is_wrong_in_a_string() {
     );
     assert_eq!(
         errors,
-        [
-            error(UnknownEscape, 2, 4),
-            error(LoneBrace, 5, 6),
-            error(InvalidEscape, 7, 10),
-        ]
+        [error(UnknownEscape, 2, 4), error(InvalidEscape, 7, 10),]
     );
 
     // A quote inside a substitution closes the string; the parser reports the missing `}`.
-    let (tokens, errors) = lex(r#""{a + "b"#);
+    let (tokens, errors) = lex(r#""${a + "b"#);
     assert_eq!(
         tokens,
         [
             (K::StrStart, "\""),
-            (K::SubstOpen, "{"),
+            (K::SubstOpen, "${"),
             (K::Ident, "a"),
             (K::Plus, "+"),
             (K::StrEnd, "\""),
@@ -703,12 +731,12 @@ fn a_string_open_at_its_line_end_is_cut_there() {
     assert_eq!(errors, [error(UnterminatedString, 8, 12)]);
 
     // Open in a substitution, before `\r\n`: the error runs to the `\n`, as trivia is skipped.
-    let (tokens, errors) = lex("\"{a +\r\n.b");
+    let (tokens, errors) = lex("\"${a +\r\n.b");
     assert_eq!(
         tokens,
         [
             (K::StrStart, "\""),
-            (K::SubstOpen, "{"),
+            (K::SubstOpen, "${"),
             (K::Ident, "a"),
             (K::Plus, "+"),
             (K::Newline, "\n"),
@@ -716,13 +744,14 @@ fn a_string_open_at_its_line_end_is_cut_there() {
             (K::Ident, "b"),
         ]
     );
-    assert_eq!(errors, [error(UnterminatedString, 0, 6)]);
+    assert_eq!(errors, [error(UnterminatedString, 0, 7)]);
 
     // Open where the text ends, in each mode.
     assert_eq!(lex("\"").1, [error(UnterminatedString, 0, 1)]);
     assert_eq!(lex("\"ab").1, [error(UnterminatedString, 0, 3)]);
-    assert_eq!(lex("\"{a").1, [error(UnterminatedString, 0, 3)]);
-    assert_eq!(lex("\"{a:x").1, [error(UnterminatedString, 0, 5)]);
+    assert_eq!(lex("\"${a").1, [error(UnterminatedString, 0, 4)]);
+    assert_eq!(lex("\"${a:x").1, [error(UnterminatedString, 0, 6)]);
+    assert_eq!(lex("\"${").1, [error(UnterminatedString, 0, 3)]);
     // A backslash before the line end escapes nothing and does not join the lines.
     let (tokens, errors) = lex("\"a\\\nb");
     assert_eq!(

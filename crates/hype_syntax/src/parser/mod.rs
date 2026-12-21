@@ -4,7 +4,9 @@ use hype_collections::{Id, index};
 
 use crate::ast::Ast;
 use crate::error::{Expected, SyntaxError, SyntaxErrorKind};
-use crate::node::{Linkage, Mutability, Node, NodeId, NodeList, Safety, Shown, Visibility};
+use crate::node::{
+    Asyncness, Linkage, Mutability, Node, NodeId, NodeList, Passing, Safety, Shown, Visibility,
+};
 use crate::token::{TokenId, TokenKind as T};
 
 mod expression;
@@ -27,6 +29,26 @@ pub(crate) struct Parser<'a> {
     /// Set once the nesting bound is passed: the rest of the text is not read, so what is
     /// missing from it is not reported either.
     is_abandoned: bool,
+}
+
+/// The words before a function's `fn`.
+#[derive(Clone, Copy)]
+struct Words {
+    visibility: Visibility,
+    asyncness: Asyncness,
+    safety: Safety,
+    linkage: Linkage,
+}
+
+/// What a `uses` list is written on, which says where it ends.
+#[derive(Clone, Copy)]
+pub(super) enum UsesOf {
+    /// A function: its effects go on past every comma.
+    Function,
+    /// A function type, which may stand in a list: a comma is the effects' only before `impl`
+    /// or `dyn`, so `f: fn() uses dyn Out, n: i32` is two parameters and
+    /// `Box[fn() uses dyn Out, dyn Net]` one type.
+    FnType,
 }
 
 /// What stands between the braces of an `if` or a `for`.
@@ -360,37 +382,82 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// Whether an item starts here, and no statement. `fn` starts a function before a name
-    /// and a type before `(`.
+    /// Whether an item starts here, and no statement.
     pub(super) fn at_item(&self) -> bool {
         match self.kind() {
-            T::KwFn => self.nth(1) == T::Ident,
-            T::KwUnsafe => self.at_unsafe_function(),
+            T::KwFn | T::KwAsync | T::KwUnsafe | T::KwExtern => self.at_function(),
             T::KwStruct
             | T::KwEnum
             | T::KwTrait
             | T::KwEffect
             | T::KwImpl
             | T::KwUse
-            | T::KwExtern
             | T::KwPub
             | T::At => true,
             _ => false,
         }
     }
 
-    /// Whether `unsafe` here marks a function: before anything else it opens a block.
-    fn at_unsafe_function(&self) -> bool {
-        self.at(T::KwUnsafe) && matches!(self.nth(1), T::KwFn | T::KwExtern)
+    /// Whether a function starts here: `fn` before a name, under the words that stand before
+    /// it, in whatever order. Elsewhere `fn` and `async fn` start a type, `async` a closure
+    /// and `unsafe` a block. `extern` and `unsafe fn` start nothing else.
+    fn at_function(&self) -> bool {
+        let mut n = 0;
+        let mut is_unsafe = false;
+        // It ends at `Eof`, which is none of the words.
+        loop {
+            match self.nth(n) {
+                T::KwAsync | T::KwPub => {}
+                T::KwUnsafe => is_unsafe = true,
+                T::KwExtern => return true,
+                _ => break,
+            }
+            n += 1;
+        }
+        self.nth(n) == T::KwFn && (is_unsafe || self.nth(n + 1) == T::Ident)
     }
 
-    fn safety(&mut self) -> Safety {
-        if self.at_unsafe_function() {
-            self.bump();
-            Safety::Unsafe
-        } else {
-            Safety::Safe
+    /// The words before a function's `fn`, after `visibility`, which is read as any item's.
+    /// Each is taken wherever it stands, and reported where it follows one it stands before.
+    fn words(&mut self, visibility: Visibility) -> Words {
+        let mut words = Words {
+            visibility,
+            asyncness: Asyncness::Plain,
+            safety: Safety::Safe,
+            linkage: Linkage::Own,
+        };
+        if !self.at_function() {
+            return words;
         }
+        // The place of the word before in `pub async unsafe extern`, `pub` the first.
+        let mut place_before = 0_u8;
+        loop {
+            let place = match self.kind() {
+                T::KwPub => {
+                    words.visibility = Visibility::Public;
+                    0
+                }
+                T::KwAsync => {
+                    words.asyncness = Asyncness::Async;
+                    1
+                }
+                T::KwUnsafe => {
+                    words.safety = Safety::Unsafe;
+                    2
+                }
+                T::KwExtern => {
+                    words.linkage = Linkage::Extern;
+                    3
+                }
+                _ => break,
+            };
+            if place <= place_before {
+                self.error(SyntaxErrorKind::WordOrder);
+            }
+            place_before = place;
+            self.bump();
+        }
+        words
     }
 
     pub(super) fn item(&mut self) -> NodeId {
@@ -402,7 +469,8 @@ impl<'a> Parser<'a> {
         let attributes = self.attributes();
         let marked = self.pos > start;
         let visibility = self.visibility();
-        let safety = self.safety();
+        let before_words = self.pos;
+        let words = self.words(visibility);
         let kind = self.kind();
         // An item that takes no attribute, and one that takes no `pub` either.
         let unmarkable = match kind {
@@ -415,15 +483,11 @@ impl<'a> Parser<'a> {
             self.error(SyntaxErrorKind::Unmarkable);
         }
         match kind {
-            T::KwFn => self.function(start, attributes, visibility, safety, Linkage::Own),
-            T::KwExtern => {
-                self.bump();
-                if self.at(T::KwFn) {
-                    self.function(start, attributes, visibility, safety, Linkage::Extern)
-                } else {
-                    self.expected(Expected::Token(T::KwFn));
-                    self.error_line(start)
-                }
+            T::KwFn => self.function(start, attributes, words),
+            // After `extern`, which starts nothing but a function.
+            _ if self.pos > before_words => {
+                self.expected(Expected::Token(T::KwFn));
+                self.error_line(start)
             }
             T::KwStruct | T::KwEnum | T::KwTrait | T::KwEffect => {
                 self.type_item(start, attributes, visibility)
@@ -451,14 +515,7 @@ impl<'a> Parser<'a> {
         self.finish(start, Node::Error)
     }
 
-    fn function(
-        &mut self,
-        start: u32,
-        attributes: NodeList,
-        visibility: Visibility,
-        safety: Safety,
-        linkage: Linkage,
-    ) -> NodeId {
+    fn function(&mut self, start: u32, attributes: NodeList, words: Words) -> NodeId {
         self.bump();
         let Some(name) = self.name() else {
             return self.error_line(start);
@@ -470,13 +527,14 @@ impl<'a> Parser<'a> {
             NodeList::EMPTY
         };
         let ret = self.eat(T::Arrow).then(|| self.ty());
-        let uses = self.uses();
+        let uses = self.uses(UsesOf::Function);
         let body = self.at(T::LBrace).then(|| self.block());
         let function = Node::Fn {
             attributes,
-            visibility,
-            safety,
-            linkage,
+            visibility: words.visibility,
+            asyncness: words.asyncness,
+            safety: words.safety,
+            linkage: words.linkage,
             name,
             generics,
             params,
@@ -535,24 +593,41 @@ impl<'a> Parser<'a> {
         self.finish(start, node)
     }
 
-    /// `uses Fs, Net`, or nothing. Where a function type stands in a list, the comma after an
-    /// effect may be the list's own: it is the effects' only before a name that is no label, so
-    /// `f: fn() uses Out, n: i32` is two parameters and `Box[fn() uses Out, Net]` one type.
-    pub(super) fn uses(&mut self) -> NodeList {
+    /// `uses impl Fs, dyn Net`, or nothing.
+    pub(super) fn uses(&mut self, of: UsesOf) -> NodeList {
         if !self.eat(T::KwUses) {
             return NodeList::EMPTY;
         }
         let mark = self.scratch.len();
         loop {
-            let effect = self.ty();
+            let effect = self.used_effect();
             self.scratch.push(effect);
-            let goes_on = self.at(T::Comma) && self.nth(1) == T::Ident && self.nth(2) != T::Colon;
+            let goes_on = self.at(T::Comma)
+                && match of {
+                    UsesOf::Function => true,
+                    UsesOf::FnType => matches!(self.nth(1), T::KwImpl | T::KwDyn),
+                };
             if !goes_on {
                 break;
             }
             self.bump();
         }
         self.list_finish(mark)
+    }
+
+    /// An effect of a `uses` list: how it is passed, then its path.
+    fn used_effect(&mut self) -> NodeId {
+        let start = self.pos;
+        let passing = match self.kind() {
+            T::KwImpl => Passing::Impl,
+            T::KwDyn => Passing::Dyn,
+            _ => Passing::Bare,
+        };
+        if passing != Passing::Bare {
+            self.bump();
+        }
+        let effect = self.nested(Self::postfix);
+        self.finish(start, Node::UsedEffect { passing, effect })
     }
 
     /// A struct, an enum, a trait or an effect: a name, generics, and members in braces.

@@ -21,6 +21,6 @@ fn f() {
     ]
     ""
     "hello"
-    "{p.name}: {p.hp} hp"
-    "{price:.2} {{literal}} {a + b}"
+    "${p.name}: ${p.hp} hp"
+    "${price:.2} {literal} $5 \${n} ${a + b}"
 }

@@ -91,3 +91,9 @@ src/main.hype:27:5: error: the compiler does not check this yet
 src/main.hype:28:5: error: the compiler does not check this yet
     comptime if true { }
     ^^^^^^^^^^^^^^^^^^^^
+src/main.hype:29:5: error: the compiler does not check this yet
+    await main()
+    ^^^^^^^^^^^^
+src/main.hype:30:13: error: the compiler does not check this yet
+    let t = "${a}"
+            ^^^^^^

@@ -3,8 +3,8 @@
 - Each generated parser is what `tree-sitter generate` writes from its `grammar.js` today, as Zed
   compiles the committed one.
 - The word lists that copy the compiler's are its lists: the keywords of `token.rs` in
-  `grammar.js` and `src/scanner.c`, the kinds of `node.rs` with no field in the tree grammar, and
-  the operators of `hype_sema` in the HIR queries.
+  `grammar.js`, the kinds of `node.rs` with no field in the tree grammar, and the operators of
+  `hype_sema` in the HIR queries.
 - Each `<case>.hype` of `crates/hype_syntax/tests` with a `<case>.ast` beside it is parsed by
   `tree-sitter-hype`, its tree printed as `Ast::dump` prints one, and compared with the
   `.ast` file byte for byte. The kinds and the order of their fields are read from `node.rs`.
@@ -111,6 +111,11 @@ class Dumper:
                     assert ty.startswith("Option"), f"{kind}.{name} is missing"
             elif ty == "Visibility":
                 line += f" {name}={'Public' if 'pub' in tokens else 'Private'}"
+            elif ty == "Asyncness":
+                line += f" {name}={'Async' if 'async' in tokens else 'Plain'}"
+            elif ty == "Passing":
+                (passing,) = tokens or ["bare"]
+                line += f" {name}={passing.capitalize()}"
             elif ty == "Safety":
                 line += f" {name}={'Unsafe' if 'unsafe' in tokens else 'Safe'}"
             elif ty == "Linkage":
@@ -216,11 +221,9 @@ def check_word_lists(editors: Path, corpus: "Corpus", table) -> int:
     hir_queries = (editors / "zed/languages/hype-hir/highlights.scm").read_text()
     hir_line = json.loads((editors / TEXTMATE_HIR).read_text())["repository"]["expression"]["begin"]
     source_grammar = (editors / "tree-sitter-hype/grammar.js").read_text()
-    scanner = (editors / "tree-sitter-hype/src/scanner.c").read_text()
     tree_grammar = (editors / "tree-sitter-hype-ast/grammar.js").read_text()
     lists = {
         "grammar.js KEYWORDS": (quoted(source_grammar, "const KEYWORDS", "];"), words - {"_"}),
-        "scanner.c NOT_NAMES": (quoted(scanner, "NOT_NAMES[]", "};"), words),
         "tree grammar LEAF_KINDS": (
             quoted(tree_grammar, "const LEAF_KINDS", "];"),
             leaf_kinds(table),
@@ -301,7 +304,7 @@ SOURCE_EXPECTATIONS = r"""
 (comment) @p00.comment.line.double-slash
 (escape) @p00.constant.character.escape
 (fmt_spec) @p01.constant.other.placeholder
-(subst "{" @p01.punctuation.section.interpolation "}" @p01.punctuation.section.interpolation)
+(subst "${" @p01.punctuation.section.interpolation "}" @p01.punctuation.section.interpolation)
 (subst value: (_) @all.meta.embedded.line)
 (str_text) @p02.string.quoted.double
 (str "\"" @p02.punctuation.definition.string)
@@ -336,10 +339,10 @@ SOURCE_EXPECTATIONS = r"""
 (wildcard) @p08.variable.language.wildcard
 [(true) (false)] @p08.constant.language.boolean
 [(break) (continue)] @p08.keyword.control
-["catch" "else" "fail" "for" "if" "in" "loop" "match" "return" "while"] @p08.keyword.control
+["await" "catch" "else" "fail" "for" "if" "in" "loop" "match" "return" "while"] @p08.keyword.control
 "fn" @p08.storage.type.function
 ["struct" "enum" "trait" "effect" "impl"] @p08.storage.type
-["let" "mut" "comptime" "pub" "extern" "unsafe" "move" "dyn"] @p08.storage.modifier
+["let" "mut" "comptime" "pub" "async" "extern" "unsafe" "move" "dyn"] @p08.storage.modifier
 ["use" "uses" "with" "defer"] @p08.keyword.other
 (binary op: _ @p09.keyword.operator)
 (unary op: _ @p09.keyword.operator)

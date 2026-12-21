@@ -1,6 +1,6 @@
 use crate::error::{Expected, SyntaxErrorKind};
-use crate::node::{BinaryOp, Capture, Node, NodeId, NodeList, UnaryOp, Visibility};
-use crate::parser::{Body, Parser};
+use crate::node::{Asyncness, BinaryOp, Capture, Node, NodeId, NodeList, UnaryOp, Visibility};
+use crate::parser::{Body, Parser, UsesOf};
 use crate::token::TokenKind as T;
 
 /// How tightly an operator holds its operands: Rust's order, with `else` and `catch` between
@@ -302,8 +302,9 @@ impl Parser<'_> {
             T::KwFor => return self.for_loop(Body::Statements),
             T::KwComptime => return self.comptime(Body::Statements),
             T::KwMatch => return self.match_expression(),
-            T::Pipe | T::PipePipe | T::KwMove => return self.closure(),
             T::KwFn => return self.fn_type(),
+            T::KwAsync if self.nth(1) == T::KwFn => return self.fn_type(),
+            T::Pipe | T::PipePipe | T::KwMove | T::KwAsync => return self.closure(),
             T::LBracket => {
                 self.bump();
                 let items = self.comma_list(T::RBracket, Self::expression);
@@ -348,6 +349,12 @@ impl Parser<'_> {
                 let value = self.binary(Power::Else);
                 return self.finish(start, Node::Fail { value });
             }
+            // It covers the expression it starts: everything to its right.
+            T::KwAwait => {
+                self.bump();
+                let value = self.expression();
+                return self.finish(start, Node::Await { value });
+            }
             T::KwMut => {
                 self.bump();
                 let Some(name) = self.name() else {
@@ -390,6 +397,8 @@ impl Parser<'_> {
                 | T::Pipe
                 | T::PipePipe
                 | T::KwMove
+                | T::KwAsync
+                | T::KwAwait
                 | T::KwFn
                 | T::KwReturn
                 | T::KwBreak
@@ -569,6 +578,7 @@ impl Parser<'_> {
 
     fn closure(&mut self) -> NodeId {
         let start = self.pos;
+        let asyncness = self.asyncness();
         let capture = if self.eat(T::KwMove) {
             Capture::ByValue
         } else {
@@ -584,6 +594,7 @@ impl Parser<'_> {
         };
         let body = self.expression();
         let node = Node::Closure {
+            asyncness,
             capture,
             params,
             body,
@@ -601,8 +612,18 @@ impl Parser<'_> {
         self.finish(start, Node::ClosureParam { pattern, ty })
     }
 
+    /// `async`, or nothing, before a closure or a function type.
+    fn asyncness(&mut self) -> Asyncness {
+        if self.eat(T::KwAsync) {
+            Asyncness::Async
+        } else {
+            Asyncness::Plain
+        }
+    }
+
     fn fn_type(&mut self) -> NodeId {
         let start = self.pos;
+        let asyncness = self.asyncness();
         self.bump();
         let params = if self.expect(T::LParen) {
             self.comma_list(T::RParen, Self::ty)
@@ -610,7 +631,13 @@ impl Parser<'_> {
             NodeList::EMPTY
         };
         let ret = self.eat(T::Arrow).then(|| self.ty());
-        let uses = self.uses();
-        self.finish(start, Node::FnType { params, ret, uses })
+        let uses = self.uses(UsesOf::FnType);
+        let fn_type = Node::FnType {
+            asyncness,
+            params,
+            ret,
+            uses,
+        };
+        self.finish(start, fn_type)
     }
 }

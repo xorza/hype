@@ -7,7 +7,7 @@ err_chained_comparison.hype:3:12: error: comparisons do not chain: put one of th
 
 File
   items:
-    Fn visibility=Private safety=Safe linkage=Own name=f
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=f
       body: Block
         statements:
           Binary op=Lt

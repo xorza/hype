@@ -7,6 +7,9 @@
 ("{" @open
   "}" @close)
 
+("${" @open
+  "}" @close)
+
 (closure
   "|" @open
   "|" @close)

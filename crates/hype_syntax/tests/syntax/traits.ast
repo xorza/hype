@@ -2,7 +2,7 @@ File
   items:
     Trait visibility=Private name=Shape
       items:
-        Fn visibility=Private safety=Safe linkage=Own name=area
+        Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=area
           params:
             Param mutability=Shared name=self
               ty: Unary op=Ref
@@ -10,7 +10,7 @@ File
           ret: Name f32
     Trait visibility=Public name=Eq
       items:
-        Fn visibility=Private safety=Safe linkage=Own name=eq
+        Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=eq
           params:
             Param mutability=Shared name=self
               ty: Unary op=Ref
@@ -22,7 +22,7 @@ File
           body: Block
             statements:
               True true
-        Fn visibility=Private safety=Safe linkage=Own name=ne
+        Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=ne
           params:
             Param mutability=Shared name=self
               ty: Unary op=Ref
@@ -33,7 +33,7 @@ File
           ret: Name bool
     Effect visibility=Private name=Clock
       items:
-        Fn visibility=Private safety=Safe linkage=Own name=now
+        Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=now
           params:
             Param mutability=Shared name=self
               ty: Unary op=RefMut
@@ -42,7 +42,7 @@ File
     Impl
       ty: Name Player
       items:
-        Fn visibility=Public safety=Safe linkage=Own name=new
+        Fn visibility=Public asyncness=Plain safety=Safe linkage=Own name=new
           params:
             Param mutability=Shared name=heap
               ty: Name Heap
@@ -57,7 +57,7 @@ File
                 args:
                   Name heap
                   Name name
-        Fn visibility=Private safety=Safe linkage=Own name=retire
+        Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=retire
           params:
             Param mutability=Shared name=self
               ty: Name Self
@@ -72,7 +72,7 @@ File
           Name T
           Name A
       items:
-        Fn visibility=Private safety=Safe linkage=Own name=first
+        Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=first
           params:
             Param mutability=Shared name=self
               ty: Unary op=Ref
@@ -91,7 +91,7 @@ File
       implemented: Name Shape
       ty: Name Circle
       items:
-        Fn visibility=Private safety=Safe linkage=Own name=area
+        Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=area
           params:
             Param mutability=Shared name=self
               ty: Unary op=Ref

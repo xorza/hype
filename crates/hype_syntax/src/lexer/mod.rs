@@ -95,8 +95,8 @@ impl<'t, 'e> Lexer<'t, 'e> {
             TokenKind::Newline
             | TokenKind::StrStart
             | TokenKind::StrEnd
-            | TokenKind::SubstOpen
             | TokenKind::SubstClose => return start + 1,
+            TokenKind::SubstOpen => return start + 2,
             TokenKind::StrText => Mode::Text { open: 0 },
             TokenKind::FmtSpec => Mode::Subst { open: 0, depth: 0 },
             _ => Mode::Code,
@@ -189,23 +189,18 @@ impl<'t, 'e> Lexer<'t, 'e> {
                 self.mode = Mode::Code;
                 return TokenKind::StrEnd;
             }
-            Some(b'{') if self.byte_at(self.pos + 1) != Some(b'{') => {
-                self.pos += 1;
+            Some(b'$') if self.byte_at(self.pos + 1) == Some(b'{') => {
+                self.pos += 2;
                 self.mode = Mode::Subst { open, depth: 0 };
                 return TokenKind::SubstOpen;
             }
             _ => {}
         }
+        // A brace and a `$` alone are text.
         while !self.is_at_line_end() {
             match self.text.as_bytes()[self.pos] {
                 b'"' => break,
-                b'{' if self.byte_at(self.pos + 1) != Some(b'{') => break,
-                b'{' => self.pos += 2,
-                b'}' if self.byte_at(self.pos + 1) == Some(b'}') => self.pos += 2,
-                b'}' => {
-                    self.error(SyntaxErrorKind::LoneBrace, self.pos, self.pos + 1);
-                    self.pos += 1;
-                }
+                b'$' if self.byte_at(self.pos + 1) == Some(b'{') => break,
                 b'\\' => self.escape(),
                 _ => self.pos += 1,
             }

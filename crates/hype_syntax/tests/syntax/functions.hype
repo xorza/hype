@@ -2,7 +2,7 @@ fn area(w: i32, h: i32) -> i32 { w * h }
 
 fn count(mut n: i32) -> i32
 
-pub fn load(path: &Str) -> Result[Config, Error] uses Fs, Net {
+pub fn load(path: &Str) -> Result[Config, Error] uses impl Fs, dyn Net {
     parse(path)
 }
 
@@ -10,11 +10,24 @@ fn total[T: Shape, A](xs: &[T]) -> f32
 
 fn fill[T, comptime N: usize](buf: &mut Array[T, N])
 
-extern fn write(fd: i32, buf: *u8, len: usize) -> isize uses Out
+extern fn write(fd: i32, buf: *u8, len: usize) -> isize uses Out, std.io.Err
 
 unsafe fn first(p: *u8) -> u8 { *p }
 
 pub unsafe extern fn close(fd: i32) -> i32
+
+async fn fetch(url: &Str) -> Bytes uses impl Net
+
+pub async unsafe extern fn wait(fd: i32) -> i32
+
+async fn crawl(heap: Heap, url: &Str) uses impl Net {
+    let page = await fetch(url)
+    let n = await Net.read(s, &mut buf)?
+    await total += size(url) else 0
+    total = left() + await right() * 2
+    if await ready() { return await last() }
+    await next()
+}
 
 fn main() {
 }

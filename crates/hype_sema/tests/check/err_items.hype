@@ -16,7 +16,8 @@ fn marked() { }
 
 fn generic[T](x: T) -> T { x }
 
-fn effects() uses Clock { }
+fn effects() uses impl Clock { }
+async fn waits() { }
 
 @derive(Copy)
 struct Marked { x: i32 }

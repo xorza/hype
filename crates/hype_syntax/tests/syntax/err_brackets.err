@@ -16,7 +16,7 @@ fn g() { ) }
 
 File
   items:
-    Fn visibility=Private safety=Safe linkage=Own name=f
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=f
       params:
         Param mutability=Shared name=a
           ty: Name i32
@@ -37,7 +37,7 @@ File
             callee: Name h
             args:
               Name a
-    Fn visibility=Private safety=Safe linkage=Own name=g
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=g
       body: Block
         statements:
           Error )
