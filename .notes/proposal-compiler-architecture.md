@@ -476,7 +476,7 @@ states each as the language's rule; this section keeps the reasons and the sourc
   ([Go: build constraints](https://pkg.go.dev/cmd/go#hdr-Build_constraints)): under both a
   machine checks no system's code but its own, and "a file declares a name once" or "the path
   in `use` matches the path to the file" gains an exception. Cost: `comptime` bindings and
-  `comptime if` land in batch 13, before the heap; a name the system's library lacks is found
+  `comptime if` land in batch 9b, before the heap; a name the system's library lacks is found
   by the loader, as compiling reads nothing of the machine; and a variadic function is not
   declared, as Apple passes those arguments on the stack
   ([Apple: writing arm64 code](https://developer.apple.com/documentation/xcode/writing-arm64-code-for-apple-platforms)),
@@ -1393,7 +1393,21 @@ Each batch leaves the gate green and ends at a command that does something new. 
 every feature lands in the interpreter and, from batch 6, in the backend in the same batch, with
 `run/` cases that pass on both. Whoever lands an item deletes it.
 
-## Batch 7: References and ownership
+The batches follow what each stands on, and three things come before their first use asks:
+
+- **Where a local ends is written with moves, in batch 7a.** `defer`, `match`, `?`, `for` and a
+  closure each add exits to a block, and each is lowered once, onto drops that are already
+  there. The destructor trait alone waits for traits.
+- **`@must_close` comes with patterns, and its mark with each thing that takes it**: a type
+  parameter in 9a, a trait in 10b, `Option` and `Result` in 11. So the library's generic code
+  is written under the rule, and none is gone over again to be marked.
+- **Comptime values come with generics, in 9b**, where `comptime N: usize` first takes one and
+  a body is first checked on demand; the target's `comptime if` in 13a stands on them.
+  Reflection stays last: it stands on traits and on text.
+- **A batch that held two things is two**, a letter each, so every commit ends at a command
+  that does something new and the numbers other sections name stay.
+
+## Batch 7a: References and moves
 
 - [ ] A panic line names its file from the package's folder with `/`: `Program::panic_line`
   builds the path from the module's own, and no longer reads `SourceFile::name`. Tests: a
@@ -1412,10 +1426,23 @@ every feature lands in the interpreter and, from batch 6, in the backend in the 
   `*w`. Tests: each line of `DESIGN.md`'s Ownership example to its exact `SemaError` or to
   none; a move on one branch and a use after both; a move inside a loop; one `&mut` handed to
   two calls, and to one that takes a `&T`; `w.move()` and a use after it.
+- [ ] Where a local ends: lowering writes `StorageLive` and `StorageDead` for each local and a
+  `Drop` where its scope ends, at every exit of its block, a temporary's at its statement's
+  end; `elaborate.rs` decides each drop from the move dataflow: it runs, it does not, or it
+  runs behind a flag the moves clear, locals in reverse of their declaration and a struct's
+  fields in order, as Rust. No type has a destructor before batch 13, so a drop that runs ends
+  its value and calls nothing. Tests: the exact `Mir` after elaboration of a move on one
+  branch, of a `break`, a `continue` and a `return` out of two blocks, and of a temporary in a
+  statement and as a block's last expression.
 - [ ] `Str`: a literal is a `&Str` into read-only data, two words. `extern fn debug_str(s: &Str)`
   joins `debug_i64`: the one `extern fn` that takes a reference, which the checker lets through
   by its name until batch 15 deletes it, as an `extern fn` takes what a register passes. Tests:
   the layout of `&Str`; a `run/` case; any other `extern fn` with a `&Str` refused.
+- [ ] A reference in the interpreter is a `Pointer`, and one used past its target's life is
+  `Outcome::Undefined`, which safe code never reaches; in the backend it is an address.
+
+## Batch 7b: Borrows
+
 - [ ] `Signature::result_from` by `DESIGN.md`'s rules, a trait's with batch 10. Tests: each
   signature of `DESIGN.md`'s Lifetimes example to its exact sources, a struct standing in for
   `Vec`; a struct that owns, one that views, and one that holds a `&mut`, whose `rest` and
@@ -1424,8 +1451,6 @@ every feature lands in the interpreter and, from batch 6, in the backend in the 
   Tests: each `DESIGN.md` example marked an error or allowed, a struct standing in for `Vec`,
   to its exact `BorrowError` or to none; a reference returned to a local; a `&mut` used while a
   `&` lives; a temporary borrowed for its call allowed, and `let r = &make()` refused; a reference parameter stored through another, `BorrowError::OutlivesOwner`.
-- [ ] A reference in the interpreter is a `Pointer`, and one used past its target's life is
-  `Outcome::Undefined`, which safe code never reaches; in the backend it is an address.
 
 ## Batch 8: Enums, tuples and patterns
 
@@ -1444,19 +1469,27 @@ every feature lands in the interpreter and, from batch 6, in the backend in the 
 - [ ] `defer`: the call runs at every exit of its block but a panic, the last written first,
   before the block's drops. Tests: the order printed at a fall off the end, a `break`, a
   `continue` and a `return`, two `defer`s each; one in a loop body runs every turn.
+- [ ] `@must_close`: a type that holds one is one; the check in the move dataflow, `.drop()`
+  refused, a pattern that takes one apart. Tests: a value closed on one branch alone; one left
+  at a fall off the end, a `break` and a `return`; one taken apart outside its module; an enum
+  that holds one left unclosed.
 
-## Batch 9: Generics, arrays and slices
+## Batch 9a: Generics, arrays and slices
 
-- [ ] Type parameters on functions, structs, enums and `impl` blocks; a default, `A = Heap`, on
-  the last of a struct's or an enum's, taken where a type is written and never where an
-  expression infers; value parameters, `comptime N: usize`, their arguments literals until batch
-  16. `Arg`, `Instance`, substitution; arguments written, as `Vec[i32].new(a)`, or inferred
-  inside the statement. A generic function is checked once, and `Program::check` collects the
-  instances, to a bound on their number set with this item: the depth of 128 holds none, as two
-  calls a level reach 2¹²⁸ under it. Tests: the instances of a program, exactly; the depth
-  bound's error and its chain; the number bound's; a default used, one overridden, one inferred
-  past in `Vec[i32].new(&arena)`, and one on a function refused; `v.push(x)` of a `T` that is a
-  reference allowed, where batch 7 refuses a reference parameter stored through another.
+- [ ] Type parameters on functions, structs, enums and `impl` blocks; a default, `A = Heap`, on the
+  last of a struct's or an enum's, taken where a type is written and never where an expression
+  infers; value parameters, `comptime N: usize`, their arguments literals until batch 9b. `Arg`,
+  `Instance`, substitution; arguments written, as `Vec[i32].new(a)`, or inferred inside the
+  statement. A generic function is checked once, and `Program::check` collects the instances, to a
+  bound on their number set with this item: the depth of 128 holds none, as two calls a level reach
+  2¹²⁸ under it. Tests: the instances of a program, exactly; the depth bound's error and its chain;
+  the number bound's; a default used, one overridden, one inferred past in `Vec[i32].new(&arena)`,
+  and one on a function refused; `v.push(x)` of a `T` that is a reference allowed, where batch 7
+  refuses a reference parameter stored through another.
+- [ ] `@must_close` on a type parameter, which the parser and `Node::TypeParam` gain. Tests: a
+  must-close struct in a generic struct of an unmarked `T`, and one passed for an unmarked `T`,
+  each its error where it is written; a `T` dropped, overwritten and left unused under the
+  mark, each its error in the generic body.
 - [ ] `Array[T, N]`, `[a, b, c]`, an index and its bounds check; `&[T]` and `&mut [T]`, two
   words; `a[i..j]`; a `&Array[T, N]` taken where a `&[T]` is expected. Tests: the layout of
   each; an array and a literal passed as a slice, `&` and `&mut`, and one passed to a generic
@@ -1464,30 +1497,47 @@ every feature lands in the interpreter and, from batch 6, in the backend in the 
   a slice; `Array[u8, 2]` and `Array[u8, 3]` are two types; a function over `comptime N: usize`
   at two lengths is two instances; a type where a value is declared, refused.
 
-## Batch 10: Traits and the library
+## Batch 9b: Comptime values
 
-- [ ] The manifest's `dependencies`; `Session::load` over them, depth first, each folder once,
-  a cycle `LoadError::Cycle`; a `use` path that starts with a dependency's name. `library/std`
-  begins with `ops`, `cmp` and `marker`. Tests: the exact `Manifest` of one and of two
-  dependencies, and each malformed value; a path into a dependency resolved; a private item of
-  one refused; a cycle of two packages; one package reached by two paths loaded once; a panic
-  in a dependency, its line under the dependency's folder name.
+- [ ] `comptime` bindings, in a module and in a function: `comptime::eval`, bytes to `Value`;
+  the cycle and the two bounds as errors; a panic and `Outcome::Undefined` as errors at the
+  binding; what names the `Mir` of an expression, which `Machine::call` takes by its instance
+  and no `BodyKey` holds; a result as data of the executable. Tests: a binding that calls a
+  function; two that need each other; one that runs past its fuel; a table read at run time on
+  the interpreter and the backend.
+- [ ] A comptime value as a type's argument; equal values, one type. Tests: `Array[u8, MAX]`
+  against `Array[u8, 64]`; a `let` value refused.
+- [ ] `comptime if`: the branch not taken is not checked. Tests: an error in the branch not
+  taken is not reported; a condition that is no comptime value.
+
+## Batch 10a: Packages and the library's items
+
+- [ ] The manifest's `dependencies`; `Session::load` over them, depth first, each folder once, a
+  cycle `LoadError::Cycle`; a `use` path that starts with a dependency's name. Tests: the exact
+  `Manifest` of one and of two dependencies, and each malformed value; a path into a dependency
+  resolved; a private item of one refused; a cycle of two packages; one package reached by two paths
+  loaded once; a panic in a dependency, its line under the dependency's folder name.
 - [ ] `@lang(…)`: `LangItem`, `LangItems`, and an `@lang` `impl` of a built-in type. An item
   under `@lang` declares the language's name it stands for, as `Option`, which no other item
   may. Tests: one item twice; one of the wrong kind; an unknown name; a method the library
   gives `i32`; `Option` declared with no `@lang` refused.
-- [ ] Traits: declarations, default methods, associated types; bounds, several joined by `+`, and
-  a trait's own, `trait Ord: Eq`, which the parser and `Node::Trait` gain; `impl Trait for T`;
+
+## Batch 10b: Traits
+
+- [ ] Traits: declarations, default methods, associated types; bounds, several joined by `+`, and a
+  trait's own, `trait Ord: Eq`, which the parser and `Node::Trait` gain; `impl Trait for T`;
   coherence; the solver; method lookup, inherent first and then the traits in scope, as Rust.
   `@derive(Trait)` as the empty impl with the trait a bound of each type parameter, `Copy` the
-  first, refused where a field is not copied. Tests: each `check/` error, among them two impls
-  that overlap, an impl in a third package, a bound not met with its chain, a `@derive` of a
-  trait with a method that has no default, a `@derive(Copy)` on `Pair[T]` that copies `Pair[i32]`
-  and no `Pair[S]` of a struct `S`, one with a field that is not copied, a written
-  `impl[T] Copy for Ref[T] {}` over a `&T`; an impl of `Ord` with none of `Eq`, two traits that
-  bound each other; `==` called in a default method of `Ord`, and under `T: Ord`; a trait method's
-  `Signature::result_from` is `self` alone, for an impl on a view too, whose inherent method of
-  the same shape depends on what it refers to.
+  first, refused where a field is not copied. `library/std` begins with `ops`, `cmp` and `marker`.
+  Tests: each `check/` error, among them two impls that overlap, an impl in a third package, a bound
+  not met with its chain, a `@derive` of a trait with a method that has no default, a
+  `@derive(Copy)` on `Pair[T]` that copies `Pair[i32]` and no `Pair[S]` of a struct `S`, one with a
+  field that is not copied, a written `impl[T] Copy for Ref[T] {}` over a `&T`; an impl of `Ord`
+  with none of `Eq`, two traits that bound each other; `==` called in a default method of `Ord`, and
+  under `T: Ord`; a trait method's `Signature::result_from` is `self` alone, for an impl on a view
+  too, whose inherent method of the same shape depends on what it refers to.
+- [ ] `@must_close` on a trait, which `Node::Trait` gains. Tests: an impl of an unmarked trait
+  for a must-close type, refused; one of a marked trait.
 - [ ] Operators through their traits for every type but the numbers, whose operators stay the
   compiler's: a comparison borrows both operands, any other takes them as arguments. Tests:
   `a + b` on a struct is the call of its `add`, exactly, in `Hir`; `a == b` on two structs
@@ -1497,15 +1547,16 @@ every feature lands in the interpreter and, from batch 6, in the backend in the 
   alone; `Index` and `IndexMut` on a struct over an array: `&s[0]` and `let x = s[0]` the call
   of `index`, `s[0] = x`, `&mut s[0]` and `s[0].hp -= 1` of `index_mut`, exactly, in `Hir`;
   `s[0] = x` on a type with `Index` alone refused, and a move out of `s[0]`.
-- [ ] `dyn Trait`: `&dyn T`, two words, the method table a datum; which traits allow it, as
-  Rust. Tests: the layout; a call through it on the interpreter and the backend; a trait with a
-  generic method refused.
 
 ## Batch 11: Options, results and iteration
 
 - [ ] `std`: `option`, `result`, `convert`, `iter`, `range`; `Option`, `Result`, `None`, `Some`,
   `Ok` and `Err` resolved with no `use`, to the `@lang` items. Tests: each of the six resolved
   in a file with no `use`; `Vec` unresolved in one; a program with no library that names `None`.
+- [ ] `Option`'s and `Result`'s parameters marked `@must_close`, their impls in two blocks.
+  Tests: `unwrap` on an `Option` of a must-close value allowed and `unwrap_or` not found; a
+  method in both blocks; an `Option` of one left unclosed; `else` and `if let` on a `Result`
+  whose error is one, refused.
 - [ ] A value wrapped where the function returns `Option` or `Result` and the value has the
   inner type; `fail`; `?`, through `From` where the error types differ; `else`; `catch`;
   `if let`. Tests: each line of `DESIGN.md`'s Errors section to its `Hir` or its error; `?` on an
@@ -1515,8 +1566,11 @@ every feature lands in the interpreter and, from batch 6, in the backend in the 
 - [ ] `for`: `a..b` as a `Range`, the two iteration traits, the lowering to `loop` and `match`.
   Tests: `0..0` and `0..1`; over `&` and `&mut` of an array; `break` and `continue` inside.
 
-## Batch 12: Closures
+## Batch 12: `dyn` and closures
 
+- [ ] `dyn Trait`: `&dyn T`, two words, the method table a datum; which traits allow it, as
+  Rust. Tests: the layout; a call through it on the interpreter and the backend; a trait with a
+  generic method refused.
 - [ ] `|p| …` and `move |…| …`: a capture by reference, by `&mut` where the body changes it, by
   value under `move`; the closure's struct and function; `return`, `?` and `fail` inside
   refused. Tests: the captures of each closure of `DESIGN.md`'s example, exactly; each of the
@@ -1525,7 +1579,7 @@ every feature lands in the interpreter and, from batch 6, in the backend in the 
   given where one is expected; the call through the pair. Tests: each line of that example to
   its error or to none; a closure that outlives what it borrows, the exact `BorrowError`.
 
-## Batch 13: Unsafe code, the target, allocators and destructors
+## Batch 13a: Unsafe code, the target and destructors
 
 - [ ] `*T` and `*mut T`, copied, `*p` inside `unsafe`; `unsafe fn`, which the parser and
   `Node::Fn` gain; `@intrinsic`, and the first of them: `size_of`, `align_of` and the pointer
@@ -1538,14 +1592,6 @@ every feature lands in the interpreter and, from batch 6, in the backend in the 
 - [ ] An external function is written `unsafe extern fn`: `Linkage` and the new mark checked
   together, every `extern fn` of the tests, the corpus, `README.md` and the editor grammars
   rewritten. Tests: a bare `extern fn`, its error and the fix it names.
-- [ ] `comptime` bindings, in a module and in a function: `comptime::eval`, bytes to `Value`;
-  the cycle and the two bounds as errors; a panic and `Outcome::Undefined` as errors at the
-  binding; what names the `Mir` of an expression, which `Machine::call` takes by its instance
-  and no `BodyKey` holds; a result as data of the executable. Tests: a binding that calls a
-  function; two that need each other; one that runs past its fuel; a table read at run time on
-  the interpreter and the backend.
-- [ ] `comptime if`: the branch not taken is not checked. Tests: an error in the branch not
-  taken is not reported; a condition that is no comptime value.
 - [ ] The target: `Program::new(target)`; `std`'s `Target`, `Arch` and `Os`, `@lang` items the
   compiler builds `target()`'s answer from; `--target` on `check` and `interpret`, which a
   machine that is no `Target` must pass, as for `build`; on macOS an external function that is
@@ -1554,13 +1600,15 @@ every feature lands in the interpreter and, from batch 6, in the backend in the 
   on each target; a `build/` case for macOS whose imports are exactly the runtime's and the one
   function it calls; `syscall` reached on macOS and an external function reached on Linux, each
   its error, and neither where the other system's branch holds it.
-- [ ] The destructor trait, `LangItem::Destroy`; `elaborate.rs`: where each drop runs, the flag of a
-  value moved on some paths, locals in reverse of their declaration and a struct's fields in
-  order, as Rust. Tests: the exact `Mir` after elaboration of a move on one branch; the order
-  printed by nested values, at a fall off the end, a `return` and a `.drop()`; a temporary's
-  at its statement's end, and before the locals where it is of a block's last expression; a destructor
-  that declares an effect, a `@derive(Copy)` beside one, a field moved out of one: each its
-  exact error.
+- [ ] The destructor trait, `LangItem::Destroy`: a drop that runs calls it and then drops the
+  fields, where batch 7 decided the drop. Tests: the order printed by nested values, at a fall
+  off the end, a `return` and a `.drop()`; a temporary's at its statement's end, and before the
+  locals where it is of a block's last expression; a destructor that declares an effect, a
+  `@derive(Copy)` beside one, a field moved out of one, a destructor on a must-close type: each
+  its exact error.
+
+## Batch 13b: Allocators and the library's containers
+
 - [ ] `syscall`, in the interpreter as `Outcome::Extern` and in the backend as `svc`; `Heap`,
   `heap_alloc` and `heap_free`, the runtime's block, the library's allocator over `mmap`, which
   `sys/linux.hype` asks of the kernel and `sys/macos.hype` of the system's library; the
@@ -1569,7 +1617,8 @@ every feature lands in the interpreter and, from batch 6, in the backend in the 
   alignments of 1 to 4096; a `run/` case that allocates and frees past one `mmap`.
 - [ ] `std`: `Box`, `Vec`, `String`, an arena; `Box[fn]` and `Box[dyn T]`. Tests: `Vec[T]` is
   `Vec[T, Heap]` and holds no allocator; a `Vec[T, &Arena]` that outlives its arena, the exact
-  `BorrowError`; a second free and a use after a free, each `Undefined`.
+  `BorrowError`; a second free and a use after a free, each `Undefined`; a `Vec` of a must-close
+  struct, its error where it is written.
 
 ## Batch 14: Effects
 
@@ -1586,21 +1635,13 @@ every feature lands in the interpreter and, from batch 6, in the backend in the 
   to a function that uses `Out`, allowed; an operation whose result refers into its
   implementation, and a closure that uses `E` passed to an operation of `E`, each its exact
   error.
-- [ ] `@must_close`: a type that holds one is one; the check in the move dataflow, `.drop()`
-  refused, a pattern that takes one apart. Tests: `DESIGN.md`'s `read` and `bad`; a value closed
-  on one branch alone; one taken apart outside its module; a destructor on one; an `Option` of
-  one left unclosed; `else` and `if let` on a `Result` whose error is one, refused.
-- [ ] `@must_close` on a type parameter and on a trait, which the parser, `Node::TypeParam` and
-  `Node::Trait` gain; `Option` and `Result` marked, their impls in two blocks. Tests:
-  `Vec[File]` and a `File` passed for an unmarked `T`, each its error where it is written; a
-  `T` dropped, overwritten and left unused under the mark, each its error in the generic body;
-  `unwrap` on an `Option[File]` allowed and `unwrap_or` not found; a method in both blocks; an
-  impl of an unmarked trait for `File`.
-- [ ] `std`'s `Out`, `Fs` and `Clock` over `sys`, and the driver's table of answers for
-  `hype interpret`: Linux's system calls by number, macOS's functions by name. Tests: `run/`
-  cases that write, that read a file of the case's folder, and that replace `Out` with a buffer
-  and print what it caught; a system call and an external function outside the table, each its
-  exact error.
+- [ ] A call with an effect in a `comptime` binding is an error at the binding. Tests: one that
+  calls a function that `uses Clock`.
+- [ ] `std`'s `Out`, `Fs` and `Clock` over `sys`, and the driver's table of answers for `hype
+  interpret`: Linux's system calls by number, macOS's functions by name. Tests: `DESIGN.md`'s `read`
+  and `bad`; `run/` cases that write, that read a file of the case's folder, and that replace `Out`
+  with a buffer and print what it caught; a system call and an external function outside the table,
+  each its exact error.
 
 ## Batch 15: Text
 
@@ -1620,12 +1661,8 @@ every feature lands in the interpreter and, from batch 6, in the backend in the 
   `run/` case prints through `std`, and every `extern fn` that is called is
   `CodegenError::NoExtern` on Linux.
 
-## Batch 16: Comptime
+## Batch 16: Reflection
 
-- [ ] A call with an effect in a `comptime` binding is an error at the binding. Tests: one that
-  calls a function that `uses Clock`.
-- [ ] A comptime value as a type's argument; equal values, one type. Tests: `Array[u8, MAX]`
-  against `Array[u8, 64]`; a `let` value refused.
 - [ ] `comptime for`: the loop is unrolled, to a bound on its turns set with this item. Tests:
   the `Hir` of a loop over three fields; a loop past the bound.
 - [ ] Reflection: `Type` values, `T.name`, `T.fields`, `T.variants`, `T.is_copy`,
