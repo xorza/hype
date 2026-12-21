@@ -7,8 +7,8 @@ use crate::machine::undefined::Undefined;
 
 pub(crate) type AllocationId = Id<Allocation>;
 
-/// The interpreter's memory: the bytes of every local of the frames that run, the innermost
-/// frame's last, and which of them are set. As rustc's interpreter, a value is its bytes and
+/// The interpreter's memory: the bytes of every local of the calls that run, the innermost
+/// call's last, and which of them are set. As rustc's interpreter, a value is its bytes and
 /// a place an allocation and an offset in it, so each local is bounded apart from the next.
 #[derive(Debug, Default)]
 pub(crate) struct Memory {
@@ -16,7 +16,8 @@ pub(crate) struct Memory {
     /// a call allocates nothing once the stack has been as deep.
     allocations: Vec<Allocation>,
     live_count: u32,
-    /// The bytes of the live allocations together.
+    /// The bytes of the live allocations together, and [`Memory::CALL_BYTES`] for each call
+    /// that runs.
     live_bytes: u64,
 }
 
@@ -48,17 +49,47 @@ impl Allocation {
 }
 
 impl Memory {
-    /// The bytes all live allocations hold together: the stack of a thread on Linux, so a
-    /// program that fits there fits here. Past it a push is refused.
+    /// The bytes the calls that run take together: the stack of a thread on Linux, so a
+    /// program that fits there fits here. Past it a call is refused.
     pub(crate) const BYTES_MAX: u64 = 8 * 1024 * 1024;
+    /// What a call takes beside its locals: the two registers an aarch64 frame saves at the
+    /// least. So calls that hold no local are bounded too, and a program recurses about as
+    /// deep here as its executable does.
+    pub(crate) const CALL_BYTES: u64 = 16;
 
-    /// How many allocations are live.
-    pub(crate) const fn live_count(&self) -> u32 {
-        self.live_count
+    /// Begins a call: an allocation of each of `sizes` bytes, none of them set, after every
+    /// live one, the first of them the one returned. Where the call does not fit, none
+    /// begins.
+    pub(crate) fn enter(&mut self, sizes: impl IntoIterator<Item = u64>) -> Result<u32, Full> {
+        let first = self.live_count;
+        // Both are within the bound, far below a `u64`'s end.
+        let live_bytes = self.live_bytes + Self::CALL_BYTES;
+        if live_bytes > Self::BYTES_MAX {
+            return Err(Full);
+        }
+        self.live_bytes = live_bytes;
+        for size in sizes {
+            if self.push(size).is_err() {
+                self.leave(first);
+                return Err(Full);
+            }
+        }
+        Ok(first)
+    }
+
+    /// Ends the innermost call, whose allocations are those from `first` on.
+    pub(crate) fn leave(&mut self, first: u32) {
+        assert!(first <= self.live_count);
+        let ended = index::to_usize(first)..index::to_usize(self.live_count);
+        for allocation in &self.allocations[ended] {
+            self.live_bytes -= allocation.size();
+        }
+        self.live_bytes -= Self::CALL_BYTES;
+        self.live_count = first;
     }
 
     /// Begins an allocation of `size` bytes, none of them set, after every live one.
-    pub(crate) fn push(&mut self, size: u64) -> Result<AllocationId, Full> {
+    fn push(&mut self, size: u64) -> Result<AllocationId, Full> {
         let live_bytes = self.live_bytes.checked_add(size).ok_or(Full)?;
         if live_bytes > Self::BYTES_MAX {
             return Err(Full);
@@ -77,16 +108,6 @@ impl Memory {
         is_set.resize(size, false);
         self.live_count += 1;
         Ok(id)
-    }
-
-    /// Ends every allocation but the first `live_count`.
-    pub(crate) fn truncate(&mut self, live_count: u32) {
-        assert!(live_count <= self.live_count);
-        let ended = index::to_usize(live_count)..index::to_usize(self.live_count);
-        for allocation in &self.allocations[ended] {
-            self.live_bytes -= allocation.size();
-        }
-        self.live_count = live_count;
     }
 
     /// The bytes of a live allocation from `at` on, `size` of them, as a range of its buffers.
@@ -230,23 +251,56 @@ mod tests {
     #[test]
     fn an_allocation_begins_unset_and_within_the_bound() {
         let mut memory = Memory::default();
-        let a = memory.push(4).unwrap();
+        assert_eq!(memory.enter([4]), Ok(0));
+        let a = AllocationId::new(0);
         memory.write(at(a, 0), 4, 9).unwrap();
-        memory.truncate(0);
-        assert_eq!(memory.live_count(), 0);
+        memory.leave(0);
+        assert_eq!(memory.live_count, 0);
         // The same slot again, longer: nothing of the last use is left.
-        let a = memory.push(8).unwrap();
-        assert_eq!(a.index(), 0);
+        assert_eq!(memory.enter([8]), Ok(0));
         assert_eq!(memory.read(at(a, 0), 4), Err(Undefined::Unset));
         assert_eq!(memory.read(at(a, 7), 1), Err(Undefined::Unset));
 
-        // Exactly the bound fits, in one allocation or in several, and one byte more does not.
-        assert_eq!(memory.push(Memory::BYTES_MAX - 8).map(Id::index), Ok(1));
+        // The call and its 8 bytes took 24. Exactly the rest fits, in one allocation or in
+        // several, and one byte more does not.
+        assert_eq!(memory.push(Memory::BYTES_MAX - 24).map(Id::index), Ok(1));
         assert_eq!(memory.push(0).map(Id::index), Ok(2));
         assert_eq!(memory.push(1), Err(Full));
         assert_eq!(memory.push(u64::MAX), Err(Full));
-        assert_eq!(memory.live_count(), 3);
-        memory.truncate(1);
-        assert_eq!(memory.push(Memory::BYTES_MAX - 8).map(Id::index), Ok(1));
+        assert_eq!(memory.live_count, 3);
+        memory.leave(0);
+        assert_eq!(memory.live_count, 0);
+        assert_eq!(memory.enter([8, Memory::BYTES_MAX - 24]), Ok(0));
+    }
+
+    #[test]
+    fn a_call_takes_its_bytes_beside_its_locals() {
+        // A call with no local: 8 MiB / 16 = 524 288 of them fit inside one another.
+        let mut memory = Memory::default();
+        for _ in 0..524_288 {
+            assert_eq!(memory.enter([]), Ok(0));
+        }
+        assert_eq!(memory.enter([]), Err(Full));
+        memory.leave(0);
+        assert_eq!(memory.enter([]), Ok(0));
+        assert_eq!(memory.enter([]), Err(Full));
+
+        // One call holds the bound less its own 16 bytes, and not a byte more.
+        let mut memory = Memory::default();
+        assert_eq!(memory.enter([Memory::BYTES_MAX - 15]), Err(Full));
+        // A call that does not fit took nothing: neither the 16 bytes nor the local before
+        // the one too many.
+        assert_eq!(memory.enter([8, Memory::BYTES_MAX]), Err(Full));
+        assert_eq!(memory.live_count, 0);
+        assert_eq!(memory.enter([Memory::BYTES_MAX - 16]), Ok(0));
+        assert_eq!(memory.live_count, 1);
+        assert_eq!(memory.enter([]), Err(Full));
+        // The next call's locals follow the first's.
+        memory.leave(0);
+        assert_eq!(memory.enter([1, 2]), Ok(0));
+        assert_eq!(memory.enter([3]), Ok(2));
+        assert_eq!(memory.live_count, 3);
+        memory.leave(2);
+        assert_eq!(memory.live_count, 2);
     }
 }

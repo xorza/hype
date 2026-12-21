@@ -162,7 +162,7 @@ fn any_program_that_parses_is_checked_and_run() {
                     program.dump_mir(&mut out);
                     if let (true, Some(entry)) = (diagnostics.is_empty(), program.entry(package)) {
                         // It ends somehow, or stops at the first external call.
-                        let _outcome = Machine::new(FUEL).call(&program, entry);
+                        let _outcome = Machine::new(FUEL, u32::MAX).call(&program, entry);
                         ran += 1;
                     }
                 }

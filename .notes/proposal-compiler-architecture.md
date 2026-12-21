@@ -1525,10 +1525,6 @@ The batches follow what each stands on, and three things come before their first
   at the name. Tests: a result, a parameter, a `pub` field, a variant's payload and
   `Vec[Secret]`, each its error; a private field of a private type in a `pub` struct, and a
   `pub` method of a private type, none.
-- [ ] `Machine::new` takes the bound on calls, and a call is charged 16 bytes of the 8 MiB:
-  `hype interpret` passes none, a test 10 000. Tests: `interpret/too_deep` ends at the bytes;
-  a `run/` case that recurses 20 000 deep, on both engines; a function with no locals that
-  calls itself ends at the bound.
 - [ ] Inherent `impl` blocks, methods and `Self`; `&T`, `&mut T` and `*r`; a field through a
   reference, a receiver borrowed or taken by the call. Tests: the `Hir` of `q.hp -= 10`, and of
   one method called on a value, on a `&` and on a `&mut`.

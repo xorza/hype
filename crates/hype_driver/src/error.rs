@@ -96,8 +96,8 @@ pub(crate) enum InterpretError {
         what: Undefined,
         at: Location,
     },
-    /// More calls inside one another, or more bytes in their locals, than the interpreter
-    /// holds. `at` is the call.
+    /// More bytes in the calls inside one another than the interpreter holds. `at` is the
+    /// call.
     TooDeep {
         at: Location,
     },

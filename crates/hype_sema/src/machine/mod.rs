@@ -23,12 +23,15 @@ pub(crate) mod undefined;
 ///
 /// It reads the program and changes nothing in it, and it does nothing outside itself: where
 /// the program calls an external function the run stops, and whoever started it answers.
-/// The frames are a list and not the host's stack, so their count is a bound of its own.
+/// The frames are a list and not the host's stack, so how deep a program recurses is the
+/// machine's to bound.
 #[derive(Debug)]
 pub struct Machine {
     memory: Memory,
     /// The calls that run, the innermost last.
     frames: Vec<Frame>,
+    /// How many calls run inside one another at most.
+    calls_max: u32,
     /// How many statements and block ends are left to run.
     fuel: u64,
     /// The arguments of the external call the run stopped at.
@@ -66,8 +69,8 @@ pub enum Outcome {
     Extern(ExternCall),
     /// The run took every step it was given.
     OutOfFuel,
-    /// More calls inside one another than [`Machine::FRAMES_MAX`], or more bytes in their
-    /// locals than [`Machine::STACK_BYTES_MAX`]. `at` is the call.
+    /// More calls inside one another than the machine was given, or more bytes in them than
+    /// [`Machine::STACK_BYTES_MAX`]. `at` is the call.
     TooDeep {
         at: Location,
     },
@@ -103,17 +106,18 @@ impl From<Undefined> for Stop {
 }
 
 impl Machine {
-    /// How many calls run inside one another: far more than a program that ends needs, and
-    /// few enough that one that does not is told so at once.
-    pub const FRAMES_MAX: usize = 10_000;
-    /// How many bytes the locals of the calls that run take together.
+    /// How many bytes the calls that run take together: the locals of each, and 16 bytes
+    /// beside them. So calls nest no deeper than 524 288, whatever bound a machine is given.
     pub const STACK_BYTES_MAX: u64 = Memory::BYTES_MAX;
 
-    /// A machine that runs `fuel` steps at most, a step a statement or the end of a block.
-    pub fn new(fuel: u64) -> Self {
+    /// A machine that runs `fuel` steps at most, a step a statement or the end of a block,
+    /// and `calls_max` calls inside one another, the first among them. Whoever runs a program
+    /// that was asked for gives all of both, and only [`Machine::STACK_BYTES_MAX`] ends it.
+    pub fn new(fuel: u64, calls_max: u32) -> Self {
         Self {
             memory: Memory::default(),
             frames: Vec::new(),
+            calls_max,
             fuel,
             args: Vec::new(),
             is_waiting: false,
@@ -180,17 +184,12 @@ impl Machine {
 
     /// Begins a call: a frame, and an allocation for each local of the function.
     fn enter(&mut self, program: &Program, def: DefId) -> Result<(), Full> {
-        if self.frames.len() == Self::FRAMES_MAX {
+        if self.frames.len() == index::to_usize(self.calls_max) {
             return Err(Full);
         }
         let mir = program.mir(def);
-        let locals = self.memory.live_count();
-        for local in &mir.locals {
-            if self.memory.push(Self::size(program, local.ty)).is_err() {
-                self.memory.truncate(locals);
-                return Err(Full);
-            }
-        }
+        let sizes = mir.locals.iter().map(|local| Self::size(program, local.ty));
+        let locals = self.memory.enter(sizes)?;
         self.frames.push(Frame {
             def,
             block: Mir::ENTRY,
@@ -294,7 +293,7 @@ impl Machine {
                 Terminator::Return => {
                     self.frames.pop();
                     let Some(caller) = self.frames.last_mut() else {
-                        self.memory.truncate(locals);
+                        self.memory.leave(locals);
                         return Some(Outcome::Returned);
                     };
                     let caller_mir = program.mir(caller.def);
@@ -312,7 +311,7 @@ impl Machine {
                     if let Err(what) = self.memory.copy(result, to, Self::size(program, ty)) {
                         return undefined(what);
                     }
-                    self.memory.truncate(locals);
+                    self.memory.leave(locals);
                     return None;
                 }
             }

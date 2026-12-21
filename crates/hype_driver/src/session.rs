@@ -147,9 +147,8 @@ impl Session {
             }
             InterpretError::TooDeep { at } => writeln!(
                 report,
-                "{}: error: the interpreter's stack is full: {} calls or {} MiB",
+                "{}: error: the interpreter's stack is full: {} MiB",
                 self.place(at),
-                Machine::FRAMES_MAX,
                 Machine::STACK_BYTES_MAX / (1024 * 1024)
             ),
             InterpretError::NoExtern { callee } => writeln!(
@@ -211,9 +210,9 @@ impl Session {
     /// Runs the program from `entry` to the end of its `main`.
     fn run(&self, entry: DefId, out: &mut impl io::Write) -> Result<(), InterpretError> {
         let program = &self.program;
-        // The fuel of a run that is asked for is all there is: only the program says when
-        // it ends.
-        let mut machine = Machine::new(u64::MAX);
+        // The fuel of a run that is asked for is all there is, and its calls too: only the
+        // program says when it ends, and the bytes of its stack how deep it goes.
+        let mut machine = Machine::new(u64::MAX, u32::MAX);
         let mut outcome = machine.call(program, entry);
         loop {
             let call = match outcome {

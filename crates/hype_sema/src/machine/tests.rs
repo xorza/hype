@@ -8,6 +8,10 @@ use hype_syntax::FloatType;
 
 use super::*;
 
+/// How many calls a test's machine runs inside one another, where the test gives no bound
+/// of its own.
+const CALLS_MAX: u32 = 10_000;
+
 /// A program of one module, `main`, with nothing wrong, and its `fn main`.
 struct Checked {
     program: Program,
@@ -41,8 +45,13 @@ impl Checked {
 
     /// Runs `main` for `fuel` steps at most.
     fn run(&self, fuel: u64) -> Run {
+        self.run_nested(fuel, CALLS_MAX)
+    }
+
+    /// Runs `main` for `fuel` steps and `calls_max` calls inside one another at most.
+    fn run_nested(&self, fuel: u64, calls_max: u32) -> Run {
         let program = &self.program;
-        let mut machine = Machine::new(fuel);
+        let mut machine = Machine::new(fuel, calls_max);
         let mut outcome = machine.call(program, self.entry);
         let mut printed = Vec::new();
         while let Outcome::Extern(call) = outcome {
@@ -62,10 +71,22 @@ impl Checked {
         self.run(u64::MAX).outcome
     }
 
+    fn text(&self) -> &str {
+        self.program.files()[self.program.def_file(self.entry)].text()
+    }
+
     /// Where `text` is first written in the module.
     fn at(&self, text: &str) -> Location {
+        self.at_offset(self.text().find(text).unwrap(), text)
+    }
+
+    /// Where `text` is last written in the module.
+    fn at_last(&self, text: &str) -> Location {
+        self.at_offset(self.text().rfind(text).unwrap(), text)
+    }
+
+    fn at_offset(&self, start: usize, text: &str) -> Location {
         let file = self.program.def_file(self.entry);
-        let start = self.program.files()[file].text().find(text).unwrap();
         let offset = |offset: usize| u32::try_from(offset).unwrap();
         Location {
             file,
@@ -281,19 +302,47 @@ fn recursion(depth: u32) -> Checked {
 
 #[test]
 fn calls_nest_as_deep_as_the_bound() {
-    // `main`, then `down` of 9998 to 0: 10 000 frames.
+    // `main`, then `down` of 9998 to 0: 10 000 calls.
     assert_eq!(recursion(9_998).outcome(), Outcome::Returned);
 
     let deeper = recursion(9_999);
     let at = deeper.at("down(n - 1)");
-    assert_eq!(deeper.outcome(), Outcome::TooDeep { at });
+    let too_deep = Outcome::TooDeep { at };
+    assert_eq!(deeper.outcome(), too_deep);
+    // The bound is the machine's: one call more fits a machine given one more.
+    assert_eq!(
+        deeper.run_nested(u64::MAX, 10_001).outcome,
+        Outcome::Returned
+    );
+    assert_eq!(deeper.run_nested(u64::MAX, 10_000).outcome, too_deep);
+    // A machine given none runs the first call no more than any other.
+    let at = deeper.at("main");
+    let entry = Outcome::TooDeep { at };
+    assert_eq!(deeper.run_nested(u64::MAX, 0).outcome, entry);
+}
+
+#[test]
+fn calls_with_no_local_nest_as_deep_as_the_bytes() {
+    // No call here holds a byte of its own, so each takes 16 of the 8 MiB: 524 288 fit,
+    // `main` and 524 287 of `down`. Each runs one step, its call, and the step of the last
+    // `down` that fits is the call with no room: the 524 288th.
+    let endless = Checked::new("fn main() { down() }\nfn down() { down() }");
+    let at = endless.at_last("down()");
+    let too_deep = Outcome::TooDeep { at };
+    assert_eq!(endless.run_nested(524_288, u32::MAX).outcome, too_deep);
+    assert_eq!(endless.run_nested(u64::MAX, u32::MAX).outcome, too_deep);
+    // One step fewer and that call is not reached: every call before it had room.
+    assert_eq!(
+        endless.run_nested(524_287, u32::MAX).outcome,
+        Outcome::OutOfFuel
+    );
 }
 
 #[test]
 fn locals_take_as_many_bytes_as_the_bound() {
-    // `S7` is 8 * 2^7 bytes. A frame of `deep` holds one beside a `u32`, a `bool` and the
-    // `u32` of `n - 1`: 1033 bytes. `main` holds one `S7`, so with 8 MiB
-    // (8 388 608 - 1024) / 1033 = 8119.6 frames of `deep` fit: `deep` of 8118 to 0.
+    // `S7` is 8 * 2^7 bytes. A call of `deep` holds one beside a `u32`, a `bool` and the
+    // `u32` of `n - 1`, 1033 bytes, and its own 16: 1049. `main` holds one `S7` and its 16, so
+    // with 8 MiB (8 388 608 - 1040) / 1049 = 7995.8 calls of `deep` fit: `deep` of 7994 to 0.
     let source = |depth: u32| {
         let mut main = String::from("struct S0 { a: u64 }\nfn s0() -> S0 { S0(a: 0) }\n");
         for (m, n) in (0..7).zip(1..) {
@@ -312,9 +361,9 @@ fn locals_take_as_many_bytes_as_the_bound() {
         .unwrap();
         main
     };
-    assert_eq!(Checked::new(&source(8_118)).outcome(), Outcome::Returned);
+    assert_eq!(Checked::new(&source(7_994)).outcome(), Outcome::Returned);
 
-    let deeper = Checked::new(&source(8_119));
+    let deeper = Checked::new(&source(7_995));
     let at = deeper.at("deep(n - 1, s)");
     assert_eq!(deeper.outcome(), Outcome::TooDeep { at });
 }
@@ -347,7 +396,7 @@ fn main() {
     unsafe { exit(3) }
 }";
     let Checked { program, entry } = Checked::new(main);
-    let mut machine = Machine::new(u64::MAX);
+    let mut machine = Machine::new(u64::MAX, CALLS_MAX);
     let Outcome::Extern(call) = machine.call(&program, entry) else {
         panic!("the run stops at `get`");
     };
@@ -388,7 +437,7 @@ fn main() {
 #[should_panic(expected = "the run did not stop at an external call")]
 fn a_run_that_ended_has_no_arguments() {
     let Checked { program, entry } = Checked::new("fn main() { }");
-    let mut machine = Machine::new(u64::MAX);
+    let mut machine = Machine::new(u64::MAX, CALLS_MAX);
     assert_eq!(machine.call(&program, entry), Outcome::Returned);
     let _ = machine.args();
 }
@@ -406,5 +455,5 @@ fn a_program_with_an_error_is_not_run() {
     );
     program.check();
     let entry = program.entry(package).unwrap();
-    let _ = Machine::new(u64::MAX).call(&program, entry);
+    let _ = Machine::new(u64::MAX, CALLS_MAX).call(&program, entry);
 }
