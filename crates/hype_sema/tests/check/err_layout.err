@@ -1,0 +1,30 @@
+src/main.hype:14:12: error: a field of a `@layout(c)` struct is a number, `bool`, a raw pointer, an array of them or a `@layout(c)` struct
+    plain: Plain,
+           ^^^^^
+src/main.hype:15:13: error: a field of a `@layout(c)` struct is a number, `bool`, a raw pointer, an array of them or a `@layout(c)` struct
+    plains: Array[Plain, 2],
+            ^^^^^^^^^^^^^^^
+src/main.hype:16:11: error: a field of a `@layout(c)` struct is a number, `bool`, a raw pointer, an array of them or a `@layout(c)` struct
+    kind: Kind,
+          ^^^^
+src/main.hype:17:11: error: a field of a `@layout(c)` struct is a number, `bool`, a raw pointer, an array of them or a `@layout(c)` struct
+    pair: (a: i32, b: i32),
+          ^^^^^^^^^^^^^^^^
+src/main.hype:18:11: error: a field of a `@layout(c)` struct is a number, `bool`, a raw pointer, an array of them or a `@layout(c)` struct
+    text: &Str,
+          ^^^^
+src/main.hype:19:10: error: a field of a `@layout(c)` struct is a number, `bool`, a raw pointer, an array of them or a `@layout(c)` struct
+    any: T,
+         ^
+src/main.hype:23:1: error: the one layout a marker names is C's: `@layout(c)`
+@layout(d)
+^^^^^^^^^^
+src/main.hype:25:1: error: the one layout a marker names is C's: `@layout(c)`
+@layout
+^^^^^^^
+src/main.hype:27:1: error: the one layout a marker names is C's: `@layout(c)`
+@layout(c, d)
+^^^^^^^^^^^^^
+src/main.hype:29:1: error: an enum's layout is the compiler's: `@layout(c)` marks a struct
+@layout(c)
+^^^^^^^^^^

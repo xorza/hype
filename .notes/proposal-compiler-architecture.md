@@ -2057,10 +2057,6 @@ The batches follow what each stands on, and three things come before their first
 
 ## Batch 13a: Unsafe code, the target and destructors
 
-- [ ] `@layout(c)` on a struct: the marker, and the fields it takes. Tests: a struct of
-  `a: u8, b: i64, c: u8` under it is 24 bytes at 0, 8 and 16, read through a `*u8` on both
-  engines; a `String`
-  field, an enum and a tuple under it, and `@layout(d)`, each its error.
 - [ ] The destructor trait, `LangItem::Destroy`: a drop that runs calls it and then drops the
   fields, where batch 7 decided the drop. Tests: the order printed by nested values, at a fall
   off the end, a `return` and a `.drop()`; a temporary's at its statement's end, and before the
@@ -2500,6 +2496,9 @@ The batches follow what each stands on, and three things come before their first
   and the interpreter answers no function of a system's library, so the case that creates a
   file with a mode lands with 13b's `platform/` files. The exact code of the call on macOS is
   `hype_codegen`'s test, with its third argument on the stack.
+- **Batch 13a, `@layout(c)` is refused a `String` field later**: the library has no `String`
+  yet, so the case refuses a struct not so marked, an array of them, a reference and a type
+  parameter beside the enum and the tuple.
 
 ## Decisions
 
@@ -3135,3 +3134,9 @@ Taken while the plan was carried out; each stays when its item is deleted.
   slots"](https://developer.apple.com/documentation/xcode/writing-arm64-code-for-apple-platforms#Update-code-that-passes-arguments-to-variadic-functions),
   after the named ones, which keep their registers. AAPCS64's own rule, which passes them as
   named ones, is not written: only macOS links a library.
+- **Batch 13a, `@layout(c)` is read from a struct's declaration where it is asked**, as
+  `@lang` is: a struct asks it of the structs it holds before their fields are read, and a
+  table filled as fields are read would need an order between them. Every struct is laid
+  out in the order written today, so the marker adds a check and moves nothing. A field C
+  lays out otherwise is reported and the struct keeps its fields, so a use of it says no
+  more.

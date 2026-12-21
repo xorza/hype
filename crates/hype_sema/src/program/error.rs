@@ -271,6 +271,19 @@ pub(crate) enum SemaError {
         found: TyId,
         at: Location,
     },
+    /// `@layout` naming another layout than `c`, or none.
+    LayoutMarker {
+        at: Location,
+    },
+    /// `@layout(c)` on an enum.
+    LayoutOfEnum {
+        at: Location,
+    },
+    /// A field of a `@layout(c)` struct whose type C lays out otherwise, or not at all. `at`
+    /// is its type.
+    LayoutField {
+        at: Location,
+    },
     /// `...` on a function of the program's own. `at` is the `...`.
     VariadicOwn {
         at: Location,
@@ -1739,6 +1752,20 @@ impl SemaError {
                     at,
                 )
             }
+            Self::LayoutMarker { at } => (
+                String::from("the one layout a marker names is C's: `@layout(c)`"),
+                at,
+            ),
+            Self::LayoutOfEnum { at } => (
+                String::from("an enum's layout is the compiler's: `@layout(c)` marks a struct"),
+                at,
+            ),
+            Self::LayoutField { at } => (
+                String::from(
+                    "a field of a `@layout(c)` struct is a number, `bool`, a raw pointer, an array of them or a `@layout(c)` struct",
+                ),
+                at,
+            ),
             Self::VariadicOwn { at } => (
                 String::from("only an `extern` function takes more arguments, past `...`"),
                 at,

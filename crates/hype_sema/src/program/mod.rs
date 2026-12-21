@@ -24,6 +24,7 @@ use crate::program::impl_block::{ImplBlock, ImplId, ImplOf, Owner};
 use crate::program::instance::{Caller, Instance, InstanceId};
 use crate::program::intrinsic::Intrinsic;
 use crate::program::lang::{LangItem, LangItems};
+use crate::program::layout_marker::LayoutMarker;
 use crate::program::lazy::Lazy;
 use crate::program::manifest::Manifest;
 use crate::program::module::{Module, ModuleId};
@@ -59,6 +60,7 @@ pub(crate) mod impl_block;
 pub(crate) mod instance;
 pub(crate) mod intrinsic;
 pub(crate) mod lang;
+pub(crate) mod layout_marker;
 pub(crate) mod lazy;
 pub(crate) mod manifest;
 pub(crate) mod module;
@@ -2068,6 +2070,20 @@ impl Program {
     /// The file a definition is declared in.
     pub(crate) fn def_file(&self, def: DefId) -> FileId {
         self.modules[self.defs[def].module].file
+    }
+
+    /// Whether the struct `def` is marked `@layout(c)`, read from its declaration: a struct
+    /// is asked of the structs it holds before their fields are read.
+    pub(crate) fn has_c_layout(&self, def: DefId) -> bool {
+        let file = self.def_file(def);
+        let (ast, text) = (&self.asts[file], self.files[file].text());
+        let Node::Struct { attributes, .. } = ast.node(self.defs[def].node) else {
+            return false;
+        };
+        let attributes = ast.list(attributes);
+        attributes
+            .iter()
+            .any(|&attribute| LayoutMarker::read(ast, text, attribute) == LayoutMarker::C)
     }
 
     /// The fields of a struct whose fields are read.

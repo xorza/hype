@@ -20,6 +20,7 @@ use crate::program::generic_param::{GenericKind, GenericParam, Held, TyDefault};
 use crate::program::impl_block::{ImplBlock, ImplId, ImplMark, ImplOf, Owner};
 use crate::program::intrinsic::Intrinsic;
 use crate::program::lang::{LangFieldTy, LangItem, LangMarker};
+use crate::program::layout_marker::LayoutMarker;
 use crate::program::lazy::Lazy;
 use crate::program::module::{Entity, Import, ModuleId};
 use crate::program::must_close::MustClose;
@@ -2242,7 +2243,21 @@ impl<'p> Resolver<'p> {
             if self.is_lang(attribute) || self.is_derive(attribute) {
                 continue;
             }
-            if self.node(value) == Node::Name
+            let file = self.program.modules[self.module].file;
+            let (ast, text) = (&self.program.asts[file], self.program.files[file].text());
+            let error = match LayoutMarker::read(ast, text, attribute) {
+                LayoutMarker::C if self.program.defs[def].kind == DefKind::Struct => continue,
+                LayoutMarker::C => Some(SemaError::LayoutOfEnum {
+                    at: self.at(attribute),
+                }),
+                LayoutMarker::Malformed => Some(SemaError::LayoutMarker {
+                    at: self.at(attribute),
+                }),
+                LayoutMarker::Other => None,
+            };
+            if let Some(error) = error {
+                result = Err(self.error(error));
+            } else if self.node(value) == Node::Name
                 && self.token_text(self.first_token(value)) == "must_close"
             {
                 self.program.must_close.insert(def, MustClose::Marked);
@@ -2282,9 +2297,36 @@ impl<'p> Resolver<'p> {
         }
         // A struct with a field in doubt has no fields, so nothing is said of a value of it.
         result?;
+        if self.program.has_c_layout(def) {
+            for nth in 0..self.fields.len() {
+                let field = self.fields[nth];
+                if !self.is_c_field(field.ty) {
+                    let Node::FieldDecl { ty, .. } = self.node(field.node) else {
+                        unreachable!("a field's node is its declaration");
+                    };
+                    let at = self.at(ty);
+                    self.error(SemaError::LayoutField { at });
+                }
+            }
+        }
         let start = index::from_usize(self.program.fields.len());
         self.program.fields.extend(&self.fields);
         Ok(start..index::from_usize(self.program.fields.len()))
+    }
+
+    /// Whether a field of the type `ty` lies as C lays it out: a number, `bool`, a raw
+    /// pointer, an array of them or a struct marked `@layout(c)`.
+    fn is_c_field(&self, ty: TyId) -> bool {
+        match self.program.types[ty] {
+            TyKind::Bool
+            | TyKind::Int(_)
+            | TyKind::Float(_)
+            | TyKind::Ptr { .. }
+            | TyKind::Error => true,
+            TyKind::Array { elem, .. } => self.is_c_field(elem),
+            TyKind::Adt { def, .. } => self.program.has_c_layout(def),
+            _ => false,
+        }
     }
 
     /// Reads an enum's variants and their fields, which are seen wherever the enum is.
