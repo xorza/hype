@@ -70,3 +70,15 @@ src/main.hype:141:10: error: `Opened` is `File`, which is must-close, and a body
 src/main.hype:148:27: error: `self` is must-close, and is neither closed nor passed on here
     fn lose(self: Self) { }
                           ^
+src/main.hype:172:8: error: `unwrap` is already declared
+    fn unwrap(self: Self) -> T { self.unwrap_or(stop()) }
+       ^^^^^^
+src/main.hype:156:8: note: declared here
+    fn unwrap(self: Self) -> T {
+       ^^^^^^
+src/main.hype:179:5: error: `File` is must-close, and `T` of `Option.unwrap_or` takes no must-close type: a parameter marked `@must_close` does
+    Some(File.open(2)).unwrap_or(File.open(3)).close()
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:183:43: error: `left` is must-close, and is neither closed nor passed on here
+fn left() { let left = Some(File.open(4)) }
+                                          ^

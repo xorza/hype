@@ -1869,6 +1869,11 @@ stack holds.
 - **The parser is total**: a test feeds it a fixed pseudo-random sequence of mutated corpus files
   and requires a tree and no panic. The checker takes the same sequence over its own corpus, and
   must check every mutant that parses and run each that has nothing wrong.
+- **Batch 11, `Option`'s and `Result`'s parameters are marked, their methods in two blocks**,
+  as planned, but a method of the unmarked block, `unwrap_or` on an `Option[File]`, is
+  refused at the call, as Batch 9a decided, where the item said not found; `std` has no
+  `unwrap` until `panic` in 13a, so the corpus case writes its own; `else` and `if let` on a
+  `Result` whose error is must-close are tested with those forms, in the next item.
 
 ## Decisions for batches 6 to 16
 
@@ -2057,13 +2062,9 @@ The batches follow what each stands on, and three things come before their first
 
 ## Batch 11: Options, results and iteration
 
-- [ ] `Option`'s and `Result`'s parameters marked `@must_close`, their impls in two blocks.
-  Tests: `unwrap` on an `Option` of a must-close value allowed and `unwrap_or` not found; a
-  method in both blocks; an `Option` of one left unclosed; `else` and `if let` on a `Result`
-  whose error is one, refused.
 - [ ] A value wrapped where the function returns `Option` or `Result` and the value has the
   inner type; `fail`; `?`, through `From` where the error types differ; `else`; `catch`;
-  `if let`. Tests: each line of `DESIGN.md`'s Errors section to its `Hir` or its error; `?` on an
+  `if let`. Tests: `else` and `if let` on a `Result` whose error is must-close, refused; each line of `DESIGN.md`'s Errors section to its `Hir` or its error; `?` on an
   `Option` in a function that returns a `Result`; a value already of the outer type is not
   wrapped twice; in a function that returns `Option[Option[i32]]`, `None` the outer one,
   `Some(None)` the inner and an `Option[i32]` wrapped, and `Err(e)` in a `Result` of a

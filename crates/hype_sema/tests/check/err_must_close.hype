@@ -151,6 +151,40 @@ impl Opener for Opens {
 trait Lose {
     fn lose(self: Self) { }
 }
+// `Option` takes a must-close value, and a block whose `T` is not marked gives a method that
+// refuses one: `unwrap` hands it on, and `unwrap_or` may drop it.
+@lang(option)
+enum Option[@must_close T] { Some { value: T }, None }
+
+impl[@must_close T] Option[T] {
+    fn unwrap(self: Self) -> T {
+        match self.move() {
+            Some(value) => value,
+            None => stop(),
+        }
+    }
+}
+
+impl[T] Option[T] {
+    fn unwrap_or(self: Self, default: T) -> T {
+        match self.move() {
+            Some(value) => value,
+            None => default.move(),
+        }
+    }
+
+    fn unwrap(self: Self) -> T { self.unwrap_or(stop()) }
+}
+
+fn stop() -> Never { loop { } }
+
+fn options() {
+    Some(File.open(1)).unwrap().close()
+    Some(File.open(2)).unwrap_or(File.open(3)).close()
+}
+
+// An `Option[File]` is must-close.
+fn left() { let left = Some(File.open(4)) }
 //- fs
 @must_close
 pub struct Handle { fd: i32 }
