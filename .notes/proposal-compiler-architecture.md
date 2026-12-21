@@ -582,7 +582,7 @@ states each as the language's rule; this section keeps the reasons and the sourc
   decided deep in a program comes up as a value or an error, and `main` prints with no `Out`,
   as a panic does.
 - **A program reads its arguments through an effect of the library, `Env`**:
-  `fn main() uses Env { let args = Env.args() … }`, a `&[&Str]` that lives as long as the
+  `fn main() uses Env { let args = Env.args()? … }`, a `&[&Str]` that lives as long as the
   program, as an operation's result depends on no implementation. Reading them is reading the
   outside world: it is declared as `Fs` is, and replaced in a test by `with Env = …`, whose
   implementation gives a literal. `hype run` and `hype interpret` pass what follows `--`.
@@ -592,6 +592,31 @@ states each as the language's rule; this section keeps the reasons and the sourc
   plain data passed down by hand; a function any code calls, as Rust's `std::env::args`, which
   is global state. Cost: a function that reads its arguments is not deterministic by the
   language's rule, for data that never changes.
+- **An argument that is not UTF-8 is an error value**: `Env.args()` returns
+  `Result[&[&Str], ArgsError]`, the error holding the argument's index in the slice, the
+  program's name at 0. Under a `main` that returns a `Result`, `Env.args()?` ends the program
+  with `error: argument 2 is not UTF-8` and status 1, and a program may handle it. A failure
+  that outside data causes is an error, and a panic is a broken program: the reasoning is this
+  proposal's, as no language surveyed returns a result here. Refused: a panic, as Rust's
+  `args`, which "will panic during iteration if any argument to the process is not valid
+  Unicode" ([std: `args`](https://doc.rust-lang.org/std/env/fn.args.html)), status 101 and a
+  line of the library for a mistake of the input; bytes, `&[&[u8]]`, as Go's `os.Args` and
+  Rust's `args_os`, converted at each use and of no use to an `Fs` whose paths are `&Str`; the
+  runtime refusing before `main`, behaviour no source line shows. Cost: each program writes a
+  `?` for a failure that is rare.
+- **`Env` gives the environment's variables by name, and sets none**: `Env.var(name: &Str)`
+  returns `Result[Option[&Str], VarError]`, `None` where the variable is not set, a normal
+  answer, and the error where its value is not UTF-8, as an argument's. The text lives as long
+  as the program, whose own environment never changes, so a lookup answers the same each time.
+  As Rust's `std::env::var`, whose errors are `NotPresent` and `NotUnicode`
+  ([std: `var`](https://doc.rust-lang.org/std/env/fn.var.html)); its `set_var` became `unsafe`
+  as "It can be unsound to call std::env::set_var or std::env::remove_var in a multithreaded
+  program"
+  ([edition guide: newly unsafe functions](https://doc.rust-lang.org/edition-guide/rust-2024/newly-unsafe-functions.html)).
+  Refused: an effect of their own, two effects over one start-up data, where Rust, Go and Zig
+  keep one place; later, where the first program that honours `NO_COLOR` waits on the
+  language. Cost: `uses Env` does not say which of the two a function reads, and every
+  variable listed waits for its use.
 - **A destructor is the method of an `@lang` trait**:
   `impl Destroy for Vec[T, A] { fn destroy(self: &mut Self) { … } }`, as Rust's `Drop`
   ([std: `Drop`](https://doc.rust-lang.org/std/ops/trait.Drop.html)). It runs where the value's
@@ -1463,13 +1488,8 @@ test runner, threads, a language server.
 
 ## Open questions
 
-Small; `DESIGN.md` lists each under "Not decided yet", and each is asked when its item starts.
-
-- **Batch 14.** What an argument that is not UTF-8 is, as a `Str` is UTF-8: until it is decided
-  `Env.args()` panics on one, as Rust's `args` "will panic during iteration if any argument to
-  the process is not valid Unicode"
-  ([std: `args`](https://doc.rust-lang.org/std/env/fn.args.html)). Whether `Env` gives the
-  environment's variables.
+None is open. One that comes up while an item is carried out is listed in `DESIGN.md` under "Not
+decided yet" and here by its batch, and is asked when its item starts.
 
 # Part 2: Plan
 
@@ -1752,7 +1772,11 @@ The batches follow what each stands on, and three things come before their first
 - [ ] `Env` and `Env.args()`: the runtime keeps where the system left the arguments, on both
   systems, and builds the slice before `main`; `hype run` and `hype interpret` pass what
   follows `--`. Tests: a `run/` case that prints its three arguments, and none; `with Env` in a
-  test that gives a literal; an argument that is not UTF-8, its panic.
+  test that gives a literal; an argument that is not UTF-8, the `ArgsError` with its index, and
+  under `?` in `main` the line printed and status 1.
+- [ ] `Env.var(name)`, over the variables the system left beside the arguments. Tests: a
+  variable set, `Some` of its exact text; one not set, `None`; one whose value is not UTF-8,
+  its `VarError`; a name with `=` in it, `None`; `with Env` that gives one.
 
 ## Batch 15: Text
 

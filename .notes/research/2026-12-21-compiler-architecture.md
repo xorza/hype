@@ -162,6 +162,17 @@ Facts the architecture proposal cites. Each names its source; nothing here is a 
 - **Swift 6 has a generic parameter copyable unless it says otherwise**: "generic parameters now
   conform to `Copyable` by default", and `T: ~Copyable` takes every type, on an extension too
   ([SE-0427](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0427-noncopyable-generics.md)).
+- **Arguments and variables that are not Unicode, in Rust and in Go**: Rust's `args_os` "will not
+  check if the arguments to the process are valid Unicode", where `args` panics
+  ([std: `args_os`](https://doc.rust-lang.org/std/env/fn.args_os.html)); `var` returns
+  `VarError::NotPresent` where "The variable is not set" or its "name contains an equal sign or
+  NUL", and `VarError::NotUnicode` "if the variable's value is not valid Unicode"
+  ([std: `var`](https://doc.rust-lang.org/std/env/fn.var.html)). `set_var` and `remove_var` are
+  `unsafe` from the 2024 edition: "It can be unsound to call std::env::set_var or
+  std::env::remove_var in a multithreaded program"
+  ([edition guide: newly unsafe functions](https://doc.rust-lang.org/edition-guide/rust-2024/newly-unsafe-functions.html)).
+  Go's `os.Args` is a `[]string`, which checks nothing: "Args hold the command-line arguments,
+  starting with the program name" ([Go: `os`](https://pkg.go.dev/os#pkg-variables)).
 - **Zig refuses a name that hides another**: "Identifiers are never allowed to "hide" other
   identifiers by using the same name"
   ([Zig: shadowing](https://ziglang.org/documentation/master/#Shadowing)).

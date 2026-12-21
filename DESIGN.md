@@ -36,7 +36,7 @@ A function can affect only three things:
 - data it received through `&mut`;
 - the outside world, through effects declared in its signature after `uses`.
 
-Reading the outside world also requires an effect. The library declares the effects that reach the system: files, network, clock, random numbers, output, and the program's arguments, `Env.args()`, a `&[&Str]` that lives as long as the program. Any package may declare its own.
+Reading the outside world also requires an effect. The library declares the effects that reach the system: files, network, clock, random numbers, output, and the program's arguments: `Env.args()` gives a `Result` of a `&[&Str]` that lives as long as the program, or the error that an argument is not UTF-8. `Env.var(name)` reads a variable of the environment: `None` where it is not set, and the same error for a value that is not UTF-8. A program sets none. Any package may declare its own.
 
 ```
 fn total(items: &[Item]) -> i32                          // computes only
@@ -760,5 +760,3 @@ fn update(w: &mut World) uses Clock, Out {
 - Tooling: formatter, tests, the full list of built-in markers.
 - Strings: a form for text of several lines.
 - Documentation comments: `///` is an ordinary comment until they are designed.
-- What an argument that is not UTF-8 is. Until it is decided `Env.args()` panics on one.
-- Whether `Env` gives the environment's variables.
