@@ -339,6 +339,18 @@ Facts the architecture proposal cites. Each names its source; nothing here is a 
   trait: "A method or constant was implemented on a primitive type. This isn’t allowed, but
   using a trait to implement a method or constant is a good solution"
   ([E0390](https://doc.rust-lang.org/error_codes/E0390.html)).
+- **Rust places a trait's impl by its orphan rule**: valid where "`Trait` is a local trait", or
+  "At least one of the types `T0..=Tn` must be a local type" with "No uncovered type
+  parameters `P1..=Pn`" before the first
+  ([reference](https://doc.rust-lang.org/reference/items/implementations.html#orphan-rules)):
+  "Without the rule, two crates could implement the same trait for the same type, and Rust
+  wouldn't know which implementation to use"
+  ([book](https://doc.rust-lang.org/book/ch10-02-traits.html)). Swift 6 warns of a conformance
+  of another module's type to another module's protocol: "if Foundation decides to add this
+  conformance in a later revision, this client will fail to build"
+  ([SE-0364](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0364-retroactive-conformance-warning.md)).
+  GHC: "You should therefore do your best to have as few orphan modules as possible"
+  ([users guide](https://downloads.haskell.org/ghc/latest/docs/users_guide/separate_compilation.html#orphan-modules-and-instance-declarations)).
 - **A method call is sugar in Rust and Zig**: "All function calls are sugar for a more explicit
   fully-qualified syntax"
   ([reference](https://doc.rust-lang.org/reference/expressions/call-expr.html)); "Other than

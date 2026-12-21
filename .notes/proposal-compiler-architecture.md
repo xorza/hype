@@ -1011,6 +1011,25 @@ states each as the language's rule; this section keeps the reasons and the sourc
   "Other than being available to call with dot syntax, struct methods are not special"
   ([Zig 0.14.1](https://ziglang.org/documentation/0.14.1/#struct)). Refused: the dot alone,
   where two traits that give one name to a type have no form to choose by.
+- **An impl of a trait is written in the module of the trait, of the type, or of a type the
+  trait is given**: `impl Shape for Circle` stands in the file that declares `Shape` or the
+  one that declares `Circle`, and `impl Mul[Vec2] for f32`, which is `2.0 * v`, in `Vec2`'s.
+  A type given to the trait counts where it is the type itself and no bare type parameter
+  stands before it, in the order `Self`, then the arguments. So no two packages write one
+  impl, a reader opens the files the impl names and no other, and the rule is that of a
+  type's own methods; an effect's impl is placed alike. As Rust's orphan rule, at a crate's
+  width: "At least one of the types `T0..=Tn` must be a local type", with "No uncovered
+  type parameters" before the first
+  ([reference](https://doc.rust-lang.org/reference/items/implementations.html#orphan-rules)),
+  so that "other people's code can't break your code and vice versa"
+  ([Rust book](https://doc.rust-lang.org/book/ch10-02-traits.html)). Refused: either
+  package, Rust's own width, an impl found by a search of two packages; anywhere, with a
+  clash an error of the build, where Swift now warns as an owner's later conformance makes
+  "this client … fail to build"
+  ([SE-0364](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0364-retroactive-conformance-warning.md));
+  the trait or the type alone, where `2.0 * v` has no impl outside the library. Cost: no
+  module gathers a package's impls, and one that needs a third module's private parts is
+  not written beside them.
 - **A destructor is the method of an `@lang` trait**:
   `impl Destroy for Vec[T, A] { fn destroy(self: &mut Self) { … } }`, as Rust's `Drop`
   ([std: `Drop`](https://doc.rust-lang.org/std/ops/trait.Drop.html)). It runs where the value's
@@ -1818,8 +1837,8 @@ with its item.
   Semantics).
 - **A trait is solved by a search over the impls**: each header is unified with the type and
   its bounds are solved in turn, to the instantiation depth. No impl overlaps another, and none
-  is written outside the package of its trait or of its type, as Rust's coherence, so the search
-  finds one or none. `DESIGN.md` leaves specialization out, which is what makes this enough.
+  is written outside the module of its trait, of its type or of a type the trait is given,
+  under Language, as Rust's coherence at a module's width, so the search finds one or none. `DESIGN.md` leaves specialization out, which is what makes this enough.
 - **A closure is a struct of its captures and one function, and a `fn(…)` type is reached
   through two words**, the captures and a table, as a `dyn` reference is; `&fn`, `&mut fn`, `fn`
   by value and `Box[fn]` differ in who owns the captures. The table holds the code and what ends
@@ -2037,7 +2056,9 @@ The batches follow what each stands on, and three things come before their first
   `@derive(Trait)` as the empty impl with the trait a bound of each type parameter, `Copy` the
   first, refused where a field is not copied. `library/std` begins with `ops`, `cmp` and `marker`.
   Tests: each `check/` error, among them a private trait as a bound of a `pub` function and a
-  private type in a `pub` trait's method, two impls that overlap, an impl in a third package, a bound
+  private type in a `pub` trait's method, two impls that overlap, an impl in a third module of
+  the trait's package and one in a third package, `impl Mul[Vec2] for f32` in `Vec2`'s module
+  allowed and `impl[T] Mul[T] for f32` there refused, a bound
   not met with its chain, a `@derive` of a trait with a method that has no default, a
   `@derive(Copy)` on `Pair[T]` that copies `Pair[i32]` and no `Pair[S]` of a struct `S`, one with a
   field that is not copied, a written `impl[T] Copy for Ref[T] {}` over a `&T`; an impl of `Ord`

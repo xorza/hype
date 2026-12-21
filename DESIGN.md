@@ -507,6 +507,7 @@ As in Rust, without the complex parts.
 
 - Included: methods, default implementations, bounds on parameters, associated types, operator overloading, `dyn`.
 - Not included: specialization, generic associated types, `impl Trait` in arguments.
+- An impl of a trait is written in the module that declares the trait, or the type it is for, or a type given to the trait: `impl Mul[Vec2] for f32` stands in `Vec2`'s module. Such a type is written itself, with no bare type parameter before it. An effect's impl is placed the same way. No two impls of one trait fit one type.
 - An operator on a type of the program is the method of a trait. A comparison borrows both operands, so `a == b` leaves them. Any other operator takes its operands as arguments: `a.move() + b.move()`, or `&a + &b` where the operator is implemented for `&Matrix`. `a += b` is a trait of its own, whose method takes `a` by `&mut`: a type with `+` alone has no `+=`.
 - A type gives `a[i]` by two traits: `Index`, whose method takes `&Self` and returns a `&`, where the place is read or borrowed, and `IndexMut`, over `&mut`, where it is assigned or borrowed to change. A type that is only read implements the first.
 - A parameter takes several traits joined by `+`, `T: Eq + Show`, and a trait bounds `Self` the same way: `trait Ord: Eq` is implemented only for a type that implements `Eq`, and may use what `Eq` declares.
