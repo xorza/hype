@@ -211,6 +211,9 @@ pub(crate) enum Expr {
     /// implements. Or a `&` or a `&mut` to a closure taken where its place states a `&fn`
     /// or a `&mut fn`.
     Unsize(ExprId),
+    /// A reference or a pointer taken where its place states a pointer to what it refers to:
+    /// the pointer.
+    Pointer(ExprId),
     Unary {
         op: UnOp,
         operand: ExprId,
@@ -495,6 +498,10 @@ impl Hir {
             Expr::Unsize(reference) => {
                 children[0] = ("", Some(reference));
                 out.write_str("Unsize")
+            }
+            Expr::Pointer(reference) => {
+                children[0] = ("", Some(reference));
+                out.write_str("Pointer")
             }
             Expr::Len(of) => {
                 children[0] = ("", Some(of));

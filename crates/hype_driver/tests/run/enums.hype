@@ -91,4 +91,9 @@ fn main() {
     say(swapped.a * 10 + swapped.b)
     let (min: lo, max: hi) = (max: 9_i64, min: 8_i64)
     say(lo * 10 + hi)
+    // A variant assigned whole of values that read the place, each the area 3 * 2 = 6 it
+    // had: 6 * 6 = 36.
+    mut rect = Shape.Rect(w: 3, h: 2)
+    rect = Shape.Rect(w: area(&rect), h: area(&rect))
+    say(area(&rect))
 }

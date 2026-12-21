@@ -3,8 +3,9 @@ use alloc::vec::Vec;
 use hype_collections::index;
 use hype_link::{FunctionId, SymbolRef};
 use hype_sema::{
-    BinOp, BlockId, Callee, Conversion, InstanceId, LocalId, Mir, Operand, PanicKind, Place,
-    Program, Projection, Repr, Rvalue, Scalar, Statement, Terminator, TyId, UnOp, Value,
+    BinOp, BlockId, Callee, Conversion, InstanceId, LocalId, Measure, Mir, Operand, PanicKind,
+    Place, Program, Projection, Repr, Rvalue, Scalar, Statement, Step, Terminator, TyId, UnOp,
+    Value,
 };
 use hype_syntax::{FloatType, IntType, NodeId, NumberType, Signedness};
 
@@ -700,6 +701,46 @@ impl Emitter<'_> {
                 let table = Scalar::Int(IntType::Usize);
                 self.store_pair([(Scalar::Pointer, Self::LHS), (table, Self::RHS)], to);
                 return;
+            }
+            Rvalue::Pointer(operand) | Rvalue::Cast(operand) => self.operand(operand, Self::LHS),
+            // Moved by its count of values: `madd` adds the product to it and `msub` takes it
+            // away.
+            Rvalue::Offset {
+                step,
+                pointer,
+                count,
+            } => {
+                let (Operand::Copy(of) | Operand::Move(of)) = pointer else {
+                    unreachable!("a pointer is no constant");
+                };
+                let pointee = program.pointee(mir.place_ty(program, of));
+                self.operand(pointer, Self::LHS);
+                self.operand(count, Self::RHS);
+                self.asm.mov_imm(Self::STRIDE, program.stride(pointee));
+                let op = match step {
+                    Step::Forward => MulAddOp::Madd,
+                    Step::Back => MulAddOp::Msub,
+                };
+                self.asm.push(Inst::MulAdd {
+                    op,
+                    rd: Self::LHS,
+                    rn: Self::RHS,
+                    rm: Self::STRIDE,
+                    ra: Self::LHS,
+                });
+                Scalar::Pointer
+            }
+            Rvalue::Measure { measure, ty } => {
+                let layout = program.layout(ty);
+                let layout = layout.expect("a type of a checked body has its layout");
+                self.asm.mov_imm(
+                    Self::LHS,
+                    match measure {
+                        Measure::Size => layout.size,
+                        Measure::Align => layout.align,
+                    },
+                );
+                Scalar::Int(IntType::Usize)
             }
             Rvalue::Unsize(reference) => {
                 let (Operand::Copy(array) | Operand::Move(array)) = reference else {

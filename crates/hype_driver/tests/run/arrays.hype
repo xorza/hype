@@ -51,6 +51,13 @@ fn main() {
     mut grid = [[0_i64, 0], [0, 0]]
     grid[1][0] = 5
     say(grid[1][0] * 10 + grid[0][1])
+    // A value assigned whole that reads the place: 1 2 swapped, and a tuple's 3 4.
+    mut pair = [1_i64, 2]
+    pair = [pair[1], pair[0]]
+    say(pair[0] * 10 + pair[1])
+    mut both = (a: 3_i64, b: 4_i64)
+    both = (a: both.b, b: both.a)
+    say(both.a * 10 + both.b)
     let empty: &[i64] = &xs[3..3]
     say(sum(empty, 0))
     // The last value is read, and the one past it is not.

@@ -2057,16 +2057,6 @@ The batches follow what each stands on, and three things come before their first
 
 ## Batch 13a: Unsafe code, the target and destructors
 
-- [ ] `*T` and `*mut T`, copied, `*p` inside `unsafe`; `unsafe fn`, which the parser
-  reads already; `@intrinsic`, and the first of them: `size_of`, `align_of` and the pointer
-  methods, each an `unsafe fn` where it has a condition, which move a pointer by elements and
-  change what it points to, as `DESIGN.md` has no pointer operator but `*p` and no `as`. Tests:
-  one case for each `Undefined`, exact; an `@intrinsic` the compiler does not know; an `unsafe
-  fn` called outside a block, declared in a package without `unsafe = true` and given where a
-  `fn()` is expected, each its error; an operation that needs a block in the body of one, outside
-  a block, refused; an `unsafe fn` of a trait called through a bound and a `dyn` outside a
-  block, and an impl that writes it `fn`, or `unsafe fn` where the trait has `fn`, each its
-  error.
 - [ ] `...` as an external function's last parameter: the parser and `Node::Fn`, the types an
   argument past it takes, and the target's rule for the call in the backend. Tests: `open`
   with a mode creates a file with that mode, on each target; the exact code of a call on
@@ -2510,6 +2500,10 @@ The batches follow what each stands on, and three things come before their first
   would hide. A trait a table cannot hold is refused where a `dyn` of it is made or called
   through, not where the type is written: a type is read while signatures are, and the
   trait's functions may not be read yet.
+- **Batch 13a, a pointer's generic arguments are not written on a method call**:
+  `p.cast[u8]()` is `Unsupported`, as every method's written arguments are, so `cast`'s `U`
+  is inferred from where its result is taken. A pointer passed to an external function in the
+  interpreter is `ExternArg::Pointer`, which no function it answers takes.
 
 ## Decisions
 
@@ -3095,3 +3089,32 @@ Taken while the plan was carried out; each stays when its item is deleted.
   ([reference: function item types](https://doc.rust-lang.org/reference/types/function-item.html)).
 - **Batch 12, `?` on a value that never is, `continue?`, is `NotFallible`**, as Rust's `!`
   implements no `Try`: it was let through, and lowered to a body with no `Mir`.
+- **Batch 13a, a pointer is made where a reference is taken as one**: `&T` and `*mut T` where a
+  `*T` is taken, `&mut T` where either is, `Hir`'s `Expr::Pointer`, as Rust coerces them
+  ([reference: coercion types](https://doc.rust-lang.org/reference/type-coercions.html#coercion-types)).
+  `DESIGN.md` has no `as` and no operator that makes one, and its example passes a `*mut u8`
+  where `write` takes a `*u8`. Refused: a method `ptr()` on references, a second way to one
+  result.
+- **Batch 13a, a pointer has no region of its own and holds the regions of what it points
+  to**, covariant in a `*T` and invariant in a `*mut T`, as Rust's are
+  ([reference: variance](https://doc.rust-lang.org/reference/subtyping.html#variance)); a place
+  reached through one is lent with no loan, and the supporting prefixes that bound a loan stop
+  at its deref, as rustc ignores a borrow behind a raw pointer
+  ([`ignore_borrow`](https://doc.rust-lang.org/nightly/nightly-rustc/rustc_borrowck/place_ext/trait.PlaceExt.html)).
+  A cast pointer relates no region, as Rust's `as`.
+- **Batch 13a, an intrinsic is lowered where it is called**: `Rvalue::Measure`, `Offset` and
+  `Cast`, as rustc's MIR holds `NullOp::SizeOf`, `BinOp::Offset` and a pointer cast, so the
+  interpreter and the backend each do it in place and neither knows a library name. Its
+  declaration is held to the compiler's shape, `IntrinsicShape`, safety included, so a
+  library that writes `add` safe is refused rather than trusted. `add` and `sub` are unsafe
+  with Rust's condition, within the allocation or one past it, and by zero always allowed
+  ([`pointer::add`](https://doc.rust-lang.org/std/primitive.pointer.html#method.add)); `cast`
+  is safe, as reading through its result is what needs a block.
+- **Batch 13a, the interpreter checks what Miri checks, with no addresses**: a read through a
+  pointer is aligned where its offset is a multiple of the value's alignment and its
+  allocation's is no less, Miri's `-Zmiri-symbolic-alignment-check`
+  ([Miri README](https://github.com/rust-lang/miri#miri--z-flags-and-environment-variables)),
+  so a run's answer does not hang on where a local lands; a value that fits a register is
+  copied as its type, so the bytes of a pointer read as a number are `PointerRead`, bytes of a
+  number read as a pointer `NoPointer`, and a `bool` other than 0 and 1, or an enum's tag of no
+  variant, `Invalid`. A run gives no pointer an address, so it has no integer to give.

@@ -281,6 +281,37 @@ pub enum Rvalue {
         place: Place,
         ty: TyId,
     },
+    /// A pointer of the type of the place it is assigned to, to what the reference or the
+    /// pointer `operand` points to.
+    Pointer(Operand),
+    /// The pointer `operand` as one to a value of another type, the place's, of no region
+    /// it had: Rust's `ptr as *const U`.
+    Cast(Operand),
+    /// The pointer `pointer` moved by `count`, a `usize`, values of what it points to.
+    Offset {
+        step: Step,
+        pointer: Operand,
+        count: Operand,
+    },
+    /// The size or the alignment of `ty`, a `usize`.
+    Measure {
+        measure: Measure,
+        ty: TyId,
+    },
+}
+
+/// Which way `Rvalue::Offset` moves a pointer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Step {
+    Forward,
+    Back,
+}
+
+/// What `Rvalue::Measure` gives of a type.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Measure {
+    Size,
+    Align,
 }
 
 /// Where a part of a value starts in it, in bytes, and the type the part has.
@@ -363,6 +394,19 @@ impl Mir {
             .flatten()
     }
 
+    /// Whether a place is reached through a pointer, which nothing lends: as rustc's borrow
+    /// check ignores a borrow of a place behind a raw pointer.
+    pub(crate) fn is_behind_pointer(&self, program: &Program, place: Place) -> bool {
+        let mut ty = self.locals[place.local].ty;
+        for (nth, &step) in self.projection(place).iter().enumerate() {
+            if step == Projection::Deref && matches!(program.types[ty], TyKind::Ptr { .. }) {
+                return true;
+            }
+            ty = Projection::ty_of(program, ty, &self.projection(place)[nth..=nth]);
+        }
+        false
+    }
+
     /// The type of what a place holds.
     pub fn place_ty(&self, program: &Program, place: Place) -> TyId {
         let projection = &self.projections[place.projection];
@@ -392,13 +436,21 @@ impl Mir {
                         | Rvalue::Unary { operand: value, .. }
                         | Rvalue::Convert { operand: value, .. }
                         | Rvalue::Unsize(value)
+                        | Rvalue::Pointer(value)
+                        | Rvalue::Cast(value)
                         | Rvalue::Erase { operand: value, .. } => {
                             operand(value, &mut each);
                         }
-                        Rvalue::Binary { lhs, rhs, .. } => {
+                        Rvalue::Binary { lhs, rhs, .. }
+                        | Rvalue::Offset {
+                            pointer: lhs,
+                            count: rhs,
+                            ..
+                        } => {
                             operand(lhs, &mut each);
                             operand(rhs, &mut each);
                         }
+                        Rvalue::Measure { .. } => {}
                         Rvalue::Ref { place, .. }
                         | Rvalue::Own { place, .. }
                         | Rvalue::Discriminant(place)
@@ -498,6 +550,21 @@ impl Mir {
                 },
                 Rvalue::Own { place, ty } => Rvalue::Own {
                     place,
+                    ty: program.subst(ty, args),
+                },
+                Rvalue::Pointer(operand) => Rvalue::Pointer(constant(operand, program)),
+                Rvalue::Cast(operand) => Rvalue::Cast(constant(operand, program)),
+                Rvalue::Offset {
+                    step,
+                    pointer,
+                    count,
+                } => Rvalue::Offset {
+                    step,
+                    pointer: constant(pointer, program),
+                    count: constant(count, program),
+                },
+                Rvalue::Measure { measure, ty } => Rvalue::Measure {
+                    measure,
                     ty: program.subst(ty, args),
                 },
                 rvalue @ (Rvalue::Ref { .. } | Rvalue::Discriminant(_) | Rvalue::Len(_)) => rvalue,
@@ -824,6 +891,38 @@ impl Mir {
                 out.push_str("Own(");
                 self.dump_place(program, place, out);
                 write!(out, " as {})", program.ty_name(ty)).expect("a `String` takes every write");
+            }
+            Rvalue::Pointer(operand) => {
+                out.push_str("Pointer(");
+                self.dump_operand(program, operand, out);
+                out.push(')');
+            }
+            Rvalue::Cast(operand) => {
+                out.push_str("Cast(");
+                self.dump_operand(program, operand, out);
+                out.push(')');
+            }
+            Rvalue::Offset {
+                step,
+                pointer,
+                count,
+            } => {
+                out.push_str("Offset(");
+                self.dump_operand(program, pointer, out);
+                out.push_str(match step {
+                    Step::Forward => " + ",
+                    Step::Back => " - ",
+                });
+                self.dump_operand(program, count, out);
+                out.push(')');
+            }
+            Rvalue::Measure { measure, ty } => {
+                let name = match measure {
+                    Measure::Size => "SizeOf",
+                    Measure::Align => "AlignOf",
+                };
+                write!(out, "{name}({})", program.ty_name(ty))
+                    .expect("a `String` takes every write");
             }
         }
     }

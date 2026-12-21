@@ -48,6 +48,12 @@ pub enum TyKind {
         mutability: Mutability,
         pointee: TyId,
     },
+    /// `*T` or `*mut T`: an address, copied, which owns nothing and holds no loan. What it
+    /// points to is read and written in `unsafe` code alone.
+    Ptr {
+        mutability: Mutability,
+        pointee: TyId,
+    },
     /// `dyn Trait`: a value of any type that implements the trait, which a reference reaches
     /// with the trait's functions for that type.
     Dyn(DynTy),

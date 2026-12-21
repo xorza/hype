@@ -241,18 +241,25 @@ impl Regions {
                     };
                     ty = field;
                 }
-                Projection::Deref => {
-                    let TyKind::Ref {
+                Projection::Deref => match program.types[ty] {
+                    TyKind::Ref {
                         mutability,
                         pointee,
-                    } = program.types[ty]
-                    else {
-                        unreachable!("only a reference is read through");
-                    };
-                    derefs.push((regions.nth(0), mutability));
-                    regions = regions.inner();
-                    ty = pointee;
-                }
+                    } => {
+                        derefs.push((regions.nth(0), mutability));
+                        regions = regions.inner();
+                        ty = pointee;
+                    }
+                    // A pointer has no region of its own, and what is reached through it is
+                    // lent for as long as the code that does so says: no reference before
+                    // it bounds the loan, as rustc's supporting prefixes end at a raw
+                    // pointer's deref.
+                    TyKind::Ptr { pointee, .. } => {
+                        derefs.clear();
+                        ty = pointee;
+                    }
+                    _ => unreachable!("only a reference and a pointer are read through"),
+                },
             }
         }
         (ty, regions)
@@ -434,13 +441,21 @@ impl Regions {
                         | Rvalue::Unary { operand, .. }
                         | Rvalue::Convert { operand, .. }
                         | Rvalue::Unsize(operand)
+                        | Rvalue::Pointer(operand)
+                        | Rvalue::Cast(operand)
                         | Rvalue::Erase { operand, .. } => {
                             read(state, operand);
                         }
-                        Rvalue::Binary { lhs, rhs, .. } => {
+                        Rvalue::Binary { lhs, rhs, .. }
+                        | Rvalue::Offset {
+                            pointer: lhs,
+                            count: rhs,
+                            ..
+                        } => {
                             read(state, lhs);
                             read(state, rhs);
                         }
+                        Rvalue::Measure { .. } => {}
                         Rvalue::Ref { place, .. }
                         | Rvalue::Own { place, .. }
                         | Rvalue::Discriminant(place)

@@ -24,8 +24,8 @@ mod value;
 pub use crate::hir::Borrow;
 pub use crate::machine::{ExternArg, ExternCall, ExternText, Machine, Outcome, WrongType};
 pub use crate::mir::{
-    Block, BlockId, Callee, Case, CasesId, Local, LocalId, Mir, Operand, OperandsId, Place,
-    Projection, Rvalue, Slot, Statement, Terminator,
+    Block, BlockId, Callee, Case, CasesId, Local, LocalId, Measure, Mir, Operand, OperandsId,
+    Place, Projection, Rvalue, Slot, Statement, Step, Terminator,
 };
 pub use crate::program::comptime::{Global, GlobalId};
 pub use crate::program::def::{Def, DefId};

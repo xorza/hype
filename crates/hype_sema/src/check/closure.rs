@@ -7,7 +7,9 @@ use core::ops::Range;
 
 use hype_collections::index;
 use hype_source::Location;
-use hype_syntax::{Asyncness, Capture as Written, Mutability, Node, NodeId, NodeList, Visibility};
+use hype_syntax::{
+    Asyncness, Capture as Written, Mutability, Node, NodeId, NodeList, Safety, Visibility,
+};
 
 use crate::check::{Checker, Expect, Reach};
 use crate::hir::{Binding, BindingId, Borrow, Capture, CaptureBy, ClosureBody, Env, Expr, ExprId};
@@ -130,6 +132,11 @@ impl Checker<'_> {
         let Ok(signature) = self.names.signature(def) else {
             return self.error_expr(node);
         };
+        if signature.safety == Safety::Unsafe {
+            let at = self.names.at(node);
+            self.names.error(SemaError::UnsafeFnValue { at });
+            return self.error_expr(node);
+        }
         let found = FnTy {
             params: signature.params,
             ret: signature.ret,
@@ -537,6 +544,7 @@ impl Checker<'_> {
                 params,
                 ret,
                 has_receiver: false,
+                safety: Safety::Safe,
                 result_from,
             }));
         }

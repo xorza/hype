@@ -6,7 +6,8 @@ use hype_syntax::{IntType, NodeId, NumberType};
 
 use crate::machine::memory::{AllocationId, Full, Memory, Pointer};
 use crate::mir::{
-    BlockId, Callee, LocalId, Mir, Operand, Place, Projection, Rvalue, Statement, Terminator,
+    BlockId, Callee, LocalId, Measure, Mir, Operand, Place, Projection, Rvalue, Statement,
+    Terminator,
 };
 use crate::program::Program;
 use crate::program::def::DefId;
@@ -109,6 +110,9 @@ pub enum ExternArg {
     Value(Value),
     /// A `&Str`, whose bytes [`Machine::text`] gives.
     Text(ExternText),
+    /// A pointer, whose address the run has not: no external function the interpreter
+    /// knows takes one.
+    Pointer,
 }
 
 /// Where the bytes of a text an external call takes are, among those of the call's texts.
@@ -258,8 +262,11 @@ impl Machine {
             return Err(Full);
         }
         let mir = program.mir(instance);
-        let sizes = mir.locals.iter().map(|local| Self::size(program, local.ty));
-        let locals = self.memory.enter(sizes)?;
+        let layouts = mir.locals.iter().map(|local| {
+            let layout = program.layout(local.ty);
+            layout.expect("a type in a checked body has a layout")
+        });
+        let locals = self.memory.enter(layouts)?;
         self.frames.push(Frame {
             instance,
             block: Mir::ENTRY,
@@ -377,6 +384,7 @@ impl Machine {
                                 Repr::Pair(..) => self
                                     .extern_text(program, mir, locals, arg)
                                     .map(ExternArg::Text),
+                                Repr::Scalar(Scalar::Pointer) => Ok(ExternArg::Pointer),
                                 Repr::Scalar(_) | Repr::Aggregate => self
                                     .scalar(program, mir, locals, arg)
                                     .map(|(scalar, bits)| ExternArg::Value(scalar.value(bits))),
@@ -488,8 +496,16 @@ impl Machine {
                         }
                         Repr::Scalar(_) | Repr::Aggregate => None,
                     };
+                    let through = ty;
                     at = self.memory.read_pointer(at)?;
                     ty = program.pointee(ty);
+                    // A reference is aligned as it is made; a pointer, where it is read
+                    // through.
+                    if let TyKind::Ptr { .. } = program.types[through] {
+                        let layout = program.layout(ty);
+                        let layout = layout.expect("a type in a checked body has a layout");
+                        self.memory.aligned(at, layout.align)?;
+                    }
                 }
                 Projection::Index(index) => {
                     let index = self.usize(local(index))?;
@@ -556,6 +572,7 @@ impl Machine {
             match scalar {
                 // Held extended to its bytes, which a narrower read cuts off.
                 Scalar::Int(ty) => int::extend(ty, raw),
+                Scalar::Bool if raw > 1 => return Err(Undefined::Invalid),
                 Scalar::Bool | Scalar::Float(_) | Scalar::Pointer | Scalar::Unit => raw,
             },
         ))
@@ -615,10 +632,23 @@ impl Machine {
         ty: TyId,
     ) -> Result<(), Undefined> {
         match operand {
-            Operand::Copy(place) | Operand::Move(place) => {
-                let from = self.place(program, mir, locals, place)?.at;
-                self.memory.copy(from, to, Self::size(program, ty))
-            }
+            // A value that fits a register is read as its type, as Miri checks a typed
+            // copy: a pointer is one, and a number holds no byte of one.
+            Operand::Copy(place) | Operand::Move(place) => match program.repr(ty) {
+                Repr::Scalar(Scalar::Pointer) => {
+                    let from = self.place(program, mir, locals, place)?.at;
+                    let pointer = self.memory.read_pointer(from)?;
+                    self.memory.write_pointer(to, pointer)
+                }
+                Repr::Scalar(scalar) => {
+                    let (_, bits) = self.scalar(program, mir, locals, operand)?;
+                    self.memory.write(to, scalar.size(), bits)
+                }
+                Repr::Pair(..) | Repr::Aggregate => {
+                    let from = self.place(program, mir, locals, place)?.at;
+                    self.memory.copy(from, to, Self::size(program, ty))
+                }
+            },
             Operand::Const(value) => match program.values[value] {
                 // A `&Str`: where the text is, then its length.
                 Value::Str(text) => {
@@ -816,7 +846,40 @@ impl Machine {
                 let of = self.place(program, mir, locals, place)?;
                 let tag = Scalar::Int(program.tag(of.ty));
                 let bits = self.memory.read(of.at, tag.size())?;
+                if bits
+                    >= u64::try_from(program.variants_of(of.ty).len())
+                        .expect("a `usize` is 64 bits at most")
+                {
+                    return Err(Undefined::Invalid.into());
+                }
                 self.memory.write(to, tag.size(), bits)?;
+            }
+            Rvalue::Pointer(operand) | Rvalue::Cast(operand) => {
+                self.store(program, mir, locals, operand, to, ty)?;
+            }
+            Rvalue::Offset {
+                step,
+                pointer,
+                count,
+            } => {
+                let (Operand::Copy(pointer) | Operand::Move(pointer)) = pointer else {
+                    unreachable!("a pointer is no constant");
+                };
+                let pointer = self.place(program, mir, locals, pointer)?;
+                let (_, count) = self.scalar(program, mir, locals, count)?;
+                let stride = program.stride(program.pointee(pointer.ty));
+                let at = self.memory.read_pointer(pointer.at)?;
+                let moved = self.memory.moved(at, count.checked_mul(stride), step)?;
+                self.memory.write_pointer(to, moved)?;
+            }
+            Rvalue::Measure { measure, ty } => {
+                let layout = program.layout(ty);
+                let layout = layout.expect("a type in a checked body has a layout");
+                let bits = match measure {
+                    Measure::Size => layout.size,
+                    Measure::Align => layout.align,
+                };
+                self.memory.write(to, Self::USIZE.size(), bits)?;
             }
         }
         Ok(())

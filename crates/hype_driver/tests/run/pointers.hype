@@ -1,0 +1,57 @@
+//- package
+name = "corpus.pointers"
+unsafe = true
+dependencies = (std: (path: "../library/std"))
+//- main
+// Pointers run: made of references, moved by values, read and written through, cast to the
+// bytes they point to, and a type's size and alignment.
+use std.mem.size_of
+use std.mem.align_of
+
+unsafe extern fn debug_i64(x: i64)
+
+fn say(x: i64) { unsafe { debug_i64(x) } }
+
+struct Point { x: i32, y: i64 }
+
+// The sum of `count` values from `first` on.
+unsafe fn sum(first: *i64, count: usize) -> i64 {
+    mut total = 0_i64
+    mut at = 0_usize
+    while at < count {
+        total += unsafe { *first.add(at) }
+        at += 1
+    }
+    total
+}
+
+fn measure[T]() -> i64 { i64.from(size_of[T]() * 100 + align_of[T]()) }
+
+fn main() {
+    mut values = [10_i64, 20, 30, 40]
+    let first: *mut i64 = &mut values[0]
+    unsafe {
+        // 10 + 20 + 30 + 40 = 100
+        say(sum(first, 4))
+        let last = first.add(3)
+        *last = 44
+        *last.sub(2) += 2
+        // 20 + 2 = 22, 44
+        say(*first.add(1))
+        say(values[3])
+    }
+    // 0x0102 is 2 in its low byte and 1 in its high one, as both targets are little-endian.
+    let wide = 258_u16
+    let at: *u16 = &wide
+    let low: *u8 = at.cast()
+    unsafe { say(i64.from(*low) * 10 + i64.from(*low.add(1))) }
+    mut point = Point(x: 1, y: 2)
+    let y: *mut i64 = &mut point.y
+    unsafe { *y = 7 }
+    say(point.y)
+    // `Point` is an `i32`, 4 bytes of padding and an `i64`: 16 bytes aligned to 8.
+    say(measure[Point]())
+    say(measure[u8]())
+    say(measure[*u8]())
+    say(measure[&u8]())
+}

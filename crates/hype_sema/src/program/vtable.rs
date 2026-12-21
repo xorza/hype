@@ -151,6 +151,7 @@ impl Program {
                     || self.names_self(ret)
             }
             TyKind::Ref { pointee, .. }
+            | TyKind::Ptr { pointee, .. }
             | TyKind::Slice(pointee)
             | TyKind::Array { elem: pointee, .. } => self.names_self(pointee),
             TyKind::Tuple(fields) => self.tuples[fields]

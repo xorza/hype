@@ -1,5 +1,5 @@
 use hype_collections::Id;
-use hype_syntax::NodeId;
+use hype_syntax::{Mutability, NodeId};
 
 use crate::program::def::DefId;
 use crate::program::lazy::Lazy;
@@ -57,6 +57,8 @@ pub(crate) enum Owner {
     Builtin(TyId),
     /// `Array[T, N]`, under `@lang`, for every element type and length.
     Array,
+    /// `*T` or `*mut T`, under `@lang`, for every type it points to.
+    Ptr(Mutability),
 }
 
 impl ImplBlock {

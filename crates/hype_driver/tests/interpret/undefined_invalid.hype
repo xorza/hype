@@ -1,0 +1,14 @@
+//- package
+name = "corpus.undefined_invalid"
+unsafe = true
+dependencies = (std: (path: "../library/std"))
+//- main
+// A byte of 2 read as a `bool`.
+fn main() {
+    let two = 2_u8
+    let p: *u8 = &two
+    let flag: *bool = p.cast()
+    if unsafe { *flag } {
+        return
+    }
+}

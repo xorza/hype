@@ -220,12 +220,20 @@ impl MovePaths {
                 | Rvalue::Unary { operand, .. }
                 | Rvalue::Convert { operand, .. }
                 | Rvalue::Unsize(operand)
+                | Rvalue::Pointer(operand)
+                | Rvalue::Cast(operand)
                 | Rvalue::Erase { operand, .. } => {
                     of(&operand).into_iter().for_each(&mut each);
                 }
-                Rvalue::Binary { lhs, rhs, .. } => {
+                Rvalue::Binary { lhs, rhs, .. }
+                | Rvalue::Offset {
+                    pointer: lhs,
+                    count: rhs,
+                    ..
+                } => {
                     [lhs, rhs].iter().filter_map(of).for_each(&mut each);
                 }
+                Rvalue::Measure { .. } => {}
                 Rvalue::Aggregate { fields, .. } | Rvalue::Variant { fields, .. } => {
                     mir.operands(fields)
                         .iter()

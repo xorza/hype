@@ -178,8 +178,13 @@ impl<'a> Borrowck<'a> {
                 };
                 let (_, dest) = self.place(place);
                 match value {
-                    // A slice of an array has the regions the array has.
-                    Rvalue::Use(operand) | Rvalue::Unsize(operand) => {
+                    // A slice of an array has the regions the array has, and a pointer moved
+                    // those it had.
+                    Rvalue::Use(operand)
+                    | Rvalue::Unsize(operand)
+                    | Rvalue::Offset {
+                        pointer: operand, ..
+                    } => {
                         if let Some((ty, value)) = self.operand(operand) {
                             self.regions
                                 .relate(program, ty, value, dest, Variance::Covariant, at);
@@ -235,11 +240,36 @@ impl<'a> Borrowck<'a> {
                                 .relate(program, ty, value, field, Variance::Covariant, at);
                         }
                     }
+                    // What a pointer points to has the regions it had through the reference
+                    // or the pointer it is made of, as Rust's `*const T` is covariant in `T`
+                    // and `*mut T` invariant.
+                    Rvalue::Pointer(operand) => {
+                        if let Some((ty, value)) = self.operand(operand) {
+                            let (pointee, value) = match program.types[ty] {
+                                TyKind::Ref { pointee, .. } => (pointee, value.inner()),
+                                TyKind::Ptr { pointee, .. } => (pointee, value),
+                                _ => unreachable!("a pointer is made of a reference or a pointer"),
+                            };
+                            let variance = match program.types[mir.place_ty(program, place)] {
+                                TyKind::Ptr {
+                                    mutability: Mutability::Shared,
+                                    ..
+                                } => Variance::Covariant,
+                                _ => Variance::Invariant,
+                            };
+                            self.regions
+                                .relate(program, pointee, value, dest, variance, at);
+                        }
+                    }
                     Rvalue::Binary { .. }
                     | Rvalue::Unary { .. }
                     | Rvalue::Convert { .. }
                     | Rvalue::Discriminant(_)
-                    | Rvalue::Len(_) => {}
+                    | Rvalue::Len(_)
+                    | Rvalue::Measure { .. } => {}
+                    // A cast pointer points to a value of another type, which holds what it
+                    // holds as the code that casts it says, as Rust's `as` relates nothing.
+                    Rvalue::Cast(_) => {}
                 }
             }
             let run = &mir.blocks[block].statements;
@@ -281,6 +311,9 @@ impl<'a> Borrowck<'a> {
         dest: PlaceRegions,
         at: Point,
     ) -> (TyId, PlaceRegions) {
+        if self.mir.is_behind_pointer(self.program, lent) {
+            return self.place(lent);
+        }
         let region = self.regions.add();
         let loan = self.loans.push(Loan {
             place: lent,
@@ -676,16 +709,24 @@ impl<'a> Borrowck<'a> {
                             | Rvalue::Unary { operand, .. }
                             | Rvalue::Convert { operand, .. }
                             | Rvalue::Unsize(operand)
+                            | Rvalue::Pointer(operand)
+                            | Rvalue::Cast(operand)
                             | Rvalue::Erase { operand, .. } => {
                                 if let Some((read, kind)) = read(operand) {
                                     used(read, Depth::Deep, kind, state);
                                 }
                             }
-                            Rvalue::Binary { lhs, rhs, .. } => {
+                            Rvalue::Binary { lhs, rhs, .. }
+                            | Rvalue::Offset {
+                                pointer: lhs,
+                                count: rhs,
+                                ..
+                            } => {
                                 for (read, kind) in [lhs, rhs].into_iter().filter_map(read) {
                                     used(read, Depth::Deep, kind, state);
                                 }
                             }
+                            Rvalue::Measure { .. } => {}
                             Rvalue::Aggregate { fields, .. } | Rvalue::Variant { fields, .. } => {
                                 let fields = mir.operands(fields).iter().copied();
                                 for (read, kind) in fields.filter_map(read) {
@@ -714,9 +755,10 @@ impl<'a> Borrowck<'a> {
                         }
                         used(place, Depth::Shallow, UseKind::Assign, state);
                         self.kill(place, state);
-                        if let Rvalue::Ref { .. } | Rvalue::Own { .. } = value {
-                            let loan = self.loan_at.get(&self.points.index(at));
-                            let loan = *loan.expect("each `&` and `&mut` is a loan");
+                        // A place behind a pointer is lent with no loan.
+                        if let Rvalue::Ref { .. } | Rvalue::Own { .. } = value
+                            && let Some(&loan) = self.loan_at.get(&self.points.index(at))
+                        {
                             state.in_scope.insert(loan);
                             state.activated.remove(loan);
                         }

@@ -110,7 +110,9 @@ impl Program {
             | TyKind::Assoc(AssocTy { args, .. })
             | TyKind::Dyn(DynTy { args, .. })
             | TyKind::Closure(ClosureTy { args, .. }) => self.args_hold_infer(args),
-            TyKind::Ref { pointee, .. } | TyKind::Slice(pointee) => self.holds_infer(pointee),
+            TyKind::Ref { pointee, .. } | TyKind::Ptr { pointee, .. } | TyKind::Slice(pointee) => {
+                self.holds_infer(pointee)
+            }
             TyKind::Fn(FnTy { params, ret }) => {
                 self.ty_lists[params]
                     .iter()
@@ -431,6 +433,16 @@ impl Program {
                     pointee: to_pointee,
                 },
             ) => mutability == to && self.match_ty(pointee, to_pointee, bindings),
+            (
+                TyKind::Ptr {
+                    mutability,
+                    pointee,
+                },
+                TyKind::Ptr {
+                    mutability: to,
+                    pointee: to_pointee,
+                },
+            ) => mutability == to && self.match_ty(pointee, to_pointee, bindings),
             (TyKind::Tuple(fields), TyKind::Tuple(to)) => {
                 let (fields, to) = (&self.tuples[fields], &self.tuples[to]);
                 fields.len() == to.len()
@@ -525,6 +537,19 @@ impl Program {
                     pointee,
                 },
                 TyKind::Ref {
+                    mutability: other,
+                    pointee: other_pointee,
+                },
+            ) => {
+                let (x, y) = pair(Arg::Ty(pointee), Arg::Ty(other_pointee));
+                mutability == other && self.unify(x, y, holes, depth + 1)
+            }
+            (
+                TyKind::Ptr {
+                    mutability,
+                    pointee,
+                },
+                TyKind::Ptr {
                     mutability: other,
                     pointee: other_pointee,
                 },
@@ -637,7 +662,9 @@ impl Program {
             TyKind::Adt { args, .. }
             | TyKind::Dyn(DynTy { args, .. })
             | TyKind::Closure(ClosureTy { args, .. }) => self.args[args].to_vec(),
-            TyKind::Ref { pointee, .. } | TyKind::Slice(pointee) => vec![Arg::Ty(pointee)],
+            TyKind::Ref { pointee, .. } | TyKind::Ptr { pointee, .. } | TyKind::Slice(pointee) => {
+                vec![Arg::Ty(pointee)]
+            }
             TyKind::Fn(FnTy { params, ret }) => self.ty_lists[params]
                 .iter()
                 .chain([&ret])

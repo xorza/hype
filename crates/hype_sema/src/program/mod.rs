@@ -21,6 +21,7 @@ use crate::program::field::Field;
 use crate::program::generic_param::{GenericParam, Held};
 use crate::program::impl_block::{ImplBlock, ImplId, ImplOf, Owner};
 use crate::program::instance::{Caller, Instance, InstanceId};
+use crate::program::intrinsic::Intrinsic;
 use crate::program::lang::{LangItem, LangItems};
 use crate::program::lazy::Lazy;
 use crate::program::manifest::Manifest;
@@ -55,6 +56,7 @@ pub(crate) mod field;
 pub(crate) mod generic_param;
 pub(crate) mod impl_block;
 pub(crate) mod instance;
+pub(crate) mod intrinsic;
 pub(crate) mod lang;
 pub(crate) mod lazy;
 pub(crate) mod manifest;
@@ -178,6 +180,9 @@ pub struct Program {
     /// the body: `&T`, `&mut T` or `T`, in the types of the body's own parameters. `()`
     /// where it captures nothing.
     pub(crate) closure_captures: IndexMap<DefId, TyId>,
+    /// The function the compiler supplies that each function marked `@intrinsic` is, where
+    /// it supplies one of its name.
+    pub(crate) intrinsics: IndexMap<DefId, Result<Intrinsic, Reported>>,
     /// The captures of each closure type a body holds, with its arguments put in.
     pub(crate) closure_tuples: IndexMap<TyId, TyId>,
     /// Whether each function's body is checked, which is done when first asked for: by the
@@ -903,6 +908,8 @@ impl Program {
                 _ => Repr::Scalar(Scalar::Pointer),
             },
             TyKind::Fn(_) => Repr::Pair(Scalar::Pointer, Scalar::Int(IntType::Usize)),
+            // One to a value of no size known is not written yet.
+            TyKind::Ptr { .. } => Repr::Scalar(Scalar::Pointer),
             TyKind::Str | TyKind::Slice(_) | TyKind::Dyn(_) => {
                 unreachable!("a `Str`, a slice and a `dyn` are reached through a reference alone")
             }
@@ -931,8 +938,8 @@ impl Program {
 
     /// What a reference, of the type `ty`, refers to.
     pub fn pointee(&self, ty: TyId) -> TyId {
-        let TyKind::Ref { pointee, .. } = self.types[ty] else {
-            unreachable!("only a reference is read through");
+        let (TyKind::Ref { pointee, .. } | TyKind::Ptr { pointee, .. }) = self.types[ty] else {
+            unreachable!("only a reference and a pointer are read through");
         };
         pointee
     }
@@ -1065,6 +1072,7 @@ impl Program {
                 _ => Layout::POINTER,
             }),
             TyKind::Fn(_) => Some(Layout::WIDE_POINTER),
+            TyKind::Ptr { .. } => Some(Layout::POINTER),
             TyKind::Closure(_) => self.layout(self.captures(ty)),
             TyKind::Str | TyKind::Slice(_) | TyKind::Dyn(_) => {
                 unreachable!("a `Str`, a slice and a `dyn` are reached through a reference alone")
@@ -1123,6 +1131,7 @@ impl Program {
             | TyKind::Float(_)
             | TyKind::Unit
             | TyKind::Never
+            | TyKind::Ptr { .. }
             | TyKind::Infer(_)
             | TyKind::Error => CopyRule::Copied,
             TyKind::Ref { mutability, .. } => match mutability {
@@ -1313,6 +1322,10 @@ impl Program {
             TyKind::Ref {
                 mutability,
                 pointee,
+            }
+            | TyKind::Ptr {
+                mutability,
+                pointee,
             } => {
                 let held = Held {
                     by_value: false,
@@ -1368,7 +1381,9 @@ impl Program {
             TyKind::Tuple(fields) => self
                 .tuple_region(fields)
                 .is_some_and(|region| region.holds_mut),
-            TyKind::Array { elem, .. } | TyKind::Slice(elem) => self
+            TyKind::Array { elem, .. }
+            | TyKind::Slice(elem)
+            | TyKind::Ptr { pointee: elem, .. } => self
                 .field_region(elem)
                 .is_some_and(|region| region.holds_mut),
             _ => false,
@@ -1418,6 +1433,17 @@ impl Program {
                     pointee,
                 } => {
                     each(variance);
+                    if mutability == Mutability::Mutable {
+                        variance = Variance::Invariant;
+                    }
+                    ty = pointee;
+                }
+                // No loan: the regions of what it points to, as Rust's `*const T` is
+                // covariant in `T` and `*mut T` invariant.
+                TyKind::Ptr {
+                    mutability,
+                    pointee,
+                } => {
                     if mutability == Mutability::Mutable {
                         variance = Variance::Invariant;
                     }
@@ -1614,6 +1640,19 @@ impl Program {
                     pointee,
                 })
             }
+            TyKind::Ptr {
+                mutability,
+                pointee,
+            } => {
+                let pointee = self.subst(pointee, args);
+                if self.types[pointee] == TyKind::Error {
+                    return pointee;
+                }
+                self.types.intern(TyKind::Ptr {
+                    mutability,
+                    pointee,
+                })
+            }
             TyKind::Tuple(fields) => {
                 let mut substituted = Vec::with_capacity(self.tuples[fields].len());
                 for nth in 0..self.tuples[fields].len() {
@@ -1702,7 +1741,9 @@ impl Program {
                     ),
                 })
             }
-            TyKind::Ref { pointee, .. } | TyKind::Slice(pointee) => self.is_concrete(pointee),
+            TyKind::Ref { pointee, .. } | TyKind::Ptr { pointee, .. } | TyKind::Slice(pointee) => {
+                self.is_concrete(pointee)
+            }
             TyKind::Array { elem, len } => {
                 self.is_concrete(elem)
                     && !matches!(self.values[len], Value::Param { .. } | Value::Infer { .. })
@@ -2173,6 +2214,8 @@ impl fmt::Display for ItemName<'_> {
                 }
                 (None, Some(Owner::Builtin(ty))) => write!(f, "{}.", program.ty_name(ty))?,
                 (None, Some(Owner::Array)) => f.write_str("Array.")?,
+                (None, Some(Owner::Ptr(Mutability::Shared))) => f.write_str("*T.")?,
+                (None, Some(Owner::Ptr(Mutability::Mutable))) => f.write_str("*mut T.")?,
                 (None, None) => unreachable!("a block's function has its type"),
             },
         }
@@ -2244,6 +2287,16 @@ impl fmt::Display for TyName<'_> {
                 )
             }
             TyKind::Slice(elem) => write!(f, "[{}]", self.program.ty_name(elem)),
+            TyKind::Ptr {
+                mutability,
+                pointee,
+            } => {
+                let word = match mutability {
+                    Mutability::Shared => "",
+                    Mutability::Mutable => "mut ",
+                };
+                write!(f, "*{word}{}", self.program.ty_name(pointee))
+            }
             TyKind::Dyn(DynTy { def, args }) => {
                 let program = self.program;
                 let name = &program.symbols[program.defs[def].name];

@@ -10,13 +10,13 @@ unsafe extern fn body() { }
 src/main.hype:5:4: error: this function has no body
 fn none()
    ^^^^
-src/main.hype:7:11: error: the compiler does not check this yet
+src/main.hype:7:11: error: this package does not allow unsafe code: its manifest has no `unsafe = true`
 unsafe fn first(p: i32) -> i32 { p }
           ^^^^^
 src/main.hype:10:5: error: this package does not allow unsafe code: its manifest has no `unsafe = true`
     unsafe {
     ^^^^^^
-src/main.hype:13:5: error: an `extern` function is called in an `unsafe` block
+src/main.hype:13:5: error: an `unsafe fn` is called in an `unsafe` block
     write(2).drop()
     ^^^^^^^^
 src/main.hype:14:13: error: this package does not allow unsafe code: its manifest has no `unsafe = true`

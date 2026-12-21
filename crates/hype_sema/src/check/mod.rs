@@ -27,7 +27,9 @@ use crate::mir::move_paths::MovePaths;
 use crate::program::Program;
 use crate::program::builtin::Builtin;
 use crate::program::def::{Def, DefId, DefKind, Parent};
-use crate::program::error::{ArgOf, CaptureWhy, ClosureExit, Expected, FieldsOwner, SemaError};
+use crate::program::error::{
+    ArgOf, CaptureWhy, ClosureExit, Expected, FieldsOwner, SemaError, Through,
+};
 use crate::program::generic_param::GenericKind;
 use crate::program::impl_block::Owner;
 use crate::program::instance::Instance;
@@ -188,8 +190,8 @@ impl Expect {
 enum Reach {
     /// A binding, or a part of one: the body's own to give away.
     Owned,
-    /// Through a reference: what is not copied stays where it is.
-    Borrowed,
+    /// Through a reference or a pointer: what is not copied stays where it is.
+    Borrowed(Through),
     /// A value of an array or a slice, or a part of one: what is not copied stays where it
     /// is, as the array is given away whole.
     Indexed,
@@ -420,9 +422,17 @@ impl<'p> Checker<'p> {
             self.names.error(SemaError::SafeExtern { at });
         }
         let is_required = matches!(self.names.program.defs[def].parent, Parent::Trait(_));
+        // Read first: it finds whether the compiler supplies the function.
+        let signature = self.names.signature(def);
+        let is_intrinsic = self.names.program.intrinsics.contains_key(&def);
         match (kind, body) {
-            // A trait's function with no body is one each impl writes.
-            (DefKind::Fn, None) if is_required => {}
+            // A trait's function with no body is one each impl writes, and the compiler
+            // supplies an intrinsic's.
+            (DefKind::Fn, None) if is_required || is_intrinsic => {}
+            (DefKind::Fn, Some(body)) if is_intrinsic => {
+                let at = self.names.at(body);
+                self.names.error(SemaError::IntrinsicBody { at });
+            }
             (DefKind::Fn, None) => {
                 let at = self.names.at_token(name);
                 self.names.error(SemaError::MissingBody { at });
@@ -433,11 +443,11 @@ impl<'p> Checker<'p> {
             }
             _ => {}
         }
-        if kind == DefKind::ExternFn && self.is_unsafe_refused() {
+        if (kind == DefKind::ExternFn || safety == Safety::Unsafe) && self.is_unsafe_refused() {
             let at = self.names.at_token(name);
             self.names.error(SemaError::UnsafeRefused { at });
         }
-        let Ok(signature) = self.names.signature(def) else {
+        let Ok(signature) = signature else {
             return;
         };
         self.ret = signature.ret;
@@ -771,7 +781,11 @@ impl<'p> Checker<'p> {
     /// with what a register holds. A type that is an error passes, as its error is reported.
     fn is_passed_in_a_register(&self, ty: TyId) -> bool {
         match self.kind(ty) {
-            TyKind::Bool | TyKind::Int(_) | TyKind::Float(_) | TyKind::Error => true,
+            TyKind::Bool
+            | TyKind::Int(_)
+            | TyKind::Float(_)
+            | TyKind::Ptr { .. }
+            | TyKind::Error => true,
             TyKind::Unit
             | TyKind::Never
             | TyKind::Str
@@ -849,6 +863,23 @@ impl<'p> Checker<'p> {
                     ty
                 } else {
                     self.names.reference(mutability, inner)
+                }
+            }
+            TyKind::Ptr {
+                mutability,
+                pointee,
+            } => {
+                // One to an error is the error, as a reference's is.
+                let inner = self.resolved(pointee);
+                if inner == pointee {
+                    ty
+                } else if inner == self.error {
+                    inner
+                } else {
+                    self.names.intern(TyKind::Ptr {
+                        mutability,
+                        pointee: inner,
+                    })
                 }
             }
             TyKind::Tuple(fields) => {
@@ -1022,14 +1053,20 @@ impl<'p> Checker<'p> {
 
     /// How an expression names a place, where it does: a value of its own is in none, and a
     /// field of one is a place of the body's own, as the value is a temporary.
-    fn reach(&self, mut expr: ExprId) -> Option<Reach> {
+    fn reach(&mut self, mut expr: ExprId) -> Option<Reach> {
         let mut is_field = false;
         loop {
             match self.exprs[expr] {
                 Expr::Binding(binding) => {
                     return Some(self.captured_reach(binding).unwrap_or(Reach::Owned));
                 }
-                Expr::Deref(_) => return Some(Reach::Borrowed),
+                Expr::Deref(through) => {
+                    let ty = self.ty(through);
+                    return Some(Reach::Borrowed(match self.kind(ty) {
+                        TyKind::Ptr { .. } => Through::Pointer,
+                        _ => Through::Reference,
+                    }));
+                }
                 Expr::Index { .. } | Expr::Slice { .. } => return Some(Reach::Indexed),
                 Expr::Field { base, .. } => (expr, is_field) = (base, true),
                 _ => return is_field.then_some(Reach::Owned),
@@ -1081,7 +1118,7 @@ impl<'p> Checker<'p> {
         let error = match (reach, expect) {
             _ if matches!(self.kind(ty), TyKind::Slice(_)) => SemaError::SliceValue { at },
             _ if matches!(self.kind(ty), TyKind::Dyn(_)) => SemaError::DynValue { ty, at },
-            (Reach::Borrowed, _) => SemaError::MoveOutOfReference { at },
+            (Reach::Borrowed(through), _) => SemaError::MoveOutOfReference { through, at },
             (Reach::Indexed, _) => SemaError::MoveOutOfIndex { at },
             (Reach::Captured(binding, why), _) => self.out_of_capture(binding, why, at),
             (Reach::Owned, Expect::Returned(_)) => return self.push(Expr::Move(expr), ty, node),
@@ -1099,13 +1136,16 @@ impl<'p> Checker<'p> {
         let is_copy = self.names.program.is_copy(ty, self.names.env());
         match self.reach(expr) {
             Some(Reach::Owned) if !is_copy => self.push(Expr::Move(expr), ty, node),
-            Some(reach @ (Reach::Borrowed | Reach::Indexed | Reach::Captured(..))) if !is_copy => {
+            Some(reach @ (Reach::Borrowed(_) | Reach::Indexed | Reach::Captured(..)))
+                if !is_copy =>
+            {
                 let at = self.names.at(node);
                 self.names.error(match reach {
                     _ if matches!(self.kind(ty), TyKind::Dyn(_)) => SemaError::DynValue { ty, at },
                     Reach::Indexed => SemaError::MoveOutOfIndex { at },
                     Reach::Captured(binding, why) => self.out_of_capture(binding, why, at),
-                    _ => SemaError::MoveOutOfReference { at },
+                    Reach::Borrowed(through) => SemaError::MoveOutOfReference { through, at },
+                    Reach::Owned => unreachable!("matched above"),
                 });
                 self.tys[expr] = self.error;
                 expr
@@ -1132,6 +1172,9 @@ impl<'p> Checker<'p> {
                 }
                 if self.is_unsized_to(found, expected, at) {
                     return self.push(Expr::Unsize(expr), expected, at);
+                }
+                if self.is_pointer_to(found, expected) {
+                    return self.push(Expr::Pointer(expr), expected, at);
                 }
                 SemaError::Mismatch {
                     expected,
@@ -1206,6 +1249,32 @@ impl<'p> Checker<'p> {
             }
             _ => false,
         }
+    }
+
+    /// Whether a reference or a pointer, `found`, is taken where a pointer to what it refers
+    /// to, `expected`, is: a `&T` or a `*mut T` as a `*T`, a `&mut T` as either, as Rust
+    /// coerces them
+    /// ([reference: coercion types](https://doc.rust-lang.org/reference/type-coercions.html#coercion-types)).
+    fn is_pointer_to(&mut self, found: TyId, expected: TyId) -> bool {
+        let TyKind::Ptr {
+            mutability: to,
+            pointee: expected,
+        } = self.kind(expected)
+        else {
+            return false;
+        };
+        let (TyKind::Ref {
+            mutability: from,
+            pointee: found,
+        }
+        | TyKind::Ptr {
+            mutability: from,
+            pointee: found,
+        }) = self.kind(found)
+        else {
+            return false;
+        };
+        (from == Mutability::Mutable || to == Mutability::Shared) && self.is_same(found, expected)
     }
 
     /// Reports a `dyn` made at `at` of a trait whose functions a table cannot all hold, or
@@ -1283,6 +1352,16 @@ impl<'p> Checker<'p> {
                     pointee: found,
                 },
                 TyKind::Ref {
+                    mutability: expected_mutability,
+                    pointee: expected,
+                },
+            ) => found_mutability == expected_mutability && self.is_same(found, expected),
+            (
+                TyKind::Ptr {
+                    mutability: found_mutability,
+                    pointee: found,
+                },
+                TyKind::Ptr {
                     mutability: expected_mutability,
                     pointee: expected,
                 },
@@ -1372,6 +1451,7 @@ impl<'p> Checker<'p> {
         match self.kind(ty) {
             TyKind::Infer(var) => var.index == index,
             TyKind::Ref { pointee, .. }
+            | TyKind::Ptr { pointee, .. }
             | TyKind::Array { elem: pointee, .. }
             | TyKind::Slice(pointee) => self.holds_var(pointee, index),
             TyKind::Tuple(fields) => (0..self.names.program.tuples[fields].len()).any(|nth| {
@@ -2052,7 +2132,9 @@ impl<'p> Checker<'p> {
                     TyKind::Ref { pointee, .. } if matches!(self.kind(pointee), TyKind::Fn(_)) => {
                         Expect::None
                     }
-                    TyKind::Ref { pointee, .. } => Expect::Type(pointee),
+                    TyKind::Ref { pointee, .. } | TyKind::Ptr { pointee, .. } => {
+                        Expect::Type(pointee)
+                    }
                     // What is reported states nothing, and takes everything.
                     TyKind::Error => Expect::Type(ty),
                     _ => Expect::None,
@@ -2092,6 +2174,13 @@ impl<'p> Checker<'p> {
                 self.unsupported(node)
             }
             TyKind::Ref { pointee, .. } => self.push(Expr::Deref(reference), pointee, node),
+            TyKind::Ptr { pointee, .. } => {
+                if self.unsafe_depth == 0 {
+                    let at = self.names.at_token(self.names.first_token(node));
+                    self.names.error(SemaError::UnsafeDeref { at });
+                }
+                self.push(Expr::Deref(reference), pointee, node)
+            }
             TyKind::Error => self.error_expr(node),
             _ => {
                 let at = self.names.at(operand);
@@ -2225,20 +2314,16 @@ impl<'p> Checker<'p> {
                         continue;
                     }
                     let ty = self.ty(reference);
-                    match self.kind(ty) {
-                        TyKind::Ref {
-                            mutability: Mutability::Mutable,
-                            ..
-                        } => (is_through_mut, expr) = (true, reference),
-                        TyKind::Ref {
-                            mutability: Mutability::Shared,
-                            ..
-                        } => {
-                            self.names.error(SemaError::BehindShared { at });
-                            return;
-                        }
+                    let (through, mutability) = match self.kind(ty) {
+                        TyKind::Ref { mutability, .. } => (Through::Reference, mutability),
+                        TyKind::Ptr { mutability, .. } => (Through::Pointer, mutability),
                         other => unreachable!("a {other:?} is read through"),
+                    };
+                    if mutability == Mutability::Shared {
+                        self.names.error(SemaError::BehindShared { through, at });
+                        return;
                     }
+                    (is_through_mut, expr) = (true, reference);
                 }
                 Expr::Binding(binding) if !is_through_mut => break binding,
                 // What a `&mut` a closure captures refers to is changed through it.
@@ -2761,7 +2846,7 @@ impl<'p> Checker<'p> {
         // A built-in type marks none of its parameters.
         let types = match owner {
             Owner::Adt(owner) => self.names.program.generics[owner].clone(),
-            Owner::Builtin(_) | Owner::Array => 0..0,
+            Owner::Builtin(_) | Owner::Array | Owner::Ptr(_) => 0..0,
         };
         for nth in 0..types.len().min(index::to_usize(owned)) {
             let nth = index::from_usize(nth);
@@ -3027,7 +3112,9 @@ impl<'p> Checker<'p> {
                     (FieldsOwner::Def(def), args, ty)
                 }
                 Owner::Builtin(ty) => (FieldsOwner::Ty(ty), Program::NO_ARGS, ty),
-                Owner::Array => unreachable!("an array is named before a dot with its arguments"),
+                Owner::Array | Owner::Ptr(_) => {
+                    unreachable!("an array and a pointer are named before a dot with arguments")
+                }
             };
             let symbol = self.names.symbol(name);
             let found = if self.names.program.methods.contains_key(&(owner, symbol)) {
@@ -3163,6 +3250,13 @@ impl<'p> Checker<'p> {
                 let args = self.names.program.args.intern(&args);
                 (Some((Owner::Array, args)), FieldsOwner::Ty(ty))
             }
+            TyKind::Ptr {
+                mutability,
+                pointee,
+            } => {
+                let args = self.names.program.args.intern(&[Arg::Ty(pointee)]);
+                (Some((Owner::Ptr(mutability), args)), FieldsOwner::Ty(ty))
+            }
             _ => (None, FieldsOwner::Ty(ty)),
         };
         // A type's own method first, then a trait's.
@@ -3237,11 +3331,16 @@ impl<'p> Checker<'p> {
         args: NodeList,
         node: NodeId,
     ) -> ExprId {
-        if self.names.program.defs[def].kind == DefKind::ExternFn && self.unsafe_depth == 0 {
+        let signature = self.names.signature(def);
+        if let Ok(Signature {
+            safety: Safety::Unsafe,
+            ..
+        }) = signature
+            && self.unsafe_depth == 0
+        {
             let at = self.names.at(node);
             self.names.error(SemaError::UnsafeCall { at });
         }
-        let signature = self.names.signature(def);
         // A method's `self` is no argument that is written.
         let first = u32::from(receiver.is_some());
         let param_count = signature.map_or(args.len(), |signature| {
@@ -3466,12 +3565,13 @@ impl<'p> Checker<'p> {
         let (ty, node) = (self.ty(place), self.node(place));
         match reach {
             Reach::Owned => self.push(Expr::Move(place), ty, node),
-            Reach::Borrowed | Reach::Indexed | Reach::Captured(..) => {
+            Reach::Borrowed(_) | Reach::Indexed | Reach::Captured(..) => {
                 let at = self.names.at(node);
                 self.names.error(match reach {
                     Reach::Indexed => SemaError::EndOfIndex { at },
                     Reach::Captured(binding, why) => self.out_of_capture(binding, why, at),
-                    _ => SemaError::EndBehindReference { at },
+                    Reach::Borrowed(through) => SemaError::EndBehindReference { through, at },
+                    Reach::Owned => unreachable!("matched above"),
                 });
                 self.tys[place] = self.error;
                 place

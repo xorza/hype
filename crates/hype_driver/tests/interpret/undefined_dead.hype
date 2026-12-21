@@ -1,0 +1,16 @@
+//- package
+name = "corpus.undefined_dead"
+unsafe = true
+dependencies = (std: (path: "../library/std"))
+//- main
+// A pointer to a local of a call that returned.
+fn local() -> *i64 {
+    let x = 7_i64
+    &x
+}
+
+fn main() {
+    let p = local()
+    let x = unsafe { *p }
+    x.drop()
+}

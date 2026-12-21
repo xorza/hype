@@ -516,7 +516,7 @@ impl Resolver<'_> {
             | TyKind::Assoc(AssocTy { args, .. })
             | TyKind::Dyn(DynTy { args, .. })
             | TyKind::Closure(ClosureTy { args, .. }) => self.args_hold_param(args, nth),
-            TyKind::Ref { pointee, .. } | TyKind::Slice(pointee) => {
+            TyKind::Ref { pointee, .. } | TyKind::Ptr { pointee, .. } | TyKind::Slice(pointee) => {
                 self.ty_holds_param(pointee, nth)
             }
             TyKind::Fn(FnTy { params, ret }) => {
@@ -671,6 +671,13 @@ impl Resolver<'_> {
         let own = self.program.generics[def].len() - block_row;
         let at = self.program.def_location(def);
         let declared_at = self.program.def_location(declared);
+        if signature.safety != expected.safety {
+            self.error(SemaError::ImplSafety {
+                declared: expected.safety,
+                at,
+                declared_at,
+            });
+        }
         if self.program.generics[declared].len() - trait_row != own {
             self.error(SemaError::ImplSignature { at, declared_at });
             return;

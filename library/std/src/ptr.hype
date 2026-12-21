@@ -1,0 +1,32 @@
+// The functions of a pointer, `*T` and `*mut T`, which the compiler supplies.
+
+@lang
+impl[T] *T {
+    // The pointer `count` values of `T` on. It points into the value it points to, or just
+    // past its end, and so does the result: anything else is undefined.
+    @intrinsic
+    pub unsafe fn add(self: Self, count: usize) -> *T
+
+    // The pointer `count` values of `T` back, as `add` holds it.
+    @intrinsic
+    pub unsafe fn sub(self: Self, count: usize) -> *T
+
+    // The pointer, to a value of `U`.
+    @intrinsic
+    pub fn cast[U](self: Self) -> *U
+}
+
+@lang
+impl[T] *mut T {
+    // The pointer `count` values of `T` on, as `*T`'s `add` holds it.
+    @intrinsic
+    pub unsafe fn add(self: Self, count: usize) -> *mut T
+
+    // The pointer `count` values of `T` back, as `*T`'s `add` holds it.
+    @intrinsic
+    pub unsafe fn sub(self: Self, count: usize) -> *mut T
+
+    // The pointer, to a value of `U`.
+    @intrinsic
+    pub fn cast[U](self: Self) -> *mut U
+}

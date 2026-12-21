@@ -133,7 +133,6 @@ impl Collector<'_> {
                 attributes,
                 visibility,
                 asyncness,
-                safety,
                 linkage,
                 name,
                 ..
@@ -147,11 +146,8 @@ impl Collector<'_> {
                     self.program.errors.push(SemaError::ExternInImpl { at });
                     return;
                 }
-                // A function of the program's own under `unsafe` is not checked yet, nor is
-                // one that waits.
-                if (safety, linkage) == (Safety::Unsafe, Linkage::Own)
-                    || asyncness == Asyncness::Async
-                {
+                // A function that waits is not checked yet.
+                if asyncness == Asyncness::Async {
                     self.program.errors.push(SemaError::Unsupported { at });
                 }
                 (kind, name, visibility, Some(attributes))

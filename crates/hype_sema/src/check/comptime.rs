@@ -1,7 +1,7 @@
 use alloc::vec::Vec;
 
 use hype_collections::index;
-use hype_syntax::{Node, NodeId, Visibility};
+use hype_syntax::{Node, NodeId, Safety, Visibility};
 
 use crate::check::{Checker, Expect};
 use crate::hir::{Expr, ExprId};
@@ -133,6 +133,7 @@ impl Checker<'_> {
             params: program.ty_lists.intern(&[]),
             ret: ty,
             has_receiver: false,
+            safety: Safety::Safe,
             result_from: program.result_sources.intern(&[]),
         };
         let mir = self.lower_body(def, root, signature, 0, error_count);

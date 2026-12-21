@@ -10,11 +10,12 @@ use crate::hir::{
     Binding, BindingId, CaptureBy, ClosureBody, Env, Expr, ExprId, Hir, LogicOp, Pat, PatId,
 };
 use crate::mir::{
-    Block, BlockId, Callee, Case, Local, LocalId, Mir, Operand, Place, Point, Projection, Rvalue,
-    Statement, Terminator,
+    Block, BlockId, Callee, Case, Local, LocalId, Measure, Mir, Operand, Place, Point, Projection,
+    Rvalue, Statement, Step, Terminator,
 };
 use crate::program::Program;
-use crate::program::ty::{TyId, TyKind};
+use crate::program::intrinsic::Intrinsic;
+use crate::program::ty::{Arg, ArgsId, TyId, TyKind};
 use crate::value::Value;
 use crate::value::bin_op::BinOp;
 use crate::value::panic_kind::PanicKind;
@@ -697,21 +698,29 @@ impl<'a> Lowerer<'a> {
                 let mark = self.operand_stack.len();
                 let args = &hir.lists[args];
                 self.push_operands(args.len(), |nth| args[nth]);
-                let args = self.operands.intern(&self.operand_stack[mark..]);
-                self.operand_stack.truncate(mark);
-                let dest = self.place_of(dest, expr);
-                let next = self.block();
-                let call = Terminator::Call {
-                    callee: Callee::Item {
-                        def: callee,
-                        args: generics,
-                    },
-                    args,
-                    dest,
-                    next,
-                };
-                self.end(call, node);
-                self.enter(next);
+                // What the compiler supplies is done where it is called.
+                if let Some(&Ok(intrinsic)) = self.program.intrinsics.get(&callee) {
+                    let value = self.intrinsic(intrinsic, generics, mark);
+                    self.operand_stack.truncate(mark);
+                    let dest = self.place_of(dest, expr);
+                    self.push(dest, value, node);
+                } else {
+                    let args = self.operands.intern(&self.operand_stack[mark..]);
+                    self.operand_stack.truncate(mark);
+                    let dest = self.place_of(dest, expr);
+                    let next = self.block();
+                    let call = Terminator::Call {
+                        callee: Callee::Item {
+                            def: callee,
+                            args: generics,
+                        },
+                        args,
+                        dest,
+                        next,
+                    };
+                    self.end(call, node);
+                    self.enter(next);
+                }
             }
             Expr::CallFn { callee, args } => {
                 let mark = self.operand_stack.len();
@@ -771,6 +780,11 @@ impl<'a> Lowerer<'a> {
                     _ => Rvalue::Unsize(reference),
                 };
                 self.push(place, value, node);
+            }
+            Expr::Pointer(reference) => {
+                let reference = self.operand(reference);
+                let place = self.place_of(dest, expr);
+                self.push(place, Rvalue::Pointer(reference), node);
             }
             // The closure is made in a local of its own, which the `fn` keeps.
             Expr::Own(closure) => {
@@ -845,11 +859,17 @@ impl<'a> Lowerer<'a> {
                     self.drop_place(place, node);
                     let value = made.unwrap_or_else(|| self.operand(value));
                     self.push(place, Rvalue::Use(value), node);
-                } else if place.projection == Place::WHOLE {
+                } else if place.projection == Place::WHOLE
+                    && !matches!(
+                        self.hir.exprs[value],
+                        Expr::Array { .. } | Expr::Struct { .. } | Expr::Variant { .. }
+                    )
+                {
                     self.lower(value, Dest::Assign(place));
                 } else {
                     // A part is written by one statement, the assignment's: what is wrong
-                    // with writing it is reported there.
+                    // with writing it is reported there. So is a value made of values, made
+                    // in a local of its own first, as they may read the place.
                     let is_inert = self.is_inert(value);
                     let value = self.operand(value);
                     if !is_inert {
@@ -1075,6 +1095,31 @@ impl<'a> Lowerer<'a> {
         self.exit(mark, self.hir.nodes[rhs]);
         self.end(Terminator::Goto(join), node);
         self.enter(join);
+    }
+
+    /// What a call of `intrinsic` with the generic arguments `generics` makes of its
+    /// arguments, the operands on the stack from `mark` on.
+    fn intrinsic(&self, intrinsic: Intrinsic, generics: ArgsId, mark: usize) -> Rvalue {
+        let args = &self.operand_stack[mark..];
+        let measure = |measure| {
+            let Arg::Ty(ty) = self.program.args[generics][0] else {
+                unreachable!("`size_of` and `align_of` take a type");
+            };
+            Rvalue::Measure { measure, ty }
+        };
+        match intrinsic {
+            Intrinsic::SizeOf => measure(Measure::Size),
+            Intrinsic::AlignOf => measure(Measure::Align),
+            Intrinsic::Add | Intrinsic::Sub => Rvalue::Offset {
+                step: match intrinsic {
+                    Intrinsic::Add => Step::Forward,
+                    _ => Step::Back,
+                },
+                pointer: args[0],
+                count: args[1],
+            },
+            Intrinsic::Cast => Rvalue::Cast(args[0]),
+        }
     }
 
     /// A struct, tuple or variant value: its fields' values in the order written, then the

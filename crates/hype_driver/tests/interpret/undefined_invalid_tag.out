@@ -1,0 +1,3 @@
+--- stderr
+undefined_invalid_tag/src/main.hype:10:9: error: a value is read that its type does not have
+--- status 1

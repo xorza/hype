@@ -1,0 +1,15 @@
+//- package
+name = "corpus.undefined_unset"
+unsafe = true
+dependencies = (std: (path: "../library/std"))
+//- main
+// The padding of a struct, which no value writes.
+struct Tagged { tag: u8, value: i64 }
+
+fn main() {
+    let tagged = Tagged(tag: 1, value: 2)
+    let p: *Tagged = &tagged
+    let bytes: *u8 = p.cast()
+    let padding = unsafe { *bytes.add(1) }
+    padding.drop()
+}

@@ -672,7 +672,7 @@ impl Checker<'_> {
             let at = self.names.at_token(token);
             self.names.error(match reach {
                 Reach::Owned => SemaError::MoveInPattern { ty, at },
-                Reach::Borrowed => SemaError::MoveOutOfReference { at },
+                Reach::Borrowed(through) => SemaError::MoveOutOfReference { through, at },
                 Reach::Indexed => SemaError::MoveOutOfIndex { at },
                 Reach::Captured(binding, why) => self.out_of_capture(binding, why, at),
             });

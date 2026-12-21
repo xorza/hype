@@ -5,13 +5,14 @@ use alloc::vec::Vec;
 
 use hype_collections::index;
 use hype_source::{Diagnostic, FileId, Location, Note, Place, Span};
-use hype_syntax::{Mutability, Node, NumberType};
+use hype_syntax::{Mutability, Node, NumberType, Safety};
 
 use crate::machine::Machine;
 use crate::program::Program;
 use crate::program::def::{DefId, DefKind};
 use crate::program::generic_param::GenericKind;
 use crate::program::instance::InstanceId;
+use crate::program::intrinsic::Intrinsic;
 use crate::program::lang::LangItem;
 use crate::program::module::{Module, ModuleId};
 use crate::program::package::Symbol;
@@ -293,8 +294,9 @@ pub(crate) enum SemaError {
     NotAPlace {
         at: Location,
     },
-    /// What is reached through a `&`, assigned to or lent as `&mut`.
+    /// What is reached through a `&` or a `*T`, assigned to or lent as `&mut`.
     BehindShared {
+        through: Through,
         at: Location,
     },
     /// A place given away by its bare name, of a type that is not copied.
@@ -302,12 +304,15 @@ pub(crate) enum SemaError {
         ty: TyId,
         at: Location,
     },
-    /// What is reached through a reference, given away or taken, of a type that is not copied.
+    /// What is reached through a reference or a pointer, given away or taken, of a type
+    /// that is not copied.
     MoveOutOfReference {
+        through: Through,
         at: Location,
     },
     /// What is reached through a reference, ended by `.move()` or `.drop()`, whatever its type.
     EndBehindReference {
+        through: Through,
         at: Location,
     },
     /// A value of an array or a slice, of a type that is not copied, moved out of it.
@@ -470,8 +475,37 @@ pub(crate) enum SemaError {
     UnsafeRefused {
         at: Location,
     },
-    /// A call of an `extern` function outside an `unsafe` block.
+    /// A call of an `unsafe fn` outside an `unsafe` block.
     UnsafeCall {
+        at: Location,
+    },
+    /// What a pointer points to, read or written outside an `unsafe` block. `at` is the `*`.
+    UnsafeDeref {
+        at: Location,
+    },
+    /// An `unsafe fn` given where a `fn` type is taken, which is called outside a block.
+    UnsafeFnValue {
+        at: Location,
+    },
+    /// A function of an impl of a trait written `fn` where the trait's is an `unsafe fn`, or
+    /// the other way. `at` is its name.
+    ImplSafety {
+        declared: Safety,
+        at: Location,
+        declared_at: Location,
+    },
+    /// `@intrinsic` on a function the compiler does not supply. `at` is its name.
+    UnknownIntrinsic {
+        at: Location,
+    },
+    /// `@intrinsic` on a function the compiler supplies, of another shape than the one it
+    /// takes. `at` is its name.
+    IntrinsicShape {
+        intrinsic: Intrinsic,
+        at: Location,
+    },
+    /// A function marked `@intrinsic` with a body. `at` is the body.
+    IntrinsicBody {
         at: Location,
     },
     /// An `extern` function declared without `unsafe`. `at` is its `extern`.
@@ -865,6 +899,22 @@ pub(crate) enum DynWhy {
     NoSelf,
     /// It names `Self` past its `self`, which a `dyn` hides.
     SelfType,
+}
+
+/// What a place that is not the body's own is reached through.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Through {
+    Reference,
+    Pointer,
+}
+
+impl Through {
+    const fn phrase(self) -> &'static str {
+        match self {
+            Self::Reference => "a reference",
+            Self::Pointer => "a pointer",
+        }
+    }
 }
 
 /// Why what a closure captures is not moved out of it.
@@ -1402,8 +1452,15 @@ impl SemaError {
                 (format!("`{}` is not declared `mut`", symbol(name)), at)
             }
             Self::NotAPlace { at } => (String::from("this cannot be assigned to"), at),
-            Self::BehindShared { at } => (
-                String::from("this is behind a `&`, and only a `&mut` changes what it refers to"),
+            Self::BehindShared { through, at } => (
+                String::from(match through {
+                    Through::Reference => {
+                        "this is behind a `&`, and only a `&mut` changes what it refers to"
+                    }
+                    Through::Pointer => {
+                        "this is behind a `*T`, and only a `*mut T` changes what it points to"
+                    }
+                }),
                 at,
             ),
             Self::NotCopyable { ty, at } => (
@@ -1413,9 +1470,10 @@ impl SemaError {
                 ),
                 at,
             ),
-            Self::MoveOutOfReference { at } => (
-                String::from(
-                    "this is behind a reference, and what is not copyable is not moved out of one",
+            Self::MoveOutOfReference { through, at } => (
+                format!(
+                    "this is behind {}, and what is not copyable is not moved out of one",
+                    through.phrase()
                 ),
                 at,
             ),
@@ -1534,9 +1592,10 @@ impl SemaError {
                 ),
                 at,
             ),
-            Self::EndBehindReference { at } => (
-                String::from(
-                    "`.move()` and `.drop()` end a place, and this one is behind a reference",
+            Self::EndBehindReference { through, at } => (
+                format!(
+                    "`.move()` and `.drop()` end a place, and this one is behind {}",
+                    through.phrase()
                 ),
                 at,
             ),
@@ -1670,7 +1729,57 @@ impl SemaError {
                 at,
             ),
             Self::UnsafeCall { at } => (
-                String::from("an `extern` function is called in an `unsafe` block"),
+                String::from("an `unsafe fn` is called in an `unsafe` block"),
+                at,
+            ),
+            Self::UnsafeDeref { at } => (
+                String::from("what a pointer points to is read and written in an `unsafe` block"),
+                at,
+            ),
+            Self::UnsafeFnValue { at } => (
+                String::from(
+                    "an `unsafe fn` is no value of a `fn` type, which is called outside an \
+                     `unsafe` block",
+                ),
+                at,
+            ),
+            Self::ImplSafety {
+                declared,
+                at,
+                declared_at,
+            } => {
+                notes = note("declared here", declared_at);
+                let message = match declared {
+                    Safety::Unsafe => {
+                        "the trait declares this an `unsafe fn`, and the impl \
+                                       writes it `fn`"
+                    }
+                    Safety::Safe => {
+                        "the trait declares this a `fn`, and the impl writes it \
+                                     `unsafe fn`"
+                    }
+                };
+                (String::from(message), at)
+            }
+            Self::UnknownIntrinsic { at } => (
+                format!(
+                    "the compiler supplies no function `{}` here: `@intrinsic` marks one it does",
+                    text(at)
+                ),
+                at,
+            ),
+            Self::IntrinsicShape { intrinsic, at } => (
+                format!(
+                    "the compiler supplies `{}` as `{}`",
+                    text(at),
+                    intrinsic.form()
+                ),
+                at,
+            ),
+            Self::IntrinsicBody { at } => (
+                String::from(
+                    "a function marked `@intrinsic` has no body: the compiler supplies it",
+                ),
                 at,
             ),
             Self::SafeExtern { at } => (

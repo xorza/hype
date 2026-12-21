@@ -5,8 +5,8 @@ use core::ops::Range;
 use hype_collections::{Id, index};
 use hype_source::{FileId, Location};
 use hype_syntax::{
-    Asyncness, IntType, Mutability, Node, NodeId, NodeList, NumberLiteral, NumberType, TokenId,
-    TokenKind, UnaryOp, Visibility,
+    Asyncness, IntType, Mutability, Node, NodeId, NodeList, NumberLiteral, NumberType, Safety,
+    TokenId, TokenKind, UnaryOp, Visibility,
 };
 
 use crate::hir::BindingId;
@@ -18,6 +18,7 @@ use crate::program::error::{ArgOf, Expected, LangUse, SemaError};
 use crate::program::field::Field;
 use crate::program::generic_param::{GenericKind, GenericParam, Held, TyDefault};
 use crate::program::impl_block::{ImplBlock, ImplId, ImplMark, ImplOf, Owner};
+use crate::program::intrinsic::Intrinsic;
 use crate::program::lang::{LangItem, LangMarker};
 use crate::program::lazy::Lazy;
 use crate::program::module::{Entity, Import, ModuleId};
@@ -724,6 +725,24 @@ impl<'p> Resolver<'p> {
                 let pointee = self.ty_behind(operand, visibility, Behind::Reference);
                 return self.reference(mutability, pointee);
             }
+            // A pointer is one word, to a value whose size its type states.
+            Node::Unary {
+                op: op @ (UnaryOp::Deref | UnaryOp::DerefMut),
+                operand,
+            } => {
+                let mutability = match op {
+                    UnaryOp::Deref => Mutability::Shared,
+                    _ => Mutability::Mutable,
+                };
+                let pointee = self.ty_behind(operand, visibility, Behind::Nothing);
+                if self.program.types[pointee] == TyKind::Error {
+                    return pointee;
+                }
+                return self.intern(TyKind::Ptr {
+                    mutability,
+                    pointee,
+                });
+            }
             Node::Dyn { ty, marks } => return self.dyn_ty(ty, marks, visibility, behind, node),
             Node::FnType {
                 asyncness,
@@ -948,6 +967,19 @@ impl<'p> Resolver<'p> {
                     _ => self.intern(TyKind::Error),
                 }
             }
+            Owner::Ptr(mutability) => {
+                debug_assert!(
+                    !self.generic_scope.is_empty(),
+                    "a pointer's block has its `T`"
+                );
+                match self.param_arg(0) {
+                    Ok(Arg::Ty(pointee)) => self.intern(TyKind::Ptr {
+                        mutability,
+                        pointee,
+                    }),
+                    _ => self.intern(TyKind::Error),
+                }
+            }
         }
     }
 
@@ -1113,7 +1145,12 @@ impl<'p> Resolver<'p> {
             GenericKind::Ty { closing, .. } => {
                 if matches!(
                     self.node(node),
-                    Node::Int | Node::Float | Node::Unary { .. }
+                    Node::Int
+                        | Node::Float
+                        | Node::Unary {
+                            op: UnaryOp::Neg | UnaryOp::Not,
+                            ..
+                        }
                 ) {
                     let kind = self.not_a_type(node);
                     debug_assert_eq!(kind, TyKind::Error);
@@ -1384,13 +1421,14 @@ impl<'p> Resolver<'p> {
         }
         let signature = self.away(|resolver| {
             resolver.enter_function(def);
-            resolver.read_signature(resolver.program.defs[def])
+            resolver.read_signature(def)
         });
         self.program.signatures[def] = Lazy::Done(signature);
         signature
     }
 
-    fn read_signature(&mut self, function: Def) -> Result<Signature, Reported> {
+    fn read_signature(&mut self, def: DefId) -> Result<Signature, Reported> {
+        let function = self.program.defs[def];
         // A function of a type is seen outside its module where it and the type both are
         // `pub`; one of a block for no struct states nothing.
         let self_of = self.self_of.transpose()?;
@@ -1400,13 +1438,16 @@ impl<'p> Resolver<'p> {
             }
             // A built-in type is seen everywhere, and a trait's items where it is.
             Some(
-                SelfOf::Type(Owner::Builtin(_) | Owner::Array) | SelfOf::Impl(_) | SelfOf::Trait,
+                SelfOf::Type(Owner::Builtin(_) | Owner::Array | Owner::Ptr(_))
+                | SelfOf::Impl(_)
+                | SelfOf::Trait,
             )
             | None => function.visibility,
         };
         let self_ty = self_of.map(|of| self.self_of_ty(of));
         let Node::Fn {
             attributes,
+            safety,
             params,
             ret,
             uses,
@@ -1416,12 +1457,21 @@ impl<'p> Resolver<'p> {
             unreachable!("a function's node is its declaration");
         };
         let mut unsupported = Ok(());
-        // `@lang` is the collector's.
-        let marker = (0..attributes.len())
-            .map(|nth| self.nth(attributes, nth))
-            .find(|&marker| !self.is_lang(marker));
-        if let Some(marker) = marker {
+        // `@lang` is the collector's, and `@intrinsic` marks a function of the program's
+        // own once.
+        let mut is_intrinsic = false;
+        for nth in 0..attributes.len() {
+            let marker = self.nth(attributes, nth);
+            if self.is_lang(marker) {
+                continue;
+            }
+            if self.is_marker(marker, "intrinsic") && !is_intrinsic && function.kind == DefKind::Fn
+            {
+                is_intrinsic = true;
+                continue;
+            }
             unsupported = Err(self.unsupported(marker));
+            break;
         }
         if !uses.is_empty() {
             unsupported = Err(self.unsupported(self.nth(uses, 0)));
@@ -1458,12 +1508,114 @@ impl<'p> Resolver<'p> {
         };
         let has_receiver = receiver?;
         let result_from = self.result_from(params, ret, self_of.filter(|_| has_receiver));
-        Ok(Signature {
+        let signature = Signature {
             params,
             ret,
             has_receiver,
+            safety,
             result_from,
-        })
+        };
+        if is_intrinsic {
+            self.intrinsic(def, self_of, self_ty, signature)?;
+        }
+        Ok(signature)
+    }
+
+    /// Reads which function the compiler supplies the function `def` marked `@intrinsic`
+    /// is, declared in a module, `self_of` `None`, or in a block, whose type is `self_ty`:
+    /// the one of its name, of the shape the compiler takes. None is a trait's or an impl's.
+    fn intrinsic(
+        &mut self,
+        def: DefId,
+        self_of: Option<SelfOf>,
+        self_ty: Option<TyId>,
+        signature: Signature,
+    ) -> Result<(), Reported> {
+        let at = self.program.def_location(def);
+        let name = self.program.name(def);
+        let found = match self_of {
+            None => Intrinsic::find(None, name),
+            Some(SelfOf::Type(owner)) => Intrinsic::find(Some(owner), name),
+            Some(SelfOf::Impl(_) | SelfOf::Trait) => None,
+        };
+        let Some(intrinsic) = found else {
+            let reported = self.error(SemaError::UnknownIntrinsic { at });
+            self.program.intrinsics.insert(def, Err(reported));
+            return Err(reported);
+        };
+        self.program.intrinsics.insert(def, Ok(intrinsic));
+        let usize_ty = self.intern(TyKind::Int(IntType::Usize));
+        let program = &*self.program;
+        let generics = program.generics[def].clone();
+        let generics =
+            &program.generic_params[index::to_usize(generics.start)..index::to_usize(generics.end)];
+        let is_ty = |nth: usize| {
+            matches!(
+                generics.get(nth).map(|param| param.kind),
+                Some(GenericKind::Ty { default: None, .. })
+            )
+        };
+        let params = &program.ty_lists[signature.params];
+        let Signature {
+            ret,
+            has_receiver,
+            safety,
+            ..
+        } = signature;
+        let is_shape = match (intrinsic, self_ty) {
+            (Intrinsic::SizeOf | Intrinsic::AlignOf, None) => {
+                generics.len() == 1
+                    && is_ty(0)
+                    && params.is_empty()
+                    && ret == usize_ty
+                    && safety == Safety::Safe
+            }
+            (Intrinsic::Add | Intrinsic::Sub, Some(self_ty)) => {
+                generics.len() == 1
+                    && has_receiver
+                    && *params == [self_ty, usize_ty]
+                    && ret == self_ty
+                    && safety == Safety::Unsafe
+            }
+            // `*U` of the mutability of `self`, `U` the function's own parameter.
+            (Intrinsic::Cast, Some(self_ty)) => {
+                let is_cast = match (program.types[self_ty], program.types[ret]) {
+                    (
+                        TyKind::Ptr { mutability, .. },
+                        TyKind::Ptr {
+                            mutability: to,
+                            pointee,
+                        },
+                    ) => {
+                        mutability == to
+                            && matches!(
+                                program.types[pointee],
+                                TyKind::Param(ParamTy { index: 1, .. })
+                            )
+                    }
+                    _ => false,
+                };
+                generics.len() == 2
+                    && is_ty(1)
+                    && has_receiver
+                    && *params == [self_ty]
+                    && is_cast
+                    && safety == Safety::Safe
+            }
+            _ => unreachable!("an intrinsic is found where it is declared"),
+        };
+        if !is_shape {
+            return Err(self.error(SemaError::IntrinsicShape { intrinsic, at }));
+        }
+        Ok(())
+    }
+
+    /// Whether a marker is the bare name `name`, as `@must_close`.
+    fn is_marker(&self, attribute: NodeId, name: &str) -> bool {
+        let Node::Attribute { value } = self.node(attribute) else {
+            unreachable!("a list of attributes holds attributes");
+        };
+        self.node(value) == Node::Name && self.token_text(self.first_token(value)) == name
     }
 
     /// The parameters a function's result depends on, by `DESIGN.md`'s rules: a method's on
@@ -1488,7 +1640,7 @@ impl<'p> Resolver<'p> {
             let is_reference = |ty: TyId| matches!(program.types[ty], TyKind::Ref { .. });
             let region = match owner {
                 SelfOf::Type(Owner::Adt(def)) => program.adt_regions.get(&def),
-                SelfOf::Type(Owner::Builtin(_) | Owner::Array) => None,
+                SelfOf::Type(Owner::Builtin(_) | Owner::Array | Owner::Ptr(_)) => None,
                 SelfOf::Impl(_) | SelfOf::Trait => {
                     sources.push(if is_reference(params[0]) {
                         ResultSource::Borrow(0)
@@ -1566,6 +1718,11 @@ impl<'p> Resolver<'p> {
                 {
                     Ok(Owner::Array)
                 }
+                (ImplMark::Lang, TyKind::Ptr { mutability, .. })
+                    if scope.len() == 1 && ty == self.owner_ty(Owner::Ptr(mutability)) =>
+                {
+                    Ok(Owner::Ptr(mutability))
+                }
                 (ImplMark::Lang, TyKind::Tuple(_)) => {
                     Err(self.error(SemaError::ImplBuiltin { ty, at }))
                 }
@@ -1577,6 +1734,7 @@ impl<'p> Resolver<'p> {
                     TyKind::Unit
                     | TyKind::Never
                     | TyKind::Ref { .. }
+                    | TyKind::Ptr { .. }
                     | TyKind::Array { .. }
                     | TyKind::Fn(_)
                     | TyKind::Param(_)
@@ -1651,6 +1809,7 @@ impl<'p> Resolver<'p> {
             | TyKind::Unit
             | TyKind::Never
             | TyKind::Ref { .. }
+            | TyKind::Ptr { .. }
             | TyKind::Tuple(_)
             | TyKind::Array { .. } => Err(self.error(SemaError::ImplBuiltin { ty, at })),
             TyKind::Param(_) | TyKind::Assoc(_) | TyKind::Fn(_) => {
@@ -1962,7 +2121,7 @@ impl<'p> Resolver<'p> {
         let mut closing = Closing::Dropped;
         for nth in 0..attributes.len() {
             let attribute = self.nth(attributes, nth);
-            if self.is_must_close_marker(attribute) {
+            if self.is_marker(attribute, "must_close") {
                 closing = Closing::MustClose;
             } else {
                 self.unsupported(attribute);
@@ -1981,21 +2140,13 @@ impl<'p> Resolver<'p> {
             if self.is_lang(attribute) {
                 continue;
             }
-            if self.is_must_close_marker(attribute) {
+            if self.is_marker(attribute, "must_close") {
                 closing = Closing::MustClose;
             } else {
                 self.unsupported(attribute);
             }
         }
         closing
-    }
-
-    /// Whether a marker is `@must_close`.
-    fn is_must_close_marker(&self, attribute: NodeId) -> bool {
-        let Node::Attribute { value } = self.node(attribute) else {
-            unreachable!("a list of attributes holds attributes");
-        };
-        self.node(value) == Node::Name && self.token_text(self.first_token(value)) == "must_close"
     }
 
     /// The type of a value parameter, written at `node`: an integer type's name.

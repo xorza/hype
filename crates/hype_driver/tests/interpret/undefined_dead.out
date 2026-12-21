@@ -1,0 +1,3 @@
+--- stderr
+undefined_dead/src/main.hype:9:22: error: a reference or a pointer is used after what it refers to ended
+--- status 1

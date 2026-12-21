@@ -1,0 +1,32 @@
+//- package
+name = "corpus.pointers"
+unsafe = true
+//- main
+@intrinsic
+fn size_of[T]() -> usize
+
+@lang
+impl[T] *mut T {
+    @intrinsic
+    pub unsafe fn add(self: Self, count: usize) -> *mut T
+
+    @intrinsic
+    pub fn cast[U](self: Self) -> *mut U
+}
+
+unsafe fn second(p: *mut i64) -> i64 {
+    unsafe { *p.add(1) }
+}
+
+fn main() {
+    mut values = [1_i64, 2]
+    let p: *mut i64 = &mut values[0]
+    let read: *i64 = p
+    let bytes: *mut u8 = p.cast()
+    unsafe {
+        *p = second(p) + *read
+        *bytes = 4
+    }
+    let size = size_of[i64]()
+    size.drop()
+}

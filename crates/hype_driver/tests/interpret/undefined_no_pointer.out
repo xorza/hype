@@ -1,0 +1,3 @@
+--- stderr
+undefined_no_pointer/src/main.hype:6:25: error: bytes that hold no pointer are read as one
+--- status 1
