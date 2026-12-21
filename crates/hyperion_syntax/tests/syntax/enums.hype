@@ -1,0 +1,14 @@
+enum Shape {
+    Circle { r: f32 },
+    Rect { w: f32, h: f32 },
+    Empty,
+}
+
+pub enum Option[T] { Some { value: T }, None }
+
+@lang(ordering)
+enum Ordering {
+    @default Less,
+    Equal,
+    Greater
+}

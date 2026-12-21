@@ -1,0 +1,19 @@
+err_statement_end.hype:2:15: error: expected the end of the line, found a number
+    let x = 1 2
+              ^
+err_statement_end.hype:3:7: error: expected the end of the line, found a name
+    a b c
+      ^
+
+File
+  items:
+    Fn visibility=Private linkage=Own name=f
+      body: Block
+        statements:
+          Let
+            pattern: Name x
+            value: Int 1
+          Name a
+          Let
+            pattern: Name y
+            value: Int 3

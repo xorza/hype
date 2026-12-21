@@ -1,0 +1,20 @@
+fn f() {
+    let w = player.weapon() else default_weapon()
+    let p = world.find(id) else { fail Error.NotFound }
+    let cfg = load(path) catch e {
+        print(&e)
+        return
+    }
+    let n = a else b else c
+    let m = parse(text)?
+    x = load() catch e { 0 }
+    with Fs = mem_fs(files) {
+        let cfg = load("a.toml")?
+    }
+    with Clock = FakeClock(t: start) { elapsed(start) }
+    unsafe {
+        let p: *mut u8 = raw_alloc(64)
+        *p = 1
+        write(1, p, 64)
+    }
+}

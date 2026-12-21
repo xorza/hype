@@ -1,0 +1,42 @@
+File
+  items:
+    Enum visibility=Private name=Shape
+      variants:
+        Variant name=Circle
+          fields:
+            FieldDecl visibility=Private
+              name: Name r
+              ty: Name f32
+        Variant name=Rect
+          fields:
+            FieldDecl visibility=Private
+              name: Name w
+              ty: Name f32
+            FieldDecl visibility=Private
+              name: Name h
+              ty: Name f32
+        Variant name=Empty
+    Enum visibility=Public name=Option
+      generics:
+        TypeParam name=T
+      variants:
+        Variant name=Some
+          fields:
+            FieldDecl visibility=Private
+              name: Name value
+              ty: Name T
+        Variant name=None
+    Enum visibility=Private name=Ordering
+      attributes:
+        Attribute
+          value: Call
+            callee: Name lang
+            args:
+              Name ordering
+      variants:
+        Variant name=Less
+          attributes:
+            Attribute
+              value: Name default
+        Variant name=Equal
+        Variant name=Greater

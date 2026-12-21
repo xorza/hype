@@ -1,5 +1,5 @@
-//! Source text to tokens. The lexer is total: any text gives a token list and the errors found in
-//! it, so one run reports every one.
+//! Source text to tokens and to a tree. Both steps are total: any text gives tokens, a tree and
+//! the errors found in it, so one run reports every one.
 
 #![no_std]
 
@@ -7,15 +7,22 @@ extern crate alloc;
 #[cfg(test)]
 extern crate std;
 
+mod ast;
 mod error;
 mod escape;
 mod lexer;
+mod node;
 mod number;
 mod number_type;
+mod parser;
 mod token;
 mod tokens;
 
-pub use crate::error::{SyntaxError, SyntaxErrorKind};
+pub use crate::ast::Ast;
+pub use crate::error::{Expected, SyntaxError, SyntaxErrorKind};
+pub use crate::node::{
+    BinaryOp, Capture, Linkage, Mutability, Node, NodeId, NodeList, UnaryOp, Visibility,
+};
 pub use crate::number_type::{BitWidth, FloatType, IntType, NumberType, Signedness};
 pub use crate::token::{Token, TokenId, TokenKind};
 pub use crate::tokens::Tokens;

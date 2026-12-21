@@ -1,0 +1,69 @@
+File
+  items:
+    Fn visibility=Private linkage=Own name=f
+      params:
+        Param mutability=Shared name=a
+          ty: Unary op=Ref
+            operand: Name Str
+        Param mutability=Shared name=b
+          ty: Unary op=RefMut
+            operand: Name Vec2
+        Param mutability=Shared name=c
+          ty: Unary op=Deref
+            operand: Name u8
+        Param mutability=Shared name=d
+          ty: Unary op=DerefMut
+            operand: Name u8
+        Param mutability=Shared name=e
+          ty: Array
+            items:
+              Name u8
+        Param mutability=Shared name=g
+          ty: Unary op=Ref
+            operand: Array
+              items:
+                Name Item
+        Param mutability=Shared name=h
+          ty: Tuple
+            fields:
+              Labeled name=min
+                value: Name i32
+              Labeled name=max
+                value: Name i32
+        Param mutability=Shared name=i
+          ty: Bracket
+            base: Name Vec
+            args:
+              Name T
+              Unary op=Ref
+                operand: Name Arena
+        Param mutability=Shared name=j
+          ty: Unary op=Ref
+            operand: Unary op=Dyn
+              operand: Name Shape
+        Param mutability=Shared name=k
+          ty: Bracket
+            base: Name Box
+            args:
+              Unary op=Dyn
+                operand: Name Shape
+        Param mutability=Shared name=l
+          ty: Unit
+        Param mutability=Shared name=m
+          ty: Bracket
+            base: Name Array
+            args:
+              Bracket
+                base: Name Array
+                args:
+                  Name u8
+                  Int 8
+              Int 8
+        Param mutability=Shared name=n
+          ty: FnType
+            params:
+              Name i32
+              Unary op=Ref
+                operand: Name Str
+            ret: Name bool
+      ret: Name Never

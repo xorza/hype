@@ -1,0 +1,59 @@
+File
+  items:
+    Fn visibility=Private linkage=Own name=adds_numbers
+      attributes:
+        Attribute
+          value: Name test
+      body: Block
+        statements:
+          Call
+            callee: Name assert
+            args:
+              Binary op=Eq
+                lhs: Call
+                  callee: Name add
+                  args:
+                    Int 2
+                    Int 2
+                rhs: Int 4
+    Struct visibility=Private name=File
+      attributes:
+        Attribute
+          value: Name must_close
+      members:
+        FieldDecl visibility=Private
+          name: Name fd
+          ty: Name i32
+    Enum visibility=Public name=Option
+      attributes:
+        Attribute
+          value: Call
+            callee: Name lang
+            args:
+              Name option
+        Attribute
+          value: Call
+            callee: Name derive
+            args:
+              Name Copy
+      generics:
+        TypeParam name=T
+      variants:
+        Variant name=None
+    Fn visibility=Private linkage=Own name=size_of
+      attributes:
+        Attribute
+          value: Name intrinsic
+      generics:
+        TypeParam name=T
+      ret: Name usize
+    Fn visibility=Private linkage=Own name=syscall
+      attributes:
+        Attribute
+          value: Name intrinsic
+      params:
+        Param mutability=Shared name=number
+          ty: Name usize
+        Param mutability=Shared name=a
+          ty: Name usize
+      ret: Name isize

@@ -1,0 +1,26 @@
+fn each(self: &Vec[T], f: &fn(&T))
+fn for_each(self: &Vec[T], f: &mut fn(&T))
+fn run(f: fn())
+fn timed[R](name: &Str, f: fn() -> R) -> R uses Clock, Out
+
+fn both(f: fn() uses Out, Net, n: i32, g: fn() uses Out)
+fn pair(p: Pair[(fn() uses Out), i32], b: Box[fn() uses Out, Net])
+
+struct Rule { check: &fn(&Player) -> bool }
+struct Hooks {
+    start: fn() uses Clock, Out,
+    stop: fn() uses std.io.Out,
+}
+struct Button { label: String, on_click: Box[fn() uses Out] }
+
+fn f() {
+    players.each(|p| print(p.hp + bonus))
+    players.for_each(|p| total += p.hp)
+    run(move || store(name.move()))
+    Box.new(heap, move |x| x + n)
+    map(|x: i32, (a, b)| x)
+    timed("update", || {
+        move_units(w)
+        resolve_hits(w)
+    })
+}

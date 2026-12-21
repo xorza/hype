@@ -1,0 +1,8 @@
+// A file of comments and one item.
+
+/// Not documentation yet.
+fn f() { // after a token
+    // alone
+    a // after a statement
+}
+// The end.

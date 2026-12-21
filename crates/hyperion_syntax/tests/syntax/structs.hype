@@ -1,0 +1,26 @@
+struct Skip {}
+
+pub struct Player { pub name: String, hp: i32 }
+
+@derive(Copy)
+struct Pair[T] {
+    a: T,
+    b: T
+}
+
+@derive(Validate)
+struct Tower {
+    @Range(min: 0, max: 100) level: u8,
+    @Skip cache: Cache,
+    pos: Vec2,
+}
+
+struct Networked[T] {
+    net_id: u32,
+    comptime for f in T.fields { f.name: f.type, }
+    comptime if T.is_copy {
+        dirty: bool,
+    } else {
+        version: u32
+    }
+}

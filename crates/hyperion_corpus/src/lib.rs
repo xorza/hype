@@ -1,0 +1,10 @@
+//! Test support, a dev-dependency of the crates whose tests it runs: a corpus is a folder of
+//! cases with the expected output of each in a file beside it. One test per folder runs every
+//! case and lists every mismatch; with `HYPE_BLESS=1` set it rewrites the expectations instead,
+//! to be read in the diff. As rustc's UI tests and rust-analyzer's parser tests.
+
+mod corpus;
+mod mismatch;
+
+pub use crate::corpus::{Corpus, Mode, Outcome};
+pub use crate::mismatch::{Mismatch, MismatchKind};

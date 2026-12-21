@@ -1,0 +1,8 @@
+fn f() {
+    let s = "abc
+    let t = "{a + "
+    let u = "{a b} {c"
+    let v = "\q }"
+    let c = 'ab'
+    let d = 'x
+}

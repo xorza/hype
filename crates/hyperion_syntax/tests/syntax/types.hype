@@ -1,0 +1,15 @@
+fn f(
+    a: &Str,
+    b: &mut Vec2,
+    c: *u8,
+    d: *mut u8,
+    e: [u8],
+    g: &[Item],
+    h: (min: i32, max: i32),
+    i: Vec[T, &Arena],
+    j: &dyn Shape,
+    k: Box[dyn Shape],
+    l: (),
+    m: Array[Array[u8, 8], 8],
+    n: fn(i32, &Str) -> bool,
+) -> Never

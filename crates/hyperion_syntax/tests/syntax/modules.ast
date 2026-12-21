@@ -1,0 +1,20 @@
+File
+  items:
+    Use
+      path: Field name=Player
+        base: Name player
+    Use
+      path: Field name=map
+        base: Name world
+    ComptimeLet visibility=Private name=MAX_PLAYERS
+      value: Int 10_usize
+    ComptimeLet visibility=Public name=LIMIT
+      ty: Name u8
+      value: Int 0xff
+    Let
+      pattern: MutBind name=counter
+      value: Int 0_i32
+    Let
+      pattern: Name table
+      value: Call
+        callee: Name build

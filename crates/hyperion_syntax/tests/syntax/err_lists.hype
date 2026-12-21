@@ -1,0 +1,15 @@
+struct S {
+    a: i32
+    b: i32,
+    c
+}
+
+enum E { A B, C { x: i32 y: i32 } }
+
+fn f() {
+    match x {
+        1 => a
+        2 => b,
+        3
+    }
+}

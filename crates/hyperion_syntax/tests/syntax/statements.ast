@@ -1,0 +1,95 @@
+File
+  items:
+    Fn visibility=Private linkage=Own name=f
+      body: Block
+        statements:
+          Let
+            pattern: Name x
+            value: Int 5_i32
+          Let
+            pattern: Name y
+            ty: Name f32
+            value: Float 5.0
+          Let
+            pattern: MutBind name=z
+            value: Name x
+          Let
+            pattern: MutBind name=w
+            ty: Name u8
+            value: Int 1
+          ComptimeLet visibility=Private name=N
+            value: Int 64_usize
+          Let
+            pattern: Tuple
+              fields:
+                Name a
+                MutBind name=b
+            value: Name pair
+          Let
+            pattern: Tuple
+              fields:
+                Labeled name=min
+                  value: Name lo
+                Labeled name=max
+                  value: Name hi
+            value: Call
+              callee: Name range
+              args:
+                Unary op=Ref
+                  operand: Name xs
+          Let
+            pattern: Call
+              callee: Name File
+              args:
+                Name fd
+            value: Name self
+          Defer
+            value: Call
+              callee: Field name=close
+                base: Name f
+          Binary op=Assign
+            lhs: Name z
+            rhs: Binary op=Add
+              lhs: Name z
+              rhs: Int 1
+          Binary op=AddAssign
+            lhs: Name z
+            rhs: Int 2
+          Binary op=SubAssign
+            lhs: Name z
+            rhs: Int 3
+          Binary op=MulAssign
+            lhs: Name z
+            rhs: Int 4
+          Binary op=DivAssign
+            lhs: Name z
+            rhs: Int 5
+          Binary op=RemAssign
+            lhs: Name z
+            rhs: Int 6
+          Binary op=BitAndAssign
+            lhs: Name z
+            rhs: Int 7
+          Binary op=BitOrAssign
+            lhs: Name z
+            rhs: Int 8
+          Binary op=BitXorAssign
+            lhs: Name z
+            rhs: Int 9
+          Binary op=ShlAssign
+            lhs: Name z
+            rhs: Int 1
+          Binary op=ShrAssign
+            lhs: Name z
+            rhs: Int 1
+          Call
+            callee: Field name=drop
+              base: Call
+                callee: Field name=insert
+                  base: Name names
+                args:
+                  Call
+                    callee: Field name=move
+                      base: Name name
+                  Int 1
+          Name x

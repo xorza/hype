@@ -1,0 +1,24 @@
+fn f() {
+    let x = 5_i32
+    let y: f32 = 5.0
+    mut z = x
+    mut w: u8 = 1
+    comptime N = 64_usize
+    let (a, mut b) = pair
+    let (min: lo, max: hi) = range(&xs)
+    let File(fd) = self
+    defer f.close()
+    z = z + 1
+    z += 2
+    z -= 3
+    z *= 4
+    z /= 5
+    z %= 6
+    z &= 7
+    z |= 8
+    z ^= 9
+    z <<= 1
+    z >>= 1
+    names.insert(name.move(), 1).drop()
+    x
+}

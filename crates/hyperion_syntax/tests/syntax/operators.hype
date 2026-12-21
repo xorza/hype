@@ -1,0 +1,29 @@
+fn f() {
+    a + b * c - d / e % g
+    a << b + c
+    a & b << c
+    a ^ b & c
+    a | b ^ c
+    a == b | c
+    a < b && c >= d
+    a && b || c && d
+    a..b + 1
+    a ..= b || c
+    x = a..b
+    x = y = z
+    -a * !b
+    -a.b
+    &a + *b
+    &mut a
+    &&a
+    &&mut a
+    - -a
+    (a + b) * c
+    a - b - c
+    a = b else c
+    a else b + c
+    a != b
+    a <= b
+    a > b
+    a >> b
+}

@@ -1,0 +1,77 @@
+File
+  items:
+    Fn visibility=Private linkage=Own name=area
+      params:
+        Param mutability=Shared name=w
+          ty: Name i32
+        Param mutability=Shared name=h
+          ty: Name i32
+      ret: Name i32
+      body: Block
+        statements:
+          Binary op=Mul
+            lhs: Name w
+            rhs: Name h
+    Fn visibility=Private linkage=Own name=count
+      params:
+        Param mutability=Mutable name=n
+          ty: Name i32
+      ret: Name i32
+    Fn visibility=Public linkage=Own name=load
+      params:
+        Param mutability=Shared name=path
+          ty: Unary op=Ref
+            operand: Name Str
+      ret: Bracket
+        base: Name Result
+        args:
+          Name Config
+          Name Error
+      uses:
+        Name Fs
+        Name Net
+      body: Block
+        statements:
+          Call
+            callee: Name parse
+            args:
+              Name path
+    Fn visibility=Private linkage=Own name=total
+      generics:
+        TypeParam name=T
+          bound: Name Shape
+        TypeParam name=A
+      params:
+        Param mutability=Shared name=xs
+          ty: Unary op=Ref
+            operand: Array
+              items:
+                Name T
+      ret: Name f32
+    Fn visibility=Private linkage=Own name=fill
+      generics:
+        TypeParam name=T
+        ValueParam name=N
+          ty: Name usize
+      params:
+        Param mutability=Shared name=buf
+          ty: Unary op=RefMut
+            operand: Bracket
+              base: Name Array
+              args:
+                Name T
+                Name N
+    Fn visibility=Private linkage=Extern name=write
+      params:
+        Param mutability=Shared name=fd
+          ty: Name i32
+        Param mutability=Shared name=buf
+          ty: Unary op=Deref
+            operand: Name u8
+        Param mutability=Shared name=len
+          ty: Name usize
+      ret: Name isize
+      uses:
+        Name Out
+    Fn visibility=Private linkage=Own name=main
+      body: Block

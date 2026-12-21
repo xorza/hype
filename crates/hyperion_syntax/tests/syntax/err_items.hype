@@ -1,0 +1,6 @@
+1 + 2
+}
+fn f() { }
+x = 5
+fn g() { } fn h() { }
+extern struct S {}

@@ -1,0 +1,16 @@
+fn area(w: i32, h: i32) -> i32 { w * h }
+
+fn count(mut n: i32) -> i32
+
+pub fn load(path: &Str) -> Result[Config, Error] uses Fs, Net {
+    parse(path)
+}
+
+fn total[T: Shape, A](xs: &[T]) -> f32
+
+fn fill[T, comptime N: usize](buf: &mut Array[T, N])
+
+extern fn write(fd: i32, buf: *u8, len: usize) -> isize uses Out
+
+fn main() {
+}

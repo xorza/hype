@@ -1,0 +1,10 @@
+fn (x: i32) { }
+struct { a: i32 }
+fn f(: i32, mut: u8, 5) { }
+fn g[, comptime: usize]() { }
+fn h() {
+    let = 5
+    mut = 6
+    x catch { }
+    comptime while x { }
+}

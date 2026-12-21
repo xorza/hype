@@ -482,9 +482,9 @@ print("{p.name}: {p.hp} hp")                          // straight to output, no 
 let line = String.from(heap, "{p.name}: {p.hp} hp")   // build a string on the heap
 log.append("{p.name} died at {pos.x}, {pos.y}")       // append to an existing string
 
-"{items.len()}"   "{a + b}"         // any expression, but no string literals inside
-"{price:.2}"   "{id:x}"   "{n:5}"   // precision, hex, width
-"{{"   "}}"                         // a literal brace
+print("{items.len()} {a + b}")       // any expression, but no string literals inside
+print("{price:.2} {id:x} {n:5}")     // precision, hex, width
+print("{{ and }}")                   // a literal brace
 ```
 
 - A string closes on the line it opens on. Its escapes are Rust's: `\n`, `\r`, `\t`, `\\`, `\"`, `\'`, `\0`, `\xNN` and `\u{...}`.
@@ -541,6 +541,8 @@ fn press(b: &Button) uses Out {
     b.on_click()                 // the effect is visible from the field type
 }
 ```
+
+- In a list, the effects after `uses` go on past a comma only where a plain name follows, and end before a `name:`. So `fn run(f: fn() uses Out, n: i32)` has two parameters, and in `Box[fn() uses Out, Net]` both names are effects. A type that follows a function type with effects stands after parentheses: `Pair[(fn() uses Out), i32]`.
 
 ## Errors
 
@@ -728,6 +730,7 @@ fn update(w: &mut World) uses Clock, Out {
 - Tooling: formatter, tests, the full list of built-in markers.
 - Strings: a form for text of several lines.
 - Documentation comments: `///` is an ordinary comment until they are designed.
+- Whether a source file whose name `use` cannot write, as `my-file.hype`, is an error.
 - Whether a `match` arm that nothing reaches is an error.
 - Whether `&Array[T, N]` is taken where `&[T]` is expected, or `a[..]` is written.
 - Whether `a += b` on a type with its own `+` is `a = a + b` or a trait of its own.

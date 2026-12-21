@@ -1,0 +1,22 @@
+fn f() {
+    let size = if n > 10 { "big" } else { "small" }
+    if a { b } else if c { d } else { e }
+    if x == limit { }
+    if let p = world.find(id) { print(p.hp) }
+    for p in &players { p.hp = 100 }
+    for i in 0..10_usize { step(i) }
+    for (key, value) in &scores { }
+    while queue.len() > 0 { queue.pop().drop() }
+    loop {
+        let msg = next()
+        if msg.empty { continue }
+        if msg.done { break }
+    }
+    comptime if MAX > 32 { wide() } else { narrow() }
+    comptime for f in T.fields {
+        print(f.name)
+    }
+    if s.is_empty() { fail Error.Empty }
+    if done { return }
+    return x + 1
+}

@@ -1,0 +1,36 @@
+err_unmarkable.hype:1:5: error: an attribute or `pub` cannot stand before this
+pub use a.b
+    ^^^
+err_unmarkable.hype:2:7: error: an attribute or `pub` cannot stand before this
+@test use c
+      ^^^
+err_unmarkable.hype:3:5: error: an attribute or `pub` cannot stand before this
+pub impl A { }
+    ^^^^
+err_unmarkable.hype:4:4: error: an attribute or `pub` cannot stand before this
+@x comptime N = 1
+   ^^^^^^^^
+err_unmarkable.hype:5:5: error: an attribute or `pub` cannot stand before this
+pub let y = 2
+    ^^^
+err_unmarkable.hype:6:8: error: an attribute or `pub` cannot stand before this
+@a pub mut z = 3
+       ^^^
+
+File
+  items:
+    Use
+      path: Field name=b
+        base: Name a
+    Use
+      path: Name c
+    Impl
+      ty: Name A
+    ComptimeLet visibility=Private name=N
+      value: Int 1
+    Let
+      pattern: Name y
+      value: Int 2
+    Let
+      pattern: MutBind name=z
+      value: Int 3

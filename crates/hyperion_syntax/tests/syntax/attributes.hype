@@ -1,0 +1,13 @@
+@test
+fn adds_numbers() { assert(add(2, 2) == 4) }
+
+@must_close
+struct File { fd: i32 }
+
+@lang(option) @derive(Copy)
+pub enum Option[T] { None }
+
+@intrinsic fn size_of[T]() -> usize
+
+@intrinsic
+fn syscall(number: usize, a: usize) -> isize

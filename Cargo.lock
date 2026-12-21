@@ -7,8 +7,25 @@ name = "hyperion_collections"
 version = "0.1.0"
 
 [[package]]
+name = "hyperion_corpus"
+version = "0.1.0"
+
+[[package]]
 name = "hyperion_driver"
 version = "0.1.0"
+dependencies = [
+ "hyperion_sema",
+ "hyperion_source",
+]
+
+[[package]]
+name = "hyperion_sema"
+version = "0.1.0"
+dependencies = [
+ "hyperion_collections",
+ "hyperion_source",
+ "hyperion_syntax",
+]
 
 [[package]]
 name = "hyperion_source"
@@ -22,5 +39,6 @@ name = "hyperion_syntax"
 version = "0.1.0"
 dependencies = [
  "hyperion_collections",
+ "hyperion_corpus",
  "hyperion_source",
 ]

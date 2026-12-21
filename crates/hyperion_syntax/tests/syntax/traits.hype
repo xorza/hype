@@ -1,0 +1,31 @@
+trait Shape { fn area(self: &Self) -> f32 }
+
+pub trait Eq {
+    fn eq(self: &Self, other: &Self) -> bool {
+        true
+    }
+
+    fn ne(self: &Self, other: &Self) -> bool
+}
+
+effect Clock { fn now(self: &mut Self) -> Instant }
+
+impl Player {
+    pub fn new(heap: Heap, name: &Str) -> Player { build(heap, name) }
+    fn retire(self: Self) { }
+}
+
+impl[T, A] Vec[T, A] {
+    fn first(self: &Self) -> &T { &self.items[0] }
+}
+
+impl Shape for Circle {
+    fn area(self: &Self) -> f32 { 3.14 * self.r * self.r }
+}
+
+@default
+impl Clock for SystemClock {
+}
+
+impl[T, comptime N: usize] Index[usize] for Array[T, N] {
+}

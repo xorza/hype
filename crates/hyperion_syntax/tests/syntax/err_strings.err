@@ -1,0 +1,63 @@
+err_strings.hype:2:13: error: the string is not closed on its line
+    let s = "abc
+            ^^^^
+err_strings.hype:3:19: error: expected an expression, found the end of a string
+    let t = "{a + "
+                  ^
+err_strings.hype:4:17: error: expected `}` of a substitution, found a name
+    let u = "{a b} {c"
+                ^
+err_strings.hype:4:22: error: expected `}` of a substitution, found the end of a string
+    let u = "{a b} {c"
+                     ^
+err_strings.hype:5:14: error: no escape has this name
+    let v = "\q }"
+             ^^
+err_strings.hype:5:17: error: a `}` in a string is written `}}`
+    let v = "\q }"
+                ^
+err_strings.hype:6:13: error: a character literal holds exactly one character
+    let c = 'ab'
+            ^^^^
+err_strings.hype:7:13: error: the character literal is not closed on its line
+    let d = 'x
+            ^^
+
+File
+  items:
+    Fn visibility=Private linkage=Own name=f
+      body: Block
+        statements:
+          Let
+            pattern: Name s
+            value: Str
+              pieces:
+                StrText abc
+          Let
+            pattern: Name t
+            value: Str
+              pieces:
+                Subst
+                  value: Binary op=Add
+                    lhs: Name a
+                    rhs: Error "
+          Let
+            pattern: Name u
+            value: Str
+              pieces:
+                Subst
+                  value: Name a
+                StrText  
+                Subst
+                  value: Name c
+          Let
+            pattern: Name v
+            value: Str
+              pieces:
+                StrText \q }
+          Let
+            pattern: Name c
+            value: Char 'ab'
+          Let
+            pattern: Name d
+            value: Char 'x

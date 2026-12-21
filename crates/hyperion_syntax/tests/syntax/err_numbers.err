@@ -1,0 +1,31 @@
+err_numbers.hype:2:14: error: a number's suffix follows an underscore, as `5_u8`
+    let a = 5u8 + 0x + 1__0
+             ^^
+err_numbers.hype:2:19: error: the number has no digit
+    let a = 5u8 + 0x + 1__0
+                  ^^
+err_numbers.hype:2:25: error: an underscore in a number stands between two digits or before the suffix
+    let a = 5u8 + 0x + 1__0
+                        ^
+err_numbers.hype:3:17: error: an integer type cannot follow a number with a point or an exponent
+    let b = 1.5_i32 # 2
+                ^^^
+err_numbers.hype:3:21: error: no token starts with this character
+    let b = 1.5_i32 # 2
+                    ^
+
+File
+  items:
+    Fn visibility=Private linkage=Own name=f
+      body: Block
+        statements:
+          Let
+            pattern: Name a
+            value: Binary op=Add
+              lhs: Binary op=Add
+                lhs: Int 5u8
+                rhs: Int 0x
+              rhs: Int 1__0
+          Let
+            pattern: Name b
+            value: Float 1.5_i32

@@ -15,6 +15,15 @@ cargo build --bin hype
 
 `rust-toolchain.toml` pins the Rust compiler; rustup installs it on first use.
 
+## Use
+
+```
+hype check [package]
+```
+
+reports every error in a package: a folder with a `package.hype` and a `src`, the current folder
+where none is named. So far it reads the manifest and the syntax of every file.
+
 ## License
 
 Licensed under either of

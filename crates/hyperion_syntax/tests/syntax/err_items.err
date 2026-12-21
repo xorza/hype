@@ -1,0 +1,27 @@
+err_items.hype:1:1: error: expected an item, found a number
+1 + 2
+^
+err_items.hype:2:1: error: expected an item, found `}`
+}
+^
+err_items.hype:4:1: error: expected an item, found a name
+x = 5
+^
+err_items.hype:5:12: error: expected the end of the line, found `fn`
+fn g() { } fn h() { }
+           ^^
+err_items.hype:6:8: error: expected `fn`, found `struct`
+extern struct S {}
+       ^^^^^^
+
+File
+  items:
+    Error
+    Fn visibility=Private linkage=Own name=f
+      body: Block
+    Error
+    Fn visibility=Private linkage=Own name=g
+      body: Block
+    Fn visibility=Private linkage=Own name=h
+      body: Block
+    Error

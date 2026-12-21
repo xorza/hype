@@ -14,8 +14,13 @@ one direction, each after the crates it uses:
 
 - **`hyperion_collections`** — typed ids, and the flat tables, maps and interners they index.
 - **`hyperion_source`** — source files, positions in them, and the `Diagnostic` a reader sees.
-- **`hyperion_syntax`** — source text to tokens: the lexer.
-- **`hyperion_driver`** — the `hype` binary: the command line, and the order the stages run in.
+- **`hyperion_syntax`** — source text to tokens and to a tree: the lexer and the parser.
+- **`hyperion_sema`** — the program being compiled: its packages, modules and trees, and what is
+  wrong with them.
+- **`hyperion_driver`** — the `hype` binary: the command line, every file read, and the order the
+  stages run in.
+- **`hyperion_corpus`** — test support, a dev-dependency: a folder of cases with the expected
+  output beside each.
 
 Decisions:
 
@@ -29,9 +34,9 @@ Decisions:
   empty code the gate cannot hold to anything.
 - **Crates take each other by path through `[workspace.dependencies]`**, and every crate inherits
   `[workspace.package]` and `[lints] workspace = true`.
-- **A stage does no I/O: every crate but `hyperion_driver` is `#![no_std]` over `alloc`**, with
-  `extern crate std` in its tests alone, so a file read, a clock or a thread in a stage fails to
-  compile. The driver reads each file and hands over its text, as
+- **A stage does no I/O: every crate but `hyperion_driver` and the tests' `hyperion_corpus` is
+  `#![no_std]` over `alloc`**, with `extern crate std` in its tests alone, so a file read, a
+  clock or a thread in a stage fails to compile. The driver reads each file and hands over its text, as
   [sans-I/O](https://sans-io.readthedocs.io/) libraries are built, and a stage runs the same in a
   test, in the compiler and wherever the compiler is ported. Refused: `std` with a rule against
   using its I/O, which nothing holds.
@@ -65,6 +70,11 @@ Each reports every error it finds, through `--keep-going` and `--no-fail-fast`. 
 that build fresh. `cargo run --bin hype -- <args>` runs the compiler; `--profile release-dev` runs
 it fast.
 
+- **A corpus test compares each case of a folder with the file beside it** and lists every one
+  that differs. `HYPE_BLESS=1 cargo gate-test <name>` writes those files anew, to be read in the
+  diff, as rustc's UI tests are blessed. `hyperion_syntax`'s `tests/syntax/` and
+  `tests/manifest/` hold a tree, `.ast`, for a case that parses, and for one that does not its
+  errors as they print and the tree recovered, `.err`.
 - **`gate-doctest` is a lane of its own**: `cargo test --tests` leaves doc examples out, and
   `--doc` runs nothing else.
 - **CI runs on [`xorza/rust-ci`](https://github.com/xorza/rust-ci)**, pinned by commit; its README

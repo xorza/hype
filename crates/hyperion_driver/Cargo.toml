@@ -10,5 +10,9 @@ description = "The `hype` executable: the command line, and the order the compil
 name = "hype"
 path = "src/main.rs"
 
+[dependencies]
+hyperion_sema.workspace = true
+hyperion_source.workspace = true
+
 [lints]
 workspace = true

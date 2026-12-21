@@ -1,0 +1,86 @@
+File
+  items:
+    Fn visibility=Private linkage=Own name=f
+      body: Block
+        statements:
+          Call
+            callee: Name f
+            args:
+              Name x
+          Call
+            callee: Name f
+          Call
+            callee: Name Point
+            args:
+              Labeled name=x
+                value: Int 0
+              Labeled name=y
+                value: Int 0
+          Call
+            callee: Field name=Parse
+              base: Name Error
+            args:
+              Labeled name=cause
+                value: Call
+                  callee: Field name=move
+                    base: Name e
+          Call
+            callee: Field name=new
+              base: Bracket
+                base: Name Vec
+                args:
+                  Name i32
+            args:
+              Name alloc
+          Field name=hp
+            base: Bracket
+              base: Name players
+              args:
+                Name i
+          Bracket
+            base: Bracket
+              base: Name a
+              args:
+                Name i
+            args:
+              Name j
+          Call
+            callee: Field name=read
+              base: Field name=fs
+                base: Name std
+            args:
+              Name path
+          Field name=damage
+            base: Try
+              value: Call
+                callee: Field name=weapon
+                  base: Try
+                    value: Call
+                      callee: Field name=find
+                        base: Name world
+                      args:
+                        Name id
+          Let
+            pattern: Name total
+            value: Call
+              callee: Field name=round
+                base: Call
+                  callee: Field name=scale
+                    base: Name price
+                  args:
+                    Int 2
+          Call
+            callee: Name check
+            args:
+              Name first
+              Name second
+          Call
+            callee: Name f
+            args:
+              Name a
+              Name b
+          Bracket
+            base: Name Array
+            args:
+              Name u8
+              Int 64

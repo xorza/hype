@@ -20,6 +20,21 @@ impl<T> IdList<T> {
         marker: PhantomData,
     };
 
+    /// The run that starts at `start` in its pool and holds `len` ids: a list read back from
+    /// where its two numbers were stored.
+    pub const fn from_run(start: u32, len: u32) -> Self {
+        Self {
+            start,
+            len,
+            marker: PhantomData,
+        }
+    }
+
+    /// Where the run starts in its pool.
+    pub const fn start(self) -> u32 {
+        self.start
+    }
+
     pub const fn len(self) -> u32 {
         self.len
     }
@@ -115,5 +130,8 @@ mod tests {
         assert!(pool[IdList::<u8>::EMPTY].is_empty());
         assert_eq!(IdList::<u8>::default(), IdList::EMPTY);
         assert_eq!(std::format!("{second:?}"), "IdList(2..3)");
+        assert_eq!((second.start(), second.len()), (2, 1));
+        assert_eq!(IdList::from_run(second.start(), second.len()), second);
+        assert_eq!(pool[IdList::from_run(1, 2)], ids[1..]);
     }
 }

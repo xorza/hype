@@ -1,0 +1,43 @@
+err_brackets.hype:1:13: error: expected `,` or `)`, found `{`
+fn f(a: i32 {
+            ^
+err_brackets.hype:2:11: error: expected `,` or `)`, found the end of the line
+    g(a, b
+          ^
+err_brackets.hype:3:18: error: expected `,` or `]`, found the end of the line
+    let x = [1, 2
+                 ^
+err_brackets.hype:4:9: error: expected `,` or `)`, found a name
+    h(a b)
+        ^
+err_brackets.hype:7:10: error: expected an expression, found `)`
+fn g() { ) }
+         ^
+
+File
+  items:
+    Fn visibility=Private linkage=Own name=f
+      params:
+        Param mutability=Shared name=a
+          ty: Name i32
+      body: Block
+        statements:
+          Call
+            callee: Name g
+            args:
+              Name a
+              Name b
+          Let
+            pattern: Name x
+            value: Array
+              items:
+                Int 1
+                Int 2
+          Call
+            callee: Name h
+            args:
+              Name a
+    Fn visibility=Private linkage=Own name=g
+      body: Block
+        statements:
+          Error )

@@ -1,0 +1,6 @@
+pub use a.b
+@test use c
+pub impl A { }
+@x comptime N = 1
+pub let y = 2
+@a pub mut z = 3

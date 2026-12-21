@@ -1,0 +1,89 @@
+File
+  items:
+    Struct visibility=Private name=Skip
+    Struct visibility=Public name=Player
+      members:
+        FieldDecl visibility=Public
+          name: Name name
+          ty: Name String
+        FieldDecl visibility=Private
+          name: Name hp
+          ty: Name i32
+    Struct visibility=Private name=Pair
+      attributes:
+        Attribute
+          value: Call
+            callee: Name derive
+            args:
+              Name Copy
+      generics:
+        TypeParam name=T
+      members:
+        FieldDecl visibility=Private
+          name: Name a
+          ty: Name T
+        FieldDecl visibility=Private
+          name: Name b
+          ty: Name T
+    Struct visibility=Private name=Tower
+      attributes:
+        Attribute
+          value: Call
+            callee: Name derive
+            args:
+              Name Validate
+      members:
+        FieldDecl visibility=Private
+          attributes:
+            Attribute
+              value: Call
+                callee: Name Range
+                args:
+                  Labeled name=min
+                    value: Int 0
+                  Labeled name=max
+                    value: Int 100
+          name: Name level
+          ty: Name u8
+        FieldDecl visibility=Private
+          attributes:
+            Attribute
+              value: Name Skip
+          name: Name cache
+          ty: Name Cache
+        FieldDecl visibility=Private
+          name: Name pos
+          ty: Name Vec2
+    Struct visibility=Private name=Networked
+      generics:
+        TypeParam name=T
+      members:
+        FieldDecl visibility=Private
+          name: Name net_id
+          ty: Name u32
+        Comptime
+          inner: For
+            pattern: Name f
+            iterable: Field name=fields
+              base: Name T
+            body: Members
+              members:
+                FieldDecl visibility=Private
+                  name: Field name=name
+                    base: Name f
+                  ty: Field name=type
+                    base: Name f
+        Comptime
+          inner: If
+            condition: Field name=is_copy
+              base: Name T
+            then: Members
+              members:
+                FieldDecl visibility=Private
+                  name: Name dirty
+                  ty: Name bool
+            otherwise: Members
+              members:
+                FieldDecl visibility=Private
+                  name: Name version
+                  ty: Name u32

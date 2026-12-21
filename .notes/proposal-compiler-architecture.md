@@ -480,11 +480,12 @@ pub enum Signedness { Signed, Unsigned }
 pub enum FloatType { F32, F64 }
 impl NumberType { pub fn from_name(name: &str) -> Option<Self>; }
 
-// node.rs — a decoded row. `Ast::node` builds it from the columns; nothing stores it.
+// node.rs — a decoded row. `Ast::node` builds it from the columns; nothing stores it. One
+// macro declares `Node`, its private `NodeKind` and how each field is written and read back.
 pub enum Node {
     File { items: NodeList },
-    Fn { name: TokenId, generics: NodeList, params: NodeList, ret: Option<NodeId>, uses: NodeList, body: Option<NodeId> },
-    Struct { name: TokenId, generics: NodeList, fields: NodeList },
+    Fn { attributes: NodeList, visibility: Visibility, linkage: Linkage, name: TokenId, generics: NodeList, params: NodeList, ret: Option<NodeId>, uses: NodeList, body: Option<NodeId> },
+    Struct { attributes: NodeList, visibility: Visibility, name: TokenId, generics: NodeList, members: NodeList },
     Binary { op: BinaryOp, lhs: NodeId, rhs: NodeId },
     Call { callee: NodeId, args: NodeList },          // `f(a)`, or `Point(x: 0)`: a call or a struct value
     Tuple { fields: NodeList },                       // `(w: 800, h: 600)`
@@ -498,27 +499,32 @@ pub enum Node {
 }
 pub type NodeId = Id<Node>;
 pub type NodeList = IdList<Node>;
-// ast.rs — struct of arrays: kind, main token and two words per node; lists of children in
-// `lists`, the fields of a node with more than two in `extra`.
-pub struct Ast { tokens: Tokens, kinds: Vec<NodeKind>, main_tokens: Vec<TokenId>, data: Vec<[u32; 2]>, lists: ListPool<Node>, extra: Vec<u32>, errors: Vec<SyntaxError> }
+// ast.rs — struct of arrays: a node's kind, its first and last token, and its fields as words
+// in `words` from `word_starts`; lists of children in `lists`.
+pub struct Ast { tokens: Tokens, kinds: Vec<NodeKind>, word_starts: Vec<u32>, words: Vec<u32>, first_tokens: Vec<TokenId>, last_tokens: Vec<TokenId>, lists: ListPool<Node>, errors: Vec<SyntaxError> }
 impl Ast {
     pub fn parse(text: &str) -> Self;                 // a source file. Total: any text gives a tree and its errors
     pub fn parse_manifest(text: &str) -> Self;        // `key = value` lines, the values by the expression parser
+    pub fn tokens(&self) -> &Tokens;
     pub fn root(&self) -> NodeId;
     pub fn node(&self, id: NodeId) -> Node;
-    pub fn span(&self, id: NodeId) -> Span;
+    pub fn list(&self, list: NodeList) -> &[NodeId];
+    pub fn token_range(&self, id: NodeId) -> (TokenId, TokenId);
+    pub fn span(&self, text: &str, id: NodeId) -> Span;
     pub fn errors(&self) -> &[SyntaxError];
     pub fn dump(&self, text: &str, out: &mut String);
 }
 // error.rs
 pub struct SyntaxError { pub kind: SyntaxErrorKind, pub at: Span }
 pub enum SyntaxErrorKind { Expected { expected: Expected, found: TokenKind }, UnterminatedString, InvalidCharacter, TooDeep, /* … */ }
-// lexer/, parser.rs — private: `Lexer` and `Parser`, one run each. escape.rs, number.rs — private:
+impl SyntaxError { pub fn diagnostic(&self, file: FileId) -> Diagnostic; }
+// lexer/, parser/ — private: `Lexer` and `Parser`, one run each. escape.rs, number.rs — private:
 // one escape and one number as the lexer scans them.
 ```
 
-- **A node stores no span**: it has a main token, and `Ast::span` walks to its first and last
-  token, as Zig does. Comments are not tokens; a formatter reads them from the text between two.
+- **A node stores its first and last token, and no span**: `Ast::span` reads the two and takes
+  the text to find where the last one ends. Comments are not tokens; a formatter reads them from
+  the text between two.
 - **A string with substitutions is lexed in pieces**, `StrStart`, text, `SubstOpen`, the
   expression's own tokens, `SubstClose`, `StrEnd`, so the parser sees one token stream with true
   offsets. `DESIGN.md` forbids a string literal inside a substitution, so the lexer's mode is one
@@ -553,7 +559,7 @@ pub struct Program {
     errors: Vec<SemaError>,
 }
 impl Program {
-    pub fn add_package(&mut self, name: &str, manifest: SourceFile) -> PackageId;                    // parses it
+    pub fn add_package(&mut self, manifest: SourceFile) -> PackageId;                                // parses it
     pub fn dependencies(&self, package: PackageId) -> &[Dependency];             // what its manifest lists
     pub fn add_dependency(&mut self, from: PackageId, name: Symbol, to: PackageId);
     pub fn add_module(&mut self, package: PackageId, path: &[&str], file: SourceFile) -> ModuleId;   // parses it
@@ -561,6 +567,8 @@ impl Program {
     // Reads:
     pub fn files(&self) -> &Table<SourceFile>;
     pub fn ast(&self, file: FileId) -> &Ast;
+    pub fn package(&self, package: PackageId) -> &Package;
+    pub fn module(&self, module: ModuleId) -> &Module;
     pub fn errors(&self) -> &[SemaError];
     pub fn entry(&self, package: PackageId) -> Option<InstanceId>;               // its `fn main`, after a `check` with no error
     pub fn bodies(&self) -> impl Iterator<Item = (BodyKey, &Mir)>;               // each checked without error
@@ -575,7 +583,7 @@ pub struct Reported(());                                // an error is already i
 // package.rs
 pub type Symbol = Id<str>;
 pub type PathId = Id<[Symbol]>;
-pub struct Package { name: Symbol, manifest_file: FileId, manifest: Result<Manifest, Reported>, modules: IndexMap<PathId, ModuleId>, dependencies: IndexMap<Symbol, PackageId> }
+pub struct Package { manifest: Result<Manifest, Reported>, modules: IndexMap<PathId, ModuleId>, dependencies: IndexMap<Symbol, PackageId> }
 // lang.rs — the library's items the compiler knows, each found by its `@lang` marker.
 pub enum LangItem { Copy, Option, Result, Add, /* … */ }
 pub struct LangItems { defs: Vec<Option<DefId>> }       // one slot a `LangItem`
@@ -755,20 +763,21 @@ convention, the startup code, is designed in the backend's batch.
 
 ```rust
 // command.rs — the command line, parsed once.
-pub(crate) enum Command { Check { package: PathBuf }, Interpret { package: PathBuf }, Build { package: PathBuf, target: Option<Target>, output: Option<PathBuf> }, Run { package: PathBuf } }
+pub(crate) enum Command { Check { package: PathBuf }, Interpret { package: PathBuf }, Build { package: PathBuf, target: Option<Target>, output: Option<PathBuf> }, Run { package: PathBuf }, Help }
 impl Command { pub(crate) fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Self, UsageError>; }
 // session.rs — one run of `hype`: the program, and every read and write.
 pub(crate) struct Session { program: Program, borrow_errors: Vec<BorrowError> }
 impl Session {
     pub(crate) fn load(&mut self, package: &Path) -> Result<PackageId, LoadError>;
     pub(crate) fn check(&mut self);                                       // `Program::check`, then the borrow checker
-    pub(crate) fn report(&self) -> ExitCode;                              // every error, in the one order
+    pub(crate) fn report(&self, out: &mut String) -> ExitCode;            // every error as it prints, in the one order
     pub(crate) fn entry(&self, package: PackageId) -> Result<InstanceId, NoMain>;
     pub(crate) fn interpret(&self, entry: InstanceId) -> ExitCode;        // owns the `Machine` of the run
     pub(crate) fn build(&self, entry: InstanceId, target: Target) -> Result<Vec<u8>, BuildError>;
 }
 // error.rs
-pub(crate) enum LoadError { Io { path: PathBuf, source: io::Error }, NotUtf8 { path: PathBuf }, Source { path: PathBuf, source: SourceError }, Cycle { packages: Vec<PathBuf> } }
+pub(crate) enum UsageError { NoCommand, UnknownCommand(OsString), UnexpectedArgument(OsString) }
+pub(crate) enum LoadError { Io { path: PathBuf, source: io::Error }, NotUtf8 { path: PathBuf }, NameNotUtf8 { path: PathBuf }, Source { path: PathBuf, source: SourceError }, TooDeep { path: PathBuf }, Cycle { packages: Vec<PathBuf> } }
 pub(crate) struct NoMain { pub(crate) package: PackageId }               // `interpret`, `build` and `run` need a `fn main`
 pub(crate) enum BuildError { NoTarget, Codegen(CodegenError), Link(LinkError) }   // `NoTarget`: none named, and the host is not one
 pub(crate) enum RunError { ForeignTarget(Target), Io(io::Error) }
@@ -818,7 +827,7 @@ and moves out of `Program::add_module` to run beside it when a measurement asks.
 hype check <dir>                                        hyperion_driver
 ├─ Session::load(&mut self, &Path) -> Result<PackageId, LoadError>          [I/O: reads package.hype and every .hype under src/]
 │  ├─ SourceFile::new(String, String) -> Result<SourceFile, SourceError>
-│  ├─ Program::add_package(&mut self, &str, SourceFile) -> PackageId
+│  ├─ Program::add_package(&mut self, SourceFile) -> PackageId
 │  │  └─ Ast::parse_manifest(&str) -> Ast               then its keys → Manifest
 │  └─ Program::add_module(&mut self, PackageId, &[&str], SourceFile) -> ModuleId
 │     └─ Ast::parse(&str) -> Ast
@@ -864,7 +873,8 @@ hype run <dir>                = build; then
 |---|---|---|
 | One source file | under 4 GiB, as offsets are `u32` | `SourceError::TooLarge` |
 | Rows of one table | under 2³² − 1 | an assert: syntax tables are bounded by the file, the rest by the limits below |
-| Nesting the parser recurses into | 256 | `SyntaxError::TooDeep` |
+| Nesting the parser recurses into, and the height of a tree under its root | 256 | `SyntaxError::TooDeep` |
+| Folders nested under a package's `src` | 32 | `LoadError::TooDeep` |
 | Instantiation depth of generics, and of the bounds a trait's solving follows | 128 | a `SemaError` naming the chain |
 | Comptime evaluations waiting on each other | 128 | a `SemaError` naming the chain |
 | Interpreter frames | 10 000 | `Outcome::TooDeep` |
@@ -882,8 +892,8 @@ long as it likes.
 - **A corpus is a folder of `.hype` files with the expected output beside each**, and one test
   per folder runs them all and lists every mismatch. `HYPE_BLESS=1` rewrites the expectations,
   to be read in the diff. As rustc's UI tests and rust-analyzer's parser tests (research: Tests).
-  `hyperion_corpus` holds the walk, the comparison and the rewrite. Folders: `syntax/` in
-  `hyperion_syntax` (`.ast`, or `.err` for a file that must fail), `check/` in `hyperion_sema`
+  `hyperion_corpus` holds the walk, the comparison and the rewrite. Folders: `syntax/` and
+  `manifest/` in `hyperion_syntax` (`.ast`, or `.err` for a file that must fail), `check/` in `hyperion_sema`
   (`.err`, empty when it must pass), `run/` in `hyperion_driver` (`.out`: what the program printed
   and how it ended).
 - **Each `run/` case runs on the interpreter and on every backend the host can execute**, and
@@ -1011,6 +1021,8 @@ linking and with it an `extern fn` of a C library, debug info, fetching packages
 
 Small; `DESIGN.md` lists each under "Not decided yet", and each is asked when its item starts.
 
+- **Batch 4.** Whether a source file whose name `use` cannot write, as `my-file.hype`, is an
+  error. Until it is decided such a file is a module that is checked and that nothing imports.
 - **Batch 8.** Whether an arm nothing reaches is an error.
 - **Batch 9.** Whether `&Array[T, N]` is taken where `&[T]` is expected, or `a[..]` is written.
 - **Batch 10.** Whether `a += b` on a type with its own `+` is `a = a + b` or a trait of its own.
@@ -1024,23 +1036,6 @@ Small; `DESIGN.md` lists each under "Not decided yet", and each is asked when it
 Each batch leaves the gate green and ends at a command that does something new. From batch 5 on,
 every feature lands in the interpreter and, from batch 6, in the backend in the same batch, with
 `run/` cases that pass on both. Whoever lands an item deletes it.
-
-## Batch 3: Parser and the first `hype`
-
-Crates `hyperion_corpus`, `hyperion_sema`.
-
-- [ ] `Ast`, `Node`, `Ast::parse` for every form of `DESIGN.md`,
-  with recovery; `Ast::dump`. Tests beside the corpus: the tree of each precedence pair, of
-  `a < b < c` as an error, of `if x == limit { }`, of `Point(x: 0)` and `f(x)`.
-- [ ] `hyperion_corpus`: walk a folder, compare each case with its expectation, collect every
-  mismatch, rewrite under `HYPE_BLESS=1`.
-- [ ] `syntax/` corpus: one case per form and per error; the totality test.
-- [ ] `hyperion_sema`: `Program` with its files, trees, packages and modules alone:
-  `add_package`, `add_module`, `files`, `ast`, `errors`; `Ast::parse_manifest`, `Manifest` with
-  its `unsafe` key, `ManifestError`. Tests: an empty manifest, `unsafe = true`, `unsafe = false`,
-  an unknown key, a key twice, a value that is no `bool`.
-- [ ] `hyperion_driver`: `Command`, `Session::load`, `Session::report`, and `hype check` printing
-  syntax errors and setting the exit status. The `expect` on `main` goes.
 
 ## Batch 4: The first checker slice
 
@@ -1281,8 +1276,19 @@ program exists to compile, as Ghuloum grows a compiler (research: Backends).
 - **Batch 2, the lexer's tests.** The exact token list is tested for a line of each form of
   `DESIGN.md` and for every keyword and mark, not for every example: a list of several thousand
   tokens written by hand checks the writer. Every fenced example of `DESIGN.md` is lexed whole
-  and must give no error and no `Invalid` token, and the parser's corpus holds the examples'
-  trees from batch 3.
+  and must give no error and no `Invalid` token, and from batch 3 each is parsed whole too.
+
+- **Batch 3, the tree's columns.** A node stores its first and its last token, not a main
+  token that `Ast::span` walks from: the walk needs, for each of some sixty kinds, which child
+  is first and which last, and has no answer for an `Error` node or one the parser recovered
+  with a child missing. Eight bytes a node buy a span in constant time. A node's fields are
+  words in one buffer with a start a node, not two words inline and the rest elsewhere: one
+  layout for every kind, which a macro writes from the declaration of `Node`.
+- **Batch 3, `Program::add_package` takes the manifest alone**, and `Package` holds no name and
+  no manifest file yet: nothing reads either until a `use` path starts at a dependency's name,
+  and a field no code reads fails the gate.
+- **Batch 3, `Session::report` appends to a text the caller prints**, so the driver writes to
+  the terminal once and a test reads what a run prints. `Command` gains `Help`.
 
 ## Decisions
 
@@ -1354,3 +1360,58 @@ Taken while the plan was carried out; each stays when its item is deleted.
 - **`hyperion_source` joins `[workspace.dependencies]` with its first user**, as cargo's
   `unused_workspace_dependencies` fails the gate on an entry no crate takes.
 
+- **The parser's errors are deduplicated by token**: a second error at the token of the last
+  one says nothing new and is dropped, and none is reported at a token the lexer already
+  called no token. Past the nesting bound the parser reports once, stops reading and builds
+  what it holds, so a file nested too deep gives one error and not one a bracket.
+- **Recovery skips to the next line end, to a closing bracket whose opener was not skipped, or
+  to a keyword that starts only a statement or an item**, a bracketed group skipped whole. A
+  comma missing at a line's end in braces is reported there and taken as written, so the next
+  field, variant or arm is read; a list in parentheses or brackets ends at a line's end, so a
+  missing bracket does not take the lines below.
+- **An `Error` node holds no child.** What was built before the parser gave up on an item stays
+  in the tree's columns under no parent; a tree with no error has every node under its root.
+- **Types, patterns and the heads of `if`, `while`, `for`, `match` and `with` are expressions
+  read from the range operators down**, so each stops before `=`, `else` and the `{` of the
+  body. A pattern is read from `|` down, and a closure's parameter type from `^` down, as the
+  `|` closes the parameters.
+- **A function type's effects end before a `name:`** in the list the type stands in:
+  `f: fn() uses Out, n: i32` is two parameters. In a list of bare types every name after the
+  comma is an effect, and the type that follows stands after parentheses. `DESIGN.md` states
+  the rule. Refused: effects in brackets, as `uses [Out, Net]`, a second form of the list a
+  function's own signature writes without them.
+- **`let` and `mut` at a file's top level are parsed as the statements they are**, and the
+  checker reports them with `DESIGN.md`'s reason, where the parser could only say that an item
+  was expected. An attribute or `pub` before `use`, `let` or `mut`, an attribute before a
+  `comptime` binding and `pub` before `impl` are syntax errors.
+- **The parser recurses to 256 levels, clang's default bracket depth**
+  ([`LangOptions.def`](https://github.com/llvm/llvm-project/blob/main/clang/include/clang/Basic/LangOptions.def)),
+  **and no tree stands taller under its root**, so every stage that walks a tree may recurse. A
+  chain of operators, calls or fields nests the tree by its length with no recursion in the
+  parser, so a node's height is counted as it is built: `a + a + …` with 254 operators in a
+  function's block is `TooDeep`. A test runs every kind of nesting and chain at the bound and
+  far past it on a 512 KiB stack. Refused: growing the stack on demand, as rustc's
+  `ensure_sufficient_stack`, which takes unsafe code; chains left unbounded, which every later
+  walk would have to follow without recursion. Cost: a generated sum of 254 terms is split.
+- **The driver runs the compiler on a thread with an 8 MiB stack**, so the depth that fits is
+  the same on every system, where a main thread has 8 MiB on Linux and macOS and 1 MiB on
+  Windows. As rustc, which spawns its thread "to provide control over the stack size"
+  ([`rustc_interface`](https://github.com/rust-lang/rust/blob/master/compiler/rustc_interface/src/util.rs)).
+- **`DESIGN.md`'s examples are parsed in the parser's tests**, each fenced block as items and
+  statements mixed or as a manifest, `{ ... }` read as an empty body, and each must give no
+  error. The three lines that showed several strings side by side are now calls of `print`.
+- **A corpus expectation is `.ast` for a case that parses and `.err` for one that does not**,
+  the errors as `hype` prints them and then the tree recovered, so recovery is read in the
+  diff too. A mismatch names the first line that differs; an expectation no case gives is one.
+- **`hype check` exits with 0, 1 where the package has an error or cannot be read, and 2 for a
+  command line that is no command**, which prints the usage, as clap's and Python's argparse's
+  parsers exit. Errors print file by file in the order read: the manifest, then each folder's
+  files by name, then its folders. A file is named by its path from the folder `hype` runs in,
+  with the system's separators.
+- **A link under `src` is what it leads to**, a folder or a file, and folders nest to 32, which
+  ends the walk where a link leads to a folder above itself. A file or folder whose name is
+  not UTF-8 is `LoadError::NameNotUtf8`; any other name is a module's, also one no `use` can
+  write, as `my-file.hype`: an open question below.
+- **A manifest with any error is no manifest**: `Package::manifest` is `Err(Reported)`, every
+  wrong line is reported, and a key that was wrong the first time is not set by it. Until
+  batch 10 `dependencies` is a key no manifest has.

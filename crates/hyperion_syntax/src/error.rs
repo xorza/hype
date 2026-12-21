@@ -1,4 +1,10 @@
-use hyperion_source::Span;
+use alloc::string::String;
+use alloc::vec::Vec;
+
+use hyperion_source::{Diagnostic, FileId, Location, Span};
+
+use crate::parser::Parser;
+use crate::token::TokenKind;
 
 /// One thing wrong with the text, and where.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -37,4 +43,91 @@ pub enum SyntaxErrorKind {
     IntSuffixOnFloat,
     /// A float type after a number with a base prefix.
     FloatSuffixOnPrefixed,
+    /// A token that cannot stand where it is.
+    Expected {
+        expected: Expected,
+        found: TokenKind,
+    },
+    /// An attribute or `pub` before an item that takes neither.
+    Unmarkable,
+    /// `a < b < c`: comparisons do not chain.
+    ChainedComparison,
+    /// Brackets, blocks and operators nested past the parser's bound, or a chain of operators
+    /// longer than it.
+    TooDeep,
+}
+
+/// What the parser was looking for where it found something else.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Expected {
+    Token(TokenKind),
+    /// A comma, or the token that closes the list.
+    CommaOr(TokenKind),
+    Item,
+    Expression,
+    /// A manifest's key: a name or a keyword.
+    Key,
+    /// The end of a statement or an item: its line's end.
+    LineEnd,
+}
+
+impl SyntaxError {
+    /// The error as a reader sees it, in `file`.
+    pub fn diagnostic(&self, file: FileId) -> Diagnostic {
+        Diagnostic {
+            message: self.kind.message(),
+            location: Location {
+                file,
+                span: self.at,
+            },
+            notes: Vec::new(),
+        }
+    }
+}
+
+impl SyntaxErrorKind {
+    fn message(self) -> String {
+        let text = match self {
+            Self::InvalidCharacter => "no token starts with this character",
+            Self::UnterminatedString => "the string is not closed on its line",
+            Self::UnterminatedChar => "the character literal is not closed on its line",
+            Self::NotOneChar => "a character literal holds exactly one character",
+            Self::UnknownEscape => "no escape has this name",
+            Self::InvalidEscape => "the escape is cut short or names no character",
+            Self::LoneBrace => "a `}` in a string is written `}}`",
+            Self::NoDigits => "the number has no digit",
+            Self::InvalidDigit => "the number's base has no such digit",
+            Self::MisplacedUnderscore => {
+                "an underscore in a number stands between two digits or before the suffix"
+            }
+            Self::SuffixWithoutUnderscore => "a number's suffix follows an underscore, as `5_u8`",
+            Self::UnknownSuffix => "the suffix names no number type",
+            Self::IntSuffixOnFloat => {
+                "an integer type cannot follow a number with a point or an exponent"
+            }
+            Self::FloatSuffixOnPrefixed => "a float type cannot follow a number with a base prefix",
+            Self::Unmarkable => "an attribute or `pub` cannot stand before this",
+            Self::ChainedComparison => "comparisons do not chain: put one of them in parentheses",
+            Self::TooDeep => {
+                return alloc::format!(
+                    "nested deeper than {} levels, a chain of operators counted by its length",
+                    Parser::DEPTH_MAX
+                );
+            }
+            Self::Expected { expected, found } => {
+                let mut message = String::from("expected ");
+                match expected {
+                    Expected::Token(kind) => message.push_str(kind.describe()),
+                    Expected::CommaOr(kind) => message.extend(["`,` or ", kind.describe()]),
+                    Expected::Item => message.push_str("an item"),
+                    Expected::Expression => message.push_str("an expression"),
+                    Expected::Key => message.push_str("a key"),
+                    Expected::LineEnd => message.push_str("the end of the line"),
+                }
+                message.extend([", found ", found.describe()]);
+                return message;
+            }
+        };
+        String::from(text)
+    }
 }

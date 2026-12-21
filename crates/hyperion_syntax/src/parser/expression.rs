@@ -1,0 +1,611 @@
+use crate::error::{Expected, SyntaxErrorKind};
+use crate::node::{BinaryOp, Capture, Node, NodeId, NodeList, UnaryOp, Visibility};
+use crate::parser::{Body, Parser};
+use crate::token::TokenKind as T;
+
+/// How tightly an operator holds its operands: Rust's order, with `else` and `catch` between
+/// assignment and the ranges.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Power {
+    Assignment,
+    Else,
+    Range,
+    Or,
+    And,
+    Comparison,
+    BitOr,
+    BitXor,
+    BitAnd,
+    Shift,
+    Sum,
+    Product,
+    /// Above every operator: only a prefix or a postfix expression.
+    Prefix,
+}
+
+impl Power {
+    /// The next tighter one: what the right side of a left-associative operator is read at.
+    const fn tighter(self) -> Self {
+        match self {
+            Self::Assignment => Self::Else,
+            Self::Else => Self::Range,
+            Self::Range => Self::Or,
+            Self::Or => Self::And,
+            Self::And => Self::Comparison,
+            Self::Comparison => Self::BitOr,
+            Self::BitOr => Self::BitXor,
+            Self::BitXor => Self::BitAnd,
+            Self::BitAnd => Self::Shift,
+            Self::Shift => Self::Sum,
+            Self::Sum => Self::Product,
+            Self::Product | Self::Prefix => Self::Prefix,
+        }
+    }
+
+    const fn of(kind: T) -> Option<(BinaryOp, Self)> {
+        use BinaryOp as B;
+        Some(match kind {
+            T::Star => (B::Mul, Self::Product),
+            T::Slash => (B::Div, Self::Product),
+            T::Percent => (B::Rem, Self::Product),
+            T::Plus => (B::Add, Self::Sum),
+            T::Minus => (B::Sub, Self::Sum),
+            T::Shl => (B::Shl, Self::Shift),
+            T::Shr => (B::Shr, Self::Shift),
+            T::Amp => (B::BitAnd, Self::BitAnd),
+            T::Caret => (B::BitXor, Self::BitXor),
+            T::Pipe => (B::BitOr, Self::BitOr),
+            T::EqEq => (B::Eq, Self::Comparison),
+            T::BangEq => (B::Ne, Self::Comparison),
+            T::Lt => (B::Lt, Self::Comparison),
+            T::LtEq => (B::Le, Self::Comparison),
+            T::Gt => (B::Gt, Self::Comparison),
+            T::GtEq => (B::Ge, Self::Comparison),
+            T::AmpAmp => (B::And, Self::And),
+            T::PipePipe => (B::Or, Self::Or),
+            T::DotDot => (B::Range, Self::Range),
+            T::DotDotEq => (B::RangeInclusive, Self::Range),
+            T::Eq => (B::Assign, Self::Assignment),
+            T::PlusEq => (B::AddAssign, Self::Assignment),
+            T::MinusEq => (B::SubAssign, Self::Assignment),
+            T::StarEq => (B::MulAssign, Self::Assignment),
+            T::SlashEq => (B::DivAssign, Self::Assignment),
+            T::PercentEq => (B::RemAssign, Self::Assignment),
+            T::AmpEq => (B::BitAndAssign, Self::Assignment),
+            T::PipeEq => (B::BitOrAssign, Self::Assignment),
+            T::CaretEq => (B::BitXorAssign, Self::Assignment),
+            T::ShlEq => (B::ShlAssign, Self::Assignment),
+            T::ShrEq => (B::ShrAssign, Self::Assignment),
+            _ => return None,
+        })
+    }
+}
+
+impl Parser<'_> {
+    pub(super) fn statement(&mut self) -> NodeId {
+        let start = self.pos;
+        match self.kind() {
+            T::KwLet => {
+                self.bump();
+                let pattern = self.pattern();
+                self.binding(start, pattern)
+            }
+            T::KwMut => {
+                self.bump();
+                let Some(name) = self.name() else {
+                    return self.error_line(start);
+                };
+                let pattern = self.finish(start, Node::MutBind { name });
+                self.binding(start, pattern)
+            }
+            T::KwComptime if !matches!(self.nth(1), T::KwIf | T::KwFor) => {
+                self.comptime_let(start, Visibility::Private)
+            }
+            T::KwDefer => {
+                self.bump();
+                let value = self.expression();
+                self.finish(start, Node::Defer { value })
+            }
+            _ => self.expression(),
+        }
+    }
+
+    /// `: ty = value`, after the pattern of a `let` or the name of a `mut`.
+    fn binding(&mut self, start: u32, pattern: NodeId) -> NodeId {
+        let ty = self.eat(T::Colon).then(|| self.ty());
+        self.expect(T::Eq);
+        let value = self.expression();
+        self.finish(start, Node::Let { pattern, ty, value })
+    }
+
+    pub(super) fn expression(&mut self) -> NodeId {
+        self.binary(Power::Assignment)
+    }
+
+    /// A type is written in the grammar of expressions. It stops before `=` and `else`.
+    pub(super) fn ty(&mut self) -> NodeId {
+        self.binary(Power::Range)
+    }
+
+    /// The expression in the head of a construct, before its `{` or its `=`: it holds no
+    /// assignment and no `else`.
+    fn head(&mut self) -> NodeId {
+        self.binary(Power::Range)
+    }
+
+    /// A pattern is written in the grammar of expressions, `A | B` its loosest form.
+    fn pattern(&mut self) -> NodeId {
+        self.binary(Power::BitOr)
+    }
+
+    /// An expression whose operators all hold at least as tightly as `min`.
+    fn binary(&mut self, min: Power) -> NodeId {
+        self.nested(|parser| parser.binary_unguarded(min))
+    }
+
+    fn binary_unguarded(&mut self, min: Power) -> NodeId {
+        let mut lhs = self.unary();
+        loop {
+            let start = self.start_of(lhs);
+            let kind = self.kind();
+            if matches!(kind, T::KwElse | T::KwCatch) {
+                if min > Power::Else {
+                    break;
+                }
+                self.bump();
+                // Both take a whole expression to their right, so they group from the right.
+                let node = if kind == T::KwElse {
+                    let otherwise = self.binary(Power::Else);
+                    Node::Else {
+                        value: lhs,
+                        otherwise,
+                    }
+                } else {
+                    let Some(name) = self.name() else {
+                        break;
+                    };
+                    let handler = self.block();
+                    Node::Catch {
+                        value: lhs,
+                        name,
+                        handler,
+                    }
+                };
+                lhs = self.finish(start, node);
+                continue;
+            }
+            let Some((op, power)) = Power::of(kind) else {
+                break;
+            };
+            if power < min {
+                break;
+            }
+            self.bump();
+            // An assignment groups from the right, every other operator from the left.
+            let rhs_min = if power == Power::Assignment {
+                power
+            } else {
+                power.tighter()
+            };
+            let rhs = self.binary(rhs_min);
+            lhs = self.finish(start, Node::Binary { op, lhs, rhs });
+            if op.is_comparison()
+                && Power::of(self.kind()).is_some_and(|(next, _)| next.is_comparison())
+            {
+                self.error(SyntaxErrorKind::ChainedComparison);
+            }
+        }
+        lhs
+    }
+
+    fn unary(&mut self) -> NodeId {
+        let start = self.pos;
+        let op = match self.kind() {
+            T::Minus => UnaryOp::Neg,
+            T::Bang => UnaryOp::Not,
+            T::KwDyn => UnaryOp::Dyn,
+            T::Star if self.nth(1) == T::KwMut => UnaryOp::DerefMut,
+            T::Star => UnaryOp::Deref,
+            T::Amp | T::AmpAmp if self.nth(1) == T::KwMut => UnaryOp::RefMut,
+            T::Amp | T::AmpAmp => UnaryOp::Ref,
+            _ => return self.postfix(),
+        };
+        // `&&x` is a reference to a reference: the token is one, the operators two.
+        let is_double = self.at(T::AmpAmp);
+        self.bump();
+        if matches!(op, UnaryOp::DerefMut | UnaryOp::RefMut) {
+            self.bump();
+        }
+        let operand = self.nested(Self::unary);
+        let node = self.finish(start, Node::Unary { op, operand });
+        if is_double {
+            let outer = Node::Unary {
+                op: UnaryOp::Ref,
+                operand: node,
+            };
+            return self.finish(start, outer);
+        }
+        node
+    }
+
+    /// A primary expression and what follows it without a space of meaning: calls, brackets,
+    /// fields and `?`.
+    pub(super) fn postfix(&mut self) -> NodeId {
+        let start = self.pos;
+        let mut node = self.primary();
+        loop {
+            let next = match self.kind() {
+                T::LParen => {
+                    self.bump();
+                    let args = self.comma_list(T::RParen, Self::argument);
+                    Node::Call { callee: node, args }
+                }
+                T::LBracket => {
+                    self.bump();
+                    let args = self.comma_list(T::RBracket, Self::expression);
+                    Node::Bracket { base: node, args }
+                }
+                T::Dot => {
+                    self.bump();
+                    // `move` is a keyword, and the name of the operation after a dot.
+                    if !matches!(self.kind(), T::Ident | T::KwMove) {
+                        self.expected(Expected::Token(T::Ident));
+                        break;
+                    }
+                    let name = self.bump();
+                    Node::Field { base: node, name }
+                }
+                T::Question => {
+                    self.bump();
+                    Node::Try { value: node }
+                }
+                _ => break,
+            };
+            node = self.finish(start, next);
+        }
+        node
+    }
+
+    /// `name: value` or a plain expression: an argument, or a field of a tuple.
+    fn argument(&mut self) -> NodeId {
+        if !(self.at(T::Ident) && self.nth(1) == T::Colon) {
+            return self.expression();
+        }
+        let start = self.pos;
+        let name = self.bump();
+        self.bump();
+        let value = self.expression();
+        self.finish(start, Node::Labeled { name, value })
+    }
+
+    fn primary(&mut self) -> NodeId {
+        let start = self.pos;
+        let node = match self.kind() {
+            T::Ident => Node::Name,
+            T::Underscore => Node::Wildcard,
+            T::Int => Node::Int,
+            T::Float => Node::Float,
+            T::Char => Node::Char,
+            T::KwTrue => Node::True,
+            T::KwFalse => Node::False,
+            T::KwBreak => Node::Break,
+            T::KwContinue => Node::Continue,
+            T::StrStart => return self.string(),
+            T::LParen => return self.parenthesized(),
+            T::LBrace => return self.block(),
+            T::KwIf => return self.conditional(Body::Statements),
+            T::KwFor => return self.for_loop(Body::Statements),
+            T::KwComptime => return self.comptime(Body::Statements),
+            T::KwMatch => return self.match_expression(),
+            T::Pipe | T::PipePipe | T::KwMove => return self.closure(),
+            T::KwFn => return self.fn_type(),
+            T::LBracket => {
+                self.bump();
+                let items = self.comma_list(T::RBracket, Self::expression);
+                return self.finish(start, Node::Array { items });
+            }
+            T::KwWhile => {
+                self.bump();
+                let condition = self.head();
+                let body = self.block();
+                return self.finish(start, Node::While { condition, body });
+            }
+            T::KwLoop => {
+                self.bump();
+                let body = self.block();
+                return self.finish(start, Node::Loop { body });
+            }
+            T::KwUnsafe => {
+                self.bump();
+                let body = self.block();
+                return self.finish(start, Node::Unsafe { body });
+            }
+            T::KwWith => {
+                self.bump();
+                let effect = self.ty();
+                self.expect(T::Eq);
+                let value = self.head();
+                let body = self.block();
+                let with = Node::With {
+                    effect,
+                    value,
+                    body,
+                };
+                return self.finish(start, with);
+            }
+            T::KwReturn => {
+                self.bump();
+                let value = self.starts_expression().then(|| self.binary(Power::Else));
+                return self.finish(start, Node::Return { value });
+            }
+            T::KwFail => {
+                self.bump();
+                let value = self.binary(Power::Else);
+                return self.finish(start, Node::Fail { value });
+            }
+            T::KwMut => {
+                self.bump();
+                let Some(name) = self.name() else {
+                    return self.finish(start, Node::Error);
+                };
+                return self.finish(start, Node::MutBind { name });
+            }
+            _ => {
+                self.expected(Expected::Expression);
+                return self.finish(start, Node::Error);
+            }
+        };
+        self.bump();
+        self.finish(start, node)
+    }
+
+    /// Whether the next token can start an expression: what tells `return value` from `return`.
+    fn starts_expression(&self) -> bool {
+        matches!(
+            self.kind(),
+            T::Ident
+                | T::Underscore
+                | T::Int
+                | T::Float
+                | T::Char
+                | T::StrStart
+                | T::KwTrue
+                | T::KwFalse
+                | T::LParen
+                | T::LBracket
+                | T::LBrace
+                | T::KwIf
+                | T::KwMatch
+                | T::KwLoop
+                | T::KwWhile
+                | T::KwFor
+                | T::KwUnsafe
+                | T::KwWith
+                | T::KwComptime
+                | T::Pipe
+                | T::PipePipe
+                | T::KwMove
+                | T::KwFn
+                | T::KwReturn
+                | T::KwBreak
+                | T::KwContinue
+                | T::KwFail
+                | T::KwMut
+                | T::KwDyn
+                | T::Minus
+                | T::Bang
+                | T::Star
+                | T::Amp
+                | T::AmpAmp
+        )
+    }
+
+    fn string(&mut self) -> NodeId {
+        let start = self.pos;
+        self.bump();
+        let mark = self.scratch.len();
+        loop {
+            let piece_start = self.pos;
+            match self.kind() {
+                T::StrText => {
+                    self.bump();
+                    let text = self.finish(piece_start, Node::StrText);
+                    self.scratch.push(text);
+                }
+                T::SubstOpen => {
+                    self.bump();
+                    let value = self.expression();
+                    let spec = self.at(T::FmtSpec).then(|| self.bump());
+                    // A string cut off at its line's end is the lexer's error, reported there.
+                    if !self.eat(T::SubstClose) && !matches!(self.kind(), T::Newline | T::Eof) {
+                        self.expected(Expected::Token(T::SubstClose));
+                        self.skip_until(|kind| matches!(kind, T::SubstClose | T::StrEnd));
+                        self.eat(T::SubstClose);
+                    }
+                    let subst = self.finish(piece_start, Node::Subst { value, spec });
+                    self.scratch.push(subst);
+                }
+                T::StrEnd => {
+                    self.bump();
+                    break;
+                }
+                // Cut off at its line's end, which the lexer reported.
+                _ => break,
+            }
+        }
+        let pieces = self.list_finish(mark);
+        self.finish(start, Node::Str { pieces })
+    }
+
+    /// `()`, `(inner)`, or a tuple: one plain expression in parentheses is itself.
+    fn parenthesized(&mut self) -> NodeId {
+        let start = self.pos;
+        self.bump();
+        if self.eat(T::RParen) {
+            return self.finish(start, Node::Unit);
+        }
+        let fields = self.comma_list(T::RParen, Self::argument);
+        let node = match *self.ast.list(fields) {
+            [inner] if !matches!(self.ast.node(inner), Node::Labeled { .. }) => {
+                Node::Paren { inner }
+            }
+            _ => Node::Tuple { fields },
+        };
+        self.finish(start, node)
+    }
+
+    pub(super) fn block(&mut self) -> NodeId {
+        self.nested(Self::block_unguarded)
+    }
+
+    fn block_unguarded(&mut self) -> NodeId {
+        let start = self.pos;
+        if !self.expect(T::LBrace) {
+            return self.finish(start, Node::Error);
+        }
+        let mark = self.scratch.len();
+        loop {
+            self.skip_newlines();
+            if matches!(self.kind(), T::RBrace | T::Eof) {
+                break;
+            }
+            let before = self.pos;
+            let statement = self.statement();
+            self.scratch.push(statement);
+            self.end_line();
+            self.ensure_progress(before);
+        }
+        self.expect(T::RBrace);
+        let statements = self.list_finish(mark);
+        self.finish(start, Node::Block { statements })
+    }
+
+    fn body(&mut self, body: Body) -> NodeId {
+        match body {
+            Body::Statements => self.block(),
+            Body::Members => self.members_block(),
+        }
+    }
+
+    /// `comptime if` or `comptime for`, at the `comptime`.
+    pub(super) fn comptime(&mut self, body: Body) -> NodeId {
+        let start = self.pos;
+        self.bump();
+        let inner = match self.kind() {
+            T::KwIf => self.conditional(body),
+            T::KwFor => self.for_loop(body),
+            _ => {
+                self.expected(Expected::Token(T::KwIf));
+                return self.finish(start, Node::Error);
+            }
+        };
+        self.finish(start, Node::Comptime { inner })
+    }
+
+    fn conditional(&mut self, body: Body) -> NodeId {
+        let start = self.pos;
+        self.bump();
+        let condition = if self.at(T::KwLet) {
+            let let_start = self.pos;
+            self.bump();
+            let pattern = self.pattern();
+            self.expect(T::Eq);
+            let value = self.head();
+            self.finish(let_start, Node::LetCondition { pattern, value })
+        } else {
+            self.head()
+        };
+        let then = self.body(body);
+        let otherwise = self.eat(T::KwElse).then(|| {
+            if self.at(T::KwIf) {
+                self.nested(|parser| parser.conditional(body))
+            } else {
+                self.body(body)
+            }
+        });
+        let node = Node::If {
+            condition,
+            then,
+            otherwise,
+        };
+        self.finish(start, node)
+    }
+
+    fn for_loop(&mut self, body: Body) -> NodeId {
+        let start = self.pos;
+        self.bump();
+        let pattern = self.pattern();
+        self.expect(T::KwIn);
+        let iterable = self.head();
+        let body = self.body(body);
+        let node = Node::For {
+            pattern,
+            iterable,
+            body,
+        };
+        self.finish(start, node)
+    }
+
+    fn match_expression(&mut self) -> NodeId {
+        let start = self.pos;
+        self.bump();
+        let scrutinee = self.head();
+        let arms = self.brace_list(Self::arm);
+        self.finish(start, Node::Match { scrutinee, arms })
+    }
+
+    fn arm(&mut self) -> NodeId {
+        let start = self.pos;
+        let pattern = self.pattern();
+        self.expect(T::FatArrow);
+        let value = self.expression();
+        self.finish(start, Node::Arm { pattern, value })
+    }
+
+    fn closure(&mut self) -> NodeId {
+        let start = self.pos;
+        let capture = if self.eat(T::KwMove) {
+            Capture::ByValue
+        } else {
+            Capture::ByRef
+        };
+        let params = if self.eat(T::PipePipe) {
+            NodeList::EMPTY
+        } else if self.eat(T::Pipe) {
+            self.comma_list(T::Pipe, Self::closure_param)
+        } else {
+            self.expected(Expected::Token(T::Pipe));
+            return self.finish(start, Node::Error);
+        };
+        let body = self.expression();
+        let node = Node::Closure {
+            capture,
+            params,
+            body,
+        };
+        self.finish(start, node)
+    }
+
+    fn closure_param(&mut self) -> NodeId {
+        let start = self.pos;
+        let pattern = self.nested(Self::postfix);
+        // A type here stops before the `|` that closes the parameters.
+        let ty = self
+            .eat(T::Colon)
+            .then(|| self.binary(Power::BitOr.tighter()));
+        self.finish(start, Node::ClosureParam { pattern, ty })
+    }
+
+    fn fn_type(&mut self) -> NodeId {
+        let start = self.pos;
+        self.bump();
+        let params = if self.expect(T::LParen) {
+            self.comma_list(T::RParen, Self::ty)
+        } else {
+            NodeList::EMPTY
+        };
+        let ret = self.eat(T::Arrow).then(|| self.ty());
+        let uses = self.uses();
+        self.finish(start, Node::FnType { params, ret, uses })
+    }
+}

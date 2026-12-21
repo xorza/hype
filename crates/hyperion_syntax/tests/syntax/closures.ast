@@ -1,0 +1,201 @@
+File
+  items:
+    Fn visibility=Private linkage=Own name=each
+      params:
+        Param mutability=Shared name=self
+          ty: Unary op=Ref
+            operand: Bracket
+              base: Name Vec
+              args:
+                Name T
+        Param mutability=Shared name=f
+          ty: Unary op=Ref
+            operand: FnType
+              params:
+                Unary op=Ref
+                  operand: Name T
+    Fn visibility=Private linkage=Own name=for_each
+      params:
+        Param mutability=Shared name=self
+          ty: Unary op=Ref
+            operand: Bracket
+              base: Name Vec
+              args:
+                Name T
+        Param mutability=Shared name=f
+          ty: Unary op=RefMut
+            operand: FnType
+              params:
+                Unary op=Ref
+                  operand: Name T
+    Fn visibility=Private linkage=Own name=run
+      params:
+        Param mutability=Shared name=f
+          ty: FnType
+    Fn visibility=Private linkage=Own name=timed
+      generics:
+        TypeParam name=R
+      params:
+        Param mutability=Shared name=name
+          ty: Unary op=Ref
+            operand: Name Str
+        Param mutability=Shared name=f
+          ty: FnType
+            ret: Name R
+      ret: Name R
+      uses:
+        Name Clock
+        Name Out
+    Fn visibility=Private linkage=Own name=both
+      params:
+        Param mutability=Shared name=f
+          ty: FnType
+            uses:
+              Name Out
+              Name Net
+        Param mutability=Shared name=n
+          ty: Name i32
+        Param mutability=Shared name=g
+          ty: FnType
+            uses:
+              Name Out
+    Fn visibility=Private linkage=Own name=pair
+      params:
+        Param mutability=Shared name=p
+          ty: Bracket
+            base: Name Pair
+            args:
+              Paren
+                inner: FnType
+                  uses:
+                    Name Out
+              Name i32
+        Param mutability=Shared name=b
+          ty: Bracket
+            base: Name Box
+            args:
+              FnType
+                uses:
+                  Name Out
+                  Name Net
+    Struct visibility=Private name=Rule
+      members:
+        FieldDecl visibility=Private
+          name: Name check
+          ty: Unary op=Ref
+            operand: FnType
+              params:
+                Unary op=Ref
+                  operand: Name Player
+              ret: Name bool
+    Struct visibility=Private name=Hooks
+      members:
+        FieldDecl visibility=Private
+          name: Name start
+          ty: FnType
+            uses:
+              Name Clock
+              Name Out
+        FieldDecl visibility=Private
+          name: Name stop
+          ty: FnType
+            uses:
+              Field name=Out
+                base: Field name=io
+                  base: Name std
+    Struct visibility=Private name=Button
+      members:
+        FieldDecl visibility=Private
+          name: Name label
+          ty: Name String
+        FieldDecl visibility=Private
+          name: Name on_click
+          ty: Bracket
+            base: Name Box
+            args:
+              FnType
+                uses:
+                  Name Out
+    Fn visibility=Private linkage=Own name=f
+      body: Block
+        statements:
+          Call
+            callee: Field name=each
+              base: Name players
+            args:
+              Closure capture=ByRef
+                params:
+                  ClosureParam
+                    pattern: Name p
+                body: Call
+                  callee: Name print
+                  args:
+                    Binary op=Add
+                      lhs: Field name=hp
+                        base: Name p
+                      rhs: Name bonus
+          Call
+            callee: Field name=for_each
+              base: Name players
+            args:
+              Closure capture=ByRef
+                params:
+                  ClosureParam
+                    pattern: Name p
+                body: Binary op=AddAssign
+                  lhs: Name total
+                  rhs: Field name=hp
+                    base: Name p
+          Call
+            callee: Name run
+            args:
+              Closure capture=ByValue
+                body: Call
+                  callee: Name store
+                  args:
+                    Call
+                      callee: Field name=move
+                        base: Name name
+          Call
+            callee: Field name=new
+              base: Name Box
+            args:
+              Name heap
+              Closure capture=ByValue
+                params:
+                  ClosureParam
+                    pattern: Name x
+                body: Binary op=Add
+                  lhs: Name x
+                  rhs: Name n
+          Call
+            callee: Name map
+            args:
+              Closure capture=ByRef
+                params:
+                  ClosureParam
+                    pattern: Name x
+                    ty: Name i32
+                  ClosureParam
+                    pattern: Tuple
+                      fields:
+                        Name a
+                        Name b
+                body: Name x
+          Call
+            callee: Name timed
+            args:
+              Str
+                pieces:
+                  StrText update
+              Closure capture=ByRef
+                body: Block
+                  statements:
+                    Call
+                      callee: Name move_units
+                      args:
+                        Name w
+                    Call
+                      callee: Name resolve_hits
+                      args:
+                        Name w

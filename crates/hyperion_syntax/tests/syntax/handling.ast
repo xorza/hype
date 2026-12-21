@@ -1,0 +1,114 @@
+File
+  items:
+    Fn visibility=Private linkage=Own name=f
+      body: Block
+        statements:
+          Let
+            pattern: Name w
+            value: Else
+              value: Call
+                callee: Field name=weapon
+                  base: Name player
+              otherwise: Call
+                callee: Name default_weapon
+          Let
+            pattern: Name p
+            value: Else
+              value: Call
+                callee: Field name=find
+                  base: Name world
+                args:
+                  Name id
+              otherwise: Block
+                statements:
+                  Fail
+                    value: Field name=NotFound
+                      base: Name Error
+          Let
+            pattern: Name cfg
+            value: Catch name=e
+              value: Call
+                callee: Name load
+                args:
+                  Name path
+              handler: Block
+                statements:
+                  Call
+                    callee: Name print
+                    args:
+                      Unary op=Ref
+                        operand: Name e
+                  Return
+          Let
+            pattern: Name n
+            value: Else
+              value: Name a
+              otherwise: Else
+                value: Name b
+                otherwise: Name c
+          Let
+            pattern: Name m
+            value: Try
+              value: Call
+                callee: Name parse
+                args:
+                  Name text
+          Binary op=Assign
+            lhs: Name x
+            rhs: Catch name=e
+              value: Call
+                callee: Name load
+              handler: Block
+                statements:
+                  Int 0
+          With
+            effect: Name Fs
+            value: Call
+              callee: Name mem_fs
+              args:
+                Name files
+            body: Block
+              statements:
+                Let
+                  pattern: Name cfg
+                  value: Try
+                    value: Call
+                      callee: Name load
+                      args:
+                        Str
+                          pieces:
+                            StrText a.toml
+          With
+            effect: Name Clock
+            value: Call
+              callee: Name FakeClock
+              args:
+                Labeled name=t
+                  value: Name start
+            body: Block
+              statements:
+                Call
+                  callee: Name elapsed
+                  args:
+                    Name start
+          Unsafe
+            body: Block
+              statements:
+                Let
+                  pattern: Name p
+                  ty: Unary op=DerefMut
+                    operand: Name u8
+                  value: Call
+                    callee: Name raw_alloc
+                    args:
+                      Int 64
+                Binary op=Assign
+                  lhs: Unary op=Deref
+                    operand: Name p
+                  rhs: Int 1
+                Call
+                  callee: Name write
+                  args:
+                    Int 1
+                    Name p
+                    Int 64

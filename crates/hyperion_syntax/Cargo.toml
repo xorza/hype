@@ -10,5 +10,8 @@ description = "Tokens and the syntax tree: the lexer and the parser of Hyperion 
 hyperion_collections.workspace = true
 hyperion_source.workspace = true
 
+[dev-dependencies]
+hyperion_corpus.workspace = true
+
 [lints]
 workspace = true

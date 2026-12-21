@@ -1,0 +1,21 @@
+Manifest
+  entries:
+    Entry key=unsafe
+      value: True true
+    Entry key=dependencies
+      value: Tuple
+        fields:
+          Labeled name=std
+            value: Tuple
+              fields:
+                Labeled name=path
+                  value: Str
+                    pieces:
+                      StrText ../../library/std
+          Labeled name=json
+            value: Tuple
+              fields:
+                Labeled name=path
+                  value: Str
+                    pieces:
+                      StrText ../json

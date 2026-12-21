@@ -1,0 +1,82 @@
+File
+  items:
+    Fn visibility=Private linkage=Own name=f
+      body: Block
+        statements:
+          Let
+            pattern: Name area
+            value: Match
+              scrutinee: Name shape
+              arms:
+                Arm
+                  pattern: Call
+                    callee: Field name=Circle
+                      base: Name Shape
+                    args:
+                      Name r
+                  value: Binary op=Mul
+                    lhs: Binary op=Mul
+                      lhs: Float 3.14
+                      rhs: Name r
+                    rhs: Name r
+                Arm
+                  pattern: Call
+                    callee: Field name=Rect
+                      base: Name Shape
+                    args:
+                      Name w
+                      Name h
+                  value: Binary op=Mul
+                    lhs: Name w
+                    rhs: Name h
+                Arm
+                  pattern: Field name=Empty
+                    base: Name Shape
+                  value: Float 0.0
+          Match
+            scrutinee: Name x
+            arms:
+              Arm
+                pattern: Binary op=BitOr
+                  lhs: Int 0
+                  rhs: Int 1
+                value: Str
+                  pieces:
+                    StrText low
+              Arm
+                pattern: Wildcard _
+                value: Str
+                  pieces:
+                    StrText high
+          Match
+            scrutinee: Name pair
+            arms:
+              Arm
+                pattern: Tuple
+                  fields:
+                    Name a
+                    MutBind name=b
+                value: Name a
+              Arm
+                pattern: Call
+                  callee: Name Some
+                  args:
+                    Call
+                      callee: Field name=Circle
+                        base: Name Shape
+                      args:
+                        Name r
+                value: Name r
+              Arm
+                pattern: Char 'c'
+                value: Int 1
+              Arm
+                pattern: Str
+                  pieces:
+                    StrText s
+                value: Int 2
+              Arm
+                pattern: True true
+                value: Int 3
+          Match
+            scrutinee: Name x

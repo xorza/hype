@@ -1,0 +1,158 @@
+File
+  items:
+    Fn visibility=Private linkage=Own name=f
+      body: Block
+        statements:
+          Let
+            pattern: Name size
+            value: If
+              condition: Binary op=Gt
+                lhs: Name n
+                rhs: Int 10
+              then: Block
+                statements:
+                  Str
+                    pieces:
+                      StrText big
+              otherwise: Block
+                statements:
+                  Str
+                    pieces:
+                      StrText small
+          If
+            condition: Name a
+            then: Block
+              statements:
+                Name b
+            otherwise: If
+              condition: Name c
+              then: Block
+                statements:
+                  Name d
+              otherwise: Block
+                statements:
+                  Name e
+          If
+            condition: Binary op=Eq
+              lhs: Name x
+              rhs: Name limit
+            then: Block
+          If
+            condition: LetCondition
+              pattern: Name p
+              value: Call
+                callee: Field name=find
+                  base: Name world
+                args:
+                  Name id
+            then: Block
+              statements:
+                Call
+                  callee: Name print
+                  args:
+                    Field name=hp
+                      base: Name p
+          For
+            pattern: Name p
+            iterable: Unary op=Ref
+              operand: Name players
+            body: Block
+              statements:
+                Binary op=Assign
+                  lhs: Field name=hp
+                    base: Name p
+                  rhs: Int 100
+          For
+            pattern: Name i
+            iterable: Binary op=Range
+              lhs: Int 0
+              rhs: Int 10_usize
+            body: Block
+              statements:
+                Call
+                  callee: Name step
+                  args:
+                    Name i
+          For
+            pattern: Tuple
+              fields:
+                Name key
+                Name value
+            iterable: Unary op=Ref
+              operand: Name scores
+            body: Block
+          While
+            condition: Binary op=Gt
+              lhs: Call
+                callee: Field name=len
+                  base: Name queue
+              rhs: Int 0
+            body: Block
+              statements:
+                Call
+                  callee: Field name=drop
+                    base: Call
+                      callee: Field name=pop
+                        base: Name queue
+          Loop
+            body: Block
+              statements:
+                Let
+                  pattern: Name msg
+                  value: Call
+                    callee: Name next
+                If
+                  condition: Field name=empty
+                    base: Name msg
+                  then: Block
+                    statements:
+                      Continue continue
+                If
+                  condition: Field name=done
+                    base: Name msg
+                  then: Block
+                    statements:
+                      Break break
+          Comptime
+            inner: If
+              condition: Binary op=Gt
+                lhs: Name MAX
+                rhs: Int 32
+              then: Block
+                statements:
+                  Call
+                    callee: Name wide
+              otherwise: Block
+                statements:
+                  Call
+                    callee: Name narrow
+          Comptime
+            inner: For
+              pattern: Name f
+              iterable: Field name=fields
+                base: Name T
+              body: Block
+                statements:
+                  Call
+                    callee: Name print
+                    args:
+                      Field name=name
+                        base: Name f
+          If
+            condition: Call
+              callee: Field name=is_empty
+                base: Name s
+            then: Block
+              statements:
+                Fail
+                  value: Field name=Empty
+                    base: Name Error
+          If
+            condition: Name done
+            then: Block
+              statements:
+                Return
+          Return
+            value: Binary op=Add
+              lhs: Name x
+              rhs: Int 1

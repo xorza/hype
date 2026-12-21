@@ -1,0 +1,25 @@
+err_lines.hype:1:8: error: expected `=`, found `true`
+unsafe true
+       ^^^^
+err_lines.hype:2:1: error: expected a key, found `=`
+= false
+^
+err_lines.hype:3:1: error: expected a key, found a number
+5 = 6
+^
+err_lines.hype:4:12: error: expected the end of the line, found a name
+name = "a" extra
+           ^^^^^
+
+Manifest
+  entries:
+    Entry key=unsafe
+      value: True true
+    Error =
+    Error 5
+    Entry key=name
+      value: Str
+        pieces:
+          StrText a
+    Entry key=fn
+      value: Int 1

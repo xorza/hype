@@ -1,0 +1,55 @@
+err_lists.hype:2:11: error: expected `,` or `}`, found the end of the line
+    a: i32
+          ^
+err_lists.hype:4:6: error: expected `:`, found the end of the line
+    c
+     ^
+err_lists.hype:7:12: error: expected `,` or `}`, found a name
+enum E { A B, C { x: i32 y: i32 } }
+           ^
+err_lists.hype:7:26: error: expected `,` or `}`, found a name
+enum E { A B, C { x: i32 y: i32 } }
+                         ^
+err_lists.hype:11:15: error: expected `,` or `}`, found the end of the line
+        1 => a
+              ^
+err_lists.hype:13:10: error: expected `=>`, found the end of the line
+        3
+         ^
+
+File
+  items:
+    Struct visibility=Private name=S
+      members:
+        FieldDecl visibility=Private
+          name: Name a
+          ty: Name i32
+        FieldDecl visibility=Private
+          name: Name b
+          ty: Name i32
+        FieldDecl visibility=Private
+          name: Name c
+          ty: Error
+    Enum visibility=Private name=E
+      variants:
+        Variant name=A
+        Variant name=C
+          fields:
+            FieldDecl visibility=Private
+              name: Name x
+              ty: Name i32
+    Fn visibility=Private linkage=Own name=f
+      body: Block
+        statements:
+          Match
+            scrutinee: Name x
+            arms:
+              Arm
+                pattern: Int 1
+                value: Name a
+              Arm
+                pattern: Int 2
+                value: Name b
+              Arm
+                pattern: Int 3
+                value: Error

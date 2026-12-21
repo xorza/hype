@@ -1,0 +1,132 @@
+File
+  items:
+    Fn visibility=Private linkage=Own name=f
+      body: Block
+        statements:
+          Binary op=Sub
+            lhs: Binary op=Add
+              lhs: Name a
+              rhs: Binary op=Mul
+                lhs: Name b
+                rhs: Name c
+            rhs: Binary op=Rem
+              lhs: Binary op=Div
+                lhs: Name d
+                rhs: Name e
+              rhs: Name g
+          Binary op=Shl
+            lhs: Name a
+            rhs: Binary op=Add
+              lhs: Name b
+              rhs: Name c
+          Binary op=BitAnd
+            lhs: Name a
+            rhs: Binary op=Shl
+              lhs: Name b
+              rhs: Name c
+          Binary op=BitXor
+            lhs: Name a
+            rhs: Binary op=BitAnd
+              lhs: Name b
+              rhs: Name c
+          Binary op=BitOr
+            lhs: Name a
+            rhs: Binary op=BitXor
+              lhs: Name b
+              rhs: Name c
+          Binary op=Eq
+            lhs: Name a
+            rhs: Binary op=BitOr
+              lhs: Name b
+              rhs: Name c
+          Binary op=And
+            lhs: Binary op=Lt
+              lhs: Name a
+              rhs: Name b
+            rhs: Binary op=Ge
+              lhs: Name c
+              rhs: Name d
+          Binary op=Or
+            lhs: Binary op=And
+              lhs: Name a
+              rhs: Name b
+            rhs: Binary op=And
+              lhs: Name c
+              rhs: Name d
+          Binary op=Range
+            lhs: Name a
+            rhs: Binary op=Add
+              lhs: Name b
+              rhs: Int 1
+          Binary op=RangeInclusive
+            lhs: Name a
+            rhs: Binary op=Or
+              lhs: Name b
+              rhs: Name c
+          Binary op=Assign
+            lhs: Name x
+            rhs: Binary op=Range
+              lhs: Name a
+              rhs: Name b
+          Binary op=Assign
+            lhs: Name x
+            rhs: Binary op=Assign
+              lhs: Name y
+              rhs: Name z
+          Binary op=Mul
+            lhs: Unary op=Neg
+              operand: Name a
+            rhs: Unary op=Not
+              operand: Name b
+          Unary op=Neg
+            operand: Field name=b
+              base: Name a
+          Binary op=Add
+            lhs: Unary op=Ref
+              operand: Name a
+            rhs: Unary op=Deref
+              operand: Name b
+          Unary op=RefMut
+            operand: Name a
+          Unary op=Ref
+            operand: Unary op=Ref
+              operand: Name a
+          Unary op=Ref
+            operand: Unary op=RefMut
+              operand: Name a
+          Unary op=Neg
+            operand: Unary op=Neg
+              operand: Name a
+          Binary op=Mul
+            lhs: Paren
+              inner: Binary op=Add
+                lhs: Name a
+                rhs: Name b
+            rhs: Name c
+          Binary op=Sub
+            lhs: Binary op=Sub
+              lhs: Name a
+              rhs: Name b
+            rhs: Name c
+          Binary op=Assign
+            lhs: Name a
+            rhs: Else
+              value: Name b
+              otherwise: Name c
+          Else
+            value: Name a
+            otherwise: Binary op=Add
+              lhs: Name b
+              rhs: Name c
+          Binary op=Ne
+            lhs: Name a
+            rhs: Name b
+          Binary op=Le
+            lhs: Name a
+            rhs: Name b
+          Binary op=Gt
+            lhs: Name a
+            rhs: Name b
+          Binary op=Shr
+            lhs: Name a
+            rhs: Name b

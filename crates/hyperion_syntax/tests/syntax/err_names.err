@@ -1,0 +1,58 @@
+err_names.hype:1:4: error: expected a name, found `(`
+fn (x: i32) { }
+   ^
+err_names.hype:2:8: error: expected a name, found `{`
+struct { a: i32 }
+       ^
+err_names.hype:3:6: error: expected a name, found `:`
+fn f(: i32, mut: u8, 5) { }
+     ^
+err_names.hype:3:16: error: expected a name, found `:`
+fn f(: i32, mut: u8, 5) { }
+               ^
+err_names.hype:3:22: error: expected a name, found a number
+fn f(: i32, mut: u8, 5) { }
+                     ^
+err_names.hype:4:6: error: expected a name, found `,`
+fn g[, comptime: usize]() { }
+     ^
+err_names.hype:4:16: error: expected a name, found `:`
+fn g[, comptime: usize]() { }
+               ^
+err_names.hype:6:9: error: expected an expression, found `=`
+    let = 5
+        ^
+err_names.hype:7:9: error: expected a name, found `=`
+    mut = 6
+        ^
+err_names.hype:8:13: error: expected a name, found `{`
+    x catch { }
+            ^
+err_names.hype:9:14: error: expected a name, found `while`
+    comptime while x { }
+             ^^^^^
+
+File
+  items:
+    Error
+    Error
+    Fn visibility=Private linkage=Own name=f
+      params:
+        Error :
+        Error mut
+        Error 5
+      body: Block
+    Fn visibility=Private linkage=Own name=g
+      generics:
+        Error ,
+        Error comptime
+      body: Block
+    Fn visibility=Private linkage=Own name=h
+      body: Block
+        statements:
+          Let
+            pattern: Error =
+            value: Int 5
+          Error
+          Name x
+          Error

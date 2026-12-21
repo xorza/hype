@@ -1,0 +1,20 @@
+fn f() {
+    f(x)
+    f()
+    Point(x: 0, y: 0)
+    Error.Parse(cause: e.move())
+    Vec[i32].new(alloc)
+    players[i].hp
+    a[i][j]
+    std.fs.read(path)
+    world.find(id)?.weapon()?.damage
+    let total = price
+        .scale(2)
+        .round()
+    check(
+        first,
+        second
+    )
+    f(a, b,)
+    Array[u8, 64]
+}

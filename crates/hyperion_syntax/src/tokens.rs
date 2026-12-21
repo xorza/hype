@@ -37,9 +37,18 @@ impl Tokens {
         self.kinds.last().copied()
     }
 
+    /// The count of tokens, the closing `Eof` among them.
+    pub(crate) fn count(&self) -> u32 {
+        index::from_usize(self.kinds.len())
+    }
+
+    pub(crate) fn kind_at(&self, index: u32) -> TokenKind {
+        self.kinds[index::to_usize(index)]
+    }
+
     /// The id of every token, in order.
     pub fn ids(&self) -> impl Iterator<Item = TokenId> + use<> {
-        (0..index::from_usize(self.kinds.len())).map(Id::new)
+        (0..self.count()).map(Id::new)
     }
 
     pub fn get(&self, id: TokenId) -> Token {

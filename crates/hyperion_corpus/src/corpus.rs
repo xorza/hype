@@ -1,0 +1,139 @@
+use std::collections::BTreeSet;
+use std::env;
+use std::fmt::Write;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use crate::mismatch::{Mismatch, MismatchKind};
+
+/// A folder of cases: every file with the case extension, and beside each one file with one of
+/// the expectation extensions.
+#[derive(Debug)]
+pub struct Corpus<'a> {
+    pub folder: &'a Path,
+    /// The extension of a case, as `hype`.
+    pub case_extension: &'a str,
+    /// Every extension an expectation may have, so one that no case gives is found.
+    pub expectation_extensions: &'a [&'a str],
+}
+
+/// What a case gives: the text its expectation file must hold, and that file's extension.
+#[derive(Debug)]
+pub struct Outcome {
+    pub extension: &'static str,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mode {
+    /// Report each expectation that is not what its case gives.
+    Compare,
+    /// Write what each case gives, and delete the expectations none does.
+    Bless,
+}
+
+impl Mode {
+    /// `Bless` where `HYPE_BLESS=1` is set.
+    pub fn from_env() -> Self {
+        if env::var_os("HYPE_BLESS").is_some_and(|value| value == "1") {
+            Self::Bless
+        } else {
+            Self::Compare
+        }
+    }
+}
+
+impl Corpus<'_> {
+    /// Runs every case and panics with the list of every mismatch: what a test calls, with
+    /// [`Mode::from_env`]. `run_case` takes a case's file name and its text.
+    pub fn check(&self, mode: Mode, run_case: impl FnMut(&str, &str) -> Outcome) {
+        let mismatches = self.run(mode, run_case);
+        if mismatches.is_empty() {
+            return;
+        }
+        let mut list = String::new();
+        for mismatch in &mismatches {
+            writeln!(list, "  {mismatch}").unwrap();
+        }
+        panic!(
+            "{} of the corpus differ; HYPE_BLESS=1 rewrites them, to be read in the diff:\n{list}",
+            mismatches.len()
+        );
+    }
+
+    /// Runs every case in the order of the file names, and returns the mismatches in that
+    /// order, the stale expectations last. A corpus with no case is a wrong path, and panics,
+    /// as does a file that cannot be read or written.
+    pub fn run(
+        &self,
+        mode: Mode,
+        mut run_case: impl FnMut(&str, &str) -> Outcome,
+    ) -> Vec<Mismatch> {
+        let mut cases = Vec::new();
+        let mut stale = BTreeSet::new();
+        let entries = fs::read_dir(self.folder)
+            .unwrap_or_else(|error| panic!("{}: {error}", self.folder.display()));
+        for entry in entries {
+            let path = entry.unwrap().path();
+            let extension = path.extension().and_then(|extension| extension.to_str());
+            if extension == Some(self.case_extension) {
+                cases.push(path);
+            } else if extension.is_some_and(|it| self.expectation_extensions.contains(&it)) {
+                stale.insert(path);
+            }
+        }
+        assert!(
+            !cases.is_empty(),
+            "{}: no .{} case",
+            self.folder.display(),
+            self.case_extension
+        );
+        cases.sort();
+
+        let mut mismatches = Vec::new();
+        for case in &cases {
+            let text = read(case);
+            let name = case.file_name().unwrap().to_str().unwrap();
+            let outcome = run_case(name, &text);
+            assert!(
+                self.expectation_extensions.contains(&outcome.extension),
+                "{name}: .{} is not an expectation of this corpus",
+                outcome.extension
+            );
+            let path = case.with_extension(outcome.extension);
+            let expected = stale.remove(&path).then(|| read(&path));
+            if expected.as_deref() == Some(&outcome.text) {
+                continue;
+            }
+            match mode {
+                Mode::Bless => write(&path, &outcome.text),
+                Mode::Compare => mismatches.push(match expected {
+                    Some(expected) => Mismatch::differs(path, &expected, &outcome.text),
+                    None => Mismatch {
+                        path,
+                        kind: MismatchKind::Missing,
+                    },
+                }),
+            }
+        }
+        for path in stale {
+            match mode {
+                Mode::Bless => fs::remove_file(&path)
+                    .unwrap_or_else(|error| panic!("{}: {error}", path.display())),
+                Mode::Compare => mismatches.push(Mismatch {
+                    path,
+                    kind: MismatchKind::Stale,
+                }),
+            }
+        }
+        mismatches
+    }
+}
+
+fn read(path: &Path) -> String {
+    fs::read_to_string(path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
+}
+
+fn write(path: &PathBuf, text: &str) {
+    fs::write(path, text).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+}
