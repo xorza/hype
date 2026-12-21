@@ -23,7 +23,7 @@ File extension: `.hype`. Library type and function names in the examples are pla
 - The standard library is not built into the compiler. It is fetched from a repository like any other package.
 - Four commands, each taking a package folder, the current one by default: `hype check` reports errors, `hype interpret` runs the program in the compiler's interpreter, `hype build` writes an executable, `hype run` builds and runs it.
 - The native targets are aarch64 Linux, as a static executable that links nothing, and aarch64 macOS, as an executable that loads the system's library: macOS runs no other, and keeps no system call the same from one version to the next. Every target is 64-bit and little-endian.
-- `hype build` builds for the machine it runs on, or for the one `--target <arch>-<os>` names, as `aarch64-linux`. The executable goes to `build/<target>/<package>` in the package's folder, or to the path `--output` names. `hype run` builds for the machine it runs on and ends with the program's status.
+- `hype build` builds for the machine it runs on, or for the one `--target <arch>-<os>` names, as `aarch64-linux`; `hype check` and `hype interpret` take the same option. The executable goes to `build/<target>/<package>` in the package's folder, or to the path `--output` names. `hype run` builds for the machine it runs on and ends with the program's status.
 - An error prints as `path:line:col: error: message`, then the source line with carets under the place. A related place follows as `path:line:col: note: message`. Lines and columns count from 1.
 
 ## Effects and resources
@@ -119,6 +119,7 @@ Memory is freed automatically at the end of a block. Everything else is closed e
 - A type with a destructor is not copied, and a field cannot be moved out of it.
 - A type whose cleanup needs an effect (a file, a socket) has no destructor. It is marked `@must_close`, and so is any type that holds one. It is closed with an explicit call.
 - An unclosed value of such a type is a compile error. `.drop()` is not allowed on it, and it is not copied.
+- A type parameter takes a must-close type only where it is marked: `fn unwrap[@must_close T](self: Option[T]) -> T`. Code under the mark never drops a `T`: it hands it on. A parameter without the mark refuses such a type, as `Vec[File]`. This holds for a parameter of a function, a type or an impl, and for a trait a must-close type implements, `@must_close trait Show`.
 - A must-close value ends by being taken apart with a pattern, `let File(fd) = self`. Only the type's own module can write that, where every field is visible, so the type's author writes the function that closes it.
 - `defer` postpones a call until the block exits, including exits through `?` and `fail`.
 
@@ -150,12 +151,15 @@ impl File {
 - An external function is declared with the effects its author assigns to it. The compiler takes this on trust.
 - A package must allow `unsafe` in its manifest (`unsafe = true`); otherwise it is a compile error. The manifests show which dependencies have to be trusted.
 - An external function is declared only in such a package, as its signature is taken on trust, and called only in an `unsafe` block.
+- A function that is safe only under a condition is an `unsafe fn`: declared only in such a package and called only in an `unsafe` block. Its body is ordinary code, with `unsafe` blocks of its own.
+- An external function is one, and is written `unsafe extern fn`: a call needs an `unsafe` block exactly where the declaration says `unsafe`.
 - The library reaches Linux through the built-in function `syscall`, callable only in `unsafe` code. The executable holds no outside code.
-- An `extern fn` names a function of a C library. It is an error at `hype build` until an executable links one, which on Linux waits for dynamic linking.
+- An `unsafe extern fn` names a function of a C library. On macOS it is one of the system's library, which the loader binds, and this is how the library reaches macOS. On Linux a call of one is an error at `hype build`, until an executable links a library there. A `syscall` is such an error on macOS.
+- `target()` of the standard library gives what the program is built for, as a value known at compile time: `comptime if target().os == Os.Macos { ... } else { ... }`. Code for each system is a module like any other, checked on every machine.
 - An external function takes and returns only what a register passes: numbers, `bool` and raw pointers. It may return nothing, or `Never`.
 
 ```
-extern fn write(fd: i32, buf: *u8, len: usize) -> isize uses Out
+unsafe extern fn write(fd: i32, buf: *u8, len: usize) -> isize uses Out
 
 unsafe {
     let p: *mut u8 = raw_alloc(64)      // raw pointers
@@ -276,7 +280,7 @@ mut counter = 0_i32                // error outside a function
 - Every `.hype` file under `src/` is a module and is checked, used or not. A module and an item of its parent module cannot share a name.
 - There are no glob imports (`use world.map.*`), no renaming on import and no re-exports. Every name has one place of declaration and one spelling, so a plain search finds it.
 - A `use` names a module, or one item of a module, by its path from the package's `src/`. The last name of the path is the one it declares in the file.
-- Without `use`, a file sees only what the language names: the number types, `bool`, `Str`, `Fmt`, `Type`, `Never`, `Array`, `Option`, `Result`, `Some`, `None`, `Ok` and `Err`. Every other name takes a `use` line, `Vec` and `print` among them.
+- Without `use`, a file sees only what the language names: the number types, `bool`, `char`, `Str`, `Fmt`, `Type`, `Never`, `Array`, `Option`, `Result`, `Some`, `None`, `Ok` and `Err`. Every other name takes a `use` line, `Vec` and `print` among them.
 - A name the language declares is declared by nothing else: no item, field, parameter, binding or `use` is named `bool`, `u2` or `Option`.
 - A file declares a name once: two items, or an item and a `use`, cannot share one. Nor can an item have the name of a module under its own: `world.map` is the item `map` of `src/world.hype` or the module `src/world/map.hype`, never both.
 - Everything is private by default. `pub` makes it visible outside: an item outside its module, a field outside its struct's module. So a struct with a private field is built only in its own module.
@@ -325,7 +329,7 @@ big_table.drop()           // free memory before the end of the block
 
 - `.drop()` destroys a value immediately. The variable is unavailable afterwards.
 - `.move()` and `.drop()` are language operations and cannot be overridden. `.clone()` is an ordinary method the type implements itself.
-- Copied automatically: numbers, `bool`, characters, `&T` references, and tuples and arrays of those. A struct is copied only with `@derive(Copy)`. `&mut T` is never copied.
+- Copied automatically: numbers, `bool`, characters, `&T` references, raw pointers, and tuples and arrays of those. A struct is copied only with `@derive(Copy)`. `&mut T` is never copied.
 - A bare name of a `&mut T` lends it: `normalize(v)` passes `v` on, and `v` is usable again once what it was lent to is done with it. Where a `&T` is expected it is lent as shared. `v.move()` gives it away.
 - `.move()` is not needed for a temporary value or when returning from a function.
 - A temporary value lives to the end of the statement it is written in, and those of a block's last expression end before the block's `defer` calls and its variables. `let r = &make()` is an error: the value is bound first.
@@ -418,7 +422,7 @@ let area = match shape {
 
 - Variant data is named fields only. There is no positional form `Circle(f32)`.
 - The exception is the built-in `Some(x)`, `Ok(x)` and `Err(e)`.
-- `match` must cover every variant; otherwise it is a compile error. Arms are separated by commas.
+- `match` must cover every variant; otherwise it is a compile error. An arm that no value reaches is one too, as a `_` after every variant. Arms are separated by commas.
 - A pattern binds fields by name, as a tuple's does. It may also be `_`, which matches anything; a number, `bool`, character or string literal; a pattern inside a pattern, `Some(Shape.Circle(r))`; or `A | B`, whose sides bind the same names. There are no guards and no ranges.
 - A pattern in `let` must match every value.
 
@@ -477,7 +481,7 @@ let c = i64.from(n)             // conversion only explicitly
 - `/` rounds toward zero, and `%` has the sign of its left side. Dividing by zero is a panic, with either. The smallest number of a signed type divided by `-1` does not fit and is a panic; its remainder is `0`.
 - A shift by a count below zero, or not below the width of its type, is a panic. `<<` drops the bits it moves out, and `>>` keeps the sign.
 - A float follows IEEE 754: no operation on one panics, and a comparison with a NaN is false, `!=` aside.
-- `+ - * /` and `< <= > >=` take numbers. `%` and `& | ^ << >>` take integers: a float's remainder is a function of the library. A shift takes integers, a shift's two operands of one type like any other's. `==` and `!=` take numbers and `bool`. `&&` and `||` take `bool`, and `!` a `bool` or an integer, whose bits it flips. `-x` takes a float or an integer with a sign.
+- `+ - * /` and `< <= > >=` take numbers. `%` and `& | ^ << >>` take integers: a float's remainder is a function of the library. A shift takes integers, a shift's two operands of one type like any other's. `==` and `!=` take numbers, `bool` and `char`, and `< <= > >=` take `char` too. `&&` and `||` take `bool`, and `!` a `bool` or an integer, whose bits it flips. `-x` takes a float or an integer with a sign.
 
 ```
 let n = 5_i32
@@ -509,7 +513,7 @@ print("{{ and }}")                   // a literal brace
 ```
 
 - A string closes on the line it opens on. Its escapes are Rust's: `\n`, `\r`, `\t`, `\\`, `\"`, `\'`, `\0`, `\xNN` and `\u{...}`.
-- A character is written `'a'`, with the same escapes.
+- A character is written `'a'`, with the same escapes. Its type is `char`: one Unicode scalar value, stored in four bytes, compared as its number is, and turned into a `u32` only by `u32.from(c)`.
 - Substitutions are checked at compile time.
 - A value is turned into text by the `Show` trait, which can be derived.
 - Substitutions are evaluated at once, left to right. Their effects belong to the function the literal is written in.
@@ -526,7 +530,7 @@ struct Vec2 { x: f32, y: f32 }
 
 ### Closures
 
-Rust syntax. Capture is by reference; `move` captures by value. `return` is not allowed in a closure: it always exits the function it is written in.
+Rust syntax. Capture is by reference; `move` captures by value. `return` is not allowed in a closure: it always exits the function it is written in. Nor are `?` and `fail`: a closure runs to its last expression.
 
 A closure type is written like a function signature. How the closure is passed says what the callee may do with it, as for any value.
 
@@ -589,7 +593,7 @@ impl From[ParseError] for Error {
 let n = parse_int(text)?         // ParseError becomes Error
 ```
 
-`else` after an expression gives a default value or an exit. `catch` does the same for `Result` and gives the error a name. Both take a whole expression to their right and bind loosest, above assignment alone. `if let` binds a value if it is present.
+`else` after an expression gives a default value or an exit, for an `Option` and for a `Result`, whose error it drops. `catch` does the same for `Result` and gives the error a name. Both take a whole expression to their right and bind loosest, above assignment alone. `if let` binds a value if it is present: what an `Option` or a `Result` holds, by a name or by a pattern that matches every such value, and an `else` branch may follow.
 
 ```
 let w = player.weapon() else default_weapon()
@@ -747,7 +751,7 @@ fn update(w: &mut World) uses Clock, Out {
 
 - Threads: spawning as an effect, `Mutex`, whether async is needed.
 - Backend: platforms after Linux and macOS, debug info.
-- How the library reaches macOS, where a system call is no interface the system keeps: `syscall` is Linux's, and what a program asks of macOS it asks the system's library.
+- External functions with a variable number of arguments, as C's `open`.
 - Packages: fetching, versions and their pinning, the manifest's other keys.
 - Tooling: formatter, tests, the full list of built-in markers.
 - Strings: a form for text of several lines.
@@ -755,14 +759,8 @@ fn update(w: &mut World) uses Clock, Out {
 - Whether a source file whose name `use` cannot write, as `my-file.hype`, is an error.
 - Whether a binding may take a name that is already visible, as Rust's shadowing allows. Until it is decided it is an error.
 - Whether a `pub` item may name a private type in what it declares. Until it is decided it may.
-- The name of the character type. Until it is decided a character literal is not checked.
-- Whether a `match` arm that nothing reaches is an error.
-- What `if let` takes: an `Option` alone or a `Result` too, a pattern for the value, an `else`.
-- Whether `else` after a `Result` may drop its error unnamed.
-- Whether `?` and `fail` in a closure leave the closure, or are refused as `return` is.
-- How a function that is safe only under a condition says so, as there is no `unsafe fn`.
-- Whether a raw pointer is copied. Until it is decided it is.
-- Whether a must-close type may be the type argument of a generic function.
+- How a number that may be no character becomes a `char`.
+- Whether a trait may declare an `unsafe fn`. Until it is decided it may not.
 - Whether a struct's layout is promised to `unsafe` code.
 - Whether `main` may return a `Result`.
 - How a program reads its arguments and ends with a status of its own.

@@ -214,12 +214,12 @@ states each as the language's rule; this section keeps the reasons and the sourc
   beside the compiler, as Rust's sysroot, which makes `std` special. Cost: the key's shape is
   fixed before versions are designed.
 - **The library reaches Linux through one intrinsic**,
-  `@intrinsic fn syscall(number: usize, a: usize, b: usize, c: usize, d: usize, e: usize, f: usize) -> isize`,
-  callable in `unsafe` code, and builds `Out`, `Fs`, `Clock` and the heap on it. The executable
+  `@intrinsic unsafe fn syscall(number: usize, a: usize, b: usize, c: usize, d: usize, e: usize, f: usize) -> isize`,
+  and builds `Out`, `Fs`, `Clock` and the heap on it. The executable
   stays static and holds no outside code, as Go calls the Linux kernel directly, whose system
-  calls are a stable interface (research: Platforms). An `extern fn` names a function of
-  a C library, so it is an error at `hype build` until an executable links one, which on
-  Linux waits for dynamic linking and its proposal. Refused: the C library linked now, a dynamic
+  calls are a stable interface (research: Platforms). An external function names one of
+  a C library, so on Linux a call of one is an error at `hype build`, until dynamic linking
+  and its proposal. Refused: the C library linked now, a dynamic
   executable before anything prints; a closed list of functions written in the compiler, a
   compiler change for each new one. Cost: the library holds code for each system.
 - **A panic prints `path:line:col: panic: message` on standard error and exits with status
@@ -395,6 +395,115 @@ states each as the language's rule; this section keeps the reasons and the sourc
   Refused: the view's rule where the call names a concrete view, one method under two
   signatures, where moving code to a generic changes what it borrows. Cost: through a trait a
   view keeps `self` borrowed, and offers an inherent method where the longer lifetime matters.
+- **A `match` arm that nothing reaches is an error**, the arm that covers it a note, and so is
+  a side of `A | B` another covers: a second `Shape.Empty`, a `_` after every variant. A `_`
+  that could run for no value would also take a variant added later without a word. As Zig
+  refuses a duplicate prong and an `else` where "all cases already handled", and Go a duplicate
+  `case` ([Go specification: switch statements](https://go.dev/ref/spec#Switch_statements));
+  Rust and Swift warn, and Hype has no warning. Refused: silence, where the compiler knows of
+  code that cannot run. Cost: an arm a change above it made dead is deleted before the file
+  compiles.
+- **`else` after an expression takes an `Option` or a `Result`**, and on a `Result` drops the
+  error as `.drop()` would: an error that is must-close refuses `else` and takes `catch`. The
+  `else` is the mark that a failure was replaced, as `DESIGN.md` writes
+  `load("a.toml") else default_config()`. As Rust's `unwrap_or` on both types and Zig's
+  `x catch default`, which name no error. Refused: `else` for an `Option` alone and `catch`
+  for every `Result`, as Zig keeps `orelse` and `catch` apart, where the default on a failure
+  names an `e` nobody reads. Cost: on a `Result`, `x else d` and `x catch e { d }` are one
+  thing where `e` goes unused.
+- **`if let` unwraps**: `if let PATTERN = value { … } else { … }`, the value an `Option` or a
+  `Result`, the pattern one for what it holds that matches every such value, as a `let`
+  pattern must, and with its `else` an expression as `if` is. A `Result`'s error is dropped as
+  after `else`. As Swift's optional binding
+  ([Swift: optional binding](https://docs.swift.org/swift-book/documentation/the-swift-programming-language/thebasics/#Optional-Binding)).
+  One variant of another enum is tested by `match`. Refused: a name on an `Option` and no more,
+  `DESIGN.md`'s one example to the letter, where the absent case needs a second construct; any
+  pattern that can fail, as Rust's `if let Some(p) = …`, under which `DESIGN.md`'s
+  `if let p = world.find(id)` binds the `Option` itself. Cost: no one-line test of a single
+  variant.
+- **`?` and `fail` are refused in a closure, as `return` is**: nothing leaves a closure before
+  its last expression, and no closure's result is inferred from the errors inside it, where a
+  function's is wrapped by the return type it writes. A fallible sequence is a named function,
+  which fits where a closure does, or a `match` or an `else` a step. As Kotlin refuses a bare
+  `return` in a lambda
+  ([Kotlin: returns and jumps](https://kotlinlang.org/docs/returns.html#return-to-labels)). The
+  narrower rule, which widens without breaking a program. Refused: the two ending the closure,
+  as Rust's `?` and Swift's `try` do, where two exits behave unlike the third and a closure
+  passed for a generic `R` has nothing that fixes its wrapping. Cost: a closure that captures
+  and runs several fallible steps has no short form.
+- **A function that is safe only under a condition is an `unsafe fn`**: declared only in a
+  package that allows `unsafe`, called only in an `unsafe` block, and no value of a `fn(…)`
+  type, which is called outside one. Its body is ordinary code and writes its own `unsafe`
+  blocks: the mark speaks of callers alone. An intrinsic that needs a block is declared so in
+  the library, `@intrinsic unsafe fn syscall(…)`, and the compiler holds no list of them. As
+  Rust's `unsafe fn`, whose 2024 edition warns of an unsafe operation in such a body outside a
+  block
+  ([edition guide: `unsafe_op_in_unsafe_fn`](https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html)),
+  and D's `@system`. Refused: no mark, where an unchecked read looks as any call, "all
+  language guarantees hold for code without `unsafe`" rests on what each library exports, and
+  `DESIGN.md`'s `raw_alloc` cannot be declared. Cost: one more word before `fn`.
+- **An external function is written `unsafe extern fn`**, and a bare `extern fn` is an error
+  that names the fix: a call needs an `unsafe` block exactly where the declaration says
+  `unsafe`, for a function of the library, an intrinsic and an external function alike, and a
+  search for the word finds every place trust is given. As Rust: "Starting with the 2024
+  Edition, it is now required to include the `unsafe` keyword on an `extern` block", as "it is
+  the responsibility of the author of the `extern` block to ensure that the signatures are
+  correct"
+  ([edition guide: unsafe `extern`](https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-extern.html)).
+  Refused: `extern` implying it, as Zig and Rust before 2024, two cases in the rule for which
+  call needs a block; a `safe extern fn` beside it, as Rust 2024's `safe fn`, a second kind of
+  trust that a function around the call already states. Cost: a word that tells nothing new,
+  and every `extern fn` written so far is rewritten.
+- **A raw pointer is copied, `*T` and `*mut T` alike**: it owns nothing, drops nothing and
+  records no loan, as `DESIGN.md`'s example uses `p` three times. Two `*mut T` to one place
+  exist, and the `unsafe` block that writes through one answers for it. As Rust, whose
+  `*const T` and `*mut T` are `Copy`
+  ([std: `pointer`](https://doc.rust-lang.org/std/primitive.pointer.html)), C and Zig. Refused:
+  `*mut T` moved as `&mut T` is, a uniqueness no check holds past the first method that returns
+  a pointer.
+- **The library asks what it is built for, and holds each system's code as a module**: `std`
+  declares `Target`, `Arch` and `Os` and `@intrinsic fn target() -> Target`, a value known at
+  compile time, and `comptime if target().os == Os.Macos { macos.write(…) } else { … }` picks.
+  `sys/linux.hype`, over `syscall`, and `sys/macos.hype`, over `unsafe extern fn`s of the
+  system's library, are modules as any other, checked on every machine; the branch not taken
+  alone is not. On macOS an external function that is reached is an import the loader binds, as
+  the runtime's `write` and `_exit` are, and a `syscall` that is reached is
+  `CodegenError::NoSyscall`, as an external function reached on Linux is `NoExtern`. `check`
+  and `interpret` take `--target` as `build` does. As Zig's `builtin.os.tag`
+  ([Zig: compile variables](https://ziglang.org/documentation/master/#Compile-Variables)), and
+  as Go calls the kernel on Linux and `libSystem` on macOS (research: Platforms). Refused: an
+  attribute on an item, as Rust's `#[cfg(target_os)]`, and a file's name, as Go's `_linux.go`
+  ([Go: build constraints](https://pkg.go.dev/cmd/go#hdr-Build_constraints)): under both a
+  machine checks no system's code but its own, and "a file declares a name once" or "the path
+  in `use` matches the path to the file" gains an exception. Cost: `comptime` bindings and
+  `comptime if` land in batch 13, before the heap; a name the system's library lacks is found
+  by the loader, as compiling reads nothing of the machine; and a variadic function is not
+  declared, as Apple passes those arguments on the stack
+  ([Apple: writing arm64 code](https://developer.apple.com/documentation/xcode/writing-arm64-code-for-apple-platforms)),
+  so `open` with a mode waits and a file is created by `creat`.
+- **A type parameter takes a must-close type only where it is marked `@must_close`**:
+  `fn unwrap[@must_close T](self: Option[T]) -> T`. Under the mark a `T` is held to the
+  must-close rule, handed on and never dropped, copied or overwritten, and checked once; a
+  parameter without it refuses a must-close type where the argument is written, as
+  `Vec[File]`. Every type parameter alike: a function's, a type's, as
+  `enum Option[@must_close T]`, an impl's, and `Self` of a trait, as `@must_close trait Show`.
+  A type offers two impl blocks, what never drops for every `T` and the rest, and a method
+  named in both is an error. As Swift 6, where "generic parameters now conform to `Copyable`
+  by default" and `T: ~Copyable` lifts it, on an extension too
+  ([SE-0427](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0427-noncopyable-generics.md));
+  Austral's parameters state a universe, `Type` for either. Refused: a must-close type as the
+  argument of a type alone, where an `Option[File]` has no method and a `File` no `Show`; the
+  rule checked at each instance, where a generic function is no longer checked once and the
+  error names library code. Cost: every generic item of the library chooses, and a `Vec` of
+  files waits for one written under the mark.
+- **The character type is `char`**: one Unicode scalar value in four bytes, never a surrogate,
+  copied, compared by its number with `==` and `<` and their kin, and made a `u32` only by
+  `u32.from(c)`. Lowercase with `bool` and the numbers, the other scalar values the language
+  names. As Rust's `char`
+  ([std: `char`](https://doc.rust-lang.org/std/primitive.char.html)), whose literal and
+  escapes `DESIGN.md` takes. Refused: `Char`, beside `Str`, the one scalar with a capital;
+  `rune`, Go's word, where `DESIGN.md` says character throughout. Cost: C's `char` is a byte,
+  and a `Str` is still indexed by bytes.
 - **A destructor is the method of an `@lang` trait**:
   `impl Destroy for Vec[T, A] { fn destroy(self: &mut Self) { … } }`, as Rust's `Drop`
   ([std: `Drop`](https://doc.rust-lang.org/std/ops/trait.Drop.html)). It runs where the value's
@@ -454,7 +563,7 @@ states each as the language's rule; this section keeps the reasons and the sourc
 | `hype_collections` | Typed ids and tables, bit sets, the hasher, the ordered map, interners | — |
 | `hype_source` | Source files, spans, line and column, and the report that points into them | collections |
 | `hype_syntax` | Lexer, `Tokens`, parser, `Ast`, the tree dump | collections, source |
-| `hype_sema` | `Program`: packages and their manifests, definitions, types, `Hir`, `Mir`, moves, drops and borrows, layout, the interpreter, comptime | syntax and below |
+| `hype_sema` | `Program`: packages and their manifests, definitions, types, `Hir`, `Mir`, moves, drops and borrows, layout, the interpreter, comptime | syntax and below, target |
 | `hype_target` | `Target`: the architecture and the system an executable runs on | — |
 | `hype_link` | Code and data with relocations → the bytes of an executable; one file a format | collections, target |
 | `hype_codegen` | `Mir` → machine code, one folder an architecture | sema and below, link, target |
@@ -464,7 +573,7 @@ states each as the language's rule; this section keeps the reasons and the sourc
 ```text
 hype_collections → hype_source → hype_syntax → hype_sema → hype_codegen → hype_driver
 hype_collections, hype_target → hype_link → hype_codegen
-hype_target → hype_codegen, hype_driver
+hype_target → hype_sema, hype_codegen, hype_driver
 ```
 
 - **A crate boundary sits where data crosses it in one direction.** `Ast` goes up from syntax;
@@ -696,8 +805,8 @@ impl SyntaxError { pub fn diagnostic(&self, file: FileId) -> Diagnostic; }
 
 ```rust
 // program/mod.rs — everything known about the packages being compiled. The one owner.
-#[derive(Default)]
 pub struct Program {
+    target: Target,                                     // what `target()` answers
     files: Table<SourceFile>,
     asts: SideTable<SourceFile, Ast>,
     symbols: StrInterner,
@@ -717,6 +826,7 @@ pub struct Program {
     errors: Vec<SemaError>,
 }
 impl Program {
+    pub fn new(target: Target) -> Self;
     pub fn add_package(&mut self, manifest: SourceFile) -> PackageId;                                // parses it
     pub fn dependencies(&self, package: PackageId) -> &[Dependency];             // what its manifest lists
     pub fn add_dependency(&mut self, from: PackageId, name: Symbol, to: PackageId);
@@ -932,7 +1042,7 @@ pub enum LinkError { Unsupported(Target), TooLarge }
 
 // hype_codegen
 pub fn compile(program: &Program, entry: DefId, target: Target) -> Result<Object, CodegenError>;
-pub enum CodegenError { Unsupported(Target), NoExtern { callee: DefId }, FrameTooLarge { def: DefId }, FunctionTooLarge { def: DefId } }
+pub enum CodegenError { Unsupported(Target), NoExtern { callee: DefId }, NoSyscall { caller: DefId }, FrameTooLarge { def: DefId }, FunctionTooLarge { def: DefId } }
 // aarch64/ — one file a type.
 pub(crate) struct Reg(u8);  pub(crate) struct FpReg(u8);
 pub(crate) enum Inst { /* an instruction form a variant */ }      impl Inst { pub(crate) fn encode(self) -> [u8; 4]; }
@@ -1259,8 +1369,9 @@ with its item.
 
 Each waits for its own proposal, after what it stands on: an optimizing backend (an SSA form, a
 register allocator, inlining), a second architecture and Windows's executable format, an
-`extern fn` of a C library and on Linux the dynamic linking it needs, debug info, fetching packages, the formatter,
-`@test` and a test runner, threads, a language server.
+external function on Linux and the dynamic linking it needs, one of a library other than the
+system's on macOS, a variadic one, debug info, fetching packages, the formatter, `@test` and a
+test runner, threads, a language server.
 
 ## Open questions
 
@@ -1271,21 +1382,8 @@ Small; `DESIGN.md` lists each under "Not decided yet", and each is asked when it
   Whether a binding may take a name that is already visible. Until it is decided it is an
   error. Whether a `pub` item may name a private type in what it declares. Until it is decided
   it may.
-- **Batch 8.** Whether an arm nothing reaches is an error.
-- **Batch 11.** What `if let` takes: an `Option` alone or a `Result` too, a pattern for the
-  value, an `else`. Whether `else` after a `Result` may drop its error unnamed, as
-  `DESIGN.md`'s `load("a.toml") else default_config()` does.
-- **Batch 12.** Whether `?` and `fail` in a closure leave the closure, or are refused as
-  `return` is.
-- **Batch 13.** How a function that is safe only under a condition says so, as there is no
-  `unsafe fn`: until it is decided only an `extern fn` and an intrinsic the compiler knows
-  need an `unsafe` block. Whether a raw pointer is copied: until it is decided it is, as
-  `DESIGN.md`'s example uses `p` three times. How the library reaches macOS, where `syscall`
-  has no meaning the system keeps: until it is decided `syscall` is Linux's alone.
-- **Batch 14.** Whether a must-close type may be the type argument of a generic function, and
-  how such a function says it never drops one.
-- **Batch 15.** The name of the character type, which `DESIGN.md` has a literal for and no
-  name. Until it is decided a character literal is not checked.
+- **Batch 13.** Whether a trait may declare an `unsafe fn`: until it is decided it may not.
+- **Batch 15.** How a number that may be no character becomes a `char`.
 - **Later.** Whether a struct's layout is promised to `unsafe` code. Whether `main` may return a
   `Result`. How a program reads its arguments and ends with a status of its own.
 
@@ -1341,7 +1439,8 @@ every feature lands in the interpreter and, from batch 6, in the backend in the 
   inside one, `A | B`. `match`: its arms, the usefulness check, the lowering to `Switch`. Tests:
   each pattern form to its exact `Hir`; a missing variant named in the error, a missing nested
   one, a missing number with no `_`; the two sides of `A | B` binding different names; a `let`
-  pattern that can fail.
+  pattern that can fail; an arm written twice, a `_` after every variant and a side of `A | B`
+  that another covers, each the error with its note.
 - [ ] `defer`: the call runs at every exit of its block but a panic, the last written first,
   before the block's drops. Tests: the order printed at a fall off the end, a `break`, a
   `continue` and a `return`, two `defer`s each; one in a loop body runs every turn.
@@ -1411,25 +1510,50 @@ every feature lands in the interpreter and, from batch 6, in the backend in the 
   inner type; `fail`; `?`, through `From` where the error types differ; `else`; `catch`;
   `if let`. Tests: each line of `DESIGN.md`'s Errors section to its `Hir` or its error; `?` on an
   `Option` in a function that returns a `Result`; a value already of the outer type is not
-  wrapped twice.
+  wrapped twice; `else` after a `Result`; `if let` on an `Option` and on a `Result`, with a
+  tuple pattern, with an `else` as a value, and on a value that is neither, refused.
 - [ ] `for`: `a..b` as a `Range`, the two iteration traits, the lowering to `loop` and `match`.
   Tests: `0..0` and `0..1`; over `&` and `&mut` of an array; `break` and `continue` inside.
 
 ## Batch 12: Closures
 
 - [ ] `|p| …` and `move |…| …`: a capture by reference, by `&mut` where the body changes it, by
-  value under `move`; the closure's struct and function; `return` inside refused. Tests: the
-  captures of each closure of `DESIGN.md`'s example, exactly.
+  value under `move`; the closure's struct and function; `return`, `?` and `fail` inside
+  refused. Tests: the captures of each closure of `DESIGN.md`'s example, exactly; each of the
+  three in a closure, its error.
 - [ ] `fn(…) -> R` types taken as `&fn`, `&mut fn` and `fn`; a closure or a plain function
   given where one is expected; the call through the pair. Tests: each line of that example to
   its error or to none; a closure that outlives what it borrows, the exact `BorrowError`.
 
-## Batch 13: Unsafe code, allocators and destructors
+## Batch 13: Unsafe code, the target, allocators and destructors
 
-- [ ] `*T` and `*mut T`, `*p` inside `unsafe`; `@intrinsic`, and the first of them: `size_of`,
-  `align_of` and the pointer methods, which move a pointer by elements and change what it
-  points to, as `DESIGN.md` has no pointer operator but `*p` and no `as`. Tests: one case for
-  each `Undefined`, exact; an `@intrinsic` the compiler does not know.
+- [ ] `*T` and `*mut T`, copied, `*p` inside `unsafe`; `unsafe fn`, which the parser and
+  `Node::Fn` gain; `@intrinsic`, and the first of them: `size_of`, `align_of` and the pointer
+  methods, each an `unsafe fn` where it has a condition, which move a pointer by elements and
+  change what it points to, as `DESIGN.md` has no pointer operator but `*p` and no `as`. Tests:
+  one case for each `Undefined`, exact; an `@intrinsic` the compiler does not know; an `unsafe
+  fn` called outside a block, declared in a package without `unsafe = true` and given where a
+  `fn()` is expected, each its error; an operation that needs a block in the body of one, outside
+  a block, refused.
+- [ ] An external function is written `unsafe extern fn`: `Linkage` and the new mark checked
+  together, every `extern fn` of the tests, the corpus, `README.md` and the editor grammars
+  rewritten. Tests: a bare `extern fn`, its error and the fix it names.
+- [ ] `comptime` bindings, in a module and in a function: `comptime::eval`, bytes to `Value`;
+  the cycle and the two bounds as errors; a panic and `Outcome::Undefined` as errors at the
+  binding; what names the `Mir` of an expression, which `Machine::call` takes by its instance
+  and no `BodyKey` holds; a result as data of the executable. Tests: a binding that calls a
+  function; two that need each other; one that runs past its fuel; a table read at run time on
+  the interpreter and the backend.
+- [ ] `comptime if`: the branch not taken is not checked. Tests: an error in the branch not
+  taken is not reported; a condition that is no comptime value.
+- [ ] The target: `Program::new(target)`; `std`'s `Target`, `Arch` and `Os`, `@lang` items the
+  compiler builds `target()`'s answer from; `--target` on `check` and `interpret`, which a
+  machine that is no `Target` must pass, as for `build`; on macOS an external function that is
+  reached is an import of the system's library, and a `syscall` that is reached
+  `CodegenError::NoSyscall`. Tests: a `run/` case that prints its system through `comptime if`,
+  on each target; a `build/` case for macOS whose imports are exactly the runtime's and the one
+  function it calls; `syscall` reached on macOS and an external function reached on Linux, each
+  its error, and neither where the other system's branch holds it.
 - [ ] The destructor trait, `LangItem::Destroy`; `elaborate.rs`: where each drop runs, the flag of a
   value moved on some paths, locals in reverse of their declaration and a struct's fields in
   order, as Rust. Tests: the exact `Mir` after elaboration of a move on one branch; the order
@@ -1438,7 +1562,8 @@ every feature lands in the interpreter and, from batch 6, in the backend in the 
   that declares an effect, a `@derive(Copy)` beside one, a field moved out of one: each its
   exact error.
 - [ ] `syscall`, in the interpreter as `Outcome::Extern` and in the backend as `svc`; `Heap`,
-  `heap_alloc` and `heap_free`, the runtime's block, the library's allocator over `mmap`; the
+  `heap_alloc` and `heap_free`, the runtime's block, the library's allocator over `mmap`, which
+  `sys/linux.hype` asks of the kernel and `sys/macos.hype` of the system's library; the
   allocator trait, and allocation through `&A`. Tests: the allocator on a state of the test's
   own, in the interpreter: sizes at each class boundary, a block freed and given again,
   alignments of 1 to 4096; a `run/` case that allocates and frees past one `mmap`.
@@ -1464,14 +1589,25 @@ every feature lands in the interpreter and, from batch 6, in the backend in the 
 - [ ] `@must_close`: a type that holds one is one; the check in the move dataflow, `.drop()`
   refused, a pattern that takes one apart. Tests: `DESIGN.md`'s `read` and `bad`; a value closed
   on one branch alone; one taken apart outside its module; a destructor on one; an `Option` of
-  one left unclosed.
-- [ ] `std`'s `Out`, `Fs` and `Clock` over `syscall`, and the driver's table of answers for
-  `hype interpret`. Tests: `run/` cases that write, that read a file of the case's folder, and
-  that replace `Out` with a buffer and print what it caught; a system call outside the table,
-  its exact error.
+  one left unclosed; `else` and `if let` on a `Result` whose error is one, refused.
+- [ ] `@must_close` on a type parameter and on a trait, which the parser, `Node::TypeParam` and
+  `Node::Trait` gain; `Option` and `Result` marked, their impls in two blocks. Tests:
+  `Vec[File]` and a `File` passed for an unmarked `T`, each its error where it is written; a
+  `T` dropped, overwritten and left unused under the mark, each its error in the generic body;
+  `unwrap` on an `Option[File]` allowed and `unwrap_or` not found; a method in both blocks; an
+  impl of an unmarked trait for `File`.
+- [ ] `std`'s `Out`, `Fs` and `Clock` over `sys`, and the driver's table of answers for
+  `hype interpret`: Linux's system calls by number, macOS's functions by name. Tests: `run/`
+  cases that write, that read a file of the case's folder, and that replace `Out` with a buffer
+  and print what it caught; a system call and an external function outside the table, each its
+  exact error.
 
 ## Batch 15: Text
 
+- [ ] `char`: the name, `TyKind::Char` in four bytes, a character literal checked and matched,
+  its comparisons, `u32.from(c)`. Tests: the layout; each escape to its exact number;
+  `'a' < 'b'` and a `match` on one, on both engines; a `char` beside a `u32` under `==`,
+  refused.
 - [ ] `Fmt`: a literal with substitutions is a `Fmt` of its pieces and its borrowed arguments,
   evaluated left to right where it is written, and a literal with none is one where a `Fmt` is
   expected; `:.2`, `:x` and `:5` checked against the argument's type. `Show` and `Writer` in
@@ -1486,18 +1622,12 @@ every feature lands in the interpreter and, from batch 6, in the backend in the 
 
 ## Batch 16: Comptime
 
-- [ ] `comptime` bindings, in a module and in a function: `comptime::eval`, bytes to `Value`;
-  the cycle and the two bounds as errors; a panic, a call with an effect and
-  `Outcome::Undefined` as errors at the binding; what names the `Mir` of an expression, which
-  `Machine::call` takes by its instance and no `BodyKey` holds; a result as data of the
-  executable. Tests: a binding that calls a function; two that
-  need each other; one that runs past its fuel; one that calls a function that `uses Clock`; a
-  table read at run time on the interpreter and the backend.
+- [ ] A call with an effect in a `comptime` binding is an error at the binding. Tests: one that
+  calls a function that `uses Clock`.
 - [ ] A comptime value as a type's argument; equal values, one type. Tests: `Array[u8, MAX]`
   against `Array[u8, 64]`; a `let` value refused.
-- [ ] `comptime if` and `comptime for`: the branch not taken is not checked, the loop is
-  unrolled, to a bound on its turns set with this item. Tests: an error in the branch not taken
-  is not reported; the `Hir` of a loop over three fields; a loop past the bound.
+- [ ] `comptime for`: the loop is unrolled, to a bound on its turns set with this item. Tests:
+  the `Hir` of a loop over three fields; a loop past the bound.
 - [ ] Reflection: `Type` values, `T.name`, `T.fields`, `T.variants`, `T.is_copy`,
   `T.is_number`, `x.get(f)`, `x.field(name)`. Such a function is checked for each instance,
   through `BodyKey::Instance`, and its error names the instance. Tests: `DESIGN.md`'s `debug`

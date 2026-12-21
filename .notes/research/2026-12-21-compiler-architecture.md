@@ -125,6 +125,14 @@ Facts the architecture proposal cites. Each names its source; nothing here is a 
 - **Rust's derive bounds each type parameter by the derived trait**: `#[derive(PartialEq)]` on
   `struct Foo<T>` gives `impl<T: PartialEq> PartialEq for Foo<T>`
   ([reference: derive](https://doc.rust-lang.org/reference/attributes/derive.html)).
+- **Rust 2024 has every `extern` block say `unsafe`**: "Starting with the 2024 Edition, it is now
+  required to include the `unsafe` keyword on an `extern` block", which "helps to emphasize that
+  it is the responsibility of the author of the `extern` block to ensure that the signatures are
+  correct"; an item inside may be marked `safe`, and one with no mark "defaults to unsafe"
+  ([edition guide: unsafe `extern`](https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-extern.html)).
+  The same edition warns, and does not refuse, an unsafe operation in the body of an `unsafe fn`
+  outside a block
+  ([edition guide: `unsafe_op_in_unsafe_fn`](https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html)).
 - **Zig refuses a name that hides another**: "Identifiers are never allowed to "hide" other
   identifiers by using the same name"
   ([Zig: shadowing](https://ziglang.org/documentation/master/#Shadowing)).
@@ -175,6 +183,14 @@ Facts the architecture proposal cites. Each names its source; nothing here is a 
   and goes through `libSystem` on macOS from Go 1.12, as raw system calls "are not a supported
   ABI on Darwin"
   ([commit](https://go.googlesource.com/sys/+/45d26eb94bf33c7922ce3a86c8e5428d9d5193b1)).
+- **Apple's arm64 convention passes a variadic argument on the stack**, where the standard one
+  uses registers first: "Assign the variadic argument to the appropriate number of 8-byte stack
+  slots"
+  ([Apple: writing arm64 code for Apple platforms](https://developer.apple.com/documentation/xcode/writing-arm64-code-for-apple-platforms)).
+  A declaration that passes every argument in a register does not call `open` with a mode.
+- **Go picks a file by its name**: a file named `*_GOOS`, `*_GOARCH` or `*_GOOS_GOARCH` has an
+  implicit build constraint for that system
+  ([Go: build constraints](https://pkg.go.dev/cmd/go#hdr-Build_constraints)).
 - **macOS on Apple silicon runs native arm64 code only with a signature**; an ad-hoc one made by
   the linker is enough
   ([Apple platform security](https://support.apple.com/guide/security/secebb113be1/web)).
