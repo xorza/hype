@@ -1,0 +1,860 @@
+use alloc::vec::Vec;
+
+use hyperion_collections::index;
+use hyperion_source::Span;
+
+use crate::error::{SyntaxError, SyntaxErrorKind};
+use crate::token::TokenKind as K;
+use crate::tokens::Tokens;
+
+/// Every token but the closing `Eof`, as its kind and its text, and the errors.
+fn lex(text: &str) -> (Vec<(K, &str)>, Vec<SyntaxError>) {
+    let mut errors = Vec::new();
+    let tokens = Tokens::lex(text, &mut errors);
+    let mut pairs: Vec<_> = tokens
+        .ids()
+        .map(|id| (tokens.get(id).kind, tokens.text(text, id)))
+        .collect();
+    assert_eq!(pairs.pop(), Some((K::Eof, "")));
+    let eof = tokens.ids().last().unwrap();
+    assert_eq!(index::to_usize(tokens.get(eof).start), text.len());
+    (pairs, errors)
+}
+
+fn tokens(text: &str) -> Vec<(K, &str)> {
+    let (tokens, errors) = lex(text);
+    assert_eq!(errors, [], "{text:?}");
+    tokens
+}
+
+fn kinds(text: &str) -> Vec<K> {
+    tokens(text).into_iter().map(|(kind, _)| kind).collect()
+}
+
+fn error(kind: SyntaxErrorKind, start: u32, end: u32) -> SyntaxError {
+    SyntaxError {
+        kind,
+        at: Span::new(start, end),
+    }
+}
+
+#[test]
+fn text_with_no_token_is_eof_alone() {
+    for text in ["", " ", "\n\n", "// a comment", "  // one\n\t// two\r\n"] {
+        assert_eq!(tokens(text), [], "{text:?}");
+    }
+}
+
+#[test]
+fn every_word_and_mark_is_one_token() {
+    let cases = [
+        ("break", K::KwBreak),
+        ("catch", K::KwCatch),
+        ("comptime", K::KwComptime),
+        ("continue", K::KwContinue),
+        ("defer", K::KwDefer),
+        ("dyn", K::KwDyn),
+        ("effect", K::KwEffect),
+        ("else", K::KwElse),
+        ("enum", K::KwEnum),
+        ("extern", K::KwExtern),
+        ("fail", K::KwFail),
+        ("false", K::KwFalse),
+        ("fn", K::KwFn),
+        ("for", K::KwFor),
+        ("if", K::KwIf),
+        ("impl", K::KwImpl),
+        ("in", K::KwIn),
+        ("let", K::KwLet),
+        ("loop", K::KwLoop),
+        ("match", K::KwMatch),
+        ("move", K::KwMove),
+        ("mut", K::KwMut),
+        ("pub", K::KwPub),
+        ("return", K::KwReturn),
+        ("struct", K::KwStruct),
+        ("trait", K::KwTrait),
+        ("true", K::KwTrue),
+        ("unsafe", K::KwUnsafe),
+        ("use", K::KwUse),
+        ("uses", K::KwUses),
+        ("while", K::KwWhile),
+        ("with", K::KwWith),
+        ("x", K::Ident),
+        ("Player", K::Ident),
+        ("snake_case_2", K::Ident),
+        ("_x", K::Ident),
+        ("__", K::Ident),
+        ("self", K::Ident),
+        ("Self", K::Ident),
+        ("i32", K::Ident),
+        ("iff", K::Ident),
+        ("_", K::Underscore),
+        ("7", K::Int),
+        ("0xff_u8", K::Int),
+        ("1.5", K::Float),
+        ("1e9", K::Float),
+        ("'a'", K::Char),
+        ("(", K::LParen),
+        (")", K::RParen),
+        ("[", K::LBracket),
+        ("]", K::RBracket),
+        ("{", K::LBrace),
+        ("}", K::RBrace),
+        (",", K::Comma),
+        (".", K::Dot),
+        ("..", K::DotDot),
+        ("..=", K::DotDotEq),
+        (":", K::Colon),
+        ("@", K::At),
+        ("?", K::Question),
+        ("->", K::Arrow),
+        ("=>", K::FatArrow),
+        ("=", K::Eq),
+        ("==", K::EqEq),
+        ("!", K::Bang),
+        ("!=", K::BangEq),
+        ("<", K::Lt),
+        ("<=", K::LtEq),
+        (">", K::Gt),
+        (">=", K::GtEq),
+        ("+", K::Plus),
+        ("+=", K::PlusEq),
+        ("-", K::Minus),
+        ("-=", K::MinusEq),
+        ("*", K::Star),
+        ("*=", K::StarEq),
+        ("/", K::Slash),
+        ("/=", K::SlashEq),
+        ("%", K::Percent),
+        ("%=", K::PercentEq),
+        ("&", K::Amp),
+        ("&&", K::AmpAmp),
+        ("&=", K::AmpEq),
+        ("|", K::Pipe),
+        ("||", K::PipePipe),
+        ("|=", K::PipeEq),
+        ("^", K::Caret),
+        ("^=", K::CaretEq),
+        ("<<", K::Shl),
+        ("<<=", K::ShlEq),
+        (">>", K::Shr),
+        (">>=", K::ShrEq),
+    ];
+    for (text, kind) in cases {
+        assert_eq!(tokens(text), [(kind, text)], "{text}");
+        // The same between blanks, and against a neighbour that is no part of it.
+        let spaced = std::format!(" {text}\t");
+        assert_eq!(tokens(&spaced), [(kind, text)], "{text}");
+        let beside = std::format!("({text})");
+        assert_eq!(
+            tokens(&beside),
+            [(K::LParen, "("), (kind, text), (K::RParen, ")")],
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn a_mark_is_the_longest_that_fits() {
+    assert_eq!(kinds("..."), [K::DotDot, K::Dot]);
+    assert_eq!(kinds("..=="), [K::DotDotEq, K::Eq]);
+    assert_eq!(kinds("&&&"), [K::AmpAmp, K::Amp]);
+    assert_eq!(kinds("|||"), [K::PipePipe, K::Pipe]);
+    assert_eq!(kinds("-->"), [K::Minus, K::Arrow]);
+    assert_eq!(kinds("==>"), [K::EqEq, K::Gt]);
+    assert_eq!(kinds("!=="), [K::BangEq, K::Eq]);
+    assert_eq!(kinds("<<<="), [K::Shl, K::LtEq]);
+    assert_eq!(kinds(">>>="), [K::Shr, K::GtEq]);
+    assert_eq!(kinds("a/b"), [K::Ident, K::Slash, K::Ident]);
+    // Two slashes are a comment, wherever they stand.
+    assert_eq!(kinds("a//b"), [K::Ident]);
+    assert_eq!(kinds("a / /b"), [K::Ident, K::Slash, K::Slash, K::Ident]);
+}
+
+#[test]
+fn lines_of_design_md() {
+    assert_eq!(
+        tokens("fn load(path: &Str) -> Result[Config, Error] uses Fs     // may read files"),
+        [
+            (K::KwFn, "fn"),
+            (K::Ident, "load"),
+            (K::LParen, "("),
+            (K::Ident, "path"),
+            (K::Colon, ":"),
+            (K::Amp, "&"),
+            (K::Ident, "Str"),
+            (K::RParen, ")"),
+            (K::Arrow, "->"),
+            (K::Ident, "Result"),
+            (K::LBracket, "["),
+            (K::Ident, "Config"),
+            (K::Comma, ","),
+            (K::Ident, "Error"),
+            (K::RBracket, "]"),
+            (K::KwUses, "uses"),
+            (K::Ident, "Fs"),
+        ]
+    );
+    assert_eq!(
+        tokens("let p: *mut u8 = raw_alloc(64_usize)"),
+        [
+            (K::KwLet, "let"),
+            (K::Ident, "p"),
+            (K::Colon, ":"),
+            (K::Star, "*"),
+            (K::KwMut, "mut"),
+            (K::Ident, "u8"),
+            (K::Eq, "="),
+            (K::Ident, "raw_alloc"),
+            (K::LParen, "("),
+            (K::Int, "64_usize"),
+            (K::RParen, ")"),
+        ]
+    );
+    assert_eq!(
+        tokens("@derive(Copy)\nstruct Vec2 { x: f32, y: f32 }\n"),
+        [
+            (K::At, "@"),
+            (K::Ident, "derive"),
+            (K::LParen, "("),
+            (K::Ident, "Copy"),
+            (K::RParen, ")"),
+            (K::Newline, "\n"),
+            (K::KwStruct, "struct"),
+            (K::Ident, "Vec2"),
+            (K::LBrace, "{"),
+            (K::Ident, "x"),
+            (K::Colon, ":"),
+            (K::Ident, "f32"),
+            (K::Comma, ","),
+            (K::Ident, "y"),
+            (K::Colon, ":"),
+            (K::Ident, "f32"),
+            (K::RBrace, "}"),
+            (K::Newline, "\n"),
+        ]
+    );
+    assert_eq!(
+        tokens("let dmg = world.find(id)?.weapon()?.damage"),
+        [
+            (K::KwLet, "let"),
+            (K::Ident, "dmg"),
+            (K::Eq, "="),
+            (K::Ident, "world"),
+            (K::Dot, "."),
+            (K::Ident, "find"),
+            (K::LParen, "("),
+            (K::Ident, "id"),
+            (K::RParen, ")"),
+            (K::Question, "?"),
+            (K::Dot, "."),
+            (K::Ident, "weapon"),
+            (K::LParen, "("),
+            (K::RParen, ")"),
+            (K::Question, "?"),
+            (K::Dot, "."),
+            (K::Ident, "damage"),
+        ]
+    );
+    assert_eq!(
+        kinds("run(move || store(name.move()))"),
+        [
+            K::Ident,
+            K::LParen,
+            K::KwMove,
+            K::PipePipe,
+            K::Ident,
+            K::LParen,
+            K::Ident,
+            K::Dot,
+            K::KwMove,
+            K::LParen,
+            K::RParen,
+            K::RParen,
+            K::RParen,
+        ]
+    );
+    assert_eq!(
+        kinds("players.for_each(|p| total += p.hp)"),
+        [
+            K::Ident,
+            K::Dot,
+            K::Ident,
+            K::LParen,
+            K::Pipe,
+            K::Ident,
+            K::Pipe,
+            K::Ident,
+            K::PlusEq,
+            K::Ident,
+            K::Dot,
+            K::Ident,
+            K::RParen,
+        ]
+    );
+    assert_eq!(
+        kinds("Shape.Circle { r } => 3.14 * r * r,"),
+        [
+            K::Ident,
+            K::Dot,
+            K::Ident,
+            K::LBrace,
+            K::Ident,
+            K::RBrace,
+            K::FatArrow,
+            K::Float,
+            K::Star,
+            K::Ident,
+            K::Star,
+            K::Ident,
+            K::Comma,
+        ]
+    );
+    assert_eq!(
+        kinds("if v < r.min || v > r.max { return false }"),
+        [
+            K::KwIf,
+            K::Ident,
+            K::Lt,
+            K::Ident,
+            K::Dot,
+            K::Ident,
+            K::PipePipe,
+            K::Ident,
+            K::Gt,
+            K::Ident,
+            K::Dot,
+            K::Ident,
+            K::LBrace,
+            K::KwReturn,
+            K::KwFalse,
+            K::RBrace,
+        ]
+    );
+    assert_eq!(
+        kinds("for i in 0..10_usize { q.hp -= 10_i32 }"),
+        [
+            K::KwFor,
+            K::Ident,
+            K::KwIn,
+            K::Int,
+            K::DotDot,
+            K::Int,
+            K::LBrace,
+            K::Ident,
+            K::Dot,
+            K::Ident,
+            K::MinusEq,
+            K::Int,
+            K::RBrace,
+        ]
+    );
+}
+
+/// Every fenced example of `DESIGN.md` lexes with nothing wrong and no token left unknown.
+#[test]
+fn design_md_examples_lex_clean() {
+    let design = include_str!("../../../../DESIGN.md");
+    let mut blocks = 0;
+    for (nth, block) in design.split("```").enumerate() {
+        // The odd pieces are inside a fence.
+        if nth % 2 == 1 {
+            let (tokens, errors) = lex(block);
+            assert_eq!(errors, [], "{block}");
+            assert!(!tokens.is_empty(), "{block}");
+            blocks += 1;
+        }
+    }
+    assert!(blocks > 0);
+}
+
+#[test]
+fn a_line_end_closes_a_statement_after_a_token_that_can_end_one() {
+    let enders = [
+        "a", "_", "1", "1.5", "'c'", "\"s\"", "true", "false", "f()", "a[0]", "{ }", "a?", "break",
+        "continue", "return",
+    ];
+    for ender in enders {
+        let text = std::format!("{ender}\nx");
+        let kinds = kinds(&text);
+        assert_eq!(kinds[kinds.len() - 2..], [K::Newline, K::Ident], "{ender}");
+        assert_eq!(kinds.iter().filter(|&&kind| kind == K::Newline).count(), 1);
+    }
+
+    let openers = [
+        "a +",
+        "a,",
+        "a =",
+        "a =>",
+        "f() ->",
+        "a:",
+        "f(",
+        "a[",
+        "{",
+        "a.",
+        "a ..",
+        "a ..=",
+        "fn",
+        "let",
+        "mut",
+        "else",
+        "a &&",
+        "!",
+        "@",
+        "fail",
+        "a <",
+        "a >",
+        "return a *",
+        "a |",
+        "in",
+        "a +=",
+        "use",
+        "uses",
+        "match",
+        "if",
+        "-",
+    ];
+    for opener in openers {
+        let text = std::format!("{opener}\nx");
+        assert!(!kinds(&text).contains(&K::Newline), "{opener}");
+    }
+}
+
+#[test]
+fn a_line_that_starts_with_a_dot_or_a_closing_bracket_continues() {
+    assert_eq!(
+        kinds("let total = price\n    .scale(2_i32)\n    .round()\n"),
+        [
+            K::KwLet,
+            K::Ident,
+            K::Eq,
+            K::Ident,
+            K::Dot,
+            K::Ident,
+            K::LParen,
+            K::Int,
+            K::RParen,
+            K::Dot,
+            K::Ident,
+            K::LParen,
+            K::RParen,
+            K::Newline,
+        ]
+    );
+    assert_eq!(
+        kinds("f(\n    a,\n    b\n)\n"),
+        [
+            K::Ident,
+            K::LParen,
+            K::Ident,
+            K::Comma,
+            K::Ident,
+            K::RParen,
+            K::Newline,
+        ]
+    );
+    assert_eq!(kinds("[\n    a\n]"), [K::LBracket, K::Ident, K::RBracket]);
+    assert_eq!(kinds("a\n..b"), [K::Ident, K::DotDot, K::Ident]);
+    // A comment and blank lines between change nothing.
+    assert_eq!(kinds("a\n\n  // c\n  .b"), [K::Ident, K::Dot, K::Ident]);
+    // A closing brace does not continue: a block's last statement ends at its line.
+    assert_eq!(
+        kinds("{\n    a\n}"),
+        [K::LBrace, K::Ident, K::Newline, K::RBrace]
+    );
+    assert_eq!(
+        kinds("a\n(b)"),
+        [K::Ident, K::Newline, K::LParen, K::Ident, K::RParen]
+    );
+}
+
+#[test]
+fn a_newline_token_is_the_first_line_end_after_the_statement() {
+    let starts = |text: &str| -> Vec<(K, u32)> {
+        let mut errors = Vec::new();
+        let tokens = Tokens::lex(text, &mut errors);
+        assert_eq!(errors, []);
+        tokens
+            .ids()
+            .map(|id| tokens.get(id))
+            .map(|token| (token.kind, token.start))
+            .collect()
+    };
+    // Blank lines and comments after a statement give one `Newline`, at the first line end.
+    assert_eq!(
+        starts("a // c\n\n// d\n\nb"),
+        [(K::Ident, 0), (K::Newline, 6), (K::Ident, 14), (K::Eof, 15)]
+    );
+    // Of `\r\n` it is the `\n`.
+    assert_eq!(
+        starts("a\r\nb\r\n"),
+        [
+            (K::Ident, 0),
+            (K::Newline, 2),
+            (K::Ident, 3),
+            (K::Newline, 5),
+            (K::Eof, 6)
+        ]
+    );
+    // None before the first token, and none where the text ends with no line end.
+    assert_eq!(starts("\n\na"), [(K::Ident, 2), (K::Eof, 3)]);
+}
+
+#[test]
+fn a_string_is_lexed_in_pieces() {
+    assert_eq!(
+        tokens(r#""hello""#),
+        [
+            (K::StrStart, "\""),
+            (K::StrText, "hello"),
+            (K::StrEnd, "\"")
+        ]
+    );
+    assert_eq!(tokens(r#""""#), [(K::StrStart, "\""), (K::StrEnd, "\"")]);
+    // Escapes and doubled braces stay in the text as written; `//` is no comment in a string.
+    assert_eq!(
+        tokens(r#""a\n\"b\u{e9} {{x}} // é""#),
+        [
+            (K::StrStart, "\""),
+            (K::StrText, r#"a\n\"b\u{e9} {{x}} // é"#),
+            (K::StrEnd, "\""),
+        ]
+    );
+    assert_eq!(
+        tokens(r#"print("{p.name}: {p.hp} hp")"#),
+        [
+            (K::Ident, "print"),
+            (K::LParen, "("),
+            (K::StrStart, "\""),
+            (K::SubstOpen, "{"),
+            (K::Ident, "p"),
+            (K::Dot, "."),
+            (K::Ident, "name"),
+            (K::SubstClose, "}"),
+            (K::StrText, ": "),
+            (K::SubstOpen, "{"),
+            (K::Ident, "p"),
+            (K::Dot, "."),
+            (K::Ident, "hp"),
+            (K::SubstClose, "}"),
+            (K::StrText, " hp"),
+            (K::StrEnd, "\""),
+            (K::RParen, ")"),
+        ]
+    );
+    // `{{` and `}}` around a substitution.
+    assert_eq!(
+        tokens(r#""{{{x}}}""#),
+        [
+            (K::StrStart, "\""),
+            (K::StrText, "{{"),
+            (K::SubstOpen, "{"),
+            (K::Ident, "x"),
+            (K::SubstClose, "}"),
+            (K::StrText, "}}"),
+            (K::StrEnd, "\""),
+        ]
+    );
+}
+
+#[test]
+#[expect(
+    clippy::literal_string_with_formatting_args,
+    reason = "Hyperion source, whose substitutions are written as Rust's"
+)]
+fn a_substitution_holds_brackets_and_a_format() {
+    // The braces of a block inside one are its own: the last `}` closes the substitution.
+    assert_eq!(
+        kinds(r#""{if a { b } else { c }}""#),
+        [
+            K::StrStart,
+            K::SubstOpen,
+            K::KwIf,
+            K::Ident,
+            K::LBrace,
+            K::Ident,
+            K::RBrace,
+            K::KwElse,
+            K::LBrace,
+            K::Ident,
+            K::RBrace,
+            K::SubstClose,
+            K::StrEnd,
+        ]
+    );
+    assert_eq!(
+        tokens(r#""{price:.2} {id:x}{n:5}""#),
+        [
+            (K::StrStart, "\""),
+            (K::SubstOpen, "{"),
+            (K::Ident, "price"),
+            (K::FmtSpec, ":.2"),
+            (K::SubstClose, "}"),
+            (K::StrText, " "),
+            (K::SubstOpen, "{"),
+            (K::Ident, "id"),
+            (K::FmtSpec, ":x"),
+            (K::SubstClose, "}"),
+            (K::SubstOpen, "{"),
+            (K::Ident, "n"),
+            (K::FmtSpec, ":5"),
+            (K::SubstClose, "}"),
+            (K::StrEnd, "\""),
+        ]
+    );
+    // A colon inside brackets is the expression's own.
+    assert_eq!(
+        kinds(r#""{f(P(x: 1)):>4}""#),
+        [
+            K::StrStart,
+            K::SubstOpen,
+            K::Ident,
+            K::LParen,
+            K::Ident,
+            K::LParen,
+            K::Ident,
+            K::Colon,
+            K::Int,
+            K::RParen,
+            K::RParen,
+            K::FmtSpec,
+            K::SubstClose,
+            K::StrEnd,
+        ]
+    );
+    assert_eq!(
+        tokens(r#""{a[i]}{'}'}""#),
+        [
+            (K::StrStart, "\""),
+            (K::SubstOpen, "{"),
+            (K::Ident, "a"),
+            (K::LBracket, "["),
+            (K::Ident, "i"),
+            (K::RBracket, "]"),
+            (K::SubstClose, "}"),
+            (K::SubstOpen, "{"),
+            (K::Char, "'}'"),
+            (K::SubstClose, "}"),
+            (K::StrEnd, "\""),
+        ]
+    );
+}
+
+#[test]
+fn what_is_wrong_in_a_string() {
+    use SyntaxErrorKind::{InvalidEscape, LoneBrace, UnknownEscape};
+    // `\q` is bytes 2..4, the `}` byte 5, `\x9` bytes 7..10.
+    let (tokens, errors) = lex(r#""a\q }.\x9""#);
+    assert_eq!(
+        tokens,
+        [
+            (K::StrStart, "\""),
+            (K::StrText, r"a\q }.\x9"),
+            (K::StrEnd, "\""),
+        ]
+    );
+    assert_eq!(
+        errors,
+        [
+            error(UnknownEscape, 2, 4),
+            error(LoneBrace, 5, 6),
+            error(InvalidEscape, 7, 10),
+        ]
+    );
+
+    // A quote inside a substitution closes the string; the parser reports the missing `}`.
+    let (tokens, errors) = lex(r#""{a + "b"#);
+    assert_eq!(
+        tokens,
+        [
+            (K::StrStart, "\""),
+            (K::SubstOpen, "{"),
+            (K::Ident, "a"),
+            (K::Plus, "+"),
+            (K::StrEnd, "\""),
+            (K::Ident, "b"),
+        ]
+    );
+    assert_eq!(errors, []);
+}
+
+#[test]
+fn a_string_open_at_its_line_end_is_cut_there() {
+    use SyntaxErrorKind::UnterminatedString;
+    // The quote is byte 8 and the line ends at byte 12: the next line is a statement of its own.
+    let (tokens, errors) = lex("let s = \"abc\nlet t = 1_i32\n");
+    assert_eq!(
+        tokens,
+        [
+            (K::KwLet, "let"),
+            (K::Ident, "s"),
+            (K::Eq, "="),
+            (K::StrStart, "\""),
+            (K::StrText, "abc"),
+            (K::Newline, "\n"),
+            (K::KwLet, "let"),
+            (K::Ident, "t"),
+            (K::Eq, "="),
+            (K::Int, "1_i32"),
+            (K::Newline, "\n"),
+        ]
+    );
+    assert_eq!(errors, [error(UnterminatedString, 8, 12)]);
+
+    // Open in a substitution, before `\r\n`: the error runs to the `\n`, as trivia is skipped.
+    let (tokens, errors) = lex("\"{a +\r\n.b");
+    assert_eq!(
+        tokens,
+        [
+            (K::StrStart, "\""),
+            (K::SubstOpen, "{"),
+            (K::Ident, "a"),
+            (K::Plus, "+"),
+            (K::Newline, "\n"),
+            (K::Dot, "."),
+            (K::Ident, "b"),
+        ]
+    );
+    assert_eq!(errors, [error(UnterminatedString, 0, 6)]);
+
+    // Open where the text ends, in each mode.
+    assert_eq!(lex("\"").1, [error(UnterminatedString, 0, 1)]);
+    assert_eq!(lex("\"ab").1, [error(UnterminatedString, 0, 3)]);
+    assert_eq!(lex("\"{a").1, [error(UnterminatedString, 0, 3)]);
+    assert_eq!(lex("\"{a:x").1, [error(UnterminatedString, 0, 5)]);
+    // A backslash before the line end escapes nothing and does not join the lines.
+    let (tokens, errors) = lex("\"a\\\nb");
+    assert_eq!(
+        tokens,
+        [
+            (K::StrStart, "\""),
+            (K::StrText, "a\\"),
+            (K::Newline, "\n"),
+            (K::Ident, "b"),
+        ]
+    );
+    assert_eq!(
+        errors,
+        [
+            error(SyntaxErrorKind::UnknownEscape, 2, 3),
+            error(UnterminatedString, 0, 3)
+        ]
+    );
+}
+
+#[test]
+fn character_literals() {
+    use SyntaxErrorKind::{NotOneChar, UnknownEscape, UnterminatedChar};
+    for text in [
+        "'a'",
+        "'é'",
+        r"'\n'",
+        r"'\''",
+        r"'\\'",
+        "'\"'",
+        r"'\u{1F600}'",
+        "'{'",
+        "' '",
+    ] {
+        assert_eq!(tokens(text), [(K::Char, text)], "{text}");
+    }
+    let cases = [
+        ("''", "''", error(NotOneChar, 0, 2)),
+        ("'ab'", "'ab'", error(NotOneChar, 0, 4)),
+        (r"'a\n'", r"'a\n'", error(NotOneChar, 0, 5)),
+        (r"'\q'", r"'\q'", error(UnknownEscape, 1, 3)),
+        ("'a", "'a", error(UnterminatedChar, 0, 2)),
+        ("'", "'", error(UnterminatedChar, 0, 1)),
+    ];
+    for (text, token, expected) in cases {
+        let (tokens, errors) = lex(text);
+        assert_eq!(tokens, [(K::Char, token)], "{text}");
+        assert_eq!(errors, [expected], "{text}");
+    }
+    // Open at its line end: the next line is untouched.
+    let (tokens, errors) = lex("'a + b\nc");
+    assert_eq!(
+        tokens,
+        [(K::Char, "'a + b"), (K::Newline, "\n"), (K::Ident, "c")]
+    );
+    assert_eq!(errors, [error(UnterminatedChar, 0, 6)]);
+}
+
+#[test]
+fn a_wrong_number_is_one_token_with_one_error() {
+    use SyntaxErrorKind::{SuffixWithoutUnderscore, UnknownSuffix};
+    // `5u8` is bytes 8..11.
+    let (tokens, errors) = lex("let x = 5u8 + 0x1_f32 + 2_px");
+    assert_eq!(
+        tokens,
+        [
+            (K::KwLet, "let"),
+            (K::Ident, "x"),
+            (K::Eq, "="),
+            (K::Int, "5u8"),
+            (K::Plus, "+"),
+            (K::Int, "0x1_f32"),
+            (K::Plus, "+"),
+            (K::Int, "2_px"),
+        ]
+    );
+    assert_eq!(
+        errors,
+        [
+            error(SuffixWithoutUnderscore, 9, 11),
+            error(UnknownSuffix, 26, 28)
+        ]
+    );
+    assert_eq!(
+        kinds("5.drop() 1..2 1.5.x"),
+        [
+            K::Int,
+            K::Dot,
+            K::Ident,
+            K::LParen,
+            K::RParen,
+            K::Int,
+            K::DotDot,
+            K::Int,
+            K::Float,
+            K::Dot,
+            K::Ident,
+        ]
+    );
+}
+
+#[test]
+fn characters_that_start_no_token_are_one_invalid_token() {
+    use SyntaxErrorKind::InvalidCharacter;
+    let (tokens, errors) = lex("a # b");
+    assert_eq!(
+        tokens,
+        [(K::Ident, "a"), (K::Invalid, "#"), (K::Ident, "b")]
+    );
+    assert_eq!(errors, [error(InvalidCharacter, 2, 3)]);
+
+    // "日" and "本" are three bytes each: the run is bytes 4..11.
+    let (tokens, errors) = lex("x = 日本; y");
+    assert_eq!(
+        tokens,
+        [
+            (K::Ident, "x"),
+            (K::Eq, "="),
+            (K::Invalid, "日本;"),
+            (K::Ident, "y"),
+        ]
+    );
+    assert_eq!(errors, [error(InvalidCharacter, 4, 11)]);
+
+    for text in [
+        "#", "$", ";", "\\", "`", "~", "\u{0}", "\u{c}", "é", "\u{feff}", "\u{a0}",
+    ] {
+        let (tokens, errors) = lex(text);
+        assert_eq!(tokens, [(K::Invalid, text)], "{text:?}");
+        let len = u32::try_from(text.len()).unwrap();
+        assert_eq!(errors, [error(InvalidCharacter, 0, len)], "{text:?}");
+    }
+    // It is no token that ends a statement.
+    assert_eq!(lex("#\na").0, [(K::Invalid, "#"), (K::Ident, "a")]);
+}

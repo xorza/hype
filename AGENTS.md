@@ -14,6 +14,7 @@ one direction, each after the crates it uses:
 
 - **`hyperion_collections`** — typed ids, and the flat tables, maps and interners they index.
 - **`hyperion_source`** — source files, positions in them, and the `Diagnostic` a reader sees.
+- **`hyperion_syntax`** — source text to tokens: the lexer.
 - **`hyperion_driver`** — the `hype` binary: the command line, and the order the stages run in.
 
 Decisions:

@@ -1,0 +1,14 @@
+[package]
+name = "hyperion_syntax"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Tokens and the syntax tree: the lexer and the parser of Hyperion source text"
+
+[dependencies]
+hyperion_collections.workspace = true
+hyperion_source.workspace = true
+
+[lints]
+workspace = true

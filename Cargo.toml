@@ -10,6 +10,7 @@ version = "0.1.0"
 
 [workspace.dependencies]
 hyperion_collections = { path = "crates/hyperion_collections" }
+hyperion_source = { path = "crates/hyperion_source" }
 
 # Warn, not deny: the gate runs clippy with `-D warnings`. `unsafe_code` alone is forbidden, which
 # no `allow` inside a crate lifts: the compiler has no unsafe code.

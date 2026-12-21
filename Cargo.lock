@@ -16,3 +16,11 @@ version = "0.1.0"
 dependencies = [
  "hyperion_collections",
 ]
+
+[[package]]
+name = "hyperion_syntax"
+version = "0.1.0"
+dependencies = [
+ "hyperion_collections",
+ "hyperion_source",
+]

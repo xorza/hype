@@ -460,12 +460,25 @@ pub enum SourceError { TooLarge { bytes: u64 } }
 
 ```rust
 // token.rs
-#[repr(u8)] pub enum TokenKind { Ident, Int, Float, Char, StrStart, StrText, StrEnd, SubstOpen, SubstClose, Newline, KwFn, KwLet, KwMut, /* … */ Eof, Invalid }
+#[repr(u8)] pub enum TokenKind { Ident, Underscore, Int, Float, Char, StrStart, StrText, SubstOpen, FmtSpec, SubstClose, StrEnd, Newline, KwFn, KwLet, KwMut, /* … */ Eof, Invalid }
 pub struct Token { pub kind: TokenKind, pub start: u32 }
 pub type TokenId = Id<Token>;
 // tokens.rs — struct of arrays; a token's end is found by lexing it again from `start`.
 pub struct Tokens { kinds: Vec<TokenKind>, starts: Vec<u32> }
-impl Tokens { pub fn lex(text: &str) -> Self; pub fn get(&self, id: TokenId) -> Token; pub fn text<'t>(&self, text: &'t str, id: TokenId) -> &'t str; }
+impl Tokens {
+    pub fn lex(text: &str, errors: &mut Vec<SyntaxError>) -> Self;   // total: the tokens, and what is wrong appended
+    pub fn ids(&self) -> impl Iterator<Item = TokenId>;
+    pub fn get(&self, id: TokenId) -> Token;
+    pub fn span(&self, text: &str, id: TokenId) -> Span;
+    pub fn text<'t>(&self, text: &'t str, id: TokenId) -> &'t str;
+}
+// number_type.rs — a built-in number type, as a literal's suffix and a type's name spell it.
+pub enum NumberType { Int(IntType), Float(FloatType) }
+pub enum IntType { Bits { signedness: Signedness, width: BitWidth }, Isize, Usize }
+pub struct BitWidth(NonZero<u8>);                  // 1 to 64; `new` is the one way in
+pub enum Signedness { Signed, Unsigned }
+pub enum FloatType { F32, F64 }
+impl NumberType { pub fn from_name(name: &str) -> Option<Self>; }
 
 // node.rs — a decoded row. `Ast::node` builds it from the columns; nothing stores it.
 pub enum Node {
@@ -498,8 +511,10 @@ impl Ast {
     pub fn dump(&self, text: &str, out: &mut String);
 }
 // error.rs
-pub enum SyntaxError { Expected { expected: Expected, found: TokenKind, at: Span }, UnterminatedString { at: Span }, InvalidCharacter { at: Span }, TooDeep { at: Span }, /* … */ }
-// lexer.rs, parser.rs — private: `Lexer` and `Parser`, one run each.
+pub struct SyntaxError { pub kind: SyntaxErrorKind, pub at: Span }
+pub enum SyntaxErrorKind { Expected { expected: Expected, found: TokenKind }, UnterminatedString, InvalidCharacter, TooDeep, /* … */ }
+// lexer/, parser.rs — private: `Lexer` and `Parser`, one run each. escape.rs, number.rs — private:
+// one escape and one number as the lexer scans them.
 ```
 
 - **A node stores no span**: it has a main token, and `Ast::span` walks to its first and last
@@ -580,7 +595,7 @@ pub enum Visibility { Private, Public }
 // ty.rs
 pub type TyId = Id<TyKind>;
 pub enum TyKind {
-    Bool, Char, Int(IntTy), Float(FloatTy), Str, Unit, Never,
+    Bool, Char, Int(IntType), Float(FloatType), Str, Unit, Never,   // the number types are `hyperion_syntax`'s
     Type,                                               // what a type is, at comptime
     Ref { mutability: Mutability, pointee: TyId },
     RawPtr { mutability: Mutability, pointee: TyId },
@@ -594,10 +609,6 @@ pub enum TyKind {
     Infer(InferVar),                                    // inside one body's inference only
     Error,                                              // already reported; matches every type
 }
-pub enum IntTy { Bits { signedness: Signedness, width: BitWidth }, Isize, Usize }
-pub struct BitWidth(NonZero<u8>);                       // 1 to 64; `new` is the one way in
-pub enum Signedness { Signed, Unsigned }
-pub enum FloatTy { F32, F64 }
 pub enum Mutability { Shared, Mutable }
 pub enum Arg { Ty(TyId), Value(ValueId) }               // a generic argument
 pub type ArgsId = Id<[Arg]>;
@@ -613,7 +624,7 @@ pub enum BodyKey { Def(DefId), Instance(InstanceId) }   // `Instance` for a func
 
 // value.rs — a comptime value a type can name: a tree of scalars, so equal values are one id.
 pub type ValueId = Id<Value>;
-pub enum Value { Int { ty: IntTy, bits: u64 }, Bool(bool), Char(char), Unit, Type(TyId), Aggregate { ty: TyId, fields: ValuesId }, /* … */ }
+pub enum Value { Int { ty: IntType, bits: u64 }, Bool(bool), Char(char), Unit, Type(TyId), Aggregate { ty: TyId, fields: ValuesId }, /* … */ }
 
 // hir.rs — one body, typed. Built by `Checker`, read by `Lowerer`, then dropped.
 pub struct Hir { exprs: Table<Expr>, tys: SideTable<Expr, TyId>, nodes: SideTable<Expr, NodeId>, lists: ListPool<Expr>, bindings: Table<Binding>, pats: Table<Pat>, root: ExprId }
@@ -1014,16 +1025,6 @@ Each batch leaves the gate green and ends at a command that does something new. 
 every feature lands in the interpreter and, from batch 6, in the backend in the same batch, with
 `run/` cases that pass on both. Whoever lands an item deletes it.
 
-## Batch 2: Lexer
-
-Crate `hyperion_syntax`.
-
-- [ ] `Tokens::lex` over every token of `DESIGN.md` and of Language above: the `Newline` rule,
-  strings in pieces, numbers and their suffixes, escapes, `//`. Tests: the exact token list of
-  each `DESIGN.md` example; each token that ends a statement and each that does not, at a line
-  end, and `.`, `)` and `]` at a line start; every number form, `5u8` and `0x1_f32` among them;
-  each escape and an unknown one; a string open at its line end; a byte that starts no token.
-
 ## Batch 3: Parser and the first `hype`
 
 Crates `hyperion_corpus`, `hyperion_sema`.
@@ -1275,9 +1276,60 @@ program exists to compile, as Ghuloum grows a compiler (research: Backends).
 
 # Part 3: Execution
 
+## Changed
+
+- **Batch 2, the lexer's tests.** The exact token list is tested for a line of each form of
+  `DESIGN.md` and for every keyword and mark, not for every example: a list of several thousand
+  tokens written by hand checks the writer. Every fenced example of `DESIGN.md` is lexed whole
+  and must give no error and no `Invalid` token, and the parser's corpus holds the examples'
+  trees from batch 3.
+
 ## Decisions
 
 Taken while the plan was carried out; each stays when its item is deleted.
+
+- **The lexer reports what is wrong with a token, and still emits the token**: `Tokens::lex`
+  appends to the caller's error list, so the parser's errors join the same one, and `5u8` or a
+  string with an unknown escape stays one literal the parser reads on from. Refused: error
+  tokens the parser turns into errors, which lose the place inside the token and the reason;
+  literals validated when their value is read, which a tree with a syntax error never reaches.
+- **A syntax error is its kind and its place**, `SyntaxError { kind, at }`: every case has a
+  place, so it is a field of the error and not of each variant, as `std::io::Error` holds its
+  `ErrorKind`.
+- **A substitution's format is one token, `FmtSpec`**, from the `:` outside every bracket of the
+  substitution to its `}`: `{price:.2}` is `price`, `:.2`. Inside brackets a colon is the
+  expression's own, as in `{f(Point(x: 1))}`. The lexer counts the brackets a substitution
+  opens, which it must to tell the `}` of a block from the one that closes the substitution.
+  Refused: the format as ordinary tokens, where `.2` and `>4` have no meaning as an expression.
+- **A quote inside a substitution closes the string**, and the parser reports the missing `}`.
+  A string or a character literal still open at its line's end is cut there with one error, and
+  a `Newline` follows whatever its last token, so the next line is a statement of its own.
+- **A wrong number is one token.** A number takes every letter, digit and `_` after its digits,
+  so `5u8` is an `Int` with an error and not an `Int` and a name. An exponent needs a digit:
+  `1e` is `1` with a suffix that lacks its underscore.
+- **An underscore in a number stands between two digits, or before the suffix**: `1__0`, `5_`
+  and `0x_ff` are errors. Rust takes all three
+  ([reference](https://doc.rust-lang.org/reference/tokens.html#number-literals)); the narrower
+  form is the one that can widen later without breaking a program.
+- **A float type cannot follow a `0b` or `0o` literal, and an integer type cannot follow a
+  literal with a point or an exponent**; each is an error at the literal. `5_f32` is an integer
+  form with a float type, which the checker reads as a float.
+- **`\xNN` is two hex digits up to `7f`, and `\u{…}` one to six hex digits of a character**, as
+  Rust's ([reference](https://doc.rust-lang.org/reference/tokens.html#character-and-string-literals)),
+  without the underscores Rust allows inside `\u{…}`. A lone `}` in a string's text is an error:
+  it is written `}}`.
+- **A name is ASCII**: a letter or `_`, then letters, digits and `_`. `_` alone is its own
+  token. A character outside ASCII starts no token, a byte order mark among them. The narrower
+  rule, until identifiers in other scripts are asked for and their normalization is designed.
+- **`self` and `Self` are names, not keywords.** `DESIGN.md` writes `self` as a parameter with
+  its type, like any other, so the checker resolves both. `move` is a keyword, also after a
+  dot, where the parser takes it as the operation's name.
+- **The number types are declared in `hyperion_syntax`**, as `NumberType`, with the one function
+  that reads a type's name: a literal's suffix and a type written in a signature spell the same
+  names. `hyperion_sema`'s `TyKind` holds these types in place of the `IntTy` first declared
+  there.
+- **A carriage return is blank between tokens and ends a line inside a string**, so a file with
+  `\r\n` line ends lexes as one with `\n`, and the `Newline` token is the `\n`.
 
 - **A `Span`'s fields are private behind `Span::new`, which asserts `start <= end`**, so a span
   that ends before it starts cannot be built, as text-size's
