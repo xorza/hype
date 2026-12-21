@@ -4,6 +4,8 @@ use core::fmt::Write as _;
 
 use hyperion_source::{SourceFile, Span};
 
+use hyperion_syntax::FloatType;
+
 use super::*;
 
 /// A program of one module, `main`, with nothing wrong, and its `fn main`.

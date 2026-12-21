@@ -1,0 +1,172 @@
+//- package
+unsafe = true
+//- main
+extern fn debug_i64(x: i64)
+
+// Prints `id` where a check holds and `-id` where not.
+fn expect(ok: bool, id: i64) {
+    if ok { unsafe { debug_i64(id) } } else { unsafe { debug_i64(-id) } }
+}
+
+fn add_u1(a: u1, b: u1) -> u1 { a + b }
+fn add_i1(a: i1, b: i1) -> i1 { a + b }
+fn add_u7(a: u7, b: u7) -> u7 { a + b }
+fn sub_u7(a: u7, b: u7) -> u7 { a - b }
+fn mul_u7(a: u7, b: u7) -> u7 { a * b }
+fn add_i7(a: i7, b: i7) -> i7 { a + b }
+fn sub_i7(a: i7, b: i7) -> i7 { a - b }
+fn add_i8(a: i8, b: i8) -> i8 { a + b }
+fn sub_i8(a: i8, b: i8) -> i8 { a - b }
+fn mul_i8(a: i8, b: i8) -> i8 { a * b }
+fn div_i8(a: i8, b: i8) -> i8 { a / b }
+fn rem_i8(a: i8, b: i8) -> i8 { a % b }
+fn neg_i8(a: i8) -> i8 { -a }
+fn mul_u8(a: u8, b: u8) -> u8 { a * b }
+fn mul_i9(a: i9, b: i9) -> i9 { a * b }
+fn mul_u16(a: u16, b: u16) -> u16 { a * b }
+fn sub_u32(a: u32, b: u32) -> u32 { a - b }
+fn mul_u32(a: u32, b: u32) -> u32 { a * b }
+fn mul_i32(a: i32, b: i32) -> i32 { a * b }
+fn add_i33(a: i33, b: i33) -> i33 { a + b }
+fn mul_i33(a: i33, b: i33) -> i33 { a * b }
+fn mul_u33(a: u33, b: u33) -> u33 { a * b }
+fn add_u63(a: u63, b: u63) -> u63 { a + b }
+fn mul_u63(a: u63, b: u63) -> u63 { a * b }
+fn add_i64(a: i64, b: i64) -> i64 { a + b }
+fn sub_i64(a: i64, b: i64) -> i64 { a - b }
+fn mul_i64(a: i64, b: i64) -> i64 { a * b }
+fn div_i64(a: i64, b: i64) -> i64 { a / b }
+fn rem_i64(a: i64, b: i64) -> i64 { a % b }
+fn neg_i64(a: i64) -> i64 { -a }
+fn add_u64(a: u64, b: u64) -> u64 { a + b }
+fn sub_u64(a: u64, b: u64) -> u64 { a - b }
+fn mul_u64(a: u64, b: u64) -> u64 { a * b }
+fn div_u64(a: u64, b: u64) -> u64 { a / b }
+fn rem_u64(a: u64, b: u64) -> u64 { a % b }
+
+fn sums() {
+    // Each result is the last or the first value its type has.
+    expect(add_u1(0, 1) == 1, 1)
+    expect(add_i1(-1, 0) == -1, 2)
+    expect(add_u7(100, 27) == 127, 3)
+    expect(sub_u7(100, 100) == 0, 4)
+    expect(add_i7(62, 1) == 63, 5)
+    expect(sub_i7(-63, 1) == -64, 6)
+    expect(add_i8(100, 27) == 127, 7)
+    expect(sub_i8(-100, 28) == -128, 8)
+    expect(sub_u32(4294967295, 4294967295) == 0, 9)
+    expect(add_i33(4294967294, 1) == 4294967295, 10)
+    expect(add_u63(9223372036854775806, 1) == 9223372036854775807, 11)
+    expect(add_i64(9223372036854775806, 1) == 9223372036854775807, 12)
+    expect(sub_i64(-9223372036854775807, 1) < -9223372036854775807, 13)
+    expect(add_u64(18446744073709551614, 1) == 18446744073709551615, 14)
+    expect(sub_u64(18446744073709551615, 18446744073709551615) == 0, 15)
+}
+
+fn products() {
+    expect(mul_u7(127, 1) == 127, 20)
+    expect(mul_i8(-64, 2) == -128, 21)
+    expect(mul_i8(-127, -1) == 127, 22)
+    expect(mul_u8(15, 17) == 255, 23)
+    expect(mul_i9(-16, 16) == -256, 24)
+    expect(mul_u16(255, 257) == 65535, 25)
+    expect(mul_u32(65535, 65537) == 4294967295, 26)
+    expect(mul_i32(-32768, 65536) < -2147483647, 27)
+    expect(mul_i33(-2147483648, 2) < -4294967295, 28)
+    expect(mul_u33(7, 1227133513) == 8589934591, 29)
+    expect(mul_u63(7, 1317624576693539401) == 9223372036854775807, 30)
+    expect(mul_i64(-4611686018427387904, 2) < -9223372036854775807, 31)
+    expect(mul_i64(3037000499, 3037000499) == 9223372030926249001, 32)
+    expect(mul_i64(-3037000499, 3037000499) == -9223372030926249001, 33)
+    expect(mul_u64(4294967295, 4294967297) == 18446744073709551615, 34)
+    expect(mul_u64(0, 18446744073709551615) == 0, 35)
+}
+
+fn quotients() {
+    // Towards zero, and the remainder with the sign of the left side.
+    expect(div_i8(-7, 2) == -3, 40)
+    expect(rem_i8(-7, 2) == -1, 41)
+    expect(div_i8(7, -2) == -3, 42)
+    expect(rem_i8(7, -2) == 1, 43)
+    let least_i8 = sub_i8(-127, 1)
+    expect(div_i8(least_i8, 1) == least_i8, 44)
+    expect(rem_i8(least_i8, -1) == 0, 45)
+    expect(neg_i8(-127) == 127, 46)
+    let least_i64 = sub_i64(-9223372036854775807, 1)
+    expect(div_i64(least_i64, 1) == least_i64, 47)
+    expect(rem_i64(least_i64, -1) == 0, 48)
+    expect(div_i64(least_i64, 2) == -4611686018427387904, 49)
+    expect(neg_i64(-9223372036854775807) == 9223372036854775807, 50)
+    expect(div_u64(18446744073709551615, 2) == 9223372036854775807, 51)
+    expect(rem_u64(18446744073709551615, 10) == 5, 52)
+    expect(div_i64(-9223372036854775807, -1) == 9223372036854775807, 53)
+}
+
+fn shl_u7(a: u7, b: u7) -> u7 { a << b }
+fn shr_u7(a: u7, b: u7) -> u7 { a >> b }
+fn shl_i8(a: i8, b: i8) -> i8 { a << b }
+fn shr_i8(a: i8, b: i8) -> i8 { a >> b }
+fn shl_i33(a: i33, b: i33) -> i33 { a << b }
+fn shl_u64(a: u64, b: u64) -> u64 { a << b }
+fn shr_u64(a: u64, b: u64) -> u64 { a >> b }
+fn shl_i64(a: i64, b: i64) -> i64 { a << b }
+fn shr_i64(a: i64, b: i64) -> i64 { a >> b }
+fn not_u7(a: u7) -> u7 { !a }
+fn not_i8(a: i8) -> i8 { !a }
+fn not_u64(a: u64) -> u64 { !a }
+fn bits_u8(a: u8, b: u8) -> u8 { (a & b) | (a ^ b) }
+
+fn shifts() {
+    // The bits shifted out of a type are dropped, and a signed one keeps its sign.
+    expect(shl_u7(127, 6) == 64, 60)
+    expect(shr_u7(127, 6) == 1, 61)
+    expect(shl_i8(1, 7) < -127, 62)
+    expect(shl_i8(3, 7) < -127, 63)
+    expect(shr_i8(-128 + 1 - 1, 7) == -1, 64)
+    expect(shr_i8(127, 6) == 1, 65)
+    expect(shl_i33(1, 32) < -4294967295, 66)
+    expect(shl_u64(1, 63) == 9223372036854775808, 67)
+    expect(shl_u64(3, 63) == 9223372036854775808, 68)
+    expect(shr_u64(18446744073709551615, 63) == 1, 69)
+    expect(shl_i64(1, 63) < -9223372036854775807, 70)
+    expect(shr_i64(-1, 63) == -1, 71)
+    expect(shr_i64(-9223372036854775807, 62) == -2, 72)
+    expect(not_u7(0) == 127, 73)
+    expect(not_u7(85) == 42, 74)
+    expect(not_i8(0) == -1, 75)
+    expect(not_i8(127) < -127, 76)
+    expect(not_u64(0) == 18446744073709551615, 77)
+    expect(bits_u8(204, 170) == 238, 78)
+}
+
+fn below_u8(a: u8, b: u8) -> bool { a < b }
+fn below_i8(a: i8, b: i8) -> bool { a < b }
+fn below_u64(a: u64, b: u64) -> bool { a < b }
+fn below_i64(a: i64, b: i64) -> bool { a < b }
+fn at_most_u64(a: u64, b: u64) -> bool { a <= b }
+fn above_u64(a: u64, b: u64) -> bool { a > b }
+fn at_least_i64(a: i64, b: i64) -> bool { a >= b }
+
+fn orders() {
+    // A number past the middle of an unsigned type is large, and of a signed one negative.
+    expect(below_u8(100, 200), 80)
+    expect(!below_u8(200, 100), 81)
+    expect(below_i8(-100, 100), 82)
+    expect(!below_i8(100, -100), 83)
+    expect(below_u64(1, 18446744073709551615), 84)
+    expect(!below_u64(18446744073709551615, 1), 85)
+    expect(below_i64(-1, 1), 86)
+    expect(at_most_u64(5, 5), 87)
+    expect(above_u64(9223372036854775808, 9223372036854775807), 88)
+    expect(at_least_i64(-9223372036854775807, -9223372036854775807), 89)
+    expect(true != false, 90)
+    expect(!(true == false), 91)
+}
+
+fn main() {
+    sums()
+    products()
+    quotients()
+    shifts()
+    orders()
+}

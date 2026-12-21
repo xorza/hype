@@ -57,14 +57,8 @@ impl Diagnostic {
         let file = &files[location.file];
         let span = location.span;
         let at = file.line_col(span.start());
-        writeln!(
-            out,
-            "{}:{}:{}: {label}: {message}",
-            file.name(),
-            at.line + 1,
-            at.col + 1
-        )
-        .expect("a String takes every write");
+        writeln!(out, "{}: {label}: {message}", file.position(span.start()))
+            .expect("a String takes every write");
 
         let line_span = file.line_span(at.line);
         let line = file.slice(line_span);

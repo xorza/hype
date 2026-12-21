@@ -166,6 +166,9 @@ Facts the architecture proposal cites. Each names its source; nothing here is a 
 - **GitHub hosts arm64 Linux runners free for public repositories**, `ubuntu-24.04-arm`, generally
   available since August 2025
   ([changelog](https://github.blog/changelog/2025-08-07-arm64-hosted-runners-for-public-repositories-are-now-generally-available/)).
+  The labels of the standard arm64 Linux runners are `ubuntu-26.04-arm`, `ubuntu-24.04-arm` and
+  `ubuntu-22.04-arm`
+  ([runner reference](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)).
 
 ## Tests
 
@@ -217,4 +220,34 @@ Facts the architecture proposal cites. Each names its source; nothing here is a 
   executable's segments to 65 536 bytes ([D25079](https://reviews.llvm.org/D25079)).
 - **AAPCS64 passes integers and pointers in `x0` to `x7`, floats in `v0` to `v7`, and the address
   of a large result in `x8`**
-  ([AAPCS64](https://github.com/ARM-software/abi-aa/blob/main/aapcs64/aapcs64.rst)).
+  ([AAPCS64](https://github.com/ARM-software/abi-aa/blob/main/aapcs64/aapcs64.rst)). From the
+  same text, its parameter passing rules and the notes under them:
+  - An integer or a pointer goes to `x[NGRN]` while that number is below 8 (rule C.9); the
+    first that does not sets it to 8 (C.13), so every later one goes to the stack too. A float
+    goes to `v[NSRN]` while that number is below 8 (C.1), counted apart from the integers. On
+    the stack an argument of under 8 bytes takes 8 (C.5, C.16), at a multiple of 8 (C.14), and
+    "the address of the first stacked argument is defined to be the initial value of SP".
+  - "If the argument type is a Composite Type that is larger than 16 bytes, then the argument
+    is copied to memory allocated by the caller and the argument is replaced by a pointer to
+    the copy" (rule B.4).
+  - "When an argument is assigned to a register any unused bits in the register have
+    unspecified value", and "named integral values must be narrowed by the callee rather than
+    the caller".
+  - For a result that no register holds, "the address of the memory block shall be passed as
+    an additional argument to the function in x8. The callee may modify the result memory
+    block at any point during the execution of the subroutine".
+  - "SP mod 16 = 0" at every public interface. `r9` to `r15` are caller-saved; `r16` and `r17`
+    are scratch for a linker's veneer between a call and its target, and a routine's own
+    between calls.
+- **Linux on arm64 takes a system call by `svc #0`**: the number in `w8`, the arguments in `x0`
+  to `x5`, the result in `x0` ([syscall(2)](https://man7.org/linux/man-pages/man2/syscall.2.html)).
+  `write` is 64, `exit` 93 and `exit_group` 94
+  ([`asm-generic/unistd.h`](https://github.com/torvalds/linux/blob/master/include/uapi/asm-generic/unistd.h)).
+- **A loadable segment's address and its place in the file are equal modulo the page size**, and
+  a `PT_GNU_STACK` header's flags say whether the stack is executable
+  ([elf(5)](https://man7.org/linux/man-pages/man5/elf.5.html)).
+- **Linux keeps a gap below a stack that grows down**, `stack_guard_gap`, 256 pages by default
+  ([kernel parameters](https://docs.kernel.org/admin-guide/kernel-parameters.html)).
+- **The instruction words in the encoder's tests are the system assembler's**: each of the 118
+  expected words, written from the fields, equals what clang's assembler gives for the same
+  line (2026-12-21).

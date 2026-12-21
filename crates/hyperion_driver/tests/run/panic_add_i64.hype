@@ -1,0 +1,13 @@
+//- package
+unsafe = true
+//- main
+extern fn debug_i64(x: i64)
+
+fn add(a: i64, b: i64) -> i64 { a + b }
+
+fn main() {
+    unsafe { debug_i64(1) }
+    add(9223372036854775806, 1).drop()
+    add(9223372036854775807, 1).drop()
+    unsafe { debug_i64(2) }
+}

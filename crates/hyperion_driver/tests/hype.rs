@@ -1,6 +1,7 @@
 //! `hype` as a user runs it: the executable, a package on disk, what it prints and the status
 //! it ends with.
 
+use std::env::consts::{ARCH, OS};
 use std::fmt::Write as _;
 use std::fs;
 use std::path::{MAIN_SEPARATOR_STR, Path, PathBuf};
@@ -51,15 +52,26 @@ fn folder(name: &str, files: &[(&str, &[u8])]) -> PathBuf {
 }
 
 const USAGE: &str = "\
-Usage: hype <command> [package]
+Usage: hype <command> [package] [options]
 
 Commands:
   check        Report every error in a package
   interpret    Run a package's program in the compiler
+  build        Compile a package's program to an executable
+  run          Build a package's program for this machine and run it
   help         Print this text
+
+Options of build:
+  --target <arch>-<os>    What the executable runs on, as aarch64-linux: this machine where
+                          none is named
+  --output <path>         Where the executable is written: build/<target>/<package> in the
+                          package where none is named
 
 A package is a folder with a `package.hype` and a `src`: the current folder where none is named.
 ";
+
+/// The one target an executable is written for.
+const TARGET: &str = "aarch64-linux";
 
 #[test]
 fn a_package_with_nothing_wrong_prints_nothing() {
@@ -152,6 +164,17 @@ fn a_command_line_that_is_no_command_prints_the_usage() {
             &["interpret", "clean", "errors"],
             "one argument too many: `errors`",
         ),
+        (&["check", "--fast"], "no option `--fast`"),
+        (
+            &["run", "clean", "--target", TARGET],
+            "no option `--target`",
+        ),
+        (&["build", "clean", "--target"], "`--target` names nothing"),
+        (&["build", "--target", "linux"], "no target `linux`"),
+        (
+            &["build", "--output", "a", "--output", "b"],
+            "`--output` is given twice",
+        ),
     ];
     for (args, error) in cases {
         assert_eq!(
@@ -176,47 +199,181 @@ fn a_command_line_that_is_no_command_prints_the_usage() {
     }
 }
 
-/// Each case of `tests/run` is a package, split as the checker's cases are, whose program is
-/// run: what it prints, what the compiler says of how it ended, and the status.
-#[test]
-fn run() {
-    let cases = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/run");
-    let corpus = Corpus {
-        folder: &cases,
+/// A corpus of programs: each case a package, split as the checker's cases are, with what a
+/// run of it gives in the `.out` beside it.
+const fn programs(folder: &Path) -> Corpus<'_> {
+    Corpus {
+        folder,
         case_extension: "hype",
         expectation_extensions: &["out"],
-    };
-    corpus.check(Mode::from_env(), |case, text| {
-        let name = case.strip_suffix(".hype").unwrap();
-        let fixture = Fixture::parse(text, "main");
-        let mut files = vec![(String::from("package.hype"), "")];
-        for &(module, text) in fixture.files() {
-            if module == "package" {
-                files[0].1 = text;
-            } else {
-                files.push((format!("src/{}.hype", module.replace('.', "/")), text));
-            }
-        }
-        let files: Vec<(&str, &[u8])> = files
-            .iter()
-            .map(|(path, text)| (path.as_str(), text.as_bytes()))
-            .collect();
-        // Run from the folder above, so a place prints as `case/src/main.hype`.
-        let package = folder(&format!("run/{name}"), &files);
-        let run = hype(package.parent().unwrap(), &["interpret", name]);
+    }
+}
 
-        let mut text = run.stdout;
-        if !run.stderr.is_empty() {
-            text.push_str("--- stderr\n");
-            text.push_str(&run.stderr);
+/// Writes a case's package in a fresh folder of its name under `group`, and returns that
+/// name and the folder above it: a run from there prints a place as `case/src/main.hype`.
+fn package(group: &str, case: &str, text: &str) -> (String, PathBuf) {
+    let name = case.strip_suffix(".hype").unwrap();
+    let fixture = Fixture::parse(text, "main");
+    let mut files = vec![(String::from("package.hype"), "")];
+    for &(module, text) in fixture.files() {
+        if module == "package" {
+            files[0].1 = text;
+        } else {
+            files.push((format!("src/{}.hype", module.replace('.', "/")), text));
         }
-        let status = run.status.expect("the compiler ends by itself");
-        writeln!(text, "--- status {status}").unwrap();
+    }
+    let files: Vec<(&str, &[u8])> = files
+        .iter()
+        .map(|(path, text)| (path.as_str(), text.as_bytes()))
+        .collect();
+    let package = folder(&format!("{group}/{name}"), &files);
+    (String::from(name), PathBuf::from(package.parent().unwrap()))
+}
+
+/// What a run gave, as an expectation holds it: what it printed, what the compiler or the
+/// program said of how it ended, and the status.
+fn transcript(run: Run) -> String {
+    let mut text = run.stdout;
+    if !run.stderr.is_empty() {
+        text.push_str("--- stderr\n");
+        text.push_str(&run.stderr);
+    }
+    let status = run.status.expect("the program ends by itself");
+    writeln!(text, "--- status {status}").unwrap();
+    text
+}
+
+/// Holds each case of a folder of `tests` to what `hype` gives for it, run with `args`
+/// before the package's name.
+fn check_programs(group: &str, args: &[&str]) {
+    let cases = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests")
+        .join(group);
+    programs(&cases).check(Mode::from_env(), |case, text| {
+        // A folder a command, as two tests may run a case at one time.
+        let (name, above) = package(&format!("{group}_{}", args[0]), case, text);
+        let args: Vec<&str> = args.iter().copied().chain([name.as_str()]).collect();
         Outcome {
             extension: "out",
-            text,
+            text: transcript(hype(&above, &args)),
         }
     });
+}
+
+/// The programs both the interpreter and an executable run, to one result: here in the
+/// interpreter.
+#[test]
+fn run() {
+    check_programs("run", &["interpret"]);
+}
+
+/// The programs that meet a bound or a function that the interpreter alone has.
+#[test]
+fn interpret() {
+    check_programs("interpret", &["interpret"]);
+}
+
+/// The programs with nothing wrong that are no executable.
+#[test]
+fn build() {
+    check_programs("build", &["build", "--target", TARGET]);
+}
+
+/// The programs of `tests/run` as executables: each is built on every machine, and run
+/// where the machine is the target, to the `.out` the interpreter gives.
+#[test]
+fn run_native() {
+    // The one place a test asks what machine it is on: an executable runs on one alone.
+    let is_target = format!("{ARCH}-{OS}") == TARGET;
+    let cases = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/run");
+    let mut wrong = String::new();
+    for case in programs(&cases).cases() {
+        let text = fs::read_to_string(&case).unwrap();
+        let expected = fs::read_to_string(case.with_extension("out")).unwrap();
+        let file_name = case.file_name().unwrap().to_str().unwrap();
+        let (name, above) = package("run_native", file_name, &text);
+
+        let built = hype(&above, &["build", "--target", TARGET, &name]);
+        let path = above.join(&name).join("build").join(TARGET).join(&name);
+        let given = if built.status == Some(0) {
+            assert_eq!(transcript(built), "--- status 0\n", "{name}");
+            executable(&path);
+            if !is_target {
+                continue;
+            }
+            transcript(hype(&above, &["run", &name]))
+        } else {
+            // What is wrong with a program is the same for every way to run it.
+            transcript(built)
+        };
+        if given != expected {
+            writeln!(wrong, "{name}:\n{given}expected:\n{expected}").unwrap();
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong}");
+}
+
+/// The path of an executable, and its bytes: the file of a format the target's system runs.
+fn executable(path: &Path) -> Vec<u8> {
+    let file = fs::read(path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+    assert!(file.starts_with(b"\x7fELF"));
+    file
+}
+
+#[test]
+fn an_executable_is_written_where_it_is_asked_for() {
+    let files: [(&str, &[u8]); 2] = [
+        ("package.hype", b"unsafe = true"),
+        (
+            "src/main.hype",
+            b"extern fn debug_i64(x: i64)\nfn main() {\n    unsafe { debug_i64(7) }\n}",
+        ),
+    ];
+    let above = folder("build_outputs", &[]);
+    let package = folder("build_outputs/pong", &files);
+    let silent = Run {
+        status: Some(0),
+        stdout: String::new(),
+        stderr: String::new(),
+    };
+
+    // In the package's `build`, under the target and the package's name, whether the
+    // package is named from above or is the current folder.
+    let built = package.join("build").join(TARGET).join("pong");
+    assert_eq!(hype(&above, &["build", "pong", "--target", TARGET]), silent);
+    let first = executable(&built);
+    fs::remove_dir_all(package.join("build")).unwrap();
+    assert_eq!(hype(&package, &["build", "--target", TARGET]), silent);
+    // Two builds of one program are the same bytes, and the second replaces the first.
+    assert_eq!(executable(&built), first);
+    assert_eq!(hype(&package, &["build", ".", "--target", TARGET]), silent);
+    assert_eq!(executable(&built), first);
+
+    // Or at the path named, in folders made for it.
+    let args = [
+        "build",
+        "pong",
+        "--output",
+        "out/bin/game",
+        "--target",
+        TARGET,
+    ];
+    assert_eq!(hype(&above, &args), silent);
+    assert_eq!(executable(&above.join("out/bin/game")), first);
+
+    // A target with no backend yet is one, and says so; so is a path that is a folder.
+    let run = hype(&above, &["build", "pong", "--target", "x86_64-windows"]);
+    assert_eq!(
+        run.stderr,
+        "error: no code is generated for `x86_64-windows` yet\n"
+    );
+    assert_eq!(run.status, Some(1));
+    let run = hype(
+        &above,
+        &["build", "pong", "--target", TARGET, "--output", "pong"],
+    );
+    assert!(run.stderr.starts_with("pong: error: "), "{run:?}");
+    assert_eq!(run.status, Some(1));
 }
 
 #[test]

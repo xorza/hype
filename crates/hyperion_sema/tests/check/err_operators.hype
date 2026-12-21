@@ -36,3 +36,9 @@ fn main() {
     ratio &= ratio
     ratio <<= 1.0
 }
+
+fn float_remainder(x: f64, mut y: f32) {
+    (x % 2.0).drop()
+    y %= 2.0
+    (1.5_f32 % y).drop()
+}

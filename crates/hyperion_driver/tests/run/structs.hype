@@ -1,0 +1,94 @@
+//- package
+unsafe = true
+//- main
+extern fn debug_i64(x: i64)
+
+struct Pair { x: i64, y: i64 }
+// 3 bytes, then 9, 27 and 81 of them with no padding: a copy of words, then of what is left.
+struct Odd { a: u8, b: u8, c: u8 }
+struct Odd3 { a: Odd, b: Odd, c: Odd }
+struct Odd9 { a: Odd3, b: Odd3, c: Odd3 }
+struct Odd27 { a: Odd9, b: Odd9, c: Odd9 }
+// 12 bytes: a word and a half.
+struct Mixed { wide: u32, narrow: u16, flag: bool, small: i8, last: i32 }
+struct Empty { }
+
+fn byte(x: u8) -> i64 {
+    mut count = 0_i64
+    mut left = x
+    loop {
+        if left == 0 { return count }
+        left -= 1
+        count += 1
+    }
+}
+
+fn odd(n: u8) -> Odd { Odd(a: n, b: n + 1, c: n + 2) }
+fn odd3(n: u8) -> Odd3 { Odd3(a: odd(n), b: odd(n + 3), c: odd(n + 6)) }
+fn odd9(n: u8) -> Odd9 { Odd9(a: odd3(n), b: odd3(n + 9), c: odd3(n + 18)) }
+fn odd27(n: u8) -> Odd27 { Odd27(a: odd9(n), b: odd9(n + 27), c: odd9(n + 54)) }
+
+// The callee's struct is its own: the caller's is as it was.
+fn bump(mut pair: Pair) -> Pair {
+    pair.x += 1
+    pair.y = pair.x * 2
+    pair
+}
+
+fn last(mut all: Odd27) -> i64 {
+    all.c.c.c.c += 100
+    byte(all.c.c.c.c) + byte(all.a.a.a.a)
+}
+
+// The ninth argument travels on the stack, a struct as its address.
+fn ninth(a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, g: i64, h: i64, pair: Pair, i: i64, tail: Odd) -> i64 {
+    a + b + c + d + e + f + g + h + pair.x * pair.y + i + byte(tail.c)
+}
+
+fn both(first: Pair, second: Pair) -> i64 { first.x * 10 + second.y }
+
+fn mixed(n: i32) -> Mixed {
+    Mixed(last: n, small: -5, flag: true, narrow: 65535, wide: 4000000000)
+}
+
+fn main() {
+    let pair = Pair(x: 3, y: 4)
+    let bumped = bump(pair)
+    unsafe { debug_i64(pair.x * 10 + pair.y) }
+    unsafe { debug_i64(bumped.x * 10 + bumped.y) }
+    unsafe { debug_i64(both(pair, pair)) }
+
+    mut all = odd27(1)
+    unsafe { debug_i64(byte(all.a.a.a.a)) }
+    unsafe { debug_i64(byte(all.b.b.b.b)) }
+    unsafe { debug_i64(byte(all.c.c.c.c)) }
+    unsafe { debug_i64(last(all)) }
+    unsafe { debug_i64(byte(all.c.c.c.c)) }
+    // A part is replaced whole, and its neighbours stay.
+    all.b = odd9(100)
+    all.b.b.b = odd(200)
+    unsafe { debug_i64(byte(all.b.a.a.a)) }
+    unsafe { debug_i64(byte(all.b.b.b.c)) }
+    unsafe { debug_i64(byte(all.b.c.c.c)) }
+    unsafe { debug_i64(byte(all.a.c.c.c) + byte(all.c.a.a.a)) }
+    let copy = all
+    all.a.a.a.a = 0
+    unsafe { debug_i64(byte(copy.a.a.a.a) + byte(all.a.a.a.a)) }
+
+    unsafe { debug_i64(ninth(1, 2, 3, 4, 5, 6, 7, 8, bumped, 9, all.c.c.c)) }
+
+    // A struct built from its own parts reads them all before it writes any.
+    mut turned = Pair(x: 1, y: 2)
+    turned = Pair(x: turned.y, y: turned.x)
+    unsafe { debug_i64(turned.x * 10 + turned.y) }
+    turned = Pair(x: turned.x + turned.y, y: turned.x)
+    unsafe { debug_i64(turned.x * 10 + turned.y) }
+
+    let m = mixed(-7)
+    if m.flag && m.wide == 4000000000 && m.narrow == 65535 && m.small == -5 && m.last == -7 {
+        unsafe { debug_i64(1) }
+    }
+    let empty = Empty()
+    let again = empty
+    again.drop()
+}

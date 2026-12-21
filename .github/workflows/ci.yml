@@ -29,7 +29,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-26.04, macos-26, windows-2025]
+        # Linux on arm64 is the target `hype build` has code for: there the tests run the
+        # executables they build, and elsewhere only build them.
+        os: [ubuntu-26.04, ubuntu-26.04-arm, macos-26, windows-2025]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

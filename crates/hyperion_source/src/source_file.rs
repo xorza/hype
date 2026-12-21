@@ -1,5 +1,6 @@
 use alloc::string::String;
 use alloc::vec::Vec;
+use core::fmt;
 
 use hyperion_collections::{Id, index};
 
@@ -22,6 +23,20 @@ pub type FileId = Id<SourceFile>;
 pub struct LineCol {
     pub line: u32,
     pub col: u32,
+}
+
+/// A place in a file as it prints: `path:line:col`, the line and the column from 1.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Position<'f> {
+    name: &'f str,
+    at: LineCol,
+}
+
+impl fmt::Display for Position<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let LineCol { line, col } = self.at;
+        write!(f, "{}:{}:{}", self.name, line + 1, col + 1)
+    }
 }
 
 impl SourceFile {
@@ -71,6 +86,14 @@ impl SourceFile {
         }
     }
 
+    /// The place of an offset, as an error and a panic name it.
+    pub fn position(&self, offset: u32) -> Position<'_> {
+        Position {
+            name: &self.name,
+            at: self.line_col(offset),
+        }
+    }
+
     /// The span of a line, without its line end.
     pub(crate) fn line_span(&self, line: u32) -> Span {
         let line = index::to_usize(line);
@@ -111,6 +134,16 @@ mod tests {
     fn at(file: &SourceFile, offset: u32) -> (u32, u32) {
         let LineCol { line, col } = file.line_col(offset);
         (line, col)
+    }
+
+    #[test]
+    fn a_position_prints_from_one() {
+        use alloc::string::ToString;
+        // `é` is two bytes: the offset 6 is the third character of the second line.
+        let file = file("ab\nxéy\n");
+        assert_eq!(file.position(0).to_string(), "a.hype:1:1");
+        assert_eq!(file.position(6).to_string(), "a.hype:2:3");
+        assert_eq!(file.position(8).to_string(), "a.hype:3:1");
     }
 
     #[test]

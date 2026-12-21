@@ -3,7 +3,7 @@ use core::fmt;
 use hyperion_collections::Id;
 use hyperion_syntax::{FloatType, IntType, Signedness};
 
-pub(crate) type ValueId = Id<Value>;
+pub type ValueId = Id<Value>;
 
 /// A value known when the program is compiled. Interned, so equal values are one id.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

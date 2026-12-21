@@ -11,6 +11,8 @@ name = "hype"
 path = "src/main.rs"
 
 [dependencies]
+hyperion_codegen.workspace = true
+hyperion_link.workspace = true
 hyperion_sema.workspace = true
 hyperion_source.workspace = true
 hyperion_syntax.workspace = true

@@ -1,0 +1,4 @@
+1
+--- stderr
+panic_sub_i64/src/main.hype:3:33: panic: integer overflow
+--- status 101

@@ -3,6 +3,17 @@
 version = 4
 
 [[package]]
+name = "hyperion_codegen"
+version = "0.1.0"
+dependencies = [
+ "hyperion_collections",
+ "hyperion_link",
+ "hyperion_sema",
+ "hyperion_source",
+ "hyperion_syntax",
+]
+
+[[package]]
 name = "hyperion_collections"
 version = "0.1.0"
 
@@ -14,10 +25,19 @@ version = "0.1.0"
 name = "hyperion_driver"
 version = "0.1.0"
 dependencies = [
+ "hyperion_codegen",
  "hyperion_corpus",
+ "hyperion_link",
  "hyperion_sema",
  "hyperion_source",
  "hyperion_syntax",
+]
+
+[[package]]
+name = "hyperion_link"
+version = "0.1.0"
+dependencies = [
+ "hyperion_collections",
 ]
 
 [[package]]

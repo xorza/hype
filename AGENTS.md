@@ -18,8 +18,13 @@ one direction, each after the crates it uses:
 - **`hyperion_sema`** — the program being compiled: its packages, modules and trees, what each
   name in them stands for, each function's body with its types and as the blocks it runs in,
   what is wrong with them, and the interpreter that runs a program with nothing wrong.
-- **`hyperion_driver`** — the `hype` binary: the command line, every file read, and the order the
-  stages run in.
+- **`hyperion_link`** — machine code and data, with the places an address goes, to the bytes of
+  an executable: one file a format. It knows no `Mir` and no type.
+- **`hyperion_codegen`** — a checked program's blocks to machine code for the linker, and the
+  few functions no source file holds: where a program starts, what a panic runs. One folder an
+  architecture.
+- **`hyperion_driver`** — the `hype` binary: the command line, every file read and written, the
+  order the stages run in, and the one module that asks what machine it is on.
 - **`hyperion_corpus`** — test support, a dev-dependency: a folder of cases with the expected
   output beside each, a case split into the files of a package, and the mutations of a case that
   a stage must survive.
@@ -82,11 +87,17 @@ it fast.
   errors as they print and the tree recovered, `.err`. `hyperion_sema`'s `tests/check/` holds
   each function's body with its types, `.hir`, for a case with no error, and its errors as they
   print, `.err`, for one with any; its `tests/mir/` holds the blocks each body runs in, `.mir`.
-  `hyperion_driver`'s `tests/run/` holds what `hype interpret` gives for a case, `.out`: what
-  the program prints, what the compiler says of how it ended, and the status. A case of these
-  three is a package: a line `//- world.map` starts the module of that path, `//- package` the
+  `hyperion_driver`'s `tests/run/` holds what a program gives however it runs, `.out`: what it
+  prints, what the compiler says of how it ended, and the status. Beside it `tests/interpret/`
+  holds what `hype interpret` alone meets, as its bound on calls, and `tests/build/` the
+  programs `hype build` refuses. A case of these is a package: a line `//- world.map` starts the module of that path, `//- package` the
   manifest, and what stands before the first is `main`, as rust-analyzer's fixtures are split at
   [`//- /path`](https://github.com/rust-lang/rust-analyzer/blob/master/crates/test-fixture/src/lib.rs).
+- **A `tests/run/` case runs twice, and the two must agree**: in the interpreter, and as the
+  executable `hype build --target aarch64-linux` writes. Every machine builds each case and
+  holds the file to be an ELF one; only a machine that is that target runs it, which in CI is
+  the arm64 Linux lane. So a change to the backend is green on any other machine before its
+  code has run once: CI's answer is the one that counts.
 - **`gate-doctest` is a lane of its own**: `cargo test --tests` leaves doc examples out, and
   `--doc` runs nothing else.
 - **CI runs on [`xorza/rust-ci`](https://github.com/xorza/rust-ci)**, pinned by commit; its README

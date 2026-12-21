@@ -1,0 +1,14 @@
+//- package
+unsafe = true
+//- main
+extern fn debug_i64(x: i64)
+
+fn sub(a: i64, b: i64) -> i64 { a - b }
+fn neg(a: i64) -> i64 { -a }
+
+fn main() {
+    unsafe { debug_i64(1) }
+    neg(-9223372036854775807).drop()
+    neg(sub(-9223372036854775807, 1)).drop()
+    unsafe { debug_i64(2) }
+}

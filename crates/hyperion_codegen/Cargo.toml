@@ -1,0 +1,17 @@
+[package]
+name = "hyperion_codegen"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "A checked program's bodies to machine code, one folder an architecture"
+
+[dependencies]
+hyperion_collections.workspace = true
+hyperion_link.workspace = true
+hyperion_sema.workspace = true
+hyperion_source.workspace = true
+hyperion_syntax.workspace = true
+
+[lints]
+workspace = true

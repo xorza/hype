@@ -1,0 +1,15 @@
+//- package
+unsafe = true
+//- main
+extern fn debug_i64(x: i64)
+
+fn sub(a: i64, b: i64) -> i64 { a - b }
+fn div(a: i64, b: i64) -> i64 { a / b }
+
+fn main() {
+    unsafe { debug_i64(1) }
+    div(sub(-9223372036854775807, 1), 1).drop()
+    div(-9223372036854775807, -1).drop()
+    div(sub(-9223372036854775807, 1), -1).drop()
+    unsafe { debug_i64(2) }
+}

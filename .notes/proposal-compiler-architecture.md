@@ -308,7 +308,7 @@ states each as the language's rule; this section keeps the reasons and the sourc
 | `hyperion_sema` | `Program`: packages and their manifests, definitions, types, `Hir`, `Mir`, layout, the interpreter, comptime | syntax and below |
 | `hyperion_borrowck` | Regions and loans, over `Mir` | sema |
 | `hyperion_link` | Code and data with relocations → the bytes of an executable; one file a format | collections |
-| `hyperion_codegen` | `Mir` → machine code, one folder an architecture | sema, link |
+| `hyperion_codegen` | `Mir` → machine code, one folder an architecture | sema and below, link |
 | `hyperion_driver` | `hype`: the command line, files, packages, the order of stages, printing | all |
 | `hyperion_corpus` | Test support, a dev-dependency: a folder of cases with expected output beside each | — |
 
@@ -746,23 +746,41 @@ checks before it.
 pub struct Target { pub arch: Arch, pub os: Os }
 pub enum Arch { Aarch64, X86_64 }
 pub enum Os { Linux, Macos, Windows }
+impl Target { pub fn from_name(name: &str) -> Option<Self>; }   // `aarch64-linux`, as `Display` writes it
 // object.rs — all code in one buffer and all data in another; a function or a datum is a run.
-pub struct Object { code: Vec<u8>, functions: Table<Function>, data: Vec<u8>, datums: Table<Datum>, relocations: Vec<Relocation>, entry: Id<Function> }
-pub struct Function { pub code: Range<u32> }
-pub struct Datum { pub bytes: Range<u32>, pub align: u32, pub mutability: Mutability }
+pub struct Object { code: Vec<u8>, functions: Table<Function>, data: Vec<u8>, datums: Table<Datum>, relocations: Vec<Relocation>, names: String }
+pub struct Function { code: Range<u32>, name: Range<u32> }
+pub struct Datum { bytes: Range<u32>, align: u32, kind: DatumKind }
+pub enum DatumKind { ReadOnly, Writable }
 pub struct Relocation { pub offset: u32, pub kind: RelocationKind, pub target: SymbolRef, pub addend: i64 }
+pub enum RelocationKind { Call26, AdrPage21, AddLo12 }
 pub enum SymbolRef { Function(Id<Function>), Datum(Id<Datum>) }
-impl Object { pub fn link(&self, target: Target) -> Result<Vec<u8>, LinkError>; }
-pub enum LinkError { Unsupported(Target), TooLarge, /* … */ }
+impl Object {
+    pub fn add_function(&mut self, name: &str, code: &[u8]) -> Id<Function>;   // the first is where the program starts
+    pub fn add_datum(&mut self, bytes: &[u8], align: u32, kind: DatumKind) -> Id<Datum>;
+    pub fn add_relocation(&mut self, relocation: Relocation);
+    pub fn link(&self, target: Target) -> Result<Vec<u8>, LinkError>;
+}
+pub enum LinkError { Unsupported(Target), TooLarge }
 
 // hyperion_codegen
-pub fn compile(program: &Program, entry: InstanceId, target: Target) -> Result<Object, CodegenError>;
+pub fn compile(program: &Program, entry: DefId, target: Target) -> Result<Object, CodegenError>;
+pub enum CodegenError { Unsupported(Target), NoExtern { callee: DefId }, FrameTooLarge { def: DefId }, FunctionTooLarge { def: DefId } }
+// aarch64/ — one file a type.
+pub(crate) struct Reg(u8);  pub(crate) struct FpReg(u8);
+pub(crate) enum Inst { /* an instruction form a variant */ }      impl Inst { pub(crate) fn encode(self) -> [u8; 4]; }
+pub(crate) struct Assembler { code: Vec<u8>, labels: Vec<Option<u32>>, branches: Vec<Branch>, links: Vec<Link> }   // one function at a time
+pub(crate) struct Arguments { args: Vec<Arg>, stack_size: u64, copies_size: u64 }   // where each argument of one signature travels
+pub(crate) struct Frame { homes: Vec<Home>, copies: u32, result: Option<u32>, size: u32 }
+pub(crate) enum Home { Direct(u32), Indirect(u32) }               // a slot, or a slot that holds the address of the caller's copy
+pub(crate) struct Symbols { object: Object, functions: IndexMap<Item, Id<Function>>, queue: Vec<Item>, written: usize, lines: IndexMap<(PanicKind, FileId, u32), PanicLine>, text: String }
+pub(crate) enum Item { Start, Panic, DebugI64, Def(DefId) }
+pub(crate) struct Emitter<'a> { /* one function: its `Mir`, its `Frame`, the assembler, the symbols */ }
+pub(crate) struct Compiler { symbols: Symbols, asm: Assembler, frame: Frame, buffers: Buffers }
 ```
 
 `Target` is a sum of what exists; a pair no backend handles is `Unsupported`, a case of the API
-and not a hole. `Mutability` here is `hyperion_link`'s own, whether the loader maps a datum
-read-only. Everything inside the two crates, instruction selection, registers, the calling
-convention, the startup code, is designed in the backend's batch.
+and not a hole. A function is named by its `DefId` until batch 9 makes instances.
 
 ### `hyperion_driver`
 
@@ -781,13 +799,14 @@ impl Session {
     pub(crate) fn build(&self, entry: InstanceId, target: Target) -> Result<Vec<u8>, BuildError>;
 }
 // error.rs
-pub(crate) enum UsageError { NoCommand, UnknownCommand(OsString), UnexpectedArgument(OsString) }
+pub(crate) enum UsageError { NoCommand, UnknownCommand(OsString), UnexpectedArgument(OsString), UnknownOption(OsString), NoValue { option: &'static str }, RepeatedOption { option: &'static str }, UnknownTarget(OsString) }
 pub(crate) enum LoadError { Io { path: PathBuf, source: io::Error }, NotUtf8 { path: PathBuf }, NameNotUtf8 { path: PathBuf }, Source { path: PathBuf, source: SourceError }, TooDeep { path: PathBuf }, Cycle { packages: Vec<PathBuf> } }
 pub(crate) enum InterpretError { Panicked { kind: PanicKind, at: Location }, Undefined { what: Undefined, at: Location }, TooDeep { at: Location }, NoExtern { callee: DefId }, Output(io::Error) }
-pub(crate) enum BuildError { NoTarget, Codegen(CodegenError), Link(LinkError) }   // `NoTarget`: none named, and the host is not one
-pub(crate) enum RunError { ForeignTarget(Target), Io(io::Error) }
-// host.rs — the one place that asks what machine this is.
-pub(crate) fn host() -> Option<Target>;
+pub(crate) enum BuildError { NoTarget, Codegen(CodegenError), Link(LinkError), NoPackageName { package: PathBuf }, Output { path: PathBuf, source: io::Error } }   // `NoTarget`: none named, and the host is not one
+pub(crate) enum RunError { NotStarted { path: PathBuf, source: io::Error }, Ended(ExitStatus) }
+// host/ — the one place that asks what machine this is, and that does what systems do apart: a file a system.
+pub(crate) fn target() -> Option<Target>;
+pub(crate) fn write_executable(path: &Path, bytes: &[u8]) -> io::Result<()>;
 ```
 
 ## Ownership
@@ -862,12 +881,12 @@ hype interpret <dir>          = check; with no error:
       └─ on Outcome::Extern: Machine::args, the call's I/O, Machine::memory, Machine::resume   [I/O]
 
 hype build <dir>              = check; with no error:
-├─ Session::entry(&self, PackageId) -> Result<InstanceId, NoMain>
+├─ Session::entry(&self, PackageId) -> Option<InstanceId>
 ├─ Session::build(&self, InstanceId, Target) -> Result<Vec<u8>, BuildError>
 │  ├─ hyperion_codegen::compile(&Program, InstanceId, Target) -> Result<Object, CodegenError>
 │  │  └─ Program::mir(&self, InstanceId), Program::layout(&self, TyId)   per instance reached from `main`
 │  └─ Object::link(&self, Target) -> Result<Vec<u8>, LinkError>
-└─ fs::write                                            [I/O: one write]
+└─ host::write_executable(&Path, &[u8])                 [I/O: one write]
 
 hype run <dir>                = build; then
 └─ process::Command::status                             [I/O: runs the executable]
@@ -886,6 +905,10 @@ hype run <dir>                = build; then
 | Comptime evaluations waiting on each other | 128 | a `SemaError` naming the chain |
 | A struct's size | under 2⁶³ bytes | `SemaError::TooLarge` |
 | Interpreter frames | 10 000 | `Outcome::TooDeep` |
+| The frame of a compiled function: its locals and what its calls pass | 2²⁴ − 32 bytes, so every offset in it is one or two `add` | `CodegenError::FrameTooLarge` |
+| The code of one compiled function | 1 MiB, a conditional branch's reach | `CodegenError::FunctionTooLarge` |
+| A call's distance in an executable | 128 MiB, `bl`'s reach | `LinkError::TooLarge` |
+| The stack of a compiled program | the system's | the kernel ends the program by a signal |
 | Bytes of the locals of the interpreter's frames | 8 MiB | `Outcome::TooDeep` |
 | Interpreter steps of one comptime evaluation | `fuel`, 100 million | `Outcome::OutOfFuel`, reported with the limit |
 
@@ -906,9 +929,12 @@ long as it likes.
   (`.hir`, each body with its types, or `.err` for a package that must fail; a case is a package,
   its files split at `//- name` lines), `mir/` beside it (`.mir`, each body's blocks), `run/` in
   `hyperion_driver` (`.out`: what the program printed, what the compiler said of how it ended, and
-  the status).
-- **Each `run/` case runs on the interpreter and on every backend the host can execute**, and
-  all must give the expected output: two implementations checking each other.
+  the status), with `interpret/` and `build/` beside it for what one of the two alone meets: a
+  bound of the interpreter, a program that is no executable.
+- **Each `run/` case runs on the interpreter and as an executable**, and both must give the
+  expected output: two implementations checking each other. Every host builds each case for
+  `aarch64-linux` and holds the build to be silent and an ELF file; the host that is that target
+  runs it, which in CI is the arm64 Linux lane.
 - **The parser is total**: a test feeds it a fixed pseudo-random sequence of mutated corpus files
   and requires a tree and no panic. The checker takes the same sequence over its own corpus, and
   must check every mutant that parses and run each that has nothing wrong.
@@ -936,9 +962,10 @@ with its item.
   that is not executable; section headers and a symbol table, so a disassembler reads it. Cost:
   no address randomization, which a position-independent executable brings with its own
   proposal.
-- **A runtime check branches to one panic tail a function**, which hands the panic routine the
-  place, resolved to `path:line:col` at compile time and stored as data. The entry point, that
-  routine and the test hooks are written through the backend's own assembler.
+- **A runtime check branches to code after the function's last block**, a few instructions a
+  check, which hands the panic routine the line to print, resolved to `path:line:col` at compile
+  time and stored once as read-only data, and never returns. The entry point, that routine and
+  the test hooks are written through the backend's own assembler.
 - **A frame larger than a page touches every page as it grows**, so none steps over the guard
   below the stack. A stack overflow ends the program by the kernel's
   signal; the interpreter's 10 000 frames are its own bound.
@@ -1053,33 +1080,6 @@ Small; `DESIGN.md` lists each under "Not decided yet", and each is asked when it
 Each batch leaves the gate green and ends at a command that does something new. From batch 5 on,
 every feature lands in the interpreter and, from batch 6, in the backend in the same batch, with
 `run/` cases that pass on both. Whoever lands an item deletes it.
-
-## Batch 6: The first native executable
-
-Crates `hyperion_link`, `hyperion_codegen`. The riskiest part of the project, as early as a
-program exists to compile, as Ghuloum grows a compiler (research: Backends).
-
-- [ ] `hyperion_link`: `Target`, `Object`, `Function`, `Datum`, `Relocation`, `RelocationKind`,
-  and `Object::link` for aarch64 Linux, the file as Native code shapes it. Tests: the exact bytes
-  of the ELF header and of each program header for an object of one function and one datum; each
-  relocation kind patched at both ends of its range, and `LinkError::TooLarge` past them;
-  `LinkError::Unsupported` for every other target.
-- [ ] `hyperion_codegen`, `aarch64/`: `Reg`, `FpReg`, `Inst`, `Inst::encode`. Tests: the exact
-  four bytes of each instruction form at registers 0 and 30 and at both ends of each immediate,
-  the fields worked out beside the expected word.
-- [ ] `compile`: a `Frame` with a slot a local; every `Statement`, `Rvalue` and `Terminator` of
-  batch 5; the calling convention; the checks of overflow at every width, of division and of a
-  shift; the panic tail; the probe of a large frame. Tests: the exact instructions of
-  `fn add(a: i32, b: i32) -> i32 { a + b }` and of the same at `u7`; two builds of one program
-  give the same bytes.
-- [ ] The runtime, through the assembler: the entry point, which calls `main` and exits with 0,
-  the panic routine, which writes the line and exits with 101, `debug_i64`.
-- [ ] `hyperion_driver`: `--target`, `--output`, `host`, `Session::build`, `hype build`,
-  `hype run`, `BuildError`, `RunError`. Tests: each command line to its exact `Command`;
-  `hype run` where the host is no target is `BuildError::NoTarget`.
-- [ ] The `run/` corpus on the backend: every case is built for `aarch64-linux` on every host,
-  and executed where the host is one, against the `.out` the interpreter meets. An arm64 Linux
-  lane joins CI.
 
 ## Batch 7: References and ownership
 
@@ -1319,6 +1319,25 @@ program exists to compile, as Ghuloum grows a compiler (research: Backends).
 - **Batch 5, a read of bytes never set is tested in `Memory`**: no checked program reaches one
   before `unsafe` code can.
 
+- **Batch 6, a check has its own code after the function**, where the plan had one panic tail a
+  function: each check's place is a different line, so a shared tail would need the line passed
+  in a register at every branch, an instruction more on the path that does not panic.
+- **Batch 6, `Datum` holds a `DatumKind`**, `ReadOnly` or `Writable`, where the plan had a
+  `Mutability`: the name `hyperion_sema` uses for a binding. `Object` holds the functions' names
+  for the symbol table and no `entry`: the first function added is where the program starts.
+- **Batch 6, the driver's errors.** `RunError` is `NotStarted` and `Ended`, where the plan had
+  `ForeignTarget` and `Io`: `hype run` names no target, so a machine that is none is
+  `BuildError::NoTarget`, and a program a signal ended has no status to pass on. `BuildError`
+  gains `NoPackageName` and `Output`, `UsageError` the four ways an option is wrong. `host` is a
+  folder with a file a system, as it also writes the executable with the mark a system wants.
+- **Batch 6, `tests/run` holds what both engines run**, and the cases one alone meets moved:
+  `tests/interpret` the interpreter's depth bound and its answers to an unknown `extern fn`,
+  `tests/build` the programs that are no executable.
+- **Batch 6, what waits for its first reader.** `Arguments` passes a struct as the address of a
+  copy whatever its size: the two-word pointer in two registers comes with batch 7's `&[T]` and
+  `&Str`. `Object` has no datum a program writes to until a `mut` global or a `static` exists;
+  the linker lays one out and a test holds it.
+
 ## Decisions
 
 Taken while the plan was carried out; each stays when its item is deleted.
@@ -1542,3 +1561,47 @@ Taken while the plan was carried out; each stays when its item is deleted.
   program's own end, `path:line:col: panic: message` and 101.
 - **The driver's tests are one binary**, `tests/hype.rs`: the `run/` corpus shares the helpers
   that start `hype` and build a package on disk.
+
+- **`%` takes integers alone.** A float's exact remainder is a loop over the exponents' distance,
+  as C's `fmod`, and no instruction of aarch64: it is a function of the library, as Zig's
+  `@rem` and `@mod` are builtins and no operator
+  ([language reference](https://ziglang.org/documentation/master/#rem)). `DESIGN.md` states it.
+  Refused: a routine in the compiler's runtime that every executable carries; Rust's `%` on
+  floats, which calls `fmod` from a C library the executable does not link.
+- **An integer operation runs on 64 bits and is then held to its type**: the operands are
+  extended as their type says, so the sum, difference or product is exact, and the result
+  overflowed unless extending its low bits gives it back. At 64 bits the flags say it, and a
+  product's upper half from `smulh` or `umulh`. The interpreter states the same rule over
+  `i128`.
+- **A float is held as its bits in a general register** and moved to `v0` and `v1` for one
+  operation: one kind of slot, load and store for every scalar. Cost: two moves an operation,
+  which the optimizing backend's register allocator removes.
+- **A struct argument is copied by the caller into its own frame and passed as the address**,
+  AAPCS64's rule for a composite over 16 bytes taken for every size (research: Native code), and
+  the callee reads and writes the copy where it lies. A struct result is built in the callee's
+  frame and copied to the address in `x8` as it returns, so a call like `p = f(p)` reads `p`
+  whole before it is written.
+- **Only the functions `main` reaches are compiled**, from a worklist in the order first named,
+  so two builds give the same bytes and an `extern fn` nothing calls is no error.
+- **An executable provides one `extern fn`, `debug_i64(x: i64)`**, by its name and its types,
+  until a library can print; any other that is called is `CodegenError::NoExtern` at
+  `hype build`, as `DESIGN.md` has it for Linux until dynamic linking exists. An integer an
+  external function returns is extended again: AAPCS64 leaves the bits above it unspecified
+  (research: Native code).
+- **A frame holds under 16 MiB and a function under 1 MiB of code**, each an error at
+  `hype build` that names the function. Every offset in a frame is then one or two `add`
+  instructions, and every branch in a function one instruction. Refused: offsets built in a
+  register and branches through islands, code for sizes no written function has.
+- **A frame over a page is grown a page at a time, each touched**, by a loop that counts the
+  pages: 4 KiB, the smallest page of the three (research: Native code).
+- **An argument that starts with `-` is an option**, for every command, and only `build` has
+  any: `hype check -x` is a usage error and no package named `-x`. `--target` and `--output`
+  each take the next argument and are given once.
+- **`hype run` runs the executable it built and ends with its status**; a program a signal
+  ended, as one out of stack, is `error: the program was ended: <how>` and status 1.
+- **An executable is written as a new file**, the old one removed first, with every permission
+  the user's mask leaves: an old file keeps its mode, and cannot be written while it runs.
+  Windows has no such mark.
+- **No executable runs outside the arm64 Linux lane of CI.** Every other host builds each case
+  and checks the file's form. Refused for a developer's machine: an emulator or a virtual
+  machine, software to install that the project does not ask for.

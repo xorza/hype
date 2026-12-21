@@ -5,7 +5,7 @@ use crate::machine::PanicKind;
 use crate::value::Value;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) enum UnOp {
+pub enum UnOp {
     Neg,
     /// `!`: of a `bool`, or of every bit of an integer.
     Not,

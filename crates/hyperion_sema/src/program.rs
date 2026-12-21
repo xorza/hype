@@ -7,7 +7,7 @@ use core::ops::Range;
 use hyperion_collections::{
     IndexMap, Interner, SideTable, SliceInterner, StrInterner, Table, index,
 };
-use hyperion_source::{Diagnostic, FileId, Location, SourceFile};
+use hyperion_source::{Diagnostic, FileId, Location, Position, SourceFile};
 use hyperion_syntax::{Ast, Node, NodeId, TokenId};
 
 use crate::check::Checker;
@@ -17,14 +17,16 @@ use crate::error::SemaError;
 use crate::field::Field;
 use crate::layout::Layout;
 use crate::lazy::Lazy;
+use crate::machine::PanicKind;
 use crate::manifest::Manifest;
-use crate::mir::Mir;
+use crate::mir::{Mir, Slot};
 use crate::module::{Module, ModuleId};
 use crate::package::{Package, PackageId, Symbol};
 use crate::resolve::Resolver;
+use crate::scalar::{Repr, Scalar};
 use crate::signature::Signature;
 use crate::ty::{LiteralKind, TyId, TyKind};
-use crate::value::Value;
+use crate::value::{Value, ValueId};
 
 /// Everything known about the packages being compiled, and the one owner of it. It reads no
 /// file: whoever does hands each one over as its text.
@@ -163,7 +165,7 @@ impl Program {
 
     /// Whether the program is checked and nothing is wrong with it, so every function has
     /// its body.
-    pub(crate) fn is_sound(&self) -> bool {
+    pub fn is_sound(&self) -> bool {
         self.is_checked
             && self.errors.is_empty()
             && self.asts.iter().all(|ast| ast.errors().is_empty())
@@ -225,14 +227,74 @@ impl Program {
     }
 
     /// The body of a function of a program with nothing wrong.
-    pub(crate) fn mir(&self, def: DefId) -> &Mir {
+    pub fn mir(&self, def: DefId) -> &Mir {
         let mir = self.mirs.get(&def);
         mir.expect("a function of a program with no error has its body")
     }
 
+    /// Every function with a body, in the order declared. For a program with nothing wrong.
+    pub fn bodies(&self) -> impl Iterator<Item = (DefId, &Mir)> {
+        self.mirs.iter().map(|(&def, mir)| (def, mir))
+    }
+
+    /// Whether a function is an `extern fn`, which has no body.
+    pub fn is_extern(&self, def: DefId) -> bool {
+        self.defs[def].kind == DefKind::ExternFn
+    }
+
+    /// The types a function of a program with nothing wrong takes, and the type it returns.
+    pub fn signature_types(&self, def: DefId) -> (&[TyId], TyId) {
+        let signature = self.signature(def);
+        (&self.ty_lists[signature.params], signature.ret)
+    }
+
+    /// Whether a type is `Never`, which no value has.
+    pub fn is_never(&self, ty: TyId) -> bool {
+        self.types[ty] == TyKind::Never
+    }
+
+    /// How a value of a type in a checked body is held.
+    pub fn repr(&self, ty: TyId) -> Repr {
+        match self.types[ty] {
+            TyKind::Bool => Repr::Scalar(Scalar::Bool),
+            TyKind::Int(ty) => Repr::Scalar(Scalar::Int(ty)),
+            TyKind::Float(ty) => Repr::Scalar(Scalar::Float(ty)),
+            TyKind::Unit | TyKind::Never => Repr::Scalar(Scalar::Unit),
+            TyKind::Adt { .. } => Repr::Aggregate,
+            kind @ (TyKind::Infer(_) | TyKind::Error) => {
+                unreachable!("{kind:?} is the type of nothing in a checked body")
+            }
+        }
+    }
+
+    /// A value a body names.
+    pub fn value(&self, value: ValueId) -> Value {
+        self.values[value]
+    }
+
+    /// Where the field at a position starts in a struct, `ty`, and its type.
+    pub fn field_slot(&self, ty: TyId, field: u32) -> Slot {
+        let Field { offset, ty, .. } = self.field(ty, field);
+        Slot { offset, ty }
+    }
+
+    /// Where a node of a function's body is written.
+    pub fn location(&self, def: DefId, node: NodeId) -> Location {
+        self.node_location(self.def_file(def), node)
+    }
+
+    /// The line a panic at a place prints, without its end: `path:line:col: panic: ` and
+    /// what failed. The interpreter's and a backend's are this one.
+    pub fn panic_line(&self, kind: PanicKind, at: Location) -> PanicLine<'_> {
+        PanicLine {
+            position: self.files[at.file].position(at.span.start()),
+            kind,
+        }
+    }
+
     /// How a type's values lie in memory, or `None` for a type that is an error or holds
     /// one.
-    pub(crate) fn layout(&self, ty: TyId) -> Option<Layout> {
+    pub fn layout(&self, ty: TyId) -> Option<Layout> {
         match self.types[ty] {
             TyKind::Bool => Some(Layout::BOOL),
             TyKind::Int(ty) => Some(Layout::int(ty)),
@@ -304,7 +366,7 @@ impl Program {
     }
 
     /// A definition by its module's path and its name, as `world.map.load`.
-    pub(crate) const fn def_path(&self, def: DefId) -> DefPath<'_> {
+    pub const fn def_path(&self, def: DefId) -> DefPath<'_> {
         DefPath { program: self, def }
     }
 
@@ -326,8 +388,22 @@ impl Program {
     }
 }
 
+/// The line a panic prints.
+#[derive(Debug, Clone, Copy)]
+pub struct PanicLine<'p> {
+    position: Position<'p>,
+    kind: PanicKind,
+}
+
+impl fmt::Display for PanicLine<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}: panic: {}", self.position, self.kind)
+    }
+}
+
 /// A definition, shown by its module's path and its name.
-pub(crate) struct DefPath<'p> {
+#[derive(Debug, Clone, Copy)]
+pub struct DefPath<'p> {
     program: &'p Program,
     def: DefId,
 }

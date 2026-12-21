@@ -1,0 +1,13 @@
+//- package
+unsafe = true
+//- main
+extern fn debug_i64(x: i64)
+
+fn mul(a: u64, b: u64) -> u64 { a * b }
+
+fn main() {
+    unsafe { debug_i64(1) }
+    mul(4294967295, 4294967297).drop()
+    mul(4294967296, 4294967296).drop()
+    unsafe { debug_i64(2) }
+}

@@ -6,7 +6,7 @@ use crate::value::Value;
 
 /// An operator of two values that evaluates both.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) enum BinOp {
+pub enum BinOp {
     Mul,
     Div,
     Rem,
@@ -40,20 +40,22 @@ impl BinOp {
         match self {
             Self::Mul
             | Self::Div
-            | Self::Rem
             | Self::Add
             | Self::Sub
             | Self::Lt
             | Self::Le
             | Self::Gt
             | Self::Ge => Operands::Numbers,
-            Self::Shl | Self::Shr | Self::BitAnd | Self::BitXor | Self::BitOr => Operands::Integers,
+            // A float has no `%`: its exact remainder is a loop, which is a library's.
+            Self::Rem | Self::Shl | Self::Shr | Self::BitAnd | Self::BitXor | Self::BitOr => {
+                Operands::Integers
+            }
             Self::Eq | Self::Ne => Operands::Equal,
         }
     }
 
     /// Whether the result is a `bool` and not of the operands' type.
-    pub(crate) const fn is_comparison(self) -> bool {
+    pub const fn is_comparison(self) -> bool {
         matches!(
             self,
             Self::Eq | Self::Ne | Self::Lt | Self::Le | Self::Gt | Self::Ge
@@ -127,8 +129,7 @@ impl BinOp {
         F: core::ops::Add<Output = F>
             + core::ops::Sub<Output = F>
             + core::ops::Mul<Output = F>
-            + core::ops::Div<Output = F>
-            + core::ops::Rem<Output = F>,
+            + core::ops::Div<Output = F>,
     {
         use core::cmp::Ordering::{Equal, Greater, Less};
         Err(match self {
@@ -136,14 +137,13 @@ impl BinOp {
             Self::Sub => return Ok(a - b),
             Self::Mul => return Ok(a * b),
             Self::Div => return Ok(a / b),
-            Self::Rem => return Ok(a % b),
             Self::Eq => order == Some(Equal),
             Self::Ne => order != Some(Equal),
             Self::Lt => order == Some(Less),
             Self::Le => matches!(order, Some(Less | Equal)),
             Self::Gt => order == Some(Greater),
             Self::Ge => matches!(order, Some(Greater | Equal)),
-            Self::Shl | Self::Shr | Self::BitAnd | Self::BitXor | Self::BitOr => {
+            Self::Rem | Self::Shl | Self::Shr | Self::BitAnd | Self::BitXor | Self::BitOr => {
                 unreachable!("{self:?} takes no float")
             }
         })
@@ -409,7 +409,6 @@ mod tests {
         assert_eq!(eval(BinOp::Sub, 1.5, 2.25), -0.75);
         assert_eq!(eval(BinOp::Mul, 1.5, -2.0), -3.0);
         assert_eq!(eval(BinOp::Div, 1.0, 0.0), f64::INFINITY);
-        assert_eq!(eval(BinOp::Rem, -5.5, 2.0), -1.5);
         assert!(eval(BinOp::Div, 0.0, 0.0).is_nan());
 
         // An `f32` rounds as an `f32`: 16777216 is 2^24, the first it cannot add 1 to.

@@ -23,6 +23,7 @@ File extension: `.hype`. Library type and function names in the examples are pla
 - The standard library is not built into the compiler. It is fetched from a repository like any other package.
 - Four commands, each taking a package folder, the current one by default: `hype check` reports errors, `hype interpret` runs the program in the compiler's interpreter, `hype build` writes an executable, `hype run` builds and runs it.
 - The first native target is aarch64 Linux, as a static executable that links nothing. Every target is 64-bit and little-endian.
+- `hype build` builds for the machine it runs on, or for the one `--target <arch>-<os>` names, as `aarch64-linux`. The executable goes to `build/<target>/<package>` in the package's folder, or to the path `--output` names. `hype run` builds for the machine it runs on and ends with the program's status.
 - An error prints as `path:line:col: error: message`, then the source line with carets under the place. A related place follows as `path:line:col: note: message`. Lines and columns count from 1.
 
 ## Effects and resources
@@ -468,7 +469,7 @@ let c = i64.from(n)             // conversion only explicitly
 - `/` rounds toward zero, and `%` has the sign of its left side. Dividing by zero is a panic, with either. The smallest number of a signed type divided by `-1` does not fit and is a panic; its remainder is `0`.
 - A shift by a count below zero, or not below the width of its type, is a panic. `<<` drops the bits it moves out, and `>>` keeps the sign.
 - A float follows IEEE 754: no operation on one panics, and a comparison with a NaN is false, `!=` aside.
-- `+ - * / %` and `< <= > >=` take numbers. `& | ^ << >>` take integers, a shift's two operands of one type like any other's. `==` and `!=` take numbers and `bool`. `&&` and `||` take `bool`, and `!` a `bool` or an integer, whose bits it flips. `-x` takes a float or an integer with a sign.
+- `+ - * /` and `< <= > >=` take numbers. `%` and `& | ^ << >>` take integers: a float's remainder is a function of the library. A shift takes integers, a shift's two operands of one type like any other's. `==` and `!=` take numbers and `bool`. `&&` and `||` take `bool`, and `!` a `bool` or an integer, whose bits it flips. `-x` takes a float or an integer with a sign.
 
 ```
 let n = 5_i32

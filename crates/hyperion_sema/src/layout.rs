@@ -2,11 +2,11 @@ use hyperion_syntax::{FloatType, IntType};
 
 /// How a type's values lie in memory.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Layout {
+pub struct Layout {
     /// A multiple of `align`, but of a struct whose end is not padded yet.
-    pub(crate) size: u64,
+    pub size: u64,
     /// A power of two.
-    pub(crate) align: u64,
+    pub align: u64,
 }
 
 impl Layout {

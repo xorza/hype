@@ -3,15 +3,15 @@ use core::fmt;
 
 use hyperion_collections::index;
 use hyperion_source::Location;
-use hyperion_syntax::{FloatType, IntType, NodeId};
+use hyperion_syntax::NodeId;
 
 use crate::def::{DefId, DefKind};
 use crate::int;
-use crate::layout::Layout;
 use crate::memory::{AllocationId, Full, Memory, Pointer};
-use crate::mir::{BlockId, Mir, Operand, Place, Projection, Rvalue, Statement, Terminator};
+use crate::mir::{BlockId, Mir, Operand, Place, Rvalue, Slot, Statement, Terminator};
 use crate::program::Program;
-use crate::ty::{TyId, TyKind};
+use crate::scalar::{Repr, Scalar};
+use crate::ty::TyId;
 use crate::un_op::UnOp;
 use crate::value::Value;
 
@@ -70,14 +70,14 @@ pub enum Outcome {
 }
 
 /// A check built into an operation that failed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum PanicKind {
     /// A result its type does not hold, or a shift by a count its type has no bit for.
     Overflow,
     DivisionByZero,
 }
 
-/// The message a panic prints.
+/// What a panic says failed.
 impl fmt::Display for PanicKind {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
@@ -130,59 +130,6 @@ impl From<PanicKind> for Stop {
 impl From<Undefined> for Stop {
     fn from(what: Undefined) -> Self {
         Self::Undefined(what)
-    }
-}
-
-/// What the bits of a value that fits a register stand for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Scalar {
-    Bool,
-    Int(IntType),
-    Float(FloatType),
-    /// No bits.
-    Unit,
-}
-
-impl Scalar {
-    fn of(kind: TyKind) -> Self {
-        match kind {
-            TyKind::Bool => Self::Bool,
-            TyKind::Int(ty) => Self::Int(ty),
-            TyKind::Float(ty) => Self::Float(ty),
-            TyKind::Unit | TyKind::Never => Self::Unit,
-            TyKind::Adt { .. } | TyKind::Infer(_) | TyKind::Error => {
-                unreachable!("{kind:?} fits no register")
-            }
-        }
-    }
-
-    const fn size(self) -> u64 {
-        match self {
-            Self::Bool => Layout::BOOL.size,
-            Self::Int(ty) => Layout::int(ty).size,
-            Self::Float(ty) => Layout::float(ty).size,
-            Self::Unit => 0,
-        }
-    }
-
-    /// What a value is, and its bits.
-    fn parts(value: Value) -> (Self, u64) {
-        match value {
-            Value::Int { ty, bits } => (Self::Int(ty), bits),
-            Value::Float { ty, bits } => (Self::Float(ty), bits),
-            Value::Bool(value) => (Self::Bool, u64::from(value)),
-            Value::Unit => (Self::Unit, 0),
-        }
-    }
-
-    /// The value the bits are, extended to 64 as the type says.
-    const fn value(self, bits: u64) -> Value {
-        match self {
-            Self::Bool => Value::Bool(bits != 0),
-            Self::Int(ty) => Value::Int { ty, bits },
-            Self::Float(ty) => Value::Float { ty, bits },
-            Self::Unit => Value::Unit,
-        }
     }
 }
 
@@ -245,12 +192,12 @@ impl Machine {
         else {
             unreachable!("a call waits at its block's end");
         };
-        let declared = program.types[program.signature(callee).ret];
-        let (scalar, bits) = Scalar::parts(result);
-        // `Never` is the type of no result at all.
-        if declared == TyKind::Never || scalar != Scalar::of(declared) {
+        let declared = program.signature(callee).ret;
+        // A function that never returns has no result at all.
+        if program.is_never(declared) || Repr::Scalar(result.scalar()) != program.repr(declared) {
             return Err(WrongType);
         }
+        let (scalar, bits) = (result.scalar(), result.bits());
         let (to, _) = Self::pointer(program, mir, frame.locals, dest);
         let written = self.memory.write(to, scalar.size(), bits);
         written.expect("the place of a call's result holds one");
@@ -411,14 +358,7 @@ impl Machine {
 
     /// Where a place of the frame whose locals start at `locals` is, and the type it holds.
     fn pointer(program: &Program, mir: &Mir, locals: u32, place: Place) -> (Pointer, TyId) {
-        let mut ty = mir.locals[place.local].ty;
-        let mut offset = 0;
-        for &Projection::Field(field) in &mir.projections[place.projection] {
-            let field = program.field(ty, field);
-            // Inside a value, whose size is bounded.
-            offset += field.offset;
-            ty = field.ty;
-        }
+        let Slot { offset, ty } = mir.locate(program, place);
         let allocation = AllocationId::new(locals + place.local.index());
         (Pointer { allocation, offset }, ty)
     }
@@ -433,10 +373,15 @@ impl Machine {
     ) -> Result<(Scalar, u64), Undefined> {
         let place = match operand {
             Operand::Copy(place) | Operand::Move(place) => place,
-            Operand::Const(value) => return Ok(Scalar::parts(program.values[value])),
+            Operand::Const(value) => {
+                let value = program.values[value];
+                return Ok((value.scalar(), value.bits()));
+            }
         };
         let (at, ty) = Self::pointer(program, mir, locals, place);
-        let scalar = Scalar::of(program.types[ty]);
+        let Repr::Scalar(scalar) = program.repr(ty) else {
+            unreachable!("an operand that is computed with fits a register");
+        };
         let raw = self.memory.read(at, scalar.size())?;
         Ok((
             scalar,
@@ -465,8 +410,8 @@ impl Machine {
                 self.memory.copy(from, to, Self::size(program, ty))
             }
             Operand::Const(value) => {
-                let (scalar, bits) = Scalar::parts(program.values[value]);
-                self.memory.write(to, scalar.size(), bits)
+                let value = program.values[value];
+                self.memory.write(to, value.scalar().size(), value.bits())
             }
         }
     }
@@ -513,7 +458,7 @@ impl Machine {
             }
             Rvalue::Aggregate { ty, fields } => {
                 for (nth, &operand) in (0..).zip(&mir.operands[fields]) {
-                    let field = program.field(ty, nth);
+                    let field = program.field_slot(ty, nth);
                     let to = Pointer {
                         allocation: to.allocation,
                         offset: to.offset + field.offset,

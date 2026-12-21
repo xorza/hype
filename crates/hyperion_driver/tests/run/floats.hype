@@ -1,0 +1,67 @@
+//- package
+unsafe = true
+//- main
+extern fn debug_i64(x: i64)
+
+fn expect(ok: bool, id: i64) {
+    if ok { unsafe { debug_i64(id) } } else { unsafe { debug_i64(-id) } }
+}
+
+fn add(a: f64, b: f64) -> f64 { a + b }
+fn sub(a: f64, b: f64) -> f64 { a - b }
+fn mul(a: f64, b: f64) -> f64 { a * b }
+fn div(a: f64, b: f64) -> f64 { a / b }
+fn neg(a: f64) -> f64 { -a }
+fn add32(a: f32, b: f32) -> f32 { a + b }
+fn mul32(a: f32, b: f32) -> f32 { a * b }
+fn div32(a: f32, b: f32) -> f32 { a / b }
+fn neg32(a: f32) -> f32 { -a }
+
+// More floats than registers hold, between integers that have their own: the ninth of
+// each kind travels on the stack.
+fn weigh(
+    a: f64, i: i64, b: f64, c: f64, j: i64, d: f64, e: f64, f: f64, g: f64, h: f64,
+    ninth: f64, tenth: f32, k: i64, l: i64, m: i64, n: i64, o: i64, p: i64, q: i64,
+) -> f64 {
+    expect(i + j + k + l + m + n + o + p + q == 45, 30)
+    expect(tenth == 0.5, 31)
+    a + b * 2.0 + c * 3.0 + d * 4.0 + e * 5.0 + f * 6.0 + g * 7.0 + h * 8.0 + ninth * 9.0
+}
+
+fn main() {
+    expect(add(0.5, 0.25) == 0.75, 1)
+    expect(sub(0.5, 0.75) == -0.25, 2)
+    expect(mul(1.5, -2.0) == -3.0, 3)
+    expect(div(1.0, 4.0) == 0.25, 4)
+    expect(neg(2.5) == -2.5, 5)
+    // An `f64` rounds where an `f32` does not.
+    expect(add(0.1, 0.2) != 0.3, 6)
+    expect(add32(0.1, 0.2) == 0.3, 7)
+    expect(mul32(1.5, 1.5) == 2.25, 8)
+    expect(div32(1.0, 3.0) != 0.333, 9)
+    expect(neg32(-0.5) == 0.5, 10)
+
+    // Nothing compares with what is no number but `!=`, and a division by zero is no panic.
+    let nan = div(0.0, 0.0)
+    expect(nan != nan, 11)
+    expect(!(nan == nan), 12)
+    expect(!(nan < 1.0), 13)
+    expect(!(nan <= 1.0), 14)
+    expect(!(nan > 1.0), 15)
+    expect(!(nan >= 1.0), 16)
+    let most = div(1.0, 0.0)
+    expect(most > 1.7976931348623157e308, 17)
+    expect(neg(most) < -1.7976931348623157e308, 18)
+    expect(div32(1.0, 0.0) > 3.4028235e38, 19)
+    expect(add(0.0, neg(0.0)) == 0.0, 20)
+
+    expect(1.5_f64 < 2.5, 21)
+    expect(2.5_f32 <= 2.5, 22)
+    expect(2.5_f64 > 1.5, 23)
+    expect(2.5_f32 >= 2.5, 24)
+    expect(!(2.5_f64 < 2.5), 25)
+
+    // 1 + 4 + 9 + 16 + 25 + 36 + 49 + 64 + 81.
+    let sum = weigh(1.0, 1, 2.0, 3.0, 2, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 0.5, 3, 4, 5, 6, 7, 8, 9)
+    expect(sum == 285.0, 32)
+}

@@ -1,0 +1,20 @@
+//! Machine code and data to the bytes of an executable. An [`Object`] holds what a backend
+//! made, with the places still to be filled with an address, and [`Object::link`] writes one
+//! file format. Nothing here knows a `Mir` or a type, or writes a file.
+
+#![no_std]
+
+extern crate alloc;
+#[cfg(test)]
+extern crate std;
+
+mod elf;
+mod error;
+mod object;
+mod relocation;
+mod target;
+
+pub use crate::error::LinkError;
+pub use crate::object::{Datum, DatumId, DatumKind, Function, FunctionId, Object};
+pub use crate::relocation::{Relocation, RelocationKind, SymbolRef};
+pub use crate::target::{Arch, Os, Target};

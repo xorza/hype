@@ -9,8 +9,10 @@ publish = false
 version = "0.1.0"
 
 [workspace.dependencies]
+hyperion_codegen = { path = "crates/hyperion_codegen" }
 hyperion_collections = { path = "crates/hyperion_collections" }
 hyperion_corpus = { path = "crates/hyperion_corpus" }
+hyperion_link = { path = "crates/hyperion_link" }
 hyperion_sema = { path = "crates/hyperion_sema" }
 hyperion_source = { path = "crates/hyperion_source" }
 hyperion_syntax = { path = "crates/hyperion_syntax" }

@@ -14,54 +14,54 @@ use crate::ty::{TyId, TyKind};
 use crate::un_op::UnOp;
 use crate::value::ValueId;
 
-pub(crate) type BlockId = Id<Block>;
-pub(crate) type LocalId = Id<Local>;
-pub(crate) type OperandsId = Id<[Operand]>;
-pub(crate) type CasesId = Id<[Case]>;
+pub type BlockId = Id<Block>;
+pub type LocalId = Id<Local>;
+pub type OperandsId = Id<[Operand]>;
+pub type CasesId = Id<[Case]>;
 
 /// One function's body as a graph of blocks: what the interpreter runs and a backend
 /// compiles. A panic ends the program, so no edge leaves an operation that can panic.
 #[derive(Debug)]
-pub(crate) struct Mir {
+pub struct Mir {
     /// The first is where the function starts.
-    pub(crate) blocks: Table<Block>,
-    pub(crate) statements: Vec<Statement>,
+    pub blocks: Table<Block>,
+    pub statements: Vec<Statement>,
     /// Where each statement was written, by its index.
-    pub(crate) nodes: Vec<NodeId>,
+    pub nodes: Vec<NodeId>,
     /// The result, then the parameters in their order, then every binding and temporary.
-    pub(crate) locals: Table<Local>,
+    pub locals: Table<Local>,
     pub(crate) projections: SliceInterner<Projection>,
     pub(crate) operands: SliceInterner<Operand>,
     pub(crate) cases: SliceInterner<Case>,
-    pub(crate) param_count: u32,
+    pub param_count: u32,
 }
 
 /// Statements that run one after another, then one way on.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Block {
+pub struct Block {
     /// A run of the body's statements.
-    pub(crate) statements: Range<u32>,
-    pub(crate) terminator: Terminator,
+    pub statements: Range<u32>,
+    pub terminator: Terminator,
     /// Where the terminator was written.
-    pub(crate) node: NodeId,
+    pub node: NodeId,
 }
 
 /// A slot a body holds a value in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Local {
-    pub(crate) ty: TyId,
+pub struct Local {
+    pub ty: TyId,
     /// The binding it is, where the source declares it.
     pub(crate) name: Option<Symbol>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Statement {
+pub enum Statement {
     /// The value is computed whole, then written.
     Assign(Place, Rvalue),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Terminator {
+pub enum Terminator {
     Goto(BlockId),
     /// To the case whose value the operand has, a `bool` being 0 or 1.
     Switch {
@@ -81,15 +81,15 @@ pub(crate) enum Terminator {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) struct Case {
-    pub(crate) value: u64,
-    pub(crate) target: BlockId,
+pub struct Case {
+    pub value: u64,
+    pub target: BlockId,
 }
 
 /// Where a value is: a local, or a part of one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) struct Place {
-    pub(crate) local: LocalId,
+pub struct Place {
+    pub local: LocalId,
     /// From the local inwards.
     pub(crate) projection: Id<[Projection]>,
 }
@@ -101,7 +101,7 @@ pub(crate) enum Projection {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) enum Operand {
+pub enum Operand {
     /// The place still holds the value afterwards.
     Copy(Place),
     /// The value leaves the place: of a type that is not copied.
@@ -110,7 +110,7 @@ pub(crate) enum Operand {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Rvalue {
+pub enum Rvalue {
     Use(Operand),
     /// Both operands have one type.
     Binary {
@@ -130,15 +130,45 @@ pub(crate) enum Rvalue {
     },
 }
 
+/// Where a part of a value starts in it, in bytes, and the type the part has.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Slot {
+    pub offset: u64,
+    pub ty: TyId,
+}
+
 impl Mir {
     /// The function's result.
-    pub(crate) const RESULT: LocalId = LocalId::new(0);
+    pub const RESULT: LocalId = LocalId::new(0);
     /// Where the function starts.
-    pub(crate) const ENTRY: BlockId = BlockId::new(0);
+    pub const ENTRY: BlockId = BlockId::new(0);
 
     /// The local of the parameter at a position.
-    pub(crate) const fn param(nth: u32) -> LocalId {
+    pub const fn param(nth: u32) -> LocalId {
         LocalId::new(nth + 1)
+    }
+
+    pub fn operands(&self, operands: OperandsId) -> &[Operand] {
+        &self.operands[operands]
+    }
+
+    pub fn cases(&self, cases: CasesId) -> &[Case] {
+        &self.cases[cases]
+    }
+
+    /// Where a place is in its local, and the type of what it holds.
+    pub fn locate(&self, program: &Program, place: Place) -> Slot {
+        let mut slot = Slot {
+            offset: 0,
+            ty: self.locals[place.local].ty,
+        };
+        for &Projection::Field(field) in &self.projections[place.projection] {
+            let field = program.field_slot(slot.ty, field);
+            // Inside a value, whose size is bounded.
+            slot.offset += field.offset;
+            slot.ty = field.ty;
+        }
+        slot
     }
 
     /// Appends the body as text: its locals, then each block.

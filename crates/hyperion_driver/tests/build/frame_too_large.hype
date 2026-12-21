@@ -1,0 +1,29 @@
+// 16 bytes, then four times as many at each step, up to 16 MiB.
+struct Word2 { a: i64, b: i64 }
+struct B64 { a: Word2, b: Word2, c: Word2, d: Word2 }
+struct B256 { a: B64, b: B64, c: B64, d: B64 }
+struct K1 { a: B256, b: B256, c: B256, d: B256 }
+struct K4 { a: K1, b: K1, c: K1, d: K1 }
+struct K16 { a: K4, b: K4, c: K4, d: K4 }
+struct K64 { a: K16, b: K16, c: K16, d: K16 }
+struct K256 { a: K64, b: K64, c: K64, d: K64 }
+struct M1 { a: K256, b: K256, c: K256, d: K256 }
+struct M4 { a: M1, b: M1, c: M1, d: M1 }
+struct M16 { a: M4, b: M4, c: M4, d: M4 }
+
+fn first(all: M16) -> i64 { all.a.a.a.a.a.a.a.a.a.a.a }
+
+// The call passes its argument as an address, so the frame is small: `main` holds the copy.
+fn main() {
+    let w = Word2(a: 1, b: 2)
+    let b = B64(a: w, b: w, c: w, d: w)
+    let c = B256(a: b, b: b, c: b, d: b)
+    let k = K1(a: c, b: c, c: c, d: c)
+    let k4 = K4(a: k, b: k, c: k, d: k)
+    let k16 = K16(a: k4, b: k4, c: k4, d: k4)
+    let k64 = K64(a: k16, b: k16, c: k16, d: k16)
+    let k256 = K256(a: k64, b: k64, c: k64, d: k64)
+    let m1 = M1(a: k256, b: k256, c: k256, d: k256)
+    let m4 = M4(a: m1, b: m1, c: m1, d: m1)
+    first(M16(a: m4, b: m4, c: m4, d: m4)).drop()
+}

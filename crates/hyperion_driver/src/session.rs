@@ -4,11 +4,13 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use hyperion_codegen::CodegenError;
+use hyperion_link::Target;
 use hyperion_sema::{DefId, Machine, Outcome, PackageId, Program, Value};
-use hyperion_source::{Location, SourceFile};
+use hyperion_source::{Location, Position, SourceFile};
 use hyperion_syntax::{BitWidth, IntType, Signedness};
 
-use crate::error::{InterpretError, LoadError};
+use crate::error::{BuildError, InterpretError, LoadError};
 
 /// One run of `hype`: the program, and every read of a file.
 #[derive(Debug, Default)]
@@ -139,7 +141,7 @@ impl Session {
         let written = "a `String` takes every write";
         match error {
             InterpretError::Panicked { kind, at } => {
-                writeln!(report, "{}: panic: {kind}", self.place(at)).expect(written);
+                writeln!(report, "{}", self.program.panic_line(kind, at)).expect(written);
                 return ExitCode::from(Self::EXIT_PANIC);
             }
             InterpretError::Undefined { what, at } => {
@@ -165,11 +167,47 @@ impl Session {
         ExitCode::FAILURE
     }
 
-    /// `path:line:col`, both from 1.
-    fn place(&self, at: Location) -> String {
-        let file = &self.program.files()[at.file];
-        let start = file.line_col(at.span.start());
-        format!("{}:{}:{}", file.name(), start.line + 1, start.col + 1)
+    /// The bytes of the program's executable for a target. For a program that is checked and
+    /// has no error.
+    pub(crate) fn build(&self, entry: DefId, target: Target) -> Result<Vec<u8>, BuildError> {
+        let object = hyperion_codegen::compile(&self.program, entry, target)?;
+        Ok(object.link(target)?)
+    }
+
+    /// Why a build failed, as it prints, with no line end.
+    pub(crate) fn describe(&self, error: &BuildError) -> String {
+        let path = |def| self.program.def_path(def);
+        match error {
+            BuildError::NoTarget => {
+                String::from("error: this machine is no target: `--target` names one")
+            }
+            BuildError::Codegen(CodegenError::Unsupported(target)) => {
+                format!("error: no code is generated for `{target}` yet")
+            }
+            BuildError::Codegen(CodegenError::NoExtern { callee }) => format!(
+                "error: an executable has no `extern fn {}` of these types",
+                self.program.name(*callee)
+            ),
+            BuildError::Codegen(CodegenError::FrameTooLarge { def }) => {
+                format!("error: `{}` holds 16 MiB of locals or more", path(*def))
+            }
+            BuildError::Codegen(CodegenError::FunctionTooLarge { def }) => {
+                format!("error: `{}` is more than 1 MiB of code", path(*def))
+            }
+            BuildError::Link(error) => format!("error: {error}"),
+            BuildError::NoPackageName { package } => format!(
+                "{}: error: the folder has no name for its executable: `--output` names one",
+                package.display()
+            ),
+            BuildError::Output { path, source } => {
+                format!("{}: error: {source}", path.display())
+            }
+        }
+    }
+
+    /// The place a location starts at, as it prints.
+    fn place(&self, at: Location) -> Position<'_> {
+        self.program.files()[at.file].position(at.span.start())
     }
 
     /// Runs the program from `entry` to the end of its `main`.

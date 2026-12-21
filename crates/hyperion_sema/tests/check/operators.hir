@@ -54,13 +54,11 @@ main.floats(x: f64, y: f64) -> f64
         Neg: f64
           Binding x: f64
         Binding y: f64
-      Rem: f64
-        Div: f64
-          Mul: f64
-            Binding x: f64
-            Binding y: f64
+      Div: f64
+        Mul: f64
           Binding x: f64
-        Binding y: f64
+          Binding y: f64
+        Binding x: f64
 main.comparisons(a: i32, b: i32, x: f32, flag: bool) -> bool
   Block: bool
     Let equal: bool

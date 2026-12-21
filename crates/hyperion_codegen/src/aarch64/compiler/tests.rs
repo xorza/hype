@@ -1,0 +1,231 @@
+use alloc::string::String;
+use alloc::vec::Vec;
+
+use hyperion_link::{DatumId, FunctionId, RelocationKind};
+
+use super::*;
+use crate::aarch64::assembler::Link;
+use crate::aarch64::inst::{BinaryOp, Cond, Extension, ImmOp, Inst, LoadKind, Width};
+use crate::aarch64::reg::Reg;
+use crate::fixture;
+
+/// One function as the compiler wrote it.
+#[derive(Debug)]
+struct Written {
+    name: String,
+    words: Vec<u32>,
+    links: Vec<Link>,
+}
+
+/// Every function of a program's executable, in the order written.
+fn written(source: &str) -> Result<Vec<Written>, CodegenError> {
+    let (program, entry) = fixture::program(source);
+    let mut compiler = Compiler::default();
+    let mut functions = Vec::new();
+    while let Some(item) = compiler.write_next(&program, entry)? {
+        let name = match item {
+            Item::Start => String::from("_start"),
+            Item::Panic => String::from("panic"),
+            Item::DebugI64 => String::from("debug_i64"),
+            Item::Def(def) => String::from(program.name(def)),
+        };
+        functions.push(Written {
+            name,
+            words: compiler.asm.words(),
+            links: Vec::from(compiler.asm.links()),
+        });
+        compiler.add(&program, item);
+    }
+    Ok(functions)
+}
+
+fn words(insts: &[Inst]) -> Vec<u32> {
+    let words = insts.iter();
+    words
+        .map(|inst| u32::from_le_bytes(inst.encode()))
+        .collect()
+}
+
+/// The instructions of `fn add(a: T, b: T) -> T { a + b }` for an integer type narrower
+/// than a register, stored in `width` and loaded by `load`, and held to `bits` bits.
+fn add(width: Width, load: LoadKind, extension: Extension, bits: u8, line_len: u16) -> Vec<u32> {
+    let (sp, fp) = (Reg::SP, Reg::FP);
+    let step = width.bytes();
+    let store = |rt, offset| Inst::Store {
+        width,
+        rt,
+        base: sp,
+        offset,
+    };
+    let load = |rt, offset| Inst::Load {
+        kind: load,
+        rt,
+        base: sp,
+        offset,
+    };
+    let imm = |op, rd, rn, imm| Inst::Imm { op, rd, rn, imm };
+    words(&[
+        // The frame: the two registers saved, and 16 bytes for the result and the two
+        // parameters, each in a slot of its width.
+        Inst::StpPre {
+            rt: fp,
+            rt2: Reg::LR,
+            base: sp,
+            offset: -16,
+        },
+        imm(ImmOp::Add, fp, sp, 0),
+        imm(ImmOp::Sub, sp, sp, 16),
+        store(Reg::X0, step),
+        store(Reg::X1, 2 * step),
+        // `_0 = Add(_1, _2)`, on 64 bits, then held to the type's.
+        load(Reg::X9, step),
+        load(Reg::X10, 2 * step),
+        Inst::Binary {
+            op: BinaryOp::Add,
+            rd: Reg::X9,
+            rn: Reg::X9,
+            rm: Reg::X10,
+        },
+        Inst::extend(extension, Reg::X11, Reg::X9, bits),
+        Inst::cmp(Reg::X11, Reg::X9),
+        // To the panic, six instructions on.
+        Inst::BCond {
+            cond: Cond::Ne,
+            offset: 6,
+        },
+        store(Reg::X9, 0),
+        // `return`.
+        load(Reg::X0, 0),
+        imm(ImmOp::Add, sp, fp, 0),
+        Inst::LdpPost {
+            rt: fp,
+            rt2: Reg::LR,
+            base: sp,
+            offset: 16,
+        },
+        Inst::Ret,
+        // The panic: its line and how long that is, then the routine.
+        Inst::Adrp { rd: Reg::X0 },
+        imm(ImmOp::Add, Reg::X0, Reg::X0, 0),
+        Inst::MovZ {
+            rd: Reg::X1,
+            imm: line_len,
+            word: 0,
+        },
+        Inst::B { offset: 0 },
+    ])
+}
+
+#[test]
+fn an_addition_is_checked_against_its_type() {
+    let functions = written(
+        "fn add(a: i32, b: i32) -> i32 { a + b }
+fn add7(a: u7, b: u7) -> u7 { a + b }
+fn main() {
+    add(1, 2).drop()
+    add7(1, 2).drop()
+}",
+    )
+    .unwrap();
+    // Where the program starts, then each function after the one that first names it; the
+    // panic routine is named by the first check.
+    let names: Vec<&str> = functions.iter().map(|it| it.name.as_str()).collect();
+    assert_eq!(names, ["_start", "main", "add", "add7", "panic"]);
+
+    // `src/main.hype:1:33: panic: integer overflow` and a line end.
+    let add_i32 = &functions[2];
+    assert_eq!(
+        add_i32.words,
+        add(Width::W, LoadKind::Sw, Extension::Sign, 32, 44)
+    );
+    // An `u7` is a byte, read with zeros above it, and its line is at column 31 of line 2.
+    let add_u7 = &functions[3];
+    assert_eq!(
+        add_u7.words,
+        add(Width::B, LoadKind::B, Extension::Zero, 7, 44)
+    );
+
+    // The line is data and the routine a function, both for the linker to place.
+    let link = |at, kind, target| Link { at, kind, target };
+    let panic = SymbolRef::Function(FunctionId::new(4));
+    for (function, line) in [(add_i32, 0), (add_u7, 1)] {
+        let line = SymbolRef::Datum(DatumId::new(line));
+        assert_eq!(
+            function.links,
+            [
+                link(64, RelocationKind::AdrPage21, line),
+                link(68, RelocationKind::AddLo12, line),
+                link(76, RelocationKind::Call26, panic),
+            ]
+        );
+    }
+
+    // `main` holds the two results it drops, and calls by the functions' places.
+    let main = &functions[1];
+    assert_eq!(
+        main.links,
+        [
+            link(
+                20,
+                RelocationKind::Call26,
+                SymbolRef::Function(FunctionId::new(2))
+            ),
+            link(
+                36,
+                RelocationKind::Call26,
+                SymbolRef::Function(FunctionId::new(3))
+            ),
+        ]
+    );
+    let start = &functions[0];
+    let main_id = SymbolRef::Function(FunctionId::new(1));
+    assert_eq!(start.links, [link(0, RelocationKind::Call26, main_id)]);
+}
+
+#[test]
+fn only_what_main_reaches_is_written() {
+    // `unused` calls a function nothing provides, and is not part of the program.
+    let functions = written(
+        "extern fn debug_i64(x: i64)
+extern fn write(fd: i32, x: i64) -> isize
+fn unused() { unsafe { write(1, 2).drop() } }
+fn second() { }
+fn first() { second() }
+fn main() {
+    first()
+    unsafe { debug_i64(1) }
+    second()
+}",
+    )
+    .unwrap();
+    let names: Vec<&str> = functions.iter().map(|it| it.name.as_str()).collect();
+    assert_eq!(names, ["_start", "main", "first", "debug_i64", "second"]);
+}
+
+#[test]
+fn an_external_function_is_one_the_compiler_provides() {
+    let no_extern = |source: &str| match written(source) {
+        Err(CodegenError::NoExtern { .. }) => true,
+        Ok(_) => false,
+        Err(other) => panic!("{other:?}"),
+    };
+    // By its name, and by its types: an `i64` in, and nothing out.
+    assert!(!no_extern(
+        "extern fn debug_i64(x: i64)\nfn main() { unsafe { debug_i64(1) } }"
+    ));
+    assert!(no_extern(
+        "extern fn debug_u64(x: i64)\nfn main() { unsafe { debug_u64(1) } }"
+    ));
+    assert!(no_extern(
+        "extern fn debug_i64(x: u64)\nfn main() { unsafe { debug_i64(1) } }"
+    ));
+    assert!(no_extern(
+        "extern fn debug_i64(x: i64, y: i64)\nfn main() { unsafe { debug_i64(1, 2) } }"
+    ));
+    assert!(no_extern(
+        "extern fn debug_i64(x: i64) -> i64\nfn main() { unsafe { debug_i64(1).drop() } }"
+    ));
+    assert!(no_extern(
+        "extern fn debug_i64(x: i64) -> Never\nfn main() { unsafe { debug_i64(1) } }"
+    ));
+}

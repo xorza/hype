@@ -82,3 +82,12 @@ src/main.hype:36:5: error: this operator does not take `f32`
 src/main.hype:37:5: error: this operator does not take `f32`
     ratio <<= 1.0
     ^^^^^
+src/main.hype:41:6: error: this operator does not take `f64`
+    (x % 2.0).drop()
+     ^
+src/main.hype:42:5: error: this operator does not take `f32`
+    y %= 2.0
+    ^
+src/main.hype:43:6: error: this operator does not take `f32`
+    (1.5_f32 % y).drop()
+     ^^^^^^^

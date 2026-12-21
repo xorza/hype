@@ -3,13 +3,13 @@ use hyperion_syntax::{FloatType, IntType};
 
 use crate::def::DefId;
 
-pub(crate) type TyId = Id<TyKind>;
+pub type TyId = Id<TyKind>;
 /// A list of types, interned: a function's parameters.
 pub(crate) type TysId = Id<[TyId]>;
 
 /// A type. Interned, so two types are equal exactly when their ids are.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) enum TyKind {
+pub enum TyKind {
     Bool,
     Int(IntType),
     Float(FloatType),
@@ -28,7 +28,7 @@ pub(crate) enum TyKind {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) struct InferVar {
+pub struct InferVar {
     pub(crate) kind: LiteralKind,
     /// Its position among the variables of its body.
     pub(crate) index: u32,

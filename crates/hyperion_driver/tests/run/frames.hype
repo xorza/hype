@@ -1,0 +1,60 @@
+//- package
+unsafe = true
+//- main
+extern fn debug_i64(x: i64)
+
+// 16 bytes, then four times as many at each step: 64, 256, 1 KiB, 4 KiB, 16 KiB, 64 KiB.
+struct Word2 { a: i64, b: i64 }
+struct B64 { a: Word2, b: Word2, c: Word2, d: Word2 }
+struct B256 { a: B64, b: B64, c: B64, d: B64 }
+struct K1 { a: B256, b: B256, c: B256, d: B256 }
+struct K4 { a: K1, b: K1, c: K1, d: K1 }
+struct K16 { a: K4, b: K4, c: K4, d: K4 }
+struct K64 { a: K16, b: K16, c: K16, d: K16 }
+
+fn b64(n: i64) -> B64 {
+    let w = Word2(a: n, b: n + 1)
+    B64(a: w, b: w, c: w, d: Word2(a: n + 2, b: n + 3))
+}
+
+fn k1(n: i64) -> K1 {
+    let small = b64(n)
+    let b = B256(a: small, b: small, c: small, d: b64(n + 10))
+    K1(a: b, b: b, c: b, d: B256(a: small, b: small, c: small, d: b64(n + 20)))
+}
+
+// A frame of a few pages: more than the stack moves by in one step.
+fn k16(n: i64) -> K16 {
+    let k = k1(n)
+    let page = K4(a: k, b: k, c: k, d: k1(n + 100))
+    K16(a: page, b: page, c: page, d: K4(a: k, b: k, c: k, d: k1(n + 200)))
+}
+
+// A frame past what one instruction reaches from the stack pointer, 32 KiB, with locals
+// on both sides of it.
+fn far(n: i64) -> i64 {
+    let before = n + 1
+    let part = k16(n)
+    mut all = K64(a: part, b: part, c: part, d: k16(n + 1000))
+    let after = before + 1
+    all.c.d.d.d.d.d.b = after
+    all.d.d.d.d.d.d.b += 5
+    before + after * 10 + all.c.d.d.d.d.d.b * 100 + all.d.d.d.d.d.d.b * 1000 + all.a.a.a.a.a.a.a * 100000
+}
+
+fn sum(all: K64) -> i64 {
+    all.a.a.a.a.a.a.a + all.b.d.d.d.d.d.a + all.d.d.d.d.d.d.b
+}
+
+fn deep(n: i64) -> i64 {
+    let part = k16(n)
+    if n == 0 { return part.d.d.d.d.d.b }
+    deep(n - 1) + part.a.a.a.a.a.a
+}
+
+fn main() {
+    unsafe { debug_i64(far(1)) }
+    let part = k16(7)
+    unsafe { debug_i64(sum(K64(a: part, b: part, c: part, d: part))) }
+    unsafe { debug_i64(deep(20)) }
+}
