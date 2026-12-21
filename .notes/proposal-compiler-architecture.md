@@ -2066,14 +2066,6 @@ The batches follow what each stands on, and three things come before their first
   `a: u8, b: i64, c: u8` under it is 24 bytes at 0, 8 and 16, read through a `*u8` on both
   engines; a `String`
   field, an enum and a tuple under it, and `@layout(d)`, each its error.
-- [ ] The target: `Program::new(target)`; `std`'s `Target`, `Arch` and `Os`, `@lang` items the
-  compiler builds `target()`'s answer from; `--target` on `check` and `interpret`, which a
-  machine that is no `Target` must pass, as for `build`; on macOS an external function that is
-  reached is an import of the system's library, and a `syscall` that is reached
-  `CodegenError::NoSyscall`. Tests: a `run/` case that prints its system through `comptime if`,
-  on each target; a `build/` case for macOS whose imports are exactly the runtime's and the one
-  function it calls; `syscall` reached on macOS and an external function reached on Linux, each
-  its error, and neither where the other system's branch holds it.
 - [ ] The destructor trait, `LangItem::Destroy`: a drop that runs calls it and then drops the
   fields, where batch 7 decided the drop. Tests: the order printed by nested values, at a fall
   off the end, a `return` and a `.drop()`; a temporary's at its statement's end, and before the
@@ -2504,6 +2496,11 @@ The batches follow what each stands on, and three things come before their first
   `p.cast[u8]()` is `Unsupported`, as every method's written arguments are, so `cast`'s `U`
   is inferred from where its result is taken. A pointer passed to an external function in the
   interpreter is `ExternArg::Pointer`, which no function it answers takes.
+- **Batch 13a, the target lands before `...`**, whose test calls `open` on macOS, an import
+  the target item makes. Its cases are `tests/target/`, a part of the `.out` a target, where a
+  `run/` case has one `.out` for every target and a system's name differs; the imports of a
+  macOS executable are `hype_codegen`'s test, as a build's transcript shows none.
+  `NoSyscall` waits for `syscall`, in 13b's first item.
 
 ## Decisions
 
@@ -3118,3 +3115,15 @@ Taken while the plan was carried out; each stays when its item is deleted.
   copied as its type, so the bytes of a pointer read as a number are `PointerRead`, bytes of a
   number read as a pointer `NoPointer`, and a `bool` other than 0 and 1, or an enum's tag of no
   variant, `Invalid`. A run gives no pointer an address, so it has no integer to give.
+- **Batch 13a, the target is the program's, given to `Program::new`**, and `compile` reads it
+  there, so `target()` and the code agree by construction; `check` and `interpret` take
+  `--target` as `build` does, this machine where none is named. Refused: a target passed to
+  the check and again to `compile`, two sources of one answer.
+- **Batch 13a, `target()` is an intrinsic lowered to the library's `Target`**: the variants of
+  `@lang(arch)` and `@lang(os)` are `hype_target`'s, in its order, which a test holds, so a
+  variant is found by its position. `Eq` on them is the library's, written as `Ordering`'s.
+- **Batch 13a, an external function on macOS is an import of the system's library, called by
+  Apple's rule**: past the registers each argument takes its own size, aligned to it
+  ([Apple: arm64 function calling conventions](https://developer.apple.com/documentation/xcode/writing-arm64-code-for-apple-platforms#Pass-arguments-to-functions-correctly)),
+  where Hype's own functions keep 8 bytes an argument. On Linux one reached is `NoLibrary`;
+  `debug_i64` and `debug_str` of other types stay `NoExtern` on both.

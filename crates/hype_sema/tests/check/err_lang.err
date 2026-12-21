@@ -88,6 +88,15 @@ pub trait Neg {
 src/other.hype:33:11: error: `@lang(eq)` marks an item of another shape: `Eq` is a trait with the function `eq(self, other)` and the function `ne(self, other)`
 pub trait Eq {
           ^^
+src/other.hype:46:12: error: `@lang(target)` marks an item of another shape: `Target` is a struct with the fields `arch: Arch` and `os: Os`
+pub struct Target { pub arch: i32, pub os: Os }
+           ^^^^^^
+src/other.hype:48:10: error: `@lang(arch)` marks an item of another shape: `Arch` has the variants `Aarch64`, with none, and `X86_64`, with none
+pub enum Arch { Aarch64, Riscv64 }
+         ^^^^
+src/other.hype:52:8: error: the compiler supplies `target` as `fn target() -> Target`
+pub fn target() -> Target
+       ^^^^^^
 src/third.hype:1:6: error: `Option` is the language's name, and a program cannot declare it
 enum Option { A }
      ^^^^^^

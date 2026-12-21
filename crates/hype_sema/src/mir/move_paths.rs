@@ -268,6 +268,7 @@ mod tests {
     use alloc::string::String;
 
     use hype_source::SourceFile;
+    use hype_target::Target;
 
     use super::*;
     use crate::program::Program;
@@ -289,7 +290,7 @@ fn still(n: u32) -> u32 { n + 1 }";
         let file = |name: &str, text: &str| {
             SourceFile::new(String::from(name), String::from(text)).unwrap()
         };
-        let mut program = Program::default();
+        let mut program = Program::new(Target::from_name("aarch64-linux").unwrap());
         let package =
             program.add_package(file("package.hype", "name = \"test.program\""), "program");
         program.add_module(package, &["main"], file("src/main.hype", main));

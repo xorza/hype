@@ -3,7 +3,7 @@ use alloc::vec::Vec;
 use hype_collections::index;
 use hype_sema::{Callee, LocalId, Mir, Program, Repr, Terminator};
 
-use crate::aarch64::arguments::Arguments;
+use crate::aarch64::arguments::{Arguments, Convention};
 use crate::aarch64::inst::Inst;
 
 /// Where a function keeps everything it holds between its first instruction and its last:
@@ -63,7 +63,9 @@ impl Frame {
                     unreachable!("a call of a body that runs is of its instance")
                 }
             };
-            arguments.assign(program, params);
+            // Hype's rule gives an argument on the stack 8 bytes, as many as Apple's at the
+            // most.
+            arguments.assign(program, params, Convention::Aapcs);
             stack_size = stack_size.max(arguments.stack_size());
             copies_size = copies_size.max(arguments.copies_size());
         }

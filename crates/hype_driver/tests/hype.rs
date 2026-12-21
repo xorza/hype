@@ -62,9 +62,11 @@ Commands:
   run          Build a package's program for this machine and run it
   help         Print this text
 
+Options of check, interpret and build:
+  --target <arch>-<os>    What the program is compiled for, as aarch64-linux: this machine
+                          where none is named
+
 Options of build:
-  --target <arch>-<os>    What the executable runs on, as aarch64-linux: this machine where
-                          none is named
   --output <path>         Where the executable is written: build/<target>/<package> in the
                           package where none is named
 
@@ -329,6 +331,44 @@ fn run() {
 #[test]
 fn interpret() {
     check_programs("interpret", &["interpret"]);
+}
+
+/// The programs whose result is their target's: each is built for every target and, where
+/// it builds, run in the interpreter for it, with a part of the `.out` each. Where this
+/// machine is the target, the executable runs to what the interpreter gives.
+#[test]
+fn target() {
+    let host = format!("{ARCH}-{OS}");
+    let cases = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/target");
+    library_beside("target");
+    let mut wrong = String::new();
+    programs(&cases).check(Mode::from_env(), |case, text| {
+        let (name, above) = package("target", case, text);
+        let mut out = String::new();
+        for (target, _) in TARGETS {
+            let built = hype(&above, &["build", "--target", target, &name]);
+            let is_built = built.status == Some(0);
+            writeln!(out, "=== {target}: build").unwrap();
+            out.push_str(&transcript(built));
+            if !is_built {
+                continue;
+            }
+            let interpreted = transcript(hype(&above, &["interpret", "--target", target, &name]));
+            if target == host {
+                let native = transcript(hype(&above, &["run", &name]));
+                if native != interpreted {
+                    writeln!(wrong, "{name}:\n{native}expected:\n{interpreted}").unwrap();
+                }
+            }
+            writeln!(out, "=== {target}: interpret").unwrap();
+            out.push_str(&interpreted);
+        }
+        Outcome {
+            extension: "out",
+            text: out,
+        }
+    });
+    assert!(wrong.is_empty(), "{wrong}");
 }
 
 /// The programs with nothing wrong that are no executable, whatever the target.

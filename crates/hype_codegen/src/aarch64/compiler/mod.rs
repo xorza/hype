@@ -88,6 +88,7 @@ impl Compiler {
                     asm: &mut self.asm,
                     symbols: &mut self.symbols,
                     buffers: &mut self.buffers,
+                    system: self.system,
                 };
                 emitter.emit()?;
             }

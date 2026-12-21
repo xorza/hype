@@ -1,0 +1,52 @@
+// What a program is compiled for.
+
+use cmp.Eq
+
+// An architecture and a system, known as the program is compiled:
+// `comptime if target().os == Os.Macos { ... } else { ... }`.
+@lang(target)
+pub struct Target { pub arch: Arch, pub os: Os }
+
+@lang(arch)
+pub enum Arch { Aarch64, X86_64 }
+
+@lang(os)
+pub enum Os { Linux, Macos, Windows }
+
+// What the program is compiled for.
+@intrinsic
+pub fn target() -> Target
+
+impl Eq for Arch {
+    fn eq(self: &Self, other: &Self) -> bool {
+        match *self {
+            Arch.Aarch64 => match *other {
+                Arch.Aarch64 => true,
+                _ => false,
+            },
+            Arch.X86_64 => match *other {
+                Arch.X86_64 => true,
+                _ => false,
+            },
+        }
+    }
+}
+
+impl Eq for Os {
+    fn eq(self: &Self, other: &Self) -> bool {
+        match *self {
+            Os.Linux => match *other {
+                Os.Linux => true,
+                _ => false,
+            },
+            Os.Macos => match *other {
+                Os.Macos => true,
+                _ => false,
+            },
+            Os.Windows => match *other {
+                Os.Windows => true,
+                _ => false,
+            },
+        }
+    }
+}

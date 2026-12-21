@@ -102,6 +102,16 @@ pub trait Index[Idx] {
     fn index(self: &Self, index: Idx) -> &Self.Output
     fn extra(self: &Self) { }
 }
+// A target of a field that is no lang item, an architecture of another, and what the compiler
+// supplies of them, which is refused: it is built of their shapes.
+@lang(target)
+pub struct Target { pub arch: i32, pub os: Os }
+@lang(arch)
+pub enum Arch { Aarch64, Riscv64 }
+@lang(os)
+pub enum Os { Linux, Macos, Windows }
+@intrinsic
+pub fn target() -> Target
 //- third
 enum Option { A }
 

@@ -21,6 +21,9 @@ pub enum Os {
 }
 
 impl Arch {
+    /// Every architecture, in the order declared.
+    pub const ALL: [Self; 2] = [Self::Aarch64, Self::X86_64];
+
     const fn name(self) -> &'static str {
         match self {
             Self::Aarch64 => "aarch64",
@@ -30,6 +33,9 @@ impl Arch {
 }
 
 impl Os {
+    /// Every system, in the order declared.
+    pub const ALL: [Self; 3] = [Self::Linux, Self::Macos, Self::Windows];
+
     const fn name(self) -> &'static str {
         match self {
             Self::Linux => "linux",
@@ -45,8 +51,8 @@ impl Target {
     /// yet.
     pub fn from_name(name: &str) -> Option<Self> {
         let (arch, os) = name.split_once('-')?;
-        let mut archs = [Arch::Aarch64, Arch::X86_64].into_iter();
-        let mut oses = [Os::Linux, Os::Macos, Os::Windows].into_iter();
+        let mut archs = Arch::ALL.into_iter();
+        let mut oses = Os::ALL.into_iter();
         Some(Self {
             arch: archs.find(|it| it.name() == arch)?,
             os: oses.find(|it| it.name() == os)?,
@@ -75,8 +81,8 @@ mod tests {
         assert_eq!(linux.to_string(), "aarch64-linux");
         assert_eq!(Target::from_name("aarch64-linux"), Some(linux));
         // Every pair is a target, and every target reads as it prints.
-        for arch in [Arch::Aarch64, Arch::X86_64] {
-            for os in [Os::Linux, Os::Macos, Os::Windows] {
+        for arch in Arch::ALL {
+            for os in Os::ALL {
                 let target = Target { arch, os };
                 assert_eq!(Target::from_name(&target.to_string()), Some(target));
             }

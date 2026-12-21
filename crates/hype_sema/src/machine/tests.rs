@@ -5,6 +5,7 @@ use core::fmt::Write as _;
 use hype_source::{SourceFile, Span};
 
 use hype_syntax::FloatType;
+use hype_target::Target;
 
 use super::*;
 
@@ -29,7 +30,7 @@ impl Checked {
     /// Each program prints through `debug_i64`, which the test answers.
     fn new(main: &str) -> Self {
         let file = |name: &str, text: String| SourceFile::new(String::from(name), text).unwrap();
-        let mut program = Program::default();
+        let mut program = Program::new(Target::from_name("aarch64-linux").unwrap());
         let package = program.add_package(
             file(
                 "package.hype",
@@ -480,7 +481,7 @@ fn a_run_that_ended_has_no_arguments() {
 #[should_panic(expected = "an instance of a program that runs has its body")]
 fn a_program_with_an_error_is_not_run() {
     let file = |name: &str, text: &str| SourceFile::new(name.into(), text.into()).unwrap();
-    let mut program = Program::default();
+    let mut program = Program::new(Target::from_name("aarch64-linux").unwrap());
     let package = program.add_package(file("package.hype", "name = \"test.program\""), "program");
     program.add_module(
         package,

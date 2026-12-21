@@ -1,7 +1,7 @@
 use alloc::vec::Vec;
 
 use hype_collections::index;
-use hype_link::{FunctionId, SymbolRef};
+use hype_link::{FunctionId, ImportId, SymbolRef};
 use hype_sema::{
     BinOp, BlockId, Callee, Conversion, InstanceId, LocalId, Measure, Mir, Operand, PanicKind,
     Place, Program, Projection, Repr, Rvalue, Scalar, Statement, Step, Terminator, TyId, UnOp,
@@ -9,13 +9,14 @@ use hype_sema::{
 };
 use hype_syntax::{FloatType, IntType, NodeId, NumberType, Signedness};
 
-use crate::aarch64::arguments::{Arg, ArgLoc, Arguments};
+use crate::aarch64::arguments::{Arg, ArgLoc, Arguments, Convention};
 use crate::aarch64::assembler::{Assembler, Label};
 use crate::aarch64::frame::{Frame, Home};
 use crate::aarch64::inst::{
     BinaryOp, Cond, Extension, FloatOp, FloatSize, ImmOp, Inst, LoadKind, MulAddOp, Width,
 };
 use crate::aarch64::reg::{FpReg, Reg};
+use crate::aarch64::runtime::System;
 use crate::aarch64::symbols::{Item, Symbols};
 use crate::error::CodegenError;
 
@@ -34,6 +35,8 @@ pub(crate) struct Emitter<'a> {
     pub(crate) asm: &'a mut Assembler,
     pub(crate) symbols: &'a mut Symbols,
     pub(crate) buffers: &'a mut Buffers,
+    /// What the program runs on, which decides what an external function is.
+    pub(crate) system: System,
 }
 
 /// What an emitter fills for one function and the next one fills again.
@@ -160,7 +163,9 @@ impl Emitter<'_> {
         }
 
         let (params, _) = program.signature_types(self.instance);
-        self.buffers.arguments.assign(program, params);
+        self.buffers
+            .arguments
+            .assign(program, params, Convention::Aapcs);
         for nth in 0..mir.param_count {
             let (Home::Direct(at) | Home::Indirect(at)) = self.frame.home(Mir::param(nth));
             let to = Self::slot(at);
@@ -1373,8 +1378,12 @@ impl Emitter<'_> {
         let is_extern = matches!(callee, Callee::Instance(callee) if program.is_extern(callee));
         let (target, (params, ret)) = match callee {
             Callee::Instance(callee) => {
-                let function = self.symbols.callee(program, callee)?;
-                (Target::Function(function), program.signature_types(callee))
+                let target = match self.symbols.callee(program, callee, self.system)? {
+                    SymbolRef::Function(function) => Target::Function(function),
+                    SymbolRef::Import(import) => Target::Import(import),
+                    SymbolRef::Datum(_) => unreachable!("a call reaches a function"),
+                };
+                (target, program.signature_types(callee))
             }
             Callee::Virtual { params, ret, slot } => {
                 (Target::Slot(slot), (program.ty_list(params), ret))
@@ -1383,9 +1392,14 @@ impl Emitter<'_> {
                 unreachable!("a call of a body that runs is of its instance")
             }
         };
-        self.buffers.arguments.assign(program, params);
+        let convention = match target {
+            Target::Import(_) => Convention::Apple,
+            Target::Function(_) | Target::Slot(_) => Convention::Aapcs,
+        };
+        self.buffers.arguments.assign(program, params, convention);
         for (nth, &operand) in args.iter().enumerate() {
-            let (value, loc) = match self.buffers.arguments.args()[nth] {
+            // A value on the stack takes its own bytes, which Apple's rule packs.
+            let (value, loc, width) = match self.buffers.arguments.args()[nth] {
                 Arg::None => continue,
                 Arg::Pair([(_, first), (_, second)]) => {
                     let regs =
@@ -1401,7 +1415,7 @@ impl Emitter<'_> {
                     }
                     continue;
                 }
-                Arg::Scalar(_, loc) => {
+                Arg::Scalar(scalar, loc) => {
                     let value = match loc {
                         ArgLoc::Gp(reg) => reg,
                         ArgLoc::Fp(..) | ArgLoc::Stack(_) => Self::LHS,
@@ -1416,7 +1430,7 @@ impl Emitter<'_> {
                     } else {
                         self.operand(operand, value);
                     }
-                    (value, loc)
+                    (value, loc, Width::of(scalar.size()))
                 }
                 Arg::Copied {
                     copy_at,
@@ -1432,7 +1446,7 @@ impl Emitter<'_> {
                         ArgLoc::Fp(..) | ArgLoc::Stack(_) => Self::LHS,
                     };
                     self.address(value, copy);
-                    (value, pointer)
+                    (value, pointer, Width::X)
                 }
             };
             match loc {
@@ -1445,7 +1459,7 @@ impl Emitter<'_> {
                     });
                 }
                 ArgLoc::Stack(offset) => {
-                    self.store(Width::X, value, Self::slot(Self::in_frame(offset)));
+                    self.store(width, value, Self::slot(Self::in_frame(offset)));
                 }
             }
         }
@@ -1458,6 +1472,7 @@ impl Emitter<'_> {
         }
         match target {
             Target::Function(function) => self.asm.call(SymbolRef::Function(function)),
+            Target::Import(import) => self.asm.call_import(import),
             // The table's address, the second word of the first argument, then the distance
             // in its slot to the function, added to it.
             Target::Slot(slot) => {
@@ -1549,6 +1564,8 @@ fn float_bits(ty: FloatType, value: f64) -> u64 {
 #[derive(Debug, Clone, Copy)]
 enum Target {
     Function(FunctionId),
+    /// A function of macOS's library.
+    Import(ImportId),
     /// The function in this slot of the table that the second word of the first argument, a
     /// reference to a `dyn`, is the address of.
     Slot(u32),

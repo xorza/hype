@@ -4,11 +4,12 @@ use alloc::vec::Vec;
 use core::fmt::Write;
 
 use hype_collections::{Id, IndexMap, index};
-use hype_link::{DataRelocation, DatumId, DatumKind, FunctionId, ImportId, Object};
+use hype_link::{DataRelocation, DatumId, DatumKind, FunctionId, ImportId, Object, SymbolRef};
 use hype_sema::{GlobalId, InstanceId, PanicKind, Program, Repr, Scalar, VTableId};
 use hype_source::{FileId, Location};
 use hype_syntax::{BitWidth, IntType, Signedness};
 
+use crate::aarch64::runtime::System;
 use crate::error::CodegenError;
 
 /// What the program's code names: its functions, each with the id the object gives it, in
@@ -30,8 +31,8 @@ pub(crate) struct Symbols {
     globals: IndexMap<GlobalId, DatumId>,
     /// The table of each type a body makes a `dyn` of.
     tables: IndexMap<VTableId, DatumId>,
-    /// The functions of the system's library the code calls.
-    imports: IndexMap<Import, ImportId>,
+    /// The functions of the system's library the code calls, by their names.
+    imports: IndexMap<String, ImportId>,
     /// A buffer for a line and for a name.
     text: String,
 }
@@ -51,7 +52,7 @@ pub(crate) enum Item {
     Instance(InstanceId),
 }
 
-/// A function of the system's C library.
+/// A function of the system's C library the runtime calls.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum Import {
     /// `write(fd, bytes, len)`
@@ -62,7 +63,7 @@ pub(crate) enum Import {
 
 impl Import {
     /// The name C has it under.
-    const fn name(self) -> &'static str {
+    pub(crate) const fn name(self) -> &'static str {
         match self {
             Self::Write => "write",
             Self::Exit => "_exit",
@@ -98,42 +99,49 @@ impl Symbols {
         id
     }
 
-    /// The function a call of `callee` reaches: its own, or for an external function the one of
-    /// its name and types that the compiler provides.
+    /// What a call of `callee` on `system` reaches: its own function; for an external
+    /// function the one of its name and types that the compiler provides, or another of the
+    /// system's library, which a program for Linux links none of.
     pub(crate) fn callee(
         &mut self,
         program: &Program,
         callee: InstanceId,
-    ) -> Result<FunctionId, CodegenError> {
+        system: System,
+    ) -> Result<SymbolRef, CodegenError> {
         if !program.is_extern(callee) {
-            return Ok(self.function(Item::Instance(callee)));
+            return Ok(SymbolRef::Function(self.function(Item::Instance(callee))));
         }
         let (params, ret) = program.signature_types(callee);
         let returns_unit =
             program.repr(ret) == Repr::Scalar(Scalar::Unit) && !program.is_never(ret);
         let takes = |repr| matches!(params, &[param] if program.repr(param) == repr);
         let callee = program.instance(callee).def;
-        let item = match program.name(callee) {
-            "debug_i64" if takes(Repr::Scalar(Scalar::Int(Self::I64))) => Item::DebugI64,
+        let provided = match program.name(callee) {
+            "debug_i64" => Some((Item::DebugI64, takes(Repr::Scalar(Scalar::Int(Self::I64))))),
             // The one pair there is: a `&Str`.
-            "debug_str" if takes(Repr::Pair(Scalar::Pointer, Scalar::Int(IntType::Usize))) => {
-                Item::DebugStr
-            }
-            _ => return Err(CodegenError::NoExtern { callee }),
+            "debug_str" => Some((
+                Item::DebugStr,
+                takes(Repr::Pair(Scalar::Pointer, Scalar::Int(IntType::Usize))),
+            )),
+            _ => None,
         };
-        if !returns_unit {
-            return Err(CodegenError::NoExtern { callee });
+        match (provided, system) {
+            (Some((item, true)), _) if returns_unit => Ok(SymbolRef::Function(self.function(item))),
+            (Some(_), _) => Err(CodegenError::NoExtern { callee }),
+            (None, System::Macos) => Ok(SymbolRef::Import(self.import(program.name(callee)))),
+            (None, System::Linux) => Err(CodegenError::NoLibrary { callee }),
         }
-        Ok(self.function(item))
     }
 
-    /// A function of the system's library: imported once, however many calls name it.
-    pub(crate) fn import(&mut self, import: Import) -> ImportId {
-        if let Some(&id) = self.imports.get(&import) {
+    /// The function of the system's library of the name C has it under: imported once,
+    /// however many calls name it.
+    pub(crate) fn import(&mut self, name: &str) -> ImportId {
+        let name = String::from(name);
+        if let Some(&id) = self.imports.get(&name) {
             return id;
         }
-        let id = self.object.add_import(import.name());
-        self.imports.insert(import, id);
+        let id = self.object.add_import(&name);
+        self.imports.insert(name, id);
         id
     }
 

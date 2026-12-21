@@ -10,6 +10,7 @@ use hype_collections::{
 };
 use hype_source::{Diagnostic, FileId, LineCol, Location, Place, SourceFile};
 use hype_syntax::{Ast, BitWidth, IntType, Mutability, Node, NodeId, Signedness, TokenId};
+use hype_target::Target;
 
 use crate::check::Checker;
 use crate::mir::{BlockId, Callee, Mir, Operand, Projection, Rvalue, Slot, Statement, Terminator};
@@ -74,8 +75,10 @@ pub(crate) mod vtable;
 
 /// Everything known about the packages being compiled, and the one owner of it. It reads no
 /// file: whoever does hands each one over as its text.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct Program {
+    /// What the program is compiled for, which `target()` gives it.
+    pub(crate) target: Target,
     pub(crate) files: Table<SourceFile>,
     /// The tree of each file, parsed as the file is added.
     pub(crate) asts: SideTable<SourceFile, Ast>,
@@ -242,6 +245,83 @@ impl Default for Limits {
 }
 
 impl Program {
+    /// A program with no package yet, compiled for `target`.
+    pub fn new(target: Target) -> Self {
+        Self {
+            target,
+            files: Table::default(),
+            asts: SideTable::default(),
+            file_modules: SideTable::default(),
+            symbols: StrInterner::default(),
+            paths: SliceInterner::default(),
+            packages: Table::default(),
+            modules: Table::default(),
+            defs: Table::default(),
+            impls: Table::default(),
+            methods: IndexMap::default(),
+            trait_items: IndexMap::default(),
+            impl_items: IndexMap::default(),
+            assoc_values: IndexMap::default(),
+            trait_impls: Vec::new(),
+            predicates: Vec::new(),
+            bounds: SideTable::default(),
+            impl_bounds: SideTable::default(),
+            unmet_chains: Vec::new(),
+            solutions: IndexMap::default(),
+            lang: LangItems::default(),
+            types: Interner::default(),
+            ty_lists: SliceInterner::default(),
+            tuples: SliceInterner::default(),
+            args: SliceInterner::default(),
+            values: Interner::default(),
+            generic_params: Vec::new(),
+            generics: SideTable::default(),
+            impl_generics: SideTable::default(),
+            signatures: SideTable::default(),
+            result_sources: SliceInterner::default(),
+            fields: Vec::new(),
+            struct_fields: SideTable::default(),
+            field_indices: IndexMap::default(),
+            variants: Vec::new(),
+            enum_variants: SideTable::default(),
+            variant_indices: IndexMap::default(),
+            must_close: IndexMap::default(),
+            adt_regions: IndexMap::default(),
+            field_tys: IndexMap::default(),
+            substituted: Vec::new(),
+            layouts: IndexMap::default(),
+            offsets: IndexMap::default(),
+            field_offsets: Vec::new(),
+            instances: Interner::default(),
+            callers: IndexMap::default(),
+            mirs: IndexMap::default(),
+            generic_mirs: IndexMap::default(),
+            instance_signatures: IndexMap::default(),
+            vtables: Interner::default(),
+            vtable_runs: Vec::new(),
+            vtable_slots: Vec::new(),
+            dyn_refusals: IndexMap::default(),
+            closure_captures: IndexMap::default(),
+            intrinsics: IndexMap::default(),
+            closure_tuples: IndexMap::default(),
+            bodies: SideTable::default(),
+            comptimes: SideTable::default(),
+            comptime_chain: Vec::new(),
+            globals: Table::default(),
+            global_bytes: Vec::new(),
+            are_structs_read: false,
+            limits: Limits::default(),
+            hir_dump: None,
+            errors: Vec::new(),
+            is_checked: false,
+        }
+    }
+
+    /// What the program is compiled for.
+    pub const fn target(&self) -> Target {
+        self.target
+    }
+
     /// Adds a package by its manifest, which is parsed and read here, and the name of the
     /// folder it is in.
     pub fn add_package(&mut self, manifest: SourceFile, folder: &str) -> PackageId {
@@ -2385,7 +2465,7 @@ mod tests {
 
     /// A program of one package with this manifest.
     fn package(manifest: &str) -> (Program, PackageId) {
-        let mut program = Program::default();
+        let mut program = Program::new(Target::from_name("aarch64-linux").unwrap());
         let package = program.add_package(file("package.hype", manifest), "program");
         (program, package)
     }

@@ -51,6 +51,7 @@ dependencies = [
  "hype_corpus",
  "hype_source",
  "hype_syntax",
+ "hype_target",
 ]
 
 [[package]]

@@ -216,8 +216,10 @@ fn an_external_function_is_one_the_compiler_provides() {
     assert!(!no_extern(
         "unsafe extern fn debug_i64(x: i64)\nfn main() { unsafe { debug_i64(1) } }"
     ));
-    assert!(no_extern(
-        "unsafe extern fn debug_u64(x: i64)\nfn main() { unsafe { debug_u64(1) } }"
+    // Another name is the system library's, of which an executable for Linux links none.
+    assert!(matches!(
+        written("unsafe extern fn debug_u64(x: i64)\nfn main() { unsafe { debug_u64(1) } }"),
+        Err(CodegenError::NoLibrary { .. })
     ));
     assert!(no_extern(
         "unsafe extern fn debug_i64(x: u64)\nfn main() { unsafe { debug_i64(1) } }"

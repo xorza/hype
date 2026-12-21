@@ -19,7 +19,7 @@ use crate::program::field::Field;
 use crate::program::generic_param::{GenericKind, GenericParam, Held, TyDefault};
 use crate::program::impl_block::{ImplBlock, ImplId, ImplMark, ImplOf, Owner};
 use crate::program::intrinsic::Intrinsic;
-use crate::program::lang::{LangItem, LangMarker};
+use crate::program::lang::{LangFieldTy, LangItem, LangMarker};
 use crate::program::lazy::Lazy;
 use crate::program::module::{Entity, Import, ModuleId};
 use crate::program::must_close::MustClose;
@@ -537,9 +537,15 @@ impl<'p> Resolver<'p> {
                 .iter()
                 .all(|param| matches!(param.kind, GenericKind::Ty { .. }))
             && fields.len() == item.fields().len()
-            && fields.iter().zip(item.fields()).all(|(field, name)| {
-                program.symbols[field.name] == **name
-                    && matches!(program.types[field.ty], TyKind::Param(param) if param.index == 0)
+            && fields.iter().zip(item.fields()).all(|(field, shape)| {
+                program.symbols[field.name] == *shape.name
+                    && match (shape.ty, program.types[field.ty]) {
+                        (LangFieldTy::Param(nth), TyKind::Param(param)) => param.index == nth,
+                        (LangFieldTy::Item(item), TyKind::Adt { def, args }) => {
+                            program.lang.get(item) == Some(def) && args == Program::NO_ARGS
+                        }
+                        _ => false,
+                    }
             })
     }
 
@@ -1563,6 +1569,12 @@ impl<'p> Resolver<'p> {
             ..
         } = signature;
         let is_shape = match (intrinsic, self_ty) {
+            (Intrinsic::Target, None) => {
+                generics.is_empty()
+                    && params.is_empty()
+                    && safety == Safety::Safe
+                    && self.is_lang_target(ret)
+            }
             (Intrinsic::SizeOf | Intrinsic::AlignOf, None) => {
                 generics.len() == 1
                     && is_ty(0)
@@ -1873,37 +1885,62 @@ impl<'p> Resolver<'p> {
                 }
                 continue;
             }
-            if self.enum_variants(def).is_err() {
-                continue;
-            }
-            let program = &*self.program;
-            let generics = program.generics[def].clone();
-            let params = &program.generic_params
-                [index::to_usize(generics.start)..index::to_usize(generics.end)];
-            let is_param = |ty: TyId, nth: u32| matches!(program.types[ty], TyKind::Param(param) if param.index == nth);
-            let variants = program.variants(def);
-            let is_shape = params.len() == item.params().len()
-                && params
-                    .iter()
-                    .all(|param| matches!(param.kind, GenericKind::Ty { .. }))
-                && variants.len() == item.variants().len()
-                && variants
-                    .iter()
-                    .zip(item.variants())
-                    .all(|(variant, shape)| {
-                        let fields = program.fields(variant.fields.clone());
-                        program.symbols[variant.name] == *shape.name
-                            && match (shape.holds, fields) {
-                                (Some(nth), [field]) => is_param(field.ty, nth),
-                                (None, []) => true,
-                                _ => false,
-                            }
-                    });
-            if !is_shape {
+            // An enum whose variants are in error is reported.
+            if self.enum_variants(def).is_ok() && !self.is_lang_enum(item, def) {
                 let at = self.program.def_location(def);
                 self.error(SemaError::LangShape { item, at });
             }
         }
+    }
+
+    /// Whether the enum `def`, whose variants are read, has the shape of the lang item
+    /// `item`.
+    fn is_lang_enum(&self, item: LangItem, def: DefId) -> bool {
+        let program = &*self.program;
+        let generics = program.generics[def].clone();
+        let params =
+            &program.generic_params[index::to_usize(generics.start)..index::to_usize(generics.end)];
+        let is_param = |ty: TyId, nth: u32| matches!(program.types[ty], TyKind::Param(param) if param.index == nth);
+        let variants = program.variants(def);
+        params.len() == item.params().len()
+            && params
+                .iter()
+                .all(|param| matches!(param.kind, GenericKind::Ty { .. }))
+            && variants.len() == item.variants().len()
+            && variants
+                .iter()
+                .zip(item.variants())
+                .all(|(variant, shape)| {
+                    let fields = program.fields(variant.fields.clone());
+                    program.symbols[variant.name] == *shape.name
+                        && match (shape.holds, fields) {
+                            (Some(nth), [field]) => is_param(field.ty, nth),
+                            (None, []) => true,
+                            _ => false,
+                        }
+                })
+    }
+
+    /// Whether `ty` is the lang item `Target`, of its shape, of fields of the shapes of
+    /// `Arch` and `Os`: what the compiler builds `target()`'s answer of.
+    fn is_lang_target(&mut self, ty: TyId) -> bool {
+        let Some(target) = self.program.lang.get(LangItem::Target) else {
+            return false;
+        };
+        let is_target = self.program.types[ty]
+            == TyKind::Adt {
+                def: target,
+                args: Program::NO_ARGS,
+            };
+        is_target
+            && self.struct_fields(target).is_ok()
+            && self.is_lang_struct(LangItem::Target, target)
+            && [LangItem::Arch, LangItem::Os].into_iter().all(|item| {
+                let def = self.program.lang.get(item);
+                def.is_some_and(|def| {
+                    self.enum_variants(def).is_ok() && self.is_lang_enum(item, def)
+                })
+            })
     }
 
     /// Reads the fields of every struct and the variants of every enum, reports each that

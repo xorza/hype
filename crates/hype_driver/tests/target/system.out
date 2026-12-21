@@ -1,0 +1,12 @@
+=== aarch64-linux: build
+--- status 0
+=== aarch64-linux: interpret
+linux
+aarch64
+--- status 0
+=== aarch64-macos: build
+--- status 0
+=== aarch64-macos: interpret
+macos
+aarch64
+--- status 0

@@ -2,6 +2,7 @@ use alloc::format;
 use alloc::string::String;
 use core::fmt;
 
+use hype_collections::index;
 use hype_syntax::{Ast, Node, NodeId};
 
 use crate::program::def::{DefId, DefKind};
@@ -32,6 +33,9 @@ pub(crate) enum LangItem {
     Range,
     Iterator,
     IntoIterator,
+    Target,
+    Arch,
+    Os,
 }
 
 /// What the compiler knows of a lang item: how it is named and the shape it has.
@@ -41,8 +45,8 @@ struct LangSpec {
     kind: DefKind,
     params: &'static [&'static str],
     variants: &'static [LangVariant],
-    /// A struct's fields, each of the type of its one parameter.
-    fields: &'static [&'static str],
+    /// A struct's fields.
+    fields: &'static [LangField],
     items: &'static [LangTraitItem],
 }
 
@@ -64,18 +68,17 @@ impl LangSpec {
         }
     }
 
-    /// A struct of one type parameter, whose fields are each of that type.
     const fn structure(
         marker: &'static str,
         name: &'static str,
-        param: &'static [&'static str; 1],
-        fields: &'static [&'static str],
+        params: &'static [&'static str],
+        fields: &'static [LangField],
     ) -> Self {
         Self {
             marker,
             name,
             kind: DefKind::Struct,
-            params: param,
+            params,
             variants: &[],
             fields,
             items: &[],
@@ -119,6 +122,11 @@ const BINARY: &[&str] = &["self", "rhs"];
 const COMPARE: &[&str] = &["self", "other"];
 
 const INDEX: &[&str] = &["self", "index"];
+
+/// A variant of no field.
+const fn bare(name: &'static str) -> LangVariant {
+    LangVariant { name, holds: None }
+}
 
 /// Each lang item's, in the order of [`LangItem`].
 const SPECS: [LangSpec; LangItem::ALL.len()] = [
@@ -219,7 +227,21 @@ const SPECS: [LangSpec; LangItem::ALL.len()] = [
         &[function("index_mut", INDEX)],
     ),
     LangSpec::traits("from", "From", &["T"], &[function("from", &["value"])]),
-    LangSpec::structure("range", "Range", &["T"], &["start", "end"]),
+    LangSpec::structure(
+        "range",
+        "Range",
+        &["T"],
+        &[
+            LangField {
+                name: "start",
+                ty: LangFieldTy::Param(0),
+            },
+            LangField {
+                name: "end",
+                ty: LangFieldTy::Param(0),
+            },
+        ],
+    ),
     LangSpec::traits(
         "iterator",
         "Iterator",
@@ -244,10 +266,33 @@ const SPECS: [LangSpec; LangItem::ALL.len()] = [
             function("into_iter", &["self"]),
         ],
     ),
+    // The variants of `Arch` and `Os` are `hype_target`'s, in its order.
+    LangSpec::structure(
+        "target",
+        "Target",
+        &[],
+        &[
+            LangField {
+                name: "arch",
+                ty: LangFieldTy::Item(LangItem::Arch),
+            },
+            LangField {
+                name: "os",
+                ty: LangFieldTy::Item(LangItem::Os),
+            },
+        ],
+    ),
+    LangSpec::enumeration("arch", "Arch", &[], &[bare("Aarch64"), bare("X86_64")]),
+    LangSpec::enumeration(
+        "os",
+        "Os",
+        &[],
+        &[bare("Linux"), bare("Macos"), bare("Windows")],
+    ),
 ];
 
 impl LangItem {
-    const ALL: [Self; 22] = [
+    const ALL: [Self; 25] = [
         Self::Option,
         Self::Result,
         Self::Copy,
@@ -270,6 +315,9 @@ impl LangItem {
         Self::Range,
         Self::Iterator,
         Self::IntoIterator,
+        Self::Target,
+        Self::Arch,
+        Self::Os,
     ];
 
     /// The item a marker names by `name`, as `option` in `@lang(option)`.
@@ -308,8 +356,8 @@ impl LangItem {
         self.spec().variants
     }
 
-    /// The fields of a struct, in their order, each of the type of its parameter.
-    pub(crate) const fn fields(self) -> &'static [&'static str] {
+    /// The fields of a struct, in their order.
+    pub(crate) const fn fields(self) -> &'static [LangField] {
         self.spec().fields
     }
 
@@ -347,6 +395,22 @@ impl LangTraitItem {
             None => DefKind::AssocType,
         }
     }
+}
+
+/// A field of a struct that is a lang item.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct LangField {
+    pub(crate) name: &'static str,
+    pub(crate) ty: LangFieldTy,
+}
+
+/// The type of a field of a struct that is a lang item.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LangFieldTy {
+    /// The struct's parameter of this position.
+    Param(u32),
+    /// Another lang item, of no parameter.
+    Item(LangItem),
 }
 
 /// A variant of an enum that is a lang item.
@@ -403,7 +467,11 @@ impl fmt::Display for LangShape {
                     _ if nth + 1 == fields.len() => " and ",
                     _ => ", ",
                 };
-                write!(f, "{before}`{field}: {params}`", params = item.params()[0])?;
+                let ty = match field.ty {
+                    LangFieldTy::Param(nth) => item.params()[index::to_usize(nth)],
+                    LangFieldTy::Item(item) => item.name(),
+                };
+                write!(f, "{before}`{}: {ty}`", field.name)?;
             }
             return Ok(());
         }
@@ -499,6 +567,8 @@ impl LangMarker {
 mod tests {
     use alloc::string::ToString;
 
+    use hype_target::{Arch, Os};
+
     use super::*;
 
     #[test]
@@ -512,6 +582,15 @@ mod tests {
         for name in ["Option", "options", ""] {
             assert_eq!(LangItem::from_marker(name), None, "{name}");
         }
+    }
+
+    #[test]
+    fn the_target_s_variants_are_the_compiler_s_in_its_order() {
+        let names = |item: LangItem| item.variants().iter().map(|variant| variant.name);
+        let arches = Arch::ALL.map(|arch| format!("{arch:?}"));
+        let oses = Os::ALL.map(|os| format!("{os:?}"));
+        assert!(names(LangItem::Arch).eq(arches.iter().map(String::as_str)));
+        assert!(names(LangItem::Os).eq(oses.iter().map(String::as_str)));
     }
 
     #[test]
@@ -538,6 +617,15 @@ mod tests {
         assert_eq!(
             LangItem::Range.shape().to_string(),
             "`Range[T]` is a struct with the fields `start: T` and `end: T`"
+        );
+        assert_eq!(
+            LangItem::Target.shape().to_string(),
+            "`Target` is a struct with the fields `arch: Arch` and `os: Os`"
+        );
+        assert_eq!(
+            LangItem::Os.shape().to_string(),
+            "`Os` has the variants `Linux`, with none, `Macos`, with none, and `Windows`, with \
+             none"
         );
         assert_eq!(
             LangItem::Iterator.shape().to_string(),

@@ -136,11 +136,19 @@ pub(crate) enum InterpretError {
     Output(io::Error),
 }
 
+/// No target is named, and this machine is none.
+#[derive(Debug)]
+pub(crate) struct NoTarget;
+
+impl fmt::Display for NoTarget {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("error: this machine is no target: `--target` names one")
+    }
+}
+
 /// A program with nothing wrong that is no executable.
 #[derive(Debug)]
 pub(crate) enum BuildError {
-    /// No target is named, and this machine is none.
-    NoTarget,
     Codegen(CodegenError),
     Link(LinkError),
     /// The executable, or the folder it goes to, could not be written.

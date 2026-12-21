@@ -15,7 +15,7 @@ use hype_target::Target;
 use crate::error::{BuildError, InterpretError, LoadError};
 
 /// One run of `hype`: the program, and every read of a file.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(crate) struct Session {
     program: Program,
 }
@@ -30,6 +30,13 @@ impl Session {
         signedness: Signedness::Signed,
         width: BitWidth::new(64).unwrap(),
     };
+
+    /// A session of a program compiled for `target`.
+    pub(crate) fn new(target: Target) -> Self {
+        Self {
+            program: Program::new(target),
+        }
+    }
 
     /// Reads a package and every package it depends on, depth first in the order its
     /// manifest names them: each folder once, however many paths lead to it, so a build holds
@@ -226,25 +233,27 @@ impl Session {
         ExitCode::FAILURE
     }
 
-    /// The bytes of the program's executable for a target. For a program that is checked,
-    /// has no error and runs.
-    pub(crate) fn build(&self, entry: InstanceId, target: Target) -> Result<Vec<u8>, BuildError> {
-        let object = hype_codegen::compile(&self.program, entry, target)?;
-        Ok(object.link(target)?)
+    /// The bytes of the program's executable for its target. For a program that is
+    /// checked, has no error and runs.
+    pub(crate) fn build(&self, entry: InstanceId) -> Result<Vec<u8>, BuildError> {
+        let object = hype_codegen::compile(&self.program, entry)?;
+        Ok(object.link(self.program.target())?)
     }
 
     /// Why a build failed, as it prints, with no line end.
     pub(crate) fn describe(&self, error: &BuildError) -> String {
         let path = |instance| self.program.instance_path(instance);
         match error {
-            BuildError::NoTarget => {
-                String::from("error: this machine is no target: `--target` names one")
-            }
             BuildError::Codegen(CodegenError::Unsupported(target)) => {
                 format!("error: no code is generated for `{target}` yet")
             }
             BuildError::Codegen(CodegenError::NoExtern { callee }) => format!(
                 "error: an executable has no external function `{}` of these types",
+                self.program.name(*callee)
+            ),
+            BuildError::Codegen(CodegenError::NoLibrary { callee }) => format!(
+                "error: an executable for Linux links no library, so it has no external \
+                 function `{}`",
                 self.program.name(*callee)
             ),
             BuildError::Codegen(CodegenError::FrameTooLarge { instance }) => {

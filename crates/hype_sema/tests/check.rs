@@ -7,6 +7,7 @@ use hype_corpus::{Corpus, Fixture, Mode, Mutator, Outcome};
 use hype_sema::{Machine, PackageId, Program};
 use hype_source::SourceFile;
 use hype_syntax::Ast;
+use hype_target::Target;
 
 /// A program checked, and the bodies it checked as text.
 struct Checked {
@@ -45,7 +46,7 @@ fn checked_files(files: &[(&str, &str)]) -> Checked {
             folders.push(folder);
         }
     }
-    let mut program = Program::default();
+    let mut program = Program::new(Target::from_name("aarch64-linux").unwrap());
     let mut packages = Vec::new();
     for &folder in &folders {
         let manifest = files
@@ -343,7 +344,7 @@ fn a_second_check_is_refused() {
 #[test]
 #[should_panic(expected = "a checked program takes no module")]
 fn a_module_after_the_check_is_refused() {
-    let mut program = Program::default();
+    let mut program = Program::new(Target::from_name("aarch64-linux").unwrap());
     let file = |name: &str, text: &str| SourceFile::new(name.into(), text.into()).unwrap();
     let package = program.add_package(file("package.hype", "name = \"corpus.case\""), "case");
     program.check();
