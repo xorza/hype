@@ -13,6 +13,7 @@ It needs the tree-sitter CLI on the path, and runs from any folder.
 """
 
 import filecmp
+import json
 import re
 import subprocess
 import sys
@@ -134,20 +135,24 @@ class Dumper:
                     self.dump(node, indent + 2, None)
 
 
-def parse(grammar: Path, *args: str) -> str:
-    out = subprocess.run(
-        ["tree-sitter", "parse", *args], cwd=grammar, capture_output=True, text=True, check=False
-    ).stdout
+def tree_sitter(*args: str, cwd: Path | None = None) -> str:
+    """The CLI's output. A warning fails the check, as an error does."""
+    run = subprocess.run(["tree-sitter", *args], cwd=cwd, capture_output=True, text=True)
+    assert run.returncode == 0, f"tree-sitter {args} failed:\n{run.stderr}"
+    assert not run.stderr, f"tree-sitter {args} warned:\n{run.stderr}"
+    return run.stdout
+
+
+def parse(config: Path, *args: str) -> str:
+    """The tree of a file, by the grammar of `config`'s folders whose file types hold its own."""
+    out = tree_sitter("parse", "--config-path", str(config), *args)
     assert out.strip(), f"tree-sitter parse printed nothing for {args}"
     return out
 
 
 def check_generated(grammar: Path) -> int:
     with tempfile.TemporaryDirectory() as out:
-        subprocess.run(
-            ["tree-sitter", "generate", "--js-runtime", "native", "-o", out, "grammar.js"],
-            cwd=grammar, check=True,
-        )
+        tree_sitter("generate", "--js-runtime", "native", "-o", out, "grammar.js", cwd=grammar)
         names = ["grammar.json", "node-types.json", "parser.c"]
         names += [f"tree_sitter/{p.name}" for p in (Path(out) / "tree_sitter").iterdir()]
         stale = [n for n in names if not filecmp.cmp(Path(out) / n, grammar / "src" / n, False)]
@@ -181,12 +186,12 @@ def check_word_lists(editors: Path, syntax: Path, table) -> int:
     return failed
 
 
-def check_source_grammar(grammar: Path, syntax: Path, table) -> int:
+def check_source_grammar(config: Path, syntax: Path, table) -> int:
     cases = sorted(p for p in syntax.glob("tests/*/*.hype") if p.with_suffix(".ast").exists())
     assert cases, "no case found"
     failed = 0
     for case in cases:
-        xml = parse(grammar, "-x", str(case))
+        xml = parse(config, "-x", str(case))
         tree = ET.fromstring(xml).find("source/file")
         root_kind = "Manifest" if case.parent.name == "manifest" else "File"
         dumper = Dumper(table, case.read_bytes(), root_kind)
@@ -209,21 +214,21 @@ def check_source_grammar(grammar: Path, syntax: Path, table) -> int:
         except (AssertionError, KeyError, ValueError) as error:
             failed += 1
             print(f"FAIL  {case.relative_to(syntax)}: {error}")
-    print(f"{grammar.name}: {len(cases) - failed} of {len(cases)} trees match the compiler's")
+    print(f"tree-sitter-hyperion: {len(cases) - failed} of {len(cases)} trees match the compiler's")
     return failed
 
 
-def check_ast_grammar(grammar: Path, syntax: Path) -> int:
+def check_ast_grammar(config: Path, syntax: Path) -> int:
     files = sorted(p for p in syntax.glob("tests/*/*") if p.suffix in (".ast", ".err"))
     assert files, "no file found"
     failed = 0
     for path in files:
-        tree = parse(grammar, str(path))
+        tree = parse(config, str(path))
         assert tree.startswith("(file"), f"no tree for {path}"
         if "ERROR" in tree or "MISSING" in tree:
             failed += 1
             print(f"FAIL  {path.relative_to(syntax)}: the tree holds an ERROR or a MISSING node")
-    print(f"{grammar.name}: {len(files) - failed} of {len(files)} files parse")
+    print(f"tree-sitter-hyperion-ast: {len(files) - failed} of {len(files)} files parse")
     return failed
 
 
@@ -234,8 +239,12 @@ def main():
     table = node_table((syntax / "src/node.rs").read_text())
     failed = check_generated(source) + check_generated(tree)
     failed += check_word_lists(editors, syntax, table)
-    failed += check_source_grammar(source, syntax, table)
-    failed += check_ast_grammar(tree, syntax)
+    # The CLI finds a grammar in the folders its configuration names, and warns where there is none.
+    with tempfile.TemporaryDirectory() as folder:
+        config = Path(folder) / "config.json"
+        config.write_text(json.dumps({"parser-directories": [str(editors)]}))
+        failed += check_source_grammar(config, syntax, table)
+        failed += check_ast_grammar(config, syntax)
     sys.exit(1 if failed else 0)
 
 
