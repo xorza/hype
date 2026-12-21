@@ -1,16 +1,19 @@
 # Editors
 
 Editor support for `.hype` files, for the `.ast` and `.err` expectations of the parser corpus,
-and for the `.mir` ones of `hyperion_sema`: three tree-sitter grammars and the Zed extension that
-colors with them, and a VS Code extension of TextMate grammars.
+and for the `.hir`, `.mir` and `.err` ones of `hyperion_sema`: four tree-sitter grammars and the
+Zed extension that colors with them, and a VS Code extension of TextMate grammars.
 
 - **`tree-sitter-hyperion`** — the grammar of a `.hype` file, a source file or a manifest.
 - **`tree-sitter-hyperion-ast`** — the tree `Ast::dump` writes, under the diagnostics of an `.err`
-  file, whose quoted source lines it hands to the first grammar.
+  file, whose quoted source lines it hands to the first grammar; a checker's `.err` file holds
+  the diagnostics alone.
+- **`tree-sitter-hyperion-hir`** — the typed bodies `Hir::dump` writes, with a `test/` file of
+  the forms no compiler test prints yet.
 - **`tree-sitter-hyperion-mir`** — the bodies `Program::dump_mir` writes, with a `test/` file of
   the forms no compiler test prints yet.
-- **`zed`** — the extension: the three languages, and their queries.
-- **`vscode`** — the same three languages for VS Code: a manifest, a TextMate grammar each, and
+- **`zed`** — the extension: the four languages, and their queries.
+- **`vscode`** — the same four languages for VS Code: a manifest, a TextMate grammar each, and
   the brackets and comments of `.hype` files.
 - **`check_grammars.py`** — every grammar here against the compiler's test files, with
   `textmate.py`, which reads a TextMate grammar as VS Code does.

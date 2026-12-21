@@ -1,7 +1,7 @@
 {
   "name": "hyperion",
   "displayName": "Hyperion",
-  "description": "The Hyperion programming language, and the tree and MIR dumps of its compiler's tests",
+  "description": "The Hyperion programming language, and the tree, HIR and MIR dumps of its compiler's tests",
   "version": "0.1.0",
   "publisher": "xorza",
   "license": "MIT OR Apache-2.0",
@@ -39,6 +39,15 @@
         ]
       },
       {
+        "id": "hyperion-hir",
+        "aliases": [
+          "Hyperion HIR"
+        ],
+        "extensions": [
+          ".hir"
+        ]
+      },
+      {
         "id": "hyperion-mir",
         "aliases": [
           "Hyperion MIR"
@@ -61,6 +70,11 @@
         "embeddedLanguages": {
           "meta.embedded.line.hyperion": "hyperion"
         }
+      },
+      {
+        "language": "hyperion-hir",
+        "scopeName": "source.hyperion.hir",
+        "path": "./syntaxes/hyperion-hir.tmLanguage.json"
       },
       {
         "language": "hyperion-mir",

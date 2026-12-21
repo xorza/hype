@@ -1,0 +1,20 @@
+world.map.Literal(mut Call: Literal, x: f64) -> Block
+  Block: Block
+    Let mut v: f32
+      Literal -inf: f32
+    Let w: f64
+      Literal 3.4028235e38: f64
+    Assign: ()
+      Binding v: f32
+      Literal NaN: f32
+    Drop: ()
+      Literal true: bool
+    Drop: ()
+      Literal (): ()
+    value: Struct: Block
+      Call: Literal 1: i32
+      Field: Field Call: Literal
+        Binding Call: Literal
+      Block: Block: ()
+      x: Neg: {integer}
+        Literal 1e-7: {integer}

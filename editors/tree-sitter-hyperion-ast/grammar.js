@@ -1,6 +1,7 @@
 // The parser corpus's expectations: a `.ast` file is a tree as `Ast::dump` of
 // `crates/hyperion_syntax` writes it, and a `.err` file the diagnostics `Diagnostic::render` of
-// `crates/hyperion_source` writes, a blank line, and that tree.
+// `crates/hyperion_source` writes, a blank line, and that tree; the checker's `.err` files of
+// `crates/hyperion_sema` hold the diagnostics alone.
 //
 // The tree is read a line at a time and not nested: what an editor colors is in the line.
 
@@ -29,8 +30,12 @@ module.exports = grammar({
   extras: (_) => [],
 
   rules: {
+    // A tree is under its diagnostics after a blank line, and a checker's `.err` has none.
     file: ($) =>
-      seq(optional(seq(repeat1(choice($.diagnostic, $.remark)), "\n")), repeat($._line)),
+      choice(
+        seq(repeat1(choice($.diagnostic, $.remark)), optional(seq("\n", repeat($._line)))),
+        repeat($._line),
+      ),
 
     // `path:line:col: error: message`, the source line, and the carets under the place.
     diagnostic: ($) =>

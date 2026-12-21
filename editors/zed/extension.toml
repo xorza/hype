@@ -3,7 +3,7 @@ name = "Hyperion"
 version = "0.1.0"
 schema_version = 1
 authors = ["xorza"]
-description = "The Hyperion programming language, and the tree and MIR dumps of its compiler's tests"
+description = "The Hyperion programming language, and the tree, HIR and MIR dumps of its compiler's tests"
 repository = "https://github.com/xorza/hyperion"
 
 # `rev`: the commit of the grammars' last change (`editors/AGENTS.md`).
@@ -21,3 +21,8 @@ path = "editors/tree-sitter-hyperion-ast"
 repository = "https://github.com/xorza/hyperion"
 rev = "f9c504f678255410c545a37b77c92e9c50e19f1f"
 path = "editors/tree-sitter-hyperion-mir"
+
+[grammars.hyperion_hir]
+repository = "https://github.com/xorza/hyperion"
+rev = "f9c504f678255410c545a37b77c92e9c50e19f1f"
+path = "editors/tree-sitter-hyperion-hir"

@@ -3,13 +3,15 @@
 - Each generated parser is what `tree-sitter generate` writes from its `grammar.js` today, as Zed
   compiles the committed one.
 - The word lists that copy the compiler's are its lists: the keywords of `token.rs` in
-  `grammar.js` and `src/scanner.c`, and the kinds of `node.rs` with no field in the tree grammar.
+  `grammar.js` and `src/scanner.c`, the kinds of `node.rs` with no field in the tree grammar, and
+  the operators of `hyperion_sema` in the HIR queries.
 - Each `<case>.hype` of `crates/hyperion_syntax/tests` with a `<case>.ast` beside it is parsed by
   `tree-sitter-hyperion`, its tree printed as `Ast::dump` prints one, and compared with the
   `.ast` file byte for byte. The kinds and the order of their fields are read from `node.rs`.
-- Each `.ast` and `.err` file there is parsed by `tree-sitter-hyperion-ast` without an error,
-  and each `.mir` file of `crates/hyperion_sema/tests` and of `tree-sitter-hyperion-mir/test`
-  by `tree-sitter-hyperion-mir`.
+- Each `.ast` and `.err` file there and each `.err` file of `crates/hyperion_sema/tests` is parsed
+  by `tree-sitter-hyperion-ast` without an error, each `.hir` file of those tests and of
+  `tree-sitter-hyperion-hir/test` by `tree-sitter-hyperion-hir`, and each `.mir` file by
+  `tree-sitter-hyperion-mir` alike.
 - The VS Code grammars give each token tree-sitter finds in those files the scope its kind
   expects, read by `textmate.py` as VS Code reads them, and every keyword a keyword's scope.
 
@@ -179,6 +181,18 @@ def compiler_words(syntax: Path) -> set[str]:
     return words
 
 
+def compiler_operators(sema: Path) -> list[str]:
+    """The variants of `BinOp`, `UnOp` and `LogicOp`, which `Hir::dump` writes as kinds."""
+    found = []
+    for file, enum in [("bin_op.rs", "BinOp"), ("un_op.rs", "UnOp"), ("hir.rs", "LogicOp")]:
+        text = (sema / "src" / file).read_text()
+        body = re.search(rf"enum {enum} \{{(.*?)\n\}}", text, re.S)
+        assert body, f"enum {enum} in {file}"
+        found += re.findall(r"^    ([A-Z][A-Za-z]*),$", body[1], re.M)
+    assert "Add" in found and "Neg" in found and "And" in found, "the operators were read"
+    return found
+
+
 def leaf_kinds(table) -> set[str]:
     return {kind for kind, fields in table.items() if not fields}
 
@@ -193,8 +207,11 @@ def textmate_keywords(editors: Path) -> set[str]:
     return words
 
 
-def check_word_lists(editors: Path, syntax: Path, table) -> int:
-    words = compiler_words(syntax)
+def check_word_lists(editors: Path, corpus: "Corpus", table) -> int:
+    words = compiler_words(corpus.syntax)
+    operators = set(compiler_operators(corpus.sema))
+    hir_queries = (editors / "zed/languages/hyperion-hir/highlights.scm").read_text()
+    hir_line = json.loads((editors / TEXTMATE_HIR).read_text())["repository"]["expression"]["match"]
     source_grammar = (editors / "tree-sitter-hyperion/grammar.js").read_text()
     scanner = (editors / "tree-sitter-hyperion/src/scanner.c").read_text()
     tree_grammar = (editors / "tree-sitter-hyperion-ast/grammar.js").read_text()
@@ -207,6 +224,11 @@ def check_word_lists(editors: Path, syntax: Path, table) -> int:
         ),
         # `self` is a name to the compiler, and a keyword's color to a reader.
         "TextMate grammar keywords": (textmate_keywords(editors), words | {"self"}),
+        "Zed HIR operators": (quoted(hir_queries, "#any-of? @operator", "))"), operators),
+        "TextMate HIR operators": (
+            set(re.search(r"\(((?:[A-Z][A-Za-z]*\|)+[A-Z][A-Za-z]*)\)", hir_line)[1].split("|")),
+            operators,
+        ),
         "TextMate tree grammar leaf rules": (
             set(re.findall(r"\(([A-Z][A-Za-z]*)\)\(\?: ", (editors / TEXTMATE_TREE).read_text())),
             leaf_kinds(table),
@@ -265,6 +287,7 @@ def check_parses(config: Path, root: Path, grammar: str, files: list[Path]) -> i
 
 TEXTMATE_SOURCE = "vscode/syntaxes/hyperion.tmLanguage.json"
 TEXTMATE_TREE = "vscode/syntaxes/hyperion-ast.tmLanguage.json"
+TEXTMATE_HIR = "vscode/syntaxes/hyperion-hir.tmLanguage.json"
 TEXTMATE_MIR = "vscode/syntaxes/hyperion-mir.tmLanguage.json"
 
 # What the TextMate grammars must give the tokens tree-sitter finds, as queries: a capture `pNN.x`
@@ -339,6 +362,31 @@ TREE_EXPECTATIONS = r"""
 (severity) @p01.keyword.other.severity
 (carets) @p01.keyword.operator.caret
 (source) @all.meta.embedded.line.hyperion
+"""
+
+HIR_EXPECTATIONS = r"""
+(path module: (name) @p01.entity.name.namespace)
+(path name: (name) @p01.entity.name.function)
+(path "." @p01.punctuation.accessor)
+(param name: (name) @p01.variable.parameter)
+((type) @p01.support.type
+  (#match? @p01.support.type
+    "^([iu]([1-9]|[1-5][0-9]|6[0-4])|[iu]size|f32|f64|bool|Never|\\(\\)|\\{[a-z]+\\})$"
+  ))
+(type) @p02.entity.name.type
+(label) @p01.variable.other.property
+((kind) @p01.keyword.operator (#any-of? @p01.keyword.operator OPERATORS))
+(kind) @p02.keyword.other
+(op) @p01.keyword.operator
+(expr binding: (name) @p01.variable.other)
+(expr declares: (name) @p01.entity.name.variable)
+(expr callee: (name) @p01.entity.name.function)
+(expr field: (name) @p01.variable.other.property)
+(int) @p01.constant.numeric.integer
+(float) @p01.constant.numeric.float
+[(true) (false)] @p01.constant.language.boolean
+(unit) @p01.constant.language.unit
+"mut" @p01.storage.modifier
 """
 
 MIR_EXPECTATIONS = r"""
@@ -484,8 +532,9 @@ def check_tokenizer(registry_type) -> int:
 
 
 def check_textmate(config: Path, editors: Path, corpus: "Corpus", registry_type) -> int:
-    grammars = [editors / TEXTMATE_SOURCE, editors / TEXTMATE_TREE, editors / TEXTMATE_MIR]
-    registry = registry_type(grammars)
+    grammars = [TEXTMATE_SOURCE, TEXTMATE_TREE, TEXTMATE_HIR, TEXTMATE_MIR]
+    registry = registry_type([editors / grammar for grammar in grammars])
+    operators = " ".join(f'"{op}"' for op in compiler_operators(corpus.sema))
     words = sorted(compiler_words(corpus.syntax))
     # A line each, as a declaration's name after `fn` or `struct` is read as a name.
     failed = 0
@@ -500,6 +549,7 @@ def check_textmate(config: Path, editors: Path, corpus: "Corpus", registry_type)
     for paths, query, scope_name in [
         (corpus.cases, SOURCE_EXPECTATIONS, "source.hyperion"),
         (corpus.trees, TREE_EXPECTATIONS, "text.hyperion.ast"),
+        (corpus.hirs, HIR_EXPECTATIONS.replace("OPERATORS", operators), "source.hyperion.hir"),
         (corpus.mirs, MIR_EXPECTATIONS, "source.hyperion.mir"),
     ]:
         for path in paths:
@@ -523,16 +573,24 @@ class Corpus:
     def __init__(self, root: Path):
         self.root = root
         self.syntax = root / "crates/hyperion_syntax"
+        self.sema = root / "crates/hyperion_sema"
         tests = self.syntax / "tests"
         self.cases = sorted(p for p in tests.glob("*/*.hype") if p.with_suffix(".ast").exists())
         self.trees = sorted(p for p in tests.glob("*/*") if p.suffix in (".ast", ".err"))
-        # The grammar's own cases hold the forms no compiler test prints yet.
-        self.mirs = sorted((root / "crates/hyperion_sema/tests").glob("*/*.mir")) + sorted(
-            (root / "editors/tree-sitter-hyperion-mir/test").glob("*.mir")
-        )
+        self.trees += sorted((self.sema / "tests").glob("*/*.err"))
+        # A grammar's own cases hold the forms no compiler test prints yet.
+        self.hirs = self.dumps("hir")
+        self.mirs = self.dumps("mir")
         assert self.cases, "no case found"
         assert self.trees, "no tree found"
-        assert self.mirs, "no MIR found"
+
+    def dumps(self, suffix: str) -> list[Path]:
+        found = sorted((self.sema / "tests").glob(f"*/*.{suffix}"))
+        assert found, f"no .{suffix} file found"
+        grammar = self.root / f"editors/tree-sitter-hyperion-{suffix}"
+        own = sorted((grammar / "test").glob(f"*.{suffix}"))
+        assert own, f"no .{suffix} file of the grammar's own"
+        return found + own
 
 
 def main():
@@ -543,9 +601,9 @@ def main():
     editors = Path(__file__).resolve().parent
     corpus = Corpus(editors.parent)
     table = node_table((corpus.syntax / "src/node.rs").read_text())
-    grammars = ["tree-sitter-hyperion", "tree-sitter-hyperion-ast", "tree-sitter-hyperion-mir"]
-    failed = sum(check_generated(editors / grammar) for grammar in grammars)
-    failed += check_word_lists(editors, corpus.syntax, table)
+    grammars = ["", "-ast", "-hir", "-mir"]
+    failed = sum(check_generated(editors / f"tree-sitter-hyperion{name}") for name in grammars)
+    failed += check_word_lists(editors, corpus, table)
     # The CLI finds a grammar in the folders its configuration names, and warns where there is none.
     with tempfile.TemporaryDirectory() as folder:
         config = Path(folder) / "config.json"
@@ -555,6 +613,7 @@ def main():
         os.environ["TREE_SITTER_LIBDIR"] = folder
         failed += check_source_grammar(config, corpus.root, corpus.cases, table)
         failed += check_parses(config, corpus.root, "tree-sitter-hyperion-ast", corpus.trees)
+        failed += check_parses(config, corpus.root, "tree-sitter-hyperion-hir", corpus.hirs)
         failed += check_parses(config, corpus.root, "tree-sitter-hyperion-mir", corpus.mirs)
         failed += check_tokenizer(Registry)
         failed += check_textmate(config, editors, corpus, Registry)
