@@ -8,5 +8,5 @@ mod emitter;
 mod frame;
 mod inst;
 mod reg;
-mod runtime;
+pub(crate) mod runtime;
 mod symbols;

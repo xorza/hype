@@ -1,5 +1,5 @@
 use crate::error::LinkError;
-use crate::object::{DatumId, FunctionId};
+use crate::object::{DatumId, FunctionId, ImportId};
 
 /// A place in the code that holds an address the linker fills in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -16,6 +16,8 @@ pub struct Relocation {
 pub enum SymbolRef {
     Function(FunctionId),
     Datum(DatumId),
+    /// The eight bytes that hold the address of a function of the system's library.
+    Import(ImportId),
 }
 
 /// How an aarch64 instruction holds an address, named as its ELF relocation is.

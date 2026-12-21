@@ -15,6 +15,7 @@ use hyperion_link::{Arch, Object, Os, Target};
 use hyperion_sema::{DefId, Program};
 
 use crate::aarch64::compiler::Compiler;
+use crate::aarch64::runtime::System;
 pub use crate::error::CodegenError;
 
 /// The code of a program that starts at `entry`, its `main`, for `target`. For a program
@@ -24,14 +25,19 @@ pub fn compile(program: &Program, entry: DefId, target: Target) -> Result<Object
         program.is_sound(),
         "only a program with no error is compiled"
     );
-    match target {
-        // The code that starts and ends a program asks Linux, so the system is part of it.
+    // The code that starts and ends a program asks its system, so the system is part of it.
+    let system = match target {
         Target {
             arch: Arch::Aarch64,
             os: Os::Linux,
-        } => Compiler::default().compile(program, entry),
-        _ => Err(CodegenError::Unsupported(target)),
-    }
+        } => System::Linux,
+        Target {
+            arch: Arch::Aarch64,
+            os: Os::Macos,
+        } => System::Macos,
+        _ => return Err(CodegenError::Unsupported(target)),
+    };
+    Compiler::new(system).compile(program, entry)
 }
 
 /// A program for a test, from the text of its one module.
@@ -84,6 +90,10 @@ mod tests {
         arch: Arch::Aarch64,
         os: Os::Linux,
     };
+    const MACOS: Target = Target {
+        arch: Arch::Aarch64,
+        os: Os::Macos,
+    };
 
     #[test]
     fn every_other_target_is_unsupported() {
@@ -92,7 +102,7 @@ mod tests {
             for os in [Os::Linux, Os::Macos, Os::Windows] {
                 let target = Target { arch, os };
                 let compiled = compile(&program, entry, target);
-                if target == LINUX {
+                if [LINUX, MACOS].contains(&target) {
                     assert!(compiled.is_ok());
                 } else {
                     assert_eq!(compiled.err(), Some(CodegenError::Unsupported(target)));
@@ -125,13 +135,22 @@ fn main() {
     let pair = swap(Pair(x: 1, y: 2))
     if halve(3.0) > 1.0 { unsafe { debug_i64(pair.x + fib(9)) } }
 }";
-        let build = || -> Result<_, LinkError> {
+        let build = |target| -> Result<_, LinkError> {
             // A program read anew, as a second run of the compiler has it.
             let (program, entry) = fixture::program(source);
-            compile(&program, entry, LINUX).unwrap().link(LINUX)
+            compile(&program, entry, target).unwrap().link(target)
         };
-        let first = build().unwrap();
-        assert!(first.starts_with(b"\x7fELF"));
-        assert_eq!(build().unwrap(), first);
+        let linux = build(LINUX).unwrap();
+        assert!(linux.starts_with(b"\x7fELF"));
+        assert_eq!(build(LINUX).unwrap(), linux);
+
+        let macos = build(MACOS).unwrap();
+        assert!(macos.starts_with(&[0xcf, 0xfa, 0xed, 0xfe]));
+        assert_eq!(build(MACOS).unwrap(), macos);
+        // What it asks the system's library for, in the order its code first names them:
+        // where it starts ends it, and `debug_i64` writes.
+        let imports = b"\0__exit\0_write\0";
+        let found = macos.windows(imports.len()).filter(|it| it == imports);
+        assert_eq!(found.count(), 2, "to bind, and as symbols");
     }
 }

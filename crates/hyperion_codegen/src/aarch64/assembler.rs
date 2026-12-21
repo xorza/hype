@@ -1,9 +1,9 @@
 use alloc::vec::Vec;
 
 use hyperion_collections::index;
-use hyperion_link::{RelocationKind, SymbolRef};
+use hyperion_link::{ImportId, RelocationKind, SymbolRef};
 
-use crate::aarch64::inst::{BinaryOp, Cond, ImmOp, Inst};
+use crate::aarch64::inst::{BinaryOp, Cond, ImmOp, Inst, LoadKind};
 use crate::aarch64::reg::Reg;
 
 /// The code of one function as it is written: its bytes, the places in it a branch aims at,
@@ -112,6 +112,20 @@ impl Assembler {
     pub(crate) fn jump(&mut self, target: SymbolRef) {
         self.link(RelocationKind::Call26, target);
         self.push(Inst::B { offset: 0 });
+    }
+
+    /// A call of a function of the system's library, through the eight bytes the loader
+    /// wrote its address to. `x16` is lost, as to a linker's own code for such a call.
+    pub(crate) fn call_import(&mut self, import: ImportId) {
+        let address = Reg::X16;
+        self.address_of(address, SymbolRef::Import(import));
+        self.push(Inst::Load {
+            kind: LoadKind::X,
+            rt: address,
+            base: address,
+            offset: 0,
+        });
+        self.push(Inst::Blr { rn: address });
     }
 
     /// `rd` is the address of something of the program: `adrp` and `add`.

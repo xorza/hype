@@ -22,7 +22,7 @@ File extension: `.hype`. Library type and function names in the examples are pla
 - No compatibility with Rust libraries.
 - The standard library is not built into the compiler. It is fetched from a repository like any other package.
 - Four commands, each taking a package folder, the current one by default: `hype check` reports errors, `hype interpret` runs the program in the compiler's interpreter, `hype build` writes an executable, `hype run` builds and runs it.
-- The first native target is aarch64 Linux, as a static executable that links nothing. Every target is 64-bit and little-endian.
+- The native targets are aarch64 Linux, as a static executable that links nothing, and aarch64 macOS, as an executable that loads the system's library: macOS runs no other, and keeps no system call the same from one version to the next. Every target is 64-bit and little-endian.
 - `hype build` builds for the machine it runs on, or for the one `--target <arch>-<os>` names, as `aarch64-linux`. The executable goes to `build/<target>/<package>` in the package's folder, or to the path `--output` names. `hype run` builds for the machine it runs on and ends with the program's status.
 - An error prints as `path:line:col: error: message`, then the source line with carets under the place. A related place follows as `path:line:col: note: message`. Lines and columns count from 1.
 
@@ -149,8 +149,8 @@ impl File {
 - An external function is declared with the effects its author assigns to it. The compiler takes this on trust.
 - A package must allow `unsafe` in its manifest (`unsafe = true`); otherwise it is a compile error. The manifests show which dependencies have to be trusted.
 - An external function is declared only in such a package, as its signature is taken on trust, and called only in an `unsafe` block.
-- The library reaches the system through the built-in function `syscall`, callable only in `unsafe` code. The executable holds no outside code.
-- An `extern fn` names a function of a C library. On Linux it is an error at `hype build` until dynamic linking exists.
+- The library reaches Linux through the built-in function `syscall`, callable only in `unsafe` code. The executable holds no outside code.
+- An `extern fn` names a function of a C library. It is an error at `hype build` until an executable links one, which on Linux waits for dynamic linking.
 - An external function takes and returns only what a register passes: numbers, `bool` and raw pointers. It may return nothing, or `Never`.
 
 ```
@@ -308,7 +308,7 @@ print(first)
 
 Ownership and borrowing work as in Rust. The model is proven and familiar to both people and agents.
 
-Moving and copying are written explicitly wherever a variable is given away by value: in assignments, arguments and struct fields. A bare variable name means a copy and is allowed only for copyable types.
+Moving and copying are written explicitly wherever a variable is given away by value: in assignments, arguments and struct fields. A bare variable name means a copy and is allowed only for copyable types, or the loan of a `&mut`.
 
 ```
 let n = count              // copy: a number
@@ -324,7 +324,9 @@ big_table.drop()           // free memory before the end of the block
 - `.drop()` destroys a value immediately. The variable is unavailable afterwards.
 - `.move()` and `.drop()` are language operations and cannot be overridden. `.clone()` is an ordinary method the type implements itself.
 - Copied automatically: numbers, `bool`, characters, `&T` references, and tuples and arrays of those. A struct is copied only with `@derive(Copy)`. `&mut T` is never copied.
+- A bare name of a `&mut T` lends it: `normalize(v)` passes `v` on, and `v` is usable again once what it was lent to is done with it. Where a `&T` is expected it is lent as shared. `v.move()` gives it away.
 - `.move()` is not needed for a temporary value or when returning from a function.
+- A temporary value lives to the end of the statement it is written in, and those of a block's last expression end before the block's `defer` calls and its variables. `let r = &make()` is an error: the value is bound first.
 
 ```
 @derive(Copy)
@@ -343,8 +345,8 @@ fn build(heap: Heap) -> Config {
 There is no lifetime syntax. The compiler infers lifetimes by these rules:
 
 - Function: the result depends on all reference parameters.
-- Method of a struct that owns memory: the result depends on `self`.
-- Method of a view struct (only references and plain values): the result depends on what the struct refers to.
+- Method of a struct that owns memory, or that holds a `&mut`: the result depends on `self`.
+- Method of a view struct (only `&` references and plain values): the result depends on what the struct refers to.
 - Struct with references: one shared lifetime for all its references.
 
 ```
@@ -738,7 +740,8 @@ fn update(w: &mut World) uses Clock, Out {
 ## Not decided yet
 
 - Threads: spawning as an effect, `Mutex`, whether async is needed.
-- Backend: platforms after Linux, debug info.
+- Backend: platforms after Linux and macOS, debug info.
+- How the library reaches macOS, where a system call is no interface the system keeps: `syscall` is Linux's, and what a program asks of macOS it asks the system's library.
 - Packages: fetching, versions and their pinning, the manifest's other keys.
 - Tooling: formatter, tests, the full list of built-in markers.
 - Strings: a form for text of several lines.

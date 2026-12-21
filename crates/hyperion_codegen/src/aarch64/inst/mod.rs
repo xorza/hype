@@ -89,6 +89,8 @@ pub(crate) enum Inst {
     Bl { offset: i32 },
     /// `b.cond`: 19 bits with a sign.
     BCond { cond: Cond, offset: i32 },
+    /// `blr rn`: a call of the function whose address the register holds.
+    Blr { rn: Reg },
     /// `ret`, to `x30`.
     Ret,
     /// `adrp rd`, with no address yet: a linker's relocation fills it.
@@ -481,6 +483,7 @@ impl Inst {
             Self::B { offset } => 0x1400_0000 | signed(offset, 26),
             Self::Bl { offset } => 0x9400_0000 | signed(offset, 26),
             Self::BCond { cond, offset } => 0x5400_0000 | (signed(offset, 19) << 5) | cond as u32,
+            Self::Blr { rn } => 0xd63f_0000 | (rn.or_zr() << 5),
             Self::Ret => 0xd65f_0000 | (Reg::LR.or_zr() << 5),
             Self::Adrp { rd } => 0x9000_0000 | rd.or_zr(),
             Self::Svc => 0xd400_0001,

@@ -27,6 +27,9 @@ impl Reg {
     /// function.
     pub(crate) const X16: Self = Self(16);
     pub(crate) const X17: Self = Self(17);
+    /// `x19` to `x28` are kept by a call.
+    pub(crate) const X19: Self = Self(19);
+    pub(crate) const X20: Self = Self(20);
     /// The frame pointer, `x29`.
     pub(crate) const FP: Self = Self(29);
     /// The link register, `x30`: where a call returns to.

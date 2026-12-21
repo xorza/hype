@@ -4,14 +4,16 @@ use hyperion_sema::{DefId, Program};
 use crate::aarch64::assembler::{Assembler, TooLarge};
 use crate::aarch64::emitter::{Buffers, Emitter};
 use crate::aarch64::frame::{Frame, FrameTooLarge};
-use crate::aarch64::runtime;
+use crate::aarch64::runtime::{Runtime, System};
 use crate::aarch64::symbols::{Item, Symbols};
 use crate::error::CodegenError;
 
 /// One compilation of a program: the object being filled, and the buffers each function is
 /// written in before it joins the object.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(crate) struct Compiler {
+    /// What the program runs on, which the code that starts and ends it asks.
+    system: System,
     symbols: Symbols,
     asm: Assembler,
     frame: Frame,
@@ -19,6 +21,16 @@ pub(crate) struct Compiler {
 }
 
 impl Compiler {
+    pub(crate) fn new(system: System) -> Self {
+        Self {
+            system,
+            symbols: Symbols::default(),
+            asm: Assembler::default(),
+            frame: Frame::default(),
+            buffers: Buffers::default(),
+        }
+    }
+
     /// The code of a program: where it starts, then every function `entry` reaches, each
     /// after the one that first names it.
     pub(crate) fn compile(
@@ -32,6 +44,14 @@ impl Compiler {
             self.add(program, item);
         }
         Ok(self.symbols.object)
+    }
+
+    const fn runtime(&mut self) -> Runtime<'_> {
+        Runtime {
+            asm: &mut self.asm,
+            symbols: &mut self.symbols,
+            system: self.system,
+        }
     }
 
     /// Writes the code of the next function named into the assembler, in place of what it
@@ -50,10 +70,10 @@ impl Compiler {
         match item {
             Item::Start => {
                 let main = self.symbols.function(Item::Def(entry));
-                runtime::start(&mut self.asm, SymbolRef::Function(main));
+                self.runtime().start(SymbolRef::Function(main));
             }
-            Item::Panic => runtime::panic(&mut self.asm),
-            Item::DebugI64 => runtime::debug_i64(&mut self.asm),
+            Item::Panic => self.runtime().panic(),
+            Item::DebugI64 => self.runtime().debug_i64(),
             Item::Def(def) => {
                 let mir = program.mir(def);
                 self.frame

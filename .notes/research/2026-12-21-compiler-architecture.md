@@ -170,6 +170,43 @@ Facts the architecture proposal cites. Each names its source; nothing here is a 
   `ubuntu-22.04-arm`
   ([runner reference](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)).
 
+- **macOS on Apple silicon starts an executable only through its loader, `dyld`, and with the
+  system's library loaded.** Measured on an Apple-silicon Mac with Apple's linker, 2026-12-21:
+  a program linked `-static` is killed as it starts; the linker refuses a dynamic one that
+  names no library, "dynamic executables or dylibs must link with libSystem.dylib"; one that
+  loads `libSystem` runs, whether it calls the library or the kernel.
+- **What Apple's linker writes for such a program, read from its output with `otool -l`**: the
+  header's flags `NOUNDEFS`, `DYLDLINK`, `TWOLEVEL` and `PIE`; segments laid out by 16 KiB,
+  `__PAGEZERO` of 4 GiB, `__TEXT` from the file's first byte, `__DATA_CONST` with the imports'
+  addresses in `__got` and the flag `SG_READ_ONLY`, `__LINKEDIT`; then `LC_DYLD_CHAINED_FIXUPS`,
+  `LC_DYLD_EXPORTS_TRIE`, `LC_SYMTAB`, `LC_DYSYMTAB`, `LC_LOAD_DYLINKER`, `LC_UUID`,
+  `LC_BUILD_VERSION`, `LC_SOURCE_VERSION`, `LC_MAIN`, `LC_LOAD_DYLIB`, `LC_FUNCTION_STARTS`,
+  `LC_DATA_IN_CODE` and `LC_CODE_SIGNATURE`. A file without the exports, the source version,
+  the function starts and the data in code loads and runs, and `codesign --verify --strict`
+  takes its signature.
+- **An import is bound through chained fixups**: `LC_DYLD_CHAINED_FIXUPS` names a header, for
+  each segment the pages that hold a chain, and the imports with their names; each address to
+  fill holds its import's position and the distance to the next
+  ([`mach-o/fixup-chains.h`](https://github.com/apple-oss-distributions/dyld/blob/main/include/mach-o/fixup-chains.h)).
+  Apple's linker writes them for macOS 12.0 and later, its `supportsChainedFixups`
+  ([`ld.hpp`](https://github.com/apple-oss-distributions/ld64/blob/main/src/ld/ld.hpp)).
+- **A linker's signature is one `CodeDirectory` in a list of blobs**: the flags `adhoc` and
+  `linker-signed`, an identifier, and the SHA-256 of each 4096 bytes of the file before it, all
+  numbers high byte first
+  ([`cs_blobs.h`](https://github.com/apple-oss-distributions/xnu/blob/main/osfmk/kern/cs_blobs.h)).
+  Go's linker writes it itself, at an offset that is a multiple of 16 and with the identifier
+  `a.out`
+  ([`codesign.go`](https://github.com/golang/go/blob/master/src/cmd/internal/codesign/codesign.go)).
+- **Go's linker asks for no version of `libSystem`**, declares the oldest macOS it supports and
+  the newest SDK it was tested with, "on advice from Apple engineers", and gives every
+  executable an `LC_UUID` made of a hash: with a recent SDK version declared, "dyld refuses to
+  run any binary without an LC_UUID". It marks the UUID as version 3, as LLVM's linker does
+  ([`macho.go`](https://github.com/golang/go/blob/master/src/cmd/link/internal/ld/macho.go),
+  [`macho_update_uuid.go`](https://github.com/golang/go/blob/master/src/cmd/link/internal/ld/macho_update_uuid.go)).
+- **macOS takes its time over the first run of a file written anew.** Measured on the same
+  machine: 16 copies of one small signed executable, each run once, take 1.06 s one after
+  another and 0.14 s side by side; a second run of one takes 4 ms.
+
 ## Tests
 
 - **rustc's UI tests are source files with their expected compiler output beside them**, rewritten
@@ -194,6 +231,13 @@ Facts the architecture proposal cites. Each names its source; nothing here is a 
   been moved, "one valid model for these rules is to keep a boolean flag (a 'drop flag')", and the
   pass that turns each drop into none, an unconditional one or one behind a flag is drop
   elaboration ([rustc dev guide](https://rustc-dev-guide.rust-lang.org/mir/drop-elaboration.html)).
+- **rustc borrow-checks a body before its interpreter may run it**:
+  `mir_drops_elaborated_and_const_checked`, which the MIR for compile-time evaluation starts
+  from, "runs mir borrowck *before* doing so" and sets the body's `tainted_by_errors` from the
+  result ([`rustc_mir_transform`](https://github.com/rust-lang/rust/blob/master/compiler/rustc_mir_transform/src/lib.rs)),
+  and the interpreter's `load_mir` stops at a tainted body: "do not continue if typeck errors
+  occurred"
+  ([`eval_context.rs`](https://github.com/rust-lang/rust/blob/master/compiler/rustc_const_eval/src/interpret/eval_context.rs)).
 - **A method call's receiver is borrowed in two phases**, which is what allows "nested method
   calls such as `vec.push(vec.len())`"
   ([rustc dev guide](https://rustc-dev-guide.rust-lang.org/borrow-check/two-phase-borrows.html)).

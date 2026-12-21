@@ -22,7 +22,7 @@ one direction, each after the crates it uses:
   an executable: one file a format. It knows no `Mir` and no type.
 - **`hyperion_codegen`** — a checked program's blocks to machine code for the linker, and the
   few functions no source file holds: where a program starts, what a panic runs. One folder an
-  architecture.
+  architecture, and in it one file a system for what those functions ask of it.
 - **`hyperion_driver`** — the `hype` binary: the command line, every file read and written, the
   order the stages run in, and the one module that asks what machine it is on.
 - **`hyperion_corpus`** — test support, a dev-dependency: a folder of cases with the expected
@@ -94,10 +94,11 @@ it fast.
   manifest, and what stands before the first is `main`, as rust-analyzer's fixtures are split at
   [`//- /path`](https://github.com/rust-lang/rust-analyzer/blob/master/crates/test-fixture/src/lib.rs).
 - **A `tests/run/` case runs twice, and the two must agree**: in the interpreter, and as the
-  executable `hype build --target aarch64-linux` writes. Every machine builds each case and
-  holds the file to be an ELF one; only a machine that is that target runs it, which in CI is
-  the arm64 Linux lane. So a change to the backend is green on any other machine before its
-  code has run once: CI's answer is the one that counts.
+  executable `hype build` writes. Every machine builds each case for every target,
+  `aarch64-linux` and `aarch64-macos`, and holds each file to start as its format does; only a
+  machine that is one of them runs it, which in CI are the arm64 Linux lane and the macOS one.
+  So a change to one system's code is green on a machine of the other before that code has run
+  once: CI's answer is the one that counts.
 - **`gate-doctest` is a lane of its own**: `cargo test --tests` leaves doc examples out, and
   `--doc` runs nothing else.
 - **CI runs on [`xorza/rust-ci`](https://github.com/xorza/rust-ci)**, pinned by commit; its README

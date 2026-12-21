@@ -76,7 +76,17 @@ text ─lex→ Tokens ─parse→ Ast ─collect, resolve, check→ Hir ─lower
   calls are new. Refused: x86-64 Linux, after which macOS needs a second backend and a second
   format; aarch64 macOS first, against `DESIGN.md`'s order and the hardest format, as every
   executable links `libSystem` at load time and carries a signature. Cost: x86-64 machines wait
-  for the second backend, and a native test runs only where the host is aarch64 Linux.
+  for the second backend, and a native test runs only where the host is a target.
+- **aarch64 macOS is the second target, as an executable its loader starts.** macOS runs no
+  static executable and none that does not load `libSystem`, and keeps no system call the same,
+  so the runtime there calls the library's `write` and `_exit`, each through eight bytes the
+  loader fills, where on Linux it makes the system call (research: Platforms). The linker
+  writes the Mach-O file and its signature itself, as Go's does. Refused: Apple's linker and
+  `codesign` run by the driver, tools a machine may not have and no other system has, so no
+  other machine could build for macOS; raw system calls in an executable that loads the
+  library only to be started, which run today and are no interface Apple keeps. Cost: a
+  SHA-256 and a second format in the linker, and an import, which the static format has no
+  place for: an object with one is none for Linux.
 - **Only 64-bit little-endian targets exist, so layout takes no target.** `usize` is 8 bytes. A
   32-bit target is a later proposal, which adds the parameter with its first use.
 - **`hype` has four commands, each with one meaning**: `check` reports errors, `interpret` runs
@@ -208,8 +218,8 @@ states each as the language's rule; this section keeps the reasons and the sourc
   callable in `unsafe` code, and builds `Out`, `Fs`, `Clock` and the heap on it. The executable
   stays static and holds no outside code, as Go calls the Linux kernel directly, whose system
   calls are a stable interface (research: Platforms). An `extern fn` names a function of
-  a C library, so on Linux it is an error at `hype build` until dynamic linking has its
-  proposal, which macOS needs in any case. Refused: the C library linked now, a dynamic
+  a C library, so it is an error at `hype build` until an executable links one, which on
+  Linux waits for dynamic linking and its proposal. Refused: the C library linked now, a dynamic
   executable before anything prints; a closed list of functions written in the compiler, a
   compiler change for each new one. Cost: the library holds code for each system.
 - **A panic prints `path:line:col: panic: message` on standard error and exits with status
@@ -237,6 +247,38 @@ states each as the language's rule; this section keeps the reasons and the sourc
   parameter's references to every other reference parameter, errors at callers for references
   never stored; relations inferred from the body, which a signature then no longer shows,
   against `DESIGN.md`'s goal. Cost: no setter in place for a borrowed field.
+- **A bare name of a `&mut T` lends it.** `move_units(w)` passes `w` on for as long as the
+  callee's borrow lives, and `w` is usable again after it; where a `&T` is expected it is lent
+  as shared; `w.move()` gives it away. One rule wherever the name stands, `let b = w` too, so
+  `DESIGN.md`'s `update`, which hands one `&mut World` to two calls, is written as it reads. In
+  `Mir` it is a `Ref` of `*w`. As Rust reborrows a `&mut` at a place whose type is known and
+  coerces `&mut T` to `&T`
+  ([reference: type coercions](https://doc.rust-lang.org/reference/type-coercions.html)); Rust
+  moves it elsewhere, as into a generic parameter, which this rule does not. Refused: `&mut *w`
+  written at every pass, as Swift writes `&x` at each pass of an in-out parameter
+  ([Swift: functions](https://docs.swift.org/swift-book/documentation/the-swift-programming-language/functions/#In-Out-Parameters)),
+  noise on the commonest call of code that works through a `&mut`; a move alone, `DESIGN.md`'s
+  first rule to the letter, under which its own example did not compile. Cost: a bare name is a
+  copy of a copyable type and a loan of a `&mut`.
+- **A temporary lives to the end of its statement**, and those of a block's last expression
+  end before the block's `defer` calls and its locals, as Rust from its 2024 edition
+  ([edition guide](https://doc.rust-lang.org/edition-guide/rust-2024/temporary-tail-expr-scope.html)).
+  Nothing extends one: `let r = &make()` is an error, written `let v = make()` and
+  `let r = &v`. Refused: Rust's lifetime extension
+  ([reference: destructors](https://doc.rust-lang.org/reference/destructors.html#temporary-lifetime-extension)),
+  a list of syntactic cases, each a behavior that cannot be taken back. The narrower rule,
+  which widens without breaking a program. Cost: a line more where Rust extends, and a `Fmt`
+  with a computed substitution is not bound by `let`.
+- **A struct that holds a `&mut` is no view**: a method's result depends on `self`, as an
+  owner's does, and a view is a struct of `&` references and plain values alone. A `&mut`
+  reached through `self` lives no longer than the borrow of `self`, RFC 2094's reborrow
+  constraints ([RFC 2094](https://rust-lang.github.io/rfcs/2094-nll.html)), so under
+  `DESIGN.md`'s third rule as first written the body of
+  `fn rest(self: &mut Cursor) -> &mut [u8]` was a borrow error against its own signature. As
+  Rust gives a `&'s mut Cursor<'b>` no more than a `&'s mut [u8]`. Refused: every struct of
+  references a view, where such a method moves the field out and back or is `unsafe`. Cost: an
+  iterator over a `&mut [T]` yields through its associated type and builds each item by
+  swapping the slice out, as Rust's `IterMut` is `unsafe` inside.
 - **A pattern binds fields by name or is one of four more forms**: `_`, which matches
   anything; a number, `bool`, character or string literal, typed by what it is matched against;
   a pattern inside a pattern, `Some(Shape.Circle(r))`; and `A | B`, whose sides bind the same
@@ -305,21 +347,19 @@ states each as the language's rule; this section keeps the reasons and the sourc
 | `hyperion_collections` | Typed ids and tables, bit sets, the hasher, the ordered map, interners | — |
 | `hyperion_source` | Source files, spans, line and column, and the report that points into them | collections |
 | `hyperion_syntax` | Lexer, `Tokens`, parser, `Ast`, the tree dump | collections, source |
-| `hyperion_sema` | `Program`: packages and their manifests, definitions, types, `Hir`, `Mir`, layout, the interpreter, comptime | syntax and below |
-| `hyperion_borrowck` | Regions and loans, over `Mir` | sema |
+| `hyperion_sema` | `Program`: packages and their manifests, definitions, types, `Hir`, `Mir`, moves, drops and borrows, layout, the interpreter, comptime | syntax and below |
 | `hyperion_link` | Code and data with relocations → the bytes of an executable; one file a format | collections |
 | `hyperion_codegen` | `Mir` → machine code, one folder an architecture | sema and below, link |
 | `hyperion_driver` | `hype`: the command line, files, packages, the order of stages, printing | all |
 | `hyperion_corpus` | Test support, a dev-dependency: a folder of cases with expected output beside each | — |
 
 ```text
-hyperion_collections → hyperion_source → hyperion_syntax → hyperion_sema → {hyperion_borrowck, hyperion_codegen} → hyperion_driver
+hyperion_collections → hyperion_source → hyperion_syntax → hyperion_sema → hyperion_codegen → hyperion_driver
 hyperion_collections → hyperion_link → hyperion_codegen
 ```
 
 - **A crate boundary sits where data crosses it in one direction.** `Ast` goes up from syntax;
-  `Mir` goes up from sema to the borrow checker and the backend, which return errors and bytes and
-  are never called back.
+  `Mir` goes up from sema to the backend, which returns bytes and is never called back.
 - **`hyperion_sema` is one crate, because its parts call each other.** Checking a type can
   evaluate a comptime value, which lowers and interprets a function, which checks its types. As
   rust-analyzer's `hir-ty`, which holds inference, MIR lowering, the MIR interpreter and layout
@@ -327,8 +367,9 @@ hyperion_collections → hyperion_link → hyperion_codegen
   Refused: a crate per pass with the calls turned around through a table of function pointers,
   as rustc's queries, or through a trait: dynamic dispatch as the architecture, to split what is
   one recursion.
-- **The borrow checker is its own crate.** It reads `Mir` and returns errors; nothing later reads
-  its result, as regions do not reach code generation.
+- **The borrow checker is a module of `hyperion_sema`**, the last step before a body is `Done`,
+  so comptime runs no body whose borrows are unchecked: Ownership, under Decisions for batches
+  6 to 16, has the order and what was refused.
 - **`hyperion_link` knows no `Mir` and no type.** It takes bytes, symbols and relocations and
   writes a file format, so it is tested on its own against exact bytes, and a format is one file
   behind one function.
@@ -531,8 +572,8 @@ impl SyntaxError { pub fn diagnostic(&self, file: FileId) -> Diagnostic; }
   bit.
 - **The parser is hand-written recursive descent with a Pratt loop for operators**, and recovers
   at a `Newline`, a closing brace or an item keyword, so one run reports every syntax error
-  (research: Syntax). A tree with `Error` nodes is still checked: an `Error` node has the type
-  `TyKind::Error`, which matches every type and reports nothing.
+  (research: Syntax). No later stage meets an `Error` node: a program with a syntax error is not
+  checked past its syntax, as Decisions under Execution has it.
 
 ### `hyperion_sema`
 
@@ -683,11 +724,15 @@ impl Machine {
     pub fn call(&mut self, program: &Program, entry: InstanceId) -> Outcome;                   // a function that takes nothing; runs until the run stops
     pub fn args(&self) -> &[Value];                      // of the external call the run stopped at
     pub fn resume(&mut self, program: &Program, result: Value) -> Result<Outcome, WrongType>;  // after `Outcome::Extern`, with what the caller did
+    pub(crate) fn run(&mut self, program: &Program) -> Outcome;                                // after `Outcome::Needs`, once what it named is computed
     pub fn memory(&mut self) -> &mut Memory;             // for the caller answering an external call
 }
 
 // error.rs — read by the driver as `Program::diagnostics`, so the cases stay the crate's.
-pub(crate) enum SemaError { Manifest { file: FileId, error: ManifestError }, Unresolved { name: Symbol, at: Location }, UseAfterMove { .. }, NotClosed { .. }, Mismatch { expected: TyId, found: TyId, at: Location }, Cycle { def: DefId, at: Location }, /* … */ }
+pub(crate) enum SemaError { Manifest { file: FileId, error: ManifestError }, Unresolved { name: Symbol, at: Location }, UseAfterMove { .. }, NotClosed { .. }, Mismatch { expected: TyId, found: TyId, at: Location }, Cycle { def: DefId, at: Location }, Borrow(BorrowError), /* … */ }
+
+// borrowck/ — the regions, liveness and loans of one body's `Mir`, after its moves and drops.
+pub(crate) enum BorrowError { Conflict { .. }, OutlivesOwner { .. }, MovedWhileBorrowed { .. }, /* … */ }
 ```
 
 Files of the crate, each after the ones it uses; a pass is a private type with the `&mut Program`
@@ -696,7 +741,7 @@ it works on:
 ```text
 manifest → package, module, def → ty, signature, instance, value → program
 → collect (Collector) → resolve (Resolver) → check/ (Checker, → hir) → mir → lower (Lowerer)
-→ move_paths, dataflow → elaborate → layout → memory → machine → comptime
+→ move_paths, dataflow → elaborate → borrowck → layout → memory → machine → comptime
 check → comptime                                        the one cycle
 ```
 
@@ -729,16 +774,6 @@ check → comptime                                        the one cycle
   reference in a `Mir` its region and derives a signature's relations from `DESIGN.md`'s four
   rules.
 
-### `hyperion_borrowck`
-
-```rust
-pub fn check(program: &Program) -> Vec<BorrowError>;     // every body of `Program::bodies`
-pub enum BorrowError { Conflict { .. }, OutlivesOwner { .. }, MovedWhileBorrowed { .. }, /* … */ }
-```
-
-Ownership, under Decisions for batches 6 to 16, says what it checks and what `hyperion_sema`
-checks before it.
-
 ### `hyperion_link` and `hyperion_codegen`
 
 ```rust
@@ -748,18 +783,20 @@ pub enum Arch { Aarch64, X86_64 }
 pub enum Os { Linux, Macos, Windows }
 impl Target { pub fn from_name(name: &str) -> Option<Self>; }   // `aarch64-linux`, as `Display` writes it
 // object.rs — all code in one buffer and all data in another; a function or a datum is a run.
-pub struct Object { code: Vec<u8>, functions: Table<Function>, data: Vec<u8>, datums: Table<Datum>, relocations: Vec<Relocation>, names: String }
+pub struct Object { code: Vec<u8>, functions: Table<Function>, data: Vec<u8>, datums: Table<Datum>, imports: Table<Import>, relocations: Vec<Relocation>, names: String }
 pub struct Function { code: Range<u32>, name: Range<u32> }
 pub struct Datum { bytes: Range<u32>, align: u32, kind: DatumKind }
 pub enum DatumKind { ReadOnly, Writable }
+pub struct Import { name: Range<u32> }                             // a function of the system's C library, by its C name
 pub struct Relocation { pub offset: u32, pub kind: RelocationKind, pub target: SymbolRef, pub addend: i64 }
 pub enum RelocationKind { Call26, AdrPage21, AddLo12 }
-pub enum SymbolRef { Function(Id<Function>), Datum(Id<Datum>) }
+pub enum SymbolRef { Function(Id<Function>), Datum(Id<Datum>), Import(Id<Import>) }   // an import: the eight bytes the loader writes its address to
 impl Object {
     pub fn add_function(&mut self, name: &str, code: &[u8]) -> Id<Function>;   // the first is where the program starts
     pub fn add_datum(&mut self, bytes: &[u8], align: u32, kind: DatumKind) -> Id<Datum>;
+    pub fn add_import(&mut self, name: &str) -> Id<Import>;
     pub fn add_relocation(&mut self, relocation: Relocation);
-    pub fn link(&self, target: Target) -> Result<Vec<u8>, LinkError>;
+    pub fn link(&self, target: Target) -> Result<Vec<u8>, LinkError>;   // `elf.rs` or `macho.rs`, a file a format
 }
 pub enum LinkError { Unsupported(Target), TooLarge }
 
@@ -773,10 +810,14 @@ pub(crate) struct Assembler { code: Vec<u8>, labels: Vec<Option<u32>>, branches:
 pub(crate) struct Arguments { args: Vec<Arg>, stack_size: u64, copies_size: u64 }   // where each argument of one signature travels
 pub(crate) struct Frame { homes: Vec<Home>, copies: u32, result: Option<u32>, size: u32 }
 pub(crate) enum Home { Direct(u32), Indirect(u32) }               // a slot, or a slot that holds the address of the caller's copy
-pub(crate) struct Symbols { object: Object, functions: IndexMap<Item, Id<Function>>, queue: Vec<Item>, written: usize, lines: IndexMap<(PanicKind, FileId, u32), PanicLine>, text: String }
+pub(crate) struct Symbols { object: Object, functions: IndexMap<Item, Id<Function>>, queue: Vec<Item>, written: usize, lines: IndexMap<(PanicKind, FileId, u32), PanicLine>, imports: IndexMap<Import, Id<hyperion_link::Import>>, text: String }
 pub(crate) enum Item { Start, Panic, DebugI64, Def(DefId) }
+pub(crate) enum Import { Write, Exit }
+// aarch64/runtime/ — the functions no source file holds, and a file a system for what they ask of it.
+pub(crate) enum System { Linux, Macos }
+pub(crate) struct Runtime<'a> { asm: &'a mut Assembler, symbols: &'a mut Symbols, system: System }
 pub(crate) struct Emitter<'a> { /* one function: its `Mir`, its `Frame`, the assembler, the symbols */ }
-pub(crate) struct Compiler { symbols: Symbols, asm: Assembler, frame: Frame, buffers: Buffers }
+pub(crate) struct Compiler { system: System, symbols: Symbols, asm: Assembler, frame: Frame, buffers: Buffers }
 ```
 
 `Target` is a sum of what exists; a pair no backend handles is `Unsupported`, a case of the API
@@ -789,10 +830,10 @@ and not a hole. A function is named by its `DefId` until batch 9 makes instances
 pub(crate) enum Command { Check { package: PathBuf }, Interpret { package: PathBuf }, Build { package: PathBuf, target: Option<Target>, output: Option<PathBuf> }, Run { package: PathBuf }, Help }
 impl Command { pub(crate) fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Self, UsageError>; }
 // session.rs — one run of `hype`: the program, and every read and write.
-pub(crate) struct Session { program: Program, borrow_errors: Vec<BorrowError> }
+pub(crate) struct Session { program: Program }
 impl Session {
     pub(crate) fn load(&mut self, package: &Path) -> Result<PackageId, LoadError>;
-    pub(crate) fn check(&mut self);                                       // `Program::check`, then the borrow checker
+    pub(crate) fn check(&mut self);                                       // `Program::check`
     pub(crate) fn report(&self, out: &mut String) -> usize;               // every error as it prints, in the one order; how many
     pub(crate) fn entry(&self, package: PackageId) -> Option<InstanceId>; // `interpret`, `build` and `run` need a `fn main`
     pub(crate) fn interpret(&self, entry: InstanceId, out: &mut impl io::Write, report: &mut String) -> ExitCode;   // owns the `Machine` of the run
@@ -814,25 +855,24 @@ pub(crate) fn write_executable(path: &Path, bytes: &[u8]) -> io::Result<()>;
 ```text
 main                                                    hyperion_driver
 └─ owns Session
-   ├─ owns Program                                      hyperion_sema
-   │  ├─ owns Table<SourceFile>                         text, read once
-   │  ├─ owns SideTable<SourceFile, Ast>                one tree a file
-   │  ├─ owns StrInterner, SliceInterner<Symbol>        handle Symbol, PathId
-   │  ├─ owns Table<Package>, Table<Module>, Table<Def> handle PackageId, ModuleId, DefId
-   │  ├─ owns Interner<TyKind>, Interner<Value>, SliceInterner<Arg>, Interner<Instance>
-   │  ├─ owns SideTable<Def, Lazy<Signature>>
-   │  ├─ owns IndexMap<BodyKey, Lazy<Mir>>
-   │  ├─ owns IndexMap<TyId, Layout>
-   │  ├─ owns Memory                                    comptime results; handle Origin::Global
-   │  └─ owns Vec<SemaError>
-   └─ owns Vec<BorrowError>
+   └─ owns Program                                      hyperion_sema
+      ├─ owns Table<SourceFile>                         text, read once
+      ├─ owns SideTable<SourceFile, Ast>                one tree a file
+      ├─ owns StrInterner, SliceInterner<Symbol>        handle Symbol, PathId
+      ├─ owns Table<Package>, Table<Module>, Table<Def> handle PackageId, ModuleId, DefId
+      ├─ owns Interner<TyKind>, Interner<Value>, SliceInterner<Arg>, Interner<Instance>
+      ├─ owns SideTable<Def, Lazy<Signature>>
+      ├─ owns IndexMap<BodyKey, Lazy<Mir>>
+      ├─ owns IndexMap<TyId, Layout>
+      ├─ owns Memory                                    comptime results; handle Origin::Global
+      └─ owns Vec<SemaError>
 
 Checker (one body)                                      hyperion_sema, inside Program::check
 ├─ borrows &mut Program, for the check of the body
 └─ owns Hir ─ moved to Lowerer, dropped when the Mir is built
 
 Machine (one comptime evaluation, or one `hype interpret`)
-├─ borrows &Program, for each `run`
+├─ borrows &Program, for each `call`, `run` and `resume`
 └─ owns Memory, Vec<Frame>                              handle Origin::Machine
 ```
 
@@ -857,19 +897,19 @@ hype check <dir>                                        hyperion_driver
 │     └─ Ast::parse(&str) -> Ast
 │        └─ Tokens::lex(&str) -> Tokens
 ├─ Session::check(&mut self)
-│  ├─ Program::check(&mut self)
-│  │  ├─ Collector, Resolver                            each module's items and imports
-│  │  ├─ signature of a definition                      on demand, once
-│  │  ├─ body(BodyKey)                                  on demand, once: fills `mirs`
-│  │  │  ├─ Checker: Ast → Hir
-│  │  │  │  └─ comptime::eval(&mut Program, &Hir, ExprId) -> Result<Id<Allocation>, Reported>
-│  │  │  │     ├─ Lowerer: the expression → Mir
-│  │  │  │     └─ loop Machine::run(&mut self, &Program) -> Outcome
-│  │  │  │        └─ on Outcome::Needs: body or layout of what it names, then run again
-│  │  │  └─ Lowerer: Hir → Mir
-│  │  └─ instances reached from every non-generic function: body and layouts of each
-│  └─ hyperion_borrowck::check(&Program) -> Vec<BorrowError>
-└─ Session::report(&self) -> ExitCode                   [I/O: stderr]
+│  └─ Program::check(&mut self)
+│     ├─ Collector, Resolver                            each module's items and imports
+│     ├─ signature of a definition                      on demand, once
+│     ├─ body(BodyKey)                                  on demand, once: fills `mirs`
+│     │  ├─ Checker: Ast → Hir
+│     │  │  └─ comptime::eval(&mut Program, &Hir, ExprId) -> Result<Id<Allocation>, Reported>
+│     │  │     ├─ Lowerer: the expression → Mir
+│     │  │     └─ Machine::call(&mut self, &Program, InstanceId) -> Outcome
+│     │  │        └─ on Outcome::Needs: body or layout of what it names, then Machine::run goes on
+│     │  ├─ Lowerer: Hir → Mir
+│     │  └─ its moves, its drops, then its borrows          an error in any, and the body is `Failed`
+│     └─ instances reached from every non-generic function: body and layouts of each
+└─ Session::report(&self, &mut String) -> usize         the text `main` then prints   [I/O: stderr]
    ├─ Program::diagnostics(&self) -> Vec<Diagnostic>
    └─ Diagnostic::render(&self, &Table<SourceFile>, &mut String)
 
@@ -920,7 +960,7 @@ long as it likes.
 ## Tests
 
 - **Unit tests compare values**: a token list, an error enum, a `Mir` built by hand, the exact
-  bytes of an instruction or an ELF header.
+  bytes of an instruction, of an ELF header or of a Mach-O command.
 - **A corpus is a folder of `.hype` files with the expected output beside each**, and one test
   per folder runs them all and lists every mismatch. `HYPE_BLESS=1` rewrites the expectations,
   to be read in the diff. As rustc's UI tests and rust-analyzer's parser tests (research: Tests).
@@ -933,8 +973,8 @@ long as it likes.
   bound of the interpreter, a program that is no executable.
 - **Each `run/` case runs on the interpreter and as an executable**, and both must give the
   expected output: two implementations checking each other. Every host builds each case for
-  `aarch64-linux` and holds the build to be silent and an ELF file; the host that is that target
-  runs it, which in CI is the arm64 Linux lane.
+  each target and holds the build to be silent and a file of the target's format; a host that
+  is a target runs it, which in CI are the arm64 Linux lane and the macOS one.
 - **The parser is total**: a test feeds it a fixed pseudo-random sequence of mutated corpus files
   and requires a tree and no panic. The checker takes the same sequence over its own corpus, and
   must check every mutant that parses and run each that has nothing wrong.
@@ -962,6 +1002,13 @@ with its item.
   that is not executable; section headers and a symbol table, so a disassembler reads it. Cost:
   no address randomization, which a position-independent executable brings with its own
   proposal.
+- **The macOS executable holds what its loader needs and no more**: the segments, the chained
+  fixups that bind its imports, the symbols, the loader and `libSystem` by name, where it
+  starts, a UUID and the signature. It is position-independent, as every address in the code
+  is a distance, and declares macOS 12.0, the first whose loader reads chained fixups, as its
+  least system and as its SDK. Refused: the newest SDK version declared, as Go does, a number
+  to raise with each system for behaviors no program here asks of the library yet; the lazy
+  binding and the opcodes of older systems, a second way to bind (research: Platforms).
 - **A runtime check branches to code after the function's last block**, a few instructions a
   check, which hands the panic routine the line to print, resolved to `path:line:col` at compile
   time and stored once as read-only data, and never returns. The entry point, that routine and
@@ -976,14 +1023,20 @@ with its item.
 
 ### Ownership
 
-- **Moves are settled in `hyperion_sema`, borrows in `hyperion_borrowck`.** Lowering writes a
-  drop for every local where its scope ends. One forward dataflow over move paths then reports a
-  use after a move and a value left unclosed, and decides each drop: it runs, it does not, or it
-  runs behind a flag the moves clear, as rustc elaborates drops (research: Ownership). The
-  interpreter and the backend run that `Mir`, so the pass is the checker's. The borrow checker
-  reads the finished `Mir`, and nothing reads its result. Refused: both in `hyperion_borrowck`,
-  which every reader of `Mir` would then wait on; no move on one branch alone, as Austral, which
-  needs no flag, where `DESIGN.md` says ownership works as in Rust.
+- **A body's moves, then its drops, then its borrows are checked before the body is `Done`.**
+  Lowering writes a drop for every local where its scope ends. One forward dataflow over move
+  paths then reports a use after a move and a value left unclosed, and decides each drop: it
+  runs, it does not, or it runs behind a flag the moves clear, as rustc elaborates drops
+  (research: Ownership). The borrow checker reads that finished `Mir` last, and a body with an
+  error in any of the three is `Failed`: comptime, the interpreter and the backend run no body
+  with anything wrong, as rustc borrow-checks a body before its interpreter may load it
+  (research: Ownership). Refused: a crate of its own that the driver runs after
+  `Program::check`, where comptime runs a body before its borrows are checked, a dangling
+  reference in safe code is the interpreter's to catch, and a second list of errors is merged
+  into the one order; that crate called back through a function the driver hands in, dynamic
+  dispatch as the architecture; no move on one branch alone, as Austral, which needs no flag,
+  where `DESIGN.md` says ownership works as in Rust. Cost: `hyperion_sema` holds the regions
+  and the loans too.
 - **Borrows are checked as RFC 2094 does**: a region is a set of points of one `Mir`, a
   reference that is live at a point puts the point in its region, an assignment or a call
   relates regions, and an access that conflicts with a loan whose region holds the point is an
@@ -991,8 +1044,9 @@ with its item.
   (research: Ownership). Refused: Polonius, more precise and more to build than "as in Rust"
   asks.
 - **A signature's regions are `DESIGN.md`'s four rules, computed once** into
-  `Signature::result_from`. A struct is a view when it holds a reference and nothing in it is
-  destroyed; the result of any other struct's method depends on `self`.
+  `Signature::result_from`. A struct is a view when it holds a `&` reference, no `&mut`, and
+  nothing in it is destroyed, its fields' types counted with it; the result of any other
+  struct's method depends on `self`.
 - **Read from `DESIGN.md`'s examples, not asked**: a field is reached through a reference and a
   method call borrows or takes its receiver by what the method declares, as `q.hp -= 10`,
   `v.push(4)` and `defer f.close()` are written; `*r` reads and writes through a reference, as
@@ -1011,11 +1065,15 @@ with its item.
   its bounds are solved in turn, to the instantiation depth. No impl overlaps another, and none
   is written outside the package of its trait or of its type, as Rust's coherence, so the search
   finds one or none. `DESIGN.md` leaves specialization out, which is what makes this enough.
-- **A closure is a struct of its captures and one function, and a `fn(…)` type is two
-  pointers**, the captures and the code, as a `dyn` reference is; `&fn`, `&mut fn`, `fn` by
-  value and `Box[fn]` differ in who owns the captures. Refused: a copy of the callee for each
-  closure, as Rust's generics over `Fn`, which `DESIGN.md`'s closure types do not ask for. Cost:
-  an indirect call, the optimizing backend's to remove.
+- **A closure is a struct of its captures and one function, and a `fn(…)` type is reached
+  through two words**, the captures and a table, as a `dyn` reference is; `&fn`, `&mut fn`, `fn`
+  by value and `Box[fn]` differ in who owns the captures. The table holds the code and what ends
+  the captures, their destructor, size and alignment: a `fn` by value that is never called and a
+  `Box[fn]` that is freed need them, and one layout lets a `Box[fn]` be lent as a `&fn`. As
+  Rust's table of a `dyn Fn`. Refused: the code's address alone as the second word, which
+  cannot destroy captures it owns; a copy of the callee for each closure, as Rust's generics
+  over `Fn`, which `DESIGN.md`'s closure types do not ask for. Cost: an indirect call, the
+  optimizing backend's to remove.
 - **A struct is copied only from batch 10**, where `@derive(Copy)` is the empty impl of a trait
   the library declares. Before it, the types `DESIGN.md` lists copy and a struct moves.
 
@@ -1052,8 +1110,8 @@ with its item.
 ## Out of scope
 
 Each waits for its own proposal, after what it stands on: an optimizing backend (an SSA form, a
-register allocator, inlining), a second architecture and the other executable formats, dynamic
-linking and with it an `extern fn` of a C library, debug info, fetching packages, the formatter,
+register allocator, inlining), a second architecture and Windows's executable format, an
+`extern fn` of a C library and on Linux the dynamic linking it needs, debug info, fetching packages, the formatter,
 `@test` and a test runner, threads, a language server.
 
 ## Open questions
@@ -1068,6 +1126,8 @@ Small; `DESIGN.md` lists each under "Not decided yet", and each is asked when it
 - **Batch 8.** Whether an arm nothing reaches is an error.
 - **Batch 9.** Whether `&Array[T, N]` is taken where `&[T]` is expected, or `a[..]` is written.
 - **Batch 10.** Whether `a += b` on a type with its own `+` is `a = a + b` or a trait of its own.
+- **Batch 13.** How the library reaches macOS, where `syscall` has no meaning the system
+  keeps: until it is decided `syscall` is Linux's alone.
 - **Batch 14.** Whether a must-close type may be the type argument of a generic function, and
   how such a function says it never drops one.
 - **Batch 15.** The name of the character type, which `DESIGN.md` has a literal for and no
@@ -1088,17 +1148,21 @@ every feature lands in the interpreter and, from batch 6, in the backend in the 
   one method called on a value, on a `&` and on a `&mut`.
 - [ ] Copy and move: the types `DESIGN.md` lists copy; any other value given away needs
   `.move()`, a temporary and a returned value excepted; `.drop()`. `move_paths.rs`,
-  `dataflow.rs`, and the use-after-move check over `Mir`. Tests: each line of `DESIGN.md`'s
-  Ownership example to its exact `SemaError` or to none; a move on one branch and a use after
-  both; a move inside a loop.
+  `dataflow.rs`, and the use-after-move check over `Mir`. A bare `&mut` name lends, a `Ref` of
+  `*w`. Tests: each line of `DESIGN.md`'s Ownership example to its exact `SemaError` or to
+  none; a move on one branch and a use after both; a move inside a loop; one `&mut` handed to
+  two calls, and to one that takes a `&T`; `w.move()` and a use after it.
 - [ ] `Str`: a literal is a `&Str` into read-only data, two words. `extern fn debug_str(s: &Str)`
-  joins `debug_i64`. Tests: the layout of `&Str`; a `run/` case.
+  joins `debug_i64`: the one `extern fn` that takes a reference, which the checker lets through
+  by its name until batch 15 deletes it, as an `extern fn` takes what a register passes. Tests:
+  the layout of `&Str`; a `run/` case; any other `extern fn` with a `&Str` refused.
 - [ ] `Signature::result_from` by the four rules. Tests: each signature of `DESIGN.md`'s
-  Lifetimes example to its exact sources; a struct that owns and a struct that views.
-- [ ] `hyperion_borrowck`: regions, liveness, loans, the two-phase receiver. Tests: each
-  `DESIGN.md` example marked an error or allowed, a struct standing in for `Vec`, to its exact
-  `BorrowError` or to none; a reference returned to a local; a `&mut` used while a `&` lives; a reference parameter stored
-  through another, `BorrowError::OutlivesOwner`, and `v.push(x)` of a `T` allowed.
+  Lifetimes example to its exact sources, a struct standing in for `Vec`; a struct that owns,
+  one that views, and one that holds a `&mut`, whose `rest` and `bytes` depend on `self`.
+- [ ] `borrowck/`, the last step of a body: regions, liveness, loans, the two-phase receiver.
+  Tests: each `DESIGN.md` example marked an error or allowed, a struct standing in for `Vec`,
+  to its exact `BorrowError` or to none; a reference returned to a local; a `&mut` used while a
+  `&` lives; a temporary borrowed for its call allowed, and `let r = &make()` refused; a reference parameter stored through another, `BorrowError::OutlivesOwner`.
 - [ ] A reference in the interpreter is a `Pointer`, and one used past its target's life is
   `Outcome::Undefined`, which safe code never reaches; in the backend it is an address.
 
@@ -1126,7 +1190,8 @@ every feature lands in the interpreter and, from batch 6, in the backend in the 
   `comptime N: usize`, their arguments literals until batch 16. `Arg`, `Instance`, substitution; arguments written, as
   `Vec[i32].new(a)`, or inferred inside the statement. A generic function is checked once, and
   `Program::check` collects the instances. Tests: the instances of a program, exactly; the depth
-  bound's error and its chain; a default used and one overridden.
+  bound's error and its chain; a default used and one overridden; `v.push(x)` of a `T` that is
+  a reference allowed, where batch 7 refuses a reference parameter stored through another.
 - [ ] `Array[T, N]`, `[a, b, c]`, an index and its bounds check; `&[T]` and `&mut [T]`, two
   words; `a[i..j]`. Tests: the layout of each; a panic at `len` and none at `len - 1`; a slice of
   a slice; `Array[u8, 2]` and `Array[u8, 3]` are two types; a function over `comptime N: usize`
@@ -1185,7 +1250,8 @@ every feature lands in the interpreter and, from batch 6, in the backend in the 
 - [ ] The destructor trait, `LangItem::Destroy`; `elaborate.rs`: where each drop runs, the flag of a
   value moved on some paths, locals in reverse of their declaration and a struct's fields in
   order, as Rust. Tests: the exact `Mir` after elaboration of a move on one branch; the order
-  printed by nested values, at a fall off the end, a `return` and a `.drop()`; a destructor
+  printed by nested values, at a fall off the end, a `return` and a `.drop()`; a temporary's
+  at its statement's end, and before the locals where it is of a block's last expression; a destructor
   that declares an effect, a `@derive(Copy)` beside one, a field moved out of one: each its
   exact error.
 - [ ] `syscall`, in the interpreter as `Outcome::Extern` and in the backend as `svc`; `Heap`,
@@ -1229,13 +1295,16 @@ every feature lands in the interpreter and, from batch 6, in the backend in the 
   substitution, on the interpreter and the backend; a `panic` at comptime is a compile error
   with its message.
 - [ ] `print`, `String.from(heap, …)`, `append`. `debug_i64` and `debug_str` are deleted, every
-  `run/` case prints through `std`, and an `extern fn` is `CodegenError::NoCLibrary` on Linux.
+  `run/` case prints through `std`, and every `extern fn` that is called is
+  `CodegenError::NoExtern` on Linux.
 
 ## Batch 16: Comptime
 
 - [ ] `comptime` bindings, in a module and in a function: `comptime::eval`, bytes to `Value`;
-  the cycle and the two bounds as errors; a panic and a call with an effect as errors at the
-  binding; a result as data of the executable. Tests: a binding that calls a function; two that
+  the cycle and the two bounds as errors; a panic, a call with an effect and
+  `Outcome::Undefined` as errors at the binding; what names the `Mir` of an expression, which
+  `Machine::call` takes by its instance and no `BodyKey` holds; a result as data of the
+  executable. Tests: a binding that calls a function; two that
   need each other; one that runs past its fuel; one that calls a function that `uses Clock`; a
   table read at run time on the interpreter and the backend.
 - [ ] A comptime value as a type's argument; equal values, one type. Tests: `Array[u8, MAX]`
@@ -1333,6 +1402,10 @@ every feature lands in the interpreter and, from batch 6, in the backend in the 
 - **Batch 6, `tests/run` holds what both engines run**, and the cases one alone meets moved:
   `tests/interpret` the interpreter's depth bound and its answers to an unknown `extern fn`,
   `tests/build` the programs that are no executable.
+- **After batch 6, aarch64 macOS is a target**, where the plan left every format but ELF to a
+  later proposal: `macho.rs` and a SHA-256 in the linker, imports in `Object`, and the runtime
+  split into what it does and a file a system for what it asks. The runtime keeps the bytes
+  still to write in `x19` and `x20` on both systems, as a call of the library keeps no other.
 - **Batch 6, what waits for its first reader.** `Arguments` passes a struct as the address of a
   copy whatever its size: the two-word pointer in two registers comes with batch 7's `&[T]` and
   `&Str`. `Object` has no datum a program writes to until a `mut` global or a `static` exists;

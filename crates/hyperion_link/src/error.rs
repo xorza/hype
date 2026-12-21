@@ -7,7 +7,8 @@ use crate::target::Target;
 pub enum LinkError {
     /// No executable is written for the target yet.
     Unsupported(Target),
-    /// A jump or an address past what its instruction reaches.
+    /// A jump or an address past what its instruction reaches, or more of something than
+    /// the executable's format holds.
     TooLarge,
 }
 

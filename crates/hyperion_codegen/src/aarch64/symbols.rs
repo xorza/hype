@@ -3,7 +3,7 @@ use alloc::vec::Vec;
 use core::fmt::Write;
 
 use hyperion_collections::{IndexMap, index};
-use hyperion_link::{DatumId, DatumKind, FunctionId, Object};
+use hyperion_link::{DatumId, DatumKind, FunctionId, ImportId, Object};
 use hyperion_sema::{DefId, PanicKind, Program, Repr, Scalar};
 use hyperion_source::{FileId, Location};
 use hyperion_syntax::{BitWidth, IntType, Signedness};
@@ -23,6 +23,8 @@ pub(crate) struct Symbols {
     /// How many of them the object holds: the first ones.
     written: usize,
     lines: IndexMap<(PanicKind, FileId, u32), PanicLine>,
+    /// The functions of the system's library the code calls.
+    imports: IndexMap<Import, ImportId>,
     /// A buffer for a line and for a name.
     text: String,
 }
@@ -38,6 +40,25 @@ pub(crate) enum Item {
     DebugI64,
     /// A function with a body.
     Def(DefId),
+}
+
+/// A function of the system's C library.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum Import {
+    /// `write(fd, bytes, len)`
+    Write,
+    /// `_exit(status)`: the program ends at once.
+    Exit,
+}
+
+impl Import {
+    /// The name C has it under.
+    const fn name(self) -> &'static str {
+        match self {
+            Self::Write => "write",
+            Self::Exit => "_exit",
+        }
+    }
 }
 
 /// The line a panic prints, as data of the executable.
@@ -89,6 +110,16 @@ impl Symbols {
             return Err(CodegenError::NoExtern { callee });
         }
         Ok(self.function(Item::DebugI64))
+    }
+
+    /// A function of the system's library: imported once, however many calls name it.
+    pub(crate) fn import(&mut self, import: Import) -> ImportId {
+        if let Some(&id) = self.imports.get(&import) {
+            return id;
+        }
+        let id = self.object.add_import(import.name());
+        self.imports.insert(import, id);
+        id
     }
 
     /// The first function named that the object does not hold yet, where there is one.

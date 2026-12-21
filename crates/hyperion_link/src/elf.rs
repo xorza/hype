@@ -12,11 +12,12 @@ use alloc::vec::Vec;
 use hyperion_collections::index;
 
 use crate::error::LinkError;
-use crate::object::{DatumKind, Object};
-use crate::relocation::SymbolRef;
+use crate::file::{File, len};
+use crate::object::{DataLayout, DatumId, DatumKind, Object};
 
 /// What a segment is aligned to: the largest page an aarch64 kernel runs.
-pub(crate) const SEGMENT_ALIGN: u32 = 0x1_0000;
+const SEGMENT_ALIGN: u32 = 0x1_0000;
+const _: () = assert!(Object::ALIGN_MAX <= SEGMENT_ALIGN);
 /// Where the file's first byte is in memory, as GNU ld places an aarch64 executable.
 const BASE: u64 = 0x40_0000;
 
@@ -37,31 +38,12 @@ const SHF_WRITE: u64 = 1;
 const SHF_ALLOC: u64 = 2;
 const SHF_EXECINSTR: u64 = 4;
 
-/// A length as the file states one. Lossless: no host of the compiler has a `usize` wider
-/// than 64 bits.
-const fn len(bytes: &[u8]) -> u64 {
-    bytes.len() as u64
-}
-
-/// The bytes of a file, written from its start, every number low byte first.
-#[derive(Debug, Default)]
-struct File {
-    bytes: Vec<u8>,
-}
-
 /// A run of the file that is loaded: where it is in the file and in memory.
 #[derive(Debug, Clone, Copy, Default)]
 struct Part {
     offset: u64,
     addr: u64,
     size: u64,
-    align: u64,
-}
-
-/// The datums of one kind, one after another, each at its alignment.
-#[derive(Debug, Default)]
-struct Data {
-    bytes: Vec<u8>,
     align: u64,
 }
 
@@ -80,66 +62,35 @@ struct Section {
     entry_len: u64,
 }
 
-impl File {
-    fn len(&self) -> u64 {
-        len(&self.bytes)
-    }
+/// A program header: what the loader maps, and how.
+fn segment(file: &mut File, kind: u32, flags: u32, offset: u64, addr: u64, size: u64) {
+    file.u32(kind);
+    file.u32(flags);
+    file.u64(offset);
+    // The address in memory, and the physical one, which nothing reads.
+    file.u64(addr);
+    file.u64(addr);
+    // In the file and in memory: nothing is zeros alone.
+    file.u64(size);
+    file.u64(size);
+    file.u64(match kind {
+        PT_LOAD => u64::from(SEGMENT_ALIGN),
+        _ => 0,
+    });
+}
 
-    fn u8(&mut self, value: u8) {
-        self.bytes.push(value);
-    }
-
-    fn u16(&mut self, value: u16) {
-        self.bytes.extend_from_slice(&value.to_le_bytes());
-    }
-
-    fn u32(&mut self, value: u32) {
-        self.bytes.extend_from_slice(&value.to_le_bytes());
-    }
-
-    fn u64(&mut self, value: u64) {
-        self.bytes.extend_from_slice(&value.to_le_bytes());
-    }
-
-    fn bytes(&mut self, bytes: &[u8]) {
-        self.bytes.extend_from_slice(bytes);
-    }
-
-    /// Zeros up to an offset, which is not before the end.
-    fn pad_to(&mut self, offset: u64) {
-        assert!(self.len() <= offset);
-        let len = usize::try_from(offset).expect("a file a host builds fits its memory");
-        self.bytes.resize(len, 0);
-    }
-
-    /// A program header: what the loader maps, and how.
-    fn segment(&mut self, kind: u32, flags: u32, offset: u64, addr: u64, size: u64) {
-        self.u32(kind);
-        self.u32(flags);
-        self.u64(offset);
-        // The address in memory, and the physical one, which nothing reads.
-        self.u64(addr);
-        self.u64(addr);
-        // In the file and in memory: nothing is zeros alone.
-        self.u64(size);
-        self.u64(size);
-        self.u64(match kind {
-            PT_LOAD => u64::from(SEGMENT_ALIGN),
-            _ => 0,
-        });
-    }
-
-    fn section(&mut self, section: &Section) {
-        self.u32(section.name);
-        self.u32(section.kind);
-        self.u64(section.flags);
-        self.u64(section.addr);
-        self.u64(section.offset);
-        self.u64(section.size);
-        self.u32(section.link);
-        self.u32(section.info);
-        self.u64(section.align);
-        self.u64(section.entry_len);
+impl Section {
+    fn write(&self, file: &mut File) {
+        file.u32(self.name);
+        file.u32(self.kind);
+        file.u64(self.flags);
+        file.u64(self.addr);
+        file.u64(self.offset);
+        file.u64(self.size);
+        file.u32(self.link);
+        file.u32(self.info);
+        file.u64(self.align);
+        file.u64(self.entry_len);
     }
 }
 
@@ -177,22 +128,11 @@ impl Part {
 }
 
 pub(crate) fn link(object: &Object) -> Result<Vec<u8>, LinkError> {
-    // Where each datum starts in the data of its kind.
-    let mut datum_offsets = Vec::with_capacity(index::to_usize(object.datums.len()));
-    let (mut read_only, mut writable) = (Data::default(), Data::default());
-    for datum in &object.datums {
-        let data = match datum.kind {
-            DatumKind::ReadOnly => &mut read_only,
-            DatumKind::Writable => &mut writable,
-        };
-        let align = index::to_usize(datum.align);
-        data.bytes
-            .resize(data.bytes.len().next_multiple_of(align), 0);
-        datum_offsets.push(len(&data.bytes));
-        let bytes = index::to_usize(datum.bytes.start)..index::to_usize(datum.bytes.end);
-        data.bytes.extend_from_slice(&object.data[bytes]);
-        data.align = data.align.max(u64::from(datum.align));
-    }
+    let DataLayout {
+        read_only,
+        writable,
+        offsets: datum_offsets,
+    } = object.lay_out_data();
     // The data there is, each kind with how it is mapped and what its section is called. A
     // kind with no datum has no segment and no section.
     let datas = [
@@ -229,30 +169,12 @@ pub(crate) fn link(object: &Object) -> Result<Vec<u8>, LinkError> {
         parts[nth]
     };
 
-    let mut code = object.code.clone();
-    for relocation in &object.relocations {
-        let target = match relocation.target {
-            SymbolRef::Function(function) => {
-                text.addr + u64::from(object.functions[function].code.start)
-            }
-            SymbolRef::Datum(datum) => {
-                let offset = datum_offsets[index::to_usize(datum.index())];
-                part_of(object.datums[datum].kind).addr + offset
-            }
-        };
-        let at = index::to_usize(relocation.offset);
-        assert_eq!(at % 4, 0, "a relocation is of an instruction");
-        let instruction = code.get_mut(at..at + 4);
-        let instruction: &mut [u8; 4] = instruction
-            .and_then(|bytes| bytes.try_into().ok())
-            .expect("a relocation is of an instruction of the object");
-        let place = text.addr + u64::from(relocation.offset);
-        let target = target.wrapping_add_signed(relocation.addend);
-        let patched = relocation
-            .kind
-            .patch(u32::from_le_bytes(*instruction), place, target)?;
-        *instruction = patched.to_le_bytes();
-    }
+    let datum = |datum: DatumId| {
+        let offset = datum_offsets[index::to_usize(datum.index())];
+        part_of(object.datums[datum].kind).addr + offset
+    };
+    let import = |_| unreachable!("a static executable imports nothing");
+    let code = object.patched_code(text.addr, datum, import)?;
 
     // What only a tool reads: a symbol a function after the null one, and the names.
     let mut names = Vec::from([0_u8]);
@@ -266,8 +188,7 @@ pub(crate) fn link(object: &Object) -> Result<Vec<u8>, LinkError> {
         symbols.u16(1);
         symbols.u64(text.addr + u64::from(function.code.start));
         symbols.u64(u64::from(function.code.end - function.code.start));
-        let name = index::to_usize(function.name.start)..index::to_usize(function.name.end);
-        names.extend_from_slice(&object.names.as_bytes()[name]);
+        names.extend_from_slice(object.text(&function.name).as_bytes());
         names.push(0);
     }
     let mut section_names = Vec::from([0_u8]);
@@ -349,12 +270,12 @@ pub(crate) fn link(object: &Object) -> Result<Vec<u8>, LinkError> {
     debug_assert_eq!(file.len(), u64::from(HEADER_LEN));
 
     // The code's segment starts at the file's first byte, so the headers are in it.
-    file.segment(PT_LOAD, PF_R | PF_X, 0, BASE, text.end());
+    segment(&mut file, PT_LOAD, PF_R | PF_X, 0, BASE, text.end());
     for (part, &(_, flags, ..)) in parts.iter().zip(&datas) {
-        file.segment(PT_LOAD, flags, part.offset, part.addr, part.size);
+        segment(&mut file, PT_LOAD, flags, part.offset, part.addr, part.size);
     }
     // A stack that is not executable.
-    file.segment(PT_GNU_STACK, PF_R | PF_W, 0, 0, 0);
+    segment(&mut file, PT_GNU_STACK, PF_R | PF_W, 0, 0, 0);
     debug_assert_eq!(file.len(), text.offset);
 
     file.bytes(&code);
@@ -368,7 +289,7 @@ pub(crate) fn link(object: &Object) -> Result<Vec<u8>, LinkError> {
     file.bytes(&section_names);
     file.pad_to(sections_offset);
     for section in &sections {
-        file.section(section);
+        section.write(&mut file);
     }
     Ok(file.bytes)
 }
@@ -376,7 +297,8 @@ pub(crate) fn link(object: &Object) -> Result<Vec<u8>, LinkError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::relocation::{Relocation, RelocationKind};
+    use crate::file::le;
+    use crate::relocation::{Relocation, RelocationKind, SymbolRef};
     use crate::target::{Arch, Os, Target};
 
     const LINUX: Target = Target {
@@ -385,20 +307,6 @@ mod tests {
     };
     /// `ret`.
     const RET: [u8; 4] = [0xc0, 0x03, 0x5f, 0xd6];
-
-    /// The bytes of numbers low byte first, each given with how many bytes it takes: zeros
-    /// past the eighth.
-    fn le(fields: &[(u64, usize)]) -> Vec<u8> {
-        let mut bytes = Vec::new();
-        for &(value, width) in fields {
-            let value = value.to_le_bytes();
-            let low = width.min(value.len());
-            assert!(value[low..].iter().all(|&byte| byte == 0), "{value:?}");
-            bytes.extend_from_slice(&value[..low]);
-            bytes.resize(bytes.len() + width - low, 0);
-        }
-        bytes
-    }
 
     #[test]
     fn the_headers_of_one_function_and_one_datum() {
@@ -611,19 +519,5 @@ mod tests {
         // One instruction ahead, and one back: 26 bits of ones.
         assert_eq!(file[0xb4..0xb8], 1_u32.to_le_bytes());
         assert_eq!(file[0xb8..0xbc], 0x03ff_ffff_u32.to_le_bytes());
-    }
-
-    #[test]
-    fn every_other_target_is_unsupported() {
-        let mut object = Object::default();
-        object.add_function("start", &RET);
-        for arch in [Arch::Aarch64, Arch::X86_64] {
-            for os in [Os::Linux, Os::Macos, Os::Windows] {
-                let target = Target { arch, os };
-                if target != LINUX {
-                    assert_eq!(object.link(target), Err(LinkError::Unsupported(target)));
-                }
-            }
-        }
     }
 }

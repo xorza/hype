@@ -379,6 +379,7 @@ fn a_branch_reaches_each_end_of_its_field() {
             },
             0x5400_0000 | (1 << 5) | 6,
         ),
+        (Inst::Blr { rn: Reg::X16 }, 0xd63f_0200),
         (Inst::Ret, 0xd65f_03c0),
         (Inst::Adrp { rd: X0 }, 0x9000_0000),
         (Inst::Adrp { rd: X30 }, 0x9000_001e),

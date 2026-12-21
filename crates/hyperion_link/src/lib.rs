@@ -10,11 +10,16 @@ extern crate std;
 
 mod elf;
 mod error;
+mod file;
+mod macho;
 mod object;
 mod relocation;
+mod sha256;
 mod target;
 
 pub use crate::error::LinkError;
-pub use crate::object::{Datum, DatumId, DatumKind, Function, FunctionId, Object};
+pub use crate::object::{
+    Datum, DatumId, DatumKind, Function, FunctionId, Import, ImportId, Object,
+};
 pub use crate::relocation::{Relocation, RelocationKind, SymbolRef};
 pub use crate::target::{Arch, Os, Target};

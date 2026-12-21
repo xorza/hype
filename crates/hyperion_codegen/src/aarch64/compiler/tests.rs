@@ -20,7 +20,7 @@ struct Written {
 /// Every function of a program's executable, in the order written.
 fn written(source: &str) -> Result<Vec<Written>, CodegenError> {
     let (program, entry) = fixture::program(source);
-    let mut compiler = Compiler::default();
+    let mut compiler = Compiler::new(System::Linux);
     let mut functions = Vec::new();
     while let Some(item) = compiler.write_next(&program, entry)? {
         let name = match item {

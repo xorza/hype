@@ -6,6 +6,7 @@ use std::fmt::Write as _;
 use std::fs;
 use std::path::{MAIN_SEPARATOR_STR, Path, PathBuf};
 use std::process::Command;
+use std::thread;
 
 use hyperion_corpus::{Corpus, Fixture, Mode, Outcome};
 
@@ -70,8 +71,12 @@ Options of build:
 A package is a folder with a `package.hype` and a `src`: the current folder where none is named.
 ";
 
-/// The one target an executable is written for.
-const TARGET: &str = "aarch64-linux";
+/// The targets an executable is written for, each with what its file starts with: the
+/// mark of the format its system runs.
+const TARGETS: [(&str, &[u8]); 2] = [
+    ("aarch64-linux", b"\x7fELF"),
+    ("aarch64-macos", &[0xcf, 0xfa, 0xed, 0xfe]),
+];
 
 #[test]
 fn a_package_with_nothing_wrong_prints_nothing() {
@@ -166,7 +171,7 @@ fn a_command_line_that_is_no_command_prints_the_usage() {
         ),
         (&["check", "--fast"], "no option `--fast`"),
         (
-            &["run", "clean", "--target", TARGET],
+            &["run", "clean", "--target", TARGETS[0].0],
             "no option `--target`",
         ),
         (&["build", "clean", "--target"], "`--target` names nothing"),
@@ -273,50 +278,82 @@ fn interpret() {
     check_programs("interpret", &["interpret"]);
 }
 
-/// The programs with nothing wrong that are no executable.
+/// The programs with nothing wrong that are no executable, whatever the target.
 #[test]
 fn build() {
-    check_programs("build", &["build", "--target", TARGET]);
+    for (target, _) in TARGETS {
+        check_programs("build", &["build", "--target", target]);
+    }
 }
 
-/// The programs of `tests/run` as executables: each is built on every machine, and run
-/// where the machine is the target, to the `.out` the interpreter gives.
+/// The programs of `tests/run` as executables: each is built for every target on every
+/// machine, and run where the machine is one of them, to the `.out` the interpreter gives.
 #[test]
 fn run_native() {
     // The one place a test asks what machine it is on: an executable runs on one alone.
-    let is_target = format!("{ARCH}-{OS}") == TARGET;
+    let host = format!("{ARCH}-{OS}");
+    let is_target = TARGETS.iter().any(|&(target, _)| target == host);
     let cases = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/run");
+    let cases = programs(&cases).cases();
+    // A system that holds a new executable to its signature before the first run takes
+    // its time for each, so the cases run side by side: a thread for each core.
+    let threads = thread::available_parallelism().map_or(1, usize::from);
+    let wrong: Vec<String> = thread::scope(|scope| {
+        let chunks = cases.chunks(cases.len().div_ceil(threads));
+        #[expect(
+            clippy::needless_collect,
+            reason = "every thread is started before the first is waited for"
+        )]
+        let running: Vec<_> = chunks
+            .map(|cases| scope.spawn(|| run_natively(cases, &host, is_target)))
+            .collect();
+        let ended = running.into_iter();
+        ended.map(|thread| thread.join().unwrap()).collect()
+    });
+    let wrong = wrong.concat();
+    assert!(wrong.is_empty(), "{wrong}");
+}
+
+/// Builds each case for every target and runs it where `is_target` says this machine,
+/// `host`, is one. What differs from the case's `.out` is returned, with which case it is.
+fn run_natively(cases: &[PathBuf], host: &str, is_target: bool) -> String {
     let mut wrong = String::new();
-    for case in programs(&cases).cases() {
-        let text = fs::read_to_string(&case).unwrap();
+    for case in cases {
+        let text = fs::read_to_string(case).unwrap();
         let expected = fs::read_to_string(case.with_extension("out")).unwrap();
         let file_name = case.file_name().unwrap().to_str().unwrap();
         let (name, above) = package("run_native", file_name, &text);
 
-        let built = hype(&above, &["build", "--target", TARGET, &name]);
-        let path = above.join(&name).join("build").join(TARGET).join(&name);
-        let given = if built.status == Some(0) {
-            assert_eq!(transcript(built), "--- status 0\n", "{name}");
-            executable(&path);
-            if !is_target {
-                continue;
+        let mut runs = Vec::new();
+        let mut is_built = true;
+        for (target, mark) in TARGETS {
+            let built = hype(&above, &["build", "--target", target, &name]);
+            if built.status == Some(0) {
+                assert_eq!(transcript(built), "--- status 0\n", "{name} for {target}");
+                let path = above.join(&name).join("build").join(target).join(&name);
+                executable(&path, mark);
+            } else {
+                // What is wrong with a program is the same for every way to run it.
+                is_built = false;
+                runs.push((target, transcript(built)));
             }
-            transcript(hype(&above, &["run", &name]))
-        } else {
-            // What is wrong with a program is the same for every way to run it.
-            transcript(built)
-        };
-        if given != expected {
-            writeln!(wrong, "{name}:\n{given}expected:\n{expected}").unwrap();
+        }
+        if is_built && is_target {
+            runs.push((host, transcript(hype(&above, &["run", &name]))));
+        }
+        for (target, given) in runs {
+            if given != expected {
+                writeln!(wrong, "{name} for {target}:\n{given}expected:\n{expected}").unwrap();
+            }
         }
     }
-    assert!(wrong.is_empty(), "{wrong}");
+    wrong
 }
 
-/// The path of an executable, and its bytes: the file of a format the target's system runs.
-fn executable(path: &Path) -> Vec<u8> {
+/// The bytes of an executable at a path: a file that starts with its format's mark.
+fn executable(path: &Path, mark: &[u8]) -> Vec<u8> {
     let file = fs::read(path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
-    assert!(file.starts_with(b"\x7fELF"));
+    assert!(file.starts_with(mark), "{}", path.display());
     file
 }
 
@@ -329,50 +366,56 @@ fn an_executable_is_written_where_it_is_asked_for() {
             b"extern fn debug_i64(x: i64)\nfn main() {\n    unsafe { debug_i64(7) }\n}",
         ),
     ];
-    let above = folder("build_outputs", &[]);
-    let package = folder("build_outputs/pong", &files);
     let silent = Run {
         status: Some(0),
         stdout: String::new(),
         stderr: String::new(),
     };
+    for (target, mark) in TARGETS {
+        let above = folder("build_outputs", &[]);
+        let package = folder("build_outputs/pong", &files);
 
-    // In the package's `build`, under the target and the package's name, whether the
-    // package is named from above or is the current folder.
-    let built = package.join("build").join(TARGET).join("pong");
-    assert_eq!(hype(&above, &["build", "pong", "--target", TARGET]), silent);
-    let first = executable(&built);
-    fs::remove_dir_all(package.join("build")).unwrap();
-    assert_eq!(hype(&package, &["build", "--target", TARGET]), silent);
-    // Two builds of one program are the same bytes, and the second replaces the first.
-    assert_eq!(executable(&built), first);
-    assert_eq!(hype(&package, &["build", ".", "--target", TARGET]), silent);
-    assert_eq!(executable(&built), first);
+        // In the package's `build`, under the target and the package's name, whether the
+        // package is named from above or is the current folder.
+        let built = package.join("build").join(target).join("pong");
+        assert_eq!(hype(&above, &["build", "pong", "--target", target]), silent);
+        let first = executable(&built, mark);
+        fs::remove_dir_all(package.join("build")).unwrap();
+        assert_eq!(hype(&package, &["build", "--target", target]), silent);
+        // Two builds of one program are the same bytes, and the second replaces the first.
+        assert_eq!(executable(&built, mark), first);
+        assert_eq!(hype(&package, &["build", ".", "--target", target]), silent);
+        assert_eq!(executable(&built, mark), first);
 
-    // Or at the path named, in folders made for it.
-    let args = [
-        "build",
-        "pong",
-        "--output",
-        "out/bin/game",
-        "--target",
-        TARGET,
-    ];
-    assert_eq!(hype(&above, &args), silent);
-    assert_eq!(executable(&above.join("out/bin/game")), first);
+        // Or at the path named, in folders made for it.
+        let args = [
+            "build",
+            "pong",
+            "--output",
+            "out/bin/game",
+            "--target",
+            target,
+        ];
+        assert_eq!(hype(&above, &args), silent);
+        assert_eq!(executable(&above.join("out/bin/game"), mark), first);
 
-    // A target with no backend yet is one, and says so; so is a path that is a folder.
+        // A path that is a folder is no place for a file.
+        let run = hype(
+            &above,
+            &["build", "pong", "--target", target, "--output", "pong"],
+        );
+        assert!(run.stderr.starts_with("pong: error: "), "{run:?}");
+        assert_eq!(run.status, Some(1));
+    }
+
+    // A target with no backend yet is one, and says so.
+    let above = folder("build_outputs", &[]);
+    folder("build_outputs/pong", &files);
     let run = hype(&above, &["build", "pong", "--target", "x86_64-windows"]);
     assert_eq!(
         run.stderr,
         "error: no code is generated for `x86_64-windows` yet\n"
     );
-    assert_eq!(run.status, Some(1));
-    let run = hype(
-        &above,
-        &["build", "pong", "--target", TARGET, "--output", "pong"],
-    );
-    assert!(run.stderr.starts_with("pong: error: "), "{run:?}");
     assert_eq!(run.status, Some(1));
 }
 
