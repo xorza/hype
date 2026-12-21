@@ -456,6 +456,24 @@ fn a_program_runs_from_inside_its_package() {
     );
 }
 
+/// The package of `examples/tour` runs as its comments say. In the interpreter alone, which
+/// writes nothing into the folder: `tests/run` holds an executable to the same.
+#[test]
+fn the_tour_runs() {
+    let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    assert_eq!(
+        hype(&examples, &["interpret", "tour"]),
+        Run {
+            status: Some(101),
+            // Eleven Fibonacci numbers, the areas 4 * 3 and 6 * 5, the largest square in
+            // 30, a square found, and the eight steps from 6 to 1.
+            stdout: String::from("0\n1\n1\n2\n3\n5\n8\n13\n21\n34\n55\n12\n30\n5\n1\n8\n"),
+            // From 27 the ninth step is 47 * 3, past 127.
+            stderr: String::from("tour/src/main.hype:24:45: panic: integer overflow\n"),
+        }
+    );
+}
+
 /// The run of `hype check` on a folder that cannot be loaded: its status is 1, it prints one
 /// line, and the line starts with this.
 fn assert_not_loaded(folder: &Path, line_start: &str) {

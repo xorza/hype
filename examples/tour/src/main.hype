@@ -1,0 +1,61 @@
+// A tour of what `hype` compiles so far: numbers, `bool`, structs, functions, modules and the
+// control flow between them. From this folder:
+//
+//     hype check        reports every error
+//     hype interpret    runs the program in the compiler
+//     hype build        writes build/<target>/tour
+//     hype run          builds for this machine and runs
+//
+// The program starts at `fn main` of this file. `use` names a module by its path under `src`.
+use out
+use shapes.rect
+use shapes.rect.Rect
+
+fn fib(n: i64) -> i64 {
+    if n < 2 { n } else { fib(n - 1) + fib(n - 2) }
+}
+
+// An integer has the width its type names, any from 1 to 64 bits: a `u7` holds 0 to 127.
+fn steps_to_one(start: u7) -> i64 {
+    mut n = start
+    mut steps = 0_i64
+    while n != 1 {
+        // 3n leaves a `u7` at 43 and above, and an operation is checked against its type.
+        if n % 2 == 0 { n /= 2 } else { n = n * 3 + 1 }
+        steps += 1
+    }
+    steps
+}
+
+fn largest_side(all: Rect, limit: i64) -> i64 {
+    mut side = 0_i64
+    loop {
+        if side * side > rect.area(all) || side == limit { break }
+        side += 1
+    }
+    side - 1
+}
+
+fn main() {
+    // A literal says its type unless the place it stands in does.
+    mut n = 0_i64
+    while n <= 10 {
+        out.print(fib(n))
+        n += 1
+    }
+
+    // A struct is built by its fields' names, and copied where it is passed.
+    let room = Rect(width: 4, height: 3)
+    let hall = rect.grow(room, 2)
+    out.print(rect.area(room))
+    out.print(rect.area(hall))
+    out.print(largest_side(hall, 100))
+    if !rect.is_square(room) && rect.is_square(Rect(width: 5, height: 5)) {
+        out.print(1)
+    }
+
+    out.print(steps_to_one(6))
+    // An operation past the ends of its type ends the program: a line on the standard error
+    // that names this place, and the status 101.
+    out.print(steps_to_one(27))
+}

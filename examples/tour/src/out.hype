@@ -1,0 +1,7 @@
+// Until a library can print, a program prints a number through this function, which the
+// interpreter and an executable both provide.
+extern fn debug_i64(x: i64)
+
+pub fn print(x: i64) {
+    unsafe { debug_i64(x) }
+}

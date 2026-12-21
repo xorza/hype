@@ -50,6 +50,9 @@ hype run [package]
 
 builds the program for the machine it runs on, runs it, and ends with its status.
 
+[`examples/tour`](examples/tour) is a package to try them on: a manifest, a `main`, two modules,
+and a comment for each thing it shows.
+
 ## License
 
 Licensed under either of

@@ -1,0 +1,2 @@
+// `debug_i64` is an external function, which only a package that allows `unsafe` declares.
+unsafe = true

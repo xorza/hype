@@ -3,6 +3,8 @@
 /.vscode
 
 /target/
+# What `hype build` and `hype run` write in a package's folder.
+/examples/*/build/
 
 /.claude/settings.local.json
 /.claude/scheduled_tasks.lock
