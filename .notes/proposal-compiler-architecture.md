@@ -1869,17 +1869,6 @@ stack holds.
 - **The parser is total**: a test feeds it a fixed pseudo-random sequence of mutated corpus files
   and requires a tree and no panic. The checker takes the same sequence over its own corpus, and
   must check every mutant that parses and run each that has nothing wrong.
-- **Batch 11, `Option`'s and `Result`'s parameters are marked, their methods in two blocks**,
-  as planned, but a method of the unmarked block, `unwrap_or` on an `Option[File]`, is
-  refused at the call, as Batch 9a decided, where the item said not found; `std` has no
-  `unwrap` until `panic` in 13a, so the corpus case writes its own; `else` and `if let` on a
-  `Result` whose error is must-close are tested with those forms, in the next item.
-- **Batch 11, `for` counts through a range of integers and an array or a slice it is lent
-  itself**, a `while` in `Hir`, and goes through `Iterator` and `IntoIterator` for every other
-  type, a `loop` and a `match`: `std` cannot implement `Iterator` for `Range[T]` of 130
-  integer types, which share no trait, nor for a lent slice before an iterator can hold one
-  through its associated type, the cost the views decision names. As a number's operators stay
-  the compiler's.
 
 ## Decisions for batches 6 to 16
 
@@ -1981,55 +1970,6 @@ with its item.
   optimizing backend's to remove.
 - **A struct is copied only from batch 10**, where `@derive(Copy)` is the empty impl of a trait
   the library declares. Before it, the types `DESIGN.md` lists copy and a struct moves.
-- **`?`, `else`, `catch` and `if let` are a `match` of the library's enum in `Hir`**, built by
-  the checker, as rustc lowers `?` and `for` to a `match` in its HIR
-  ([`MatchSource`](https://doc.rust-lang.org/nightly/nightly-rustc/rustc_hir/hir/enum.MatchSource.html)'s
-  `TryDesugar`); `fail e` is
-  `return Err(e)` and a wrapped value `Some(v)` or `Ok(v)`. So no later stage, the move check,
-  `Mir` and the interpreter among them, knows the forms. Refused: an `Hir` node for each, which
-  every later stage would learn.
-- **Whether a returned value is wrapped is asked before it is held to the return type, by a
-  check that binds no type not known yet**: a value that could be the result is not wrapped,
-  and one that could be only what the result holds is. An operator's operand where the
-  function returns an `Option` or a `Result` is hinted with what it holds, so
-  `w.damage + p.hp` is the value wrapped. Refused: holding the value to the result first,
-  whose failure has already bound a literal's type to the wrong level.
-- **`?` calls `From.from` only where the two error types differ**, and passes the error as it
-  is where they are one. Rust calls it always, through its blanket `impl<T> From<T> for T`
-  ([`?` in the reference](https://doc.rust-lang.org/reference/expressions/operator-expr.html#the-try-propagation-expression)),
-  which a program here cannot write beside its own `From` impls without overlap. Refused:
-  that blanket impl, which coherence refuses as written.
-- **What `?`, `else`, `catch` and `if let` take out of a place the function owns, of a type
-  not copied, is given with `.move()`**, `p.move()?`, as `match` takes it, under "moves
-  written". Refused: a move at `?` that `match` does not make, a second rule for one pattern.
-- **`T.wrapping_from(x)` converts an integer to an integer alone**: a float has no low bits to
-  keep, and `DESIGN.md` gives none to it, so a float on either side is an error;
-  `DESIGN.md`'s Numbers section says so now. Refused: a float's whole part wrapped, Rust's
-  `as` saturating instead
-  ([reference](https://doc.rust-lang.org/reference/expressions/operator-expr.html#numeric-cast)),
-  each a rule `DESIGN.md` does not state.
-- **A NaN converted to an integer panics as `integer overflow`**, `PanicKind::Overflow`, as the
-  plan's item said: the value is no integer the type holds. Refused: a panic kind of its own,
-  a fixed text `DESIGN.md` does not list.
-- **`T.checked_from(x)` is `let v = x; if fits(v) { Some(T.from(v)) } else { None }` in `Hir`**,
-  over one `Rvalue::Convert` whose `Conversion::Fits` asks what `Conversion::Exact` would
-  panic on, so the two cannot disagree. Refused: an `Rvalue` that builds the `Option`, which
-  would make `Mir` know the library's enum.
-- **The backend holds a float to an integer's range by comparing it, as a float, with bounds
-  it holds exactly**: `x >= 2^w` past the top, and below the least `x <= -2^(w-1) - 1` where
-  the float holds that, `x < -2^(w-1)` where it does not, then `fcvtzs` or `fcvtzu`. Refused:
-  converting first and checking the integer, as `fcvtzs` saturates (the Arm A64 reference's
-  `FCVTZS`, scalar, integer), and an `i64` cannot tell `2^63` from `i64::MAX` then.
-- **`for` takes an `Iterator` as it is and an `IntoIterator` through `into_iter`**, asked in
-  that order of the value's type; the value is given as any other, so an iterator in a
-  binding is written `it.move()`. Rust has one route, `IntoIterator::into_iter` of every
-  value, through `impl<I: Iterator> IntoIterator for I`
-  ([reference: `for`](https://doc.rust-lang.org/reference/expressions/loop-expr.html#iterator-loops)).
-  Refused for now: that blanket impl, which the coherence here, with no reasoning that a type
-  does not implement a trait, reads as overlapping every other impl of `IntoIterator`.
-- **`fail` needs a function that returns a `Result`**: an `Option` holds no error to return,
-  and `return None` says that. Refused: `fail` as `return None`, which would read the value
-  it is given and drop it.
 
 ### Effects
 
@@ -2117,9 +2057,6 @@ The batches follow what each stands on, and three things come before their first
 
 ## Batch 12: `dyn` and closures
 
-- [ ] `dyn Trait`: `&dyn T`, two words, the method table a datum; which traits allow it, as
-  Rust. Tests: the layout; a call through it on the interpreter and the backend; a trait with a
-  generic method refused.
 - [ ] `|p| …` and `move |…| …`: a capture by reference, by `&mut` where the body changes it, by
   value under `move`; the closure's struct and function; `return`, `?` and `fail` inside
   refused. Tests: the captures of each closure of `DESIGN.md`'s example, exactly; each of the
@@ -2565,6 +2502,24 @@ The batches follow what each stands on, and three things come before their first
   `T.Output` in a generic body, as no bound there names the impl. Method lookup takes the type
   through every reference, so a trait implemented for `&S` alone is not found by a call on a
   value: its operator reaches it.
+- **Batch 11, `Option`'s and `Result`'s parameters are marked, their methods in two blocks**,
+  as planned, but a method of the unmarked block, `unwrap_or` on an `Option[File]`, is
+  refused at the call, as Batch 9a decided, where the item said not found; `std` has no
+  `unwrap` until `panic` in 13a, so the corpus case writes its own; `else` and `if let` on a
+  `Result` whose error is must-close are tested with those forms, in the next item.
+- **Batch 11, `for` counts through a range of integers and an array or a slice it is lent
+  itself**, a `while` in `Hir`, and goes through `Iterator` and `IntoIterator` for every other
+  type, a `loop` and a `match`: `std` cannot implement `Iterator` for `Range[T]` of 130
+  integer types, which share no trait, nor for a lent slice before an iterator can hold one
+  through its associated type, the cost the views decision names. As a number's operators stay
+  the compiler's.
+- **Batch 12, `dyn Trait` is `TyKind::Dyn(DynTy)`, the trait and its arguments after `Self`**,
+  not a `TraitRef`, whose `Self` a `dyn` would have to name itself. What the check does not
+  take yet is `Unsupported`: a `dyn` held by value, `+ Send` and `+ Sync`, one taken as a
+  `dyn` of a trait it builds on, and one whose arguments hold a reference, whose regions it
+  would hide. A trait a table cannot hold is refused where a `dyn` of it is made or called
+  through, not where the type is written: a type is read while signatures are, and the
+  trait's functions may not be read yet.
 
 ## Decisions
 
@@ -3049,3 +3004,74 @@ Taken while the plan was carried out; each stays when its item is deleted.
   `Option.Some(x)` and the pattern `Ok(n)`, where `Some(value: x)` is an error, as `DESIGN.md`
   makes these the exception to named variant data. Refused: both forms, two spellings of one
   value.
+- **Batch 11, `T.wrapping_from(x)` converts an integer to an integer alone**: a float has no low bits to
+  keep, and `DESIGN.md` gives none to it, so a float on either side is an error;
+  `DESIGN.md`'s Numbers section says so now. Refused: a float's whole part wrapped, Rust's
+  `as` saturating instead
+  ([reference](https://doc.rust-lang.org/reference/expressions/operator-expr.html#numeric-cast)),
+  each a rule `DESIGN.md` does not state.
+- **Batch 11, a NaN converted to an integer panics as `integer overflow`**, `PanicKind::Overflow`, as the
+  plan's item said: the value is no integer the type holds. Refused: a panic kind of its own,
+  a fixed text `DESIGN.md` does not list.
+- **Batch 11, `T.checked_from(x)` is `let v = x; if fits(v) { Some(T.from(v)) } else { None }` in `Hir`**,
+  over one `Rvalue::Convert` whose `Conversion::Fits` asks what `Conversion::Exact` would
+  panic on, so the two cannot disagree. Refused: an `Rvalue` that builds the `Option`, which
+  would make `Mir` know the library's enum.
+- **Batch 11, the backend holds a float to an integer's range by comparing it, as a float, with bounds
+  it holds exactly**: `x >= 2^w` past the top, and below the least `x <= -2^(w-1) - 1` where
+  the float holds that, `x < -2^(w-1)` where it does not, then `fcvtzs` or `fcvtzu`. Refused:
+  converting first and checking the integer, as `fcvtzs` saturates (the Arm A64 reference's
+  `FCVTZS`, scalar, integer), and an `i64` cannot tell `2^63` from `i64::MAX` then.
+- **Batch 11, `?`, `else`, `catch` and `if let` are a `match` of the library's enum in `Hir`**, built by
+  the checker, as rustc lowers `?` and `for` to a `match` in its HIR
+  ([`MatchSource`](https://doc.rust-lang.org/nightly/nightly-rustc/rustc_hir/hir/enum.MatchSource.html)'s
+  `TryDesugar`); `fail e` is
+  `return Err(e)` and a wrapped value `Some(v)` or `Ok(v)`. So no later stage, the move check,
+  `Mir` and the interpreter among them, knows the forms. Refused: an `Hir` node for each, which
+  every later stage would learn.
+- **Batch 11, whether a returned value is wrapped is asked before it is held to the return type, by a
+  check that binds no type not known yet**: a value that could be the result is not wrapped,
+  and one that could be only what the result holds is. An operator's operand where the
+  function returns an `Option` or a `Result` is hinted with what it holds, so
+  `w.damage + p.hp` is the value wrapped. Refused: holding the value to the result first,
+  whose failure has already bound a literal's type to the wrong level.
+- **Batch 11, `?` calls `From.from` only where the two error types differ**, and passes the error as it
+  is where they are one. Rust calls it always, through its blanket `impl<T> From<T> for T`
+  ([`?` in the reference](https://doc.rust-lang.org/reference/expressions/operator-expr.html#the-try-propagation-expression)),
+  which a program here cannot write beside its own `From` impls without overlap. Refused:
+  that blanket impl, which coherence refuses as written.
+- **Batch 11, what `?`, `else`, `catch` and `if let` take out of a place the function owns, of a type
+  not copied, is given with `.move()`**, `p.move()?`, as `match` takes it, under "moves
+  written". Refused: a move at `?` that `match` does not make, a second rule for one pattern.
+- **Batch 11, `fail` needs a function that returns a `Result`**: an `Option` holds no error to return,
+  and `return None` says that. Refused: `fail` as `return None`, which would read the value
+  it is given and drop it.
+- **Batch 11, `for` takes an `Iterator` as it is and an `IntoIterator` through `into_iter`**, asked in
+  that order of the value's type; the value is given as any other, so an iterator in a
+  binding is written `it.move()`. Rust has one route, `IntoIterator::into_iter` of every
+  value, through `impl<I: Iterator> IntoIterator for I`
+  ([reference: `for`](https://doc.rust-lang.org/reference/expressions/loop-expr.html#iterator-loops)).
+  Refused for now: that blanket impl, which the coherence here, with no reasoning that a type
+  does not implement a trait, reads as overlapping every other impl of `IntoIterator`.
+- **Batch 12, a trait has a `dyn` as Rust's dyn compatibility says**: each function takes
+  `self`, has no parameters of its own and names `Self` nowhere past `self`, and one that
+  takes `self` by value is no obstacle and is not in the table, as Rust reads it bounded by
+  `Self: Sized`
+  ([reference: dyn compatibility](https://doc.rust-lang.org/reference/items/traits.html#dyn-compatibility)).
+  So a function that returns `Self.Item` is refused, as `dyn Iterator` waits for a `dyn` that
+  names its associated types. Refused: `where Self: Sized` to opt a function out, which
+  needs `Sized`.
+- **Batch 12, a slot of a table is the distance from the table to the function, four bytes
+  with a sign**, which the call adds to the table's address, as Swift's metadata holds
+  relative pointers
+  ([Swift ABI: type metadata](https://github.com/swiftlang/swift/blob/main/docs/ABI/TypeMetadata.rst))
+  and Clang's relative vtables do. Refused: absolute addresses, which a position-independent
+  executable has the loader rebase, fixups in every table of a Mach-O and a relocation
+  section the ELF writer does not have.
+- **Batch 12, `&'a dyn Trait` holds what lives as long as `'a`**: every region of the value a
+  `dyn` is made of outlives the reference, as Rust's default object lifetime reads
+  `&'a dyn Trait` as `&'a (dyn Trait + 'a)`
+  ([reference: default trait object lifetimes](https://doc.rust-lang.org/reference/lifetime-elision.html#default-trait-object-lifetimes)).
+- **Batch 12, the interpreter's second word of a `&dyn` is the table's id**, and the
+  executable's the table's address, one `Repr::Pair` for both, as a slice's second word is
+  its length in each.

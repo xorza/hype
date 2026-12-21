@@ -12,11 +12,11 @@ use hype_source::{Diagnostic, FileId, LineCol, Location, Place, SourceFile};
 use hype_syntax::{Ast, BitWidth, IntType, Mutability, Node, NodeId, Signedness, TokenId};
 
 use crate::check::Checker;
-use crate::mir::{Callee, Mir, Projection, Slot, Terminator};
+use crate::mir::{Callee, Mir, Operand, Projection, Rvalue, Slot, Statement, Terminator};
 use crate::program::adt_region::{AdtRegion, Variance};
 use crate::program::comptime::{Comptime, Global, GlobalId};
 use crate::program::def::{Def, DefId, DefKind, Parent};
-use crate::program::error::SemaError;
+use crate::program::error::{DynWhy, SemaError};
 use crate::program::field::Field;
 use crate::program::generic_param::{GenericParam, Held};
 use crate::program::impl_block::{ImplBlock, ImplId, ImplOf, Owner};
@@ -29,12 +29,13 @@ use crate::program::must_close::MustClose;
 use crate::program::package::{Package, PackageId, Symbol};
 use crate::program::reported::Reported;
 use crate::program::signature::{ResultSource, Signature};
-use crate::program::solve::{Source, Unmet};
+use crate::program::solve::{Called, Source, Unmet};
 use crate::program::trait_ref::{Bound, TraitRef};
 use crate::program::ty::{
-    Arg, ArgsId, AssocTy, Closing, ParamTy, TupleField, TupleId, TyId, TyKind, VarKind,
+    Arg, ArgsId, AssocTy, Closing, DynTy, ParamTy, TupleField, TupleId, TyId, TyKind, VarKind,
 };
 use crate::program::variant::Variant;
+use crate::program::vtable::VTable;
 use crate::resolve::Local;
 use crate::resolve::Resolver;
 use crate::resolve::collect::Collector;
@@ -65,6 +66,7 @@ pub(crate) mod solve;
 pub(crate) mod trait_ref;
 pub(crate) mod ty;
 pub(crate) mod variant;
+pub(crate) mod vtable;
 
 /// Everything known about the packages being compiled, and the one owner of it. It reads no
 /// file: whoever does hands each one over as its text.
@@ -160,8 +162,17 @@ pub struct Program {
     pub(crate) mirs: IndexMap<InstanceId, Mir>,
     /// The body of each generic function checked without an error, its parameters in it.
     pub(crate) generic_mirs: IndexMap<DefId, Mir>,
-    /// What each instance of a generic function with a body states, its arguments put in.
+    /// What each instance of a generic function with a body states, its arguments put in,
+    /// and each function called through a `dyn` with the reference it is given for `self`.
     pub(crate) instance_signatures: IndexMap<InstanceId, Signature>,
+    /// The table of each type a body that runs makes a `dyn` of, each one's instances a run
+    /// of `vtable_slots`, in the order of `vtable_runs`.
+    pub(crate) vtables: Interner<VTable>,
+    pub(crate) vtable_runs: Vec<Range<u32>>,
+    pub(crate) vtable_slots: Vec<InstanceId>,
+    /// Whether each trait a `dyn` is made of is one a table holds every function of, and
+    /// where not, the first function it cannot hold and why: asked once a body makes one.
+    pub(crate) dyn_refusals: IndexMap<DefId, Option<(DefId, DynWhy)>>,
     /// Whether each function's body is checked, which is done when first asked for: by the
     /// check of every one, or by a comptime value that runs it.
     pub(crate) bodies: SideTable<Def, Lazy<()>>,
@@ -500,47 +511,92 @@ impl Program {
         let mut queued: IndexMap<InstanceId, ()> =
             queue.iter().map(|&(root, _)| (root, ())).collect();
         let mut calls = Vec::new();
+        let mut tables = Vec::new();
+        let mut reaches = Vec::new();
         let mut cursor = 0;
         while let Some(&(caller, depth)) = queue.get(cursor) {
             cursor += 1;
             calls.clear();
+            tables.clear();
+            reaches.clear();
             let mir = self.mirs.get(&caller).expect("walked as it has a body");
             for block in mir.blocks.ids() {
+                let node = mir.blocks[block].node;
                 if let Terminator::Call { callee, .. } = mir.blocks[block].terminator {
-                    calls.push((block, callee, mir.blocks[block].node));
+                    calls.push((block, callee, node));
+                }
+                for &statement in mir.statements(block) {
+                    if let Statement::Assign(_, Rvalue::Dyn { operand, ty }) = statement {
+                        let (Operand::Copy(place) | Operand::Move(place)) = operand else {
+                            unreachable!("a reference made a `dyn`'s is no constant");
+                        };
+                        let reference = mir.place_ty(self, place);
+                        let TyKind::Dyn(dyn_ty) = self.types[ty] else {
+                            unreachable!("a reference is made to a `dyn` of a `dyn`'s type");
+                        };
+                        tables.push((self.pointee(reference), dyn_ty, node));
+                    }
                 }
             }
             for &(block, callee, node) in &calls {
-                let instance = match callee {
+                match callee {
                     Callee::Item { def, args } => {
                         let Ok(called) = self.instance_of(def, args) else {
                             reached = Err(Reported(()));
                             continue;
                         };
-                        let is_new = self.instances.get(&called).is_none();
-                        let instance = self.instances.intern(called);
+                        let written = match called {
+                            Called::Instance(called) => {
+                                let instance = self.reached_by(called, caller, node);
+                                reaches.push((instance, node));
+                                Callee::Instance(instance)
+                            }
+                            Called::Virtual { slot } => Callee::Virtual {
+                                instance: self.virtual_instance(Instance { def, args }),
+                                slot,
+                            },
+                        };
                         let mir = self.mirs.get_mut(&caller).expect("walked as it has a body");
-                        let Terminator::Call {
-                            callee: written, ..
-                        } = &mut mir.blocks[block].terminator
+                        let Terminator::Call { callee, .. } = &mut mir.blocks[block].terminator
                         else {
                             unreachable!("found as a call above");
                         };
-                        *written = Callee::Instance(instance);
-                        if is_new && !self.args[called.args].is_empty() {
-                            let at = self.location(self.instances[caller].def, node);
-                            self.callers.insert(
-                                instance,
-                                Caller {
-                                    instance: caller,
-                                    at,
-                                },
-                            );
-                        }
-                        instance
+                        *callee = written;
                     }
-                    Callee::Instance(instance) => instance,
-                };
+                    Callee::Instance(instance) => reaches.push((instance, node)),
+                    Callee::Virtual { .. } => {}
+                }
+            }
+            // A table calls each instance it holds wherever it is made.
+            for &(ty, dyn_ty, node) in &tables {
+                if self.vtables.get(&VTable { ty, dyn_ty }).is_some() {
+                    continue;
+                }
+                let start = index::from_usize(self.vtable_slots.len());
+                for (def, trait_args) in self.dyn_slots(dyn_ty) {
+                    let mut args = self.args[trait_args].to_vec();
+                    args[0] = Arg::Ty(ty);
+                    let args = self.args.intern(&args);
+                    let called = match self.instance_of(def, args) {
+                        Ok(Called::Instance(called)) => called,
+                        Ok(Called::Virtual { .. }) => {
+                            unreachable!("a `dyn` is made of a type with a table of its own")
+                        }
+                        // The impl that would give it is reported.
+                        Err(reported) => {
+                            reached = Err(reported);
+                            continue;
+                        }
+                    };
+                    let instance = self.reached_by(called, caller, node);
+                    self.vtable_slots.push(instance);
+                    reaches.push((instance, node));
+                }
+                self.vtables.intern(VTable { ty, dyn_ty });
+                self.vtable_runs
+                    .push(start..index::from_usize(self.vtable_slots.len()));
+            }
+            for &(instance, node) in &reaches {
                 if queued.contains_key(&instance) {
                     continue;
                 }
@@ -600,6 +656,54 @@ impl Program {
             }
         }
         reached
+    }
+
+    /// The instance `called` is, which the body of `caller` calls at `node`: the first to call
+    /// one of a generic function is kept, to say how it was reached.
+    fn reached_by(&mut self, called: Instance, caller: InstanceId, node: NodeId) -> InstanceId {
+        let is_new = self.instances.get(&called).is_none();
+        let instance = self.instances.intern(called);
+        if is_new && !self.args[called.args].is_empty() {
+            let at = self.location(self.instances[caller].def, node);
+            self.callers.insert(
+                instance,
+                Caller {
+                    instance: caller,
+                    at,
+                },
+            );
+        }
+        instance
+    }
+
+    /// The instance of a function of a `dyn`'s trait for the `dyn`, which has no body: its
+    /// signature takes for `self` the first word of the reference to the `dyn`, a reference
+    /// of one word, as each function its table holds takes a reference to its own type.
+    fn virtual_instance(&mut self, called: Instance) -> InstanceId {
+        let instance = self.instances.intern(called);
+        if self.instance_signatures.contains_key(&instance) {
+            return instance;
+        }
+        let signature = self.signature(called.def);
+        let mut params = Vec::with_capacity(self.ty_lists[signature.params].len());
+        for nth in 0..self.ty_lists[signature.params].len() {
+            params.push(self.subst(self.ty_lists[signature.params][nth], called.args));
+        }
+        let TyKind::Ref { mutability, .. } = self.types[params[0]] else {
+            unreachable!("a function called through a `dyn` takes `self` by reference");
+        };
+        let unit = self.types.intern(TyKind::Unit);
+        params[0] = self.types.intern(TyKind::Ref {
+            mutability,
+            pointee: unit,
+        });
+        let signature = Signature {
+            params: self.ty_lists.intern(&params),
+            ret: self.subst(signature.ret, called.args),
+            ..signature
+        };
+        self.instance_signatures.insert(instance, signature);
+        instance
     }
 
     /// The body of the function `def`, called at `node` of `caller`, checked where it is not
@@ -753,14 +857,16 @@ impl Program {
             TyKind::Float(ty) => Repr::Scalar(Scalar::Float(ty)),
             TyKind::Unit | TyKind::Never => Repr::Scalar(Scalar::Unit),
             TyKind::Adt { .. } | TyKind::Tuple(_) | TyKind::Array { .. } => Repr::Aggregate,
+            // The second word of a reference to a `dyn` is its table: in the interpreter the
+            // table's id, and its address in an executable.
             TyKind::Ref { pointee, .. } => match self.types[pointee] {
-                TyKind::Str | TyKind::Slice(_) => {
+                TyKind::Str | TyKind::Slice(_) | TyKind::Dyn(_) => {
                     Repr::Pair(Scalar::Pointer, Scalar::Int(IntType::Usize))
                 }
                 _ => Repr::Scalar(Scalar::Pointer),
             },
-            TyKind::Str | TyKind::Slice(_) => {
-                unreachable!("a `Str` or a slice is reached through a reference alone")
+            TyKind::Str | TyKind::Slice(_) | TyKind::Dyn(_) => {
+                unreachable!("a `Str`, a slice and a `dyn` are reached through a reference alone")
             }
             kind @ (TyKind::Param(_) | TyKind::Assoc(_) | TyKind::Infer(_) | TyKind::Error) => {
                 unreachable!("{kind:?} is the type of nothing in a body that runs")
@@ -914,11 +1020,11 @@ impl Program {
                 _ => None,
             },
             TyKind::Ref { pointee, .. } => Some(match self.types[pointee] {
-                TyKind::Str | TyKind::Slice(_) => Layout::WIDE_POINTER,
+                TyKind::Str | TyKind::Slice(_) | TyKind::Dyn(_) => Layout::WIDE_POINTER,
                 _ => Layout::POINTER,
             }),
-            TyKind::Str | TyKind::Slice(_) => {
-                unreachable!("a `Str` or a slice is reached through a reference alone")
+            TyKind::Str | TyKind::Slice(_) | TyKind::Dyn(_) => {
+                unreachable!("a `Str`, a slice and a `dyn` are reached through a reference alone")
             }
             TyKind::Infer(_) | TyKind::Error => None,
         }
@@ -980,7 +1086,7 @@ impl Program {
                 Mutability::Shared => CopyRule::Copied,
                 Mutability::Mutable => CopyRule::Moved,
             },
-            TyKind::Str | TyKind::Slice(_) => CopyRule::Moved,
+            TyKind::Str | TyKind::Slice(_) | TyKind::Dyn(_) => CopyRule::Moved,
             TyKind::Tuple(fields) => {
                 CopyRule::Parts(self.tuples[fields].iter().map(|field| field.ty).collect())
             }
@@ -1456,6 +1562,10 @@ impl Program {
                 }
                 self.types.intern(TyKind::Slice(elem))
             }
+            TyKind::Dyn(DynTy { def, args: inner }) => {
+                let args = self.subst_args(inner, args);
+                self.types.intern(TyKind::Dyn(DynTy { def, args }))
+            }
             TyKind::Bool
             | TyKind::Int(_)
             | TyKind::Float(_)
@@ -1497,13 +1607,15 @@ impl Program {
     pub(crate) fn is_concrete(&self, ty: TyId) -> bool {
         match self.types[ty] {
             TyKind::Param(_) | TyKind::Assoc(_) | TyKind::Infer(_) | TyKind::Error => false,
-            TyKind::Adt { args, .. } => self.args[args].iter().all(|&arg| match arg {
-                Arg::Ty(ty) => self.is_concrete(ty),
-                Arg::Value(value) => !matches!(
-                    self.values[value],
-                    Value::Param { .. } | Value::Infer { .. }
-                ),
-            }),
+            TyKind::Adt { args, .. } | TyKind::Dyn(DynTy { args, .. }) => {
+                self.args[args].iter().all(|&arg| match arg {
+                    Arg::Ty(ty) => self.is_concrete(ty),
+                    Arg::Value(value) => !matches!(
+                        self.values[value],
+                        Value::Param { .. } | Value::Infer { .. }
+                    ),
+                })
+            }
             TyKind::Ref { pointee, .. } | TyKind::Slice(pointee) => self.is_concrete(pointee),
             TyKind::Array { elem, len } => {
                 self.is_concrete(elem)
@@ -2039,6 +2151,11 @@ impl fmt::Display for TyName<'_> {
                 )
             }
             TyKind::Slice(elem) => write!(f, "[{}]", self.program.ty_name(elem)),
+            TyKind::Dyn(DynTy { def, args }) => {
+                let program = self.program;
+                let name = &program.symbols[program.defs[def].name];
+                write!(f, "dyn {name}{}", program.args_text(args))
+            }
             TyKind::Adt { def, args } => {
                 let program = self.program;
                 let name = &program.symbols[program.defs[def].name];
@@ -2591,6 +2708,8 @@ struct Holder { a: Wrong }
 struct Node { a: u8, next: &Node, b: u8, back: &mut Outer }
 struct Texts { a: u8, name: &Str, b: u8, lent: &&Str }
 struct Arrays { a: u8, bytes: Array[u8, 3], words: Array[i64, 2], view: &[u16], none: Array[u32, 0] }
+trait Shape { fn area(self: &Self) -> i64 }
+struct Shapes { a: u8, shape: &dyn Shape, b: u8, changed: &mut dyn Shape }
 ";
         program.add_module(package, &["main"], file("src/main.hype", main));
         program.check();
@@ -2620,6 +2739,9 @@ struct Arrays { a: u8, bytes: Array[u8, 3], words: Array[i64, 2], view: &[u16], 
         // an 8, at 24; an array of no values takes nothing, at 40, and its `u32`'s 4 is the
         // struct's alignment no more than the 8 before it.
         assert_eq!(of("Arrays"), (layout(40, 8), Vec::from([0, 1, 8, 24, 40])));
+        // A reference to a `dyn` is two words, its address and its table's, at an 8: `shape`
+        // at the next 8 after 1, `b` 16 bytes on at 24, `changed` at the next 8 after 25.
+        assert_eq!(of("Shapes"), (layout(48, 8), Vec::from([0, 8, 24, 32])));
         let arrays = program
             .defs
             .ids()

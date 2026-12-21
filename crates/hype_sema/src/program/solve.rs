@@ -8,18 +8,31 @@ use crate::program::instance::Instance;
 use crate::program::lang::LangItem;
 use crate::program::reported::Reported;
 use crate::program::trait_ref::TraitRef;
-use crate::program::ty::{Arg, ArgsId, AssocTy, TyId, TyKind};
+use crate::program::ty::{Arg, ArgsId, AssocTy, DynTy, TyId, TyKind};
 use crate::program::{CopyRule, Program};
 use crate::value::{Value, ValueId};
 use hype_collections::index;
 
-/// What gives a type a trait: an impl with its arguments, a bound of the body being read, or
-/// the language, as `Copy` of a number.
+/// What gives a type a trait: an impl with its arguments, a bound of the body being read,
+/// the language, as `Copy` of a number, or a `dyn`, which implements its trait and every
+/// trait that trait builds on through its table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Source {
     Impl { block: ImplId, args: ArgsId },
     Bound,
     Builtin,
+    Dyn(DynTy),
+}
+
+/// What a call runs, as [`Program::instance_of`] finds it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Called {
+    Instance(Instance),
+    /// The function in the slot of the table that the second word of the call's first
+    /// argument, a reference to a `dyn`, names.
+    Virtual {
+        slot: u32,
+    },
 }
 
 /// A trait a type does not have: `goal`, which the impls of `chain` asked for in turn, the
@@ -93,9 +106,9 @@ impl Program {
     fn holds_infer(&self, ty: TyId) -> bool {
         match self.types[ty] {
             TyKind::Infer(_) => true,
-            TyKind::Adt { args, .. } | TyKind::Assoc(AssocTy { args, .. }) => {
-                self.args_hold_infer(args)
-            }
+            TyKind::Adt { args, .. }
+            | TyKind::Assoc(AssocTy { args, .. })
+            | TyKind::Dyn(DynTy { args, .. }) => self.args_hold_infer(args),
             TyKind::Ref { pointee, .. } | TyKind::Slice(pointee) => self.holds_infer(pointee),
             TyKind::Array { elem, len } => {
                 self.holds_infer(elem) || matches!(self.values[len], Value::Infer { .. })
@@ -133,6 +146,11 @@ impl Program {
             && let Some(found) = self.builtin_copy(goal, env, depth, chain)
         {
             return found;
+        }
+        if let TyKind::Dyn(dyn_ty) = self.types[self.self_arg(goal)]
+            && self.dyn_traits(dyn_ty).contains(&goal)
+        {
+            return Ok(Source::Dyn(dyn_ty));
         }
         if self.env_holds(goal, env) {
             return Ok(Source::Bound);
@@ -265,10 +283,11 @@ impl Program {
 
     /// The function a call of `def` with the arguments `args`, which hold no parameter, runs:
     /// for a trait's function, the impl's that the arguments name, or the trait's default
-    /// where the impl writes none. An error where the impl is one reported.
-    pub(crate) fn instance_of(&mut self, def: DefId, args: ArgsId) -> Result<Instance, Reported> {
+    /// where the impl writes none, and for one of a `dyn`, the slot of its table. An error
+    /// where the impl is one reported.
+    pub(crate) fn instance_of(&mut self, def: DefId, args: ArgsId) -> Result<Called, Reported> {
         let Parent::Trait(trait_def) = self.defs[def].parent else {
-            return Ok(Instance { def, args });
+            return Ok(Called::Instance(Instance { def, args }));
         };
         let count = self.generics[trait_def].len();
         let trait_args: Vec<Arg> = self.args[args][..count].to_vec();
@@ -278,6 +297,10 @@ impl Program {
             args: trait_args,
         };
         let found = self.solve(goal, 0..0);
+        if let Ok(Source::Dyn(dyn_ty)) = found {
+            let slot = self.dyn_slot(dyn_ty, def, trait_args);
+            return Ok(Called::Virtual { slot });
+        }
         let Ok(Source::Impl {
             block,
             args: impl_args,
@@ -293,17 +316,19 @@ impl Program {
             return Err(Reported(()));
         };
         let name = self.defs[def].name;
-        match self.impl_items.get(&(block, name)) {
-            Some(&written) => {
-                let mut all = self.args[impl_args].to_vec();
-                all.extend_from_slice(&self.args[args][count..]);
-                Ok(Instance {
-                    def: written,
-                    args: self.args.intern(&all),
-                })
-            }
-            None => Ok(Instance { def, args }),
-        }
+        Ok(Called::Instance(
+            match self.impl_items.get(&(block, name)) {
+                Some(&written) => {
+                    let mut all = self.args[impl_args].to_vec();
+                    all.extend_from_slice(&self.args[args][count..]);
+                    Instance {
+                        def: written,
+                        args: self.args.intern(&all),
+                    }
+                }
+                None => Instance { def, args },
+            },
+        ))
     }
 
     /// Whether the arguments `pattern`, of an impl's header, are `target` with an argument
@@ -359,6 +384,13 @@ impl Program {
                     def: to,
                     args: to_args,
                 },
+            )
+            | (
+                TyKind::Dyn(DynTy { def, args }),
+                TyKind::Dyn(DynTy {
+                    def: to,
+                    args: to_args,
+                }),
             ) => def == to && self.match_args(args, to_args, bindings),
             (
                 TyKind::Ref {
@@ -434,6 +466,13 @@ impl Program {
                     def: other,
                     args: other_args,
                 },
+            )
+            | (
+                TyKind::Dyn(DynTy { def, args }),
+                TyKind::Dyn(DynTy {
+                    def: other,
+                    args: other_args,
+                }),
             ) => {
                 def == other
                     && self.args[args]
@@ -539,7 +578,7 @@ impl Program {
             return false;
         };
         let parts: Vec<Arg> = match self.types[ty] {
-            TyKind::Adt { args, .. } => self.args[args].to_vec(),
+            TyKind::Adt { args, .. } | TyKind::Dyn(DynTy { args, .. }) => self.args[args].to_vec(),
             TyKind::Ref { pointee, .. } | TyKind::Slice(pointee) => vec![Arg::Ty(pointee)],
             TyKind::Tuple(fields) => self.tuples[fields]
                 .iter()

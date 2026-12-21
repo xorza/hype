@@ -656,7 +656,15 @@ impl<'a> Lowerer<'a> {
             Expr::Unsize(reference) => {
                 let reference = self.operand(reference);
                 let place = self.place_of(dest, expr);
-                self.push(place, Rvalue::Unsize(reference), node);
+                let pointee = self.program.pointee(self.ty(expr));
+                let value = match self.program.types[pointee] {
+                    TyKind::Dyn(_) => Rvalue::Dyn {
+                        operand: reference,
+                        ty: pointee,
+                    },
+                    _ => Rvalue::Unsize(reference),
+                };
+                self.push(place, value, node);
             }
             Expr::Len(of) => {
                 let of = self.place(of);

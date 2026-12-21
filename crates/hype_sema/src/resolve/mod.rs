@@ -25,7 +25,7 @@ use crate::program::must_close::MustClose;
 use crate::program::package::{Package, Symbol};
 use crate::program::reported::Reported;
 use crate::program::signature::{ResultSource, Signature};
-use crate::program::ty::{Arg, Closing, ParamTy, TupleField, TyId, TyKind, TysId};
+use crate::program::ty::{Arg, Closing, DynTy, ParamTy, TupleField, TyId, TyKind, TysId};
 use crate::program::variant::Variant;
 use crate::value::{Value, ValueId};
 
@@ -723,6 +723,7 @@ impl<'p> Resolver<'p> {
                 let pointee = self.ty_behind(operand, visibility, Behind::Reference);
                 return self.reference(mutability, pointee);
             }
+            Node::Dyn { ty, marks } => return self.dyn_ty(ty, marks, visibility, behind, node),
             Node::Bracket { base, args } => (base, Some(args)),
             // `[u8]`: a slice, which a reference reaches.
             Node::Array { items } if items.len() == 1 => {
@@ -825,6 +826,31 @@ impl<'p> Resolver<'p> {
             Err(Reported(())) => TyKind::Error,
         };
         self.intern(ty)
+    }
+
+    /// `dyn Trait` written at `node`, of the trait written at `trait_node` and the marks
+    /// `marks` after it, which a reference reaches where `behind` says so. Whether the trait
+    /// and its arguments are ones a `dyn` takes is asked where a body makes one.
+    fn dyn_ty(
+        &mut self,
+        trait_node: NodeId,
+        marks: NodeList,
+        visibility: Visibility,
+        behind: Behind,
+        node: NodeId,
+    ) -> TyId {
+        // A `dyn` held by value, in a `Box`, waits for the library's containers, and `Send`
+        // and `Sync` for threads.
+        if behind == Behind::Nothing || !marks.is_empty() {
+            self.unsupported(node);
+            return self.intern(TyKind::Error);
+        }
+        let mut args = Vec::new();
+        let Ok(def) = self.trait_written(trait_node, visibility, &mut args) else {
+            return self.intern(TyKind::Error);
+        };
+        let args = self.program.args.intern(&args);
+        self.intern(TyKind::Dyn(DynTy { def, args }))
     }
 
     /// `Array[T, N]` written at `node`, with the arguments `written`: the type of its values,
@@ -1523,8 +1549,13 @@ impl<'p> Resolver<'p> {
                     | TyKind::Param(_)
                     | TyKind::Assoc(_),
                 ) => Err(self.error(SemaError::Unsupported { at })),
-                (ImplMark::Lang, TyKind::Infer(_) | TyKind::Str | TyKind::Slice(_)) => {
-                    unreachable!("a type written is stated, and no `Str` or slice stands alone")
+                (
+                    ImplMark::Lang,
+                    TyKind::Infer(_) | TyKind::Str | TyKind::Slice(_) | TyKind::Dyn(_),
+                ) => {
+                    unreachable!(
+                        "a type written is stated, and no `Str`, slice or `dyn` stands alone"
+                    )
                 }
             };
             self.program.impls[block].of = ImplOf::Type {
@@ -1589,8 +1620,8 @@ impl<'p> Resolver<'p> {
             TyKind::Param(_) | TyKind::Assoc(_) => Err(self.error(SemaError::Unsupported { at })),
             TyKind::Error => Err(Reported(())),
             TyKind::Infer(_) => unreachable!("a type written is stated"),
-            TyKind::Str | TyKind::Slice(_) => {
-                unreachable!("a `Str` or a slice is reached through a reference alone")
+            TyKind::Str | TyKind::Slice(_) | TyKind::Dyn(_) => {
+                unreachable!("a `Str`, a slice and a `dyn` are reached through a reference alone")
             }
         }
     }

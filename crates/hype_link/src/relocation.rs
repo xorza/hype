@@ -12,6 +12,18 @@ pub struct Relocation {
     pub addend: i64,
 }
 
+/// Four bytes of a datum that hold the distance from the datum's start to a function, with a
+/// sign: so a table of functions holds no address, and nothing is moved as it is loaded, as
+/// Swift's metadata holds relative pointers
+/// ([Swift ABI: type metadata](https://github.com/swiftlang/swift/blob/main/docs/ABI/TypeMetadata.rst)).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DataRelocation {
+    pub datum: DatumId,
+    /// Where the four bytes are in the datum.
+    pub offset: u32,
+    pub target: FunctionId,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SymbolRef {
     Function(FunctionId),

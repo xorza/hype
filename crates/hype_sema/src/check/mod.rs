@@ -4,6 +4,7 @@ use core::mem;
 use core::ops::Range;
 
 use hype_collections::{IdList, ListPool, SideTable, Table, index};
+use hype_source::Location;
 use hype_syntax::{
     BinaryOp, IntType, Mutability, Node, NodeId, NodeList, NumberLiteral, NumberType, Safety,
     Signedness, TokenId, TokenKind, UnaryOp, Visibility,
@@ -33,7 +34,7 @@ use crate::program::module::ModuleId;
 use crate::program::package::Symbol;
 use crate::program::reported::Reported;
 use crate::program::signature::Signature;
-use crate::program::ty::{Arg, ArgsId, AssocTy, Closing, TupleField, TyId, TyKind, VarKind};
+use crate::program::ty::{Arg, ArgsId, AssocTy, Closing, DynTy, TupleField, TyId, TyKind, VarKind};
 use crate::resolve::{ClosingArg, Local, Named, Resolver};
 use crate::value::bin_op::{BinOp, Operands};
 use crate::value::un_op::UnOp;
@@ -722,6 +723,7 @@ impl<'p> Checker<'p> {
             | TyKind::Tuple(_)
             | TyKind::Array { .. }
             | TyKind::Slice(_)
+            | TyKind::Dyn(_)
             | TyKind::Ref { .. }
             | TyKind::Param(_)
             | TyKind::Assoc(_) => false,
@@ -818,6 +820,11 @@ impl<'p> Checker<'p> {
                 Ok(resolved) if resolved == args => ty,
                 Ok(args) => self.names.intern(TyKind::Adt { def, args }),
                 // A type with an argument that is an error is the error.
+                Err(Reported(())) => self.error,
+            },
+            TyKind::Dyn(DynTy { def, args }) => match self.resolved_args(args) {
+                Ok(resolved) if resolved == args => ty,
+                Ok(args) => self.names.intern(TyKind::Dyn(DynTy { def, args })),
                 Err(Reported(())) => self.error,
             },
             TyKind::Array { elem, len } => {
@@ -999,6 +1006,7 @@ impl<'p> Checker<'p> {
         let at = self.names.at(node);
         let error = match (reach, expect) {
             _ if matches!(self.kind(ty), TyKind::Slice(_)) => SemaError::SliceValue { at },
+            _ if matches!(self.kind(ty), TyKind::Dyn(_)) => SemaError::DynValue { ty, at },
             (Reach::Borrowed, _) => SemaError::MoveOutOfReference { at },
             (Reach::Indexed, _) => SemaError::MoveOutOfIndex { at },
             (Reach::Owned, Expect::Returned(_)) => return self.push(Expr::Move(expr), ty, node),
@@ -1019,6 +1027,7 @@ impl<'p> Checker<'p> {
             Some(reach @ (Reach::Borrowed | Reach::Indexed)) if !is_copy => {
                 let at = self.names.at(node);
                 self.names.error(match reach {
+                    _ if matches!(self.kind(ty), TyKind::Dyn(_)) => SemaError::DynValue { ty, at },
                     Reach::Indexed => SemaError::MoveOutOfIndex { at },
                     _ => SemaError::MoveOutOfReference { at },
                 });
@@ -1045,7 +1054,7 @@ impl<'p> Checker<'p> {
                 if self.fits(found, expected) {
                     return expr;
                 }
-                if self.is_unsized_to(found, expected) {
+                if self.is_unsized_to(found, expected, at) {
                     return self.push(Expr::Unsize(expr), expected, at);
                 }
                 SemaError::Mismatch {
@@ -1074,8 +1083,11 @@ impl<'p> Checker<'p> {
 
     /// Whether a reference to an array, `found`, is taken as one to a slice of its values,
     /// `expected`, as `DESIGN.md` takes `&buf` where a `&[u8]` is stated: both of one
-    /// mutability, of one type of values.
-    fn is_unsized_to(&mut self, found: TyId, expected: TyId) -> bool {
+    /// mutability, of one type of values. Or a reference to a value of a type that implements
+    /// a trait as one to a `dyn` of the trait, of one mutability too: one whose type does not
+    /// implement it, or which the check does not take yet, is reported at `at`, and is taken
+    /// all the same.
+    fn is_unsized_to(&mut self, found: TyId, expected: TyId, at: NodeId) -> bool {
         let (
             TyKind::Ref {
                 mutability: found_mutability,
@@ -1089,11 +1101,55 @@ impl<'p> Checker<'p> {
         else {
             return false;
         };
-        match (self.kind(array), self.kind(slice)) {
+        if found_mutability != expected_mutability {
+            return false;
+        }
+        let pointee = self.resolved(array);
+        match (self.kind(pointee), self.kind(slice)) {
             (TyKind::Array { elem: found, .. }, TyKind::Slice(expected)) => {
-                found_mutability == expected_mutability && self.is_same(found, expected)
+                self.is_same(found, expected)
+            }
+            // A value of no size the type states has no table of it; one being inferred is
+            // not known to implement the trait.
+            (TyKind::Str | TyKind::Slice(_) | TyKind::Infer(_), TyKind::Dyn(_)) => false,
+            // A `dyn` taken as one of a trait it builds on is not checked yet.
+            (TyKind::Dyn(_), TyKind::Dyn(_)) => {
+                let at = self.names.at(at);
+                self.names.error(SemaError::Unsupported { at });
+                true
+            }
+            (_, TyKind::Dyn(dyn_ty)) => {
+                let at = self.names.at(at);
+                self.dyn_made(dyn_ty, at);
+                let goal = self.names.program.dyn_trait_ref(pointee, dyn_ty);
+                let env = self.names.env();
+                if let Err(unmet) = self.names.program.solve(goal, env) {
+                    self.names.unmet(unmet, at, None);
+                }
+                true
             }
             _ => false,
+        }
+    }
+
+    /// Reports a `dyn` made at `at` of a trait whose functions a table cannot all hold, or
+    /// of arguments the check does not take yet: one with a reference in it, now or once a
+    /// parameter is given one, would need the regions a `dyn` hides.
+    pub(super) fn dyn_made(&mut self, dyn_ty: DynTy, at: Location) {
+        let program = &mut *self.names.program;
+        let is_plain = program.args[dyn_ty.args].iter().all(|&arg| match arg {
+            Arg::Ty(ty) => program.is_concrete(ty) && program.region_count(ty) == 0,
+            Arg::Value(_) => true,
+        });
+        if !is_plain {
+            self.names.error(SemaError::Unsupported { at });
+        } else if let Some((function, why)) = program.dyn_refusal(dyn_ty) {
+            self.names.error(SemaError::NotDynCompatible {
+                dyn_def: dyn_ty.def,
+                function,
+                why,
+                at,
+            });
         }
     }
 
@@ -1175,19 +1231,9 @@ impl<'p> Checker<'p> {
                     def: expected_def,
                     args: expected,
                 },
-            ) => {
-                let count = self.names.program.args[found].len();
-                found_def == expected_def
-                    && (0..count).all(|nth| {
-                        let program = &self.names.program;
-                        match (program.args[found][nth], program.args[expected][nth]) {
-                            (Arg::Ty(found), Arg::Ty(expected)) => self.is_same(found, expected),
-                            (Arg::Value(found), Arg::Value(expected)) => {
-                                self.is_same_value(found, expected)
-                            }
-                            _ => unreachable!("one parameter takes one kind of argument"),
-                        }
-                    })
+            ) => found_def == expected_def && self.is_same_args(found, expected),
+            (TyKind::Dyn(found), TyKind::Dyn(expected)) => {
+                found.def == expected.def && self.is_same_args(found.args, expected.args)
             }
             (
                 TyKind::Array {
@@ -1202,6 +1248,20 @@ impl<'p> Checker<'p> {
             (TyKind::Slice(found), TyKind::Slice(expected)) => self.is_same(found, expected),
             _ => false,
         }
+    }
+
+    /// Whether the arguments of one definition's parameters are one, each binding what it
+    /// can as [`is_same`](Self::is_same) does.
+    fn is_same_args(&mut self, found: ArgsId, expected: ArgsId) -> bool {
+        let count = self.names.program.args[found].len();
+        (0..count).all(|nth| {
+            let program = &self.names.program;
+            match (program.args[found][nth], program.args[expected][nth]) {
+                (Arg::Ty(found), Arg::Ty(expected)) => self.is_same(found, expected),
+                (Arg::Value(found), Arg::Value(expected)) => self.is_same_value(found, expected),
+                _ => unreachable!("one parameter takes one kind of argument"),
+            }
+        })
     }
 
     /// Binds the generic argument's variable at `index`, the type `var`, to `ty`, where `ty`
@@ -1229,12 +1289,14 @@ impl<'p> Checker<'p> {
                 let field = self.names.program.tuples[fields][nth].ty;
                 self.holds_var(field, index)
             }),
-            TyKind::Adt { args, .. } => (0..self.names.program.args[args].len()).any(|nth| {
-                match self.names.program.args[args][nth] {
-                    Arg::Ty(arg) => self.holds_var(arg, index),
-                    Arg::Value(_) => false,
-                }
-            }),
+            TyKind::Adt { args, .. } | TyKind::Dyn(DynTy { args, .. }) => {
+                (0..self.names.program.args[args].len()).any(|nth| {
+                    match self.names.program.args[args][nth] {
+                        Arg::Ty(arg) => self.holds_var(arg, index),
+                        Arg::Value(_) => false,
+                    }
+                })
+            }
             _ => false,
         }
     }
@@ -1873,6 +1935,11 @@ impl<'p> Checker<'p> {
             Some(ty) => {
                 let ty = self.resolved(ty);
                 match self.kind(ty) {
+                    // A value of any type that implements the trait is taken where a `dyn` is
+                    // stated, and the reference is held to it.
+                    TyKind::Ref { pointee, .. } if matches!(self.kind(pointee), TyKind::Dyn(_)) => {
+                        Expect::None
+                    }
                     TyKind::Ref { pointee, .. } => Expect::Type(pointee),
                     // What is reported states nothing, and takes everything.
                     TyKind::Error => Expect::Type(ty),

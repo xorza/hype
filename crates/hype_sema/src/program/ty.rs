@@ -48,6 +48,9 @@ pub enum TyKind {
         mutability: Mutability,
         pointee: TyId,
     },
+    /// `dyn Trait`: a value of any type that implements the trait, which a reference reaches
+    /// with the trait's functions for that type.
+    Dyn(DynTy),
     /// A generic parameter of the declaration or the body being read.
     Param(ParamTy),
     /// `T.Output`: the type an impl of a trait gives an associated type, where its arguments
@@ -76,6 +79,14 @@ pub(crate) enum VarKind {
     Float,
     /// Any type: a generic argument's.
     Any,
+}
+
+/// The trait of a `dyn Trait`, `def`, with the arguments of its parameters after `Self`, which
+/// is the type the value has.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct DynTy {
+    pub(crate) def: DefId,
+    pub(crate) args: ArgsId,
 }
 
 /// An associated type of a trait, `item`, for the trait's arguments `args`, `Self` the first.

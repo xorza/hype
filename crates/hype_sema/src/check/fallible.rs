@@ -11,7 +11,7 @@ use crate::check::{Checker, Expect, FieldsOf, Matched};
 use crate::hir::{BindingId, Borrow, Expr, ExprId, Pat, PatId};
 use crate::program::error::{FallibleForm, SemaError};
 use crate::program::lang::LangItem;
-use crate::program::ty::{Arg, TyId, TyKind, VarKind};
+use crate::program::ty::{Arg, DynTy, TyId, TyKind, VarKind};
 use crate::value::{Value, ValueId};
 
 /// The variant of the library's `Option` and `Result` that holds the value: `Some`, `Ok`.
@@ -141,6 +141,13 @@ impl Checker<'_> {
                     def: other,
                     args: other_args,
                 },
+            )
+            | (
+                TyKind::Dyn(DynTy { def, args }),
+                TyKind::Dyn(DynTy {
+                    def: other,
+                    args: other_args,
+                }),
             ) => {
                 def == other
                     && (0..self.names.program.args[args].len()).all(|nth| {

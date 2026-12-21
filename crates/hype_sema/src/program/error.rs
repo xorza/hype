@@ -322,6 +322,19 @@ pub(crate) enum SemaError {
     SliceValue {
         at: Location,
     },
+    /// A `dyn`, of the type `ty`, given as a value, which a reference alone reaches.
+    DynValue {
+        ty: TyId,
+        at: Location,
+    },
+    /// A `dyn` of the trait `dyn_def`, whose function `function`, or one of a trait it
+    /// builds on, a table cannot hold, as `why` says.
+    NotDynCompatible {
+        dyn_def: DefId,
+        function: DefId,
+        why: DynWhy,
+        at: Location,
+    },
     /// An index of other than one position or one range.
     IndexArgs {
         at: Location,
@@ -815,6 +828,19 @@ pub(crate) enum ResultRule {
     SelfInner,
     /// One with nothing to depend on: the program's constant data.
     Constant,
+}
+
+/// Why a table of a `dyn` cannot hold a function of its trait, as Rust's dyn compatibility
+/// rules say
+/// ([reference: dyn compatibility](https://doc.rust-lang.org/reference/items/traits.html#dyn-compatibility)).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DynWhy {
+    /// It has parameters of its own, a table a slot for each of their arguments.
+    Generic,
+    /// It takes no `self`, which a call through a `dyn` is given.
+    NoSelf,
+    /// It names `Self` past its `self`, which a `dyn` hides.
+    SelfType,
 }
 
 /// How what is written takes a lang item.
@@ -1363,6 +1389,33 @@ impl SemaError {
                 String::from("a value of an array is not ended by itself: the array is"),
                 at,
             ),
+            Self::DynValue { ty, at } => (
+                format!(
+                    "{} is reached through a reference alone, and a function that takes `self` \
+                     by value is not called through one",
+                    program.ty_phrase(ty)
+                ),
+                at,
+            ),
+            Self::NotDynCompatible {
+                dyn_def,
+                function,
+                why,
+                at,
+            } => {
+                notes = note("declared here", program.def_location(function));
+                let does = match why {
+                    DynWhy::Generic => "has parameters of its own",
+                    DynWhy::NoSelf => "takes no `self`",
+                    DynWhy::SelfType => "names `Self` past its `self`",
+                };
+                let message = format!(
+                    "`dyn {}` calls its trait's functions through a table, and `{}` {does}",
+                    program.name(dyn_def),
+                    program.def_path(function)
+                );
+                (message, at)
+            }
             Self::SliceValue { at } => (
                 String::from("a slice is reached through a reference alone, as `&a[i..j]`"),
                 at,

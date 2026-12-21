@@ -1,0 +1,51 @@
+main.<Square as Named>.name
+    _0: i64
+    _1: &Square self
+bb0:
+    _0 = 4_i64
+    return
+main.<Square as Shape>.area
+    _0: i64
+    _1: &Square self
+bb0:
+    _0 = Mul((*_1).side, (*_1).side)
+    return
+main.total
+    _0: i64
+    _1: &dyn Shape shape
+    _2: i64
+    _3: i64
+bb0:
+    StorageLive(_2)
+    _2 = call main.Shape.area[dyn Shape](_1) -> bb1
+bb1:
+    StorageLive(_3)
+    _3 = call main.Named.name[dyn Shape](_1) -> bb2
+bb2:
+    _0 = Add(_2, _3)
+    StorageDead(_3)
+    StorageDead(_2)
+    return
+main.main
+    _0: ()
+    _1: Square square
+    _2: &dyn Shape
+    _3: &Square
+    _4: i64
+bb0:
+    StorageLive(_1)
+    _1 = Square(side: 3_i64)
+    StorageLive(_2)
+    StorageLive(_3)
+    _3 = &_1
+    _2 = Dyn(_3 as dyn Shape)
+    StorageLive(_4)
+    _4 = call main.total(_2) -> bb1
+bb1:
+    StorageDead(_4)
+    StorageDead(_3)
+    StorageDead(_2)
+    drop _1 -> bb2
+bb2:
+    StorageDead(_1)
+    return

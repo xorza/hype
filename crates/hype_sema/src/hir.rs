@@ -145,7 +145,9 @@ pub(crate) enum Expr {
     /// The number of values of the array or the slice the place holds, a `usize`.
     Len(ExprId),
     /// A `&Array[T, N]` or a `&mut Array[T, N]` taken where its place states a `&[T]` or a
-    /// `&mut [T]`: a reference to a slice of every value of the array.
+    /// `&mut [T]`: a reference to a slice of every value of the array. Or a `&T` or a
+    /// `&mut T` taken where its place states a `&dyn Trait` or a `&mut dyn Trait` that `T`
+    /// implements.
     Unsize(ExprId),
     Unary {
         op: UnOp,

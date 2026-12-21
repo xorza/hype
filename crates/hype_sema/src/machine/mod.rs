@@ -12,6 +12,7 @@ use crate::program::Program;
 use crate::program::def::DefId;
 use crate::program::instance::InstanceId;
 use crate::program::ty::{TyId, TyKind};
+use crate::program::vtable::VTableId;
 use crate::value::Value;
 use crate::value::conversion::Conversion;
 use crate::value::int;
@@ -353,10 +354,19 @@ impl Machine {
                     }
                 }
                 Terminator::Call { callee, args, .. } => {
-                    let Callee::Instance(callee) = callee else {
-                        unreachable!("a call of a body that runs is of its instance");
-                    };
                     let args = &mir.operands[args];
+                    let callee = match callee {
+                        Callee::Instance(callee) => callee,
+                        Callee::Virtual { slot, .. } => {
+                            match self.table_of(program, mir, locals, args[0]) {
+                                Ok(table) => program.vtable_slot(table, slot),
+                                Err(what) => return undefined(what),
+                            }
+                        }
+                        Callee::Item { .. } => {
+                            unreachable!("a call of a body that runs is of its instance")
+                        }
+                    };
                     self.frames.last_mut().expect("a frame runs").block = block_id;
                     if program.is_extern(callee) {
                         self.args.clear();
@@ -739,6 +749,16 @@ impl Machine {
                 let len = Self::count(program, of.ty, of.len);
                 self.memory.write(to, Self::USIZE.size(), len)?;
             }
+            Rvalue::Dyn { operand, ty } => {
+                let (Operand::Copy(reference) | Operand::Move(reference)) = operand else {
+                    unreachable!("a reference made a `dyn`'s is no constant");
+                };
+                let reference = self.place(program, mir, locals, reference)?;
+                let pointer = self.memory.read_pointer(reference.at)?;
+                self.memory.write_pointer(to, pointer)?;
+                let table = program.vtable(program.pointee(reference.ty), ty);
+                self.write_second(to, u64::from(table.index()))?;
+            }
             Rvalue::Unsize(operand) => {
                 let (Operand::Copy(reference) | Operand::Move(reference)) = operand else {
                     unreachable!("a reference to an array is no constant");
@@ -783,7 +803,26 @@ impl Machine {
         Ok(())
     }
 
-    /// Writes the length of a reference to a slice, at `to`, after its address.
+    /// The table the second word of `reference`, a reference to a `dyn`, names.
+    fn table_of(
+        &self,
+        program: &Program,
+        mir: &Mir,
+        locals: u32,
+        reference: Operand,
+    ) -> Result<VTableId, Undefined> {
+        let (Operand::Copy(reference) | Operand::Move(reference)) = reference else {
+            unreachable!("a reference to a `dyn` is no constant");
+        };
+        let mut second = self.place(program, mir, locals, reference)?.at;
+        second.offset += Repr::PAIR_SECOND;
+        let table = self.memory.read(second, Self::USIZE.size())?;
+        let table = u32::try_from(table).expect("a table's id is one a reference was given");
+        Ok(VTableId::new(table))
+    }
+
+    /// Writes the second word of a reference that is two, at `to`, after its address: the
+    /// length of a slice, or the table of a `dyn`.
     fn write_second(&mut self, to: Pointer, len: u64) -> Result<(), Undefined> {
         let mut second = to;
         // Inside the reference, whose size is two words.

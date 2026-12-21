@@ -1,6 +1,7 @@
 //! What the resolver reads of traits: the header of each impl, its associated types, the
 //! bounds of every definition and block, and the rules impls are held to.
 
+use alloc::vec;
 use alloc::vec::Vec;
 use core::ops::Range;
 
@@ -18,7 +19,7 @@ use crate::program::lazy::Lazy;
 use crate::program::reported::Reported;
 use crate::program::solve::Unmet;
 use crate::program::trait_ref::{Bound, TraitRef};
-use crate::program::ty::{Arg, ArgsId, AssocTy, Closing, TyId, TyKind};
+use crate::program::ty::{Arg, ArgsId, AssocTy, Closing, DynTy, TyId, TyKind};
 use crate::resolve::collect::derive_list;
 use crate::resolve::{Named, Resolver, SelfOf};
 use crate::value::Value;
@@ -33,6 +34,20 @@ impl Resolver<'_> {
         self_ty: TyId,
         visibility: Visibility,
     ) -> Result<TraitRef, Reported> {
+        let mut args = vec![Arg::Ty(self_ty)];
+        let def = self.trait_written(node, visibility, &mut args)?;
+        let args = self.program.args.intern(&args);
+        Ok(TraitRef { def, args })
+    }
+
+    /// The trait written at `node`, as [`trait_ref`](Self::trait_ref) reads it, with the
+    /// arguments of its parameters after `Self` pushed to `args`.
+    pub(crate) fn trait_written(
+        &mut self,
+        node: NodeId,
+        visibility: Visibility,
+        args: &mut Vec<Arg>,
+    ) -> Result<DefId, Reported> {
         let (path, written) = match self.node(node) {
             Node::Bracket { base, args } => (base, Some(args)),
             _ => (node, None),
@@ -63,8 +78,7 @@ impl Resolver<'_> {
             let at = self.at(node);
             return Err(self.error(SemaError::GenericArgCount { def, found, at }));
         }
-        let mut args = Vec::with_capacity(index::to_usize(count) + 1);
-        args.push(Arg::Ty(self_ty));
+        args.reserve(index::to_usize(count));
         let mut result = Ok(());
         for nth in 0..found {
             let written = written.expect("a list with an argument is written");
@@ -86,8 +100,7 @@ impl Resolver<'_> {
         {
             return Err(Reported(()));
         }
-        let args = self.program.args.intern(&args);
-        Ok(TraitRef { def, args })
+        Ok(def)
     }
 
     /// The traits a bound written at `node` joins by `+`, each pushed to `out`, in order.
@@ -497,9 +510,9 @@ impl Resolver<'_> {
     fn ty_holds_param(&self, ty: TyId, nth: u32) -> bool {
         match self.program.types[ty] {
             TyKind::Param(param) => param.index == nth,
-            TyKind::Adt { args, .. } | TyKind::Assoc(AssocTy { args, .. }) => {
-                self.args_hold_param(args, nth)
-            }
+            TyKind::Adt { args, .. }
+            | TyKind::Assoc(AssocTy { args, .. })
+            | TyKind::Dyn(DynTy { args, .. }) => self.args_hold_param(args, nth),
             TyKind::Ref { pointee, .. } | TyKind::Slice(pointee) => {
                 self.ty_holds_param(pointee, nth)
             }

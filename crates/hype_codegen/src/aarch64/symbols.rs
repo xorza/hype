@@ -1,10 +1,11 @@
 use alloc::string::String;
+use alloc::vec;
 use alloc::vec::Vec;
 use core::fmt::Write;
 
 use hype_collections::{Id, IndexMap, index};
-use hype_link::{DatumId, DatumKind, FunctionId, ImportId, Object};
-use hype_sema::{GlobalId, InstanceId, PanicKind, Program, Repr, Scalar};
+use hype_link::{DataRelocation, DatumId, DatumKind, FunctionId, ImportId, Object};
+use hype_sema::{GlobalId, InstanceId, PanicKind, Program, Repr, Scalar, VTableId};
 use hype_source::{FileId, Location};
 use hype_syntax::{BitWidth, IntType, Signedness};
 
@@ -27,6 +28,8 @@ pub(crate) struct Symbols {
     texts: IndexMap<Id<str>, Text>,
     /// The bytes of each comptime value a body copies.
     globals: IndexMap<GlobalId, DatumId>,
+    /// The table of each type a body makes a `dyn` of.
+    tables: IndexMap<VTableId, DatumId>,
     /// The functions of the system's library the code calls.
     imports: IndexMap<Import, ImportId>,
     /// A buffer for a line and for a name.
@@ -76,6 +79,9 @@ pub(crate) struct Text {
 }
 
 impl Symbols {
+    /// The bytes of a slot of a table.
+    pub(crate) const SLOT_SIZE: u32 = 4;
+
     const I64: IntType = IntType::Bits {
         signedness: Signedness::Signed,
         width: BitWidth::new(64).unwrap(),
@@ -194,6 +200,31 @@ impl Symbols {
         let align = u32::try_from(align).expect("an alignment fits a `u32`");
         let datum = self.object.add_datum(bytes, align, DatumKind::ReadOnly);
         self.globals.insert(global, datum);
+        datum
+    }
+
+    /// The table of a `dyn`: four bytes a slot, each the distance from the table's start to
+    /// the function it calls, which a call adds to the table's address. One datum, however
+    /// many places make it.
+    pub(crate) fn table(&mut self, program: &Program, table: VTableId) -> DatumId {
+        if let Some(&datum) = self.tables.get(&table) {
+            return datum;
+        }
+        let instances = program.vtable_instances(table);
+        let size = index::from_usize(instances.len()) * Self::SLOT_SIZE;
+        let bytes = vec![0; index::to_usize(size)];
+        let datum = self
+            .object
+            .add_datum(&bytes, Self::SLOT_SIZE, DatumKind::ReadOnly);
+        for (nth, &instance) in (0..).zip(instances) {
+            let target = self.function(Item::Instance(instance));
+            self.object.add_data_relocation(DataRelocation {
+                datum,
+                offset: nth * Self::SLOT_SIZE,
+                target,
+            });
+        }
+        self.tables.insert(table, datum);
         datum
     }
 

@@ -182,6 +182,17 @@ impl<'a> Borrowck<'a> {
                                 .relate(program, ty, value, dest, Variance::Covariant, at);
                         }
                     }
+                    // A `dyn` hides the regions of what it refers to, which live as long as the
+                    // reference to it: `&'a dyn Shape` is `&'a (dyn Shape + 'a)`, as Rust
+                    // reads it
+                    // ([reference: lifetime elision](https://doc.rust-lang.org/reference/lifetime-elision.html#default-trait-object-lifetimes)).
+                    Rvalue::Dyn { operand, .. } => {
+                        if let Some((_, value)) = self.operand(operand) {
+                            for nth in 0..value.len() {
+                                self.regions.outlives(value.nth(nth), dest.nth(0), at);
+                            }
+                        }
+                    }
                     Rvalue::Ref {
                         borrow,
                         place: lent,
@@ -630,7 +641,8 @@ impl<'a> Borrowck<'a> {
                             Rvalue::Use(operand)
                             | Rvalue::Unary { operand, .. }
                             | Rvalue::Convert { operand, .. }
-                            | Rvalue::Unsize(operand) => {
+                            | Rvalue::Unsize(operand)
+                            | Rvalue::Dyn { operand, .. } => {
                                 if let Some((read, kind)) = read(operand) {
                                     used(read, Depth::Deep, kind, state);
                                 }

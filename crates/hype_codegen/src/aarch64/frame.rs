@@ -54,7 +54,11 @@ impl Frame {
         let (mut stack_size, mut copies_size) = (0, 0);
         for block in &mir.blocks {
             if let Terminator::Call {
-                callee: Callee::Instance(callee),
+                callee:
+                    Callee::Instance(callee)
+                    | Callee::Virtual {
+                        instance: callee, ..
+                    },
                 ..
             } = block.terminator
             {

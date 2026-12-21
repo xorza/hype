@@ -433,7 +433,8 @@ impl Regions {
                         Rvalue::Use(operand)
                         | Rvalue::Unary { operand, .. }
                         | Rvalue::Convert { operand, .. }
-                        | Rvalue::Unsize(operand) => {
+                        | Rvalue::Unsize(operand)
+                        | Rvalue::Dyn { operand, .. } => {
                             read(state, operand);
                         }
                         Rvalue::Binary { lhs, rhs, .. } => {

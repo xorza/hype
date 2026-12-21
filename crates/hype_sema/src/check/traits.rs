@@ -12,6 +12,7 @@ use crate::program::def::{DefId, DefKind, Parent};
 use crate::program::error::{FieldsOwner, SemaError};
 use crate::program::module::Entity;
 use crate::program::reported::Reported;
+use crate::program::solve::Source;
 use crate::program::trait_ref::TraitRef;
 use crate::program::ty::{Arg, ArgsId, TyId, TyKind};
 
@@ -45,13 +46,20 @@ impl Checker<'_> {
                 .get(&(def, symbol))
                 .is_some_and(|&item| program.defs[item].kind == DefKind::Fn)
         };
-        if let TyKind::Param(_) | TyKind::Assoc(_) = program.types[ty] {
-            let mut open: Vec<TraitRef> = program.predicates
-                [index::to_usize(env.start)..index::to_usize(env.end)]
-                .iter()
-                .map(|bound| bound.trait_ref)
-                .filter(|&trait_ref| program.self_arg(trait_ref) == ty)
-                .collect();
+        // A parameter has the functions of its bounds, and a `dyn` those of its trait, and
+        // of every trait each builds on.
+        let held = match program.types[ty] {
+            TyKind::Param(_) | TyKind::Assoc(_) => Some(
+                program.predicates[index::to_usize(env.start)..index::to_usize(env.end)]
+                    .iter()
+                    .map(|bound| bound.trait_ref)
+                    .filter(|&trait_ref| program.self_arg(trait_ref) == ty)
+                    .collect(),
+            ),
+            TyKind::Dyn(dyn_ty) => Some(Vec::from([program.dyn_trait_ref(ty, dyn_ty)])),
+            _ => None,
+        };
+        if let Some(mut open) = held {
             let mut seen = 0;
             while let Some(next) = open.pop() {
                 seen += 1;
@@ -213,11 +221,16 @@ impl Checker<'_> {
                 def: bound.trait_ref.def,
                 args: program.subst_args(bound.trait_ref.args, args),
             };
-            if let Err(unmet) = program.solve(goal, env.clone()) {
-                // A trait's function is bound by its trait first, which the goal names.
-                let is_own_trait =
-                    matches!(program.defs[obligation.callee].parent, Parent::Trait(_))
-                        && program.bounds[obligation.callee].start == obligation.bound;
+            // A trait's function is bound by its trait first, which the goal names.
+            let is_own_trait = matches!(program.defs[obligation.callee].parent, Parent::Trait(_))
+                && program.bounds[obligation.callee].start == obligation.bound;
+            let found = program.solve(goal, env.clone());
+            if is_own_trait && let Ok(Source::Dyn(dyn_ty)) = found {
+                let at = self.names.at(obligation.node);
+                self.dyn_made(dyn_ty, at);
+            }
+            if let Err(unmet) = found {
+                let program = &*self.names.program;
                 let bound_at =
                     (!is_own_trait).then(|| program.location(obligation.callee, bound.node));
                 let at = self.names.at(obligation.node);

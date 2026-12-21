@@ -121,6 +121,11 @@ pub enum Callee {
     Item { def: DefId, args: ArgsId },
     /// The instance it is in a body that runs, as `Program::check` finds them.
     Instance(InstanceId),
+    /// In a body that runs, a function of a `dyn`'s trait: the one in the slot `slot` of the
+    /// table the second word of the first argument, a reference to the `dyn`, names, which
+    /// is given the reference's first word. `instance` is the trait's function for the
+    /// `dyn`, whose signature takes that word.
+    Virtual { instance: InstanceId, slot: u32 },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -259,6 +264,12 @@ pub enum Rvalue {
     /// A reference to a slice of every value of the array a reference refers to, of the
     /// mutability of the place it is assigned to.
     Unsize(Operand),
+    /// A reference to `ty`, a `dyn`, of what the reference `operand` refers to: its first
+    /// word, and the table of the type of what it refers to for the second.
+    Dyn {
+        operand: Operand,
+        ty: TyId,
+    },
 }
 
 /// Where a part of a value starts in it, in bytes, and the type the part has.
@@ -369,7 +380,8 @@ impl Mir {
                         Rvalue::Use(value)
                         | Rvalue::Unary { operand: value, .. }
                         | Rvalue::Convert { operand: value, .. }
-                        | Rvalue::Unsize(value) => {
+                        | Rvalue::Unsize(value)
+                        | Rvalue::Dyn { operand: value, .. } => {
                             operand(value, &mut each);
                         }
                         Rvalue::Binary { lhs, rhs, .. } => {
@@ -468,6 +480,10 @@ impl Mir {
                     fields: list(fields),
                 },
                 Rvalue::Unsize(operand) => Rvalue::Unsize(constant(operand, program)),
+                Rvalue::Dyn { operand, ty } => Rvalue::Dyn {
+                    operand: constant(operand, program),
+                    ty: program.subst(ty, args),
+                },
                 rvalue @ (Rvalue::Ref { .. } | Rvalue::Discriminant(_) | Rvalue::Len(_)) => rvalue,
             };
         }
@@ -566,7 +582,9 @@ impl Mir {
                     self.dump_place(program, dest, out);
                     let instance = match callee {
                         Callee::Item { def, args } => Instance { def, args },
-                        Callee::Instance(instance) => program.instance(instance),
+                        Callee::Instance(instance) | Callee::Virtual { instance, .. } => {
+                            program.instance(instance)
+                        }
                     };
                     let args_text = program.args_text(instance.args);
                     write!(
@@ -756,6 +774,11 @@ impl Mir {
                 out.push_str("Unsize(");
                 self.dump_operand(program, operand, out);
                 out.push(')');
+            }
+            Rvalue::Dyn { operand, ty } => {
+                out.push_str("Dyn(");
+                self.dump_operand(program, operand, out);
+                write!(out, " as {})", program.ty_name(ty)).expect("a `String` takes every write");
             }
         }
     }

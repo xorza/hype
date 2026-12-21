@@ -1,7 +1,7 @@
 use alloc::vec::Vec;
 
 use hype_collections::index;
-use hype_link::SymbolRef;
+use hype_link::{FunctionId, SymbolRef};
 use hype_sema::{
     BinOp, BlockId, Callee, Conversion, InstanceId, LocalId, Mir, Operand, PanicKind, Place,
     Program, Projection, Repr, Rvalue, Scalar, Statement, Terminator, TyId, UnOp, Value,
@@ -676,6 +676,19 @@ impl Emitter<'_> {
                 }
                 Scalar::Int(IntType::Usize)
             }
+            Rvalue::Dyn { operand, ty } => {
+                let (Operand::Copy(reference) | Operand::Move(reference)) = operand else {
+                    unreachable!("a reference made a `dyn`'s is no constant");
+                };
+                let pointee = program.pointee(mir.place_ty(program, reference));
+                let table = self.symbols.table(program, program.vtable(pointee, ty));
+                self.operand(operand, Self::LHS);
+                self.asm.address_of(Self::RHS, SymbolRef::Datum(table));
+                let (to, _) = self.place(place, Self::TO);
+                let table = Scalar::Int(IntType::Usize);
+                self.store_pair([(Scalar::Pointer, Self::LHS), (table, Self::RHS)], to);
+                return;
+            }
             Rvalue::Unsize(reference) => {
                 let (Operand::Copy(array) | Operand::Move(array)) = reference else {
                     unreachable!("a reference to an array is no constant");
@@ -1303,11 +1316,15 @@ impl Emitter<'_> {
 
     /// A call: every argument where it travels, then the result where `dest` is.
     fn call(&mut self, callee: Callee, args: &[Operand], dest: Place) -> Result<(), CodegenError> {
-        let Callee::Instance(callee) = callee else {
-            unreachable!("a call of a body that runs is of its instance");
-        };
         let program = self.program;
-        let function = self.symbols.callee(program, callee)?;
+        let (target, callee) = match callee {
+            Callee::Instance(callee) => {
+                let function = self.symbols.callee(program, callee)?;
+                (Target::Function(function), callee)
+            }
+            Callee::Virtual { instance, slot } => (Target::Slot(slot), instance),
+            Callee::Item { .. } => unreachable!("a call of a body that runs is of its instance"),
+        };
         let (params, ret) = program.signature_types(callee);
         self.buffers.arguments.assign(program, params);
         for (nth, &operand) in args.iter().enumerate() {
@@ -1332,7 +1349,15 @@ impl Emitter<'_> {
                         ArgLoc::Gp(reg) => reg,
                         ArgLoc::Fp(..) | ArgLoc::Stack(_) => Self::LHS,
                     };
-                    self.operand(operand, value);
+                    // A function of a table is given the first word of the reference to the
+                    // `dyn`.
+                    if nth == 0
+                        && let Target::Slot(_) = target
+                    {
+                        self.pair(operand, [value, Self::TEMP]);
+                    } else {
+                        self.operand(operand, value);
+                    }
                     (value, loc)
                 }
                 Arg::Copied {
@@ -1373,7 +1398,30 @@ impl Emitter<'_> {
             let (to, _) = self.place(dest, Reg::X8);
             self.address(Reg::X8, to);
         }
-        self.asm.call(SymbolRef::Function(function));
+        match target {
+            Target::Function(function) => self.asm.call(SymbolRef::Function(function)),
+            // The table's address, the second word of the first argument, then the distance
+            // in its slot to the function, added to it.
+            Target::Slot(slot) => {
+                let [_, (_, table)] = self.pair(args[0], [Self::LHS, Self::TEMP]);
+                let offset = u64::from(slot * Symbols::SLOT_SIZE);
+                self.load(
+                    LoadKind::Sw,
+                    Self::TO,
+                    Mem {
+                        base: table,
+                        offset,
+                    },
+                );
+                self.asm.push(Inst::Binary {
+                    op: BinaryOp::Add,
+                    rd: Self::TO,
+                    rn: table,
+                    rm: Self::TO,
+                });
+                self.asm.push(Inst::Blr { rn: Self::TO });
+            }
+        }
         let scalar = match result {
             Repr::Scalar(scalar) => scalar,
             Repr::Pair(first, second) => {
@@ -1437,4 +1485,13 @@ fn float_bits(ty: FloatType, value: f64) -> u64 {
         }
         FloatType::F64 => value.to_bits(),
     }
+}
+
+/// What a call jumps to.
+#[derive(Debug, Clone, Copy)]
+enum Target {
+    Function(FunctionId),
+    /// The function in this slot of the table that the second word of the first argument, a
+    /// reference to a `dyn`, is the address of.
+    Slot(u32),
 }

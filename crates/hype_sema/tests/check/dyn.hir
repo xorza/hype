@@ -1,0 +1,77 @@
+main.<Square as Named>.name(self: &Square) -> i64
+  Block: i64
+    value: Literal 4: i64
+main.<Square as Shape>.area(self: &Square) -> i64
+  Block: i64
+    value: Mul: i64
+      Field side: i64
+        Deref: Square
+          Binding self: &Square
+      Field side: i64
+        Deref: Square
+          Binding self: &Square
+main.<Square as Shape>.grow(self: &mut Square, by: i64) -> ()
+  Block: ()
+    value: Assign Add: ()
+      Field side: i64
+        Deref: Square
+          Binding self: &mut Square
+      Binding by: i64
+main.<Square as Shape>.consume(self: Square) -> i64
+  Block: i64
+    value: Field side: i64
+      Binding self: Square
+main.total(shape: &dyn Shape) -> i64
+  Block: i64
+    value: Add: i64
+      Add: i64
+        Call Shape.area[dyn Shape]: i64
+          Binding shape: &dyn Shape
+        Call Named.name[dyn Shape]: i64
+          Binding shape: &dyn Shape
+      Call Shape.area[dyn Shape]: i64
+        Binding shape: &dyn Shape
+main.grown(shape: &mut dyn Shape) -> ()
+  Block: ()
+    value: Call Shape.grow[dyn Shape]: ()
+      Ref mut: &mut dyn Shape
+        Deref: dyn Shape
+          Binding shape: &mut dyn Shape
+      Literal 1: i64
+main.generic(value: &T) -> i64
+  Block: i64
+    value: Call total: i64
+      Unsize: &dyn Shape
+        Binding value: &T
+main.calls() -> i64
+  Block: i64
+    Let mut square: Square
+      Struct: Square
+        side: Literal 2: i64
+    Call grown: ()
+      Unsize: &mut dyn Shape
+        Ref mut: &mut Square
+          Binding square: Square
+    Let shape: &dyn Shape
+      Unsize: &dyn Shape
+        Ref: &Square
+          Binding square: Square
+    value: Add: i64
+      Add: i64
+        Call total: i64
+          Binding shape: &dyn Shape
+        Call generic[Square]: i64
+          Ref: &Square
+            Binding square: Square
+      Call lent: i64
+        Ref mut: &mut Square
+          Binding square: Square
+main.lent(square: &mut Square) -> i64
+  Block: i64
+    Let shape: &dyn Shape
+      Unsize: &dyn Shape
+        Ref: &Square
+          Deref: Square
+            Binding square: &mut Square
+    value: Call Shape.area[dyn Shape]: i64
+      Binding shape: &dyn Shape

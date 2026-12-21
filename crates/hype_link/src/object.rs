@@ -9,7 +9,7 @@ use crate::elf;
 use crate::error::LinkError;
 use crate::file;
 use crate::macho;
-use crate::relocation::{Relocation, SymbolRef};
+use crate::relocation::{DataRelocation, Relocation, SymbolRef};
 
 pub type FunctionId = Id<Function>;
 pub type DatumId = Id<Datum>;
@@ -27,6 +27,7 @@ pub struct Object {
     /// What the system's library holds for the program, found by name as it is loaded.
     pub(crate) imports: Table<Import>,
     pub(crate) relocations: Vec<Relocation>,
+    pub(crate) data_relocations: Vec<DataRelocation>,
     /// The names of the functions and of the imports, one after another.
     pub(crate) names: String,
 }
@@ -76,6 +77,22 @@ pub(crate) struct DataLayout {
     pub(crate) writable: Data,
     /// Where each datum starts in the data of its kind, by the datum's index.
     pub(crate) offsets: Vec<u64>,
+}
+
+impl DataLayout {
+    pub(crate) const fn data(&self, kind: DatumKind) -> &Data {
+        match kind {
+            DatumKind::ReadOnly => &self.read_only,
+            DatumKind::Writable => &self.writable,
+        }
+    }
+
+    const fn data_mut(&mut self, kind: DatumKind) -> &mut Data {
+        match kind {
+            DatumKind::ReadOnly => &mut self.read_only,
+            DatumKind::Writable => &mut self.writable,
+        }
+    }
 }
 
 impl Object {
@@ -134,6 +151,17 @@ impl Object {
         self.relocations.push(relocation);
     }
 
+    /// Adds four bytes of a datum the linker fills in: of one added before, inside it.
+    pub fn add_data_relocation(&mut self, relocation: DataRelocation) {
+        let bytes = &self.datums[relocation.datum].bytes;
+        let end = u64::from(relocation.offset) + 4;
+        assert!(
+            end <= u64::from(bytes.end - bytes.start),
+            "a datum holds the bytes filled in"
+        );
+        self.data_relocations.push(relocation);
+    }
+
     /// How many bytes of code the functions added so far have: where the next one starts.
     pub fn code_len(&self) -> u32 {
         index::from_usize(self.code.len())
@@ -186,6 +214,28 @@ impl Object {
             data.align = data.align.max(u64::from(datum.align));
         }
         layout
+    }
+
+    /// Fills in every place of the data that holds a distance to a function. `text` is where
+    /// the code starts in memory, and `data` where the data of a kind does.
+    pub(crate) fn patch_data(
+        &self,
+        layout: &mut DataLayout,
+        text: u64,
+        data: impl Fn(DatumKind) -> u64,
+    ) -> Result<(), LinkError> {
+        for relocation in &self.data_relocations {
+            let kind = self.datums[relocation.datum].kind;
+            let start = layout.offsets[index::to_usize(relocation.datum.index())];
+            let target = text + u64::from(self.functions[relocation.target].code.start);
+            // Both are addresses of one executable, far below 2^63.
+            let distance = target.cast_signed() - (data(kind) + start).cast_signed();
+            let distance = i32::try_from(distance).map_err(|_| LinkError::TooLarge)?;
+            let at = usize::try_from(start + u64::from(relocation.offset))
+                .expect("a datum's bytes are in memory");
+            layout.data_mut(kind).bytes[at..at + 4].copy_from_slice(&distance.to_le_bytes());
+        }
+        Ok(())
     }
 
     /// The code with every address in it. `text` is where the code starts in memory, and

@@ -219,7 +219,8 @@ impl MovePaths {
                 Rvalue::Use(operand)
                 | Rvalue::Unary { operand, .. }
                 | Rvalue::Convert { operand, .. }
-                | Rvalue::Unsize(operand) => {
+                | Rvalue::Unsize(operand)
+                | Rvalue::Dyn { operand, .. } => {
                     of(&operand).into_iter().for_each(&mut each);
                 }
                 Rvalue::Binary { lhs, rhs, .. } => {
