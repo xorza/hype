@@ -1,0 +1,408 @@
+use alloc::format;
+use alloc::string::String;
+use core::fmt::Write as _;
+
+use hyperion_source::{SourceFile, Span};
+
+use super::*;
+
+/// A program of one module, `main`, with nothing wrong, and its `fn main`.
+struct Checked {
+    program: Program,
+    entry: DefId,
+}
+
+/// How a run ended, and what it gave `debug_i64` until then.
+#[derive(Debug, PartialEq, Eq)]
+struct Run {
+    outcome: Outcome,
+    printed: Vec<i64>,
+}
+
+impl Checked {
+    /// Each program prints through `debug_i64`, which the test answers.
+    fn new(main: &str) -> Self {
+        let file = |name: &str, text: String| SourceFile::new(String::from(name), text).unwrap();
+        let mut program = Program::default();
+        let package = program.add_package(file("package.hype", String::from("unsafe = true")));
+        let main = format!("extern fn debug_i64(x: i64)\n{main}");
+        program.add_module(package, &["main"], file("src/main.hype", main));
+        program.check();
+        let mut errors = String::new();
+        for diagnostic in program.diagnostics() {
+            diagnostic.render(program.files(), &mut errors);
+        }
+        assert_eq!(errors, "");
+        let entry = program.entry(package).unwrap();
+        Self { program, entry }
+    }
+
+    /// Runs `main` for `fuel` steps at most.
+    fn run(&self, fuel: u64) -> Run {
+        let program = &self.program;
+        let mut machine = Machine::new(fuel);
+        let mut outcome = machine.call(program, self.entry);
+        let mut printed = Vec::new();
+        while let Outcome::Extern(call) = outcome {
+            assert_eq!(program.name(call.callee), "debug_i64");
+            let &[Value::Int { ty, bits }] = machine.args() else {
+                panic!("`debug_i64` takes one integer, not {:?}", machine.args());
+            };
+            assert_eq!(ty, int::named("i64"));
+            printed.push(bits.cast_signed());
+            outcome = machine.resume(program, Value::Unit).unwrap();
+        }
+        Run { outcome, printed }
+    }
+
+    /// How a run with all the fuel there is ends.
+    fn outcome(&self) -> Outcome {
+        self.run(u64::MAX).outcome
+    }
+
+    /// Where `text` is first written in the module.
+    fn at(&self, text: &str) -> Location {
+        let file = self.program.def_file(self.entry);
+        let start = self.program.files()[file].text().find(text).unwrap();
+        let offset = |offset: usize| u32::try_from(offset).unwrap();
+        Location {
+            file,
+            span: Span::new(offset(start), offset(start + text.len())),
+        }
+    }
+}
+
+/// What a run of `main` gives `debug_i64`, when it returns.
+fn printed(main: &str) -> Vec<i64> {
+    let run = Checked::new(main).run(u64::MAX);
+    assert_eq!(run.outcome, Outcome::Returned, "{main}");
+    run.printed
+}
+
+#[test]
+fn calls_and_loops_run_to_the_end() {
+    let main = "
+fn fib(n: i64) -> i64 {
+    if n < 2 { n } else { fib(n - 1) + fib(n - 2) }
+}
+
+fn main() {
+    unsafe { debug_i64(fib(20)) }
+    mut i = 0_i64
+    mut sum = 0_i64
+    while i < 10 {
+        i += 1
+        if i % 2 == 0 { continue }
+        sum += i
+    }
+    unsafe { debug_i64(sum) }
+    loop {
+        sum -= 7
+        if sum < 0 { break }
+    }
+    unsafe { debug_i64(sum) }
+}";
+    // fib(20), then 1 + 3 + 5 + 7 + 9, then 25 - 4 * 7.
+    assert_eq!(printed(main), [6765, 25, -3]);
+}
+
+#[test]
+fn a_struct_is_copied_field_by_field() {
+    let main = "
+struct Point { x: i64, y: i64 }
+struct Line { tag: u8, from: Point, to: Point }
+
+fn swap(p: Point) -> Point { Point(y: p.x, x: p.y) }
+
+fn main() {
+    mut line = Line(tag: 7, from: Point(x: 1, y: 2), to: swap(Point(x: 3, y: 4)))
+    unsafe { debug_i64(line.to.x * 10 + line.to.y) }
+    line.from.y += line.to.x
+    line.to = swap(line.from)
+    unsafe { debug_i64(line.to.x * 10 + line.to.y) }
+    let copy = line
+    line.from.x = 9
+    unsafe { debug_i64(copy.from.x * 10 + line.from.x) }
+    if line.tag == 7 { unsafe { debug_i64(copy.from.y) } }
+}";
+    // `to` is (4, 3); `from.y` is 2 + 4, so `to` is (6, 1); the copy keeps `from.x`.
+    assert_eq!(printed(main), [43, 61, 19, 6]);
+}
+
+#[test]
+fn a_number_narrower_than_its_bytes_keeps_its_sign() {
+    let main = "
+fn main() {
+    mut seven = -64_i7
+    seven += 1
+    if seven == -63 && seven < 0 { unsafe { debug_i64(7) } }
+    mut nine = -256_i9
+    nine += 1
+    if nine == -255 && nine < 0 { unsafe { debug_i64(9) } }
+    mut wide = 8589934591_u33
+    wide -= 1
+    if wide == 8589934590 && wide > 4294967296 { unsafe { debug_i64(33) } }
+    let bit = !(0_u1)
+    if bit == 1 { unsafe { debug_i64(1) } }
+    let float = 1.5_f32 + 2.25
+    if float == 3.75 && -float < 0.0 { unsafe { debug_i64(32) } }
+    let double = 0.1_f64 + 0.2
+    if double != 0.3 && !(double < 0.3) { unsafe { debug_i64(64) } }
+}";
+    assert_eq!(printed(main), [7, 9, 33, 1, 32, 64]);
+}
+
+#[test]
+fn the_right_side_of_and_and_or_runs_only_when_it_decides() {
+    let main = "
+fn noisy(x: i64, result: bool) -> bool {
+    unsafe { debug_i64(x) }
+    result
+}
+
+fn main() {
+    let a = false && noisy(1, true)
+    let b = true || noisy(2, false)
+    let c = true && noisy(3, false)
+    let d = false || noisy(4, true)
+    if !a && b && !c && d { unsafe { debug_i64(5) } }
+}";
+    assert_eq!(printed(main), [3, 4, 5]);
+}
+
+#[test]
+fn operands_run_from_left_to_right() {
+    let main = "
+struct Pair { a: i64, b: i64 }
+
+fn noisy(x: i64) -> i64 {
+    unsafe { debug_i64(x) }
+    x
+}
+
+fn main() {
+    mut a = 1_i64
+    let sum = a + { a = 5
+                    10 } + a
+    unsafe { debug_i64(sum) }
+    a += { a = 100
+           1 }
+    unsafe { debug_i64(a) }
+    let pair = Pair(b: noisy(2), a: noisy(3))
+    unsafe { debug_i64(noisy(4) - noisy(5) + pair.a) }
+}";
+    // 1 + 10 + 5; then 5 + 1, the place read before the value runs; a struct's fields run
+    // as written.
+    assert_eq!(printed(main), [16, 6, 2, 3, 4, 5, 2]);
+}
+
+#[test]
+fn a_panic_is_where_the_operation_is_written() {
+    // (the lines of `main`, the operation that panics, how)
+    let cases = [
+        (
+            "let a = 127_i8\nlet b = a + 1",
+            "a + 1",
+            PanicKind::Overflow,
+        ),
+        ("let a = 0_u8\nlet b = a - 1", "a - 1", PanicKind::Overflow),
+        // A value nothing takes is still made.
+        ("let a = 0_u8\n(a - 1).drop()", "a - 1", PanicKind::Overflow),
+        ("let a = -128_i8\n(-a).drop()", "-a", PanicKind::Overflow),
+        ("let a = 16_u8\nlet b = a * a", "a * a", PanicKind::Overflow),
+        ("mut a = 255_u8\na += 1", "a += 1", PanicKind::Overflow),
+        ("let a = -128_i8\nlet b = -a", "-a", PanicKind::Overflow),
+        (
+            "let a = -128_i8\nlet b = a / -1",
+            "a / -1",
+            PanicKind::Overflow,
+        ),
+        (
+            "let a = 1_u8\nlet b = a << 8",
+            "a << 8",
+            PanicKind::Overflow,
+        ),
+        (
+            "let a = 1_i8\nlet b = a >> -1",
+            "a >> -1",
+            PanicKind::Overflow,
+        ),
+        (
+            "let a = 0_i64\nlet b = 1 / a",
+            "1 / a",
+            PanicKind::DivisionByZero,
+        ),
+        (
+            "let a = 0_i64\nlet b = 1 % a",
+            "1 % a",
+            PanicKind::DivisionByZero,
+        ),
+        ("let a = half(0)", "100 / x", PanicKind::DivisionByZero),
+    ];
+    for (lines, operation, kind) in cases {
+        let main = format!(
+            "fn half(x: i64) -> i64 {{ 100 / x }}\n\
+             fn main() {{\nunsafe {{ debug_i64(1) }}\n{lines}\nunsafe {{ debug_i64(2) }}\n}}"
+        );
+        let checked = Checked::new(&main);
+        let expected = Run {
+            outcome: Outcome::Panicked {
+                kind,
+                at: checked.at(operation),
+            },
+            printed: Vec::from([1]),
+        };
+        assert_eq!(checked.run(u64::MAX), expected, "{lines}");
+    }
+}
+
+#[test]
+fn what_does_not_panic_at_an_end_goes_on() {
+    let main = "
+fn main() {
+    let a = -128_i8
+    let b = a % -1
+    let c = (a + 127) - 127
+    let d = 1_u8 << 7
+    let e = d << 1
+    if b == 0 && c == a && d == 128 && e == 0 { unsafe { debug_i64(1) } }
+}";
+    assert_eq!(printed(main), [1]);
+}
+
+/// A program that calls `down` inside itself `depth` times after the first.
+fn recursion(depth: u32) -> Checked {
+    Checked::new(&format!(
+        "fn down(n: u32) {{ if n > 0 {{ down(n - 1) }} }}\nfn main() {{ down({depth}) }}"
+    ))
+}
+
+#[test]
+fn calls_nest_as_deep_as_the_bound() {
+    // `main`, then `down` of 9998 to 0: 10 000 frames.
+    assert_eq!(recursion(9_998).outcome(), Outcome::Returned);
+
+    let deeper = recursion(9_999);
+    let at = deeper.at("down(n - 1)");
+    assert_eq!(deeper.outcome(), Outcome::TooDeep { at });
+}
+
+#[test]
+fn locals_take_as_many_bytes_as_the_bound() {
+    // `S7` is 8 * 2^7 bytes. A frame of `deep` holds one beside a `u32`, a `bool` and the
+    // `u32` of `n - 1`: 1033 bytes. `main` holds one `S7`, so with 8 MiB
+    // (8 388 608 - 1024) / 1033 = 8119.6 frames of `deep` fit: `deep` of 8118 to 0.
+    let source = |depth: u32| {
+        let mut main = String::from("struct S0 { a: u64 }\nfn s0() -> S0 { S0(a: 0) }\n");
+        for (m, n) in (0..7).zip(1..) {
+            writeln!(
+                main,
+                "struct S{n} {{ a: S{m}, b: S{m} }}\n\
+                 fn s{n}() -> S{n} {{ S{n}(a: s{m}(), b: s{m}()) }}"
+            )
+            .unwrap();
+        }
+        writeln!(
+            main,
+            "fn deep(n: u32, s: S7) {{ if n > 0 {{ deep(n - 1, s) }} }}\n\
+             fn main() {{ deep({depth}, s7()) }}"
+        )
+        .unwrap();
+        main
+    };
+    assert_eq!(Checked::new(&source(8_118)).outcome(), Outcome::Returned);
+
+    let deeper = Checked::new(&source(8_119));
+    let at = deeper.at("deep(n - 1, s)");
+    assert_eq!(deeper.outcome(), Outcome::TooDeep { at });
+}
+
+#[test]
+fn a_run_takes_as_many_steps_as_its_fuel() {
+    let empty = Checked::new("fn main() { }");
+    assert_eq!(empty.run(1).outcome, Outcome::Returned);
+    assert_eq!(empty.run(0).outcome, Outcome::OutOfFuel);
+
+    // `i = 0` and a jump; four times the condition and its branch; three times `i += 1`
+    // and a jump; the return: 2 + 4 * 2 + 3 * 2 + 1.
+    let counted = Checked::new("fn main() {\nmut i = 0_u8\nwhile i < 3 { i += 1 }\n}");
+    assert_eq!(counted.run(17).outcome, Outcome::Returned);
+    assert_eq!(counted.run(16).outcome, Outcome::OutOfFuel);
+
+    let endless = Checked::new("fn main() { loop { } }");
+    assert_eq!(endless.run(1_000).outcome, Outcome::OutOfFuel);
+}
+
+#[test]
+fn an_external_call_waits_for_a_result_of_its_type() {
+    let main = "
+extern fn get(flag: bool, x: f32, n: i7) -> i64
+extern fn exit(status: i32) -> Never
+
+fn main() {
+    let x = unsafe { get(true, 1.5, -3) }
+    unsafe { debug_i64(x + 1) }
+    unsafe { exit(3) }
+}";
+    let Checked { program, entry } = Checked::new(main);
+    let mut machine = Machine::new(u64::MAX);
+    let Outcome::Extern(call) = machine.call(&program, entry) else {
+        panic!("the run stops at `get`");
+    };
+    assert_eq!(program.name(call.callee), "get");
+    let i64 = int::named("i64");
+    let minus_three = Value::Int {
+        ty: int::named("i7"),
+        bits: (-3_i64).cast_unsigned(),
+    };
+    let one_and_a_half = Value::Float {
+        ty: FloatType::F32,
+        bits: u64::from(1.5_f32.to_bits()),
+    };
+    assert_eq!(
+        machine.args(),
+        [Value::Bool(true), one_and_a_half, minus_three]
+    );
+
+    assert_eq!(machine.resume(&program, Value::Unit), Err(WrongType));
+    assert_eq!(machine.resume(&program, Value::Bool(true)), Err(WrongType));
+    assert_eq!(machine.resume(&program, minus_three), Err(WrongType));
+    let Ok(Outcome::Extern(call)) = machine.resume(&program, Value::Int { ty: i64, bits: 41 })
+    else {
+        panic!("the run stops at `debug_i64`");
+    };
+    assert_eq!(program.name(call.callee), "debug_i64");
+    assert_eq!(machine.args(), [Value::Int { ty: i64, bits: 42 }]);
+
+    let Ok(Outcome::Extern(call)) = machine.resume(&program, Value::Unit) else {
+        panic!("the run stops at `exit`");
+    };
+    assert_eq!(program.name(call.callee), "exit");
+    // A function that does not return has no result to give.
+    assert_eq!(machine.resume(&program, Value::Unit), Err(WrongType));
+}
+
+#[test]
+#[should_panic(expected = "the run did not stop at an external call")]
+fn a_run_that_ended_has_no_arguments() {
+    let Checked { program, entry } = Checked::new("fn main() { }");
+    let mut machine = Machine::new(u64::MAX);
+    assert_eq!(machine.call(&program, entry), Outcome::Returned);
+    let _ = machine.args();
+}
+
+#[test]
+#[should_panic(expected = "the program is checked and has no error")]
+fn a_program_with_an_error_is_not_run() {
+    let file = |name: &str, text: &str| SourceFile::new(name.into(), text.into()).unwrap();
+    let mut program = Program::default();
+    let package = program.add_package(file("package.hype", ""));
+    program.add_module(
+        package,
+        &["main"],
+        file("src/main.hype", "fn main() { missing }"),
+    );
+    program.check();
+    let entry = program.entry(package).unwrap();
+    let _ = Machine::new(u64::MAX).call(&program, entry);
+}

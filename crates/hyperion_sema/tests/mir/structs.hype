@@ -1,0 +1,35 @@
+struct Point { x: i32, y: i32 }
+struct Line { from: Point, to: Point, width: u8 }
+struct Empty { }
+
+fn origin() -> Point { Point(y: 0, x: 0) }
+
+fn field(mut line: Line) -> i32 {
+    line.to.x = 5
+    line.from = origin()
+    line.width += 1
+    line.to.x + origin().y
+}
+
+fn swap(mut p: Point) -> Point {
+    p = Point(x: p.y, y: p.x)
+    let q = p
+    q
+}
+
+fn nested(w: u8) -> Line {
+    Line(width: w, to: Point(x: 1, y: 2), from: origin())
+}
+
+fn empty() -> Empty {
+    let e = Empty()
+    Empty().drop()
+    e
+}
+
+fn main() {
+    let line = nested(200)
+    field(line).drop()
+    swap(line.from).drop()
+    empty().drop()
+}

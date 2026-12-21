@@ -4,8 +4,11 @@
 use std::env;
 use std::io::{self, Write};
 use std::panic;
+use std::path::Path;
 use std::process::ExitCode;
 use std::thread;
+
+use hyperion_sema::PackageId;
 
 use crate::command::Command;
 use crate::session::Session;
@@ -59,19 +62,47 @@ fn run(command: Command) -> ExitCode {
             print(io::stdout(), Command::USAGE);
             ExitCode::SUCCESS
         }
-        Command::Check { package } => {
-            let mut session = Session::default();
-            if let Err(error) = session.load(&package) {
-                print(io::stderr(), &format!("{error}\n"));
+        Command::Check { package } => match checked(&package) {
+            Ok(_) => ExitCode::SUCCESS,
+            Err(status) => status,
+        },
+        Command::Interpret { package } => {
+            let (session, id) = match checked(&package) {
+                Ok(checked) => checked,
+                Err(status) => return status,
+            };
+            let Some(entry) = session.entry(id) else {
+                let main = package.join("src").join("main.hype");
+                let main = main.strip_prefix(".").unwrap_or(&main).display();
+                print(io::stderr(), &format!("{main}: error: no `fn main`\n"));
                 return ExitCode::FAILURE;
-            }
-            session.check();
+            };
             let mut report = String::new();
-            let status = session.report(&mut report);
+            let status = session.interpret(entry, &mut io::stdout().lock(), &mut report);
             print(io::stderr(), &report);
             status
         }
     }
+}
+
+/// Reads a package and checks it. With anything wrong, that is printed and the status is a
+/// failure.
+fn checked(package: &Path) -> Result<(Session, PackageId), ExitCode> {
+    let mut session = Session::default();
+    let id = match session.load(package) {
+        Ok(id) => id,
+        Err(error) => {
+            print(io::stderr(), &format!("{error}\n"));
+            return Err(ExitCode::FAILURE);
+        }
+    };
+    session.check();
+    let mut report = String::new();
+    if session.report(&mut report) > 0 {
+        print(io::stderr(), &report);
+        return Err(ExitCode::FAILURE);
+    }
+    Ok((session, id))
 }
 
 /// Writes `text` in one write. A stream that is closed, as a pipe whose reader left, has no

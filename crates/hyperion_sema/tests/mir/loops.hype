@@ -1,0 +1,36 @@
+fn count(n: u32) -> u32 {
+    mut i = 0_u32
+    while i < n {
+        i += 1
+    }
+    i
+}
+
+fn find(n: u32) -> u32 {
+    mut i = 0_u32
+    loop {
+        if i * i >= n { break }
+        if i == 7 {
+            i += 2
+            continue
+        }
+        i += 1
+    }
+    i
+}
+
+fn forever() -> Never {
+    loop { }
+}
+
+fn outer(n: u32) {
+    loop {
+        while n > 1 { break }
+        while break { }
+    }
+}
+
+fn main() {
+    find(count(40)).drop()
+    outer(2)
+}

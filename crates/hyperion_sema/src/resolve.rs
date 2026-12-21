@@ -10,6 +10,7 @@ use crate::builtin::Builtin;
 use crate::def::{DefId, DefKind};
 use crate::error::{Expected, SemaError};
 use crate::field::Field;
+use crate::layout::Layout;
 use crate::lazy::Lazy;
 use crate::module::{Entity, Import, ModuleId};
 use crate::package::Symbol;
@@ -386,14 +387,15 @@ impl<'p> Resolver<'p> {
         Ok(Signature { params, ret })
     }
 
-    /// Reads the fields of every struct, and reports each struct that holds itself.
+    /// Reads the fields of every struct, reports each struct that holds itself, and lays
+    /// out the others.
     pub(crate) fn structs(&mut self) {
         for def in self.program.defs.ids() {
             if self.program.defs[def].kind == DefKind::Struct {
                 let _fields = self.struct_fields(def);
             }
         }
-        self.cycles();
+        self.nest();
     }
 
     /// The fields of a struct, as a run of the program's, read once.
@@ -479,14 +481,16 @@ impl<'p> Resolver<'p> {
             name: symbol,
             ty: self.ty(ty),
             visibility,
+            offset: 0,
             node: member,
         })
     }
 
-    /// Reports each struct that holds itself through fields, at the field that closes the
-    /// circle, whose type becomes an error. It walks each struct's fields once, on a stack of
-    /// its own, as structs nest without a bound.
-    fn cycles(&mut self) {
+    /// Walks every struct after the structs it holds. One that holds itself through fields
+    /// is reported at the field that closes the circle, whose type becomes an error; every
+    /// other is laid out. Each struct's fields are walked once, on a stack of the walk's own,
+    /// as structs nest without a bound.
+    fn nest(&mut self) {
         let mut visits = vec![Visit::Unseen; index::to_usize(self.program.defs.len())];
         // The structs from the first to the one being read, each with its next field.
         let mut open: Vec<(DefId, Range<u32>)> = Vec::new();
@@ -500,6 +504,7 @@ impl<'p> Resolver<'p> {
                 let Some(field) = rest.next() else {
                     visits[index::to_usize(def.index())] = Visit::Done;
                     open.pop();
+                    self.lay_out(def);
                     continue;
                 };
                 let field = index::to_usize(field);
@@ -523,6 +528,37 @@ impl<'p> Resolver<'p> {
                 }
             }
         }
+    }
+
+    /// Lays out a struct whose fields are read, after the structs it holds: each field at
+    /// its alignment, in the order declared. A struct with a field that has no layout, as
+    /// its type is an error, has none either.
+    fn lay_out(&mut self, def: DefId) {
+        let Lazy::Done(Ok(fields)) = &self.program.struct_fields[def] else {
+            unreachable!("the walk opens a struct whose fields are read");
+        };
+        let mut layout = Layout::EMPTY;
+        for field in fields.clone() {
+            let field = index::to_usize(field);
+            let Some(of_field) = self.program.layout(self.program.fields[field].ty) else {
+                return;
+            };
+            let Some((extended, offset)) = layout.extend(of_field) else {
+                return self.too_large(def);
+            };
+            self.program.fields[field].offset = offset;
+            layout = extended;
+        }
+        let Some(layout) = layout.pad_to_align() else {
+            return self.too_large(def);
+        };
+        let ty = self.intern(TyKind::Adt { def });
+        self.program.layouts.insert(ty, layout);
+    }
+
+    fn too_large(&mut self, def: DefId) {
+        let at = self.program.def_location(def);
+        self.error(SemaError::TooLarge { at });
     }
 
     /// Starts the walk of one definition: a struct with fields goes on the stack.

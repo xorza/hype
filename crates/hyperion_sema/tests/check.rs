@@ -1,21 +1,28 @@
-//! The checker's tests, through what `hype check` sees of it: the errors as they print, and
-//! each body with its types.
+//! The checker's tests, through what `hype check` sees of it: the errors as they print, each
+//! body with its types, and the blocks it is lowered to.
 
 use std::path::Path;
 
 use hyperion_corpus::{Corpus, Fixture, Mode, Mutator, Outcome};
-use hyperion_sema::Program;
+use hyperion_sema::{Machine, PackageId, Program};
 use hyperion_source::SourceFile;
 use hyperion_syntax::Ast;
 
+/// A program checked, and the bodies it checked as text.
+struct Checked {
+    program: Program,
+    package: PackageId,
+    hir: String,
+}
+
 /// The program of a fixture, checked: the file `package` is the manifest, which is empty
 /// with none, and every other file is the module of that path, the first one `main`.
-fn program(fixture: &str) -> Program {
-    program_of(Fixture::parse(fixture, "main").files())
+fn checked(fixture: &str) -> Checked {
+    checked_files(Fixture::parse(fixture, "main").files())
 }
 
 /// The program of a fixture's files, each a name and a text, checked.
-fn program_of(files: &[(&str, &str)]) -> Program {
+fn checked_files(files: &[(&str, &str)]) -> Checked {
     let file = |name: String, text: &str| SourceFile::new(name, String::from(text)).unwrap();
     let manifest = files.iter().find(|(name, _)| *name == "package");
     let manifest = manifest.map_or("", |(_, text)| text);
@@ -28,18 +35,29 @@ fn program_of(files: &[(&str, &str)]) -> Program {
             program.add_module(package, &path, file(name, text));
         }
     }
-    program.check();
-    program
+    let mut hir = String::new();
+    program.check_with_hir(&mut hir);
+    Checked {
+        program,
+        package,
+        hir,
+    }
+}
+
+impl Checked {
+    /// The errors as they print.
+    fn errors(&self) -> String {
+        let mut out = String::new();
+        for diagnostic in self.program.diagnostics() {
+            diagnostic.render(self.program.files(), &mut out);
+        }
+        out
+    }
 }
 
 /// The errors of a fixture, as they print.
 fn errors(fixture: &str) -> String {
-    let program = program(fixture);
-    let mut out = String::new();
-    for diagnostic in program.diagnostics() {
-        diagnostic.render(program.files(), &mut out);
-    }
-    out
+    checked(fixture).errors()
 }
 
 /// The first line of each error of a fixture.
@@ -51,10 +69,9 @@ fn messages(fixture: &str) -> Vec<String> {
 
 /// The bodies of a fixture that has no error.
 fn hir(fixture: &str) -> String {
-    assert_eq!(errors(fixture), "", "{fixture}");
-    let mut out = String::new();
-    program(fixture).dump_hir(&mut out);
-    out
+    let checked = checked(fixture);
+    assert_eq!(checked.errors(), "", "{fixture}");
+    checked.hir
 }
 
 #[test]
@@ -66,11 +83,12 @@ fn check() {
         expectation_extensions: &["hir", "err"],
     };
     corpus.check(Mode::from_env(), |_, text| {
-        let errors = errors(text);
+        let checked = checked(text);
+        let errors = checked.errors();
         if errors.is_empty() {
             Outcome {
                 extension: "hir",
-                text: hir(text),
+                text: checked.hir,
             }
         } else {
             Outcome {
@@ -81,45 +99,80 @@ fn check() {
     });
 }
 
+/// What the lowering makes of each body: the blocks it runs in.
 #[test]
-fn any_program_that_parses_is_checked() {
-    const MUTANTS_PER_FILE: usize = 200;
-    let mut mutator = Mutator::new(0x9e37_79b9_7f4a_7c15);
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/check");
+fn mir() {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/mir");
     let corpus = Corpus {
         folder: &folder,
         case_extension: "hype",
-        expectation_extensions: &[],
+        expectation_extensions: &["mir"],
     };
-    // How many mutants parsed, and so reached the checker.
-    let mut checked = 0_usize;
+    corpus.check(Mode::from_env(), |_, text| {
+        let checked = checked(text);
+        assert_eq!(checked.errors(), "", "{text}");
+        let mut text = String::new();
+        checked.program.dump_mir(&mut text);
+        Outcome {
+            extension: "mir",
+            text,
+        }
+    });
+}
+
+/// A mutant of a case is checked whatever it says, and one with nothing wrong is run: no
+/// text makes a stage panic.
+#[test]
+fn any_program_that_parses_is_checked_and_run() {
+    const MUTANTS_PER_FILE: usize = 200;
+    /// More steps than a case takes, and few enough for a mutant that never ends.
+    const FUEL: u64 = 10_000;
+    let mut mutator = Mutator::new(0x9e37_79b9_7f4a_7c15);
+    // How many mutants parsed, and so reached the checker, and how many of them ran.
+    let (mut checked, mut ran) = (0_usize, 0_usize);
     let mut out = String::new();
-    for path in corpus.cases() {
-        let case = std::fs::read_to_string(path).unwrap();
-        let fixture = Fixture::parse(&case, "main");
-        for nth in 0..fixture.files().len() {
-            for _ in 0..MUTANTS_PER_FILE {
-                // One change to one file: a second rarely leaves a text that parses.
-                let mut text = String::from(fixture.files()[nth].1);
-                mutator.mutate(&mut text);
-                let mut files = fixture.files().to_vec();
-                files[nth].1 = &text;
-                let program = program_of(&files);
-                let mut files = program.files().ids();
-                checked += usize::from(files.all(|file| program.ast(file).errors().is_empty()));
-                out.clear();
-                let diagnostics = program.diagnostics();
-                for diagnostic in &diagnostics {
-                    diagnostic.render(program.files(), &mut out);
-                }
-                if diagnostics.is_empty() {
-                    program.dump_hir(&mut out);
+    for folder in ["tests/check", "tests/mir"] {
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join(folder);
+        let corpus = Corpus {
+            folder: &folder,
+            case_extension: "hype",
+            expectation_extensions: &[],
+        };
+        for path in corpus.cases() {
+            let case = std::fs::read_to_string(path).unwrap();
+            let fixture = Fixture::parse(&case, "main");
+            for nth in 0..fixture.files().len() {
+                for _ in 0..MUTANTS_PER_FILE {
+                    // One change to one file: a second rarely leaves a text that parses.
+                    let mut text = String::from(fixture.files()[nth].1);
+                    mutator.mutate(&mut text);
+                    let mut files = fixture.files().to_vec();
+                    files[nth].1 = &text;
+                    let Checked {
+                        program, package, ..
+                    } = checked_files(&files);
+                    let mut files = program.files().ids();
+                    checked += usize::from(files.all(|file| program.ast(file).errors().is_empty()));
+                    out.clear();
+                    let diagnostics = program.diagnostics();
+                    for diagnostic in &diagnostics {
+                        diagnostic.render(program.files(), &mut out);
+                    }
+                    // Every body with nothing wrong was lowered as it was checked.
+                    program.dump_mir(&mut out);
+                    if let (true, Some(entry)) = (diagnostics.is_empty(), program.entry(package)) {
+                        // It ends somehow, or stops at the first external call.
+                        let _outcome = Machine::new(FUEL).call(&program, entry);
+                        ran += 1;
+                    }
                 }
             }
         }
     }
     // About a seventh of the mutants parse; far fewer would be a test of the parser alone.
     assert!(checked > 1000, "{checked}");
+    // About one in twenty of those has nothing wrong and a `main`.
+    assert!(ran > 50, "{ran}");
 }
 
 #[test]
@@ -183,7 +236,7 @@ fn a_program_with_no_module_has_no_error() {
 #[test]
 #[should_panic(expected = "a program is checked once")]
 fn a_second_check_is_refused() {
-    program("fn f() { }").check();
+    checked("fn f() { }").program.check();
 }
 
 #[test]

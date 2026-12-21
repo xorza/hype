@@ -14,8 +14,10 @@ version = "0.1.0"
 name = "hyperion_driver"
 version = "0.1.0"
 dependencies = [
+ "hyperion_corpus",
  "hyperion_sema",
  "hyperion_source",
+ "hyperion_syntax",
 ]
 
 [[package]]

@@ -2,7 +2,7 @@ struct Point { x: i32, y: i32 }
 
 fn make() -> Point { Point(x: 1, y: 2) }
 
-fn main(count: i32, mut total: i32) {
+fn assign(count: i32, mut total: i32) {
     let a = 1_i32
     a = 2
     a += 1
@@ -18,5 +18,5 @@ fn main(count: i32, mut total: i32) {
     a + a = 8
     make() = q
     (q.y) = 9
-    main = 10_i32
+    assign = 10_i32
 }

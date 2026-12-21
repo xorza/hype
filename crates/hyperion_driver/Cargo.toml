@@ -13,6 +13,10 @@ path = "src/main.rs"
 [dependencies]
 hyperion_sema.workspace = true
 hyperion_source.workspace = true
+hyperion_syntax.workspace = true
+
+[dev-dependencies]
+hyperion_corpus.workspace = true
 
 [lints]
 workspace = true

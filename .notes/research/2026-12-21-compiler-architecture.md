@@ -51,6 +51,17 @@ Facts the architecture proposal cites. Each names its source; nothing here is a 
 - **rustc marks "an error was already reported" with a zero-sized token**, `ErrorGuaranteed`, so a
   later stage neither reports it again nor forgets that it happened
   ([ErrorGuaranteed](https://rustc-dev-guide.rust-lang.org/diagnostics/error-guaranteed.html)).
+- **In rustc's interpreter every variable is an allocation of its own**: "every global variable,
+  stack variable and every dynamic allocation corresponds to an `Allocation`", a pointer is "a
+  pair of an `AllocId` (indicating the allocation) and an offset into the allocation", and an
+  allocation keeps a mask "for keeping track of which of its bytes are initialized"
+  ([interpreter](https://rustc-dev-guide.rust-lang.org/const-eval/interpret.html)).
+- **Rust's `Layout` bounds a size by `isize::MAX`** after rounding up to the alignment: "`size`,
+  when rounded up to the nearest multiple of `align`, must not overflow `isize`". `Layout::extend`
+  gives "the record for `self` followed by `next`, including any necessary padding to ensure that
+  `next` will be properly aligned, but no trailing padding", and `pad_to_align` rounds "the size
+  of this layout up to a multiple of the layout's alignment"
+  ([`std::alloc::Layout`](https://doc.rust-lang.org/std/alloc/struct.Layout.html)).
 - **Miri answers the interpreted program's system calls itself**, in isolation from the host
   unless `-Zmiri-disable-isolation` asks for "the real system APIs"
   ([Miri](https://github.com/rust-lang/miri)).
@@ -109,6 +120,24 @@ Facts the architecture proposal cites. Each names its source; nothing here is a 
   functions or accessing unsafe statics that are declared in external blocks is only allowed in
   an unsafe context"
   ([reference: external blocks](https://doc.rust-lang.org/reference/items/external-blocks.html)).
+- **Java evaluates operands left to right, a compound assignment's left side first**: "The
+  left-hand operand of a binary operator appears to be fully evaluated before any part of the
+  right-hand operand is evaluated" (15.7.1), and in `a += b` "the value of the left-hand operand
+  is saved and then the right-hand operand is evaluated" (15.26.2)
+  ([JLS 15](https://docs.oracle.com/javase/specs/jls/se21/html/jls-15.html)). Rust runs the right
+  side of a compound assignment first where both types are primitive, and notes: "This is
+  unusual. Elsewhere left to right evaluation is the norm"
+  ([reference](https://doc.rust-lang.org/reference/expressions/operator-expr.html#compound-assignment-expressions)).
+- **Integer division truncates and the remainder follows the dividend**, in Go, "with `x / y`
+  truncated towards zero", and in Rust, where "the remainder will have the same sign as the
+  dividend"
+  ([reference](https://doc.rust-lang.org/reference/expressions/operator-expr.html#arithmetic-and-logical-binary-operators)). Of the most negative value by `-1` Go gives the quotient `x` "(and `r = 0`) due to
+  two's-complement integer overflow"
+  ([Go specification](https://go.dev/ref/spec#Integer_operators)).
+- **Rust counts a shift as overflowing by its count alone**: "Using `<<` or `>>` where the
+  right-hand argument is greater than or equal to the number of bits in the type of the
+  left-hand argument, or is negative"
+  ([reference](https://doc.rust-lang.org/reference/expressions/operator-expr.html#overflow)).
 
 ## Backends without LLVM
 

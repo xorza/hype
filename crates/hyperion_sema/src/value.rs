@@ -7,7 +7,7 @@ pub(crate) type ValueId = Id<Value>;
 
 /// A value known when the program is compiled. Interned, so equal values are one id.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) enum Value {
+pub enum Value {
     /// `bits` is the value extended to 64 bits, by its sign where the type has one.
     Int {
         ty: IntType,
@@ -23,6 +23,11 @@ pub(crate) enum Value {
 }
 
 impl Value {
+    /// The `f32` whose bits are the low half of `bits`, as a float value holds one.
+    pub(crate) fn f32_of(bits: u64) -> f32 {
+        f32::from_bits(u32::try_from(bits).expect("an `f32` is held in the low half"))
+    }
+
     /// The integer `magnitude`, below zero where `is_negative`, or `None` where `ty` does not
     /// hold it. Zero is not negative for a type with a sign alone: `-0_u8` is zero.
     pub(crate) fn int(ty: IntType, magnitude: u64, is_negative: bool) -> Option<Self> {
@@ -62,28 +67,32 @@ impl Value {
     }
 }
 
-/// The value as a program writes it, without its type.
+/// The value as a program writes it: without its type, or with `{:#}` a number with its
+/// suffix, as `5_i64`.
 impl fmt::Display for Value {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Int { ty, bits } => match ty.signedness() {
-                Signedness::Signed => write!(f, "{}", bits.cast_signed()),
-                Signedness::Unsigned => write!(f, "{bits}"),
-            },
-            Self::Float {
-                ty: FloatType::F32,
-                bits,
-            } => {
-                let bits = u32::try_from(bits).expect("an `f32` is 32 bits");
-                write!(f, "{:?}", f32::from_bits(bits))
+        let ty: &dyn fmt::Display = match self {
+            Self::Int { ty, bits } => {
+                match ty.signedness() {
+                    Signedness::Signed => write!(f, "{}", bits.cast_signed()),
+                    Signedness::Unsigned => write!(f, "{bits}"),
+                }?;
+                ty
             }
-            Self::Float {
-                ty: FloatType::F64,
-                bits,
-            } => write!(f, "{:?}", f64::from_bits(bits)),
-            Self::Bool(value) => write!(f, "{value}"),
-            Self::Unit => f.write_str("()"),
+            Self::Float { ty, bits } => {
+                match ty {
+                    FloatType::F32 => write!(f, "{:?}", Self::f32_of(*bits)),
+                    FloatType::F64 => write!(f, "{:?}", f64::from_bits(*bits)),
+                }?;
+                ty
+            }
+            Self::Bool(value) => return write!(f, "{value}"),
+            Self::Unit => return f.write_str("()"),
+        };
+        if f.alternate() {
+            write!(f, "_{ty}")?;
         }
+        Ok(())
     }
 }
 
@@ -92,20 +101,12 @@ mod tests {
     use alloc::format;
     use alloc::string::String;
 
-    use hyperion_syntax::NumberType;
-
     use super::*;
-
-    fn int_type(name: &str) -> IntType {
-        let Some(NumberType::Int(ty)) = NumberType::from_name(name) else {
-            panic!("{name} is no integer type");
-        };
-        ty
-    }
+    use crate::int;
 
     /// The value as it prints, or `None` where the type does not hold it.
     fn int(ty: &str, magnitude: u64, is_negative: bool) -> Option<String> {
-        Value::int(int_type(ty), magnitude, is_negative).map(|value| format!("{value}"))
+        Value::int(int::named(ty), magnitude, is_negative).map(|value| format!("{value}"))
     }
 
     #[test]
@@ -151,30 +152,30 @@ mod tests {
     fn an_integer_is_stored_extended_to_64_bits() {
         // -1 in any signed width is all ones; 255 in `u8` has no sign to extend.
         assert_eq!(
-            Value::int(int_type("i1"), 1, true),
+            Value::int(int::named("i1"), 1, true),
             Some(Value::Int {
-                ty: int_type("i1"),
+                ty: int::named("i1"),
                 bits: u64::MAX
             })
         );
         assert_eq!(
-            Value::int(int_type("i8"), 128, true),
+            Value::int(int::named("i8"), 128, true),
             Some(Value::Int {
-                ty: int_type("i8"),
+                ty: int::named("i8"),
                 bits: 0xffff_ffff_ffff_ff80
             })
         );
         assert_eq!(
-            Value::int(int_type("u8"), 255, false),
+            Value::int(int::named("u8"), 255, false),
             Some(Value::Int {
-                ty: int_type("u8"),
+                ty: int::named("u8"),
                 bits: 255
             })
         );
         // Zero below zero is zero: one value, one id.
         assert_eq!(
-            Value::int(int_type("i8"), 0, true),
-            Value::int(int_type("i8"), 0, false)
+            Value::int(int::named("i8"), 0, true),
+            Value::int(int::named("i8"), 0, false)
         );
     }
 
@@ -222,5 +223,25 @@ mod tests {
         assert_eq!(format!("{}", Value::Bool(true)), "true");
         assert_eq!(format!("{}", Value::Bool(false)), "false");
         assert_eq!(format!("{}", Value::Unit), "()");
+    }
+
+    #[test]
+    fn a_number_prints_with_its_type_when_asked() {
+        let minus_three = Value::int(int::named("i7"), 3, true).unwrap();
+        assert_eq!(format!("{minus_three:#}"), "-3_i7");
+        let most = Value::int(int::named("usize"), u64::MAX, false).unwrap();
+        assert_eq!(format!("{most:#}"), "18446744073709551615_usize");
+        let narrow = Value::Float {
+            ty: FloatType::F32,
+            bits: u64::from(1.5_f32.to_bits()),
+        };
+        assert_eq!(format!("{narrow:#}"), "1.5_f32");
+        let wide = Value::Float {
+            ty: FloatType::F64,
+            bits: (-0.0_f64).to_bits(),
+        };
+        assert_eq!(format!("{wide:#}"), "-0.0_f64");
+        assert_eq!(format!("{:#}", Value::Bool(true)), "true");
+        assert_eq!(format!("{:#}", Value::Unit), "()");
     }
 }

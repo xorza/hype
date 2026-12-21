@@ -1,0 +1,13 @@
+//- package
+unsafe = true
+//- main
+extern fn debug_i64(x: i64)
+
+fn down(n: i64) -> i64 {
+    down(n + 1) + 1
+}
+
+fn main() {
+    unsafe { debug_i64(0) }
+    unsafe { debug_i64(down(0)) }
+}

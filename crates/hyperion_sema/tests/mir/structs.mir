@@ -1,0 +1,67 @@
+main.origin
+    _0: Point
+bb0:
+    _0 = Point(x: 0_i32, y: 0_i32)
+    return
+main.field
+    _0: i32
+    _1: Line line
+    _2: i32
+    _3: Point
+bb0:
+    _1.to.x = 5_i32
+    _1.from = call main.origin() -> bb1
+bb1:
+    _1.width = Add(_1.width, 1_u8)
+    _2 = _1.to.x
+    _3 = call main.origin() -> bb2
+bb2:
+    _0 = Add(_2, _3.y)
+    return
+main.swap
+    _0: Point
+    _1: Point p
+    _2: Point
+    _3: Point q
+bb0:
+    _2 = Point(x: _1.y, y: _1.x)
+    _1 = move _2
+    _3 = move _1
+    _0 = move _3
+    return
+main.nested
+    _0: Line
+    _1: u8 w
+    _2: u8
+    _3: Point
+    _4: Point
+bb0:
+    _2 = _1
+    _3 = Point(x: 1_i32, y: 2_i32)
+    _4 = call main.origin() -> bb1
+bb1:
+    _0 = Line(from: move _4, to: move _3, width: _2)
+    return
+main.empty
+    _0: Empty
+    _1: Empty e
+bb0:
+    _1 = Empty()
+    _0 = move _1
+    return
+main.main
+    _0: ()
+    _1: Line line
+    _2: i32
+    _3: Point
+    _4: Empty
+bb0:
+    _1 = call main.nested(200_u8) -> bb1
+bb1:
+    _2 = call main.field(move _1) -> bb2
+bb2:
+    _3 = call main.swap(move _1.from) -> bb3
+bb3:
+    _4 = call main.empty() -> bb4
+bb4:
+    return

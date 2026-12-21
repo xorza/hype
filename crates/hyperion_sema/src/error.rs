@@ -144,6 +144,19 @@ pub(crate) enum SemaError {
         def: DefId,
         at: Location,
     },
+    /// A struct with more bytes than a value has. `at` is its name.
+    TooLarge {
+        at: Location,
+    },
+    /// A type an `extern` function does not take or return. `at` is the type.
+    ExternType {
+        at: Location,
+    },
+    /// A `main` that takes or returns something, which the compiler has no way to start yet.
+    /// `at` is its name.
+    MainSignature {
+        at: Location,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -321,6 +334,23 @@ impl SemaError {
                     "this field makes `{}` hold itself",
                     symbol(program.defs[def].name)
                 ),
+                at,
+            ),
+            Self::TooLarge { at } => (
+                format!(
+                    "`{}` is too large: a value has less than 2^63 bytes",
+                    text(at)
+                ),
+                at,
+            ),
+            Self::ExternType { at } => (
+                String::from(
+                    "an `extern` function takes and returns only numbers, `bool` and raw pointers",
+                ),
+                at,
+            ),
+            Self::MainSignature { at } => (
+                String::from("`main` cannot take or return anything yet"),
                 at,
             ),
         };

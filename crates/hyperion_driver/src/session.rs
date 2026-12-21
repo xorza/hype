@@ -1,11 +1,14 @@
+use std::fmt::Write as _;
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use hyperion_sema::{PackageId, Program};
-use hyperion_source::SourceFile;
+use hyperion_sema::{DefId, Machine, Outcome, PackageId, Program, Value};
+use hyperion_source::{Location, SourceFile};
+use hyperion_syntax::{BitWidth, IntType, Signedness};
 
-use crate::error::LoadError;
+use crate::error::{InterpretError, LoadError};
 
 /// One run of `hype`: the program, and every read of a file.
 #[derive(Debug, Default)]
@@ -19,6 +22,12 @@ impl Session {
     /// How deep folders nest under `src`: more than a package has, and what ends the walk
     /// where a link leads to a folder above itself.
     const FOLDER_DEPTH_MAX: usize = 32;
+    /// The status of a program that panicked, as `DESIGN.md` states it.
+    const EXIT_PANIC: u8 = 101;
+    const I64: IntType = IntType::Bits {
+        signedness: Signedness::Signed,
+        width: BitWidth::new(64).unwrap(),
+    };
 
     /// Reads a package: its `package.hype`, and every source file under its `src`, each
     /// folder's entries in the order of their names, so a run is the same on every system.
@@ -86,7 +95,7 @@ impl Session {
             .map_err(|source| LoadError::Source { path, source })
     }
 
-    fn io<T>(path: &Path, result: std::io::Result<T>) -> Result<T, LoadError> {
+    fn io<T>(path: &Path, result: io::Result<T>) -> Result<T, LoadError> {
         result.map_err(|source| LoadError::Io {
             path: PathBuf::from(path),
             source,
@@ -98,18 +107,113 @@ impl Session {
         self.program.check();
     }
 
-    /// Appends every error of the program as it prints, in the program's order. The status
-    /// is a failure where there is one.
-    pub(crate) fn report(&self, out: &mut String) -> ExitCode {
+    /// Appends every error of the program as it prints, in the program's order, and counts
+    /// them.
+    pub(crate) fn report(&self, out: &mut String) -> usize {
         let program = &self.program;
         let diagnostics = program.diagnostics();
         for diagnostic in &diagnostics {
             diagnostic.render(program.files(), out);
         }
-        if diagnostics.is_empty() {
-            ExitCode::SUCCESS
-        } else {
-            ExitCode::FAILURE
+        diagnostics.len()
+    }
+
+    /// The function a package's program starts at, where it has one. For a program that is
+    /// checked.
+    pub(crate) fn entry(&self, package: PackageId) -> Option<DefId> {
+        self.program.entry(package)
+    }
+
+    /// Runs the program from `entry` in the interpreter. What it prints goes to `out` as it
+    /// prints, and how it ended short of its end is appended to `report`. The status is the
+    /// program's. For a program that is checked and has no error.
+    pub(crate) fn interpret(
+        &self,
+        entry: DefId,
+        out: &mut impl io::Write,
+        report: &mut String,
+    ) -> ExitCode {
+        let Err(error) = self.run(entry, out) else {
+            return ExitCode::SUCCESS;
+        };
+        let written = "a `String` takes every write";
+        match error {
+            InterpretError::Panicked { kind, at } => {
+                writeln!(report, "{}: panic: {kind}", self.place(at)).expect(written);
+                return ExitCode::from(Self::EXIT_PANIC);
+            }
+            InterpretError::Undefined { what, at } => {
+                writeln!(report, "{}: error: {what}", self.place(at))
+            }
+            InterpretError::TooDeep { at } => writeln!(
+                report,
+                "{}: error: the interpreter's stack is full: {} calls or {} MiB",
+                self.place(at),
+                Machine::FRAMES_MAX,
+                Machine::STACK_BYTES_MAX / (1024 * 1024)
+            ),
+            InterpretError::NoExtern { callee } => writeln!(
+                report,
+                "error: the interpreter has no `extern fn {}` of these types",
+                self.program.name(callee)
+            ),
+            InterpretError::Output(error) => {
+                writeln!(report, "error: nothing more is printed: {error}")
+            }
+        }
+        .expect(written);
+        ExitCode::FAILURE
+    }
+
+    /// `path:line:col`, both from 1.
+    fn place(&self, at: Location) -> String {
+        let file = &self.program.files()[at.file];
+        let start = file.line_col(at.span.start());
+        format!("{}:{}:{}", file.name(), start.line + 1, start.col + 1)
+    }
+
+    /// Runs the program from `entry` to the end of its `main`.
+    fn run(&self, entry: DefId, out: &mut impl io::Write) -> Result<(), InterpretError> {
+        let program = &self.program;
+        // The fuel of a run that is asked for is all there is: only the program says when
+        // it ends.
+        let mut machine = Machine::new(u64::MAX);
+        let mut outcome = machine.call(program, entry);
+        loop {
+            let call = match outcome {
+                Outcome::Returned => return Ok(()),
+                Outcome::Panicked { kind, at } => {
+                    return Err(InterpretError::Panicked { kind, at });
+                }
+                Outcome::Undefined { what, at } => {
+                    return Err(InterpretError::Undefined { what, at });
+                }
+                Outcome::TooDeep { at } => return Err(InterpretError::TooDeep { at }),
+                Outcome::OutOfFuel => unreachable!("a run of `u64::MAX` steps outlives its host"),
+                Outcome::Extern(call) => call,
+            };
+            let no_extern = InterpretError::NoExtern {
+                callee: call.callee,
+            };
+            // The one function the interpreter answers until a library can print:
+            // `extern fn debug_i64(x: i64)`.
+            let &[
+                Value::Int {
+                    ty: Self::I64,
+                    bits,
+                },
+            ] = machine.args()
+            else {
+                return Err(no_extern);
+            };
+            if program.name(call.callee) != "debug_i64" {
+                return Err(no_extern);
+            }
+            let Ok(next) = machine.resume(program, Value::Unit) else {
+                return Err(no_extern);
+            };
+            writeln!(out, "{}", bits.cast_signed()).map_err(InterpretError::Output)?;
+            outcome = next;
         }
     }
 }

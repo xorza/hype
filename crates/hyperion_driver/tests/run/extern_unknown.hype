@@ -1,0 +1,11 @@
+//- package
+unsafe = true
+//- main
+extern fn debug_i64(x: i64)
+extern fn write(fd: i32, x: i64) -> isize
+
+fn main() {
+    unsafe { debug_i64(1) }
+    unsafe { write(1, 2).drop() }
+    unsafe { debug_i64(3) }
+}

@@ -2,22 +2,27 @@ use alloc::string::String;
 use core::fmt::Write;
 
 use hyperion_collections::{Id, IdList, ListPool, SideTable, Table};
-use hyperion_syntax::Mutability;
+use hyperion_syntax::{Mutability, NodeId};
 
+use crate::bin_op::BinOp;
 use crate::def::DefId;
 use crate::package::Symbol;
 use crate::program::Program;
-use crate::ty::TyId;
+use crate::ty::{TyId, TyKind};
+use crate::un_op::UnOp;
 use crate::value::ValueId;
 
 pub(crate) type ExprId = Id<Expr>;
 pub(crate) type BindingId = Id<Binding>;
 
-/// One function's body, with the type of everything in it.
+/// One function's body, with the type of everything in it. It lives from the check of the
+/// body to its lowering.
 #[derive(Debug)]
 pub(crate) struct Hir {
     pub(crate) exprs: Table<Expr>,
     pub(crate) tys: SideTable<Expr, TyId>,
+    /// Where each expression is written, in the tree of the function's file.
+    pub(crate) nodes: SideTable<Expr, NodeId>,
     pub(crate) lists: ListPool<Expr>,
     /// The parameters first, in their order.
     pub(crate) bindings: Table<Binding>,
@@ -108,43 +113,38 @@ pub(crate) enum Expr {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum UnOp {
-    Neg,
-    /// `!`: of a `bool`, or of every bit of an integer.
-    Not,
-}
-
-/// An operator of two values that evaluates both.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum BinOp {
-    Mul,
-    Div,
-    Rem,
-    Add,
-    Sub,
-    Shl,
-    Shr,
-    BitAnd,
-    BitXor,
-    BitOr,
-    Eq,
-    Ne,
-    Lt,
-    Le,
-    Gt,
-    Ge,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum LogicOp {
     And,
     Or,
 }
 
 impl Hir {
-    /// Appends the body as text, a line an expression with its type, what it holds indented
-    /// under it.
-    pub(crate) fn dump(&self, program: &Program, out: &mut String) {
+    /// Whether nothing in the body stands where an error is reported, so every expression
+    /// and binding has its type. `ret` is what the function returns.
+    pub(crate) fn is_whole(&self, program: &Program, ret: TyId) -> bool {
+        let is_known = |&ty: &TyId| program.types[ty] != TyKind::Error;
+        is_known(&ret)
+            && self.tys.iter().all(is_known)
+            && self.bindings.iter().all(|binding| is_known(&binding.ty))
+            && self.exprs.iter().all(|&expr| expr != Expr::Error)
+    }
+
+    /// Appends the body of the function `def` as text: its path, parameters and result, then
+    /// a line an expression with its type, what it holds indented under it.
+    pub(crate) fn dump(&self, program: &Program, def: DefId, ret: TyId, out: &mut String) {
+        let written = "a `String` takes every write";
+        write!(out, "{}(", program.def_path(def)).expect(written);
+        for (nth, binding) in (0..self.param_count).zip(&self.bindings) {
+            if nth > 0 {
+                out.push_str(", ");
+            }
+            if binding.mutability == Mutability::Mutable {
+                out.push_str("mut ");
+            }
+            let name = &program.symbols[binding.name];
+            write!(out, "{name}: {}", program.ty_name(binding.ty)).expect(written);
+        }
+        writeln!(out, ") -> {}", program.ty_name(ret)).expect(written);
         self.dump_expr(program, self.root, "", 1, out);
     }
 
@@ -244,7 +244,7 @@ impl Hir {
                 children[0] = ("", value);
                 out.write_str("Return")
             }
-            Expr::Error => out.write_str("Error"),
+            Expr::Error => unreachable!("a body with an error is not written"),
         }
         .expect(written);
         // A `let` shows the type its binding has; the statement's own is always `()`.

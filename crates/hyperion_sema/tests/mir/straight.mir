@@ -1,0 +1,26 @@
+main.sum
+    _0: i64
+    _1: i64 a
+    _2: i64 b
+    _3: i64 c
+    _4: i64 d
+bb0:
+    _3 = Add(_1, _2)
+    _4 = Mul(_3, 2_i64)
+    _4 = Sub(_4, 1_i64)
+    _0 = _4
+    return
+main.nothing
+    _0: ()
+bb0:
+    return
+main.constants
+    _0: f32
+    _1: bool on
+    _2: i8 small
+    _3: () unit
+bb0:
+    _1 = Not(true)
+    _2 = Neg(5_i8)
+    _0 = -1.5_f32
+    return

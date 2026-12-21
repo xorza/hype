@@ -1,0 +1,5 @@
+50
+100
+--- stderr
+panic_division/src/main.hype:6:28: panic: division by zero
+--- status 101

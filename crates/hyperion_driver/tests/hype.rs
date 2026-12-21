@@ -1,9 +1,12 @@
-//! `hype check` as a user runs it: the executable, a package on disk, what it prints and the
-//! status it ends with.
+//! `hype` as a user runs it: the executable, a package on disk, what it prints and the status
+//! it ends with.
 
+use std::fmt::Write as _;
 use std::fs;
 use std::path::{MAIN_SEPARATOR_STR, Path, PathBuf};
 use std::process::Command;
+
+use hyperion_corpus::{Corpus, Fixture, Mode, Outcome};
 
 /// What one run of `hype` gave. Paths in `stderr` are written with `/` on every system.
 #[derive(Debug, PartialEq, Eq)]
@@ -51,8 +54,9 @@ const USAGE: &str = "\
 Usage: hype <command> [package]
 
 Commands:
-  check    Report every error in a package
-  help     Print this text
+  check        Report every error in a package
+  interpret    Run a package's program in the compiler
+  help         Print this text
 
 A package is a folder with a `package.hype` and a `src`: the current folder where none is named.
 ";
@@ -144,6 +148,10 @@ fn a_command_line_that_is_no_command_prints_the_usage() {
             &["check", "clean", "errors"],
             "one argument too many: `errors`",
         ),
+        (
+            &["interpret", "clean", "errors"],
+            "one argument too many: `errors`",
+        ),
     ];
     for (args, error) in cases {
         assert_eq!(
@@ -166,6 +174,86 @@ fn a_command_line_that_is_no_command_prints_the_usage() {
             }
         );
     }
+}
+
+/// Each case of `tests/run` is a package, split as the checker's cases are, whose program is
+/// run: what it prints, what the compiler says of how it ended, and the status.
+#[test]
+fn run() {
+    let cases = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/run");
+    let corpus = Corpus {
+        folder: &cases,
+        case_extension: "hype",
+        expectation_extensions: &["out"],
+    };
+    corpus.check(Mode::from_env(), |case, text| {
+        let name = case.strip_suffix(".hype").unwrap();
+        let fixture = Fixture::parse(text, "main");
+        let mut files = vec![(String::from("package.hype"), "")];
+        for &(module, text) in fixture.files() {
+            if module == "package" {
+                files[0].1 = text;
+            } else {
+                files.push((format!("src/{}.hype", module.replace('.', "/")), text));
+            }
+        }
+        let files: Vec<(&str, &[u8])> = files
+            .iter()
+            .map(|(path, text)| (path.as_str(), text.as_bytes()))
+            .collect();
+        // Run from the folder above, so a place prints as `case/src/main.hype`.
+        let package = folder(&format!("run/{name}"), &files);
+        let run = hype(package.parent().unwrap(), &["interpret", name]);
+
+        let mut text = run.stdout;
+        if !run.stderr.is_empty() {
+            text.push_str("--- stderr\n");
+            text.push_str(&run.stderr);
+        }
+        let status = run.status.expect("the compiler ends by itself");
+        writeln!(text, "--- status {status}").unwrap();
+        Outcome {
+            extension: "out",
+            text,
+        }
+    });
+}
+
+#[test]
+fn a_program_runs_from_inside_its_package() {
+    let package = folder(
+        "interpret_inside",
+        &[
+            ("package.hype", b"unsafe = true"),
+            (
+                "src/main.hype",
+                b"extern fn debug_i64(x: i64)\nfn main() {\n    unsafe { debug_i64(7 / (7 - 7)) }\n}",
+            ),
+        ],
+    );
+    // From inside the package a file is named from there, by `.` or by nothing.
+    for args in [&["interpret"][..], &["interpret", "."]] {
+        assert_eq!(
+            hype(&package, args),
+            Run {
+                status: Some(101),
+                stdout: String::new(),
+                stderr: String::from("src/main.hype:3:24: panic: division by zero\n"),
+            }
+        );
+    }
+    let empty = folder(
+        "interpret_no_main",
+        &[("package.hype", b""), ("src/a.hype", b"")],
+    );
+    assert_eq!(
+        hype(&empty, &["interpret"]),
+        Run {
+            status: Some(1),
+            stdout: String::new(),
+            stderr: String::from("src/main.hype: error: no `fn main`\n"),
+        }
+    );
 }
 
 /// The run of `hype check` on a folder that cannot be loaded: its status is 1, it prints one

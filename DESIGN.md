@@ -150,6 +150,7 @@ impl File {
 - An external function is declared only in such a package, as its signature is taken on trust, and called only in an `unsafe` block.
 - The library reaches the system through the built-in function `syscall`, callable only in `unsafe` code. The executable holds no outside code.
 - An `extern fn` names a function of a C library. On Linux it is an error at `hype build` until dynamic linking exists.
+- An external function takes and returns only what a register passes: numbers, `bool` and raw pointers. It may return nothing, or `Never`.
 
 ```
 extern fn write(fd: i32, buf: *u8, len: usize) -> isize uses Out
@@ -170,6 +171,7 @@ unsafe {
 - A comment runs from `//` to the end of its line. There is no other form.
 - Operators and their precedence are Rust's, without `as`. Comparisons do not chain: `a < b < c` is an error. An assignment is an expression of type `()`.
 - The last expression of a block is its value.
+- What is written first runs first: the operands of an operator, the arguments of a call and the fields of a struct value are evaluated left to right. `a += b` reads `a` before `b` runs, as `a = a + b` does.
 - A value cannot be lost silently: an unused result is a compile error. It can be discarded only explicitly, with `.drop()`. A statement's value must be `()`, and so must the last expression of a block whose own value is dropped: a function that returns nothing, a loop's body, an `if` without `else`.
 - Names are always accessed with a dot.
 - Generics are written in square brackets. Parameterized types are declared only as generics; functions over `Type` are for reflection and attributes.
@@ -463,6 +465,9 @@ let c = i64.from(n)             // conversion only explicitly
 - A literal with no point and no exponent is an integer: `let x: f32 = 5` is an error.
 - A literal's type is settled inside its own statement, never from a later one: `mut n = 0` is an error whatever is assigned to `n` below it.
 - A `-` written before a number is part of the literal, so `-128_i8` fits its type.
+- `/` rounds toward zero, and `%` has the sign of its left side. Dividing by zero is a panic, with either. The smallest number of a signed type divided by `-1` does not fit and is a panic; its remainder is `0`.
+- A shift by a count below zero, or not below the width of its type, is a panic. `<<` drops the bits it moves out, and `>>` keeps the sign.
+- A float follows IEEE 754: no operation on one panics, and a comparison with a NaN is false, `!=` aside.
 - `+ - * / %` and `< <= > >=` take numbers. `& | ^ << >>` take integers, a shift's two operands of one type like any other's. `==` and `!=` take numbers and `bool`. `&&` and `||` take `bool`, and `!` a `bool` or an integer, whose bits it flips. `-x` takes a float or an integer with a sign.
 
 ```

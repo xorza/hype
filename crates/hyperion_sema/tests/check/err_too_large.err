@@ -1,0 +1,9 @@
+src/main.hype:61:8: error: `S60` is too large: a value has less than 2^63 bytes
+struct S60 { a: S59, b: S59 }
+       ^^^
+src/main.hype:63:8: error: `Twice` is too large: a value has less than 2^63 bytes
+struct Twice { a: S59, b: S59 }
+       ^^^^^
+src/main.hype:65:8: error: `Padded` is too large: a value has less than 2^63 bytes
+struct Padded { most: Most, last: u8 }
+       ^^^^^^

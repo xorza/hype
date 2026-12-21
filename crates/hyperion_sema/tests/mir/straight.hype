@@ -1,0 +1,15 @@
+fn sum(a: i64, b: i64) -> i64 {
+    let c = a + b
+    mut d = c * 2
+    d -= 1
+    d
+}
+
+fn nothing() { }
+
+fn constants() -> f32 {
+    let on = !true
+    let small = -(5_i8)
+    let unit = ()
+    -1.5
+}

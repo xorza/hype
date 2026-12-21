@@ -1,0 +1,26 @@
+fn max(a: i64, b: i64) -> i64 {
+    if a > b { a } else { b }
+}
+
+fn clamp(mut a: i64) -> i64 {
+    if a < 0 { a = 0 }
+    a
+}
+
+fn both(a: bool, b: bool) -> bool { a && b }
+
+fn either(a: bool, b: bool) -> bool {
+    mut c = a
+    c = b || c
+    c
+}
+
+fn early(a: i64) -> i64 {
+    if a == 0 { return 1 }
+    if a == 1 { return 2 } else { return 3 }
+}
+
+fn main() {
+    max(clamp(-3), early(1)).drop()
+    if both(true, either(false, true)) { return }
+}

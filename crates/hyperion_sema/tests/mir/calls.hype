@@ -1,0 +1,35 @@
+//- package
+unsafe = true
+//- main
+use math
+use math.square
+
+extern fn debug_i64(x: i64)
+
+fn fib(n: i64) -> i64 {
+    if n < 2 { n } else { fib(n - 1) + fib(n - 2) }
+}
+
+fn main() {
+    unsafe { debug_i64(fib(10)) }
+    square(3).drop()
+    math.halt()
+}
+
+fn order(mut a: i64) -> i64 {
+    a + { a = 5
+          1 } + a
+}
+
+fn inert(a: i64, b: i64) -> i64 {
+    fib(a) + b + a
+}
+
+fn compound(mut a: i64) -> i64 {
+    a += { a = 5
+           1 }
+    a
+}
+//- math
+pub fn square(x: i64) -> i64 { x * x }
+pub fn halt() -> Never { loop { } }

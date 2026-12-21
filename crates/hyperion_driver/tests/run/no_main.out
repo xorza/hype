@@ -1,0 +1,3 @@
+--- stderr
+no_main/src/main.hype: error: no `fn main`
+--- status 1

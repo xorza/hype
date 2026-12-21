@@ -1,0 +1,18 @@
+src/main.hype:3:23: error: an `extern` function takes and returns only numbers, `bool` and raw pointers
+extern fn takes(pair: Pair, unit: (), never: Never, flag: bool, x: f32, n: u7)
+                      ^^^^
+src/main.hype:3:35: error: an `extern` function takes and returns only numbers, `bool` and raw pointers
+extern fn takes(pair: Pair, unit: (), never: Never, flag: bool, x: f32, n: u7)
+                                  ^^
+src/main.hype:3:46: error: an `extern` function takes and returns only numbers, `bool` and raw pointers
+extern fn takes(pair: Pair, unit: (), never: Never, flag: bool, x: f32, n: u7)
+                                             ^^^^^
+src/main.hype:4:22: error: an `extern` function takes and returns only numbers, `bool` and raw pointers
+extern fn gives() -> Pair
+                     ^^^^
+src/main.hype:8:22: error: `Missing` is not declared
+extern fn unknown(a: Missing) -> Missing
+                     ^^^^^^^
+src/main.hype:8:34: error: `Missing` is not declared
+extern fn unknown(a: Missing) -> Missing
+                                 ^^^^^^^

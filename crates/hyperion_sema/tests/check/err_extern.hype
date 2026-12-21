@@ -1,0 +1,11 @@
+//- package
+unsafe = true
+//- main
+struct Pair { a: i32, b: i32 }
+
+extern fn takes(pair: Pair, unit: (), never: Never, flag: bool, x: f32, n: u7)
+extern fn gives() -> Pair
+extern fn nothing() -> ()
+extern fn stops() -> Never
+extern fn number() -> i64
+extern fn unknown(a: Missing) -> Missing

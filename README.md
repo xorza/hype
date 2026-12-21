@@ -26,6 +26,14 @@ where none is named. So far it checks the manifest, the syntax of every file and
 that parses, numbers, `bool`, structs, functions, modules and the control flow between them. A
 part of the language it does not check yet is reported as that.
 
+```
+hype interpret [package]
+```
+
+checks a package and runs its program in the compiler, from the `fn main` of `src/main.hype`. A
+panic prints where it happened and ends the run with status 101. Until a library can print, a
+program prints a number through `extern fn debug_i64(x: i64)`, which the interpreter answers.
+
 ## License
 
 Licensed under either of

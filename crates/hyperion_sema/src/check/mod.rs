@@ -8,32 +8,36 @@ use hyperion_syntax::{
     UnaryOp, Visibility,
 };
 
+use crate::bin_op::{BinOp, Operands};
 use crate::builtin::Builtin;
 use crate::check::infer::InferTable;
-use crate::check::operator::{Operands, Operator};
+use crate::check::operator::Operator;
 use crate::def::{Def, DefId, DefKind};
 use crate::error::{Expected, SemaError};
-use crate::hir::{BinOp, Binding, BindingId, Expr, ExprId, Hir, LogicOp, UnOp};
+use crate::hir::{Binding, BindingId, Expr, ExprId, Hir, LogicOp};
+use crate::lower::Lowerer;
 use crate::manifest::UnsafeCode;
 use crate::module::ModuleId;
 use crate::package::Symbol;
 use crate::reported::Reported;
 use crate::resolve::{Named, Resolver};
 use crate::ty::{LiteralKind, TyId, TyKind};
+use crate::un_op::UnOp;
 use crate::value::Value;
 
 mod infer;
 mod operator;
 
-/// Checks the body of each function, and builds its [`Hir`]. One body at a time: the tables
-/// below are the body's, and start over with the next.
+/// Checks the body of each function: builds its [`Hir`], and from one with no error its
+/// `Mir`. One body at a time: the tables below are the body's, and start over with the next.
 pub(crate) struct Checker<'p> {
     names: Resolver<'p>,
+    /// Where each body is written as text once it is checked, for a test.
+    hir_dump: Option<&'p mut String>,
     exprs: Table<Expr>,
     tys: SideTable<Expr, TyId>,
-    /// Where each expression is written in the tree of the function's file, by the
-    /// expression's index.
-    nodes: Vec<NodeId>,
+    /// Where each expression is written, in the tree of the function's file.
+    nodes: SideTable<Expr, NodeId>,
     lists: ListPool<Expr>,
     bindings: Table<Binding>,
     /// Where each binding's name is written, by the binding's index.
@@ -104,16 +108,17 @@ struct Marks {
 }
 
 impl<'p> Checker<'p> {
-    pub(crate) fn new(mut names: Resolver<'p>) -> Self {
+    pub(crate) fn new(mut names: Resolver<'p>, hir_dump: Option<&'p mut String>) -> Self {
         let unit = names.intern(TyKind::Unit);
         let bool = names.intern(TyKind::Bool);
         let never = names.intern(TyKind::Never);
         let error = names.intern(TyKind::Error);
         Self {
             names,
+            hir_dump,
             exprs: Table::new(),
             tys: SideTable::new(),
-            nodes: Vec::new(),
+            nodes: SideTable::new(),
             lists: ListPool::new(),
             bindings: Table::new(),
             binding_tokens: Vec::new(),
@@ -152,8 +157,14 @@ impl<'p> Checker<'p> {
             kind, module, node, ..
         } = self.names.program.defs[def];
         self.names.enter(module);
+        // What is reported from here on is wrong with this function.
+        let error_count = self.names.program.errors.len();
         let Node::Fn {
-            name, params, body, ..
+            name,
+            params,
+            ret,
+            body,
+            ..
         } = self.names.node(node)
         else {
             unreachable!("a function's node is its declaration");
@@ -179,13 +190,27 @@ impl<'p> Checker<'p> {
         self.ret = signature.ret;
         for nth in 0..params.len() {
             let Node::Param {
-                mutability, name, ..
+                mutability,
+                name,
+                ty: written,
             } = self.names.node(self.names.nth(params, nth))
             else {
                 unreachable!("a tree with no error holds whole parameters");
             };
             let ty = self.names.program.ty_lists[signature.params][index::to_usize(nth)];
             self.declare(name, ty, mutability);
+            if kind == DefKind::ExternFn && !self.is_passed_in_a_register(ty) {
+                let at = self.names.at(written);
+                self.names.error(SemaError::ExternType { at });
+            }
+        }
+        // A result may also be none at all.
+        if let (DefKind::ExternFn, Some(written)) = (kind, ret)
+            && !self.is_passed_in_a_register(signature.ret)
+            && !matches!(self.kind(signature.ret), TyKind::Unit | TyKind::Never)
+        {
+            let at = self.names.at(written);
+            self.names.error(SemaError::ExternType { at });
         }
         if let (DefKind::Fn, Some(body)) = (kind, body) {
             let expect = if signature.ret == self.unit {
@@ -210,15 +235,24 @@ impl<'p> Checker<'p> {
             let hir = Hir {
                 exprs: mem::take(&mut self.exprs),
                 tys: mem::take(&mut self.tys),
+                nodes: mem::take(&mut self.nodes),
                 lists: mem::take(&mut self.lists),
                 bindings: mem::take(&mut self.bindings),
                 param_count: params.len(),
                 root,
             };
-            self.names.program.hirs.insert(def, hir);
+            let program = &mut *self.names.program;
+            // Only a body with nothing wrong goes on: one with an error says less than was
+            // written.
+            if program.errors.len() == error_count && hir.is_whole(program, signature.ret) {
+                if let Some(out) = self.hir_dump.as_deref_mut() {
+                    hir.dump(program, def, signature.ret, out);
+                }
+                let mir = Lowerer::run(program, &hir, signature.ret);
+                program.mirs.insert(def, mir);
+            }
         }
         self.leave(0);
-        self.nodes.clear();
         self.bindings = Table::new();
         self.binding_tokens.clear();
         self.infer.clear();
@@ -228,6 +262,16 @@ impl<'p> Checker<'p> {
         debug_assert!(self.stack.is_empty());
         debug_assert!(self.set_fields.is_empty());
         debug_assert_eq!(self.unsafe_depth, 0);
+    }
+
+    /// Whether an `extern` function takes a value of the type, called as C calls a function:
+    /// with what a register holds. A type that is an error passes, as its error is reported.
+    fn is_passed_in_a_register(&self, ty: TyId) -> bool {
+        match self.kind(ty) {
+            TyKind::Bool | TyKind::Int(_) | TyKind::Float(_) | TyKind::Error => true,
+            TyKind::Unit | TyKind::Never | TyKind::Adt { .. } => false,
+            TyKind::Infer(_) => unreachable!("a signature states its types"),
+        }
     }
 
     fn is_unsafe_refused(&self) -> bool {
@@ -243,14 +287,14 @@ impl<'p> Checker<'p> {
         let id = self.exprs.push(expr);
         let ty_row = self.tys.push(ty);
         debug_assert_eq!(ty_row, id);
-        self.nodes.push(node);
-        debug_assert_eq!(self.nodes.len(), index::to_usize(self.exprs.len()));
+        let node_row = self.nodes.push(node);
+        debug_assert_eq!(node_row, id);
         id
     }
 
     /// Where an expression is written.
     fn node(&self, expr: ExprId) -> NodeId {
-        self.nodes[index::to_usize(expr.index())]
+        self.nodes[expr]
     }
 
     /// An expression that stands where an error is already reported.

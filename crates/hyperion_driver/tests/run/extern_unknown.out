@@ -1,0 +1,4 @@
+1
+--- stderr
+error: the interpreter has no `extern fn write` of these types
+--- status 1

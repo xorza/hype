@@ -1,0 +1,18 @@
+//- package
+unsafe = true
+//- main
+extern fn debug_i64(x: i64)
+
+fn double(x: i8) -> i8 {
+    x * 2
+}
+
+fn main() {
+    mut x = 1_i8
+    mut steps = 0_i64
+    loop {
+        unsafe { debug_i64(steps) }
+        x = double(x)
+        steps += 1
+    }
+}

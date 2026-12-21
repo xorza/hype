@@ -8,19 +8,19 @@ use hyperion_collections::{
     IndexMap, Interner, SideTable, SliceInterner, StrInterner, Table, index,
 };
 use hyperion_source::{Diagnostic, FileId, Location, SourceFile};
-use hyperion_syntax::{Ast, Mutability, Node, NodeId, TokenId};
+use hyperion_syntax::{Ast, Node, NodeId, TokenId};
 
 use crate::check::Checker;
 use crate::collect::Collector;
-use crate::def::{Def, DefId};
+use crate::def::{Def, DefId, DefKind};
 use crate::error::SemaError;
 use crate::field::Field;
-use crate::hir::Hir;
+use crate::layout::Layout;
 use crate::lazy::Lazy;
 use crate::manifest::Manifest;
+use crate::mir::Mir;
 use crate::module::{Module, ModuleId};
 use crate::package::{Package, PackageId, Symbol};
-use crate::reported::Reported;
 use crate::resolve::Resolver;
 use crate::signature::Signature;
 use crate::ty::{LiteralKind, TyId, TyKind};
@@ -49,8 +49,11 @@ pub struct Program {
     pub(crate) struct_fields: SideTable<Def, Lazy<Range<u32>>>,
     /// Where each struct's field of a name is in the struct.
     pub(crate) field_indices: IndexMap<(DefId, Symbol), u32>,
-    /// The body of each function checked.
-    pub(crate) hirs: IndexMap<DefId, Hir>,
+    /// The layout of each struct that has one. A type that is no struct has its own by what
+    /// it is: [`layout`](Self::layout) gives both.
+    pub(crate) layouts: IndexMap<TyId, Layout>,
+    /// The body of each function that was checked without an error.
+    pub(crate) mirs: IndexMap<DefId, Mir>,
     /// What is wrong with the program beyond its syntax, which each tree holds.
     pub(crate) errors: Vec<SemaError>,
     is_checked: bool,
@@ -67,6 +70,7 @@ impl Program {
         self.packages.push(Package {
             manifest,
             modules: IndexMap::new(),
+            entry: None,
         })
     }
 
@@ -99,11 +103,24 @@ impl Program {
     }
 
     /// Checks every module added, once: what is wrong is in
-    /// [`diagnostics`](Self::diagnostics) after it.
+    /// [`diagnostics`](Self::diagnostics) after it, and a function with nothing wrong has its
+    /// body ready to run.
     /// A program with a syntax error is not checked: a tree with a part missing is not what
     /// was written, and an error found in it could be an error of the tree alone. As Go's
     /// compiler stops after the parser where a file does not parse.
     pub fn check(&mut self) {
+        self.check_into(None);
+    }
+
+    /// [`check`](Self::check), and appends the body of each function that has nothing wrong
+    /// as it is checked, with the type of every expression: what a test of the checker
+    /// reads. A body lives no longer than its check, so this is the one time it can be
+    /// written.
+    pub fn check_with_hir(&mut self, hir: &mut String) {
+        self.check_into(Some(hir));
+    }
+
+    fn check_into(&mut self, hir: Option<&mut String>) {
         assert!(!self.is_checked, "a program is checked once");
         self.is_checked = true;
         if self.asts.iter().any(|ast| !ast.errors().is_empty()) {
@@ -117,7 +134,51 @@ impl Program {
         let mut resolver = Resolver::new(self, first);
         resolver.imports();
         resolver.structs();
-        Checker::new(resolver).run();
+        Checker::new(resolver, hir).run();
+        self.entries();
+    }
+
+    /// Finds each package's `fn main`, in its module `main`, and reports one that takes or
+    /// returns something.
+    fn entries(&mut self) {
+        let main = self.symbols.intern("main");
+        let path = self.paths.intern(&[main]);
+        for package in self.packages.ids() {
+            let module = self.packages[package].modules.get(&path);
+            let def = module.and_then(|&module| self.modules[module].items.get(&main));
+            let Some(&def) = def.filter(|&&def| self.defs[def].kind == DefKind::Fn) else {
+                continue;
+            };
+            self.packages[package].entry = Some(def);
+            // One that could not be read is reported as that.
+            if let Lazy::Done(Ok(signature)) = self.signatures[def]
+                && (!self.ty_lists[signature.params].is_empty()
+                    || self.types[signature.ret] != TyKind::Unit)
+            {
+                let at = self.def_location(def);
+                self.errors.push(SemaError::MainSignature { at });
+            }
+        }
+    }
+
+    /// Whether the program is checked and nothing is wrong with it, so every function has
+    /// its body.
+    pub(crate) fn is_sound(&self) -> bool {
+        self.is_checked
+            && self.errors.is_empty()
+            && self.asts.iter().all(|ast| ast.errors().is_empty())
+    }
+
+    /// The function a package's run starts at: the `fn main` of `src/main.hype`, where the
+    /// package has one. For a program that is checked.
+    pub fn entry(&self, package: PackageId) -> Option<DefId> {
+        assert!(self.is_checked, "the entry is found by the check");
+        self.packages[package].entry
+    }
+
+    /// The name an item is declared under.
+    pub fn name(&self, def: DefId) -> &str {
+        &self.symbols[self.defs[def].name]
     }
 
     /// Every file added, manifests among them, in the order they were.
@@ -154,35 +215,45 @@ impl Program {
         diagnostics
     }
 
-    /// Appends every function's body checked, as text: each expression with its type.
-    pub fn dump_hir(&self, out: &mut String) {
-        let written = "a `String` takes every write";
-        for (&def, hir) in &self.hirs {
-            write!(out, "{}(", self.def_path(def)).expect(written);
-            for (nth, binding) in (0..hir.param_count).zip(&hir.bindings) {
-                if nth > 0 {
-                    out.push_str(", ");
-                }
-                if binding.mutability == Mutability::Mutable {
-                    out.push_str("mut ");
-                }
-                let name = &self.symbols[binding.name];
-                write!(out, "{name}: {}", self.ty_name(binding.ty)).expect(written);
-            }
-            let Ok(signature) = self.signature(def) else {
-                unreachable!("a body is checked under its signature");
-            };
-            writeln!(out, ") -> {}", self.ty_name(signature.ret)).expect(written);
-            hir.dump(self, out);
+    /// Appends the body of every function that has one, as the blocks it runs in: what a
+    /// test of the lowering reads.
+    pub fn dump_mir(&self, out: &mut String) {
+        for (&def, mir) in &self.mirs {
+            writeln!(out, "{}", self.def_path(def)).expect("a `String` takes every write");
+            mir.dump(self, out);
         }
     }
 
-    /// The signature of a function whose body is checked.
-    fn signature(&self, def: DefId) -> Result<Signature, Reported> {
-        match self.signatures[def] {
-            Lazy::Done(signature) => signature,
-            Lazy::Pending => unreachable!("every function is checked"),
+    /// The body of a function of a program with nothing wrong.
+    pub(crate) fn mir(&self, def: DefId) -> &Mir {
+        let mir = self.mirs.get(&def);
+        mir.expect("a function of a program with no error has its body")
+    }
+
+    /// How a type's values lie in memory, or `None` for a type that is an error or holds
+    /// one.
+    pub(crate) fn layout(&self, ty: TyId) -> Option<Layout> {
+        match self.types[ty] {
+            TyKind::Bool => Some(Layout::BOOL),
+            TyKind::Int(ty) => Some(Layout::int(ty)),
+            TyKind::Float(ty) => Some(Layout::float(ty)),
+            TyKind::Unit | TyKind::Never => Some(Layout::EMPTY),
+            TyKind::Adt { .. } => self.layouts.get(&ty).copied(),
+            TyKind::Infer(_) | TyKind::Error => None,
         }
+    }
+
+    /// What a function of a program with nothing wrong declares of its types.
+    pub(crate) fn signature(&self, def: DefId) -> Signature {
+        let Lazy::Done(Ok(signature)) = self.signatures[def] else {
+            unreachable!("a function of a program with no error has its signature");
+        };
+        signature
+    }
+
+    /// The file a definition is declared in.
+    pub(crate) fn def_file(&self, def: DefId) -> FileId {
+        self.modules[self.defs[def].module].file
     }
 
     /// The fields of a struct whose fields are read.
@@ -190,15 +261,19 @@ impl Program {
         &self.fields[index::to_usize(fields.start)..index::to_usize(fields.end)]
     }
 
-    /// The name of the field at a position in a struct, `ty`, whose fields are read.
-    pub(crate) fn field_name(&self, ty: TyId, field: u32) -> &str {
+    /// The field at a position in a struct, `ty`, whose fields are read.
+    pub(crate) fn field(&self, ty: TyId, field: u32) -> Field {
         let TyKind::Adt { def } = self.types[ty] else {
             unreachable!("a field is a struct's");
         };
         let Lazy::Done(Ok(fields)) = &self.struct_fields[def] else {
             unreachable!("a field is of a struct whose fields are read");
         };
-        &self.symbols[self.fields(fields.clone())[index::to_usize(field)].name]
+        self.fields(fields.clone())[index::to_usize(field)]
+    }
+
+    pub(crate) fn field_name(&self, ty: TyId, field: u32) -> &str {
+        &self.symbols[self.field(ty, field).name]
     }
 
     pub(crate) fn node_location(&self, file: FileId, node: NodeId) -> Location {
@@ -215,9 +290,8 @@ impl Program {
 
     /// Where a definition's name is written.
     pub(crate) fn def_location(&self, def: DefId) -> Location {
-        let def = &self.defs[def];
-        let file = self.modules[def.module].file;
-        self.token_location(file, def.name_token(&self.asts[file]))
+        let file = self.def_file(def);
+        self.token_location(file, self.defs[def].name_token(&self.asts[file]))
     }
 
     /// Where a field's name is written. `owner` is its struct.
@@ -299,6 +373,7 @@ mod tests {
     use super::*;
     use crate::error::{ManifestError, ManifestValue};
     use crate::manifest::UnsafeCode;
+    use crate::reported::Reported;
 
     fn file(name: &str, text: &str) -> SourceFile {
         SourceFile::new(String::from(name), String::from(text)).unwrap()
@@ -421,6 +496,46 @@ mod tests {
             out,
             "package.hype:2:1: error: a manifest has no key of this name\nname = 1\n^^^^\n"
         );
+    }
+
+    /// The layout of the struct `name` of a program checked, and where each field starts.
+    fn struct_layout(program: &mut Program, name: &str) -> (Option<Layout>, Vec<u64>) {
+        let def = program.defs.ids().find(|&def| program.name(def) == name);
+        let ty = program.types.intern(TyKind::Adt { def: def.unwrap() });
+        let Lazy::Done(Ok(fields)) = program.struct_fields[def.unwrap()].clone() else {
+            panic!("`{name}` is a struct whose fields are read");
+        };
+        let offsets = program.fields(fields).iter().map(|field| field.offset);
+        (program.layout(ty), offsets.collect())
+    }
+
+    #[test]
+    fn a_struct_lays_its_fields_out_in_the_order_declared() {
+        let (mut program, package) = package("");
+        let main = "
+struct Outer { a: u8, inner: Mixed, e: Empty, z: i64 }
+struct Empty { }
+struct Mixed { a: u8, b: u32, c: u8 }
+struct Odd { a: i9, b: bool, c: u33, d: f32, e: () }
+struct Wrong { a: u8, b: Missing }
+struct Holder { a: Wrong }
+";
+        program.add_module(package, &["main"], file("src/main.hype", main));
+        program.check();
+        let layout = |size, align| Some(Layout { size, align });
+        let mut of = |name| struct_layout(&mut program, name);
+
+        assert_eq!(of("Empty"), (layout(0, 1), Vec::new()));
+        // `b` at the next 4 after 1, `c` after it, and the 9 bytes padded to a 4.
+        assert_eq!(of("Mixed"), (layout(12, 4), Vec::from([0, 4, 8])));
+        // An `i9` is 2 bytes and a `u33` 8, at the next 8 after 3; the 20 bytes padded to
+        // an 8.
+        assert_eq!(of("Odd"), (layout(24, 8), Vec::from([0, 2, 8, 16, 20])));
+        // `Mixed` at its 4; `Empty` takes nothing at 16, where `z` is too.
+        assert_eq!(of("Outer"), (layout(24, 8), Vec::from([0, 4, 16, 16])));
+        // A field with an error leaves the struct, and what holds it, without a layout.
+        assert_eq!(of("Wrong").0, None);
+        assert_eq!(of("Holder").0, None);
     }
 
     #[test]

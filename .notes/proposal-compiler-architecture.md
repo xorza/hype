@@ -570,7 +570,8 @@ impl Program {
     pub fn package(&self, package: PackageId) -> &Package;
     pub fn module(&self, module: ModuleId) -> &Module;
     pub fn diagnostics(&self) -> Vec<Diagnostic>;       // every error, the syntax's among them, in the one order they print in
-    pub fn dump_hir(&self, out: &mut String);           // each body checked, with its types: what the `check/` corpus holds
+    pub fn check_with_hir(&mut self, hir: &mut String); // `check`, and each body with its types as it is checked: what the `check/` corpus holds
+    pub fn dump_mir(&self, out: &mut String);           // each body's blocks: what the `mir/` corpus holds
     pub fn entry(&self, package: PackageId) -> Option<InstanceId>;               // its `fn main`, after a `check` with no error
     pub fn bodies(&self) -> impl Iterator<Item = (BodyKey, &Mir)>;               // each checked without error
     pub fn mir(&self, instance: InstanceId) -> Result<InstanceMir<'_>, MirError>;
@@ -641,13 +642,13 @@ pub struct Binding { name: Symbol, ty: TyId, mutability: Mutability }   // a `le
 pub enum Expr { Literal(ValueId), Binding(BindingId), Call { callee: Callee, args: IdList<Expr> }, Field { base: ExprId, field: u32 }, Ref { mutability: Mutability, place: ExprId }, Move(ExprId), Drop(ExprId), Block { stmts: IdList<Expr>, tail: Option<ExprId> }, If { cond: ExprId, then: ExprId, otherwise: Option<ExprId> }, /* … */ Error }
 
 // mir.rs — one body, as a control-flow graph. A panic ends the program, so no edge unwinds.
-pub struct Mir { blocks: Table<Block>, statements: Vec<Statement>, nodes: Vec<NodeId>, locals: Table<Local>, projections: SliceInterner<Projection>, param_count: u32 }
+pub struct Mir { blocks: Table<Block>, statements: Vec<Statement>, nodes: Vec<NodeId>, locals: Table<Local>, projections: SliceInterner<Projection>, operands: SliceInterner<Operand>, cases: SliceInterner<Case>, param_count: u32 }
 pub struct Block { statements: Range<u32>, terminator: Terminator, node: NodeId }   // `nodes[i]` is where `statements[i]` was written
-pub struct Local { ty: TyId, binding: Option<Symbol> }
+pub struct Local { ty: TyId, name: Option<Symbol> }      // the first is the result, then the parameters
 pub enum Statement { Assign(Place, Rvalue), StorageLive(LocalId), StorageDead(LocalId) }
 pub enum Terminator {
     Goto(BlockId),
-    Switch { value: Operand, cases: SwitchId, otherwise: BlockId },
+    Switch { value: Operand, cases: Id<[Case]>, otherwise: BlockId },
     Call { callee: Callee, args: OperandsId, dest: Place, next: BlockId },
     Drop { place: Place, next: BlockId },
     Return,
@@ -658,27 +659,30 @@ pub struct Place { local: LocalId, projection: Id<[Projection]> }
 pub enum Projection { Field(u32), Deref, Index(LocalId), Variant(u32) }
 pub enum Operand { Copy(Place), Move(Place), Const(ValueId), /* … */ }
 pub enum Rvalue { Use(Operand), Ref { mutability: Mutability, place: Place }, Binary { op: BinaryOp, lhs: Operand, rhs: Operand }, Unary { op: UnaryOp, operand: Operand }, Aggregate { ty: TyId, fields: OperandsId }, Discriminant(Place), /* … */ }
+pub struct Case { value: u64, target: BlockId }
 pub enum PanicKind { Overflow, DivisionByZero, IndexOutOfBounds, /* … */ }
 
-// layout.rs
-pub struct Layout { size: u64, align: u32, fields: FieldOffsetsId, shape: Shape }
+// layout.rs — a struct's fields lie in the order declared, each `Field` with its `offset`.
+pub struct Layout { size: u64, align: u64 }              // `size` under 2^63, as `std::alloc::Layout`'s
 
 // memory.rs — the interpreter's memory, as rustc's: bytes, which of them are set, and where pointers sit.
-pub struct Memory { allocations: Table<Allocation> }
-pub struct Allocation { bytes: Vec<u8>, init: BitSet<u8>, pointers: Vec<(u32, Pointer)>, align: u32, mutability: Mutability }
+pub struct Memory { allocations: Vec<Allocation>, live_count: u32, live_bytes: u64 }   // a local an allocation; a call's end with it, their buffers kept for the next
+pub struct Allocation { bytes: Vec<u8>, is_set: Vec<bool>, pointers: Vec<(u32, Pointer)>, align: u32, mutability: Mutability }
 pub struct Pointer { origin: Origin, offset: u64 }
 pub enum Origin { Global(Id<Allocation>), Machine(Id<Allocation>), /* … */ }   // in `Program::globals`, or in the running `Machine`
 
-// machine.rs — one run of the interpreter. An explicit stack, so depth is bounded and a run can pause.
-pub struct Machine { memory: Memory, frames: Vec<Frame>, fuel: u64 }
-pub enum Outcome { Returned(Pointer), Panicked(PanicKind), Undefined(Undefined), Extern(ExternCall), Needs(Need), OutOfFuel, TooDeep }
+// machine/ — one run of the interpreter. An explicit stack, so depth is bounded and a run can pause.
+pub struct Machine { memory: Memory, frames: Vec<Frame>, fuel: u64, args: Vec<Value>, is_waiting: bool }
+pub enum Outcome { Returned, Panicked { kind: PanicKind, at: Location }, Undefined { what: Undefined, at: Location }, Extern(ExternCall), Needs(Need), OutOfFuel, TooDeep { at: Location } }
 pub enum Undefined { OutOfBounds, Dead, Unset, Misaligned, InvalidValue }   // what safe code cannot do and `unsafe` code did
 pub enum Need { Mir(InstanceId), Layout(TyId) }
+pub struct ExternCall { pub callee: DefId }
+pub struct WrongType;                                    // a result of another type than the external function declares
 impl Machine {
-    pub fn new(fuel: u64) -> Self;
-    pub fn call(&mut self, instance: InstanceId, args: &[Scalar]);
-    pub fn run(&mut self, program: &Program) -> Outcome;
-    pub fn resume(&mut self, result: Scalar);            // after `Outcome::Extern`, with what the caller did
+    pub fn new(fuel: u64) -> Self;                       // a step is a statement or the end of a block
+    pub fn call(&mut self, program: &Program, entry: InstanceId) -> Outcome;                   // a function that takes nothing; runs until the run stops
+    pub fn args(&self) -> &[Value];                      // of the external call the run stopped at
+    pub fn resume(&mut self, program: &Program, result: Value) -> Result<Outcome, WrongType>;  // after `Outcome::Extern`, with what the caller did
     pub fn memory(&mut self) -> &mut Memory;             // for the caller answering an external call
 }
 
@@ -708,8 +712,8 @@ check → comptime                                        the one cycle
   is bytes in `Memory`, a pointer an allocation and an offset, so `comptime table = build_table()`
   goes into the executable as it stands. When a type names it, `Array[u8, N]`, it is a `Value`,
   a tree of scalars, so equal values are one type. As rustc's allocations and valtrees.
-- **The interpreter reads the program and never changes it.** `Machine::run` takes `&Program` and
-  returns when it needs something from outside: `Outcome::Extern` for an external call, which the
+- **The interpreter reads the program and never changes it.** `Machine::call` and
+  `Machine::resume` take `&Program` and return when the run needs something from outside: `Outcome::Extern` for an external call, which the
   caller answers and resumes; `Outcome::Needs` for a `Mir` or a layout not yet computed, which
   comptime computes, then runs again. Comptime refuses an external call; `hype interpret` and the
   tests answer it, and never see `Needs`, as `check` left nothing pending. Refused: a `Host` trait
@@ -771,15 +775,15 @@ pub(crate) struct Session { program: Program, borrow_errors: Vec<BorrowError> }
 impl Session {
     pub(crate) fn load(&mut self, package: &Path) -> Result<PackageId, LoadError>;
     pub(crate) fn check(&mut self);                                       // `Program::check`, then the borrow checker
-    pub(crate) fn report(&self, out: &mut String) -> ExitCode;            // every error as it prints, in the one order
-    pub(crate) fn entry(&self, package: PackageId) -> Result<InstanceId, NoMain>;
-    pub(crate) fn interpret(&self, entry: InstanceId) -> ExitCode;        // owns the `Machine` of the run
+    pub(crate) fn report(&self, out: &mut String) -> usize;               // every error as it prints, in the one order; how many
+    pub(crate) fn entry(&self, package: PackageId) -> Option<InstanceId>; // `interpret`, `build` and `run` need a `fn main`
+    pub(crate) fn interpret(&self, entry: InstanceId, out: &mut impl io::Write, report: &mut String) -> ExitCode;   // owns the `Machine` of the run
     pub(crate) fn build(&self, entry: InstanceId, target: Target) -> Result<Vec<u8>, BuildError>;
 }
 // error.rs
 pub(crate) enum UsageError { NoCommand, UnknownCommand(OsString), UnexpectedArgument(OsString) }
 pub(crate) enum LoadError { Io { path: PathBuf, source: io::Error }, NotUtf8 { path: PathBuf }, NameNotUtf8 { path: PathBuf }, Source { path: PathBuf, source: SourceError }, TooDeep { path: PathBuf }, Cycle { packages: Vec<PathBuf> } }
-pub(crate) struct NoMain { pub(crate) package: PackageId }               // `interpret`, `build` and `run` need a `fn main`
+pub(crate) enum InterpretError { Panicked { kind: PanicKind, at: Location }, Undefined { what: Undefined, at: Location }, TooDeep { at: Location }, NoExtern { callee: DefId }, Output(io::Error) }
 pub(crate) enum BuildError { NoTarget, Codegen(CodegenError), Link(LinkError) }   // `NoTarget`: none named, and the host is not one
 pub(crate) enum RunError { ForeignTarget(Target), Io(io::Error) }
 // host.rs — the one place that asks what machine this is.
@@ -851,11 +855,11 @@ hype check <dir>                                        hyperion_driver
    └─ Diagnostic::render(&self, &Table<SourceFile>, &mut String)
 
 hype interpret <dir>          = check; with no error:
-├─ Session::entry(&self, PackageId) -> Result<InstanceId, NoMain>
+├─ Session::entry(&self, PackageId) -> Option<InstanceId>
 │  └─ Program::entry(&self, PackageId) -> Option<InstanceId>
-└─ Session::interpret(&self, InstanceId) -> ExitCode
-   └─ loop Machine::run(&mut self, &Program) -> Outcome
-      └─ on Outcome::Extern: the call's I/O, Machine::memory, Machine::resume   [I/O]
+└─ Session::interpret(&self, InstanceId, &mut impl io::Write, &mut String) -> ExitCode
+   └─ Machine::call(&mut self, &Program, InstanceId) -> Outcome
+      └─ on Outcome::Extern: Machine::args, the call's I/O, Machine::memory, Machine::resume   [I/O]
 
 hype build <dir>              = check; with no error:
 ├─ Session::entry(&self, PackageId) -> Result<InstanceId, NoMain>
@@ -880,7 +884,9 @@ hype run <dir>                = build; then
 | Folders nested under a package's `src` | 32 | `LoadError::TooDeep` |
 | Instantiation depth of generics, and of the bounds a trait's solving follows | 128 | a `SemaError` naming the chain |
 | Comptime evaluations waiting on each other | 128 | a `SemaError` naming the chain |
+| A struct's size | under 2⁶³ bytes | `SemaError::TooLarge` |
 | Interpreter frames | 10 000 | `Outcome::TooDeep` |
+| Bytes of the locals of the interpreter's frames | 8 MiB | `Outcome::TooDeep` |
 | Interpreter steps of one comptime evaluation | `fuel`, 100 million | `Outcome::OutOfFuel`, reported with the limit |
 
 Each number is a constant beside the code it limits, with this reason: large enough that written
@@ -898,13 +904,14 @@ long as it likes.
   `hyperion_corpus` holds the walk, the comparison and the rewrite. Folders: `syntax/` and
   `manifest/` in `hyperion_syntax` (`.ast`, or `.err` for a file that must fail), `check/` in `hyperion_sema`
   (`.hir`, each body with its types, or `.err` for a package that must fail; a case is a package,
-  its files split at `//- name` lines), `run/` in `hyperion_driver` (`.out`: what the program printed
-  and how it ended).
+  its files split at `//- name` lines), `mir/` beside it (`.mir`, each body's blocks), `run/` in
+  `hyperion_driver` (`.out`: what the program printed, what the compiler said of how it ended, and
+  the status).
 - **Each `run/` case runs on the interpreter and on every backend the host can execute**, and
   all must give the expected output: two implementations checking each other.
 - **The parser is total**: a test feeds it a fixed pseudo-random sequence of mutated corpus files
   and requires a tree and no panic. The checker takes the same sequence over its own corpus, and
-  must check every mutant that parses.
+  must check every mutant that parses and run each that has nothing wrong.
 
 ## Decisions for batches 6 to 16
 
@@ -1046,24 +1053,6 @@ Small; `DESIGN.md` lists each under "Not decided yet", and each is asked when it
 Each batch leaves the gate green and ends at a command that does something new. From batch 5 on,
 every feature lands in the interpreter and, from batch 6, in the backend in the same batch, with
 `run/` cases that pass on both. Whoever lands an item deletes it.
-
-## Batch 5: `Mir` and the interpreter
-
-- [ ] `Mir` and its parts, `Lowerer`, `Mir::dump`; `Program::check` leaves a `Mir` for every
-  body, and `Hir` gains `nodes`, which the lowering reads. Tests: the exact `Mir` of a straight line, an `if`, a `while`, a `loop` with `break`, a
-  call, a struct field assigned.
-- [ ] `Layout` for numbers, `bool`, unit and structs, fields in declared order at their
-  alignment. Tests: the exact size, alignment and offsets of each, an empty struct and a nested
-  one among them; the storage of the widths 1, 8, 9, 16, 17, 32, 33 and 64.
-- [ ] `Memory`, `Allocation`, `Pointer`, `Machine`, `Outcome`; a panic's line and status 101
-  from `hype interpret`. Tests: the exact outcome of an
-  overflow in each operation at both ends of the widths 1, 7, 8, 9, 63 and 64, signed and
-  unsigned, a division by zero, a recursion past 10 000 frames, a loop past its fuel, a read of
-  bytes never set.
-- [ ] `Session::entry`, `Session::interpret`, `hype interpret`, and the `run/` corpus on the
-  interpreter. `main` takes nothing until batch 14 gives it the heap and its effects. A case
-  prints through one external function the caller answers, `extern fn debug_i64(x: i64)`, until
-  a library can print; the cost is that function, deleted in batch 15.
 
 ## Batch 6: The first native executable
 
@@ -1309,6 +1298,27 @@ program exists to compile, as Ghuloum grows a compiler (research: Backends).
   package of several files, and the checker takes the mutations that were the parser's own
   test helper.
 
+- **Batch 5, what waits for its first reader.** A body is named by its `DefId`, in
+  `Program::mirs`, `Program::entry` and `Terminator::Call`, until batch 9 makes instances:
+  `Instance`, `BodyKey`, `Lazy<Mir>`, `Program::bodies` and `Program::mir` come with it. `Mir`
+  has no `StorageLive`, `StorageDead`, `Drop`, `Panic` or `Unreachable`, and a place only
+  `Field`; `Allocation` no `pointers`, `align` or `mutability`, and `Pointer` an allocation and
+  an offset with no `Origin`; `Outcome` no `Needs`, `Machine` no `memory`. Each comes with the
+  batch whose code reads it.
+- **Batch 5, a `Layout` is a size and an alignment.** A field's offset is a column of `Field`,
+  where the walk over the structs writes it, and not a list the layout names; nothing reads a
+  `Shape` before the backend passes a value in registers.
+- **Batch 5, the `Hir` is written as it is checked**, by `Program::check_with_hir`, where
+  `Program::dump_hir` read it afterwards: a body's `Hir` is dropped when its `Mir` is built.
+  Only a body with nothing wrong is written, and lowered.
+- **Batch 5, the exact `Mir` is a corpus**, `tests/mir/` with `.mir` beside each case, not
+  values built by hand: a body of twenty statements is read in the diff.
+- **Batch 5, the driver names what its run prints to**: `Session::interpret` takes the stream
+  and a text for what the compiler says, so a line is printed as the program prints it. A
+  package without a `fn main` is `None` of `Session::entry`, and no `NoMain`.
+- **Batch 5, a read of bytes never set is tested in `Memory`**: no checked program reaches one
+  before `unsafe` code can.
+
 ## Decisions
 
 Taken while the plan was carried out; each stays when its item is deleted.
@@ -1488,3 +1498,47 @@ Taken while the plan was carried out; each stays when its item is deleted.
   measured need is under 192 KiB (research: Tests).
 - **Two structs of one name print with their modules** in a mismatch, `a.Point` and `b.Point`:
   the one place two types read the same.
+- **What is written first runs first**: an operator's operands, a call's arguments and a struct
+  value's fields in the order written, and `a += b` reads `a` before `b` runs. As Java, whose
+  left operand "appears to be fully evaluated before any part of the right-hand operand", a
+  compound assignment's saved first (research: Semantics). Refused: Rust's compound assignment,
+  which runs the right side first for primitive types and the left first for others, and which
+  its own reference calls unusual. The lowering copies a place it has read to a local of its
+  own only where a later operand can assign, so `a + b` reads both where they are.
+- **An operation whose value is discarded still runs**: `(a + b).drop()` panics where `a + b`
+  does.
+- **`/` rounds toward zero, `%` has the sign of its left side, and the smallest number's
+  remainder by `-1` is zero**, as Go's (research: Semantics): the remainder fits, so nothing
+  overflowed. Its quotient does not fit and is a panic, as is a division by zero. Refused:
+  Rust's panic on that remainder, an overflow of a division nobody wrote.
+- **A shift panics on its count alone**: one below zero or not below the type's width, which
+  Rust counts as the overflow of a shift (research: Semantics). `<<` drops the bits it moves
+  out: a shift moves bits, and a program that wants them checked multiplies.
+- **A float follows IEEE 754 and never panics.**
+- **An integer is held extended to 64 bits, and stored in the low bytes of its 1, 2, 4 or 8**:
+  a read extends it again, so a narrow type's operations are one register's.
+- **A struct's fields lie in the order declared**, each at its alignment, the size padded to
+  the struct's and under 2⁶³, as `std::alloc::Layout::extend` and `pad_to_align` lay out a C
+  struct and bound it by `isize::MAX` (research: Pipeline). A larger struct is an error at its
+  name, and one that holds it has no layout and no second error.
+- **The interpreter's memory is a stack of allocations, one a local**, a pointer an allocation
+  and an offset and a byte a flag for whether it is set, as rustc's interpreter (research:
+  Pipeline): a read past a local or of padding is caught where it happens. The flags are a
+  byte each and not a `BitSet`, so a run of them is filled, tested and copied as a slice. An
+  allocation that ended keeps its buffers for the next call. The locals of all frames hold
+  8 MiB, a thread's stack on Linux, and `Outcome::TooDeep` is past it as past 10 000 frames.
+- **A body is lowered only when nothing is wrong with it**: no error reported while it was
+  checked, and no error type in it. So the lowering and the interpreter meet no `Error`.
+- **A block's number is the order it is entered in**, and a block nothing reaches, as after a
+  `return`, is left out: the lowering always has a block to write to, and the `Mir` holds what
+  runs.
+- **An `extern fn` takes and returns what a register passes**: numbers and `bool`, raw pointers
+  when they exist, and nothing or `Never` for a result. `DESIGN.md` states it. The narrower
+  rule, until a struct by value is asked for with the C layout it needs.
+- **`main` takes nothing and returns nothing until batch 14**, an error at its name otherwise:
+  nothing can hand it a heap or read its result yet.
+- **A run that the interpreter cannot go on with ends with status 1 and an `error:` line**: its
+  stack full, an external function it has none of, a stream it cannot write to. A panic is the
+  program's own end, `path:line:col: panic: message` and 101.
+- **The driver's tests are one binary**, `tests/hype.rs`: the `run/` corpus shares the helpers
+  that start `hype` and build a package on disk.

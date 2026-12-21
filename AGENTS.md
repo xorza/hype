@@ -16,7 +16,8 @@ one direction, each after the crates it uses:
 - **`hyperion_source`** — source files, positions in them, and the `Diagnostic` a reader sees.
 - **`hyperion_syntax`** — source text to tokens and to a tree: the lexer and the parser.
 - **`hyperion_sema`** — the program being compiled: its packages, modules and trees, what each
-  name in them stands for, each function's body with its types, and what is wrong with them.
+  name in them stands for, each function's body with its types and as the blocks it runs in,
+  what is wrong with them, and the interpreter that runs a program with nothing wrong.
 - **`hyperion_driver`** — the `hype` binary: the command line, every file read, and the order the
   stages run in.
 - **`hyperion_corpus`** — test support, a dev-dependency: a folder of cases with the expected
@@ -80,9 +81,11 @@ it fast.
   `tests/manifest/` hold a tree, `.ast`, for a case that parses, and for one that does not its
   errors as they print and the tree recovered, `.err`. `hyperion_sema`'s `tests/check/` holds
   each function's body with its types, `.hir`, for a case with no error, and its errors as they
-  print, `.err`, for one with any. A case there is a package: a line `//- world.map` starts the
-  module of that path, `//- package` the manifest, and what stands before the first is `main`,
-  as rust-analyzer's fixtures are split at
+  print, `.err`, for one with any; its `tests/mir/` holds the blocks each body runs in, `.mir`.
+  `hyperion_driver`'s `tests/run/` holds what `hype interpret` gives for a case, `.out`: what
+  the program prints, what the compiler says of how it ended, and the status. A case of these
+  three is a package: a line `//- world.map` starts the module of that path, `//- package` the
+  manifest, and what stands before the first is `main`, as rust-analyzer's fixtures are split at
   [`//- /path`](https://github.com/rust-lang/rust-analyzer/blob/master/crates/test-fixture/src/lib.rs).
 - **`gate-doctest` is a lane of its own**: `cargo test --tests` leaves doc examples out, and
   `--doc` runs nothing else.

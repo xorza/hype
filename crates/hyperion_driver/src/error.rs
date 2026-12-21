@@ -3,7 +3,8 @@ use std::fmt;
 use std::io;
 use std::path::PathBuf;
 
-use hyperion_source::SourceError;
+use hyperion_sema::{DefId, PanicKind, Undefined};
+use hyperion_source::{Location, SourceError};
 
 /// A command line that is no command.
 #[derive(Debug, PartialEq, Eq)]
@@ -64,4 +65,28 @@ impl fmt::Display for LoadError {
         };
         write!(f, "{}: error: {reason}", path.display())
     }
+}
+
+/// A run of a program in the interpreter that did not reach the end of its `main`.
+#[derive(Debug)]
+pub(crate) enum InterpretError {
+    Panicked {
+        kind: PanicKind,
+        at: Location,
+    },
+    Undefined {
+        what: Undefined,
+        at: Location,
+    },
+    /// More calls inside one another, or more bytes in their locals, than the interpreter
+    /// holds. `at` is the call.
+    TooDeep {
+        at: Location,
+    },
+    /// A call of an external function the interpreter has none of, by its name or its types.
+    NoExtern {
+        callee: DefId,
+    },
+    /// What the program printed could not be written.
+    Output(io::Error),
 }

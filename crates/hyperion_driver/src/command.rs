@@ -10,6 +10,10 @@ pub(crate) enum Command {
     Check {
         package: PathBuf,
     },
+    /// Run a package's program in the compiler's interpreter.
+    Interpret {
+        package: PathBuf,
+    },
     Help,
 }
 
@@ -18,8 +22,9 @@ impl Command {
 Usage: hype <command> [package]
 
 Commands:
-  check    Report every error in a package
-  help     Print this text
+  check        Report every error in a package
+  interpret    Run a package's program in the compiler
+  help         Print this text
 
 A package is a folder with a `package.hype` and a `src`: the current folder where none is named.
 ";
@@ -28,12 +33,13 @@ A package is a folder with a `package.hype` and a `src`: the current folder wher
     pub(crate) fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Self, UsageError> {
         let mut args = args.into_iter();
         let name = args.next().ok_or(UsageError::NoCommand)?;
+        let mut package = || {
+            let named = args.next();
+            named.map_or_else(|| PathBuf::from("."), PathBuf::from)
+        };
         let command = match name.to_str() {
-            Some("check") => Self::Check {
-                package: args
-                    .next()
-                    .map_or_else(|| PathBuf::from("."), PathBuf::from),
-            },
+            Some("check") => Self::Check { package: package() },
+            Some("interpret") => Self::Interpret { package: package() },
             Some("help" | "--help" | "-h") => Self::Help,
             _ => return Err(UsageError::UnknownCommand(name)),
         };
@@ -67,6 +73,18 @@ mod tests {
                 package: PathBuf::from(".")
             })
         );
+        assert_eq!(
+            parse(&["interpret", "games/pong"]),
+            Ok(Command::Interpret {
+                package: PathBuf::from("games/pong")
+            })
+        );
+        assert_eq!(
+            parse(&["interpret"]),
+            Ok(Command::Interpret {
+                package: PathBuf::from(".")
+            })
+        );
         for help in ["help", "--help", "-h"] {
             assert_eq!(parse(&[help]), Ok(Command::Help));
         }
@@ -86,6 +104,10 @@ mod tests {
         );
         assert_eq!(
             parse(&["check", "a", "b"]),
+            Err(UsageError::UnexpectedArgument(OsString::from("b")))
+        );
+        assert_eq!(
+            parse(&["interpret", "a", "b"]),
             Err(UsageError::UnexpectedArgument(OsString::from("b")))
         );
         assert_eq!(

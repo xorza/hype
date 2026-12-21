@@ -1,0 +1,12 @@
+//- package
+unsafe = true
+//- main
+extern fn debug_i64(x: i64)
+
+fn main() {
+    mut by = 2_i64
+    loop {
+        unsafe { debug_i64(100 / by) }
+        by -= 1
+    }
+}
