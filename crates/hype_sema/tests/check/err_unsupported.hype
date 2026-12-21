@@ -3,7 +3,7 @@ unsafe impl Send for Arena { }
 
 fn marks(a: &fn(&mut i32) + Sync, b: &dyn Shape + Send) { }
 
-fn types(a: &dyn Shape, b: *u8, c: [u8], e: fn(i32) -> i32, f: Str, g: Option) { }
+fn types(a: &dyn Shape, b: *u8, c: [u8], e: fn(i32) -> i32, f: Str) { }
 
 fn main() {
     let a = 'a'
@@ -19,8 +19,6 @@ fn main() {
     let m = a catch err { 3_i32 }
     if let n = a { }
     let p = 1_i32..2
-    let q = None
-    let r = Some(1_i32)
     let s = a.move()
     fail a
     with Clock = a { }

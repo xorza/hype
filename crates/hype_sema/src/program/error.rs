@@ -79,8 +79,8 @@ pub(crate) enum SemaError {
         item: LangItem,
         at: Location,
     },
-    /// An operator on a type of the program, at `at`, whose trait, the lang item `item`, no
-    /// package of the program declares.
+    /// The lang item `item`, which an operator calls or a name names at `at`, and no package
+    /// of the program declares.
     LangMissing {
         item: LangItem,
         at: Location,
@@ -363,6 +363,10 @@ pub(crate) enum SemaError {
     /// A value with no name in a struct, tuple or variant value, or a pattern with none in
     /// such a pattern.
     UnlabeledField {
+        at: Location,
+    },
+    /// A named value of `Some`, `Ok` or `Err`, whose one value has no name.
+    LabeledVariant {
         at: Location,
     },
     /// A named value among a call's arguments.
@@ -922,14 +926,19 @@ impl SemaError {
                 ),
                 at,
             ),
-            Self::LangMissing { item, at } => (
-                format!(
-                    "this operator is the trait marked `@lang({})`, which no package of the \
-                     program declares",
-                    item.marker()
-                ),
-                at,
-            ),
+            Self::LangMissing { item, at } => {
+                let what = match item.kind() {
+                    DefKind::Trait => "this operator calls the trait",
+                    _ => "this names the item",
+                };
+                (
+                    format!(
+                        "{what} marked `@lang({})`, which no package of the program declares",
+                        item.marker()
+                    ),
+                    at,
+                )
+            }
             Self::LangForm { at } => (
                 String::from(
                     "an item takes one `@lang(name)`, and an `impl` block of a built-in type \
@@ -1308,6 +1317,12 @@ impl SemaError {
             Self::SetTwice { at } => (format!("the field `{}` is written twice", text(at)), at),
             Self::UnlabeledField { at } => (
                 String::from("each field is written with its name, as `x: 0`"),
+                at,
+            ),
+            Self::LabeledVariant { at } => (
+                String::from(
+                    "`Some`, `Ok` and `Err` hold one value, written with no name: `Some(x)`",
+                ),
                 at,
             ),
             Self::LabeledArgument { at } => {

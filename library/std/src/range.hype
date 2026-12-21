@@ -1,0 +1,4 @@
+// The values from one to another.
+
+// `start..end`: from `start`, and before `end`.
+pub struct Range[T] { pub start: T, pub end: T }

@@ -1522,6 +1522,7 @@ impl<'p> Checker<'p> {
                 DefKind::Trait | DefKind::Effect => return self.error_expr(node),
                 DefKind::AssocType => unreachable!("an associated type is named after its type"),
             },
+            Named::Variant { def, variant } => return self.unit_variant(def, None, variant, node),
             Named::Builtin(Builtin::Unchecked) => return self.unsupported(node),
             Named::Module(_) | Named::Builtin(_) => {}
         }
@@ -2097,7 +2098,8 @@ impl<'p> Checker<'p> {
             Node::Name => {
                 let token = self.names.first_token(base);
                 let name = self.names.symbol(token);
-                if self.names.local(name).is_some() {
+                // `None` is a value, and `Some` a variant called.
+                if self.names.local(name).is_some() || self.names.is_lang_variant(token) {
                     return None;
                 }
                 let named = self.names.name(token);
@@ -2136,6 +2138,12 @@ impl<'p> Checker<'p> {
         let Ok(variant) = self.variant_named(def, name) else {
             return self.error_expr(node);
         };
+        self.unit_variant(def, written, variant, node)
+    }
+
+    /// A value of the variant at `variant` of `def`, which has no fields, with the generic
+    /// arguments `written`.
+    fn unit_variant(&mut self, def: DefId, written: Written, variant: u32, node: NodeId) -> ExprId {
         if self.has_fields(def, variant) {
             let at = self.names.at(node);
             let of = FieldsOwner::Variant { def, variant };
@@ -2340,6 +2348,45 @@ impl<'p> Checker<'p> {
             )),
             FieldsOf::Tuple(ty) => Some(self.names.program.field_count(ty)),
         }
+    }
+
+    /// The type of the one field of `of`, where it is a variant of the library's `Option` or
+    /// `Result`, which `DESIGN.md` writes with no name: `Some(x)`. `None` for any other.
+    fn positional_field(&mut self, of: FieldsOf) -> Option<TyId> {
+        let FieldsOf::Variant { ty, variant } = of else {
+            return None;
+        };
+        let TyKind::Adt { def, args } = self.kind(ty) else {
+            unreachable!("a variant is an enum's");
+        };
+        self.names.program.lang.item_of(def)?;
+        let fields = self.names.program.variant_fields(ty, variant);
+        let [field] = fields else {
+            unreachable!("a lang enum's variant with fields has one, as its shape is checked");
+        };
+        let declared = field.ty;
+        Some(self.declared(declared, args))
+    }
+
+    /// The one value written of a variant whose value has no name, of `args` at `node`, as
+    /// `x` of `Some(x)`; `None` where it is not one value with no name, which is reported.
+    fn positional_arg(&mut self, args: NodeList, node: NodeId) -> Option<NodeId> {
+        if args.len() != 1 {
+            let at = self.names.at(node);
+            self.names.error(SemaError::ArgumentCount {
+                expected: 1,
+                found: args.len(),
+                at,
+            });
+            return None;
+        }
+        let arg = self.names.nth(args, 0);
+        if let Node::Labeled { name, .. } = self.names.node(arg) {
+            let at = self.names.at_token(name);
+            self.names.error(SemaError::LabeledVariant { at });
+            return None;
+        }
+        Some(arg)
     }
 
     /// The name of the field at a position of a struct, a variant or a tuple.
@@ -2654,6 +2701,13 @@ impl<'p> Checker<'p> {
             }
             Node::Name | Node::Bracket { .. } => match self.named_before_dot(callee) {
                 Some((named, written)) => named.map(|named| (named, written)),
+                None if self.names.node(callee) == Node::Name
+                    && self.names.is_lang_variant(self.names.first_token(callee)) =>
+                {
+                    self.names
+                        .name(self.names.first_token(callee))
+                        .map(|named| (named, None))
+                }
                 None if self.names.node(callee) == Node::Name => {
                     self.expected(Expected::Function, callee);
                     Err(Reported(()))
@@ -2676,6 +2730,9 @@ impl<'p> Checker<'p> {
                 DefKind::Trait | DefKind::Effect | DefKind::Comptime => {}
                 DefKind::AssocType => unreachable!("an associated type is named after its type"),
             },
+            Ok((Named::Variant { def, variant }, _)) => {
+                return self.variant_value(def, None, variant, args, node);
+            }
             Ok((Named::Builtin(Builtin::Unchecked), _)) => {
                 self.names.unsupported(callee);
             }
@@ -2812,6 +2869,7 @@ impl<'p> Checker<'p> {
                     TyKind::Float(ty)
                 }
                 Named::Builtin(Builtin::Bool) if written.is_none() => TyKind::Bool,
+                Named::Variant { .. } => unreachable!("a variant is a value before a dot"),
                 // The other types of the language take functions with the blocks of some
                 // arguments of a type.
                 Named::Module(_) | Named::Builtin(_) => {
@@ -3050,13 +3108,28 @@ impl<'p> Checker<'p> {
             def,
             args: adt_args,
         });
-        let (inits, _) = self.inits(FieldsOf::Variant { ty, variant }, args, node);
+        let (inits, is_known) = self.inits(FieldsOf::Variant { ty, variant }, args, node);
+        if !is_known {
+            self.forget_args(adt_args);
+            return self.push(Expr::Variant { variant, inits }, self.error, node);
+        }
         self.push(Expr::Variant { variant, inits }, ty, node)
     }
 
     /// The `Init`s of a value of a struct or a variant, `of`, each field set once by name, and
     /// whether its fields are known.
     fn inits(&mut self, of: FieldsOf, args: NodeList, node: NodeId) -> (IdList<Expr>, bool) {
+        if let Some(ty) = self.positional_field(of) {
+            let Some(arg) = self.positional_arg(args, node) else {
+                self.arguments_alone(args);
+                return (IdList::default(), false);
+            };
+            let value = self.expr(arg, Expect::Type(ty));
+            let init = self.push(Expr::Init { field: 0, value }, ty, arg);
+            let mark = self.stack.len();
+            self.stack.push(init);
+            return (self.take_list(mark), true);
+        }
         let field_count = self.fields_len(of);
         let set_mark = self.set_fields.len();
         self.set_fields

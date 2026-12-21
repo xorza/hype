@@ -46,6 +46,18 @@ src/main.hype:46:7: error: `u8` has no method `abs`
 src/main.hype:47:9: error: `i32` has no method `max`
     i32.max(n, n)
         ^^^
+src/main.hype:50:10: error: `Some`, `Ok` and `Err` hold one value, written with no name: `Some(x)`
+    Some(value: n).drop()
+         ^^^^^
+src/main.hype:51:5: error: expected 1 argument, found 2
+    Some(n, n).drop()
+    ^^^^^^^^^^
+src/main.hype:52:5: error: expected 1 argument, found 0
+    Option[i32].Some().drop()
+    ^^^^^^^^^^^^^^^^^^
+src/main.hype:56:13: error: expected a type
+fn typed(x: None) { }
+            ^^^^
 src/other.hype:3:10: error: `Option` is already declared
 pub enum Option[T] { Some { value: T }, None }
          ^^^^^^

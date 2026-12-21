@@ -1,0 +1,24 @@
+src/main.hype:3:25: error: this names the item marked `@lang(option)`, which no package of the program declares
+fn names(flag: bool) -> Option[i32] {
+                        ^^^^^^
+src/main.hype:4:16: error: this names the item marked `@lang(option)`, which no package of the program declares
+    let none = None
+               ^^^^
+src/main.hype:5:16: error: this names the item marked `@lang(option)`, which no package of the program declares
+    let some = Some(1_i32)
+               ^^^^
+src/main.hype:6:17: error: this names the item marked `@lang(result)`, which no package of the program declares
+    let result: Result[i32, bool] = Ok(1_i32)
+                ^^^^^^
+src/main.hype:6:37: error: this names the item marked `@lang(result)`, which no package of the program declares
+    let result: Result[i32, bool] = Ok(1_i32)
+                                    ^^
+src/main.hype:8:9: error: this names the item marked `@lang(option)`, which no package of the program declares
+        Some(n) => n,
+        ^^^^
+src/main.hype:9:9: error: this names the item marked `@lang(option)`, which no package of the program declares
+        None => 0_i32,
+        ^^^^
+src/main.hype:13:14: error: `Vec` is not declared
+fn listed(v: Vec[i32]) { }
+             ^^^

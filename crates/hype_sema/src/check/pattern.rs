@@ -82,6 +82,15 @@ impl Checker<'_> {
         match self.names.node(node) {
             Node::Paren { inner } => self.pattern(inner, ty),
             Node::Wildcard => self.push_pat(Pat::Wild, ty, node),
+            Node::Name if self.names.is_lang_variant(self.names.first_token(node)) => {
+                match self.names.name(self.names.first_token(node)) {
+                    Ok(Named::Variant { def, variant }) => {
+                        self.unit_variant_pattern(def, None, variant, ty, node)
+                    }
+                    Ok(_) => unreachable!("`Some` names a variant"),
+                    Err(Reported(())) => self.push_pat(Pat::Wild, self.error, node),
+                }
+            }
             Node::Name => self.bind(self.names.first_token(node), Mutability::Shared, ty, node),
             Node::MutBind { name } => self.bind(name, Mutability::Mutable, ty, node),
             Node::Int | Node::Float => self.literal_pattern(node, node, false, ty),
@@ -145,19 +154,7 @@ impl Checker<'_> {
                     def,
                     variant,
                     written,
-                }) => {
-                    let Ok((_, ty)) = self.pattern_adt(def, written, ty, node) else {
-                        return self.push_pat(Pat::Wild, self.error, node);
-                    };
-                    if self.has_fields(def, variant) {
-                        let at = self.names.at(node);
-                        let of = FieldsOwner::Variant { def, variant };
-                        self.names.error(SemaError::VariantForm { of, at });
-                        return self.push_pat(Pat::Wild, self.error, node);
-                    }
-                    let fields = IdList::default();
-                    self.push_pat(Pat::Variant { variant, fields }, ty, node)
-                }
+                }) => self.unit_variant_pattern(def, written, variant, ty, node),
                 // A struct's value names its fields.
                 Ok(Constructor::Struct { def, .. }) => {
                     let at = self.names.at(node);
@@ -176,6 +173,29 @@ impl Checker<'_> {
                 self.push_pat(Pat::Wild, self.error, node)
             }
         }
+    }
+
+    /// `Shape.Empty` or `None`: the variant at `variant` of `def`, which has no fields, with
+    /// the generic arguments `written`, matched against a value of `ty`.
+    fn unit_variant_pattern(
+        &mut self,
+        def: DefId,
+        written: Written,
+        variant: u32,
+        ty: TyId,
+        node: NodeId,
+    ) -> PatId {
+        let Ok((_, ty)) = self.pattern_adt(def, written, ty, node) else {
+            return self.push_pat(Pat::Wild, self.error, node);
+        };
+        if self.has_fields(def, variant) {
+            let at = self.names.at(node);
+            let of = FieldsOwner::Variant { def, variant };
+            self.names.error(SemaError::VariantForm { of, at });
+            return self.push_pat(Pat::Wild, self.error, node);
+        }
+        let fields = IdList::default();
+        self.push_pat(Pat::Variant { variant, fields }, ty, node)
     }
 
     /// The type a pattern that names its own, `named`, matches where a value of `ty` is
@@ -286,6 +306,13 @@ impl Checker<'_> {
             Named::Def(def) if self.names.program.defs[def].kind == DefKind::Struct => {
                 Ok(Constructor::Struct { def, written })
             }
+            // A variant takes no arguments of its own.
+            Named::Variant { .. } if written.is_some() => Err(self.names.unsupported(callee)),
+            Named::Variant { def, variant } => Ok(Constructor::Variant {
+                def,
+                variant,
+                written: None,
+            }),
             _ => {
                 self.expected(Expected::Type, callee);
                 Err(Reported(()))
@@ -376,6 +403,18 @@ impl Checker<'_> {
     /// A pattern of every field of a struct, a variant or a tuple, `of`, each named once:
     /// `fields` as written, `ty` the type matched.
     fn fields_pattern(&mut self, of: FieldsOf, fields: NodeList, ty: TyId, node: NodeId) -> PatId {
+        if let Some(field_ty) = self.positional_field(of) {
+            let FieldsOf::Variant { variant, .. } = of else {
+                unreachable!("a value with no name is a variant's");
+            };
+            let Some(field) = self.positional_arg(fields, node) else {
+                self.patterns_alone(fields);
+                return self.push_pat(Pat::Wild, self.error, node);
+            };
+            let pat = self.pattern(field, field_ty);
+            let fields = self.pat_lists.push(&[pat]);
+            return self.push_pat(Pat::Variant { variant, fields }, ty, node);
+        }
         let count = self.fields_len(of);
         let slots = self.pat_slots.len();
         self.pat_slots

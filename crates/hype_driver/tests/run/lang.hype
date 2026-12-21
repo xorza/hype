@@ -4,23 +4,22 @@ unsafe = true
 dependencies = (core: (path: "core"))
 //- main
 use core.array
-use core.option
 
 unsafe extern fn debug_i64(x: i64)
 
 fn say(x: i64) { unsafe { debug_i64(x) } }
 
 // A method a library gives `i64`, called on a value and through the type, and its `Option`,
-// which a later batch names with no `use`.
+// named with no `use`.
 fn main() {
     let n = -7_i64
     say(n.abs())
     say(i64.abs(3))
     say(n.clamp(-5, 5))
-    let found = if n.is_negative() { option.Option.Some(value: n) } else { option.Option.None }
+    let found = if n.is_negative() { Some(n) } else { None }
     match found {
-        option.Option.Some(value) => say(value),
-        option.Option.None => say(0),
+        Some(value) => say(value),
+        None => say(0),
     }
     let table = [4_i64, 5, 6]
     say(array.sum(&table))

@@ -1,0 +1,8 @@
+// Values one after another.
+
+// What gives the values, one a call, until it gives `None`.
+pub trait Iterator {
+    type Item
+
+    fn next(self: &mut Self) -> Option[Self.Item]
+}

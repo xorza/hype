@@ -18,7 +18,7 @@ use crate::program::error::{ArgOf, Expected, SemaError};
 use crate::program::field::Field;
 use crate::program::generic_param::{GenericKind, GenericParam, Held, TyDefault};
 use crate::program::impl_block::{ImplBlock, ImplId, ImplMark, ImplOf, Owner};
-use crate::program::lang::LangMarker;
+use crate::program::lang::{LangItem, LangMarker};
 use crate::program::lazy::Lazy;
 use crate::program::module::{Entity, Import, ModuleId};
 use crate::program::must_close::MustClose;
@@ -128,6 +128,13 @@ pub(crate) enum SelfOf {
 pub(crate) enum Named {
     Module(ModuleId),
     Def(DefId),
+    /// `Some`, `None`, `Ok` or `Err`: the variant at `variant` of the library's enum `def`.
+    Variant {
+        def: DefId,
+        variant: u32,
+    },
+    /// A name the language declares, but the library's items, which are named as a `Def` or a
+    /// `Variant`.
     Builtin(Builtin),
 }
 
@@ -471,9 +478,36 @@ impl<'p> Resolver<'p> {
                 Some(Err(reported)) => Err(reported),
                 None => Err(self.error(SemaError::SelfOutsideImpl { at })),
             },
+            Some(Builtin::Lang(item)) => self.lang_def(item, at).map(Named::Def),
+            Some(Builtin::LangVariant(item)) => {
+                let def = self.lang_def(item, at)?;
+                self.enum_variants(def)?;
+                // A lang enum of another shape is reported.
+                let variant = self.program.variant_indices.get(&(def, name));
+                variant
+                    .map(|&variant| Named::Variant { def, variant })
+                    .ok_or(Reported(()))
+            }
             Some(builtin) => Ok(Named::Builtin(builtin)),
             None => Err(self.error(SemaError::Unresolved { at })),
         }
+    }
+
+    /// The library's item `item`, named at `at`: an error where no package declares it.
+    fn lang_def(&mut self, item: LangItem, at: Location) -> Result<DefId, Reported> {
+        match self.program.lang.get(item) {
+            Some(def) => Ok(def),
+            None => Err(self.error(SemaError::LangMissing { item, at })),
+        }
+    }
+
+    /// Whether the name at `token`, which no binding has, is `Some`, `None`, `Ok` or `Err`:
+    /// a pattern that writes one matches the variant, as no binding is named so.
+    pub(crate) fn is_lang_variant(&self, token: TokenId) -> bool {
+        matches!(
+            Builtin::from_name(self.token_text(token)),
+            Some(Builtin::LangVariant(_))
+        )
     }
 
     /// The item of `module` named at `token`, which this module may name.
@@ -736,6 +770,9 @@ impl<'p> Resolver<'p> {
             Ok(Named::Builtin(Builtin::SelfType)) => {
                 unreachable!("`Self` is named as the struct it stands for")
             }
+            Ok(Named::Builtin(Builtin::Lang(_) | Builtin::LangVariant(_))) => {
+                unreachable!("the library's items are named as they are")
+            }
             Ok(Named::Builtin(Builtin::Array)) => unreachable!("read above"),
             Ok(Named::Def(def)) => match self.program.defs[def].kind {
                 DefKind::Fn | DefKind::ExternFn => self.not_a_type(node),
@@ -744,7 +781,7 @@ impl<'p> Resolver<'p> {
                 DefKind::Struct | DefKind::Enum => unreachable!("read above"),
                 DefKind::AssocType => unreachable!("an associated type is named after its type"),
             },
-            Ok(Named::Module(_)) => self.not_a_type(node),
+            Ok(Named::Module(_) | Named::Variant { .. }) => self.not_a_type(node),
             Err(Reported(())) => TyKind::Error,
         };
         self.intern(ty)
@@ -1052,7 +1089,9 @@ impl<'p> Resolver<'p> {
                     Some(_) => Err(self.value_arg_error(node, ty)),
                     None => match self.name(token)? {
                         Named::Def(def) => self.comptime_arg(def, node, ty),
-                        Named::Module(_) | Named::Builtin(_) => Err(self.value_arg_error(node, ty)),
+                        Named::Module(_) | Named::Variant { .. } | Named::Builtin(_) => {
+                            Err(self.value_arg_error(node, ty))
+                        }
                     },
                 };
             }
@@ -1228,7 +1267,9 @@ impl<'p> Resolver<'p> {
         };
         match self.name(self.first_token(node))? {
             Named::Module(module) => Ok(module),
-            Named::Def(_) | Named::Builtin(_) => Err(self.unsupported(node)),
+            Named::Def(_) | Named::Variant { .. } | Named::Builtin(_) => {
+                Err(self.unsupported(node))
+            }
         }
     }
 

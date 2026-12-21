@@ -1,0 +1,13 @@
+// The library's names in a program that names no library, and a name the language does not
+// give a file with no `use`.
+fn names(flag: bool) -> Option[i32] {
+    let none = None
+    let some = Some(1_i32)
+    let result: Result[i32, bool] = Ok(1_i32)
+    match some {
+        Some(n) => n,
+        None => 0_i32,
+    }
+}
+
+fn listed(v: Vec[i32]) { }

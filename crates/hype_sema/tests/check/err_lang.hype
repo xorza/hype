@@ -45,8 +45,15 @@ fn calls(n: i32, u: u8, a: Array[u8, 2]) {
     a.len()
     u.abs()
     i32.max(n, n)
-    Option.Some(value: n).drop()
+    Option.Some(n).drop()
+    // The value of `Some` has no name, and is one.
+    Some(value: n).drop()
+    Some(n, n).drop()
+    Option[i32].Some().drop()
 }
+
+// A variant is no type.
+fn typed(x: None) { }
 //- other
 // The second of one item; one of another shape; one not marked.
 @lang(option)

@@ -37,6 +37,26 @@ fn methods(n: i32, r: &i32) -> bool {
 }
 
 fn options(flag: bool) -> Option[i32] {
-    let ok: Result[i32, bool] = Result.Ok(value: 1)
-    if flag { Option.Some(value: 2) } else { Option[i32].None }
+    let ok: Result[i32, bool] = Result.Ok(1)
+    if flag { Option.Some(2) } else { Option[i32].None }
+}
+//- other
+// The library's names with no `use`, in a module that declares none of them.
+fn names(flag: bool) -> Result[Option[i32], bool] {
+    let some = Some(1_i32)
+    let none: Option[i32] = None
+    match some {
+        Some(n) => {
+            if flag { Err(n == 1) } else { Ok(none.move()) }
+        },
+        None => Ok(Some(2)),
+    }
+}
+
+fn matched(r: Result[i32, bool]) -> i32 {
+    match r {
+        Ok(n) => n,
+        Err(true) => 1,
+        Err(false) => 0,
+    }
 }

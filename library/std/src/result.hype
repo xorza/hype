@@ -1,0 +1,16 @@
+// A value, or the error that stood in its way.
+
+// `Ok(x)` or `Err(e)`, which a file names with no `use`.
+@lang(result)
+pub enum Result[T, E] { Ok { value: T }, Err { error: E } }
+
+impl[T, E] Result[T, E] {
+    pub fn is_ok(self: &Self) -> bool {
+        match *self {
+            Ok(_) => true,
+            Err(_) => false,
+        }
+    }
+
+    pub fn is_err(self: &Self) -> bool { !self.is_ok() }
+}

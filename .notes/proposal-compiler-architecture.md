@@ -2057,9 +2057,6 @@ The batches follow what each stands on, and three things come before their first
 
 ## Batch 11: Options, results and iteration
 
-- [ ] `std`: `option`, `result`, `convert`, `iter`, `range`; `Option`, `Result`, `None`, `Some`,
-  `Ok` and `Err` resolved with no `use`, to the `@lang` items. Tests: each of the six resolved
-  in a file with no `use`; `Vec` unresolved in one; a program with no library that names `None`.
 - [ ] `Option`'s and `Result`'s parameters marked `@must_close`, their impls in two blocks.
   Tests: `unwrap` on an `Option` of a must-close value allowed and `unwrap_or` not found; a
   method in both blocks; an `Option` of one left unclosed; `else` and `if let` on a `Result`
@@ -2522,8 +2519,7 @@ The batches follow what each stands on, and three things come before their first
   has no `len()`. An array's function is called on a value alone: `Array[i32, 3].len(&a)` and
   `Self.len(a)` in a built-in type's block are `Unsupported`, where `i32.abs(n)` is not.
 - **Batch 10a, `@lang(option)`'s shape is its parameters and its variants**, each variant's one
-  field of its parameter; the field's name is the library's, as `DESIGN.md`'s positional
-  `Some(x)` is decided with `Option` in 11.
+  field of its parameter; the field's name is the library's, which no program writes.
 - **Batch 10b, traits land without what waits on other items**: `std.cmp.Eq` has no default
   `eq`, which `DESIGN.md` writes with reflection, in 16; a trait's
   parameter takes no default, so `ops` is `Add[Rhs]` with no `= Self` until operators need it.
@@ -3005,3 +3001,15 @@ Taken while the plan was carried out; each stays when its item is deleted.
   them. Refused: Rust's order, the value before the place
   ([reference: assignment](https://doc.rust-lang.org/reference/expressions/operator-expr.html#assignment-expressions)),
   a second order for one operator. Cost: `let top = grid[1]` first.
+- **Batch 11, the library's six names resolve after a module's own**: `Option`, `Result`,
+  `Some`, `None`, `Ok` and `Err` are the language's names, which `DESIGN.md` gives every file
+  and no item but the `@lang` one declares, so a module's item or `use` is looked up first and
+  the lang item last; a program whose packages declare none is told so where it names one, as
+  Rust's prelude is a scope below a module's own
+  ([reference: preludes](https://doc.rust-lang.org/reference/names/preludes.html)). A pattern
+  `None` matches the variant, as no binding is named so. Refused: a `use` the compiler writes
+  into each file, a second spelling of the lookup.
+- **Batch 11, a lang variant's one value is written with no name, and only so**: `Some(x)`,
+  `Option.Some(x)` and the pattern `Ok(n)`, where `Some(value: x)` is an error, as `DESIGN.md`
+  makes these the exception to named variant data. Refused: both forms, two spellings of one
+  value.

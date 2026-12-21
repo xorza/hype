@@ -1,5 +1,7 @@
 use hype_syntax::NumberType;
 
+use crate::program::lang::LangItem;
+
 /// A name the language declares: a file sees it without `use`, and no program declares it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Builtin {
@@ -11,6 +13,11 @@ pub(crate) enum Builtin {
     Array,
     /// `Self`: in an `impl` block, the type the block is for.
     SelfType,
+    /// `Option` or `Result`: the library's item that `@lang` marks.
+    Lang(LangItem),
+    /// `Some`, `None`, `Ok` or `Err`: a variant of the library's `Option` or `Result`, by
+    /// its name.
+    LangVariant(LangItem),
     /// One the compiler does not check yet.
     Unchecked,
 }
@@ -23,9 +30,11 @@ impl Builtin {
             "Str" => Self::Str,
             "Array" => Self::Array,
             "Self" => Self::SelfType,
-            "char" | "Fmt" | "Type" | "Option" | "Result" | "Some" | "None" | "Ok" | "Err" => {
-                Self::Unchecked
-            }
+            "Option" => Self::Lang(LangItem::Option),
+            "Result" => Self::Lang(LangItem::Result),
+            "Some" | "None" => Self::LangVariant(LangItem::Option),
+            "Ok" | "Err" => Self::LangVariant(LangItem::Result),
+            "char" | "Fmt" | "Type" => Self::Unchecked,
             _ => Self::Number(NumberType::from_name(name)?),
         })
     }
@@ -61,10 +70,24 @@ mod tests {
                 "{name}"
             );
         }
-        for name in [
-            "char", "Fmt", "Type", "Option", "Result", "Some", "None", "Ok", "Err",
-        ] {
+        for name in ["char", "Fmt", "Type"] {
             assert_eq!(Builtin::from_name(name), Some(Builtin::Unchecked), "{name}");
+        }
+        assert_eq!(
+            Builtin::from_name("Result"),
+            Some(Builtin::Lang(LangItem::Result))
+        );
+        for (name, item) in [
+            ("Some", LangItem::Option),
+            ("None", LangItem::Option),
+            ("Ok", LangItem::Result),
+            ("Err", LangItem::Result),
+        ] {
+            assert_eq!(
+                Builtin::from_name(name),
+                Some(Builtin::LangVariant(item)),
+                "{name}"
+            );
         }
         // A width outside 1 to 64 is a plain name, and so is another spelling.
         for name in [

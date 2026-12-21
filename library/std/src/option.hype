@@ -1,0 +1,16 @@
+// A value that may be absent.
+
+// `Some(x)` or `None`, which a file names with no `use`.
+@lang(option)
+pub enum Option[T] { Some { value: T }, None }
+
+impl[T] Option[T] {
+    pub fn is_some(self: &Self) -> bool {
+        match *self {
+            Some(_) => true,
+            None => false,
+        }
+    }
+
+    pub fn is_none(self: &Self) -> bool { !self.is_some() }
+}
