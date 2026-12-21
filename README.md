@@ -1,4 +1,4 @@
-<p align="center"><img src="assets/logo.svg" alt="Hyperion logo" width="128" height="128"></p>
+<p align="center"><img src="assets/logo.svg" alt="Hyperion logo" width="196" height="196"></p>
 
 # Hyperion
 
