@@ -110,6 +110,21 @@ Facts the architecture proposal cites. Each names its source; nothing here is a 
   types"; `!` is "Bitwise NOT" on an integer and "Logical NOT" on a `bool`; `& | ^` take integers
   and `bool`, `<< >>` integers
   ([reference: operator expressions](https://doc.rust-lang.org/reference/expressions/operator-expr.html)).
+- **Rust's operators by what they do with an operand**: the arithmetic and bit operators call a
+  trait method that takes both by value, `Add::add(self, rhs)`, while the comparisons
+  "implicitly take shared borrows of their operands"; `a[b]` is `*Index::index(&a, b)`, or
+  `*IndexMut::index_mut(&mut a, b)` "in a mutable place expression context"; and a compound
+  assignment on a type of the program calls its own trait, as `AddAssign::add_assign(&mut a, b)`
+  ([reference: operator expressions](https://doc.rust-lang.org/reference/expressions/operator-expr.html),
+  [index expressions](https://doc.rust-lang.org/reference/expressions/array-expr.html#array-and-slice-indexing-expressions)).
+- **C# read a compound assignment through the binary operator until version 14**: "Before C# 14,
+  the compound operators can't be overloaded. Overloading the corresponding binary operator
+  implicitly overloads the corresponding compound assignment operator"; version 14 lets a type
+  declare one, as `public void operator +=(Fraction operand)`
+  ([operator overloading](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/operators/operator-overloading)).
+- **Rust's derive bounds each type parameter by the derived trait**: `#[derive(PartialEq)]` on
+  `struct Foo<T>` gives `impl<T: PartialEq> PartialEq for Foo<T>`
+  ([reference: derive](https://doc.rust-lang.org/reference/attributes/derive.html)).
 - **Zig refuses a name that hides another**: "Identifiers are never allowed to "hide" other
   identifiers by using the same name"
   ([Zig: shadowing](https://ziglang.org/documentation/master/#Shadowing)).

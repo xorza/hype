@@ -254,7 +254,7 @@ states each as the language's rule; this section keeps the reasons and the sourc
   lifetime syntax. It is written as a function that returns a new value,
   `fn with_input(s: &Str) -> Parser`, which `DESIGN.md`'s first rule covers. A generic
   container is untouched: `v.push(x)` on a `Vec[&Str]` passes a `T`, and the type carries the
-  region. As Rust with every lifetime elided. Refused: a fifth rule that ties a `&mut`
+  region. As Rust with every lifetime elided. Refused: one more rule, which ties a `&mut`
   parameter's references to every other reference parameter, errors at callers for references
   never stored; relations inferred from the body, which a signature then no longer shows,
   against `DESIGN.md`'s goal. Cost: no setter in place for a borrowed field.
@@ -304,6 +304,97 @@ states each as the language's rule; this section keeps the reasons and the sourc
   value. This is `comptime`'s fourth position, beside a binding, `if` and `for`. Refused: a bare
   `N: usize`, told from a bound by whether a type or a trait follows the colon; `const N: usize`,
   Rust's, a keyword used nowhere else.
+- **A type parameter's default is written `A = Heap`**, after its bound where it has one,
+  `A: Alloc = Heap`, on the last type parameters of a struct or an enum alone:
+  `struct Vec[T, A = Heap]`. A type written with fewer arguments takes it, as `Vec[String]` in
+  a signature, a field or an annotation; in an expression an omitted argument is inferred
+  inside the statement and never defaulted, so `Vec.new(&arena)` and `Vec[i32].new(alloc)`
+  take their allocator from the argument, as `DESIGN.md` writes them. As Rust's
+  `struct Vec<T, A: Allocator = Global>`, whose defaults stand on types alone and take no part
+  in inference
+  ([reference: generic parameters](https://doc.rust-lang.org/reference/items/generics.html)).
+  Refused: a default taken in expressions too, where `Vec[i32].new(&arena)` is a mismatch and
+  `Vec.new(&arena)` is not; no defaults, `Vec[String, Heap]` in every signature. Cost:
+  `Vec[i32]` is a type on the heap where a type stands and a path with its allocator inferred
+  in an expression.
+- **A reference to an array is taken where one to a slice is expected**: `total(&buf)`,
+  `read(&mut buf)` and `sum(&[1, 2, 3])`, a `&Array[T, N]` where the place states `&[T]` and a
+  `&mut Array[T, N]` where it states `&mut [T]`: an argument, an annotated `let`, a field, a
+  returned value. Nowhere else: a generic `T` stays the array, and method lookup converts
+  nothing. As Rust's coercion of `[T; N]` to `[T]`
+  ([reference: type coercions](https://doc.rust-lang.org/reference/type-coercions.html)) and
+  Zig's of `*[N]T` to `[]T`
+  ([Zig: type coercion](https://ziglang.org/documentation/master/#Type-Coercion-Slices-Arrays-and-Pointers)).
+  Refused: `&buf[..]` written at each call, as Go's `a[:]`
+  ([Go specification: slice expressions](https://go.dev/ref/spec#Slice_expressions)), four
+  characters on the commonest use of a fixed array, and `sum(&[1, 2, 3][..])` for a literal.
+  Cost: a change of shape, one word to two, that nobody writes, and that cannot be taken back.
+- **A bound is one trait or several joined by `+`, and a trait bounds `Self` the same way**:
+  `fn show_all[T: Eq + Show]`, `trait Ord: Eq { … }`. An impl of `Ord` for a type needs its
+  impl of `Eq`, and inside `Ord` and under `T: Ord` what `Eq` declares is there, its
+  associated types too. As Rust's bounds and supertraits
+  ([reference: traits](https://doc.rust-lang.org/reference/items/traits.html#supertraits)),
+  Swift's protocol inheritance and Haskell's superclasses. Refused: every trait alone, where a
+  default method of `Ord` cannot call `==` and a trait cannot build on another's associated
+  type. Cost: the solver follows a trait's own bounds, a `dyn Ord` table holds `Eq`'s methods,
+  and traits that bound each other in a circle are an error.
+- **A derive bounds each type parameter by its trait**: `@derive(Eq) struct Pair[T]` is
+  `impl[T: Eq] Eq for Pair[T] {}`, the trait joined to a bound the parameter has, and a value
+  parameter bound by nothing. An impl of `Copy`, derived or written, is refused where a field
+  is not copied under its bounds. As Rust's derive, `impl<T: PartialEq> PartialEq for Foo<T>`
+  ([reference: derive](https://doc.rust-lang.org/reference/attributes/derive.html)), and its
+  E0204. Refused: the empty impl with no bound, `DESIGN.md`'s sentence to the letter, where
+  `Pair[String]` is copied and a `U: Eq` that `Pair[File]` meets fails inside `eq`; a bound on
+  each field's type, the most precise, which no source spells, which changes with a private
+  field, and which reasons in a circle for a type that holds itself in a `Box`. Cost:
+  `struct Ref[T] { r: &T }` derives a `Copy` that asks `T: Copy`, and the impl without it is
+  written by hand.
+- **A comparison borrows its operands, and every other operator takes them**: the methods
+  behind `== != < <= > >=` take `&Self`, so `a == b` on two `String`s is written bare, as
+  `DESIGN.md`'s `Eq` compares fields. The method of any other operator takes its operands by
+  value, and an operand is an argument: a bare name that is not copied is an error, written
+  `a.move() + b.move()`, or `&a + &b` where the type implements the operator for `&Matrix`. A
+  value given away can hand its buffer to the result. As Rust's `Add::add(self, rhs)`, where
+  comparisons "implicitly take shared borrows of their operands"
+  ([reference: operator expressions](https://doc.rust-lang.org/reference/expressions/operator-expr.html#comparison-operators)).
+  Refused: every operator borrowing, where a sum is always a new value and no type offers one
+  that consumes; the left operand a receiver and the right an argument, two sides of `+` that
+  read apart and one consumed with no mark. Cost: `a + b` on two matrices does not compile as
+  written.
+- **`a += b` on a type of the program is a trait of its own**, one for each compound
+  assignment: `fn add_assign(self: &mut Self, other: Rhs)`, `a` borrowed in two phases as a
+  receiver is and `b` an argument. It changes the value where it lies, on a field and through
+  a `&mut` alike, and what is written first still runs first. Where a type has `+` and no such
+  trait, `a += b` is an error. As Rust's `AddAssign`
+  ([std: `AddAssign`](https://doc.rust-lang.org/std/ops/trait.AddAssign.html)); C# read
+  `x += y` through `+` alone until its version 14 added compound assignment a type declares
+  ([C#: operator overloading](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/operators/operator-overloading)).
+  Refused: `a = a + b` made by the compiler, where `+` takes `a` by value, so `a` is taken out
+  of a place behind a `&mut` and written back, a move no program can write, with `b` evaluated
+  first; the trait where it exists and `a = a + b` elsewhere, as Python and Kotlin, two routes
+  to one result. Cost: a type that wants both writes both, and nothing holds them to agree.
+- **A type gives `a[i]` by two traits, and the use of the place picks one**:
+  `trait Index[I] { type Output; fn index(self: &Self, i: I) -> &Self.Output }` and
+  `trait IndexMut[I]: Index[I] { fn index_mut(self: &mut Self, i: I) -> &mut Self.Output }`.
+  `a[i]` is the place `*a.index(i)` where it is read or borrowed by `&`, and
+  `*a.index_mut(i)` where it is assigned, borrowed by `&mut` or the receiver of a `&mut`
+  method. A type that is only read implements the first; a range for `I` gives a slice,
+  `v[1..3]`; `let x = v[0]` copies, and a value that is not copied is not moved out. Arrays
+  and slices stay the compiler's. As Rust's `Index` and `IndexMut`
+  ([reference: index expressions](https://doc.rust-lang.org/reference/expressions/array-expr.html#array-and-slice-indexing-expressions)).
+  Refused: one trait with both methods, where a view that is only read has no `a[i]`; values
+  through `get` and `set`, as Swift's subscripts, where `DESIGN.md`'s `&v[0]` and
+  `&mut players[i]` have nothing to borrow. Cost: two impls for a container that is changed.
+- **A trait method's result depends on `self`, whatever type implements the trait**, and on
+  no other reference parameter: the declaration is the one signature a `T: Named` and a
+  `&dyn Named` call under, and an impl for a view is checked against it, so its body may
+  return what lives longer. A result that is an associated type, as an iterator's
+  `Option[Self.Item]`, carries that type's own lifetime. As Rust reads `fn name(&self) -> &str`
+  in a trait
+  ([reference: lifetime elision](https://doc.rust-lang.org/reference/lifetime-elision.html)).
+  Refused: the view's rule where the call names a concrete view, one method under two
+  signatures, where moving code to a generic changes what it borrows. Cost: through a trait a
+  view keeps `self` borrowed, and offers an inherent method where the longer lifetime matters.
 - **A destructor is the method of an `@lang` trait**:
   `impl Destroy for Vec[T, A] { fn destroy(self: &mut Self) { … } }`, as Rust's `Drop`
   ([std: `Drop`](https://doc.rust-lang.org/std/ops/trait.Drop.html)). It runs where the value's
@@ -787,7 +878,7 @@ check → comptime                                        the one cycle
   a `Local` is a slot of `Mir`, where temporaries are locals too.
 - **A type has at most one region**, as `DESIGN.md` gives a struct one lifetime for all its
   references and has no lifetime syntax. Types here carry none; the borrow checker gives each
-  reference in a `Mir` its region and derives a signature's relations from `DESIGN.md`'s four
+  reference in a `Mir` its region and derives a signature's relations from `DESIGN.md`'s
   rules.
 
 ### `hype_link` and `hype_codegen`
@@ -1060,10 +1151,10 @@ with its item.
   error. A method's receiver is borrowed in two phases, so `v.push(v.len())` is allowed
   (research: Ownership). Refused: Polonius, more precise and more to build than "as in Rust"
   asks.
-- **A signature's regions are `DESIGN.md`'s four rules, computed once** into
+- **A signature's regions are `DESIGN.md`'s rules, computed once** into
   `Signature::result_from`. A struct is a view when it holds a `&` reference, no `&mut`, and
   nothing in it is destroyed, its fields' types counted with it; the result of any other
-  struct's method depends on `self`.
+  struct's method depends on `self`, and so does that of a trait's.
 - **Read from `DESIGN.md`'s examples, not asked**: a field is reached through a reference and a
   method call borrows or takes its receiver by what the method declares, as `q.hp -= 10`,
   `v.push(4)` and `defer f.close()` are written; `*r` reads and writes through a reference, as
@@ -1158,15 +1249,6 @@ Small; `DESIGN.md` lists each under "Not decided yet", and each is asked when it
   error. Whether a `pub` item may name a private type in what it declares. Until it is decided
   it may.
 - **Batch 8.** Whether an arm nothing reaches is an error.
-- **Batch 9.** Whether `&Array[T, N]` is taken where `&[T]` is expected, or `a[..]` is written.
-  How a type parameter's default is written, which `DESIGN.md`'s `Vec[T]` beside
-  `Vec[T, &Arena]` needs and does not show: until it is decided, `A = Heap`, as Rust.
-- **Batch 10.** Whether `a += b` on a type with its own `+` is `a = a + b` or a trait of its own.
-  Whether an operator borrows or takes operands whose type is not copied, as `a == b` on two
-  `String`s and `a + b` on two matrices. Whether a trait method's result depends on `self`
-  whatever type implements the trait, a view among them: until it is decided it does. Which
-  bounds `@derive(Trait)` gives the parameters of a generic type. How a type gives `a[i]`, for
-  `&v[0]` and for `v[0] = x`.
 - **Batch 11.** What `if let` takes: an `Option` alone or a `Result` too, a pattern for the
   value, an `else`. Whether `else` after a `Result` may drop its error unnamed, as
   `DESIGN.md`'s `load("a.toml") else default_config()` does.
@@ -1212,9 +1294,10 @@ every feature lands in the interpreter and, from batch 6, in the backend in the 
   joins `debug_i64`: the one `extern fn` that takes a reference, which the checker lets through
   by its name until batch 15 deletes it, as an `extern fn` takes what a register passes. Tests:
   the layout of `&Str`; a `run/` case; any other `extern fn` with a `&Str` refused.
-- [ ] `Signature::result_from` by the four rules. Tests: each signature of `DESIGN.md`'s
-  Lifetimes example to its exact sources, a struct standing in for `Vec`; a struct that owns,
-  one that views, and one that holds a `&mut`, whose `rest` and `bytes` depend on `self`.
+- [ ] `Signature::result_from` by `DESIGN.md`'s rules, a trait's with batch 10. Tests: each
+  signature of `DESIGN.md`'s Lifetimes example to its exact sources, a struct standing in for
+  `Vec`; a struct that owns, one that views, and one that holds a `&mut`, whose `rest` and
+  `bytes` depend on `self`.
 - [ ] `borrowck/`, the last step of a body: regions, liveness, loans, the two-phase receiver.
   Tests: each `DESIGN.md` example marked an error or allowed, a struct standing in for `Vec`,
   to its exact `BorrowError` or to none; a reference returned to a local; a `&mut` used while a
@@ -1241,17 +1324,20 @@ every feature lands in the interpreter and, from batch 6, in the backend in the 
 
 ## Batch 9: Generics, arrays and slices
 
-- [ ] Type parameters on functions, structs, enums and `impl` blocks, a default written
-  `A = Heap`, as `DESIGN.md`'s `Vec[T]` beside `Vec[T, &Arena]` needs; value parameters,
-  `comptime N: usize`, their arguments literals until batch 16. `Arg`, `Instance`, substitution; arguments written, as
-  `Vec[i32].new(a)`, or inferred inside the statement. A generic function is checked once, and
-  `Program::check` collects the instances, to a bound on their number set with this item: the
-  depth of 128 holds none, as two calls a level reach 2¹²⁸ under it. Tests: the instances of a
-  program, exactly; the depth bound's error and its chain; the number bound's; a default used
-  and one overridden; `v.push(x)` of a `T` that is a reference allowed, where batch 7 refuses
-  a reference parameter stored through another.
+- [ ] Type parameters on functions, structs, enums and `impl` blocks; a default, `A = Heap`, on
+  the last of a struct's or an enum's, taken where a type is written and never where an
+  expression infers; value parameters, `comptime N: usize`, their arguments literals until batch
+  16. `Arg`, `Instance`, substitution; arguments written, as `Vec[i32].new(a)`, or inferred
+  inside the statement. A generic function is checked once, and `Program::check` collects the
+  instances, to a bound on their number set with this item: the depth of 128 holds none, as two
+  calls a level reach 2¹²⁸ under it. Tests: the instances of a program, exactly; the depth
+  bound's error and its chain; the number bound's; a default used, one overridden, one inferred
+  past in `Vec[i32].new(&arena)`, and one on a function refused; `v.push(x)` of a `T` that is a
+  reference allowed, where batch 7 refuses a reference parameter stored through another.
 - [ ] `Array[T, N]`, `[a, b, c]`, an index and its bounds check; `&[T]` and `&mut [T]`, two
-  words; `a[i..j]`. Tests: the layout of each; a panic at `len` and none at `len - 1`; a slice of
+  words; `a[i..j]`; a `&Array[T, N]` taken where a `&[T]` is expected. Tests: the layout of
+  each; an array and a literal passed as a slice, `&` and `&mut`, and one passed to a generic
+  `T` that stays an array; a panic at `len` and none at `len - 1`; a slice of
   a slice; `Array[u8, 2]` and `Array[u8, 3]` are two types; a function over `comptime N: usize`
   at two lengths is two instances; a type where a value is declared, refused.
 
@@ -1267,13 +1353,27 @@ every feature lands in the interpreter and, from batch 6, in the backend in the 
   under `@lang` declares the language's name it stands for, as `Option`, which no other item
   may. Tests: one item twice; one of the wrong kind; an unknown name; a method the library
   gives `i32`; `Option` declared with no `@lang` refused.
-- [ ] Traits: declarations, default methods, associated types, bounds; `impl Trait for T`;
+- [ ] Traits: declarations, default methods, associated types; bounds, several joined by `+`, and
+  a trait's own, `trait Ord: Eq`, which the parser and `Node::Trait` gain; `impl Trait for T`;
   coherence; the solver; method lookup, inherent first and then the traits in scope, as Rust.
-  `@derive(Trait)` as the empty impl, `Copy` the first. Tests: each `check/` error, among them
-  two impls that overlap, an impl in a third package, a bound not met with its chain, a
-  `@derive` of a trait with a method that has no default.
+  `@derive(Trait)` as the empty impl with the trait a bound of each type parameter, `Copy` the
+  first, refused where a field is not copied. Tests: each `check/` error, among them two impls
+  that overlap, an impl in a third package, a bound not met with its chain, a `@derive` of a
+  trait with a method that has no default, a `@derive(Copy)` on `Pair[T]` that copies `Pair[i32]`
+  and no `Pair[S]` of a struct `S`, one with a field that is not copied, a written
+  `impl[T] Copy for Ref[T] {}` over a `&T`; an impl of `Ord` with none of `Eq`, two traits that
+  bound each other; `==` called in a default method of `Ord`, and under `T: Ord`; a trait method's
+  `Signature::result_from` is `self` alone, for an impl on a view too, whose inherent method of
+  the same shape depends on what it refers to.
 - [ ] Operators through their traits for every type but the numbers, whose operators stay the
-  compiler's. Tests: `a + b` on a struct is the call of its `add`, exactly, in `Hir`.
+  compiler's: a comparison borrows both operands, any other takes them as arguments. Tests:
+  `a + b` on a struct is the call of its `add`, exactly, in `Hir`; `a == b` on two structs
+  that are not copied leaves both, and `a + b` on them is the error of a bare name;
+  `a.move() + b.move()`, and `&a + &b` through an impl for `&S`; `a += b` the call of its
+  assign trait, on a local, a field and through a `&mut`, and an error on a type with `+`
+  alone; `Index` and `IndexMut` on a struct over an array: `&s[0]` and `let x = s[0]` the call
+  of `index`, `s[0] = x`, `&mut s[0]` and `s[0].hp -= 1` of `index_mut`, exactly, in `Hir`;
+  `s[0] = x` on a type with `Index` alone refused, and a move out of `s[0]`.
 - [ ] `dyn Trait`: `&dyn T`, two words, the method table a datum; which traits allow it, as
   Rust. Tests: the layout; a call through it on the interpreter and the backend; a trait with a
   generic method refused.

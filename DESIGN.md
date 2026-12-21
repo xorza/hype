@@ -177,7 +177,8 @@ unsafe {
 - A value cannot be lost silently: an unused result is a compile error. It can be discarded only explicitly, with `.drop()`. A statement's value must be `()`, and so must the last expression of a block whose own value is dropped: a function that returns nothing, a loop's body, an `if` without `else`.
 - Names are always accessed with a dot.
 - Generics are written in square brackets. Parameterized types are declared only as generics; functions over `Type` are for reflection and attributes.
-- A fixed-size array is an ordinary generic, `Array[T, N]`. A slice is written `[u8]`, a literal `[1, 2, 3]`.
+- The last type parameters of a struct or an enum may have a default, `struct Vec[T, A = Heap]`. A type written with fewer arguments takes it, as `Vec[String]`; in an expression an omitted argument is inferred, as in `Vec.new(&arena)`.
+- A fixed-size array is an ordinary generic, `Array[T, N]`. A slice is written `[u8]`, a literal `[1, 2, 3]`. A reference to an array is taken where one to a slice is expected: `total(&buf)`, `sum(&[1, 2, 3])`.
 - A `{` after an expression always opens a block: a struct value is written with parentheses, `Point(x: 0, y: 0)`.
 
 ```
@@ -348,6 +349,7 @@ There is no lifetime syntax. The compiler infers lifetimes by these rules:
 - Function: the result depends on all reference parameters.
 - Method of a struct that owns memory, or that holds a `&mut`: the result depends on `self`.
 - Method of a view struct (only `&` references and plain values): the result depends on what the struct refers to.
+- Method of a trait: the result depends on `self`, whatever type implements the trait.
 - Struct with references: one shared lifetime for all its references.
 
 ```
@@ -447,6 +449,9 @@ As in Rust, without the complex parts.
 
 - Included: methods, default implementations, bounds on parameters, associated types, operator overloading, `dyn`.
 - Not included: specialization, generic associated types, `impl Trait` in arguments.
+- An operator on a type of the program is the method of a trait. A comparison borrows both operands, so `a == b` leaves them. Any other operator takes its operands as arguments: `a.move() + b.move()`, or `&a + &b` where the operator is implemented for `&Matrix`. `a += b` is a trait of its own, whose method takes `a` by `&mut`: a type with `+` alone has no `+=`.
+- A type gives `a[i]` by two traits: `Index`, whose method takes `&Self` and returns a `&`, where the place is read or borrowed, and `IndexMut`, over `&mut`, where it is assigned or borrowed to change. A type that is only read implements the first.
+- A parameter takes several traits joined by `+`, `T: Eq + Show`, and a trait bounds `Self` the same way: `trait Ord: Eq` is implemented only for a type that implements `Eq`, and may use what `Eq` declares.
 
 ```
 trait Shape { fn area(self: &Self) -> f32 }
@@ -674,7 +679,7 @@ Methods of the original type do not carry over to the new one.
 
 There are no macros. Comptime and attributes replace them. An attribute is written with `@`. There are only two kinds, `@derive` and markers, and neither changes the code it is attached to.
 
-`@derive(Trait)` is short for an empty `impl Trait for T {}`: the type gets the trait's default methods, which use reflection. A custom derive is an ordinary trait.
+`@derive(Trait)` is short for an empty `impl Trait for T {}`: the type gets the trait's default methods, which use reflection. A custom derive is an ordinary trait. On a generic type the impl bounds each type parameter by the trait: `@derive(Eq) struct Pair[T]` is `impl[T: Eq] Eq for Pair[T] {}`. `Copy` is refused where a field is not copied.
 
 ```
 trait Eq {
@@ -752,13 +757,6 @@ fn update(w: &mut World) uses Clock, Out {
 - Whether a `pub` item may name a private type in what it declares. Until it is decided it may.
 - The name of the character type. Until it is decided a character literal is not checked.
 - Whether a `match` arm that nothing reaches is an error.
-- Whether `&Array[T, N]` is taken where `&[T]` is expected, or `a[..]` is written.
-- How a type parameter's default is written, as `Vec[T]` beside `Vec[T, &Arena]` needs one.
-- Whether `a += b` on a type with its own `+` is `a = a + b` or a trait of its own.
-- Whether an operator borrows or takes operands whose type is not copied: `a == b` on two `String`s, `a + b` on two matrices.
-- Whether a trait method's result depends on `self` whatever type implements the trait. Until it is decided it does.
-- Which bounds `@derive(Trait)` gives the parameters of a generic type.
-- How a type gives `a[i]`, for `&v[0]` and for `v[0] = x`.
 - What `if let` takes: an `Option` alone or a `Result` too, a pattern for the value, an `else`.
 - Whether `else` after a `Result` may drop its error unnamed.
 - Whether `?` and `fail` in a closure leave the closure, or are refused as `return` is.
