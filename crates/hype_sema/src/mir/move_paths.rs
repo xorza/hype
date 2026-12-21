@@ -7,8 +7,9 @@ use crate::mir::{LocalId, Mir, Operand, Place, Point, Projection, Rvalue, Statem
 
 pub(crate) type MovePathId = Id<MovePath>;
 
-/// A place a body may move a value out of by itself: a local, or a field that some statement
-/// moves, and each field on the way to one.
+/// A place a body may move a value out of by itself: a local, or a part that some statement
+/// moves or takes apart, and each part on the way to one. A part is a field, or a field of a
+/// variant.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct MovePath {
     /// The path it is a field of: a local has none.
@@ -24,8 +25,8 @@ pub(crate) struct MovePaths {
     paths: Table<MovePath>,
     /// The path of each local, by the local's index.
     locals: Vec<MovePathId>,
-    /// The path of a field of a path, where the field is one.
-    fields: IndexMap<(MovePathId, u32), MovePathId>,
+    /// The path of a part of a path, a field or a variant's field, where the part is one.
+    fields: IndexMap<(MovePathId, Projection), MovePathId>,
 }
 
 /// The path a place is, or the innermost one it is inside of.
@@ -48,6 +49,8 @@ pub(crate) enum Effect {
     Write(Place),
     /// Ends what it holds: where its scope ends, or before an assignment gives it another.
     Drop(Place),
+    /// Leaves it with no value and ends nothing: what it held is taken apart.
+    Deinit(Place),
 }
 
 impl MovePaths {
@@ -61,15 +64,17 @@ impl MovePaths {
         }
         for at in mir.points() {
             Self::effects(mir, at, |effect| {
-                let Effect::Move(place) = effect else {
+                let (Effect::Move(place) | Effect::Deinit(place)) = effect else {
                     return;
                 };
                 let start = fields.len();
                 for &step in mir.projection(place) {
-                    let Projection::Field(field) = step else {
-                        unreachable!("nothing is moved out of what a reference refers to");
-                    };
-                    fields.push(field);
+                    debug_assert_ne!(
+                        step,
+                        Projection::Deref,
+                        "nothing is moved out of what a reference refers to"
+                    );
+                    fields.push(step);
                     keys.push((place.local, start..fields.len()));
                 }
             });
@@ -128,7 +133,10 @@ impl MovePaths {
         let mut has_ends = false;
         for at in mir.points() {
             Self::effects(mir, at, |effect| {
-                has_ends |= matches!(effect, Effect::Move(_) | Effect::Drop(_));
+                has_ends |= matches!(
+                    effect,
+                    Effect::Move(_) | Effect::Drop(_) | Effect::Deinit(_)
+                );
             });
         }
         has_ends
@@ -139,9 +147,10 @@ impl MovePaths {
         self.locals[index::to_usize(local.index())]
     }
 
-    /// The path of a field of a path, where some statement moves the field or a part of it.
-    pub(crate) fn field(&self, path: MovePathId, field: u32) -> Option<MovePathId> {
-        self.fields.get(&(path, field)).copied()
+    /// The path of a part of a path, where some statement moves or takes apart the part or a
+    /// part of it.
+    pub(crate) fn field(&self, path: MovePathId, step: Projection) -> Option<MovePathId> {
+        self.fields.get(&(path, step)).copied()
     }
 
     pub(crate) fn parent(&self, path: MovePathId) -> Option<MovePathId> {
@@ -162,7 +171,7 @@ impl MovePaths {
         let mut path = self.of_local(place.local);
         for &step in mir.projection(place) {
             let inner = match step {
-                Projection::Field(field) => self.field(path, field),
+                Projection::Field(_) | Projection::VariantField { .. } => self.field(path, step),
                 Projection::Deref => None,
             };
             let Some(inner) = inner else {
@@ -190,8 +199,10 @@ impl MovePaths {
         };
         let block = &mir.blocks[at.block];
         if let Some(&statement) = mir.statements(at.block).get(index::to_usize(at.statement)) {
-            let Statement::Assign(place, value) = statement else {
-                return;
+            let (place, value) = match statement {
+                Statement::Assign(place, value) => (place, value),
+                Statement::Deinit(place) => return each(Effect::Deinit(place)),
+                Statement::StorageLive(_) | Statement::StorageDead(_) => return,
             };
             match value {
                 Rvalue::Use(operand) | Rvalue::Unary { operand, .. } => {
@@ -200,13 +211,15 @@ impl MovePaths {
                 Rvalue::Binary { lhs, rhs, .. } => {
                     [lhs, rhs].iter().filter_map(of).for_each(&mut each);
                 }
-                Rvalue::Aggregate { fields, .. } => {
+                Rvalue::Aggregate { fields, .. } | Rvalue::Variant { fields, .. } => {
                     mir.operands(fields)
                         .iter()
                         .filter_map(of)
                         .for_each(&mut each);
                 }
-                Rvalue::Ref { place, .. } => each(Effect::Read(place)),
+                Rvalue::Ref { place, .. } | Rvalue::Discriminant(place) => {
+                    each(Effect::Read(place));
+                }
             }
             return each(Effect::Write(place));
         }
@@ -278,7 +291,8 @@ fn still(n: u32) -> u32 { n + 1 }";
                     let (Effect::Read(place)
                     | Effect::Move(place)
                     | Effect::Write(place)
-                    | Effect::Drop(place)) = effect;
+                    | Effect::Drop(place)
+                    | Effect::Deinit(place)) = effect;
                     let mut dump = String::new();
                     mir.dump_place(&program, place, &mut dump);
                     if dump == text {

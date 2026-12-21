@@ -10,9 +10,6 @@ comptime MAX = 64_usize
 src/main.hype:4:14: error: the compiler does not check this yet
 pub comptime LIMIT: u8 = 255
              ^^^^^
-src/main.hype:6:6: error: the compiler does not check this yet
-enum Shape { Circle { r: f32 }, Empty }
-     ^^^^^
 src/main.hype:8:7: error: the compiler does not check this yet
 trait Area { fn area(self: &Self) -> f32 }
       ^^^^
@@ -40,3 +37,6 @@ struct Generic[T] { x: T }
 src/main.hype:27:17: error: the compiler does not check this yet
 struct Fields { @Skip a: i32, b: i32 }
                 ^^^^^
+src/main.hype:31:13: error: expected a function
+    let b = Shape(r: 1)
+            ^^^^^

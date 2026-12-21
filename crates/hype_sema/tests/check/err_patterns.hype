@@ -1,0 +1,113 @@
+struct Point { x: i32, y: i32 }
+struct Pack { weight: u32 }
+
+enum Shape {
+    Circle { r: f32 },
+    Rect { w: f32, h: f32 },
+    Empty,
+}
+
+enum Wrapped { Full { shape: Shape }, Hollow }
+
+enum Message { Quit, Carry { pack: Pack } }
+
+fn missing(shape: Shape, wrapped: Wrapped, n: u8, flag: bool) -> i32 {
+    // A variant left out, one left out inside another, and a number with no `_`.
+    let a = match shape {
+        Shape.Circle(r: _) => 1_i32,
+        Shape.Empty => 2,
+    }
+    let b = match wrapped {
+        Wrapped.Full(shape: Shape.Circle(r: _)) => 1_i32,
+        Wrapped.Full(shape: Shape.Empty) => 2,
+        Wrapped.Hollow => 3,
+    }
+    let c = match n {
+        0 => 1_i32,
+        1 | 2 => 2,
+    }
+    let d = match (a: flag, b: flag) {
+        (a: true, b: false) => 1_i32,
+        (a: false, b: _) => 2,
+    }
+    // A `let` whose pattern can fail.
+    let Shape.Circle(r) = Shape.Empty
+    a + b + c + d
+}
+
+fn unreachable(shape: Shape, n: i32) -> i32 {
+    // An arm written twice, a `_` after every variant, and a side of `A | B` that another
+    // covers.
+    let a = match n {
+        1 => 1_i32,
+        1 => 2,
+        _ => 3,
+    }
+    let b = match shape {
+        Shape.Circle(r: _) => 1_i32,
+        Shape.Rect(w: _, h: _) | Shape.Empty => 2,
+        _ => 3,
+    }
+    let c = match n {
+        _ | 1 => 1_i32,
+    }
+    a + b + c
+}
+
+fn bindings(point: Point, pair: (a: i32, b: i32), shape: Shape) -> i32 {
+    // The two sides of `A | B` binding different names, and a name bound twice.
+    let a = match point {
+        Point(x, y: 0) | Point(x: 0, y) => 1_i32,
+        _ => 2,
+    }
+    let b = match point {
+        Point(x, y: 0) | Point(mut x, y: 1) => x,
+        _ => 2,
+    }
+    let c = match shape {
+        Shape.Rect(w, h: 0.0) | Shape.Circle(r: w) => 1_i32,
+        Shape.Rect(w: _, h: _) | Shape.Empty => 2,
+    }
+    let (a: x, b: x) = pair
+    let Point(x: y, y) = point
+    a + b + c
+}
+
+fn forms(point: Point, pair: (a: i32, b: i32), shape: Shape, message: Message) {
+    // A field left out, one written twice, one with no name, one the type has not, and a
+    // pattern of the wrong form.
+    let Point(x) = point
+    let Point(x, x: z, y) = point
+    let (a, 1) = pair
+    let (a, b, c) = pair
+    let (x, y) = point
+    let Shape.Square(side) = shape
+    let Shape.Empty(size) = shape
+    let Shape.Circle = shape
+    let Point(x: 1.5, y) = point
+    // A part that is not copied, read from a place.
+    let pack = match message {
+        Message.Carry(pack) => 1_i32,
+        Message.Quit => 0,
+    }
+}
+
+fn weigh(message: &Message) -> u32 { 0 }
+
+// What is taken apart is moved: a use after is an error, and so is taking apart what is lent.
+fn taken(message: Message, lent: Message) -> u32 {
+    let weight = match message.move() {
+        Message.Carry(pack) => pack.weight,
+        Message.Quit => 0,
+    }
+    let again = match message.move() {
+        Message.Carry(pack) => pack.weight,
+        Message.Quit => 0,
+    }
+    let r = &lent
+    let other = match lent.move() {
+        Message.Carry(pack) => pack.weight,
+        Message.Quit => 0,
+    }
+    weigh(r) + weight + again + other
+}

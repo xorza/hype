@@ -266,8 +266,9 @@ impl Machine {
                 let nth = index::to_usize(nth);
                 let (place, value) = match mir.statements[nth] {
                     Statement::Assign(place, value) => (place, value),
-                    // No byte of it is set: it begins with its call, or after it ended.
-                    Statement::StorageLive(_) => continue,
+                    // No byte of it is set: it begins with its call, or after it ended. And a
+                    // place taken apart keeps its bytes, which nothing reads again.
+                    Statement::StorageLive(_) | Statement::Deinit(_) => continue,
                     Statement::StorageDead(local) => {
                         let local = AllocationId::new(locals + local.index());
                         self.memory.renew(local);
@@ -404,6 +405,11 @@ impl Machine {
                 Projection::Field(field) => {
                     let field = program.field_slot(ty, field);
                     // Inside a value, whose size is bounded.
+                    at.offset += field.offset;
+                    ty = field.ty;
+                }
+                Projection::VariantField { variant, field } => {
+                    let field = program.variant_field_slot(ty, variant, field);
                     at.offset += field.offset;
                     ty = field.ty;
                 }
@@ -569,6 +575,27 @@ impl Machine {
                     to.offset += field.offset;
                     self.store(program, mir, locals, operand, to, field.ty)?;
                 }
+            }
+            // The tag, then the variant's fields: the bytes of the others stay as they were.
+            Rvalue::Variant {
+                ty,
+                variant,
+                fields,
+            } => {
+                let tag = Scalar::Int(program.tag(ty));
+                self.memory.write(to, tag.size(), u64::from(variant))?;
+                for (nth, &operand) in (0..).zip(&mir.operands[fields]) {
+                    let field = program.variant_field_slot(ty, variant, nth);
+                    let mut to = to;
+                    to.offset += field.offset;
+                    self.store(program, mir, locals, operand, to, field.ty)?;
+                }
+            }
+            Rvalue::Discriminant(place) => {
+                let (from, of) = self.place(program, mir, locals, place)?;
+                let tag = Scalar::Int(program.tag(of));
+                let bits = self.memory.read(from, tag.size())?;
+                self.memory.write(to, tag.size(), bits)?;
             }
         }
         Ok(())

@@ -1,0 +1,35 @@
+//- package
+name = "corpus.must_close"
+unsafe = true
+//- main
+unsafe extern fn debug_i64(x: i64)
+
+@must_close
+struct File { fd: i64 }
+
+impl File {
+    fn open(fd: i64) -> File { File(fd: fd) }
+    // Taken apart in its module, which closes it.
+    fn close(self: Self) {
+        let File(fd) = self
+        unsafe { debug_i64(fd) }
+    }
+}
+
+enum Maybe { Open { file: File }, Shut }
+
+fn shut(maybe: Maybe) {
+    match maybe.move() {
+        Maybe.Open(file) => file.close(),
+        Maybe.Shut => unsafe { debug_i64(0) },
+    }
+}
+
+fn main() {
+    let first = File.open(1)
+    defer first.close()
+    let second = File.open(2)
+    second.close()
+    shut(Maybe.Open(file: File.open(3)))
+    shut(Maybe.Shut)
+}

@@ -1,0 +1,38 @@
+main.File.open(fd: i32) -> File
+  Block: File
+    value: Struct: File
+      fd: Binding fd: i32
+main.File.close(self: File) -> ()
+  Block: ()
+    Let: File
+      Struct: File
+        fd: Binding fd: i32
+      Move: File
+        Binding self: File
+    value: Block: ()
+      value: Call close_fd: ()
+        Binding fd: i32
+main.logs() -> u32
+  Block: u32
+    Let log: Log
+      Struct: Log
+        file: Call File.open: File
+          Literal 3: i32
+        lines: Literal 1: u32
+    Let: Log
+      Struct: Log
+        file: Binding file: File
+        lines: Binding lines: u32
+      Move: Log
+        Binding log: Log
+    Call File.close: ()
+      Move: File
+        Binding file: File
+    Let other: File
+      Call File.open: File
+        Literal 4: i32
+    Defer: ()
+      Call File.close: ()
+        Move: File
+          Binding other: File
+    value: Binding lines: u32

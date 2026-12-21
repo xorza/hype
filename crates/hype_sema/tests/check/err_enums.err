@@ -1,0 +1,36 @@
+src/main.hype:4:31: error: `Hidden` is private: what a `pub` item declares names only `pub` types, traits and effects
+pub enum Open { Has { hidden: Hidden }, Not }
+                              ^^^^^^
+src/main.hype:1:8: note: declared here
+struct Hidden { x: i32 }
+       ^^^^^^
+src/main.hype:6:31: error: `A` is already declared
+enum Twice { A, B { x: i32 }, A }
+                              ^
+src/main.hype:6:14: note: declared here
+enum Twice { A, B { x: i32 }, A }
+             ^
+src/main.hype:11:8: error: `Go` is already declared
+    fn Go() -> Methods { Methods.Go }
+       ^^
+src/main.hype:8:16: note: declared here
+enum Methods { Go }
+               ^^
+src/main.hype:14:20: error: a variant's fields are seen wherever its enum is, and take no `pub`
+enum Pub { Field { pub x: i32 } }
+                   ^^^^^^^^^^
+src/main.hype:16:6: error: the compiler does not check this yet
+enum Nothing { }
+     ^^^^^^^
+src/main.hype:19:18: error: `Open` has no variant `Missing`
+    let a = Open.Missing
+                 ^^^^^^^
+src/main.hype:20:13: error: `Open.Has` has fields, which a value of it sets, as a struct's
+    let b = Open.Has
+            ^^^^^^^^
+src/main.hype:21:13: error: `Open.Not` has no fields, and is written with no `()`
+    let c = Open.Not(x: 1)
+            ^^^^^^^^^^^^^^
+src/main.hype:22:44: error: `Open.Has` has no field `x`
+    let d = Open.Has(hidden: Hidden(x: 1), x: 1)
+                                           ^

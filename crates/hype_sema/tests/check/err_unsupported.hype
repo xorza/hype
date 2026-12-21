@@ -3,22 +3,19 @@ unsafe impl Send for Arena { }
 
 fn marks(a: &fn(&mut i32) + Sync, b: &dyn Shape + Send) { }
 
-fn types(a: &dyn Shape, b: *u8, c: [u8], d: (x: i32), e: fn(i32) -> i32, f: Str, g: Option) { }
+fn types(a: &dyn Shape, b: *u8, c: [u8], e: fn(i32) -> i32, f: Str, g: Option) { }
 
 fn main() {
     let a = 'a'
     let b = *"text"
-    let c = (x: 1_i32)
     let d = [1_i32, 2]
     let e = *mut a
     let f = dyn a
-    let g = match a { _ => 1_i32 }
+    let g = match "text" { "text" => 1_i32, _ => 2_i32 }
     for i in d { }
     let h = |x| x
-    let (i, j) = c
-    let _ = a
+    let (i, j) = &(i: 1_i32, j: 2_i32)
     comptime N = 1_usize
-    defer main()
     let k = a else 2_i32
     let l = a?
     let m = a catch err { 3_i32 }

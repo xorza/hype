@@ -1,0 +1,33 @@
+src/main.hype:23:1: error: `file` is must-close, and is neither closed nor passed on here
+}
+^
+src/main.hype:28:1: error: `file` is must-close, and is neither closed nor passed on here
+}
+^
+src/main.hype:33:9: error: `file` is must-close, and is neither closed nor passed on here
+        break
+        ^^^^^
+src/main.hype:39:15: error: `file` is must-close, and is neither closed nor passed on here
+    if flag { return 1 }
+              ^^^^^^^^
+src/main.hype:46:1: error: `maybe` is must-close, and is neither closed nor passed on here
+}
+^
+src/main.hype:51:26: error: `maybe` is must-close, and is neither closed nor passed on here
+        Maybe.Open(file: _) => { },
+                         ^
+src/main.hype:58:9: error: `file` is must-close, and is neither closed nor passed on here
+        Maybe.Open(file) => { },
+        ^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:65:5: error: `File` is must-close: it ends by being closed, and `.drop()` does not close it
+    File.open(1).drop()
+    ^^^^^^^^^^^^^^^^^^^
+src/main.hype:66:5: error: this value is must-close, and is neither closed nor passed on here
+    File.open(2)
+    ^^^^^^^^^^^^
+src/main.hype:71:19: error: `fd` is private to its module
+    let fs.Handle(fd) = handle.move()
+                  ^^
+src/fs.hype:2:21: note: declared here
+pub struct Handle { fd: i32 }
+                    ^^

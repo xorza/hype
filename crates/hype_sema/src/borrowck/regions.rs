@@ -9,7 +9,7 @@ use crate::mir::{
     BlockId, Local, LocalId, Mir, Operand, Place, Point, Projection, Rvalue, Statement, Terminator,
 };
 use crate::program::Program;
-use crate::program::struct_region::Variance;
+use crate::program::adt_region::Variance;
 use crate::program::ty::{TyId, TyKind};
 
 /// What a region holds: a point of the body, or the end of one of the signature's regions,
@@ -210,8 +210,14 @@ impl Regions {
         let mut regions = self.of_local(place.local);
         for &step in mir.projection(place) {
             match step {
-                Projection::Field(field) => {
-                    let field = program.field(ty, field).ty;
+                Projection::Field(_) | Projection::VariantField { .. } => {
+                    let field = match step {
+                        Projection::VariantField { variant, field } => {
+                            program.variant_fields(ty, variant)[index::to_usize(field)].ty
+                        }
+                        Projection::Field(field) => program.field_ty(ty, field),
+                        Projection::Deref => unreachable!("matched above"),
+                    };
                     let len = program.region_count(field);
                     regions = if len == 0 {
                         PlaceRegions::EMPTY
@@ -411,8 +417,10 @@ impl Regions {
                             read(state, lhs);
                             read(state, rhs);
                         }
-                        Rvalue::Ref { place, .. } => state.insert(place.local),
-                        Rvalue::Aggregate { fields, .. } => {
+                        Rvalue::Ref { place, .. } | Rvalue::Discriminant(place) => {
+                            state.insert(place.local);
+                        }
+                        Rvalue::Aggregate { fields, .. } | Rvalue::Variant { fields, .. } => {
                             for &operand in mir.operands(fields) {
                                 read(state, operand);
                             }
@@ -422,6 +430,8 @@ impl Regions {
                 Statement::StorageLive(local) | Statement::StorageDead(local) => {
                     state.remove(local);
                 }
+                // Ends what the local holds, as a drop does, and reads nothing.
+                Statement::Deinit(_) => {}
             }
             return;
         }

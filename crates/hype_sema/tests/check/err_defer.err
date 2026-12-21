@@ -1,0 +1,9 @@
+src/main.hype:6:11: error: `defer` takes a call
+    defer n
+          ^
+src/main.hype:8:31: error: `break` cannot leave a deferred call
+        defer take(if n > 0 { break } else { 1 })
+                              ^^^^^
+src/main.hype:17:16: error: `return` cannot leave a deferred call
+    defer take(return 1)
+               ^^^^^^

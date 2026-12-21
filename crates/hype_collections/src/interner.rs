@@ -37,6 +37,16 @@ impl<T> Interner<T> {
 }
 
 impl<T: Hash + Eq> Interner<T> {
+    /// The id of a value interned, or `None` where it is not.
+    pub fn get(&self, value: &T) -> Option<Id<T>> {
+        let hash = fx_hasher::hash(value);
+        let rows = &self.rows;
+        let index = self
+            .index
+            .find(hash, |index| rows[Id::new(index)] == *value)?;
+        Some(Id::new(index))
+    }
+
     pub fn intern(&mut self, value: T) -> Id<T> {
         let hash = fx_hasher::hash(&value);
         let rows = &self.rows;
@@ -94,6 +104,9 @@ mod tests {
         assert_eq!((a.index(), b.index()), (0, 1));
 
         assert_eq!(interner.len(), 2);
+        assert_eq!(interner.get(&(1, "a")), Some(a));
+        assert_eq!(interner.get(&(2, "a")), Some(b));
+        assert_eq!(interner.get(&(1, "b")), None);
         assert_eq!((interner[a], interner[b]), ((1, "a"), (2, "a")));
         assert_eq!(
             interner.iter().copied().collect::<Vec<_>>(),

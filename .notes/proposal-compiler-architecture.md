@@ -2055,32 +2055,6 @@ The batches follow what each stands on, and three things come before their first
 - **A batch that held two things is two**, a letter each, so every commit ends at a command
   that does something new and the numbers other sections name stay.
 
-## Batch 8: Enums, tuples and patterns
-
-- [ ] Enums: declarations, `Shape.Circle(r: 1.0)` and `Shape.Empty`, the layout under Types,
-  `Rvalue::Discriminant`, `Projection::Variant`. Tests: the exact layout of an enum of 1, 2, 256
-  and 257 variants, with payloads and without; a private type in a variant's payload of a `pub`
-  enum, its error.
-- [ ] Named tuples: types, values, fields, `()`. Tests: `(a: i32, b: bool)` and
-  `(b: bool, a: i32)` are one type, and a value of either order is taken where the other is
-  expected, its fields evaluated as written; `(a: i32)` against `(a: i64)` and against
-  `(b: i32)` is a mismatch; a tuple of one field.
-- [ ] Patterns, `Pat`, in `let` and in `match`: a name, `mut`, a tuple by name in any order and
-  `(min: lo)`, a variant, a struct where every field is visible, `_`, a literal, a pattern
-  inside one, `A | B`. `match`: its arms, the usefulness check, the lowering to `Switch`. Tests:
-  each pattern form to its exact `Hir`; a missing variant named in the error, a missing nested
-  one, a missing number with no `_`; the two sides of `A | B` binding different names; a `let`
-  pattern that can fail; an arm written twice, a `_` after every variant and a side of `A | B`
-  that another covers, each the error with its note; `let (a, a) = pair`, a pattern that binds
-  a name twice, its error.
-- [ ] `defer`: the call runs at every exit of its block but a panic, the last written first,
-  before the block's drops. Tests: the order printed at a fall off the end, a `break`, a
-  `continue` and a `return`, two `defer`s each; one in a loop body runs every turn.
-- [ ] `@must_close`: a type that holds one is one; the check in the move dataflow, `.drop()`
-  refused, a pattern that takes one apart. Tests: a value closed on one branch alone; one left
-  at a fall off the end, a `break` and a `return`; one taken apart outside its module; an enum
-  that holds one left unclosed.
-
 ## Batch 9a: Generics, arrays and slices
 
 - [ ] Type parameters on functions, structs, enums and `impl` blocks; a default, `A = Heap`, on the
@@ -2558,6 +2532,34 @@ The batches follow what each stands on, and three things come before their first
 - **Batch 6b, a bare `extern fn` is `SemaError::SafeExtern` at its `extern`**, and is still
   declared and checked as the external function it is, so one fix leaves no second error.
 
+- **Batch 8, a variant's field is one projection**, `Projection::VariantField { variant, field }`,
+  where the plan had `Projection::Variant(u32)` before a `Field`: a variant's field means
+  something only with its variant, so a move path, a loan and a slot are reached in one step
+  and no place stops at a variant. rustc's `Downcast` then `Field` is the pair refused.
+- **Batch 8, a place taken apart ends by `Statement::Deinit`**, which leaves it with no value
+  and runs nothing: what a pattern binds is moved out first, and a part matched by `_` or a
+  literal ends where the arm begins, before its body, where Rust's would live to the end of the
+  `match`. The rule is `DESIGN.md`'s; the statement tells the move dataflow the whole is gone,
+  so a later use is an error named at the scrutinee.
+- **Batch 8, a must-close value the body owns is moved into a pattern that takes it apart with
+  no `.move()`**: `let File(fd) = self` is `DESIGN.md`'s form, and every other value that a
+  pattern takes a part of that is not copied is given with `.move()`, `MoveInPattern` without.
+- **Batch 8, a string or `char` literal pattern and a pattern through a reference are
+  `SemaError::Unsupported`**: no `char` type exists yet and a `Str` has no value of its own,
+  and `match *shape` reads the place a reference refers to.
+- **Batch 8, an enum with no variants is `SemaError::Unsupported`**: a type with no value,
+  which `DESIGN.md` does not name, waits for a decision on what `match` of one gives.
+- **Batch 8, a missing case is named by a pattern that the arms miss**, `Shape.Rect(w: _, h: _)`;
+  of a number, the least from 0 up, then from -1 down, that no arm names.
+- **Batch 8, `match` is lowered one case after another**, each test a `Switch` and a case that
+  fails going to the next, where rustc builds a decision tree that tests each place once. Cost:
+  a discriminant is read again for each arm that tests it, until the optimizing work.
+- **Batch 8, a value that is must-close and used as a statement is `NotClosed`**, not
+  `UnusedResult`, whose `.drop()` would be refused. `NotClosed` stands at the `}` where a block
+  falls off its end, and at the jump where one leaves it.
+- **Batch 8, `Program::struct_regions` is `Program::adt_regions`**, an enum's region found from
+  the fields of all its variants as a struct's from its own.
+
 ## Decisions
 
 Taken while the plan was carried out; each stays when its item is deleted.
@@ -2831,3 +2833,24 @@ Taken while the plan was carried out; each stays when its item is deleted.
   the macOS one. Every other host builds each case and checks the file's form. Refused for a
   developer's machine: an emulator or a virtual machine, software to install that the project
   does not ask for.
+- **A tuple type is its fields sorted by name**, interned as one slice, `TyKind::Tuple`: two
+  orders of the same names and types are one `TyId`, as `DESIGN.md` has them one type, and a
+  value's fields are evaluated in the order written and stored at their sorted place. `()`
+  stays `TyKind::Unit`.
+- **The usefulness check is bounded**: 1024 rows once every `|` is expanded and 65536 steps of
+  the algorithm, past either `PatternTooComplex` at the `match`, as the depth bounds of
+  Bounds stop the walks over a tree.
+- **A deferred call is a call alone, and nothing in it jumps out of its block**: anything else
+  after `defer` is `DeferForm`, and a `break`, `continue` or `return` that leaves the call
+  `JumpFromDefer`. As Zig, where "inside a defer expression the return statement is not
+  allowed" ([Zig: `defer`](https://ziglang.org/documentation/master/#defer)), and Swift, whose
+  deferred statements "can't contain any code that would transfer control out of the
+  statements, such as a `break` or a `return`"
+  ([Swift: Specifying Cleanup Actions](https://docs.swift.org/swift-book/documentation/the-swift-programming-language/errorhandling/#Specifying-Cleanup-Actions)).
+  The whole call runs at the exit, its arguments too, so `defer f.close()` moves `f` there and
+  the block uses `f` until then, as `DESIGN.md`'s example does.
+- **A type is must-close where it is marked, `MustClose::Marked`, or holds one,
+  `MustClose::Holds`**, found once every struct's and enum's fields are read by a walk repeated
+  until nothing changes, at most a round a definition. An enum is open while any of its
+  variants' fields may be, a struct while any field is, and a marked type while it may hold a
+  value at all.

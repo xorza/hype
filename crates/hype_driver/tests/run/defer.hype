@@ -1,0 +1,60 @@
+//- package
+name = "corpus.defer"
+unsafe = true
+//- main
+unsafe extern fn debug_i64(x: i64)
+
+fn say(x: i64) { unsafe { debug_i64(x) } }
+
+// Two `defer`s at each way out of a block, the last written run first, before the value
+// leaves.
+fn fall() {
+    defer say(1)
+    defer say(2)
+    say(0)
+}
+
+fn breaks() {
+    loop {
+        defer say(11)
+        defer say(12)
+        say(10)
+        break
+    }
+}
+
+fn continues() {
+    mut turn = 0_i64
+    loop {
+        turn += 1
+        if turn == 3 { break }
+        defer say(21)
+        defer say(22)
+        say(20)
+        continue
+    }
+}
+
+fn returns() -> i64 {
+    defer say(31)
+    defer say(32)
+    say(30)
+    return 33
+}
+
+// One in a loop body runs every turn.
+fn turns() {
+    mut turn = 0_i64
+    while turn < 3 {
+        defer say(40 + turn)
+        turn += 1
+    }
+}
+
+fn main() {
+    fall()
+    breaks()
+    continues()
+    say(returns())
+    turns()
+}

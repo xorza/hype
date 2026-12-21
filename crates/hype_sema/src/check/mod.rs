@@ -11,19 +11,21 @@ use hype_syntax::{
 use crate::borrowck::Borrowck;
 use crate::check::infer::InferTable;
 use crate::check::operator::Operator;
-use crate::hir::{Binding, BindingId, Borrow, Expr, ExprId, Hir, LogicOp};
-use crate::mir::dataflow::{Dataflow, MovedUse};
+use crate::check::pattern::{OrFrame, OrName, PatName};
+use crate::check::usefulness::{Finding, Usefulness};
+use crate::hir::{Binding, BindingId, Borrow, Expr, ExprId, Hir, LogicOp, Pat, PatId};
+use crate::mir::dataflow::{Dataflow, MovedUse, Unclosed};
 use crate::mir::elaborate::Elaborator;
 use crate::mir::lower::Lowerer;
 use crate::mir::move_paths::MovePaths;
 use crate::program::builtin::Builtin;
 use crate::program::def::{Def, DefId, DefKind};
-use crate::program::error::{Expected, SemaError};
+use crate::program::error::{Expected, FieldsOwner, SemaError};
 use crate::program::manifest::UnsafeCode;
 use crate::program::module::ModuleId;
 use crate::program::package::Symbol;
 use crate::program::reported::Reported;
-use crate::program::ty::{LiteralKind, TyId, TyKind};
+use crate::program::ty::{LiteralKind, TupleField, TyId, TyKind};
 use crate::resolve::{Named, Resolver};
 use crate::value::Value;
 use crate::value::bin_op::{BinOp, Operands};
@@ -31,6 +33,8 @@ use crate::value::un_op::UnOp;
 
 mod infer;
 mod operator;
+mod pattern;
+mod usefulness;
 
 /// Checks the body of each function: builds its [`Hir`], from one with no error its `Mir`,
 /// and holds that to what it moves. One body at a time: the tables below are the body's, and
@@ -47,6 +51,34 @@ pub(crate) struct Checker<'p> {
     bindings: Table<Binding>,
     /// Where each binding's name is written, by the binding's index.
     binding_tokens: Vec<TokenId>,
+    pats: Table<Pat>,
+    pat_tys: SideTable<Pat, TyId>,
+    pat_nodes: SideTable<Pat, NodeId>,
+    pat_lists: ListPool<Pat>,
+    /// The patterns of the lists being built, the innermost last.
+    pat_stack: Vec<PatId>,
+    /// The pattern of each field of the struct, variant and tuple patterns being built, the
+    /// innermost last: a run of the fields of each.
+    pat_slots: Vec<Option<PatId>>,
+    /// The names the pattern being checked binds.
+    pat_names: Vec<PatName>,
+    /// The bindings the patterns of the `let`s and `match`es being checked bind, the
+    /// innermost last.
+    pat_bound: Vec<BindingId>,
+    /// The `A | B` patterns being checked, the innermost last.
+    or_frames: Vec<OrFrame>,
+    /// The names the first sides of `or_frames` bind.
+    or_names: Vec<OrName>,
+    /// The sides of the `A | B` patterns being checked, each one's a run.
+    side_nodes: Vec<NodeId>,
+    /// The `let`s with a pattern and the `match`es of the body, whose patterns are held to
+    /// what they match once every literal has its value.
+    matched: Vec<ExprId>,
+    /// The fields of a tuple being built.
+    tuple_fields: Vec<TupleField>,
+    /// How many loops were around the deferred call being checked, where one is: a jump
+    /// leaves no deferred call.
+    defer_loops: Option<usize>,
     /// The binding each name stands for at the place being checked, by the name's index.
     visible: Vec<Option<BindingId>>,
     /// What each declaration of an open block stood for before, to put back at the block's
@@ -71,6 +103,8 @@ pub(crate) struct Checker<'p> {
     text: String,
     /// The uses of a body's places after their moves.
     moved_uses: Vec<MovedUse>,
+    /// The must-close values of a body that end unclosed.
+    unclosed: Vec<Unclosed>,
     /// What the borrows of a body break.
     borrow_errors: Vec<SemaError>,
     unit: TyId,
@@ -122,6 +156,18 @@ enum Reach {
     Borrowed,
 }
 
+/// What a value with fields is of, whose fields are set or matched by name.
+#[derive(Debug, Clone, Copy)]
+enum FieldsOf {
+    Struct(DefId),
+    Variant {
+        ty: TyId,
+        variant: u32,
+    },
+    /// A tuple, its type.
+    Tuple(TyId),
+}
+
 /// How a place is changed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Change {
@@ -163,6 +209,20 @@ impl<'p> Checker<'p> {
             lists: ListPool::new(),
             bindings: Table::new(),
             binding_tokens: Vec::new(),
+            pats: Table::new(),
+            pat_tys: SideTable::new(),
+            pat_nodes: SideTable::new(),
+            pat_lists: ListPool::new(),
+            pat_stack: Vec::new(),
+            pat_slots: Vec::new(),
+            pat_names: Vec::new(),
+            pat_bound: Vec::new(),
+            or_frames: Vec::new(),
+            or_names: Vec::new(),
+            side_nodes: Vec::new(),
+            matched: Vec::new(),
+            tuple_fields: Vec::new(),
+            defer_loops: None,
             visible: Vec::new(),
             hidden: Vec::new(),
             infer: InferTable::default(),
@@ -175,6 +235,7 @@ impl<'p> Checker<'p> {
             set_fields: Vec::new(),
             text: String::new(),
             moved_uses: Vec::new(),
+            unclosed: Vec::new(),
             borrow_errors: Vec::new(),
             unit,
             bool,
@@ -291,12 +352,20 @@ impl<'p> Checker<'p> {
             for binding in self.bindings.ids() {
                 self.bindings[binding].ty = self.resolved(self.bindings[binding].ty);
             }
+            for pat in self.pats.ids() {
+                self.pat_tys[pat] = self.resolved(self.pat_tys[pat]);
+            }
+            self.check_matched();
             let hir = Hir {
                 exprs: mem::take(&mut self.exprs),
                 tys: mem::take(&mut self.tys),
                 nodes: mem::take(&mut self.nodes),
                 lists: mem::take(&mut self.lists),
                 bindings: mem::take(&mut self.bindings),
+                pats: mem::take(&mut self.pats),
+                pat_tys: mem::take(&mut self.pat_tys),
+                pat_nodes: mem::take(&mut self.pat_nodes),
+                pat_lists: mem::take(&mut self.pat_lists),
                 param_count: params.len(),
                 root,
             };
@@ -314,6 +383,7 @@ impl<'p> Checker<'p> {
                     MovePaths::has_ends(&lowered.mir).then(|| Dataflow::run(program, &lowered.mir));
                 if let Some(flow) = &flow {
                     flow.uses_after_moves(&lowered, &mut self.moved_uses);
+                    flow.unclosed(program, &lowered.mir, &mut self.unclosed);
                 }
                 // Borrows are checked on the body as lowered, as rustc checks them before it
                 // elaborates drops: what elaboration decides is drops alone, which no borrow
@@ -321,7 +391,10 @@ impl<'p> Checker<'p> {
                 let file = program.def_file(def);
                 Borrowck::run(program, &lowered, signature, file, &mut self.borrow_errors);
                 // A body with something wrong is not run.
-                if self.moved_uses.is_empty() && self.borrow_errors.is_empty() {
+                if self.moved_uses.is_empty()
+                    && self.unclosed.is_empty()
+                    && self.borrow_errors.is_empty()
+                {
                     let mir = match &flow {
                         Some(flow) => Elaborator::run(program, lowered.mir, flow),
                         None => lowered.mir,
@@ -332,19 +405,123 @@ impl<'p> Checker<'p> {
                     let (at, moved) = (self.names.at(used), self.names.at(moved));
                     self.names.error(SemaError::UseAfterMove { at, moved });
                 }
+                for nth in 0..self.unclosed.len() {
+                    let Unclosed { name, ended } = self.unclosed[nth];
+                    // A scope ends at its last token, `}`.
+                    let at = match self.names.node(ended) {
+                        Node::Block { .. } => {
+                            let file = self.names.program.def_file(def);
+                            let (_, last) = self.names.program.asts[file].token_range(ended);
+                            self.names.at_token(last)
+                        }
+                        _ => self.names.at(ended),
+                    };
+                    self.names.error(SemaError::NotClosed { name, at });
+                }
+                self.unclosed.clear();
                 self.names.program.errors.append(&mut self.borrow_errors);
             }
         }
         self.leave(0);
         self.bindings = Table::new();
         self.binding_tokens.clear();
+        self.pats = Table::new();
+        self.pat_tys = SideTable::new();
+        self.pat_nodes = SideTable::new();
+        self.pat_lists = ListPool::new();
+        self.matched.clear();
         self.infer.clear();
         debug_assert!(self.literals.is_empty());
         debug_assert!(self.negations.is_empty());
         debug_assert!(self.loops.is_empty());
         debug_assert!(self.stack.is_empty());
         debug_assert!(self.set_fields.is_empty());
+        debug_assert!(self.pat_stack.is_empty());
+        debug_assert!(self.pat_slots.is_empty());
+        debug_assert!(self.pat_names.is_empty());
+        debug_assert!(self.pat_bound.is_empty());
+        debug_assert!(self.side_nodes.is_empty());
+        debug_assert!(self.tuple_fields.is_empty());
+        debug_assert_eq!(self.defer_loops, None);
         debug_assert_eq!(self.unsafe_depth, 0);
+    }
+
+    /// Holds the patterns of each `let` and `match` of the body to the values they match:
+    /// a `match` covers every value, a `let` matches every one, and no value reaches past
+    /// what matches it.
+    fn check_matched(&mut self) {
+        // What is reported states nothing of what is missing.
+        let is_reported = self.exprs.iter().any(|&expr| expr == Expr::Error)
+            || self
+                .pat_tys
+                .iter()
+                .any(|&ty| self.kind(ty) == TyKind::Error);
+        if is_reported {
+            return;
+        }
+        let mut findings = Vec::new();
+        let mut arms = Vec::new();
+        for nth in 0..self.matched.len() {
+            let expr = self.matched[nth];
+            arms.clear();
+            let (ty, at) = match self.exprs[expr] {
+                Expr::Let { pat, .. } => {
+                    arms.push(pat);
+                    (self.pat_tys[pat], self.pat_nodes[pat])
+                }
+                Expr::Match {
+                    scrutinee,
+                    arms: list,
+                } => {
+                    for &arm in &self.lists[list] {
+                        let Expr::Arm { pat, .. } = self.exprs[arm] else {
+                            unreachable!("a match's arms are arms");
+                        };
+                        arms.push(pat);
+                    }
+                    (self.tys[scrutinee], self.node(scrutinee))
+                }
+                _ => unreachable!("a `let` or a `match` is matched"),
+            };
+            // No value of `Never` is made.
+            if matches!(self.kind(ty), TyKind::Error | TyKind::Never) {
+                continue;
+            }
+            let usefulness = Usefulness {
+                program: self.names.program,
+                pats: &self.pats,
+                tys: &self.pat_tys,
+                lists: &self.pat_lists,
+                exprs: &self.exprs,
+            };
+            usefulness.check(&arms, ty, &mut findings);
+            let is_let = matches!(self.exprs[expr], Expr::Let { .. });
+            #[expect(
+                clippy::iter_with_drain,
+                reason = "the list is kept for the next `match`, so its room is too"
+            )]
+            for finding in findings.drain(..) {
+                let error = match finding {
+                    Finding::Missing(missing) => {
+                        let missing = self.names.program.symbols.intern(&missing);
+                        let at = self.names.at(at);
+                        if is_let {
+                            SemaError::Refutable { missing, at }
+                        } else {
+                            SemaError::NonExhaustive { missing, at }
+                        }
+                    }
+                    Finding::Unreachable { pat, covered } => SemaError::Unreachable {
+                        at: self.names.at(self.pat_nodes[pat]),
+                        covered: self.names.at(self.pat_nodes[covered]),
+                    },
+                    Finding::TooComplex => SemaError::PatternTooComplex {
+                        at: self.names.at(at),
+                    },
+                };
+                self.names.error(error);
+            }
+        }
     }
 
     /// Whether an `extern` function takes a value of the type, called as C calls a function:
@@ -356,6 +533,7 @@ impl<'p> Checker<'p> {
             | TyKind::Never
             | TyKind::Str
             | TyKind::Adt { .. }
+            | TyKind::Tuple(_)
             | TyKind::Ref { .. } => false,
             TyKind::Infer(_) => unreachable!("a signature states its types"),
         }
@@ -408,21 +586,45 @@ impl<'p> Checker<'p> {
         list
     }
 
-    /// The type `ty` stands for now, what it refers to with it.
+    /// The type `ty` stands for now, what it refers to and the fields of a tuple with it.
     fn resolved(&mut self, ty: TyId) -> TyId {
         let ty = self.infer.resolve(&self.names.program.types, ty);
-        let TyKind::Ref {
-            mutability,
-            pointee,
-        } = self.kind(ty)
-        else {
-            return ty;
-        };
-        let inner = self.resolved(pointee);
-        if inner == pointee {
-            ty
-        } else {
-            self.names.reference(mutability, inner)
+        match self.kind(ty) {
+            TyKind::Ref {
+                mutability,
+                pointee,
+            } => {
+                let inner = self.resolved(pointee);
+                if inner == pointee {
+                    ty
+                } else {
+                    self.names.reference(mutability, inner)
+                }
+            }
+            TyKind::Tuple(fields) => {
+                let mark = self.tuple_fields.len();
+                let mut is_changed = false;
+                for nth in 0..self.names.program.tuples[fields].len() {
+                    let field = self.names.program.tuples[fields][nth];
+                    let inner = self.resolved(field.ty);
+                    is_changed |= inner != field.ty;
+                    self.tuple_fields.push(TupleField {
+                        name: field.name,
+                        ty: inner,
+                    });
+                }
+                let ty = if is_changed {
+                    let mut fields = self.tuple_fields.split_off(mark);
+                    let ty = self.names.program.tuple(&mut fields);
+                    self.tuple_fields.extend(fields);
+                    ty
+                } else {
+                    ty
+                };
+                self.tuple_fields.truncate(mark);
+                ty
+            }
+            _ => ty,
         }
     }
 
@@ -602,6 +804,11 @@ impl<'p> Checker<'p> {
             Expect::Discard => match self.kind(found) {
                 // A literal with no type is reported as that, at the end of its statement.
                 TyKind::Unit | TyKind::Never | TyKind::Error | TyKind::Infer(_) => return expr,
+                // `.drop()` does not end it.
+                _ if self.names.program.is_must_close(found) => SemaError::NotClosed {
+                    name: None,
+                    at: self.names.at(at),
+                },
                 _ => SemaError::UnusedResult {
                     at: self.names.at(at),
                 },
@@ -656,6 +863,17 @@ impl<'p> Checker<'p> {
                     pointee: expected,
                 },
             ) => found_mutability == expected_mutability && self.is_same(found, expected),
+            (TyKind::Tuple(found), TyKind::Tuple(expected)) => {
+                let count = self.names.program.tuples[found].len();
+                count == self.names.program.tuples[expected].len()
+                    && (0..count).all(|nth| {
+                        let (found, expected) = (
+                            self.names.program.tuples[found][nth],
+                            self.names.program.tuples[expected][nth],
+                        );
+                        found.name == expected.name && self.is_same(found.ty, expected.ty)
+                    })
+            }
             _ => false,
         }
     }
@@ -696,6 +914,8 @@ impl<'p> Checker<'p> {
             Node::Binary { op, lhs, rhs } => self.binary(op, lhs, rhs, node, expect),
             Node::Call { callee, args } => self.call(callee, args, node),
             Node::Field { base, name } => self.field(base, name, node),
+            Node::Tuple { fields } => self.tuple_value(fields, node, expect),
+            Node::Match { scrutinee, arms } => self.match_(scrutinee, arms, node, expect),
             _ => self.unsupported(node),
         }
     }
@@ -849,9 +1069,9 @@ impl<'p> Checker<'p> {
             Named::Def(def) => match self.names.program.defs[def].kind {
                 // A function is a value from the batch that brings closures.
                 DefKind::Fn | DefKind::ExternFn => return self.unsupported(node),
-                DefKind::Struct => {}
+                DefKind::Struct | DefKind::Enum => {}
                 // Reported where it is declared.
-                DefKind::Enum | DefKind::Trait | DefKind::Effect | DefKind::Comptime => {
+                DefKind::Trait | DefKind::Effect | DefKind::Comptime => {
                     return self.error_expr(node);
                 }
             },
@@ -910,24 +1130,122 @@ impl<'p> Checker<'p> {
         let marks = self.marks();
         let statement = match self.names.node(node) {
             Node::Let { pattern, ty, value } => self.let_(pattern, ty, value, node),
-            Node::ComptimeLet { .. } | Node::Defer { .. } => self.unsupported(node),
+            Node::Defer { value } => self.defer(value, node),
+            Node::ComptimeLet { .. } => self.unsupported(node),
             _ => self.expr(node, Expect::Discard),
         };
         self.settle(marks);
         statement
     }
 
+    /// `let pattern = value`. A name alone takes the value as any place does; a pattern
+    /// reads a place, and takes a value apart.
     fn let_(&mut self, pattern: NodeId, ty: Option<NodeId>, value: NodeId, node: NodeId) -> ExprId {
         let stated = ty.map(|ty| self.names.ty(ty, Visibility::Private));
-        let value = self.expr(value, stated.map_or(Expect::None, Expect::Type));
-        let ty = stated.unwrap_or(self.tys[value]);
+        let expect = stated.map_or(Expect::None, Expect::Type);
         let (name, mutability) = match self.names.node(pattern) {
             Node::Name => (self.names.first_token(pattern), Mutability::Shared),
             Node::MutBind { name } => (name, Mutability::Mutable),
-            _ => return self.unsupported(pattern),
+            _ => {
+                let value = self.place(value, expect);
+                let ty = stated.unwrap_or(self.tys[value]);
+                let bound = self.pat_bound.len();
+                let pat = self.pattern_top(pattern, ty);
+                let value = self.scrutinee(value, &[pat], bound);
+                self.pat_bound.truncate(bound);
+                let expr = self.push(Expr::Let { pat, value }, self.unit, node);
+                self.matched.push(expr);
+                return expr;
+            }
         };
+        let value = self.expr(value, expect);
+        let ty = stated.unwrap_or(self.tys[value]);
         let binding = self.declare(name, ty, mutability);
-        self.push(Expr::Let { binding, value }, self.unit, node)
+        let pat = self.push_pat(Pat::Binding(binding), ty, pattern);
+        self.push(Expr::Let { pat, value }, self.unit, node)
+    }
+
+    /// `defer call`: the call is checked as a statement, and no jump leaves it.
+    fn defer(&mut self, value: NodeId, node: NodeId) -> ExprId {
+        let expect = if matches!(self.names.node(value), Node::Call { .. }) {
+            Expect::Discard
+        } else {
+            let at = self.names.at(value);
+            self.names.error(SemaError::DeferForm { at });
+            // What else is deferred is reported, and its value is not held to anything.
+            Expect::Type(self.error)
+        };
+        let outer = self.defer_loops.replace(self.loops.len());
+        let call = self.expr(value, expect);
+        self.defer_loops = outer;
+        self.push(Expr::Defer(call), self.unit, node)
+    }
+
+    /// Reports a jump that would leave the deferred call it is in.
+    fn jump_from_defer(&mut self, loops_left: usize, node: NodeId) {
+        if self
+            .defer_loops
+            .is_some_and(|loops| self.loops.len() - loops < loops_left)
+        {
+            let at = self.names.at_token(self.names.first_token(node));
+            self.names.error(SemaError::JumpFromDefer { at });
+        }
+    }
+
+    /// `match scrutinee { arms }`: the first arm whose pattern matches gives the value. The
+    /// arms' type is the first's that has one, as `if`'s.
+    fn match_(
+        &mut self,
+        scrutinee: NodeId,
+        arms: NodeList,
+        node: NodeId,
+        expect: Expect,
+    ) -> ExprId {
+        let scrutinee = self.place(scrutinee, Expect::None);
+        let scrutinee_ty = self.ty(scrutinee);
+        let bound = self.pat_bound.len();
+        let mark = self.stack.len();
+        let mut expect = expect;
+        let mut ty = None;
+        for nth in 0..arms.len() {
+            let arm = self.names.nth(arms, nth);
+            let Node::Arm { pattern, value } = self.names.node(arm) else {
+                unreachable!("a match's arms are arms");
+            };
+            let scope = self.hidden.len();
+            let pat = self.pattern_top(pattern, scrutinee_ty);
+            let value = self.expr(value, expect);
+            self.leave(scope);
+            let value_ty = self.ty(value);
+            if !matches!(self.kind(value_ty), TyKind::Never | TyKind::Error) {
+                if ty.is_none() {
+                    ty = Some(value_ty);
+                }
+                if expect == Expect::None {
+                    expect = Expect::Type(value_ty);
+                }
+            }
+            let arm = self.push(Expr::Arm { pat, value }, value_ty, arm);
+            self.stack.push(arm);
+        }
+        let pats: Vec<PatId> = self.stack[mark..]
+            .iter()
+            .map(|&arm| match self.exprs[arm] {
+                Expr::Arm { pat, .. } => pat,
+                _ => unreachable!("pushed as arms"),
+            })
+            .collect();
+        let scrutinee = self.scrutinee(scrutinee, &pats, bound);
+        self.pat_bound.truncate(bound);
+        let arms = self.take_list(mark);
+        let ty = match ty {
+            Some(ty) => self.resolved(ty),
+            // No arm gives a value: each leaves, or there is none.
+            None => self.never,
+        };
+        let expr = self.push(Expr::Match { scrutinee, arms }, ty, node);
+        self.matched.push(expr);
+        expr
     }
 
     fn unsafe_block(&mut self, body: NodeId, node: NodeId, expect: Expect) -> ExprId {
@@ -992,6 +1310,7 @@ impl<'p> Checker<'p> {
 
     /// A `break` or a `continue`.
     fn jump(&mut self, jump: Expr, node: NodeId) -> ExprId {
+        self.jump_from_defer(1, node);
         if let Some(has_break) = self.loops.last_mut() {
             *has_break |= jump == Expr::Break;
         } else {
@@ -1002,6 +1321,7 @@ impl<'p> Checker<'p> {
     }
 
     fn return_(&mut self, value: Option<NodeId>, node: NodeId) -> ExprId {
+        self.jump_from_defer(usize::MAX, node);
         let value = value.map(|value| self.expr(value, Expect::Returned(self.ret)));
         if value.is_none() && !matches!(self.kind(self.ret), TyKind::Unit | TyKind::Error) {
             let at = self.names.at(node);
@@ -1250,22 +1570,222 @@ impl<'p> Checker<'p> {
         if self.names.token_text(name) == "move" {
             return self.unsupported(node);
         }
+        // `Shape.Empty`, a variant with no fields.
+        if let Some(named) = self.named_before_dot(base) {
+            return match named {
+                Ok(Named::Def(def)) if self.names.program.defs[def].kind == DefKind::Enum => {
+                    self.variant_without_fields(def, name, node)
+                }
+                Ok(named) => {
+                    self.named_value(named, base);
+                    self.error_expr(node)
+                }
+                Err(Reported(())) => self.error_expr(node),
+            };
+        }
         let base = self.place(base, Expect::None);
         let base = self.through_references(base);
         let ty = self.ty(base);
         let field = match self.kind(ty) {
-            TyKind::Adt { def } => self
+            TyKind::Adt { def } if self.names.program.defs[def].kind == DefKind::Struct => self
                 .field_index(def, name)
                 .and_then(|field| Ok((field, self.field_ty(def, field, name)?))),
+            TyKind::Tuple(_) => {
+                let of = FieldsOf::Tuple(ty);
+                self.field_position(of, name)
+                    .map(|field| (field, self.names.program.field_ty(ty, field)))
+            }
             TyKind::Error => Err(Reported(())),
             _ => {
-                let at = self.names.at_token(name);
-                Err(self.names.error(SemaError::NoField { ty, at }))
+                let (of, at) = (FieldsOwner::Ty(ty), self.names.at_token(name));
+                Err(self.names.error(SemaError::NoField { of, at }))
             }
         };
         match field {
             Ok((field, ty)) => self.push(Expr::Field { base, field }, ty, node),
             Err(Reported(())) => self.error_expr(node),
+        }
+    }
+
+    /// What a name before a dot stands for, where no value is: an item that is no binding,
+    /// by its name or as a member of a module. `None` where it is something else.
+    fn named_before_dot(&mut self, base: NodeId) -> Option<Result<Named, Reported>> {
+        match self.names.node(base) {
+            Node::Name => {
+                let token = self.names.first_token(base);
+                let name = self.names.symbol(token);
+                if self.binding_named(name).is_some() {
+                    return None;
+                }
+                Some(self.names.name(token))
+            }
+            Node::Field { base, name } => {
+                let module = self.module_before_dot(base)?;
+                Some(self.names.member(module, name).map(Named::Def))
+            }
+            _ => None,
+        }
+    }
+
+    /// `Shape.Empty`: a value of the variant of `def` named at `name`, which has no fields.
+    fn variant_without_fields(&mut self, def: DefId, name: TokenId, node: NodeId) -> ExprId {
+        let Ok(variant) = self.variant_named(def, name) else {
+            return self.error_expr(node);
+        };
+        let ty = self.names.intern(TyKind::Adt { def });
+        if !self.names.program.variant_fields(ty, variant).is_empty() {
+            let at = self.names.at(node);
+            let of = FieldsOwner::Variant { ty, variant };
+            self.names.error(SemaError::VariantForm { of, at });
+            return self.error_expr(node);
+        }
+        let inits = IdList::default();
+        self.push(Expr::Variant { variant, inits }, ty, node)
+    }
+
+    /// A tuple value, `(w: 800, h: 600)`: its fields evaluated as written, its type their
+    /// names and types in any order.
+    fn tuple_value(&mut self, fields: NodeList, node: NodeId, expect: Expect) -> ExprId {
+        let stated = match expect.ty().map(|ty| self.resolved(ty)) {
+            Some(ty) if matches!(self.kind(ty), TyKind::Tuple(_)) => Some(ty),
+            _ => None,
+        };
+        let mark = self.stack.len();
+        let tuple_mark = self.tuple_fields.len();
+        let mut is_whole = true;
+        for nth in 0..fields.len() {
+            let field = self.names.nth(fields, nth);
+            let Node::Labeled { name, value } = self.names.node(field) else {
+                let at = self.names.at(field);
+                self.names.error(SemaError::UnlabeledField { at });
+                self.expr(field, Expect::Type(self.error));
+                is_whole = false;
+                continue;
+            };
+            let symbol = self.names.symbol(name);
+            let hint = stated.and_then(|stated| {
+                let TyKind::Tuple(fields) = self.kind(stated) else {
+                    unreachable!("matched above");
+                };
+                let fields = &self.names.program.tuples[fields];
+                fields
+                    .iter()
+                    .find(|field| field.name == symbol)
+                    .map(|field| field.ty)
+            });
+            let value = self.expr(value, hint.map_or(Expect::None, Expect::Type));
+            if self.tuple_fields[tuple_mark..]
+                .iter()
+                .any(|field| field.name == symbol)
+            {
+                let at = self.names.at_token(name);
+                self.names.error(SemaError::SetTwice { at });
+                is_whole = false;
+                continue;
+            }
+            let ty = self.ty(value);
+            self.tuple_fields.push(TupleField { name: symbol, ty });
+            self.stack.push(value);
+        }
+        if !is_whole {
+            self.tuple_fields.truncate(tuple_mark);
+            self.stack.truncate(mark);
+            return self.error_expr(node);
+        }
+        // Each value's position in the type, which orders its fields by their names.
+        let written = self.tuple_fields[tuple_mark..].to_vec();
+        let mut sorted = self.tuple_fields.split_off(tuple_mark);
+        let ty = self.names.program.tuple(&mut sorted);
+        for (nth, field) in written.iter().enumerate() {
+            let position = sorted
+                .iter()
+                .position(|sorted| sorted.name == field.name)
+                .expect("the sorted fields are the written ones");
+            let value = self.stack[mark + nth];
+            let init = Expr::Init {
+                field: index::from_usize(position),
+                value,
+            };
+            self.stack[mark + nth] = self.push(init, field.ty, self.node(value));
+        }
+        let inits = self.take_list(mark);
+        self.push(Expr::Struct { inits }, ty, node)
+    }
+
+    /// How many fields a struct, a variant or a tuple has: none where they are reported.
+    fn fields_len(&mut self, of: FieldsOf) -> Option<u32> {
+        match of {
+            FieldsOf::Struct(def) => self
+                .names
+                .struct_fields(def)
+                .ok()
+                .map(|fields| fields.end - fields.start),
+            FieldsOf::Variant { ty, variant } => Some(index::from_usize(
+                self.names.program.variant_fields(ty, variant).len(),
+            )),
+            FieldsOf::Tuple(ty) => Some(self.names.program.field_count(ty)),
+        }
+    }
+
+    /// The name of the field at a position of a struct, a variant or a tuple.
+    fn field_symbol(&self, of: FieldsOf, field: u32) -> Symbol {
+        let program = &*self.names.program;
+        match of {
+            FieldsOf::Struct(def) => {
+                let fields = program.adt_fields(def).expect("a struct with fields read");
+                program.fields(fields)[index::to_usize(field)].name
+            }
+            FieldsOf::Variant { ty, variant } => {
+                program.variant_fields(ty, variant)[index::to_usize(field)].name
+            }
+            FieldsOf::Tuple(ty) => program.field_symbol(ty, field),
+        }
+    }
+
+    /// The position of the field named at `name` in a struct, a variant or a tuple.
+    fn field_position(&mut self, of: FieldsOf, name: TokenId) -> Result<u32, Reported> {
+        let symbol = self.names.symbol(name);
+        let (found, owner) = match of {
+            FieldsOf::Struct(def) => return self.field_index(def, name),
+            FieldsOf::Variant { ty, variant } => (
+                self.names
+                    .program
+                    .variant_fields(ty, variant)
+                    .iter()
+                    .position(|field| field.name == symbol),
+                FieldsOwner::Variant { ty, variant },
+            ),
+            FieldsOf::Tuple(ty) => {
+                let TyKind::Tuple(fields) = self.kind(ty) else {
+                    unreachable!("a tuple's fields are a tuple's");
+                };
+                let fields = &self.names.program.tuples[fields];
+                let found = fields.iter().position(|field| field.name == symbol);
+                (found, FieldsOwner::Ty(ty))
+            }
+        };
+        if let Some(found) = found {
+            return Ok(index::from_usize(found));
+        }
+        let (of, at) = (owner, self.names.at_token(name));
+        Err(self.names.error(SemaError::NoField { of, at }))
+    }
+
+    /// The type of the field at a position of a struct, a variant or a tuple, which the
+    /// module being checked may name, at `name`: a variant's and a tuple's fields are seen
+    /// wherever they are.
+    fn field_visible_ty(
+        &mut self,
+        of: FieldsOf,
+        field: u32,
+        name: TokenId,
+    ) -> Result<TyId, Reported> {
+        match of {
+            FieldsOf::Struct(def) => self.field_ty(def, field, name),
+            FieldsOf::Variant { ty, variant } => {
+                Ok(self.names.program.variant_fields(ty, variant)[index::to_usize(field)].ty)
+            }
+            FieldsOf::Tuple(ty) => Ok(self.names.program.field_ty(ty, field)),
         }
     }
 
@@ -1276,9 +1796,9 @@ impl<'p> Checker<'p> {
         if let Some(&field) = self.names.program.field_indices.get(&(owner, symbol)) {
             return Ok(field);
         }
-        let ty = self.names.intern(TyKind::Adt { def: owner });
+        let of = FieldsOwner::Ty(self.names.intern(TyKind::Adt { def: owner }));
         let at = self.names.at_token(name);
-        Err(self.names.error(SemaError::NoField { ty, at }))
+        Err(self.names.error(SemaError::NoField { of, at }))
     }
 
     /// The type of a struct's field, which the module being checked may name, at `name`.
@@ -1306,6 +1826,16 @@ impl<'p> Checker<'p> {
                 } else if self.names.token_text(name) == "move" {
                     return self.move_(base, args, node);
                 } else if let Some(owner) = self.type_before_dot(base, callee) {
+                    if let Ok(owner) = owner
+                        && self.names.program.defs[owner].kind == DefKind::Enum
+                        && self.names.enum_variants(owner).is_ok()
+                    {
+                        let symbol = self.names.symbol(name);
+                        let variant = self.names.program.variant_indices.get(&(owner, symbol));
+                        if let Some(&variant) = variant {
+                            return self.variant_value(owner, variant, args, node);
+                        }
+                    }
                     // A method too, its `self` the first argument: the dot is short for this.
                     owner
                         .and_then(|owner| self.method_named(owner, name))
@@ -1332,8 +1862,9 @@ impl<'p> Checker<'p> {
                     return self.call_function(def, None, args, node);
                 }
                 DefKind::Struct => return self.struct_value(def, args, node),
+                DefKind::Enum => self.expected(Expected::Function, callee),
                 // Reported where it is declared.
-                DefKind::Enum | DefKind::Trait | DefKind::Effect | DefKind::Comptime => {}
+                DefKind::Trait | DefKind::Effect | DefKind::Comptime => {}
             },
             Ok(Named::Builtin(Builtin::Unchecked)) => {
                 self.names.unsupported(callee);
@@ -1357,33 +1888,17 @@ impl<'p> Checker<'p> {
         }
     }
 
-    /// The struct that stands before the dot of the callee `callee`, where a type does and
-    /// no value: a name that is no binding, or a member of a module. Anything else such a
-    /// name stands for has no function to call, and is reported.
+    /// The struct or enum that stands before the dot of the callee `callee`, where a type
+    /// does and no value: a name that is no binding, or a member of a module. Anything else
+    /// such a name stands for has no function to call, and is reported.
     fn type_before_dot(&mut self, base: NodeId, callee: NodeId) -> Option<Result<DefId, Reported>> {
-        let named = match self.names.node(base) {
-            Node::Name => {
-                let token = self.names.first_token(base);
-                let name = self.names.symbol(token);
-                if self.binding_named(name).is_some() {
-                    return None;
-                }
-                self.names.name(token)
-            }
-            Node::Field { base, name } => {
-                let module = self.module_before_dot(base)?;
-                self.names.member(module, name).map(Named::Def)
-            }
-            _ => return None,
-        };
+        let named = self.named_before_dot(base)?;
         Some(named.and_then(|named| match named {
             Named::Def(def) => match self.names.program.defs[def].kind {
-                DefKind::Struct => Ok(def),
+                DefKind::Struct | DefKind::Enum => Ok(def),
                 DefKind::Fn | DefKind::ExternFn => Err(self.names.unsupported(callee)),
                 // Reported where it is declared.
-                DefKind::Enum | DefKind::Trait | DefKind::Effect | DefKind::Comptime => {
-                    Err(Reported(()))
-                }
+                DefKind::Trait | DefKind::Effect | DefKind::Comptime => Err(Reported(())),
             },
             // The language's types get their functions from the library.
             Named::Module(_) | Named::Builtin(_) => Err(self.names.unsupported(callee)),
@@ -1510,10 +2025,37 @@ impl<'p> Checker<'p> {
     }
 
     fn struct_value(&mut self, def: DefId, args: NodeList, node: NodeId) -> ExprId {
-        let fields = self.names.struct_fields(def);
-        let field_count = fields.as_ref().map_or(0, ExactSizeIterator::len);
+        let (inits, is_known) = self.inits(FieldsOf::Struct(def), args, node);
+        let ty = if is_known {
+            self.names.intern(TyKind::Adt { def })
+        } else {
+            self.error
+        };
+        self.push(Expr::Struct { inits }, ty, node)
+    }
+
+    /// `Shape.Circle(r: 1.0)`: a value of the variant at `variant` of the enum `def`, which
+    /// sets its every field as a struct's value does.
+    fn variant_value(&mut self, def: DefId, variant: u32, args: NodeList, node: NodeId) -> ExprId {
+        let ty = self.names.intern(TyKind::Adt { def });
+        if self.names.program.variant_fields(ty, variant).is_empty() {
+            let at = self.names.at(node);
+            let of = FieldsOwner::Variant { ty, variant };
+            self.names.error(SemaError::VariantForm { of, at });
+            self.arguments_alone(args);
+            return self.error_expr(node);
+        }
+        let (inits, _) = self.inits(FieldsOf::Variant { ty, variant }, args, node);
+        self.push(Expr::Variant { variant, inits }, ty, node)
+    }
+
+    /// The `Init`s of a value of a struct or a variant, `of`, each field set once by name, and
+    /// whether its fields are known.
+    fn inits(&mut self, of: FieldsOf, args: NodeList, node: NodeId) -> (IdList<Expr>, bool) {
+        let field_count = self.fields_len(of);
         let set_mark = self.set_fields.len();
-        self.set_fields.resize(set_mark + field_count, false);
+        self.set_fields
+            .resize(set_mark + index::to_usize(field_count.unwrap_or(0)), false);
         let mark = self.stack.len();
         // Whether every value says which field it is, so the fields left out are known.
         let mut is_labeled = true;
@@ -1526,11 +2068,11 @@ impl<'p> Checker<'p> {
                 is_labeled = false;
                 continue;
             };
-            let Ok(field) = self.field_index(def, name) else {
+            let Ok(field) = self.field_position(of, name) else {
                 self.expr(value, Expect::Type(self.error));
                 continue;
             };
-            let ty = self.field_ty(def, field, name).unwrap_or(self.error);
+            let ty = self.field_visible_ty(of, field, name).unwrap_or(self.error);
             let value = self.expr(value, Expect::Type(ty));
             if mem::replace(
                 &mut self.set_fields[set_mark + index::to_usize(field)],
@@ -1543,24 +2085,19 @@ impl<'p> Checker<'p> {
             let init = self.push(Expr::Init { field, value }, ty, arg);
             self.stack.push(init);
         }
-        if let Ok(fields) = &fields
+        if let Some(field_count) = field_count
             && is_labeled
         {
-            for (nth, field) in fields.clone().enumerate() {
-                if !self.set_fields[set_mark + nth] {
-                    let name = self.names.program.fields[index::to_usize(field)].name;
+            for field in 0..field_count {
+                if !self.set_fields[set_mark + index::to_usize(field)] {
+                    let name = self.field_symbol(of, field);
                     let at = self.names.at(node);
                     self.names.error(SemaError::MissingField { name, at });
                 }
             }
         }
         self.set_fields.truncate(set_mark);
-        let inits = self.take_list(mark);
-        let ty = match fields {
-            Ok(_) => self.names.intern(TyKind::Adt { def }),
-            Err(Reported(())) => self.error,
-        };
-        self.push(Expr::Struct { inits }, ty, node)
+        (self.take_list(mark), field_count.is_some())
     }
 
     /// Reports the arguments of a call of `.drop()` or `.move()`, which takes none.
@@ -1575,10 +2112,16 @@ impl<'p> Checker<'p> {
         }
     }
 
-    /// `value.drop()`: a place ends whatever its type, and a value in no place as it is.
+    /// `value.drop()`: a place ends whatever its type, and a value in no place as it is. A
+    /// must-close value ends by being closed alone.
     fn drop(&mut self, value: NodeId, args: NodeList, node: NodeId) -> ExprId {
         self.no_arguments(args, node);
         let value = self.place(value, Expect::None);
+        let ty = self.ty(value);
+        if self.names.program.is_must_close(ty) {
+            let at = self.names.at(node);
+            self.names.error(SemaError::DropMustClose { ty, at });
+        }
         let value = match self.reach(value) {
             Some(reach) => self.ended(value, reach),
             None => value,

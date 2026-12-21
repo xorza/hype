@@ -339,6 +339,11 @@ impl Emitter<'_> {
                     mem.offset += field.offset;
                     ty = field.ty;
                 }
+                Projection::VariantField { variant, field } => {
+                    let field = program.variant_field_slot(ty, variant, field);
+                    mem.offset += field.offset;
+                    ty = field.ty;
+                }
                 Projection::Deref => {
                     self.load(LoadKind::X, scratch, mem);
                     let base = scratch;
@@ -538,6 +543,28 @@ impl Emitter<'_> {
                     self.write(place, field.offset, field.ty, operand);
                 }
                 return;
+            }
+            // The tag, then the variant's fields: the bytes of the others stay as they were.
+            Rvalue::Variant {
+                ty,
+                variant,
+                fields,
+            } => {
+                let tag = Scalar::Int(program.tag(ty));
+                self.asm.mov_imm(Self::LHS, u64::from(variant));
+                let (to, _) = self.place(place, Self::TO);
+                self.store_scalar(tag, Self::LHS, to);
+                for (nth, &operand) in (0..).zip(mir.operands(fields)) {
+                    let field = program.variant_field_slot(ty, variant, nth);
+                    self.write(place, field.offset, field.ty, operand);
+                }
+                return;
+            }
+            Rvalue::Discriminant(of) => {
+                let (from, ty) = self.place(of, Self::FROM);
+                let tag = Scalar::Int(program.tag(ty));
+                self.load_scalar(tag, Self::LHS, from);
+                tag
             }
             Rvalue::Binary { op, lhs, rhs } => {
                 let scalar = self.operand(lhs, Self::LHS);

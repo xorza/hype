@@ -136,10 +136,7 @@ impl Collector<'_> {
             node => unreachable!("{node:?} is no item of a file that parses"),
         };
         let at = self.program.token_location(file, name);
-        if matches!(
-            kind,
-            DefKind::Enum | DefKind::Trait | DefKind::Effect | DefKind::Comptime
-        ) {
+        if matches!(kind, DefKind::Trait | DefKind::Effect | DefKind::Comptime) {
             self.program.errors.push(SemaError::Unsupported { at });
         }
         let name_text = ast.tokens().text(text, name);
@@ -170,6 +167,8 @@ impl Collector<'_> {
         debug_assert_eq!(signature, def);
         let fields = self.program.struct_fields.push(Lazy::Pending);
         debug_assert_eq!(fields, def);
+        let variants = self.program.enum_variants.push(Lazy::Pending);
+        debug_assert_eq!(variants, def);
         if block.is_none() {
             self.program.modules[module].items.insert(symbol, def);
         }

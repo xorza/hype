@@ -22,10 +22,10 @@ use crate::mir::{
     Terminator,
 };
 use crate::program::Program;
+use crate::program::adt_region::Variance;
 use crate::program::def::DefId;
 use crate::program::error::{Access, Ended, Lent, Outlived, ResultRule, SemaError};
 use crate::program::signature::{ResultSource, Signature};
-use crate::program::struct_region::Variance;
 use crate::program::ty::{TyId, TyKind};
 
 mod regions;
@@ -179,8 +179,9 @@ impl<'a> Borrowck<'a> {
                         borrow,
                         place: lent,
                     } => self.lend(borrow, lent, place, dest, at),
-                    // Each reference a field holds is the struct's one.
-                    Rvalue::Aggregate { fields, .. } => {
+                    // Each reference a field holds is the struct's, the tuple's or the enum's
+                    // one.
+                    Rvalue::Aggregate { fields, .. } | Rvalue::Variant { fields, .. } => {
                         for &operand in mir.operands(fields) {
                             let Some((ty, value)) = self.operand(operand) else {
                                 continue;
@@ -195,7 +196,7 @@ impl<'a> Borrowck<'a> {
                                 .relate(program, ty, value, field, Variance::Covariant, at);
                         }
                     }
-                    Rvalue::Binary { .. } | Rvalue::Unary { .. } => {}
+                    Rvalue::Binary { .. } | Rvalue::Unary { .. } | Rvalue::Discriminant(_) => {}
                 }
             }
             let run = &mir.blocks[block].statements;
@@ -505,11 +506,14 @@ impl<'a> Borrowck<'a> {
                                     used(read, Depth::Deep, kind, state);
                                 }
                             }
-                            Rvalue::Aggregate { fields, .. } => {
+                            Rvalue::Aggregate { fields, .. } | Rvalue::Variant { fields, .. } => {
                                 let fields = mir.operands(fields).iter().copied();
                                 for (read, kind) in fields.filter_map(read) {
                                     used(read, Depth::Deep, kind, state);
                                 }
+                            }
+                            Rvalue::Discriminant(place) => {
+                                used(place, Depth::Deep, UseKind::Read, state);
                             }
                             Rvalue::Ref {
                                 borrow,
@@ -535,6 +539,11 @@ impl<'a> Borrowck<'a> {
                     Statement::StorageDead(local) => {
                         let place = Place::whole(local);
                         used(place, Depth::Shallow, UseKind::End, state);
+                        self.kill(place, state);
+                    }
+                    // What is taken apart is moved out of, its parts each by itself.
+                    Statement::Deinit(place) => {
+                        used(place, Depth::Deep, UseKind::Move, state);
                         self.kill(place, state);
                     }
                     Statement::StorageLive(_) => {}
@@ -595,9 +604,16 @@ impl<'a> Borrowck<'a> {
         }
         let (lent, used) = (self.mir.projection(lent), self.mir.projection(used));
         let shared = lent.iter().zip(used).take_while(|(a, b)| a == b).count();
-        // Two fields of one struct are apart.
+        // Two fields of one struct are apart, and two of one variant; the fields of two
+        // variants lie over each other.
         if shared < lent.len().min(used.len()) {
-            return false;
+            return matches!(
+                (lent[shared], used[shared]),
+                (
+                    Projection::VariantField { variant: a, .. },
+                    Projection::VariantField { variant: b, .. },
+                ) if a != b
+            ) && (lent.len() <= used.len() || depth == Depth::Deep);
         }
         lent.len() <= used.len()
             || depth == Depth::Deep

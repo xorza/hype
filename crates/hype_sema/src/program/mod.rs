@@ -8,10 +8,11 @@ use hype_collections::{
     Id, IndexMap, Interner, SideTable, SliceInterner, StrInterner, Table, index,
 };
 use hype_source::{Diagnostic, FileId, LineCol, Location, Place, SourceFile};
-use hype_syntax::{Ast, IntType, Mutability, Node, NodeId, TokenId};
+use hype_syntax::{Ast, BitWidth, IntType, Mutability, Node, NodeId, Signedness, TokenId};
 
 use crate::check::Checker;
 use crate::mir::{Mir, Slot};
+use crate::program::adt_region::{AdtRegion, Variance};
 use crate::program::def::{Def, DefId, DefKind};
 use crate::program::error::SemaError;
 use crate::program::field::Field;
@@ -19,10 +20,11 @@ use crate::program::impl_block::ImplBlock;
 use crate::program::lazy::Lazy;
 use crate::program::manifest::Manifest;
 use crate::program::module::{Module, ModuleId};
+use crate::program::must_close::MustClose;
 use crate::program::package::{Package, PackageId, Symbol};
 use crate::program::signature::{ResultSource, Signature};
-use crate::program::struct_region::{StructRegion, Variance};
-use crate::program::ty::{LiteralKind, TyId, TyKind};
+use crate::program::ty::{LiteralKind, TupleField, TupleId, TyId, TyKind};
+use crate::program::variant::Variant;
 use crate::resolve::Resolver;
 use crate::resolve::collect::Collector;
 use crate::value::layout::Layout;
@@ -30,6 +32,7 @@ use crate::value::panic_kind::PanicKind;
 use crate::value::scalar::{Repr, Scalar};
 use crate::value::{Value, ValueId, ValueText};
 
+pub(crate) mod adt_region;
 pub(crate) mod builtin;
 pub(crate) mod def;
 pub(crate) mod error;
@@ -38,12 +41,13 @@ pub(crate) mod impl_block;
 pub(crate) mod lazy;
 pub(crate) mod manifest;
 pub(crate) mod module;
+pub(crate) mod must_close;
 pub(crate) mod package;
 pub(crate) mod package_name;
 pub(crate) mod reported;
 pub(crate) mod signature;
-pub(crate) mod struct_region;
 pub(crate) mod ty;
+pub(crate) mod variant;
 
 /// Everything known about the packages being compiled, and the one owner of it. It reads no
 /// file: whoever does hands each one over as its text.
@@ -65,6 +69,7 @@ pub struct Program {
     pub(crate) methods: IndexMap<(DefId, Symbol), DefId>,
     pub(crate) types: Interner<TyKind>,
     pub(crate) ty_lists: SliceInterner<TyId>,
+    pub(crate) tuples: SliceInterner<TupleField>,
     pub(crate) values: Interner<Value>,
     /// What each function's declaration states, read when first asked for.
     pub(crate) signatures: SideTable<Def, Lazy<Signature>>,
@@ -76,10 +81,18 @@ pub struct Program {
     pub(crate) struct_fields: SideTable<Def, Lazy<Range<u32>>>,
     /// Where each struct's field of a name is in the struct.
     pub(crate) field_indices: IndexMap<(DefId, Symbol), u32>,
-    /// The region of each struct that holds a reference, found once every struct's fields
-    /// are read.
-    pub(crate) struct_regions: IndexMap<DefId, StructRegion>,
-    /// The layout of each struct that has one. A type that is no struct has its own by what
+    /// The variants of every enum read so far, each enum's a run in the order declared.
+    pub(crate) variants: Vec<Variant>,
+    /// Each enum's run of `variants`, read when first asked for.
+    pub(crate) enum_variants: SideTable<Def, Lazy<Range<u32>>>,
+    /// Where each enum's variant of a name is in the enum.
+    pub(crate) variant_indices: IndexMap<(DefId, Symbol), u32>,
+    /// Each struct and enum that is must-close, found once every one's fields are read.
+    pub(crate) must_close: IndexMap<DefId, MustClose>,
+    /// The region of each struct and enum that holds a reference, found once every one's
+    /// fields are read.
+    pub(crate) adt_regions: IndexMap<DefId, AdtRegion>,
+    /// The layout of each struct and enum that has one. Any other type has its own by what
     /// it is: [`layout`](Self::layout) gives both.
     pub(crate) layouts: IndexMap<TyId, Layout>,
     /// The body of each function that was checked without an error.
@@ -299,7 +312,7 @@ impl Program {
             TyKind::Int(ty) => Repr::Scalar(Scalar::Int(ty)),
             TyKind::Float(ty) => Repr::Scalar(Scalar::Float(ty)),
             TyKind::Unit | TyKind::Never => Repr::Scalar(Scalar::Unit),
-            TyKind::Adt { .. } => Repr::Aggregate,
+            TyKind::Adt { .. } | TyKind::Tuple(_) => Repr::Aggregate,
             TyKind::Ref { pointee, .. } => match self.types[pointee] {
                 TyKind::Str => Repr::Pair(Scalar::Pointer, Scalar::Int(IntType::Usize)),
                 _ => Repr::Scalar(Scalar::Pointer),
@@ -329,10 +342,58 @@ impl Program {
         pointee
     }
 
-    /// Where the field at a position starts in a struct, `ty`, and its type.
+    /// Where the field at a position starts in a struct or a tuple, `ty`, and its type.
     pub fn field_slot(&self, ty: TyId, field: u32) -> Slot {
-        let Field { offset, ty, .. } = self.field(ty, field);
+        let TyKind::Tuple(fields) = self.types[ty] else {
+            let Field { offset, ty, .. } = self.field(ty, field);
+            return Slot { offset, ty };
+        };
+        let fields = &self.tuples[fields];
+        let mut layout = Layout::EMPTY;
+        let mut offset = 0;
+        for field in &fields[..=index::to_usize(field)] {
+            let of_field = self.layout(field.ty);
+            let of_field = of_field.expect("a tuple of a checked body has its layout");
+            (layout, offset) = layout
+                .extend(of_field)
+                .expect("a tuple of a checked body has its layout");
+        }
+        Slot {
+            offset,
+            ty: fields[index::to_usize(field)].ty,
+        }
+    }
+
+    /// Where the field at a position of a variant of an enum, `ty`, starts in the enum, and
+    /// its type.
+    pub fn variant_field_slot(&self, ty: TyId, variant: u32, field: u32) -> Slot {
+        let Field { offset, ty, .. } = self.variant_fields(ty, variant)[index::to_usize(field)];
         Slot { offset, ty }
+    }
+
+    /// The type of the integer an enum, `ty`, holds the position of its variant in.
+    pub(crate) fn tag_ty(&self, ty: TyId) -> TyId {
+        let tag = TyKind::Int(self.tag(ty));
+        self.types
+            .get(&tag)
+            .expect("an enum's tag is interned where the enum is laid out")
+    }
+
+    /// The integer an enum, `ty`, holds the position of its variant in, at its start: the
+    /// narrowest of 8, 16 and 32 bits that numbers every variant.
+    pub fn tag(&self, ty: TyId) -> IntType {
+        let count = self.variants_of(ty).len();
+        let bits = if count <= 1 << 8 {
+            8
+        } else if count <= 1 << 16 {
+            16
+        } else {
+            32
+        };
+        IntType::Bits {
+            signedness: Signedness::Unsigned,
+            width: BitWidth::new(bits).expect("8, 16 and 32 bits are widths"),
+        }
     }
 
     /// Where a node of a function's body is written.
@@ -364,6 +425,13 @@ impl Program {
             TyKind::Float(ty) => Some(Layout::float(ty)),
             TyKind::Unit | TyKind::Never => Some(Layout::EMPTY),
             TyKind::Adt { .. } => self.layouts.get(&ty).copied(),
+            TyKind::Tuple(fields) => {
+                let mut layout = Layout::EMPTY;
+                for field in &self.tuples[fields] {
+                    (layout, _) = layout.extend(self.layout(field.ty)?)?;
+                }
+                layout.pad_to_align()
+            }
             TyKind::Ref { pointee, .. } => Some(match self.types[pointee] {
                 TyKind::Str => Layout::WIDE_POINTER,
                 _ => Layout::POINTER,
@@ -374,8 +442,8 @@ impl Program {
     }
 
     /// Whether a value of the type is copied where a place that holds one is given away: a
-    /// number, a `bool`, `()` and a `&`. A struct is given away with `.move()`, and a `&mut`
-    /// is lent or moved.
+    /// number, a `bool`, `()`, a `&` and a tuple of them. A struct and an enum are given away
+    /// with `.move()`, and a `&mut` is lent or moved.
     pub(crate) fn is_copy(&self, ty: TyId) -> bool {
         match self.types[ty] {
             // A literal with no type yet is a number, and an error is reported once.
@@ -387,41 +455,109 @@ impl Program {
             | TyKind::Infer(_)
             | TyKind::Error => true,
             TyKind::Ref { mutability, .. } => mutability == Mutability::Shared,
+            TyKind::Tuple(fields) => self.tuples[fields]
+                .iter()
+                .all(|field| self.is_copy(field.ty)),
             TyKind::Adt { .. } | TyKind::Str => false,
         }
     }
 
-    /// Whether the end of a value of the type is written as a drop: a struct's, which is
-    /// where what it holds ends.
+    /// Whether the end of a value of the type is written as a drop: a struct's and an
+    /// enum's, which is where what they hold ends, and a tuple's that holds one.
     pub(crate) fn needs_drop(&self, ty: TyId) -> bool {
-        matches!(self.types[ty], TyKind::Adt { .. })
+        match self.types[ty] {
+            TyKind::Adt { .. } => true,
+            TyKind::Tuple(fields) => self.tuples[fields]
+                .iter()
+                .any(|field| self.needs_drop(field.ty)),
+            _ => false,
+        }
     }
 
-    /// Finds the region of each struct that holds a reference, once every struct's fields are
-    /// read and none holds itself by value. What a struct holds of its fields' structs only
-    /// grows, from nothing to a region that holds a `&mut` and is invariant, so each round
-    /// but the last makes one of the three steps for some struct.
-    pub(crate) fn find_struct_regions(&mut self) {
-        let structs = self.struct_fields.len();
-        for _ in 0..=3 * structs {
+    /// Whether a value of the type is must-close: of a struct or an enum that is, or a tuple
+    /// that holds one.
+    pub(crate) fn is_must_close(&self, ty: TyId) -> bool {
+        match self.types[ty] {
+            TyKind::Adt { def } => self.must_close.contains_key(&def),
+            TyKind::Tuple(fields) => self.tuples[fields]
+                .iter()
+                .any(|field| self.is_must_close(field.ty)),
+            _ => false,
+        }
+    }
+
+    /// The fields of a struct or of an enum's every variant, one run, where they are read.
+    pub(crate) fn adt_fields(&self, def: DefId) -> Option<Range<u32>> {
+        match self.defs[def].kind {
+            DefKind::Struct => match &self.struct_fields[def] {
+                Lazy::Done(Ok(fields)) => Some(fields.clone()),
+                _ => None,
+            },
+            DefKind::Enum => match &self.enum_variants[def] {
+                Lazy::Done(Ok(variants)) => {
+                    let variants = &self.variants
+                        [index::to_usize(variants.start)..index::to_usize(variants.end)];
+                    Some(match (variants.first(), variants.last()) {
+                        (Some(first), Some(last)) => first.fields.start..last.fields.end,
+                        _ => 0..0,
+                    })
+                }
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    /// Finds each struct and enum that holds a must-close value, once every one's fields are
+    /// read: one more each round but the last.
+    pub(crate) fn find_must_close(&mut self) {
+        for _ in 0..=self.defs.len() {
             let mut is_changed = false;
             for def in self.defs.ids() {
-                if self.defs[def].kind != DefKind::Struct {
+                if self.must_close.contains_key(&def) {
                     continue;
                 }
-                // A struct whose fields are an error holds what is reported.
-                let Lazy::Done(Ok(fields)) = &self.struct_fields[def] else {
+                let Some(fields) = self.adt_fields(def) else {
+                    continue;
+                };
+                if self
+                    .fields(fields)
+                    .iter()
+                    .any(|field| self.is_must_close(field.ty))
+                {
+                    self.must_close.insert(def, MustClose::Holds);
+                    is_changed = true;
+                }
+            }
+            if !is_changed {
+                return;
+            }
+        }
+        unreachable!("each round but the last finds a struct or an enum");
+    }
+
+    /// Finds the region of each struct and enum that holds a reference, once every one's
+    /// fields are read and none holds itself by value. What one holds of its fields' only
+    /// grows, from nothing to a region that holds a `&mut` and is invariant, so each round
+    /// but the last makes one of the three steps for some struct or enum.
+    pub(crate) fn find_adt_regions(&mut self) {
+        let defs = self.defs.len();
+        for _ in 0..=3 * defs {
+            let mut is_changed = false;
+            for def in self.defs.ids() {
+                // One whose fields are an error holds what is reported.
+                let Some(fields) = self.adt_fields(def) else {
                     continue;
                 };
                 let found = self
-                    .fields(fields.clone())
+                    .fields(fields)
                     .iter()
                     .filter_map(|field| self.field_region(field.ty))
-                    .reduce(StructRegion::join);
+                    .reduce(AdtRegion::join);
                 if let Some(found) = found
-                    && self.struct_regions.get(&def) != Some(&found)
+                    && self.adt_regions.get(&def) != Some(&found)
                 {
-                    self.struct_regions.insert(def, found);
+                    self.adt_regions.insert(def, found);
                     is_changed = true;
                 }
             }
@@ -434,7 +570,7 @@ impl Program {
 
     /// What a field of the type gives its struct's region: every region of the field is the
     /// struct's one, which is invariant where any of them is.
-    fn field_region(&self, ty: TyId) -> Option<StructRegion> {
+    fn field_region(&self, ty: TyId) -> Option<AdtRegion> {
         let mut variance = None;
         self.region_variances(ty, Variance::Covariant, |each| {
             variance = Some(variance.map_or(each, |found: Variance| found.max(each)));
@@ -442,12 +578,15 @@ impl Program {
         let holds_mut = match self.types[ty] {
             TyKind::Ref { mutability, .. } => mutability == Mutability::Mutable,
             TyKind::Adt { def } => self
-                .struct_regions
+                .adt_regions
                 .get(&def)
+                .is_some_and(|region| region.holds_mut),
+            TyKind::Tuple(fields) => self
+                .tuple_region(fields)
                 .is_some_and(|region| region.holds_mut),
             _ => false,
         };
-        variance.map(|variance| StructRegion {
+        variance.map(|variance| AdtRegion {
             holds_mut,
             variance,
         })
@@ -476,7 +615,14 @@ impl Program {
                     ty = pointee;
                 }
                 TyKind::Adt { def } => {
-                    if let Some(region) = self.struct_regions.get(&def) {
+                    if let Some(region) = self.adt_regions.get(&def) {
+                        each(variance.max(region.variance));
+                    }
+                    return;
+                }
+                // A struct with no name, which has one region as a struct does.
+                TyKind::Tuple(fields) => {
+                    if let Some(region) = self.tuple_region(fields) {
                         each(variance.max(region.variance));
                     }
                     return;
@@ -486,22 +632,95 @@ impl Program {
         }
     }
 
-    /// How many regions a type has: one a reference, and a struct's one.
+    /// The one region of a tuple whose fields hold a reference.
+    fn tuple_region(&self, fields: TupleId) -> Option<AdtRegion> {
+        self.tuples[fields]
+            .iter()
+            .filter_map(|field| self.field_region(field.ty))
+            .reduce(AdtRegion::join)
+    }
+
+    /// How many regions a type has: one a reference, and a struct's, an enum's or a tuple's
+    /// one.
     pub(crate) fn region_count(&self, ty: TyId) -> u32 {
         let mut count = 0;
         self.region_variances(ty, Variance::Covariant, |_| count += 1);
         count
     }
 
-    /// How many fields a struct, `ty`, whose fields are read, has.
+    /// How many fields a struct whose fields are read, or a tuple, `ty`, has.
     pub(crate) fn field_count(&self, ty: TyId) -> u32 {
+        if let TyKind::Tuple(fields) = self.types[ty] {
+            index::from_usize(self.tuples[fields].len())
+        } else {
+            let fields = self.struct_run(ty);
+            fields.end - fields.start
+        }
+    }
+
+    /// The type of the field at a position in a struct whose fields are read, or a tuple.
+    pub(crate) fn field_ty(&self, ty: TyId, field: u32) -> TyId {
+        match self.types[ty] {
+            TyKind::Tuple(fields) => self.tuples[fields][index::to_usize(field)].ty,
+            _ => self.field(ty, field).ty,
+        }
+    }
+
+    /// The run of `fields` of a struct, `ty`, whose fields are read.
+    fn struct_run(&self, ty: TyId) -> Range<u32> {
         let TyKind::Adt { def } = self.types[ty] else {
-            unreachable!("a field is a struct's");
+            unreachable!("a field is a struct's or a tuple's");
         };
         let Lazy::Done(Ok(fields)) = &self.struct_fields[def] else {
             unreachable!("a field is of a struct whose fields are read");
         };
-        fields.end - fields.start
+        fields.clone()
+    }
+
+    /// The variants of an enum, `ty`, whose variants are read.
+    pub(crate) fn variants_of(&self, ty: TyId) -> &[Variant] {
+        let TyKind::Adt { def } = self.types[ty] else {
+            unreachable!("a variant is an enum's");
+        };
+        let Lazy::Done(Ok(variants)) = &self.enum_variants[def] else {
+            unreachable!("a variant is of an enum whose variants are read");
+        };
+        &self.variants[index::to_usize(variants.start)..index::to_usize(variants.end)]
+    }
+
+    /// The fields of a variant of an enum, `ty`, whose variants are read.
+    pub(crate) fn variant_fields(&self, ty: TyId, variant: u32) -> &[Field] {
+        let fields = self.variants_of(ty)[index::to_usize(variant)]
+            .fields
+            .clone();
+        self.fields(fields)
+    }
+
+    pub(crate) fn variant_name(&self, ty: TyId, variant: u32) -> &str {
+        &self.symbols[self.variants_of(ty)[index::to_usize(variant)].name]
+    }
+
+    /// Whether a type is an enum.
+    pub(crate) fn is_enum(&self, ty: TyId) -> bool {
+        matches!(self.types[ty], TyKind::Adt { def } if self.defs[def].kind == DefKind::Enum)
+    }
+
+    /// A tuple of the fields, sorted here by their names' text: the type, or the error type
+    /// where a field's type is the error, as a tuple with something wrong in it is wrong
+    /// whole. No two fields have one name.
+    pub(crate) fn tuple(&mut self, fields: &mut [TupleField]) -> TyId {
+        debug_assert!(!fields.is_empty(), "`()` is no tuple of fields");
+        if fields
+            .iter()
+            .any(|field| self.types[field.ty] == TyKind::Error)
+        {
+            return self.types.intern(TyKind::Error);
+        }
+        let symbols = &self.symbols;
+        fields.sort_unstable_by(|a, b| symbols[a.name].cmp(&symbols[b.name]));
+        debug_assert!(fields.windows(2).all(|pair| pair[0].name != pair[1].name));
+        let fields = self.tuples.intern(fields);
+        self.types.intern(TyKind::Tuple(fields))
     }
 
     /// What a function of a program with nothing wrong declares of its types.
@@ -524,17 +743,19 @@ impl Program {
 
     /// The field at a position in a struct, `ty`, whose fields are read.
     pub(crate) fn field(&self, ty: TyId, field: u32) -> Field {
-        let TyKind::Adt { def } = self.types[ty] else {
-            unreachable!("a field is a struct's");
-        };
-        let Lazy::Done(Ok(fields)) = &self.struct_fields[def] else {
-            unreachable!("a field is of a struct whose fields are read");
-        };
-        self.fields(fields.clone())[index::to_usize(field)]
+        self.fields(self.struct_run(ty))[index::to_usize(field)]
     }
 
     pub(crate) fn field_name(&self, ty: TyId, field: u32) -> &str {
-        &self.symbols[self.field(ty, field).name]
+        &self.symbols[self.field_symbol(ty, field)]
+    }
+
+    /// The name of the field at a position in a struct whose fields are read, or a tuple.
+    pub(crate) fn field_symbol(&self, ty: TyId, field: u32) -> Symbol {
+        match self.types[ty] {
+            TyKind::Tuple(fields) => self.tuples[fields][index::to_usize(field)].name,
+            _ => self.field(ty, field).name,
+        }
     }
 
     pub(crate) fn node_location(&self, file: FileId, node: NodeId) -> Location {
@@ -687,6 +908,17 @@ impl fmt::Display for TyName<'_> {
             TyKind::Never => f.write_str("Never"),
             TyKind::Str => f.write_str("Str"),
             TyKind::Adt { def } => f.write_str(&self.program.symbols[self.program.defs[def].name]),
+            TyKind::Tuple(fields) => {
+                f.write_str("(")?;
+                for (nth, field) in self.program.tuples[fields].iter().enumerate() {
+                    if nth > 0 {
+                        f.write_str(", ")?;
+                    }
+                    let name = &self.program.symbols[field.name];
+                    write!(f, "{name}: {}", self.program.ty_name(field.ty))?;
+                }
+                f.write_str(")")
+            }
             TyKind::Ref {
                 mutability,
                 pointee,
@@ -1078,9 +1310,9 @@ impl Shown {
                 .unwrap()
         };
         let sources = |name| &program.result_sources[program.signature(def(name)).result_from];
-        let region = |name| program.struct_regions.get(&def(name)).copied();
+        let region = |name| program.adt_regions.get(&def(name)).copied();
         let region_of = |holds_mut, variance| {
-            Some(StructRegion {
+            Some(AdtRegion {
                 holds_mut,
                 variance,
             })
@@ -1184,6 +1416,109 @@ struct Texts { a: u8, name: &Str, b: u8, lent: &&Str }
             pointee: text_ref,
         });
         assert_eq!(program.repr(lent), Repr::Scalar(Scalar::Pointer));
+    }
+
+    #[test]
+    fn an_enum_is_its_tag_then_its_largest_payload_at_one_offset() {
+        let (mut program, package) = package(&named(""));
+        // `count` variants, the first with the fields `payload`, the others with none.
+        let numbered = |name: &str, count: usize, payload: &str| {
+            let mut text = format!("enum {name} {{ V0 {payload}");
+            for nth in 1..count {
+                write!(text, ", V{nth}").unwrap();
+            }
+            text.push_str(" }\n");
+            text
+        };
+        let mut main = String::from(
+            "
+enum Two { A, B }
+enum Wide { A { x: u8 }, B { y: u64, z: u16 } }
+struct Holder { t: (b: bool, a: i32), c: u8 }
+",
+        );
+        for (name, count, payload) in [
+            ("One", 1, ""),
+            ("OneHolds", 1, "{ x: u32 }"),
+            ("Byte", 256, ""),
+            ("ByteHolds", 256, "{ x: u8 }"),
+            ("Short", 257, ""),
+            ("ShortHolds", 257, "{ x: u8 }"),
+        ] {
+            main.push_str(&numbered(name, count, payload));
+        }
+        program.add_module(package, &["main"], file("src/main.hype", &main));
+        program.check();
+        assert_eq!(program.diagnostics(), []);
+        let layout = |size, align| Some(Layout { size, align });
+        let of = |program: &mut Program, name: &str| {
+            let def = program.defs.ids().find(|&def| program.name(def) == name);
+            let ty = program.types.intern(TyKind::Adt { def: def.unwrap() });
+            let offsets: Vec<Vec<u64>> = (0..program.variants_of(ty).len())
+                .map(|variant| {
+                    let fields = program.variant_fields(ty, u32::try_from(variant).unwrap());
+                    fields.iter().map(|field| field.offset).collect()
+                })
+                .take(2)
+                .collect();
+            (program.tag(ty).bits(), program.layout(ty), offsets)
+        };
+        let none = Vec::new;
+
+        // A tag of 8 bits numbers up to 256 variants, one variant included, and of 16 bits
+        // the 257th.
+        assert_eq!(of(&mut program, "One"), (8, layout(1, 1), [none()].into()));
+        assert_eq!(
+            of(&mut program, "Two"),
+            (8, layout(1, 1), [none(), none()].into())
+        );
+        assert_eq!(
+            of(&mut program, "Byte"),
+            (8, layout(1, 1), [none(), none()].into())
+        );
+        assert_eq!(
+            of(&mut program, "Short"),
+            (16, layout(2, 2), [none(), none()].into())
+        );
+        // The payload at the next 4 after the tag's byte: 4 + 4 bytes.
+        assert_eq!(
+            of(&mut program, "OneHolds"),
+            (8, layout(8, 4), [Vec::from([4])].into())
+        );
+        // A `u8` after the tag's byte, and after its two bytes, padded to the tag's 2.
+        assert_eq!(
+            of(&mut program, "ByteHolds"),
+            (8, layout(2, 1), [Vec::from([1]), none()].into())
+        );
+        assert_eq!(
+            of(&mut program, "ShortHolds"),
+            (16, layout(4, 2), [Vec::from([2]), none()].into())
+        );
+        // `B` is the largest payload, a `u64` and a `u16` padded to 16 bytes at an 8; every
+        // payload starts at the next 8 after the tag, `A`'s `x` too.
+        assert_eq!(
+            of(&mut program, "Wide"),
+            (
+                8,
+                layout(24, 8),
+                [Vec::from([8]), Vec::from([8, 16])].into()
+            )
+        );
+
+        // A tuple's fields lie in the order of their names: `a` at 0 and `b` at 4, 8 bytes
+        // at a 4, and `c` after them.
+        let (holder, offsets) = struct_layout(&mut program, "Holder");
+        assert_eq!((holder, offsets), (layout(12, 4), Vec::from([0, 8])));
+        let def = program
+            .defs
+            .ids()
+            .find(|&def| program.name(def) == "Holder");
+        let holder = program.types.intern(TyKind::Adt { def: def.unwrap() });
+        let tuple = program.field_ty(holder, 0);
+        let slots = [program.field_slot(tuple, 0), program.field_slot(tuple, 1)];
+        assert_eq!(slots.map(|slot| slot.offset), [0, 4]);
+        assert_eq!(&program.symbols[program.field_symbol(tuple, 0)], "a");
+        assert_eq!(&program.symbols[program.field_symbol(tuple, 1)], "b");
     }
 
     #[test]

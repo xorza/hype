@@ -1,0 +1,21 @@
+fn range(a: i32, b: i32) -> (min: i32, max: i32) {
+    if a < b { (min: a, max: b) } else { (max: a, min: b) }
+}
+
+fn sum(pair: (a: i32, b: bool)) -> i32 {
+    if pair.b { pair.a } else { 0 }
+}
+
+fn single() -> (only: u8) { (only: 7) }
+
+fn tuples() -> i32 {
+    // The two orders are one type: a value of either is taken where the other is expected,
+    // and its fields are evaluated as written.
+    let ab: (a: i32, b: bool) = (b: true, a: 1)
+    let ba: (b: bool, a: i32) = ab
+    let r = range(1, 2)
+    let (min, max: hi) = r
+    let nothing = ()
+    let seven = single().only
+    sum(ba) + r.min + min + hi
+}

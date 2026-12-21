@@ -125,8 +125,8 @@ Memory is freed automatically at the end of a block. Everything else is closed e
 - A type whose cleanup needs an effect (a file, a socket) has no destructor. It is marked `@must_close`, and so is any type that holds one. It is closed with an explicit call.
 - An unclosed value of such a type is a compile error. `.drop()` is not allowed on it, and it is not copied.
 - A type parameter takes a must-close type only where it is marked: `fn unwrap[@must_close T](self: Option[T]) -> T`. Code under the mark never drops a `T`: it hands it on. A parameter without the mark refuses such a type, as `Vec[File]`. This holds for a parameter of a function, a type or an impl, and for a trait a must-close type implements, `@must_close trait Show`.
-- A must-close value ends by being taken apart with a pattern, `let File(fd) = self`. Only the type's own module can write that, where every field is visible, so the type's author writes the function that closes it.
-- `defer` postpones a call until the block exits, including exits through `?` and `fail`.
+- A must-close value ends by being taken apart with a pattern, `let File(fd) = self`. Only code where every field is visible can write that, the type's own module unless its fields are `pub`, so the type's author writes the function that closes it. A pattern takes apart a must-close value the function owns with no `.move()`.
+- `defer` postpones a call until the block exits, including exits through `?` and `fail`. The whole call runs there, its arguments too, the last `defer` first and before the block's variables end. A deferred call cannot leave its block: a `break`, `continue` or `return` in it is an error.
 
 ```
 fn read(path: &Str) -> Result[Config, Error] uses impl Fs {
@@ -486,6 +486,8 @@ let area = match shape {
 - `match` must cover every variant; otherwise it is a compile error. An arm that no value reaches is one too, as a `_` after every variant. Arms are separated by commas.
 - A pattern binds fields by name, as a tuple's does. It may also be `_`, which matches anything; a number, `bool`, character or string literal; a pattern inside a pattern, `Some(Shape.Circle(r))`; or `A | B`, whose sides bind the same names. There are no guards and no ranges.
 - A pattern in `let` must match every value.
+- A struct, variant or tuple pattern names each field once, with `_` for one it does not use.
+- A pattern reads the value it matches and copies the parts it binds. A part that is not copied is taken from a value given with `.move()`, `match msg.move() { ... }`, and what the pattern does not bind of that value ends where the arm begins.
 
 ### Tuples
 

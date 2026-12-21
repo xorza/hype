@@ -1,0 +1,43 @@
+main.say(x: i64) -> ()
+  Block: ()
+    value: Block: ()
+      value: Call debug_i64: ()
+        Binding x: i64
+main.ends(n: i64) -> i64
+  Block: i64
+    Defer: ()
+      Call say: ()
+        Literal 1: i64
+    Defer: ()
+      Call say: ()
+        Literal 2: i64
+    Let mut i: i64
+      Literal 0: i64
+    Loop: ()
+      Block: ()
+        Defer: ()
+          Call say: ()
+            Literal 3: i64
+        Assign Add: ()
+          Binding i: i64
+          Literal 1: i64
+        If: ()
+          cond: Eq: bool
+            Binding i: i64
+            Binding n: i64
+          then: Block: Never
+            value: Break: Never
+        If: ()
+          cond: Eq: bool
+            Binding i: i64
+            Literal 2: i64
+          then: Block: Never
+            value: Continue: Never
+        value: If: ()
+          cond: Eq: bool
+            Binding i: i64
+            Literal 5: i64
+          then: Block: Never
+            value: Return: Never
+              Binding i: i64
+    value: Binding i: i64

@@ -13,6 +13,7 @@ use crate::program::package::Symbol;
 use crate::program::ty::{TyId, TyKind};
 use crate::value::ValueId;
 use crate::value::bin_op::BinOp;
+use crate::value::int;
 use crate::value::un_op::UnOp;
 
 pub(crate) mod dataflow;
@@ -70,6 +71,9 @@ pub enum Statement {
     StorageLive(LocalId),
     /// The local's storage ends: a reference to it refers to nothing from here.
     StorageDead(LocalId),
+    /// The place holds no value from here, and nothing ends: what it held is taken apart,
+    /// each part moved out or ended by itself.
+    Deinit(Place),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -129,8 +133,11 @@ impl Place {
 /// A step from a place to a part of it, or to what it refers to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Projection {
-    /// The field at a position in its struct.
+    /// The field at a position in its struct or tuple.
     Field(u32),
+    /// The field at a position of a variant of an enum, where the enum holds that variant:
+    /// rustc's downcast and field as one step, as no place is the variant whole.
+    VariantField { variant: u32, field: u32 },
     /// What a reference refers to.
     Deref,
 }
@@ -170,12 +177,22 @@ pub enum Rvalue {
         borrow: Borrow,
         place: Place,
     },
-    /// A struct of the type `ty`, from a value a field in the order declared. No operand reads
-    /// the place it is assigned to: a field is written while the next is still to be read.
+    /// A struct or a tuple of the type `ty`, from a value a field in the order declared. No
+    /// operand reads the place it is assigned to: a field is written while the next is still
+    /// to be read.
     Aggregate {
         ty: TyId,
         fields: OperandsId,
     },
+    /// A value of the variant at the position `variant` of the enum `ty`, as `Aggregate`
+    /// makes one of a struct.
+    Variant {
+        ty: TyId,
+        variant: u32,
+        fields: OperandsId,
+    },
+    /// The position of the variant an enum holds, of the enum's tag type.
+    Discriminant(Place),
 }
 
 /// Where a part of a value starts in it, in bytes, and the type the part has.
@@ -246,7 +263,10 @@ impl Mir {
         let mut ty = self.locals[place.local].ty;
         for &projection in &self.projections[place.projection] {
             ty = match projection {
-                Projection::Field(field) => program.field(ty, field).ty,
+                Projection::Field(field) => program.field_ty(ty, field),
+                Projection::VariantField { variant, field } => {
+                    program.variant_fields(ty, variant)[index::to_usize(field)].ty
+                }
                 Projection::Deref => program.pointee(ty),
             };
         }
@@ -279,6 +299,11 @@ impl Mir {
                     Statement::StorageDead(local) => {
                         write!(out, "StorageDead(_{})", local.index()).expect(written);
                     }
+                    Statement::Deinit(place) => {
+                        out.push_str("Deinit(");
+                        self.dump_place(program, place, out);
+                        out.push(')');
+                    }
                 }
                 out.push('\n');
             }
@@ -293,8 +318,22 @@ impl Mir {
                     out.push_str("switch ");
                     self.dump_operand(program, value, out);
                     out.push_str(" [");
+                    // A case of a signed integer is its number, which its bits hold extended.
+                    let int = match value {
+                        Operand::Copy(place) | Operand::Move(place) => {
+                            match program.types[self.place_ty(program, place)] {
+                                TyKind::Int(ty) => Some(ty),
+                                _ => None,
+                            }
+                        }
+                        Operand::Const(_) => None,
+                    };
                     for case in &self.cases[cases] {
-                        write!(out, "{}: bb{}, ", case.value, case.target.index()).expect(written);
+                        let number = int.map_or_else(
+                            || i128::from(case.value),
+                            |ty| int::value(ty, case.value),
+                        );
+                        write!(out, "{number}: bb{}, ", case.target.index()).expect(written);
                     }
                     write!(out, "else: bb{}]", otherwise.index())
                 }
@@ -321,38 +360,37 @@ impl Mir {
         }
     }
 
-    /// A place as rustc's `Mir` writes one: `_1.hp`, `*_1`, and `(*_1).hp` for a field of what
-    /// a reference refers to.
+    /// A place as rustc's `Mir` writes one: `_1.hp`, `*_1`, `(*_1).hp` for a field of what
+    /// a reference refers to, and `(_1 as Circle).r` for a field of a variant.
     fn dump_place(&self, program: &Program, place: Place, out: &mut String) {
         let written = "a `String` takes every write";
         let projection = &self.projections[place.projection];
-        let (last, before) = match projection.split_last() {
-            Some((last, before)) => (Some(last), before),
-            None => (None, projection),
-        };
-        if last == Some(&Projection::Deref) {
-            out.push('*');
-        }
-        let deref_count = before.iter().filter(|&&part| part == Projection::Deref);
-        for _ in deref_count {
-            out.push_str("(*");
-        }
-        write!(out, "_{}", place.local.index()).expect(written);
+        let mut text = alloc::format!("_{}", place.local.index());
         let mut ty = self.locals[place.local].ty;
         for (nth, &part) in projection.iter().enumerate() {
             match part {
                 Projection::Field(field) => {
-                    write!(out, ".{}", program.field_name(ty, field)).expect(written);
-                    ty = program.field(ty, field).ty;
+                    write!(text, ".{}", program.field_name(ty, field)).expect(written);
+                    ty = program.field_ty(ty, field);
+                }
+                Projection::VariantField { variant, field } => {
+                    let of_variant = &program.variant_fields(ty, variant)[index::to_usize(field)];
+                    let name = &program.symbols[of_variant.name];
+                    text =
+                        alloc::format!("({text} as {}).{name}", program.variant_name(ty, variant));
+                    ty = of_variant.ty;
                 }
                 Projection::Deref => {
+                    text = if nth + 1 == projection.len() {
+                        alloc::format!("*{text}")
+                    } else {
+                        alloc::format!("(*{text})")
+                    };
                     ty = program.pointee(ty);
-                    if nth < before.len() {
-                        out.push(')');
-                    }
                 }
             }
         }
+        out.push_str(&text);
     }
 
     fn dump_operand(&self, program: &Program, operand: Operand, out: &mut String) {
@@ -410,12 +448,38 @@ impl Mir {
                 self.dump_place(program, place, out);
             }
             Rvalue::Aggregate { ty, fields } => {
-                debug_assert!(matches!(program.types[ty], TyKind::Adt { .. }));
-                write!(out, "{}(", program.ty_name(ty)).expect(written);
+                // A tuple is written as its value is, with no name.
+                if let TyKind::Adt { .. } = program.types[ty] {
+                    write!(out, "{}", program.ty_name(ty)).expect(written);
+                }
+                out.push('(');
                 let label = |nth, out: &mut String| {
                     write!(out, "{}: ", program.field_name(ty, nth)).expect(written);
                 };
                 self.dump_operands(program, fields, label, out);
+                out.push(')');
+            }
+            Rvalue::Variant {
+                ty,
+                variant,
+                fields,
+            } => {
+                let name = program.variant_name(ty, variant);
+                write!(out, "{}.{name}", program.ty_name(ty)).expect(written);
+                let of_variant = program.variant_fields(ty, variant);
+                if !of_variant.is_empty() {
+                    out.push('(');
+                    let label = |nth: u32, out: &mut String| {
+                        let field = &of_variant[index::to_usize(nth)];
+                        write!(out, "{}: ", &program.symbols[field.name]).expect(written);
+                    };
+                    self.dump_operands(program, fields, label, out);
+                    out.push(')');
+                }
+            }
+            Rvalue::Discriminant(place) => {
+                out.push_str("discriminant(");
+                self.dump_place(program, place, out);
                 out.push(')');
             }
         }

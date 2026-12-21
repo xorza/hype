@@ -11,13 +11,18 @@ pub(crate) fn value(ty: IntType, bits: u64) -> i128 {
     }
 }
 
-/// The bits of a number, or `None` where the type does not hold it.
-pub(crate) fn bits(ty: IntType, value: i128) -> Option<u64> {
+/// The smallest and the largest number of the type.
+pub(crate) fn range(ty: IntType) -> (i128, i128) {
     let width = u32::from(ty.bits());
-    let (min, max) = match ty.signedness() {
+    match ty.signedness() {
         Signedness::Signed => (-(1_i128 << (width - 1)), (1_i128 << (width - 1)) - 1),
         Signedness::Unsigned => (0, (1_i128 << width) - 1),
-    };
+    }
+}
+
+/// The bits of a number, or `None` where the type does not hold it.
+pub(crate) fn bits(ty: IntType, value: i128) -> Option<u64> {
+    let (min, max) = range(ty);
     if !(min..=max).contains(&value) {
         return None;
     }
@@ -70,6 +75,7 @@ mod tests {
         ];
         for (name, min, max) in cases {
             let ty = named(name);
+            assert_eq!(range(ty), (min, max), "{name}");
             for number in [min, max, 0] {
                 let held = bits(ty, number).unwrap();
                 assert_eq!(value(ty, held), number, "{name}");

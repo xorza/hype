@@ -1,0 +1,170 @@
+main.forms(point: Point, n: i32, flag: bool, x: f64) -> i32
+  Block: i32
+    Let p: i32
+      Field x: i32
+        Binding point: Point
+    Let mut q: i32
+      Field y: i32
+        Binding point: Point
+    Assign Add: ()
+      Binding q: i32
+      Binding p: i32
+    Let: Point
+      Struct: Point
+        x: Binding px: i32
+        y: Wild: i32
+      Binding point: Point
+    Let: (max: i32, min: i32)
+      Tuple: (max: i32, min: i32)
+        max: Binding max: i32
+        min: Binding lo: i32
+      Tuple: (max: i32, min: i32)
+        max: Literal 2: i32
+        min: Literal 1: i32
+    Let a: i32
+      Match: i32
+        Arm: i32
+          Literal 0: i32
+          Literal 1: i32
+        Arm: i32
+          Or: i32
+            Literal -1: i32
+            Literal 1: i32
+          Literal 2: i32
+        Arm: i32
+          Wild: i32
+          Literal 3: i32
+        Binding n: i32
+    Let b: i32
+      Match: i32
+        Arm: i32
+          Literal true: bool
+          Literal 1: i32
+        Arm: i32
+          Literal false: bool
+          Literal 0: i32
+        Binding flag: bool
+    Let c: i32
+      Match: i32
+        Arm: i32
+          Literal 0.5: f64
+          Literal 1: i32
+        Arm: i32
+          Wild: f64
+          Literal 0: i32
+        Binding x: f64
+    Let d: i32
+      Match: i32
+        Arm: i32
+          Struct: Point
+            x: Literal 0: i32
+            y: Binding y: i32
+          Binding y: i32
+        Arm: i32
+          Or: Point
+            Struct: Point
+              x: Binding x#1: i32
+              y: Literal 0: i32
+            Struct: Point
+              x: Binding x#1: i32
+              y: Literal 1: i32
+          Binding x#1: i32
+        Arm: i32
+          Struct: Point
+            x: Wild: i32
+            y: Wild: i32
+          Literal 0: i32
+        Binding point: Point
+    Let e: i32
+      Match: i32
+        Arm: i32
+          Tuple: (flag: bool, n: i32)
+            flag: Literal true: bool
+            n: Binding mut m: i32
+          Block: i32
+            Assign Add: ()
+              Binding m: i32
+              Literal 1: i32
+            value: Binding m: i32
+        Arm: i32
+          Tuple: (flag: bool, n: i32)
+            flag: Literal false: bool
+            n: Binding n#1: i32
+          Binding n#1: i32
+        Tuple: (flag: bool, n: i32)
+          flag: Binding flag: bool
+          n: Binding n: i32
+    value: Add: i32
+      Add: i32
+        Add: i32
+          Add: i32
+            Add: i32
+              Add: i32
+                Add: i32
+                  Add: i32
+                    Binding q: i32
+                    Binding px: i32
+                  Binding lo: i32
+                Binding max: i32
+              Binding a: i32
+            Binding b: i32
+          Binding c: i32
+        Binding d: i32
+      Binding e: i32
+main.shapes(shape: Shape) -> f32
+  Block: f32
+    value: Match: f32
+      Arm: f32
+        Variant Circle: Shape
+          r: Binding r: f32
+        Binding r: f32
+      Arm: f32
+        Or: Shape
+          Variant Rect: Shape
+            w: Literal 0.0: f32
+            h: Binding h: f32
+          Variant Rect: Shape
+            w: Binding h: f32
+            h: Literal 0.0: f32
+        Binding h: f32
+      Arm: f32
+        Variant Rect: Shape
+          w: Binding w: f32
+          h: Binding h#1: f32
+        Mul: f32
+          Binding w: f32
+          Binding h#1: f32
+      Arm: f32
+        Variant Empty: Shape
+        Literal 0.0: f32
+      Binding shape: Shape
+main.messages(message: Message) -> u32
+  Block: u32
+    Let moved: i32
+      Match: i32
+        Arm: i32
+          Variant Move: Message
+            to: Struct: Point
+              x: Binding x: i32
+              y: Wild: i32
+          Binding x: i32
+        Arm: i32
+          Wild: Message
+          Literal 0: i32
+        Binding message: Message
+    Let weight: u32
+      Match: u32
+        Arm: u32
+          Variant Carry: Message
+            pack: Binding pack: Pack
+          Field weight: u32
+            Binding pack: Pack
+        Arm: u32
+          Or: Message
+            Variant Move: Message
+              to: Wild: Point
+            Variant Quit: Message
+          Literal 0: u32
+        Move: Message
+          Binding message: Message
+    value: Binding weight: u32

@@ -169,19 +169,21 @@ pub(crate) enum SemaError {
     },
     /// `at` is the field's name.
     NoField {
-        ty: TyId,
+        of: FieldsOwner,
         at: Location,
     },
-    /// A struct value that leaves a field out. `at` is the value.
+    /// A struct, tuple or variant value or pattern that leaves a field out. `at` is the
+    /// value or the pattern.
     MissingField {
         name: Symbol,
         at: Location,
     },
-    /// `at` is the field's name, where it is set again.
+    /// `at` is the field's name, where it is written again.
     SetTwice {
         at: Location,
     },
-    /// A value with no name in a struct value.
+    /// A value with no name in a struct, tuple or variant value, or a pattern with none in
+    /// such a pattern.
     UnlabeledField {
         at: Location,
     },
@@ -268,6 +270,112 @@ pub(crate) enum SemaError {
     MainSignature {
         at: Location,
     },
+    /// A field of a variant written `pub`: a variant's fields are seen where its enum is.
+    PubInVariant {
+        at: Location,
+    },
+    /// A variant or a struct written as its form is not: a variant with fields or a struct
+    /// without `()`, or a variant with none with `()`. `at` is what is written.
+    VariantForm {
+        of: FieldsOwner,
+        at: Location,
+    },
+    /// `at` is the variant's name.
+    NoVariant {
+        ty: TyId,
+        at: Location,
+    },
+    /// A part of a place that a pattern binds, of a type that is not copied: the place stays
+    /// where it is, and is given to the pattern with `.move()`. `at` is the binding.
+    MoveInPattern {
+        ty: TyId,
+        at: Location,
+    },
+    /// A `match` that leaves values out: `missing` is one, as a pattern is written.
+    NonExhaustive {
+        missing: Symbol,
+        at: Location,
+    },
+    /// A `let` whose pattern may not match: `missing` is a value it does not.
+    Refutable {
+        missing: Symbol,
+        at: Location,
+    },
+    /// An arm, or a side of `|`, that no value reaches: `covered` is where every value it
+    /// matches is matched before it.
+    Unreachable {
+        at: Location,
+        covered: Location,
+    },
+    /// A side of `|` that binds a name the first side does not, or does not bind one it does,
+    /// or binds it as another `mut`. `at` is the side, or the binding.
+    OrBinding {
+        name: Symbol,
+        differs: OrDiffers,
+        at: Location,
+    },
+    /// A `match` or a `let` whose patterns are too many to check: `|` inside `|` multiplies
+    /// the cases each arm has.
+    PatternTooComplex {
+        at: Location,
+    },
+    /// `.drop()` of a must-close value, which ends only by being taken apart.
+    DropMustClose {
+        ty: TyId,
+        at: Location,
+    },
+    /// A must-close value that may end where it is not closed: `name` is the binding it is
+    /// or is a part of, where it is one, and `at` where it ends.
+    NotClosed {
+        name: Option<Symbol>,
+        at: Location,
+    },
+    /// A tuple pattern against a value of `ty`, which is no tuple.
+    TuplePattern {
+        ty: TyId,
+        at: Location,
+    },
+    /// `defer` of what is no call.
+    DeferForm {
+        at: Location,
+    },
+    /// A `break`, a `continue` or a `return` in a deferred call, which would leave it at
+    /// the block's exit.
+    JumpFromDefer {
+        at: Location,
+    },
+}
+
+/// What a field is looked for in: a type, or a variant of an enum.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FieldsOwner {
+    Ty(TyId),
+    Variant { ty: TyId, variant: u32 },
+}
+
+impl FieldsOwner {
+    /// The owner as a message names it: `Shape.Circle` for a variant.
+    fn phrase(self, program: &Program) -> String {
+        match self {
+            Self::Ty(ty) => program.ty_phrase(ty),
+            Self::Variant { ty, variant } => format!(
+                "`{}.{}`",
+                program.ty_name(ty),
+                program.variant_name(ty, variant)
+            ),
+        }
+    }
+}
+
+/// How a side of `|` differs from the first in a name it binds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum OrDiffers {
+    /// The first side binds it, and this one does not.
+    Missing,
+    /// This side binds it, and the first does not.
+    Extra,
+    /// The two sides bind it as `mut` and not.
+    Mutability,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -583,16 +691,16 @@ impl SemaError {
                 let message = format!("`{}` was moved, and holds no value here", text(moved));
                 (message, at)
             }
-            Self::NoField { ty, at } => (
-                format!("{} has no field `{}`", program.ty_phrase(ty), text(at)),
+            Self::NoField { of, at } => (
+                format!("{} has no field `{}`", of.phrase(program), text(at)),
                 at,
             ),
             Self::MissingField { name, at } => {
-                (format!("the field `{}` is not set", symbol(name)), at)
+                (format!("the field `{}` is missing", symbol(name)), at)
             }
-            Self::SetTwice { at } => (format!("the field `{}` is set twice", text(at)), at),
+            Self::SetTwice { at } => (format!("the field `{}` is written twice", text(at)), at),
             Self::UnlabeledField { at } => (
-                String::from("a struct value names each field, as `x: 0`"),
+                String::from("each field is written with its name, as `x: 0`"),
                 at,
             ),
             Self::LabeledArgument { at } => {
@@ -720,6 +828,96 @@ impl SemaError {
                 String::from("`main` cannot take or return anything yet"),
                 at,
             ),
+            Self::PubInVariant { at } => (
+                String::from("a variant's fields are seen wherever its enum is, and take no `pub`"),
+                at,
+            ),
+            Self::VariantForm { of, at } => {
+                let form = match of {
+                    FieldsOwner::Ty(_) => "is a struct, written with its fields in `()`",
+                    FieldsOwner::Variant { ty, variant } => {
+                        if program.variant_fields(ty, variant).is_empty() {
+                            "has no fields, and is written with no `()`"
+                        } else {
+                            "has fields, which a value of it sets, as a struct's"
+                        }
+                    }
+                };
+                (format!("{} {form}", of.phrase(program)), at)
+            }
+            Self::NoVariant { ty, at } => (
+                format!("{} has no variant `{}`", program.ty_phrase(ty), text(at)),
+                at,
+            ),
+            Self::MoveInPattern { ty, at } => (
+                format!(
+                    "{} is not copyable, and a pattern takes it from a value given with `.move()`",
+                    program.ty_phrase(ty)
+                ),
+                at,
+            ),
+            Self::NonExhaustive { missing, at } => (
+                format!("this `match` does not cover `{}`", symbol(missing)),
+                at,
+            ),
+            Self::Refutable { missing, at } => (
+                format!(
+                    "a `let` pattern matches every value, and this one does not match `{}`",
+                    symbol(missing)
+                ),
+                at,
+            ),
+            Self::Unreachable { at, covered } => {
+                notes = note("every value it matches is matched here", covered);
+                (String::from("no value reaches this pattern"), at)
+            }
+            Self::OrBinding { name, differs, at } => {
+                let name = symbol(name);
+                let message = match differs {
+                    OrDiffers::Missing => {
+                        format!("the first side of `|` binds `{name}`, and this one does not")
+                    }
+                    OrDiffers::Extra => {
+                        format!("this side of `|` binds `{name}`, and the first does not")
+                    }
+                    OrDiffers::Mutability => {
+                        format!("the sides of `|` bind `{name}` as `mut` and not")
+                    }
+                };
+                (message, at)
+            }
+            Self::PatternTooComplex { at } => (
+                String::from("these patterns have too many cases to check"),
+                at,
+            ),
+            Self::DropMustClose { ty, at } => (
+                format!(
+                    "{} is must-close: it ends by being closed, and `.drop()` does not close it",
+                    program.ty_phrase(ty)
+                ),
+                at,
+            ),
+            Self::NotClosed { name, at } => {
+                let what = match name {
+                    Some(name) => format!("`{}`", symbol(name)),
+                    None => String::from("this value"),
+                };
+                (
+                    format!("{what} is must-close, and is neither closed nor passed on here"),
+                    at,
+                )
+            }
+            Self::TuplePattern { ty, at } => (
+                format!(
+                    "{} is no tuple, and this pattern matches one",
+                    program.ty_phrase(ty)
+                ),
+                at,
+            ),
+            Self::DeferForm { at } => (String::from("`defer` takes a call"), at),
+            Self::JumpFromDefer { at } => {
+                (format!("`{}` cannot leave a deferred call", text(at)), at)
+            }
         };
         Diagnostic {
             message,
