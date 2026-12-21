@@ -329,6 +329,30 @@ Facts the architecture proposal cites. Each names its source; nothing here is a 
 - **A Rust program that panics on its main thread ends "with code 101"**
   ([std: `panic!`](https://doc.rust-lang.org/std/macro.panic.html)).
 
+## Methods and moves
+
+- **Rust and Go keep a type's own methods in its crate or package**: "You can only define an
+  inherent implementation for a type in the same crate where the type was defined"
+  ([E0116](https://doc.rust-lang.org/error_codes/E0116.html)); "A receiver base type cannot be
+  a pointer or interface type and it must be declared in the same package as the method"
+  ([Go spec](https://go.dev/ref/spec#Method_declarations)). A primitive takes one through a
+  trait: "A method or constant was implemented on a primitive type. This isn’t allowed, but
+  using a trait to implement a method or constant is a good solution"
+  ([E0390](https://doc.rust-lang.org/error_codes/E0390.html)).
+- **A method call is sugar in Rust and Zig**: "All function calls are sugar for a more explicit
+  fully-qualified syntax"
+  ([reference](https://doc.rust-lang.org/reference/expressions/call-expr.html)); "Other than
+  being available to call with dot syntax, struct methods are not special"
+  ([Zig 0.14.1](https://ziglang.org/documentation/0.14.1/#struct)).
+- **Rust coerces "`&mut T` to `&T`"**
+  ([reference](https://doc.rust-lang.org/reference/type-coercions.html)).
+- **Dropping or moving a copyable value is flagged as doing nothing**: rustc's
+  `dropping_copy_types`, "does nothing for types that implement Copy, since the value will
+  be copied and moved into the function on invocation"
+  ([rustc lints](https://doc.rust-lang.org/rustc/lints/listing/warn-by-default.html#dropping-copy-types));
+  clang-tidy warns "if `std::move()` is called with an argument of a trivially-copyable type"
+  ([clang-tidy](https://clang.llvm.org/extra/clang-tidy/checks/performance/move-const-arg.html)).
+
 ## Threads and async
 
 - **Rust's scoped threads borrow because the scope joins them**: they "can borrow

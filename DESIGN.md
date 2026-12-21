@@ -376,11 +376,12 @@ players.push(c.move())
 big_table.drop()           // free memory before the end of the block
 ```
 
-- `.drop()` destroys a value immediately. The variable is unavailable afterwards.
+- `.drop()` destroys a value immediately. The variable is unavailable afterwards, whatever its type: a number's too.
+- `.move()` gives a place away, a variable, a field or an element, and the place is unavailable afterwards, a copyable one's too. A bare name is the way to copy a value and keep it.
 - `.move()` and `.drop()` are language operations and cannot be overridden. `.clone()` is an ordinary method the type implements itself.
 - Copied automatically: numbers, `bool`, characters, `&T` references, raw pointers, and tuples and arrays of those. A struct is copied only with `@derive(Copy)`. `&mut T` is never copied.
-- A bare name of a `&mut T` lends it: `normalize(v)` passes `v` on, and `v` is usable again once what it was lent to is done with it. Where a `&T` is expected it is lent as shared. `v.move()` gives it away.
-- `.move()` is not needed for a temporary value or when returning from a function.
+- A bare name of a `&mut T` lends it: `normalize(v)` passes `v` on, and `v` is usable again once what it was lent to is done with it. Where a `&T` is expected it is lent as shared, and so is a `&mut T` that is no name, as a call's result. `v.move()` gives it away.
+- `.move()` is not needed when returning from a function, and on a value in no place, as a call's result, it is an error: `store(make())`. A field of a temporary is a place: `make().name.move()`.
 - A temporary value lives to the end of the statement it is written in, and those of a block's last expression end before the block's `defer` calls and its variables. `let r = &make()` is an error: the value is bound first.
 
 ```
@@ -450,6 +451,10 @@ impl Shape for Circle {
     fn area(self: &Self) -> f32 { 3.14 * self.r * self.r }
 }
 ```
+
+- A type's methods are written in the module that declares it, in `impl` blocks with no trait, for a struct or an enum. A built-in type takes a method through a trait alone, `impl Double for i32`; the methods the built-in types have are the library's, in blocks it marks `@lang`. A tuple takes none.
+- A method is a function of its type: `p.heal(5)` is short for `Player.heal(&mut p, 5)`, which may be written too.
+- An `impl` block holds no external function.
 
 ### Enums
 

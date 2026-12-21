@@ -966,6 +966,51 @@ states each as the language's rule; this section keeps the reasons and the sourc
   where no `timeout` bounds code that did not plan for one. Cost: a task that computes and
   does not wait is not stopped before its next wait; each effect that waits has a `Stopped`
   among its errors.
+- **`.move()` and `.drop()` end a place whatever its type**: after `n.move()` and `n.drop()` the
+  name `n` is unavailable, a number's as a struct's, where the bytes are only copied. Each
+  has one meaning, a generic body and its instance are judged alike, and `@derive(Copy)`
+  added to a type changes no `.move()` of it; a bare name copies and keeps. The argument is
+  this document's own. Refused: a copy that leaves the variable, as Rust's moves of a `Copy`
+  type, two meanings by type and for `.drop()` a statement that does nothing, which Rust
+  warns of, "does nothing for types that implement Copy"
+  ([rustc lints](https://doc.rust-lang.org/rustc/lints/listing/warn-by-default.html#dropping-copy-types));
+  an error, as clang-tidy warns of `std::move()` "with an argument of a trivially-copyable
+  type"
+  ([clang-tidy](https://clang.llvm.org/extra/clang-tidy/checks/performance/move-const-arg.html)),
+  where a type made `Copy` breaks who moves it. Cost: `n.move()` and then `n` is an error on
+  a number.
+- **`.move()` of a value in no place is an error**: a call's result, a literal and an
+  operator's result are given away as they are, `store(make())`, and `make().move()` says so.
+  A field of a temporary is a place, and `make().name.move()` takes it. Refused: a `.move()`
+  that does nothing, a second spelling of one thing in a language with no macro to write it.
+- **A `&mut T` is a `&T` where one is expected, named or not**: `show(list.last_mut())` lends
+  the result as shared for the call, as a name does. As Rust's coercion "`&mut T` to `&T`"
+  ([reference](https://doc.rust-lang.org/reference/type-coercions.html)). Refused: the name
+  alone, two rules for one conversion.
+- **A type's methods are written in the module that declares it**: an `impl` block with no
+  trait is for a struct or an enum of its own module, so one file shows what a type does,
+  as Zig writes methods inside the struct. A number, `bool`, `char`, `Str`, an array, a
+  slice, a reference and a function type take a method through a trait alone,
+  `impl Double for i32`, as Rust's "A method or constant was implemented on a primitive
+  type. This isn’t allowed, but using a trait … is a good solution"
+  ([E0390](https://doc.rust-lang.org/error_codes/E0390.html)); their own methods are the
+  library's, in blocks it marks `@lang`, which is this document's filling of the gap; a
+  tuple takes none. An `impl` block holds no external function: its name is its C symbol,
+  and `File.close` would name what is linked as `close`. Refused: any module of the package,
+  which this proposal recommended, as Rust's "inherent implementation for a type in the
+  same crate" ([E0116](https://doc.rust-lang.org/error_codes/E0116.html)) and Go's receiver
+  type "declared in the same package as the method"
+  ([Go spec](https://go.dev/ref/spec#Method_declarations)); any package, as Swift's
+  extensions, where two add one name. Cost: a type with many methods is one long file, and
+  a method that needs another module's private parts is not written beside them.
+- **A method is a function of its type, and the dot is short for the call through it**:
+  `Player.hp(&p)`, `Player.heal(&mut p, 5)` and `Player.retire(p.move())`, with `self` the
+  first argument as its type asks. `p.hp()` converts to it and adds nothing. As Rust's "All
+  function calls are sugar for a more explicit fully-qualified syntax"
+  ([reference](https://doc.rust-lang.org/reference/expressions/call-expr.html)) and Zig's
+  "Other than being available to call with dot syntax, struct methods are not special"
+  ([Zig 0.14.1](https://ziglang.org/documentation/0.14.1/#struct)). Refused: the dot alone,
+  where two traits that give one name to a type have no form to choose by.
 - **A destructor is the method of an `@lang` trait**:
   `impl Destroy for Vec[T, A] { fn destroy(self: &mut Self) { … } }`, as Rust's `Drop`
   ([std: `Drop`](https://doc.rust-lang.org/std/ops/trait.Drop.html)). It runs where the value's
@@ -1890,6 +1935,15 @@ The batches follow what each stands on, and three things come before their first
   joins `debug_i64`: the one `extern fn` that takes a reference, which the checker lets through
   by its name until batch 15 deletes it, as an `extern fn` takes what a register passes. Tests:
   the layout of `&Str`; a `run/` case; any other `extern fn` with a `&Str` refused.
+- [ ] What `DESIGN.md` now says of moves and methods, each refused or left as it was until
+  now: `.move()` and `.drop()` of a copyable place end it; `.move()` of a value in no place
+  is its error; a `&mut T` in no place is lent where a `&T` is expected; an `impl` block for
+  a type of another module, and an `extern fn` in a block, each its error with its reason; a
+  method called through its type. An enum's block comes with batch 8, and a built-in type's
+  block marked `@lang` with batch 10a. Tests: `n.move()` then `n`, and `n.drop()` then `n`,
+  for an `i32` and a `@derive`-less struct alike, the same error; `make().move()` refused
+  and `make().name.move()` allowed; a call's `&mut` result passed as `&`, on both engines;
+  `Player.heal(&mut p, 5)` to the `Mir` of `p.heal(5)`; `impl i32 { … }`, its error.
 
 ## Batch 7b: Borrows
 
@@ -2280,9 +2334,6 @@ The batches follow what each stands on, and three things come before their first
   assert there is none. A method that takes its value, and a function called on its type, run.
   The item that makes a reference a `Pointer` stands before the `Str` item, whose `run/` case
   needs it.
-- **Batch 7a, what the methods item refuses as not checked yet**, each a question `DESIGN.md`
-  does not answer: an `impl` block for a struct of another module, or for a type that is no
-  struct; a method called through its type, as `Player.hp(r)`; an `extern fn` in a block.
 - **Batch 7a, a function of a type is written `main.Player.new`** in a `.hir`, a `.mir`, an
   error and an executable's symbols, the type's name where a module's would be: no module has
   an item and a module of one name, so the path names one thing. The editors' grammars tell
@@ -2298,11 +2349,6 @@ The batches follow what each stands on, and three things come before their first
   writing the part is reported at the assignment. Cost: one more local and one more copy for
   `a.x = f()`, until a pass removes them. A place that is read and discarded is read into a
   local too, so `a.hp.drop()` after `a` is moved is an error.
-- **Batch 7a, what the moves item refuses as not checked yet or leaves as it was**, each a
-  question `DESIGN.md` does not answer: `.move()` of a value that is copied, and of a value in
-  no place, as `make().move()`, are refused; `.drop()` of a value that is copied leaves its
-  variable, where `DESIGN.md` says a dropped variable is unavailable; a `&mut T` in no place,
-  as a call's result, is not lent where a `&T` is expected.
 
 ## Decisions
 
