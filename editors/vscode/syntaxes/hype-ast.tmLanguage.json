@@ -7,6 +7,9 @@
       "include": "#diagnostic"
     },
     {
+      "include": "#file-diagnostic"
+    },
+    {
       "include": "#remark"
     },
     {
@@ -54,6 +57,24 @@
           ]
         }
       ]
+    },
+    "file-diagnostic": {
+      "comment": "`path: error: message`: what is about a file itself, with no line under it.",
+      "match": "^([^:\\s][^:]*)(:) (error)(:) (.*)$",
+      "captures": {
+        "1": {
+          "name": "markup.underline.link.hype-ast"
+        },
+        "2": {
+          "name": "punctuation.separator.hype-ast"
+        },
+        "3": {
+          "name": "keyword.other.severity.hype-ast"
+        },
+        "4": {
+          "name": "punctuation.separator.hype-ast"
+        }
+      }
     },
     "remark": {
       "match": "^(note)(:) (.*)$",

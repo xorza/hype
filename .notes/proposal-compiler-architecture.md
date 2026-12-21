@@ -810,7 +810,8 @@ pub struct Span { start: u32, end: u32 }                   // bytes, in one file
 impl Span { pub const fn new(start: u32, end: u32) -> Self; pub const fn start(self) -> u32; pub const fn end(self) -> u32; }
 pub struct Location { pub file: FileId, pub span: Span }
 // diagnostic.rs — what a person or tool reads about one error.
-pub struct Diagnostic { pub message: String, pub location: Location, pub notes: Vec<Note> }
+pub struct Diagnostic { pub message: String, pub place: Place, pub notes: Vec<Note> }
+pub enum Place { File(FileId), Span(Location) }                            // a file itself, as its name, shows no line
 pub struct Note { pub message: String, pub location: Option<Location> }   // a related place, or a remark with none
 impl Diagnostic { pub fn render(&self, files: &Table<SourceFile>, out: &mut String); }
 // error.rs
@@ -1513,9 +1514,6 @@ The batches follow what each stands on, and three things come before their first
 
 ## Batch 7a: References and moves
 
-- [ ] A file or a folder under `src/` whose name is no name, or a keyword, is an error at the
-  file, from `Program::add_module`. Tests: `my-file.hype`, `fn.hype` and a file under
-  `my-dir/`, each its error; `_private.hype` none.
 - [ ] A `pub` item that names a private type, trait or effect in what it declares is an error
   at the name. Tests: a result, a parameter, a `pub` field, a variant's payload and
   `Vec[Secret]`, each its error; a private field of a private type in a `pub` struct, and a
@@ -2017,8 +2015,9 @@ Taken while the plan was carried out; each stays when its item is deleted.
   with the system's separators.
 - **A link under `src` is what it leads to**, a folder or a file, and folders nest to 32, which
   ends the walk where a link leads to a folder above itself. A file or folder whose name is
-  not UTF-8 is `LoadError::NameNotUtf8`; any other name is a module's, also one no `use` can
-  write, as `my-file.hype`, until batch 7a refuses it.
+  not UTF-8 is `LoadError::NameNotUtf8`; any other name is a module's, and one no `use` can
+  write, as `my-file.hype`, is an error of the program about its file, which is read all the
+  same.
 - **A manifest with any error is no manifest**: `Package::manifest` is `Err(Reported)`, every
   wrong line is reported, and a key that was wrong the first time is not set by it. Until
   batch 10 `dependencies` is a key no manifest has.

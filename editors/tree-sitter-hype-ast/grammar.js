@@ -37,25 +37,39 @@ module.exports = grammar({
         repeat($._line),
       ),
 
-    // `path:line:col: error: message`, the source line, and the carets under the place.
+    // `path:line:col: error: message`, the source line, and the carets under the place. What is
+    // about a file itself is `path: error: message` alone.
     diagnostic: ($) =>
-      seq(
-        field("location", $.location),
-        ": ",
-        field("severity", $.severity),
-        ": ",
-        field("message", $.message),
-        "\n",
-        optional(field("source", $.source)),
-        "\n",
-        field("carets", $.carets),
-        "\n",
+      choice(
+        seq(
+          field("location", $.location),
+          ": ",
+          field("severity", $.severity),
+          ": ",
+          field("message", $.message),
+          "\n",
+          optional(field("source", $.source)),
+          "\n",
+          field("carets", $.carets),
+          "\n",
+        ),
+        seq(
+          field("location", alias($._file, $.location)),
+          ": ",
+          field("severity", $.severity),
+          ": ",
+          field("message", $.message),
+          "\n",
+        ),
       ),
 
     // A note with no place.
     remark: ($) => seq(field("severity", $.severity), ": ", field("message", $.message), "\n"),
 
     location: (_) => /[^:\n]+:[0-9]+:[0-9]+/,
+
+    // A source file's path, so the tree's first line, `File`, is none.
+    _file: (_) => /[^:\s][^:\n]*\.hype/,
 
     severity: (_) => choice("error", "note"),
 

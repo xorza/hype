@@ -60,75 +60,126 @@
       ]
     },
     "diagnostic": {
-      "type": "SEQ",
+      "type": "CHOICE",
       "members": [
         {
-          "type": "FIELD",
-          "name": "location",
-          "content": {
-            "type": "SYMBOL",
-            "name": "location"
-          }
-        },
-        {
-          "type": "STRING",
-          "value": ": "
-        },
-        {
-          "type": "FIELD",
-          "name": "severity",
-          "content": {
-            "type": "SYMBOL",
-            "name": "severity"
-          }
-        },
-        {
-          "type": "STRING",
-          "value": ": "
-        },
-        {
-          "type": "FIELD",
-          "name": "message",
-          "content": {
-            "type": "SYMBOL",
-            "name": "message"
-          }
-        },
-        {
-          "type": "STRING",
-          "value": "\n"
-        },
-        {
-          "type": "CHOICE",
+          "type": "SEQ",
           "members": [
             {
               "type": "FIELD",
-              "name": "source",
+              "name": "location",
               "content": {
                 "type": "SYMBOL",
-                "name": "source"
+                "name": "location"
               }
             },
             {
-              "type": "BLANK"
+              "type": "STRING",
+              "value": ": "
+            },
+            {
+              "type": "FIELD",
+              "name": "severity",
+              "content": {
+                "type": "SYMBOL",
+                "name": "severity"
+              }
+            },
+            {
+              "type": "STRING",
+              "value": ": "
+            },
+            {
+              "type": "FIELD",
+              "name": "message",
+              "content": {
+                "type": "SYMBOL",
+                "name": "message"
+              }
+            },
+            {
+              "type": "STRING",
+              "value": "\n"
+            },
+            {
+              "type": "CHOICE",
+              "members": [
+                {
+                  "type": "FIELD",
+                  "name": "source",
+                  "content": {
+                    "type": "SYMBOL",
+                    "name": "source"
+                  }
+                },
+                {
+                  "type": "BLANK"
+                }
+              ]
+            },
+            {
+              "type": "STRING",
+              "value": "\n"
+            },
+            {
+              "type": "FIELD",
+              "name": "carets",
+              "content": {
+                "type": "SYMBOL",
+                "name": "carets"
+              }
+            },
+            {
+              "type": "STRING",
+              "value": "\n"
             }
           ]
         },
         {
-          "type": "STRING",
-          "value": "\n"
-        },
-        {
-          "type": "FIELD",
-          "name": "carets",
-          "content": {
-            "type": "SYMBOL",
-            "name": "carets"
-          }
-        },
-        {
-          "type": "STRING",
-          "value": "\n"
+          "type": "SEQ",
+          "members": [
+            {
+              "type": "FIELD",
+              "name": "location",
+              "content": {
+                "type": "ALIAS",
+                "content": {
+                  "type": "SYMBOL",
+                  "name": "_file"
+                },
+                "named": true,
+                "value": "location"
+              }
+            },
+            {
+              "type": "STRING",
+              "value": ": "
+            },
+            {
+              "type": "FIELD",
+              "name": "severity",
+              "content": {
+                "type": "SYMBOL",
+                "name": "severity"
+              }
+            },
+            {
+              "type": "STRING",
+              "value": ": "
+            },
+            {
+              "type": "FIELD",
+              "name": "message",
+              "content": {
+                "type": "SYMBOL",
+                "name": "message"
+              }
+            },
+            {
+              "type": "STRING",
+              "value": "\n"
+            }
+          ]
         }
       ]
     },
@@ -164,6 +215,10 @@
     "location": {
       "type": "PATTERN",
       "value": "[^:\\n]+:[0-9]+:[0-9]+"
+    },
+    "_file": {
+      "type": "PATTERN",
+      "value": "[^:\\s][^:\\n]*\\.hype"
     },
     "severity": {
       "type": "CHOICE",

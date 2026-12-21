@@ -1,7 +1,7 @@
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use hype_source::{Diagnostic, FileId, Location, Span};
+use hype_source::{Diagnostic, FileId, Location, Place, Span};
 
 use crate::parser::Parser;
 use crate::token::TokenKind;
@@ -78,10 +78,10 @@ impl SyntaxError {
     pub fn diagnostic(&self, file: FileId) -> Diagnostic {
         Diagnostic {
             message: self.kind.message(),
-            location: Location {
+            place: Place::Span(Location {
                 file,
                 span: self.at,
-            },
+            }),
             notes: Vec::new(),
         }
     }

@@ -4,12 +4,12 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 use hype_collections::index;
-use hype_source::{Diagnostic, FileId, Location, Note, Span};
+use hype_source::{Diagnostic, FileId, Location, Note, Place, Span};
 use hype_syntax::NumberType;
 
 use crate::program::Program;
 use crate::program::def::DefId;
-use crate::program::module::ModuleId;
+use crate::program::module::{Module, ModuleId};
 use crate::program::package::Symbol;
 use crate::program::ty::{TyId, TyKind};
 
@@ -39,6 +39,12 @@ pub(crate) enum SemaError {
     Redeclared {
         at: Location,
         first: Location,
+    },
+    /// A file or a folder of a module's path that is not named as a name is written:
+    /// `part`, which is no name, a keyword or `_`. It is about the module's file itself.
+    ModuleName {
+        module: ModuleId,
+        part: Symbol,
     },
     /// An item with the name of a module beside it. `at` is the item's name.
     SharesModuleName {
@@ -232,6 +238,19 @@ impl SemaError {
                 notes = note("declared here", first);
                 (format!("`{}` is already declared", text(at)), at)
             }
+            Self::ModuleName { module, part } => {
+                let message = format!(
+                    "`{}` names no module: a file or a folder under `{}` is named as a name \
+                     is written, and no keyword",
+                    symbol(part),
+                    Module::FOLDER
+                );
+                return Diagnostic {
+                    message,
+                    place: Place::File(program.module(module).file()),
+                    notes,
+                };
+            }
             Self::SharesModuleName { at, module } => {
                 let file = program.files()[program.module(module).file()].name();
                 (format!("`{}` is also the module in `{file}`", text(at)), at)
@@ -358,7 +377,7 @@ impl SemaError {
         };
         Diagnostic {
             message,
-            location,
+            place: Place::Span(location),
             notes,
         }
     }

@@ -5,7 +5,7 @@ use core::iter;
 
 use hype_collections::{Table, index};
 
-use crate::source_file::SourceFile;
+use crate::source_file::{FileId, SourceFile};
 use crate::span::Location;
 use crate::width::Width;
 
@@ -13,8 +13,16 @@ use crate::width::Width;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Diagnostic {
     pub message: String,
-    pub location: Location,
+    pub place: Place,
     pub notes: Vec<Note>,
+}
+
+/// What a diagnostic is about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Place {
+    /// A file itself, as its name: no line of it is shown.
+    File(FileId),
+    Span(Location),
 }
 
 /// A related place, or a remark with none.
@@ -29,7 +37,8 @@ impl Diagnostic {
     const REPLACEMENT: &'static str = "\u{fffd}";
 
     /// Appends `path:line:col: error: message`, the source line and a line of carets under the
-    /// span, then each note the same way under `note`. Lines and columns print from 1.
+    /// span, then each note the same way under `note`. Lines and columns print from 1. What is
+    /// about a file itself is `path: error: message` alone.
     ///
     /// Of a span that runs past its first line, that line's part is marked; an empty span gets one
     /// caret. A tab prints as four spaces, and another control character or one that sets the
@@ -38,7 +47,15 @@ impl Diagnostic {
     /// terminal gives each character, so they stay under East Asian wide characters; a character
     /// with no cell, as a combining mark, is marked with the one it follows.
     pub fn render(&self, files: &Table<SourceFile>, out: &mut String) {
-        Self::render_place(files, self.location, "error", &self.message, out);
+        match self.place {
+            Place::File(file) => {
+                writeln!(out, "{}: error: {}", files[file].name(), self.message)
+                    .expect("a String takes every write");
+            }
+            Place::Span(location) => {
+                Self::render_place(files, location, "error", &self.message, out);
+            }
+        }
         for note in &self.notes {
             if let Some(location) = note.location {
                 Self::render_place(files, location, "note", &note.message, out);
@@ -133,7 +150,6 @@ mod tests {
     use alloc::borrow::ToOwned;
 
     use super::*;
-    use crate::source_file::FileId;
     use crate::span::Span;
 
     fn files(texts: &[(&str, &str)]) -> (Table<SourceFile>, Vec<FileId>) {
@@ -150,10 +166,10 @@ mod tests {
     fn error(file: FileId, start: u32, end: u32) -> Diagnostic {
         Diagnostic {
             message: "wrong".to_owned(),
-            location: Location {
+            place: Place::Span(Location {
                 file,
                 span: Span::new(start, end),
-            },
+            }),
             notes: Vec::new(),
         }
     }
@@ -359,6 +375,29 @@ mod tests {
              b.hype:2:4: note: `f` is declared here\n\
              fn f() {}\n   ^\n\
              note: it takes no arguments\n"
+        );
+    }
+
+    #[test]
+    fn a_file_itself_shows_no_line() {
+        let (files, ids) = files(&[("src/a.hype", "let a = 1\n"), ("src/my-file.hype", "")]);
+        let mut diagnostic = error(ids[0], 4, 5);
+        diagnostic.place = Place::File(ids[1]);
+        assert_eq!(
+            rendered(&diagnostic, &files),
+            "src/my-file.hype: error: wrong\n"
+        );
+        // A note under it is shown as under any other.
+        diagnostic.notes = alloc::vec![Note {
+            message: "see".to_owned(),
+            location: Some(Location {
+                file: ids[0],
+                span: Span::new(4, 5),
+            }),
+        }];
+        assert_eq!(
+            rendered(&diagnostic, &files),
+            "src/my-file.hype: error: wrong\nsrc/a.hype:1:5: note: see\nlet a = 1\n    ^\n"
         );
     }
 

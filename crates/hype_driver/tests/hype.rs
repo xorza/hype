@@ -145,6 +145,7 @@ mistyped/src/main.hype:6:5: error: this value is not used: `.drop()` discards it
 mistyped/src/world/map.hype:2:13: error: expected `u8`, found a float
     level + 1.5
             ^^^
+mistyped/src/world/my-file.hype: error: `my-file` names no module: a file or a folder under `src` is named as a name is written, and no keyword
 ";
     assert_eq!(
         hype(&packages(), &["check", "mistyped"]),

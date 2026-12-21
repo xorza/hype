@@ -5,7 +5,7 @@ use core::fmt::Write;
 use core::ops::Range;
 
 use hype_collections::{IndexMap, Interner, SideTable, SliceInterner, StrInterner, Table, index};
-use hype_source::{Diagnostic, FileId, LineCol, Location, SourceFile};
+use hype_source::{Diagnostic, FileId, LineCol, Location, Place, SourceFile};
 use hype_syntax::{Ast, Node, NodeId, TokenId};
 
 use crate::check::Checker;
@@ -89,14 +89,16 @@ impl Program {
     }
 
     /// Adds a module to a package, parsing its file. `path` is the module's path in the
-    /// package, a name a part, as `["world", "map"]` for `src/world/map.hype`: not empty, and
-    /// not one the package already has a module at.
+    /// package, a part the name of a folder or of the file, as `["world", "map"]` for
+    /// `src/world/map.hype`: not empty, and not one the package already has a module at. A
+    /// part that is not written as a name is an error of the program, about the file.
     pub fn add_module(&mut self, package: PackageId, path: &[&str], file: SourceFile) -> ModuleId {
         assert!(!self.is_checked, "a checked program takes no module");
         assert!(!path.is_empty(), "a module has a name");
         let ast = Ast::parse(file.text());
         let file = self.files.push(file);
-        let symbols: Vec<Symbol> = path.iter().map(|name| self.symbols.intern(name)).collect();
+        let names = path;
+        let symbols: Vec<Symbol> = names.iter().map(|name| self.symbols.intern(name)).collect();
         let path = self.paths.intern(&symbols);
         let module = self.modules.push(Module {
             package,
@@ -106,6 +108,11 @@ impl Program {
             imports: IndexMap::new(),
         });
         self.add_ast(file, ast, Some(module));
+        for (&part, name) in symbols.iter().zip(names) {
+            if !Module::is_name(name) {
+                self.errors.push(SemaError::ModuleName { module, part });
+            }
+        }
         let previous = self.packages[package].modules.insert(path, module);
         assert!(previous.is_none(), "a package has one module at a path");
         module
@@ -224,9 +231,10 @@ impl Program {
         }
         diagnostics.extend(self.errors.iter().map(|error| error.diagnostic(self)));
         // Stable, so what is equal stays in the order above.
-        diagnostics.sort_by_key(|diagnostic| {
-            let location = diagnostic.location;
-            (location.file, location.span.start(), location.span.end())
+        // What is about a file itself comes before what is in it.
+        diagnostics.sort_by_key(|diagnostic| match diagnostic.place {
+            Place::File(file) => (file, None),
+            Place::Span(Location { file, span }) => (file, Some((span.start(), span.end()))),
         });
         diagnostics
     }

@@ -1,0 +1,18 @@
+//- my-file
+fn a() { }
+//- fn
+fn b() { }
+//- my-dir.inner
+fn c() { }
+//- my-dir.2d
+fn d() { }
+//- _
+fn e() { }
+//- world.map v2
+fn f() { }
+//- _private
+fn g() { }
+//- world2.Map
+fn h() { missing }
+//- main
+fn main() { }
