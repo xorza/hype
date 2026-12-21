@@ -87,6 +87,29 @@ text ─lex→ Tokens ─parse→ Ast ─collect, resolve, check→ Hir ─lower
   library only to be started, which run today and are no interface Apple keeps. Cost: a
   SHA-256 and a second format in the linker, and an import, which the static format has no
   place for: an object with one is none for Linux.
+- **x86-64 Linux is the third target, and Windows the fourth.** x86-64 Linux adds an
+  instruction backend and nothing else: the format, the static executable and the system
+  calls are there, and the library's `platform/linux.hype` picks its call numbers by
+  `target().arch`. One thing is new a target, as for the first two, and the backend is shown
+  not to be shaped by aarch64 before more stands on it. Windows follows on both
+  architectures: a third format, and imports as macOS's are. Refused: Windows on aarch64
+  first, a target few machines run, with the second instruction set tried last; WebAssembly,
+  a stack machine under a backend of registers and branches, where a raw pointer and
+  `syscall` mean nothing. Cost: Windows waits longest. Each is its own proposal.
+- **Debug info is the line table and a frame record, in the executable itself.** Every
+  function keeps a frame record on every target, which Apple's rules ask, "The frame pointer
+  register (`x29`) must always address a valid frame record"
+  ([Apple: writing arm64 code](https://developer.apple.com/documentation/xcode/writing-arm64-code-for-apple-platforms)),
+  so a stack is walked with no table. A build writes DWARF's line table and an entry a
+  function, its name, its addresses and its file, into the executable on Linux and macOS
+  alike, with no `dSYM` beside it: a debugger steps by line and breaks at a file's line, and
+  a profiler counts by line. `hype build --strip` leaves it out. As Go, whose binaries
+  "contain DWARFv4 debugging information" on both systems and whose linker omits it under
+  `-w` ([Go: debugging with GDB](https://go.dev/doc/gdb), [cmd/link](https://pkg.go.dev/cmd/link)).
+  Refused: variables and types as well, a second description of the program that every
+  change of the backend keeps true, written before the types have landed, where wrong is
+  worse than none; frame records alone, where a native build is debugged as assembly. Cost: a
+  debugger prints no value yet, and a file grows. It is its own proposal.
 - **Only 64-bit little-endian targets exist, so layout takes no target.** `usize` is 8 bytes. A
   32-bit target is a later proposal, which adds the parameter with its first use.
 - **`hype` has four commands, each with one meaning**: `check` reports errors, `interpret` runs
@@ -141,7 +164,7 @@ states each as the language's rule; this section keeps the reasons and the sourc
   `0x` literal, where `f` is a digit. Refused: both spellings of the suffix, as Rust; no digit
   separator.
 - **A string closes on the line it opens on, with Rust's escapes**: `\n`, `\r`, `\t`, `\\`,
-  `\"`, `\'`, `\0`, `\xNN` and `\u{…}`, beside `DESIGN.md`'s `{{` and `}}`; a character is `'a'`
+  `\"`, `\'`, `\0`, `\xNN`, `\u{…}` and `\$`; a character is `'a'`
   with the same escapes
   ([Rust reference: literals](https://doc.rust-lang.org/reference/tokens.html#character-and-string-literals)).
   A missing quote is then an error on its own line and the rest of the file still parses, as Go,
@@ -241,7 +264,7 @@ states each as the language's rule; this section keeps the reasons and the sourc
   separators, as first built, where `hype build ../app` wrote `../app/src/main.hype` into the
   program. Cost: a panic and a compile error name one file two ways where `hype` runs from
   another folder.
-- **A program panics by calling `panic("index {i} out of range")`**, an `@intrinsic` function
+- **A program panics by calling `panic("index ${i} out of range")`**, an `@intrinsic` function
   that takes a `Fmt` and returns `Never`: a built-in type with no value, taken wherever any type
   is expected, which is also the type of `return`, `break`, `continue`, `fail` and a `loop`
   with no `break`. So `assert`, `unreachable` and `todo` are library functions, and a program
@@ -477,10 +500,10 @@ states each as the language's rule; this section keeps the reasons and the sourc
   machine checks no system's code but its own, and "a file declares a name once" or "the path
   in `use` matches the path to the file" gains an exception. Cost: `comptime` bindings and
   `comptime if` land in batch 9b, before the heap; a name the system's library lacks is found
-  by the loader, as compiling reads nothing of the machine; and a variadic function is not
-  declared, as Apple passes those arguments on the stack
-  ([Apple: writing arm64 code](https://developer.apple.com/documentation/xcode/writing-arm64-code-for-apple-platforms)),
-  so `open` with a mode waits and a file is created by `creat`.
+  by the loader, as compiling reads nothing of the machine; and a variadic function, as
+  `open` with a mode, takes the decision on `...` below, as Apple passes those arguments on
+  the stack
+  ([Apple: writing arm64 code](https://developer.apple.com/documentation/xcode/writing-arm64-code-for-apple-platforms)).
 - **A type parameter takes a must-close type only where it is marked `@must_close`**:
   `fn unwrap[@must_close T](self: Option[T]) -> T`. Under the mark a `T` is held to the
   must-close rule, handed on and never dropped, copied or overwritten, and checked once; a
@@ -582,7 +605,7 @@ states each as the language's rule; this section keeps the reasons and the sourc
   decided deep in a program comes up as a value or an error, and `main` prints with no `Out`,
   as a panic does.
 - **A program reads its arguments through an effect of the library, `Env`**:
-  `fn main() uses Env { let args = Env.args()? … }`, a `&[&Str]` that lives as long as the
+  `fn main() uses impl Env { let args = Env.args()? … }`, a `&[&Str]` that lives as long as the
   program, as an operation's result depends on no implementation. Reading them is reading the
   outside world: it is declared as `Fs` is, and replaced in a test by `with Env = …`, whose
   implementation gives a literal. `hype run` and `hype interpret` pass what follows `--`.
@@ -615,8 +638,334 @@ states each as the language's rule; this section keeps the reasons and the sourc
   ([edition guide: newly unsafe functions](https://doc.rust-lang.org/edition-guide/rust-2024/newly-unsafe-functions.html)).
   Refused: an effect of their own, two effects over one start-up data, where Rust, Go and Zig
   keep one place; later, where the first program that honours `NO_COLOR` waits on the
-  language. Cost: `uses Env` does not say which of the two a function reads, and every
+  language. Cost: `uses impl Env` does not say which of the two a function reads, and every
   variable listed waits for its use.
+- **A thread lives no longer than the call that starts it**: threads run the closures handed to
+  one operation of the library's effect `Threads`, which returns when all have ended, as
+  `Threads.join(|| left(&a), || right(&b))` and `Threads.each(&mut chunks, |c| step(c))`. A
+  closure borrows what it captures as any closure passed to a function does, so no rule is
+  added for lifetimes and no thread is left running. As Rust's `thread::scope`, whose threads
+  "can borrow non-`'static` data, as the scope guarantees all threads will be joined at the end
+  of the scope" ([std: `scope`](https://doc.rust-lang.org/std/thread/fn.scope.html)), and
+  Swift's "a *child task* cannot live longer than the *parent task* (or scope) in which it was
+  created"
+  ([SE-0304](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0304-structured-concurrency.md)).
+  Refused: a detached thread beside them, as Rust's `spawn` and Go's `go`, a second kind that
+  owns all it captures, with a handle to join and a way for its result to come back. Cost: no
+  thread outlives its starter, so one that serves for a program's life is started in `main`.
+- **A thread's closure uses the effects that are made for sharing, and no other**: an effect
+  is shared where each of its operations takes `self: &Self`, so an implementation is reached
+  from several threads through a `&`, and must be one that may be. `Out`, `Fs`, `Net`,
+  `Tasks` and `Threads` itself are declared so; an effect with an operation over `&mut Self`, as
+  `DESIGN.md`'s `Clock`, stays out of threads. A closure passed to an operation of a shared
+  effect may use that effect, as no operation holds it alone: threads start threads. Refused:
+  a thread's closure with no effect, where a parallel program gives one result whatever the
+  scheduling and needs no lock, and no server gives a thread to a connection; a mark on the
+  effect beside its receivers, two ways to say one thing. Cost: two kinds of effect; an
+  implementation of a shared one that keeps state, as a buffer standing in for `Out` in a
+  test, keeps it behind a lock; a program with threads is no longer the same on every run.
+- **What crosses into a thread is `Send`, and what two threads share is `Sync`**: two traits the
+  compiler knows and derives from a type's fields. A raw pointer is neither, `&T` is `Send`
+  where `T` is `Sync`, and `&mut T` where `T` is `Send`; with `&` read-only, any other type is
+  both. A type over raw pointers says so itself, `unsafe impl Send for Arena {}`, in a package
+  that allows `unsafe`: an arena moves to a thread and is not shared, as it allocates through
+  a `&`. A thread's closure is `Send`, and an implementation of a shared effect `Sync`. As
+  Rust, whose two are "automatically derived traits", "unsafe to implement", and where "raw
+  pointers are neither Send nor Sync"
+  ([Rustonomicon: Send and Sync](https://doc.rust-lang.org/nomicon/send-and-sync.html)).
+  Refused: one trait for both, where an arena a thread, `Threads.each(&mut arenas, …)`, does
+  not compile. Cost: two traits the author of an unsafe type reasons about, the form
+  `unsafe impl`, and a heap that every thread allocates from at once.
+- **State that threads change lies in a `Mutex[T]` of the library, entered by a closure**:
+  `counts.lock(|c| c.push(x))` holds the lock for the closure and no longer, and there is no
+  guard. `Mutex[T]` is `Sync` where `T` is `Send`, is written in `unsafe` code, and is the
+  second and last exception to `&` being read-only, after the allocator. `lock` declares no
+  effect: an effect's implementation, which declares none, locks in `fn write(self: &Self, …)`,
+  and a reader finds the shared state by the `Mutex` in a type. A panic ends the program, so
+  no lock is left poisoned. As Swift's `Mutex`, entered by `withLock` alone: "Calls the given
+  closure after acquiring the lock and then releases ownership"
+  ([Swift: `Mutex`](https://developer.apple.com/documentation/synchronization/mutex)).
+  Refused: a guard, as Rust's "RAII guards returned from `lock`"
+  ([std: `Mutex`](https://doc.rust-lang.org/std/sync/struct.Mutex.html)), a lock held to its
+  block's end and a type that is `Sync` and not `Send`; channels and no lock, as Go's "share
+  memory by communicating" ([Effective Go](https://go.dev/doc/effective_go#sharing)), where a
+  counter is a thread and a protocol; `lock` under `uses impl Threads`, which no implementation of
+  an effect could call. Cost: no lock spans two statements of its caller, two locks taken in
+  two orders deadlock, and a function given a `Mutex` is not deterministic.
+- **A function that may wait is an `async fn`, and it is awaited where it is called**:
+  `let page = await fetch(url)`, inside another `async fn` alone. A call gives no value to
+  hold, so nothing is pinned or stored and its borrows are an ordinary call's; several run at
+  once as threads do, through an operation that takes `async` closures and returns when all
+  have ended, `await Tasks.join(async || fetch(a), async || fetch(b))`. It is compiled to a
+  state machine with no stack of its own. As Swift, whose `async` functions are "distinct from
+  synchronous functions" where "Futures are relatively heavyweight types, and forming one for
+  every async operation has nontrivial costs", and where "only `async` code can call other
+  `async` code"
+  ([SE-0296](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0296-async-await.md)).
+  Refused: one kind of function over an evented implementation of the effects, as Go and Zig
+  0.16's `Io`
+  ([Zig 0.16: I/O as an Interface](https://ziglang.org/download/0.16.0/release-notes.html#IO-as-an-Interface)),
+  which needs stacks switched in the runtime; a future as a value, as Rust, whose state
+  machines are "self-referential types" that `Pin` keeps from moving
+  ([std: `pin`](https://doc.rust-lang.org/std/pin/index.html)), in a language with no lifetime
+  to write for one. Cost: two kinds of function that do not mix, each with its closures and
+  its library; an operation in flight is kept in no field. The decisions below settle what
+  runs one at the top, which effects wait, `async` behind `dyn` and how a task is stopped.
+- **A package is the name it declares, wherever it is fetched from**: `name = "hype.std"` in
+  its own manifest, an owner and a package, and a dependency's entry says where to get it,
+  `(git: "https://…/std", tag: "v1.4.0")` now and `(version: "1.4.0")` of a registry later. Two
+  entries that lead to one name are one package, so a build holds one `std`; one name and
+  version with two contents is an error. A fork and a mirror are other addresses, and nothing
+  of the model changes when a registry arrives. As Zig, whose `name` and `fingerprint`
+  "represent a globally unique package identifier" and whose `url` "is just one of many
+  possible mirrors"
+  ([Zig: `build.zig.zon`](https://github.com/ziglang/zig/blob/0.14.1/doc/build.zig.zon.md)).
+  Refused: the repository's address, as a Go module path "should describe both what the
+  module does and where to find it" ([Go modules](https://go.dev/ref/mod#module-path)), where
+  a repository moved is a package renamed; the registry's name with git a source apart, as
+  Cargo and SwiftPM, which added a lookup "to reconcile the URL-based dependency declaration
+  with the package identifier"
+  ([SE-0292](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0292-package-registry-service.md)).
+  Cost: until a registry gives out owners, two packages may declare one name, and a build
+  that meets both fails.
+- **A manifest names minimums, a build takes the highest asked for, and `latest` is a
+  command**: an entry is `(git: "…", tag: "v1.4.0", hash: "…")`, and of the versions a
+  build's manifests ask of one package it uses the highest, never a newer one. `hype add mona.http@latest`
+  and `hype update` look the newest up once and write it down as the
+  minimum, with the hash of its content. So the manifests alone say what is built, the same
+  next year, and no lock file states it a second time; the hash, which is of the files and
+  not of how they came, refuses a tag that was moved. A version only adds: a release that
+  breaks takes a new name. As Go, whose build list "is not saved in a “lock” file" and
+  "doesn't change when new versions of dependencies are released"
+  ([Go modules: MVS](https://go.dev/ref/mod#minimal-version-selection)), whose `go get`
+  rewrites the requirement, and whose rule is "If an old package and a new package have the
+  same import path, the new package must be backwards compatible"
+  ([Cox: semantic import versioning](https://research.swtch.com/vgo-import)); the hash in the
+  entry is Zig's, "the source of truth". Refused: `latest` in a manifest beside a
+  `package.lock`, as Cargo, two files that state the dependencies and a build that differs by
+  the day it is resolved; the newest at or above each minimum, where nobody builds the
+  versions a manifest claims. Cost: no entry says "always the newest", and a fix arrives when
+  someone runs the update.
+- **A commit is a minimum by history, and only the package being built pins**: an entry with
+  `commit:` where another has `tag:` is a minimum too, and of the commits and tags asked of
+  one package a build takes the one whose history holds all the others, and fails where none
+  does: a package with no tag is used today, through other packages too. A pin is apart,
+  `pins = ((path: "../std"), (git: "…", commit: "…"))`: each entry replaces the package of
+  its name for the whole build, by an exact version, a commit or a folder, and is read in the
+  manifest of the package being built alone. As Go, whose pseudo-version "compares higher
+  than its base version, but lower than the next tagged version" and whose "`replace`
+  directives only apply in the main module's `go.mod` file and are ignored in other modules"
+  ([Go modules](https://go.dev/ref/mod#go-mod-file-replace)); Cargo's "Patch settings defined
+  in dependencies will be ignored"
+  ([Cargo: overriding dependencies](https://doc.rust-lang.org/cargo/reference/overriding-dependencies.html)).
+  History is compared and no time, which a commit states for itself. Refused: an exact demand
+  in any manifest, as Cargo's `= 1.2.3` and SwiftPM's `exact:`, where one library holds its
+  users from a fix and "If two compatible versions cannot be unified because of conflicting
+  version requirements, Cargo will error"
+  ([Cargo: resolver](https://doc.rust-lang.org/cargo/reference/resolver.html)); no pin, where
+  a fork of a dependency's dependency is not built against. Cost: a commit entry needs the
+  repository's history, so it is of a git source alone.
+- **A command that compiles fetches a package that is missing, through the machine's `git`**:
+  `check`, `interpret`, `build` and `run` clone what the manifests name and the user's cache
+  lacks, check its content against the entry's hash, and go on; the cache holds a package
+  once, by that hash. One command builds a fresh checkout, as Cargo and Zig. What is built is
+  still what the manifests say, as a content that differs is refused. Hype speaks no HTTPS and
+  no git itself: TLS would be its first dependency or its own cryptography. Refused: the
+  network for `hype fetch`, `add` and `update` alone, as this proposal recommended, where a
+  build never fails for a reason outside the source; fetching written in Hype. Cost: a build
+  may reach the network, `git` is installed where a package is first fetched, and
+  `DESIGN.md`'s "compiling a package touches nothing on the machine" holds from the cache on.
+- **A manifest's keys are `name`, `version`, `unsafe`, `dependencies` and `pins`**:
+  `version = "1.4.0"` is what the package is, and a tag that names another, as `v1.5.0` on
+  it, is an error where the package is fetched; a folder and an archive say what they are. An
+  executable takes the package's part of `name`. As Cargo's and Zig's manifests, which
+  require a `version`. Refused: the tag alone, as a Go module takes its version from "a
+  semantic version tag within the repository" ([Go modules](https://go.dev/ref/mod#vcs-version)),
+  stated once and unknown to a bare folder; a minimum compiler beside it, a guess until the
+  language holds still, as Zig's is "currently advisory only". A licence and a description
+  come with the registry that reads them. Cost: a release is two edits that must agree, the
+  manifest and the tag.
+- **A test is a `@test` function of `main`'s shape, and `hype test` runs them natively**: it
+  lives in any module, beside what it tests, may take `heap: Heap`, use effects that have a
+  `@default`, and return nothing or a `Result`. Every command checks it, as every module is
+  checked, and only `hype test` compiles it: one executable of the package's tests, run in the
+  order of their paths, each reported, a panic or an `Err` a failure. After a panic the driver
+  starts the executable again at the next test, so one failure hides no other. As Rust, where
+  a test is "a function that's annotated with the `test` attribute" run by "a test runner
+  binary" ([Rust book: writing tests](https://doc.rust-lang.org/book/ch11-01-writing-tests.html)),
+  and Zig: "When a Zig source file is not built using the zig test tool, the test declarations
+  are omitted from the build"
+  ([Zig 0.14: test declarations](https://ziglang.org/documentation/0.14.1/#Test-Declarations)).
+  Refused: the interpreter as the runner, which tests no code that ships and runs many times
+  slower; one process that ends at the first panic, as Go's and Zig's, where a broken helper
+  hides every result after it. Cost: a fifth command, and a start of the executable a failing
+  test.
+- **`hype fmt` writes the one style, and takes no option that changes it**: it rewrites a
+  package's files, and `hype fmt --check` changes none and fails where one would change. No
+  file and no flag sets a width or an indent, so a diff shows what changed and nothing else;
+  code that is not formatted still compiles. As gofmt, which "emits the source in a standard
+  style of indentation and vertical alignment" so as to "never have a debate about spacing or
+  brace position ever again"
+  ([Effective Go](https://go.dev/doc/effective_go#formatting),
+  [Go blog: gofmt](https://go.dev/blog/gofmt)). Refused: a formatter with settings, as
+  rustfmt's, a debate a project and a code path a setting; none in `hype`, where styles part
+  before a formatter comes to join them. Cost: a width some dislike and none changes. The
+  style itself is set with the formatter.
+- **A substitution is `${expr}`, in a string and in a block alike**: `"${p.name}: ${p.hp} hp"`,
+  `"${price:.2}"`. Only `${` is special: a `{`, a `}` and a `$` alone are text, so
+  `DESIGN.md`'s `{{` and `}}` go, and `\$` writes the dollar of a `${` that is text. As
+  Kotlin: "You can use string templates in both regular and multiline strings"
+  ([Kotlin: strings](https://kotlinlang.org/docs/strings.html)). Refused: `{x}` in a string
+  and `{{x}}` in a block, as C#'s `$"…"` and `$$"""…"""`, which this proposal first folded,
+  two spellings and each the other's escape; `{{expr}}` in both, the mark of a template
+  engine, four characters on the commonest line, where the `{{0}}` of a C initializer is
+  silently `0`; `{x}` in both, with every brace of a pasted text doubled. Cost: a character
+  more a substitution than `{x}`; a pasted `${VAR}`, as a shell script's, is read as code;
+  the lexer, the editors' grammars, the examples and the corpus are rewritten.
+- **Text of several lines is a `"""` block, raw**: the opening `"""` ends its line, the
+  closing one stands first on its own, and the white space before the closing one is taken
+  from every line. Inside, nothing is an escape, so JSON, SQL and shader source are pasted as
+  they are; `${expr}` substitutes as in a string, and a block with one is a `Fmt`. A text
+  that holds `"""` is wrapped in four quotes or more. As C#'s raw string literals: "The
+  opening quotes must be the last non-whitespace characters on their line", "Any whitespace to
+  the left of the closing quotes is removed from all lines"
+  ([C#: raw string literals](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/tokens/raw-string)).
+  Refused: lines that each start with `\\`, Zig's, which this proposal recommended, where
+  every line lexes alone; a block with no substitution, as Kotlin's holds no escape. Cost: a
+  `${` that is text is given by a value that holds it; a block left open runs to the file's
+  end, reported where it opens.
+- **`///` documents what follows it and `//!` the module, and each is checked**: lines of
+  exactly three slashes stand before an item, a field, a variant or a trait's method, and
+  `//!` lines at a file's top; four slashes are a comment. The text is Markdown, kept in the
+  tree for `hype doc` and an editor. A `///` with nothing to document, as before a statement
+  or at a block's end, is an error, so no documentation drifts off its item. As Zig: "Doc
+  comments are only allowed in certain places; it is a compile error to have a doc comment in
+  an unexpected place", and a `//!` "at the start of a container"
+  ([Zig 0.14: doc comments](https://ziglang.org/documentation/0.14.1/#Doc-Comments)); Rust
+  reads `///` as "a special syntax for `doc` attributes"
+  ([reference: comments](https://doc.rust-lang.org/reference/comments.html)). Refused: the
+  `//` lines above an item by convention, as Go, where any comment there is documentation and
+  one that lost its item is not seen. Cost: a second kind of comment, and an item commented
+  out under its `///` is an error until those lines are too.
+- **An external function takes more arguments where its last parameter is `...`**:
+  `unsafe extern fn open(path: *u8, flags: i32, ...) -> i32`. An argument past the named ones
+  is an `i32`, `u32`, `i64`, `u64`, `isize`, `usize`, `f64` or a raw pointer, written with its
+  type, as C's promotions leave no narrower one, and the backend passes it by the target's
+  rule for such a call: on Apple's arm64 on the stack. A function of Hype's own is never
+  variadic. As Rust: "Functions within external blocks may be made variadic by specifying
+  `...` as the last parameter"
+  ([reference: external blocks](https://doc.rust-lang.org/reference/items/external-blocks.html)),
+  and Zig, which "supports extern variadic functions". Refused: none, with `creat` for `open`,
+  where `fcntl` and `ioctl` are out of reach on macOS, which the library reaches through such
+  functions alone. Cost: a second rule for a call in each backend, and arguments nothing
+  checks past the named ones.
+- **An `async fn` is compiled to a state machine, and a task has no stack**: the locals that
+  live across an `await` are a struct, held inside its caller's, so what a task holds has a
+  size known where the task starts, tens of bytes for a small one, and starting one takes
+  no stack from an allocator. As Rust, C# and Kotlin. Refused: a stack a task, which this
+  proposal recommended, where `await` is a plain call and `async` a mark alone, as a stack
+  that references point into cannot move or grow and each task reserves one whole. Cost: a
+  pass over `Mir` that every later feature goes through; and a size that has no end where
+  an `async fn` calls itself, Rust's "An `async` function used recursion without boxing"
+  ([E0733](https://doc.rust-lang.org/error_codes/E0733.html)), or is called behind `dyn`,
+  where Rust's traits "lack support for dynamic dispatch"
+  ([Rust blog: `async fn` in traits](https://blog.rust-lang.org/2023/12/21/async-fn-rpit-in-traits/)):
+  the next decision answers both.
+- **An `async` closure is one value, its captures and the state of its run**, so a call of one
+  asks no size of its caller, as who writes a closure knows what it holds: old Zig's "Its
+  frame is provided explicitly by the caller"
+  ([Zig 0.10.1](https://ziglang.org/documentation/0.10.1/#Async-Functions)). It runs one call
+  at a time: it is called by value, through `&mut` or in a `Box`, and never through `&`. Its
+  type is `async fn(A) -> R`, no value of `fn(A) -> R`; a trait's method and an effect's
+  operation may be `async fn`, and the impl says `async` too, as with `unsafe`. Three rules
+  follow. An `async fn` that reaches itself is an error that says to box the call,
+  `let next = Box.new(heap, async || crawl(heap, link, depth - 1))` then `await next()`,
+  where `crawl` holds a pointer: `Box` of a closure is `DESIGN.md`'s, and nothing is known
+  to the compiler for it. An awaited operation of an effect under `dyn` takes the room of
+  the largest implementation of it the program puts in force: an implementation declares no
+  effect, so it calls back into no code of its caller's and its size ends in itself. An
+  `async` method is not called through `dyn Trait`, as Rust's since 1.75, whose `async-trait`
+  crate exists because that release "did not include support for using traits containing
+  async functions as `dyn Trait`" and gives each call a `Pin<Box<dyn Future …>>`
+  ([async-trait](https://docs.rs/async-trait/latest/async_trait/)); a boxed `async` closure
+  or a generic stands in. Nothing is pinned: a run that waits is awaited by who owns its
+  closure or borrows it through `&mut`, so the borrow rules keep it where it is, where
+  Rust's state machines, "self-referential types", need `Pin`
+  ([std: `pin`](https://doc.rust-lang.org/std/pin/index.html)). Refused: an error unless a
+  call is inside a `boxed` the compiler knows, which the user first chose, a size read from
+  a table as the program runs and an allocation a read in a stored closure, whose effects
+  are `dyn`; every `dyn` call sized by the whole program, where an implementation added
+  grows states far from it and a wrapper over `dyn` of its own trait is a cycle. Cost: one
+  run a closure at a time, so many at once are many closures; a pass that sizes each
+  operation of an effect by its implementations; no `dyn Trait` with an `async` method,
+  which may be opened later and not closed. The argument is this document's own.
+- **Each effect after `uses` says `impl` or `dyn`**: `fn fetch(url: &Str) -> Bytes uses impl Net`
+  is compiled for each implementation that reaches it and calls its operations directly, as
+  a generic function is for each type; `uses dyn Net` is compiled once and reaches the
+  implementation through a table, as a `dyn` reference does. A function of either kind calls
+  one of the other, and a bare `uses Net` is an error that names both. A `fn(…)` type's
+  effect is `dyn` alone, `Box[fn() uses dyn Out]`, as its code is reached through a table; a
+  trait's method that `uses impl E` is not called through `dyn Trait`, as no table holds a
+  copy an implementation; an external function is passed nothing and names its effect bare.
+  Every implementation is known where it is put in force, `with Clock = FakeClock(…)` and
+  `main`'s `@default` types, so nothing is asked of a caller. As Rust's `impl Trait` beside
+  `dyn Trait`: "we pay no runtime cost for using generics"
+  ([Rust book: generics](https://doc.rust-lang.org/book/ch10-01-syntax.html)), where a table's
+  "lookup incurs a runtime cost that doesn’t occur with static dispatch" and "prevents the
+  compiler from choosing to inline a method’s code"
+  ([Rust book: trait objects](https://doc.rust-lang.org/book/ch18-02-trait-objects.html)).
+  Refused: the pair for every effect, as this proposal had and as Zig 0.16's `Io` calls
+  through `io.vtable`, an indirect call an operation and no size known for an awaited one;
+  a bare `uses Net` for `impl` with `dyn` marked alone, which this proposal recommended, a
+  word less on most signatures; the word on the effect's declaration, where one effect is
+  not direct in a loop and a table elsewhere. Cost: a word an effect in every signature; a
+  copy of a function for each implementation that reaches it, as a test with a fake `Fs`
+  compiles twice what it reaches; a `dyn` function's callees compiled for the pair too.
+- **`main` may be an `async fn`, and the program's entry runs it**: so may a `@test` function.
+  The entry hands it to the library's loop, an `@lang` function that drives the state
+  machine to its end and sleeps in the system while every task waits; a smaller library
+  brings its own, as any `@lang` item. A function that is not `async` starts no `async` one:
+  there is no call that runs one to its end from plain code, so a program that waits
+  anywhere has an `async fn main`. As Swift, whose asynchronous `main` "is wrapped in a task
+  and enqueued on the main queue when the main entrypoint is run"
+  ([SE-0323](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0323-async-main-semantics.md)).
+  Refused: a plain `main` that calls `Tasks.run(async || …)`, which this proposal
+  recommended, as Python's `asyncio.run`, Kotlin's `runBlocking` and Tokio's `block_on`, a
+  loop named in the code and replaced as an effect is; both, two ways to start. Cost: two
+  shapes of `main`; a loop the compiler finds and no `with` replaces; a thread's closure,
+  which is plain, runs nothing that waits.
+- **What waits on others is `async`, once, and files are not**: `Net`, a timer's `sleep` and a
+  child process have `async` operations and no plain twin; `Fs`, `Out`, `Env` and the
+  clock's `now` are plain, called from plain and `async` code alike. A tool that reads files
+  has a plain `main`, and `close` takes no `await`. A long read in a server leaves the loop
+  by one operation, `await Tasks.blocking(|| load(path))`, which runs a plain closure on
+  another thread, as Tokio's `spawn_blocking`. Files have no event to wait on: epoll's "The
+  target file fd does not support epoll … a regular file or a directory"
+  ([epoll_ctl(2)](https://man7.org/linux/man-pages/man2/epoll_ctl.2.html)); libuv has "no
+  platform-specific file I/O primitives" and so runs "blocking file I/O operations in a
+  thread pool" ([libuv: design](https://docs.libuv.org/en/v1.x/design.html)), as Tokio does
+  ([tokio: `fs`](https://docs.rs/tokio/latest/tokio/fs/index.html)). Refused: `Fs` as
+  `async`, real over Linux's io_uring alone and a pool of threads nobody named on macOS,
+  with every program that opens a file `async` from `main` down; two forms of what waits,
+  as Rust's `std::net` beside Tokio's, a library above them written twice. Cost: a program
+  with one socket has an `async fn main`, and a read written without `blocking` holds its
+  task's thread until the disk answers.
+- **A task is stopped by its own waits, which return an error**: `Tasks.timeout(d, async ||
+  fetch(url))` and `Tasks.race(a, b)` mark a task stopped, and each operation that waits in
+  it returns at once from then on, `Err(NetError.Stopped)`. The task leaves by `?` as on any
+  failure, closing what it must and running its `defer`s, and the operation that stopped it
+  returns when the task has ended: none is left running. An operation that waits is
+  fallible, so no signature changes its shape. A must-close value is closed by code, so a
+  task cannot end where it waits. As Swift, where "cancellation has no effect at all unless
+  something checks for cancellation" and a child "will be implicitly cancelled before it is
+  awaited" when its scope exits by an error (SE-0304). Refused: the state dropped at its
+  `await`, as Rust's "cancellation is performed by dropping a future"
+  ([Tokio: select](https://tokio.rs/tokio/tutorial/select)), under which no must-close value
+  is held across an `await`; no stopping, with a deadline an argument and a value passed
+  "explicitly to each function that needs it" ([Go: `context`](https://pkg.go.dev/context)),
+  where no `timeout` bounds code that did not plan for one. Cost: a task that computes and
+  does not wait is not stopped before its next wait; each effect that waits has a `Stopped`
+  among its errors.
 - **A destructor is the method of an `@lang` trait**:
   `impl Destroy for Vec[T, A] { fn destroy(self: &mut Self) { … } }`, as Rust's `Drop`
   ([std: `Drop`](https://doc.rust-lang.org/std/ops/trait.Drop.html)). It runs where the value's
@@ -639,7 +988,7 @@ states each as the language's rule; this section keeps the reasons and the sourc
   as a dummy.
 - **An effect is declared by `effect`, in the shape of a trait**:
   `effect Clock { fn now(self: &mut Self) -> Instant }` declares its operations,
-  `impl Clock for FakeClock { … }` implements them, a function that `uses Clock` calls
+  `impl Clock for FakeClock { … }` implements them, a function that `uses impl Clock` calls
   `Clock.now()`, and `with Clock = fake { … }` takes a value whose type implements it and keeps
   it for the block. Any package declares effects. `main` may list an effect only
   where one implementation is marked `@default`, on a type with no fields, which the program
@@ -658,7 +1007,7 @@ states each as the language's rule; this section keeps the reasons and the sourc
   `players.each(|p| print(p.hp))` nothing inside `each`, which declares no `Out`, redirects the
   closure, and a reader finds the implementation by looking outward from it. As Effekt's
   lexical effects (research: Semantics). An effect written in a closure's type,
-  `Box[fn() uses Out]`, is the caller's to supply, as `DESIGN.md` shows. Refused: the innermost
+  `Box[fn() uses dyn Out]`, is the caller's to supply, as `DESIGN.md` shows. Refused: the innermost
   `with` at the moment of the call, as Koka's handlers, where a function changes what a closure
   does without declaring the effect, and a running program keeps a stack of handlers, which is
   global state.
@@ -996,7 +1345,7 @@ pub enum TyKind {
     Slice(TyId),
     Adt { def: DefId, args: ArgsId },                   // a struct or an enum, `Array[T, N]` and `Option[T]` among them
     Tuple(FieldsId),                                    // named fields, in order
-    Fn { params: TysId, ret: TyId, effects: EffectsId },// `fn(&T) -> bool uses Out`
+    Fn { params: TysId, ret: TyId, effects: EffectsId },// `fn(&T) -> bool uses dyn Out`
     FnItem { def: DefId, args: ArgsId },                // a named function or a closure, zero-sized
     Dyn(TraitRef),
     Param(u32),                                         // a generic parameter, by position
@@ -1007,7 +1356,9 @@ pub enum Mutability { Shared, Mutable }
 pub enum Arg { Ty(TyId), Value(ValueId) }               // a generic argument
 pub type ArgsId = Id<[Arg]>;
 pub type TysId = Id<[TyId]>;
-pub type EffectsId = Id<[DefId]>;                       // sorted, each once
+pub type EffectsId = Id<[Effect]>;                      // sorted by `def`, each once
+pub struct Effect { def: DefId, passed: Passed }
+pub enum Passed { Impl, Dyn, Nothing }                  // `Nothing` on an external function alone
 // program/signature.rs — what a function's declaration states.
 pub struct Signature { generics: u32, params: TysId, ret: TyId, effects: EffectsId, result_from: Id<[ResultSource]> }
 pub enum ResultSource { Borrow(u32), Inner(u32) }       // the result lives as long as parameter n's borrow, or as what its type refers to
@@ -1438,15 +1789,21 @@ with its item.
 
 ### Effects
 
-- **An effect is a hidden parameter.** A function receives, for each effect it declares, two
-  words, the implementation and its operations, as a `&mut dyn` reference, in the order of its
-  sorted effect list, and `Mir` shows them as parameters. `with` passes another pair for its
-  block; the entry point passes `main` the `@default` ones. No stack of handlers and no global,
-  as Effekt's capability passing (research: Semantics).
-- **A closure holds the pairs of the effects its type does not write**, beside its captures,
+- **An effect is a hidden parameter: the implementation's type under `impl`, two words under
+  `dyn`.** A function that `uses impl E` is an instance for each implementation that reaches
+  it: the implementation's type stands in `Instance`'s `args` after the type arguments, the
+  parameter is a reference to it, and one of a type with no fields, as every `@default` one,
+  is no parameter. A function that `uses dyn E` receives the implementation and its
+  operations as a `&mut dyn` reference. Either calls the other: an implementation is lent as
+  a pair, and a pair is one more type to be an instance for. Parameters stand in the order
+  of the sorted effect list, and `Mir` shows them. `with` passes its value to its block; the
+  entry point passes `main` the `@default` ones. No stack of handlers and no global, as
+  Effekt's capability passing (research: Semantics). Language has what `impl` and `dyn` mean
+  and what was refused.
+- **A closure holds what was passed for the effects its type does not write**, beside its captures,
   so it cannot outlive the implementation, as a capture by `&` cannot outlive what it borrows.
   An effect its type writes is a hidden parameter of its function.
-- **A pair is a capability: copied freely, held as long as a `&` would be, and never a loan of
+- **What is passed for an effect is a capability: copied freely, held as long as a `&` would be, and never a loan of
   the implementation.** A closure and the function it is passed to may then use one effect, as
   `timed("load", || print("done"))` does where `timed` uses `Out` too. Two rules, under
   Language, keep the `&mut Self` of a running operation the only one in use: its result holds
@@ -1486,8 +1843,8 @@ with its item.
 Each waits for its own proposal, after what it stands on: an optimizing backend (an SSA form, a
 register allocator, inlining), a second architecture and Windows's executable format, an
 external function on Linux and the dynamic linking it needs, one of a library other than the
-system's on macOS, a variadic one, debug info, fetching packages, the formatter, `@test` and a
-test runner, threads, a language server.
+system's on macOS, debug info, fetching packages, the formatter, `@test` and a
+test runner, threads and `async`, a language server.
 
 ## Open questions
 
@@ -1698,6 +2055,11 @@ The batches follow what each stands on, and three things come before their first
 - [ ] An external function is written `unsafe extern fn`: `Linkage` and the new mark checked
   together, every `extern fn` of the tests, the corpus, `README.md` and the editor grammars
   rewritten. Tests: a bare `extern fn`, its error and the fix it names.
+- [ ] `...` as an external function's last parameter: the parser and `Node::Fn`, the types an
+  argument past it takes, and the target's rule for the call in the backend. Tests: `open`
+  with a mode creates a file with that mode, on each target; the exact code of a call on
+  macOS, its third argument on the stack; an `i8` and a struct past the `...`, a `...` that is
+  not last, and one on a function of Hype's own, each its error.
 - [ ] `@layout(c)` on a struct: the marker, and the fields it takes. Tests: a struct of
   `a: u8, b: i64, c: u8` under it is 24 bytes at 0, 8 and 16, read through a `*u8` on both
   engines; a `String`
@@ -1734,21 +2096,27 @@ The batches follow what each stands on, and three things come before their first
 ## Batch 14: Effects
 
 - [ ] `effect` declarations, their impls, `E.op(…)`; `uses` on a function, a trait method, an
-  `extern fn` and a `fn` type; a call's effects within its function's; a closure's effects
+  `extern fn` and a `fn` type, each effect `impl` or `dyn`, with the list's rule in the
+  parser, and `examples/` and the corpus rewritten; a call's effects within its function's; a closure's effects
   inferred and joined to the call it is passed to. Tests: each line of `DESIGN.md`'s Side
   effects example; an impl that misses an operation, and one that declares an effect; an effect
   written as a type; a closure with an effect stored where the type names none; a private
-  effect in the `uses` of a `pub` function, its error.
-- [ ] Effects as hidden parameters in `Mir`; `with E = x { … }`; `main`'s effects, from the
+  effect in the `uses` of a `pub` function, its error; a bare `uses Out`, `impl` in a `fn`
+  type, and a word on an `extern fn`'s effect, each its error.
+- [ ] Effects as hidden parameters in `Mir`, an `impl` one by its implementation's type in the
+  instance and a `dyn` one as a pair; `with E = x { … }`; `main`'s effects, from the
   `@default` impls, and its `heap`; the pairs a closure holds. Tests: the exact `Mir` parameters
   of a function with two effects; nested `with`; a `with` inside a callee that does not reach
   the closure passed to it; a closure with an unwritten effect that escapes, its exact
   `BorrowError`; `main` with an effect that has no `@default`; a closure that uses `Out` passed
   to a function that uses `Out`, allowed; an operation whose result refers into its
   implementation, and a closure that uses `E` passed to an operation of `E`, each its exact
-  error.
+  error; a function that `uses impl Out` as two instances under two implementations and a
+  third under a pair, with no parameter where the implementation has no fields; an `impl`
+  function and a `dyn` one that call each other, on both engines; a method that
+  `uses impl E` called through `dyn Trait`, its error.
 - [ ] A call with an effect in a `comptime` binding is an error at the binding. Tests: one that
-  calls a function that `uses Clock`.
+  calls a function that `uses impl Clock`.
 - [ ] `std`'s `Out`, `Fs` and `Clock` over `platform`, and the driver's table of answers for `hype
   interpret`: Linux's system calls by number, macOS's functions by name. Tests: `DESIGN.md`'s `read`
   and `bad`; `run/` cases that write, that read a file of the case's folder, and that replace `Out`
@@ -1765,6 +2133,19 @@ The batches follow what each stands on, and three things come before their first
 
 ## Batch 15: Text
 
+- [ ] `///` and `//!`: tokens the lexer keeps, attached by the parser to what follows or to
+  the file. Tests: the tree of a documented struct, field, variant and method, and of a file
+  under `//!`; `////` a comment; a `///` before a statement, at a block's end and at a file's
+  end, and a `//!` below an item, each its error.
+- [ ] `${expr}`: a substitution opens at `${` in the lexer, `{{` and `}}` are two braces
+  each, `\$` is an escape; the grammars under `editors/`, `examples/` and the corpus are
+  rewritten. Tests: `"${a} {b} $c"` to its pieces, one substitution and the rest text;
+  `"\${a}"` the text `${a}`; `"${"` its error.
+- [ ] `"""` blocks: the lexer's token over lines, the indentation taken, `${expr}` as an
+  ordinary literal's substitution. Tests: a block to its exact text, with a `{`, a `"` and a
+  `\` inside, indented by spaces and by none; four quotes around `"""`; a block with a
+  substitution as a `Fmt`; text after the opening quotes, a line indented less than the
+  closing ones, and a block never closed, each its error.
 - [ ] `char`: the name, `TyKind::Char` in four bytes, a character literal checked and matched,
   its comparisons, `u32.from(c)`, `char.from(n)` and `char.checked_from(n)`. Tests: the layout;
   each escape to its exact number; `'a' < 'b'` and a `match` on one, on both engines; a `char`
@@ -1936,8 +2317,8 @@ Taken while the plan was carried out; each stays when its item is deleted.
   place, so it is a field of the error and not of each variant, as `std::io::Error` holds its
   `ErrorKind`.
 - **A substitution's format is one token, `FmtSpec`**, from the `:` outside every bracket of the
-  substitution to its `}`: `{price:.2}` is `price`, `:.2`. Inside brackets a colon is the
-  expression's own, as in `{f(Point(x: 1))}`. The lexer counts the brackets a substitution
+  substitution to its `}`: `${price:.2}` is `price`, `:.2`. Inside brackets a colon is the
+  expression's own, as in `${f(Point(x: 1))}`. The lexer counts the brackets a substitution
   opens, which it must to tell the `}` of a block from the one that closes the substitution.
   Refused: the format as ordinary tokens, where `.2` and `>4` have no meaning as an expression.
 - **A quote inside a substitution closes the string**, and the parser reports the missing `}`.
@@ -2008,11 +2389,11 @@ Taken while the plan was carried out; each stays when its item is deleted.
   read from the range operators down**, so each stops before `=`, `else` and the `{` of the
   body. A pattern is read from `|` down, and a closure's parameter type from `^` down, as the
   `|` closes the parameters.
-- **A function type's effects end before a `name:`** in the list the type stands in:
-  `f: fn() uses Out, n: i32` is two parameters. In a list of bare types every name after the
-  comma is an effect, and the type that follows stands after parentheses. `DESIGN.md` states
-  the rule. Refused: effects in brackets, as `uses [Out, Net]`, a second form of the list a
-  function's own signature writes without them.
+- **A function type's effects go on past a comma where `impl` or `dyn` follows**, and end at
+  any other: `f: fn() uses dyn Out, n: i32` is two parameters, and so is
+  `Pair[fn() uses dyn Out, i32]` two types. `DESIGN.md` states the rule. Refused: effects in
+  brackets, as `uses [Out, Net]`, a second form of the list a function's own signature
+  writes without them.
 - **`let` and `mut` at a file's top level are parsed as the statements they are**, and the
   checker reports them with `DESIGN.md`'s reason, where the parser could only say that an item
   was expected. An attribute or `pub` before `use`, `let` or `mut`, an attribute before a

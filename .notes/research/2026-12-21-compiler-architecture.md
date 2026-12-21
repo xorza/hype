@@ -329,6 +329,130 @@ Facts the architecture proposal cites. Each names its source; nothing here is a 
 - **A Rust program that panics on its main thread ends "with code 101"**
   ([std: `panic!`](https://doc.rust-lang.org/std/macro.panic.html)).
 
+## Threads and async
+
+- **Rust's scoped threads borrow because the scope joins them**: they "can borrow
+  non-`'static` data, as the scope guarantees all threads will be joined at the end of the
+  scope" ([std: `scope`](https://doc.rust-lang.org/std/thread/fn.scope.html)). Swift: "a
+  *child task* cannot live longer than the *parent task* (or scope) in which it was created"
+  ([SE-0304](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0304-structured-concurrency.md)).
+- **Rust's `Send` and `Sync` are "automatically derived traits"**, "unsafe to implement", and
+  "raw pointers are neither Send nor Sync"
+  ([Rustonomicon](https://doc.rust-lang.org/nomicon/send-and-sync.html)).
+- **Swift's `Mutex` is entered by a closure**: `withLock` "Calls the given closure after
+  acquiring the lock and then releases ownership"
+  ([Swift: `Mutex`](https://developer.apple.com/documentation/synchronization/mutex)); Rust's
+  hands out "RAII guards returned from `lock`"
+  ([std: `Mutex`](https://doc.rust-lang.org/std/sync/struct.Mutex.html)).
+- **Swift's `async` functions give up their stack**: "think of an asynchronous function as an
+  ordinary function that has the special power to give up its thread", and they "are able to
+  completely give up that stack and use their own, separate storage"; "a synchronous function
+  can't ordinarily call an asynchronous function"
+  ([SE-0296](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0296-async-await.md)).
+- **Rust's state machines have no size behind recursion or `dyn`**: "An `async` function used
+  recursion without boxing", where "The `Box<...>` ensures that the result is of known size"
+  ([E0733](https://doc.rust-lang.org/error_codes/E0733.html)); "Traits that use `-> impl
+  Trait` and `async fn` are not object-safe, which means they lack support for dynamic
+  dispatch"
+  ([Rust blog](https://blog.rust-lang.org/2023/12/21/async-fn-rpit-in-traits/)).
+- **Zig 0.10's caller gave an async call its frame**: "Its frame is provided explicitly by the
+  caller", and `@asyncCall` "performs an `async` call on a function pointer", where "The
+  provided `frame_buffer` must be large enough to fit the entire function frame"
+  ([Zig 0.10.1](https://ziglang.org/documentation/0.10.1/#Async-Functions)).
+- **Sync code enters async code through one call**: Python's `asyncio.run` "should be used as a
+  main entry point for asyncio programs" and "cannot be called when another asyncio event loop
+  is running in the same thread"
+  ([asyncio](https://docs.python.org/3/library/asyncio-runner.html)); Kotlin's `runBlocking`
+  "is designed to bridge regular blocking code to libraries that are written in suspending
+  style, to be used in `main` functions, in tests"
+  ([kotlinx.coroutines](https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines/run-blocking.html));
+  Tokio's `block_on` "Runs a future to completion on the Tokio runtime. This is the runtime's
+  entry point", and "panics if ... called within an asynchronous execution context"
+  ([tokio: `Runtime`](https://docs.rs/tokio/latest/tokio/runtime/struct.Runtime.html#method.block_on)).
+  Swift lets `main` be `async`: it "is wrapped in a task and enqueued on the main queue when
+  the main entrypoint is run"
+  ([SE-0323](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0323-async-main-semantics.md)).
+- **Files have no asynchronous form on most systems**: "most operating systems do not provide
+  asynchronous file system APIs. Because of that, Tokio will use ordinary blocking file
+  operations behind the scenes"
+  ([tokio: `fs`](https://docs.rs/tokio/latest/tokio/fs/index.html)).
+- **A task is stopped by its own check in Swift, by a drop in Rust, by a passed value in Go**:
+  "cancellation has no effect at all unless something checks for cancellation", and "When the
+  scope exits via a thrown error, the child task will be implicitly cancelled before it is
+  awaited" (SE-0304); "With asynchronous Rust, cancellation is performed by dropping a future"
+  ([Tokio: select](https://tokio.rs/tokio/tutorial/select)); a `Context` "carries deadlines,
+  cancellation signals, and other request-scoped values across API boundaries", passed
+  "explicitly to each function that needs it" ([Go: `context`](https://pkg.go.dev/context)).
+
+- **Rust boxes an `async` method behind `dyn`**: `async-trait` exists because Rust 1.75 "did
+  not include support for using traits containing async functions as `dyn Trait`", and its
+  methods "return `Pin<Box<dyn Future + Send + 'async_trait>>`"
+  ([async-trait](https://docs.rs/async-trait/latest/async_trait/)); the state machines are
+  "self-referential types" ([std: `pin`](https://doc.rust-lang.org/std/pin/index.html)).
+- **Files have no event to wait on**: epoll's "The target file fd does not support epoll …
+  a regular file or a directory"
+  ([epoll_ctl(2)](https://man7.org/linux/man-pages/man2/epoll_ctl.2.html)); libuv has "no
+  platform-specific file I/O primitives" and runs "blocking file I/O operations in a thread
+  pool" ([libuv](https://docs.libuv.org/en/v1.x/design.html)); "io_uring is a Linux-specific
+  API for asynchronous I/O" ([io_uring(7)](https://man7.org/linux/man-pages/man7/io_uring.7.html)).
+- **Static and dynamic dispatch in Rust**: "we pay no runtime cost for using generics"
+  ([book](https://doc.rust-lang.org/book/ch10-01-syntax.html)); a table's "lookup incurs a
+  runtime cost that doesn’t occur with static dispatch" and "prevents the compiler from
+  choosing to inline a method’s code"
+  ([book](https://doc.rust-lang.org/book/ch18-02-trait-objects.html)). Zig 0.16's `Io` calls
+  through `io.vtable`
+  ([release notes](https://ziglang.org/download/0.16.0/release-notes.html#IO-as-an-Interface)).
+
+## Packages
+
+- **Go selects the highest of the minimums asked, and keeps no lock file**: "the build list is
+  not saved in a “lock” file. MVS is deterministic, and the build list doesn't change when new
+  versions of dependencies are released"
+  ([Go modules: MVS](https://go.dev/ref/mod#minimal-version-selection)). `latest` is a query
+  of `go get`, which rewrites `go.mod`; `replace` and `exclude` "only apply in the main
+  module's `go.mod` file and are ignored in other modules".
+- **A Go commit with no tag is ordered by a pseudo-version**, which "compares higher than its
+  base version, but lower than the next tagged version", and a release that breaks takes a new
+  path: "If an old package and a new package have the same import path, the new package must
+  be backwards compatible" ([Cox](https://research.swtch.com/vgo-import)).
+- **A Go proxy is a file server**: "even a site serving from a fixed file system (including a
+  `file://` URL) can be a module proxy" ([Go modules](https://go.dev/ref/mod#goproxy-protocol)).
+- **Cargo picks the newest and pins it in a lock file**: the resolver "prefers the highest
+  version currently available" and `Cargo.lock` "contains exact information about your
+  dependencies"; a git source and the registry are two packages until `[patch]`, and "Patch
+  settings defined in dependencies will be ignored"
+  ([resolver](https://doc.rust-lang.org/cargo/reference/resolver.html),
+  [overriding](https://doc.rust-lang.org/cargo/reference/overriding-dependencies.html)).
+- **SwiftPM added a registry to git URLs and a lookup between them**: "A version tag in the Git
+  repository for a dependency can be reassigned to another commit at any time", and a service
+  must "reconcile the URL-based dependency declaration with the package identifier"
+  ([SE-0292](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0292-package-registry-service.md)).
+- **A Zig package is its hash**: "This field is the source of truth; packages do not come from
+  a `url`; they come from a `hash`", and `name` with `fingerprint` "represent a globally unique
+  package identifier"
+  ([`build.zig.zon`](https://github.com/ziglang/zig/blob/0.14.1/doc/build.zig.zon.md)).
+
+## Text and tooling
+
+- **C#'s raw strings take their indentation from the closing quotes**: "The opening quotes must
+  be the last non-whitespace characters on their line", "Any whitespace to the left of the
+  closing quotes is removed from all lines"; under `$$"""` "a single `{` or `}` remains a
+  literal character"
+  ([C#](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/tokens/raw-string)).
+- **Kotlin substitutes with `${…}` in both forms**: "You can use string templates in both
+  regular and multiline strings", and "Multiline strings don't support escape sequences"
+  ([Kotlin: strings](https://kotlinlang.org/docs/strings.html)).
+- **Zig checks where a doc comment stands**: "it is a compile error to have a doc comment in an
+  unexpected place", and test declarations "are omitted from the build" outside `zig test`
+  ([Zig 0.14.1](https://ziglang.org/documentation/0.14.1/)).
+- **gofmt has one style**: people "never have a debate about spacing or brace position ever
+  again" ([Go blog](https://go.dev/blog/gofmt)).
+- **Rust declares a variadic function only in an external block**: "Functions within external
+  blocks may be made variadic by specifying `...` as the last parameter"
+  ([reference](https://doc.rust-lang.org/reference/items/external-blocks.html)).
+- **Go writes DWARF into the executable on Linux and macOS**, and its linker's `-w` omits it
+  ([GDB](https://go.dev/doc/gdb), [cmd/link](https://pkg.go.dev/cmd/link)).
+
 ## Native code
 
 - **An aarch64 Linux kernel runs pages of 4, 16 or 64 KiB**, so LLD aligns an aarch64
