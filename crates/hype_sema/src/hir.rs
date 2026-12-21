@@ -1,5 +1,5 @@
 use alloc::string::String;
-use core::fmt::Write;
+use core::fmt::{self, Write};
 
 use hype_collections::{Id, IdList, ListPool, SideTable, Table};
 use hype_syntax::{Mutability, NodeId};
@@ -37,6 +37,24 @@ pub(crate) struct Binding {
     pub(crate) name: Symbol,
     pub(crate) ty: TyId,
     pub(crate) mutability: Mutability,
+}
+
+/// A binding as a dump names it: `n`, then `n#1` and `n#2` for the bindings after it that
+/// take the name, as rustc's hygiene dump tells one `x` from another by a number after `#`.
+struct BindingName<'a> {
+    name: &'a str,
+    /// How many bindings declared before it in the body have its name.
+    earlier_count: usize,
+}
+
+impl fmt::Display for BindingName<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.name)?;
+        if self.earlier_count > 0 {
+            write!(f, "#{}", self.earlier_count)?;
+        }
+        Ok(())
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -148,6 +166,17 @@ impl Hir {
         self.dump_expr(program, self.root, "", 1, out);
     }
 
+    fn binding_name<'a>(&self, program: &'a Program, id: BindingId) -> BindingName<'a> {
+        let name = self.bindings[id].name;
+        let earlier = self.bindings.ids().take_while(|&earlier| earlier != id);
+        BindingName {
+            name: &program.symbols[name],
+            earlier_count: earlier
+                .filter(|&earlier| self.bindings[earlier].name == name)
+                .count(),
+        }
+    }
+
     /// `label` says what the expression is to the one it is under, where its place does not.
     fn dump_expr(
         &self,
@@ -159,7 +188,7 @@ impl Hir {
     ) {
         let written = "a `String` takes every write";
         write!(out, "{:width$}{label}", "", width = depth * 2).expect(written);
-        let binding = |binding: BindingId| &program.symbols[self.bindings[binding].name];
+        let binding = |binding: BindingId| self.binding_name(program, binding);
         // What the expression holds, in the order it is evaluated.
         let mut children: [(&str, Option<ExprId>); 3] = [("", None); 3];
         let mut list = IdList::default();

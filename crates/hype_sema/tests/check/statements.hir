@@ -3,6 +3,34 @@ main.value() -> i32
     value: Literal 1: i32
 main.unit() -> ()
   Block: ()
+main.clamp(n: i32) -> i32
+  Block: i32
+    value: If: i32
+      cond: Gt: bool
+        Binding n: i32
+        Literal 10: i32
+      then: Block: i32
+        value: Literal 10: i32
+      else: Block: i32
+        value: Binding n: i32
+main.hides(n: i32) -> i32
+  Block: i32
+    Let n#1: i32
+      Call clamp: i32
+        Binding n: i32
+    Let mut n#2: i32
+      Add: i32
+        Binding n#1: i32
+        Literal 1: i32
+    Block: ()
+      Let clamp: i32
+        Call clamp: i32
+          Binding n#2: i32
+      value: Assign: ()
+        Binding n#2: i32
+        Binding clamp: i32
+    value: Call clamp: i32
+      Binding n#2: i32
 main.main() -> ()
   Block: ()
     Let a: i32
@@ -27,12 +55,12 @@ main.main() -> ()
         Binding b: i32
       value: Drop: ()
         Binding inner: i32
-    Let inner: i32
+    Let inner#1: i32
       Block: i32
         value: Binding b: i32
     Drop: ()
       Add: i32
-        Binding inner: i32
+        Binding inner#1: i32
         Literal 1: i32
     Drop: ()
       Literal (): ()

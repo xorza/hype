@@ -2,6 +2,22 @@ fn value() -> i32 { 1 }
 
 fn unit() { }
 
+fn clamp(n: i32) -> i32 {
+    if n > 10 { 10 } else { n }
+}
+
+// Each `let` hides what had its name from the statement after it: a parameter, a binding
+// and a function, the last until the block ends.
+fn hides(n: i32) -> i32 {
+    let n = clamp(n)
+    mut n = n + 1
+    {
+        let clamp = clamp(n)
+        n = clamp
+    }
+    clamp(n)
+}
+
 fn main() {
     let a = value()
     mut b: i32 = a

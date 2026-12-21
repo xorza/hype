@@ -1513,11 +1513,6 @@ The batches follow what each stands on, and three things come before their first
 
 ## Batch 7a: References and moves
 
-- [ ] A binding hides a name that is visible, from the statement after its own: the checker's
-  error of batch 4 goes, and a scope keeps the latest. Tests: `let n = clamp(n)` reads the
-  parameter; a binding that hides a function, and one in an inner block that ends; a hidden
-  value destroyed at its block's end, after the one that hides it; `let (a, a) = pair` and
-  two parameters of one name, each its error.
 - [ ] A file or a folder under `src/` whose name is no name, or a keyword, is an error at the
   file, from `Program::add_module`. Tests: `my-file.hype`, `fn.hype` and a file under
   `my-dir/`, each its error; `_private.hype` none.
@@ -1542,7 +1537,8 @@ The batches follow what each stands on, and three things come before their first
   fields in order, as Rust. No type has a destructor before batch 13, so a drop that runs ends
   its value and calls nothing. Tests: the exact `Mir` after elaboration of a move on one
   branch, of a `break`, a `continue` and a `return` out of two blocks, and of a temporary in a
-  statement and as a block's last expression.
+  statement and as a block's last expression; a hidden value destroyed at its block's end,
+  after the one that hides it.
 - [ ] `Str`: a literal is a `&Str` into read-only data, two words. `extern fn debug_str(s: &Str)`
   joins `debug_i64`: the one `extern fn` that takes a reference, which the checker lets through
   by its name until batch 15 deletes it, as an `extern fn` takes what a register passes. Tests:
@@ -1574,7 +1570,8 @@ The batches follow what each stands on, and three things come before their first
   each pattern form to its exact `Hir`; a missing variant named in the error, a missing nested
   one, a missing number with no `_`; the two sides of `A | B` binding different names; a `let`
   pattern that can fail; an arm written twice, a `_` after every variant and a side of `A | B`
-  that another covers, each the error with its note.
+  that another covers, each the error with its note; `let (a, a) = pair`, a pattern that binds
+  a name twice, its error.
 - [ ] `defer`: the call runs at every exit of its block but a panic, the last written first,
   before the block's drops. Tests: the order printed at a fall off the end, a `break`, a
   `continue` and a `return`, two `defer`s each; one in a loop body runs every turn.

@@ -33,7 +33,9 @@ pub(crate) enum SemaError {
     ReservedName {
         at: Location,
     },
-    /// A declaration of a name where one of that name is visible. `at` is the name.
+    /// A second declaration of a name among those declared together: the items and the
+    /// `use`s of a module, the fields of a struct, the parameters of a function. `at` is the
+    /// name.
     Redeclared {
         at: Location,
         first: Location,

@@ -198,6 +198,14 @@ impl<'p> Checker<'p> {
                 unreachable!("a tree with no error holds whole parameters");
             };
             let ty = self.names.program.ty_lists[signature.params][index::to_usize(nth)];
+            // Parameters are declared together, so none hides another: only they are
+            // visible here.
+            let symbol = self.names.symbol(name);
+            if let Some(first) = self.binding_named(symbol) {
+                let first = self.binding_tokens[index::to_usize(first.index())];
+                let (at, first) = (self.names.at_token(name), self.names.at_token(first));
+                self.names.error(SemaError::Redeclared { at, first });
+            }
             self.declare(name, ty, mutability);
             if kind == DefKind::ExternFn && !self.is_passed_in_a_register(ty) {
                 let at = self.names.at(written);
@@ -331,8 +339,8 @@ impl<'p> Checker<'p> {
         *self.visible.get(index::to_usize(name.index()))?
     }
 
-    /// Declares a binding at its name. A name that is taken is reported, and the binding is
-    /// declared all the same, so what uses it is checked against it.
+    /// Declares a binding at its name. It hides what has the name, a binding or an item,
+    /// until the block it is in ends.
     fn declare(&mut self, token: TokenId, ty: TyId, mutability: Mutability) -> BindingId {
         let name = self.names.symbol(token);
         let binding = self.bindings.push(Binding {
@@ -344,17 +352,6 @@ impl<'p> Checker<'p> {
         // The language's name stays the language's.
         if self.names.declarable(token).is_err() {
             return binding;
-        }
-        let first = match self.binding_named(name) {
-            Some(first) => {
-                let first = self.binding_tokens[index::to_usize(first.index())];
-                Some(self.names.at_token(first))
-            }
-            None => self.names.declared(name),
-        };
-        if let Some(first) = first {
-            let at = self.names.at_token(token);
-            self.names.error(SemaError::Redeclared { at, first });
         }
         let slot = index::to_usize(name.index());
         if slot >= self.visible.len() {

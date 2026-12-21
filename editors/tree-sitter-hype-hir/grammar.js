@@ -52,14 +52,14 @@ module.exports = grammar({
         optional(seq(field("label", $.label), ": ")),
         choice(
           seq(field("kind", alias("Literal", $.kind)), " ", field("value", $._value)),
-          seq(field("kind", alias("Binding", $.kind)), " ", field("binding", $.name)),
+          seq(field("kind", alias("Binding", $.kind)), " ", field("binding", $._binding)),
           seq(field("kind", alias("Call", $.kind)), " ", field("callee", $.name)),
           seq(field("kind", alias("Field", $.kind)), " ", field("field", $.name)),
           seq(
             field("kind", alias("Let", $.kind)),
             " ",
             optional(seq("mut", " ")),
-            field("declares", $.name),
+            field("declares", $._binding),
           ),
           seq(field("kind", alias("Assign", $.kind)), optional(seq(" ", field("op", $.op)))),
           field("kind", $.kind),
@@ -74,6 +74,9 @@ module.exports = grammar({
     kind: ($) => $._name,
 
     name: ($) => word($),
+
+    // `n`, and `n#1` for a binding that hides one of its name.
+    _binding: ($) => alias(seq(word($), optional(token.immediate(/#[0-9]+/))), $.name),
 
     op: ($) => $._name,
 

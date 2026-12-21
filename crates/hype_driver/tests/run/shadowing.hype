@@ -1,0 +1,43 @@
+//- package
+unsafe = true
+//- main
+extern fn debug_i64(x: i64)
+
+fn clamp(n: i64) -> i64 {
+    if n > 10 { 10 } else { n }
+}
+
+// A binding hides what had its name from the statement after its own, so its value still
+// reads the one before: 25 to 10, then 11.
+fn refined(n: i64) -> i64 {
+    let n = clamp(n)
+    let n = n + 1
+    n
+}
+
+// A binding in a block hides until the block ends: 3, then 4 inside, then 3 again, as 343.
+fn inner(n: i64) -> i64 {
+    mut seen = n
+    {
+        let n = n + 1
+        seen = seen * 10 + n
+    }
+    seen * 10 + n
+}
+
+// A binding hides a function, and the function is called again once the block ends: 10,
+// then 10 + 7.
+fn hides_a_function() -> i64 {
+    mut sum = 0_i64
+    {
+        let clamp = clamp(50)
+        sum += clamp
+    }
+    sum + clamp(7)
+}
+
+fn main() {
+    unsafe { debug_i64(refined(25)) }
+    unsafe { debug_i64(inner(3)) }
+    unsafe { debug_i64(hides_a_function()) }
+}

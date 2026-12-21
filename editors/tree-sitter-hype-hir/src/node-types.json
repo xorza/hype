@@ -4,7 +4,7 @@
     "named": true,
     "fields": {
       "binding": {
-        "multiple": false,
+        "multiple": true,
         "required": false,
         "types": [
           {
@@ -24,7 +24,7 @@
         ]
       },
       "declares": {
-        "multiple": false,
+        "multiple": true,
         "required": false,
         "types": [
           {
