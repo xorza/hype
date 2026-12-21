@@ -30,10 +30,13 @@ impl Checked {
     fn new(main: &str) -> Self {
         let file = |name: &str, text: String| SourceFile::new(String::from(name), text).unwrap();
         let mut program = Program::default();
-        let package = program.add_package(file(
-            "package.hype",
-            String::from("name = \"test.program\"\nunsafe = true"),
-        ));
+        let package = program.add_package(
+            file(
+                "package.hype",
+                String::from("name = \"test.program\"\nunsafe = true"),
+            ),
+            "program",
+        );
         let main = format!("unsafe extern fn debug_i64(x: i64)\n{main}");
         program.add_module(package, &["main"], file("src/main.hype", main));
         program.check();
@@ -478,7 +481,7 @@ fn a_run_that_ended_has_no_arguments() {
 fn a_program_with_an_error_is_not_run() {
     let file = |name: &str, text: &str| SourceFile::new(name.into(), text.into()).unwrap();
     let mut program = Program::default();
-    let package = program.add_package(file("package.hype", "name = \"test.program\""));
+    let package = program.add_package(file("package.hype", "name = \"test.program\""), "program");
     program.add_module(
         package,
         &["main"],

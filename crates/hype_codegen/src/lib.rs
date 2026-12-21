@@ -61,10 +61,10 @@ pub(crate) mod fixture {
             SourceFile::new(String::from(name), String::from(text)).unwrap()
         };
         let mut program = Program::default();
-        let package = program.add_package(file(
-            "package.hype",
-            "name = \"test.program\"\nunsafe = true",
-        ));
+        let package = program.add_package(
+            file("package.hype", "name = \"test.program\"\nunsafe = true"),
+            "program",
+        );
         // Read under a name no panic line may hold: a line is built from the module's path.
         program.add_module(package, &["main"], file("read/as/this.hype", source));
         program.check();

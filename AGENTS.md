@@ -111,6 +111,8 @@ it fast.
   programs `hype build` refuses. A case of these is a package: a line `//- world.map` starts the module of that path, `//- package` the
   manifest, and what stands before the first is `main`, as rust-analyzer's fixtures are split at
   [`//- /path`](https://github.com/rust-lang/rust-analyzer/blob/master/crates/test-fixture/src/lib.rs).
+  A line `//- json/package` starts the manifest of a dependency in the folder `json` beside
+  them, and `//- json/parse` its module, which a manifest names as `(path: "json")`.
   A manifest names its package `corpus.<case>`, as the one a case without a manifest is given:
   `tests/run/` looks for a case's executable under that name.
 - **A `tests/run/` case runs twice, and the two must agree**: in the interpreter, and as the

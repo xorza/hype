@@ -1,10 +1,13 @@
+use alloc::string::String;
 use alloc::vec::Vec;
 
-use hype_collections::index;
-use hype_source::{FileId, Location};
+use hype_collections::{StrInterner, index};
+use hype_source::{FileId, Location, Span};
 use hype_syntax::{Ast, Node, NodeId};
 
 use crate::program::error::{ManifestError, ManifestValue, SemaError};
+use crate::program::module::Module;
+use crate::program::package::Symbol;
 use crate::program::package_name::PackageName;
 use crate::program::reported::Reported;
 
@@ -13,6 +16,20 @@ use crate::program::reported::Reported;
 pub struct Manifest {
     name: PackageName,
     unsafe_code: UnsafeCode,
+    dependencies: Vec<Dependency>,
+}
+
+/// A package another depends on, as its manifest's `dependencies` names it:
+/// `std: (path: "../std")`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Dependency {
+    /// What `use` paths into it start with.
+    pub name: Symbol,
+    /// Its folder, as written: from the folder of the manifest that names it, where it is not
+    /// absolute. The driver finds it.
+    pub path: String,
+    /// Where its name is written.
+    pub at: Span,
 }
 
 /// Whether a package may hold `unsafe` blocks and `extern` functions.
@@ -55,6 +72,7 @@ impl Manifest {
         ast: &Ast,
         text: &str,
         file: FileId,
+        symbols: &mut StrInterner,
         errors: &mut Vec<SemaError>,
     ) -> Result<Self, Reported> {
         let Node::Manifest { entries } = ast.node(ast.root()) else {
@@ -62,6 +80,7 @@ impl Manifest {
         };
         let mut name = None;
         let mut unsafe_code = None;
+        let mut dependencies = Vec::new();
         // A key that was set, or for `name` written at all: one that is wrong the first time
         // is not set by it.
         let (mut is_named, mut has_version, mut has_dependencies, mut has_pins) =
@@ -119,11 +138,23 @@ impl Manifest {
                     continue;
                 }
                 (Some(Key::Unsafe), _) => expected(ManifestValue::Bool),
-                (Some(key @ (Key::Dependencies | Key::Pins)), _) => {
-                    match key {
-                        Key::Dependencies => has_dependencies = true,
-                        _ => has_pins = true,
+                (Some(Key::Dependencies), _) => {
+                    has_dependencies = true;
+                    let read =
+                        Self::read_dependencies(ast, text, value, symbols, &mut dependencies);
+                    match read {
+                        Ok(()) => continue,
+                        Err(Wrong::Manifest(error)) => error,
+                        Err(Wrong::Unsupported(span)) => {
+                            let at = Location { file, span };
+                            errors.push(SemaError::Unsupported { at });
+                            is_wrong = true;
+                            continue;
+                        }
                     }
+                }
+                (Some(Key::Pins), _) => {
+                    has_pins = true;
                     let at = Location { file, span: key_at };
                     errors.push(SemaError::Unsupported { at });
                     continue;
@@ -141,8 +172,86 @@ impl Manifest {
             Some(name) if !is_wrong => Ok(Self {
                 name,
                 unsafe_code: unsafe_code.unwrap_or_default(),
+                dependencies,
             }),
             _ => Err(Reported(())),
+        }
+    }
+
+    /// Reads `dependencies`, `value`, into `out`: a named tuple, a field a dependency, each
+    /// `(path: "…")`, each name once. The first that is wrong is what is reported.
+    fn read_dependencies(
+        ast: &Ast,
+        text: &str,
+        value: NodeId,
+        symbols: &mut StrInterner,
+        out: &mut Vec<Dependency>,
+    ) -> Result<(), Wrong> {
+        let span = |node| ast.span(text, node);
+        let fields = match ast.node(value) {
+            Node::Tuple { fields } => ast.list(fields),
+            // No dependency.
+            Node::Unit => &[],
+            _ => {
+                return Err(Wrong::Manifest(ManifestError::Expected {
+                    value: ManifestValue::Dependencies,
+                    at: span(value),
+                }));
+            }
+        };
+        for &field in fields {
+            let Node::Labeled { name, value } = ast.node(field) else {
+                return Err(Wrong::Manifest(ManifestError::Expected {
+                    value: ManifestValue::Dependencies,
+                    at: span(field),
+                }));
+            };
+            let at = ast.tokens().span(text, name);
+            let written = ast.tokens().text(text, name);
+            if !Module::is_name(written) {
+                return Err(Wrong::Manifest(ManifestError::DependencyName { at }));
+            }
+            let name = symbols.intern(written);
+            if out.iter().any(|dependency| dependency.name == name) {
+                return Err(Wrong::Manifest(ManifestError::DuplicateDependency { at }));
+            }
+            let path = Self::source(ast, text, value)?;
+            out.push(Dependency {
+                name,
+                path: String::from(path),
+                at,
+            });
+        }
+        Ok(())
+    }
+
+    /// Where a dependency is, `value`: `(path: "…")`, the one source read yet.
+    fn source<'t>(ast: &Ast, text: &'t str, value: NodeId) -> Result<&'t str, Wrong> {
+        let expected = || {
+            Wrong::Manifest(ManifestError::Expected {
+                value: ManifestValue::Source,
+                at: ast.span(text, value),
+            })
+        };
+        let Node::Tuple { fields } = ast.node(value) else {
+            return Err(expected());
+        };
+        let [field] = *ast.list(fields) else {
+            return Err(expected());
+        };
+        let Node::Labeled { name, value: path } = ast.node(field) else {
+            return Err(expected());
+        };
+        match ast.tokens().text(text, name) {
+            "path" => Self::string(ast, text, path).ok_or_else(|| {
+                Wrong::Manifest(ManifestError::Expected {
+                    value: ManifestValue::Str,
+                    at: ast.span(text, path),
+                })
+            }),
+            // A package fetched comes with fetching.
+            "git" => Err(Wrong::Unsupported(ast.span(text, value))),
+            _ => Err(expected()),
         }
     }
 
@@ -168,4 +277,16 @@ impl Manifest {
     pub const fn unsafe_code(&self) -> UnsafeCode {
         self.unsafe_code
     }
+
+    /// The packages it depends on, in the order written.
+    pub fn dependencies(&self) -> &[Dependency] {
+        &self.dependencies
+    }
+}
+
+/// What is wrong with a value of a manifest: an error of the manifest, or what the compiler
+/// does not read yet, at its span.
+enum Wrong {
+    Manifest(ManifestError),
+    Unsupported(Span),
 }

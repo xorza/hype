@@ -276,7 +276,8 @@ fn still(n: u32) -> u32 { n + 1 }";
             SourceFile::new(String::from(name), String::from(text)).unwrap()
         };
         let mut program = Program::default();
-        let package = program.add_package(file("package.hype", "name = \"test.program\""));
+        let package =
+            program.add_package(file("package.hype", "name = \"test.program\""), "program");
         program.add_module(package, &["main"], file("src/main.hype", main));
         program.check();
         assert_eq!(program.diagnostics(), []);

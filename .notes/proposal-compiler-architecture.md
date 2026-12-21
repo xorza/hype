@@ -2057,11 +2057,6 @@ The batches follow what each stands on, and three things come before their first
 
 ## Batch 10a: Packages and the library's items
 
-- [ ] The manifest's `dependencies`; `Session::load` over them, depth first, each folder once, a
-  cycle `LoadError::Cycle`; a `use` path that starts with a dependency's name. Tests: the exact
-  `Manifest` of one and of two dependencies, and each malformed value; a path into a dependency
-  resolved; a private item of one refused; a cycle of two packages; one package reached by two paths
-  loaded once; a panic in a dependency, its line under the dependency's folder name.
 - [ ] `@lang(…)`: `LangItem`, `LangItems`, and an `@lang` `impl` of a built-in type. An item
   under `@lang` declares the language's name it stands for, as `Option`, which no other item
   may. Tests: one item twice; one of the wrong kind; an unknown name; a method the library
@@ -2550,6 +2545,10 @@ The batches follow what each stands on, and three things come before their first
   `()` and a string literal's `&Str` are a `Value`, and a struct, a tuple, an enum or an array
   that holds no reference is bytes, which the executable holds as read-only data. A reference
   waits for data that refers to other data, a relocation the linker writes.
+- **Batch 10a, a dependency is `(path: "…")` alone, and a package is its folder**: a `git`
+  source is `Unsupported` at the entry, and two folders that declare one name are two packages,
+  each loaded once by where it is on disk. Telling packages apart by their names, and an error
+  for one name with two contents, come with fetching, which no batch holds yet.
 
 ## Decisions
 
@@ -2938,3 +2937,16 @@ Taken while the plan was carried out; each stays when its item is deleted.
 - **`comptime if` checks the branch it picks alone**, as `DESIGN.md` states, and a value of
   the `if` is that branch's; with no `else`, its value is `()`. `comptime if let` waits for
   patterns of comptime values.
+- **Dependencies load depth first, each folder once by its canonical path, and a cycle is an
+  error**: a package reached by two paths, as `../text` and `../app/../text`, is one, as Cargo
+  makes one package of one `path` source; a package that depends on itself, through others or
+  not, is `LoadError::Cycle`, as Cargo refuses "cyclic package dependency"
+  ([Cargo: the resolver](https://doc.rust-lang.org/cargo/reference/resolver.html)) and Go "import
+  cycle not allowed". The files of a dependency are read by the path joined from its manifest's,
+  so an error names them as they were reached.
+- **A `use` path that starts with a dependency's name, and goes on, is a path in it**, and a
+  dependency named as the first part of a module of its package is an error at the manifest, as
+  `DESIGN.md` gives every name one place of declaration. A dependency's items are what its
+  modules declare `pub`, as within a package.
+- **A dependency's files and definitions are named under its folder**, `std/src/vec.hype` in a
+  panic and `std/vec.push` in a symbol and a dump, as `DESIGN.md` names a dependency's panic.

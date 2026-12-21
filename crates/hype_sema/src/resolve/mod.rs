@@ -21,7 +21,7 @@ use crate::program::impl_block::ImplBlock;
 use crate::program::lazy::Lazy;
 use crate::program::module::{Entity, Import, ModuleId};
 use crate::program::must_close::MustClose;
-use crate::program::package::Symbol;
+use crate::program::package::{Package, Symbol};
 use crate::program::reported::Reported;
 use crate::program::signature::{ResultSource, Signature};
 use crate::program::ty::{Arg, Closing, ParamTy, TupleField, TyId, TyKind, TysId};
@@ -411,8 +411,36 @@ impl<'p> Resolver<'p> {
     }
 
     /// Reads every module's `use` lines, and reports an item that has the name of a module
-    /// beside it.
+    /// beside it, and a dependency that has the name of a module of its package.
     pub(crate) fn imports(&mut self) {
+        let mut clashes = Vec::new();
+        for package in self.program.packages.ids() {
+            let Package {
+                ref manifest,
+                ref modules,
+                manifest_file,
+                ..
+            } = self.program.packages[package];
+            let Ok(manifest) = manifest else {
+                continue;
+            };
+            let paths = &self.program.paths;
+            for dependency in manifest.dependencies() {
+                let first = modules
+                    .iter()
+                    .find(|&(&path, _)| paths[path][0] == dependency.name);
+                if let Some((_, &module)) = first {
+                    let at = Location {
+                        file: manifest_file,
+                        span: dependency.at,
+                    };
+                    clashes.push((at, module));
+                }
+            }
+        }
+        for (at, module) in clashes {
+            self.error(SemaError::DependencyNamesModule { at, module });
+        }
         for module in self.program.modules.ids() {
             self.enter(module);
             self.shared_name();
@@ -478,9 +506,21 @@ impl<'p> Resolver<'p> {
         let last = *self.path_tokens.last().expect("a path has a name");
         let name = *self.path.last().expect("a path has a name");
 
-        let modules = &self.program.packages[self.program.modules[self.module].package].modules;
-        let whole = self.program.paths.intern(&self.path);
-        let parent = self.program.paths.intern(&self.path[..self.path.len() - 1]);
+        // A path that starts with a dependency's name, and goes on, is a path in it.
+        let package = self.program.modules[self.module].package;
+        let dependency = self.program.packages[package]
+            .dependencies
+            .get(&self.path[0]);
+        let (package, start) = match dependency {
+            Some(&dependency) if self.path.len() > 1 => (dependency, 1),
+            _ => (package, 0),
+        };
+        let modules = &self.program.packages[package].modules;
+        let whole = self.program.paths.intern(&self.path[start..]);
+        let parent = self
+            .program
+            .paths
+            .intern(&self.path[start..self.path.len() - 1]);
         let target = if let Some(&module) = modules.get(&whole) {
             Ok(Entity::Module(module))
         } else if let Some(&parent) = modules.get(&parent) {

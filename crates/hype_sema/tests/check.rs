@@ -16,30 +16,90 @@ struct Checked {
 }
 
 /// The program of a fixture, checked: the file `package` is the manifest, which names the
-/// package alone with none, and every other file is the module of that path, the first one `main`.
+/// package alone with none, and every other file is the module of that path, the first one
+/// `main`. A file named `folder/package` or `folder/path` is of the package in that folder,
+/// a dependency, which a manifest names by the last part of its path.
 fn checked(fixture: &str) -> Checked {
     checked_files(Fixture::parse(fixture, "main").files())
+}
+
+/// A file's name in its package's folder, where it is of the package in `folder`: the one
+/// being built where it is empty.
+fn in_folder<'t>(name: &'t str, folder: &str) -> Option<&'t str> {
+    match name.split_once('/') {
+        Some((at, name)) if at == folder => Some(name),
+        None if folder.is_empty() => Some(name),
+        _ => None,
+    }
 }
 
 /// The program of a fixture's files, each a name and a text, checked.
 fn checked_files(files: &[(&str, &str)]) -> Checked {
     let file = |name: String, text: &str| SourceFile::new(name, String::from(text)).unwrap();
-    let manifest = files.iter().find(|(name, _)| *name == "package");
-    let manifest = manifest.map_or("name = \"corpus.case\"\n", |(_, text)| text);
+    // The package being built first, its files' names without a folder.
+    let mut folders = vec![""];
+    for (name, _) in files {
+        if let Some((folder, _)) = name.split_once('/')
+            && !folders.contains(&folder)
+        {
+            folders.push(folder);
+        }
+    }
     let mut program = Program::default();
-    let package = program.add_package(file(String::from("package.hype"), manifest));
-    for &(name, text) in files {
-        if name != "package" {
-            let path: Vec<&str> = name.split('.').collect();
-            let name = format!("src/{}.hype", path.join("/"));
-            program.add_module(package, &path, file(name, text));
+    let mut packages = Vec::new();
+    for &folder in &folders {
+        let manifest = files
+            .iter()
+            .find(|(name, _)| in_folder(name, folder) == Some("package"));
+        let named = format!(
+            "name = \"corpus.{}\"\n",
+            if folder.is_empty() { "case" } else { folder }
+        );
+        let manifest = manifest.map_or(named.as_str(), |(_, text)| text);
+        let prefix = if folder.is_empty() {
+            String::new()
+        } else {
+            format!("{folder}/")
+        };
+        let package = program.add_package(
+            file(format!("{prefix}package.hype"), manifest),
+            if folder.is_empty() { "case" } else { folder },
+        );
+        for &(name, text) in files {
+            match in_folder(name, folder) {
+                Some("package") | None => {}
+                Some(name) => {
+                    let path: Vec<&str> = name.split('.').collect();
+                    let name = format!("{prefix}src/{}.hype", path.join("/"));
+                    program.add_module(package, &path, file(name, text));
+                }
+            }
+        }
+        packages.push(package);
+    }
+    for &from in &packages {
+        let Ok(manifest) = program.package(from).manifest() else {
+            continue;
+        };
+        // One that names no folder of the case, as a mutation makes, is missing.
+        let edges: Vec<_> = manifest
+            .dependencies()
+            .iter()
+            .filter_map(|dependency| {
+                let folder = dependency.path.rsplit('/').next().unwrap();
+                let at = folders.iter().position(|&named| named == folder)?;
+                (packages[at] != from).then_some((dependency.name, packages[at]))
+            })
+            .collect();
+        for (name, to) in edges {
+            program.add_dependency(from, name, to);
         }
     }
     let mut hir = String::new();
     program.check_with_hir(&mut hir);
     Checked {
         program,
-        package,
+        package: packages[0],
         hir,
     }
 }
@@ -285,7 +345,7 @@ fn a_second_check_is_refused() {
 fn a_module_after_the_check_is_refused() {
     let mut program = Program::default();
     let file = |name: &str, text: &str| SourceFile::new(name.into(), text.into()).unwrap();
-    let package = program.add_package(file("package.hype", "name = \"corpus.case\""));
+    let package = program.add_package(file("package.hype", "name = \"corpus.case\""), "case");
     program.check();
     program.add_module(package, &["main"], file("src/main.hype", ""));
 }

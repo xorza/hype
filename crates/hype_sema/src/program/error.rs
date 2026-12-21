@@ -51,6 +51,13 @@ pub(crate) enum SemaError {
         module: ModuleId,
         part: Symbol,
     },
+    /// A dependency named as the first part of the path of a module of its package, `module`,
+    /// so a `use` path that starts with the name could lead to either. `at` is the name in the
+    /// manifest.
+    DependencyNamesModule {
+        at: Location,
+        module: ModuleId,
+    },
     /// An item with the name of a module beside it. `at` is the item's name.
     SharesModuleName {
         at: Location,
@@ -550,6 +557,10 @@ pub(crate) enum ManifestError {
     DuplicateKey { at: Span },
     /// A value of another form than its key takes. `at` is the value.
     Expected { value: ManifestValue, at: Span },
+    /// A dependency's name that is no name a `use` path starts with. `at` is the name.
+    DependencyName { at: Span },
+    /// A dependency named a second time. `at` is the second.
+    DuplicateDependency { at: Span },
 }
 
 /// The form of a manifest key's value.
@@ -558,6 +569,10 @@ pub(crate) enum ManifestValue {
     Bool,
     /// A string of text alone, with no substitution.
     Str,
+    /// A named tuple, a field a dependency.
+    Dependencies,
+    /// Where a dependency is: `(path: "…")`.
+    Source,
 }
 
 /// What a body does to a place that a loan forbids.
@@ -680,6 +695,24 @@ impl SemaError {
                         value: ManifestValue::Str,
                         at,
                     } => ("expected a string with no substitution", at),
+                    ManifestError::Expected {
+                        value: ManifestValue::Dependencies,
+                        at,
+                    } => (
+                        "expected a named tuple of dependencies, as `(std: (path: \"../std\"))`",
+                        at,
+                    ),
+                    ManifestError::Expected {
+                        value: ManifestValue::Source,
+                        at,
+                    } => ("expected where the package is, as `(path: \"../std\")`", at),
+                    ManifestError::DependencyName { at } => (
+                        "a dependency is named as a name is written, and no keyword",
+                        at,
+                    ),
+                    ManifestError::DuplicateDependency { at } => {
+                        ("this dependency is named twice", at)
+                    }
                 };
                 (String::from(message), Location { file, span })
             }
@@ -713,6 +746,14 @@ impl SemaError {
                     place: Place::File(program.module(module).file()),
                     notes,
                 };
+            }
+            Self::DependencyNamesModule { at, module } => {
+                let file = program.files()[program.module(module).file()].name();
+                let message = format!(
+                    "the dependency `{}` has the name the module in `{file}` starts with",
+                    text(at)
+                );
+                (message, at)
             }
             Self::SharesModuleName { at, module } => {
                 let file = program.files()[program.module(module).file()].name();

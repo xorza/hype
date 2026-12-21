@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::fs;
 use std::io;
@@ -30,13 +31,65 @@ impl Session {
         width: BitWidth::new(64).unwrap(),
     };
 
-    /// Reads a package: its `package.hype`, and every source file under its `src`, each
-    /// folder's entries in the order of their names, so a run is the same on every system.
-    pub(crate) fn load(&mut self, package: &Path) -> Result<PackageId, LoadError> {
+    /// Reads a package and every package it depends on, depth first in the order its
+    /// manifest names them: each folder once, however many paths lead to it, so a build holds
+    /// one copy of each. A package that depends on itself, through others or not, is an error.
+    pub(crate) fn load(&mut self, root: &Path) -> Result<PackageId, LoadError> {
+        let canonical = Self::io(root, fs::canonicalize(root))?;
         // A path that starts at the current folder is shown without the `./`.
-        let package = package.strip_prefix(".").unwrap_or(package);
+        let root = root.strip_prefix(".").unwrap_or(root);
+        let id = self.load_package(root, &canonical)?;
+        let mut loaded = HashMap::from([(canonical, id)]);
+        // The packages whose dependencies are being loaded, the one being built first, each
+        // with its folder and its next dependency: at most one a folder, each loaded once.
+        let mut stack = vec![(id, PathBuf::from(root), 0)];
+        while let Some((from, folder, next)) = stack.last_mut() {
+            let Ok(manifest) = self.program.package(*from).manifest() else {
+                // What is wrong with it is reported by the check.
+                stack.pop();
+                continue;
+            };
+            let Some(dependency) = manifest.dependencies().get(*next) else {
+                stack.pop();
+                continue;
+            };
+            *next += 1;
+            let (from, name) = (*from, dependency.name);
+            let folder = folder.join(&dependency.path);
+            let canonical = Self::io(&folder, fs::canonicalize(&folder))?;
+            let to = if let Some(&to) = loaded.get(&canonical) {
+                if let Some(first) = stack.iter().position(|&(id, ..)| id == to) {
+                    let mut folders: Vec<PathBuf> = stack[first..]
+                        .iter()
+                        .map(|(_, folder, _)| folder.clone())
+                        .collect();
+                    folders.push(folder);
+                    return Err(LoadError::Cycle { folders });
+                }
+                to
+            } else {
+                let to = self.load_package(&folder, &canonical)?;
+                loaded.insert(canonical, to);
+                stack.push((to, folder, 0));
+                to
+            };
+            self.program.add_dependency(from, name, to);
+        }
+        Ok(id)
+    }
+
+    /// Reads one package, at `package`, which is the folder `canonical`: its `package.hype`,
+    /// and every source file under its `src`, each folder's entries in the order of their
+    /// names, so a run is the same on every system.
+    fn load_package(&mut self, package: &Path, canonical: &Path) -> Result<PackageId, LoadError> {
+        let folder = canonical.file_name().and_then(|name| name.to_str());
+        let Some(folder) = folder else {
+            return Err(LoadError::NameNotUtf8 {
+                path: PathBuf::from(canonical),
+            });
+        };
         let manifest = Self::read(package.join("package.hype"))?;
-        let id = self.program.add_package(manifest);
+        let id = self.program.add_package(manifest, folder);
 
         let src = package.join(Module::FOLDER);
         // The folders still to read, each with the module path it stands for.

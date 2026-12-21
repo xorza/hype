@@ -67,11 +67,38 @@ pub(crate) enum LoadError {
     TooDeep {
         path: PathBuf,
     },
+    /// Packages that depend on each other: each folder depends on the next, and the last is
+    /// the first again.
+    Cycle {
+        folders: Vec<PathBuf>,
+    },
 }
 
 impl fmt::Display for LoadError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let (path, reason): (_, &dyn fmt::Display) = match self {
+            Self::Cycle { folders } => {
+                // The current folder is the empty path.
+                let shown = |folder: &PathBuf| {
+                    if folder.as_os_str().is_empty() {
+                        PathBuf::from(".")
+                    } else {
+                        folder.clone()
+                    }
+                };
+                let (first, rest) = folders.split_first().expect("a cycle holds a package");
+                let manifest = first.join("package.hype");
+                write!(
+                    f,
+                    "{}: error: the package depends on itself: ",
+                    manifest.display()
+                )?;
+                write!(f, "{}", shown(first).display())?;
+                for folder in rest {
+                    write!(f, " -> {}", shown(folder).display())?;
+                }
+                return Ok(());
+            }
             Self::Io { path, source } => (path, source),
             Self::NotUtf8 { path } => (path, &"the text is not UTF-8"),
             Self::NameNotUtf8 { path } => (path, &"the name is not UTF-8"),

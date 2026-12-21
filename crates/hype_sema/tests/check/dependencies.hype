@@ -1,0 +1,25 @@
+//- package
+name = "corpus.dependencies"
+dependencies = (json: (path: "json"), text: (path: "text"))
+//- main
+use json.parse.Value
+use json.parse
+use text.words.count
+
+fn main() {
+    let value = parse.read(count())
+    let same: Value = value.move()
+}
+//- json/package
+name = "corpus.json"
+dependencies = (text: (path: "../text"))
+//- json/parse
+use text.words
+
+pub struct Value { pub n: i32 }
+
+pub fn read(n: i32) -> Value { Value(n: words.count() + n) }
+//- text/package
+name = "corpus.text"
+//- text/words
+pub fn count() -> i32 { 2 }

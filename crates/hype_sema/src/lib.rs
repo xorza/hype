@@ -30,7 +30,7 @@ pub use crate::mir::{
 pub use crate::program::comptime::{Global, GlobalId};
 pub use crate::program::def::{Def, DefId};
 pub use crate::program::instance::{Instance, InstanceId};
-pub use crate::program::manifest::{Manifest, UnsafeCode};
+pub use crate::program::manifest::{Dependency, Manifest, UnsafeCode};
 pub use crate::program::module::{Module, ModuleId};
 pub use crate::program::package::{Package, PackageId, PathId, Symbol};
 pub use crate::program::package_name::PackageName;

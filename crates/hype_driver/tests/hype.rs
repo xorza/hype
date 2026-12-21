@@ -228,11 +228,19 @@ fn package(group: &str, case: &str, text: &str) -> (String, PathBuf) {
     // so too: its executable is looked for under that name.
     let manifest = format!("name = \"corpus.{name}\"\n");
     let mut files = vec![(String::from("package.hype"), manifest.as_str())];
-    for &(module, text) in fixture.files() {
-        if module == "package" {
+    for &(name, text) in fixture.files() {
+        // A file named `folder/…` is of the package in that folder, a dependency.
+        let (folder, module) = match name.split_once('/') {
+            Some((folder, module)) => (format!("{folder}/"), module),
+            None => (String::new(), name),
+        };
+        if module == "package" && folder.is_empty() {
             files[0].1 = text;
+        } else if module == "package" {
+            files.push((format!("{folder}package.hype"), text));
         } else {
-            files.push((format!("src/{}.hype", module.replace('.', "/")), text));
+            let path = module.replace('.', "/");
+            files.push((format!("{folder}src/{path}.hype"), text));
         }
     }
     let files: Vec<(&str, &[u8])> = files
@@ -552,5 +560,70 @@ fn folders_nest_to_a_bound() {
     assert_not_loaded(
         &past_bound,
         &format!("{}: error: folders are nested too deep\n", nested(33)),
+    );
+}
+
+#[test]
+fn a_package_reached_by_two_paths_is_loaded_once() {
+    // `app` reaches `text` itself and through `json`, by two paths to one folder: loaded
+    // twice, its module would be two, and the error in it printed twice.
+    let packages = folder(
+        "two_paths",
+        &[
+            (
+                "app/package.hype",
+                b"name = \"mona.app\"\ndependencies = (json: (path: \"../json\"), text: (path: \"../text/\"))",
+            ),
+            ("app/src/main.hype", b"use text.words\nfn main() { words.f() }"),
+            (
+                "json/package.hype",
+                b"name = \"mona.json\"\ndependencies = (text: (path: \"../app/../text\"))",
+            ),
+            ("json/src/parse.hype", b""),
+            ("text/package.hype", b"name = \"mona.text\""),
+            ("text/src/words.hype", b"pub fn f() { 1_i32 }"),
+        ],
+    );
+    let run = hype(&packages.join("app"), &["check"]);
+    assert_eq!(
+        run,
+        Run {
+            status: Some(1),
+            stdout: String::new(),
+            stderr: String::from(
+                "../json/../app/../text/src/words.hype:1:14: error: this value is not used: \
+                 `.drop()` discards it
+pub fn f() { 1_i32 }
+             ^^^^^
+"
+            ),
+        }
+    );
+}
+
+#[test]
+fn packages_that_depend_on_each_other_are_not_loaded() {
+    let manifest = |name: &str, other: &str| {
+        format!("name = \"mona.{name}\"\ndependencies = ({other}: (path: \"../{other}\"))")
+    };
+    let (a, b) = (manifest("a", "b"), manifest("b", "a"));
+    let packages = folder(
+        "cycle",
+        &[
+            ("a/package.hype", a.as_bytes()),
+            ("a/src/main.hype", b"fn main() { }"),
+            ("b/package.hype", b.as_bytes()),
+            ("b/src/lib.hype", b""),
+        ],
+    );
+    assert_eq!(
+        hype(&packages.join("a"), &["check"]),
+        Run {
+            status: Some(1),
+            stdout: String::new(),
+            stderr: String::from(
+                "package.hype: error: the package depends on itself: . -> ../b -> ../b/../a\n"
+            ),
+        }
     );
 }

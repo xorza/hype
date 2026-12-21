@@ -179,18 +179,34 @@ impl Default for Limits {
 }
 
 impl Program {
-    /// Adds a package by its manifest, which is parsed and read here.
-    pub fn add_package(&mut self, manifest: SourceFile) -> PackageId {
+    /// Adds a package by its manifest, which is parsed and read here, and the name of the
+    /// folder it is in.
+    pub fn add_package(&mut self, manifest: SourceFile, folder: &str) -> PackageId {
         assert!(!self.is_checked, "a checked program takes no package");
         let ast = Ast::parse_manifest(manifest.text());
         let file = self.files.push(manifest);
-        let manifest = Manifest::read(&ast, self.files[file].text(), file, &mut self.errors);
+        let text = self.files[file].text();
+        let manifest = Manifest::read(&ast, text, file, &mut self.symbols, &mut self.errors);
         self.add_ast(file, ast, None);
         self.packages.push(Package {
             manifest,
+            manifest_file: file,
+            folder: String::from(folder),
             modules: IndexMap::new(),
+            dependencies: IndexMap::new(),
+            is_dependency: false,
             entry: None,
         })
+    }
+
+    /// States that `from` reaches `to` by the name `name`, one of the dependencies its
+    /// manifest names, as the driver found it.
+    pub fn add_dependency(&mut self, from: PackageId, name: Symbol, to: PackageId) {
+        assert!(!self.is_checked, "a checked program takes no package");
+        assert_ne!(from, to, "a package depends on another");
+        let previous = self.packages[from].dependencies.insert(name, to);
+        assert!(previous.is_none(), "a package names each dependency once");
+        self.packages[to].is_dependency = true;
     }
 
     /// Adds a module to a package, parsing its file. `path` is the module's path in the
@@ -575,6 +591,20 @@ impl Program {
 
     pub fn package(&self, package: PackageId) -> &Package {
         &self.packages[package]
+    }
+
+    /// Writes what a path in `package` starts with: nothing in the package being built, and
+    /// its folder's name in a dependency, as `std/`.
+    fn package_folder(&self, package: PackageId, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Package {
+            ref folder,
+            is_dependency,
+            ..
+        } = self.packages[package];
+        if is_dependency {
+            write!(f, "{folder}/")?;
+        }
+        Ok(())
     }
 
     pub fn module(&self, module: ModuleId) -> &Module {
@@ -1779,6 +1809,7 @@ impl fmt::Display for PanicLine<'_> {
             at: LineCol { line, col },
             kind,
         } = *self;
+        program.package_folder(program.modules[module].package, f)?;
         f.write_str(Module::FOLDER)?;
         for &part in &program.paths[program.modules[module].path] {
             write!(f, "/{}", &program.symbols[part])?;
@@ -1806,6 +1837,8 @@ pub struct DefPath<'p> {
 impl fmt::Display for DefPath<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let module = self.program.defs[self.def].module;
+        let package = self.program.modules[module].package;
+        self.program.package_folder(package, f)?;
         for &part in &self.program.paths[self.program.modules[module].path] {
             write!(f, "{}.", &self.program.symbols[part])?;
         }
@@ -1940,7 +1973,7 @@ mod tests {
 
     use super::*;
     use crate::program::error::{ManifestError, ManifestValue};
-    use crate::program::manifest::UnsafeCode;
+    use crate::program::manifest::{Dependency, UnsafeCode};
     use crate::value::int;
 
     fn file(name: &str, text: &str) -> SourceFile {
@@ -1950,7 +1983,7 @@ mod tests {
     /// A program of one package with this manifest.
     fn package(manifest: &str) -> (Program, PackageId) {
         let mut program = Program::default();
-        let package = program.add_package(file("package.hype", manifest));
+        let package = program.add_package(file("package.hype", manifest), "program");
         (program, package)
     }
 
@@ -2151,13 +2184,90 @@ mod tests {
         );
     }
 
+    /// The dependencies a manifest names, each as its name, its path and the span of its
+    /// name.
+    fn dependencies(manifest: &str) -> Vec<(String, String, Span)> {
+        let (program, package) = package(&named(manifest));
+        assert_eq!(program.errors, [], "{manifest}");
+        let manifest = program.package(package).manifest().unwrap();
+        let dependencies = manifest.dependencies().iter();
+        let each = |dependency: &Dependency| {
+            let name = String::from(&program.symbols[dependency.name]);
+            (name, dependency.path.clone(), dependency.at)
+        };
+        dependencies.map(each).collect()
+    }
+
     #[test]
-    fn what_a_manifest_depends_on_is_not_read_yet() {
-        // `dependencies` is bytes 0..12 of a line of 35 and its end, so `pins` is bytes 36..40
-        // of a line of 15 and its end, and the second `dependencies` bytes 52..64: a second
-        // of either is its own error.
-        let manifest =
-            named("dependencies = (std: (path: \"std\"))\npins = (std: 1)\ndependencies = ()\n");
+    fn a_manifest_names_its_dependencies_in_their_order() {
+        let entry = |name: &str, path: &str, start, end| {
+            (
+                String::from(name),
+                String::from(path),
+                Span::new(start, end),
+            )
+        };
+        assert_eq!(dependencies(""), []);
+        assert_eq!(dependencies("dependencies = ()"), []);
+        // `std` is bytes 16..19, after `dependencies = (`.
+        assert_eq!(
+            dependencies("dependencies = (std: (path: \"../std\"))"),
+            [entry("std", "../std", 16, 19)]
+        );
+        // `json` starts at 16 + `std: (path: "/lib/std"), `, 25 bytes: 41..45.
+        assert_eq!(
+            dependencies("dependencies = (std: (path: \"/lib/std\"), json: (path: \"\"))"),
+            [entry("std", "/lib/std", 16, 19), entry("json", "", 41, 45)]
+        );
+    }
+
+    #[test]
+    fn each_wrong_dependency_is_an_error() {
+        let expected = |value, start, end| ManifestError::Expected {
+            value,
+            at: Span::new(start, end),
+        };
+        // The value is bytes 15..20; each case's wrong part is reported, and the first alone.
+        for (manifest, error) in [
+            (
+                "dependencies = \"std\"",
+                expected(ManifestValue::Dependencies, 15, 20),
+            ),
+            (
+                "dependencies = (1, 2)",
+                expected(ManifestValue::Dependencies, 16, 17),
+            ),
+            (
+                "dependencies = (a: 1)",
+                expected(ManifestValue::Source, 19, 20),
+            ),
+            (
+                "dependencies = (a: (b: \"x\"))",
+                expected(ManifestValue::Source, 19, 27),
+            ),
+            (
+                "dependencies = (a: (path: \"x\", path: \"y\"))",
+                expected(ManifestValue::Source, 19, 41),
+            ),
+            (
+                "dependencies = (a: (path: 1))",
+                expected(ManifestValue::Str, 26, 27),
+            ),
+            (
+                "dependencies = (a: (path: \"x\"), a: (path: \"y\"))",
+                ManifestError::DuplicateDependency {
+                    at: Span::new(32, 33),
+                },
+            ),
+        ] {
+            assert_eq!(manifest_errors(&named(manifest)), [error], "{manifest}");
+        }
+    }
+
+    #[test]
+    fn what_a_manifest_fetches_and_pins_is_not_read_yet() {
+        // A git source is bytes 19..41, `pins` bytes 0..4 of the next line, 43 bytes on.
+        let manifest = named("dependencies = (a: (git: \"https://x.org\"))\npins = ()");
         let (program, id) = package(&manifest);
         let file = program.files().ids().next().unwrap();
         let at = |start, end| Location {
@@ -2167,31 +2277,11 @@ mod tests {
         assert_eq!(
             program.errors,
             [
-                SemaError::Unsupported { at: at(0, 12) },
-                SemaError::Unsupported { at: at(36, 40) },
-                SemaError::Manifest {
-                    file,
-                    error: ManifestError::DuplicateKey {
-                        at: Span::new(52, 64)
-                    }
-                },
+                SemaError::Unsupported { at: at(19, 41) },
+                SemaError::Unsupported { at: at(43, 47) },
             ]
         );
         assert_eq!(program.package(id).manifest(), Err(Reported(())));
-
-        // With nothing else wrong the manifest is one, and the program has the error.
-        let (program, id) = package(&named("pins = ()"));
-        let file = program.files().ids().next().unwrap();
-        assert_eq!(
-            program.errors,
-            [SemaError::Unsupported {
-                at: Location {
-                    file,
-                    span: Span::new(0, 4)
-                }
-            }]
-        );
-        assert!(program.package(id).manifest().is_ok());
     }
 
     #[test]
@@ -2709,7 +2799,7 @@ fn both[T](x: T, y: T) -> Pair[T, T] { pair(x.move(), y.move()) }
         assert_eq!(program.errors, []);
 
         // Another package may have a module at the same path.
-        let second = program.add_package(file("b/package.hype", "name = \"test.program\""));
+        let second = program.add_package(file("b/package.hype", "name = \"test.program\""), "b");
         program.add_module(second, &["main"], file("b/src/main.hype", ""));
 
         // A panic names a module's file by the module's path, whatever name it was read

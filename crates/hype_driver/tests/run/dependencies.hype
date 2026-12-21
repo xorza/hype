@@ -1,0 +1,26 @@
+//- package
+name = "corpus.dependencies"
+unsafe = true
+dependencies = (numbers: (path: "numbers"), say: (path: "say"))
+//- main
+use numbers.math
+use say.out.say
+
+fn main() {
+    say(math.half(10))
+    say(math.half(0) - 1)
+    say(math.per(10, math.half(1)))
+}
+//- numbers/package
+name = "corpus.numbers"
+//- numbers/math
+pub fn half(n: i64) -> i64 { n / 2 }
+
+pub fn per(n: i64, d: i64) -> i64 { n / d }
+//- say/package
+name = "corpus.say"
+unsafe = true
+//- say/out
+unsafe extern fn debug_i64(x: i64)
+
+pub fn say(x: i64) { unsafe { debug_i64(x) } }
