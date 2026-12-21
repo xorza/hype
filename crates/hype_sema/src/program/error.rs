@@ -100,6 +100,19 @@ pub(crate) enum SemaError {
     AssocTypeUnset {
         at: Location,
     },
+    /// An impl for a must-close type, `ty`, of a trait not marked `@must_close`, whose default
+    /// bodies may drop it. `at` is the trait written.
+    ImplMustClose {
+        ty: TyId,
+        at: Location,
+        trait_at: Location,
+    },
+    /// An associated type an impl states as a must-close type, `ty`, which a body generic
+    /// over the trait may drop. `at` is its name.
+    AssocMustClose {
+        ty: TyId,
+        at: Location,
+    },
     /// A trait its own bounds lead back to. `at` is its name.
     TraitCycle {
         at: Location,
@@ -940,6 +953,25 @@ impl SemaError {
                     "`{}` of an impl states its type: `type {} = ...`",
                     text(at),
                     text(at)
+                ),
+                at,
+            ),
+            Self::ImplMustClose { ty, at, trait_at } => {
+                notes = note("the trait is declared here", trait_at);
+                let message = format!(
+                    "{} is must-close, and `{}` takes none: a trait that does is marked \
+                     `@must_close`",
+                    program.ty_phrase(ty),
+                    text(at)
+                );
+                (message, at)
+            }
+            Self::AssocMustClose { ty, at } => (
+                format!(
+                    "`{}` is {}, which is must-close, and a body generic over the trait may drop \
+                     it",
+                    text(at),
+                    program.ty_phrase(ty)
                 ),
                 at,
             ),

@@ -2057,8 +2057,6 @@ The batches follow what each stands on, and three things come before their first
 
 ## Batch 10b: Traits
 
-- [ ] `@must_close` on a trait, which `Node::Trait` gains. Tests: an impl of an unmarked trait
-  for a must-close type, refused; one of a marked trait.
 - [ ] Operators through their traits for every type but the numbers, whose operators stay the
   compiler's: a comparison borrows both operands, any other takes them as arguments. Tests:
   `a + b` on a struct is the call of its `add`, exactly, in `Hir`; `a == b` on two structs
@@ -2998,3 +2996,8 @@ Taken while the plan was carried out; each stays when its item is deleted.
 - **The standard library is `library/std`, copied beside the driver's cases**, which name it
   `(path: "../library/std")`, as any program does. Refused: a path from the case into the
   repository, which depends on where the target folder is.
+- **A trait's `@must_close` marks its `Self`**, as `DESIGN.md` marks a parameter: an impl of an
+  unmarked trait for a must-close type is refused, and a marked trait's default bodies hold a
+  `Self` as must-close. An associated type an impl states is never must-close, as no mark says
+  which a generic body must close. Refused: a `@must_close type Output`, a form `DESIGN.md`
+  does not have.

@@ -1652,13 +1652,18 @@ impl<'p> Resolver<'p> {
                 Node::Struct { generics, .. } | Node::Enum { generics, .. } => {
                     (generics, Defaults::Last)
                 }
-                Node::Trait { generics, .. } => {
+                Node::Trait {
+                    attributes,
+                    generics,
+                    ..
+                } => {
                     let name = self.program.symbols.intern("Self");
+                    let closing = self.trait_markers(attributes);
                     self.program.generic_params.push(GenericParam {
                         name,
                         kind: GenericKind::Ty {
                             default: None,
-                            closing: Closing::Dropped,
+                            closing,
                         },
                         node,
                         held: Held::default(),
@@ -1772,18 +1777,40 @@ impl<'p> Resolver<'p> {
         let mut closing = Closing::Dropped;
         for nth in 0..attributes.len() {
             let attribute = self.nth(attributes, nth);
-            let Node::Attribute { value } = self.node(attribute) else {
-                unreachable!("a list of attributes holds attributes");
-            };
-            if self.node(value) == Node::Name
-                && self.token_text(self.first_token(value)) == "must_close"
-            {
+            if self.is_must_close_marker(attribute) {
                 closing = Closing::MustClose;
             } else {
                 self.unsupported(attribute);
             }
         }
         closing
+    }
+
+    /// What a trait's markers say of its `Self`: a trait marked `@must_close` is implemented
+    /// for a must-close type, and its default bodies never drop `Self`. Its `@lang` is read
+    /// where items are declared.
+    fn trait_markers(&mut self, attributes: NodeList) -> Closing {
+        let mut closing = Closing::Dropped;
+        for nth in 0..attributes.len() {
+            let attribute = self.nth(attributes, nth);
+            if self.is_lang(attribute) {
+                continue;
+            }
+            if self.is_must_close_marker(attribute) {
+                closing = Closing::MustClose;
+            } else {
+                self.unsupported(attribute);
+            }
+        }
+        closing
+    }
+
+    /// Whether a marker is `@must_close`.
+    fn is_must_close_marker(&self, attribute: NodeId) -> bool {
+        let Node::Attribute { value } = self.node(attribute) else {
+            unreachable!("a list of attributes holds attributes");
+        };
+        self.node(value) == Node::Name && self.token_text(self.first_token(value)) == "must_close"
     }
 
     /// The type of a value parameter, written at `node`: an integer type's name.

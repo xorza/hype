@@ -26,3 +26,17 @@ fn logs() -> u32 {
     defer other.close()
     lines
 }
+
+// A trait marked to take a must-close type, and a body generic over it that closes one.
+@must_close
+trait Close {
+    fn close_it(self: Self)
+}
+
+impl Close for File {
+    fn close_it(self: Self) { self.close() }
+}
+
+fn close_any[@must_close T: Close](x: T) { x.close_it() }
+
+fn closes() { close_any(File.open(5)) }

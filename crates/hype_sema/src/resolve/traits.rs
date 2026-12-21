@@ -18,7 +18,7 @@ use crate::program::lazy::Lazy;
 use crate::program::reported::Reported;
 use crate::program::solve::Unmet;
 use crate::program::trait_ref::{Bound, TraitRef};
-use crate::program::ty::{Arg, ArgsId, AssocTy, TyId, TyKind};
+use crate::program::ty::{Arg, ArgsId, AssocTy, Closing, TyId, TyKind};
 use crate::resolve::collect::derive_list;
 use crate::resolve::{Named, Resolver, SelfOf};
 use crate::value::Value;
@@ -555,8 +555,11 @@ impl Resolver<'_> {
                     self.unmet(unmet, at, Some(bound_at));
                 }
             }
+            // `Copy` refuses a must-close type itself.
             if self.program.lang.get(LangItem::Copy) == Some(header.def) {
                 self.copy_impl(block, header, env);
+            } else {
+                self.must_close_impl(block, header);
             }
         }
     }
@@ -702,6 +705,44 @@ impl Resolver<'_> {
             .iter()
             .map(|bound| bound.trait_ref)
             .collect()
+    }
+
+    /// Holds an impl to what a must-close type is: one for a must-close type is of a trait
+    /// marked `@must_close`, and no associated type it states is one, as a body generic over
+    /// the trait could drop it.
+    fn must_close_impl(&mut self, block: ImplId, header: TraitRef) {
+        let self_ty = self.program.self_arg(header);
+        let first = self.program.generics[header.def].start;
+        let GenericKind::Ty { closing, .. } =
+            self.program.generic_params[index::to_usize(first)].kind
+        else {
+            unreachable!("a trait's first parameter is its type, `Self`");
+        };
+        if closing == Closing::Dropped && self.program.is_must_close(self_ty) {
+            let at = self.header_at(block);
+            let trait_at = self.program.def_location(header.def);
+            self.error(SemaError::ImplMustClose {
+                ty: self_ty,
+                at,
+                trait_at,
+            });
+        }
+        let values: Vec<(DefId, TyId)> = self
+            .program
+            .impl_items
+            .iter()
+            .filter(|&(&(owner, _), _)| owner == block)
+            .filter_map(|(_, &def)| match self.program.assoc_values.get(&def) {
+                Some(&Ok(ty)) => Some((def, ty)),
+                _ => None,
+            })
+            .collect();
+        for (def, ty) in values {
+            if self.program.is_must_close(ty) {
+                let at = self.program.def_location(def);
+                self.error(SemaError::AssocMustClose { ty, at });
+            }
+        }
     }
 
     /// Holds an impl of `Copy` to a struct or an enum whose every field is copied where the

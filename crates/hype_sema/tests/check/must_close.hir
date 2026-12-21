@@ -36,3 +36,18 @@ main.logs() -> u32
         Move: File
           Binding other: File
     value: Binding lines: u32
+main.<File as Close>.close_it(self: File) -> ()
+  Block: ()
+    value: Call File.close: ()
+      Move: File
+        Binding self: File
+main.close_any(x: T) -> ()
+  Block: ()
+    value: Call Close.close_it[T]: ()
+      Move: T
+        Binding x: T
+main.closes() -> ()
+  Block: ()
+    value: Call close_any[File]: ()
+      Call File.open: File
+        Literal 5: i32

@@ -123,6 +123,34 @@ fn unused[@must_close T](value: T) {
     pass(value.move())
 }
 
+// An impl for a must-close type of a trait not marked; an associated type that is one; a
+// marked trait's default body that drops its `Self`.
+trait Show {
+    fn show(self: &Self)
+}
+
+impl Show for File {
+    fn show(self: &Self) { }
+}
+
+trait Opener {
+    type Opened
+
+    fn open_it(self: &Self) -> Self.Opened
+}
+
+struct Opens { }
+
+impl Opener for Opens {
+    type Opened = File
+
+    fn open_it(self: &Self) -> File { File.open(1) }
+}
+
+@must_close
+trait Lose {
+    fn lose(self: Self) { }
+}
 //- fs
 @must_close
 pub struct Handle { fd: i32 }

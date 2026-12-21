@@ -58,3 +58,15 @@ src/main.hype:114:5: error: `held` is must-close, and is neither closed nor pass
 src/main.hype:119:5: error: this value is must-close, and is neither closed nor passed on here
     pass(value.move())
     ^^^^^^^^^^^^^^^^^^
+src/main.hype:128:6: error: `File` is must-close, and `Show` takes none: a trait that does is marked `@must_close`
+impl Show for File {
+     ^^^^
+src/main.hype:124:7: note: the trait is declared here
+trait Show {
+      ^^^^
+src/main.hype:141:10: error: `Opened` is `File`, which is must-close, and a body generic over the trait may drop it
+    type Opened = File
+         ^^^^^^
+src/main.hype:148:27: error: `self` is must-close, and is neither closed nor passed on here
+    fn lose(self: Self) { }
+                          ^
