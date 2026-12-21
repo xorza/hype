@@ -740,8 +740,20 @@ impl<'a> Lowerer<'a> {
                 let mark = self.operand_stack.len();
                 let args = &hir.lists[args];
                 self.push_operands(args.len(), |nth| args[nth]);
-                // What the compiler supplies is done where it is called.
-                if let Some(&Ok(intrinsic)) = self.program.intrinsics.get(&callee) {
+                // What the compiler supplies is done where it is called, but for a call the
+                // interpreter and the backend each answer.
+                let intrinsic = match self.program.intrinsics.get(&callee) {
+                    Some(&Ok(intrinsic)) => Some(intrinsic),
+                    _ => None,
+                };
+                if intrinsic == Some(Intrinsic::OutOfMemory) {
+                    self.operand_stack.truncate(mark);
+                    let next = self.block();
+                    let cond = Operand::Const(self.program.values.intern(Value::Bool(false)));
+                    let kind = PanicKind::OutOfMemory;
+                    self.end(Terminator::Assert { cond, kind, next }, node);
+                    self.enter(next);
+                } else if let Some(intrinsic) = intrinsic.filter(|found| !found.is_call()) {
                     let value = self.intrinsic(intrinsic, generics, mark, expr);
                     self.operand_stack.truncate(mark);
                     let dest = self.place_of(dest, expr);
@@ -1170,7 +1182,17 @@ impl<'a> Lowerer<'a> {
                 count: args[1],
             },
             Intrinsic::Cast => Rvalue::Cast(args[0]),
+            Intrinsic::OffsetFrom => Rvalue::Distance {
+                pointer: args[0],
+                origin: args[1],
+            },
+            Intrinsic::Address => Rvalue::Address(args[0]),
+            Intrinsic::FromAddress => Rvalue::FromAddress(args[0]),
             Intrinsic::Target => unreachable!("made above"),
+            Intrinsic::OutOfMemory => unreachable!("a panic ends its block"),
+            Intrinsic::Syscall | Intrinsic::HeapAlloc | Intrinsic::HeapFree => {
+                unreachable!("a call stays one")
+            }
         }
     }
 

@@ -11,6 +11,11 @@ pub enum CodegenError {
     NoExtern { callee: DefId },
     /// A call of an external function on Linux, where an executable links no library.
     NoLibrary { callee: DefId },
+    /// A system call in `caller` on macOS, which is asked through its library.
+    NoSyscall { caller: InstanceId },
+    /// A call of the heap, `callee`, in a program whose library declares no
+    /// `runtime_alloc` or `runtime_free` for it.
+    NoRuntime { callee: DefId },
     /// A function whose locals, with what its calls pass, are 16 MiB or more.
     FrameTooLarge { instance: InstanceId },
     /// A function with more than 1 MiB of code, which its branches do not reach across.

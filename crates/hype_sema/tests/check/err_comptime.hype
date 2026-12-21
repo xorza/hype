@@ -3,6 +3,8 @@ name = "corpus.err_comptime"
 unsafe = true
 //- main
 unsafe extern fn debug_i64(x: i64)
+@intrinsic
+unsafe fn syscall(number: usize, a: usize, b: usize, c: usize, d: usize, e: usize, f: usize) -> isize
 
 comptime SELF = SELF + 1_i32
 comptime FIRST = SECOND
@@ -10,6 +12,7 @@ comptime SECOND = FIRST
 comptime PANICS = divide(1, 0)
 comptime BROKEN = broken()
 comptime EXTERN = unsafe { debug_i64(1) }
+comptime SYSCALL = unsafe { syscall(172, 0, 0, 0, 0, 0, 0) }
 comptime REFERS: &i32 = &1
 comptime GENERIC = keep(1_i32)
 

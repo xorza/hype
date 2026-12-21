@@ -704,6 +704,10 @@ pub(crate) enum SemaError {
         def: DefId,
         callee: DefId,
     },
+    /// A comptime value, `def`, whose computing makes a system call.
+    ComptimeSyscall {
+        def: DefId,
+    },
     /// A comptime value, `def`, whose computing takes more than `fuel` steps.
     ComptimeOutOfFuel {
         def: DefId,
@@ -1998,7 +2002,9 @@ impl SemaError {
                 )
             }
             Self::MainSignature { at } => (
-                String::from("`main` cannot take or return anything yet"),
+                String::from(
+                    "`main` takes the heap, `heap: Heap`, or nothing, and returns nothing yet",
+                ),
                 at,
             ),
             Self::PubInVariant { at } => (
@@ -2237,6 +2243,13 @@ impl SemaError {
                 let message = format!("computing {}: {what}", comptime(def));
                 (message, program.def_location(def))
             }
+            Self::ComptimeSyscall { def } => (
+                format!(
+                    "computing {} asks the system, which runs only in the program",
+                    comptime(def)
+                ),
+                program.def_location(def),
+            ),
             Self::ComptimeExtern { def, callee } => {
                 notes = note("declared here", program.def_location(callee));
                 let message = format!(

@@ -1,4 +1,5 @@
 use alloc::vec::Vec;
+use core::mem;
 use core::ops::Range;
 
 use hype_collections::{Id, index};
@@ -10,8 +11,8 @@ use crate::value::undefined::Undefined;
 pub(crate) type AllocationId = Id<Allocation>;
 
 /// The interpreter's memory: the program's data, then the bytes of every local of the calls
-/// that run, the innermost call's last, which of them are set, and where pointers stand among
-/// them. As rustc's
+/// that run, the innermost call's last, and apart from them the blocks of the heap, which of
+/// their bytes are set, and where pointers stand among them. As rustc's
 /// interpreter, a value is its bytes and a place an allocation and an offset in it, so each
 /// local is bounded apart from the next, and a pointer is kept beside the bytes it is written
 /// to, so what it points to is known wherever it is copied.
@@ -27,6 +28,13 @@ pub(crate) struct Memory {
     live_bytes: u64,
     /// How many lives have begun, the next one's number.
     lives: u64,
+    /// The heap's blocks, live and freed, which a block begins in again.
+    heap: Vec<Allocation>,
+    /// The blocks of `heap` that were freed.
+    heap_free: Vec<AllocationId>,
+    /// The bytes of the live blocks of the heap together, and [`Memory::BLOCK_BYTES`] for
+    /// each.
+    heap_bytes: u64,
     /// The pointers a copy carries, gathered before any is written: a buffer.
     carried: Vec<(u64, Pointer)>,
 }
@@ -54,9 +62,18 @@ pub(crate) struct Allocation {
 /// A place in memory: in an allocation, during one of its lives.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Pointer {
-    allocation: AllocationId,
+    base: Base,
     life: u64,
     pub(crate) offset: u64,
+}
+
+/// The allocation a pointer points into.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Base {
+    /// The program's data or a call's local.
+    Stack(AllocationId),
+    /// A block of the heap.
+    Heap(AllocationId),
 }
 
 /// More bytes than the memory holds: [`Memory::BYTES_MAX`].
@@ -67,6 +84,12 @@ impl Allocation {
     /// How many bytes it has: no more than the memory's bound.
     const fn size(&self) -> u64 {
         self.bytes.len() as u64
+    }
+
+    /// Copies the bytes `source` of `from` to `dest` of `to`, and whether each is set.
+    fn copy_between(from: &Self, source: Range<usize>, to: &mut Self, dest: Range<usize>) {
+        to.bytes[dest.clone()].copy_from_slice(&from.bytes[source.clone()]);
+        to.is_set[dest].copy_from_slice(&from.is_set[source]);
     }
 
     /// Forgets every pointer whose bytes `range` writes over, part of them or all.
@@ -88,6 +111,15 @@ impl Memory {
     /// deep here as its executable does.
     pub(crate) const CALL_BYTES: u64 = 16;
     const POINTER_SIZE: u64 = Layout::POINTER.size;
+    /// The bytes the heap's blocks take together. An executable's heap may take as many
+    /// more as the system gives; here each byte is a byte of the host, and one more that
+    /// says whether it is set.
+    pub(crate) const HEAP_BYTES_MAX: u64 = 1024 * 1024 * 1024;
+    /// What a block of the heap takes beside its bytes, as an allocator keeps its size: so
+    /// blocks of no byte are bounded too.
+    const BLOCK_BYTES: u64 = 16;
+    /// The largest alignment a block of the heap is given: a page's.
+    pub(crate) const HEAP_ALIGN_MAX: u64 = 4096;
 
     /// Begins a call: an allocation of each of `layouts`, none of its bytes set, after every
     /// live one, the first of them the one returned. Where the call does not fit, none
@@ -186,9 +218,85 @@ impl Memory {
         assert!(allocation.index() < self.live_count, "the allocation ended");
         let life = self.allocations[index::to_usize(allocation.index())].life;
         Pointer {
-            allocation,
+            base: Base::Stack(allocation),
             life,
             offset: 0,
+        }
+    }
+
+    /// Begins a block of the heap of `layout`, none of its bytes set, where the heap has
+    /// room for it, and its alignment is a power of two of [`HEAP_ALIGN_MAX`] at most.
+    ///
+    /// [`HEAP_ALIGN_MAX`]: Self::HEAP_ALIGN_MAX
+    pub(crate) fn heap_alloc(&mut self, layout: Layout) -> Result<Pointer, Full> {
+        if !layout.align.is_power_of_two() || layout.align > Self::HEAP_ALIGN_MAX {
+            return Err(Full);
+        }
+        let heap_bytes = layout
+            .size
+            .checked_add(Self::BLOCK_BYTES)
+            .and_then(|size| self.heap_bytes.checked_add(size))
+            .filter(|&bytes| bytes <= Self::HEAP_BYTES_MAX)
+            .ok_or(Full)?;
+        self.heap_bytes = heap_bytes;
+        let id = self.heap_free.pop().unwrap_or_else(|| {
+            self.heap.push(Allocation::default());
+            AllocationId::new(index::from_usize(self.heap.len() - 1))
+        });
+        let life = self.begin_life();
+        let size = usize::try_from(layout.size).expect("under the bound, which a `usize` holds");
+        let block = &mut self.heap[index::to_usize(id.index())];
+        block.bytes.clear();
+        block.bytes.resize(size, 0);
+        block.is_set.clear();
+        block.is_set.resize(size, false);
+        block.pointers.clear();
+        block.align = layout.align;
+        block.life = life;
+        Ok(Pointer {
+            base: Base::Heap(id),
+            life,
+            offset: 0,
+        })
+    }
+
+    /// Ends the block of the heap `at` is the start of, which [`heap_alloc`] began with
+    /// `layout`: a pointer to it reaches nothing from here.
+    ///
+    /// [`heap_alloc`]: Self::heap_alloc
+    pub(crate) fn heap_free(&mut self, at: Pointer, layout: Layout) -> Result<(), Undefined> {
+        self.range(at, 0)?;
+        let Base::Heap(id) = at.base else {
+            return Err(Undefined::FreeMismatch);
+        };
+        let block = &self.heap[index::to_usize(id.index())];
+        if at.offset != 0 || block.size() != layout.size || block.align != layout.align {
+            return Err(Undefined::FreeMismatch);
+        }
+        self.heap_bytes -= layout.size + Self::BLOCK_BYTES;
+        let life = self.begin_life();
+        let block = &mut self.heap[index::to_usize(id.index())];
+        block.life = life;
+        // Its buffers go: a block freed may be the largest the run had.
+        block.bytes = Vec::new();
+        block.is_set = Vec::new();
+        block.pointers.clear();
+        self.heap_free.push(id);
+        Ok(())
+    }
+
+    /// The allocation `base` names, live or not.
+    fn allocation(&self, base: Base) -> &Allocation {
+        match base {
+            Base::Stack(id) => &self.allocations[index::to_usize(id.index())],
+            Base::Heap(id) => &self.heap[index::to_usize(id.index())],
+        }
+    }
+
+    fn allocation_mut(&mut self, base: Base) -> &mut Allocation {
+        match base {
+            Base::Stack(id) => &mut self.allocations[index::to_usize(id.index())],
+            Base::Heap(id) => &mut self.heap[index::to_usize(id.index())],
         }
     }
 
@@ -206,8 +314,12 @@ impl Memory {
     /// The bytes of an allocation from `at` on, `size` of them, as a range of its buffers,
     /// where `at`'s life has not ended.
     fn range(&self, at: Pointer, size: u64) -> Result<Range<usize>, Undefined> {
-        let allocation = self.allocations.get(index::to_usize(at.allocation.index()));
-        let allocation = allocation.filter(|_| at.allocation.index() < self.live_count);
+        // A stack's allocation past the live ones keeps the life it ended in.
+        let is_live = match at.base {
+            Base::Stack(id) => id.index() < self.live_count,
+            Base::Heap(_) => true,
+        };
+        let allocation = is_live.then(|| self.allocation(at.base));
         let allocation = allocation.filter(|allocation| allocation.life == at.life);
         let len = allocation.ok_or(Undefined::Dead)?.size();
         let end = at.offset.checked_add(size).filter(|&end| end <= len);
@@ -223,14 +335,14 @@ impl Memory {
         if self.has_pointers(at, size) {
             return Err(Undefined::PointerRead);
         }
-        let allocation = &self.allocations[index::to_usize(at.allocation.index())];
+        let allocation = self.allocation(at.base);
         Ok(&allocation.bytes[range])
     }
 
     /// The bytes of an allocation from `at` on, `size` of them, each of them set.
     fn set_range(&self, at: Pointer, size: u64) -> Result<Range<usize>, Undefined> {
         let range = self.range(at, size)?;
-        let allocation = &self.allocations[index::to_usize(at.allocation.index())];
+        let allocation = self.allocation(at.base);
         if !allocation.is_set[range.clone()]
             .iter()
             .all(|&is_set| is_set)
@@ -244,7 +356,7 @@ impl Memory {
     /// it, and the allocation's start is aligned to it at the least.
     pub(crate) fn aligned(&self, at: Pointer, align: u64) -> Result<(), Undefined> {
         self.range(at, 0)?;
-        let allocation = &self.allocations[index::to_usize(at.allocation.index())];
+        let allocation = self.allocation(at.base);
         if allocation.align < align || !at.offset.is_multiple_of(align) {
             return Err(Undefined::Misaligned);
         }
@@ -264,7 +376,7 @@ impl Memory {
             return Ok(at);
         }
         self.range(at, 0)?;
-        let allocation = &self.allocations[index::to_usize(at.allocation.index())];
+        let allocation = self.allocation(at.base);
         let offset = bytes.and_then(|bytes| match step {
             Step::Forward => at.offset.checked_add(bytes),
             Step::Back => at.offset.checked_sub(bytes),
@@ -272,6 +384,17 @@ impl Memory {
         let offset = offset.filter(|&offset| offset <= allocation.size());
         let offset = offset.ok_or(Undefined::OutOfBounds)?;
         Ok(Pointer { offset, ..at })
+    }
+
+    /// How many bytes `pointer` is past `origin`, both in one live allocation's life.
+    pub(crate) fn distance(&self, pointer: Pointer, origin: Pointer) -> Result<i64, Undefined> {
+        self.range(pointer, 0)?;
+        self.range(origin, 0)?;
+        if pointer.base != origin.base {
+            return Err(Undefined::Apart);
+        }
+        // Both are inside one allocation, below the memory's bound.
+        Ok(pointer.offset.cast_signed() - origin.offset.cast_signed())
     }
 
     /// Reads a value of 1, 2, 4 or 8 bytes, the low byte first, into the low bits.
@@ -285,7 +408,7 @@ impl Memory {
     /// Writes the low `size` bytes of `bits`, the low byte first: 1, 2, 4 or 8 of them.
     pub(crate) fn write(&mut self, at: Pointer, size: u64, bits: u64) -> Result<(), Undefined> {
         let range = self.range(at, size)?;
-        let allocation = &mut self.allocations[index::to_usize(at.allocation.index())];
+        let allocation = self.allocation_mut(at.base);
         allocation.bytes[range.clone()].copy_from_slice(&bits.to_le_bytes()[..range.len()]);
         allocation.is_set[range].fill(true);
         allocation.forget(at.offset..at.offset + size);
@@ -296,7 +419,7 @@ impl Memory {
     pub(crate) fn write_bytes(&mut self, at: Pointer, bytes: &[u8]) -> Result<(), Undefined> {
         let size = u64::try_from(bytes.len()).expect("a `usize` is 64 bits at most");
         let range = self.range(at, size)?;
-        let allocation = &mut self.allocations[index::to_usize(at.allocation.index())];
+        let allocation = self.allocation_mut(at.base);
         allocation.bytes[range.clone()].copy_from_slice(bytes);
         allocation.is_set[range].fill(true);
         allocation.forget(at.offset..at.offset + size);
@@ -312,7 +435,7 @@ impl Memory {
         out: &mut Vec<u8>,
     ) -> Result<(), Undefined> {
         let range = self.range(at, size)?;
-        let allocation = &self.allocations[index::to_usize(at.allocation.index())];
+        let allocation = self.allocation(at.base);
         let bytes = allocation.bytes[range.clone()].iter();
         let set = allocation.is_set[range].iter();
         out.extend(
@@ -325,7 +448,7 @@ impl Memory {
 
     /// Whether a byte of a pointer is among the `size` bytes from `at` on.
     pub(crate) fn has_pointers(&self, at: Pointer, size: u64) -> bool {
-        let allocation = &self.allocations[index::to_usize(at.allocation.index())];
+        let allocation = self.allocation(at.base);
         let end = at.offset + size;
         allocation
             .pointers
@@ -337,7 +460,7 @@ impl Memory {
     /// hold none.
     pub(crate) fn read_pointer(&self, at: Pointer) -> Result<Pointer, Undefined> {
         self.set_range(at, Self::POINTER_SIZE)?;
-        let allocation = &self.allocations[index::to_usize(at.allocation.index())];
+        let allocation = self.allocation(at.base);
         let found = allocation
             .pointers
             .iter()
@@ -349,7 +472,7 @@ impl Memory {
     /// Writes `pointer` at `at`.
     pub(crate) fn write_pointer(&mut self, at: Pointer, pointer: Pointer) -> Result<(), Undefined> {
         self.write(at, Self::POINTER_SIZE, pointer.offset)?;
-        let allocation = &mut self.allocations[index::to_usize(at.allocation.index())];
+        let allocation = self.allocation_mut(at.base);
         allocation.pointers.push((at.offset, pointer));
         Ok(())
     }
@@ -358,33 +481,48 @@ impl Memory {
     /// not set, as the padding of a struct, is copied as not set.
     pub(crate) fn copy(&mut self, from: Pointer, to: Pointer, size: u64) -> Result<(), Undefined> {
         let (source, dest) = (self.range(from, size)?, self.range(to, size)?);
-        let (from_slot, to_slot) = (
-            index::to_usize(from.allocation.index()),
-            index::to_usize(to.allocation.index()),
-        );
         let end = from.offset + size;
-        self.carried.clear();
-        let pointers = &self.allocations[from_slot].pointers;
+        let mut carried = mem::take(&mut self.carried);
+        carried.clear();
+        let pointers = &self.allocation(from.base).pointers;
         let inside = pointers
             .iter()
             .filter(|&&(at, _)| at >= from.offset && at + Self::POINTER_SIZE <= end);
-        let carried = inside.map(|&(at, pointer)| (at - from.offset + to.offset, pointer));
-        self.carried.extend(carried);
-        if from_slot == to_slot {
-            let allocation = &mut self.allocations[from_slot];
-            allocation.bytes.copy_within(source.clone(), dest.start);
-            allocation.is_set.copy_within(source, dest.start);
-        } else {
-            let [from, to] = self
-                .allocations
-                .get_disjoint_mut([from_slot, to_slot])
-                .expect("two live allocations");
-            to.bytes[dest.clone()].copy_from_slice(&from.bytes[source.clone()]);
-            to.is_set[dest].copy_from_slice(&from.is_set[source]);
+        carried.extend(inside.map(|&(at, pointer)| (at - from.offset + to.offset, pointer)));
+        match (from.base, to.base) {
+            (from_base, to_base) if from_base == to_base => {
+                let allocation = self.allocation_mut(from_base);
+                allocation.bytes.copy_within(source.clone(), dest.start);
+                allocation.is_set.copy_within(source, dest.start);
+            }
+            (Base::Stack(from_id), Base::Stack(to_id)) => {
+                let slots = [from_id, to_id].map(|id| index::to_usize(id.index()));
+                let [from, to] = self
+                    .allocations
+                    .get_disjoint_mut(slots)
+                    .expect("two live allocations");
+                Allocation::copy_between(from, source, to, dest);
+            }
+            (Base::Heap(from_id), Base::Heap(to_id)) => {
+                let slots = [from_id, to_id].map(|id| index::to_usize(id.index()));
+                let [from, to] = self.heap.get_disjoint_mut(slots).expect("two live blocks");
+                Allocation::copy_between(from, source, to, dest);
+            }
+            (Base::Stack(from_id), Base::Heap(to_id)) => {
+                let from = &self.allocations[index::to_usize(from_id.index())];
+                let to = &mut self.heap[index::to_usize(to_id.index())];
+                Allocation::copy_between(from, source, to, dest);
+            }
+            (Base::Heap(from_id), Base::Stack(to_id)) => {
+                let from = &self.heap[index::to_usize(from_id.index())];
+                let to = &mut self.allocations[index::to_usize(to_id.index())];
+                Allocation::copy_between(from, source, to, dest);
+            }
         }
-        let allocation = &mut self.allocations[to_slot];
+        let allocation = self.allocation_mut(to.base);
         allocation.forget(to.offset..to.offset + size);
-        allocation.pointers.extend_from_slice(&self.carried);
+        allocation.pointers.extend_from_slice(&carried);
+        self.carried = carried;
         Ok(())
     }
 }

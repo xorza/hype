@@ -1,10 +1,15 @@
 // A value that may be absent.
 
+use marker.Copy
+
 // `Some(x)` or `None`, which a file names with no `use`. It holds a must-close value too, and
 // its methods are in two blocks: those that hand the value on, which take one, and those
 // that may drop it, which do not.
 @lang(option)
 pub enum Option[@must_close T] { Some { value: T }, None }
+
+// An option of a copied value is copied.
+impl[T: Copy] Copy for Option[T] { }
 
 impl[@must_close T] Option[T] {
     pub fn is_some(self: &Self) -> bool {

@@ -299,6 +299,16 @@ pub enum Rvalue {
         measure: Measure,
         ty: TyId,
     },
+    /// How many values of what both point to the pointer `pointer` is past `origin`, an
+    /// `isize`.
+    Distance {
+        pointer: Operand,
+        origin: Operand,
+    },
+    /// The number a system takes for the pointer `operand`, a `usize`.
+    Address(Operand),
+    /// A pointer of the place's type, of the number `operand` a system gave.
+    FromAddress(Operand),
 }
 
 /// Which way `Rvalue::Offset` moves a pointer.
@@ -449,6 +459,8 @@ impl Mir {
                         | Rvalue::Unsize(value)
                         | Rvalue::Pointer(value)
                         | Rvalue::Cast(value)
+                        | Rvalue::Address(value)
+                        | Rvalue::FromAddress(value)
                         | Rvalue::Erase { operand: value, .. } => {
                             operand(value, &mut each);
                         }
@@ -457,6 +469,10 @@ impl Mir {
                             pointer: lhs,
                             count: rhs,
                             ..
+                        }
+                        | Rvalue::Distance {
+                            pointer: lhs,
+                            origin: rhs,
                         } => {
                             operand(lhs, &mut each);
                             operand(rhs, &mut each);
@@ -578,6 +594,12 @@ impl Mir {
                     measure,
                     ty: program.subst(ty, args),
                 },
+                Rvalue::Distance { pointer, origin } => Rvalue::Distance {
+                    pointer: constant(pointer, program),
+                    origin: constant(origin, program),
+                },
+                Rvalue::Address(operand) => Rvalue::Address(constant(operand, program)),
+                Rvalue::FromAddress(operand) => Rvalue::FromAddress(constant(operand, program)),
                 rvalue @ (Rvalue::Ref { .. } | Rvalue::Discriminant(_) | Rvalue::Len(_)) => rvalue,
             };
         }
@@ -934,6 +956,23 @@ impl Mir {
                 };
                 write!(out, "{name}({})", program.ty_name(ty))
                     .expect("a `String` takes every write");
+            }
+            Rvalue::Distance { pointer, origin } => {
+                out.push_str("Distance(");
+                self.dump_operand(program, pointer, out);
+                out.push_str(" - ");
+                self.dump_operand(program, origin, out);
+                out.push(')');
+            }
+            Rvalue::Address(operand) => {
+                out.push_str("Address(");
+                self.dump_operand(program, operand, out);
+                out.push(')');
+            }
+            Rvalue::FromAddress(operand) => {
+                out.push_str("FromAddress(");
+                self.dump_operand(program, operand, out);
+                out.push(')');
             }
         }
     }

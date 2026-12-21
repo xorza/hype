@@ -1,0 +1,17 @@
+//- package
+name = "corpus.syscall"
+unsafe = true
+//- main
+// A system call reached though it never runs: Linux takes it, and macOS is asked through its
+// library alone.
+@intrinsic
+unsafe fn syscall(number: usize, a: usize, b: usize, c: usize, d: usize, e: usize, f: usize) -> isize
+
+unsafe extern fn debug_i64(x: i64)
+
+fn main() {
+    if false {
+        unsafe { syscall(172, 0, 0, 0, 0, 0, 0) }.drop()
+    }
+    unsafe { debug_i64(1) }
+}

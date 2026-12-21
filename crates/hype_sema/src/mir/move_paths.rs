@@ -222,6 +222,8 @@ impl MovePaths {
                 | Rvalue::Unsize(operand)
                 | Rvalue::Pointer(operand)
                 | Rvalue::Cast(operand)
+                | Rvalue::Address(operand)
+                | Rvalue::FromAddress(operand)
                 | Rvalue::Erase { operand, .. } => {
                     of(&operand).into_iter().for_each(&mut each);
                 }
@@ -230,6 +232,10 @@ impl MovePaths {
                     pointer: lhs,
                     count: rhs,
                     ..
+                }
+                | Rvalue::Distance {
+                    pointer: lhs,
+                    origin: rhs,
                 } => {
                     [lhs, rhs].iter().filter_map(of).for_each(&mut each);
                 }

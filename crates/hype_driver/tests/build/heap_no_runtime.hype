@@ -1,0 +1,16 @@
+//- package
+name = "corpus.heap_no_runtime"
+unsafe = true
+//- main
+// A call of the heap in a program whose packages declare no runtime for it: the interpreter
+// has its own, and an executable has none.
+@intrinsic
+unsafe fn heap_free(pointer: *mut u8, size: usize, align: usize)
+
+fn main() {
+    mut x = 1_u8
+    let p: *mut u8 = &mut x
+    if false {
+        unsafe { heap_free(p, 1, 1) }
+    }
+}

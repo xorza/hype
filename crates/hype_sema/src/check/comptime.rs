@@ -87,7 +87,10 @@ impl Checker<'_> {
                 what,
                 inside: at,
             },
-            Outcome::Extern(ExternCall { callee }) => SemaError::ComptimeExtern { def, callee },
+            Outcome::Extern(ExternCall::Function { callee }) => {
+                SemaError::ComptimeExtern { def, callee }
+            }
+            Outcome::Extern(ExternCall::Syscall) => SemaError::ComptimeSyscall { def },
             Outcome::OutOfFuel => SemaError::ComptimeOutOfFuel {
                 def,
                 fuel: program.limits.fuel,

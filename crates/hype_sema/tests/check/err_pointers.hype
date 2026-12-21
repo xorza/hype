@@ -14,6 +14,13 @@ impl[T] *T {
     @intrinsic
     pub fn offset(self: Self, count: isize) -> *T
 
+    // Safe where the compiler's is not; unsafe where it is not.
+    @intrinsic
+    pub fn offset_from(self: Self, origin: Self) -> isize
+
+    @intrinsic
+    pub unsafe fn address(self: Self) -> usize
+
     @intrinsic
     pub fn cast[U](self: Self) -> *U { self.cast() }
 }
@@ -23,6 +30,22 @@ fn size_of() -> usize
 
 @intrinsic
 fn align_of[T]() -> u32
+
+// Safe where the compiler's is not, of fewer words, and returning what is no option.
+@intrinsic
+fn syscall(number: usize, a: usize, b: usize, c: usize, d: usize, e: usize, f: usize) -> isize
+
+@intrinsic
+unsafe fn heap_free(pointer: *mut u8, size: usize)
+
+@intrinsic
+unsafe fn heap_alloc(size: usize, align: usize) -> *mut u8
+
+@intrinsic
+fn out_of_memory()
+
+@intrinsic
+fn from_address[T](address: usize) -> *T
 
 trait Raw {
     unsafe fn read(self: &Self) -> i64

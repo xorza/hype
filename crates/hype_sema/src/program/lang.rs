@@ -37,6 +37,9 @@ pub(crate) enum LangItem {
     Target,
     Arch,
     Os,
+    Heap,
+    RuntimeAlloc,
+    RuntimeFree,
 }
 
 /// What the compiler knows of a lang item: how it is named and the shape it has.
@@ -49,6 +52,8 @@ struct LangSpec {
     /// A struct's fields.
     fields: &'static [LangField],
     items: &'static [LangTraitItem],
+    /// A function's declaration, as an error tells it.
+    form: &'static str,
 }
 
 impl LangSpec {
@@ -66,6 +71,7 @@ impl LangSpec {
             variants,
             fields: &[],
             items: &[],
+            form: "",
         }
     }
 
@@ -83,6 +89,7 @@ impl LangSpec {
             variants: &[],
             fields,
             items: &[],
+            form: "",
         }
     }
 
@@ -100,6 +107,20 @@ impl LangSpec {
             variants: &[],
             fields: &[],
             items,
+            form: "",
+        }
+    }
+
+    const fn function(marker: &'static str, name: &'static str, form: &'static str) -> Self {
+        Self {
+            marker,
+            name,
+            kind: DefKind::Fn,
+            params: &[],
+            variants: &[],
+            fields: &[],
+            items: &[],
+            form,
         }
     }
 }
@@ -298,10 +319,32 @@ const SPECS: [LangSpec; LangItem::ALL.len()] = [
         &[],
         &[bare("Linux"), bare("Macos"), bare("Windows")],
     ),
+    // What `main` is given, which no other package can make.
+    LangSpec::structure(
+        "heap",
+        "Heap",
+        &[],
+        &[LangField {
+            name: "private",
+            ty: LangFieldTy::Unit,
+        }],
+    ),
+    // What an executable's heap allocates and frees with, given the one block of `S` the
+    // runtime keeps, all its bytes zero before the first call.
+    LangSpec::function(
+        "runtime_alloc",
+        "runtime_alloc",
+        "fn runtime_alloc(state: *mut S, size: usize, align: usize) -> Option[*mut u8]",
+    ),
+    LangSpec::function(
+        "runtime_free",
+        "runtime_free",
+        "fn runtime_free(state: *mut S, pointer: *mut u8, size: usize, align: usize)",
+    ),
 ];
 
 impl LangItem {
-    const ALL: [Self; 26] = [
+    const ALL: [Self; 29] = [
         Self::Option,
         Self::Result,
         Self::Copy,
@@ -328,6 +371,9 @@ impl LangItem {
         Self::Target,
         Self::Arch,
         Self::Os,
+        Self::Heap,
+        Self::RuntimeAlloc,
+        Self::RuntimeFree,
     ];
 
     /// The item a marker names by `name`, as `option` in `@lang(option)`.
@@ -377,6 +423,11 @@ impl LangItem {
         self.spec().items
     }
 
+    /// A function's declaration, as an error tells it.
+    pub(crate) const fn form(self) -> &'static str {
+        self.spec().form
+    }
+
     /// The shape of the item, as an error tells it.
     pub(crate) const fn shape(self) -> LangShape {
         LangShape(self)
@@ -421,6 +472,8 @@ pub(crate) enum LangFieldTy {
     Param(u32),
     /// Another lang item, of no parameter.
     Item(LangItem),
+    /// `()`.
+    Unit,
 }
 
 /// A variant of an enum that is a lang item.
@@ -444,6 +497,9 @@ impl fmt::Display for LangShape {
             [] => String::new(),
             params => format!("[{}]", params.join(", ")),
         };
+        if item.kind() == DefKind::Fn {
+            return write!(f, "`{}` is the function `{}`", item.name(), item.form());
+        }
         if item.kind() == DefKind::Trait {
             write!(f, "`{}{params}` is a trait with ", item.name())?;
             let items = item.items();
@@ -480,6 +536,7 @@ impl fmt::Display for LangShape {
                 let ty = match field.ty {
                     LangFieldTy::Param(nth) => item.params()[index::to_usize(nth)],
                     LangFieldTy::Item(item) => item.name(),
+                    LangFieldTy::Unit => "()",
                 };
                 write!(f, "{before}`{}: {ty}`", field.name)?;
             }
@@ -635,6 +692,15 @@ mod tests {
         assert_eq!(
             LangItem::Target.shape().to_string(),
             "`Target` is a struct with the fields `arch: Arch` and `os: Os`"
+        );
+        assert_eq!(
+            LangItem::Heap.shape().to_string(),
+            "`Heap` is a struct with the fields `private: ()`"
+        );
+        assert_eq!(
+            LangItem::RuntimeFree.shape().to_string(),
+            "`runtime_free` is the function `fn runtime_free(state: *mut S, pointer: *mut u8, \
+             size: usize, align: usize)`"
         );
         assert_eq!(
             LangItem::Os.shape().to_string(),

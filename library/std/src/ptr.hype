@@ -14,6 +14,15 @@ impl[T] *T {
     // The pointer, to a value of `U`.
     @intrinsic
     pub fn cast[U](self: Self) -> *U
+
+    // How many values of `T` it is past `origin`: both point into one value, a whole number
+    // of values of `T` apart, and `T` has a size. Anything else is undefined.
+    @intrinsic
+    pub unsafe fn offset_from(self: Self, origin: Self) -> isize
+
+    // The number a system takes for it, which a run of the interpreter has none of.
+    @intrinsic
+    pub fn address(self: Self) -> usize
 }
 
 @lang
@@ -29,4 +38,16 @@ impl[T] *mut T {
     // The pointer, to a value of `U`.
     @intrinsic
     pub fn cast[U](self: Self) -> *mut U
+
+    // How many values of `T` it is past `origin`, as `*T`'s `offset_from` holds it.
+    @intrinsic
+    pub unsafe fn offset_from(self: Self, origin: Self) -> isize
+
+    // The number a system takes for it, which a run of the interpreter has none of.
+    @intrinsic
+    pub fn address(self: Self) -> usize
 }
+
+// The pointer a system gave as a number, which reaches nothing in a run of the interpreter.
+@intrinsic
+pub fn from_address[T](address: usize) -> *mut T

@@ -1,0 +1,4 @@
+1
+--- stderr
+error: the interpreter answers no system call 172
+--- status 1

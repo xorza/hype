@@ -2057,13 +2057,6 @@ The batches follow what each stands on, and three things come before their first
 
 ## Batch 13b: Allocators and the library's containers
 
-- [ ] `syscall`, in the interpreter as `Outcome::Extern` and in the backend as `svc`; `Heap`,
-  `heap_alloc` and `heap_free`, the runtime's block, the library's allocator over `mmap`, which
-  `platform/linux.hype` asks of the kernel and `platform/macos.hype` of the system's library; the
-  allocator trait, whose `free` is an `unsafe fn`, and allocation through `&A`. Tests: the
-  allocator on a state of the test's own, in the interpreter: sizes at each class boundary, a
-  block freed and given again, alignments of 1 to 4096; a `run/` case that allocates and frees
-  past one `mmap`.
 - [ ] `std`: `Box`, `Vec`, `String`, an arena; `Box[fn]` and `Box[dyn T]`. Tests: `Vec[T]` is
   `Vec[T, Heap]` and holds no allocator; a `Vec[T, &Arena]` that outlives its arena, the exact
   `BorrowError`; a second free and a use after a free, each `Undefined`; a `Vec` of a must-close
@@ -2081,7 +2074,7 @@ The batches follow what each stands on, and three things come before their first
   type, and a word on an `extern fn`'s effect, each its error.
 - [ ] Effects as hidden parameters in `Mir`, an `impl` one by its implementation's type in the
   instance and a `dyn` one as a pair; `with E = x { … }`; `main`'s effects, from the
-  `@default` impls, and its `heap`; the pairs a closure holds. Tests: the exact `Mir` parameters
+  `@default` impls; the pairs a closure holds. Tests: the exact `Mir` parameters
   of a function with two effects; nested `with`; a `with` inside a callee that does not reach
   the closure passed to it; a closure with an unwritten effect that escapes, its exact
   `BorrowError`; `main` with an effect that has no `@default`; a closure that uses `Out` passed
@@ -2495,6 +2488,26 @@ The batches follow what each stands on, and three things come before their first
   closure held as a `fn` by value runs no destructor of its captures where it is called, as
   batch 12 lends it: its captures end where it is written, and the table's slot for them
   waits for `Box[fn]` in 13b.
+
+- **Batch 13b, `main` takes `heap: Heap` already**, which batch 14 had with `main`'s
+  effects: the heap is no effect, and the item's `run/` cases allocate on it. `Heap` has no
+  byte, so neither engine passes anything.
+- **Batch 13b, the pointer's `offset_from` and `address`, and `ptr.from_address`, land with
+  the heap**: the allocator's test measures where its blocks lie with `offset_from`, and
+  Linux's `mmap` returns its pages as a number. `from_address` is a function of the module,
+  as no method's type arguments are written yet. A pointer made of a number cannot be copied
+  in the interpreter, which holds such bytes to be no pointer.
+- **Batch 13b, `heap_alloc` returns `Option[*mut u8]` and `out_of_memory()` panics**, so the
+  library's `Heap.alloc` decides where it has none, and the panic is the language's, with its
+  place, in both engines. A heap call that asks an alignment of no power of two, or above
+  4096, is given `None` by the interpreter and by the pool alike.
+- **Batch 13b, the interpreter answers no system call yet**: `syscall` stops the run as
+  `ExternCall::Syscall`, which the driver reports as `NoSyscall` with its number, and a
+  comptime value that makes one is an error. The table of calls lands with `Out` and `Fs` in
+  batch 14. On macOS the backend refuses `syscall` with `CodegenError::NoSyscall`.
+- **Batch 13b, the runtime's block is one zeroed state the library declares**, whose
+  `is_started` is false until the first call: zero bytes are no `Pool`, as `Option`'s `None`
+  is its second variant.
 
 ## Decisions
 
@@ -3155,3 +3168,20 @@ Taken while the plan was carried out; each stays when its item is deleted.
   out in the order written today, so the marker adds a check and moves nothing. A field C
   lays out otherwise is reported and the struct keeps its fields, so a use of it says no
   more.
+- **Batch 13b, a call of the heap stays a call in `Mir`**, of the intrinsic's instance, which
+  the interpreter answers with an allocation of its own and the backend sends to the library's
+  `runtime_alloc` or `runtime_free` through a few instructions that give it the runtime's block
+  first. Refused: the lowering choosing per engine, which would make the two `Mir`s differ;
+  an `Item` for the block's address in the library's code, which no Hype code can name.
+- **Batch 13b, the library's allocator is a pool of size classes**, powers of two from 16 to
+  2048 bytes cut from runs of 64 KiB, each class a free list threaded through its blocks, and
+  anything larger its own pages, as the small sizes of
+  [mimalloc](https://www.microsoft.com/en-us/research/uploads/prod/2019/06/mimalloc-tr-v1.pdf)
+  and jemalloc are kept. Its pages come from a `Pages` trait, so a test's pool takes its pages
+  from the interpreter's heap. Refused: a general-purpose allocator with coalescing, whose
+  worth no program measures yet.
+- **Batch 13b, Linux's system calls on aarch64 take the number in `x8` and six words from
+  `x0`, `svc #0`**, as [syscall(2)](https://man7.org/linux/man-pages/man2/syscall.2.html)
+  states; macOS is asked through its library alone, as Go's runtime moved to `libSystem` for
+  in [Go 1.11](https://go.dev/doc/go1.11#runtime): the kernel's interface is not the stable
+  one there.

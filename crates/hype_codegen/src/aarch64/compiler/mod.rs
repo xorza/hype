@@ -75,6 +75,17 @@ impl Compiler {
             Item::Panic => self.runtime().panic(),
             Item::DebugI64 => self.runtime().debug_i64(),
             Item::DebugStr => self.runtime().debug_str(),
+            Item::Heap(runtime) => {
+                let state = self.symbols.heap_state(program, runtime);
+                let target = self.symbols.function(Item::Instance(runtime));
+                let (params, _) = program.signature_types(runtime);
+                let arg_count = u8::try_from(params.len() - 1).expect("a heap call takes three");
+                self.runtime().heap(
+                    SymbolRef::Datum(state),
+                    SymbolRef::Function(target),
+                    arg_count,
+                );
+            }
             Item::Instance(instance) => {
                 let mir = program.mir(instance);
                 self.frame
@@ -96,7 +107,7 @@ impl Compiler {
         let finished = self.asm.finish();
         finished.map_err(|TooLarge| match item {
             Item::Instance(instance) => CodegenError::FunctionTooLarge { instance },
-            Item::Start | Item::Panic | Item::DebugI64 | Item::DebugStr => {
+            Item::Start | Item::Panic | Item::DebugI64 | Item::DebugStr | Item::Heap(_) => {
                 unreachable!("the runtime is a few instructions")
             }
         })?;

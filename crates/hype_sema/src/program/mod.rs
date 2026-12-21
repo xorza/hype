@@ -562,8 +562,13 @@ impl Program {
                 args: Self::NO_ARGS,
             });
             // One that could not be read is reported as that.
+            let heap = self.lang.get(LangItem::Heap);
+            let is_heap =
+                |ty: TyId| matches!(self.types[ty], TyKind::Adt { def, .. } if Some(def) == heap);
             if let Lazy::Done(Ok(signature)) = self.signatures[def]
-                && (!self.ty_lists[signature.params].is_empty()
+                && let params = &self.ty_lists[signature.params]
+                && (params.len() > 1
+                    || !params.iter().all(|&param| is_heap(param))
                     || self.types[signature.ret] != TyKind::Unit)
             {
                 let at = self.def_location(def);
@@ -729,6 +734,29 @@ impl Program {
                 }
                 let Instance { def, args } = self.instances[instance];
                 if self.defs[def].kind == DefKind::ExternFn {
+                    continue;
+                }
+                // An executable's heap is the library's, which the runtime calls.
+                if let Some(intrinsic) = self.intrinsic_of(instance) {
+                    let runtime = match intrinsic {
+                        Intrinsic::HeapAlloc => self.lang.get(LangItem::RuntimeAlloc),
+                        Intrinsic::HeapFree => self.lang.get(LangItem::RuntimeFree),
+                        _ => None,
+                    };
+                    if let Some(runtime) = runtime {
+                        let called = Instance {
+                            def: runtime,
+                            args: Self::NO_ARGS,
+                        };
+                        let runtime = self.reached_by(called, caller, node);
+                        // One with an error has no body, and is reported.
+                        if !self.mirs.contains_key(&runtime) {
+                            reached = Err(Reported(()));
+                        } else if !queued.contains_key(&runtime) {
+                            queued.insert(runtime, ());
+                            queue.push((runtime, depth));
+                        }
+                    }
                     continue;
                 }
                 if let Err(error) = self.body(def, node, caller) {
@@ -943,6 +971,39 @@ impl Program {
     /// nothing wrong.
     pub fn bodies(&self) -> impl Iterator<Item = (InstanceId, &Mir)> {
         self.mirs.iter().map(|(&instance, mir)| (instance, mir))
+    }
+
+    /// The function the compiler supplies an instance is of, where it is one.
+    pub fn intrinsic_of(&self, instance: InstanceId) -> Option<Intrinsic> {
+        match self.intrinsics.get(&self.instances[instance].def) {
+            Some(&Ok(intrinsic)) => Some(intrinsic),
+            _ => None,
+        }
+    }
+
+    /// The instance of the library's function an executable's `heap_alloc` or `heap_free`
+    /// calls, where the library declares it and a call of the heap reached it.
+    pub fn runtime_function(&self, intrinsic: Intrinsic) -> Option<InstanceId> {
+        let item = match intrinsic {
+            Intrinsic::HeapAlloc => LangItem::RuntimeAlloc,
+            Intrinsic::HeapFree => LangItem::RuntimeFree,
+            _ => return None,
+        };
+        let def = self.lang.get(item)?;
+        self.instances.get(&Instance {
+            def,
+            args: Self::NO_ARGS,
+        })
+    }
+
+    /// The positions of `Option`'s variants: `Some`'s, then `None`'s.
+    pub(crate) fn option_variants(&self) -> (u32, u32) {
+        let variants = LangItem::Option.variants();
+        let position = |name: &str| {
+            let found = variants.iter().position(|variant| variant.name == name);
+            index::from_usize(found.expect("`Option` has `Some` and `None`"))
+        };
+        (position("Some"), position("None"))
     }
 
     /// Whether an instance is of an external function, which has no body.
@@ -2159,6 +2220,16 @@ impl Program {
     pub(crate) fn keep_mir(&mut self, instance: InstanceId, mut mir: Mir) {
         Destroyer::run(self, &mut mir);
         self.mirs.insert(instance, mir);
+    }
+
+    /// Whether `ty` is `Option[inner]`.
+    pub(crate) fn is_option_of(&self, ty: TyId, inner: TyId) -> bool {
+        match self.types[ty] {
+            TyKind::Adt { def, args } => {
+                self.lang.get(LangItem::Option) == Some(def) && self.args[args] == [Arg::Ty(inner)]
+            }
+            _ => false,
+        }
     }
 
     /// Whether the function `def` is a destructor: `Destroy`'s, or an impl's of it.

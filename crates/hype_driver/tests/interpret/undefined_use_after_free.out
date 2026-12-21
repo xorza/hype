@@ -1,0 +1,3 @@
+--- stderr
+undefined_use_after_free/src/main.hype:11:14: error: a reference or a pointer is used after what it refers to ended
+--- status 1

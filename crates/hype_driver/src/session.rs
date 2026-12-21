@@ -8,7 +8,7 @@ use std::process::ExitCode;
 
 use hype_codegen::CodegenError;
 use hype_sema::{
-    Arity, ExternArg, InstanceId, Machine, Module, Outcome, PackageId, Program, Value,
+    Arity, ExternArg, ExternCall, InstanceId, Machine, Module, Outcome, PackageId, Program, Value,
 };
 use hype_source::{Location, Position, SourceFile};
 use hype_syntax::{BitWidth, IntType, Signedness};
@@ -227,6 +227,10 @@ impl Session {
                 "error: the interpreter has no external function `{}` of these types",
                 self.program.name(callee)
             ),
+            InterpretError::NoSyscall { number } => writeln!(
+                report,
+                "error: the interpreter answers no system call {number}"
+            ),
             InterpretError::Output(error) => {
                 writeln!(report, "error: nothing more is printed: {error}")
             }
@@ -251,6 +255,16 @@ impl Session {
             }
             BuildError::Codegen(CodegenError::NoExtern { callee }) => format!(
                 "error: an executable has no external function `{}` of these types",
+                self.program.name(*callee)
+            ),
+            BuildError::Codegen(CodegenError::NoSyscall { caller }) => format!(
+                "error: `{}` makes a system call, which an executable for macOS asks through \
+                 its library",
+                path(*caller)
+            ),
+            BuildError::Codegen(CodegenError::NoRuntime { callee }) => format!(
+                "error: an executable's `{}` calls the library's `runtime_alloc` and \
+                 `runtime_free`, which no package declares",
                 self.program.name(*callee)
             ),
             BuildError::Codegen(CodegenError::NoLibrary { callee }) => format!(
@@ -289,7 +303,7 @@ impl Session {
         // What a call prints, kept until the call is known to be answered.
         let mut line = Vec::new();
         loop {
-            let call = match outcome {
+            let callee = match outcome {
                 Outcome::Returned => return Ok(()),
                 Outcome::Panicked { kind, at } => {
                     return Err(InterpretError::Panicked { kind, at });
@@ -299,18 +313,23 @@ impl Session {
                 }
                 Outcome::TooDeep { at } => return Err(InterpretError::TooDeep { at }),
                 Outcome::OutOfFuel => unreachable!("a run of `u64::MAX` steps outlives its host"),
-                Outcome::Extern(call) => call,
+                Outcome::Extern(ExternCall::Function { callee }) => callee,
+                Outcome::Extern(ExternCall::Syscall) => {
+                    let number = match machine.args() {
+                        &[ExternArg::Value(Value::Int { bits, .. }), ..] => bits,
+                        args => unreachable!("a system call is given numbers, not {args:?}"),
+                    };
+                    return Err(InterpretError::NoSyscall { number });
+                }
             };
-            let no_extern = InterpretError::NoExtern {
-                callee: call.callee,
-            };
+            let no_extern = InterpretError::NoExtern { callee };
             // The functions the interpreter answers until a library can print:
             // `unsafe extern fn debug_i64(x: i64)` and `unsafe extern fn debug_str(s: &Str)`.
             line.clear();
-            if program.arity(call.callee) == Arity::Variadic {
+            if program.arity(callee) == Arity::Variadic {
                 return Err(no_extern);
             }
-            match (program.name(call.callee), machine.args()) {
+            match (program.name(callee), machine.args()) {
                 (
                     "debug_i64",
                     &[

@@ -3,9 +3,9 @@ use alloc::vec::Vec;
 use hype_collections::index;
 use hype_link::{FunctionId, ImportId, SymbolRef};
 use hype_sema::{
-    BinOp, BlockId, Callee, Conversion, InstanceId, LocalId, Measure, Mir, Operand, PanicKind,
-    Place, Program, Projection, Repr, Rvalue, Scalar, Statement, Step, Terminator, TyId, UnOp,
-    Value,
+    BinOp, BlockId, Callee, Conversion, InstanceId, Intrinsic, LocalId, Measure, Mir, Operand,
+    PanicKind, Place, Program, Projection, Repr, Rvalue, Scalar, Statement, Step, Terminator, TyId,
+    UnOp, Value,
 };
 use hype_syntax::{FloatType, IntType, NodeId, NumberType, Signedness};
 
@@ -708,7 +708,29 @@ impl Emitter<'_> {
                 self.store_pair([(Scalar::Pointer, Self::LHS), (table, Self::RHS)], to);
                 return;
             }
-            Rvalue::Pointer(operand) | Rvalue::Cast(operand) => self.operand(operand, Self::LHS),
+            Rvalue::Pointer(operand) | Rvalue::Cast(operand) | Rvalue::FromAddress(operand) => {
+                self.operand(operand, Self::LHS)
+            }
+            // A pointer is its address.
+            Rvalue::Address(operand) => {
+                self.operand(operand, Self::LHS);
+                Scalar::Int(IntType::Usize)
+            }
+            // The bytes between them, a whole number of values, divided by a value's.
+            Rvalue::Distance { pointer, origin } => {
+                let (Operand::Copy(of) | Operand::Move(of)) = pointer else {
+                    unreachable!("a pointer is no constant");
+                };
+                let pointee = program.pointee(mir.place_ty(program, of));
+                self.operand(pointer, Self::LHS);
+                self.operand(origin, Self::RHS);
+                self.asm
+                    .binary(BinaryOp::Sub, Self::LHS, Self::LHS, Self::RHS);
+                self.asm.mov_imm(Self::STRIDE, program.stride(pointee));
+                self.asm
+                    .binary(BinaryOp::Sdiv, Self::LHS, Self::LHS, Self::STRIDE);
+                Scalar::Int(IntType::Isize)
+            }
             // Moved by its count of values: `madd` adds the product to it and `msub` takes it
             // away.
             Rvalue::Offset {
@@ -1321,7 +1343,14 @@ impl Emitter<'_> {
                 dest,
                 next,
             } => {
-                self.call(callee, mir.operands(args), dest)?;
+                let program = self.program;
+                if let Callee::Instance(called) = callee
+                    && program.intrinsic_of(called) == Some(Intrinsic::Syscall)
+                {
+                    self.syscall(mir.operands(args), dest)?;
+                } else {
+                    self.call(callee, mir.operands(args), dest)?;
+                }
                 self.goto(next);
             }
             Terminator::Assert { cond, kind, next } => {
@@ -1370,6 +1399,27 @@ impl Emitter<'_> {
                 self.asm.push(Inst::Ret);
             }
         }
+        Ok(())
+    }
+
+    /// A system call of Linux: its number in `x8` and the six words after it from `x0` on,
+    /// as the kernel takes them on aarch64
+    /// ([syscall(2)](https://man7.org/linux/man-pages/man2/syscall.2.html)), and its result
+    /// from `x0` where `dest` is. macOS is asked through its library alone.
+    fn syscall(&mut self, args: &[Operand], dest: Place) -> Result<(), CodegenError> {
+        if self.system == System::Macos {
+            return Err(CodegenError::NoSyscall {
+                caller: self.instance,
+            });
+        }
+        let (number, words) = args.split_first().expect("a system call has a number");
+        for (nth, &word) in (0..).zip(words) {
+            self.operand(word, Reg::x(nth));
+        }
+        self.operand(*number, Reg::X8);
+        self.asm.push(Inst::Svc);
+        let (to, _) = self.place(dest, Self::TO);
+        self.store_scalar(Scalar::Int(IntType::Isize), Reg::X0, to);
         Ok(())
     }
 

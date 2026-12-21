@@ -5,8 +5,8 @@ use core::ops::Range;
 use hype_collections::{Id, index};
 use hype_source::{FileId, Location};
 use hype_syntax::{
-    Asyncness, IntType, Mutability, Node, NodeId, NodeList, NumberLiteral, NumberType, Safety,
-    TokenId, TokenKind, UnaryOp, Visibility,
+    Asyncness, BitWidth, IntType, Mutability, Node, NodeId, NodeList, NumberLiteral, NumberType,
+    Safety, Signedness, TokenId, TokenKind, UnaryOp, Visibility,
 };
 
 use crate::hir::BindingId;
@@ -545,6 +545,7 @@ impl<'p> Resolver<'p> {
                         (LangFieldTy::Item(item), TyKind::Adt { def, args }) => {
                             program.lang.get(item) == Some(def) && args == Program::NO_ARGS
                         }
+                        (LangFieldTy::Unit, TyKind::Unit) => true,
                         _ => false,
                     }
             })
@@ -1557,6 +1558,8 @@ impl<'p> Resolver<'p> {
         };
         self.program.intrinsics.insert(def, Ok(intrinsic));
         let usize_ty = self.intern(TyKind::Int(IntType::Usize));
+        let isize_ty = self.intern(TyKind::Int(IntType::Isize));
+        let bytes = self.bytes_ptr();
         let program = &*self.program;
         let generics = program.generics[def].clone();
         let generics =
@@ -1618,6 +1621,56 @@ impl<'p> Resolver<'p> {
                     && has_receiver
                     && *params == [self_ty]
                     && is_cast
+                    && safety == Safety::Safe
+            }
+            (Intrinsic::OffsetFrom, Some(self_ty)) => {
+                generics.len() == 1
+                    && has_receiver
+                    && *params == [self_ty, self_ty]
+                    && ret == isize_ty
+                    && safety == Safety::Unsafe
+            }
+            (Intrinsic::Address, Some(self_ty)) => {
+                generics.len() == 1
+                    && has_receiver
+                    && *params == [self_ty]
+                    && ret == usize_ty
+                    && safety == Safety::Safe
+            }
+            (Intrinsic::FromAddress, None) => {
+                let is_pointer = matches!(
+                    program.types[ret],
+                    TyKind::Ptr { mutability: Mutability::Mutable, pointee }
+                        if matches!(program.types[pointee], TyKind::Param(ParamTy { index: 0, .. }))
+                );
+                generics.len() == 1
+                    && is_ty(0)
+                    && *params == [usize_ty]
+                    && is_pointer
+                    && safety == Safety::Safe
+            }
+            (Intrinsic::Syscall, None) => {
+                generics.is_empty()
+                    && *params == [usize_ty; 7]
+                    && ret == isize_ty
+                    && safety == Safety::Unsafe
+            }
+            (Intrinsic::HeapAlloc, None) => {
+                generics.is_empty()
+                    && *params == [usize_ty, usize_ty]
+                    && program.is_option_of(ret, bytes)
+                    && safety == Safety::Unsafe
+            }
+            (Intrinsic::HeapFree, None) => {
+                generics.is_empty()
+                    && *params == [bytes, usize_ty, usize_ty]
+                    && program.types[ret] == TyKind::Unit
+                    && safety == Safety::Unsafe
+            }
+            (Intrinsic::OutOfMemory, None) => {
+                generics.is_empty()
+                    && params.is_empty()
+                    && program.types[ret] == TyKind::Never
                     && safety == Safety::Safe
             }
             _ => unreachable!("an intrinsic is found where it is declared"),
@@ -1884,6 +1937,16 @@ impl<'p> Resolver<'p> {
                 }
                 continue;
             }
+            if item.kind() == DefKind::Fn {
+                // A signature in error is reported.
+                if let Ok(signature) = self.signature(def)
+                    && !self.is_runtime_typed(item, def, signature)
+                {
+                    let at = self.program.def_location(def);
+                    self.error(SemaError::LangShape { item, at });
+                }
+                continue;
+            }
             if item.kind() == DefKind::Struct {
                 // A struct whose fields are in error is reported.
                 if self.program.adt_fields(def).is_some() && !self.is_lang_struct(item, def) {
@@ -1898,6 +1961,65 @@ impl<'p> Resolver<'p> {
                 self.error(SemaError::LangShape { item, at });
             }
         }
+    }
+
+    /// Whether `runtime_alloc` or `runtime_free`, `def`, of `signature`, is declared as an
+    /// executable's heap calls it: of no generic parameter and safe, given a `*mut` to a
+    /// struct of none first, and `runtime_free` the one `runtime_alloc` is given.
+    fn is_runtime_typed(&mut self, item: LangItem, def: DefId, signature: Signature) -> bool {
+        let usize_ty = self.intern(TyKind::Int(IntType::Usize));
+        let bytes = self.bytes_ptr();
+        let program = &*self.program;
+        let params = &program.ty_lists[signature.params];
+        let Some((&state, rest)) = params.split_first() else {
+            return false;
+        };
+        let is_state = match program.types[state] {
+            TyKind::Ptr {
+                mutability: Mutability::Mutable,
+                pointee,
+            } => matches!(
+                program.types[pointee],
+                TyKind::Adt { def, args } if program.defs[def].kind == DefKind::Struct
+                    && args == Program::NO_ARGS
+            ),
+            _ => false,
+        };
+        let is_ret = match item {
+            LangItem::RuntimeAlloc => {
+                *rest == [usize_ty, usize_ty] && program.is_option_of(signature.ret, bytes)
+            }
+            LangItem::RuntimeFree => {
+                *rest == [bytes, usize_ty, usize_ty] && program.types[signature.ret] == TyKind::Unit
+            }
+            _ => unreachable!("the runtime's functions are these two"),
+        };
+        // `runtime_alloc`'s first parameter, where it is read without an error.
+        let alloc = program.lang.get(LangItem::RuntimeAlloc);
+        let is_shared = match alloc.filter(|_| item == LangItem::RuntimeFree) {
+            Some(alloc) => match self.signature(alloc) {
+                Ok(alloc) => self.program.ty_lists[alloc.params].first() == Some(&state),
+                Err(Reported(())) => true,
+            },
+            None => true,
+        };
+        self.program.generics[def].is_empty()
+            && signature.safety == Safety::Safe
+            && is_state
+            && is_ret
+            && is_shared
+    }
+
+    /// `*mut u8`, which the heap gives and takes.
+    fn bytes_ptr(&mut self) -> TyId {
+        let u8_ty = self.intern(TyKind::Int(IntType::Bits {
+            signedness: Signedness::Unsigned,
+            width: BitWidth::new(8).expect("8 bits is a width"),
+        }));
+        self.intern(TyKind::Ptr {
+            mutability: Mutability::Mutable,
+            pointee: u8_ty,
+        })
     }
 
     /// Whether the trait `Destroy`, `def`, whose `destroy` is found, declares it as the

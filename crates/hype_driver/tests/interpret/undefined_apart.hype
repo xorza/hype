@@ -1,0 +1,13 @@
+//- package
+name = "corpus.undefined_apart"
+unsafe = true
+dependencies = (std: (path: "../library/std"))
+//- main
+// The distance of pointers into two values.
+fn main() {
+    let x = 7_i64
+    let y = 8_i64
+    let p: *i64 = &x
+    let q: *i64 = &y
+    unsafe { p.offset_from(q) }.drop()
+}

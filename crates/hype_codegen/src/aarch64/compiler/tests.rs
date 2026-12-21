@@ -39,6 +39,9 @@ fn written_on(source: &str, system: System) -> Result<Vec<Written>, CodegenError
             Item::Panic => String::from("panic"),
             Item::DebugI64 => String::from("debug_i64"),
             Item::DebugStr => String::from("debug_str"),
+            Item::Heap(runtime) => {
+                format!("heap.{}", program.name(program.instance(runtime).def))
+            }
             Item::Instance(instance) => String::from(program.name(program.instance(instance).def)),
         };
         functions.push(Written {
@@ -212,6 +215,36 @@ fn main() {
     .unwrap();
     let names: Vec<&str> = functions.iter().map(|it| it.name.as_str()).collect();
     assert_eq!(names, ["_start", "main", "first", "debug_i64", "second"]);
+}
+
+#[test]
+fn a_system_call_passes_its_number_in_x8_on_linux_alone() {
+    let source = "@intrinsic
+unsafe fn syscall(number: usize, a: usize, b: usize, c: usize, d: usize, e: usize, f: usize) -> isize
+fn main() { unsafe { syscall(172, 1, 2, 3, 4, 5, 6) }.drop() }";
+    let functions = written_on(source, System::Linux).unwrap();
+    let main = functions.iter().find(|it| it.name == "main").unwrap();
+    let svc = words(&[Inst::Svc])[0];
+    let call = main.words.iter().position(|&word| word == svc).unwrap();
+    let mov = |rd, imm| Inst::MovZ { rd, imm, word: 0 };
+    // The six words from `x0` on, the number in `x8`, then the call; its result from `x0`.
+    assert_eq!(
+        main.words[call - 7..=call],
+        words(&[
+            mov(Reg::X0, 1),
+            mov(Reg::X1, 2),
+            mov(Reg::X2, 3),
+            mov(Reg::x(3), 4),
+            mov(Reg::x(4), 5),
+            mov(Reg::x(5), 6),
+            mov(Reg::X8, 172),
+            Inst::Svc,
+        ])[..]
+    );
+    assert!(matches!(
+        written_on(source, System::Macos),
+        Err(CodegenError::NoSyscall { .. })
+    ));
 }
 
 #[test]

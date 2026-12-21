@@ -17,6 +17,11 @@ pub enum Undefined {
     PointerRead,
     /// A value its type has not: a `bool` other than 0 and 1, an enum's tag of no variant.
     Invalid,
+    /// A free of what the heap did not give, or of another size or alignment than it gave.
+    FreeMismatch,
+    /// The distance of two pointers into two values, or not a whole number of values apart,
+    /// or to values of no size.
+    Apart,
 }
 
 impl fmt::Display for Undefined {
@@ -31,6 +36,14 @@ impl fmt::Display for Undefined {
             Self::NoPointer => "bytes that hold no pointer are read as one",
             Self::PointerRead => "the bytes of a pointer are read as a number",
             Self::Invalid => "a value is read that its type does not have",
+            Self::FreeMismatch => {
+                "memory is freed that the heap did not give, or with another size or alignment \
+                 than it was asked"
+            }
+            Self::Apart => {
+                "the distance of two pointers is asked that do not point into one value a whole \
+                 number of values apart"
+            }
         })
     }
 }

@@ -115,6 +115,16 @@ pub enum Arch { Aarch64, Riscv64 }
 pub enum Os { Linux, Macos, Windows }
 @intrinsic
 pub fn target() -> Target
+// A heap with a field to hold; the runtime's functions of a state of a type parameter, and of
+// another state than its first's.
+@lang(heap)
+pub struct Heap { size: usize }
+struct State { n: u8 }
+struct Other { n: u8 }
+@lang(runtime_alloc)
+fn runtime_alloc[S](state: *mut S, size: usize, align: usize) -> Option[*mut u8] { None }
+@lang(runtime_free)
+fn runtime_free(state: *mut Other, pointer: *mut u8, size: usize, align: usize) { }
 //- third
 enum Option { A }
 

@@ -12,11 +12,13 @@ use crate::mir::{
 use crate::program::Program;
 use crate::program::def::DefId;
 use crate::program::instance::InstanceId;
+use crate::program::intrinsic::Intrinsic;
 use crate::program::ty::{TyId, TyKind};
 use crate::program::vtable::VTableId;
 use crate::value::Value;
 use crate::value::conversion::Conversion;
 use crate::value::int;
+use crate::value::layout::Layout;
 use crate::value::panic_kind::PanicKind;
 use crate::value::scalar::{Repr, Scalar};
 use crate::value::un_op::UnOp;
@@ -98,10 +100,13 @@ pub enum Outcome {
     },
 }
 
-/// A call of an external function.
+/// A call the run stops at, for its host to answer: with [`Machine::args`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ExternCall {
-    pub callee: DefId,
+pub enum ExternCall {
+    /// Of an external function.
+    Function { callee: DefId },
+    /// Of the system: `syscall`, whose first argument is the call's number.
+    Syscall,
 }
 
 /// An argument of an external call.
@@ -178,7 +183,8 @@ impl Machine {
         }
     }
 
-    /// Calls a function that takes nothing, and runs until the run stops. Every function the
+    /// Calls a function that takes nothing, or values of no bytes, as `main` its heap, and
+    /// runs until the run stops. Every function the
     /// call reaches has its body, as a program checked with no error has, and the machine ran
     /// nothing yet: the text of each string literal of the program is put in its memory
     /// first, as an executable holds it.
@@ -191,10 +197,14 @@ impl Machine {
             }
         }
         let mir = program.mir(entry);
-        assert_eq!(
-            mir.param_count, 0,
-            "the function called first takes nothing"
-        );
+        for nth in 1..=mir.param_count {
+            let param = mir.locals[LocalId::new(nth)].ty;
+            assert_eq!(
+                Self::size(program, param),
+                0,
+                "the function called first is given nothing"
+            );
+        }
         if self.enter(program, entry).is_err() {
             let at = program.def_location(program.instance(entry).def);
             return Outcome::TooDeep { at };
@@ -333,7 +343,8 @@ impl Machine {
                 Some(Outcome::Undefined { what, at })
             };
             match block.terminator {
-                // No type has a destructor yet: a value that ends calls nothing.
+                // A drop left ends a value that runs nothing: one that runs a destructor is
+                // written out as its calls.
                 Terminator::Goto(target) | Terminator::Drop { next: target, .. } => {
                     block_id = target;
                 }
@@ -360,7 +371,12 @@ impl Machine {
                         Err(what) => return undefined(what),
                     }
                 }
-                Terminator::Call { callee, args, .. } => {
+                Terminator::Call {
+                    callee,
+                    args,
+                    dest,
+                    next,
+                } => {
                     let args = &mir.operands[args];
                     let (callee, through) = match callee {
                         Callee::Instance(callee) => (callee, false),
@@ -375,6 +391,29 @@ impl Machine {
                         }
                     };
                     self.frames.last_mut().expect("a frame runs").block = block_id;
+                    if let Some(intrinsic) = program.intrinsic_of(callee) {
+                        if intrinsic == Intrinsic::Syscall {
+                            self.args.clear();
+                            self.arg_texts.clear();
+                            for &arg in args {
+                                match self.scalar(program, mir, locals, arg) {
+                                    Ok((scalar, bits)) => {
+                                        self.args.push(ExternArg::Value(scalar.value(bits)));
+                                    }
+                                    Err(what) => return undefined(what),
+                                }
+                            }
+                            self.is_waiting = true;
+                            return Some(Outcome::Extern(ExternCall::Syscall));
+                        }
+                        if let Err(what) =
+                            self.heap_call(program, mir, locals, intrinsic, args, dest)
+                        {
+                            return undefined(what);
+                        }
+                        block_id = next;
+                        continue;
+                    }
                     if program.is_extern(callee) {
                         self.args.clear();
                         self.arg_texts.clear();
@@ -405,7 +444,7 @@ impl Machine {
                         }
                         self.is_waiting = true;
                         let callee = program.instance(callee).def;
-                        return Some(Outcome::Extern(ExternCall { callee }));
+                        return Some(Outcome::Extern(ExternCall::Function { callee }));
                     }
                     if self.enter(program, callee).is_err() {
                         return Some(Outcome::TooDeep { at: at(block.node) });
@@ -907,8 +946,96 @@ impl Machine {
                 };
                 self.memory.write(to, Self::USIZE.size(), bits)?;
             }
+            Rvalue::Distance { pointer, origin } => {
+                let [pointer, origin] = [pointer, origin].map(|operand| {
+                    let (Operand::Copy(place) | Operand::Move(place)) = operand else {
+                        unreachable!("a pointer is no constant");
+                    };
+                    self.place(program, mir, locals, place)
+                });
+                let (pointer, origin) = (pointer?, origin?);
+                let stride = program.stride(program.pointee(pointer.ty));
+                let bytes = self.memory.distance(
+                    self.memory.read_pointer(pointer.at)?,
+                    self.memory.read_pointer(origin.at)?,
+                )?;
+                let stride = i64::try_from(stride).expect("a value's size is below the memory's");
+                if stride == 0 || bytes % stride != 0 {
+                    return Err(Undefined::Apart.into());
+                }
+                self.memory
+                    .write(to, Self::USIZE.size(), (bytes / stride).cast_unsigned())?;
+            }
+            // A pointer of the run has no address: its bytes are read as a number's, which
+            // is undefined.
+            Rvalue::Address(operand) => {
+                let (Operand::Copy(place) | Operand::Move(place)) = operand else {
+                    unreachable!("a pointer is no constant");
+                };
+                let from = self.place(program, mir, locals, place)?;
+                let bits = self.memory.read(from.at, Self::USIZE.size())?;
+                self.memory.write(to, Self::USIZE.size(), bits)?;
+            }
+            // The bytes of a pointer made of a number hold that number, and reach nothing.
+            Rvalue::FromAddress(operand) => {
+                let (_, bits) = self.scalar(program, mir, locals, operand)?;
+                self.memory.write(to, Self::USIZE.size(), bits)?;
+            }
         }
         Ok(())
+    }
+
+    /// Runs a call of `heap_alloc` or `heap_free`, of `args`, whose result goes to `dest`:
+    /// a block of the heap is the memory's own, as Miri keeps one allocation a `malloc`, so a
+    /// use after a free and a free of what was not given are found.
+    fn heap_call(
+        &mut self,
+        program: &Program,
+        mir: &Mir,
+        locals: u32,
+        intrinsic: Intrinsic,
+        args: &[Operand],
+        dest: Place,
+    ) -> Result<(), Undefined> {
+        let number = |machine: &Self, nth: usize| {
+            machine
+                .scalar(program, mir, locals, args[nth])
+                .map(|(_, bits)| bits)
+        };
+        match intrinsic {
+            Intrinsic::HeapAlloc => {
+                let layout = Layout {
+                    size: number(self, 0)?,
+                    align: number(self, 1)?,
+                };
+                let to = self.place(program, mir, locals, dest)?;
+                let option = to.ty;
+                let tag = Scalar::Int(program.tag(option));
+                let (some, none) = program.option_variants();
+                match self.memory.heap_alloc(layout) {
+                    Ok(block) => {
+                        self.memory.write(to.at, tag.size(), u64::from(some))?;
+                        let mut at = to.at;
+                        at.offset += program.variant_field_slot(option, some, 0).offset;
+                        self.memory.write_pointer(at, block)
+                    }
+                    Err(Full) => self.memory.write(to.at, tag.size(), u64::from(none)),
+                }
+            }
+            Intrinsic::HeapFree => {
+                let (Operand::Copy(pointer) | Operand::Move(pointer)) = args[0] else {
+                    unreachable!("a pointer is no constant");
+                };
+                let pointer = self.place(program, mir, locals, pointer)?;
+                let block = self.memory.read_pointer(pointer.at)?;
+                let layout = Layout {
+                    size: number(self, 1)?,
+                    align: number(self, 2)?,
+                };
+                self.memory.heap_free(block, layout)
+            }
+            _ => unreachable!("the heap's calls are these two"),
+        }
     }
 
     /// The table the second word of `reference`, a reference to a `dyn`, names.

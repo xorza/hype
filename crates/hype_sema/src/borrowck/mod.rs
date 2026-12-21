@@ -267,10 +267,13 @@ impl<'a> Borrowck<'a> {
                     | Rvalue::Convert { .. }
                     | Rvalue::Discriminant(_)
                     | Rvalue::Len(_)
-                    | Rvalue::Measure { .. } => {}
+                    | Rvalue::Measure { .. }
+                    | Rvalue::Distance { .. }
+                    | Rvalue::Address(_) => {}
                     // A cast pointer points to a value of another type, which holds what it
-                    // holds as the code that casts it says, as Rust's `as` relates nothing.
-                    Rvalue::Cast(_) => {}
+                    // holds as the code that casts it says, as Rust's `as` relates nothing,
+                    // and so does one a system gave.
+                    Rvalue::Cast(_) | Rvalue::FromAddress(_) => {}
                 }
             }
             let run = &mir.blocks[block].statements;
@@ -712,6 +715,8 @@ impl<'a> Borrowck<'a> {
                             | Rvalue::Unsize(operand)
                             | Rvalue::Pointer(operand)
                             | Rvalue::Cast(operand)
+                            | Rvalue::Address(operand)
+                            | Rvalue::FromAddress(operand)
                             | Rvalue::Erase { operand, .. } => {
                                 if let Some((read, kind)) = read(operand) {
                                     used(read, Depth::Deep, kind, state);
@@ -722,6 +727,10 @@ impl<'a> Borrowck<'a> {
                                 pointer: lhs,
                                 count: rhs,
                                 ..
+                            }
+                            | Rvalue::Distance {
+                                pointer: lhs,
+                                origin: rhs,
                             } => {
                                 for (read, kind) in [lhs, rhs].into_iter().filter_map(read) {
                                     used(read, Depth::Deep, kind, state);

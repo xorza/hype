@@ -61,8 +61,8 @@ impl Checked {
         let mut machine = Machine::new(fuel, calls_max);
         let mut outcome = machine.call(program, self.entry);
         let mut printed = Vec::new();
-        while let Outcome::Extern(call) = outcome {
-            assert_eq!(program.name(call.callee), "debug_i64");
+        while let Outcome::Extern(ExternCall::Function { callee }) = outcome {
+            assert_eq!(program.name(callee), "debug_i64");
             let &[ExternArg::Value(Value::Int { ty, bits })] = machine.args() else {
                 panic!("`debug_i64` takes one integer, not {:?}", machine.args());
             };
@@ -416,10 +416,10 @@ fn main() {
 }"#;
     let Checked { program, entry } = Checked::new(main);
     let mut machine = Machine::new(u64::MAX, CALLS_MAX);
-    let Outcome::Extern(call) = machine.call(&program, entry) else {
+    let Outcome::Extern(ExternCall::Function { callee }) = machine.call(&program, entry) else {
         panic!("the run stops at `get`");
     };
-    assert_eq!(program.name(call.callee), "get");
+    assert_eq!(program.name(callee), "get");
     let i64 = int::named("i64");
     let minus_three = Value::Int {
         ty: int::named("i7"),
@@ -437,11 +437,12 @@ fn main() {
     assert_eq!(machine.resume(&program, Value::Unit), Err(WrongType));
     assert_eq!(machine.resume(&program, Value::Bool(true)), Err(WrongType));
     assert_eq!(machine.resume(&program, minus_three), Err(WrongType));
-    let Ok(Outcome::Extern(call)) = machine.resume(&program, Value::Int { ty: i64, bits: 41 })
+    let Ok(Outcome::Extern(ExternCall::Function { callee })) =
+        machine.resume(&program, Value::Int { ty: i64, bits: 41 })
     else {
         panic!("the run stops at `fcntl`");
     };
-    assert_eq!(program.name(call.callee), "fcntl");
+    assert_eq!(program.name(callee), "fcntl");
     // Past `...` each argument of its own type: a pointer, a binding's and literals'.
     assert_eq!(
         machine.args(),
@@ -465,7 +466,7 @@ fn main() {
             }),
         ]
     );
-    let Ok(Outcome::Extern(call)) = machine.resume(
+    let Ok(Outcome::Extern(ExternCall::Function { callee })) = machine.resume(
         &program,
         Value::Int {
             ty: int::named("i32"),
@@ -474,7 +475,7 @@ fn main() {
     ) else {
         panic!("the run stops at `debug_str`");
     };
-    assert_eq!(program.name(call.callee), "debug_str");
+    assert_eq!(program.name(callee), "debug_str");
     // Each text is the bytes it refers to: through a reference, and a literal's own.
     let &[ExternArg::Text(text), ExternArg::Text(other)] = machine.args() else {
         panic!("`debug_str` takes two texts, not {:?}", machine.args());
@@ -488,19 +489,23 @@ fn main() {
         .find(|value| matches!(value, Value::Str(_)));
     assert_eq!(machine.resume(&program, *literal.unwrap()), Err(WrongType));
 
-    let Ok(Outcome::Extern(call)) = machine.resume(&program, Value::Unit) else {
+    let Ok(Outcome::Extern(ExternCall::Function { callee })) =
+        machine.resume(&program, Value::Unit)
+    else {
         panic!("the run stops at `debug_i64`");
     };
-    assert_eq!(program.name(call.callee), "debug_i64");
+    assert_eq!(program.name(callee), "debug_i64");
     assert_eq!(
         machine.args(),
         [ExternArg::Value(Value::Int { ty: i64, bits: 42 })]
     );
 
-    let Ok(Outcome::Extern(call)) = machine.resume(&program, Value::Unit) else {
+    let Ok(Outcome::Extern(ExternCall::Function { callee })) =
+        machine.resume(&program, Value::Unit)
+    else {
         panic!("the run stops at `exit`");
     };
-    assert_eq!(program.name(call.callee), "exit");
+    assert_eq!(program.name(callee), "exit");
     // A function that does not return has no result to give.
     assert_eq!(machine.resume(&program, Value::Unit), Err(WrongType));
 }

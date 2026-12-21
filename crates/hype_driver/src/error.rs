@@ -132,6 +132,10 @@ pub(crate) enum InterpretError {
     NoExtern {
         callee: DefId,
     },
+    /// A system call the interpreter answers none of, by its number.
+    NoSyscall {
+        number: u64,
+    },
     /// What the program printed could not be written.
     Output(io::Error),
 }

@@ -1,0 +1,14 @@
+//- package
+name = "corpus.syscall"
+unsafe = true
+//- main
+// A system call, which the interpreter answers none of yet: Linux's `getpid` on aarch64.
+@intrinsic
+unsafe fn syscall(number: usize, a: usize, b: usize, c: usize, d: usize, e: usize, f: usize) -> isize
+
+unsafe extern fn debug_i64(x: i64)
+
+fn main() {
+    unsafe { debug_i64(1) }
+    unsafe { debug_i64(i64.from(syscall(172, 0, 0, 0, 0, 0, 0))) }
+}

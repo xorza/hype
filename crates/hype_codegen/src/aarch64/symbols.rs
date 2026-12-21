@@ -31,6 +31,9 @@ pub(crate) struct Symbols {
     globals: IndexMap<GlobalId, DatumId>,
     /// The table of each type a body makes a `dyn` of.
     tables: IndexMap<VTableId, DatumId>,
+    /// The block the library's heap keeps its state in, where a call of the heap is
+    /// written.
+    heap_state: Option<DatumId>,
     /// The functions of the system's library the code calls, by their names.
     imports: IndexMap<String, ImportId>,
     /// A buffer for a line and for a name.
@@ -48,6 +51,9 @@ pub(crate) enum Item {
     DebugI64,
     /// `unsafe extern fn debug_str(s: &Str)`, which prints a text until a library can.
     DebugStr,
+    /// What `heap_alloc` or `heap_free` calls: the library's `runtime_alloc` or
+    /// `runtime_free`, this instance, given the runtime's block before the call's arguments.
+    Heap(InstanceId),
     /// An instance of a function with a body.
     Instance(InstanceId),
 }
@@ -108,6 +114,15 @@ impl Symbols {
         callee: InstanceId,
         system: System,
     ) -> Result<SymbolRef, CodegenError> {
+        if let Some(intrinsic) = program.intrinsic_of(callee) {
+            let runtime =
+                program
+                    .runtime_function(intrinsic)
+                    .ok_or_else(|| CodegenError::NoRuntime {
+                        callee: program.instance(callee).def,
+                    })?;
+            return Ok(SymbolRef::Function(self.function(Item::Heap(runtime))));
+        }
         if !program.is_extern(callee) {
             return Ok(SymbolRef::Function(self.function(Item::Instance(callee))));
         }
@@ -160,6 +175,10 @@ impl Symbols {
             Item::Panic => self.text.push_str("panic"),
             Item::DebugI64 => self.text.push_str("debug_i64"),
             Item::DebugStr => self.text.push_str("debug_str"),
+            Item::Heap(runtime) => {
+                let path = program.instance_path(runtime);
+                write!(self.text, "heap.{path}").expect("a `String` takes it");
+            }
             Item::Instance(instance) => {
                 let path = program.instance_path(instance);
                 write!(self.text, "{path}").expect("a `String` takes it");
@@ -234,6 +253,27 @@ impl Symbols {
             });
         }
         self.tables.insert(table, datum);
+        datum
+    }
+
+    /// The block of the library's heap, of the type `runtime`, `runtime_alloc` or
+    /// `runtime_free`, takes a `*mut` to first: every byte zero as the program starts, the
+    /// one state the library declares so. One datum, however many calls name it.
+    pub(crate) fn heap_state(&mut self, program: &Program, runtime: InstanceId) -> DatumId {
+        if let Some(datum) = self.heap_state {
+            return datum;
+        }
+        let (params, _) = program.signature_types(runtime);
+        let state = program.pointee(params[0]);
+        let layout = program
+            .layout(state)
+            .expect("the heap's state is a struct with no error");
+        let size = usize::try_from(layout.size).expect("a struct's size fits a `usize`");
+        let align = u32::try_from(layout.align).expect("an alignment fits a `u32`");
+        let datum = self
+            .object
+            .add_datum(&vec![0; size], align, DatumKind::Writable);
+        self.heap_state = Some(datum);
         datum
     }
 

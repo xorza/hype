@@ -445,6 +445,8 @@ impl Regions {
                         | Rvalue::Unsize(operand)
                         | Rvalue::Pointer(operand)
                         | Rvalue::Cast(operand)
+                        | Rvalue::Address(operand)
+                        | Rvalue::FromAddress(operand)
                         | Rvalue::Erase { operand, .. } => {
                             read(state, operand);
                         }
@@ -453,6 +455,10 @@ impl Regions {
                             pointer: lhs,
                             count: rhs,
                             ..
+                        }
+                        | Rvalue::Distance {
+                            pointer: lhs,
+                            origin: rhs,
                         } => {
                             read(state, lhs);
                             read(state, rhs);

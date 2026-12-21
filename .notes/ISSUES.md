@@ -21,3 +21,4 @@
   has no impl of `Eq`, `Ord` or `Add` for any number type.
 - A trait, or a trait's function, named where a value is (`let x = Shape`, `let f = Shape.area`)
   is refused with no error: `hype check` reports nothing and exits 0.
+- An undefined operation `hype interpret` finds in a dependency prints the file's path as the driver joined it, `undefined_double_free/../library/std/src/alloc.hype`, where a panic there prints `std/src/alloc.hype`.
