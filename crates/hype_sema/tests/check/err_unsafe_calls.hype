@@ -1,9 +1,10 @@
 //- package
+name = "corpus.err_unsafe_calls"
 unsafe = true
 //- main
 use sys.exit
 
-extern fn write(fd: i32) -> isize
+unsafe extern fn write(fd: i32) -> isize
 
 fn main() {
     write(1).drop()
@@ -19,4 +20,4 @@ fn main() {
     sys.exit(2)
 }
 //- sys
-pub extern fn exit(status: i32)
+pub unsafe extern fn exit(status: i32)

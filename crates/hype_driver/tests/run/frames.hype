@@ -1,7 +1,8 @@
 //- package
+name = "corpus.frames"
 unsafe = true
 //- main
-extern fn debug_i64(x: i64)
+unsafe extern fn debug_i64(x: i64)
 
 // 16 bytes, then four times as many at each step: 64, 256, 1 KiB, 4 KiB, 16 KiB, 64 KiB.
 struct Word2 { a: i64, b: i64 }

@@ -33,7 +33,7 @@ hype interpret [package]
 
 checks a package and runs its program in the compiler, from the `fn main` of `src/main.hype`. A
 panic prints where it happened and ends the run with status 101. Until a library can print, a
-program prints a number through `extern fn debug_i64(x: i64)`, which the interpreter and an
+program prints a number through `unsafe extern fn debug_i64(x: i64)`, which the interpreter and an
 executable both answer. A program that holds a reference is checked and not run yet: `interpret`,
 `build` and `run` say where the first one is.
 
@@ -42,9 +42,10 @@ hype build [package] [--target <arch>-<os>] [--output <path>]
 ```
 
 checks a package and writes its program as an executable, to `build/<target>/<package>` in the
-package's folder unless `--output` names a path. The targets so far are `aarch64-linux`, a
-static executable that links nothing, and `aarch64-macos`, signed as a linker signs and ready
-to run on Apple silicon; `--target` is needed on any other machine.
+package's folder unless `--output` names a path: `game` for a manifest's `name = "mona.game"`.
+The targets so far are `aarch64-linux`, a static executable that links nothing, and
+`aarch64-macos`, signed as a linker signs and ready to run on Apple silicon; `--target` is
+needed on any other machine.
 
 ```
 hype run [package]

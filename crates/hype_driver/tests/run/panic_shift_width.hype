@@ -1,7 +1,8 @@
 //- package
+name = "corpus.panic_shift_width"
 unsafe = true
 //- main
-extern fn debug_i64(x: i64)
+unsafe extern fn debug_i64(x: i64)
 
 fn shl(a: u8, b: u8) -> u8 { a << b }
 

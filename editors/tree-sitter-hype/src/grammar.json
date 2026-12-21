@@ -1682,6 +1682,22 @@
           ]
         },
         {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "FIELD",
+              "name": "safety",
+              "content": {
+                "type": "STRING",
+                "value": "unsafe"
+              }
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
+        },
+        {
           "type": "STRING",
           "value": "impl"
         },
@@ -2113,6 +2129,10 @@
         {
           "type": "SYMBOL",
           "name": "unary"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "dyn"
         },
         {
           "type": "SYMBOL",
@@ -3097,10 +3117,6 @@
                 },
                 {
                   "type": "STRING",
-                  "value": "dyn"
-                },
-                {
-                  "type": "STRING",
                   "value": "*"
                 },
                 {
@@ -3143,6 +3159,72 @@
               "type": "SYMBOL",
               "name": "_prefixed"
             }
+          }
+        ]
+      }
+    },
+    "dyn": {
+      "type": "PREC_RIGHT",
+      "value": 14,
+      "content": {
+        "type": "SEQ",
+        "members": [
+          {
+            "type": "STRING",
+            "value": "dyn"
+          },
+          {
+            "type": "FIELD",
+            "name": "ty",
+            "content": {
+              "type": "SYMBOL",
+              "name": "_prefixed"
+            }
+          },
+          {
+            "type": "CHOICE",
+            "members": [
+              {
+                "type": "SYMBOL",
+                "name": "_marks"
+              },
+              {
+                "type": "BLANK"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "_marks": {
+      "type": "PREC_RIGHT",
+      "value": 15,
+      "content": {
+        "type": "SEQ",
+        "members": [
+          {
+            "type": "STRING",
+            "value": "+"
+          },
+          {
+            "type": "FIELD",
+            "name": "marks",
+            "content": {
+              "type": "SYMBOL",
+              "name": "name"
+            }
+          },
+          {
+            "type": "CHOICE",
+            "members": [
+              {
+                "type": "SYMBOL",
+                "name": "_marks"
+              },
+              {
+                "type": "BLANK"
+              }
+            ]
           }
         ]
       }
@@ -4377,7 +4459,7 @@
                     "name": "ret",
                     "content": {
                       "type": "SYMBOL",
-                      "name": "_operand"
+                      "name": "_prefixed"
                     }
                   }
                 ]
@@ -4393,6 +4475,18 @@
               {
                 "type": "SYMBOL",
                 "name": "_type_uses"
+              },
+              {
+                "type": "BLANK"
+              }
+            ]
+          },
+          {
+            "type": "CHOICE",
+            "members": [
+              {
+                "type": "SYMBOL",
+                "name": "_marks"
               },
               {
                 "type": "BLANK"

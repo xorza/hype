@@ -162,7 +162,7 @@ tags! {
     /// Whose code a function is.
     Linkage {
         Own,
-        /// `extern fn`: a function of another language's library.
+        /// `extern`: a function of another language's library.
         Extern,
     }
 }
@@ -202,8 +202,6 @@ tags! {
         DerefMut,
         Ref,
         RefMut,
-        /// `dyn Trait`
-        Dyn,
     }
 }
 
@@ -345,9 +343,10 @@ nodes! {
         generics: NodeList,
         items: NodeList,
     },
-    /// `impl[T] Trait for Type { … }`, or without `Trait for`.
+    /// `impl[T] Trait for Type { … }`, or without `Trait for`, and `unsafe impl`.
     Impl {
         attributes: NodeList,
+        safety: Safety,
         generics: NodeList,
         implemented: Option<NodeId>,
         ty: NodeId,
@@ -408,6 +407,8 @@ nodes! {
     /// `await value`: a mark over every `async` call in `value`.
     Await { value: NodeId },
     Unary { op: UnaryOp, operand: NodeId },
+    /// `dyn Shape + Send`: a trait's object, and the names after each `+` at its end.
+    Dyn { ty: NodeId, marks: NodeList },
     Binary { op: BinaryOp, lhs: NodeId, rhs: NodeId },
     /// `value else otherwise`
     Else { value: NodeId, otherwise: NodeId },
@@ -421,8 +422,15 @@ nodes! {
     Bracket { base: NodeId, args: NodeList },
     /// `a.b`: a field, a method, a variant or a module's member. `name` is a name or `move`.
     Field { base: NodeId, name: TokenId },
-    /// `fn(&T) -> bool uses dyn Out`, the type of a closure, and `async fn(A) -> R`.
-    FnType { asyncness: Asyncness, params: NodeList, ret: Option<NodeId>, uses: NodeList },
+    /// `fn(&T) -> bool uses dyn Out + Sync`, the type of a closure, and `async fn(A) -> R`.
+    /// `marks` are the names after each `+` at its end.
+    FnType {
+        asyncness: Asyncness,
+        params: NodeList,
+        ret: Option<NodeId>,
+        uses: NodeList,
+        marks: NodeList,
+    },
     /// `mut name`, in a pattern.
     MutBind { name: TokenId },
     /// `_`, in a pattern.

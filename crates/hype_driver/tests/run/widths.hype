@@ -1,7 +1,8 @@
 //- package
+name = "corpus.widths"
 unsafe = true
 //- main
-extern fn debug_i64(x: i64)
+unsafe extern fn debug_i64(x: i64)
 
 // Prints `id` where a check holds and `-id` where not.
 fn expect(ok: bool, id: i64) {

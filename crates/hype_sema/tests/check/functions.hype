@@ -1,7 +1,8 @@
 //- package
+name = "corpus.functions"
 unsafe = true
 //- main
-extern fn write(fd: i32, len: usize) -> isize
+unsafe extern fn write(fd: i32, len: usize) -> isize
 
 pub unsafe extern fn exit(status: i32) -> Never
 

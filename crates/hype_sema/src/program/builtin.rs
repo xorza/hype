@@ -18,8 +18,8 @@ impl Builtin {
             "bool" => Self::Bool,
             "Never" => Self::Never,
             "Self" => Self::SelfType,
-            "Str" | "Fmt" | "Type" | "Array" | "Option" | "Result" | "Some" | "None" | "Ok"
-            | "Err" => Self::Unchecked,
+            "char" | "Str" | "Fmt" | "Type" | "Array" | "Option" | "Result" | "Some" | "None"
+            | "Ok" | "Err" => Self::Unchecked,
             _ => Self::Number(NumberType::from_name(name)?),
         })
     }
@@ -54,13 +54,14 @@ mod tests {
             );
         }
         for name in [
-            "Str", "Fmt", "Type", "Array", "Option", "Result", "Some", "None", "Ok", "Err",
+            "char", "Str", "Fmt", "Type", "Array", "Option", "Result", "Some", "None", "Ok", "Err",
         ] {
             assert_eq!(Builtin::from_name(name), Some(Builtin::Unchecked), "{name}");
         }
         // A width outside 1 to 64 is a plain name, and so is another spelling.
         for name in [
-            "i0", "u0", "i65", "u65", "i01", "f16", "Bool", "never", "int", "str", "self", "",
+            "i0", "u0", "i65", "u65", "i01", "f16", "Bool", "never", "int", "str", "self", "Char",
+            "",
         ] {
             assert_eq!(Builtin::from_name(name), None, "{name}");
         }

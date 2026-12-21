@@ -186,8 +186,8 @@ fn main() {
 fn only_what_main_reaches_is_written() {
     // `unused` calls a function nothing provides, and is not part of the program.
     let functions = written(
-        "extern fn debug_i64(x: i64)
-extern fn write(fd: i32, x: i64) -> isize
+        "unsafe extern fn debug_i64(x: i64)
+unsafe extern fn write(fd: i32, x: i64) -> isize
 fn unused() { unsafe { write(1, 2).drop() } }
 fn second() { }
 fn first() { second() }
@@ -211,21 +211,21 @@ fn an_external_function_is_one_the_compiler_provides() {
     };
     // By its name, and by its types: an `i64` in, and nothing out.
     assert!(!no_extern(
-        "extern fn debug_i64(x: i64)\nfn main() { unsafe { debug_i64(1) } }"
+        "unsafe extern fn debug_i64(x: i64)\nfn main() { unsafe { debug_i64(1) } }"
     ));
     assert!(no_extern(
-        "extern fn debug_u64(x: i64)\nfn main() { unsafe { debug_u64(1) } }"
+        "unsafe extern fn debug_u64(x: i64)\nfn main() { unsafe { debug_u64(1) } }"
     ));
     assert!(no_extern(
-        "extern fn debug_i64(x: u64)\nfn main() { unsafe { debug_i64(1) } }"
+        "unsafe extern fn debug_i64(x: u64)\nfn main() { unsafe { debug_i64(1) } }"
     ));
     assert!(no_extern(
-        "extern fn debug_i64(x: i64, y: i64)\nfn main() { unsafe { debug_i64(1, 2) } }"
+        "unsafe extern fn debug_i64(x: i64, y: i64)\nfn main() { unsafe { debug_i64(1, 2) } }"
     ));
     assert!(no_extern(
-        "extern fn debug_i64(x: i64) -> i64\nfn main() { unsafe { debug_i64(1).drop() } }"
+        "unsafe extern fn debug_i64(x: i64) -> i64\nfn main() { unsafe { debug_i64(1).drop() } }"
     ));
     assert!(no_extern(
-        "extern fn debug_i64(x: i64) -> Never\nfn main() { unsafe { debug_i64(1) } }"
+        "unsafe extern fn debug_i64(x: i64) -> Never\nfn main() { unsafe { debug_i64(1) } }"
     ));
 }

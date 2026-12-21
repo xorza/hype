@@ -61,7 +61,10 @@ pub(crate) mod fixture {
             SourceFile::new(String::from(name), String::from(text)).unwrap()
         };
         let mut program = Program::default();
-        let package = program.add_package(file("package.hype", "unsafe = true"));
+        let package = program.add_package(file(
+            "package.hype",
+            "name = \"test.program\"\nunsafe = true",
+        ));
         // Read under a name no panic line may hold: a line is built from the module's path.
         program.add_module(package, &["main"], file("read/as/this.hype", source));
         program.check();
@@ -129,7 +132,7 @@ mod tests {
 
     #[test]
     fn two_builds_of_one_program_are_the_same_bytes() {
-        let source = "extern fn debug_i64(x: i64)
+        let source = "unsafe extern fn debug_i64(x: i64)
 struct Pair { x: i64, y: i64 }
 fn swap(pair: Pair) -> Pair { Pair(x: pair.y, y: pair.x) }
 fn halve(x: f64) -> f64 { x / 2.0 }

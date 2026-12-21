@@ -21,3 +21,7 @@ fn outer() {
     let f = fn(i32) -> i32
     unsafe { inner(1) }
 }
+
+fn marks(a: dyn Shape + 1, b: fn() + , c: i32)
+unsafe pub impl V { }
+impl unsafe W { }

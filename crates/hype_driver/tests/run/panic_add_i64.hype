@@ -1,7 +1,8 @@
 //- package
+name = "corpus.panic_add_i64"
 unsafe = true
 //- main
-extern fn debug_i64(x: i64)
+unsafe extern fn debug_i64(x: i64)
 
 fn add(a: i64, b: i64) -> i64 { a + b }
 

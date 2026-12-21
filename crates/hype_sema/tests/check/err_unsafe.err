@@ -1,12 +1,12 @@
-src/main.hype:1:11: error: this package does not allow unsafe code: its manifest has no `unsafe = true`
-extern fn write(fd: i32) -> isize
-          ^^^^^
-src/main.hype:3:11: error: this package does not allow unsafe code: its manifest has no `unsafe = true`
-extern fn body() { }
-          ^^^^
-src/main.hype:3:18: error: an `extern` function has no body
-extern fn body() { }
-                 ^^^
+src/main.hype:1:18: error: this package does not allow unsafe code: its manifest has no `unsafe = true`
+unsafe extern fn write(fd: i32) -> isize
+                 ^^^^^
+src/main.hype:3:18: error: this package does not allow unsafe code: its manifest has no `unsafe = true`
+unsafe extern fn body() { }
+                 ^^^^
+src/main.hype:3:25: error: an `extern` function has no body
+unsafe extern fn body() { }
+                        ^^^
 src/main.hype:5:4: error: this function has no body
 fn none()
    ^^^^

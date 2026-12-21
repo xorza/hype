@@ -1,6 +1,6 @@
-extern fn write(fd: i32) -> isize
+unsafe extern fn write(fd: i32) -> isize
 
-extern fn body() { }
+unsafe extern fn body() { }
 
 fn none()
 

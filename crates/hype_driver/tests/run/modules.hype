@@ -1,4 +1,5 @@
 //- package
+name = "corpus.modules"
 unsafe = true
 //- main
 use out
@@ -15,7 +16,7 @@ fn main() {
     if copy.solid || tile.solid { out.print(-1) }
 }
 //- out
-extern fn debug_i64(x: i64)
+unsafe extern fn debug_i64(x: i64)
 
 pub fn print(x: i64) {
     unsafe { debug_i64(x) }

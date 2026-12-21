@@ -30,6 +30,7 @@ pub use crate::program::def::{Def, DefId};
 pub use crate::program::manifest::{Manifest, UnsafeCode};
 pub use crate::program::module::{Module, ModuleId};
 pub use crate::program::package::{Package, PackageId, PathId, Symbol};
+pub use crate::program::package_name::PackageName;
 pub use crate::program::reported::Reported;
 pub use crate::program::ty::{InferVar, TyId, TyKind};
 pub use crate::program::{DefPath, PanicLine, Program};

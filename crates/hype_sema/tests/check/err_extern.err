@@ -1,27 +1,33 @@
-src/main.hype:3:23: error: an `extern` function takes and returns only numbers, `bool` and raw pointers
-extern fn takes(pair: Pair, unit: (), never: Never, flag: bool, x: f32, n: u7)
-                      ^^^^
-src/main.hype:3:35: error: an `extern` function takes and returns only numbers, `bool` and raw pointers
-extern fn takes(pair: Pair, unit: (), never: Never, flag: bool, x: f32, n: u7)
-                                  ^^
-src/main.hype:3:46: error: an `extern` function takes and returns only numbers, `bool` and raw pointers
-extern fn takes(pair: Pair, unit: (), never: Never, flag: bool, x: f32, n: u7)
-                                             ^^^^^
-src/main.hype:4:22: error: an `extern` function takes and returns only numbers, `bool` and raw pointers
-extern fn gives() -> Pair
-                     ^^^^
-src/main.hype:8:22: error: `Missing` is not declared
-extern fn unknown(a: Missing) -> Missing
-                     ^^^^^^^
-src/main.hype:8:34: error: `Missing` is not declared
-extern fn unknown(a: Missing) -> Missing
-                                 ^^^^^^^
-src/main.hype:9:19: error: an `extern` function takes and returns only numbers, `bool` and raw pointers
-extern fn lent(r: &i32, w: &mut Pair) -> &i32
-                  ^^^^
-src/main.hype:9:28: error: an `extern` function takes and returns only numbers, `bool` and raw pointers
-extern fn lent(r: &i32, w: &mut Pair) -> &i32
-                           ^^^^^^^^^
-src/main.hype:9:42: error: an `extern` function takes and returns only numbers, `bool` and raw pointers
-extern fn lent(r: &i32, w: &mut Pair) -> &i32
-                                         ^^^^
+src/main.hype:3:30: error: an `extern` function takes and returns only numbers, `bool` and raw pointers
+unsafe extern fn takes(pair: Pair, unit: (), never: Never, flag: bool, x: f32, n: u7)
+                             ^^^^
+src/main.hype:3:42: error: an `extern` function takes and returns only numbers, `bool` and raw pointers
+unsafe extern fn takes(pair: Pair, unit: (), never: Never, flag: bool, x: f32, n: u7)
+                                         ^^
+src/main.hype:3:53: error: an `extern` function takes and returns only numbers, `bool` and raw pointers
+unsafe extern fn takes(pair: Pair, unit: (), never: Never, flag: bool, x: f32, n: u7)
+                                                    ^^^^^
+src/main.hype:4:29: error: an `extern` function takes and returns only numbers, `bool` and raw pointers
+unsafe extern fn gives() -> Pair
+                            ^^^^
+src/main.hype:6:1: error: an external function is written `unsafe extern fn`
+extern fn bare(x: i64)
+^^^^^^
+src/main.hype:7:5: error: an external function is written `unsafe extern fn`
+pub extern fn open(x: i64)
+    ^^^^^^
+src/main.hype:10:29: error: `Missing` is not declared
+unsafe extern fn unknown(a: Missing) -> Missing
+                            ^^^^^^^
+src/main.hype:10:41: error: `Missing` is not declared
+unsafe extern fn unknown(a: Missing) -> Missing
+                                        ^^^^^^^
+src/main.hype:11:26: error: an `extern` function takes and returns only numbers, `bool` and raw pointers
+unsafe extern fn lent(r: &i32, w: &mut Pair) -> &i32
+                         ^^^^
+src/main.hype:11:35: error: an `extern` function takes and returns only numbers, `bool` and raw pointers
+unsafe extern fn lent(r: &i32, w: &mut Pair) -> &i32
+                                  ^^^^^^^^^
+src/main.hype:11:49: error: an `extern` function takes and returns only numbers, `bool` and raw pointers
+unsafe extern fn lent(r: &i32, w: &mut Pair) -> &i32
+                                                ^^^^

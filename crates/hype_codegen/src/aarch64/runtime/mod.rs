@@ -58,7 +58,7 @@ impl Runtime<'_> {
         self.exit(Self::EXIT_PANIC);
     }
 
-    /// `extern fn debug_i64(x: i64)`: prints the number in `x0` and a line end to the
+    /// `unsafe extern fn debug_i64(x: i64)`: prints the number in `x0` and a line end to the
     /// standard output. It ends the program with a failure where that cannot be written.
     pub(crate) fn debug_i64(&mut self) {
         /// The sign, the 19 digits of 2^63 and the line end are 21 bytes, in a buffer that

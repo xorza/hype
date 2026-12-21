@@ -4,7 +4,9 @@ use core::ops::Range;
 
 use hype_collections::index;
 use hype_source::{FileId, Location};
-use hype_syntax::{Mutability, Node, NodeId, NodeList, NumberType, TokenId, UnaryOp, Visibility};
+use hype_syntax::{
+    Mutability, Node, NodeId, NodeList, NumberType, TokenId, TokenKind, UnaryOp, Visibility,
+};
 
 use crate::program::Program;
 use crate::program::builtin::Builtin;
@@ -126,6 +128,16 @@ impl<'p> Resolver<'p> {
 
     pub(crate) fn first_token(&self, node: NodeId) -> TokenId {
         self.program.asts[self.file].token_range(node).0
+    }
+
+    /// The first token of `kind` in `node`, which holds one: a word before a function's `fn`.
+    pub(crate) fn token_of(&self, node: NodeId, kind: TokenKind) -> TokenId {
+        let ast = &self.program.asts[self.file];
+        let (first, last) = ast.token_range(node);
+        (first.index()..=last.index())
+            .map(TokenId::new)
+            .find(|&token| ast.tokens().get(token).kind == kind)
+            .expect("the node holds a token of the kind")
     }
 
     pub(crate) fn token_text(&self, token: TokenId) -> &str {

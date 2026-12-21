@@ -12,4 +12,12 @@ fn f(
     l: (),
     m: Array[Array[u8, 8], 8],
     n: fn(i32, &Str) -> bool,
+    o: &fn(&mut T) + Sync,
+    p: Box[dyn Shape + Send],
+    q: Box[async fn(&Request) -> Response uses dyn Net + Send + Sync],
+    r: fn() -> &Str + Send,
+    s: fn() -> dyn Shape + Send,
+    t: &dyn std.Shape + Send + Sync,
 ) -> Never
+
+fn same[T: Eq + Show](a: T, b: T) -> bool

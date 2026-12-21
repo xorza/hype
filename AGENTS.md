@@ -111,6 +111,8 @@ it fast.
   programs `hype build` refuses. A case of these is a package: a line `//- world.map` starts the module of that path, `//- package` the
   manifest, and what stands before the first is `main`, as rust-analyzer's fixtures are split at
   [`//- /path`](https://github.com/rust-lang/rust-analyzer/blob/master/crates/test-fixture/src/lib.rs).
+  A manifest names its package `corpus.<case>`, as the one a case without a manifest is given:
+  `tests/run/` looks for a case's executable under that name.
 - **A `tests/run/` case runs twice, and the two must agree**: in the interpreter, and as the
   executable `hype build` writes. Every machine builds each case for every target,
   `aarch64-linux` and `aarch64-macos`, and holds each file to start as its format does; only a

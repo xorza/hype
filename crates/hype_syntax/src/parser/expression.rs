@@ -208,7 +208,12 @@ impl Parser<'_> {
         let op = match self.kind() {
             T::Minus => UnaryOp::Neg,
             T::Bang => UnaryOp::Not,
-            T::KwDyn => UnaryOp::Dyn,
+            T::KwDyn => {
+                self.bump();
+                let ty = self.nested(Self::unary);
+                let marks = self.marks();
+                return self.finish(start, Node::Dyn { ty, marks });
+            }
             T::Star if self.nth(1) == T::KwMut => UnaryOp::DerefMut,
             T::Star => UnaryOp::Deref,
             T::Amp | T::AmpAmp if self.nth(1) == T::KwMut => UnaryOp::RefMut,
@@ -630,13 +635,17 @@ impl Parser<'_> {
         } else {
             NodeList::EMPTY
         };
-        let ret = self.eat(T::Arrow).then(|| self.ty());
+        // The result is read from the prefix operators down, so a `+` after it is the
+        // function type's own.
+        let ret = self.eat(T::Arrow).then(|| self.binary(Power::Prefix));
         let uses = self.uses(UsesOf::FnType);
+        let marks = self.marks();
         let fn_type = Node::FnType {
             asyncness,
             params,
             ret,
             uses,
+            marks,
         };
         self.finish(start, fn_type)
     }

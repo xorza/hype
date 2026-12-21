@@ -740,7 +740,18 @@ states each as the language's rule; this section keeps the reasons and the sourc
   with the package identifier"
   ([SE-0292](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0292-package-registry-service.md)).
   Cost: until a registry gives out owners, two packages may declare one name, and a build
-  that meets both fails.
+  that meets both fails. Each part is a lowercase letter, then lowercase letters, digits and
+  `_`, 32 bytes at most: no two names differ by case alone, so none is one folder on a file
+  system that does not tell the cases apart and two on another, and the rule widens later
+  without breaking a package. As npm, whose "New packages must not have uppercase letters in
+  the name" ([npm: `package.json`](https://docs.npmjs.com/cli/v10/configuring-npm/package-json#name)),
+  and Zig, whose `name` "must be a valid bare Zig-identifier" and is "limited to 32 bytes",
+  where "a conservative rule was chosen for now"
+  ([Zig 0.14.0](https://ziglang.org/download/0.14.0/release-notes.html)). Refused: any name of
+  the language, where `Mona.Game` and `mona.game` are two packages; Cargo's "alphanumeric
+  characters or `-` or `_`"
+  ([Cargo: the `name` field](https://doc.rust-lang.org/cargo/reference/manifest.html#the-name-field)),
+  where `my-game` and `my_game` are two that read as one.
 - **A manifest names minimums, a build takes the highest asked for, and `latest` is a
   command**: an entry is `(git: "…", tag: "v1.4.0", hash: "…")`, and of the versions a
   build's manifests ask of one package it uses the highest, never a newer one. `hype add https://example.org/mona/http`
@@ -1492,10 +1503,11 @@ pub struct Package { manifest: Result<Manifest, Reported>, modules: IndexMap<Pat
 pub enum LangItem { Copy, Option, Result, Add, /* … */ }
 pub struct LangItems { defs: Vec<Option<DefId>> }       // one slot a `LangItem`
 // program/manifest.rs — what `package.hype` states, read from its tree once.
-pub struct Manifest { unsafe_code: UnsafeCode, dependencies: Vec<Dependency> }
+pub struct Manifest { name: PackageName, unsafe_code: UnsafeCode, dependencies: Vec<Dependency> }
+pub struct PackageName { text: String, package_start: usize }   // program/package_name.rs: `owner.package`, checked
 pub enum UnsafeCode { Refused, Allowed }
 pub struct Dependency { pub name: Symbol, pub path: String, pub at: Span }   // `path` as written; the driver resolves it
-pub(crate) enum ManifestError { UnknownKey { at: Span }, DuplicateKey { at: Span }, Expected { value: ManifestValue, at: Span } }
+pub(crate) enum ManifestError { NoName, NameForm { at: Span }, UnknownKey { at: Span }, DuplicateKey { at: Span }, Expected { value: ManifestValue, at: Span } }
 pub(crate) enum ManifestValue { Bool, Tuple, Str }
 // program/module.rs — one file.
 pub struct Module { package: PackageId, path: PathId, file: FileId, items: IndexMap<Symbol, DefId>, imports: IndexMap<Symbol, Import> }
@@ -1721,7 +1733,7 @@ impl Session {
 pub(crate) enum UsageError { NoCommand, UnknownCommand(OsString), UnexpectedArgument(OsString), UnknownOption(OsString), NoValue { option: &'static str }, RepeatedOption { option: &'static str }, UnknownTarget(OsString) }
 pub(crate) enum LoadError { Io { path: PathBuf, source: io::Error }, NotUtf8 { path: PathBuf }, NameNotUtf8 { path: PathBuf }, Source { path: PathBuf, source: SourceError }, TooDeep { path: PathBuf }, Cycle { packages: Vec<PathBuf> } }
 pub(crate) enum InterpretError { Panicked { kind: PanicKind, at: Location }, Undefined { what: Undefined, at: Location }, TooDeep { at: Location }, NoExtern { callee: DefId }, Output(io::Error) }
-pub(crate) enum BuildError { NoTarget, Codegen(CodegenError), Link(LinkError), NoPackageName { package: PathBuf }, Output { path: PathBuf, source: io::Error } }   // `NoTarget`: none named, and the host is not one
+pub(crate) enum BuildError { NoTarget, Codegen(CodegenError), Link(LinkError), Output { path: PathBuf, source: io::Error } }   // `NoTarget`: none named, and the host is not one
 pub(crate) enum RunError { NotStarted { path: PathBuf, source: io::Error }, Ended(ExitStatus) }
 // host/ — the one place that asks what machine this is, and that does what systems do apart: a file a system.
 pub(crate) fn target() -> Option<Target>;
@@ -2041,43 +2053,6 @@ The batches follow what each stands on, and three things come before their first
   Reflection stays last: it stands on traits and on text.
 - **A batch that held two things is two**, a letter each, so every commit ends at a command
   that does something new and the numbers other sections name stay.
-
-## Batch 6b: What is built, brought to `DESIGN.md`
-
-`DESIGN.md` has moved on since the lexer, the parser, the checker and the driver were written,
-and each item here is a place where one of them now does otherwise than it says. What it says
-of moves and methods is the third item of batch 7a. A form the parser does not read yet waits
-for the batch that gives it a meaning, where its item stands: a default of a type parameter
-and `@must_close` on one in 9a, `dependencies` in 10a, `trait Ord: Eq` in 10b, `...` and
-`--target` on `check` and `interpret` in 13a, `///`, `"""`, `char`'s type and `main`'s result
-in 15. The line table and `--strip` are their own proposal, as Out of scope has it, and so are
-the checks of `async` and `await`, which the parser reads.
-
-- [ ] `char` is a name the language declares, `Builtin::Unchecked` until batch 15 gives it a
-  type, and the editors' lists of those names gain it. Tests: an item, a field, a parameter, a
-  binding and a `use` named `char`, each `SemaError::ReservedName`.
-- [ ] The manifest's keys: `name`, required and checked as `owner.package`, with one in each
-  package of `examples/` and the corpus; `version`, a string the manifest keeps; `dependencies`
-  and `pins`, which the reader knows and reports as `SemaError::Unsupported` until batch 10a
-  reads them, where `ManifestError::UnknownKey` says today that no manifest has them. An
-  executable takes the package's part of `name`, where the driver takes the folder's. Tests: a
-  manifest with no `name`, an empty one and a name of one part, each its error; a `version`
-  that is no string; `build/<target>/game` for `name = "mona.game"` in a folder of another
-  name, and built from `.`.
-- [ ] An external function is written `unsafe extern fn`: `Linkage` and the new mark checked
-  together, every `extern fn` of the tests, the corpus, `examples/`, `README.md` and the editor
-  grammars rewritten. Tests: a bare `extern fn`, its error and the fix it names.
-- [ ] The parser reads `unsafe impl Send for Arena {}` and the `+ Send` and `+ Sync` that end
-  a `fn` type and a `dyn Trait`. `Node::Impl` gains `safety`. `Node::FnType` gains `marks`,
-  the names after its `+`, its result read from the prefix operators down, so the `+` is the
-  type's; `dyn Shape + Send` is a `Node::Dyn` of the trait and its marks, where `UnaryOp::Dyn`
-  leaves the `+` to the operators and `&fn(&mut T) + Sync` is read as the sum of a reference
-  and `Sync`. The checker reports each as `SemaError::Unsupported`, as threads are out of
-  scope, and the grammars under `editors/` follow. Cost: a result that is itself a `dyn Trait`
-  with a mark takes the `+` for its own. Tests: the tree of `&fn(&mut T) + Sync`,
-  `Box[dyn Shape + Send]` and
-  `Box[async fn(&Request) -> Response uses dyn Net + Send + Sync]`, and of the impl; a bound
-  `T: Eq + Show` stays the operator's; `unsafe struct`, its error as today.
 
 ## Batch 7a: References and moves
 
@@ -2539,6 +2514,20 @@ the checks of `async` and `await`, which the parser reads.
 - **Batch 6b, the words before `fn` are read in any order and reported out of theirs**,
   `SyntaxErrorKind::WordOrder`, so `unsafe async fn` is one error that names the order and
   the function is still read.
+- **Batch 6b, a `version` is checked and not kept**: the manifest holds it to a string of
+  text alone, and nothing reads what it says until a package is fetched at a tag, which is
+  `hype_package`'s and out of scope. A `name` is such a string too, so one with an escape or
+  a substitution is no name.
+- **Batch 6b, `dependencies` and `pins` are `SemaError::Unsupported` at the key, and the
+  manifest is still one**: what else it states holds, and the program has the error, so it
+  is not run. `pins` stays so after batch 10a, whose item reads `dependencies` alone.
+- **Batch 6b, an executable is named by the manifest alone**, so `BuildError::NoPackageName`
+  is gone: `.` and a root folder need no name of their own.
+- **Batch 6b, a mark is a name**, `Node::Name`, as `DESIGN.md` has two traits alone follow a
+  `+` there: a path after the `+` is the parser's error. An `unsafe impl` is reported whole,
+  where an `impl` of a trait is reported at the trait.
+- **Batch 6b, a bare `extern fn` is `SemaError::SafeExtern` at its `extern`**, and is still
+  declared and checked as the external function it is, so one fix leaves no second error.
 
 ## Decisions
 

@@ -15,8 +15,8 @@ struct Checked {
     hir: String,
 }
 
-/// The program of a fixture, checked: the file `package` is the manifest, which is empty
-/// with none, and every other file is the module of that path, the first one `main`.
+/// The program of a fixture, checked: the file `package` is the manifest, which names the
+/// package alone with none, and every other file is the module of that path, the first one `main`.
 fn checked(fixture: &str) -> Checked {
     checked_files(Fixture::parse(fixture, "main").files())
 }
@@ -25,7 +25,7 @@ fn checked(fixture: &str) -> Checked {
 fn checked_files(files: &[(&str, &str)]) -> Checked {
     let file = |name: String, text: &str| SourceFile::new(name, String::from(text)).unwrap();
     let manifest = files.iter().find(|(name, _)| *name == "package");
-    let manifest = manifest.map_or("", |(_, text)| text);
+    let manifest = manifest.map_or("name = \"corpus.case\"\n", |(_, text)| text);
     let mut program = Program::default();
     let package = program.add_package(file(String::from("package.hype"), manifest));
     for &(name, text) in files {
@@ -239,12 +239,12 @@ fn a_program_with_a_syntax_error_is_not_checked() {
 #[test]
 fn a_manifest_that_is_wrong_refuses_nothing() {
     // The key's value is wrong, so whether unsafe code is allowed is not known.
-    let package = "//- package\nunsafe = 1\n//- main\n";
-    let code = "extern fn f()\nfn g() { unsafe { f() } }\nfn h() -> i32 { true }\n";
+    let package = "//- package\nname = \"corpus.case\"\nunsafe = 1\n//- main\n";
+    let code = "unsafe extern fn f()\nfn g() { unsafe { f() } }\nfn h() -> i32 { true }\n";
     assert_eq!(
         messages(&format!("{package}{code}")),
         [
-            "package.hype:1:10: error: expected `true` or `false`",
+            "package.hype:2:10: error: expected `true` or `false`",
             "src/main.hype:3:17: error: expected `i32`, found `bool`",
         ]
     );
@@ -252,13 +252,14 @@ fn a_manifest_that_is_wrong_refuses_nothing() {
     assert_eq!(
         messages(code),
         [
-            format!("src/main.hype:1:11: error: {refused}"),
+            format!("src/main.hype:1:18: error: {refused}"),
             format!("src/main.hype:2:10: error: {refused}"),
             String::from("src/main.hype:3:17: error: expected `i32`, found `bool`"),
         ]
     );
     for allowed in ["unsafe = true\n", "unsafe = false\n"] {
-        let count = messages(&format!("//- package\n{allowed}//- main\n{code}")).len();
+        let package = format!("//- package\nname = \"corpus.case\"\n{allowed}");
+        let count = messages(&format!("{package}//- main\n{code}")).len();
         assert_eq!(
             count,
             if allowed.contains("true") { 1 } else { 3 },
@@ -269,7 +270,10 @@ fn a_manifest_that_is_wrong_refuses_nothing() {
 
 #[test]
 fn a_program_with_no_module_has_no_error() {
-    assert_eq!(errors("//- package\nunsafe = true\n"), "");
+    assert_eq!(
+        errors("//- package\nname = \"corpus.case\"\nunsafe = true\n"),
+        ""
+    );
     assert_eq!(hir(""), "");
 }
 
@@ -283,10 +287,10 @@ fn a_second_check_is_refused() {
 #[should_panic(expected = "a checked program takes no module")]
 fn a_module_after_the_check_is_refused() {
     let mut program = Program::default();
-    let file = |name: &str| SourceFile::new(String::from(name), String::new()).unwrap();
-    let package = program.add_package(file("package.hype"));
+    let file = |name: &str, text: &str| SourceFile::new(name.into(), text.into()).unwrap();
+    let package = program.add_package(file("package.hype", "name = \"corpus.case\""));
     program.check();
-    program.add_module(package, &["main"], file("src/main.hype"));
+    program.add_module(package, &["main"], file("src/main.hype", ""));
 }
 
 /// The stack a check of the deepest tree the parser builds is given here, parsing it

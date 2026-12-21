@@ -5,8 +5,8 @@ use core::mem;
 use hype_collections::{IdList, ListPool, SideTable, Table, index};
 use hype_source::Location;
 use hype_syntax::{
-    BinaryOp, Mutability, Node, NodeId, NodeList, NumberLiteral, NumberType, Signedness, TokenId,
-    UnaryOp, Visibility,
+    BinaryOp, Mutability, Node, NodeId, NodeList, NumberLiteral, NumberType, Safety, Signedness,
+    TokenId, TokenKind, UnaryOp, Visibility,
 };
 
 use crate::check::infer::InferTable;
@@ -194,6 +194,7 @@ impl<'p> Checker<'p> {
         // What is reported from here on is wrong with this function.
         let error_count = self.names.program.errors.len();
         let Node::Fn {
+            safety,
             name,
             params,
             ret,
@@ -203,6 +204,11 @@ impl<'p> Checker<'p> {
         else {
             unreachable!("a function's node is its declaration");
         };
+        if kind == DefKind::ExternFn && safety == Safety::Safe {
+            let word = self.names.token_of(node, TokenKind::KwExtern);
+            let at = self.names.at_token(word);
+            self.names.error(SemaError::SafeExtern { at });
+        }
         match (kind, body) {
             (DefKind::Fn, None) => {
                 let at = self.names.at_token(name);
@@ -967,7 +973,7 @@ impl<'p> Checker<'p> {
             UnaryOp::Ref => return self.reference(Mutability::Shared, operand, node, expect),
             UnaryOp::RefMut => return self.reference(Mutability::Mutable, operand, node, expect),
             UnaryOp::Deref => return self.deref(operand, node),
-            UnaryOp::DerefMut | UnaryOp::Dyn => return self.unsupported(node),
+            UnaryOp::DerefMut => return self.unsupported(node),
         };
         let value = self.place(operand, expect.operand());
         let mut ty = self.ty(value);

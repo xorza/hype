@@ -39,7 +39,7 @@ File
               ty: Unary op=RefMut
                 operand: Name Self
           ret: Name Instant
-    Impl
+    Impl safety=Safe
       ty: Name Player
       items:
         Fn visibility=Public asyncness=Plain safety=Safe linkage=Own name=new
@@ -62,7 +62,7 @@ File
             Param mutability=Shared name=self
               ty: Name Self
           body: Block
-    Impl
+    Impl safety=Safe
       generics:
         TypeParam name=T
         TypeParam name=A
@@ -87,7 +87,7 @@ File
                     base: Name self
                   args:
                     Int 0
-    Impl
+    Impl safety=Safe
       implemented: Name Shape
       ty: Name Circle
       items:
@@ -106,13 +106,13 @@ File
                     base: Name self
                 rhs: Field name=r
                   base: Name self
-    Impl
+    Impl safety=Safe
       attributes:
         Attribute
           value: Name default
       implemented: Name Clock
       ty: Name SystemClock
-    Impl
+    Impl safety=Safe
       generics:
         TypeParam name=T
         ValueParam name=N
@@ -126,3 +126,29 @@ File
         args:
           Name T
           Name N
+    Impl safety=Unsafe
+      implemented: Name Send
+      ty: Name Arena
+    Impl safety=Unsafe
+      attributes:
+        Attribute
+          value: Name test
+      generics:
+        TypeParam name=T
+      implemented: Name Sync
+      ty: Bracket
+        base: Name Shared
+        args:
+          Name T
+      items:
+        Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=get
+          params:
+            Param mutability=Shared name=self
+              ty: Unary op=Ref
+                operand: Name Self
+          ret: Unary op=Ref
+            operand: Name T
+          body: Block
+            statements:
+              Field name=value
+                base: Name self

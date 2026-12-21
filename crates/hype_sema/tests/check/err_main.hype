@@ -2,3 +2,4 @@ fn main(count: i32) -> i32 { count }
 //- other
 fn main(count: i32) -> i32 { count }
 //- package
+name = "corpus.err_main"

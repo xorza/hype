@@ -116,10 +116,6 @@ pub(crate) enum BuildError {
     NoTarget,
     Codegen(CodegenError),
     Link(LinkError),
-    /// A package that is a folder with no name, as the root one, and no `--output`.
-    NoPackageName {
-        package: PathBuf,
-    },
     /// The executable, or the folder it goes to, could not be written.
     Output {
         path: PathBuf,

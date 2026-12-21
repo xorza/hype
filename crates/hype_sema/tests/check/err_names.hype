@@ -4,11 +4,13 @@ struct bool { }
 fn f32() { }
 fn Never() { }
 struct Option { }
+struct char { }
 
-struct Width { i8: u8, value: i0 }
+struct Width { i8: u8, value: i0, char: u8 }
 
-fn shadow(x: i32, u2: i32, x: i32) -> u65 {
+fn shadow(x: i32, u2: i32, x: i32, char: i32) -> u65 {
     let isize = 2_i32
+    let char = 3_i32
     let shadow = 7_i32
     shadow(1, 2, 3)
     let Width = 8_i32

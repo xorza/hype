@@ -52,6 +52,10 @@
             "named": true
           },
           {
+            "type": "dyn",
+            "named": true
+          },
+          {
             "type": "fail",
             "named": true
           },
@@ -199,6 +203,10 @@
           },
           {
             "type": "continue",
+            "named": true
+          },
+          {
+            "type": "dyn",
             "named": true
           },
           {
@@ -359,6 +367,10 @@
           },
           {
             "type": "continue",
+            "named": true
+          },
+          {
+            "type": "dyn",
             "named": true
           },
           {
@@ -666,6 +678,10 @@
             "named": true
           },
           {
+            "type": "dyn",
+            "named": true
+          },
+          {
             "type": "else",
             "named": true
           },
@@ -823,6 +839,10 @@
           },
           {
             "type": "continue",
+            "named": true
+          },
+          {
+            "type": "dyn",
             "named": true
           },
           {
@@ -1110,6 +1130,10 @@
             "named": true
           },
           {
+            "type": "dyn",
+            "named": true
+          },
+          {
             "type": "else",
             "named": true
           },
@@ -1278,6 +1302,10 @@
             "named": true
           },
           {
+            "type": "dyn",
+            "named": true
+          },
+          {
             "type": "else",
             "named": true
           },
@@ -1439,6 +1467,10 @@
           },
           {
             "type": "continue",
+            "named": true
+          },
+          {
+            "type": "dyn",
             "named": true
           },
           {
@@ -1742,6 +1774,10 @@
           },
           {
             "type": "continue",
+            "named": true
+          },
+          {
+            "type": "dyn",
             "named": true
           },
           {
@@ -2067,6 +2103,10 @@
             "named": true
           },
           {
+            "type": "dyn",
+            "named": true
+          },
+          {
             "type": "else",
             "named": true
           },
@@ -2249,6 +2289,10 @@
           },
           {
             "type": "continue",
+            "named": true
+          },
+          {
+            "type": "dyn",
             "named": true
           },
           {
@@ -2566,6 +2610,10 @@
             "named": true
           },
           {
+            "type": "dyn",
+            "named": true
+          },
+          {
             "type": "fail",
             "named": true
           },
@@ -2748,6 +2796,10 @@
             "named": true
           },
           {
+            "type": "dyn",
+            "named": true
+          },
+          {
             "type": "fail",
             "named": true
           },
@@ -2895,6 +2947,10 @@
           },
           {
             "type": "continue",
+            "named": true
+          },
+          {
+            "type": "dyn",
             "named": true
           },
           {
@@ -3073,7 +3129,173 @@
             "named": true
           },
           {
+            "type": "dyn",
+            "named": true
+          },
+          {
             "type": "else",
+            "named": true
+          },
+          {
+            "type": "fail",
+            "named": true
+          },
+          {
+            "type": "false",
+            "named": true
+          },
+          {
+            "type": "field",
+            "named": true
+          },
+          {
+            "type": "float",
+            "named": true
+          },
+          {
+            "type": "fn_type",
+            "named": true
+          },
+          {
+            "type": "for",
+            "named": true
+          },
+          {
+            "type": "if",
+            "named": true
+          },
+          {
+            "type": "int",
+            "named": true
+          },
+          {
+            "type": "loop",
+            "named": true
+          },
+          {
+            "type": "match",
+            "named": true
+          },
+          {
+            "type": "mut_bind",
+            "named": true
+          },
+          {
+            "type": "name",
+            "named": true
+          },
+          {
+            "type": "paren",
+            "named": true
+          },
+          {
+            "type": "return",
+            "named": true
+          },
+          {
+            "type": "str",
+            "named": true
+          },
+          {
+            "type": "true",
+            "named": true
+          },
+          {
+            "type": "try",
+            "named": true
+          },
+          {
+            "type": "tuple",
+            "named": true
+          },
+          {
+            "type": "unary",
+            "named": true
+          },
+          {
+            "type": "unit",
+            "named": true
+          },
+          {
+            "type": "unsafe",
+            "named": true
+          },
+          {
+            "type": "while",
+            "named": true
+          },
+          {
+            "type": "wildcard",
+            "named": true
+          },
+          {
+            "type": "with",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
+    "type": "dyn",
+    "named": true,
+    "fields": {
+      "marks": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "name",
+            "named": true
+          }
+        ]
+      },
+      "ty": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "array",
+            "named": true
+          },
+          {
+            "type": "await",
+            "named": true
+          },
+          {
+            "type": "block",
+            "named": true
+          },
+          {
+            "type": "bracket",
+            "named": true
+          },
+          {
+            "type": "break",
+            "named": true
+          },
+          {
+            "type": "call",
+            "named": true
+          },
+          {
+            "type": "char",
+            "named": true
+          },
+          {
+            "type": "closure",
+            "named": true
+          },
+          {
+            "type": "comptime",
+            "named": true
+          },
+          {
+            "type": "continue",
+            "named": true
+          },
+          {
+            "type": "dyn",
             "named": true
           },
           {
@@ -3325,6 +3547,10 @@
             "named": true
           },
           {
+            "type": "dyn",
+            "named": true
+          },
+          {
             "type": "else",
             "named": true
           },
@@ -3476,6 +3702,10 @@
           },
           {
             "type": "continue",
+            "named": true
+          },
+          {
+            "type": "dyn",
             "named": true
           },
           {
@@ -3646,6 +3876,10 @@
           },
           {
             "type": "continue",
+            "named": true
+          },
+          {
+            "type": "dyn",
             "named": true
           },
           {
@@ -3866,6 +4100,10 @@
           },
           {
             "type": "continue",
+            "named": true
+          },
+          {
+            "type": "dyn",
             "named": true
           },
           {
@@ -4332,6 +4570,10 @@
             "named": true
           },
           {
+            "type": "dyn",
+            "named": true
+          },
+          {
             "type": "fail",
             "named": true
           },
@@ -4627,6 +4869,10 @@
             "named": true
           },
           {
+            "type": "dyn",
+            "named": true
+          },
+          {
             "type": "fail",
             "named": true
           },
@@ -4770,6 +5016,16 @@
           }
         ]
       },
+      "marks": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "name",
+            "named": true
+          }
+        ]
+      },
       "params": {
         "multiple": true,
         "required": false,
@@ -4816,6 +5072,10 @@
           },
           {
             "type": "continue",
+            "named": true
+          },
+          {
+            "type": "dyn",
             "named": true
           },
           {
@@ -4929,10 +5189,6 @@
             "named": true
           },
           {
-            "type": "binary",
-            "named": true
-          },
-          {
             "type": "block",
             "named": true
           },
@@ -4962,6 +5218,10 @@
           },
           {
             "type": "continue",
+            "named": true
+          },
+          {
+            "type": "dyn",
             "named": true
           },
           {
@@ -5141,6 +5401,10 @@
             "named": true
           },
           {
+            "type": "dyn",
+            "named": true
+          },
+          {
             "type": "fail",
             "named": true
           },
@@ -5284,6 +5548,10 @@
           },
           {
             "type": "continue",
+            "named": true
+          },
+          {
+            "type": "dyn",
             "named": true
           },
           {
@@ -5436,6 +5704,10 @@
           },
           {
             "type": "continue",
+            "named": true
+          },
+          {
+            "type": "dyn",
             "named": true
           },
           {
@@ -5651,6 +5923,10 @@
             "named": true
           },
           {
+            "type": "dyn",
+            "named": true
+          },
+          {
             "type": "fail",
             "named": true
           },
@@ -5790,6 +6066,16 @@
           }
         ]
       },
+      "safety": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "unsafe",
+            "named": false
+          }
+        ]
+      },
       "ty": {
         "multiple": false,
         "required": true,
@@ -5836,6 +6122,10 @@
           },
           {
             "type": "continue",
+            "named": true
+          },
+          {
+            "type": "dyn",
             "named": true
           },
           {
@@ -6005,6 +6295,10 @@
             "named": true
           },
           {
+            "type": "dyn",
+            "named": true
+          },
+          {
             "type": "else",
             "named": true
           },
@@ -6161,6 +6455,10 @@
             "named": true
           },
           {
+            "type": "dyn",
+            "named": true
+          },
+          {
             "type": "fail",
             "named": true
           },
@@ -6304,6 +6602,10 @@
           },
           {
             "type": "continue",
+            "named": true
+          },
+          {
+            "type": "dyn",
             "named": true
           },
           {
@@ -6454,6 +6756,10 @@
           },
           {
             "type": "continue",
+            "named": true
+          },
+          {
+            "type": "dyn",
             "named": true
           },
           {
@@ -6613,6 +6919,10 @@
             "named": true
           },
           {
+            "type": "dyn",
+            "named": true
+          },
+          {
             "type": "fail",
             "named": true
           },
@@ -6756,6 +7066,10 @@
           },
           {
             "type": "continue",
+            "named": true
+          },
+          {
+            "type": "dyn",
             "named": true
           },
           {
@@ -6934,6 +7248,10 @@
           },
           {
             "type": "continue",
+            "named": true
+          },
+          {
+            "type": "dyn",
             "named": true
           },
           {
@@ -7145,6 +7463,10 @@
             "named": true
           },
           {
+            "type": "dyn",
+            "named": true
+          },
+          {
             "type": "fail",
             "named": true
           },
@@ -7298,6 +7620,10 @@
           },
           {
             "type": "continue",
+            "named": true
+          },
+          {
+            "type": "dyn",
             "named": true
           },
           {
@@ -7458,6 +7784,10 @@
           },
           {
             "type": "continue",
+            "named": true
+          },
+          {
+            "type": "dyn",
             "named": true
           },
           {
@@ -7727,6 +8057,10 @@
           },
           {
             "type": "continue",
+            "named": true
+          },
+          {
+            "type": "dyn",
             "named": true
           },
           {
@@ -8131,6 +8465,10 @@
             "named": true
           },
           {
+            "type": "dyn",
+            "named": true
+          },
+          {
             "type": "else",
             "named": true
           },
@@ -8291,6 +8629,10 @@
             "named": true
           },
           {
+            "type": "dyn",
+            "named": true
+          },
+          {
             "type": "fail",
             "named": true
           },
@@ -8425,10 +8767,6 @@
             "named": false
           },
           {
-            "type": "dyn",
-            "named": false
-          },
-          {
             "type": "mut",
             "named": false
           }
@@ -8476,6 +8814,10 @@
           },
           {
             "type": "continue",
+            "named": true
+          },
+          {
+            "type": "dyn",
             "named": true
           },
           {
@@ -8964,6 +9306,10 @@
             "named": true
           },
           {
+            "type": "dyn",
+            "named": true
+          },
+          {
             "type": "fail",
             "named": true
           },
@@ -9166,6 +9512,10 @@
             "named": true
           },
           {
+            "type": "dyn",
+            "named": true
+          },
+          {
             "type": "fail",
             "named": true
           },
@@ -9328,6 +9678,10 @@
             "named": true
           },
           {
+            "type": "dyn",
+            "named": true
+          },
+          {
             "type": "fail",
             "named": true
           },
@@ -9471,6 +9825,10 @@
           },
           {
             "type": "continue",
+            "named": true
+          },
+          {
+            "type": "dyn",
             "named": true
           },
           {

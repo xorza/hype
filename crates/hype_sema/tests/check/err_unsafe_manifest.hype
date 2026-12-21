@@ -1,7 +1,8 @@
 //- package
+name = "corpus.err_unsafe_manifest"
 unsafe = 1
 //- main
-extern fn write(fd: i32) -> isize
+unsafe extern fn write(fd: i32) -> isize
 
 fn main() {
     unsafe { write(1).drop() }

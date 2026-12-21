@@ -304,6 +304,7 @@ module.exports = grammar({
     impl: ($) =>
       seq(
         optional($._attributes),
+        optional(field("safety", "unsafe")),
         "impl",
         optional($._generics),
         choice(
@@ -346,7 +347,7 @@ module.exports = grammar({
     // `Parser::ty` and `Parser::head`: no assignment, no `else` and no `catch`.
     _operand: ($) => choice($.binary, $._prefixed),
 
-    _prefixed: ($) => choice($.unary, $._postfix),
+    _prefixed: ($) => choice($.unary, $.dyn, $._postfix),
 
     _postfix: ($) => choice($._primary, $.call, $.bracket, $.field, $.try),
 
@@ -421,10 +422,17 @@ module.exports = grammar({
       prec(
         POWER.PREFIX,
         seq(
-          field("op", choice("-", "!", "dyn", "*", seq("*", "mut"), "&", seq("&", "mut"))),
+          field("op", choice("-", "!", "*", seq("*", "mut"), "&", seq("&", "mut"))),
           field("operand", $._prefixed),
         ),
       ),
+
+    // Right: a `+` after it is its own and no sum (`Parser::marks`).
+    dyn: ($) => prec.right(POWER.PREFIX, seq("dyn", field("ty", $._prefixed), optional($._marks))),
+
+    // Above the type it ends, and right, so each `+` after the first goes on with the marks.
+    _marks: ($) =>
+      prec.right(POWER.POSTFIX, seq("+", field("marks", $.name), optional($._marks))),
 
     call: ($) =>
       prec(
@@ -550,8 +558,9 @@ module.exports = grammar({
           "(",
           commaList(field("params", $._operand)),
           ")",
-          optional(seq("->", field("ret", $._operand))),
+          optional(seq("->", field("ret", $._prefixed))),
           optional($._type_uses),
+          optional($._marks),
         ),
       ),
 

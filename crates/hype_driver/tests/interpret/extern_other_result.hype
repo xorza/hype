@@ -1,7 +1,8 @@
 //- package
+name = "corpus.extern_other_result"
 unsafe = true
 //- main
-extern fn debug_i64(x: i64) -> i64
+unsafe extern fn debug_i64(x: i64) -> i64
 
 fn main() {
     unsafe { debug_i64(1).drop() }

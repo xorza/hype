@@ -36,7 +36,7 @@ pub(crate) enum Item {
     Start,
     /// What a failed check jumps to.
     Panic,
-    /// `extern fn debug_i64(x: i64)`, which prints a number until a library can.
+    /// `unsafe extern fn debug_i64(x: i64)`, which prints a number until a library can.
     DebugI64,
     /// A function with a body.
     Def(DefId),
@@ -86,7 +86,7 @@ impl Symbols {
         id
     }
 
-    /// The function a call of `callee` reaches: its own, or for an `extern fn` the one of
+    /// The function a call of `callee` reaches: its own, or for an external function the one of
     /// its name and types that the compiler provides.
     pub(crate) fn callee(
         &mut self,

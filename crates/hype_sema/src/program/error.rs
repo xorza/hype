@@ -185,6 +185,10 @@ pub(crate) enum SemaError {
     UnsafeCall {
         at: Location,
     },
+    /// An `extern` function declared without `unsafe`. `at` is its `extern`.
+    SafeExtern {
+        at: Location,
+    },
     /// A function with no body that is not `extern`. `at` is its name.
     MissingBody {
         at: Location,
@@ -215,6 +219,10 @@ pub(crate) enum SemaError {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ManifestError {
+    /// A manifest with no `name`. It is about the file itself.
+    NoName,
+    /// A `name` that is no owner and package. `at` is the value.
+    NameForm { at: Span },
     /// A key no manifest has. `at` is the key.
     UnknownKey { at: Span },
     /// A key set a second time. `at` is the second.
@@ -227,6 +235,8 @@ pub(crate) enum ManifestError {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ManifestValue {
     Bool,
+    /// A string of text alone, with no substitution.
+    Str,
 }
 
 /// A kind of thing a place takes.
@@ -257,12 +267,30 @@ impl SemaError {
         let (message, location) = match *self {
             Self::Manifest { file, error } => {
                 let (message, span) = match error {
+                    ManifestError::NoName => {
+                        return Diagnostic {
+                            message: String::from(
+                                "a manifest states its package's name, as `name = \"mona.game\"`",
+                            ),
+                            place: Place::File(file),
+                            notes,
+                        };
+                    }
+                    ManifestError::NameForm { at } => (
+                        "a package's name is an owner and a package, as `\"mona.game\"`: each \
+                         a lowercase letter, then lowercase letters, digits and `_`, 32 at most",
+                        at,
+                    ),
                     ManifestError::UnknownKey { at } => ("a manifest has no key of this name", at),
                     ManifestError::DuplicateKey { at } => ("this key is set twice", at),
                     ManifestError::Expected {
                         value: ManifestValue::Bool,
                         at,
                     } => ("expected `true` or `false`", at),
+                    ManifestError::Expected {
+                        value: ManifestValue::Str,
+                        at,
+                    } => ("expected a string with no substitution", at),
                 };
                 (String::from(message), Location { file, span })
             }
@@ -451,6 +479,10 @@ impl SemaError {
             ),
             Self::UnsafeCall { at } => (
                 String::from("an `extern` function is called in an `unsafe` block"),
+                at,
+            ),
+            Self::SafeExtern { at } => (
+                String::from("an external function is written `unsafe extern fn`"),
                 at,
             ),
             Self::MissingBody { at } => (String::from("this function has no body"), at),

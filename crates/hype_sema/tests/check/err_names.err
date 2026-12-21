@@ -16,66 +16,78 @@ fn Never() { }
 src/main.hype:6:8: error: `Option` is the language's name, and a program cannot declare it
 struct Option { }
        ^^^^^^
-src/main.hype:8:16: error: `i8` is the language's name, and a program cannot declare it
-struct Width { i8: u8, value: i0 }
+src/main.hype:7:8: error: `char` is the language's name, and a program cannot declare it
+struct char { }
+       ^^^^
+src/main.hype:9:16: error: `i8` is the language's name, and a program cannot declare it
+struct Width { i8: u8, value: i0, char: u8 }
                ^^
-src/main.hype:8:31: error: `i0` is not declared
-struct Width { i8: u8, value: i0 }
+src/main.hype:9:31: error: `i0` is not declared
+struct Width { i8: u8, value: i0, char: u8 }
                               ^^
-src/main.hype:10:19: error: `u2` is the language's name, and a program cannot declare it
-fn shadow(x: i32, u2: i32, x: i32) -> u65 {
+src/main.hype:9:35: error: `char` is the language's name, and a program cannot declare it
+struct Width { i8: u8, value: i0, char: u8 }
+                                  ^^^^
+src/main.hype:11:19: error: `u2` is the language's name, and a program cannot declare it
+fn shadow(x: i32, u2: i32, x: i32, char: i32) -> u65 {
                   ^^
-src/main.hype:10:28: error: `x` is already declared
-fn shadow(x: i32, u2: i32, x: i32) -> u65 {
+src/main.hype:11:28: error: `x` is already declared
+fn shadow(x: i32, u2: i32, x: i32, char: i32) -> u65 {
                            ^
-src/main.hype:10:11: note: declared here
-fn shadow(x: i32, u2: i32, x: i32) -> u65 {
+src/main.hype:11:11: note: declared here
+fn shadow(x: i32, u2: i32, x: i32, char: i32) -> u65 {
           ^
-src/main.hype:10:39: error: `u65` is not declared
-fn shadow(x: i32, u2: i32, x: i32) -> u65 {
-                                      ^^^
-src/main.hype:11:9: error: `isize` is the language's name, and a program cannot declare it
+src/main.hype:11:36: error: `char` is the language's name, and a program cannot declare it
+fn shadow(x: i32, u2: i32, x: i32, char: i32) -> u65 {
+                                   ^^^^
+src/main.hype:11:50: error: `u65` is not declared
+fn shadow(x: i32, u2: i32, x: i32, char: i32) -> u65 {
+                                                 ^^^
+src/main.hype:12:9: error: `isize` is the language's name, and a program cannot declare it
     let isize = 2_i32
         ^^^^^
-src/main.hype:13:5: error: expected a function
+src/main.hype:13:9: error: `char` is the language's name, and a program cannot declare it
+    let char = 3_i32
+        ^^^^
+src/main.hype:15:5: error: expected a function
     shadow(1, 2, 3)
     ^^^^^^
-src/main.hype:15:5: error: expected a function
+src/main.hype:17:5: error: expected a function
     Width(i8: 1, value: 2)
     ^^^^^
-src/main.hype:20:5: error: `inner` is not declared
+src/main.hype:22:5: error: `inner` is not declared
     inner.drop()
     ^^^^^
-src/main.hype:21:5: error: `missing` is not declared
+src/main.hype:23:5: error: `missing` is not declared
     missing
     ^^^^^^^
-src/main.hype:25:4: error: `again` is already declared
+src/main.hype:27:4: error: `again` is already declared
 fn again() { }
    ^^^^^
-src/main.hype:24:4: note: declared here
+src/main.hype:26:4: note: declared here
 fn again() { }
    ^^^^^
-src/main.hype:26:8: error: `again` is already declared
+src/main.hype:28:8: error: `again` is already declared
 struct again { }
        ^^^^^
-src/main.hype:24:4: note: declared here
+src/main.hype:26:4: note: declared here
 fn again() { }
    ^^^^^
-src/main.hype:29:12: error: `Missing` is not declared
+src/main.hype:31:12: error: `Missing` is not declared
     let a: Missing = nowhere()
            ^^^^^^^
-src/main.hype:29:22: error: `nowhere` is not declared
+src/main.hype:31:22: error: `nowhere` is not declared
     let a: Missing = nowhere()
                      ^^^^^^^
-src/main.hype:30:13: error: `i0` is not declared
+src/main.hype:32:13: error: `i0` is not declared
     let b = i0
             ^^
-src/main.hype:31:12: error: `i65` is not declared
+src/main.hype:33:12: error: `i65` is not declared
     let c: i65 = 1
            ^^^
-src/main.hype:33:5: error: `undeclared` is not declared
+src/main.hype:35:5: error: `undeclared` is not declared
     undeclared.field.drop()
     ^^^^^^^^^^
-src/main.hype:34:5: error: `undeclared` is not declared
+src/main.hype:36:5: error: `undeclared` is not declared
     undeclared = 1_i32
     ^^^^^^^^^^

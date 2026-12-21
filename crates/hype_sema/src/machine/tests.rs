@@ -30,8 +30,11 @@ impl Checked {
     fn new(main: &str) -> Self {
         let file = |name: &str, text: String| SourceFile::new(String::from(name), text).unwrap();
         let mut program = Program::default();
-        let package = program.add_package(file("package.hype", String::from("unsafe = true")));
-        let main = format!("extern fn debug_i64(x: i64)\n{main}");
+        let package = program.add_package(file(
+            "package.hype",
+            String::from("name = \"test.program\"\nunsafe = true"),
+        ));
+        let main = format!("unsafe extern fn debug_i64(x: i64)\n{main}");
         program.add_module(package, &["main"], file("src/main.hype", main));
         program.check();
         let mut errors = String::new();
@@ -391,8 +394,8 @@ fn a_run_takes_as_many_steps_as_its_fuel() {
 #[test]
 fn an_external_call_waits_for_a_result_of_its_type() {
     let main = "
-extern fn get(flag: bool, x: f32, n: i7) -> i64
-extern fn exit(status: i32) -> Never
+unsafe extern fn get(flag: bool, x: f32, n: i7) -> i64
+unsafe extern fn exit(status: i32) -> Never
 
 fn main() {
     let x = unsafe { get(true, 1.5, -3) }
@@ -451,7 +454,7 @@ fn a_run_that_ended_has_no_arguments() {
 fn a_program_with_an_error_is_not_run() {
     let file = |name: &str, text: &str| SourceFile::new(name.into(), text.into()).unwrap();
     let mut program = Program::default();
-    let package = program.add_package(file("package.hype", ""));
+    let package = program.add_package(file("package.hype", "name = \"test.program\""));
     program.add_module(
         package,
         &["main"],

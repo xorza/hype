@@ -63,7 +63,7 @@ File
               args:
                 Name T
                 Name N
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Extern name=write
+    Fn visibility=Private asyncness=Plain safety=Unsafe linkage=Extern name=write
       params:
         Param mutability=Shared name=fd
           ty: Name i32

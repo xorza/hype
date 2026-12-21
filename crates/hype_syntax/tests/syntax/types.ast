@@ -39,14 +39,14 @@ File
                 operand: Name Arena
         Param mutability=Shared name=j
           ty: Unary op=Ref
-            operand: Unary op=Dyn
-              operand: Name Shape
+            operand: Dyn
+              ty: Name Shape
         Param mutability=Shared name=k
           ty: Bracket
             base: Name Box
             args:
-              Unary op=Dyn
-                operand: Name Shape
+              Dyn
+                ty: Name Shape
         Param mutability=Shared name=l
           ty: Unit
         Param mutability=Shared name=m
@@ -66,4 +66,67 @@ File
               Unary op=Ref
                 operand: Name Str
             ret: Name bool
+        Param mutability=Shared name=o
+          ty: Unary op=Ref
+            operand: FnType asyncness=Plain
+              params:
+                Unary op=RefMut
+                  operand: Name T
+              marks:
+                Name Sync
+        Param mutability=Shared name=p
+          ty: Bracket
+            base: Name Box
+            args:
+              Dyn
+                ty: Name Shape
+                marks:
+                  Name Send
+        Param mutability=Shared name=q
+          ty: Bracket
+            base: Name Box
+            args:
+              FnType asyncness=Async
+                params:
+                  Unary op=Ref
+                    operand: Name Request
+                ret: Name Response
+                uses:
+                  UsedEffect passing=Dyn
+                    effect: Name Net
+                marks:
+                  Name Send
+                  Name Sync
+        Param mutability=Shared name=r
+          ty: FnType asyncness=Plain
+            ret: Unary op=Ref
+              operand: Name Str
+            marks:
+              Name Send
+        Param mutability=Shared name=s
+          ty: FnType asyncness=Plain
+            ret: Dyn
+              ty: Name Shape
+              marks:
+                Name Send
+        Param mutability=Shared name=t
+          ty: Unary op=Ref
+            operand: Dyn
+              ty: Field name=Shape
+                base: Name std
+              marks:
+                Name Send
+                Name Sync
       ret: Name Never
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=same
+      generics:
+        TypeParam name=T
+          bound: Binary op=Add
+            lhs: Name Eq
+            rhs: Name Show
+      params:
+        Param mutability=Shared name=a
+          ty: Name T
+        Param mutability=Shared name=b
+          ty: Name T
+      ret: Name bool

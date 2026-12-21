@@ -1,7 +1,8 @@
 //- package
+name = "corpus.panic_rem_zero"
 unsafe = true
 //- main
-extern fn debug_i64(x: i64)
+unsafe extern fn debug_i64(x: i64)
 
 fn rem(a: u16, b: u16) -> u16 { a % b }
 

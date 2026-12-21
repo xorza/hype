@@ -1,10 +1,11 @@
 //- package
+name = "corpus.calls"
 unsafe = true
 //- main
 use math
 use math.square
 
-extern fn debug_i64(x: i64)
+unsafe extern fn debug_i64(x: i64)
 
 fn fib(n: i64) -> i64 {
     if n < 2 { n } else { fib(n - 1) + fib(n - 2) }

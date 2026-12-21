@@ -1,7 +1,8 @@
 //- package
+name = "corpus.panic_mul_u32"
 unsafe = true
 //- main
-extern fn debug_i64(x: i64)
+unsafe extern fn debug_i64(x: i64)
 
 fn mul(a: u32, b: u32) -> u32 { a * b }
 

@@ -53,6 +53,15 @@ fn group(ast: &Ast, source: &str, id: NodeId, out: &mut String) {
             sub(operand, out);
             out.push(')');
         }
+        Node::Dyn { ty, marks } => {
+            out.push_str("(Dyn ");
+            sub(ty, out);
+            for &mark in ast.list(marks) {
+                out.push_str(" + ");
+                sub(mark, out);
+            }
+            out.push(')');
+        }
         Node::Else { value, otherwise } => {
             out.push('(');
             sub(value, out);
@@ -129,6 +138,11 @@ fn each_operator_holds_tighter_than_the_one_below_it() {
         ("&mut a", "(RefMut a)"),
         ("*mut u8", "(DerefMut u8)"),
         ("dyn Shape", "(Dyn Shape)"),
+        // A `+` after a `dyn` is its own, and no sum.
+        ("dyn Shape + Send + Sync", "(Dyn Shape + Send + Sync)"),
+        ("&dyn a.Shape + Send", "(Ref (Dyn a.Shape + Send))"),
+        ("a + dyn Shape + Send", "(a Add (Dyn Shape + Send))"),
+        ("dyn Shape * a", "((Dyn Shape) Mul a)"),
         ("(a + b) * c", "([(a Add b)] Mul c)"),
         ("a < (b < c)", "(a Lt [(b Lt c)])"),
         ("return a else b", "(return (a else b))"),

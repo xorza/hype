@@ -1,12 +1,15 @@
 //- package
+name = "corpus.err_extern"
 unsafe = true
 //- main
 struct Pair { a: i32, b: i32 }
 
-extern fn takes(pair: Pair, unit: (), never: Never, flag: bool, x: f32, n: u7)
-extern fn gives() -> Pair
-extern fn nothing() -> ()
-extern fn stops() -> Never
-extern fn number() -> i64
-extern fn unknown(a: Missing) -> Missing
-extern fn lent(r: &i32, w: &mut Pair) -> &i32
+unsafe extern fn takes(pair: Pair, unit: (), never: Never, flag: bool, x: f32, n: u7)
+unsafe extern fn gives() -> Pair
+unsafe extern fn nothing() -> ()
+extern fn bare(x: i64)
+pub extern fn open(x: i64)
+unsafe extern fn stops() -> Never
+unsafe extern fn number() -> i64
+unsafe extern fn unknown(a: Missing) -> Missing
+unsafe extern fn lent(r: &i32, w: &mut Pair) -> &i32

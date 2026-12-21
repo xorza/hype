@@ -334,7 +334,7 @@ mut counter = 0_i32                // error outside a function
 
 ### Packages
 
-- A package is the name it declares in its manifest, `name = "hype.std"`: an owner, then the package. A dependency's entry says where to get it, and two entries that lead to one name are one package, so a build holds one copy of each. One name and version with two contents is an error.
+- A package is the name it declares in its manifest, `name = "hype.std"`: an owner, then the package. Each is a lowercase letter, then lowercase letters, digits and `_`, 32 bytes at most, so no two names differ by their letters' case alone. A dependency's entry says where to get it, and two entries that lead to one name are one package, so a build holds one copy of each. One name and version with two contents is an error.
 - Every manifest states its `name`. A `version` is asked only of a package fetched at a tag; every other key has a default.
 - `version = "1.4.0"` states what the package is. Where a package is fetched at a tag, the tag names the same version, as `v1.4.0`, or it is an error. An executable is named by the package's part of `name`.
 - A dependency's entry names a minimum version and the hash of its content: `(git: "https://example.org/std", tag: "v1.4.0", hash: "...")`. Of the versions a build's manifests ask of one package it uses the highest, never a newer one, so the manifests alone say what is built and there is no lock file. The newest is found by a command, which writes it into the manifest: `hype add https://example.org/mona/http` adds an entry at the newest tag, and `hype update` moves the entries to theirs. A version only adds: a release that breaks takes a new name.

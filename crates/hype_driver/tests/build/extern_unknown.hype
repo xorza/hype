@@ -1,8 +1,9 @@
 //- package
+name = "corpus.extern_unknown"
 unsafe = true
 //- main
-extern fn debug_i64(x: i64)
-extern fn write(fd: i32, x: i64) -> isize
+unsafe extern fn debug_i64(x: i64)
+unsafe extern fn write(fd: i32, x: i64) -> isize
 
 fn main() {
     unsafe { debug_i64(1) }

@@ -15,6 +15,7 @@ use 5
 use player.spawn()
 use bool
 use world.i8
+use world.char
 
 struct map { }
 

@@ -36,6 +36,7 @@ pub(crate) mod lazy;
 pub(crate) mod manifest;
 pub(crate) mod module;
 pub(crate) mod package;
+pub(crate) mod package_name;
 pub(crate) mod reported;
 pub(crate) mod signature;
 pub(crate) mod ty;
@@ -280,7 +281,7 @@ impl Program {
         self.mirs.iter().map(|(&def, mir)| (def, mir))
     }
 
-    /// Whether a function is an `extern fn`, which has no body.
+    /// Whether a function is an external one, which has no body.
     pub fn is_extern(&self, def: DefId) -> bool {
         self.defs[def].kind == DefKind::ExternFn
     }
@@ -586,6 +587,7 @@ impl fmt::Display for TyName<'_> {
 
 #[cfg(test)]
 mod tests {
+    use alloc::format;
     use alloc::string::ToString;
 
     use hype_source::Span;
@@ -606,8 +608,14 @@ mod tests {
         (program, package)
     }
 
+    /// `manifest` and a line that names its package, after it: what the manifest holds
+    /// stands where it is written.
+    fn named(manifest: &str) -> String {
+        format!("{manifest}\nname = \"mona.game\"\n")
+    }
+
     fn unsafe_code(manifest: &str) -> UnsafeCode {
-        let (program, package) = package(manifest);
+        let (program, package) = package(&named(manifest));
         assert_eq!(program.errors, []);
         program.package(package).manifest().unwrap().unsafe_code()
     }
@@ -618,6 +626,25 @@ mod tests {
         assert_eq!(unsafe_code("// Nothing set.\n\n"), UnsafeCode::Refused);
         assert_eq!(unsafe_code("unsafe = true"), UnsafeCode::Allowed);
         assert_eq!(unsafe_code("unsafe = false\n"), UnsafeCode::Refused);
+    }
+
+    #[test]
+    fn a_manifest_names_its_package() {
+        for (manifest, expected) in [
+            ("name = \"mona.game\"", "game"),
+            (
+                "version = \"0.3.0\"\nname = \"hype.std\"\nunsafe = true\n",
+                "std",
+            ),
+            // A version is a string, whatever it holds.
+            ("name = \"a.b\"\nversion = \"\"", "b"),
+            ("name = \"a.b\"\nversion = \"one\\n\"", "b"),
+        ] {
+            let (program, package) = package(manifest);
+            assert_eq!(program.errors, [], "{manifest}");
+            let manifest = program.package(package).manifest().unwrap();
+            assert_eq!(manifest.name().package(), expected);
+        }
     }
 
     /// The errors of a manifest that is wrong, its file the program's first.
@@ -640,30 +667,30 @@ mod tests {
 
     #[test]
     fn each_wrong_line_of_a_manifest_is_an_error() {
-        // `name` is bytes 0..4.
+        // `title` is bytes 0..5.
         assert_eq!(
-            manifest_errors("name = \"game\""),
+            manifest_errors(&named("title = \"game\"")),
             [ManifestError::UnknownKey {
-                at: Span::new(0, 4)
+                at: Span::new(0, 5)
             }]
         );
         // The second `unsafe` is bytes 14..20; which value it has does not matter.
         assert_eq!(
-            manifest_errors("unsafe = true\nunsafe = true\n"),
+            manifest_errors(&named("unsafe = true\nunsafe = true\n")),
             [ManifestError::DuplicateKey {
                 at: Span::new(14, 20)
             }]
         );
         // `1` is byte 9, `(a: true)` bytes 9..18.
         assert_eq!(
-            manifest_errors("unsafe = 1"),
+            manifest_errors(&named("unsafe = 1")),
             [ManifestError::Expected {
                 value: ManifestValue::Bool,
                 at: Span::new(9, 10)
             }]
         );
         assert_eq!(
-            manifest_errors("unsafe = (a: true)"),
+            manifest_errors(&named("unsafe = (a: true)")),
             [ManifestError::Expected {
                 value: ManifestValue::Bool,
                 at: Span::new(9, 18)
@@ -671,7 +698,7 @@ mod tests {
         );
         // Every line is read: `a` at 0..1, the second `unsafe` at 20..26, `b` at 35..36.
         assert_eq!(
-            manifest_errors("a = 1\nunsafe = true\nunsafe = false\nb = 2\n"),
+            manifest_errors(&named("a = 1\nunsafe = true\nunsafe = false\nb = 2\n")),
             [
                 ManifestError::UnknownKey {
                     at: Span::new(0, 1)
@@ -686,18 +713,152 @@ mod tests {
         );
         // A key wrong the first time is not set by it.
         assert_eq!(
-            manifest_errors("unsafe = 1\nunsafe = true"),
+            manifest_errors(&named("unsafe = 1\nunsafe = true")),
             [ManifestError::Expected {
                 value: ManifestValue::Bool,
                 at: Span::new(9, 10)
             }]
         );
+        // A version is a string of text alone: `1` is byte 10, `true` bytes 10..14, the
+        // string with a substitution bytes 10..16. The second `version` is bytes 16..23.
+        for (manifest, end) in [
+            ("version = 1", 11),
+            ("version = true", 14),
+            ("version = \"${a}\"", 16),
+        ] {
+            assert_eq!(
+                manifest_errors(&named(manifest)),
+                [ManifestError::Expected {
+                    value: ManifestValue::Str,
+                    at: Span::new(10, end)
+                }],
+                "{manifest}"
+            );
+        }
+        assert_eq!(
+            manifest_errors(&named("version = \"1\"\nversion = \"1\"")),
+            [ManifestError::DuplicateKey {
+                at: Span::new(14, 21)
+            }]
+        );
+    }
+
+    #[test]
+    fn a_manifest_is_held_to_its_packages_name() {
+        // With none, the error is about the file.
+        for manifest in [
+            "",
+            "// Nothing set.\n",
+            "unsafe = true\nversion = \"1.0.0\"\n",
+        ] {
+            assert_eq!(
+                manifest_errors(manifest),
+                [ManifestError::NoName],
+                "{manifest}"
+            );
+        }
+        // No owner and package: the value is bytes 7..end. Nothing, one part, three, a
+        // capital, and an escape, which is no letter of a name.
+        for (manifest, end) in [
+            ("name = \"\"", 9),
+            ("name = \"game\"", 13),
+            ("name = \"mona.game.extra\"", 24),
+            ("name = \"Mona.game\"", 18),
+            ("name = \"mona.g\\x61me\"", 21),
+        ] {
+            assert_eq!(
+                manifest_errors(manifest),
+                [ManifestError::NameForm {
+                    at: Span::new(7, end)
+                }],
+                "{manifest}"
+            );
+        }
+        // No string of text alone.
+        for (manifest, end) in [
+            ("name = 1", 8),
+            ("name = mona.game", 16),
+            ("name = \"${a}.b\"", 15),
+        ] {
+            assert_eq!(
+                manifest_errors(manifest),
+                [ManifestError::Expected {
+                    value: ManifestValue::Str,
+                    at: Span::new(7, end)
+                }],
+                "{manifest}"
+            );
+        }
+        // One that is wrong does not name the package, and the next one does: the manifest
+        // is wrong all the same. A second after one that is right is bytes 15..19.
+        assert_eq!(
+            manifest_errors("name = \"game\"\nname = \"mona.game\""),
+            [ManifestError::NameForm {
+                at: Span::new(7, 13)
+            }]
+        );
+        assert_eq!(
+            manifest_errors("name = \"a.b\"\nname = \"a.b\""),
+            [ManifestError::DuplicateKey {
+                at: Span::new(13, 17)
+            }]
+        );
+    }
+
+    #[test]
+    fn what_a_manifest_depends_on_is_not_read_yet() {
+        // `dependencies` is bytes 0..12 of a line of 35 and its end, so `pins` is bytes 36..40
+        // of a line of 15 and its end, and the second `dependencies` bytes 52..64: a second
+        // of either is its own error.
+        let manifest =
+            named("dependencies = (std: (path: \"std\"))\npins = (std: 1)\ndependencies = ()\n");
+        let (program, id) = package(&manifest);
+        let file = program.files().ids().next().unwrap();
+        let at = |start, end| Location {
+            file,
+            span: Span::new(start, end),
+        };
+        assert_eq!(
+            program.errors,
+            [
+                SemaError::Unsupported { at: at(0, 12) },
+                SemaError::Unsupported { at: at(36, 40) },
+                SemaError::Manifest {
+                    file,
+                    error: ManifestError::DuplicateKey {
+                        at: Span::new(52, 64)
+                    }
+                },
+            ]
+        );
+        assert_eq!(program.package(id).manifest(), Err(Reported(())));
+
+        // With nothing else wrong the manifest is one, and the program has the error.
+        let (program, id) = package(&named("pins = ()"));
+        let file = program.files().ids().next().unwrap();
+        assert_eq!(
+            program.errors,
+            [SemaError::Unsupported {
+                at: Location {
+                    file,
+                    span: Span::new(0, 4)
+                }
+            }]
+        );
+        assert!(program.package(id).manifest().is_ok());
     }
 
     #[test]
     fn a_manifest_with_a_syntax_error_is_no_manifest() {
-        // The tree holds the error, so the program adds none.
-        for manifest in ["unsafe true", "unsafe =", "= true", "unsafe = true false"] {
+        // The tree holds the error, so the program adds none: a line that is no entry may be
+        // the one that names the package.
+        for manifest in [
+            "unsafe true",
+            "unsafe =",
+            "= true",
+            "unsafe = true false",
+            "name \"a.b\"",
+        ] {
             assert_eq!(manifest_errors(manifest), [], "{manifest}");
             let (program, _) = package(manifest);
             let file = program.files().ids().next().unwrap();
@@ -707,14 +868,29 @@ mod tests {
 
     #[test]
     fn an_error_prints_at_its_place() {
-        let (program, _) = package("unsafe = true\nname = 1\n");
-        let mut out = String::new();
-        for error in &program.errors {
-            error.diagnostic(&program).render(program.files(), &mut out);
-        }
+        let printed = |manifest: &str| {
+            let (program, _) = package(manifest);
+            let mut out = String::new();
+            for error in &program.errors {
+                error.diagnostic(&program).render(program.files(), &mut out);
+            }
+            out
+        };
         assert_eq!(
-            out,
-            "package.hype:2:1: error: a manifest has no key of this name\nname = 1\n^^^^\n"
+            printed("unsafe = true\ntitle = 1\n"),
+            "package.hype:2:1: error: a manifest has no key of this name\ntitle = 1\n^^^^^\n\
+             package.hype: error: a manifest states its package's name, as \
+             `name = \"mona.game\"`\n"
+        );
+        assert_eq!(
+            printed("name = \"game\"\n"),
+            "package.hype:1:8: error: a package's name is an owner and a package, as \
+             `\"mona.game\"`: each a lowercase letter, then lowercase letters, digits and `_`, \
+             32 at most\nname = \"game\"\n       ^^^^^^\n"
+        );
+        assert_eq!(
+            printed("name = \"a.b\"\nversion = 1\n"),
+            "package.hype:2:11: error: expected a string with no substitution\nversion = 1\n          ^\n"
         );
     }
 
@@ -731,7 +907,7 @@ mod tests {
 
     #[test]
     fn a_struct_lays_its_fields_out_in_the_order_declared() {
-        let (mut program, package) = package("");
+        let (mut program, package) = package(&named(""));
         let main = "
 struct Outer { a: u8, inner: Mixed, e: Empty, z: i64 }
 struct Empty { }
@@ -764,7 +940,7 @@ struct Node { a: u8, next: &Node, b: u8, back: &mut Outer }
 
     #[test]
     fn a_module_is_parsed_as_it_is_added() {
-        let (mut program, package) = package("");
+        let (mut program, package) = package(&named(""));
         let main = program.add_module(package, &["main"], file("src/main.hype", "fn main() { }"));
         let map = program.add_module(
             package,
@@ -795,7 +971,7 @@ struct Node { a: u8, next: &Node, b: u8, back: &mut Outer }
         assert_eq!(program.errors, []);
 
         // Another package may have a module at the same path.
-        let second = program.add_package(file("b/package.hype", ""));
+        let second = program.add_package(file("b/package.hype", "name = \"test.program\""));
         program.add_module(second, &["main"], file("b/src/main.hype", ""));
 
         // A panic names a module's file by the module's path, whatever name it was read
@@ -821,7 +997,7 @@ struct Node { a: u8, next: &Node, b: u8, back: &mut Outer }
     #[test]
     #[should_panic(expected = "a package has one module at a path")]
     fn two_modules_at_one_path_are_refused() {
-        let (mut program, package) = package("");
+        let (mut program, package) = package(&named(""));
         program.add_module(package, &["a", "b"], file("src/a/b.hype", ""));
         program.add_module(package, &["a", "b"], file("src/a/b.hype", ""));
     }
@@ -829,7 +1005,7 @@ struct Node { a: u8, next: &Node, b: u8, back: &mut Outer }
     #[test]
     #[should_panic(expected = "a module has a name")]
     fn a_module_without_a_name_is_refused() {
-        let (mut program, package) = package("");
+        let (mut program, package) = package(&named(""));
         program.add_module(package, &[], file("src/.hype", ""));
     }
 }

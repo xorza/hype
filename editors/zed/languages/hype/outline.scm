@@ -36,6 +36,7 @@
   name: (name) @name) @item
 
 (impl
+  "unsafe"? @context
   "impl" @context
   implemented: (_)? @name
   "for"? @context

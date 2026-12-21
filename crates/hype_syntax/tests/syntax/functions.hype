@@ -10,7 +10,7 @@ fn total[T: Shape, A](xs: &[T]) -> f32
 
 fn fill[T, comptime N: usize](buf: &mut Array[T, N])
 
-extern fn write(fd: i32, buf: *u8, len: usize) -> isize uses Out, std.io.Err
+unsafe extern fn write(fd: i32, buf: *u8, len: usize) -> isize uses Out, std.io.Err
 
 unsafe fn first(p: *u8) -> u8 { *p }
 

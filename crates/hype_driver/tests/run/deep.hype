@@ -1,7 +1,8 @@
 //- package
+name = "corpus.deep"
 unsafe = true
 //- main
-extern fn debug_i64(x: i64)
+unsafe extern fn debug_i64(x: i64)
 
 // Twice as deep as a compile-time run goes: a program that was asked for recurses as far as
 // its stack holds, in the interpreter as in its executable.

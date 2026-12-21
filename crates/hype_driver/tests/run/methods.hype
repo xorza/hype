@@ -1,9 +1,10 @@
 //- package
+name = "corpus.methods"
 unsafe = true
 //- main
 use shapes.Rect
 
-extern fn debug_i64(x: i64)
+unsafe extern fn debug_i64(x: i64)
 
 struct Counter { n: i64 }
 

@@ -49,6 +49,18 @@ err_items.hype:20:5: error: an item cannot stand inside a body
 err_items.hype:20:11: error: an attribute or `pub` cannot stand before this
     @test use a.b
           ^^^
+err_items.hype:25:25: error: expected a name, found a number
+fn marks(a: dyn Shape + 1, b: fn() + , c: i32)
+                        ^
+err_items.hype:25:38: error: expected a name, found `,`
+fn marks(a: dyn Shape + 1, b: fn() + , c: i32)
+                                     ^
+err_items.hype:26:1: error: expected an item, found `unsafe`
+unsafe pub impl V { }
+^^^^^^
+err_items.hype:27:13: error: expected `{`, found a name
+impl unsafe W { }
+            ^
 
 File
   items:
@@ -101,3 +113,16 @@ File
                   callee: Name inner
                   args:
                     Int 1
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=marks
+      params:
+        Param mutability=Shared name=a
+          ty: Dyn
+            ty: Name Shape
+        Param mutability=Shared name=b
+          ty: FnType asyncness=Plain
+        Param mutability=Shared name=c
+          ty: Name i32
+    Error
+    Impl safety=Safe
+      ty: Unsafe
+        body: Error W

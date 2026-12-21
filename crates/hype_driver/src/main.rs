@@ -2,7 +2,6 @@
 //! stages in order; each stage lives in its own `hype_*` crate and does no I/O.
 
 use std::env;
-use std::ffi::OsStr;
 use std::fs;
 use std::io::{self, Write};
 use std::panic;
@@ -68,7 +67,7 @@ fn run(command: Command) -> ExitCode {
             Ok(ExitCode::SUCCESS)
         }
         Command::Check { package } => checked(&package).map(|_| ExitCode::SUCCESS),
-        Command::Interpret { package } => program(&package).map(|(session, entry)| {
+        Command::Interpret { package } => program(&package).map(|(session, _, entry)| {
             let mut report = String::new();
             let status = session.interpret(entry, &mut io::stdout().lock(), &mut report);
             print(io::stderr(), &report);
@@ -112,7 +111,7 @@ fn checked(package: &Path) -> Result<(Session, PackageId), ExitCode> {
 /// Reads and checks a package whose program is to run, and finds where it starts. With
 /// anything wrong, no `fn main`, or what the compiler does not run yet, that is printed and
 /// the status is a failure.
-fn program(package: &Path) -> Result<(Session, DefId), ExitCode> {
+fn program(package: &Path) -> Result<(Session, PackageId, DefId), ExitCode> {
     let (session, id) = checked(package)?;
     let Some(entry) = session.entry(id) else {
         let main = package.join(Module::FOLDER).join("main");
@@ -125,7 +124,7 @@ fn program(package: &Path) -> Result<(Session, DefId), ExitCode> {
         print(io::stderr(), &refusal);
         return Err(ExitCode::FAILURE);
     }
-    Ok((session, entry))
+    Ok((session, id, entry))
 }
 
 /// Builds a package's program and writes its executable, whose path is returned. With
@@ -135,13 +134,11 @@ fn build(
     target: Option<Target>,
     output: Option<PathBuf>,
 ) -> Result<PathBuf, ExitCode> {
-    let (session, entry) = program(package)?;
+    let (session, id, entry) = program(package)?;
     let written = target_of(target, host::target()).and_then(|target| {
         let bytes = session.build(entry, target)?;
-        let path = match output {
-            Some(path) => path,
-            None => default_output(package, target)?,
-        };
+        let path =
+            output.unwrap_or_else(|| default_output(package, session.package_name(id), target));
         let failed = |source| BuildError::Output {
             path: path.clone(),
             source,
@@ -164,24 +161,10 @@ fn target_of(named: Option<Target>, host: Option<Target>) -> Result<Target, Buil
 }
 
 /// Where an executable goes when no path is named: `build/<target>/<package>` in the
-/// package's folder, the package being that folder's name.
-fn default_output(package: &Path, target: Target) -> Result<PathBuf, BuildError> {
-    let no_name = || BuildError::NoPackageName {
-        package: PathBuf::from(package),
-    };
-    let name = if let Some(name) = package.file_name() {
-        name.to_owned()
-    } else {
-        // `.` and `..` are no name: the folder has one where it is.
-        let folder = fs::canonicalize(package).map_err(|source| BuildError::Output {
-            path: PathBuf::from(package),
-            source,
-        })?;
-        let name = folder.file_name().map(OsStr::to_owned);
-        name.ok_or_else(no_name)?
-    };
+/// package's folder, `name` the package's part of the name its manifest declares.
+fn default_output(package: &Path, name: &str, target: Target) -> PathBuf {
     let package = package.strip_prefix(".").unwrap_or(package);
-    Ok(package.join("build").join(target.to_string()).join(name))
+    package.join("build").join(target.to_string()).join(name)
 }
 
 /// Runs an executable to its end, with this process's input and outputs, and gives its
@@ -222,17 +205,19 @@ mod tests {
     #[test]
     fn an_executable_goes_to_the_build_folder_of_its_package() {
         let linux = Target::from_name("aarch64-linux").unwrap();
-        let path = |package: &str| default_output(Path::new(package), linux).unwrap();
+        let path = |package: &str| default_output(Path::new(package), "game", linux);
+        // Under the package's name, whatever its folder's is.
         assert_eq!(
             path("games/pong"),
-            Path::new("games/pong/build/aarch64-linux/pong")
+            Path::new("games/pong/build/aarch64-linux/game")
         );
-        assert_eq!(path("./pong"), Path::new("pong/build/aarch64-linux/pong"));
-        // The current folder's name is the system's to say: this crate's, in a test.
-        assert_eq!(path("."), Path::new("build/aarch64-linux/hype_driver"));
+        assert_eq!(path("./pong"), Path::new("pong/build/aarch64-linux/game"));
+        assert_eq!(path("."), Path::new("build/aarch64-linux/game"));
+        assert_eq!(path("src/.."), Path::new("src/../build/aarch64-linux/game"));
+        let macos = Target::from_name("aarch64-macos").unwrap();
         assert_eq!(
-            path("src/.."),
-            Path::new("src/../build/aarch64-linux/hype_driver")
+            default_output(Path::new("pong"), "std", macos),
+            Path::new("pong/build/aarch64-macos/std")
         );
     }
 }

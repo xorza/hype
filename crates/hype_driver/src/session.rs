@@ -127,6 +127,14 @@ impl Session {
         Some(out)
     }
 
+    /// The package's part of the name a package's manifest declares, which names its
+    /// executable. For a program that is checked and has no error.
+    pub(crate) fn package_name(&self, package: PackageId) -> &str {
+        let manifest = self.program.package(package).manifest();
+        let manifest = manifest.expect("a program with no error has its manifests");
+        manifest.name().package()
+    }
+
     /// The function a package's program starts at, where it has one. For a program that is
     /// checked.
     pub(crate) fn entry(&self, package: PackageId) -> Option<DefId> {
@@ -162,7 +170,7 @@ impl Session {
             ),
             InterpretError::NoExtern { callee } => writeln!(
                 report,
-                "error: the interpreter has no `extern fn {}` of these types",
+                "error: the interpreter has no external function `{}` of these types",
                 self.program.name(callee)
             ),
             InterpretError::Output(error) => {
@@ -191,7 +199,7 @@ impl Session {
                 format!("error: no code is generated for `{target}` yet")
             }
             BuildError::Codegen(CodegenError::NoExtern { callee }) => format!(
-                "error: an executable has no `extern fn {}` of these types",
+                "error: an executable has no external function `{}` of these types",
                 self.program.name(*callee)
             ),
             BuildError::Codegen(CodegenError::FrameTooLarge { def }) => {
@@ -201,10 +209,6 @@ impl Session {
                 format!("error: `{}` is more than 1 MiB of code", path(*def))
             }
             BuildError::Link(error) => format!("error: {error}"),
-            BuildError::NoPackageName { package } => format!(
-                "{}: error: the folder has no name for its executable: `--output` names one",
-                package.display()
-            ),
             BuildError::Output { path, source } => {
                 format!("{}: error: {source}", path.display())
             }
@@ -240,7 +244,7 @@ impl Session {
                 callee: call.callee,
             };
             // The one function the interpreter answers until a library can print:
-            // `extern fn debug_i64(x: i64)`.
+            // `unsafe extern fn debug_i64(x: i64)`.
             let &[
                 Value::Int {
                     ty: Self::I64,

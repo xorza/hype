@@ -1,3 +1,8 @@
+unsafe impl Arena { }
+unsafe impl Send for Arena { }
+
+fn marks(a: &fn(&mut i32) + Sync, b: &dyn Shape + Send) { }
+
 fn types(a: &dyn Shape, b: *u8, c: [u8], d: (x: i32), e: fn(i32) -> i32, f: Str, g: Option) { }
 
 fn main() {

@@ -29,3 +29,10 @@ impl Clock for SystemClock {
 
 impl[T, comptime N: usize] Index[usize] for Array[T, N] {
 }
+
+unsafe impl Send for Arena {}
+
+@test
+unsafe impl[T] Sync for Shared[T] {
+    fn get(self: &Self) -> &T { self.value }
+}

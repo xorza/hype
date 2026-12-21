@@ -1,7 +1,8 @@
 //- package
+name = "corpus.floats"
 unsafe = true
 //- main
-extern fn debug_i64(x: i64)
+unsafe extern fn debug_i64(x: i64)
 
 fn expect(ok: bool, id: i64) {
     if ok { unsafe { debug_i64(id) } } else { unsafe { debug_i64(-id) } }

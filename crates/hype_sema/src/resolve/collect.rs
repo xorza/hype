@@ -46,15 +46,17 @@ impl Collector<'_> {
         match self.program.asts[file].node(item) {
             Node::Impl {
                 attributes,
+                safety,
                 generics,
                 implemented,
                 items,
                 ..
             } => {
-                // What its functions mean is not known under a marker, with parameters or
-                // as a trait's, so none of them is declared.
+                // What its functions mean is not known under a marker, under `unsafe`, with
+                // parameters or as a trait's, so none of them is declared.
                 let first = |list: NodeList| (!list.is_empty()).then(|| self.nth(module, list, 0));
                 if let Some(node) = first(attributes)
+                    .or_else(|| (safety == Safety::Unsafe).then_some(item))
                     .or_else(|| first(generics))
                     .or(implemented)
                 {
@@ -110,8 +112,7 @@ impl Collector<'_> {
                     self.program.errors.push(unsupported);
                     return;
                 }
-                // An external function is called in an `unsafe` block with the mark and
-                // without it; one of the program's own with it is not checked yet, nor is
+                // A function of the program's own under `unsafe` is not checked yet, nor is
                 // one that waits.
                 if (safety, linkage) == (Safety::Unsafe, Linkage::Own)
                     || asyncness == Asyncness::Async

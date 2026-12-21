@@ -99,9 +99,12 @@ fn every_error_of_a_package_prints_in_one_order() {
 errors/package.hype:1:10: error: expected `true` or `false`
 unsafe = maybe
          ^^^^^
-errors/package.hype:2:1: error: a manifest has no key of this name
+errors/package.hype:2:8: error: a package's name is an owner and a package, as `\"mona.game\"`: each a lowercase letter, then lowercase letters, digits and `_`, 32 at most
 name = \"game\"
-^^^^
+       ^^^^^^
+errors/package.hype:3:1: error: a manifest has no key of this name
+title = \"Game\"
+^^^^^
 errors/src/a.hype:2:19: error: expected `,` or `)`, found the end of the line
     let x = (1 + 2
                   ^
@@ -221,7 +224,10 @@ const fn programs(folder: &Path) -> Corpus<'_> {
 fn package(group: &str, case: &str, text: &str) -> (String, PathBuf) {
     let name = case.strip_suffix(".hype").unwrap();
     let fixture = Fixture::parse(text, "main");
-    let mut files = vec![(String::from("package.hype"), "")];
+    // A case that states no manifest is the package of its name, and one that does names it
+    // so too: its executable is looked for under that name.
+    let manifest = format!("name = \"corpus.{name}\"\n");
+    let mut files = vec![(String::from("package.hype"), manifest.as_str())];
     for &(module, text) in fixture.files() {
         if module == "package" {
             files[0].1 = text;
@@ -362,10 +368,10 @@ fn executable(path: &Path, mark: &[u8]) -> Vec<u8> {
 #[test]
 fn an_executable_is_written_where_it_is_asked_for() {
     let files: [(&str, &[u8]); 2] = [
-        ("package.hype", b"unsafe = true"),
+        ("package.hype", b"name = \"mona.game\"\nunsafe = true"),
         (
             "src/main.hype",
-            b"extern fn debug_i64(x: i64)\nfn main() {\n    unsafe { debug_i64(7) }\n}",
+            b"unsafe extern fn debug_i64(x: i64)\nfn main() {\n    unsafe { debug_i64(7) }\n}",
         ),
     ];
     let silent = Run {
@@ -377,9 +383,10 @@ fn an_executable_is_written_where_it_is_asked_for() {
         let above = folder("build_outputs", &[]);
         let package = folder("build_outputs/pong", &files);
 
-        // In the package's `build`, under the target and the package's name, whether the
-        // package is named from above or is the current folder.
-        let built = package.join("build").join(target).join("pong");
+        // In the package's `build`, under the target and the package's part of the name its
+        // manifest declares, which its folder's is not, whether the package is named from
+        // above or is the current folder.
+        let built = package.join("build").join(target).join("game");
         assert_eq!(hype(&above, &["build", "pong", "--target", target]), silent);
         let first = executable(&built, mark);
         fs::remove_dir_all(package.join("build")).unwrap();
@@ -426,10 +433,10 @@ fn a_program_runs_from_inside_its_package() {
     let package = folder(
         "interpret_inside",
         &[
-            ("package.hype", b"unsafe = true"),
+            ("package.hype", b"name = \"mona.game\"\nunsafe = true"),
             (
                 "src/main.hype",
-                b"extern fn debug_i64(x: i64)\nfn main() {\n    unsafe { debug_i64(7 / (7 - 7)) }\n}",
+                b"unsafe extern fn debug_i64(x: i64)\nfn main() {\n    unsafe { debug_i64(7 / (7 - 7)) }\n}",
             ),
         ],
     );
@@ -446,7 +453,10 @@ fn a_program_runs_from_inside_its_package() {
     }
     let empty = folder(
         "interpret_no_main",
-        &[("package.hype", b""), ("src/a.hype", b"")],
+        &[
+            ("package.hype", b"name = \"mona.game\""),
+            ("src/a.hype", b""),
+        ],
     );
     assert_eq!(
         hype(&empty, &["interpret"]),
@@ -493,14 +503,14 @@ fn a_package_that_cannot_be_read_says_which_file() {
     let no_manifest = folder("no_manifest", &[("src/main.hype", b"")]);
     assert_not_loaded(&no_manifest, "package.hype: error: ");
 
-    let no_src = folder("no_src", &[("package.hype", b"")]);
+    let no_src = folder("no_src", &[("package.hype", b"name = \"mona.game\"")]);
     assert_not_loaded(&no_src, "src: error: ");
 
     // 0xff is in no UTF-8 text.
     let not_text = folder(
         "not_text",
         &[
-            ("package.hype", b""),
+            ("package.hype", b"name = \"mona.game\""),
             ("src/a/main.hype", b"fn main() { }\xff"),
         ],
     );
@@ -517,7 +527,7 @@ fn folders_nest_to_a_bound() {
     let at_bound = folder(
         "depth_32",
         &[
-            ("package.hype", b""),
+            ("package.hype", b"name = \"mona.game\""),
             (&format!("{}/deep.hype", nested(32)), wrong),
         ],
     );
@@ -535,7 +545,7 @@ fn folders_nest_to_a_bound() {
     let past_bound = folder(
         "depth_33",
         &[
-            ("package.hype", b""),
+            ("package.hype", b"name = \"mona.game\""),
             (&format!("{}/deep.hype", nested(33)), wrong),
         ],
     );

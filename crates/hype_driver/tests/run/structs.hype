@@ -1,7 +1,8 @@
 //- package
+name = "corpus.structs"
 unsafe = true
 //- main
-extern fn debug_i64(x: i64)
+unsafe extern fn debug_i64(x: i64)
 
 struct Pair { x: i64, y: i64 }
 // 3 bytes, then 9, 27 and 81 of them with no padding: a move of words, then of what is left.

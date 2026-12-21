@@ -15,7 +15,7 @@ impl Player {
     fn other(self: &Other) { }
     fn late(amount: i32, self: &Self) { }
     fn twice(self: &&Self) { }
-    extern fn open(fd: i32) -> i32
+    unsafe extern fn open(fd: i32) -> i32
     struct Inner { }
 }
 

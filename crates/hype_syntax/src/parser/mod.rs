@@ -385,6 +385,7 @@ impl<'a> Parser<'a> {
     /// Whether an item starts here, and no statement.
     pub(super) fn at_item(&self) -> bool {
         match self.kind() {
+            T::KwUnsafe if self.nth(1) == T::KwImpl => true,
             T::KwFn | T::KwAsync | T::KwUnsafe | T::KwExtern => self.at_function(),
             T::KwStruct
             | T::KwEnum
@@ -471,6 +472,14 @@ impl<'a> Parser<'a> {
         let visibility = self.visibility();
         let before_words = self.pos;
         let words = self.words(visibility);
+        let has_words = self.pos > before_words;
+        // `unsafe impl`: the mark is the block's, where a function's is one of its words.
+        let impl_safety = if self.at(T::KwUnsafe) && self.nth(1) == T::KwImpl {
+            self.bump();
+            Safety::Unsafe
+        } else {
+            Safety::Safe
+        };
         let kind = self.kind();
         // An item that takes no attribute, and one that takes no `pub` either.
         let unmarkable = match kind {
@@ -485,14 +494,14 @@ impl<'a> Parser<'a> {
         match kind {
             T::KwFn => self.function(start, attributes, words),
             // After `extern`, which starts nothing but a function.
-            _ if self.pos > before_words => {
+            _ if has_words => {
                 self.expected(Expected::Token(T::KwFn));
                 self.error_line(start)
             }
             T::KwStruct | T::KwEnum | T::KwTrait | T::KwEffect => {
                 self.type_item(start, attributes, visibility)
             }
-            T::KwImpl => self.implementation(start, attributes),
+            T::KwImpl => self.implementation(start, attributes, impl_safety),
             T::KwUse => {
                 self.bump();
                 let path = self.postfix();
@@ -615,6 +624,21 @@ impl<'a> Parser<'a> {
         self.list_finish(mark)
     }
 
+    /// `+ Send + Sync`, or nothing: the names that end a `fn` type and a `dyn Trait`. A `+`
+    /// there is the type's and no operator's.
+    pub(super) fn marks(&mut self) -> NodeList {
+        let mark = self.scratch.len();
+        while self.eat(T::Plus) {
+            let start = self.pos;
+            if self.name().is_none() {
+                break;
+            }
+            let name = self.finish(start, Node::Name);
+            self.scratch.push(name);
+        }
+        self.list_finish(mark)
+    }
+
     /// An effect of a `uses` list: how it is passed, then its path.
     fn used_effect(&mut self) -> NodeId {
         let start = self.pos;
@@ -682,7 +706,7 @@ impl<'a> Parser<'a> {
         self.list_finish(mark)
     }
 
-    fn implementation(&mut self, start: u32, attributes: NodeList) -> NodeId {
+    fn implementation(&mut self, start: u32, attributes: NodeList, safety: Safety) -> NodeId {
         self.bump();
         // A `[` here is always the block's generics, so a slice type is implemented as
         // `impl[T] [T]`.
@@ -696,6 +720,7 @@ impl<'a> Parser<'a> {
         let items = self.item_body();
         let node = Node::Impl {
             attributes,
+            safety,
             generics,
             implemented,
             ty,

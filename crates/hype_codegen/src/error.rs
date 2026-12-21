@@ -6,7 +6,7 @@ use hype_target::Target;
 pub enum CodegenError {
     /// No code is generated for the target yet.
     Unsupported(Target),
-    /// A call of an `extern fn` that nothing provides, by its name or its types: a program
+    /// A call of an external function that nothing provides, by its name or its types: a program
     /// links no library yet.
     NoExtern { callee: DefId },
     /// A function whose locals, with what its calls pass, are 16 MiB or more.
