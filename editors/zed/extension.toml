@@ -9,20 +9,20 @@ repository = "https://github.com/xorza/hype"
 # `rev`: the commit of the grammars' last change (`editors/AGENTS.md`).
 [grammars.hype]
 repository = "https://github.com/xorza/hype"
-rev = "df5f71a9f1d6e3516a946682f3b7e5a0aaf4a69f"
+rev = "5b949df6629ff52be49914b346fdc71ecca74f05"
 path = "editors/tree-sitter-hype"
 
 [grammars.hype_ast]
 repository = "https://github.com/xorza/hype"
-rev = "df5f71a9f1d6e3516a946682f3b7e5a0aaf4a69f"
+rev = "5b949df6629ff52be49914b346fdc71ecca74f05"
 path = "editors/tree-sitter-hype-ast"
 
 [grammars.hype_mir]
 repository = "https://github.com/xorza/hype"
-rev = "df5f71a9f1d6e3516a946682f3b7e5a0aaf4a69f"
+rev = "5b949df6629ff52be49914b346fdc71ecca74f05"
 path = "editors/tree-sitter-hype-mir"
 
 [grammars.hype_hir]
 repository = "https://github.com/xorza/hype"
-rev = "df5f71a9f1d6e3516a946682f3b7e5a0aaf4a69f"
+rev = "5b949df6629ff52be49914b346fdc71ecca74f05"
 path = "editors/tree-sitter-hype-hir"
