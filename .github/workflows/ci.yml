@@ -1,0 +1,68 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new push cancels the older run of its branch or pull request: only the latest commit's result
+# is read.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# `xorza/rust-ci` holds the steps each repository and OS shares. Its actions read bash, and a `run`
+# gets `pipefail` only from a named shell.
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  gate:
+    name: gate (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-26.04, macos-26, windows-2025]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: xorza/rust-ci/setup@9e0f2bdcf19159d1b0672db25a5a539ae613087f # v1
+      - uses: xorza/rust-ci/crash-capture@9e0f2bdcf19159d1b0672db25a5a539ae613087f # v1
+      # The gate of AGENTS.md, one step per command. Each runs past an earlier failure, so one run
+      # reports every lane. `--locked` goes before the alias, as an alias's own arguments end with
+      # clippy's.
+      - run: cargo fmt --all --check
+      - if: ${{ !cancelled() }}
+        run: cargo --locked gate-lint
+      - if: ${{ !cancelled() }}
+        run: cargo --locked gate-ship
+      - if: ${{ !cancelled() }}
+        run: cargo --locked gate-doc
+      # The build apart from the run, so each shows its own time.
+      - if: ${{ !cancelled() }}
+        run: cargo --locked gate-test --no-run
+      - uses: xorza/rust-ci/test@9e0f2bdcf19159d1b0672db25a5a539ae613087f # v1
+        if: ${{ !cancelled() }}
+        timeout-minutes: 30
+        with:
+          command: cargo --locked gate-test
+      - uses: xorza/rust-ci/failure-report@9e0f2bdcf19159d1b0672db25a5a539ae613087f # v1
+        if: failure()
+
+  workflows:
+    name: workflow checks
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: xorza/rust-ci/workflow-check@9e0f2bdcf19159d1b0672db25a5a539ae613087f # v1

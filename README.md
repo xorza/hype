@@ -1,0 +1,23 @@
+# Hyperion
+
+A safe, strictly typed, compiled programming language with effects in every signature, no global
+state and comptime metaprogramming. Its compiler, `hype`, is one executable with its own backend.
+
+[`DESIGN.md`](DESIGN.md) describes the language.
+
+## Build
+
+```
+cargo build --bin hype
+```
+
+`rust-toolchain.toml` pins the Rust compiler; rustup installs it on first use.
+
+## License
+
+Licensed under either of
+
+- [Apache License, Version 2.0](LICENSE-APACHE)
+- [MIT license](LICENSE-MIT)
+
+at your option.
