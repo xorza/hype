@@ -1,6 +1,6 @@
 File
   items:
-    Fn visibility=Private linkage=Own name=adds_numbers
+    Fn visibility=Private safety=Safe linkage=Own name=adds_numbers
       attributes:
         Attribute
           value: Name test
@@ -40,14 +40,14 @@ File
         TypeParam name=T
       variants:
         Variant name=None
-    Fn visibility=Private linkage=Own name=size_of
+    Fn visibility=Private safety=Safe linkage=Own name=size_of
       attributes:
         Attribute
           value: Name intrinsic
       generics:
         TypeParam name=T
       ret: Name usize
-    Fn visibility=Private linkage=Own name=syscall
+    Fn visibility=Private safety=Safe linkage=Own name=syscall
       attributes:
         Attribute
           value: Name intrinsic

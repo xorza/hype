@@ -16,7 +16,7 @@ err_expressions.hype:9:12: error: expected the end of the line, found `,`
 
 File
   items:
-    Fn visibility=Private linkage=Own name=f
+    Fn visibility=Private safety=Safe linkage=Own name=f
       body: Block
         statements:
           Let

@@ -1,5 +1,5 @@
 use hype_collections::index;
-use hype_syntax::{Linkage, Node, NodeId};
+use hype_syntax::{Linkage, Node, NodeId, Safety};
 
 use crate::program::Program;
 use crate::program::builtin::Builtin;
@@ -35,6 +35,7 @@ impl Collector<'_> {
         let (kind, name, visibility) = match ast.node(item) {
             Node::Fn {
                 visibility,
+                safety,
                 linkage,
                 name,
                 ..
@@ -43,6 +44,12 @@ impl Collector<'_> {
                     Linkage::Own => DefKind::Fn,
                     Linkage::Extern => DefKind::ExternFn,
                 };
+                // An external function is called in an `unsafe` block with the mark and
+                // without it; one of the program's own with it is not checked yet.
+                if (safety, linkage) == (Safety::Unsafe, Linkage::Own) {
+                    let at = self.program.token_location(file, name);
+                    self.program.errors.push(SemaError::Unsupported { at });
+                }
                 (kind, name, visibility)
             }
             Node::Struct {

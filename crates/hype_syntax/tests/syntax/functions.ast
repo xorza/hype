@@ -1,6 +1,6 @@
 File
   items:
-    Fn visibility=Private linkage=Own name=area
+    Fn visibility=Private safety=Safe linkage=Own name=area
       params:
         Param mutability=Shared name=w
           ty: Name i32
@@ -12,12 +12,12 @@ File
           Binary op=Mul
             lhs: Name w
             rhs: Name h
-    Fn visibility=Private linkage=Own name=count
+    Fn visibility=Private safety=Safe linkage=Own name=count
       params:
         Param mutability=Mutable name=n
           ty: Name i32
       ret: Name i32
-    Fn visibility=Public linkage=Own name=load
+    Fn visibility=Public safety=Safe linkage=Own name=load
       params:
         Param mutability=Shared name=path
           ty: Unary op=Ref
@@ -36,7 +36,7 @@ File
             callee: Name parse
             args:
               Name path
-    Fn visibility=Private linkage=Own name=total
+    Fn visibility=Private safety=Safe linkage=Own name=total
       generics:
         TypeParam name=T
           bound: Name Shape
@@ -48,7 +48,7 @@ File
               items:
                 Name T
       ret: Name f32
-    Fn visibility=Private linkage=Own name=fill
+    Fn visibility=Private safety=Safe linkage=Own name=fill
       generics:
         TypeParam name=T
         ValueParam name=N
@@ -61,7 +61,7 @@ File
               args:
                 Name T
                 Name N
-    Fn visibility=Private linkage=Extern name=write
+    Fn visibility=Private safety=Safe linkage=Extern name=write
       params:
         Param mutability=Shared name=fd
           ty: Name i32
@@ -73,5 +73,20 @@ File
       ret: Name isize
       uses:
         Name Out
-    Fn visibility=Private linkage=Own name=main
+    Fn visibility=Private safety=Unsafe linkage=Own name=first
+      params:
+        Param mutability=Shared name=p
+          ty: Unary op=Deref
+            operand: Name u8
+      ret: Name u8
+      body: Block
+        statements:
+          Unary op=Deref
+            operand: Name p
+    Fn visibility=Public safety=Unsafe linkage=Extern name=close
+      params:
+        Param mutability=Shared name=fd
+          ty: Name i32
+      ret: Name i32
+    Fn visibility=Private safety=Safe linkage=Own name=main
       body: Block

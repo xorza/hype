@@ -4,6 +4,8 @@ extern fn body() { }
 
 fn none()
 
+unsafe fn first(p: i32) -> i32 { p }
+
 fn main() {
     unsafe {
         write(1).drop()

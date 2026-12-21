@@ -50,6 +50,8 @@ pub enum SyntaxErrorKind {
     },
     /// An attribute or `pub` before an item that takes neither.
     Unmarkable,
+    /// An item where a statement stands, in a body.
+    ItemInBody,
     /// `a < b < c`: comparisons do not chain.
     ChainedComparison,
     /// Brackets, blocks and operators nested past the parser's bound, or a chain of operators
@@ -107,6 +109,7 @@ impl SyntaxErrorKind {
             }
             Self::FloatSuffixOnPrefixed => "a float type cannot follow a number with a base prefix",
             Self::Unmarkable => "an attribute or `pub` cannot stand before this",
+            Self::ItemInBody => "an item cannot stand inside a body",
             Self::ChainedComparison => "comparisons do not chain: put one of them in parentheses",
             Self::TooDeep => {
                 return alloc::format!(

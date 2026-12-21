@@ -1,6 +1,6 @@
 File
   items:
-    Fn visibility=Private linkage=Own name=each
+    Fn visibility=Private safety=Safe linkage=Own name=each
       params:
         Param mutability=Shared name=self
           ty: Unary op=Ref
@@ -14,7 +14,7 @@ File
               params:
                 Unary op=Ref
                   operand: Name T
-    Fn visibility=Private linkage=Own name=for_each
+    Fn visibility=Private safety=Safe linkage=Own name=for_each
       params:
         Param mutability=Shared name=self
           ty: Unary op=Ref
@@ -28,11 +28,11 @@ File
               params:
                 Unary op=Ref
                   operand: Name T
-    Fn visibility=Private linkage=Own name=run
+    Fn visibility=Private safety=Safe linkage=Own name=run
       params:
         Param mutability=Shared name=f
           ty: FnType
-    Fn visibility=Private linkage=Own name=timed
+    Fn visibility=Private safety=Safe linkage=Own name=timed
       generics:
         TypeParam name=R
       params:
@@ -46,7 +46,7 @@ File
       uses:
         Name Clock
         Name Out
-    Fn visibility=Private linkage=Own name=both
+    Fn visibility=Private safety=Safe linkage=Own name=both
       params:
         Param mutability=Shared name=f
           ty: FnType
@@ -59,7 +59,7 @@ File
           ty: FnType
             uses:
               Name Out
-    Fn visibility=Private linkage=Own name=pair
+    Fn visibility=Private safety=Safe linkage=Own name=pair
       params:
         Param mutability=Shared name=p
           ty: Bracket
@@ -116,7 +116,7 @@ File
               FnType
                 uses:
                   Name Out
-    Fn visibility=Private linkage=Own name=f
+    Fn visibility=Private safety=Safe linkage=Own name=f
       body: Block
         statements:
           Call

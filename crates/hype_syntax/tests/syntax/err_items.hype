@@ -4,3 +4,15 @@ fn f() { }
 x = 5
 fn g() { } fn h() { }
 extern struct S {}
+unsafe struct U {}
+pub unsafe extern struct T {}
+fn outer() {
+    struct S { }
+    fn inner(a: i32) -> i32 {
+        a
+    }
+    pub unsafe fn other() { }
+    @test use a.b
+    let f = fn(i32) -> i32
+    unsafe { inner(1) }
+}

@@ -141,6 +141,15 @@ tags! {
 }
 
 tags! {
+    /// Whether a function is called only in an `unsafe` block.
+    Safety {
+        Safe,
+        /// `unsafe fn`
+        Unsafe,
+    }
+}
+
+tags! {
     /// Whose code a function is.
     Linkage {
         Own,
@@ -263,6 +272,7 @@ nodes! {
     Fn {
         attributes: NodeList,
         visibility: Visibility,
+        safety: Safety,
         linkage: Linkage,
         name: TokenId,
         generics: NodeList,

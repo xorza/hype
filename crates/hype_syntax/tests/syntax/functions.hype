@@ -12,5 +12,9 @@ fn fill[T, comptime N: usize](buf: &mut Array[T, N])
 
 extern fn write(fd: i32, buf: *u8, len: usize) -> isize uses Out
 
+unsafe fn first(p: *u8) -> u8 { *p }
+
+pub unsafe extern fn close(fd: i32) -> i32
+
 fn main() {
 }

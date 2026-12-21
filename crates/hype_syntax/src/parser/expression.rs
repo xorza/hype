@@ -85,6 +85,11 @@ impl Parser<'_> {
     pub(super) fn statement(&mut self) -> NodeId {
         let start = self.pos;
         match self.kind() {
+            // Read whole, so the one mistake is one error and the body goes on after it.
+            _ if self.at_item() => {
+                self.error(SyntaxErrorKind::ItemInBody);
+                self.item()
+            }
             T::KwLet => {
                 self.bump();
                 let pattern = self.pattern();

@@ -111,6 +111,8 @@ class Dumper:
                     assert ty.startswith("Option"), f"{kind}.{name} is missing"
             elif ty == "Visibility":
                 line += f" {name}={'Public' if 'pub' in tokens else 'Private'}"
+            elif ty == "Safety":
+                line += f" {name}={'Unsafe' if 'unsafe' in tokens else 'Safe'}"
             elif ty == "Linkage":
                 line += f" {name}={'Extern' if 'extern' in tokens else 'Own'}"
             elif ty == "Mutability":
@@ -184,7 +186,8 @@ def compiler_words(syntax: Path) -> set[str]:
 def compiler_operators(sema: Path) -> list[str]:
     """The variants of `BinOp`, `UnOp` and `LogicOp`, which `Hir::dump` writes as kinds."""
     found = []
-    for file, enum in [("bin_op.rs", "BinOp"), ("un_op.rs", "UnOp"), ("hir.rs", "LogicOp")]:
+    files = [("value/bin_op.rs", "BinOp"), ("value/un_op.rs", "UnOp"), ("hir.rs", "LogicOp")]
+    for file, enum in files:
         text = (sema / "src" / file).read_text()
         body = re.search(rf"enum {enum} \{{(.*?)\n\}}", text, re.S)
         assert body, f"enum {enum} in {file}"

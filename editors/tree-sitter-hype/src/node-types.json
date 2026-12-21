@@ -4440,6 +4440,16 @@
           }
         ]
       },
+      "safety": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "unsafe",
+            "named": false
+          }
+        ]
+      },
       "uses": {
         "multiple": true,
         "required": false,

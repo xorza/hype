@@ -166,6 +166,7 @@ module.exports = grammar({
       seq(
         optional($._attributes),
         optional(field("visibility", "pub")),
+        optional(field("safety", "unsafe")),
         optional(field("linkage", "extern")),
         "fn",
         field("name", $.name),

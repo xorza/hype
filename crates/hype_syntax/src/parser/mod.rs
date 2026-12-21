@@ -4,7 +4,7 @@ use hype_collections::{Id, index};
 
 use crate::ast::Ast;
 use crate::error::{Expected, SyntaxError, SyntaxErrorKind};
-use crate::node::{Linkage, Mutability, Node, NodeId, NodeList, Shown, Visibility};
+use crate::node::{Linkage, Mutability, Node, NodeId, NodeList, Safety, Shown, Visibility};
 use crate::token::{TokenId, TokenKind as T};
 
 mod expression;
@@ -101,20 +101,7 @@ impl<'a> Parser<'a> {
                 break;
             }
             let before = self.pos;
-            let is_item = matches!(
-                self.kind(),
-                T::KwFn
-                    | T::KwStruct
-                    | T::KwEnum
-                    | T::KwTrait
-                    | T::KwEffect
-                    | T::KwImpl
-                    | T::KwUse
-                    | T::KwExtern
-                    | T::KwPub
-                    | T::At
-            );
-            let node = if is_item {
+            let node = if self.at_item() {
                 self.item()
             } else {
                 self.statement()
@@ -373,7 +360,40 @@ impl<'a> Parser<'a> {
         }
     }
 
-    fn item(&mut self) -> NodeId {
+    /// Whether an item starts here, and no statement. `fn` starts a function before a name
+    /// and a type before `(`.
+    pub(super) fn at_item(&self) -> bool {
+        match self.kind() {
+            T::KwFn => self.nth(1) == T::Ident,
+            T::KwUnsafe => self.at_unsafe_function(),
+            T::KwStruct
+            | T::KwEnum
+            | T::KwTrait
+            | T::KwEffect
+            | T::KwImpl
+            | T::KwUse
+            | T::KwExtern
+            | T::KwPub
+            | T::At => true,
+            _ => false,
+        }
+    }
+
+    /// Whether `unsafe` here marks a function: before anything else it opens a block.
+    fn at_unsafe_function(&self) -> bool {
+        self.at(T::KwUnsafe) && matches!(self.nth(1), T::KwFn | T::KwExtern)
+    }
+
+    fn safety(&mut self) -> Safety {
+        if self.at_unsafe_function() {
+            self.bump();
+            Safety::Unsafe
+        } else {
+            Safety::Safe
+        }
+    }
+
+    pub(super) fn item(&mut self) -> NodeId {
         self.nested(Self::item_unguarded)
     }
 
@@ -382,6 +402,7 @@ impl<'a> Parser<'a> {
         let attributes = self.attributes();
         let marked = self.pos > start;
         let visibility = self.visibility();
+        let safety = self.safety();
         let kind = self.kind();
         // An item that takes no attribute, and one that takes no `pub` either.
         let unmarkable = match kind {
@@ -394,11 +415,11 @@ impl<'a> Parser<'a> {
             self.error(SyntaxErrorKind::Unmarkable);
         }
         match kind {
-            T::KwFn => self.function(start, attributes, visibility, Linkage::Own),
+            T::KwFn => self.function(start, attributes, visibility, safety, Linkage::Own),
             T::KwExtern => {
                 self.bump();
                 if self.at(T::KwFn) {
-                    self.function(start, attributes, visibility, Linkage::Extern)
+                    self.function(start, attributes, visibility, safety, Linkage::Extern)
                 } else {
                     self.expected(Expected::Token(T::KwFn));
                     self.error_line(start)
@@ -435,6 +456,7 @@ impl<'a> Parser<'a> {
         start: u32,
         attributes: NodeList,
         visibility: Visibility,
+        safety: Safety,
         linkage: Linkage,
     ) -> NodeId {
         self.bump();
@@ -453,6 +475,7 @@ impl<'a> Parser<'a> {
         let function = Node::Fn {
             attributes,
             visibility,
+            safety,
             linkage,
             name,
             generics,

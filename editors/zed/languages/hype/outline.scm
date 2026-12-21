@@ -2,6 +2,7 @@
 
 (fn
   "pub"? @context
+  "unsafe"? @context
   "extern"? @context
   "fn" @context
   name: (name) @name) @item
