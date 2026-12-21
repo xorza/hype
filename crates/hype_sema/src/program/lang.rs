@@ -10,10 +10,11 @@ use crate::program::def::{DefId, DefKind};
 pub(crate) enum LangItem {
     Option,
     Result,
+    Copy,
 }
 
 impl LangItem {
-    const ALL: [Self; 2] = [Self::Option, Self::Result];
+    const ALL: [Self; 3] = [Self::Option, Self::Result, Self::Copy];
 
     /// The item a marker names by `name`, as `option` in `@lang(option)`.
     pub(crate) fn from_marker(name: &str) -> Option<Self> {
@@ -25,6 +26,7 @@ impl LangItem {
         match self {
             Self::Option => "option",
             Self::Result => "result",
+            Self::Copy => "copy",
         }
     }
 
@@ -33,6 +35,7 @@ impl LangItem {
         match self {
             Self::Option => "Option",
             Self::Result => "Result",
+            Self::Copy => "Copy",
         }
     }
 
@@ -40,14 +43,17 @@ impl LangItem {
     pub(crate) const fn kind(self) -> DefKind {
         match self {
             Self::Option | Self::Result => DefKind::Enum,
+            Self::Copy => DefKind::Trait,
         }
     }
 
-    /// The type parameters of an enum, by the names its shape is told with.
+    /// The type parameters of an enum, or of a trait besides `Self`, by the names its shape
+    /// is told with.
     pub(crate) const fn params(self) -> &'static [&'static str] {
         match self {
             Self::Option => &["T"],
             Self::Result => &["T", "E"],
+            Self::Copy => &[],
         }
     }
 
@@ -74,6 +80,7 @@ impl LangItem {
                     holds: Some(1),
                 },
             ],
+            Self::Copy => &[],
         }
     }
 
@@ -86,6 +93,7 @@ impl LangItem {
         match self {
             Self::Option => 0,
             Self::Result => 1,
+            Self::Copy => 2,
         }
     }
 }
@@ -99,13 +107,24 @@ pub(crate) struct LangVariant {
 }
 
 /// A lang item's shape: `` `Option[T]` has the variants `Some`, with one field of type `T`,
-/// and `None`, with none ``.
+/// and `None`, with none ``, or `` `Copy` is a trait with no parameter and no item ``.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct LangShape(LangItem);
 
 impl fmt::Display for LangShape {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let item = self.0;
+        if item.kind() == DefKind::Trait {
+            debug_assert!(
+                item.params().is_empty(),
+                "no lang trait has a parameter yet"
+            );
+            return write!(
+                f,
+                "`{}` is a trait with no parameter and no item",
+                item.name()
+            );
+        }
         write!(
             f,
             "`{}[{}]` has the variants ",
@@ -229,6 +248,10 @@ mod tests {
             LangItem::Result.shape().to_string(),
             "`Result[T, E]` has the variants `Ok`, with one field of type `T`, and `Err`, with \
              one field of type `E`"
+        );
+        assert_eq!(
+            LangItem::Copy.shape().to_string(),
+            "`Copy` is a trait with no parameter and no item"
         );
     }
 }

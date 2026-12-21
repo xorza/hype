@@ -52,7 +52,7 @@ pub struct Tile { }
 src/main.hype:30:9: error: the compiler does not check this yet
 impl[T] Player { fn generic() { } }
         ^^^^^^
-src/main.hype:31:6: error: the compiler does not check this yet
+src/main.hype:31:6: error: `Shape` is not declared
 impl Shape for Player { fn area() { } }
      ^^^^^
 src/main.hype:32:12: error: `@lang` marks a block of a built-in type: a struct's or an enum's functions are in a block with no marker

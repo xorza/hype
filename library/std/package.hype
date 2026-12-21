@@ -1,0 +1,2 @@
+// The standard library: an ordinary package, which a program names among its dependencies.
+name = "hype.std"

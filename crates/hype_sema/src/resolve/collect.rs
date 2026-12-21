@@ -1,11 +1,11 @@
 use hype_collections::index;
-use hype_syntax::{Asyncness, Linkage, Node, NodeId, NodeList, Safety, TokenId};
+use hype_syntax::{Ast, Asyncness, Linkage, Node, NodeId, NodeList, Safety, TokenId, Visibility};
 
 use crate::program::Program;
 use crate::program::builtin::Builtin;
-use crate::program::def::{Def, DefKind};
+use crate::program::def::{Def, DefId, DefKind, Parent};
 use crate::program::error::SemaError;
-use crate::program::impl_block::{ImplBlock, ImplId, ImplMark};
+use crate::program::impl_block::{ImplBlock, ImplMark, ImplOf};
 use crate::program::lang::{LangItem, LangMarker};
 use crate::program::lazy::Lazy;
 use crate::program::module::ModuleId;
@@ -74,25 +74,38 @@ impl Collector<'_> {
                     [] => (ImplMark::Own, None),
                     [first, ..] => (ImplMark::Own, Some(first)),
                 };
-                // What its functions mean is not known under another marker, under `unsafe`
-                // or as a trait's, so none of them is declared.
-                if let Some(node) = other
-                    .or_else(|| (safety == Safety::Unsafe).then_some(item))
-                    .or(implemented)
-                {
+                // What its functions mean is not known under another marker or under
+                // `unsafe`, so none of them is declared.
+                if let Some(node) = other.or_else(|| (safety == Safety::Unsafe).then_some(item)) {
                     return self.unsupported(module, node);
                 }
+                let of = match (implemented, mark) {
+                    (None, _) => ImplOf::Type {
+                        mark,
+                        target: Lazy::Pending,
+                    },
+                    (Some(_), ImplMark::Own) => ImplOf::Trait {
+                        derived: None,
+                        header: Lazy::Pending,
+                    },
+                    (Some(_), ImplMark::Lang) => {
+                        let at = self.program.node_location(file, markers[0]);
+                        self.program.errors.push(SemaError::LangForm { at });
+                        return;
+                    }
+                };
                 let block = self.program.impls.push(ImplBlock {
                     module,
                     node: item,
-                    mark,
-                    target: Lazy::Pending,
+                    of,
                 });
                 for nth in 0..items.len() {
-                    let function = self.nth(module, items, nth);
-                    match self.program.asts[file].node(function) {
-                        Node::Fn { .. } => self.declare(module, function, Some(block)),
-                        _ => self.unsupported(module, function),
+                    let member = self.nth(module, items, nth);
+                    match (self.program.asts[file].node(member), of) {
+                        (Node::Fn { .. }, _) | (Node::AssocType { .. }, ImplOf::Trait { .. }) => {
+                            self.declare(module, member, Parent::Impl(block));
+                        }
+                        _ => self.unsupported(module, member),
                     }
                 }
             }
@@ -102,13 +115,17 @@ impl Collector<'_> {
             }
             // Resolved once every module's items are known.
             Node::Use { .. } => {}
-            _ => self.declare(module, item, None),
+            // An associated type stands in a trait or in an impl of one.
+            Node::AssocType { .. } => self.unsupported(module, item),
+            _ => self.declare(module, item, Parent::Module),
         }
     }
 
-    /// Declares an item that has a name: one of a module, under the name, or a function of
-    /// the `impl` block `block`, which is found by its type once the block's is known.
-    fn declare(&mut self, module: ModuleId, item: NodeId, block: Option<ImplId>) {
+    /// Declares an item that has a name: one of a module, under the name; a function of a
+    /// type's `impl` block, which is found by its type once the block's is known; or an item of
+    /// a trait or of an impl of one, under its name there. A trait's items, and the impls a
+    /// struct's or an enum's `@derive` stands for, are declared with it.
+    fn declare(&mut self, module: ModuleId, item: NodeId, parent: Parent) {
         let file = self.program.modules[module].file;
         let ast = &self.program.asts[file];
         let (kind, name, visibility, attributes) = match ast.node(item) {
@@ -126,7 +143,7 @@ impl Collector<'_> {
                     Linkage::Extern => DefKind::ExternFn,
                 };
                 let at = self.program.token_location(file, name);
-                if block.is_some() && linkage == Linkage::Extern {
+                if parent != Parent::Module && linkage == Linkage::Extern {
                     self.program.errors.push(SemaError::ExternInImpl { at });
                     return;
                 }
@@ -166,10 +183,16 @@ impl Collector<'_> {
             Node::ComptimeLet {
                 visibility, name, ..
             } => (DefKind::Comptime, name, visibility, None),
+            Node::AssocType { name, .. } => (DefKind::AssocType, name, Visibility::Private, None),
             node => unreachable!("{node:?} is no item of a file that parses"),
         };
+        // A trait's items are seen where it is.
+        let visibility = match parent {
+            Parent::Trait(def) => self.program.defs[def].visibility,
+            Parent::Module | Parent::Impl(_) => visibility,
+        };
         let at = self.program.token_location(file, name);
-        if matches!(kind, DefKind::Trait | DefKind::Effect) {
+        if kind == DefKind::Effect {
             self.program.errors.push(SemaError::Unsupported { at });
         }
         let lang = attributes.map_or(Ok(None), |attributes| {
@@ -181,7 +204,8 @@ impl Collector<'_> {
         // `value.drop()` is the language's on every type, so no type declares it; a lang item
         // alone declares the name it stands for, and one whose marker is wrong is reported.
         if lang == Ok(None)
-            && (Builtin::from_name(name_text).is_some() || (block.is_some() && name_text == "drop"))
+            && (Builtin::from_name(name_text).is_some()
+                || (parent != Parent::Module && name_text == "drop"))
         {
             self.program.errors.push(SemaError::ReservedName { at });
             return;
@@ -196,9 +220,12 @@ impl Collector<'_> {
             return;
         }
         let symbol = self.program.symbols.intern(name_text);
-        if block.is_none()
-            && let Some(&first) = self.program.modules[module].items.get(&symbol)
-        {
+        let first = match parent {
+            Parent::Module => self.program.modules[module].items.get(&symbol),
+            Parent::Trait(def) => self.program.trait_items.get(&(def, symbol)),
+            Parent::Impl(block) => self.program.impl_items.get(&(block, symbol)),
+        };
+        if let Some(&first) = first {
             let first = self.program.def_location(first);
             self.program
                 .errors
@@ -211,13 +238,65 @@ impl Collector<'_> {
             module,
             node: item,
             visibility,
-            impl_block: block,
+            parent,
         });
-        if block.is_none() {
-            self.program.modules[module].items.insert(symbol, def);
+        match parent {
+            Parent::Module => {
+                self.program.modules[module].items.insert(symbol, def);
+            }
+            Parent::Trait(owner) => {
+                self.program.trait_items.insert((owner, symbol), def);
+            }
+            // A type's functions are found by the type, once it is read.
+            Parent::Impl(block) => {
+                if matches!(self.program.impls[block].of, ImplOf::Trait { .. }) {
+                    self.program.impl_items.insert((block, symbol), def);
+                }
+            }
         }
         if let Ok(Some(item)) = lang {
             self.program.lang.set(item, def);
+        }
+        match self.program.asts[file].node(item) {
+            Node::Trait { items, .. } => {
+                for nth in 0..items.len() {
+                    let member = self.nth(module, items, nth);
+                    match self.program.asts[file].node(member) {
+                        Node::Fn { .. } | Node::AssocType { .. } => {
+                            self.declare(module, member, Parent::Trait(def));
+                        }
+                        _ => self.unsupported(module, member),
+                    }
+                }
+            }
+            Node::Struct { attributes, .. } | Node::Enum { attributes, .. } => {
+                self.derives(module, def, attributes);
+            }
+            _ => {}
+        }
+    }
+
+    /// Declares the impl each trait `@derive(…)` names stands for, on the struct or the enum
+    /// `def`: its header and its bounds are read with every other impl's.
+    fn derives(&mut self, module: ModuleId, def: DefId, attributes: NodeList) {
+        let file = self.program.modules[module].file;
+        for nth in 0..attributes.len() {
+            let attribute = self.nth(module, attributes, nth);
+            let ast = &self.program.asts[file];
+            let text = self.program.files[file].text();
+            let Some(traits) = derive_list(ast, text, attribute) else {
+                continue;
+            };
+            for &named in ast.list(traits) {
+                self.program.impls.push(ImplBlock {
+                    module,
+                    node: named,
+                    of: ImplOf::Trait {
+                        derived: Some(def),
+                        header: Lazy::Pending,
+                    },
+                });
+            }
         }
     }
 
@@ -267,4 +346,18 @@ impl Collector<'_> {
         }
         found
     }
+}
+
+/// The traits the marker `attribute` names where it is `@derive(…)`, one or more: `text` is
+/// the file's.
+pub(crate) fn derive_list(ast: &Ast, text: &str, attribute: NodeId) -> Option<NodeList> {
+    let Node::Attribute { value } = ast.node(attribute) else {
+        unreachable!("a marker's node is its attribute");
+    };
+    let Node::Call { callee, args } = ast.node(value) else {
+        return None;
+    };
+    let is_derive = ast.node(callee) == Node::Name
+        && ast.tokens().text(text, ast.token_range(callee).0) == "derive";
+    (is_derive && !args.is_empty()).then_some(args)
 }

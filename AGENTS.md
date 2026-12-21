@@ -30,8 +30,9 @@ one direction, each after the crates it uses:
   output beside each, a case split into the files of a package, and the mutations of a case that
   a stage must survive.
 
-Beside them, `editors/` holds the tree-sitter grammars, the Zed extension and the VS Code one,
-with an [`AGENTS.md`](editors/AGENTS.md) of their own.
+Beside them, `library/` holds the standard library, `std`, an ordinary package a program
+names among its dependencies, and `editors/` the tree-sitter grammars, the Zed extension and
+the VS Code one, with an [`AGENTS.md`](editors/AGENTS.md) of their own.
 
 Decisions:
 
@@ -112,7 +113,9 @@ it fast.
   manifest, and what stands before the first is `main`, as rust-analyzer's fixtures are split at
   [`//- /path`](https://github.com/rust-lang/rust-analyzer/blob/master/crates/test-fixture/src/lib.rs).
   A line `//- json/package` starts the manifest of a dependency in the folder `json` beside
-  them, and `//- json/parse` its module, which a manifest names as `(path: "json")`.
+  them, and `//- json/parse` its module, which a manifest names as `(path: "json")`. The
+  repository's `library` is copied beside the cases of `hype_driver`, so one names the standard
+  library as `(path: "../library/std")`.
   A manifest names its package `corpus.<case>`, as the one a case without a manifest is given:
   `tests/run/` looks for a case's executable under that name.
 - **A `tests/run/` case runs twice, and the two must agree**: in the interpreter, and as the

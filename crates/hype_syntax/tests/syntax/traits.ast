@@ -31,6 +31,70 @@ File
               ty: Unary op=Ref
                 operand: Name Self
           ret: Name bool
+    Trait visibility=Public name=Ord
+      bounds: Binary op=Add
+        lhs: Name Eq
+        rhs: Name Show
+      items:
+        AssocType name=Item
+        Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=cmp
+          params:
+            Param mutability=Shared name=self
+              ty: Unary op=Ref
+                operand: Name Self
+            Param mutability=Shared name=other
+              ty: Unary op=Ref
+                operand: Name Self
+          ret: Name i32
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=largest
+      generics:
+        TypeParam name=T
+          bound: Binary op=Add
+            lhs: Name Ord
+            rhs: Name Copy
+        TypeParam name=U
+          bound: Name Eq
+          default: Name i32
+      params:
+        Param mutability=Shared name=xs
+          ty: Unary op=Ref
+            operand: Array
+              items:
+                Name T
+      ret: Name T
+      body: Block
+        statements:
+          Bracket
+            base: Name xs
+            args:
+              Int 0
+    Impl safety=Safe
+      implemented: Bracket
+        base: Name Index
+        args:
+          Name usize
+      ty: Name Grid
+      items:
+        AssocType name=Output
+          ty: Name Tile
+        Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=index
+          params:
+            Param mutability=Shared name=self
+              ty: Unary op=Ref
+                operand: Name Self
+            Param mutability=Shared name=i
+              ty: Name usize
+          ret: Unary op=Ref
+            operand: Field name=Output
+              base: Name Self
+          body: Block
+            statements:
+              Unary op=Ref
+                operand: Bracket
+                  base: Field name=tiles
+                    base: Name self
+                  args:
+                    Name i
     Effect visibility=Private name=Clock
       items:
         Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=now

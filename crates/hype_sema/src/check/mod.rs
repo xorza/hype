@@ -22,7 +22,7 @@ use crate::mir::lower::Lowerer;
 use crate::mir::move_paths::MovePaths;
 use crate::program::Program;
 use crate::program::builtin::Builtin;
-use crate::program::def::{Def, DefId, DefKind};
+use crate::program::def::{Def, DefId, DefKind, Parent};
 use crate::program::error::{ArgOf, Expected, FieldsOwner, SemaError};
 use crate::program::generic_param::GenericKind;
 use crate::program::impl_block::Owner;
@@ -33,7 +33,7 @@ use crate::program::module::ModuleId;
 use crate::program::package::Symbol;
 use crate::program::reported::Reported;
 use crate::program::signature::Signature;
-use crate::program::ty::{Arg, ArgsId, Closing, TupleField, TyId, TyKind, VarKind};
+use crate::program::ty::{Arg, ArgsId, AssocTy, Closing, TupleField, TyId, TyKind, VarKind};
 use crate::resolve::{ClosingArg, Local, Named, Resolver};
 use crate::value::bin_op::{BinOp, Operands};
 use crate::value::un_op::UnOp;
@@ -43,6 +43,7 @@ mod comptime;
 mod infer;
 mod operator;
 mod pattern;
+mod traits;
 mod usefulness;
 
 /// Checks the body of each function: builds its [`Hir`], from one with no error its `Mir`,
@@ -94,6 +95,8 @@ pub(crate) struct Checker<'p> {
     /// The type arguments of the statement being checked that the type a parameter's mark
     /// is asked of waits for: each inferred one, and one a method takes from its receiver.
     held: Vec<ClosingArg>,
+    /// The bounds of the body's calls.
+    obligations: Vec<Obligation>,
     /// The arguments of the types being resolved, the innermost last.
     arg_stack: Vec<Arg>,
     /// The operands of `-` in the statement being checked whose type is not stated yet.
@@ -225,6 +228,35 @@ enum Inference {
     Some,
 }
 
+impl Inference {
+    /// Whether any of two runs of arguments is left to infer.
+    const fn or(self, other: Self) -> Self {
+        match (self, other) {
+            (Self::None, Self::None) => Self::None,
+            _ => Self::Some,
+        }
+    }
+}
+
+/// A bound of a function called, the `bound` of the program's `predicates`, which its
+/// arguments `args` at `node` are held to once the body's types are known.
+#[derive(Debug, Clone, Copy)]
+struct Obligation {
+    bound: u32,
+    callee: DefId,
+    args: ArgsId,
+    node: NodeId,
+}
+
+/// What stands before the dot of a call, where a type or a trait does.
+#[derive(Debug, Clone, Copy)]
+enum BeforeDot {
+    Type(Owner),
+    /// A type parameter, or a trait's `Self`, which takes its functions from its bounds.
+    Param(TyId),
+    Trait(DefId),
+}
+
 /// How long the lists of a statement were when it began.
 #[derive(Debug, Clone, Copy)]
 struct Marks {
@@ -268,6 +300,7 @@ impl<'p> Checker<'p> {
             literals: Vec::new(),
             inferred: Vec::new(),
             held: Vec::new(),
+            obligations: Vec::new(),
             arg_stack: Vec::new(),
             negations: Vec::new(),
             loops: Vec::new(),
@@ -300,7 +333,11 @@ impl<'p> Checker<'p> {
                     // What is wrong with it is reported.
                     let _value = self.names.program.comptime(def, at, &[]);
                 }
-                DefKind::Struct | DefKind::Enum | DefKind::Trait | DefKind::Effect => {}
+                DefKind::Struct
+                | DefKind::Enum
+                | DefKind::Trait
+                | DefKind::Effect
+                | DefKind::AssocType => {}
             }
         }
     }
@@ -352,7 +389,10 @@ impl<'p> Checker<'p> {
             let at = self.names.at_token(word);
             self.names.error(SemaError::SafeExtern { at });
         }
+        let is_required = matches!(self.names.program.defs[def].parent, Parent::Trait(_));
         match (kind, body) {
+            // A trait's function with no body is one each impl writes.
+            (DefKind::Fn, None) if is_required => {}
             (DefKind::Fn, None) => {
                 let at = self.names.at_token(name);
                 self.names.error(SemaError::MissingBody { at });
@@ -468,6 +508,7 @@ impl<'p> Checker<'p> {
             program.fill(ty);
         }
         self.check_matched();
+        self.settle_obligations();
     }
 
     /// The body checked, as its `Mir`, where nothing is wrong with it, nor with its moves and
@@ -496,6 +537,7 @@ impl<'p> Checker<'p> {
         };
         // Only a body with nothing wrong goes on: one with an error says less than was
         // written.
+        let env = self.names.env();
         let program = &*self.names.program;
         if program.errors.len() == error_count && hir.is_whole(program, signature.ret) {
             let program = &mut *self.names.program;
@@ -504,7 +546,7 @@ impl<'p> Checker<'p> {
                 hir.dump(program, def, signature.ret, &mut text);
                 program.hir_dump = Some(text);
             }
-            let lowered = Lowerer::run(program, &hir, signature.ret);
+            let lowered = Lowerer::run(program, &hir, signature.ret, env);
             program.prepare(&lowered.mir, def);
             // A body that neither moves nor ends a value has nothing to hold it to.
             let flow =
@@ -562,6 +604,7 @@ impl<'p> Checker<'p> {
         self.pat_nodes = SideTable::new();
         self.pat_lists = ListPool::new();
         self.matched.clear();
+        self.obligations.clear();
         self.infer.clear();
         debug_assert!(self.literals.is_empty());
         debug_assert!(self.inferred.is_empty());
@@ -672,7 +715,8 @@ impl<'p> Checker<'p> {
             | TyKind::Array { .. }
             | TyKind::Slice(_)
             | TyKind::Ref { .. }
-            | TyKind::Param(_) => false,
+            | TyKind::Param(_)
+            | TyKind::Assoc(_) => false,
             TyKind::Infer(_) => unreachable!("a signature states its types"),
         }
     }
@@ -785,6 +829,12 @@ impl<'p> Checker<'p> {
                 resolved if resolved == elem => ty,
                 resolved if resolved == self.error => self.error,
                 resolved => self.names.intern(TyKind::Slice(resolved)),
+            },
+            // What its arguments are known as may name the impl that states it.
+            TyKind::Assoc(AssocTy { item, args }) => match self.resolved_args(args) {
+                Ok(resolved) if resolved == args => ty,
+                Ok(args) => self.names.program.normalize(AssocTy { item, args }),
+                Err(Reported(())) => self.error,
             },
             _ => ty,
         }
@@ -935,7 +985,7 @@ impl<'p> Checker<'p> {
         let Some(reach) = reach else {
             return expr;
         };
-        if self.names.program.is_copy(ty) {
+        if self.names.program.is_copy(ty, self.names.env()) {
             return expr;
         }
         let at = self.names.at(node);
@@ -955,11 +1005,10 @@ impl<'p> Checker<'p> {
     /// type is not copied.
     fn taken(&mut self, expr: ExprId) -> ExprId {
         let (ty, node) = (self.ty(expr), self.node(expr));
+        let is_copy = self.names.program.is_copy(ty, self.names.env());
         match self.reach(expr) {
-            Some(Reach::Owned) if !self.names.program.is_copy(ty) => {
-                self.push(Expr::Move(expr), ty, node)
-            }
-            Some(reach @ (Reach::Borrowed | Reach::Indexed)) if !self.names.program.is_copy(ty) => {
+            Some(Reach::Owned) if !is_copy => self.push(Expr::Move(expr), ty, node),
+            Some(reach @ (Reach::Borrowed | Reach::Indexed)) if !is_copy => {
                 let at = self.names.at(node);
                 self.names.error(match reach {
                     Reach::Indexed => SemaError::MoveOutOfIndex { at },
@@ -1053,8 +1102,13 @@ impl<'p> Checker<'p> {
     /// becomes the other: a literal's where that is a number of its kind, a generic
     /// argument's where that does not hold it.
     fn is_same(&mut self, found: TyId, expected: TyId) -> bool {
-        let found = self.infer.resolve(&self.names.program.types, found);
-        let expected = self.infer.resolve(&self.names.program.types, expected);
+        let mut found = self.infer.resolve(&self.names.program.types, found);
+        let mut expected = self.infer.resolve(&self.names.program.types, expected);
+        for ty in [&mut found, &mut expected] {
+            if let TyKind::Assoc(_) = self.kind(*ty) {
+                *ty = self.resolved(*ty);
+            }
+        }
         if found == expected {
             return true;
         }
@@ -1465,6 +1519,7 @@ impl<'p> Checker<'p> {
                 DefKind::Comptime => return self.comptime_value(def, node),
                 // Reported where it is declared.
                 DefKind::Trait | DefKind::Effect => return self.error_expr(node),
+                DefKind::AssocType => unreachable!("an associated type is named after its type"),
             },
             Named::Builtin(Builtin::Unchecked) => return self.unsupported(node),
             Named::Module(_) | Named::Builtin(_) => {}
@@ -2582,6 +2637,7 @@ impl<'p> Checker<'p> {
                 DefKind::Enum => self.expected(Expected::Function, callee),
                 // Reported where it is declared.
                 DefKind::Trait | DefKind::Effect | DefKind::Comptime => {}
+                DefKind::AssocType => unreachable!("an associated type is named after its type"),
             },
             Ok((Named::Builtin(Builtin::Unchecked), _)) => {
                 self.names.unsupported(callee);
@@ -2599,12 +2655,34 @@ impl<'p> Checker<'p> {
     /// function of a type, `owner`, named before the dot with the arguments written there.
     fn call_on_type(
         &mut self,
-        owner: Result<(Owner, Written), Reported>,
+        before: Result<(BeforeDot, Written), Reported>,
         base: NodeId,
         name: TokenId,
         args: NodeList,
         node: NodeId,
     ) -> ExprId {
+        let owner = match before {
+            Ok((BeforeDot::Trait(def), written)) => {
+                if let Ok((def, instance)) = self.trait_call(def, written, name, node) {
+                    return self.call_function(def, None, instance, args, node);
+                }
+                self.arguments_alone(args);
+                return self.error_expr(node);
+            }
+            Ok((BeforeDot::Param(ty), _)) => {
+                let found = self.trait_method(ty, name, node).unwrap_or_else(|| {
+                    let (of, at) = (FieldsOwner::Ty(ty), self.names.at_token(name));
+                    Err(self.names.error(SemaError::NoMethod { of, at }))
+                });
+                if let Ok((def, instance)) = found {
+                    return self.call_function(def, None, instance, args, node);
+                }
+                self.arguments_alone(args);
+                return self.error_expr(node);
+            }
+            Ok((BeforeDot::Type(owner), written)) => Ok((owner, written)),
+            Err(reported) => Err(reported),
+        };
         if let Ok((Owner::Adt(owner), written)) = owner
             && self.names.program.defs[owner].kind == DefKind::Enum
             && self.names.enum_variants(owner).is_ok()
@@ -2615,24 +2693,32 @@ impl<'p> Checker<'p> {
                 return self.variant_value(owner, written, variant, args, node);
             }
         }
-        // A method too, its `self` the first argument: the dot is short for this.
+        // A method too, its `self` the first argument: the dot is short for this. A type's
+        // own first, then a trait's.
         let called = owner.and_then(|(owner, written)| {
-            let of = match owner {
-                Owner::Adt(def) => FieldsOwner::Def(def),
-                Owner::Builtin(ty) => FieldsOwner::Ty(ty),
+            let (of, owner_args, ty) = match owner {
+                Owner::Adt(def) => {
+                    let args = self.item_args(def, written, base)?;
+                    let ty = self.names.intern(TyKind::Adt { def, args });
+                    (FieldsOwner::Def(def), args, ty)
+                }
+                Owner::Builtin(ty) => (FieldsOwner::Ty(ty), Program::NO_ARGS, ty),
                 Owner::Array => unreachable!("an array is named before a dot with its arguments"),
             };
-            let def = self.method_named(owner, of, name)?;
-            let owner_args = match owner {
-                Owner::Adt(owner) => self.item_args(owner, written, base)?,
-                Owner::Builtin(_) => Program::NO_ARGS,
-                Owner::Array => unreachable!("an array is named before a dot with its arguments"),
+            let symbol = self.names.symbol(name);
+            let found = if self.names.program.methods.contains_key(&(owner, symbol)) {
+                self.method_named(owner, of, name)
+                    .and_then(|def| Ok((def, self.method_args(def, owner, owner_args, node)?)))
+            } else {
+                self.trait_method(ty, name, node).unwrap_or_else(|| {
+                    let at = self.names.at_token(name);
+                    Err(self.names.error(SemaError::NoMethod { of, at }))
+                })
             };
-            let instance = self.method_args(def, owner, owner_args, node);
-            if instance.is_err() {
+            if found.is_err() {
                 self.forget_args(owner_args);
             }
-            Ok((def, instance?))
+            found
         });
         if let Ok((def, instance)) = called {
             return self.call_function(def, None, instance, args, node);
@@ -2661,16 +2747,25 @@ impl<'p> Checker<'p> {
         &mut self,
         base: NodeId,
         callee: NodeId,
-    ) -> Option<Result<(Owner, Written), Reported>> {
+    ) -> Option<Result<(BeforeDot, Written), Reported>> {
+        if let Some(ty) = self.names.param_before_dot(base) {
+            return Some(Ok((BeforeDot::Param(ty), None)));
+        }
         let (named, written) = self.named_before_dot(base)?;
         Some(named.and_then(|named| {
             let builtin = match named {
                 Named::Def(def) => {
                     return match self.names.program.defs[def].kind {
-                        DefKind::Struct | DefKind::Enum => Ok((Owner::Adt(def), written)),
+                        DefKind::Struct | DefKind::Enum => {
+                            Ok((BeforeDot::Type(Owner::Adt(def)), written))
+                        }
+                        DefKind::Trait => Ok((BeforeDot::Trait(def), written)),
                         DefKind::Fn | DefKind::ExternFn => Err(self.names.unsupported(callee)),
                         // Reported where it is declared.
-                        DefKind::Trait | DefKind::Effect | DefKind::Comptime => Err(Reported(())),
+                        DefKind::Effect | DefKind::Comptime => Err(Reported(())),
+                        DefKind::AssocType => {
+                            unreachable!("an associated type is named after its type")
+                        }
                     };
                 }
                 Named::Builtin(Builtin::Number(NumberType::Int(ty))) if written.is_none() => {
@@ -2686,7 +2781,10 @@ impl<'p> Checker<'p> {
                     return Err(self.names.unsupported(callee));
                 }
             };
-            Ok((Owner::Builtin(self.names.intern(builtin)), None))
+            Ok((
+                BeforeDot::Type(Owner::Builtin(self.names.intern(builtin))),
+                None,
+            ))
         }))
     }
 
@@ -2722,34 +2820,49 @@ impl<'p> Checker<'p> {
             ty = pointee;
         }
         let at = self.names.at_token(name);
-        let owner = match self.kind(ty) {
-            TyKind::Adt { def, args } => Ok((Owner::Adt(def), FieldsOwner::Def(def), args)),
-            TyKind::Bool | TyKind::Int(_) | TyKind::Float(_) => {
-                Ok((Owner::Builtin(ty), FieldsOwner::Ty(ty), Program::NO_ARGS))
-            }
+        let (owner, of) = match self.kind(ty) {
+            TyKind::Adt { def, args } => (Some((Owner::Adt(def), args)), FieldsOwner::Def(def)),
+            TyKind::Bool | TyKind::Int(_) | TyKind::Float(_) => (
+                Some((Owner::Builtin(ty), Program::NO_ARGS)),
+                FieldsOwner::Ty(ty),
+            ),
             TyKind::Array { elem, len } => {
                 let args = [Arg::Ty(elem), Arg::Value(len)];
                 let args = self.names.program.args.intern(&args);
-                Ok((Owner::Array, FieldsOwner::Ty(ty), args))
+                (Some((Owner::Array, args)), FieldsOwner::Ty(ty))
             }
-            TyKind::Error => Err(Reported(())),
-            _ => {
-                let of = FieldsOwner::Ty(ty);
-                Err(self.names.error(SemaError::NoMethod { of, at }))
-            }
+            _ => (None, FieldsOwner::Ty(ty)),
         };
-        let method = owner.and_then(|(owner, of, owner_args)| {
-            let def = self.method_named(owner, of, name)?;
-            let signature = self.names.signature(def)?;
-            if !signature.has_receiver {
-                let declared = self.names.program.def_location(def);
-                return Err(self.names.error(SemaError::NoReceiver { at, declared }));
-            }
-            Ok((
-                def,
-                signature,
-                self.method_args(def, owner, owner_args, node)?,
-            ))
+        // A type's own method first, then a trait's.
+        let symbol = self.names.symbol(name);
+        let inherent =
+            owner.filter(|&(owner, _)| self.names.program.methods.contains_key(&(owner, symbol)));
+        let found = match inherent {
+            _ if self.kind(ty) == TyKind::Error => Err(Reported(())),
+            Some((owner, owner_args)) => self.method_named(owner, of, name).and_then(|def| {
+                let instance = self.method_args(def, owner, owner_args, node)?;
+                Ok((def, instance))
+            }),
+            None => self
+                .trait_method(ty, name, node)
+                .unwrap_or_else(|| Err(self.names.error(SemaError::NoMethod { of, at }))),
+        };
+        let method = found.and_then(|(def, instance)| {
+            let signature = self.names.signature(def);
+            let signature = match signature {
+                Ok(signature) if signature.has_receiver => signature,
+                Ok(_) => {
+                    let declared = self.names.program.def_location(def);
+                    self.names.error(SemaError::NoReceiver { at, declared });
+                    self.forget_args(instance);
+                    return Err(Reported(()));
+                }
+                Err(reported) => {
+                    self.forget_args(instance);
+                    return Err(reported);
+                }
+            };
+            Ok((def, signature, instance))
         });
         let Ok((def, signature, instance)) = method else {
             self.arguments_alone(args);
@@ -2836,6 +2949,7 @@ impl<'p> Checker<'p> {
             Ok(signature) => self.declared(signature.ret, instance),
             Err(Reported(())) => self.error,
         };
+        self.oblige(def, instance, node);
         let call = Expr::Call {
             callee: def,
             generics: instance,

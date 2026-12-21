@@ -89,6 +89,9 @@ fn a_package_with_nothing_wrong_prints_nothing() {
     assert_eq!(hype(&packages(), &["check", "clean"]), silent);
     assert_eq!(hype(&packages().join("clean"), &["check"]), silent);
     assert_eq!(hype(&packages().join("clean"), &["check", "."]), silent);
+    // The standard library too, which a case of `tests/run` names.
+    let library = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../library");
+    assert_eq!(hype(&library, &["check", "std"]), silent);
 }
 
 #[test]
@@ -251,6 +254,38 @@ fn package(group: &str, case: &str, text: &str) -> (String, PathBuf) {
     (String::from(name), PathBuf::from(package.parent().unwrap()))
 }
 
+/// Copies the repository's `library` beside the cases of `group`, which name a package of it
+/// by the path `../library/<package>`.
+fn library_beside(group: &str) {
+    let library = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(group)
+        .join("library");
+    if library.exists() {
+        fs::remove_dir_all(&library).unwrap();
+    }
+    copy_tree(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../library"),
+        &library,
+        0,
+    );
+}
+
+/// Copies the folder `from` to `to`, as deep as `library` nests: `depth` folders down.
+fn copy_tree(from: &Path, to: &Path, depth: u32) {
+    const DEPTH_MAX: u32 = 8;
+    assert!(depth <= DEPTH_MAX, "{} nests too deep", from.display());
+    fs::create_dir_all(to).unwrap();
+    for entry in fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let to = to.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy_tree(&entry.path(), &to, depth + 1);
+        } else {
+            fs::copy(entry.path(), to).unwrap();
+        }
+    }
+}
+
 /// What a run gave, as an expectation holds it: what it printed, what the compiler or the
 /// program said of how it ended, and the status.
 fn transcript(run: Run) -> String {
@@ -270,9 +305,11 @@ fn check_programs(group: &str, args: &[&str]) {
     let cases = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests")
         .join(group);
+    // A folder a command, as two tests may run a case at one time.
+    let folder = format!("{group}_{}", args[0]);
+    library_beside(&folder);
     programs(&cases).check(Mode::from_env(), |case, text| {
-        // A folder a command, as two tests may run a case at one time.
-        let (name, above) = package(&format!("{group}_{}", args[0]), case, text);
+        let (name, above) = package(&folder, case, text);
         let args: Vec<&str> = args.iter().copied().chain([name.as_str()]).collect();
         Outcome {
             extension: "out",
@@ -311,6 +348,7 @@ fn run_native() {
     let is_target = TARGETS.iter().any(|&(target, _)| target == host);
     let cases = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/run");
     let cases = programs(&cases).cases();
+    library_beside("run_native");
     // A system that holds a new executable to its signature before the first run takes
     // its time for each, so the cases run side by side: a thread for each core.
     let threads = thread::available_parallelism().map_or(1, usize::from);

@@ -230,19 +230,20 @@ impl Checker<'_> {
     fn inner_comptime(&mut self, name: Symbol, node: NodeId) -> DefId {
         let owner = self.function.expect("a body is being checked");
         let program = &mut *self.names.program;
-        let Def {
-            module, impl_block, ..
-        } = program.defs[owner];
+        let Def { module, parent, .. } = program.defs[owner];
         let def = program.push_def(Def {
             kind: DefKind::Comptime,
             name,
             module,
             node,
             visibility: Visibility::Private,
-            impl_block,
+            parent,
         });
         let generics = program.generics[owner].clone();
         let row = program.generics.push(generics);
+        debug_assert_eq!(row, def);
+        let bounds = program.bounds[owner].clone();
+        let row = program.bounds.push(bounds);
         debug_assert_eq!(row, def);
         def
     }

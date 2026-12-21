@@ -395,8 +395,16 @@ impl<'a> Parser<'a> {
             | T::KwUse
             | T::KwPub
             | T::At => true,
-            _ => false,
+            _ => self.at_type_item(),
         }
+    }
+
+    /// Whether `type Name` starts here: `type` is a word only there, as a field may be named
+    /// `f.type`.
+    fn at_type_item(&self) -> bool {
+        self.at(T::Ident)
+            && self.nth(1) == T::Ident
+            && self.ast.tokens().text(self.text, Id::new(self.pos)) == "type"
     }
 
     /// Whether a function starts here: `fn` before a name, under the words that stand before
@@ -486,6 +494,7 @@ impl<'a> Parser<'a> {
             T::KwComptime => marked,
             T::KwImpl => visibility == Visibility::Public,
             T::KwUse | T::KwLet | T::KwMut => self.pos > start,
+            _ if self.at_type_item() => self.pos > start,
             _ => false,
         };
         if unmarkable {
@@ -502,6 +511,14 @@ impl<'a> Parser<'a> {
                 self.type_item(start, attributes, visibility)
             }
             T::KwImpl => self.implementation(start, attributes, impl_safety),
+            _ if self.at_type_item() => {
+                self.bump();
+                let Some(name) = self.name() else {
+                    return self.error_line(start);
+                };
+                let ty = self.eat(T::Eq).then(|| self.ty());
+                self.finish(start, Node::AssocType { name, ty })
+            }
             T::KwUse => {
                 self.bump();
                 let path = self.postfix();
@@ -693,6 +710,7 @@ impl<'a> Parser<'a> {
                 visibility,
                 name,
                 generics,
+                bounds: self.eat(T::Colon).then(|| self.ty()),
                 items: self.item_body(),
             },
             T::KwEffect => Node::Effect {

@@ -4,9 +4,6 @@ let table = 1_i32
 src/main.hype:2:1: error: a binding outside a function is `comptime`: a program has no global state
 mut counter = 0_i32
 ^^^^^^^^^^^^^^^^^^^
-src/main.hype:8:7: error: the compiler does not check this yet
-trait Area { fn area(self: &Self) -> f32 }
-      ^^^^
 src/main.hype:10:8: error: the compiler does not check this yet
 effect Clock { fn now(self: &mut Self) -> u64 }
        ^^^^^
@@ -19,9 +16,9 @@ fn effects() uses impl Clock { }
 src/main.hype:18:10: error: the compiler does not check this yet
 async fn waits() { }
          ^^^^^
-src/main.hype:20:1: error: the compiler does not check this yet
+src/main.hype:20:9: error: `Copy` is not declared
 @derive(Copy)
-^^^^^^^^^^^^^
+        ^^^^
 src/main.hype:23:17: error: the compiler does not check this yet
 struct Fields { @Skip a: i32, b: i32 }
                 ^^^^^

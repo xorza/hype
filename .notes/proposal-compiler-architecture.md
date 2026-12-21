@@ -2057,21 +2057,6 @@ The batches follow what each stands on, and three things come before their first
 
 ## Batch 10b: Traits
 
-- [ ] Traits: declarations, default methods, associated types; bounds, several joined by `+`, and a
-  trait's own, `trait Ord: Eq`, which the parser and `Node::Trait` gain; `impl Trait for T`;
-  coherence; the solver; method lookup, inherent first and then the traits in scope, as Rust.
-  `@derive(Trait)` as the empty impl with the trait a bound of each type parameter, `Copy` the
-  first, refused where a field is not copied. `library/std` begins with `ops`, `cmp` and `marker`.
-  Tests: each `check/` error, among them a private trait as a bound of a `pub` function and a
-  private type in a `pub` trait's method, two impls that overlap, an impl in a third module of
-  the trait's package and one in a third package, `impl Mul[Vec2] for f32` in `Vec2`'s module
-  allowed and `impl[T] Mul[T] for f32` there refused, a bound
-  not met with its chain, a `@derive` of a trait with a method that has no default, a
-  `@derive(Copy)` on `Pair[T]` that copies `Pair[i32]` and no `Pair[S]` of a struct `S`, one with a
-  field that is not copied, a written `impl[T] Copy for Ref[T] {}` over a `&T`; an impl of `Ord`
-  with none of `Eq`, two traits that bound each other; `==` called in a default method of `Ord`, and
-  under `T: Ord`; a trait method's `Signature::result_from` is `self` alone, for an impl on a view
-  too, whose inherent method of the same shape depends on what it refers to.
 - [ ] `@must_close` on a trait, which `Node::Trait` gains. Tests: an impl of an unmarked trait
   for a must-close type, refused; one of a marked trait.
 - [ ] Operators through their traits for every type but the numbers, whose operators stay the
@@ -2082,7 +2067,8 @@ The batches follow what each stands on, and three things come before their first
   assign trait, on a local, a field and through a `&mut`, and an error on a type with `+`
   alone; `Index` and `IndexMut` on a struct over an array: `&s[0]` and `let x = s[0]` the call
   of `index`, `s[0] = x`, `&mut s[0]` and `s[0].hp -= 1` of `index_mut`, exactly, in `Hir`;
-  `s[0] = x` on a type with `Index` alone refused, and a move out of `s[0]`.
+  `s[0] = x` on a type with `Index` alone refused, and a move out of `s[0]`; `==` called in a
+  default method of `Ord`, and under `T: Ord`.
 
 ## Batch 11: Options, results and iteration
 
@@ -2553,6 +2539,16 @@ The batches follow what each stands on, and three things come before their first
 - **Batch 10a, `@lang(option)`'s shape is its parameters and its variants**, each variant's one
   field of its parameter; the field's name is the library's, as `DESIGN.md`'s positional
   `Some(x)` is decided with `Option` in 11.
+- **Batch 10b, traits land without what waits on other items**: `==` in a default method of
+  `Ord` and under `T: Ord` is an operator, tested with them in this batch's third item;
+  `std.cmp.Eq` has no default `eq`, which `DESIGN.md` writes with reflection, in 16; a trait's
+  parameter takes no default, so `ops` is `Add[Rhs]` with no `= Self` until operators need it.
+  A bound on a struct's or an enum's parameter is `Unsupported`: holding every use of the type
+  to it is well-formedness, which no item asks for yet. An associated type is found where its
+  arguments are concrete, or the impl's own `Self.Output`; one of an impl over parameters stays
+  `T.Output` in a generic body, as no bound there names the impl. Method lookup takes the type
+  through every reference, so a trait implemented for `&S` alone is not found by a call on a
+  value: its operator reaches it in the third item.
 
 ## Decisions
 
@@ -2968,3 +2964,37 @@ Taken while the plan was carried out; each stays when its item is deleted.
   or `bool` by its type, an array for every element and length, as rustc keeps a primitive's
   inherent impls by its simplified type. They are called on a value and through the type,
   `i32.abs(n)`, as a struct's are; two blocks that give one type one name are `Redeclared`.
+- **`type` is a word only before a name**, `type Output`, and a name everywhere else, as Rust
+  keeps `union` a contextual keyword
+  ([Reference: weak keywords](https://doc.rust-lang.org/reference/keywords.html#weak-keywords)):
+  `DESIGN.md` reads a field's type as `f.type`. Refused: a keyword, which breaks that.
+- **A trait's first generic parameter is `Self`**, and an item of a trait has the trait's
+  parameters before its own, as rustc's generics of a trait and its items
+  ([rustc-dev-guide: Generics](https://rustc-dev-guide.rust-lang.org/generics.html)); a trait's
+  item has `Self: Trait` as its first bound, then the trait's own, as rustc's `predicates_of`.
+- **The solver matches an impl's header one way and follows its bounds**, a bound of the body
+  with what each trait it names is bounded by, to a depth of 128, rustc's recursion limit
+  ([rustc-dev-guide: Trait resolution](https://rustc-dev-guide.rust-lang.org/traits/resolution.html)).
+  A goal with nothing inferred is answered once. A call's bounds are held once its body's types
+  are known, as rustc's fulfillment context holds obligations; one not met names the impls
+  that asked for it in turn.
+- **Two impls overlap where their headers unify**, a bound never telling them apart, as Rust's
+  overlap check ([RFC 1023](https://rust-lang.github.io/rfcs/1023-rebalancing-coherence.html));
+  an impl's parameter its header does not name is refused, as
+  [E0207](https://doc.rust-lang.org/error_codes/E0207.html). The orphan rule is `DESIGN.md`'s at
+  the width of a module.
+- **`Copy` is the lang trait `@lang(copy)`**: the language answers for its own types, and an
+  impl for a struct or an enum, refused for any other type, as
+  [E0206](https://doc.rust-lang.org/error_codes/E0206.html), for a must-close type, and where a
+  field is not copied under the impl's bounds. A derive is an impl of the type's parameters,
+  each bounded by the trait, as `DESIGN.md` writes it.
+- **A method is looked for in the type's blocks, then in the traits in scope**: declared or
+  imported in the module, or for a parameter its bounds, as Rust's
+  [method lookup](https://doc.rust-lang.org/reference/expressions/method-call-expr.html); two
+  traits that give the name are an error, as [E0034](https://doc.rust-lang.org/error_codes/E0034.html).
+- **A call of a trait's function runs the impl's that its instance's arguments name**, or the
+  trait's default, found where instances are reached, as rustc's `Instance::resolve`. A
+  function of an impl of a trait is named `<Square as Eq>.eq`, as rustc names it.
+- **The standard library is `library/std`, copied beside the driver's cases**, which name it
+  `(path: "../library/std")`, as any program does. Refused: a path from the case into the
+  repository, which depends on where the target folder is.

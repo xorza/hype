@@ -53,6 +53,8 @@ fn calls(n: i32, u: u8, a: Array[u8, 2]) {
 pub enum Option[T] { Some { value: T }, None }
 @lang(result)
 pub enum Result[T] { Ok { value: T }, Err { value: T } }
+@lang(copy)
+pub trait Copy { fn copy(self: &Self) -> Self }
 //- third
 enum Option { A }
 

@@ -520,6 +520,7 @@ As in Rust, without the complex parts.
 - An operator on a type of the program is the method of a trait. A comparison borrows both operands, so `a == b` leaves them. Any other operator takes its operands as arguments: `a.move() + b.move()`, or `&a + &b` where the operator is implemented for `&Matrix`. `a += b` is a trait of its own, whose method takes `a` by `&mut`: a type with `+` alone has no `+=`.
 - A type gives `a[i]` by two traits: `Index`, whose method takes `&Self` and returns a `&`, where the place is read or borrowed, and `IndexMut`, over `&mut`, where it is assigned or borrowed to change. A type that is only read implements the first.
 - A parameter takes several traits joined by `+`, `T: Eq + Show`, and a trait bounds `Self` the same way: `trait Ord: Eq` is implemented only for a type that implements `Eq`, and may use what `Eq` declares.
+- A method is looked for in its type's own `impl` blocks first, then in the traits the file declares or names with `use` that the type implements, or for a type parameter in its bounds. Two traits that give one name are an error: `Eq.eq(&a, &b)` names the trait, and `T.eq(&a, &b)` or `Point.eq(&a, &b)` the type.
 
 ```
 trait Shape { fn area(self: &Self) -> f32 }

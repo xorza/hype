@@ -624,7 +624,7 @@ impl Checker<'_> {
             let ty = self.resolved(self.bindings[binding].ty);
             let is_copy = match self.kind(ty) {
                 TyKind::Error | TyKind::Infer(_) => true,
-                _ => self.names.program.is_copy(ty),
+                _ => self.names.program.is_copy(ty, self.names.env()),
             };
             if is_copy {
                 continue;

@@ -13,11 +13,11 @@ use crate::hir::BindingId;
 use crate::program::Program;
 use crate::program::builtin::Builtin;
 use crate::program::comptime::ComptimeValue;
-use crate::program::def::{Def, DefId, DefKind};
+use crate::program::def::{Def, DefId, DefKind, Parent};
 use crate::program::error::{ArgOf, Expected, SemaError};
 use crate::program::field::Field;
 use crate::program::generic_param::{GenericKind, GenericParam, Held, TyDefault};
-use crate::program::impl_block::{ImplBlock, ImplMark, Owner};
+use crate::program::impl_block::{ImplBlock, ImplId, ImplMark, ImplOf, Owner};
 use crate::program::lang::LangMarker;
 use crate::program::lazy::Lazy;
 use crate::program::module::{Entity, Import, ModuleId};
@@ -30,6 +30,7 @@ use crate::program::variant::Variant;
 use crate::value::{Value, ValueId};
 
 pub(crate) mod collect;
+mod traits;
 
 /// The program as one module sees it: what each name written in the module's file stands
 /// for, and what each declaration it reaches states.
@@ -38,9 +39,13 @@ pub(crate) struct Resolver<'p> {
     module: ModuleId,
     /// The module's file.
     file: FileId,
-    /// What `Self` stands for: the struct of the `impl` block whose function is being read,
-    /// where one is.
-    self_owner: Option<Result<Owner, Reported>>,
+    /// What `Self` stands for, where an item of an `impl` block or of a trait is being read.
+    self_of: Option<Result<SelfOf, Reported>>,
+    /// The item being read, where one is.
+    item: Option<DefId>,
+    /// The bounds that hold where the item is being read, a run of the program's
+    /// `predicates`.
+    env: Range<u32>,
     /// The names of a path being read.
     path: Vec<Symbol>,
     path_tokens: Vec<TokenId>,
@@ -107,6 +112,17 @@ impl ClosingArg {
     }
 }
 
+/// What `Self` stands for in an item of an `impl` block or of a trait.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SelfOf {
+    /// The type of a block of its functions.
+    Type(Owner),
+    /// The type of an impl of a trait.
+    Impl(TyId),
+    /// A trait's first parameter: the type that implements it.
+    Trait,
+}
+
 /// What a name stands for where no binding of a body has it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Named {
@@ -159,7 +175,9 @@ impl<'p> Resolver<'p> {
             program,
             module,
             file,
-            self_owner: None,
+            self_of: None,
+            item: None,
+            env: 0..0,
             path: Vec::new(),
             path_tokens: Vec::new(),
             tys: Vec::new(),
@@ -222,23 +240,65 @@ impl<'p> Resolver<'p> {
     pub(crate) fn enter(&mut self, module: ModuleId) {
         self.module = module;
         self.file = self.program.modules[module].file;
-        self.self_owner = None;
+        self.self_of = None;
+        self.item = None;
+        self.env = 0..0;
         self.generic_scope = 0..0;
     }
 
-    /// Moves to a function: its module, and its `impl` block where it is in one.
+    /// Moves to an item: its module, and the `impl` block or the trait it is in.
     pub(crate) fn enter_function(&mut self, def: DefId) {
-        let Def {
-            module, impl_block, ..
-        } = self.program.defs[def];
+        let Def { module, parent, .. } = self.program.defs[def];
         self.enter(module);
-        self.self_owner = impl_block.map(|block| match self.program.impls[block].target {
-            Lazy::Done(target) => target,
-            Lazy::Pending | Lazy::Running => {
-                unreachable!("a function is read after every block's type")
-            }
-        });
+        self.self_of = match parent {
+            Parent::Module => None,
+            Parent::Impl(block) => Some(self.block_self(block)),
+            Parent::Trait(_) => Some(Ok(SelfOf::Trait)),
+        };
+        self.item = Some(def);
+        self.env = self.program.bounds[def].clone();
         self.generic_scope = self.program.generics[def].clone();
+    }
+
+    /// The bounds that hold where the item is being read, a run of the program's
+    /// `predicates`.
+    pub(crate) fn env(&self) -> Range<u32> {
+        self.env.clone()
+    }
+
+    /// What the item being read is declared in.
+    pub(crate) fn current_parent(&self) -> Option<Parent> {
+        self.item.map(|def| self.program.defs[def].parent)
+    }
+
+    /// What `Self` stands for in the `impl` block `block`, whose type is read.
+    fn block_self(&self, block: ImplId) -> Result<SelfOf, Reported> {
+        match self.program.impls[block].of {
+            ImplOf::Type {
+                target: Lazy::Done(target),
+                ..
+            } => target.map(SelfOf::Type),
+            ImplOf::Trait {
+                header: Lazy::Done(header),
+                ..
+            } => header.map(|header| SelfOf::Impl(self.program.self_arg(header))),
+            ImplOf::Type { .. } | ImplOf::Trait { .. } => {
+                unreachable!("an item is read after every block's type")
+            }
+        }
+    }
+
+    /// The type `Self` is: the type of a block, with the block's parameters for the type's,
+    /// or a trait's first parameter.
+    pub(crate) fn self_of_ty(&mut self, of: SelfOf) -> TyId {
+        match of {
+            SelfOf::Type(owner) => self.owner_ty(owner),
+            SelfOf::Impl(ty) => ty,
+            SelfOf::Trait => match self.param_arg(0) {
+                Ok(Arg::Ty(ty)) => ty,
+                _ => unreachable!("a trait's first parameter is its type, `Self`"),
+            },
+        }
     }
 
     /// Moves into a struct or an enum, to read its fields in the scope of its parameters.
@@ -249,11 +309,18 @@ impl<'p> Resolver<'p> {
 
     /// Reads something declared elsewhere, by `read`, which moves there, and comes back.
     fn away<T>(&mut self, read: impl FnOnce(&mut Self) -> T) -> T {
-        let (module, self_owner, scope) =
-            (self.module, self.self_owner, self.generic_scope.clone());
+        let (module, self_of, item, env, scope) = (
+            self.module,
+            self.self_of,
+            self.item,
+            self.env.clone(),
+            self.generic_scope.clone(),
+        );
         let result = read(self);
         self.enter(module);
-        self.self_owner = self_owner;
+        self.self_of = self_of;
+        self.item = item;
+        self.env = env;
         self.generic_scope = scope;
         result
     }
@@ -389,10 +456,16 @@ impl<'p> Resolver<'p> {
         }
         let at = self.at_token(token);
         match Builtin::from_name(self.token_text(token)) {
-            Some(Builtin::SelfType) => match self.self_owner {
-                Some(Ok(Owner::Adt(def))) => Ok(Named::Def(def)),
-                // A built-in type's functions are named through the type.
-                Some(Ok(Owner::Builtin(_) | Owner::Array)) => {
+            Some(Builtin::SelfType) => match self.self_of {
+                Some(Ok(SelfOf::Type(Owner::Adt(def)))) => Ok(Named::Def(def)),
+                Some(Ok(SelfOf::Impl(ty)))
+                    if let TyKind::Adt { def, .. } = self.program.types[ty] =>
+                {
+                    Ok(Named::Def(def))
+                }
+                // A built-in type's functions are named through the type, and a trait's
+                // through a value.
+                Some(Ok(SelfOf::Type(_) | SelfOf::Impl(_) | SelfOf::Trait)) => {
                     Err(self.error(SemaError::Unsupported { at }))
                 }
                 Some(Err(reported)) => Err(reported),
@@ -606,16 +679,23 @@ impl<'p> Resolver<'p> {
                 if let Some((nth, param)) = self.generic_named(symbol) {
                     return self.param_ty(nth, param, written, node);
                 }
-                if let Some(owner) = self.self_owner
+                if let Some(owner) = self.self_of
                     && Builtin::from_name(self.token_text(token)) == Some(Builtin::SelfType)
                 {
                     return match (owner, written) {
-                        (Ok(owner), None) => self.owner_ty(owner),
+                        (Ok(of), None) => self.self_of_ty(of),
                         (Ok(_), Some(_)) => self.not_generic(node),
                         (Err(Reported(())), _) => self.intern(TyKind::Error),
                     };
                 }
                 self.name(token)
+            }
+            Node::Field { base: inner, name } if self.is_type_name(inner) => {
+                if written.is_some() {
+                    return self.not_generic(node);
+                }
+                let of = self.ty(inner, visibility);
+                return self.assoc_ty(of, name, node);
             }
             Node::Field { base, name } => self.module_at(base).and_then(|module| {
                 let def = self.member(module, name)?;
@@ -662,6 +742,7 @@ impl<'p> Resolver<'p> {
                 // Reported where it is declared.
                 DefKind::Trait | DefKind::Effect | DefKind::Comptime => TyKind::Error,
                 DefKind::Struct | DefKind::Enum => unreachable!("read above"),
+                DefKind::AssocType => unreachable!("an associated type is named after its type"),
             },
             Ok(Named::Module(_)) => self.not_a_type(node),
             Err(Reported(())) => TyKind::Error,
@@ -769,6 +850,43 @@ impl<'p> Resolver<'p> {
         };
         self.args.truncate(mark);
         self.intern(ty)
+    }
+
+    /// Whether `node` is a name of a type parameter, or `Self` where it stands for one, before
+    /// a dot that names an associated type.
+    fn is_type_name(&mut self, node: NodeId) -> bool {
+        if self.node(node) != Node::Name {
+            return false;
+        }
+        let token = self.first_token(node);
+        let symbol = self.symbol(token);
+        self.generic_named(symbol).is_some()
+            || self.self_of.is_some()
+                && Builtin::from_name(self.token_text(token)) == Some(Builtin::SelfType)
+    }
+
+    /// The type parameter named at `node`, or the `Self` of a trait, before the dot of a call
+    /// of a function its bounds give it.
+    pub(crate) fn param_before_dot(&mut self, node: NodeId) -> Option<TyId> {
+        if self.node(node) != Node::Name {
+            return None;
+        }
+        let token = self.first_token(node);
+        let symbol = self.symbol(token);
+        // A binding of the body hides it.
+        if self.local(symbol).is_some() {
+            return None;
+        }
+        if let Some((nth, param)) = self.generic_named(symbol)
+            && let GenericKind::Ty { .. } = param.kind
+        {
+            return match self.param_arg(nth) {
+                Ok(Arg::Ty(ty)) => Some(ty),
+                _ => unreachable!("a type parameter's argument is a type"),
+            };
+        }
+        let is_self = Builtin::from_name(self.token_text(token)) == Some(Builtin::SelfType);
+        (is_self && self.self_of == Some(Ok(SelfOf::Trait))).then(|| self.self_of_ty(SelfOf::Trait))
     }
 
     /// Reports arguments written for what takes none, at `node`.
@@ -1130,14 +1248,18 @@ impl<'p> Resolver<'p> {
     fn read_signature(&mut self, function: Def) -> Result<Signature, Reported> {
         // A function of a type is seen outside its module where it and the type both are
         // `pub`; one of a block for no struct states nothing.
-        let owner = self.self_owner.transpose()?;
-        let visibility = match owner {
-            Some(Owner::Adt(owner)) => {
+        let self_of = self.self_of.transpose()?;
+        let visibility = match self_of {
+            Some(SelfOf::Type(Owner::Adt(owner))) => {
                 Self::seen(function.visibility, self.program.defs[owner].visibility)
             }
-            // A built-in type is seen everywhere.
-            Some(Owner::Builtin(_) | Owner::Array) | None => function.visibility,
+            // A built-in type is seen everywhere, and a trait's items where it is.
+            Some(
+                SelfOf::Type(Owner::Builtin(_) | Owner::Array) | SelfOf::Impl(_) | SelfOf::Trait,
+            )
+            | None => function.visibility,
         };
+        let self_ty = self_of.map(|of| self.self_of_ty(of));
         let Node::Fn {
             attributes,
             params,
@@ -1171,13 +1293,13 @@ impl<'p> Resolver<'p> {
             };
             let ty = self.ty(written, visibility);
             self.tys.push(ty);
-            let Some(owner) = owner.filter(|_| self.token_text(name) == "self") else {
+            let Some(self_ty) = self_ty.filter(|_| self.token_text(name) == "self") else {
                 continue;
             };
             let at = if nth > 0 {
                 Some(self.at_token(name))
             } else {
-                (!self.is_receiver(ty, owner)).then(|| self.at(written))
+                (!self.is_receiver(ty, self_ty)).then(|| self.at(written))
             };
             receiver = match at {
                 Some(at) => Err(self.error(SemaError::Receiver { at })),
@@ -1190,7 +1312,7 @@ impl<'p> Resolver<'p> {
             None => self.intern(TyKind::Unit),
         };
         let has_receiver = receiver?;
-        let result_from = self.result_from(params, ret, owner.filter(|_| has_receiver));
+        let result_from = self.result_from(params, ret, self_of.filter(|_| has_receiver));
         Ok(Signature {
             params,
             ret,
@@ -1202,13 +1324,14 @@ impl<'p> Resolver<'p> {
     /// The parameters a function's result depends on, by `DESIGN.md`'s rules: a method's on
     /// `self`, or on what `self` refers to where its struct is a view; a function's on every
     /// reference parameter. A result that holds no reference depends on nothing, and one with
-    /// nothing to depend on refers to the program's constant data. `method_of` is the type
-    /// of a method, which `self` is or refers to.
+    /// nothing to depend on refers to the program's constant data. `method_of` is what the
+    /// `Self` of a method is, which `self` is or refers to: a trait's method, and an impl's of
+    /// one, depends on `self` alone, whatever type implements it.
     fn result_from(
         &mut self,
         params: TysId,
         ret: TyId,
-        method_of: Option<Owner>,
+        method_of: Option<SelfOf>,
     ) -> Id<[ResultSource]> {
         let program = &*self.program;
         let mut sources = Vec::new();
@@ -1217,8 +1340,16 @@ impl<'p> Resolver<'p> {
             let is_reference = |ty: TyId| matches!(program.types[ty], TyKind::Ref { .. });
             if let Some(owner) = method_of {
                 let region = match owner {
-                    Owner::Adt(def) => program.adt_regions.get(&def),
-                    Owner::Builtin(_) | Owner::Array => None,
+                    SelfOf::Type(Owner::Adt(def)) => program.adt_regions.get(&def),
+                    SelfOf::Type(Owner::Builtin(_) | Owner::Array) => None,
+                    SelfOf::Impl(_) | SelfOf::Trait => {
+                        sources.push(if is_reference(params[0]) {
+                            ResultSource::Borrow(0)
+                        } else {
+                            ResultSource::Inner(0)
+                        });
+                        return self.program.result_sources.intern(&sources);
+                    }
                 };
                 let is_view = region.is_some_and(|region| !region.holds_mut);
                 if is_reference(params[0]) && !is_view {
@@ -1238,15 +1369,13 @@ impl<'p> Resolver<'p> {
         self.program.result_sources.intern(&sources)
     }
 
-    /// Whether a type is one a method's `self` has: `Self`, the type of the block of
-    /// `owner`, or a reference to it. A type that is an error passes, as its error is
-    /// reported.
-    fn is_receiver(&mut self, ty: TyId, owner: Owner) -> bool {
-        let owner = self.owner_ty(owner);
+    /// Whether a type is one a method's `self` has: `Self`, `self_ty`, or a reference to it.
+    /// A type that is an error passes, as its error is reported.
+    fn is_receiver(&self, ty: TyId, self_ty: TyId) -> bool {
         match self.program.types[ty] {
-            TyKind::Ref { pointee, .. } => pointee == owner,
+            TyKind::Ref { pointee, .. } => pointee == self_ty,
             TyKind::Error => true,
-            _ => ty == owner,
+            _ => ty == self_ty,
         }
     }
 
@@ -1258,13 +1387,16 @@ impl<'p> Resolver<'p> {
         }
     }
 
-    /// Reads the type of every `impl` block, and finds each block's functions a place under
-    /// their type: a second function of one name is reported.
+    /// Reads the type of every `impl` block, and the header of every impl of a trait with
+    /// what it gives the trait's associated types; finds each block's functions a place under
+    /// their type, where a second function of one name is reported.
     pub(crate) fn impls(&mut self) {
         for block in self.program.impls.ids() {
-            let ImplBlock {
-                module, node, mark, ..
-            } = self.program.impls[block];
+            let ImplBlock { module, node, of } = self.program.impls[block];
+            let ImplOf::Type { mark, .. } = of else {
+                self.trait_header(block);
+                continue;
+            };
             let scope = self.program.impl_generics[block].clone();
             self.enter(module);
             self.generic_scope = scope.clone();
@@ -1305,20 +1437,24 @@ impl<'p> Resolver<'p> {
                     | TyKind::Never
                     | TyKind::Ref { .. }
                     | TyKind::Array { .. }
-                    | TyKind::Param(_),
+                    | TyKind::Param(_)
+                    | TyKind::Assoc(_),
                 ) => Err(self.error(SemaError::Unsupported { at })),
                 (ImplMark::Lang, TyKind::Infer(_) | TyKind::Str | TyKind::Slice(_)) => {
                     unreachable!("a type written is stated, and no `Str` or slice stands alone")
                 }
             };
-            self.program.impls[block].target = Lazy::Done(target);
+            self.program.impls[block].of = ImplOf::Type {
+                mark,
+                target: Lazy::Done(target),
+            };
         }
         for def in self.program.defs.ids() {
-            let Def {
-                name, impl_block, ..
-            } = self.program.defs[def];
-            let Some(Lazy::Done(Ok(owner))) =
-                impl_block.map(|block| self.program.impls[block].target)
+            let Def { name, parent, .. } = self.program.defs[def];
+            let Some(ImplOf::Type {
+                target: Lazy::Done(Ok(owner)),
+                ..
+            }) = parent.block().map(|block| self.program.impls[block].of)
             else {
                 continue;
             };
@@ -1367,7 +1503,7 @@ impl<'p> Resolver<'p> {
             | TyKind::Ref { .. }
             | TyKind::Tuple(_)
             | TyKind::Array { .. } => Err(self.error(SemaError::ImplBuiltin { ty, at })),
-            TyKind::Param(_) => Err(self.error(SemaError::Unsupported { at })),
+            TyKind::Param(_) | TyKind::Assoc(_) => Err(self.error(SemaError::Unsupported { at })),
             TyKind::Error => Err(Reported(())),
             TyKind::Infer(_) => unreachable!("a type written is stated"),
             TyKind::Str | TyKind::Slice(_) => {
@@ -1381,6 +1517,19 @@ impl<'p> Resolver<'p> {
     pub(crate) fn lang_shapes(&mut self) {
         let items: Vec<_> = self.program.lang.iter().collect();
         for (item, def) in items {
+            if item.kind() == DefKind::Trait {
+                let has_item = self
+                    .program
+                    .trait_items
+                    .keys()
+                    .any(|&(owner, _)| owner == def);
+                let is_shape = self.program.generics[def].len() == 1 + item.params().len();
+                if has_item || !is_shape {
+                    let at = self.program.def_location(def);
+                    self.error(SemaError::LangShape { item, at });
+                }
+                continue;
+            }
             if self.enum_variants(def).is_err() {
                 continue;
             }
@@ -1456,17 +1605,27 @@ impl<'p> Resolver<'p> {
     }
 
     /// Reads the generic parameters of every `impl` block and every definition, in their
-    /// order: a function of a block takes the block's first. Its types are read where it is
-    /// named: a default's when first taken.
+    /// order: an item of a block or of a trait takes the block's or the trait's first, and a
+    /// trait's first is `Self`. An impl `@derive` stands for takes its type's. Its types are
+    /// read where it is named: a default's when first taken.
     pub(crate) fn generics(&mut self) {
         for block in self.program.impls.ids() {
-            let ImplBlock { module, node, .. } = self.program.impls[block];
+            let ImplBlock { module, node, of } = self.program.impls[block];
             self.enter(module);
-            let Node::Impl { generics, .. } = self.node(node) else {
-                unreachable!("a block's node is its `impl`");
-            };
             let start = index::from_usize(self.program.generic_params.len());
-            self.generic_list(generics, start, Defaults::Refused);
+            // A derived impl's are its type's, which are read below.
+            if !matches!(
+                of,
+                ImplOf::Trait {
+                    derived: Some(_),
+                    ..
+                }
+            ) {
+                let Node::Impl { generics, .. } = self.node(node) else {
+                    unreachable!("a written block's node is its `impl`");
+                };
+                self.generic_list(generics, start, Defaults::Refused);
+            }
             let run = start..index::from_usize(self.program.generic_params.len());
             let row = self.program.impl_generics.push(run);
             debug_assert_eq!(row, block);
@@ -1475,21 +1634,36 @@ impl<'p> Resolver<'p> {
             let Def {
                 module,
                 node,
-                impl_block,
+                parent,
                 ..
             } = self.program.defs[def];
             self.enter(module);
             let start = index::from_usize(self.program.generic_params.len());
-            if let Some(block) = impl_block {
-                let run = self.program.impl_generics[block].clone();
-                self.program
-                    .generic_params
-                    .extend_from_within(index::to_usize(run.start)..index::to_usize(run.end));
-            }
+            let before = match parent {
+                Parent::Module => 0..0,
+                Parent::Impl(block) => self.program.impl_generics[block].clone(),
+                Parent::Trait(owner) => self.program.generics[owner].clone(),
+            };
+            self.program
+                .generic_params
+                .extend_from_within(index::to_usize(before.start)..index::to_usize(before.end));
             let (list, defaults) = match self.node(node) {
                 Node::Fn { generics, .. } => (generics, Defaults::Refused),
                 Node::Struct { generics, .. } | Node::Enum { generics, .. } => {
                     (generics, Defaults::Last)
+                }
+                Node::Trait { generics, .. } => {
+                    let name = self.program.symbols.intern("Self");
+                    self.program.generic_params.push(GenericParam {
+                        name,
+                        kind: GenericKind::Ty {
+                            default: None,
+                            closing: Closing::Dropped,
+                        },
+                        node,
+                        held: Held::default(),
+                    });
+                    (generics, Defaults::Refused)
                 }
                 _ => (NodeList::default(), Defaults::Refused),
             };
@@ -1497,6 +1671,20 @@ impl<'p> Resolver<'p> {
             let run = start..index::from_usize(self.program.generic_params.len());
             let row = self.program.generics.push(run);
             debug_assert_eq!(row, def);
+        }
+        for block in self.program.impls.ids() {
+            if let ImplOf::Trait {
+                derived: Some(def), ..
+            } = self.program.impls[block].of
+            {
+                let run = self.program.generics[def].clone();
+                let start = index::from_usize(self.program.generic_params.len());
+                self.program
+                    .generic_params
+                    .extend_from_within(index::to_usize(run.start)..index::to_usize(run.end));
+                self.program.impl_generics[block] =
+                    start..index::from_usize(self.program.generic_params.len());
+            }
         }
     }
 
@@ -1508,17 +1696,14 @@ impl<'p> Resolver<'p> {
         for nth in 0..list.len() {
             let node = self.nth(list, nth);
             let (name, kind) = match self.node(node) {
+                // Its bound is read with every definition's, once traits are.
                 Node::TypeParam {
                     attributes,
                     name,
-                    bound,
                     default,
+                    ..
                 } => {
                     let closing = self.param_markers(attributes);
-                    // A bound names a trait, which comes with traits.
-                    if let Some(bound) = bound {
-                        self.unsupported(bound);
-                    }
                     let default = default.and_then(|default| match defaults {
                         Defaults::Last => Some(TyDefault {
                             node: default,
@@ -1648,7 +1833,8 @@ impl<'p> Resolver<'p> {
             let Node::Attribute { value } = self.node(attribute) else {
                 unreachable!("a marker's node is its attribute");
             };
-            if self.is_lang(attribute) {
+            // Read where items are declared.
+            if self.is_lang(attribute) || self.is_derive(attribute) {
                 continue;
             }
             if self.node(value) == Node::Name

@@ -305,7 +305,8 @@ nodes! {
     UsedEffect { passing: Passing, effect: NodeId },
     /// `mut n: i32`, a parameter of a function.
     Param { mutability: Mutability, name: TokenId, ty: NodeId },
-    /// `T`, `T: Shape`, `A = Heap` or `@must_close T`, a generic parameter that is a type.
+    /// `T`, `T: Shape`, `T: Eq + Show`, `A = Heap` or `@must_close T`, a generic parameter
+    /// that is a type: `bound` is what follows the colon, traits joined by `+`.
     TypeParam {
         attributes: NodeList,
         name: TokenId,
@@ -334,13 +335,18 @@ nodes! {
         variants: NodeList,
     },
     Variant { attributes: NodeList, name: TokenId, fields: NodeList },
+    /// `trait Ord: Eq { … }`: `bounds` is what follows the colon, traits joined by `+`.
     Trait {
         attributes: NodeList,
         visibility: Visibility,
         name: TokenId,
         generics: NodeList,
+        bounds: Option<NodeId>,
         items: NodeList,
     },
+    /// `type Output` in a trait, `type Output = Vec2` in an `impl` of one. `type` is no
+    /// keyword: a name, before another.
+    AssocType { name: TokenId, ty: Option<NodeId> },
     Effect {
         attributes: NodeList,
         visibility: Visibility,

@@ -7,7 +7,7 @@ use crate::program::package::Symbol;
 
 pub type DefId = Id<Def>;
 
-/// An item a module declares under a name, or a function of an `impl` block.
+/// An item a module declares under a name, or an item of a trait or of an `impl` block.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Def {
     pub(crate) kind: DefKind,
@@ -16,8 +16,28 @@ pub struct Def {
     /// The item in the tree of the module's file.
     pub(crate) node: NodeId,
     pub(crate) visibility: Visibility,
-    /// The `impl` block it is declared in: of a function of a type.
-    pub(crate) impl_block: Option<ImplId>,
+    pub(crate) parent: Parent,
+}
+
+/// What an item is declared in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Parent {
+    /// Its module, under its name.
+    Module,
+    /// An `impl` block: a function of a type, or an item of an impl of a trait.
+    Impl(ImplId),
+    /// A trait, `def`: a method, with its body where it has a default, or an associated type.
+    Trait(DefId),
+}
+
+impl Parent {
+    /// The `impl` block it is, where it is one.
+    pub(crate) const fn block(self) -> Option<ImplId> {
+        match self {
+            Self::Impl(block) => Some(block),
+            Self::Module | Self::Trait(_) => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -27,6 +47,8 @@ pub(crate) enum DefKind {
     Struct,
     Enum,
     Trait,
+    /// `type Output`, of a trait, or `type Output = Tile`, of an impl of one.
+    AssocType,
     Effect,
     /// A `comptime` binding, of a module or of a body, or the condition of a `comptime if`,
     /// which has no name: a value the program computes as it is compiled. One of a body is
@@ -46,7 +68,8 @@ impl Def {
             | Node::Enum { name, .. }
             | Node::Trait { name, .. }
             | Node::Effect { name, .. }
-            | Node::ComptimeLet { name, .. } => name,
+            | Node::ComptimeLet { name, .. }
+            | Node::AssocType { name, .. } => name,
             node => unreachable!("{node:?} declares no name"),
         }
     }

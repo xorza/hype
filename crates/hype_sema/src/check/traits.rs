@@ -1,0 +1,225 @@
+//! What the checker reads of traits: the method a trait gives a type, a function named
+//! through its trait, and the bounds of each call, held once the body's types are known.
+
+use alloc::vec::Vec;
+
+use hype_collections::index;
+use hype_syntax::{NodeId, NodeList, TokenId};
+
+use crate::check::{Checker, Inference, Obligation};
+use crate::program::Program;
+use crate::program::def::{DefId, DefKind};
+use crate::program::error::{FieldsOwner, SemaError};
+use crate::program::module::Entity;
+use crate::program::reported::Reported;
+use crate::program::trait_ref::TraitRef;
+use crate::program::ty::{Arg, ArgsId, TyId, TyKind};
+
+/// A trait that gives a method of the name looked up, with its arguments where a bound
+/// states them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Candidate {
+    def: DefId,
+    args: Option<ArgsId>,
+}
+
+impl Checker<'_> {
+    /// The method named at `name` that a trait gives the type `ty`, which has none of its
+    /// own, with its generic arguments, `ty` its `Self`: for a parameter, a trait of its
+    /// bounds; for another type, a trait in the module's scope with an impl for it, as
+    /// Rust's [method lookup](https://doc.rust-lang.org/reference/expressions/method-call-expr.html)
+    /// takes them. `None` where no trait gives one.
+    pub(super) fn trait_method(
+        &mut self,
+        ty: TyId,
+        name: TokenId,
+        node: NodeId,
+    ) -> Option<Result<(DefId, ArgsId), Reported>> {
+        let symbol = self.names.symbol(name);
+        let (env, module_id) = (self.names.env(), self.names.module());
+        let mut found: Vec<Candidate> = Vec::new();
+        let program = &mut *self.names.program;
+        let has_method = |program: &Program, def: DefId| {
+            program
+                .trait_items
+                .get(&(def, symbol))
+                .is_some_and(|&item| program.defs[item].kind == DefKind::Fn)
+        };
+        if let TyKind::Param(_) | TyKind::Assoc(_) = program.types[ty] {
+            let mut open: Vec<TraitRef> = program.predicates
+                [index::to_usize(env.start)..index::to_usize(env.end)]
+                .iter()
+                .map(|bound| bound.trait_ref)
+                .filter(|&trait_ref| program.self_arg(trait_ref) == ty)
+                .collect();
+            let mut seen = 0;
+            while let Some(next) = open.pop() {
+                seen += 1;
+                if seen > Program::SOLVE_DEPTH_MAX {
+                    break;
+                }
+                if has_method(program, next.def) {
+                    let candidate = Candidate {
+                        def: next.def,
+                        args: Some(next.args),
+                    };
+                    if !found.contains(&candidate) {
+                        found.push(candidate);
+                    }
+                }
+                program.supertraits(next, &mut open);
+            }
+        } else {
+            let module = &program.modules[module_id];
+            for &(def, block) in &program.trait_impls {
+                let is_in_scope = |def: DefId| {
+                    program.defs[def].module == module_id
+                        || module
+                            .imports
+                            .values()
+                            .any(|import| import.target == Ok(Entity::Def(def)))
+                };
+                if has_method(program, def)
+                    && !found.iter().any(|candidate| candidate.def == def)
+                    && program.fits_impl_self(block, ty)
+                    && is_in_scope(def)
+                {
+                    found.push(Candidate { def, args: None });
+                }
+            }
+        }
+        let first = *found.first()?;
+        if let Some(second) = found.get(1) {
+            let at = self.names.at_token(name);
+            let (first, second) = (
+                self.names.program.def_location(first.def),
+                self.names.program.def_location(second.def),
+            );
+            return Some(Err(self.names.error(SemaError::MethodAmbiguous {
+                at,
+                first,
+                second,
+            })));
+        }
+        let def = *self
+            .names
+            .program
+            .trait_items
+            .get(&(first.def, symbol))
+            .expect("a candidate has the method");
+        let trait_params = self.names.program.generics[first.def].clone();
+        let mark = self.arg_stack.len();
+        let inference = if let Some(args) = first.args {
+            let args = self.names.program.args[args].to_vec();
+            self.arg_stack.extend(args);
+            Ok(Inference::None)
+        } else {
+            self.arg_stack.push(Arg::Ty(ty));
+            let rest = trait_params.start + 1..trait_params.end;
+            self.push_args(first.def, rest, None, node)
+        };
+        Some(
+            self.own_args(def, mark, inference, node)
+                .map(|args| (def, args)),
+        )
+    }
+
+    /// `Eq.eq(a, b)`: the function named at `name` of the trait `def`, with the trait's
+    /// arguments `written`, and its `Self` inferred from the call.
+    pub(super) fn trait_call(
+        &mut self,
+        trait_def: DefId,
+        written: Option<NodeList>,
+        name: TokenId,
+        node: NodeId,
+    ) -> Result<(DefId, ArgsId), Reported> {
+        let symbol = self.names.symbol(name);
+        let item = self
+            .names
+            .program
+            .trait_items
+            .get(&(trait_def, symbol))
+            .copied();
+        let Some(def) = item.filter(|&def| self.names.program.defs[def].kind == DefKind::Fn) else {
+            let at = self.names.at_token(name);
+            let of = FieldsOwner::Def(trait_def);
+            return Err(self.names.error(SemaError::NoMethod { of, at }));
+        };
+        let params = self.names.program.generics[trait_def].clone();
+        let mark = self.arg_stack.len();
+        let inference = self
+            .push_args(trait_def, params.start..params.start + 1, None, node)
+            .and_then(|own| {
+                let rest = self.push_args(trait_def, params.start + 1..params.end, written, node);
+                if rest.is_err() {
+                    self.arg_stack.truncate(mark);
+                }
+                rest.map(|rest| own.or(rest))
+            });
+        self.own_args(def, mark, inference, node)
+            .map(|args| (def, args))
+    }
+
+    /// The arguments of the trait's function `def`, those of its trait pushed to
+    /// `arg_stack` since it was `mark` long, and a variable for each of its own after them.
+    fn own_args(
+        &mut self,
+        def: DefId,
+        mark: usize,
+        inference: Result<Inference, Reported>,
+        node: NodeId,
+    ) -> Result<ArgsId, Reported> {
+        let params = self.names.program.generics[def].clone();
+        let pushed = index::from_usize(self.arg_stack.len() - mark);
+        let own = inference.and_then(|inference| {
+            let rest = self.push_args(def, params.start + pushed..params.end, None, node);
+            rest.map(|rest| inference.or(rest))
+        });
+        match own {
+            Ok(inference) => Ok(self.take_args(def, mark, inference, node)),
+            Err(reported) => {
+                self.arg_stack.truncate(mark);
+                Err(reported)
+            }
+        }
+    }
+
+    /// Notes each bound of `def`, called at `node` with the arguments `args`, to hold once
+    /// the body's types are known.
+    pub(super) fn oblige(&mut self, def: DefId, args: ArgsId, node: NodeId) {
+        for nth in self.names.program.bounds[def].clone() {
+            self.obligations.push(Obligation {
+                bound: nth,
+                callee: def,
+                args,
+                node,
+            });
+        }
+    }
+
+    /// Holds each bound noted of a call to the arguments the body gives it, where the bounds
+    /// of the function being checked hold.
+    pub(super) fn settle_obligations(&mut self) {
+        let env = self.names.env();
+        let obligations = core::mem::take(&mut self.obligations);
+        for obligation in &obligations {
+            // An argument that is an error is reported.
+            let Ok(args) = self.resolved_args(obligation.args) else {
+                continue;
+            };
+            let program = &mut *self.names.program;
+            let bound = program.predicates[index::to_usize(obligation.bound)];
+            let goal = TraitRef {
+                def: bound.trait_ref.def,
+                args: program.subst_args(bound.trait_ref.args, args),
+            };
+            if let Err(unmet) = program.solve(goal, env.clone()) {
+                let at = self.names.at(obligation.node);
+                let bound_at = self.names.program.location(obligation.callee, bound.node);
+                self.names.unmet(unmet, at, Some(bound_at));
+            }
+        }
+        self.obligations = obligations;
+        self.obligations.clear();
+    }
+}

@@ -50,6 +50,9 @@ pub enum TyKind {
     },
     /// A generic parameter of the declaration or the body being read.
     Param(ParamTy),
+    /// `T.Output`: the type an impl of a trait gives an associated type, where its arguments
+    /// say no impl yet, as under a bound. One whose arguments name an impl is that impl's.
+    Assoc(AssocTy),
     /// A type that nothing has stated yet, inside one body's inference: a number literal's,
     /// or a generic argument to be inferred.
     Infer(InferVar),
@@ -73,6 +76,13 @@ pub(crate) enum VarKind {
     Float,
     /// Any type: a generic argument's.
     Any,
+}
+
+/// An associated type of a trait, `item`, for the trait's arguments `args`, `Self` the first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct AssocTy {
+    pub(crate) item: DefId,
+    pub(crate) args: ArgsId,
 }
 
 /// A generic parameter, by its position among its definition's: a function of an `impl`

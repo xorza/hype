@@ -66,8 +66,11 @@ impl Lowered {
 /// deferred calls run, the last written first, after what its statement was made with and
 /// before its bindings end, as `DESIGN.md` orders them.
 pub(crate) struct Lowerer<'a> {
-    program: &'a Program,
+    program: &'a mut Program,
     hir: &'a Hir,
+    /// The bounds that hold in the body, a run of the program's `predicates`: a value of a
+    /// parameter bounded by `Copy` is copied.
+    env: Range<u32>,
     /// Every block begun, those nothing reaches among them: a `return` ends one and what is
     /// written after it starts another, which [`finish`](Self::finish) leaves out.
     blocks: Vec<Pending>,
@@ -216,13 +219,19 @@ impl Dest {
 
 impl<'a> Lowerer<'a> {
     /// A body that returns `ret`, lowered.
-    pub(crate) fn run(program: &'a Program, hir: &'a Hir, ret: TyId) -> Lowered {
+    pub(crate) fn run(
+        program: &'a mut Program,
+        hir: &'a Hir,
+        ret: TyId,
+        env: Range<u32>,
+    ) -> Lowered {
         let mut projections = SliceInterner::new();
         let whole = projections.intern(&[]);
         debug_assert_eq!(whole, Place::WHOLE);
         let mut lowerer = Self {
             program,
             hir,
+            env,
             blocks: vec![Pending {
                 start: 0,
                 reads_start: 0,
@@ -517,8 +526,8 @@ impl<'a> Lowerer<'a> {
 
     /// The operand that reads a place holding a value of the type `ty`: what is not copied
     /// leaves the place.
-    fn read(&self, place: Place, ty: TyId) -> Operand {
-        if self.program.is_copy(ty) {
+    fn read(&mut self, place: Place, ty: TyId) -> Operand {
+        if self.program.is_copy(ty, self.env.clone()) {
             Operand::Copy(place)
         } else {
             Operand::Move(place)
@@ -1267,7 +1276,10 @@ impl<'a> Lowerer<'a> {
                 // What is taken apart holds nothing after, whatever its parts' types.
                 let value = match taking {
                     Taking::Read => {
-                        debug_assert!(self.program.is_copy(ty), "a place read binds copies");
+                        debug_assert!(
+                            self.program.is_copy(ty, self.env.clone()),
+                            "a place read binds copies"
+                        );
                         Operand::Copy(place)
                     }
                     Taking::Apart => Operand::Move(place),

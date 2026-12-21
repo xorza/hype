@@ -8,6 +8,18 @@ pub trait Eq {
     fn ne(self: &Self, other: &Self) -> bool
 }
 
+pub trait Ord: Eq + Show {
+    type Item
+    fn cmp(self: &Self, other: &Self) -> i32
+}
+
+fn largest[T: Ord + Copy, U: Eq = i32](xs: &[T]) -> T { xs[0] }
+
+impl Index[usize] for Grid {
+    type Output = Tile
+    fn index(self: &Self, i: usize) -> &Self.Output { &self.tiles[i] }
+}
+
 effect Clock { fn now(self: &mut Self) -> Instant }
 
 impl Player {

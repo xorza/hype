@@ -1,4 +1,5 @@
 use alloc::string::String;
+use alloc::vec;
 use alloc::vec::Vec;
 use core::fmt;
 use core::fmt::Write;
@@ -14,13 +15,13 @@ use crate::check::Checker;
 use crate::mir::{Callee, Mir, Projection, Slot, Terminator};
 use crate::program::adt_region::{AdtRegion, Variance};
 use crate::program::comptime::{Comptime, Global, GlobalId};
-use crate::program::def::{Def, DefId, DefKind};
+use crate::program::def::{Def, DefId, DefKind, Parent};
 use crate::program::error::SemaError;
 use crate::program::field::Field;
 use crate::program::generic_param::{GenericParam, Held};
-use crate::program::impl_block::{ImplBlock, Owner};
+use crate::program::impl_block::{ImplBlock, ImplId, ImplOf, Owner};
 use crate::program::instance::{Caller, Instance, InstanceId};
-use crate::program::lang::LangItems;
+use crate::program::lang::{LangItem, LangItems};
 use crate::program::lazy::Lazy;
 use crate::program::manifest::Manifest;
 use crate::program::module::{Module, ModuleId};
@@ -28,8 +29,10 @@ use crate::program::must_close::MustClose;
 use crate::program::package::{Package, PackageId, Symbol};
 use crate::program::reported::Reported;
 use crate::program::signature::{ResultSource, Signature};
+use crate::program::solve::{Source, Unmet};
+use crate::program::trait_ref::{Bound, TraitRef};
 use crate::program::ty::{
-    Arg, ArgsId, Closing, ParamTy, TupleField, TupleId, TyId, TyKind, VarKind,
+    Arg, ArgsId, AssocTy, Closing, ParamTy, TupleField, TupleId, TyId, TyKind, VarKind,
 };
 use crate::program::variant::Variant;
 use crate::resolve::Local;
@@ -58,6 +61,8 @@ pub(crate) mod package;
 pub(crate) mod package_name;
 pub(crate) mod reported;
 pub(crate) mod signature;
+pub(crate) mod solve;
+pub(crate) mod trait_ref;
 pub(crate) mod ty;
 pub(crate) mod variant;
 
@@ -77,8 +82,28 @@ pub struct Program {
     pub(crate) modules: Table<Module>,
     pub(crate) defs: Table<Def>,
     pub(crate) impls: Table<ImplBlock>,
-    /// The function of each name that a struct's `impl` blocks declare.
+    /// The function of each name that a type's `impl` blocks declare.
     pub(crate) methods: IndexMap<(Owner, Symbol), DefId>,
+    /// The method or associated type of each name that a trait declares.
+    pub(crate) trait_items: IndexMap<(DefId, Symbol), DefId>,
+    /// The function or associated type of each name an impl of a trait declares.
+    pub(crate) impl_items: IndexMap<(ImplId, Symbol), DefId>,
+    /// The type each associated type of an impl of a trait is, read with the impl's header.
+    pub(crate) assoc_values: IndexMap<DefId, Result<TyId, Reported>>,
+    /// Every impl of a trait whose header is read without an error, by its trait, in order.
+    pub(crate) trait_impls: Vec<(DefId, ImplId)>,
+    /// The bounds of every definition and `impl` block, each one's a run: a definition's
+    /// has its block's or its trait's first.
+    pub(crate) predicates: Vec<Bound>,
+    /// Each definition's run of `predicates`: a trait's holds what it bounds `Self` by.
+    pub(crate) bounds: SideTable<Def, Range<u32>>,
+    /// Each `impl` block's run of `predicates`.
+    pub(crate) impl_bounds: SideTable<ImplBlock, Range<u32>>,
+    /// Where each impl that asked in turn for a trait not met is written, each error's a run.
+    pub(crate) unmet_chains: Vec<Location>,
+    /// What [`solve`](Self::solve) found of each goal that holds nothing being inferred, by
+    /// the goal and the run of `predicates` that held: found once every impl is listed.
+    pub(crate) solutions: IndexMap<(TraitRef, u32, u32), Result<Source, Unmet>>,
     /// The library items the compiler must find, each where a package declares it.
     pub(crate) lang: LangItems,
     pub(crate) types: Interner<TyKind>,
@@ -156,6 +181,17 @@ pub struct Program {
     /// What is wrong with the program beyond its syntax, which each tree holds.
     pub(crate) errors: Vec<SemaError>,
     is_checked: bool,
+}
+
+/// What the language says of copying a value of a type.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum CopyRule {
+    Copied,
+    Moved,
+    /// Copied where each of these is.
+    Parts(Vec<TyId>),
+    /// Copied where an impl of the library's `Copy`, or a bound, says.
+    Impl,
 }
 
 /// How far the check goes before it stops with an error: what a test lowers to reach it.
@@ -315,8 +351,12 @@ impl Program {
         resolver.generics();
         resolver.imports();
         resolver.impls();
+        resolver.bounds();
+        resolver.assoc_values();
+        resolver.coherence();
         resolver.structs();
         resolver.lang_shapes();
+        resolver.trait_impls();
         resolver.program.are_structs_read = true;
         Checker::new(resolver).run();
         self.entries();
@@ -371,7 +411,8 @@ impl Program {
     /// written code, shallow enough that a recursion that never ends is soon an error.
     pub(crate) const COMPTIME_CALLS_MAX: u32 = 10_000;
 
-    /// Adds a definition, with a row of each table that holds one a definition.
+    /// Adds a definition, with a row of each table that holds one a definition and is not
+    /// read by a pass of its own.
     pub(crate) fn push_def(&mut self, def: Def) -> DefId {
         let id = self.defs.push(def);
         let signature = self.signatures.push(Lazy::Pending);
@@ -472,8 +513,9 @@ impl Program {
             for &(block, callee, node) in &calls {
                 let instance = match callee {
                     Callee::Item { def, args } => {
-                        let is_new = self.instances.get(&Instance { def, args }).is_none();
-                        let instance = self.instances.intern(Instance { def, args });
+                        let called = self.instance_of(def, args);
+                        let is_new = self.instances.get(&called).is_none();
+                        let instance = self.instances.intern(called);
                         let mir = self.mirs.get_mut(&caller).expect("walked as it has a body");
                         let Terminator::Call {
                             callee: written, ..
@@ -482,7 +524,7 @@ impl Program {
                             unreachable!("found as a call above");
                         };
                         *written = Callee::Instance(instance);
-                        if is_new && !self.args[args].is_empty() {
+                        if is_new && !self.args[called.args].is_empty() {
                             let at = self.location(self.instances[caller].def, node);
                             self.callers.insert(
                                 instance,
@@ -717,7 +759,7 @@ impl Program {
             TyKind::Str | TyKind::Slice(_) => {
                 unreachable!("a `Str` or a slice is reached through a reference alone")
             }
-            kind @ (TyKind::Param(_) | TyKind::Infer(_) | TyKind::Error) => {
+            kind @ (TyKind::Param(_) | TyKind::Assoc(_) | TyKind::Infer(_) | TyKind::Error) => {
                 unreachable!("{kind:?} is the type of nothing in a body that runs")
             }
         }
@@ -856,7 +898,7 @@ impl Program {
             TyKind::Float(ty) => Some(Layout::float(ty)),
             TyKind::Unit | TyKind::Never => Some(Layout::EMPTY),
             TyKind::Adt { .. } => self.layouts.get(&ty).copied(),
-            TyKind::Param(_) => None,
+            TyKind::Param(_) | TyKind::Assoc(_) => None,
             TyKind::Tuple(fields) => {
                 let mut layout = Layout::EMPTY;
                 for field in &self.tuples[fields] {
@@ -902,10 +944,26 @@ impl Program {
         }
     }
 
-    /// Whether a value of the type is copied where a place that holds one is given away: a
-    /// number, a `bool`, `()`, a `&` and a tuple and an array of them. A struct and an enum
-    /// are given away with `.move()`, and a `&mut` is lent or moved.
-    pub(crate) fn is_copy(&self, ty: TyId) -> bool {
+    /// Whether a value of the type is copied where a place that holds one is given away,
+    /// where the bounds `env` of `predicates` hold: a number, a `bool`, `()`, a `&` and a
+    /// tuple and an array of them, and a type that implements the library's `Copy`. Any
+    /// other is given away with `.move()`, and a `&mut` is lent or moved.
+    pub(crate) fn is_copy(&mut self, ty: TyId, env: Range<u32>) -> bool {
+        match self.copy_rule(ty) {
+            CopyRule::Copied => true,
+            CopyRule::Moved => false,
+            CopyRule::Parts(parts) => parts
+                .into_iter()
+                .all(|part| self.is_copy(part, env.clone())),
+            CopyRule::Impl => self.lang.get(LangItem::Copy).is_some_and(|copy| {
+                let args = self.args.intern(&[Arg::Ty(ty)]);
+                self.solve(TraitRef { def: copy, args }, env).is_ok()
+            }),
+        }
+    }
+
+    /// What the language says of copying a value of the type.
+    pub(crate) fn copy_rule(&self, ty: TyId) -> CopyRule {
         match self.types[ty] {
             // A literal with no type yet is a number, and an error is reported once.
             TyKind::Bool
@@ -914,14 +972,17 @@ impl Program {
             | TyKind::Unit
             | TyKind::Never
             | TyKind::Infer(_)
-            | TyKind::Error => true,
-            TyKind::Ref { mutability, .. } => mutability == Mutability::Shared,
-            TyKind::Tuple(fields) => self.tuples[fields]
-                .iter()
-                .all(|field| self.is_copy(field.ty)),
-            TyKind::Array { elem, .. } => self.is_copy(elem),
-            // A parameter's argument may be any type, so its value is given away.
-            TyKind::Adt { .. } | TyKind::Str | TyKind::Slice(_) | TyKind::Param(_) => false,
+            | TyKind::Error => CopyRule::Copied,
+            TyKind::Ref { mutability, .. } => match mutability {
+                Mutability::Shared => CopyRule::Copied,
+                Mutability::Mutable => CopyRule::Moved,
+            },
+            TyKind::Str | TyKind::Slice(_) => CopyRule::Moved,
+            TyKind::Tuple(fields) => {
+                CopyRule::Parts(self.tuples[fields].iter().map(|field| field.ty).collect())
+            }
+            TyKind::Array { elem, .. } => CopyRule::Parts(vec![elem]),
+            TyKind::Adt { .. } | TyKind::Param(_) | TyKind::Assoc(_) => CopyRule::Impl,
         }
     }
 
@@ -1345,6 +1406,10 @@ impl Program {
                 Arg::Ty(ty) => ty,
                 Arg::Value(_) => unreachable!("a type parameter's argument is a type"),
             },
+            TyKind::Assoc(AssocTy { item, args: inner }) => {
+                let args = self.subst_args(inner, args);
+                self.normalize(AssocTy { item, args })
+            }
             TyKind::Adt { def, args: inner } => {
                 let inner = self.subst_args(inner, args);
                 self.types.intern(TyKind::Adt { def, args: inner })
@@ -1428,7 +1493,7 @@ impl Program {
     /// Whether a type holds no parameter and nothing unknown: a value of it is laid out.
     pub(crate) fn is_concrete(&self, ty: TyId) -> bool {
         match self.types[ty] {
-            TyKind::Param(_) | TyKind::Infer(_) | TyKind::Error => false,
+            TyKind::Param(_) | TyKind::Assoc(_) | TyKind::Infer(_) | TyKind::Error => false,
             TyKind::Adt { args, .. } => self.args[args].iter().all(|&arg| match arg {
                 Arg::Ty(ty) => self.is_concrete(ty),
                 Arg::Value(value) => !matches!(
@@ -1743,13 +1808,35 @@ impl Program {
         ItemName { program: self, def }
     }
 
-    /// The type whose `impl` block declares a function, where one does.
+    /// The type whose `impl` block of its functions declares a function, where one does.
     pub(crate) fn owner(&self, def: DefId) -> Option<Owner> {
-        let block = self.defs[def].impl_block?;
-        let Lazy::Done(Ok(owner)) = self.impls[block].target else {
-            unreachable!("a function of a block for no struct is not checked");
+        let block = self.defs[def].parent.block()?;
+        match self.impls[block].of {
+            ImplOf::Type {
+                target: Lazy::Done(Ok(owner)),
+                ..
+            } => Some(owner),
+            ImplOf::Trait { .. } => None,
+            ImplOf::Type { .. } => unreachable!("a function of a block for no type is not checked"),
+        }
+    }
+
+    /// A trait with its arguments but `Self`, as a program writes it: `` `Mul[Vec2]` ``.
+    pub(crate) fn trait_name(&self, trait_ref: TraitRef) -> String {
+        let name = &self.symbols[self.defs[trait_ref.def].name];
+        let args = ArgsText {
+            program: self,
+            args: &self.args[trait_ref.args][1..],
         };
-        Some(owner)
+        alloc::format!("`{name}{args}`")
+    }
+
+    /// The type of the argument `nth` of `args`, which is a type's.
+    pub(crate) fn args_ty(&self, args: ArgsId, nth: usize) -> TyId {
+        match self.args[args][nth] {
+            Arg::Ty(ty) => ty,
+            Arg::Value(_) => unreachable!("the argument is a type parameter's"),
+        }
     }
 
     /// The type as a program writes it.
@@ -1758,10 +1845,10 @@ impl Program {
     }
 
     /// Generic arguments as a program writes them, `[i32, 4]`: nothing for none.
-    pub(crate) const fn args_text(&self, args: ArgsId) -> ArgsText<'_> {
+    pub(crate) fn args_text(&self, args: ArgsId) -> ArgsText<'_> {
         ArgsText {
             program: self,
-            args,
+            args: &self.args[args],
         }
     }
 
@@ -1860,14 +1947,28 @@ pub(crate) struct ItemName<'p> {
 
 impl fmt::Display for ItemName<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let symbols = &self.program.symbols;
-        match self.program.owner(self.def) {
-            Some(Owner::Adt(owner)) => write!(f, "{}.", &symbols[self.program.defs[owner].name])?,
-            Some(Owner::Builtin(ty)) => write!(f, "{}.", self.program.ty_name(ty))?,
-            Some(Owner::Array) => f.write_str("Array.")?,
-            None => {}
+        let program = self.program;
+        let symbols = &program.symbols;
+        match program.defs[self.def].parent {
+            Parent::Module => {}
+            Parent::Trait(owner) => write!(f, "{}.", &symbols[program.defs[owner].name])?,
+            // As rustc writes a function of an impl of a trait: `<Point as Eq>`.
+            Parent::Impl(block) => match (program.impls[block].header(), program.owner(self.def)) {
+                (Some(header), _) => write!(
+                    f,
+                    "<{} as {}>.",
+                    program.ty_name(program.self_arg(header)),
+                    program.trait_name(header).trim_matches('`')
+                )?,
+                (None, Some(Owner::Adt(owner))) => {
+                    write!(f, "{}.", &symbols[program.defs[owner].name])?;
+                }
+                (None, Some(Owner::Builtin(ty))) => write!(f, "{}.", program.ty_name(ty))?,
+                (None, Some(Owner::Array)) => f.write_str("Array.")?,
+                (None, None) => unreachable!("a block's function has its type"),
+            },
         }
-        f.write_str(&symbols[self.program.defs[self.def].name])
+        f.write_str(&symbols[program.defs[self.def].name])
     }
 }
 
@@ -1890,12 +1991,12 @@ impl fmt::Display for InstancePath<'_> {
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct ArgsText<'p> {
     program: &'p Program,
-    args: ArgsId,
+    args: &'p [Arg],
 }
 
 impl fmt::Display for ArgsText<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let args = &self.program.args[self.args];
+        let args = self.args;
         for (nth, &arg) in args.iter().enumerate() {
             f.write_str(if nth == 0 { "[" } else { ", " })?;
             match arg {
@@ -1941,6 +2042,15 @@ impl fmt::Display for TyName<'_> {
                 write!(f, "{name}{}", program.args_text(args))
             }
             TyKind::Param(param) => f.write_str(&self.program.symbols[param.name]),
+            TyKind::Assoc(assoc) => {
+                let program = self.program;
+                let item = &program.symbols[program.defs[assoc.item].name];
+                write!(
+                    f,
+                    "{}.{item}",
+                    program.ty_name(program.args_ty(assoc.args, 0))
+                )
+            }
             TyKind::Tuple(fields) => {
                 f.write_str("(")?;
                 for (nth, field) in self.program.tuples[fields].iter().enumerate() {

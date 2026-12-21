@@ -15,6 +15,7 @@ use crate::program::instance::InstanceId;
 use crate::program::lang::LangItem;
 use crate::program::module::{Module, ModuleId};
 use crate::program::package::Symbol;
+use crate::program::trait_ref::TraitRef;
 use crate::program::ty::{TyId, TyKind};
 use crate::value::panic_kind::PanicKind;
 use crate::value::undefined::Undefined;
@@ -87,6 +88,90 @@ pub(crate) enum SemaError {
     /// the type.
     LangImplOfType {
         at: Location,
+    },
+    /// A method two traits give a type, `first` and `second`, neither its own. `at` is its
+    /// name.
+    MethodAmbiguous {
+        at: Location,
+        first: Location,
+        second: Location,
+    },
+    /// An associated type of an impl of a trait that states no type. `at` is its name.
+    AssocTypeUnset {
+        at: Location,
+    },
+    /// A trait its own bounds lead back to. `at` is its name.
+    TraitCycle {
+        at: Location,
+    },
+    /// An impl of a trait written in neither the trait's module nor that of a struct or an
+    /// enum its header names before any bare parameter. `at` is the trait written.
+    ImplOrphan {
+        at: Location,
+        trait_at: Location,
+    },
+    /// A parameter of an impl of a trait that its header does not name, so no use of the
+    /// trait tells its argument. `at` is the parameter.
+    ImplParamUnused {
+        at: Location,
+    },
+    /// An impl of a trait whose header some type fits as well as an earlier one's, `first`.
+    /// `at` is the trait written.
+    ImplOverlap {
+        at: Location,
+        first: Location,
+    },
+    /// An item of an impl of a trait that the trait does not declare. `at` is its name.
+    ImplItemNotInTrait {
+        at: Location,
+        trait_at: Location,
+    },
+    /// An item a trait declares with no default, `declared`, missing from an impl of it,
+    /// `at`.
+    ImplItemMissing {
+        at: Location,
+        declared: Location,
+    },
+    /// A function of an impl of a trait whose parameters, own parameters, bounds or result
+    /// are not the trait's, with the impl's arguments put in. `at` is its name.
+    ImplSignature {
+        at: Location,
+        declared_at: Location,
+    },
+    /// An impl of `Copy` for a type that is no struct and no enum, `ty`, whose copying the
+    /// language decides. `at` is the trait written.
+    CopyOfBuiltin {
+        ty: TyId,
+        at: Location,
+    },
+    /// An impl of `Copy` for a must-close type, `ty`. `at` is the trait written.
+    CopyOfMustClose {
+        ty: TyId,
+        at: Location,
+    },
+    /// An impl of `Copy` for a type with a field, `field_at`, of a type that is not copied,
+    /// `ty`. `at` is the trait written.
+    CopyField {
+        ty: TyId,
+        at: Location,
+        field_at: Location,
+    },
+    /// A name after a type, `T.Output`, that no trait of the type's bounds declares as an
+    /// associated type. `at` is the name.
+    NoAssocType {
+        ty: TyId,
+        at: Location,
+    },
+    /// A trait a type does not have, `goal`, at `at`: what a bound written at `bound_at` asks
+    /// for, where one does, through the impls at `unmet_chains[chain_start..chain_end]`, the
+    /// outermost first. One past the search's depth bound is `is_too_deep`.
+    Unmet {
+        goal: TraitRef,
+        at: Location,
+        bound_at: Option<Location>,
+        chain_start: u32,
+        chain_end: u32,
+        is_too_deep: bool,
     },
     /// A dependency named as the first part of the path of a module of its package, `module`,
     /// so a `use` path that starts with the name could lead to either. `at` is the name in the
@@ -670,6 +755,7 @@ pub(crate) enum Expected {
     Type,
     Value,
     Function,
+    Trait,
     /// Names with dots between them, as a `use` takes.
     Path,
 }
@@ -791,6 +877,7 @@ impl SemaError {
                     item.marker(),
                     match item.kind() {
                         DefKind::Enum => "an enum",
+                        DefKind::Trait => "a trait",
                         kind => unreachable!("no lang item is a {kind:?}"),
                     }
                 ),
@@ -830,6 +917,150 @@ impl SemaError {
                 ),
                 at,
             ),
+            Self::MethodAmbiguous { at, first, second } => {
+                notes = vec![
+                    Note {
+                        message: String::from("one trait that gives it"),
+                        location: Some(first),
+                    },
+                    Note {
+                        message: String::from("another"),
+                        location: Some(second),
+                    },
+                ];
+                let message = format!(
+                    "two traits give `{}`: name the one called, `Trait.{}(value)`",
+                    text(at),
+                    text(at)
+                );
+                (message, at)
+            }
+            Self::AssocTypeUnset { at } => (
+                format!(
+                    "`{}` of an impl states its type: `type {} = ...`",
+                    text(at),
+                    text(at)
+                ),
+                at,
+            ),
+            Self::TraitCycle { at } => (
+                format!(
+                    "`{}` is bounded by itself, through its own bounds",
+                    text(at)
+                ),
+                at,
+            ),
+            Self::ImplOrphan { at, trait_at } => {
+                notes = note("the trait is declared here", trait_at);
+                let message = String::from(
+                    "an impl of a trait is written in the module of the trait, or of a struct or \
+                     an enum its header names before any bare parameter",
+                );
+                (message, at)
+            }
+            Self::ImplParamUnused { at } => (
+                format!(
+                    "`{}` is a parameter of the impl that its header does not name",
+                    text(at)
+                ),
+                at,
+            ),
+            Self::ImplOverlap { at, first } => {
+                notes = note("the other impl", first);
+                let message = format!(
+                    "this impl of `{}` overlaps another: some type fits both",
+                    text(at)
+                );
+                (message, at)
+            }
+            Self::ImplItemNotInTrait { at, trait_at } => {
+                notes = note("the trait is declared here", trait_at);
+                (format!("`{}` is no item of the trait", text(at)), at)
+            }
+            Self::ImplItemMissing { at, declared } => {
+                notes = note("declared here", declared);
+                let message = format!(
+                    "the impl lacks `{}`, which the trait declares with no default",
+                    text(declared)
+                );
+                (message, at)
+            }
+            Self::ImplSignature { at, declared_at } => {
+                notes = note("declared here", declared_at);
+                let message = format!(
+                    "`{}` is not of the shape its trait declares, with the impl's arguments put in",
+                    text(at)
+                );
+                (message, at)
+            }
+            Self::CopyOfBuiltin { ty, at } => (
+                format!(
+                    "`Copy` is implemented for a struct or an enum: the language decides whether \
+                     {} is copied",
+                    program.ty_phrase(ty)
+                ),
+                at,
+            ),
+            Self::CopyOfMustClose { ty, at } => (
+                format!(
+                    "{} is must-close, and a must-close value is not copied",
+                    program.ty_phrase(ty)
+                ),
+                at,
+            ),
+            Self::CopyField { ty, at, field_at } => {
+                notes = note("this field", field_at);
+                let message = format!(
+                    "`Copy` is implemented where every field is copied, and {} is not",
+                    program.ty_phrase(ty)
+                );
+                (message, at)
+            }
+            Self::NoAssocType { ty, at } => (
+                format!(
+                    "{} has no associated type `{}` of its bounds",
+                    program.ty_phrase(ty),
+                    text(at)
+                ),
+                at,
+            ),
+            Self::Unmet {
+                goal,
+                at,
+                bound_at,
+                chain_start,
+                chain_end,
+                is_too_deep,
+            } => {
+                for &shown in
+                    &program.unmet_chains[index::to_usize(chain_start)..index::to_usize(chain_end)]
+                {
+                    notes.push(Note {
+                        message: String::from("required by this impl"),
+                        location: Some(shown),
+                    });
+                }
+                if let Some(bound_at) = bound_at {
+                    notes.insert(
+                        0,
+                        Note {
+                            message: String::from("required by this bound"),
+                            location: Some(bound_at),
+                        },
+                    );
+                }
+                let ty = program.ty_phrase(program.self_arg(goal));
+                let message = if is_too_deep {
+                    format!(
+                        "finding whether {ty} implements {} follows more than {} impls",
+                        program.trait_name(goal),
+                        Program::SOLVE_DEPTH_MAX
+                    )
+                } else {
+                    format!("{ty} does not implement {}", program.trait_name(goal))
+                };
+                (message, at)
+            }
             Self::DependencyNamesModule { at, module } => {
                 let file = program.files()[program.module(module).file()].name();
                 let message = format!(
@@ -909,6 +1140,7 @@ impl SemaError {
                     Expected::Type => "a type",
                     Expected::Value => "a value",
                     Expected::Function => "a function",
+                    Expected::Trait => "a trait",
                     Expected::Path => "names with dots between them",
                 };
                 (format!("expected {what}"), at)
@@ -1333,8 +1565,11 @@ impl SemaError {
             ),
             Self::NotGeneric { at } => (String::from("this takes no generic arguments"), at),
             Self::GenericArgCount { def, found, at } => {
-                let params = &program.generic_params[index::to_usize(program.generics[def].start)
-                    ..index::to_usize(program.generics[def].end)];
+                // A trait's `Self` is no argument written.
+                let first = u32::from(program.defs[def].kind == DefKind::Trait);
+                let params =
+                    &program.generic_params[index::to_usize(program.generics[def].start + first)
+                        ..index::to_usize(program.generics[def].end)];
                 let most = params.len();
                 let least = params
                     .iter()
