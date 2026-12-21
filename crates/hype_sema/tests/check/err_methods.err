@@ -55,9 +55,9 @@ impl[T] Player { fn generic() { } }
 src/main.hype:31:6: error: the compiler does not check this yet
 impl Shape for Player { fn area() { } }
      ^^^^^
-src/main.hype:32:1: error: the compiler does not check this yet
+src/main.hype:32:12: error: `@lang` marks a block of a built-in type: a struct's or an enum's functions are in a block with no marker
 @lang impl Other { fn marked() { } }
-^^^^^
+           ^^^^^
 src/main.hype:35:7: error: `Player` has no method `missing`
     p.missing()
       ^^^^^^^
@@ -79,9 +79,9 @@ src/main.hype:8:8: note: declared here
 src/main.hype:40:15: error: expected `&Player`, found `bool`
     Player.hp(true).drop()
               ^^^^
-src/main.hype:41:5: error: the compiler does not check this yet
+src/main.hype:41:9: error: `i32` has no method `max`
     i32.max()
-    ^^^^^^^
+        ^^^
 src/main.hype:42:5: error: the compiler does not check this yet
     calls.now()
     ^^^^^^^^^

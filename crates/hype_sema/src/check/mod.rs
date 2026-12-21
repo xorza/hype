@@ -25,6 +25,7 @@ use crate::program::builtin::Builtin;
 use crate::program::def::{Def, DefId, DefKind};
 use crate::program::error::{ArgOf, Expected, FieldsOwner, SemaError};
 use crate::program::generic_param::GenericKind;
+use crate::program::impl_block::Owner;
 use crate::program::instance::Instance;
 use crate::program::lazy::Lazy;
 use crate::program::manifest::UnsafeCode;
@@ -2382,22 +2383,28 @@ impl<'p> Checker<'p> {
         Ok(self.take_args(def, mark, pushed?, node))
     }
 
-    /// The generic arguments of a method, `def`, of the struct or enum `owner` with its
-    /// arguments, as the value it is called on or the type before the dot has them: the
+    /// The generic arguments of a method, `def`, of the type `owner` with its arguments
+    /// `owner_args`, as the value it is called on or the type before the dot has them: the
     /// method's own are inferred. An argument of the type's parameter marked `@must_close`
     /// is held to the `impl` block's, which may not be.
     fn method_args(
         &mut self,
         def: DefId,
-        owner: Instance,
+        owner: Owner,
+        owner_args: ArgsId,
         node: NodeId,
     ) -> Result<ArgsId, Reported> {
         let params = self.names.program.generics[def].clone();
-        let owned = index::from_usize(self.names.program.args[owner.args].len());
+        let owned = index::from_usize(self.names.program.args[owner_args].len());
         debug_assert!(owned <= params.end - params.start);
-        let types = self.names.program.generics[owner.def].start;
-        for nth in 0..owned {
-            let of_type = self.names.program.generic_params[index::to_usize(types + nth)];
+        // A built-in type marks none of its parameters.
+        let types = match owner {
+            Owner::Adt(owner) => self.names.program.generics[owner].clone(),
+            Owner::Builtin(_) | Owner::Array => 0..0,
+        };
+        for nth in 0..types.len().min(index::to_usize(owned)) {
+            let nth = index::from_usize(nth);
+            let of_type = self.names.program.generic_params[index::to_usize(types.start + nth)];
             let of_impl = self.names.program.generic_params[index::to_usize(params.start + nth)];
             if let (
                 GenericKind::Ty {
@@ -2412,7 +2419,7 @@ impl<'p> Checker<'p> {
             ) = (
                 of_type.kind,
                 of_impl.kind,
-                self.names.program.args[owner.args][index::to_usize(nth)],
+                self.names.program.args[owner_args][index::to_usize(nth)],
             ) {
                 let at = self.names.at(node);
                 self.held.push(ClosingArg {
@@ -2427,11 +2434,11 @@ impl<'p> Checker<'p> {
             }
         }
         if owned == params.end - params.start {
-            return Ok(owner.args);
+            return Ok(owner_args);
         }
         let mark = self.arg_stack.len();
         for nth in 0..index::to_usize(owned) {
-            let arg = self.names.program.args[owner.args][nth];
+            let arg = self.names.program.args[owner_args][nth];
             self.arg_stack.push(arg);
         }
         let pushed = self.push_args(def, params.start + owned..params.end, None, node);
@@ -2588,17 +2595,17 @@ impl<'p> Checker<'p> {
         self.error_expr(node)
     }
 
-    /// `Shape.Circle(r: 1.0)` or `Vec[i32].new(a)`: a variant of an enum, or a function of a
-    /// struct or an enum, `owner`, named before the dot with the arguments written there.
+    /// `Shape.Circle(r: 1.0)`, `Vec[i32].new(a)` or `i32.abs(n)`: a variant of an enum, or a
+    /// function of a type, `owner`, named before the dot with the arguments written there.
     fn call_on_type(
         &mut self,
-        owner: Result<(DefId, Written), Reported>,
+        owner: Result<(Owner, Written), Reported>,
         base: NodeId,
         name: TokenId,
         args: NodeList,
         node: NodeId,
     ) -> ExprId {
-        if let Ok((owner, written)) = owner
+        if let Ok((Owner::Adt(owner), written)) = owner
             && self.names.program.defs[owner].kind == DefKind::Enum
             && self.names.enum_variants(owner).is_ok()
         {
@@ -2610,13 +2617,18 @@ impl<'p> Checker<'p> {
         }
         // A method too, its `self` the first argument: the dot is short for this.
         let called = owner.and_then(|(owner, written)| {
-            let def = self.method_named(owner, name)?;
-            let owner_args = self.item_args(owner, written, base)?;
-            let of = Instance {
-                def: owner,
-                args: owner_args,
+            let of = match owner {
+                Owner::Adt(def) => FieldsOwner::Def(def),
+                Owner::Builtin(ty) => FieldsOwner::Ty(ty),
+                Owner::Array => unreachable!("an array is named before a dot with its arguments"),
             };
-            let instance = self.method_args(def, of, node);
+            let def = self.method_named(owner, of, name)?;
+            let owner_args = match owner {
+                Owner::Adt(owner) => self.item_args(owner, written, base)?,
+                Owner::Builtin(_) => Program::NO_ARGS,
+                Owner::Array => unreachable!("an array is named before a dot with its arguments"),
+            };
+            let instance = self.method_args(def, owner, owner_args, node);
             if instance.is_err() {
                 self.forget_args(owner_args);
             }
@@ -2649,27 +2661,46 @@ impl<'p> Checker<'p> {
         &mut self,
         base: NodeId,
         callee: NodeId,
-    ) -> Option<Result<(DefId, Written), Reported>> {
+    ) -> Option<Result<(Owner, Written), Reported>> {
         let (named, written) = self.named_before_dot(base)?;
-        Some(named.and_then(|named| match named {
-            Named::Def(def) => match self.names.program.defs[def].kind {
-                DefKind::Struct | DefKind::Enum => Ok((def, written)),
-                DefKind::Fn | DefKind::ExternFn => Err(self.names.unsupported(callee)),
-                // Reported where it is declared.
-                DefKind::Trait | DefKind::Effect | DefKind::Comptime => Err(Reported(())),
-            },
-            // The language's types get their functions from the library.
-            Named::Module(_) | Named::Builtin(_) => Err(self.names.unsupported(callee)),
+        Some(named.and_then(|named| {
+            let builtin = match named {
+                Named::Def(def) => {
+                    return match self.names.program.defs[def].kind {
+                        DefKind::Struct | DefKind::Enum => Ok((Owner::Adt(def), written)),
+                        DefKind::Fn | DefKind::ExternFn => Err(self.names.unsupported(callee)),
+                        // Reported where it is declared.
+                        DefKind::Trait | DefKind::Effect | DefKind::Comptime => Err(Reported(())),
+                    };
+                }
+                Named::Builtin(Builtin::Number(NumberType::Int(ty))) if written.is_none() => {
+                    TyKind::Int(ty)
+                }
+                Named::Builtin(Builtin::Number(NumberType::Float(ty))) if written.is_none() => {
+                    TyKind::Float(ty)
+                }
+                Named::Builtin(Builtin::Bool) if written.is_none() => TyKind::Bool,
+                // The other types of the language take functions with the blocks of some
+                // arguments of a type.
+                Named::Module(_) | Named::Builtin(_) => {
+                    return Err(self.names.unsupported(callee));
+                }
+            };
+            Ok((Owner::Builtin(self.names.intern(builtin)), None))
         }))
     }
 
-    /// The function of the struct `owner` that is named at `name`, which the module being
-    /// checked may call.
-    fn method_named(&mut self, owner: DefId, name: TokenId) -> Result<DefId, Reported> {
+    /// The function of the type `owner`, `of` as an error names it, that is named at `name`,
+    /// which the module being checked may call.
+    fn method_named(
+        &mut self,
+        owner: Owner,
+        of: FieldsOwner,
+        name: TokenId,
+    ) -> Result<DefId, Reported> {
         let symbol = self.names.symbol(name);
         let at = self.names.at_token(name);
         let Some(&def) = self.names.program.methods.get(&(owner, symbol)) else {
-            let of = FieldsOwner::Def(owner);
             return Err(self.names.error(SemaError::NoMethod { of, at }));
         };
         let Def {
@@ -2691,24 +2722,34 @@ impl<'p> Checker<'p> {
             ty = pointee;
         }
         let at = self.names.at_token(name);
-        let method = match self.kind(ty) {
-            TyKind::Adt { def, args } => self.method_named(def, name).map(|method| {
-                let owner = Instance { def, args };
-                (method, owner)
-            }),
+        let owner = match self.kind(ty) {
+            TyKind::Adt { def, args } => Ok((Owner::Adt(def), FieldsOwner::Def(def), args)),
+            TyKind::Bool | TyKind::Int(_) | TyKind::Float(_) => {
+                Ok((Owner::Builtin(ty), FieldsOwner::Ty(ty), Program::NO_ARGS))
+            }
+            TyKind::Array { elem, len } => {
+                let args = [Arg::Ty(elem), Arg::Value(len)];
+                let args = self.names.program.args.intern(&args);
+                Ok((Owner::Array, FieldsOwner::Ty(ty), args))
+            }
             TyKind::Error => Err(Reported(())),
             _ => {
                 let of = FieldsOwner::Ty(ty);
                 Err(self.names.error(SemaError::NoMethod { of, at }))
             }
         };
-        let method = method.and_then(|(def, owner)| {
+        let method = owner.and_then(|(owner, of, owner_args)| {
+            let def = self.method_named(owner, of, name)?;
             let signature = self.names.signature(def)?;
             if !signature.has_receiver {
                 let declared = self.names.program.def_location(def);
                 return Err(self.names.error(SemaError::NoReceiver { at, declared }));
             }
-            Ok((def, signature, self.method_args(def, owner, node)?))
+            Ok((
+                def,
+                signature,
+                self.method_args(def, owner, owner_args, node)?,
+            ))
         });
         let Ok((def, signature, instance)) = method else {
             self.arguments_alone(args);

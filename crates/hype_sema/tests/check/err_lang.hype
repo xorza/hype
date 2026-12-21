@@ -1,0 +1,60 @@
+// What `@lang` marks, and how.
+@lang(option)
+pub enum Option[T] { Some { value: T }, None }
+
+// One of the wrong kind; a name no lang item has; an item not named as the one it marks.
+@lang(result)
+struct Result { ok: i32 }
+@lang(range)
+enum Range { Full }
+@lang(option)
+enum Maybe[T] { Just { value: T }, Nothing }
+
+// A marker of another form: two names, bare on an item, and named on a block.
+@lang(option, result)
+enum Both { One }
+@lang
+fn bare() { }
+@lang(option)
+impl Shape { }
+
+// A struct's or an enum's functions are its own block's.
+struct Shape { }
+@lang
+impl Shape { fn area() { } }
+
+// A block of a built-in type with parameters, and one of a tuple.
+@lang
+impl[T] i64 { fn wide() { } }
+@lang
+impl (a: i32, b: i32) { fn pair() { } }
+@lang
+impl[T] Array[T, 3] { fn three() { } }
+@lang
+impl[comptime N: usize, T] Array[T, N] { fn turned() { } }
+
+@lang
+impl i32 {
+    fn abs(self: Self) -> i32 { self }
+    // `Self` names the type, not its functions.
+    fn twice(self: Self) -> i32 { Self.abs(self) }
+}
+
+fn calls(n: i32, u: u8, a: Array[u8, 2]) {
+    n.missing()
+    a.len()
+    u.abs()
+    i32.max(n, n)
+    Option.Some(value: n).drop()
+}
+//- other
+// The second of one item; one of another shape; one not marked.
+@lang(option)
+pub enum Option[T] { Some { value: T }, None }
+@lang(result)
+pub enum Result[T] { Ok { value: T }, Err { value: T } }
+//- third
+enum Option { A }
+
+@lang
+impl i32 { fn abs(self: Self) -> i32 { self } }

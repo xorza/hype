@@ -9,9 +9,10 @@ use hype_syntax::{Mutability, Node, NumberType};
 
 use crate::machine::Machine;
 use crate::program::Program;
-use crate::program::def::DefId;
+use crate::program::def::{DefId, DefKind};
 use crate::program::generic_param::GenericKind;
 use crate::program::instance::InstanceId;
+use crate::program::lang::LangItem;
 use crate::program::module::{Module, ModuleId};
 use crate::program::package::Symbol;
 use crate::program::ty::{TyId, TyKind};
@@ -50,6 +51,42 @@ pub(crate) enum SemaError {
     ModuleName {
         module: ModuleId,
         part: Symbol,
+    },
+    /// `@lang(name)` with a name no lang item has. `at` is the name.
+    LangUnknown {
+        at: Location,
+    },
+    /// `@lang(name)` on an item of another kind than the lang item `item`. `at` is the name.
+    LangKind {
+        item: LangItem,
+        at: Location,
+    },
+    /// `@lang(name)` on an item that is not named as the lang item `item`. `at` is the item's
+    /// name.
+    LangName {
+        item: LangItem,
+        at: Location,
+    },
+    /// The lang item `item` declared a second time, at `at`, after `first`.
+    LangTwice {
+        item: LangItem,
+        at: Location,
+        first: Location,
+    },
+    /// The lang item `item`, declared at `at`, of another shape than the compiler's.
+    LangShape {
+        item: LangItem,
+        at: Location,
+    },
+    /// `@lang` with something else than one name, or a second on one item, or bare on an item
+    /// that is no `impl` block. `at` is the marker.
+    LangForm {
+        at: Location,
+    },
+    /// An `@lang` block for a struct or an enum, whose functions its own block holds. `at` is
+    /// the type.
+    LangImplOfType {
+        at: Location,
     },
     /// A dependency named as the first part of the path of a module of its package, `module`,
     /// so a `use` path that starts with the name could lead to either. `at` is the name in the
@@ -747,6 +784,52 @@ impl SemaError {
                     notes,
                 };
             }
+            Self::LangUnknown { at } => (format!("`{}` names no lang item", text(at)), at),
+            Self::LangKind { item, at } => (
+                format!(
+                    "`@lang({})` marks {}",
+                    item.marker(),
+                    match item.kind() {
+                        DefKind::Enum => "an enum",
+                        kind => unreachable!("no lang item is a {kind:?}"),
+                    }
+                ),
+                at,
+            ),
+            Self::LangName { item, at } => (
+                format!(
+                    "the item `@lang({})` marks is named `{}`",
+                    item.marker(),
+                    item.name()
+                ),
+                at,
+            ),
+            Self::LangTwice { item, at, first } => {
+                notes = note("declared here", first);
+                (format!("`{}` is already declared", item.name()), at)
+            }
+            Self::LangShape { item, at } => (
+                format!(
+                    "`@lang({})` marks an item of another shape: {}",
+                    item.marker(),
+                    item.shape()
+                ),
+                at,
+            ),
+            Self::LangForm { at } => (
+                String::from(
+                    "an item takes one `@lang(name)`, and an `impl` block of a built-in type \
+                     `@lang` alone",
+                ),
+                at,
+            ),
+            Self::LangImplOfType { at } => (
+                String::from(
+                    "`@lang` marks a block of a built-in type: a struct's or an enum's functions \
+                     are in a block with no marker",
+                ),
+                at,
+            ),
             Self::DependencyNamesModule { at, module } => {
                 let file = program.files()[program.module(module).file()].name();
                 let message = format!(

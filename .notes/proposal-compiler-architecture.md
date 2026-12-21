@@ -2055,13 +2055,6 @@ The batches follow what each stands on, and three things come before their first
 - **A batch that held two things is two**, a letter each, so every commit ends at a command
   that does something new and the numbers other sections name stay.
 
-## Batch 10a: Packages and the library's items
-
-- [ ] `@lang(…)`: `LangItem`, `LangItems`, and an `@lang` `impl` of a built-in type. An item
-  under `@lang` declares the language's name it stands for, as `Option`, which no other item
-  may. Tests: one item twice; one of the wrong kind; an unknown name; a method the library
-  gives `i32`; `Option` declared with no `@lang` refused.
-
 ## Batch 10b: Traits
 
 - [ ] Traits: declarations, default methods, associated types; bounds, several joined by `+`, and a
@@ -2549,6 +2542,17 @@ The batches follow what each stands on, and three things come before their first
   source is `Unsupported` at the entry, and two folders that declare one name are two packages,
   each loaded once by where it is on disk. Telling packages apart by their names, and an error
   for one name with two contents, come with fetching, which no batch holds yet.
+- **Batch 10a, `LangItem` holds `Option` and `Result` alone**: each other item joins with the
+  batch that first reads it, `Copy` and `Add` with traits in 10b, as a crate gets its code with
+  its first use: a slot nothing reads is code the gate holds to nothing.
+- **Batch 10a, an `@lang` block is for a number, `bool` or `Array[T, N]`**, the last with its
+  parameters `T` and `comptime N: usize` in this order, as a struct's block. A reference, a
+  slice and `Str` wait for `@intrinsic` in 13a, which reads a slice's length, so a slice still
+  has no `len()`. An array's function is called on a value alone: `Array[i32, 3].len(&a)` and
+  `Self.len(a)` in a built-in type's block are `Unsupported`, where `i32.abs(n)` is not.
+- **Batch 10a, `@lang(option)`'s shape is its parameters and its variants**, each variant's one
+  field of its parameter; the field's name is the library's, as `DESIGN.md`'s positional
+  `Some(x)` is decided with `Option` in 11.
 
 ## Decisions
 
@@ -2950,3 +2954,17 @@ Taken while the plan was carried out; each stays when its item is deleted.
   modules declare `pub`, as within a package.
 - **A dependency's files and definitions are named under its folder**, `std/src/vec.hype` in a
   panic and `std/vec.push` in a symbol and a dump, as `DESIGN.md` names a dependency's panic.
+- **A lang item is one slot of a closed list, filled once**: a second is an error and is not
+  declared, as rustc's "duplicate lang item" ([E0152](https://doc.rust-lang.org/error_codes/E0152.html));
+  a marker on an item of another kind is one, as [E0718](https://doc.rust-lang.org/error_codes/E0718.html),
+  and so is a name no item has. The compiler finds each by its slot, never by a path
+  ([rustc-dev-guide: Lang items](https://rustc-dev-guide.rust-lang.org/lang-items.html)).
+- **A lang item's shape is checked once its enum is read**: its parameters, its variants by
+  name and in order, and what each holds, as rustc checks a lang item's generic parameters.
+  Refused: trusting the library, where a wrong `Option` would be the compiler's crash.
+- **An `@lang` item alone declares the language's name it stands for, and its variants'**:
+  `Option`, `Some` and `None` stay reserved in every other place, as the plan reserves them.
+- **A built-in type's functions are kept by their type, `Owner`**, beside a struct's: a number
+  or `bool` by its type, an array for every element and length, as rustc keeps a primitive's
+  inherent impls by its simplified type. They are called on a value and through the type,
+  `i32.abs(n)`, as a struct's are; two blocks that give one type one name are `Redeclared`.

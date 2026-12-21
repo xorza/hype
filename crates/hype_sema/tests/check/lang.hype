@@ -1,0 +1,42 @@
+// The library's own items: the language's names, declared where `@lang` marks them, and the
+// functions of a built-in type.
+@lang(option)
+pub enum Option[T] { Some { value: T }, None }
+
+@lang(result)
+pub enum Result[T, E] { Ok { value: T }, Err { error: E } }
+
+@lang
+impl i32 {
+    pub fn abs(self: Self) -> i32 { if self < 0 { -self } else { self } }
+    pub fn max(a: i32, b: i32) -> i32 { if a > b { a } else { b } }
+    fn is_bigger(self: &Self, other: i32) -> bool { *self > other }
+}
+
+@lang
+impl bool {
+    fn flip(self: Self) -> bool { !self }
+}
+
+@lang
+impl[T, comptime N: usize] Array[T, N] {
+    pub fn len(self: &Self) -> usize { N }
+    pub fn first(self: &Self) -> &T { &self[0] }
+}
+
+fn arrays(a: Array[u8, 3], r: &Array[bool, 0]) -> usize {
+    let first: &u8 = a.first()
+    a.len() + r.len()
+}
+
+fn methods(n: i32, r: &i32) -> bool {
+    let a = n.abs()
+    let b = i32.max(a, 3)
+    let c = i32.abs(-2)
+    r.is_bigger(b + c) && true.flip()
+}
+
+fn options(flag: bool) -> Option[i32] {
+    let ok: Result[i32, bool] = Result.Ok(value: 1)
+    if flag { Option.Some(value: 2) } else { Option[i32].None }
+}

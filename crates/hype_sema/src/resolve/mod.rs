@@ -17,7 +17,8 @@ use crate::program::def::{Def, DefId, DefKind};
 use crate::program::error::{ArgOf, Expected, SemaError};
 use crate::program::field::Field;
 use crate::program::generic_param::{GenericKind, GenericParam, Held, TyDefault};
-use crate::program::impl_block::ImplBlock;
+use crate::program::impl_block::{ImplBlock, ImplMark, Owner};
+use crate::program::lang::LangMarker;
 use crate::program::lazy::Lazy;
 use crate::program::module::{Entity, Import, ModuleId};
 use crate::program::must_close::MustClose;
@@ -39,7 +40,7 @@ pub(crate) struct Resolver<'p> {
     file: FileId,
     /// What `Self` stands for: the struct of the `impl` block whose function is being read,
     /// where one is.
-    self_def: Option<Result<DefId, Reported>>,
+    self_owner: Option<Result<Owner, Reported>>,
     /// The names of a path being read.
     path: Vec<Symbol>,
     path_tokens: Vec<TokenId>,
@@ -158,7 +159,7 @@ impl<'p> Resolver<'p> {
             program,
             module,
             file,
-            self_def: None,
+            self_owner: None,
             path: Vec::new(),
             path_tokens: Vec::new(),
             tys: Vec::new(),
@@ -221,7 +222,7 @@ impl<'p> Resolver<'p> {
     pub(crate) fn enter(&mut self, module: ModuleId) {
         self.module = module;
         self.file = self.program.modules[module].file;
-        self.self_def = None;
+        self.self_owner = None;
         self.generic_scope = 0..0;
     }
 
@@ -231,7 +232,7 @@ impl<'p> Resolver<'p> {
             module, impl_block, ..
         } = self.program.defs[def];
         self.enter(module);
-        self.self_def = impl_block.map(|block| match self.program.impls[block].target {
+        self.self_owner = impl_block.map(|block| match self.program.impls[block].target {
             Lazy::Done(target) => target,
             Lazy::Pending | Lazy::Running => {
                 unreachable!("a function is read after every block's type")
@@ -248,10 +249,11 @@ impl<'p> Resolver<'p> {
 
     /// Reads something declared elsewhere, by `read`, which moves there, and comes back.
     fn away<T>(&mut self, read: impl FnOnce(&mut Self) -> T) -> T {
-        let (module, self_def, scope) = (self.module, self.self_def, self.generic_scope.clone());
+        let (module, self_owner, scope) =
+            (self.module, self.self_owner, self.generic_scope.clone());
         let result = read(self);
         self.enter(module);
-        self.self_def = self_def;
+        self.self_owner = self_owner;
         self.generic_scope = scope;
         result
     }
@@ -387,8 +389,13 @@ impl<'p> Resolver<'p> {
         }
         let at = self.at_token(token);
         match Builtin::from_name(self.token_text(token)) {
-            Some(Builtin::SelfType) => match self.self_def {
-                Some(target) => target.map(Named::Def),
+            Some(Builtin::SelfType) => match self.self_owner {
+                Some(Ok(Owner::Adt(def))) => Ok(Named::Def(def)),
+                // A built-in type's functions are named through the type.
+                Some(Ok(Owner::Builtin(_) | Owner::Array)) => {
+                    Err(self.error(SemaError::Unsupported { at }))
+                }
+                Some(Err(reported)) => Err(reported),
                 None => Err(self.error(SemaError::SelfOutsideImpl { at })),
             },
             Some(builtin) => Ok(Named::Builtin(builtin)),
@@ -599,11 +606,11 @@ impl<'p> Resolver<'p> {
                 if let Some((nth, param)) = self.generic_named(symbol) {
                     return self.param_ty(nth, param, written, node);
                 }
-                if let Some(owner) = self.self_def
+                if let Some(owner) = self.self_owner
                     && Builtin::from_name(self.token_text(token)) == Some(Builtin::SelfType)
                 {
                     return match (owner, written) {
-                        (Ok(owner), None) => self.self_ty(owner),
+                        (Ok(owner), None) => self.owner_ty(owner),
                         (Ok(_), Some(_)) => self.not_generic(node),
                         (Err(Reported(())), _) => self.intern(TyKind::Error),
                     };
@@ -722,6 +729,27 @@ impl<'p> Resolver<'p> {
 
     /// The type of the `impl` block's struct or enum, `owner`, with the block's parameters
     /// for its own, as `Self` stands for it.
+    /// The type of an `impl` block for `owner`, with the block's parameters for the type's,
+    /// as `Self` stands for it: an array's are `T` and `N`, in this order.
+    fn owner_ty(&mut self, owner: Owner) -> TyId {
+        match owner {
+            Owner::Adt(def) => self.self_ty(def),
+            Owner::Builtin(ty) => ty,
+            Owner::Array => {
+                debug_assert!(
+                    self.generic_scope.len() >= 2,
+                    "an array's block has its `T` and `N`"
+                );
+                match (self.param_arg(0), self.param_arg(1)) {
+                    (Ok(Arg::Ty(elem)), Ok(Arg::Value(len))) => {
+                        self.intern(TyKind::Array { elem, len })
+                    }
+                    _ => self.intern(TyKind::Error),
+                }
+            }
+        }
+    }
+
     pub(crate) fn self_ty(&mut self, owner: DefId) -> TyId {
         let mark = self.args.len();
         let count = self.program.generics[owner].len();
@@ -1102,10 +1130,14 @@ impl<'p> Resolver<'p> {
     fn read_signature(&mut self, function: Def) -> Result<Signature, Reported> {
         // A function of a type is seen outside its module where it and the type both are
         // `pub`; one of a block for no struct states nothing.
-        let owner = self.self_def.transpose()?;
-        let visibility = owner.map_or(function.visibility, |owner| {
-            Self::seen(function.visibility, self.program.defs[owner].visibility)
-        });
+        let owner = self.self_owner.transpose()?;
+        let visibility = match owner {
+            Some(Owner::Adt(owner)) => {
+                Self::seen(function.visibility, self.program.defs[owner].visibility)
+            }
+            // A built-in type is seen everywhere.
+            Some(Owner::Builtin(_) | Owner::Array) | None => function.visibility,
+        };
         let Node::Fn {
             attributes,
             params,
@@ -1117,10 +1149,15 @@ impl<'p> Resolver<'p> {
             unreachable!("a function's node is its declaration");
         };
         let mut unsupported = Ok(());
-        for list in [attributes, uses] {
-            if !list.is_empty() {
-                unsupported = Err(self.unsupported(self.nth(list, 0)));
-            }
+        // `@lang` is the collector's.
+        let marker = (0..attributes.len())
+            .map(|nth| self.nth(attributes, nth))
+            .find(|&marker| !self.is_lang(marker));
+        if let Some(marker) = marker {
+            unsupported = Err(self.unsupported(marker));
+        }
+        if !uses.is_empty() {
+            unsupported = Err(self.unsupported(self.nth(uses, 0)));
         }
         unsupported?;
         let mut receiver = Ok(false);
@@ -1165,13 +1202,13 @@ impl<'p> Resolver<'p> {
     /// The parameters a function's result depends on, by `DESIGN.md`'s rules: a method's on
     /// `self`, or on what `self` refers to where its struct is a view; a function's on every
     /// reference parameter. A result that holds no reference depends on nothing, and one with
-    /// nothing to depend on refers to the program's constant data. `method_of` is the struct
+    /// nothing to depend on refers to the program's constant data. `method_of` is the type
     /// of a method, which `self` is or refers to.
     fn result_from(
         &mut self,
         params: TysId,
         ret: TyId,
-        method_of: Option<DefId>,
+        method_of: Option<Owner>,
     ) -> Id<[ResultSource]> {
         let program = &*self.program;
         let mut sources = Vec::new();
@@ -1179,7 +1216,10 @@ impl<'p> Resolver<'p> {
             let params = &program.ty_lists[params];
             let is_reference = |ty: TyId| matches!(program.types[ty], TyKind::Ref { .. });
             if let Some(owner) = method_of {
-                let region = program.adt_regions.get(&owner);
+                let region = match owner {
+                    Owner::Adt(def) => program.adt_regions.get(&def),
+                    Owner::Builtin(_) | Owner::Array => None,
+                };
                 let is_view = region.is_some_and(|region| !region.holds_mut);
                 if is_reference(params[0]) && !is_view {
                     sources.push(ResultSource::Borrow(0));
@@ -1201,8 +1241,8 @@ impl<'p> Resolver<'p> {
     /// Whether a type is one a method's `self` has: `Self`, the type of the block of
     /// `owner`, or a reference to it. A type that is an error passes, as its error is
     /// reported.
-    fn is_receiver(&mut self, ty: TyId, owner: DefId) -> bool {
-        let owner = self.self_ty(owner);
+    fn is_receiver(&mut self, ty: TyId, owner: Owner) -> bool {
+        let owner = self.owner_ty(owner);
         match self.program.types[ty] {
             TyKind::Ref { pointee, .. } => pointee == owner,
             TyKind::Error => true,
@@ -1222,7 +1262,9 @@ impl<'p> Resolver<'p> {
     /// their type: a second function of one name is reported.
     pub(crate) fn impls(&mut self) {
         for block in self.program.impls.ids() {
-            let ImplBlock { module, node, .. } = self.program.impls[block];
+            let ImplBlock {
+                module, node, mark, ..
+            } = self.program.impls[block];
             let scope = self.program.impl_generics[block].clone();
             self.enter(module);
             self.generic_scope = scope.clone();
@@ -1231,34 +1273,42 @@ impl<'p> Resolver<'p> {
             };
             let ty = self.ty(written, Visibility::Private);
             let at = self.at(written);
-            let is_whole = match self.program.types[ty] {
-                TyKind::Adt { def, .. } => {
-                    self.program.generics[def].len() == scope.len() && ty == self.self_ty(def)
+            let target = match (mark, self.program.types[ty]) {
+                (_, TyKind::Error) => Err(Reported(())),
+                (ImplMark::Own, _) => self.own_target(ty, &scope, module, at),
+                // A block's parameters would be the type's, and these have none.
+                (ImplMark::Lang, TyKind::Bool | TyKind::Int(_) | TyKind::Float(_))
+                    if !scope.is_empty() =>
+                {
+                    Err(self.error(SemaError::Unsupported { at }))
                 }
-                _ => false,
-            };
-            let target = match self.program.types[ty] {
-                TyKind::Adt { def, .. } if self.program.defs[def].module != module => {
-                    let declared = self.program.def_location(def);
-                    Err(self.error(SemaError::ImplElsewhere { at, declared }))
+                (ImplMark::Lang, TyKind::Bool | TyKind::Int(_) | TyKind::Float(_)) => {
+                    Ok(Owner::Builtin(ty))
                 }
-                // A block for some arguments of a type alone is not checked yet: its
-                // parameters are the type's, in their order.
-                TyKind::Adt { .. } if !is_whole => Err(self.error(SemaError::Unsupported { at })),
-                TyKind::Adt { def, .. } => Ok(def),
-                TyKind::Error => Err(Reported(())),
-                TyKind::Bool
-                | TyKind::Int(_)
-                | TyKind::Float(_)
-                | TyKind::Unit
-                | TyKind::Never
-                | TyKind::Ref { .. }
-                | TyKind::Tuple(_)
-                | TyKind::Array { .. } => Err(self.error(SemaError::ImplBuiltin { ty, at })),
-                TyKind::Param(_) => Err(self.error(SemaError::Unsupported { at })),
-                TyKind::Infer(_) => unreachable!("a type written is stated"),
-                TyKind::Str | TyKind::Slice(_) => {
-                    unreachable!("a `Str` or a slice is reached through a reference alone")
+                (ImplMark::Lang, TyKind::Adt { .. }) => {
+                    Err(self.error(SemaError::LangImplOfType { at }))
+                }
+                (ImplMark::Lang, TyKind::Array { .. })
+                    if scope.len() == 2 && ty == self.owner_ty(Owner::Array) =>
+                {
+                    Ok(Owner::Array)
+                }
+                (ImplMark::Lang, TyKind::Tuple(_)) => {
+                    Err(self.error(SemaError::ImplBuiltin { ty, at }))
+                }
+                // A block for some arguments of an array alone is not checked yet, as one of
+                // a struct's; a type reached through a reference takes its functions with
+                // `@intrinsic`, which reads its length.
+                (
+                    ImplMark::Lang,
+                    TyKind::Unit
+                    | TyKind::Never
+                    | TyKind::Ref { .. }
+                    | TyKind::Array { .. }
+                    | TyKind::Param(_),
+                ) => Err(self.error(SemaError::Unsupported { at })),
+                (ImplMark::Lang, TyKind::Infer(_) | TyKind::Str | TyKind::Slice(_)) => {
+                    unreachable!("a type written is stated, and no `Str` or slice stands alone")
                 }
             };
             self.program.impls[block].target = Lazy::Done(target);
@@ -1280,6 +1330,86 @@ impl<'p> Resolver<'p> {
                 self.error(SemaError::Redeclared { at, first });
             } else {
                 self.program.methods.insert((owner, name), def);
+            }
+        }
+    }
+
+    /// The struct or enum a block with no marker is for, `ty`, written at `at` in `module`
+    /// with the block's parameters `scope`: one of its own module, with every parameter its
+    /// own, in their order.
+    fn own_target(
+        &mut self,
+        ty: TyId,
+        scope: &Range<u32>,
+        module: ModuleId,
+        at: Location,
+    ) -> Result<Owner, Reported> {
+        let is_whole = match self.program.types[ty] {
+            TyKind::Adt { def, .. } => {
+                self.program.generics[def].len() == scope.len() && ty == self.self_ty(def)
+            }
+            _ => false,
+        };
+        match self.program.types[ty] {
+            TyKind::Adt { def, .. } if self.program.defs[def].module != module => {
+                let declared = self.program.def_location(def);
+                Err(self.error(SemaError::ImplElsewhere { at, declared }))
+            }
+            // A block for some arguments of a type alone is not checked yet: its parameters
+            // are the type's, in their order.
+            TyKind::Adt { .. } if !is_whole => Err(self.error(SemaError::Unsupported { at })),
+            TyKind::Adt { def, .. } => Ok(Owner::Adt(def)),
+            TyKind::Bool
+            | TyKind::Int(_)
+            | TyKind::Float(_)
+            | TyKind::Unit
+            | TyKind::Never
+            | TyKind::Ref { .. }
+            | TyKind::Tuple(_)
+            | TyKind::Array { .. } => Err(self.error(SemaError::ImplBuiltin { ty, at })),
+            TyKind::Param(_) => Err(self.error(SemaError::Unsupported { at })),
+            TyKind::Error => Err(Reported(())),
+            TyKind::Infer(_) => unreachable!("a type written is stated"),
+            TyKind::Str | TyKind::Slice(_) => {
+                unreachable!("a `Str` or a slice is reached through a reference alone")
+            }
+        }
+    }
+
+    /// Reports each lang item of another shape than the compiler's, once its variants are
+    /// read.
+    pub(crate) fn lang_shapes(&mut self) {
+        let items: Vec<_> = self.program.lang.iter().collect();
+        for (item, def) in items {
+            if self.enum_variants(def).is_err() {
+                continue;
+            }
+            let program = &*self.program;
+            let generics = program.generics[def].clone();
+            let params = &program.generic_params
+                [index::to_usize(generics.start)..index::to_usize(generics.end)];
+            let is_param = |ty: TyId, nth: u32| matches!(program.types[ty], TyKind::Param(param) if param.index == nth);
+            let variants = program.variants(def);
+            let is_shape = params.len() == item.params().len()
+                && params
+                    .iter()
+                    .all(|param| matches!(param.kind, GenericKind::Ty { .. }))
+                && variants.len() == item.variants().len()
+                && variants
+                    .iter()
+                    .zip(item.variants())
+                    .all(|(variant, shape)| {
+                        let fields = program.fields(variant.fields.clone());
+                        program.symbols[variant.name] == *shape.name
+                            && match (shape.holds, fields) {
+                                (Some(nth), [field]) => is_param(field.ty, nth),
+                                (None, []) => true,
+                                _ => false,
+                            }
+                    });
+            if !is_shape {
+                let at = self.program.def_location(def);
+                self.error(SemaError::LangShape { item, at });
             }
         }
     }
@@ -1509,7 +1639,8 @@ impl<'p> Resolver<'p> {
         variants
     }
 
-    /// Reads the markers of a struct or an enum: `@must_close` is the one it takes.
+    /// Reads the markers of a struct or an enum: `@must_close`, and `@lang`, which the
+    /// collector reads.
     fn markers(&mut self, def: DefId, attributes: NodeList) -> Result<(), Reported> {
         let mut result = Ok(());
         for nth in 0..attributes.len() {
@@ -1517,6 +1648,9 @@ impl<'p> Resolver<'p> {
             let Node::Attribute { value } = self.node(attribute) else {
                 unreachable!("a marker's node is its attribute");
             };
+            if self.is_lang(attribute) {
+                continue;
+            }
             if self.node(value) == Node::Name
                 && self.token_text(self.first_token(value)) == "must_close"
             {
@@ -1526,6 +1660,13 @@ impl<'p> Resolver<'p> {
             }
         }
         result
+    }
+
+    /// Whether a marker is `@lang`, which the collector reads where items are declared.
+    fn is_lang(&self, attribute: NodeId) -> bool {
+        let file = self.program.modules[self.module].file;
+        let (ast, text) = (&self.program.asts[file], self.program.files[file].text());
+        LangMarker::read(ast, text, attribute) != LangMarker::Other
     }
 
     fn read_fields(&mut self, def: DefId) -> Result<Range<u32>, Reported> {
@@ -1614,7 +1755,16 @@ impl<'p> Resolver<'p> {
         if !attributes.is_empty() {
             return Err(self.unsupported(self.nth(attributes, 0)));
         }
-        self.declarable(name)?;
+        // A lang item declares the names of its variants, as `Some`.
+        let text = self.token_text(name);
+        let is_lang = self
+            .program
+            .lang
+            .item_of(owner)
+            .is_some_and(|item| item.variants().iter().any(|variant| variant.name == text));
+        if !is_lang {
+            self.declarable(name)?;
+        }
         let symbol = self.symbol(name);
         let position = index::from_usize(self.variants.len());
         if let Some(&first) = self.program.variant_indices.get(&(owner, symbol)) {
@@ -1626,7 +1776,7 @@ impl<'p> Resolver<'p> {
             return Err(self.error(SemaError::Redeclared { at, first }));
         }
         // A function of the enum's is named as a variant is: `Shape.Circle`.
-        if let Some(&method) = self.program.methods.get(&(owner, symbol)) {
+        if let Some(&method) = self.program.methods.get(&(Owner::Adt(owner), symbol)) {
             let (at, first) = (self.program.def_location(method), self.at_token(name));
             self.error(SemaError::Redeclared { at, first });
         }

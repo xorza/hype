@@ -18,8 +18,9 @@ use crate::program::def::{Def, DefId, DefKind};
 use crate::program::error::SemaError;
 use crate::program::field::Field;
 use crate::program::generic_param::{GenericParam, Held};
-use crate::program::impl_block::ImplBlock;
+use crate::program::impl_block::{ImplBlock, Owner};
 use crate::program::instance::{Caller, Instance, InstanceId};
+use crate::program::lang::LangItems;
 use crate::program::lazy::Lazy;
 use crate::program::manifest::Manifest;
 use crate::program::module::{Module, ModuleId};
@@ -48,6 +49,7 @@ pub(crate) mod field;
 pub(crate) mod generic_param;
 pub(crate) mod impl_block;
 pub(crate) mod instance;
+pub(crate) mod lang;
 pub(crate) mod lazy;
 pub(crate) mod manifest;
 pub(crate) mod module;
@@ -76,7 +78,9 @@ pub struct Program {
     pub(crate) defs: Table<Def>,
     pub(crate) impls: Table<ImplBlock>,
     /// The function of each name that a struct's `impl` blocks declare.
-    pub(crate) methods: IndexMap<(DefId, Symbol), DefId>,
+    pub(crate) methods: IndexMap<(Owner, Symbol), DefId>,
+    /// The library items the compiler must find, each where a package declares it.
+    pub(crate) lang: LangItems,
     pub(crate) types: Interner<TyKind>,
     pub(crate) ty_lists: SliceInterner<TyId>,
     pub(crate) tuples: SliceInterner<TupleField>,
@@ -312,6 +316,7 @@ impl Program {
         resolver.imports();
         resolver.impls();
         resolver.structs();
+        resolver.lang_shapes();
         resolver.program.are_structs_read = true;
         Checker::new(resolver).run();
         self.entries();
@@ -1738,8 +1743,8 @@ impl Program {
         ItemName { program: self, def }
     }
 
-    /// The struct whose `impl` block declares a function, where one does.
-    pub(crate) fn owner(&self, def: DefId) -> Option<DefId> {
+    /// The type whose `impl` block declares a function, where one does.
+    pub(crate) fn owner(&self, def: DefId) -> Option<Owner> {
         let block = self.defs[def].impl_block?;
         let Lazy::Done(Ok(owner)) = self.impls[block].target else {
             unreachable!("a function of a block for no struct is not checked");
@@ -1856,8 +1861,11 @@ pub(crate) struct ItemName<'p> {
 impl fmt::Display for ItemName<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let symbols = &self.program.symbols;
-        if let Some(owner) = self.program.owner(self.def) {
-            write!(f, "{}.", &symbols[self.program.defs[owner].name])?;
+        match self.program.owner(self.def) {
+            Some(Owner::Adt(owner)) => write!(f, "{}.", &symbols[self.program.defs[owner].name])?,
+            Some(Owner::Builtin(ty)) => write!(f, "{}.", self.program.ty_name(ty))?,
+            Some(Owner::Array) => f.write_str("Array.")?,
+            None => {}
         }
         f.write_str(&symbols[self.program.defs[self.def].name])
     }
