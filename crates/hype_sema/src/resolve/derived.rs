@@ -290,7 +290,7 @@ impl Resolver<'_> {
                     positions.extend(start..start + count);
                 }
             }
-            DeclaredRegion::Assoc { .. } => {
+            DeclaredRegion::Assoc { .. } | DeclaredRegion::Inferred => {
                 unreachable!("a struct's parameter has no bound, so no associated type")
             }
         });

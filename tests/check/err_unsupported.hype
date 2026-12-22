@@ -5,6 +5,10 @@ fn marks(a: &fn(&mut i32) + Sync, b: &dyn Shape + Send) { }
 
 fn types(b: *u8, c: [u8], e: fn(i32) -> i32, f: Str) { }
 
+struct Deferred[T, F = &fn() -> T] { f: F }
+
+struct Defers { d: Deferred[i32] }
+
 fn main() {
     let a = 1_i32
     let b = *"text"

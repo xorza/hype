@@ -11,13 +11,12 @@ use hype_syntax::{Node, NodeId, TokenId};
 use crate::check::Checker;
 use crate::program::Program;
 use crate::program::def::{DefId, Parent};
-use crate::program::error::SemaError;
 use crate::program::instance::{Instance, InstanceId};
 use crate::program::lazy::Lazy;
 use crate::program::reflected::Reflected;
 use crate::program::reported::Reported;
 use crate::program::signature::Signature;
-use crate::program::ty::{Arg, ArgsId};
+use crate::program::ty::ArgsId;
 
 /// The errors found in the body of one instance: a run of the program's.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -131,12 +130,6 @@ impl Program {
     pub(crate) fn specialize(&mut self, instance: InstanceId) -> Result<(), Reported> {
         let Instance { def, args } = self.instances[instance];
         let start = self.errors.len();
-        if self.gives_reference(def, args) {
-            let at = self.def_location(def);
-            // What a closure gives of a `T` that is a reference would say nothing of how long
-            // it lives, where the body sees the reference.
-            self.errors.push(SemaError::Unsupported { at });
-        }
         let specialized = self.push_def(self.defs[def]);
         let row = self.generics.push(0..0);
         debug_assert_eq!(row, specialized);
@@ -145,11 +138,7 @@ impl Program {
         self.signatures[specialized] = Lazy::Done(Ok(self.signature_with(def, args)));
         self.specialized.insert(specialized, instance);
         self.specializations.insert(instance, specialized);
-        if self.errors.len() == start {
-            Checker::check_body(self, specialized);
-        } else {
-            self.bodies[specialized] = Lazy::Done(Err(Reported(())));
-        }
+        Checker::check_body(self, specialized);
         if self.errors.len() > start {
             self.instance_errors.push(InstanceErrors {
                 errors: start..self.errors.len(),
@@ -162,20 +151,5 @@ impl Program {
             self.assert_reported();
             Err(Reported(()))
         }
-    }
-
-    /// Whether a parameter of `def` is a `fn` whose result holds a type parameter that is a
-    /// reference, or holds one, in `args`.
-    fn gives_reference(&self, def: DefId, args: ArgsId) -> bool {
-        self.ty_lists[self.signature(def).params]
-            .iter()
-            .any(|&param| {
-                let mut found = false;
-                self.params_given(param, &mut |nth| {
-                    let arg = self.args[args][index::to_usize(nth)];
-                    found |= matches!(arg, Arg::Ty(ty) if self.region_count(ty) > 0);
-                });
-                found
-            })
     }
 }

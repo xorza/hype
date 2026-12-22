@@ -61,9 +61,6 @@ fn keep[T](to: &mut T, from: T) {
 fn keep_other[T, U](to: &mut T, from: U) {
     comptime if T.is_number { } else { *to = from }
 }
-fn given[T](f: &fn() -> T) -> T {
-    comptime if T.is_number { f() } else { f() }
-}
 
 // Never called, so never checked.
 fn unused[T](x: T) -> i32 { T.name }
@@ -92,8 +89,6 @@ fn main() {
     mut t = "x"
     keep(&mut t, "a")
     keep_other(&mut t, "a")
-    given(|| "a").drop()
-    given(|| 1_i32).drop()
     circle[i32]().drop()
 }
 //- shapes

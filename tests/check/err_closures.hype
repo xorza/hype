@@ -6,7 +6,8 @@ unsafe = true
 // moves out what it captures by reference or what it may be called again after, `return`, `?`
 // and `fail` in one, one of another number of parameters or of another parameter type, a
 // function of another `fn`, one that outlives what it borrows or borrows what is lent
-// already, and what is not checked yet.
+// already, one that gives a reference to its own argument for a type parameter, and what is not
+// checked yet.
 @lang(option)
 enum Option[@must_close T] { Some { value: T }, None }
 
@@ -80,3 +81,62 @@ fn lend(f: fn()) {
 }
 
 fn each_unit(f: &fn()) { }
+
+struct Held[T] { value: T }
+
+struct Later[T] { f: &fn() -> T }
+
+impl[T] Later[T] { fn now(self: &Self) -> T { (self.f)() } }
+
+trait Named { fn name(self: &Self) -> i32 }
+
+impl[T] Named for Later[&fn() -> T] { fn name(self: &Self) -> i32 { 1 } }
+
+fn apply[A, B](a: A, f: &fn(&A) -> B) -> B { f(&a) }
+
+fn hold[A, B](a: A, f: &fn(&A) -> Held[B]) -> Held[B] { f(&a) }
+
+fn call[T](f: &fn() -> T) -> T { f() }
+
+fn call_mut[T](f: &mut fn() -> T) -> T { f() }
+
+fn call_once[T](f: fn() -> T) -> T { f() }
+
+fn same(x: &i32) -> &i32 { x }
+
+// The two `fn` types read the same, and are not one.
+fn passed_on(f: &fn(&i32) -> &i32, g: &fn() -> &i32) {
+    let a = apply(5_i32, f)
+    let b = apply(5_i32, same)
+    let c = Later(f: g)
+}
+
+fn of_written(l: &Later[&fn() -> &i32]) -> i32 { l.name() }
+
+fn given_arguments() {
+    let a = apply(5_i32, |x| x)
+    let b = hold(5_i32, |x| Held(value: x))
+    let n = 1_i32
+    let c = call(move || &n)
+    mut m = 1_i32
+    let d = call_mut(|| &mut m)
+}
+
+fn outlived() -> i32 {
+    let a = {
+        let x = 1_i32
+        call(|| &x)
+    }
+    let b = {
+        let x = 1_i32
+        call_once(|| &x)
+    }
+    let c = {
+        let x = 1_i32
+        let give = Later(f: pass_on(|| &x))
+        give.now()
+    }
+    *a + *b + *c
+}
+
+fn pass_on[T](f: &fn() -> T) -> &fn() -> T { f }

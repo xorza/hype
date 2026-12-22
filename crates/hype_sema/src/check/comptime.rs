@@ -158,6 +158,7 @@ impl Checker<'_> {
             arity: Arity::Fixed,
             effects: Program::NO_EFFECTS,
             result_from: program.result_sources.intern(&[]),
+            given: Program::NO_GIVEN,
         };
         let mir = self.lower_body(def, root, signature, 0, error_count);
         Ok((mir.ok_or(Reported(()))?, ty))

@@ -985,19 +985,20 @@ impl<'p> Checker<'p> {
                 Ok(args) => self.names.intern(TyKind::Dyn(DynTy { def, args })),
                 Err(Reported(())) => self.error,
             },
-            TyKind::Fn(FnTy { params, ret }) => {
+            TyKind::Fn(FnTy { params, ret, given }) => {
                 let count = self.names.program.ty_lists[params].len();
                 let mut resolved = Vec::with_capacity(count);
                 for nth in 0..count {
                     let param = self.names.program.ty_lists[params][nth];
                     resolved.push(self.resolved(param));
                 }
+                let given = self.settled_given(ret, given);
                 let ret = self.resolved(ret);
                 if resolved.contains(&self.error) || ret == self.error {
                     return self.error;
                 }
                 let params = self.names.program.ty_lists.intern(&resolved);
-                self.names.intern(TyKind::Fn(FnTy { params, ret }))
+                self.names.intern(TyKind::Fn(FnTy { params, ret, given }))
             }
             TyKind::Array { elem, len } => {
                 let resolved = self.resolved(elem);

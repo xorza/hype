@@ -22,7 +22,7 @@ use crate::program::error::{CaptureWhy, ClosureExit, EffectCallee, Expected, Sem
 use crate::program::lazy::Lazy;
 use crate::program::reported::Reported;
 use crate::program::signature::{Arity, Signature};
-use crate::program::ty::{ArgsId, ClosureTy, FnTy, TupleField, TyId, TyKind, TysId};
+use crate::program::ty::{ArgsId, ClosureTy, FnTy, TupleField, TyId, TyKind};
 
 /// The closure whose body is being checked.
 #[derive(Debug, Clone, Copy)]
@@ -146,17 +146,33 @@ impl Checker<'_> {
         // What each uses is not held to the other's here: the closure passes the function what
         // its type is given and what is in force, and says where it has neither.
         let count = index::to_usize(self.names.program.written_count(signature));
-        let found = self.written_fn(signature.params, count, signature.ret);
-        let FnTy { params, ret } = taken.fn_ty;
-        let expected_count = index::to_usize(self.names.program.fn_written_count(params));
-        let expected = self.written_fn(params, expected_count, ret);
-        if !self.fits(found, expected) {
+        let found = FnTy {
+            params: signature.params,
+            ret: signature.ret,
+            given: signature.given,
+        };
+        let found = self.written_fn(found, count);
+        let expected_count = self.names.program.fn_written_count(taken.fn_ty.params);
+        let expected = self.written_fn(taken.fn_ty, index::to_usize(expected_count));
+        if !self.takes_and_returns(found, expected) {
             let at = self.names.at(node);
-            self.names.error(SemaError::Mismatch {
-                expected,
-                found,
+            let error = SemaError::Mismatch {
+                expected: self.names.intern(TyKind::Fn(expected)),
+                found: self.names.intern(TyKind::Fn(found)),
                 at,
-            });
+            };
+            self.names.error(error);
+            return self.error_expr(node);
+        }
+        // What the function gives back of what it is lent, the type taken says is none of it.
+        let given = self.settled_given(taken.fn_ty.ret, taken.fn_ty.given);
+        let program = &*self.names.program;
+        if !program.given_regions[given].is_empty()
+            && !program.result_sources[signature.result_from].is_empty()
+        {
+            let at = self.names.at(node);
+            self.names
+                .error(SemaError::FnGivesArgument { function: def, at });
             return self.error_expr(node);
         }
         let first = self.bindings.len();
@@ -219,11 +235,11 @@ impl Checker<'_> {
         }
     }
 
-    /// The `fn` type of the first `count` of `params` and the result `ret`.
-    fn written_fn(&mut self, params: TysId, count: usize, ret: TyId) -> TyId {
-        let written = self.names.program.ty_lists[params][..count].to_vec();
+    /// `fn_ty` with the first `count` of its parameters alone.
+    fn written_fn(&mut self, fn_ty: FnTy, count: usize) -> FnTy {
+        let written = self.names.program.ty_lists[fn_ty.params][..count].to_vec();
         let params = self.names.program.ty_lists.intern(&written);
-        self.names.intern(TyKind::Fn(FnTy { params, ret }))
+        FnTy { params, ..fn_ty }
     }
 
     /// A closure or a function written where no `fn` is taken: one where the type taken is
@@ -376,6 +392,7 @@ impl Checker<'_> {
             captures,
             env: taken.env,
             ret: taken.fn_ty.ret,
+            given: taken.fn_ty.given,
         });
         value
     }
@@ -412,7 +429,7 @@ impl Checker<'_> {
         let Some(closure) = self.closures.iter().find(|closure| closure.def == def) else {
             return false;
         };
-        let (params, ret) = (closure.params.clone(), closure.ret);
+        let (params, ret, given) = (closure.params.clone(), closure.ret, closure.given);
         let count = index::to_usize(params.end - params.start);
         self.names.program.ty_lists[fn_ty.params].len() == count
             && params.zip(0..count).all(|(binding, nth)| {
@@ -421,6 +438,7 @@ impl Checker<'_> {
                 self.is_same(found, expected)
             })
             && self.is_same(ret, fn_ty.ret)
+            && self.settled_given(ret, given) == self.settled_given(fn_ty.ret, fn_ty.given)
     }
 
     /// The generic parameters of `def` as its arguments for itself.
@@ -605,10 +623,13 @@ impl Checker<'_> {
                     },
                 env,
                 ret,
+                given,
                 ..
             } = self.closures[nth];
+            let given = self.settled_given(ret, given);
             let ret = self.resolved(ret);
             self.closures[nth].ret = ret;
+            self.closures[nth].given = given;
             fields.clear();
             for nth in index::to_usize(first)..index::to_usize(last) {
                 let Capture {
@@ -645,7 +666,12 @@ impl Checker<'_> {
             };
             program.closure_captures.insert(def, captures);
             let own = program.ty_lists.intern(&tys);
-            let result_from = program.function_result_from(own, ret, 1);
+            let fn_ty = FnTy {
+                params: own,
+                ret,
+                given,
+            };
+            let result_from = program.function_result_from(fn_ty, 1);
             tys.insert(0, env_ty);
             let params = program.ty_lists.intern(&tys);
             program.signatures[def] = Lazy::Done(Ok(Signature {
@@ -656,6 +682,7 @@ impl Checker<'_> {
                 arity: Arity::Fixed,
                 effects,
                 result_from,
+                given,
             }));
         }
     }

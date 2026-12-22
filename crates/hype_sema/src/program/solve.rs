@@ -116,7 +116,7 @@ impl Program {
             TyKind::Ref { pointee, .. } | TyKind::Ptr { pointee, .. } | TyKind::Slice(pointee) => {
                 self.holds_infer(pointee)
             }
-            TyKind::Fn(FnTy { params, ret }) => {
+            TyKind::Fn(FnTy { params, ret, .. }) => {
                 self.ty_lists[params]
                     .iter()
                     .any(|&param| self.holds_infer(param))
@@ -492,10 +492,15 @@ impl Program {
                 }),
             ) => def == to && self.match_args(&self.args[args], &self.args[to_args], bindings),
             (
-                TyKind::Fn(FnTy { params, ret }),
+                TyKind::Fn(FnTy {
+                    params,
+                    ret,
+                    given: declared,
+                }),
                 TyKind::Fn(FnTy {
                     params: to,
                     ret: to_ret,
+                    given,
                 }),
             ) => {
                 let count = self.ty_lists[params].len();
@@ -505,6 +510,7 @@ impl Program {
                         self.match_ty(param, to, bindings)
                     })
                     && self.match_ty(ret, to_ret, bindings)
+                    && *self.given_in(ret, declared, to_ret) == self.given_regions[given]
             }
             (
                 TyKind::Ref {
@@ -557,6 +563,23 @@ impl Program {
             && a.iter()
                 .zip(b)
                 .all(|(&a, &b)| self.unify((a, Side::A), (b, Side::B), &mut holes, 0))
+    }
+
+    /// Whether the types `a` and `b`, of one scope of `count` generic parameters, are written
+    /// alike: they differ at most in which regions of a `fn`'s result are given, as a type
+    /// where an argument is put in for a parameter does from one that writes the argument.
+    pub(crate) fn is_written_alike(&self, a: TyId, b: TyId, count: u32) -> bool {
+        let holes = || vec![None; index::to_usize(count)];
+        let mut holes = Holes {
+            a: holes(),
+            b: holes(),
+        };
+        let is_unified = self.unify((Arg::Ty(a), Side::A), (Arg::Ty(b), Side::B), &mut holes, 0);
+        // Each parameter stands for itself alone.
+        let is_itself = |(nth, bound): (u32, &Option<(Arg, Side)>)| {
+            bound.is_none_or(|(arg, side)| side == Side::B && self.hole(arg) == Some(nth))
+        };
+        is_unified && (0..).zip(&holes.a).all(is_itself) && holes.b.iter().all(Option::is_none)
     }
 
     /// Unifies two arguments of two sides' headers, binding the parameters of each in
@@ -664,10 +687,11 @@ impl Program {
                 self.unify(x, y, holes, depth + 1)
             }
             (
-                TyKind::Fn(FnTy { params, ret }),
+                TyKind::Fn(FnTy { params, ret, .. }),
                 TyKind::Fn(FnTy {
                     params: other,
                     ret: other_ret,
+                    ..
                 }),
             ) => {
                 let count = self.ty_lists[params].len();
@@ -748,7 +772,7 @@ impl Program {
             TyKind::Ref { pointee, .. } | TyKind::Ptr { pointee, .. } | TyKind::Slice(pointee) => {
                 vec![Arg::Ty(pointee)]
             }
-            TyKind::Fn(FnTy { params, ret }) => self.ty_lists[params]
+            TyKind::Fn(FnTy { params, ret, .. }) => self.ty_lists[params]
                 .iter()
                 .chain([&ret])
                 .map(|&ty| Arg::Ty(ty))

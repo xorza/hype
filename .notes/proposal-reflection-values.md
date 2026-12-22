@@ -54,8 +54,8 @@ what is to build.
   "the lifetime of the input reference … needs to be incorporated into `B`", which stands outside the
   closure's type ([rust#34162](https://github.com/rust-lang/rust/issues/34162)). The `fn` type says which
   regions of its result are its arguments', so `fn(&i64) -> &i64` and an `fn(&A) -> B` of `B = &i64` are two
-  types, as Rust's [`for<'a>`](https://doc.rust-lang.org/nomicon/hrtb.html) parts them. The second is taken
-  where the first is, never the other way. Refused: a check of a closure where it is written alone, which
+  types, as Rust's [`for<'a>`](https://doc.rust-lang.org/nomicon/hrtb.html) parts them, and neither is taken
+  where the other is. Refused: a check of a closure where it is written alone, which
   misses a function's name and an `f` passed on, both accepted today:
   `fn forward(f: &fn(&i64) -> &i64) -> i64 { *apply(5_i64, f) }`.
   Cost: a sort by a key borrowed from the item is refused. Refused: such a result taken as lent by
@@ -84,13 +84,6 @@ what is to build.
 ## Shapes
 
 ```rust
-// program/ty.rs: what a `fn` type takes and returns.
-pub struct FnTy { params: TysId, ret: TyId, lent: Id<[bool]> }
-// `lent`: by region of `ret`, whether the type's own declaration writes it, so that it is its
-// arguments'. `subst_fn` gives `false` to each region an argument put in for a parameter brings,
-// and so does the type an inferred result is solved to;
-// `DeclaredRegion::Written` tells them apart. `Program::result_borrows` reads it.
-
 // program/reflected.rs
 enum FieldsIn { Type(TyId), Variant { of: TyId, nth: u32 } }
 // `Reflected::Fields(FieldsIn)`, `Reflected::Field { of: FieldsIn, nth: u32 }`.
@@ -112,14 +105,18 @@ struct Deprecated { item: Named, text: Symbol, at: Location }
 `Session::report` prints both and counts the errors alone. A case of `tests/check/` keeps what is printed in
 `.err`, and beside it its `.hir` where it has no error.
 
+## Changed
+
+- **1. The `fn` type says what its result holds**: `FnTy::given` lists the regions an argument brought, where
+  `lent` was a flag for each: a type as written has none, so one read before the regions of the structs are
+  known needs no answer. Those regions are the `fn` type's own beside its closure's, so a struct that holds
+  the `fn` holds them. Neither of the two types is taken for the other: a result of one lifetime for all calls
+  may end before what a call is lent, as Rust refuses it for a `dyn Fn`.
+
 ## Plan
 
 Each batch ends green, its grammars, its `DESIGN.md` lines and their Zed pin with it.
 
-- [ ] **1. The `fn` type says what its result holds.** `FnTy::lent`; a closure, a function's name and an `f`
-  passed on are held to it by an error of its own, as the two types print
-  alike: the result may hold no argument of the closure. The entry of `ISSUES.md` goes. Tests: an error for each of the three, and for a
-  `B` inside a struct, `K[B]`; `&fn(&A) -> &B` and a `B` borrowed from a capture run.
 - [ ] **2. `comptime for` and `comptime if` in a struct's value**, unrolled before each field is held to be set
   once. Errors: a field missing or twice in an instance, a block in a call's arguments, an array or a tuple.
   Tests: `DESIGN.md`'s `Columns` and `Networked`, run.

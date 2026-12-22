@@ -15,7 +15,7 @@ use crate::program::lang::{LangItem, LangTy};
 use crate::program::lazy::Lazy;
 use crate::program::reported::Reported;
 use crate::program::signature::{Arity, ResultSource, Signature};
-use crate::program::ty::{ParamTy, TyId, TyKind, TysId};
+use crate::program::ty::{FnTy, ParamTy, TyId, TyKind, TysId};
 use crate::resolve::{Resolver, SelfOf};
 
 impl Resolver<'_> {
@@ -132,7 +132,12 @@ impl Resolver<'_> {
         // implementation, which the next operation may change.
         let result_from = if operation_of.is_some() && has_receiver {
             let others = self.program.ty_lists.intern(&tys[1..]);
-            self.program.function_result_from(others, ret, 1)
+            let others = FnTy {
+                params: others,
+                ret,
+                given: Program::NO_GIVEN,
+            };
+            self.program.function_result_from(others, 1)
         } else {
             self.result_from(params, ret, self_of.filter(|_| has_receiver))
         };
@@ -150,6 +155,7 @@ impl Resolver<'_> {
             },
             effects,
             result_from,
+            given: Program::NO_GIVEN,
         };
         if operation_of.is_some() && matches!(function.parent, Parent::Trait(_)) {
             self.operation_form(def, signature);
@@ -465,7 +471,12 @@ impl Resolver<'_> {
         method_of: Option<SelfOf>,
     ) -> Id<[ResultSource]> {
         let Some(owner) = method_of else {
-            return self.program.function_result_from(params, ret, 0);
+            let fn_ty = FnTy {
+                params,
+                ret,
+                given: Program::NO_GIVEN,
+            };
+            return self.program.function_result_from(fn_ty, 0);
         };
         let program = &*self.program;
         let mut sources = Vec::new();

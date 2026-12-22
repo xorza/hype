@@ -8,6 +8,7 @@ use hype_syntax::{
     Visibility,
 };
 
+use crate::program::Program;
 use crate::program::builtin::Builtin;
 use crate::program::comptime::ComptimeValue;
 use crate::program::def::{DefId, DefKind};
@@ -449,6 +450,12 @@ impl Resolver<'_> {
                     },
                 ) => {
                     let default = self.default_ty(def, nth);
+                    // Which regions of what a `fn` gives its argument brings is not known while
+                    // the fields that hold them are read.
+                    if !self.program.are_structs_read && self.program.gives_param(default) {
+                        result = Err(self.unsupported(node));
+                        break;
+                    }
                     let before = self.program.args.intern(&self.args[mark..]);
                     let ty = self.program.subst(default, before);
                     self.marked_arg(MarkedArg {
@@ -707,7 +714,11 @@ impl Resolver<'_> {
         effects.sort_unstable();
         tys.extend(effects.iter().map(|&def| self.program.effect_pair(def)));
         let params = self.program.ty_lists.intern(&tys);
-        self.intern(TyKind::Fn(FnTy { params, ret }))
+        self.intern(TyKind::Fn(FnTy {
+            params,
+            ret,
+            given: Program::NO_GIVEN,
+        }))
     }
 
     /// A tuple type, `(w: i32, h: i32)`: a field each name once, in any order.

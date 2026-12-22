@@ -103,6 +103,7 @@ impl Borrowck<'_> {
                     DeclaredRegion::Assoc { declared, ty } => {
                         declared.regions(program, ty, &groups, position, &mut found);
                     }
+                    DeclaredRegion::Inferred => unreachable!("a signature is declared"),
                     DeclaredRegion::Written { hides } => {
                         for position in position..position + count {
                             let variance = variances[index::to_usize(position)];

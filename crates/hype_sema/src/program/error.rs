@@ -737,6 +737,12 @@ pub(crate) enum SemaError {
         from: Symbol,
         rule: ResultRule,
     },
+    /// `function`, whose result refers to what it is lent, given at `at` as a `fn` whose result
+    /// is a type parameter's: it holds none of the call's arguments.
+    FnGivesArgument {
+        function: DefId,
+        at: Location,
+    },
     /// A `main` that takes or returns something no program starts or ends with. `at` is its
     /// name.
     MainSignature {
@@ -1147,6 +1153,8 @@ pub(crate) enum ResultRule {
     Param,
     /// An operation's of an effect: its other reference parameters.
     Operation,
+    /// A closure's, where its `fn` type gives a type parameter: what it captures by reference.
+    Given,
     /// One with nothing to depend on: the program's constant data.
     Constant,
 }
@@ -1858,7 +1866,17 @@ impl SemaError {
                     });
                 }
                 let [expected, found] = phrases;
-                (format!("expected {expected}, found {found}"), at)
+                let text = if expected == found {
+                    // What parts them is not written: whose the regions of a `fn`'s result are.
+                    format!(
+                        "expected {expected}, found one that reads the same, of another `fn`: a \
+                         result written as a reference may hold the arguments of a call, and one \
+                         a type parameter stands for holds none of them",
+                    )
+                } else {
+                    format!("expected {expected}, found {found}")
+                };
+                (text, at)
             }
             Self::LiteralWithoutType { at } => (
                 String::from(
@@ -2499,6 +2517,10 @@ impl SemaError {
                     ResultRule::Operation => {
                         "an operation's result depends on its other reference parameters"
                     }
+                    ResultRule::Given => {
+                        "what a closure gives for a type parameter depends on what it captures \
+                         by reference"
+                    }
                     ResultRule::Constant => {
                         "a result with no reference parameter to depend on refers to the \
                          program's constant data"
@@ -2509,6 +2531,14 @@ impl SemaError {
                     at,
                 )
             }
+            Self::FnGivesArgument { function, at } => (
+                format!(
+                    "the result of `{}` refers to what it is given, and what a `fn` gives for a \
+                     type parameter holds none of its own arguments",
+                    symbol(program.defs[function].name),
+                ),
+                at,
+            ),
             Self::MainSignature { at } => (
                 String::from(
                     "`main` takes the heap, `heap: Heap`, or nothing, and returns nothing, a \
