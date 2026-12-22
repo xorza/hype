@@ -13,5 +13,7 @@ pub unsafe extern fn mmap(
 ) -> isize
 pub unsafe extern fn munmap(address: usize, size: usize) -> i32
 pub unsafe extern fn open(path: *u8, flags: i32, ...) -> i32
+pub unsafe extern fn os_unfair_lock_lock(lock: *mut u32)
+pub unsafe extern fn os_unfair_lock_unlock(lock: *mut u32)
 pub unsafe extern fn read(file: i32, into: *mut u8, len: usize) -> isize
 pub unsafe extern fn write(file: i32, from: *u8, len: usize) -> isize

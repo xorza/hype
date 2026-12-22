@@ -785,6 +785,11 @@ impl<M: MacroAssembler> Emitter<'_, M> {
                 match intrinsic {
                     Some(Intrinsic::Syscall) => self.syscall(mir.operands(args), dest)?,
                     Some(Intrinsic::StartData) => self.start_data(dest),
+                    Some(
+                        atomic @ (Intrinsic::AtomicLoad
+                        | Intrinsic::AtomicStore
+                        | Intrinsic::AtomicCompareSwap),
+                    ) => self.atomic(atomic, mir.operands(args), dest),
                     _ => self.call(callee, mir.operands(args), dest)?,
                 }
                 self.goto(next);
@@ -834,6 +839,26 @@ impl<M: MacroAssembler> Emitter<'_, M> {
         self.asm.address_of(M::RESULTS[0], SymbolRef::Datum(words));
         let (to, _) = self.place(dest, M::TO);
         self.store_scalar(Scalar::Pointer, M::RESULTS[0], to);
+    }
+
+    /// `atomic_load`, `atomic_store` or `atomic_compare_swap`, of `args`, whose first is where.
+    fn atomic(&mut self, atomic: Intrinsic, args: &[Operand], dest: Place) {
+        self.operand(args[0], M::TO);
+        match atomic {
+            Intrinsic::AtomicLoad => self.asm.atomic_load(),
+            Intrinsic::AtomicStore => {
+                self.operand(args[1], M::LHS);
+                self.asm.atomic_store();
+                return;
+            }
+            _ => {
+                self.operand(args[1], M::LHS);
+                self.operand(args[2], M::RHS);
+                self.asm.atomic_compare_swap();
+            }
+        }
+        let (to, ty) = self.place(dest, M::TO);
+        self.store_scalar(self.scalar(ty), M::LHS, to);
     }
 
     /// A system call of Linux, whose result goes where `dest` is. The other systems are asked

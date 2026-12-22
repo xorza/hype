@@ -70,6 +70,16 @@ pub(crate) enum Inst {
         base: Reg,
         offset: u32,
     },
+    /// `ldar`: the 8 bytes at `base`, an address that is a multiple of 8, read before any that a
+    /// later instruction reads or writes, and after every `stlr` and `stlxr` before it.
+    Ldar { rt: Reg, base: Reg },
+    /// `stlr`: written after all an earlier instruction read or wrote.
+    Stlr { rt: Reg, base: Reg },
+    /// `ldaxr`: as `ldar`, and this processor watches the place.
+    Ldaxr { rt: Reg, base: Reg },
+    /// `stlxr`: as `stlr` where no other wrote to the place since the `ldaxr` of it, and `status`
+    /// is 0; else it writes nothing and `status` is 1. It is none of the other two.
+    Stlxr { status: Reg, rt: Reg, base: Reg },
     /// `stp rt, rt2, [base, #offset]!`: the base moves by the offset, a multiple of 8 from
     /// -512 to 504, then holds the pair.
     StpPre {
@@ -440,6 +450,14 @@ impl Inst {
                     Width::X => 0xf900_0000,
                 };
                 word | (Self::scaled(offset, width) << 10) | (base.or_sp() << 5) | rt.or_zr()
+            }
+            Self::Ldar { rt, base } => 0xc8df_fc00 | (base.or_sp() << 5) | rt.or_zr(),
+            Self::Stlr { rt, base } => 0xc89f_fc00 | (base.or_sp() << 5) | rt.or_zr(),
+            Self::Ldaxr { rt, base } => 0xc85f_fc00 | (base.or_sp() << 5) | rt.or_zr(),
+            Self::Stlxr { status, rt, base } => {
+                assert_ne!(status, rt, "the status is apart from what is written");
+                assert_ne!(status, base, "the status is apart from the address");
+                0xc800_fc00 | (status.or_zr() << 16) | (base.or_sp() << 5) | rt.or_zr()
             }
             Self::StpPre {
                 rt,

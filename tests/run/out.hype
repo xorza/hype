@@ -1,15 +1,14 @@
 //- package
 name = "corpus.out"
-unsafe = true
 dependencies = (std: (path: "../library/std"))
 //- main
 // The library's `Out`: both streams, a text of no byte, and a buffer in place of them, whose
 // text is printed once it is whole.
 use std.alloc.Heap
 use std.io_error.IoError
-use std.marker.Sync
 use std.out.Out
 use std.string.String
+use std.sync.Mutex
 
 fn greet(name: &Str) uses impl Out {
     Out.write("hello, ") else ()
@@ -22,20 +21,19 @@ fn warn() uses dyn Out {
     Out.write_error("careful\n") else ()
 }
 
-struct Buffer { text: *mut String }
-
-// This program has one thread.
-unsafe impl Sync for Buffer { }
+struct Buffer { text: &Mutex[String] }
 
 impl Out for Buffer {
     fn write(self: &Self, text: &Str) -> Result[(), IoError] {
-        unsafe { (*self.text).append(text) }
+        self.text.lock(|t| t.append(text))
         Ok(())
     }
 
     fn write_error(self: &Self, text: &Str) -> Result[(), IoError] {
-        unsafe { (*self.text).append("! ") }
-        unsafe { (*self.text).append(text) }
+        self.text.lock(|t| {
+            t.append("! ")
+            t.append(text)
+        })
         Ok(())
     }
 }
@@ -43,11 +41,11 @@ impl Out for Buffer {
 fn main(heap: Heap) uses impl Out {
     greet("world")
     warn()
-    mut text = String.new(heap)
-    with Out = Buffer(text: &mut text) {
+    let text = Mutex.new(String.new(heap))
+    with Out = Buffer(text: &text) {
         greet("buffer")
         warn()
     }
     Out.write("caught: ") else ()
-    Out.write(text.as_str()) else ()
+    text.lock(|t| Out.write(t.as_str()) else ())
 }

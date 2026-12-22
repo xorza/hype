@@ -59,6 +59,10 @@ impl IntType {
         signedness: Signedness::Unsigned,
         width: BitWidth::new(8).expect("8 bits is a width"),
     };
+    pub const U64: Self = Self::Bits {
+        signedness: Signedness::Unsigned,
+        width: BitWidth::new(64).expect("64 bits is a width"),
+    };
 
     /// The bits of a value: 64 for `isize` and `usize`, as every target is 64-bit.
     pub const fn bits(self) -> u8 {

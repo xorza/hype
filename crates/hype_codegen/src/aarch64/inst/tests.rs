@@ -517,6 +517,29 @@ fn a_number_converts_between_an_integer_and_a_float_and_between_floats() {
 }
 
 #[test]
+fn a_word_changes_at_once() {
+    let ldar = |rt, base| Inst::Ldar { rt, base };
+    let stlr = |rt, base| Inst::Stlr { rt, base };
+    let ldaxr = |rt, base| Inst::Ldaxr { rt, base };
+    let stlxr = |status, rt, base| Inst::Stlxr { status, rt, base };
+    // The words of GNU's assembler.
+    assert_words(&[
+        (ldar(X0, X0), 0xc8df_fc00),
+        (ldar(Reg::X9, Reg::X16), 0xc8df_fe09),
+        (ldar(X30, SP), 0xc8df_fffe),
+        (stlr(X0, X0), 0xc89f_fc00),
+        (stlr(Reg::X9, Reg::X16), 0xc89f_fe09),
+        (stlr(ZR, SP), 0xc89f_ffff),
+        (ldaxr(X0, X0), 0xc85f_fc00),
+        (ldaxr(Reg::X11, Reg::X16), 0xc85f_fe0b),
+        (ldaxr(X30, SP), 0xc85f_fffe),
+        (stlxr(X0, Reg::X1, Reg::X2), 0xc800_fc41),
+        (stlxr(Reg::X14, Reg::X10, Reg::X16), 0xc80e_fe0a),
+        (stlxr(X30, ZR, SP), 0xc81e_ffff),
+    ]);
+}
+
+#[test]
 #[should_panic(expected = "this place takes no stack pointer")]
 fn the_stack_pointer_is_no_operand_of_a_register_form() {
     let _ = Inst::mov(X0, SP).encode();

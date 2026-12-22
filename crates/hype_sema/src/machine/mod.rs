@@ -1215,9 +1215,9 @@ impl Machine {
         Ok(())
     }
 
-    /// Runs a call of `start_data`, `heap_alloc` or `heap_free`, of `args`, whose result goes to
-    /// `dest`:
-    /// a block of the heap is the memory's own, as Miri keeps one allocation a `malloc`, so a
+    /// Runs a call of an intrinsic of memory, of `args`, whose result goes to `dest`. No other
+    /// thread runs, so an atomic operation is a plain one, and a lock is 1 where it is held.
+    /// A block of the heap is the memory's own, as Miri keeps one allocation a `malloc`, so a
     /// use after a free and a free of what was not given are found.
     fn memory_call(
         &mut self,
@@ -1265,14 +1265,65 @@ impl Machine {
                 };
                 self.memory.heap_free(block, layout)
             }
+            Intrinsic::AtomicLoad => {
+                let bits = self
+                    .memory
+                    .read(self.word(program, mir, locals, args[0])?, 8)?;
+                let to = self.place(program, mir, locals, dest)?;
+                self.memory.write(to.at, 8, bits)
+            }
+            Intrinsic::AtomicStore => {
+                let at = self.word(program, mir, locals, args[0])?;
+                self.memory.write(at, 8, number(self, 1)?)
+            }
+            Intrinsic::AtomicCompareSwap => {
+                let at = self.word(program, mir, locals, args[0])?;
+                let found = self.memory.read(at, 8)?;
+                if found == number(self, 1)? {
+                    self.memory.write(at, 8, number(self, 2)?)?;
+                }
+                let to = self.place(program, mir, locals, dest)?;
+                self.memory.write(to.at, 8, found)
+            }
+            Intrinsic::Lock => {
+                let at = self.word(program, mir, locals, args[0])?;
+                match self.memory.read(at, 8)? {
+                    0 => self.memory.write(at, 8, 1),
+                    _ => Err(Undefined::Relocked),
+                }
+            }
+            Intrinsic::Unlock => {
+                let at = self.word(program, mir, locals, args[0])?;
+                match self.memory.read(at, 8)? {
+                    0 => Err(Undefined::NotLocked),
+                    _ => self.memory.write(at, 8, 0),
+                }
+            }
             Intrinsic::StartData => {
                 // A run of no program, as comptime's, started with nothing.
                 let start = self.start.ok_or(Undefined::NoPointer)?;
                 let to = self.place(program, mir, locals, dest)?;
                 self.memory.write_pointer(to.at, start)
             }
-            _ => unreachable!("the calls that stay are these three, a system's and a panic's"),
+            _ => unreachable!("the calls that stay are these, a system's and a panic's"),
         }
+    }
+
+    /// Where the pointer `operand` points, to a `u64` that is aligned as one.
+    fn word(
+        &self,
+        program: &Program,
+        mir: &Mir,
+        locals: u32,
+        operand: Operand,
+    ) -> Result<Pointer, Undefined> {
+        let (Operand::Copy(pointer) | Operand::Move(pointer)) = operand else {
+            unreachable!("a pointer is no constant");
+        };
+        let pointer = self.place(program, mir, locals, pointer)?;
+        let at = self.memory.read_pointer(pointer.at)?;
+        self.memory.aligned(at, 8)?;
+        Ok(at)
     }
 
     /// The table the second word of `reference`, a reference to a `dyn`, names.

@@ -379,3 +379,20 @@ fn a_shift_by_every_bit_is_no_instruction() {
     }
     .encode();
 }
+
+#[rustfmt::skip]
+#[test]
+fn a_word_changes_at_once() {
+    let xchg = |rn, base, offset| Inst::Xchg { rn, at: Address { base, offset } };
+    let cmpxchg = |rn, base, offset| Inst::LockCmpxchg { rn, at: Address { base, offset } };
+    assert_bytes(&[
+        (xchg(RCX, RAX, 0), "xchg qword ptr [rax], rcx", &[0x48, 0x87, 0x08]),
+        (xchg(RAX, RBX, 0), "xchg qword ptr [rbx], rax", &[0x48, 0x87, 0x03]),
+        (xchg(R15, R12, 0), "xchg qword ptr [r12], r15", &[0x4d, 0x87, 0x3c, 0x24]),
+        (xchg(RAX, R13, 0), "xchg qword ptr [r13], rax", &[0x49, 0x87, 0x45, 0x00]),
+        (cmpxchg(RCX, RAX, 0), "lock cmpxchg qword ptr [rax], rcx", &[0xf0, 0x48, 0x0f, 0xb1, 0x08]),
+        (cmpxchg(Reg::R10, RBX, 0), "lock cmpxchg qword ptr [rbx], r10", &[0xf0, 0x4c, 0x0f, 0xb1, 0x13]),
+        (cmpxchg(R15, R12, 0), "lock cmpxchg qword ptr [r12], r15", &[0xf0, 0x4d, 0x0f, 0xb1, 0x3c, 0x24]),
+        (cmpxchg(RAX, R13, 8), "lock cmpxchg qword ptr [r13 + 8], rax", &[0xf0, 0x49, 0x0f, 0xb1, 0x45, 0x08]),
+    ]);
+}

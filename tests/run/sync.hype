@@ -1,0 +1,109 @@
+//- package
+name = "corpus.sync"
+unsafe = true
+dependencies = (std: (path: "../library/std"))
+//- main
+// Each operation of an `Atomic`, on each type it holds at its ends, and a `Mutex`: one inside
+// another, one that holds what ends, and one taken by a closure that is `Sync`.
+use std.alloc.Heap
+use std.cmp.Eq
+use std.fmt.Show
+use std.marker.Copy
+use std.marker.Send
+use std.marker.Sync
+use std.ops.Destroy
+use std.out.Out
+use std.out.print
+use std.string.String
+use std.sync.Atomic
+use std.sync.AtomicValue
+use std.sync.Mutex
+use std.vec.Vec
+
+fn ends[T: AtomicValue + Copy + Eq + Show](low: T, high: T) uses impl Out {
+    let a = Atomic.new(low)
+    let first = a.load()
+    a.store(high)
+    let second = a.load()
+    let swapped = a.swap(low)
+    let refused = match a.compare_swap(high, high) {
+        Ok(_) => "taken",
+        Err(held) => if held == low { "refused" } else { "wrong" },
+    }
+    let taken = match a.compare_swap(low, high) {
+        Ok(_) => "taken",
+        Err(_) => "refused",
+    }
+    print("${first} ${second} ${swapped} ${refused} ${taken} ${a.load()}")
+}
+
+// A type of the program's own.
+@derive(Copy, Eq, Show)
+enum Level { Low, High }
+
+impl AtomicValue for Level {
+    fn to_word(self: Self) -> u64 {
+        match self {
+            Level.Low => 0,
+            Level.High => 1,
+        }
+    }
+
+    fn from_word(word: u64) -> Level {
+        if word == 0 { Level.Low } else { Level.High }
+    }
+}
+
+struct Loud { id: i64, ended: &Atomic[i64] }
+
+impl Destroy for Loud {
+    fn destroy(self: &mut Self) {
+        self.ended.add(self.id).drop()
+    }
+}
+
+fn twice(f: &fn(i64) + Send + Sync) {
+    f(20)
+    f(3)
+}
+
+fn main(heap: Heap) uses impl Out {
+    ends(false, true)
+    ends(-2147483648_i32, 2147483647)
+    ends(0_u32, 4294967295)
+    ends(-9223372036854775808_i64, 9223372036854775807)
+    ends(0_u64, 18446744073709551615)
+    ends(-9223372036854775808_isize, 9223372036854775807)
+    ends(0_usize, 18446744073709551615)
+    ends(Level.Low, Level.High)
+
+    let n = Atomic.new(2147483640_i32)
+    print("${n.add(7)} ${n.load()} ${n.sub(2147483647)} ${n.sub(5)} ${n.add(-6)} ${n.load()}")
+
+    let total = Mutex.new(100_i64)
+    twice(|by| total.lock(|t| *t += by))
+    let none: Vec[String] = Vec.new(heap)
+    let names = Mutex.new(none.move())
+    let count = names.lock(|v| {
+        v.push(String.from(heap, "one"))
+        total.lock(|t| *t *= 2)
+        v.push(String.from(heap, "two"))
+        v.len()
+    })
+    let names = names.into_value()
+    print("${total.lock(|t| *t)} ${count} ${names[1].as_str()}")
+
+    // What a `Mutex` holds ends as it is replaced, and with the `Mutex`.
+    let ended = Atomic.new(0_i64)
+    {
+        let first = Mutex.new(Some(Loud(id: 1, ended: &ended)))
+        let _second = Mutex.new(Some(Loud(id: 10, ended: &ended)))
+        first.lock(|loud| *loud = None)
+        print(ended.load())
+    }
+    print(ended.load())
+
+    // A sum that does not fit leaves the number as it was, and panics.
+    n.store(2147483647)
+    n.add(1).drop()
+}

@@ -131,6 +131,13 @@ pub(crate) trait MacroAssembler: Debug + Default {
     fn call_slot(&mut self, offset: u64);
     fn syscall(&mut self);
 
+    /// `LHS` is the 8 bytes at `TO`, read at once. The three run in one order for every thread.
+    fn atomic_load(&mut self);
+    /// The 8 bytes at `TO` are `LHS`, which is lost.
+    fn atomic_store(&mut self);
+    /// The 8 bytes at `TO` are `RHS` where they were `LHS`, and `LHS` is what they were.
+    fn atomic_compare_swap(&mut self);
+
     /// Where the system starts the program, with the stack it made: keeps where the arguments
     /// and the environment are in `words`, `start_data`'s, runs `main` and ends the program
     /// with a status.

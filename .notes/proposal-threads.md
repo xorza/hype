@@ -50,30 +50,15 @@ New, the user's:
   after another, as the interpreter runs them, is a right run. Refused: a thread for each closure, as Rust's scope,
   where a parallel sort starts thousands. Cost: a loop that serves for the program's life may keep its neighbour
   from running, and belongs to `Tasks`; one that spins on an `Atomic` until another closure sets it may spin for ever.
-- **`Atomic[T]` stands beside `Mutex[T]`**, for `bool` and the integers of 32 and 64 bits: `load`, `store`, `swap`,
-  `compare_swap`, `add` and `sub`, all through `&`. It is the third exception to `&` being read-only, and `DESIGN.md`'s
-  rule on determinism names it with `Mutex`. Refused: `Mutex` alone, where a shared counter takes a lock.
 
 The compiler's own:
 
-- **An atomic operation takes no memory order: each is sequential**, as in
-  [Go](https://pkg.go.dev/sync/atomic). Refused for now: an order at each call, as Rust and Zig, for speed no program
-  has asked for, and wrong in ways no test shows. One can be added beside it.
-- **`Atomic.add` panics where the sum does not fit**, as `+` does, and leaves the number as it was. Refused: wrapping, as
-  Rust, the one place where an overflow would pass unseen. Cost: a loop over compare-and-swap in place of one
-  instruction.
 - **One intrinsic starts a thread, and may say that there is none to have.** The library then runs the closure where
   it is, a path every program has. The interpreter always says so and needs no second stack of frames. Refused: threads
   in the interpreter in an order from a seed, as Miri. Cost: it finds no data race in `unsafe` code.
 - **Linux: `clone` in a few instructions of the backend's, an 8 MiB stack from `mmap` with a guard page, and the end
   told by `CLONE_CHILD_CLEARTID`**, as Zig does. macOS: `pthread_create`. Windows: `CreateThread`. The last two are given
   the address of an entry the backend writes by the system's calling convention.
-- **The lock is the system's: a futex, `os_unfair_lock`, an `SRWLock`.** `WaitOnAddress` needs another library than
-  `kernel32.dll`, and macOS has a public wait only from 14.4 on. The backend learns three
-  atomic operations, load, store and compare-and-swap, of 32 and 64 bits; the others are loops over them.
-- **A `Mutex` locked again by the thread that holds it never returns**: it hangs on Linux and Windows and ends the
-  program on macOS. `hype interpret` reports it at its place. Refused: a panic, which needs the thread's number at each
-  lock, and no register of x86-64 is free to hold it. Cost: a behavior that differs by system.
 - **The heap becomes 64 pools, each with a lock of its own**, chosen by the address of the caller's stack, so threads
   seldom meet. A block goes back to the pool it came from, which the head of its 64 KiB run names: runs are aligned to
   their size. Refused: one lock over one pool, where every thread waits; a pool a thread with none, which needs what is a
@@ -88,8 +73,6 @@ The compiler's own:
 Each batch ends green, its lines of `DESIGN.md` and of the `AGENTS.md` files with it. About 1,600 lines of Rust and 800
 of Hype, tests aside.
 
-- [ ] **3. Atomics and the lock**: the three operations on both architectures and in the interpreter, `Atomic[T]`, `lock`
-  and `unlock` on each system, `Mutex[T]`. Tests: the bytes of the instructions; each operation at the ends of each type; a lock inside a lock of another; the same one twice, in `interpret/`.
 - [ ] **4. The heap for several threads**, and the lock a panic takes. Before any thread starts, so none meets the
   old heap. Tests: the pools over a test's own pages; a block back in the pool it came from. The time of `alloc` and
   `free` before and after.
@@ -101,6 +84,11 @@ of Hype, tests aside.
 
 Done when batch 5 passes on every lane, macOS on aarch64 and Linux on aarch64 among them, whose memory order is the weak
 one.
+
+## Changed
+
+- **3, atomics and the lock**: the operations are of 64 bits alone, with no form of 32, as an `Atomic` of 8 bytes holds
+  every type and Linux waits on the low half of one.
 
 ## Risks
 

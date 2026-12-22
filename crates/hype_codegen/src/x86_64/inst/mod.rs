@@ -112,6 +112,18 @@ pub(crate) enum Inst {
     /// `call [rip + distance]`: of the function whose address is in the eight bytes there, the
     /// distance for the linker to fill.
     CallRip,
+    /// `xchg [base + offset], rn`: the two change places, at once and in one order for every
+    /// thread.
+    Xchg {
+        rn: Reg,
+        at: Address,
+    },
+    /// `lock cmpxchg [base + offset], rn`: where the place holds `rax` it holds `rn` after, and
+    /// `rax` is what it held, as `Xchg` runs.
+    LockCmpxchg {
+        rn: Reg,
+        at: Address,
+    },
     Ret,
     /// Stops the program: what stands where nothing is run.
     Int3,
@@ -383,6 +395,11 @@ impl Inst {
             }
             Self::CallReg { rn } => out.reg(false, &[0xff], 2, rn.number()),
             Self::CallRip => out.bytes(&[0xff, 0x15, 0, 0, 0, 0]),
+            Self::Xchg { rn, at } => out.mem(true, &[0x87], rn.number(), at),
+            Self::LockCmpxchg { rn, at } => {
+                out.byte(0xf0);
+                out.mem(true, &[0x0f, 0xb1], rn.number(), at);
+            }
             Self::Ret => out.byte(0xc3),
             Self::Int3 => out.byte(0xcc),
             Self::Syscall => out.bytes(&[0x0f, 0x05]),

@@ -1,0 +1,26 @@
+//! Numbers that several threads change, at places aligned to 8 bytes. Every operation runs in one
+//! order for all threads, C++'s sequentially consistent one.
+
+/// The number there.
+@intrinsic
+pub unsafe fn atomic_load(from: *mut u64) -> u64
+
+@intrinsic
+pub unsafe fn atomic_store(to: *mut u64, value: u64)
+
+/// The number there, and `new` in its place where that is `expected`.
+@intrinsic
+pub unsafe fn atomic_compare_swap(at: *mut u64, expected: u64, new: u64) -> u64
+
+/// The number there, and `new` in its place.
+pub unsafe fn atomic_swap(at: *mut u64, new: u64) -> u64 {
+    mut found = unsafe { atomic_load(at) }
+    while true {
+        let held = unsafe { atomic_compare_swap(at, found, new) }
+        if held == found {
+            break
+        }
+        found = held
+    }
+    found
+}

@@ -1369,7 +1369,7 @@ impl<'a> Lowerer<'a> {
                 pointer: args[0],
                 count: args[1],
             },
-            Intrinsic::Cast => Rvalue::Cast(args[0]),
+            Intrinsic::Cast | Intrinsic::CastMut => Rvalue::Cast(args[0]),
             Intrinsic::AsPtr | Intrinsic::AsMutPtr | Intrinsic::AsBytes | Intrinsic::FromBytes => {
                 let reference = args[0];
                 let reference = self.in_place(reference, self.hir.nodes[call]);
@@ -1393,6 +1393,11 @@ impl<'a> Lowerer<'a> {
             }
             Intrinsic::DropInPlace => unreachable!("a drop ends its block"),
             Intrinsic::Syscall
+            | Intrinsic::AtomicLoad
+            | Intrinsic::AtomicStore
+            | Intrinsic::AtomicCompareSwap
+            | Intrinsic::Lock
+            | Intrinsic::Unlock
             | Intrinsic::HeapAlloc
             | Intrinsic::HeapFree
             | Intrinsic::StartData

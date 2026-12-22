@@ -37,6 +37,16 @@ fn runtime_free(state: *mut Runtime, pointer: *mut u8, size: usize, align: usize
     unsafe { (*state).pool.free(pointer, size, align) }
 }
 
+@lang(runtime_lock)
+fn runtime_lock(word: *mut u64) {
+    unsafe { system.lock(word) }
+}
+
+@lang(runtime_unlock)
+fn runtime_unlock(word: *mut u64) {
+    unsafe { system.unlock(word) }
+}
+
 /// What `panic_text` calls. Nobody is told that it cannot be written: the status still says that
 /// the program panicked.
 @lang(runtime_panic)

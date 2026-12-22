@@ -544,6 +544,39 @@ impl MacroAssembler for Assembler {
         self.push(Inst::Svc);
     }
 
+    fn atomic_load(&mut self) {
+        self.push(Inst::Ldar {
+            rt: Self::LHS,
+            base: Self::TO,
+        });
+    }
+
+    fn atomic_store(&mut self) {
+        self.push(Inst::Stlr {
+            rt: Self::LHS,
+            base: Self::TO,
+        });
+    }
+
+    /// A loop, as the write is refused where another one came between.
+    fn atomic_compare_swap(&mut self) {
+        let (found, status, base) = (Self::TEMP, Self::STRIDE, Self::TO);
+        let (again, done) = (self.code.label(), self.code.label());
+        self.code.bind(again);
+        self.push(Inst::Ldaxr { rt: found, base });
+        self.push(Inst::cmp(found, Self::LHS));
+        self.branch_if(Cond::Ne, done);
+        self.push(Inst::Stlxr {
+            status,
+            rt: Self::RHS,
+            base,
+        });
+        self.push(Inst::cmp_imm(status, 0));
+        self.branch_if(Cond::Ne, again);
+        self.code.bind(done);
+        self.mov(Self::LHS, found);
+    }
+
     fn write_start(
         &mut self,
         symbols: &mut Symbols,

@@ -121,6 +121,13 @@ impl Resolver<'_> {
                         let params = [LangTy::Ref(Mutability::Shared, &LangTy::Str)];
                         self.is_plain_fn(def, signature, &params, LangTy::Unit)
                     }
+                    LangItem::RuntimeLock | LangItem::RuntimeUnlock => {
+                        let word = self.word_ptr();
+                        self.program.generics[def].is_empty()
+                            && signature.safety == Safety::Safe
+                            && self.program.ty_lists[signature.params] == [word]
+                            && self.program.types[signature.ret] == TyKind::Unit
+                    }
                     _ => self.is_runtime_typed(item, def, signature),
                 }),
                 DefKind::Struct => match self.program.adt_fields(def) {
@@ -344,6 +351,15 @@ impl Resolver<'_> {
         self.intern(TyKind::Ptr {
             mutability: Mutability::Mutable,
             pointee: u8_ty,
+        })
+    }
+
+    /// `*mut u64`, which an atomic operation and a lock take.
+    pub(super) fn word_ptr(&mut self) -> TyId {
+        let word = self.intern(TyKind::Int(IntType::U64));
+        self.intern(TyKind::Ptr {
+            mutability: Mutability::Mutable,
+            pointee: word,
         })
     }
 

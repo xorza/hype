@@ -64,6 +64,15 @@ pub fn now_ns() -> i64 {
     i64.from(unsafe { c.clock_gettime_nsec_np(CLOCK_UPTIME_RAW) })
 }
 
+/// Takes a lock, an `os_unfair_lock` of 4 bytes, which is zero where nobody holds it.
+pub unsafe fn lock(word: *mut u64) {
+    unsafe { c.os_unfair_lock_lock(word.cast()) }
+}
+
+pub unsafe fn unlock(word: *mut u64) {
+    unsafe { c.os_unfair_lock_unlock(word.cast()) }
+}
+
 /// What a call gave: a failure is -1, and the error's number is kept apart.
 fn result(given: isize) -> Result[usize, IoError] {
     if given < 0 { Err(error()) } else { Ok(usize.from(given)) }

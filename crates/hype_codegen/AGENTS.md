@@ -29,6 +29,10 @@ Decisions of the backend, and of the files `hype_link` writes for it.
   ret`**, those of the runtime for Windows too: the frame record has the shape of aarch64's, and the end is
   one [Windows unwinds](https://learn.microsoft.com/en-us/cpp/build/prolog-and-epilog). So all functions
   share one unwind record, which `hype_link` writes and holds each to. Refused: a record a function.
+- **An atomic operation is of 8 bytes and sequentially consistent, and there are three: a load, a store and a
+  compare-and-swap**; the library makes the others of them. aarch64 has the last as a loop of `ldaxr` and `stlxr`,
+  which every processor of it runs. Refused: Armv8.1's `casal`, faster where many threads meet, which the
+  first aarch64 processors lack; a form of 4 bytes, as a system that waits on 4 is given the low half.
 - **A float is held as its bits in a general register** and moved for each operation, so every scalar has
   one kind of slot, load and store.
 - **Each check branches to code of its own past the function's last block**, which hands on the line to

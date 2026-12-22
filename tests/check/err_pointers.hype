@@ -23,6 +23,9 @@ impl[T] *T {
 
     @intrinsic
     pub fn cast[U](self: Self) -> *U { self.cast() }
+
+    @intrinsic
+    pub fn cast_mut(self: Self) -> *T
 }
 
 @intrinsic
@@ -40,6 +43,22 @@ unsafe fn heap_free(pointer: *mut u8, size: usize)
 
 @intrinsic
 unsafe fn heap_alloc(size: usize, align: usize) -> *mut u8
+
+// Of a word that is read alone, of a narrower one, returning nothing, and safe.
+@intrinsic
+unsafe fn atomic_load(from: *u64) -> u64
+
+@intrinsic
+unsafe fn atomic_store(to: *mut u32, value: u32)
+
+@intrinsic
+unsafe fn atomic_compare_swap(at: *mut u64, expected: u64, new: u64)
+
+@intrinsic
+fn lock(word: *mut u64)
+
+@intrinsic
+unsafe fn unlock(word: *mut u64) -> bool
 
 @intrinsic
 fn out_of_memory()

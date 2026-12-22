@@ -1,6 +1,6 @@
 use core::fmt;
 
-/// What no checked program does, and `unsafe` code did.
+/// What no checked program does, and `unsafe` code did, but for [`Self::Relocked`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Undefined {
     /// A read or a write past the value it is of.
@@ -23,6 +23,10 @@ pub enum Undefined {
     /// The distance of two pointers into two values, or not a whole number of values apart,
     /// or to values of no size.
     Apart,
+    /// A lock taken by the thread that holds it: no error of `unsafe` code, and it never returns.
+    Relocked,
+    /// A lock given up that nobody holds.
+    NotLocked,
 }
 
 impl fmt::Display for Undefined {
@@ -45,6 +49,8 @@ impl fmt::Display for Undefined {
                 "the distance of two pointers is asked that do not point into one value a whole \
                  number of values apart"
             }
+            Self::Relocked => "a lock is taken again inside itself, which would wait for ever",
+            Self::NotLocked => "a lock is given up that is not held",
         })
     }
 }

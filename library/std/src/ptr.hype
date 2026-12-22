@@ -28,6 +28,11 @@ impl[@must_close @unsized T] *T {
     @intrinsic
     pub fn cast[@must_close U](self: Self) -> *U
 
+    /// The pointer, to be written through. Of one made of a `&` that is for the library's
+    /// `Atomic` and `Mutex` alone: behind any other `&` nothing changes while it is used.
+    @intrinsic
+    pub fn cast_mut(self: Self) -> *mut T
+
     /// The number a system takes for it. A run of the interpreter has none: there it goes to a
     /// system call as it is, and to compute with it is undefined.
     @intrinsic

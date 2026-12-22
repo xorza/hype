@@ -1,0 +1,18 @@
+//- package
+name = "corpus.undefined_not_locked"
+unsafe = true
+//- main
+// A lock given up that is not held.
+@intrinsic
+unsafe fn lock(word: *mut u64)
+
+@intrinsic
+unsafe fn unlock(word: *mut u64)
+
+fn main() {
+    mut word = 0_u64
+    let at: *mut u64 = &mut word
+    unsafe { lock(at) }
+    unsafe { unlock(at) }
+    unsafe { unlock(at) }
+}

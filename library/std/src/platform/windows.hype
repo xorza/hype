@@ -258,6 +258,15 @@ pub fn now_ns() -> i64 {
     count / per_s * 1_000_000_000 + count % per_s * 1_000_000_000 / per_s
 }
 
+/// Takes a lock, an `SRWLOCK`, which is zero where nobody holds it.
+pub unsafe fn lock(word: *mut u64) {
+    unsafe { kernel32.AcquireSRWLockExclusive(word) }
+}
+
+pub unsafe fn unlock(word: *mut u64) {
+    unsafe { kernel32.ReleaseSRWLockExclusive(word) }
+}
+
 /// The handle of an open file or of a standard stream, `STD_OUTPUT_HANDLE` or
 /// `STD_ERROR_HANDLE`.
 fn handle(file: i32) -> isize {

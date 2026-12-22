@@ -127,8 +127,8 @@ impl Symbols {
                     })?;
             // The heap's functions are given the runtime's block too.
             let item = match intrinsic {
-                Intrinsic::PanicText => Item::Instance(runtime),
-                _ => Item::Heap(runtime),
+                Intrinsic::HeapAlloc | Intrinsic::HeapFree => Item::Heap(runtime),
+                _ => Item::Instance(runtime),
             };
             return Ok(SymbolRef::Function(self.function(item)));
         }

@@ -167,6 +167,29 @@ pub fn now_ns() -> i64 {
     }
 }
 
+/// Waits until no thread holds the lock at `word`, 8 bytes that were zero before its first use, and
+/// holds it. The thread that holds it does not take it again.
+pub unsafe fn lock(word: *mut u64) {
+    comptime if target().os == Os.Windows {
+        unsafe { windows.lock(word) }
+    } else if target().os == Os.Macos {
+        unsafe { macos.lock(word) }
+    } else {
+        unsafe { linux.lock(word) }
+    }
+}
+
+/// Gives up the lock its thread holds.
+pub unsafe fn unlock(word: *mut u64) {
+    comptime if target().os == Os.Windows {
+        unsafe { windows.unlock(word) }
+    } else if target().os == Os.Macos {
+        unsafe { macos.unlock(word) }
+    } else {
+        unsafe { linux.unlock(word) }
+    }
+}
+
 /// The words, each zero but those the system wrote as it started the program.
 @intrinsic
 unsafe fn start_data() -> *mut usize

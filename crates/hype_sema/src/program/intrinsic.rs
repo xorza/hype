@@ -22,6 +22,8 @@ pub enum Intrinsic {
     Sub,
     /// `fn cast[U](self: Self) -> *U` of `*T` and of `*mut T`: the pointer, to a `U`.
     Cast,
+    /// `fn cast_mut(self: Self) -> *mut T` of `*T`: the pointer, to be written through.
+    CastMut,
     /// `unsafe fn offset_from(self: Self, origin: Self) -> isize` of `*T` and of `*mut T`:
     /// how many values of `T` `self` is past `origin`, both in one value, a whole number of
     /// them apart, and `T` of some size.
@@ -66,6 +68,19 @@ pub enum Intrinsic {
     /// `unsafe fn syscall(number: usize, a: usize, b: usize, c: usize, d: usize, e: usize,
     /// f: usize) -> isize`: Linux's system call `number`.
     Syscall,
+    /// `unsafe fn atomic_load(from: *mut u64) -> u64`: the number there, read at once. It and the
+    /// two after it run in one order for every thread, C++'s sequentially consistent one.
+    AtomicLoad,
+    /// `unsafe fn atomic_store(to: *mut u64, value: u64)`: `value` goes there at once.
+    AtomicStore,
+    /// `unsafe fn atomic_compare_swap(at: *mut u64, expected: u64, new: u64) -> u64`: what is
+    /// there, and `new` in its place where that is `expected`, with nothing between the two.
+    AtomicCompareSwap,
+    /// `unsafe fn lock(word: *mut u64)`: waits until no thread holds the lock, and holds it. A
+    /// `word` of zeros is a lock nobody holds, and what else one holds is the system's.
+    Lock,
+    /// `unsafe fn unlock(word: *mut u64)`: gives up the lock its thread holds.
+    Unlock,
     /// `unsafe fn heap_alloc(size: usize, align: usize) -> Option[*mut u8]`: `size` bytes
     /// of the heap at a multiple of `align`, or `None` where it has no more or `align` is no
     /// power of two of 4096 at most.
@@ -105,6 +120,11 @@ impl Intrinsic {
             (None, "size_of") => Self::SizeOf,
             (None, "align_of") => Self::AlignOf,
             (None, "syscall") => Self::Syscall,
+            (None, "atomic_load") => Self::AtomicLoad,
+            (None, "atomic_store") => Self::AtomicStore,
+            (None, "atomic_compare_swap") => Self::AtomicCompareSwap,
+            (None, "lock") => Self::Lock,
+            (None, "unlock") => Self::Unlock,
             (None, "heap_alloc") => Self::HeapAlloc,
             (None, "heap_free") => Self::HeapFree,
             (None, "start_data") => Self::StartData,
@@ -130,6 +150,7 @@ impl Intrinsic {
             (Some(Owner::Ptr(_)), "add") => Self::Add,
             (Some(Owner::Ptr(_)), "sub") => Self::Sub,
             (Some(Owner::Ptr(_)), "cast") => Self::Cast,
+            (Some(Owner::Ptr(Mutability::Shared)), "cast_mut") => Self::CastMut,
             (Some(Owner::Ptr(_)), "offset_from") => Self::OffsetFrom,
             (Some(Owner::Ptr(_)), "address") => Self::Address,
             _ => return None,
@@ -146,6 +167,7 @@ impl Intrinsic {
             Self::Add => "unsafe fn add(self: Self, count: usize) -> *T",
             Self::Sub => "unsafe fn sub(self: Self, count: usize) -> *T",
             Self::Cast => "fn cast[U](self: Self) -> *U",
+            Self::CastMut => "fn cast_mut(self: Self) -> *mut T",
             Self::OffsetFrom => "unsafe fn offset_from(self: Self, origin: Self) -> isize",
             Self::Address => "fn address(self: Self) -> usize",
             Self::Read => "unsafe fn read(self: Self) -> T",
@@ -167,6 +189,13 @@ impl Intrinsic {
                 "unsafe fn syscall(number: usize, a: usize, b: usize, c: usize, d: usize, \
                  e: usize, f: usize) -> isize"
             }
+            Self::AtomicLoad => "unsafe fn atomic_load(from: *mut u64) -> u64",
+            Self::AtomicStore => "unsafe fn atomic_store(to: *mut u64, value: u64)",
+            Self::AtomicCompareSwap => {
+                "unsafe fn atomic_compare_swap(at: *mut u64, expected: u64, new: u64) -> u64"
+            }
+            Self::Lock => "unsafe fn lock(word: *mut u64)",
+            Self::Unlock => "unsafe fn unlock(word: *mut u64)",
             Self::HeapAlloc => "unsafe fn heap_alloc(size: usize, align: usize) -> Option[*mut u8]",
             Self::HeapFree => "unsafe fn heap_free(pointer: *mut u8, size: usize, align: usize)",
             Self::StartData => "unsafe fn start_data() -> *mut usize",
@@ -182,6 +211,8 @@ impl Intrinsic {
     /// The library's function an executable's call of it runs, for one the system has a part in.
     pub(crate) const fn runtime(self) -> Option<LangItem> {
         match self {
+            Self::Lock => Some(LangItem::RuntimeLock),
+            Self::Unlock => Some(LangItem::RuntimeUnlock),
             Self::HeapAlloc => Some(LangItem::RuntimeAlloc),
             Self::HeapFree => Some(LangItem::RuntimeFree),
             Self::PanicText => Some(LangItem::RuntimePanic),
@@ -195,6 +226,11 @@ impl Intrinsic {
         matches!(
             self,
             Self::Syscall
+                | Self::AtomicLoad
+                | Self::AtomicStore
+                | Self::AtomicCompareSwap
+                | Self::Lock
+                | Self::Unlock
                 | Self::HeapAlloc
                 | Self::HeapFree
                 | Self::StartData
@@ -240,6 +276,11 @@ mod tests {
         // A `*T` is not written through, and a text's length is its own as a slice's is.
         assert_eq!(Intrinsic::find(pointer, "read"), Some(Intrinsic::Read));
         assert_eq!(Intrinsic::find(mutable, "write"), Some(Intrinsic::Write));
+        assert_eq!(
+            Intrinsic::find(pointer, "cast_mut"),
+            Some(Intrinsic::CastMut)
+        );
+        assert_eq!(Intrinsic::find(mutable, "cast_mut"), None);
         assert_eq!(Intrinsic::find(pointer, "write"), None);
         // Nor does it end or measure what it points to.
         for (name, intrinsic) in [
@@ -273,6 +314,11 @@ mod tests {
             ("assert_eq", Intrinsic::AssertEq),
             ("panic_text", Intrinsic::PanicText),
             ("panic_end", Intrinsic::PanicEnd),
+            ("atomic_load", Intrinsic::AtomicLoad),
+            ("atomic_store", Intrinsic::AtomicStore),
+            ("atomic_compare_swap", Intrinsic::AtomicCompareSwap),
+            ("lock", Intrinsic::Lock),
+            ("unlock", Intrinsic::Unlock),
         ] {
             assert_eq!(Intrinsic::find(None, name), Some(intrinsic));
         }

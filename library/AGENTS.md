@@ -12,6 +12,13 @@ it, as Rust and Zig keep theirs. It moves out when packages are fetched.
   sizes. Its pages come from a trait, so it is tested in the interpreter as any code. Refused: one that
   joins freed neighbours, until a program measures a need.
 - **An `Arena` keeps where it is behind a pointer**, as it allocates through `&`.
+- **A lock is the system's: a futex, `os_unfair_lock`, an `SRWLOCK`**, each in 8 bytes that are zero where nobody
+  holds it. Refused: `WaitOnAddress` on Windows, of another library than `kernel32.dll`; one lock of our own over
+  a wait of each system, which macOS has in public since 14.4 alone.
+- **An `Atomic` is 8 bytes whatever it holds**, so one form of each operation serves all. Linux waits on the low 4 of
+  such a word, as in [glibc's semaphore](https://sourceware.org/git/?p=glibc.git;a=blob;f=nptl/sem_waitcommon.c).
+- **`Atomic.compare_swap` gives a `Result`, with what is held where it is refused**, as Rust's `compare_exchange`, so a loop
+  goes on from there. `add`, `sub` and `swap` give what was held before.
 - **The containers are written in Hype over raw pointers.** Refused: a list the compiler knows, more for
   each compiler to write.
 - **`Box` is reached through two functions the compiler finds**, so the pointer and its `unsafe` stay

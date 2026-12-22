@@ -3,6 +3,8 @@
 
 use fs.OpenMode
 use io_error.IoError
+use platform.atomic.atomic_compare_swap
+use platform.atomic.atomic_swap
 use platform.posix
 use ptr.from_address
 use target.Arch
@@ -12,6 +14,7 @@ comptime OPENAT = number(56, 257)
 comptime CLOSE = number(57, 3)
 comptime READ = number(63, 0)
 comptime WRITE = number(64, 1)
+comptime FUTEX = number(98, 202)
 comptime CLOCK_GETTIME = number(113, 228)
 comptime MUNMAP = number(215, 11)
 comptime MMAP = number(222, 9)
@@ -36,6 +39,10 @@ comptime O_CLOEXEC = 0x80000_usize
 /// Whom a new file is read and written by: everyone, less what the user's mask takes away.
 comptime MODE = 0o666_usize
 comptime CLOCK_MONOTONIC = 1_usize
+
+/// Of `linux/futex.h`, each with `FUTEX_PRIVATE_FLAG`: no other process waits.
+comptime FUTEX_WAIT = 128_usize
+comptime FUTEX_WAKE = 129_usize
 
 comptime PROT_READ_WRITE = 3_usize
 comptime MAP_PRIVATE_ANONYMOUS = 0x22_usize
@@ -91,6 +98,29 @@ pub fn now_ns() -> i64 {
     let at: *mut Array[i64, 2] = &mut time
     unsafe { syscall(CLOCK_GETTIME, CLOCK_MONOTONIC, at.address(), 0, 0, 0, 0) }.drop()
     time[0] * 1_000_000_000 + time[1]
+}
+
+/// Takes a lock: 0 where nobody holds it, 1 where one thread does, and 2 where others may wait for
+/// it, the third mutex of [Drepper's paper](https://www.akkadia.org/drepper/futex.pdf). The kernel
+/// reads the low 4 of the 8 bytes, as it does of glibc's semaphore.
+pub unsafe fn lock(word: *mut u64) {
+    unsafe {
+        if atomic_compare_swap(word, 0, 1) == 0 {
+            return
+        }
+        while atomic_swap(word, 2) != 0 {
+            // At once where the word is no 2 any more. A wait may end for no reason too.
+            syscall(FUTEX, word.address(), FUTEX_WAIT, 2, 0, 0, 0).drop()
+        }
+    }
+}
+
+pub unsafe fn unlock(word: *mut u64) {
+    unsafe {
+        if atomic_swap(word, 0) == 2 {
+            syscall(FUTEX, word.address(), FUTEX_WAKE, 1, 0, 0, 0).drop()
+        }
+    }
 }
 
 /// What a call gave: a failure is the error's number below zero.

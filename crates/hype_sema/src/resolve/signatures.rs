@@ -219,6 +219,8 @@ impl Resolver<'_> {
         let usize_ty = self.intern(TyKind::Int(IntType::Usize));
         let isize_ty = self.intern(TyKind::Int(IntType::Isize));
         let bytes = self.bytes_ptr();
+        let word_ptr = self.word_ptr();
+        let word = self.program.pointee(word_ptr);
         let byte = self.program.pointee(bytes);
         let byte_slice = self.intern(TyKind::Slice(byte));
         let byte_slice = self.reference(Mutability::Shared, byte_slice);
@@ -289,6 +291,18 @@ impl Resolver<'_> {
                     && has_receiver
                     && *params == [self_ty]
                     && is_cast
+                    && safety == Safety::Safe
+            }
+            (Intrinsic::CastMut, Some(self_ty)) => {
+                let pointee = program.pointee(self_ty);
+                generics.len() == 1
+                    && has_receiver
+                    && *params == [self_ty]
+                    && program.types[ret]
+                        == TyKind::Ptr {
+                            mutability: Mutability::Mutable,
+                            pointee,
+                        }
                     && safety == Safety::Safe
             }
             (Intrinsic::Read, Some(self_ty)) => {
@@ -415,6 +429,30 @@ impl Resolver<'_> {
                 generics.is_empty()
                     && *params == [usize_ty; 7]
                     && ret == isize_ty
+                    && safety == Safety::Unsafe
+            }
+            (Intrinsic::AtomicLoad, None) => {
+                generics.is_empty()
+                    && *params == [word_ptr]
+                    && ret == word
+                    && safety == Safety::Unsafe
+            }
+            (Intrinsic::AtomicStore, None) => {
+                generics.is_empty()
+                    && *params == [word_ptr, word]
+                    && program.types[ret] == TyKind::Unit
+                    && safety == Safety::Unsafe
+            }
+            (Intrinsic::AtomicCompareSwap, None) => {
+                generics.is_empty()
+                    && *params == [word_ptr, word, word]
+                    && ret == word
+                    && safety == Safety::Unsafe
+            }
+            (Intrinsic::Lock | Intrinsic::Unlock, None) => {
+                generics.is_empty()
+                    && *params == [word_ptr]
+                    && program.types[ret] == TyKind::Unit
                     && safety == Safety::Unsafe
             }
             (Intrinsic::HeapAlloc, None) => {

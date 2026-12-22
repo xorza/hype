@@ -1,0 +1,203 @@
+//! What several threads change through a `&`.
+
+use marker.Copy
+use marker.Send
+use marker.Sync
+use ops.AddAssign
+use ops.SubAssign
+use platform.atomic.atomic_compare_swap
+use platform.atomic.atomic_load
+use platform.atomic.atomic_store
+use platform.atomic.atomic_swap
+
+/// A value that several threads change, one at a time: `counts.lock(|c| c.push(x))`. A closure that
+/// locks the `Mutex` it is called by never returns, or ends the program.
+pub struct Mutex[T] {
+    /// The system's lock, zero where nobody holds it.
+    word: u64,
+    value: T,
+    /// None: what a `Mutex[&T]` holds may be replaced through a `&`, so its `&T` lives neither
+    /// longer nor shorter, as one behind a `*mut` does.
+    replaced: Array[*mut T, 0],
+}
+
+impl[T] Mutex[T] {
+    pub fn new(value: T) -> Mutex[T] {
+        Mutex(word: 0, value: value.move(), replaced: [])
+    }
+
+    /// What `f` gives of the value, which no other thread reaches until `f` returns.
+    pub fn lock[R](self: &Self, f: fn(&mut T) -> R) -> R {
+        let word: *u64 = &self.word
+        let word = word.cast_mut()
+        let value: *T = &self.value
+        unsafe {
+            lock(word)
+            let result = f(&mut *value.cast_mut())
+            unlock(word)
+            result.move()
+        }
+    }
+
+    /// The value, once nobody shares it.
+    pub fn into_value(self: Self) -> T {
+        let Mutex(word, value, replaced) = self.move()
+        value.move()
+    }
+}
+
+// One thread at a time has the value, as if it were sent from one to the next.
+unsafe impl[T: Send] Send for Mutex[T] { }
+unsafe impl[T: Send] Sync for Mutex[T] { }
+
+/// A number or a `bool` that several threads change, with no lock. Every operation on every
+/// `Atomic` runs in one order for all threads.
+pub struct Atomic[T] { word: u64 }
+
+/// What an `Atomic` holds: each value as a `u64` of its own.
+pub trait AtomicValue {
+    fn to_word(self: Self) -> u64
+
+    /// The value `to_word` gave the word of.
+    fn from_word(word: u64) -> Self
+}
+
+impl[T: AtomicValue] Atomic[T] {
+    pub fn new(value: T) -> Atomic[T] {
+        Atomic(word: value.to_word())
+    }
+
+    pub fn load(self: &Self) -> T {
+        T.from_word(unsafe { atomic_load(self.at()) })
+    }
+
+    pub fn store(self: &Self, value: T) {
+        unsafe { atomic_store(self.at(), value.to_word()) }
+    }
+
+    /// The value it held, and `value` in its place.
+    pub fn swap(self: &Self, value: T) -> T {
+        T.from_word(unsafe { atomic_swap(self.at(), value.to_word()) })
+    }
+
+    /// Puts `new` in the place of `expected`, or gives what it holds where that is another value.
+    pub fn compare_swap(self: &Self, expected: T, new: T) -> Result[(), T] {
+        let expected = expected.to_word()
+        let held = unsafe { atomic_compare_swap(self.at(), expected, new.to_word()) }
+        if held == expected { Ok(()) } else { Err(T.from_word(held)) }
+    }
+
+    fn at(self: &Self) -> *mut u64 {
+        let word: *u64 = &self.word
+        word.cast_mut()
+    }
+}
+
+impl[T: AtomicValue + Copy + AddAssign[T]] Atomic[T] {
+    /// The number it held, and the sum with `by` in its place. It panics where that does not fit,
+    /// as `+` does, and leaves the number as it was.
+    pub fn add(self: &Self, by: T) -> T {
+        mut held = self.load()
+        while true {
+            mut sum = held
+            sum += by
+            match self.compare_swap(held, sum) {
+                Ok(_) => break,
+                Err(now) => held = now,
+            }
+        }
+        held
+    }
+}
+
+impl[T: AtomicValue + Copy + SubAssign[T]] Atomic[T] {
+    /// The number it held, and the difference with `by` in its place, as `add` adds.
+    pub fn sub(self: &Self, by: T) -> T {
+        mut held = self.load()
+        while true {
+            mut rest = held
+            rest -= by
+            match self.compare_swap(held, rest) {
+                Ok(_) => break,
+                Err(now) => held = now,
+            }
+        }
+        held
+    }
+}
+
+impl AtomicValue for bool {
+    fn to_word(self: Self) -> u64 {
+        if self { 1 } else { 0 }
+    }
+
+    fn from_word(word: u64) -> bool {
+        word != 0
+    }
+}
+
+impl AtomicValue for i32 {
+    fn to_word(self: Self) -> u64 {
+        u64.wrapping_from(self)
+    }
+
+    fn from_word(word: u64) -> i32 {
+        i32.wrapping_from(word)
+    }
+}
+
+impl AtomicValue for u32 {
+    fn to_word(self: Self) -> u64 {
+        u64.wrapping_from(self)
+    }
+
+    fn from_word(word: u64) -> u32 {
+        u32.wrapping_from(word)
+    }
+}
+
+impl AtomicValue for i64 {
+    fn to_word(self: Self) -> u64 {
+        u64.wrapping_from(self)
+    }
+
+    fn from_word(word: u64) -> i64 {
+        i64.wrapping_from(word)
+    }
+}
+
+impl AtomicValue for u64 {
+    fn to_word(self: Self) -> u64 {
+        self
+    }
+
+    fn from_word(word: u64) -> u64 {
+        word
+    }
+}
+
+impl AtomicValue for isize {
+    fn to_word(self: Self) -> u64 {
+        u64.wrapping_from(self)
+    }
+
+    fn from_word(word: u64) -> isize {
+        isize.wrapping_from(word)
+    }
+}
+
+impl AtomicValue for usize {
+    fn to_word(self: Self) -> u64 {
+        u64.wrapping_from(self)
+    }
+
+    fn from_word(word: u64) -> usize {
+        usize.wrapping_from(word)
+    }
+}
+
+@intrinsic
+unsafe fn lock(word: *mut u64)
+
+@intrinsic
+unsafe fn unlock(word: *mut u64)

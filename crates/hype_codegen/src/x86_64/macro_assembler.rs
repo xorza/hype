@@ -521,6 +521,37 @@ impl MacroAssembler for Assembler {
         self.push(Inst::Syscall);
     }
 
+    /// A plain load: the store is the one that waits, as compilers
+    /// [map them](https://www.cl.cam.ac.uk/~pes20/cpp/cpp0xmappings.html).
+    fn atomic_load(&mut self) {
+        let mem = Mem {
+            base: Self::TO,
+            offset: 0,
+        };
+        self.load(Width::X, Extension::Zero, Self::LHS, mem);
+    }
+
+    fn atomic_store(&mut self) {
+        self.push(Inst::Xchg {
+            rn: Self::LHS,
+            at: Address {
+                base: Self::TO,
+                offset: 0,
+            },
+        });
+    }
+
+    fn atomic_compare_swap(&mut self) {
+        const { assert!(Self::LHS.number() == Reg::RAX.number()) };
+        self.push(Inst::LockCmpxchg {
+            rn: Self::RHS,
+            at: Address {
+                base: Self::TO,
+                offset: 0,
+            },
+        });
+    }
+
     fn write_start(
         &mut self,
         symbols: &mut Symbols,
