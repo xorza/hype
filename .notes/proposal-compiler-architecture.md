@@ -2052,9 +2052,6 @@ The batches follow what each stands on, and three things come before their first
 
 ## Batch 15: Text
 
-- [ ] `panic`, and `assert` in `std` on it. Tests: the line and status of a `panic` with a
-  substitution, on the interpreter and the backend; a `panic` at comptime is a compile error
-  with its message.
 - [ ] `main`'s result: nothing, a `u8`, or a `Result` of either with an error that is shown.
   Tests, on both engines: a status of 3 returned; `Env.args()?` of one that is not UTF-8, the line
   printed and status 1; an `Err` prints `error: ` and its text and
@@ -3287,3 +3284,18 @@ Taken while the plan was carried out; each stays when its item is deleted.
 - **Batch 15, a function lent a `&T` alone answers in its own body for keeping no `T` hidden in what
   another parameter reaches**, so `value.show(out)` ties nothing to `out`. Refused: a lifetime
   written in the signature, which the language has none of.
+- **Batch 15, `panic` is compiled to a call of the library's `@lang(panic_at)`**, given the place of
+  the call as a text: the library shows the message, so no part of formatting is in the compiler, and
+  the place is found where the call is compiled, as Rust's `panic!` passes its
+  [`Location`](https://doc.rust-lang.org/std/panic/struct.Location.html) to a
+  [`#[panic_handler]`](https://doc.rust-lang.org/nomicon/panic-handler.html). Refused: a hidden
+  parameter for the place, as `#[track_caller]` adds one, which every `fn` value would carry.
+- **Batch 15, a panic's message is written 512 bytes at a time, from the stack**: it needs no heap,
+  which may be what ran out, and is in few system calls. As Zig's
+  [`std.debug.print`](https://ziglang.org/documentation/master/std/#std.debug.print) buffers on the stack.
+- **Batch 15, a panic met while the message of another is shown is the one reported**: what the
+  first wrote and did not send is lost. Refused: a marker that a panic runs, which is global state.
+- **Batch 15, `assert` takes the condition alone**, as `DESIGN.md`'s test writes it, and says
+  `assertion failed`: a message would be shown from values evaluated where the condition holds too,
+  and `if !held { panic("…") }` says it with none. It is in every build, as Rust's
+  [`assert!`](https://doc.rust-lang.org/std/macro.assert.html).

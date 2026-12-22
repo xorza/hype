@@ -37,6 +37,7 @@ fn written_on(source: &str, system: System) -> Result<Vec<Written>, CodegenError
         let name = match item {
             Item::Start => String::from("_start"),
             Item::Panic => String::from("panic"),
+            Item::PanicText => unreachable!("no program here calls the library's `panic`"),
             Item::DebugI64 => String::from("debug_i64"),
             Item::DebugStr => String::from("debug_str"),
             Item::Heap(runtime) => {

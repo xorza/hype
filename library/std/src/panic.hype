@@ -1,0 +1,25 @@
+//! How a program ends where it went wrong.
+
+use text_buffer.show_buffered
+
+/// Prints where it is called and `message` on the standard error, and ends the program with
+/// the status 101: `panic("no level ${n}")`. At compile time it is a compile error.
+@intrinsic
+pub fn panic(message: Fmt) -> Never
+
+/// Panics where it is called and `holds` is false, with `assertion failed`.
+@intrinsic
+pub fn assert(holds: bool)
+
+/// What a call of `panic` runs: `place` says where it is, as far as the message.
+@lang(panic_at)
+fn panic_at(place: &Str, message: Fmt) -> Never {
+    show_buffered("${place}${message}", |text| panic_text(text))
+    panic_end()
+}
+
+@intrinsic
+fn panic_text(text: &Str)
+
+@intrinsic
+fn panic_end() -> Never

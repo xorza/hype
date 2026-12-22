@@ -938,6 +938,7 @@ impl Program {
             (LangTy::Bool, TyKind::Bool)
             | (LangTy::Char, TyKind::Char)
             | (LangTy::Str, TyKind::Str)
+            | (LangTy::Never, TyKind::Never)
             | (LangTy::Unit, TyKind::Unit) => true,
             _ => false,
         }

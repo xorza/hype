@@ -200,9 +200,13 @@ impl Session {
         out: &mut impl io::Write,
         report: &mut String,
     ) -> ExitCode {
-        let Err(error) = self.run(entry, args, out) else {
+        // The fuel of a run that is asked for is all there is, and its calls too: only the
+        // program says when it ends, and the bytes of its stack how deep it goes.
+        let mut machine = Machine::new(u64::MAX, u32::MAX);
+        let Err(error) = self.run(&mut machine, entry, args, out) else {
             return ExitCode::SUCCESS;
         };
+        report.push_str(&String::from_utf8_lossy(machine.panic_text()));
         let written = "a `String` takes every write";
         match error {
             InterpretError::Panicked { kind, at } => {
@@ -284,17 +288,15 @@ impl Session {
         }
     }
 
-    /// Runs the program from `entry` to the end of its `main`.
+    /// Runs the program from `entry` to the end of its `main`, in a `machine` that ran nothing.
     fn run(
         &self,
+        machine: &mut Machine,
         entry: InstanceId,
         args: impl IntoIterator<Item = OsString>,
         out: &mut impl io::Write,
     ) -> Result<(), InterpretError> {
         let program = &self.program;
-        // The fuel of a run that is asked for is all there is, and its calls too: only the
-        // program says when it ends, and the bytes of its stack how deep it goes.
-        let mut machine = Machine::new(u64::MAX, u32::MAX);
         let args: Vec<Vec<u8>> = args.into_iter().map(OsString::into_encoded_bytes).collect();
         let vars: Vec<Vec<u8>> = env::vars_os()
             .map(|(name, value)| [name.as_encoded_bytes(), b"=", value.as_encoded_bytes()].concat())
@@ -302,7 +304,7 @@ impl Session {
         machine
             .start_with(&args, &vars)
             .expect("a system starts no process with a gigabyte");
-        let mut system = System::new(out, &mut machine);
+        let mut system = System::new(out, machine);
         let mut outcome = machine.call(program, entry);
         loop {
             let call = match outcome {
@@ -317,7 +319,7 @@ impl Session {
                 Outcome::OutOfFuel => unreachable!("a run of `u64::MAX` steps outlives its host"),
                 Outcome::Extern(call) => call,
             };
-            let result = system.answer(program, &mut machine, call)?;
+            let result = system.answer(program, machine, call)?;
             let Ok(next) = machine.resume(program, result) else {
                 let ExternCall::Function { callee } = call else {
                     unreachable!("a system call gives an `isize`, as it is declared");

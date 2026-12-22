@@ -1,0 +1,48 @@
+//! Text on its way to where it goes, a few hundred bytes at a time and not piece by piece.
+
+use fmt.Show
+use fmt.Writer
+use slice
+
+comptime ZEROS = [0_u64, 0, 0, 0, 0, 0, 0, 0]
+
+/// Text on its way to where it goes, 512 bytes at most at a time.
+struct TextBuffer { bytes: Array[Array[u64, 8], 8], len: usize }
+
+comptime BUFFER_SIZE = 512_usize
+
+impl TextBuffer {
+    fn new() -> TextBuffer {
+        let part = ZEROS
+        TextBuffer(bytes: [part, part, part, part, part, part, part, part], len: 0)
+    }
+
+    fn as_str(self: &Self) -> &Str {
+        let start: *Array[Array[u64, 8], 8] = &self.bytes
+        // Whole texts were put in it.
+        unsafe { Str.from_bytes_unchecked(slice.from_parts(start.cast(), self.len)) }
+    }
+
+    /// Puts `text`, which fits, after what it holds.
+    fn append(self: &mut Self, text: &Str) {
+        let start: *mut Array[Array[u64, 8], 8] = &mut self.bytes
+        let into: &mut [u8] = unsafe { slice.from_parts_mut(start.cast(), BUFFER_SIZE) }
+        for byte in text.as_bytes() {
+            into[self.len] = *byte
+            self.len += 1
+        }
+    }
+}
+
+/// Hands the text of `text` to `sink`, in few pieces.
+pub fn show_buffered(text: Fmt, sink: &mut fn(&Str)) {
+    mut buffer = TextBuffer.new()
+    text.show(&mut Writer.new(|piece| {
+        if piece.len() > BUFFER_SIZE - buffer.len {
+            sink(buffer.as_str())
+            buffer.len = 0
+        }
+        if piece.len() > BUFFER_SIZE { sink(piece) } else { buffer.append(piece) }
+    }))
+    if buffer.len > 0 { sink(buffer.as_str()) }
+}

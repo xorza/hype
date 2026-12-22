@@ -1,0 +1,32 @@
+//- package
+name = "corpus.panic_message"
+unsafe = true
+dependencies = (std: (path: "../library/std"))
+//- main
+// The library's `panic`, with a message of more than one write and of values shown, and its
+// `assert`, which goes on where it holds.
+use std.fmt.Show
+use std.fmt.Writer
+use std.panic.assert
+use std.panic.panic
+
+unsafe extern fn debug_i64(x: i64)
+
+struct Level { number: i32 }
+
+impl Show for Level {
+    fn show(self: &Self, out: &mut Writer) {
+        for n in 0..self.number { out.write("${n:4}") }
+    }
+}
+
+fn load(level: &Level) -> i64 {
+    if level.number > 2 { panic("no level ${level}, ${1.5_f64}") }
+    i64.from(level.number)
+}
+
+fn main() {
+    assert(load(&Level(number: 2)) == 2)
+    unsafe { debug_i64(load(&Level(number: 2))) }
+    unsafe { debug_i64(load(&Level(number: 200))) }
+}

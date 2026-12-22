@@ -4,6 +4,7 @@ use core::mem;
 use core::ops::Range;
 
 use hype_collections::{SliceInterner, Table, index};
+use hype_source::FileId;
 use hype_syntax::{IntType, Mutability, NodeId};
 use hype_target::{Arch, Os, Target};
 
@@ -18,6 +19,7 @@ use crate::mir::{
 use crate::program::Program;
 use crate::program::def::DefId;
 use crate::program::intrinsic::Intrinsic;
+use crate::program::lang::LangItem;
 use crate::program::package::Symbol;
 use crate::program::ty::{Arg, ArgsId, TyId, TyKind};
 use crate::value::Value;
@@ -144,6 +146,8 @@ impl Lowered {
 /// before its bindings end, as `DESIGN.md` orders them.
 pub(crate) struct Lowerer<'a> {
     program: &'a mut Program,
+    /// Where the body's nodes are.
+    file: FileId,
     hir: &'a Hir,
     /// The bounds that hold in the body, a run of the program's `predicates`: a value of a
     /// parameter bounded by `Copy` is copied.
@@ -310,9 +314,10 @@ impl Dest {
 }
 
 impl<'a> Lowerer<'a> {
-    /// A body of `hir`, lowered.
+    /// A body of `hir`, of a function of the file `file`, lowered.
     pub(crate) fn run(
         program: &'a mut Program,
+        file: FileId,
         hir: &'a Hir,
         root: Root,
         env: Range<u32>,
@@ -322,6 +327,7 @@ impl<'a> Lowerer<'a> {
         debug_assert_eq!(whole, Place::WHOLE);
         let mut lowerer = Self {
             program,
+            file,
             hir,
             env,
             blocks: vec![Pending {
@@ -780,15 +786,32 @@ impl<'a> Lowerer<'a> {
                     Some(&Ok(intrinsic)) => Some(intrinsic),
                     _ => None,
                 };
-                if intrinsic == Some(Intrinsic::OutOfMemory) {
+                let ends = match intrinsic {
+                    Some(Intrinsic::OutOfMemory) => Some(PanicKind::OutOfMemory),
+                    Some(Intrinsic::PanicEnd) => Some(PanicKind::Message),
+                    _ => None,
+                };
+                if let Some(kind) = ends {
                     self.operand_stack.truncate(mark);
                     let next = self.block();
                     let cond = Operand::Const(self.program.values.intern(Value::Bool(false)));
-                    let kind = PanicKind::OutOfMemory;
                     self.end(Terminator::Assert { cond, kind, next }, node);
                     self.enter(next);
                     // Nothing goes on after a panic, so nothing reads the value it is not.
                     self.leave(Terminator::Goto(next), node);
+                } else if intrinsic == Some(Intrinsic::Assert) {
+                    let cond = self.operand_stack[mark];
+                    self.operand_stack.truncate(mark);
+                    let next = self.block();
+                    let kind = PanicKind::Assertion;
+                    self.end(Terminator::Assert { cond, kind, next }, node);
+                    self.enter(next);
+                } else if intrinsic == Some(Intrinsic::Panic) {
+                    let message = self.operand_stack[mark];
+                    self.operand_stack.truncate(mark);
+                    let next = self.block();
+                    self.panic(message, expr, next);
+                    self.enter(next);
                 } else if intrinsic == Some(Intrinsic::Write) {
                     let &[pointer, value] = &self.operand_stack[mark..] else {
                         unreachable!("`write` takes a pointer and a value");
@@ -1243,6 +1266,31 @@ impl<'a> Lowerer<'a> {
         self.enter(join);
     }
 
+    /// Ends the block with the panic that `call` is, with the `Fmt` `message`: a call of the
+    /// library's `panic_at`, which does not go on to `next`.
+    fn panic(&mut self, message: Operand, call: ExprId, next: BlockId) {
+        let node = self.hir.nodes[call];
+        let program = &mut *self.program;
+        let place = program.node_location(self.file, node);
+        let place = program.run_place(place).panicked();
+        let place = Value::Str(program.symbols.intern(&place));
+        let place = Operand::Const(program.values.intern(place));
+        let panic_at = program.lang.get(LangItem::PanicAt);
+        let never = program.types.intern(TyKind::Never);
+        let args = self.operands.intern(&[place, message]);
+        let dest = self.temp(never, node);
+        let call = Terminator::Call {
+            callee: Callee::Item {
+                def: panic_at.expect("a library's `panic` is declared with it"),
+                args: Program::NO_ARGS,
+            },
+            args,
+            dest,
+            next,
+        };
+        self.end(call, node);
+    }
+
     /// What a call of `intrinsic` with the generic arguments `generics` makes of its
     /// arguments, the operands on the stack from `mark` on, as `call` is.
     fn intrinsic(
@@ -1321,12 +1369,15 @@ impl<'a> Lowerer<'a> {
             Intrinsic::Target | Intrinsic::Read | Intrinsic::Write | Intrinsic::Len => {
                 unreachable!("made above")
             }
-            Intrinsic::OutOfMemory => unreachable!("a panic ends its block"),
+            Intrinsic::OutOfMemory | Intrinsic::Panic | Intrinsic::Assert | Intrinsic::PanicEnd => {
+                unreachable!("what may panic ends its block")
+            }
             Intrinsic::DropInPlace => unreachable!("a drop ends its block"),
             Intrinsic::Syscall
             | Intrinsic::HeapAlloc
             | Intrinsic::HeapFree
-            | Intrinsic::StartData => {
+            | Intrinsic::StartData
+            | Intrinsic::PanicText => {
                 unreachable!("a call stays one")
             }
         }

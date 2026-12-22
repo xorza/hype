@@ -44,6 +44,19 @@ unsafe fn heap_alloc(size: usize, align: usize) -> *mut u8
 @intrinsic
 fn out_of_memory()
 
+// What a `panic` is made of, with no library to write its message.
+@intrinsic
+fn panic(message: Fmt) -> Never
+
+@intrinsic
+fn assert(holds: bool) -> bool
+
+@intrinsic
+fn panic_text(text: Str)
+
+@intrinsic
+fn panic_end()
+
 @intrinsic
 fn from_address[T](address: usize) -> *T
 

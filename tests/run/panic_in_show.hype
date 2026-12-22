@@ -1,0 +1,18 @@
+//- package
+name = "corpus.panic_in_show"
+unsafe = true
+dependencies = (std: (path: "../library/std"))
+//- main
+// A panic while the message of one is written: what was not written yet is lost, and the
+// line is the second's.
+use std.fmt.Show
+use std.fmt.Writer
+use std.panic.panic
+
+struct Broken { by: i32 }
+
+impl Show for Broken {
+    fn show(self: &Self, out: &mut Writer) { out.write("${1 / self.by}") }
+}
+
+fn main() { panic("broken: ${Broken(by: 0)}") }

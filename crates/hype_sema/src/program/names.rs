@@ -136,8 +136,21 @@ pub struct PanicLine<'p> {
 
 impl fmt::Display for PanicLine<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let Self { place, kind } = self;
-        write!(f, "{place}: panic: {kind}")
+        match self {
+            // The library wrote it.
+            Self {
+                kind: PanicKind::Message,
+                ..
+            } => Ok(()),
+            Self { place, kind } => write!(f, "{}{kind}", place.panicked()),
+        }
+    }
+}
+
+impl RunPlace<'_> {
+    /// What a line of a panic here starts with, `path:line:col: panic: `.
+    pub(crate) fn panicked(&self) -> String {
+        alloc::format!("{self}: panic: ")
     }
 }
 

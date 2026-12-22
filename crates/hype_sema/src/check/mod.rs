@@ -679,7 +679,8 @@ impl<'p> Checker<'p> {
         let mut lowered_mir = None;
         let env = self.names.env();
         let program = &mut *self.names.program;
-        let lowered = Lowerer::run(program, hir, root, env);
+        let file = program.def_file(def);
+        let lowered = Lowerer::run(program, file, hir, root, env);
         program.prepare(&lowered.mir, def);
         // A body that neither moves nor ends a value has nothing to hold it to.
         let flow = MovePaths::has_ends(&lowered.mir).then(|| Dataflow::run(program, &lowered.mir));
@@ -694,7 +695,6 @@ impl<'p> Checker<'p> {
         // Borrows are checked on the body as lowered, as rustc checks them before it
         // elaborates drops: a drop that may run a destructor reads what it ends, which
         // elaboration leaves as it is.
-        let file = program.def_file(def);
         let errors = &mut self.borrow_errors;
         Borrowck::run(program, def, &lowered, &destroying, signature, file, errors);
         // A body with something wrong is not run.

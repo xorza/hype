@@ -78,6 +78,15 @@ pub enum Intrinsic {
     StartData,
     /// `fn out_of_memory() -> Never`: panics, where the heap has no more memory to give.
     OutOfMemory,
+    /// `fn panic(message: Fmt) -> Never`: panics where it is called. The library's
+    /// `@lang(panic_at)`, given the place, writes the message.
+    Panic,
+    /// `fn assert(holds: bool)`: panics where it is called and `holds` is false.
+    Assert,
+    /// `fn panic_text(text: &Str)`: a part of what a panic prints, on the standard error.
+    PanicText,
+    /// `fn panic_end() -> Never`: ends the line `panic_text` wrote, and the program.
+    PanicEnd,
 }
 
 impl Intrinsic {
@@ -96,6 +105,10 @@ impl Intrinsic {
             (None, "heap_free") => Self::HeapFree,
             (None, "start_data") => Self::StartData,
             (None, "out_of_memory") => Self::OutOfMemory,
+            (None, "panic") => Self::Panic,
+            (None, "assert") => Self::Assert,
+            (None, "panic_text") => Self::PanicText,
+            (None, "panic_end") => Self::PanicEnd,
             (None, "from_address") => Self::FromAddress,
             (None, "from_parts") => Self::FromParts,
             (None, "from_parts_mut") => Self::FromPartsMut,
@@ -153,6 +166,10 @@ impl Intrinsic {
             Self::HeapFree => "unsafe fn heap_free(pointer: *mut u8, size: usize, align: usize)",
             Self::StartData => "unsafe fn start_data() -> *mut usize",
             Self::OutOfMemory => "fn out_of_memory() -> Never",
+            Self::Panic => "fn panic(message: Fmt) -> Never",
+            Self::Assert => "fn assert(holds: bool)",
+            Self::PanicText => "fn panic_text(text: &Str)",
+            Self::PanicEnd => "fn panic_end() -> Never",
         }
     }
 
@@ -161,7 +178,7 @@ impl Intrinsic {
     pub(crate) const fn is_call(self) -> bool {
         matches!(
             self,
-            Self::Syscall | Self::HeapAlloc | Self::HeapFree | Self::StartData
+            Self::Syscall | Self::HeapAlloc | Self::HeapFree | Self::StartData | Self::PanicText
         )
     }
 }
@@ -229,6 +246,14 @@ mod tests {
             Intrinsic::find(None, "out_of_memory"),
             Some(Intrinsic::OutOfMemory)
         );
+        for (name, intrinsic) in [
+            ("panic", Intrinsic::Panic),
+            ("assert", Intrinsic::Assert),
+            ("panic_text", Intrinsic::PanicText),
+            ("panic_end", Intrinsic::PanicEnd),
+        ] {
+            assert_eq!(Intrinsic::find(None, name), Some(intrinsic));
+        }
         assert_eq!(Intrinsic::find(pointer, "syscall"), None);
         assert_eq!(Intrinsic::find(None, "address"), None);
         // A pointer's function is not a module's, nor the other way.

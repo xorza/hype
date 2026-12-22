@@ -1,0 +1,13 @@
+//- package
+name = "corpus.panic_assert"
+unsafe = true
+dependencies = (std: (path: "../library/std"))
+//- main
+// An `assert` that does not hold is where the program calls it.
+use std.panic.assert
+
+fn main() {
+    let two = 2_i32
+    assert(two == 2)
+    assert(two == 3)
+}

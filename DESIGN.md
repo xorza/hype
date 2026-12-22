@@ -694,7 +694,7 @@ if let p = world.find(id) { print(p.hp) }
 A panic ends the program immediately, without stack unwinding; this simplifies the backend. It is the only thing a function can do without showing it in its signature. At compile time a panic becomes a compile error.
 
 - A panic prints `path:line:col: panic: message` on standard error and the program exits with status 101, the same when interpreted. The path starts at the package's folder, `src/main.hype`, and a dependency's at its folder's name, `std/src/vec.hype`, with `/` on every system. What `hype interpret` alone finds wrong in a run is placed the same way.
-- A program panics by calling the library's `panic("index ${i} out of range")`, which the compiler supplies. The built-in checks print fixed text: `integer overflow`, `division by zero`, `index out of bounds`.
+- A program panics by calling the library's `panic("index ${i} out of range")`, which the compiler supplies. The built-in checks print fixed text: `integer overflow`, `division by zero`, `index out of bounds`. `assert(condition)` panics with `assertion failed` where the condition is false, in every build.
 - `panic` returns `Never`: the built-in type with no value, taken wherever any type is expected. It is also the type of `return`, `break`, `continue`, `fail` and a `loop` with no `break`. A function that never returns declares it: `fn fatal(message: &Str) -> Never`.
 
 ## Comptime

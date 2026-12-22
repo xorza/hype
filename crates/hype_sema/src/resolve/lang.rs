@@ -76,7 +76,22 @@ impl Resolver<'_> {
                 DefKind::Fn => self.signature(def).map(|signature| match item {
                     LangItem::BoxGet => self.is_box_get(Mutability::Shared, def, signature),
                     LangItem::BoxGetMut => self.is_box_get(Mutability::Mutable, def, signature),
-                    LangItem::ShowPiece => self.is_show_piece(def, signature),
+                    LangItem::ShowPiece => {
+                        const PIECE: LangTy = LangTy::Item(LangItem::Piece);
+                        const OUT: LangTy = LangTy::Item(LangItem::Writer);
+                        let params = [
+                            LangTy::Ref(Mutability::Shared, &PIECE),
+                            LangTy::Ref(Mutability::Mutable, &OUT),
+                        ];
+                        self.is_plain_fn(def, signature, params, LangTy::Unit)
+                    }
+                    LangItem::PanicAt => {
+                        let params = [
+                            LangTy::Ref(Mutability::Shared, &LangTy::Str),
+                            LangTy::Item(LangItem::Fmt),
+                        ];
+                        self.is_plain_fn(def, signature, params, LangTy::Never)
+                    }
                     _ => self.is_runtime_typed(item, def, signature),
                 }),
                 DefKind::Struct => match self.program.adt_fields(def) {
@@ -241,18 +256,24 @@ impl Resolver<'_> {
             && lent(signature.ret).is_some_and(|ty| is_param(ty, 0) && program.is_unsized(ty))
     }
 
-    /// Whether `show_piece`, `def`, of `signature`, is declared as the compiler calls it: of no
-    /// generic parameter, safe, and given a piece and where its text goes.
-    fn is_show_piece(&self, def: DefId, signature: Signature) -> bool {
-        const PIECE: LangTy = LangTy::Ref(Mutability::Shared, &LangTy::Item(LangItem::Piece));
-        const OUT: LangTy = LangTy::Ref(Mutability::Mutable, &LangTy::Item(LangItem::Writer));
+    /// Whether `def`, of `signature`, is a safe function of no generic parameter that takes
+    /// `params` and gives `ret`.
+    fn is_plain_fn(
+        &self,
+        def: DefId,
+        signature: Signature,
+        params: [LangTy; 2],
+        ret: LangTy,
+    ) -> bool {
         let program = &*self.program;
+        // It has no parameter a shape could name.
         let is = |ty, shape| program.is_lang_ty(LangItem::ShowPiece, ty, shape);
+        let found = &program.ty_lists[signature.params];
         program.generics[def].is_empty()
             && signature.safety == Safety::Safe
-            && matches!(program.ty_lists[signature.params], [piece, out]
-                if is(piece, PIECE) && is(out, OUT))
-            && is(signature.ret, LangTy::Unit)
+            && found.len() == params.len()
+            && found.iter().zip(params).all(|(&ty, shape)| is(ty, shape))
+            && is(signature.ret, ret)
     }
 
     /// `*mut u8`, which the heap gives and takes.

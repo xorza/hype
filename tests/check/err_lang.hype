@@ -131,5 +131,7 @@ pub struct Fmt { pieces: &Str }
 pub enum Piece { Text { value: &Str, width: i64 }, Value { value: &dyn Show } }
 @lang(writer)
 pub struct Writer { sink: &mut fn() }
+@lang(panic_at)
+fn panic_at(place: &Str) -> Never { loop { } }
 @lang(show)
 pub trait Show { fn show(self: &Self, out: &mut Writer) }

@@ -14,6 +14,10 @@ pub enum PanicKind {
     RangeOutOfBounds,
     /// The heap had no more memory to give.
     OutOfMemory,
+    /// A call of the library's `assert` with `false`.
+    Assertion,
+    /// A call of the library's `panic`, which wrote its whole line but the end.
+    Message,
 }
 
 /// What a panic says failed.
@@ -26,6 +30,8 @@ impl fmt::Display for PanicKind {
             Self::IndexOutOfBounds => "index out of bounds",
             Self::RangeOutOfBounds => "slice bounds out of range",
             Self::OutOfMemory => "memory allocation failed",
+            Self::Assertion => "assertion failed",
+            Self::Message => "",
         })
     }
 }

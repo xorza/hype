@@ -79,13 +79,25 @@ impl Runtime<'_> {
 
     /// Prints the `x1` bytes at `x0` to the standard error and ends the program.
     pub(crate) fn panic(&mut self) {
+        self.write_panic();
+        self.exit(Self::EXIT_PANIC);
+    }
+
+    /// Prints the `x1` bytes at `x0` to the standard error, a part of what a panic prints.
+    pub(crate) fn panic_text(&mut self) {
+        self.enter();
+        self.write_panic();
+        self.leave();
+    }
+
+    /// Writes the `x1` bytes at `x0` to the standard error. With no one to print to, the
+    /// status still says that the program panicked.
+    fn write_panic(&mut self) {
         self.asm.push(Inst::mov(Self::BYTES, Reg::X0));
         self.asm.push(Inst::mov(Self::LEN, Reg::X1));
         let done = self.asm.label();
-        // With no one to print to, the status still says it.
         self.write_all(Self::STDERR, done);
         self.asm.bind(done);
-        self.exit(Self::EXIT_PANIC);
     }
 
     /// `unsafe extern fn debug_i64(x: i64)`: prints the number in `x0` and a line end to the
@@ -467,6 +479,37 @@ mod tests {
         let expected = [panic(&write), Vec::from(exit(101))].concat();
         assert_eq!(runtime.asm.words(), words(&expected));
         assert_eq!(runtime.asm.links(), []);
+
+        // A part of the text is the same write, in a frame that keeps the caller's registers.
+        let (bytes, len) = (Reg::X19, Reg::X20);
+        let push = |rt, rt2| Inst::StpPre {
+            rt,
+            rt2,
+            base: Reg::SP,
+            offset: -16,
+        };
+        let pop = |rt, rt2| Inst::LdpPost {
+            rt,
+            rt2,
+            base: Reg::SP,
+            offset: 16,
+        };
+        let entered = [
+            push(Reg::FP, Reg::LR),
+            Inst::Imm {
+                op: ImmOp::Add,
+                rd: Reg::FP,
+                rn: Reg::SP,
+                imm: 0,
+            },
+            push(bytes, len),
+        ];
+        let left = [pop(bytes, len), pop(Reg::FP, Reg::LR), Inst::Ret];
+        runtime.asm.clear();
+        runtime.panic_text();
+        runtime.asm.finish().unwrap();
+        let expected = [&entered[..], &panic(&write), &left].concat();
+        assert_eq!(runtime.asm.words(), words(&expected));
     }
 
     #[test]

@@ -53,6 +53,7 @@ pub(crate) enum LangItem {
     Fmt,
     Piece,
     ShowPiece,
+    PanicAt,
 }
 
 /// What the compiler knows of a lang item: how it is named and the shape it has.
@@ -530,6 +531,12 @@ const SPECS: [LangSpec; LangItem::ALL.len()] = [
         "show_piece",
         "fn show_piece(piece: &Piece, out: &mut Writer)",
     ),
+    // What a call of `panic` runs, given its place.
+    LangSpec::function(
+        "panic_at",
+        "panic_at",
+        "fn panic_at(place: &Str, message: Fmt) -> Never",
+    ),
 ];
 
 /// `Piece`'s variants, in the order of [`PieceKind`].
@@ -584,7 +591,7 @@ const PIECES: [LangVariant; 10] = [
 ];
 
 impl LangItem {
-    const ALL: [Self; 38] = [
+    const ALL: [Self; 39] = [
         Self::Option,
         Self::Result,
         Self::Copy,
@@ -623,6 +630,7 @@ impl LangItem {
         Self::Fmt,
         Self::Piece,
         Self::ShowPiece,
+        Self::PanicAt,
     ];
 
     /// The item a marker names by `name`, as `option` in `@lang(option)`.
@@ -732,6 +740,7 @@ pub(crate) enum LangTy {
     Bool,
     Char,
     Str,
+    Never,
     Unit,
 }
 
@@ -774,6 +783,7 @@ impl LangTy {
             Self::Float(ty) => write!(f, "{ty}"),
             Self::Char => f.write_str("char"),
             Self::Str => f.write_str("Str"),
+            Self::Never => f.write_str("Never"),
             Self::Bool => f.write_str("bool"),
             Self::Unit => f.write_str("()"),
         }

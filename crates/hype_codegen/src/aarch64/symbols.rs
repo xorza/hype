@@ -51,6 +51,8 @@ pub(crate) enum Item {
     Start,
     /// What a failed check jumps to.
     Panic,
+    /// `panic_text`, which writes a part of what a panic prints.
+    PanicText,
     /// `unsafe extern fn debug_i64(x: i64)`, which prints a number until a library can.
     DebugI64,
     /// `unsafe extern fn debug_str(s: &Str)`, which prints a text until a library can.
@@ -126,6 +128,9 @@ impl Symbols {
         system: System,
     ) -> Result<SymbolRef, CodegenError> {
         if let Some(intrinsic) = program.intrinsic_of(callee) {
+            if intrinsic == Intrinsic::PanicText {
+                return Ok(SymbolRef::Function(self.function(Item::PanicText)));
+            }
             let runtime =
                 program
                     .runtime_function(intrinsic)
@@ -184,6 +189,7 @@ impl Symbols {
         match item {
             Item::Start => self.text.push_str("_start"),
             Item::Panic => self.text.push_str("panic"),
+            Item::PanicText => self.text.push_str("panic_text"),
             Item::DebugI64 => self.text.push_str("debug_i64"),
             Item::DebugStr => self.text.push_str("debug_str"),
             Item::Heap(runtime) => {

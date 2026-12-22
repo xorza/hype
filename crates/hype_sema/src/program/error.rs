@@ -18,7 +18,6 @@ use crate::program::module::{Module, ModuleId};
 use crate::program::package::Symbol;
 use crate::program::trait_ref::TraitRef;
 use crate::program::ty::{TyId, TyKind};
-use crate::value::panic_kind::PanicKind;
 use crate::value::undefined::Undefined;
 
 /// One thing wrong with the program that its syntax trees do not already say. `at` is the
@@ -790,7 +789,8 @@ pub(crate) enum SemaError {
     /// A comptime value, `def`, whose computing panicked at `panicked`.
     ComptimePanicked {
         def: DefId,
-        kind: PanicKind,
+        /// What the panic says.
+        what: Symbol,
         panicked: Location,
     },
     /// A comptime value, `def`, whose computing did what no checked program does, in the
@@ -2676,11 +2676,11 @@ impl SemaError {
             ),
             Self::ComptimePanicked {
                 def,
-                kind,
+                what,
                 panicked,
             } => {
                 notes = note("panicked here", panicked);
-                let message = format!("computing {} panicked: {kind}", comptime(def));
+                let message = format!("computing {} panicked: {}", comptime(def), symbol(what));
                 (message, program.def_location(def))
             }
             Self::ComptimeUndefined { def, what, inside } => {

@@ -1,3 +1,4 @@
+use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
 use hype_collections::index;
@@ -18,6 +19,7 @@ use crate::program::signature::{Arity, Signature};
 use crate::program::ty::TyId;
 use crate::resolve::{Local, Resolver};
 use crate::value::Value;
+use crate::value::panic_kind::PanicKind;
 
 impl Checker<'_> {
     /// Computes what the `comptime` binding or condition `def` holds: its expression checked
@@ -77,11 +79,24 @@ impl Checker<'_> {
                     },
                 }
             }
-            Outcome::Panicked { kind, at } => SemaError::ComptimePanicked {
-                def,
-                kind,
-                panicked: at,
-            },
+            Outcome::Panicked { kind, at } => {
+                let written = String::from_utf8_lossy(machine.panic_text());
+                let place = program.run_place(at).panicked();
+                let what = match kind {
+                    // After the place it starts with. A panic that wrote the start of its
+                    // message before this one, which showing a value of it met, wrote more.
+                    PanicKind::Message => {
+                        let message = written.rsplit_once(&*place);
+                        String::from(message.map_or(&*written, |(_, message)| message))
+                    }
+                    _ => kind.to_string(),
+                };
+                SemaError::ComptimePanicked {
+                    def,
+                    what: program.symbols.intern(&what),
+                    panicked: at,
+                }
+            }
             Outcome::Undefined { what, at } => SemaError::ComptimeUndefined {
                 def,
                 what,

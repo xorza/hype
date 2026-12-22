@@ -11,6 +11,7 @@ use crate::program::error::{OperationWhy, SemaError};
 use crate::program::generic_param::GenericKind;
 use crate::program::impl_block::Owner;
 use crate::program::intrinsic::Intrinsic;
+use crate::program::lang::{LangItem, LangTy};
 use crate::program::lazy::Lazy;
 use crate::program::reported::Reported;
 use crate::program::signature::{Arity, ResultSource, Signature};
@@ -398,7 +399,31 @@ impl Resolver<'_> {
                         }
                     && safety == Safety::Unsafe
             }
-            (Intrinsic::OutOfMemory, None) => {
+            (Intrinsic::Panic, None) => {
+                let fmt = LangTy::Item(LangItem::Fmt);
+                // What writes the message is the library's too.
+                program.lang.get(LangItem::PanicAt).is_some()
+                    && generics.is_empty()
+                    && matches!(*params, [message]
+                        if program.is_lang_ty(LangItem::PanicAt, message, fmt))
+                    && program.types[ret] == TyKind::Never
+                    && safety == Safety::Safe
+            }
+            (Intrinsic::Assert, None) => {
+                generics.is_empty()
+                    && matches!(*params, [holds] if program.types[holds] == TyKind::Bool)
+                    && program.types[ret] == TyKind::Unit
+                    && safety == Safety::Safe
+            }
+            (Intrinsic::PanicText, None) => {
+                let text = LangTy::Ref(Mutability::Shared, &LangTy::Str);
+                generics.is_empty()
+                    && matches!(*params, [param]
+                        if program.is_lang_ty(LangItem::PanicAt, param, text))
+                    && program.types[ret] == TyKind::Unit
+                    && safety == Safety::Safe
+            }
+            (Intrinsic::OutOfMemory | Intrinsic::PanicEnd, None) => {
                 generics.is_empty()
                     && params.is_empty()
                     && program.types[ret] == TyKind::Never

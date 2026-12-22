@@ -48,6 +48,8 @@ pub struct Machine {
     args: Vec<ExternArg>,
     /// The bytes of its texts, one after another.
     arg_texts: Vec<u8>,
+    /// What the library's `panic` wrote.
+    panic_text: Vec<u8>,
     /// Where the text of each string literal of the program is.
     texts: IndexMap<Id<str>, Pointer>,
     /// Whether the run stopped at an external call, whose result it waits for.
@@ -205,6 +207,7 @@ impl Machine {
             fuel,
             args: Vec::new(),
             arg_texts: Vec::new(),
+            panic_text: Vec::new(),
             texts: IndexMap::new(),
             is_waiting: false,
             start: None,
@@ -312,6 +315,12 @@ impl Machine {
     pub fn text(&self, text: ExternText) -> &[u8] {
         assert!(self.is_waiting, "the run did not stop at an external call");
         &self.arg_texts[text.start..text.end]
+    }
+
+    /// What the library's `panic` wrote before the run stopped, which stands before the line
+    /// of what stopped it: the whole of that line, where it is [`PanicKind::Message`].
+    pub fn panic_text(&self) -> &[u8] {
+        &self.panic_text
     }
 
     /// Where the external call is that the run stopped at.
@@ -502,7 +511,15 @@ impl Machine {
                         Ok((_, 1)) => block_id = next,
                         Ok((_, bits)) => {
                             debug_assert_eq!(bits, 0, "a `bool` is 0 or 1");
-                            let at = at(block.node);
+                            let at = match (kind, &*self.frames) {
+                                // The library's `panic` is where the program calls it.
+                                (PanicKind::Message, &[.., caller, _]) => {
+                                    let mir = program.mir(caller.instance);
+                                    let def = program.instance(caller.instance).def;
+                                    program.location(def, mir.blocks[caller.block].node)
+                                }
+                                _ => at(block.node),
+                            };
                             return Some(Outcome::Panicked { kind, at });
                         }
                         Err(what) => return undefined(what),
@@ -540,6 +557,15 @@ impl Machine {
                             }
                             self.is_waiting = true;
                             return Some(Outcome::Extern(ExternCall::Syscall));
+                        }
+                        if intrinsic == Intrinsic::PanicText {
+                            self.arg_texts.clear();
+                            if let Err(what) = self.extern_text(program, mir, locals, args[0]) {
+                                return undefined(what);
+                            }
+                            self.panic_text.extend_from_slice(&self.arg_texts);
+                            block_id = next;
+                            continue;
                         }
                         if let Err(what) =
                             self.memory_call(program, mir, locals, intrinsic, args, dest)
@@ -1265,7 +1291,7 @@ impl Machine {
                 let to = self.place(program, mir, locals, dest)?;
                 self.memory.write_pointer(to.at, start)
             }
-            _ => unreachable!("the calls that stay are these three and a system's"),
+            _ => unreachable!("the calls that stay are these three, a system's and a panic's"),
         }
     }
 

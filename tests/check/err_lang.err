@@ -106,6 +106,9 @@ pub enum Piece { Text { value: &Str, width: i64 }, Value { value: &dyn Show } }
 src/fourth.hype:15:12: error: `@lang(writer)` marks an item of another shape: `Writer` is a struct with the fields `sink: &mut fn(&Str)`
 pub struct Writer { sink: &mut fn() }
            ^^^^^^
-src/fourth.hype:17:11: error: a number is shown by the item marked `@lang(show_piece)`, which no package of the program declares
+src/fourth.hype:17:4: error: `@lang(panic_at)` marks an item of another shape: `panic_at` is the function `fn panic_at(place: &Str, message: Fmt) -> Never`
+fn panic_at(place: &Str) -> Never { loop { } }
+   ^^^^^^^^
+src/fourth.hype:19:11: error: a number is shown by the item marked `@lang(show_piece)`, which no package of the program declares
 pub trait Show { fn show(self: &Self, out: &mut Writer) }
           ^^^^
