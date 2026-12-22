@@ -2009,15 +2009,50 @@ impl<'a> Lowerer<'a> {
         }
     }
 
+    /// Whether a place is behind a reference made in this body, and so behind a loan that lasts
+    /// as long as the place is read.
+    fn is_behind_loan(&self, expr: ExprId) -> bool {
+        let mut expr = expr;
+        let mut is_behind = false;
+        loop {
+            expr = match self.hir.exprs[expr] {
+                Expr::Move(place) => place,
+                Expr::Field { base, .. } | Expr::Index { base, .. } | Expr::Slice { base, .. } => {
+                    base
+                }
+                Expr::Deref(reference) => {
+                    is_behind = true;
+                    reference
+                }
+                Expr::Binding(binding) => {
+                    let local = self.binding_place(binding).local;
+                    return is_behind && local.index() > self.param_count;
+                }
+                _ => return is_behind,
+            };
+        }
+    }
+
     /// Pushes the operands of `count` expressions that are evaluated one after another, on
     /// the operand stack. One that reads a place is copied to a local of its own where an
-    /// expression after it may assign to the place.
+    /// expression after it may assign to the place, or where it reads through a loan that would
+    /// last to a call that takes a `&mut` lent in two phases, which may be of the same value.
     fn push_operands(&mut self, count: usize, expr: impl Fn(usize) -> ExprId) {
         let last_active = (0..count).rev().find(|&nth| !self.is_inert(expr(nth)));
+        let is_reserved = (0..count).any(|nth| {
+            matches!(
+                self.hir.exprs[expr(nth)],
+                Expr::Ref {
+                    borrow: Borrow::TwoPhase,
+                    ..
+                }
+            )
+        });
         for nth in 0..count {
             let expr = expr(nth);
-            let is_read = self.is_read(expr);
-            let operand = if is_read && last_active.is_some_and(|active| nth < active) {
+            let is_early = last_active.is_some_and(|active| nth < active)
+                || is_reserved && self.is_behind_loan(expr);
+            let operand = if is_early && self.is_read(expr) {
                 self.operand_in_temp(expr)
             } else {
                 self.operand(expr)

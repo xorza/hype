@@ -30,6 +30,13 @@ impl Ord for Named {
     }
 }
 
+/// Pushes what it is lent a list for, and says how long the list became.
+fn give(list: &mut Vec[i32], value: i32, twice: &i32) -> usize {
+    list.push(value)
+    list.push(*twice * 2)
+    list.len()
+}
+
 fn holds(list: &Vec[i32], values: &[i32]) {
     assert(list.as_slice() == values)
 }
@@ -79,6 +86,17 @@ fn main(heap: Heap) uses impl Out {
     let a = Named(rank: 1, name: "a")
     let b = Named(rank: 1, name: "b")
     print(cmp.min(a.move(), b.move()).name)
+
+    // A value is read out of the list before the call that changes it.
+    mut own = Vec.from(heap, [3_i32, 4])
+    own.push(own[0])
+    let lent = &mut own
+    lent.push(lent[1])
+    let six = 6_i32
+    assert_eq(give(lent, lent[0], &six), 6)
+    let first = &own[0]
+    own.push(*first)
+    holds(&own, &[3, 4, 3, 4, 3, 12, 3])
 
     print("${float.f32_bits(1.5):x} ${float.f64_bits(-0.0):x}")
 }
