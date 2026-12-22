@@ -1,3 +1,4 @@
+use alloc::string::String;
 use alloc::vec::Vec;
 
 use hype_collections::StrInterner;
@@ -16,8 +17,17 @@ pub struct Manifest {
     name: PackageName,
     /// Where the name is written.
     name_at: Span,
+    executable: Option<Executable>,
     unsafe_code: UnsafeCode,
     dependencies: Vec<Dependency>,
+}
+
+/// The name a package gives its executable.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Executable {
+    name: String,
+    /// Where it is written.
+    at: Span,
 }
 
 /// Whether a package may hold `unsafe` blocks and `extern` functions.
@@ -42,6 +52,7 @@ pub enum Standing<'w> {
 enum Key {
     Name,
     Version,
+    Executable,
     Unsafe,
     Dependencies,
     Pins,
@@ -52,6 +63,7 @@ impl Key {
         Some(match name {
             "name" => Self::Name,
             "version" => Self::Version,
+            "executable" => Self::Executable,
             "unsafe" => Self::Unsafe,
             "dependencies" => Self::Dependencies,
             "pins" => Self::Pins,
@@ -93,6 +105,18 @@ impl Manifest {
             // What a version is is read where a package is fetched at one.
             reader.string(value);
         }
+        let mut executable = None;
+        if let Some(Entry { value, .. }) = entry(Key::Executable)
+            && let Some(written) = reader.string(value)
+        {
+            let at = ast.span(text, value);
+            if PackageName::is_part(written) {
+                let name = String::from(written);
+                executable = Some(Executable { name, at });
+            } else {
+                reader.error(ManifestError::ExecutableForm { at });
+            }
+        }
         let mut unsafe_code = UnsafeCode::default();
         if let Some(Entry { value, .. }) = entry(Key::Unsafe) {
             match ast.node(value) {
@@ -116,6 +140,7 @@ impl Manifest {
         Some(Self {
             name,
             name_at,
+            executable,
             unsafe_code,
             dependencies: dependencies.unwrap_or_default(),
         })
@@ -128,6 +153,17 @@ impl Manifest {
     /// Where the name is written.
     pub const fn name_at(&self) -> Span {
         self.name_at
+    }
+
+    /// The name of the package's executable: the package's part of its own where none is written.
+    pub fn executable_name(&self) -> &str {
+        let written = self.executable.as_ref();
+        written.map_or_else(|| self.name.package(), |executable| &executable.name)
+    }
+
+    /// Where the name of the executable is written.
+    pub fn executable_at(&self) -> Option<Span> {
+        self.executable.as_ref().map(|executable| executable.at)
     }
 
     pub const fn unsafe_code(&self) -> UnsafeCode {

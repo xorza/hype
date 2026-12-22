@@ -247,6 +247,7 @@ fn a_workspace_runs_its_program_and_the_tests_of_its_members() {
 fn a_program_is_built_and_run() {
     const PROGRAM: &str = r#"//- package
 name = "corpus.program"
+executable = "greet"
 unsafe = true
 dependencies = (std: (path: "../library/std"))
 //- main
@@ -269,6 +270,9 @@ fn main(heap: Heap) -> u8 uses impl Env, impl In, impl Out {
     Out.write_error(input.as_str()).drop()
     3
 }
+
+@test
+fn passes() { }
 "#;
     let (name, above) = package("run/program", "program.hype", PROGRAM);
     library_beside("run/program");
@@ -288,14 +292,18 @@ fn main(heap: Heap) -> u8 uses impl Env, impl In, impl Out {
         run(&["run", &name, "--", "a b", "", "--", "\"é\\"]),
         gave(3, "[a b]\n[]\n[--]\n[\"é\\]\n", stderr)
     );
-    // It is where `build` writes it.
+    // The one of the tests is named after the package.
+    assert_eq!(both(&above, &["test", &name]).status, Some(0));
     let target = format!("{ARCH}-{OS}");
-    assert!(
-        build
-            .join(&target)
-            .join(executable_name(&name, &target))
-            .exists()
-    );
+    let mut built: Vec<String> = fs::read_dir(build.join(&target))
+        .unwrap()
+        .map(|file| file.unwrap().path())
+        .filter(|file| file.extension() != Some("pdb".as_ref()))
+        .map(|file| file.file_name().unwrap().to_str().unwrap().to_owned())
+        .collect();
+    built.sort_unstable();
+    let expected = ["greet", "program.test"].map(|name| executable_name(name, &target));
+    assert_eq!(built, expected);
 
     #[cfg(unix)]
     assert_eq!(

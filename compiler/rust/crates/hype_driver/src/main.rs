@@ -122,9 +122,9 @@ fn run(command: Command) -> Result<ExitCode, ExitCode> {
             // is built alone or with the others.
             for package in packages.map_err(|error| not_read(&error))? {
                 let (session, id, entry) = program(&package, target)?;
-                let output = output
-                    .clone()
-                    .unwrap_or_else(|| default_output(&package, session.package_name(id), target));
+                let output = output.clone().unwrap_or_else(|| {
+                    default_output(&package, session.executable_name(id), target)
+                });
                 write_executable(&session, entry, output)?;
             }
             Ok(ExitCode::SUCCESS)
@@ -138,7 +138,7 @@ fn run(command: Command) -> Result<ExitCode, ExitCode> {
             let target = target_of(None)?;
             let package = asked::program(&package).map_err(|error| not_read(&error))?;
             let (session, id, entry) = program(&package, target)?;
-            let output = default_output(&package, session.package_name(id), target);
+            let output = default_output(&package, session.executable_name(id), target);
             let executable = write_executable(&session, entry, output)?;
             execute(&executable, &args).map_err(|error| {
                 print(io::stderr(), &format!("{error}\n"));

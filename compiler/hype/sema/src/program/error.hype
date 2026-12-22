@@ -432,6 +432,8 @@ pub enum SemaError {
     /// An implementation of `effect`, given to a `with` at `at`, that may call another
     /// effect's as an operation of it runs.
     ImplementationReaches { effect_def: Id[Def], held: EffectHeld, at: Location },
+    /// A manifest names its package's executable, and the package has no `fn main`. `at` is the name.
+    ExecutableOfNothing { at: Location },
     /// A `fn main` with generic parameters. `at` is its name.
     GenericMain { at: Location },
     /// An instance of a generic function made `INSTANCE_DEPTH_MAX` deep inside others, at
@@ -2440,6 +2442,13 @@ impl SemaError {
                     location: at,
                 )
             },
+            SemaError.ExecutableOfNothing(at) => (
+                message: String.from(
+                    program.heap,
+                    "this names the executable of a program, and the package has no `fn main`",
+                ),
+                location: at,
+            ),
             SemaError.GenericMain(at) => (
                 message: String.from(program.heap, "`main` takes no generic parameters"),
                 location: at,

@@ -813,15 +813,20 @@ three
         stderr: String::from("two\n"),
         ..printed(SEEN)
     };
-    assert_eq!(ended(&mut Command::new(&executable), &package), seen);
-    #[cfg(unix)]
-    {
-        // Started with a file more, which no child has, and without an input.
-        let mut shell = Command::new("sh");
-        shell
-            .args(["-c", "exec \"$0\" 0<&- 7</dev/null"])
-            .arg(&executable);
-        assert_eq!(ended(&mut shell, &package), seen);
+    // By a shell, as its path is from the package, where the shell runs. On Unix it is started again
+    // with a file more, which no child has, and without an input.
+    let shells: &[&[&str]] = if cfg!(windows) {
+        &[&["cmd", "/c"]]
+    } else {
+        &[
+            &["sh", "-c", "exec \"$0\""],
+            &["sh", "-c", "exec \"$0\" 0<&- 7</dev/null"],
+        ]
+    };
+    for shell in shells {
+        let mut command = Command::new(shell[0]);
+        command.args(&shell[1..]).arg(&executable);
+        assert_eq!(ended(&mut command, &package), seen, "{shell:?}");
     }
 
     let run = hype(&package, &["interpret"]);

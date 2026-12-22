@@ -12,6 +12,8 @@ pub enum ManifestError {
     NoMembers,
     /// A `name` that is no owner and package. `at` is the value.
     NameForm { at: Span },
+    /// An `executable` that is no name of one. `at` is the value.
+    ExecutableForm { at: Span },
     /// A key the file does not have. `at` is the key.
     UnknownKey { of: ManifestFile, at: Span },
     /// A key written a second time. `at` is the second.
@@ -74,6 +76,11 @@ impl ManifestError {
             Self::NameForm { at } => (
                 "a package's name is an owner and a package, as `\"mona.game\"`: each a lowercase \
                  letter, then lowercase letters, digits and `_`, 32 at most",
+                Some(at),
+            ),
+            Self::ExecutableForm { at } => (
+                "an executable is named as `\"game\"`: a lowercase letter, then lowercase letters, \
+                 digits and `_`, 32 at most",
                 Some(at),
             ),
             Self::UnknownKey {

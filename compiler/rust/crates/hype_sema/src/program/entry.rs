@@ -17,7 +17,7 @@ use crate::program::error::{LangUse, SemaError};
 use crate::program::instance::{Instance, InstanceId};
 use crate::program::lang::LangItem;
 use crate::program::lazy::Lazy;
-use crate::program::package::{Role, Symbol};
+use crate::program::package::{PackageId, Role, Symbol};
 use crate::program::signature::Signature;
 use crate::program::trait_ref::TraitRef;
 use crate::program::ty::{Arg, ArgsId, DynTy, ThreadMarks, TyId, TyKind};
@@ -85,6 +85,7 @@ impl Program {
             let module = self.packages[package].modules.get(&path);
             let def = module.and_then(|&module| self.modules[module].items.get(&main));
             let Some(&def) = def.filter(|&&def| self.defs[def].kind == DefKind::Fn) else {
+                self.executable_of_nothing(package);
                 continue;
             };
             if self.written_generic_count(def) != 0 {
@@ -128,6 +129,18 @@ impl Program {
             if !runs.is_empty() {
                 self.packages[package].tests = self.start_tests(&runs);
             }
+        }
+    }
+
+    /// Reports a name of an executable in the manifest of `package`, which has no `fn main`.
+    fn executable_of_nothing(&mut self, package: PackageId) {
+        let package = &self.packages[package];
+        let file = package.manifest_file;
+        if let Ok(manifest) = package.manifest()
+            && let Some(span) = manifest.executable_at()
+        {
+            let at = Location { file, span };
+            self.errors.push(SemaError::ExecutableOfNothing { at });
         }
     }
 

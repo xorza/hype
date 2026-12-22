@@ -123,7 +123,6 @@ let ended = child.wait()
 
 ## Plan
 
-- [ ] **5. `executable` in the manifest**, in both compilers, with a case of each error. About 200 lines.
 - [ ] **6. It is `hype`**: the two names, the gate's use of them, `README.md`, each `AGENTS.md`, `ARCHITECTURE.md` and the documents of the
   repository.
 - [ ] **7. `run` and `test` leave the compiler in Rust**, and their tests go over to the other. The time of `gate-self` is measured

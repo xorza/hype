@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use hype_codegen::CodegenError;
+use hype_manifest::Manifest;
 use hype_sema::{ExternCall, InstanceId, Machine, Outcome, PackageId, Program, Tests};
 use hype_source::Severity;
 use hype_target::{Os, Target};
@@ -67,12 +68,20 @@ impl Session {
         errors.count()
     }
 
-    /// The package's part of the name a package's manifest declares, which names its
-    /// executable. For a program that is checked and has no error.
+    /// The package's part of the name a package's manifest declares. For a program that is
+    /// checked and has no error, as the next.
     pub(crate) fn package_name(&self, package: PackageId) -> &str {
+        self.manifest(package).name().package()
+    }
+
+    /// The name of a package's executable.
+    pub(crate) fn executable_name(&self, package: PackageId) -> &str {
+        self.manifest(package).executable_name()
+    }
+
+    fn manifest(&self, package: PackageId) -> &Manifest {
         let manifest = self.program.package(package).manifest();
-        let manifest = manifest.expect("a program with no error has its manifests");
-        manifest.name().package()
+        manifest.expect("a program with no error has its manifests")
     }
 
     /// The function a package's program starts at, where it has one. For a program that is

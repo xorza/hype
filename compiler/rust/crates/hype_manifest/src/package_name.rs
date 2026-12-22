@@ -25,7 +25,7 @@ impl PackageName {
     /// Whether `text` is an owner or a package: a lowercase letter, then lowercase letters,
     /// digits and `_`. No two names differ by their letters' case alone, so no two are one
     /// name to a file system that does not tell the cases apart.
-    fn is_part(text: &str) -> bool {
+    pub(crate) fn is_part(text: &str) -> bool {
         let bytes = text.as_bytes();
         bytes.len() <= Self::PART_BYTES_MAX
             && bytes.first().is_some_and(u8::is_ascii_lowercase)

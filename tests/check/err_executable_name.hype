@@ -1,0 +1,21 @@
+//- package
+name = "corpus.err_executable_name"
+dependencies = (game: (path: "game"), tool: (path: "tool"))
+//- main
+use game.part.play
+use tool.part.run
+
+fn main() {
+    play()
+    run()
+}
+//- game/package
+name = "corpus.game"
+executable = "my-game"
+//- game/part
+pub fn play() { }
+//- tool/package
+name = "corpus.tool"
+executable = 1
+//- tool/part
+pub fn run() { }

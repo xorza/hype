@@ -14,7 +14,7 @@ use program.layouts.prepare
 use program.lazy.Lazy
 use program.names.{args_ty, def_path}
 use program.ownership.is_must_close
-use program.package.Role
+use program.package.{Package, Role}
 use program.signature.Signature
 use program.solve.{self_arg, solve}
 use program.trait_ref.TraitRef
@@ -83,10 +83,8 @@ pub fn entries(program: &mut Program) {
     let main = program.symbols.intern("main")
     let path = program.paths.intern(&[main])
     for package in program.packages.ids() {
-        let module = program.packages[package].modules.get(&path)
-        let module = module else { continue }
-        let def = *(program.modules[*module].items.get(&main) else { continue })
-        if program.defs[def].kind != DefKind.Fn {
+        let def = main_function(program, package, path, main) else {
+            executable_of_nothing(program, package)
             continue
         }
         if written_generic_count(program, def) != 0 {
@@ -137,6 +135,30 @@ pub fn entries(program: &mut Program) {
         if !own.is_empty() {
             let tests = start_tests(program, own.as_slice())
             program.packages[package].tests = tests.move()
+        }
+    }
+}
+
+/// The function `name` of the module at `path` of `package`.
+fn main_function(
+    program: &Program,
+    package: Id[Package],
+    path: Id[[Id[Str]]],
+    name: Id[Str],
+) -> Option[Id[Def]] {
+    let module = *program.packages[package].modules.get(&path)?
+    let def = *program.modules[module].items.get(&name)?
+    (program.defs[def].kind == DefKind.Fn).then(|| def)
+}
+
+/// Reports a name of an executable in the manifest of `package`, which has no `fn main`.
+fn executable_of_nothing(program: &mut Program, package: Id[Package]) {
+    let package = &program.packages[package]
+    let file = package.manifest_file
+    if let manifest = package.manifest() {
+        if let span = manifest.executable_at() {
+            let at = Location(file: file, span: span)
+            program.errors.push(SemaError.ExecutableOfNothing(at: at))
         }
     }
 }

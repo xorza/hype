@@ -1,0 +1,29 @@
+//- package
+name = "corpus.err_executable_of_nothing"
+executable = "game"
+dependencies = (tool: (path: "tool"), text: (path: "text"))
+//- main
+use text.parse.read
+use tool.part.run
+
+// No function, so no program starts at it.
+struct main { }
+
+fn start() {
+    read()
+    run()
+}
+//- tool/package
+name = "corpus.tool"
+executable = "tool"
+//- tool/part
+pub fn run() { }
+//- tool/main
+use part.run
+
+fn main() { run() }
+//- text/package
+name = "corpus.text"
+executable = "text"
+//- text/parse
+pub fn read() { }

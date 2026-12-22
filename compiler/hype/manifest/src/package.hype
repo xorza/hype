@@ -10,6 +10,7 @@ use source.span.Span
 use std.alloc.Heap
 use std.cmp.Eq
 use std.marker.Copy
+use std.string.String
 use std.vec.Vec
 use syntax.ast.Ast
 use syntax.node.Node
@@ -24,8 +25,17 @@ pub struct Manifest {
     name: PackageName,
     /// Where the name is written.
     name_at: Span,
+    executable: Option[Executable],
     unsafe_code: UnsafeCode,
     dependencies: Vec[Dependency],
+}
+
+/// The name a package gives its executable.
+@derive(Eq)
+struct Executable {
+    name: String,
+    /// Where it is written.
+    at: Span,
 }
 
 /// Whether a package may hold `unsafe` blocks and `extern` functions.
@@ -46,13 +56,14 @@ pub enum Standing {
 
 /// A key of a package's manifest.
 @derive(Copy, Eq)
-enum Key { Name, Version, Unsafe, Dependencies, Pins }
+enum Key { Name, Version, Executable, Unsafe, Dependencies, Pins }
 
 impl Key {
     fn from_name(name: &Str) -> Option[Self] {
         Some(match name {
             "name" => Key.Name,
             "version" => Key.Version,
+            "executable" => Key.Executable,
             "unsafe" => Key.Unsafe,
             "dependencies" => Key.Dependencies,
             "pins" => Key.Pins,
@@ -104,6 +115,18 @@ impl Manifest {
                 reader.expected(Form.Text, entry.value)
             }
         }
+        mut executable = None
+        if let entry = find(entries, Key.Executable) {
+            let at = ast.span(text, entry.value)
+            match string(ast, text, entry.value) {
+                Some(written) => if PackageName.is_part(written) {
+                    executable = Some(Executable(name: String.from(heap, written), at: at))
+                } else {
+                    reader.error(ManifestError.ExecutableForm(at: at))
+                },
+                None => reader.expected(Form.Text, entry.value),
+            }
+        }
         mut unsafe_code = UnsafeCode.Refused
         if let entry = find(entries, Key.Unsafe) {
             match ast.node(entry.value) {
@@ -131,6 +154,7 @@ impl Manifest {
             Manifest(
                 name: name.move(),
                 name_at: name_at,
+                executable: executable.move(),
                 unsafe_code: unsafe_code,
                 dependencies: dependencies.move(),
             ),
@@ -144,6 +168,22 @@ impl Manifest {
     /// Where the name is written.
     pub fn name_at(self: &Self) -> Span {
         self.name_at
+    }
+
+    /// The name of the package's executable: the package's part of its own where none is written.
+    pub fn executable_name(self: &Self) -> &Str {
+        match &self.executable {
+            Some(executable) => executable.name.as_str(),
+            None => self.name.package(),
+        }
+    }
+
+    /// Where the name of the executable is written.
+    pub fn executable_at(self: &Self) -> Option[Span] {
+        match &self.executable {
+            Some(executable) => Some(executable.at),
+            None => None,
+        }
     }
 
     pub fn unsafe_code(self: &Self) -> UnsafeCode {

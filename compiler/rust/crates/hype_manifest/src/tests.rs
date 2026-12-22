@@ -116,6 +116,49 @@ fn a_manifest_names_its_package() {
 }
 
 #[test]
+fn a_manifest_names_its_executable_or_its_package_does() {
+    let longest = "a".repeat(32);
+    let of = |manifest: &str| {
+        let Read { value, errors, .. } = read(&named(manifest));
+        assert_eq!(errors, [], "{manifest}");
+        let manifest = value.unwrap();
+        (
+            String::from(manifest.executable_name()),
+            manifest.executable_at(),
+        )
+    };
+    assert_eq!(of(""), (String::from("game"), None));
+    // The value is bytes 13..: `"pong"` 6 of them, the longest 34.
+    for (name, end) in [("pong", 19), (&*longest, 47)] {
+        assert_eq!(
+            of(&format!("executable = \"{name}\"")),
+            (String::from(name), Some(Span::new(13, end)))
+        );
+    }
+    let at = |end| Span::new(13, end);
+    for (value, end) in [
+        ("\"\"", 15),
+        ("\"mona.game\"", 24),
+        ("\"Game\"", 19),
+        ("\"bin/game\"", 23),
+        (&*format!("\"{longest}a\""), 48),
+    ] {
+        assert_eq!(
+            manifest_errors(&named(&format!("executable = {value}"))),
+            [ManifestError::ExecutableForm { at: at(end) }],
+            "{value}"
+        );
+    }
+    assert_eq!(
+        manifest_errors(&named("executable = true")),
+        [ManifestError::Expected {
+            form: Form::Str,
+            at: at(17)
+        }]
+    );
+}
+
+#[test]
 fn a_manifest_states_whether_unsafe_code_is_allowed() {
     assert_eq!(unsafe_code(""), UnsafeCode::Refused);
     assert_eq!(unsafe_code("// Nothing set.\n\n"), UnsafeCode::Refused);

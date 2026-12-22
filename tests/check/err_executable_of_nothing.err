@@ -1,0 +1,6 @@
+package.hype:2:14: error: this names the executable of a program, and the package has no `fn main`
+executable = "game"
+             ^^^^^^
+text/package.hype:2:14: error: this names the executable of a program, and the package has no `fn main`
+executable = "text"
+             ^^^^^^

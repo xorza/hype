@@ -2,6 +2,7 @@
 
 use collections.id.Id
 use load_error.LoadError
+use manifest.package.Manifest
 use package_loader
 use sema.program.Program
 use sema.program.package.Package
@@ -27,12 +28,20 @@ impl Session {
         package_loader.load(self.heap, &mut self.program, built)
     }
 
-    /// The package's part of the name its manifest declares. For a program with no error.
+    /// The package's part of the name its manifest declares. For a program with no error, as the
+    /// next.
     pub fn package_name(self: &Self, package: Id[Package]) -> &Str {
-        let manifest = self.program.package(package).manifest() else {
-            panic("a program with no error has its manifests")
-        }
-        manifest.name().package()
+        self.manifest(package).name().package()
+    }
+
+    /// The name of a package's executable.
+    pub fn executable_name(self: &Self, package: Id[Package]) -> &Str {
+        self.manifest(package).executable_name()
+    }
+
+    fn manifest(self: &Self, package: Id[Package]) -> &Manifest {
+        let manifest = self.program.package(package).manifest()
+        manifest else { panic("a program with no error has its manifests") }
     }
 
     /// Appends every error and warning of the program as it prints, in the program's order, and

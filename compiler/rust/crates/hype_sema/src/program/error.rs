@@ -891,6 +891,10 @@ pub(crate) enum SemaError {
         held: EffectHeld,
         at: Location,
     },
+    /// A manifest names its package's executable, and the package has no `fn main`. `at` is the name.
+    ExecutableOfNothing {
+        at: Location,
+    },
     /// A `fn main` with generic parameters. `at` is its name.
     GenericMain {
         at: Location,
@@ -2923,6 +2927,12 @@ impl SemaError {
                     at,
                 )
             }
+            Self::ExecutableOfNothing { at } => (
+                String::from(
+                    "this names the executable of a program, and the package has no `fn main`",
+                ),
+                at,
+            ),
             Self::GenericMain { at } => (String::from("`main` takes no generic parameters"), at),
             Self::InstanceTooDeep { instance } => {
                 program.note_callers(instance, &mut notes);

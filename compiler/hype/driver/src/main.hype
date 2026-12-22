@@ -193,7 +193,7 @@ fn build_package(
     }
     let output = match output {
         Some(output) => String.from(heap, output),
-        None => { executable.default_output(heap, package, session.package_name(root), target) },
+        None => { executable.default_output(heap, package, session.executable_name(root), target) },
     }
     write_executable(heap, &session, entry, output.move(), debug_info)
 }
