@@ -2052,22 +2052,13 @@ The batches follow what each stands on, and three things come before their first
 
 ## Batch 15: Text
 
-- [ ] `///` and `//!`: tokens the lexer keeps, attached by the parser to what follows or to
-  the file. Tests: the tree of a documented struct, field, variant and method, and of a file
-  under `//!`; `////` a comment; a `///` before a statement, at a block's end and at a file's
-  end, and a `//!` below an item, each its error.
-- [ ] `"""` blocks: the lexer's token over lines, the indentation taken, `${expr}` as an
-  ordinary literal's substitution. Tests: a block to its exact text, with a `{`, a `"` and a
-  `\` inside, indented by spaces and by none; four quotes around `"""`; a block with a
-  substitution as a `Fmt`; text after the opening quotes, a line indented less than the
-  closing ones, and a block never closed, each its error.
 - [ ] `char`: the name, `TyKind::Char` in four bytes, a character literal checked and matched,
   its comparisons, `u32.from(c)`, `char.from(n)` and `char.checked_from(n)`. Tests: the layout;
   each escape to its exact number; `'a' < 'b'` and a `match` on one, on both engines; a `char`
   beside a `u32` under `==`, refused; `char.from(0xD800_u32)` panics, and its `checked_from` is
   `None`.
 - [ ] `Fmt`: a literal with substitutions is a `Fmt` of its pieces and its borrowed arguments,
-  evaluated left to right where it is written, and a literal with none is one where a `Fmt` is
+  evaluated left to right where it is written, in a string and in a block, and a literal with none is one where a `Fmt` is
   expected; `:.2`, `:x` and `:5` checked against the argument's type. `Show` and `Writer` in
   `std`. Tests: the `Hir` of a literal with two substitutions; a `Fmt` in a field refused; a
   format its argument's type does not have.
@@ -3262,3 +3253,12 @@ Taken while the plan was carried out; each stays when its item is deleted.
   macOS's functions by name over one set of operations, which every `run/` case goes through for
   both targets on every machine. An error is told by its kind, as the host's number is another
   system's.
+- **Batch 15, documentation is a list of `Doc` nodes, a line each, before the item's own tokens**: an
+  error about an item points at the item. A `///` after code on its line is an error, as it would
+  document the line below; so is a `//!` under anything. As Zig places them.
+- **Batch 15, a block's text has no line end at its end**, as C#'s
+  [raw string literals](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/tokens/raw-string);
+  Java's text blocks have one. An empty last line gives it. A line end is one `\n`, so a file
+  checked out with others means the same program.
+- **Batch 15, a line's white space must be the closing line's, byte for byte**, as C# asks: a tab for
+  spaces is an error, not a guess.

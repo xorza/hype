@@ -1,23 +1,23 @@
-// Memory a program asks for and gives back: what any allocator does, and the program's heap.
+//! Memory a program asks for and gives back: what any allocator does, and the program's heap.
 
 use marker.Copy
 
-// What gives memory and takes it back. An allocator is passed as an argument, and a type
-// that holds memory holds the allocator it came from, or a reference to it: `&A` is one
-// too.
+/// What gives memory and takes it back. An allocator is passed as an argument, and a type
+/// that holds memory holds the allocator it came from, or a reference to it: `&A` is one
+/// too.
 pub trait Alloc {
-    // `size` bytes at a multiple of `align`, a power of two. It panics where there is no
-    // more memory to give.
+    /// `size` bytes at a multiple of `align`, a power of two. It panics where there is no
+    /// more memory to give.
     fn alloc(self: &Self, size: usize, align: usize) -> *mut u8
 
-    // Gives back what `alloc` gave, of the size and the alignment it was asked: anything
-    // else, or a second free, is undefined.
+    /// Gives back what `alloc` gave, of the size and the alignment it was asked: anything
+    /// else, or a second free, is undefined.
     unsafe fn free(self: &Self, pointer: *mut u8, size: usize, align: usize)
 }
 
-// The program's heap, which `main` is given: `fn main(heap: Heap)`. It has no field to
-// hold: in an executable the heap is the runtime's, and in the interpreter the
-// interpreter's, which finds a use of what was freed.
+/// The program's heap, which `main` is given: `fn main(heap: Heap)`. It has no field to
+/// hold: in an executable the heap is the runtime's, and in the interpreter the
+/// interpreter's, which finds a use of what was freed.
 @lang(heap)
 pub struct Heap { private: () }
 
@@ -46,15 +46,15 @@ impl[A: Alloc] Alloc for &A {
     }
 }
 
-// `size` bytes of the heap at a multiple of `align`, or `None` where it has no more or
-// `align` is no power of two of 4096 at most.
+/// `size` bytes of the heap at a multiple of `align`, or `None` where it has no more or
+/// `align` is no power of two of 4096 at most.
 @intrinsic
 unsafe fn heap_alloc(size: usize, align: usize) -> Option[*mut u8]
 
-// Gives back what `heap_alloc` gave, of the size and the alignment it was asked.
+/// Gives back what `heap_alloc` gave, of the size and the alignment it was asked.
 @intrinsic
 unsafe fn heap_free(pointer: *mut u8, size: usize, align: usize)
 
-// Panics: the heap has no more memory to give.
+/// Panics: the heap has no more memory to give.
 @intrinsic
 fn out_of_memory() -> Never

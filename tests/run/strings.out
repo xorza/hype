@@ -1,6 +1,10 @@
 hello
 
 tab	here, "quoted", 'single', back\slash, éA, ${kept} and $5
+{
+  "path": "C:\new"
+
+}\n
 same
 second
 same

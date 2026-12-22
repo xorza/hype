@@ -24,11 +24,11 @@ impl Checker<'_> {
         self.text.clear();
         for nth in 0..pieces.len() {
             let piece = self.names.nth(pieces, nth);
-            if self.names.node(piece) != Node::StrText {
+            if !matches!(self.names.node(piece), Node::StrText | Node::LineEnd) {
                 return self.unsupported(node);
             }
             let token = self.names.first_token(piece);
-            hype_syntax::unescape(self.names.token_text(token), &mut self.text);
+            self.names.push_text(token, &mut self.text);
         }
         let text = self.names.program.symbols.intern(&self.text);
         self.constant(Value::Str(text), self.text_ref, node)

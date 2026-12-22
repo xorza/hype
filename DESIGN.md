@@ -215,7 +215,7 @@ unsafe {
 
 - There are no semicolons: a statement ends at the end of a line whose last token can end one: a name, a literal, `)`, `]`, `}`, `?`, `break`, `continue` or `return`. A line that ends with anything else continues: an operator, a comma, `=`, `=>`, `->`, `:` or an open bracket.
 - A line that starts with `.`, `)` or `]` continues the line before it. An `else` starts no line: it follows its `}`.
-- A comment runs from `//` to the end of its line. Lines of exactly three slashes, `///`, document the item, field or variant that follows them, and `//!` lines at the top of a file document the module; their text is Markdown. A `///` with nothing to document is an error. There is no other form.
+- A comment runs from `//` to the end of its line. Lines of exactly three slashes, `///`, document the item, field or variant that follows them, and `//!` lines at the top of a file document the module; their text is Markdown. Each stands on a line of its own, and a `///` stands above the attributes of what it documents. A `///` with nothing to document is an error. There is no other form.
 - Operators and their precedence are Rust's, without `as`. Comparisons do not chain: `a < b < c` is an error. An assignment is an expression of type `()`.
 - The last expression of a block is its value.
 - What is written first runs first: the operands of an operator, the arguments of a call and the fields of a struct value are evaluated left to right. `a += b` reads `a` before `b` runs, as `a = a + b` does.
@@ -588,7 +588,7 @@ print("{ and } cost $5")                // a brace and a dollar alone are text
 print("\${name}")                       // the text ${name}
 ```
 
-- Text of several lines is a block between two `"""`: the opening one ends its line, the closing one stands first on its own line, and the white space before the closing one is removed from every line. A block is raw: it has no escapes. `${name}` substitutes, as in a string. A text that holds `"""` takes four quotes or more.
+- Text of several lines is a block between two `"""`: the opening one ends its line, the closing one stands first on its own line, and the white space before the closing one is removed from every line. The text has the line ends between its lines, one byte each whichever the file has, and none at its end. A line that starts with other white space is an error, unless it holds nothing. A block is raw: it has no escapes. `${name}` substitutes, as in a string. A text that holds `"""` takes four quotes or more.
 - A string closes on the line it opens on. Its escapes are Rust's, `\n`, `\r`, `\t`, `\\`, `\"`, `\'`, `\0`, `\xNN` and `\u{...}`, and `\$`, which keeps a `${` text.
 - A character is written `'a'`, with the same escapes. Its type is `char`: one Unicode scalar value, stored in four bytes, compared as its number is, and turned into a `u32` only by `u32.from(c)`. `char.from(n)` panics on a number that is no character, where `char.checked_from(n)` is `None`.
 - Substitutions are checked at compile time.

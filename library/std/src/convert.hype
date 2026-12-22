@@ -1,6 +1,6 @@
-// Turning a value of one type into another.
+//! Turning a value of one type into another.
 
-// A conversion that cannot fail, which `?` makes of an error.
+/// A conversion that cannot fail, which `?` makes of an error.
 @lang(from)
 pub trait From[T] {
     fn from(value: T) -> Self

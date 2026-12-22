@@ -3,3 +3,6 @@ unsafe true
 5 = 6
 name = "a" extra
 fn = 1
+/// Of the line below.
+name = "a.b"
+//! Of the manifest.

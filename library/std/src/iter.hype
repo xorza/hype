@@ -1,6 +1,6 @@
-// Values one after another.
+//! Values one after another.
 
-// What gives the values, one a call, until it gives `None`: what `for` goes through.
+/// What gives the values, one a call, until it gives `None`: what `for` goes through.
 @lang(iterator)
 pub trait Iterator {
     type Item
@@ -8,7 +8,7 @@ pub trait Iterator {
     fn next(self: &mut Self) -> Option[Self.Item]
 }
 
-// What `for` makes an `Iterator` of first.
+/// What `for` makes an `Iterator` of first.
 @lang(into_iterator)
 pub trait IntoIterator {
     type IntoIter

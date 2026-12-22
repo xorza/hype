@@ -1,0 +1,36 @@
+/// Of a use.
+use world.map
+
+/// Of a list, whose field and whose end have none.
+struct List {
+    len: u8, /// after the field
+    /// Of a condition.
+    comptime if BIG { more: u8 }
+    /// at the end
+}
+
+//! Below an item.
+
+enum Empty {
+    A
+    /// at the end of variants
+}
+
+fn f(
+    /// Of a parameter.
+    a: i32) { }
+
+@test
+/// Below an attribute.
+fn below() { }
+
+fn body() {
+    /// Of a statement,
+    /// of two lines.
+    let x = 1
+    x /// after a value
+    let y = "${x /// in a string}"
+    /// at a block's end
+}
+
+/// at the end of the file

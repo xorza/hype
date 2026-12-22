@@ -10,6 +10,12 @@ err_lines.hype:3:1: error: expected a key, found a number
 err_lines.hype:4:12: error: expected the end of the line, found a name
 name = "a" extra
            ^^^^^
+err_lines.hype:6:1: error: expected a key, found documentation
+/// Of the line below.
+^^^^^^^^^^^^^^^^^^^^^^
+err_lines.hype:8:1: error: `//!` stands at the top of a file, above everything else
+//! Of the manifest.
+^^^^^^^^^^^^^^^^^^^^
 
 Manifest
   entries:
@@ -23,3 +29,7 @@ Manifest
           StrText a
     Entry key=fn
       value: Int 1
+    Entry key=name
+      value: Str
+        pieces:
+          StrText a.b

@@ -93,7 +93,7 @@ impl Escape {
 
 /// Appends the text a `StrText` token stands for to `out`, each escape as its character.
 /// `text` is the token's whole text, in a tree with no error, so every escape in it is whole.
-pub fn unescape(text: &str, out: &mut String) {
+pub(crate) fn unescape(text: &str, out: &mut String) {
     let mut rest = 0;
     while let Some(backslash) = text[rest..].find('\\') {
         let start = rest + backslash;

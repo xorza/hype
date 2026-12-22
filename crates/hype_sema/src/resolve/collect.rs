@@ -21,7 +21,8 @@ impl Collector<'_> {
     pub(crate) fn run(&mut self) {
         for module in self.program.modules.ids() {
             let file = self.program.modules[module].file;
-            let Node::File { items } = self.program.asts[file].node(self.program.asts[file].root())
+            let Node::File { items, .. } =
+                self.program.asts[file].node(self.program.asts[file].root())
             else {
                 unreachable!("a module's tree is `Ast::parse`'s");
             };

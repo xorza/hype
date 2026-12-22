@@ -31,6 +31,12 @@ fn main() {
     unsafe { debug_str("hello") }
     unsafe { debug_str("") }
     print("tab\there, \"quoted\", 'single', back\\slash, \u{e9}\x41, \${kept} and $5")
+    print("""
+        {
+          "path": "C:\new"
+
+        }\n
+        """)
     let s = "same"
     let t = s
     print(t)

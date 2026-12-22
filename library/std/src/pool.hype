@@ -1,41 +1,41 @@
-// An allocator over the pages a system maps: a block of 16 to 2048 bytes, a power of two, cut
-// from a run of 64 KiB, and anything larger its own pages, as a size-class allocator such
-// as mimalloc or jemalloc does with its small sizes.
+//! An allocator over the pages a system maps: a block of 16 to 2048 bytes, a power of two, cut
+//! from a run of 64 KiB, and anything larger its own pages, as a size-class allocator such
+//! as mimalloc or jemalloc does with its small sizes.
 
-// What maps pages and unmaps them: a system, or a test.
+/// What maps pages and unmaps them: a system, or a test.
 pub trait Pages {
-    // `size` bytes, a multiple of 4096, at a multiple of 4096, or `None` where there are
-    // no more.
+    /// `size` bytes, a multiple of 4096, at a multiple of 4096, or `None` where there are
+    /// no more.
     unsafe fn map(self: &mut Self, size: usize) -> Option[*mut u8]
 
-    // Gives back the pages `map` gave, of the size it was asked.
+    /// Gives back the pages `map` gave, of the size it was asked.
     unsafe fn unmap(self: &mut Self, pointer: *mut u8, size: usize)
 }
 
-// The size of a page, and what the pool aligns to at most.
+/// The size of a page, and what the pool aligns to at most.
 pub comptime PAGE = 4096_usize
 
-// The bytes of a run, which the blocks of one size are cut from.
+/// The bytes of a run, which the blocks of one size are cut from.
 comptime RUN = 65536_usize
 
-// The smallest block, which holds the link to the next free one.
+/// The smallest block, which holds the link to the next free one.
 comptime BLOCK_MIN = 16_usize
 
-// The largest block: anything larger is its own pages.
+/// The largest block: anything larger is its own pages.
 comptime BLOCK_MAX = 2048_usize
 
-// The blocks of each size, `BLOCK_MIN` doubled `class` times, that are free: each holds the
-// next, the last `None`.
+/// The blocks of each size, `BLOCK_MIN` doubled `class` times, that are free: each holds the
+/// next, the last `None`.
 pub struct Pool[P] { pages: P, free: Array[Option[*mut u8], 8] }
 
 impl[P: Pages] Pool[P] {
-    // A pool that holds no page yet.
+    /// A pool that holds no page yet.
     pub fn new(pages: P) -> Pool[P] {
         Pool(pages: pages.move(), free: [None, None, None, None, None, None, None, None])
     }
 
-    // `size` bytes at a multiple of `align`, or `None` where the pages have no more or
-    // `align` is no power of two of `PAGE` at most.
+    /// `size` bytes at a multiple of `align`, or `None` where the pages have no more or
+    /// `align` is no power of two of `PAGE` at most.
     pub unsafe fn alloc(self: &mut Self, size: usize, align: usize) -> Option[*mut u8] {
         if align == 0 || align & (align - 1) != 0 || align > PAGE {
             return None
@@ -68,10 +68,10 @@ impl[P: Pages] Pool[P] {
         }
     }
 
-    // What it maps its pages with.
+    /// What it maps its pages with.
     pub fn pages(self: &Self) -> &P { &self.pages }
 
-    // Gives back what `alloc` gave, of the size and the alignment it was asked.
+    /// Gives back what `alloc` gave, of the size and the alignment it was asked.
     pub unsafe fn free(self: &mut Self, pointer: *mut u8, size: usize, align: usize) {
         let wanted = if size > align { size } else { align }
         if wanted > BLOCK_MAX {
@@ -81,7 +81,7 @@ impl[P: Pages] Pool[P] {
         }
     }
 
-    // Makes `block`, of the class `class`, the first free one of its class.
+    /// Makes `block`, of the class `class`, the first free one of its class.
     unsafe fn push(self: &mut Self, class: usize, block: *mut u8) {
         let link: *mut Option[*mut u8] = block.cast()
         unsafe { *link = self.free[class] }
@@ -89,7 +89,7 @@ impl[P: Pages] Pool[P] {
     }
 }
 
-// The class of the smallest block that holds `wanted` bytes, `BLOCK_MAX` at most.
+/// The class of the smallest block that holds `wanted` bytes, `BLOCK_MAX` at most.
 fn class_of(wanted: usize) -> usize {
     mut class = 0_usize
     while block_of(class) < wanted {
@@ -98,12 +98,12 @@ fn class_of(wanted: usize) -> usize {
     class
 }
 
-// The bytes of a block of the class `class`.
+/// The bytes of a block of the class `class`.
 fn block_of(class: usize) -> usize {
     BLOCK_MIN << class
 }
 
-// The bytes of the whole pages `wanted` bytes take.
+/// The bytes of the whole pages `wanted` bytes take.
 fn pages_of(wanted: usize) -> usize {
     (wanted + PAGE - 1) / PAGE * PAGE
 }

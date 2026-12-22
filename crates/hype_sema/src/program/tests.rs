@@ -835,7 +835,7 @@ fn a_module_is_parsed_as_it_is_added() {
     let main_ast = program.ast(program.module(main).file());
     assert!(matches!(
         main_ast.node(main_ast.root()),
-        Node::File { items } if items.len() == 1
+        Node::File { items, .. } if items.len() == 1
     ));
     assert_eq!(main_ast.errors(), []);
     assert_eq!(program.ast(program.module(map).file()).errors().len(), 1);

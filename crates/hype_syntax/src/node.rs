@@ -278,8 +278,11 @@ macro_rules! nodes {
 }
 
 nodes! {
-    /// A source file: its items.
-    File { items: NodeList },
+    /// A source file: the `//!` lines at its top and its items.
+    File { docs: NodeList, items: NodeList },
+    /// A line of documentation, a `///` or a `//!` one. Those of an item, a field or a variant
+    /// are its `docs`, and stand before its first token.
+    Doc,
     /// A manifest: its lines.
     Manifest { entries: NodeList },
     /// `key = value`, a line of a manifest. `key` is a name or a keyword, as `unsafe`.
@@ -289,6 +292,7 @@ nodes! {
     Attribute { value: NodeId },
     /// A function with a body, or without one in a trait, an effect or after `extern`.
     Fn {
+        docs: NodeList,
         attributes: NodeList,
         visibility: Visibility,
         asyncness: Asyncness,
@@ -318,6 +322,7 @@ nodes! {
     /// `comptime N: usize`, a generic parameter that is a value.
     ValueParam { name: TokenId, ty: NodeId },
     Struct {
+        docs: NodeList,
         attributes: NodeList,
         visibility: Visibility,
         name: TokenId,
@@ -326,19 +331,21 @@ nodes! {
     },
     /// `pub name: String`, in a struct or a variant. `name` is an expression, a plain name
     /// outside a `comptime for`.
-    FieldDecl { attributes: NodeList, visibility: Visibility, name: NodeId, ty: NodeId },
+    FieldDecl { docs: NodeList, attributes: NodeList, visibility: Visibility, name: NodeId, ty: NodeId },
     /// The braces of a `comptime if` or `comptime for` in a struct, and the members inside.
     Members { members: NodeList },
     Enum {
+        docs: NodeList,
         attributes: NodeList,
         visibility: Visibility,
         name: TokenId,
         generics: NodeList,
         variants: NodeList,
     },
-    Variant { attributes: NodeList, name: TokenId, fields: NodeList },
+    Variant { docs: NodeList, attributes: NodeList, name: TokenId, fields: NodeList },
     /// `trait Ord: Eq { … }`: `bounds` is what follows the colon, traits joined by `+`.
     Trait {
+        docs: NodeList,
         attributes: NodeList,
         visibility: Visibility,
         name: TokenId,
@@ -348,8 +355,9 @@ nodes! {
     },
     /// `type Output` in a trait, `type Output = Vec2` in an `impl` of one. `type` is no
     /// keyword: a name, before another.
-    AssocType { name: TokenId, ty: Option<NodeId> },
+    AssocType { docs: NodeList, name: TokenId, ty: Option<NodeId> },
     Effect {
+        docs: NodeList,
         attributes: NodeList,
         visibility: Visibility,
         name: TokenId,
@@ -358,6 +366,7 @@ nodes! {
     },
     /// `impl[T] Trait for Type { … }`, or without `Trait for`, and `unsafe impl`.
     Impl {
+        docs: NodeList,
         attributes: NodeList,
         safety: Safety,
         generics: NodeList,
@@ -371,7 +380,7 @@ nodes! {
     /// `let pattern: ty = value`, and `mut name = value`, whose pattern is a `MutBind`.
     Let { pattern: NodeId, ty: Option<NodeId>, value: NodeId },
     /// `comptime N = 64_usize`
-    ComptimeLet { visibility: Visibility, name: TokenId, ty: Option<NodeId>, value: NodeId },
+    ComptimeLet { docs: NodeList, visibility: Visibility, name: TokenId, ty: Option<NodeId>, value: NodeId },
     Defer { value: NodeId },
 
     /// A name.
@@ -381,10 +390,12 @@ nodes! {
     Char,
     True,
     False,
-    /// A string: `StrText` and `Subst` pieces between its quotes.
+    /// A string or a block: `StrText`, `LineEnd` and `Subst` pieces between its quotes.
     Str { pieces: NodeList },
     StrText,
-    /// `{value:spec}` in a string.
+    /// A line end of a block that its text has.
+    LineEnd,
+    /// `${value:spec}`
     Subst { value: NodeId, spec: Option<TokenId> },
     /// `()`
     Unit,

@@ -1,4 +1,4 @@
-// The functions of macOS's system library the library calls, by the names C has them under.
+//! The functions of macOS's system library the library calls, by the names C has them under.
 
 pub unsafe extern fn __error() -> *mut i32
 pub unsafe extern fn clock_gettime_nsec_np(clock: i32) -> u64

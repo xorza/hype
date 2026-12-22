@@ -27,7 +27,7 @@ import subprocess
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
 
 UNARY = {
@@ -132,7 +132,7 @@ class Dumper:
                 line += f" {name}={BINARY[op]}"
             else:
                 assert ty in ("NodeId", "Option<NodeId>", "NodeList"), f"{kind}.{name}: {ty}"
-        if not fields and kind != "Unit":
+        if not fields and kind not in ("Unit", "LineEnd"):
             line += " " + self.slice(el)
         self.out.append(line)
 
@@ -254,10 +254,10 @@ def check_source_grammar(config: Path, root: Path, cases: list[Path], table) -> 
     failed = 0
     for case in cases:
         xml = parse(config, "-x", str(case))
-        tree = ET.fromstring(xml).find("source/file")
         root_kind = "Manifest" if case.parent.name == "manifest" else "File"
         dumper = Dumper(table, case.read_bytes(), root_kind)
         try:
+            tree = ET.fromstring(xml).find("source/file")
             if tree.find(".//ERROR") is not None or "MISSING" in xml:
                 raise AssertionError("the tree holds an ERROR or a MISSING node")
             dumper.dump(tree, 0, None)
@@ -273,7 +273,7 @@ def check_source_grammar(config: Path, root: Path, cases: list[Path], table) -> 
                     f"line {at + 1}:\n  grammar:  {got_lines[at:at + 3]}\n"
                     f"  compiler: {want_lines[at:at + 3]}"
                 )
-        except (AssertionError, KeyError, ValueError) as error:
+        except (AssertionError, KeyError, ValueError, ET.ParseError) as error:
             failed += 1
             print(f"FAIL  {case.relative_to(root)}: {error}")
     print(f"tree-sitter-hype: {len(cases) - failed} of {len(cases)} trees match the compiler's")
@@ -303,11 +303,12 @@ TEXTMATE_MIR = "vscode/syntaxes/hype-mir.tmLanguage.json"
 # token before or after, so a name none of these place is not checked.
 SOURCE_EXPECTATIONS = r"""
 (comment) @p00.comment.line.double-slash
+(doc) @p00.comment.line.documentation
 (escape) @p00.constant.character.escape
 (fmt_spec) @p01.constant.other.placeholder
 (subst "${" @p01.punctuation.section.interpolation "}" @p01.punctuation.section.interpolation)
 (subst value: (_) @all.meta.embedded.line)
-(str_text) @p02.string.quoted.double
+(str_text) @p02.string.quoted
 (str "\"" @p02.punctuation.definition.string)
 (char) @p02.string.quoted.single
 (int) @p02.constant.numeric.integer
@@ -362,6 +363,7 @@ TREE_EXPECTATIONS = r"""
 (attribute value: (value) @p01.constant.other)
 ((node kind: (kind) @_kind text: (text) @p01.constant.numeric) (#any-of? @_kind "Int" "Float"))
 ((node kind: (kind) @_kind text: (text) @p01.string.unquoted) (#any-of? @_kind "StrText" "Char"))
+((node kind: (kind) @_kind text: (text) @p01.comment.line.documentation) (#eq? @_kind "Doc"))
 ((node kind: (kind) @_kind text: (text) @p01.constant.language.boolean)
   (#any-of? @_kind "True" "False"))
 ((node kind: (kind) @_kind text: (text) @p01.keyword.control) (#any-of? @_kind "Break" "Continue"))
@@ -513,6 +515,16 @@ def check_tokenizer(registry_type) -> int:
                 "contentName": "BODY",
                 "patterns": [{"match": ">", "name": "NOT_END"}, {"include": "$self"}],
             },
+            {"begin": "(x+)", "end": "\\1y", "name": "RUN"},
+            {
+                "match": "(\\[.*)\\]",
+                "captures": {
+                    "1": {
+                        "name": "PART",
+                        "patterns": [{"begin": "\\[", "end": "\\]", "name": "OPEN"}],
+                    }
+                },
+            },
         ],
     }
     two = {"scopeName": "source.two", "patterns": [{"include": "source.one"}]}
@@ -538,6 +550,10 @@ def check_tokenizer(registry_type) -> int:
                 ],
             ],
         ),
+        # An end that repeats what the begin took.
+        ("source.one", "xxbxyxxyb", [[("RUN",)] * 8 + [("B",)]]),
+        # A capture's patterns see nothing past it, and what they leave open ends with it.
+        ("source.one", "[a]b", [[("PART", "OPEN")] * 2 + [(), ("B",)]]),
         # Another grammar's rules, through its scope name.
         ("source.two", "a", [[("A",)]]),
     ]
@@ -632,8 +648,12 @@ def main():
     corpus = Corpus(editors.parent)
     table = node_table((corpus.syntax / "src/node.rs").read_text())
     grammars = ["", "-ast", "-hir", "-mir"]
-    failed = sum(check_generated(editors / f"tree-sitter-hype{name}") for name in grammars)
-    failed += check_word_lists(editors, corpus, table)
+    # The slowest check, beside all the others.
+    pool = ThreadPoolExecutor()
+    generated = [
+        pool.submit(check_generated, editors / f"tree-sitter-hype{name}") for name in grammars
+    ]
+    failed = check_word_lists(editors, corpus, table)
     # The CLI finds a grammar in the folders its configuration names, and warns where there is none.
     with tempfile.TemporaryDirectory() as folder:
         config = Path(folder) / "config.json"
@@ -647,6 +667,7 @@ def main():
         failed += check_parses(config, corpus.root, "tree-sitter-hype-mir", corpus.mirs)
         failed += check_tokenizer(Registry)
         failed += check_textmate(config, editors, corpus, Registry)
+    failed += sum(check.result() for check in generated)
     sys.exit(1 if failed else 0)
 
 

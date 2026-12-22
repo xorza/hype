@@ -5,9 +5,12 @@ use hype_source::Span;
 
 use crate::error::{SyntaxError, SyntaxErrorKind};
 use crate::escape::Escape;
+use crate::lexer::block::Block;
 use crate::number::Number;
 use crate::token::TokenKind;
 use crate::tokens::Tokens;
+
+mod block;
 
 /// One run over a text, from its first byte to `Eof`.
 pub(crate) struct Lexer<'t, 'e> {
@@ -17,21 +20,28 @@ pub(crate) struct Lexer<'t, 'e> {
     errors: &'e mut Vec<SyntaxError>,
 }
 
-/// What the bytes at `pos` are part of. `open` is the offset of the string's opening quote, for
-/// the error where its line ends first.
+/// What the bytes at `pos` are part of.
 #[derive(Clone, Copy)]
 enum Mode {
     Code,
-    /// A string's text.
-    Text {
-        open: usize,
-    },
-    /// A substitution in a string, with `depth` brackets open inside it. `DESIGN.md` allows no
-    /// string inside one, so a mode does not nest.
+    /// The text of a string or a block.
+    Text(Quoted),
+    /// A substitution, with `depth` brackets open inside it. `DESIGN.md` allows no string
+    /// inside one, so a mode does not nest.
     Subst {
-        open: usize,
+        of: Quoted,
         depth: u32,
     },
+}
+
+/// What a text stands in.
+#[derive(Clone, Copy)]
+enum Quoted {
+    /// A string, whose opening quote is at `open`, for the error where its line ends first.
+    Str {
+        open: usize,
+    },
+    Block(Block),
 }
 
 impl<'t, 'e> Lexer<'t, 'e> {
@@ -52,18 +62,27 @@ impl<'t, 'e> Lexer<'t, 'e> {
         let mut is_string_cut = false;
         // Every turn but the one that cuts a string off takes a byte or ends the loop.
         loop {
-            if let Mode::Text { open } = lexer.mode {
-                if lexer.is_at_line_end() {
+            if let Mode::Text(quoted) = lexer.mode {
+                if let Quoted::Str { open } = quoted
+                    && lexer.is_at_line_end()
+                {
                     lexer.end_open_string(open, lexer.pos);
                     is_string_cut = true;
                     continue;
                 }
             } else {
                 let line_end = lexer.skip_trivia();
-                if let Mode::Subst { open, .. } = lexer.mode
+                if let Mode::Subst { of, .. } = lexer.mode
                     && (line_end.is_some() || lexer.is_at_end())
                 {
-                    lexer.end_open_string(open, line_end.unwrap_or(text.len()));
+                    let line_end = line_end.unwrap_or(text.len());
+                    match of {
+                        Quoted::Str { open } => lexer.end_open_string(open, line_end),
+                        Quoted::Block(block) => {
+                            lexer.cut_subst(block, &tokens, line_end);
+                            continue;
+                        }
+                    }
                     is_string_cut = true;
                 }
                 let closes_statement = is_string_cut
@@ -81,6 +100,10 @@ impl<'t, 'e> Lexer<'t, 'e> {
                 }
             }
             let start = lexer.pos;
+            if lexer.is_misplaced_doc(&tokens) {
+                lexer.pos = lexer.line_end(start);
+                continue;
+            }
             let kind = lexer.token();
             debug_assert!(lexer.pos > start);
             tokens.push(kind, start);
@@ -97,8 +120,26 @@ impl<'t, 'e> Lexer<'t, 'e> {
             | TokenKind::StrEnd
             | TokenKind::SubstClose => return start + 1,
             TokenKind::SubstOpen => return start + 2,
-            TokenKind::StrText => Mode::Text { open: 0 },
-            TokenKind::FmtSpec => Mode::Subst { open: 0, depth: 0 },
+            TokenKind::BlockStart | TokenKind::BlockEnd => {
+                let count = Block::quotes_at(text, index::to_usize(start));
+                return start + index::from_usize(count);
+            }
+            TokenKind::BlockText => {
+                return index::from_usize(Block::text_end(text, index::to_usize(start)));
+            }
+            TokenKind::BlockLine => {
+                let is_return = text.as_bytes()[index::to_usize(start)] == b'\r';
+                return start + 1 + u32::from(is_return);
+            }
+            // A string in a substitution of a block.
+            TokenKind::Invalid if text.as_bytes()[index::to_usize(start)] == b'"' => {
+                return index::from_usize(Block::str_end(text, index::to_usize(start)));
+            }
+            TokenKind::StrText => Mode::Text(Quoted::Str { open: 0 }),
+            TokenKind::FmtSpec => Mode::Subst {
+                of: Quoted::Str { open: 0 },
+                depth: 0,
+            },
             _ => Mode::Code,
         };
         let mut lexer = Lexer {
@@ -142,6 +183,60 @@ impl<'t, 'e> Lexer<'t, 'e> {
         self.mode = Mode::Code;
     }
 
+    /// Reports a substitution of `block` that its line's end at `line_end` cut, from the `${`,
+    /// the last one of `tokens`, and goes on with the block's text there.
+    fn cut_subst(&mut self, block: Block, tokens: &Tokens, line_end: usize) {
+        let open = tokens.last_start(TokenKind::SubstOpen);
+        let end = Block::line_text_end(self.text, line_end);
+        self.error(SyntaxErrorKind::UnterminatedSubst, open, end);
+        self.mode = Mode::Text(Quoted::Block(block));
+        self.pos = block.settled(self.text, end);
+    }
+
+    /// Whether documentation starts at `pos` where none may stand, which is reported: after
+    /// something else on its line, or a `//!` below anything else.
+    fn is_misplaced_doc(&mut self, tokens: &Tokens) -> bool {
+        if let Mode::Text(_) = self.mode {
+            return false;
+        }
+        let Some(kind) = self.doc_kind() else {
+            return false;
+        };
+        let line = self.text[..self.pos].rfind('\n').map_or(0, |end| end + 1);
+        let is_first = self.text[line..self.pos].trim_ascii().is_empty();
+        let error = if !is_first {
+            SyntaxErrorKind::DocAfterCode
+        } else if kind == TokenKind::ModuleDoc
+            && tokens
+                .last_kind()
+                .is_some_and(|last| last != TokenKind::ModuleDoc)
+        {
+            SyntaxErrorKind::ModuleDocBelow
+        } else {
+            return false;
+        };
+        self.error(error, self.pos, self.line_end(self.pos));
+        true
+    }
+
+    /// The documentation that starts at `pos`, if one does: `//!`, or three slashes and no
+    /// fourth.
+    fn doc_kind(&self) -> Option<TokenKind> {
+        let rest = &self.text.as_bytes()[self.pos..];
+        if rest.starts_with(b"//!") {
+            Some(TokenKind::ModuleDoc)
+        } else if rest.starts_with(b"///") && rest.get(3) != Some(&b'/') {
+            Some(TokenKind::Doc)
+        } else {
+            None
+        }
+    }
+
+    /// Where the text of the line that `from` is on ends, before its line end.
+    fn line_end(&self, from: usize) -> usize {
+        Block::line_text_end(self.text, Block::line_break(self.text, from))
+    }
+
     /// Skips blanks, line ends and comments, and returns the first line end passed.
     fn skip_trivia(&mut self) -> Option<usize> {
         let mut line_end = None;
@@ -152,12 +247,8 @@ impl<'t, 'e> Lexer<'t, 'e> {
                     line_end.get_or_insert(self.pos);
                     self.pos += 1;
                 }
-                b'/' if self.byte_at(self.pos + 1) == Some(b'/') => {
-                    let rest = &self.text.as_bytes()[self.pos..];
-                    self.pos += rest
-                        .iter()
-                        .position(|&byte| byte == b'\n')
-                        .unwrap_or(rest.len());
+                b'/' if self.byte_at(self.pos + 1) == Some(b'/') && self.doc_kind().is_none() => {
+                    self.pos = self.line_end(self.pos);
                 }
                 _ => break,
             }
@@ -169,16 +260,93 @@ impl<'t, 'e> Lexer<'t, 'e> {
     fn token(&mut self) -> TokenKind {
         match self.mode {
             Mode::Code => {
-                if self.byte() == Some(b'"') {
-                    self.mode = Mode::Text { open: self.pos };
+                if self.byte() != Some(b'"') {
+                    self.code()
+                } else if Block::quotes_at(self.text, self.pos) >= Block::QUOTES_MIN {
+                    self.block()
+                } else {
+                    self.mode = Mode::Text(Quoted::Str { open: self.pos });
                     self.pos += 1;
                     TokenKind::StrStart
-                } else {
-                    self.code()
                 }
             }
-            Mode::Text { open } => self.string_piece(open),
-            Mode::Subst { open, depth } => self.subst(open, depth),
+            Mode::Text(Quoted::Str { open }) => self.string_piece(open),
+            Mode::Text(Quoted::Block(block)) => self.block_piece(block),
+            Mode::Subst { of, depth } => self.subst(of, depth),
+        }
+    }
+
+    /// The quotes that open a block, and the way to its first piece.
+    fn block(&mut self) -> TokenKind {
+        let open = self.pos;
+        let opened = Block::open(self.text, open);
+        let text = opened.stray;
+        if !text.is_empty() {
+            self.error(SyntaxErrorKind::TextAfterBlockStart, text.start, text.end);
+        }
+        self.pos = opened.first;
+        if let Some(block) = opened.block {
+            self.mode = Mode::Text(Quoted::Block(block));
+            self.check_block_line(block);
+        } else {
+            let end = open + Block::quotes_at(self.text, open);
+            self.error(SyntaxErrorKind::UnterminatedBlock, open, end);
+        }
+        TokenKind::BlockStart
+    }
+
+    fn block_piece(&mut self, block: Block) -> TokenKind {
+        if self.pos == block.close {
+            let count = Block::quotes_at(self.text, self.pos);
+            if count > block.quotes {
+                self.error(SyntaxErrorKind::QuotesInBlock, self.pos, self.pos + count);
+            }
+            self.pos += count;
+            self.mode = Mode::Code;
+            return TokenKind::BlockEnd;
+        }
+        if self.is_at_block_line_end() {
+            let line_end = self.pos + usize::from(self.byte() == Some(b'\r'));
+            self.pos = block.line_start(self.text, line_end + 1);
+            self.check_block_line(block);
+            return TokenKind::BlockLine;
+        }
+        if self.text[self.pos..].starts_with("${") {
+            self.pos += 2;
+            self.mode = Mode::Subst {
+                of: Quoted::Block(block),
+                depth: 0,
+            };
+            return TokenKind::SubstOpen;
+        }
+        let end = Block::text_end(self.text, self.pos);
+        let mut at = self.pos;
+        while let Some(quote) = self.text[at..end].find('"') {
+            let start = at + quote;
+            let count = Block::quotes_at(self.text, start);
+            at = start + count;
+            if count >= block.quotes {
+                self.error(SyntaxErrorKind::QuotesInBlock, start, at);
+            }
+        }
+        self.pos = block.settled(self.text, end);
+        TokenKind::BlockText
+    }
+
+    fn is_at_block_line_end(&self) -> bool {
+        self.byte() == Some(b'\n')
+            || self.byte() == Some(b'\r') && self.byte_at(self.pos + 1) == Some(b'\n')
+    }
+
+    /// Reports the line of `block` that `pos` starts the text of where the white space it
+    /// starts with is not the block's.
+    fn check_block_line(&mut self, block: Block) {
+        if self.pos != block.close
+            && !self.is_at_block_line_end()
+            && !block.is_indented(self.text, self.pos)
+        {
+            let end = self.line_end(self.pos);
+            self.error(SyntaxErrorKind::BlockIndent, self.pos, end);
         }
     }
 
@@ -191,7 +359,10 @@ impl<'t, 'e> Lexer<'t, 'e> {
             }
             Some(b'$') if self.byte_at(self.pos + 1) == Some(b'{') => {
                 self.pos += 2;
-                self.mode = Mode::Subst { open, depth: 0 };
+                self.mode = Mode::Subst {
+                    of: Quoted::Str { open },
+                    depth: 0,
+                };
                 return TokenKind::SubstOpen;
             }
             _ => {}
@@ -216,8 +387,14 @@ impl<'t, 'e> Lexer<'t, 'e> {
         self.pos = escape.end;
     }
 
-    fn subst(&mut self, open: usize, depth: u32) -> TokenKind {
+    fn subst(&mut self, of: Quoted, depth: u32) -> TokenKind {
         match (self.byte(), depth) {
+            (Some(b'"'), _) if let Quoted::Block(_) = of => {
+                let start = self.pos;
+                self.pos = Block::str_end(self.text, start);
+                self.error(SyntaxErrorKind::StrInSubst, start, self.pos);
+                TokenKind::Invalid
+            }
             (Some(b'"'), _) => {
                 // The parser reports the `}` that is missing.
                 self.pos += 1;
@@ -226,7 +403,10 @@ impl<'t, 'e> Lexer<'t, 'e> {
             }
             (Some(b'}'), 0) => {
                 self.pos += 1;
-                self.mode = Mode::Text { open };
+                self.mode = Mode::Text(of);
+                if let Quoted::Block(block) = of {
+                    self.pos = block.settled(self.text, self.pos);
+                }
                 TokenKind::SubstClose
             }
             (Some(b':'), 0) => {
@@ -237,7 +417,7 @@ impl<'t, 'e> Lexer<'t, 'e> {
             }
             (Some(b'(' | b'[' | b'{'), _) => {
                 self.mode = Mode::Subst {
-                    open,
+                    of,
                     depth: depth + 1,
                 };
                 self.code()
@@ -245,7 +425,7 @@ impl<'t, 'e> Lexer<'t, 'e> {
             (Some(b')' | b']' | b'}'), _) => {
                 // A closing bracket with none open is the parser's to report.
                 self.mode = Mode::Subst {
-                    open,
+                    of,
                     depth: depth.saturating_sub(1),
                 };
                 self.code()
@@ -270,6 +450,10 @@ impl<'t, 'e> Lexer<'t, 'e> {
                 number.kind
             }
             b'\'' => self.char(),
+            b'/' if let Some(kind) = self.doc_kind() => {
+                self.pos = self.line_end(start);
+                kind
+            }
             _ => {
                 if let Some((kind, len)) = Self::mark(&self.text.as_bytes()[start..]) {
                     self.pos += len;

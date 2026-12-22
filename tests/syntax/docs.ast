@@ -1,0 +1,106 @@
+File
+  docs:
+    Doc //! What the module is for.
+    Doc //!
+    Doc //! A second paragraph.
+  items:
+    Struct visibility=Public name=Player
+      docs:
+        Doc /// A player of the game.
+        Doc /// It has two lines.
+      attributes:
+        Attribute
+          value: Call
+            callee: Name derive
+            args:
+              Name Copy
+      members:
+        FieldDecl visibility=Public
+          docs:
+            Doc /// Its name, as shown.
+          name: Name name
+          ty: Unary op=Ref
+            operand: Name Str
+        FieldDecl visibility=Private
+          name: Name hp
+          ty: Name i32
+        FieldDecl visibility=Private
+          docs:
+            Doc ///
+            Doc /// The line above has no text.
+          attributes:
+            Attribute
+              value: Name skip
+          name: Name level
+          ty: Name u8
+    Enum visibility=Private name=Shape
+      variants:
+        Variant name=Unit
+          docs:
+            Doc /// The unit circle.
+        Variant name=Square
+          fields:
+            FieldDecl visibility=Private
+              docs:
+                Doc /// Of each side.
+              name: Name side
+              ty: Name f64
+    Trait visibility=Private name=Area
+      docs:
+        Doc /// What has an area.
+      items:
+        AssocType name=Unit
+          docs:
+            Doc /// What it is measured in.
+        Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=area
+          docs:
+            Doc /// The area.
+          params:
+            Param mutability=Shared name=self
+              ty: Unary op=Ref
+                operand: Name Self
+          ret: Name f64
+    Impl safety=Safe
+      docs:
+        Doc /// Of a shape.
+      implemented: Name Area
+      ty: Name Shape
+      items:
+        AssocType name=Unit
+          docs:
+            Doc /// Square metres.
+          ty: Name f64
+        Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=area
+          docs:
+            Doc /// By the kind.
+          params:
+            Param mutability=Shared name=self
+              ty: Unary op=Ref
+                operand: Name Self
+          ret: Name f64
+          body: Block
+            statements:
+              Float 1.0
+    Effect visibility=Private name=Out
+      docs:
+        Doc /// Where text goes.
+      items:
+        Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=write
+          docs:
+            Doc /// Writes it.
+          params:
+            Param mutability=Shared name=self
+              ty: Unary op=Ref
+                operand: Name Self
+            Param mutability=Shared name=text
+              ty: Unary op=Ref
+                operand: Name Str
+    ComptimeLet visibility=Private name=COUNT
+      docs:
+        Doc /// The most of them.
+        Doc /// A blank line between changes nothing.
+      value: Int 3
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=main
+      docs:
+        Doc /// Starts it.
+      body: Block

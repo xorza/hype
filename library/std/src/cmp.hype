@@ -1,6 +1,6 @@
-// Comparing values.
+//! Comparing values.
 
-// Values that are equal or not: `==` and `!=`.
+/// Values that are equal or not: `==` and `!=`.
 @lang(eq)
 pub trait Eq {
     fn eq(self: &Self, other: &Self) -> bool
@@ -8,7 +8,7 @@ pub trait Eq {
     fn ne(self: &Self, other: &Self) -> bool { !self.eq(other) }
 }
 
-// Where one value stands beside another.
+/// Where one value stands beside another.
 @lang(ordering)
 pub enum Ordering { Less, Equal, Greater }
 
@@ -31,8 +31,8 @@ impl Eq for Ordering {
     }
 }
 
-// Values in one order, each of which is equal to itself: `<`, `<=`, `>` and `>=`. A float has
-// none, as a NaN is not equal to itself.
+/// Values in one order, each of which is equal to itself: `<`, `<=`, `>` and `>=`. A float has
+/// none, as a NaN is not equal to itself.
 @lang(ord)
 pub trait Ord: Eq {
     fn cmp(self: &Self, other: &Self) -> Ordering

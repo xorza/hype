@@ -1,3 +1,4 @@
+use alloc::string::String;
 use alloc::vec::Vec;
 
 use hype_collections::index;
@@ -671,6 +672,93 @@ fn a_substitution_holds_brackets_and_a_format() {
             (K::Char, "'}'"),
             (K::SubstClose, "}"),
             (K::StrEnd, "\""),
+        ]
+    );
+}
+
+/// The text a string's pieces stand for, all of it text.
+fn text_of(text: &str) -> String {
+    let mut errors = Vec::new();
+    let tokens = Tokens::lex(text, &mut errors);
+    assert_eq!(errors, [], "{text:?}");
+    let mut out = String::new();
+    for id in tokens.ids() {
+        if let K::StrText | K::BlockText | K::BlockLine = tokens.get(id).kind {
+            tokens.push_text(text, id, &mut out);
+        }
+    }
+    out
+}
+
+#[test]
+fn a_block_is_its_lines_less_the_white_space_of_the_last() {
+    // A line end is one byte in the text, whichever the file has.
+    let written = "\"\"\"\r\n  a\r\n\r\n   b \r\n  \"\"\".len";
+    assert_eq!(
+        tokens(written),
+        [
+            (K::BlockStart, "\"\"\""),
+            (K::BlockText, "a"),
+            (K::BlockLine, "\r\n"),
+            (K::BlockLine, "\r\n"),
+            (K::BlockText, " b "),
+            (K::BlockEnd, "\"\"\""),
+            (K::Dot, "."),
+            (K::Ident, "len"),
+        ]
+    );
+    let cases = [
+        (written, "a\n\n b "),
+        ("\"\"\"\n\"\"\"", ""),
+        // A line with less white space than the block is empty where it holds nothing else.
+        ("\"\"\"\n \n  \"\"\"", ""),
+        ("\"\"\" \t\n\n\n\"\"\"", "\n"),
+        ("\"\"\"\n\ta\n\t\"\"\"", "a"),
+        ("\"\"\"\n    a\n  b\n  \"\"\"", "  a\nb"),
+        // Nothing in it is an escape, a comment or documentation.
+        (
+            "\"\"\"\n\\n \\$ // /// $ \"\"\n\"\"\"",
+            "\\n \\$ // /// $ \"\"",
+        ),
+        // Four quotes hold three, on a line's start too.
+        ("\"\"\"\"\n\"\"\"\n\"\"\"\"", "\"\"\""),
+    ];
+    for (written, text) in cases {
+        assert_eq!(text_of(written), text, "{written:?}");
+    }
+    // Its end closes a statement, and two quotes open no block.
+    assert_eq!(
+        kinds("\"\"\"\n\"\"\"\n\"\""),
+        [
+            K::BlockStart,
+            K::BlockEnd,
+            K::Newline,
+            K::StrStart,
+            K::StrEnd
+        ]
+    );
+}
+
+#[test]
+fn documentation_is_a_token_a_line() {
+    assert_eq!(
+        tokens("//! a\r\n//!\n// b\n  /// c //\n///\n//// d\nx"),
+        [
+            (K::ModuleDoc, "//! a"),
+            (K::ModuleDoc, "//!"),
+            (K::Doc, "/// c //"),
+            (K::Doc, "///"),
+            (K::Ident, "x"),
+        ]
+    );
+    // One that stands elsewhere is reported, and passed as a comment is.
+    let (pairs, errors) = lex("x /// a\n//! b");
+    assert_eq!(pairs, [(K::Ident, "x"), (K::Newline, "\n")]);
+    assert_eq!(
+        errors,
+        [
+            error(SyntaxErrorKind::DocAfterCode, 2, 7),
+            error(SyntaxErrorKind::ModuleDocBelow, 8, 13)
         ]
     );
 }

@@ -1,4 +1,4 @@
-// Memory given back at once.
+//! Memory given back at once.
 
 use alloc.Alloc
 use alloc.Heap
@@ -6,27 +6,27 @@ use mem.align_of
 use mem.size_of
 use ops.Destroy
 
-// The bytes of the first run an arena cuts from, which each next one doubles.
+/// The bytes of the first run an arena cuts from, which each next one doubles.
 comptime RUN_MIN = 4096_usize
 
-// Memory of another allocator that many values share and that goes back at once where the
-// arena ends: what is freed before lies unused until then. Containers take a `&` to it, as
-// `Vec.new(&arena)`, so none outlives it.
+/// Memory of another allocator that many values share and that goes back at once where the
+/// arena ends: what is freed before lies unused until then. Containers take a `&` to it, as
+/// `Vec.new(&arena)`, so none outlives it.
 pub struct Arena[A = Heap] {
-    // Where it is in its runs, apart from the arena, as an allocator is lent with `&`.
+    /// Where it is in its runs, apart from the arena, as an allocator is lent with `&`.
     cursor: *mut Cursor,
     alloc: A,
 }
 
-// The run cut from now, its free bytes from `next` on, `left` of them.
+/// The run cut from now, its free bytes from `next` on, `left` of them.
 struct Cursor { run: Option[*mut Run], next: *mut u8, left: usize }
 
-// What stands at the start of each run: the one before it, and what it was asked with, its
-// bytes, these among them, and their alignment.
+/// What stands at the start of each run: the one before it, and what it was asked with, its
+/// bytes, these among them, and their alignment.
 struct Run { before: Option[*mut Run], size: usize, align: usize }
 
 impl[A: Alloc] Arena[A] {
-    // An arena that holds no run yet.
+    /// An arena that holds no run yet.
     pub fn new(alloc: A) -> Arena[A] {
         let block = alloc.alloc(size_of[Cursor](), align_of[Cursor]())
         let cursor: *mut Cursor = block.cast()
@@ -72,7 +72,7 @@ impl[A: Alloc] Alloc for Arena[A] {
         block
     }
 
-    // Its bytes go back with the arena's.
+    /// Its bytes go back with the arena's.
     unsafe fn free(self: &Self, pointer: *mut u8, size: usize, align: usize) { }
 }
 
@@ -93,7 +93,7 @@ impl[A: Alloc] Destroy for Arena[A] {
     }
 }
 
-// The first multiple of `align`, a power of two, from `offset` on.
+/// The first multiple of `align`, a power of two, from `offset` on.
 fn up_to(offset: usize, align: usize) -> usize {
     (offset + align - 1) & !(align - 1)
 }

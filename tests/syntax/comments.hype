@@ -1,6 +1,6 @@
 // A file of comments and one item.
 
-/// Not documentation yet.
+//// Four slashes are a comment too.
 fn f() { // after a token
     // alone
     a // after a statement

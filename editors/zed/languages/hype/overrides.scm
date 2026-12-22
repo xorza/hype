@@ -3,4 +3,7 @@
   (char)
 ] @string
 
-(comment) @comment.inclusive
+[
+  (comment)
+  (doc)
+] @comment.inclusive

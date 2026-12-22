@@ -1,0 +1,60 @@
+//! What the module is for.
+//!
+//! A second paragraph.
+
+// A comment between documents nothing.
+
+/// A player of the game.
+/// It has two lines.
+@derive(Copy)
+pub struct Player {
+    /// Its name, as shown.
+    pub name: &Str,
+    //// four slashes are a comment
+    hp: i32, // and so are two
+    ///
+    /// The line above has no text.
+    @skip
+    level: u8,
+}
+
+enum Shape {
+    /// The unit circle.
+    Unit,
+    Square {
+        /// Of each side.
+        side: f64,
+    },
+}
+
+/// What has an area.
+trait Area {
+    /// What it is measured in.
+    type Unit
+
+    /// The area.
+    fn area(self: &Self) -> f64
+}
+
+/// Of a shape.
+impl Area for Shape {
+    /// Square metres.
+    type Unit = f64
+
+    /// By the kind.
+    fn area(self: &Self) -> f64 { 1.0 }
+}
+
+/// Where text goes.
+effect Out {
+    /// Writes it.
+    fn write(self: &Self, text: &Str)
+}
+
+/// The most of them.
+
+/// A blank line between changes nothing.
+comptime COUNT = 3
+
+/// Starts it.
+fn main() { }

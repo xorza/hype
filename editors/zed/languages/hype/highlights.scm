@@ -116,6 +116,8 @@
 
 (comment) @comment
 
+(doc) @comment.doc
+
 [
   "("
   ")"

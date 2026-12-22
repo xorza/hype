@@ -1,15 +1,15 @@
-// The heap of an executable, which its `heap_alloc` and `heap_free` call: a pool over the
-// system's pages, in a block the runtime keeps, every byte zero as the program starts.
+//! The heap of an executable, which its `heap_alloc` and `heap_free` call: a pool over the
+//! system's pages, in a block the runtime keeps, every byte zero as the program starts.
 
 use pool.Pages
 use pool.Pool
 use platform.system
 
-// A pool, once a call has made one: the block's zero bytes are no `Pool`, whose `None` is
-// not zero.
+/// A pool, once a call has made one: the block's zero bytes are no `Pool`, whose `None` is
+/// not zero.
 struct Runtime { is_started: bool, pool: Pool[SystemPages] }
 
-// The pages of the system the program is compiled for.
+/// The pages of the system the program is compiled for.
 struct SystemPages {}
 
 impl Pages for SystemPages {

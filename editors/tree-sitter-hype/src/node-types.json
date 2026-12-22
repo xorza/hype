@@ -481,6 +481,26 @@
     "type": "assoc_type",
     "named": true,
     "fields": {
+      "attributes": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "attribute",
+            "named": true
+          }
+        ]
+      },
+      "docs": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "doc",
+            "named": true
+          }
+        ]
+      },
       "name": {
         "multiple": false,
         "required": true,
@@ -2903,6 +2923,26 @@
     "type": "comptime_let",
     "named": true,
     "fields": {
+      "attributes": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "attribute",
+            "named": true
+          }
+        ]
+      },
+      "docs": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "doc",
+            "named": true
+          }
+        ]
+      },
       "name": {
         "multiple": false,
         "required": true,
@@ -3578,6 +3618,16 @@
           }
         ]
       },
+      "docs": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "doc",
+            "named": true
+          }
+        ]
+      },
       "generics": {
         "multiple": true,
         "required": false,
@@ -4170,6 +4220,16 @@
           }
         ]
       },
+      "docs": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "doc",
+            "named": true
+          }
+        ]
+      },
       "generics": {
         "multiple": true,
         "required": false,
@@ -4553,6 +4613,16 @@
           }
         ]
       },
+      "docs": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "doc",
+            "named": true
+          }
+        ]
+      },
       "name": {
         "multiple": false,
         "required": true,
@@ -4858,6 +4928,16 @@
     "named": true,
     "root": true,
     "fields": {
+      "docs": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "doc",
+            "named": true
+          }
+        ]
+      },
       "entries": {
         "multiple": true,
         "required": false,
@@ -4946,6 +5026,16 @@
         "types": [
           {
             "type": "block",
+            "named": true
+          }
+        ]
+      },
+      "docs": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "doc",
             "named": true
           }
         ]
@@ -6040,6 +6130,16 @@
         "types": [
           {
             "type": "attribute",
+            "named": true
+          }
+        ]
+      },
+      "docs": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "doc",
             "named": true
           }
         ]
@@ -8091,6 +8191,10 @@
         "required": false,
         "types": [
           {
+            "type": "line_end",
+            "named": true
+          },
+          {
             "type": "str_text",
             "named": true
           },
@@ -8127,6 +8231,16 @@
         "types": [
           {
             "type": "attribute",
+            "named": true
+          }
+        ]
+      },
+      "docs": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "doc",
             "named": true
           }
         ]
@@ -8515,6 +8629,16 @@
           },
           {
             "type": "with",
+            "named": true
+          }
+        ]
+      },
+      "docs": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "doc",
             "named": true
           }
         ]
@@ -9925,6 +10049,16 @@
           }
         ]
       },
+      "docs": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "doc",
+            "named": true
+          }
+        ]
+      },
       "fields": {
         "multiple": true,
         "required": false,
@@ -10643,6 +10777,10 @@
     "named": false
   },
   {
+    "type": "doc",
+    "named": true
+  },
+  {
     "type": "dyn",
     "named": false
   },
@@ -10713,6 +10851,10 @@
   {
     "type": "let",
     "named": false
+  },
+  {
+    "type": "line_end",
+    "named": true
   },
   {
     "type": "loop",

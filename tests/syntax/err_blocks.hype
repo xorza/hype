@@ -1,0 +1,22 @@
+let after = """ text
+    below
+    """
+let one = """one line"""
+let less = """
+    fits
+  does not
+	a tab
+    """
+let more = """
+    a """ and """" b
+    """"
+let subst = """
+    ${a
+    ${b "text" }
+    ${"text"} ${c d}
+    end
+    """
+let good = 1
+let open = """
+    never closed
+    let x = 1

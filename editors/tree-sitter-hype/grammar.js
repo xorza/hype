@@ -128,8 +128,17 @@ module.exports = grammar({
   name: "hype",
 
   // `src/scanner.c`: the line end that closes a statement, and the comma that goes on the `uses`
-  // list of a function type, where the list around it has commas of its own.
-  externals: ($) => [$._newline, $._effect_comma],
+  // list of a function type, where the list around it has commas of its own. Then the tokens of
+  // a block, whose closing quotes say what white space its lines start with.
+  externals: ($) => [
+    $._newline,
+    $._effect_comma,
+    $._block_start,
+    $._block_text,
+    $._block_line,
+    $._block_subst,
+    $._block_end,
+  ],
 
   extras: ($) => [/[ \t\r\n]/, $.comment],
 
@@ -137,7 +146,21 @@ module.exports = grammar({
 
   rules: {
     // A source file's items or a manifest's entries: one extension names both.
-    file: ($) => optional(lines($, choice(field("items", $._item), field("entries", $.entry)))),
+    file: ($) =>
+      seq(
+        repeat(field("docs", alias($.module_doc, $.doc))),
+        optional(lines($, choice(field("items", $._item), field("entries", $.entry)))),
+      ),
+
+    doc: (_) => /\/\/\/([^\/\r\n][^\r\n]*)?/,
+
+    module_doc: (_) => /\/\/![^\r\n]*/,
+
+    _docs: ($) => repeat1(field("docs", $.doc)),
+
+    // What stands above an item, a field or a variant. A rule of its own, as each optional part
+    // of a rule doubles the parser's table.
+    _above: ($) => choice($._docs, $._attributes, seq($._docs, $._attributes)),
 
     entry: ($) =>
       seq(
@@ -157,8 +180,7 @@ module.exports = grammar({
         $.assoc_type,
         $.use,
         $.let,
-        $.comptime_let,
-        alias($._pub_comptime_let, $.comptime_let),
+        alias($._item_comptime_let, $.comptime_let),
       ),
 
     _attributes: ($) => repeat1(seq(field("attributes", $.attribute), optional($._newline))),
@@ -167,7 +189,7 @@ module.exports = grammar({
 
     fn: ($) =>
       seq(
-        optional($._attributes),
+        optional($._above),
         optional(field("visibility", "pub")),
         optional(field("asyncness", "async")),
         optional(field("safety", "unsafe")),
@@ -242,7 +264,7 @@ module.exports = grammar({
 
     struct: ($) =>
       seq(
-        optional($._attributes),
+        optional($._above),
         optional(field("visibility", "pub")),
         "struct",
         field("name", $.name),
@@ -252,7 +274,7 @@ module.exports = grammar({
 
     field_decl: ($) =>
       seq(
-        optional($._attributes),
+        optional($._above),
         optional(field("visibility", "pub")),
         field("name", $._postfix),
         ":",
@@ -288,7 +310,7 @@ module.exports = grammar({
 
     enum: ($) =>
       seq(
-        optional($._attributes),
+        optional($._above),
         optional(field("visibility", "pub")),
         "enum",
         field("name", $.name),
@@ -298,14 +320,14 @@ module.exports = grammar({
 
     variant: ($) =>
       seq(
-        optional($._attributes),
+        optional($._above),
         field("name", $.name),
         optional(braceList("fields", $.field_decl, alias($._member_comptime, $.comptime))),
       ),
 
     trait: ($) =>
       seq(
-        optional($._attributes),
+        optional($._above),
         optional(field("visibility", "pub")),
         "trait",
         field("name", $.name),
@@ -316,7 +338,7 @@ module.exports = grammar({
 
     effect: ($) =>
       seq(
-        optional($._attributes),
+        optional($._above),
         optional(field("visibility", "pub")),
         "effect",
         field("name", $.name),
@@ -326,7 +348,7 @@ module.exports = grammar({
 
     impl: ($) =>
       seq(
-        optional($._attributes),
+        optional($._above),
         optional(field("safety", "unsafe")),
         "impl",
         optional($._generics),
@@ -339,7 +361,12 @@ module.exports = grammar({
 
     // `type` is no keyword: a name wherever no item starts.
     assoc_type: ($) =>
-      seq("type", field("name", $.name), optional(seq("=", field("ty", $._operand)))),
+      seq(
+        optional($._above),
+        "type",
+        field("name", $.name),
+        optional(seq("=", field("ty", $._operand))),
+      ),
 
     _item_body: ($) => seq("{", optional(lines($, field("items", $._item))), "}"),
 
@@ -361,7 +388,8 @@ module.exports = grammar({
 
     comptime_let: ($) => comptimeBinding($),
 
-    _pub_comptime_let: ($) => seq(field("visibility", "pub"), comptimeBinding($)),
+    _item_comptime_let: ($) =>
+      seq(optional($._above), optional(field("visibility", "pub")), comptimeBinding($)),
 
     defer: ($) => seq("defer", field("value", $._expression)),
 
@@ -595,7 +623,24 @@ module.exports = grammar({
     mut_bind: ($) => prec(-1, seq("mut", field("name", $.name))),
 
     // Its text closes on its line. A run of it is above a comment, so `"//"` is a string.
-    str: ($) => seq('"', repeat(field("pieces", choice($.str_text, $.subst))), '"'),
+    str: ($) =>
+      choice(
+        seq('"', repeat(field("pieces", choice($.str_text, $.subst))), '"'),
+        seq(
+          alias($._block_start, '"'),
+          repeat(
+            field(
+              "pieces",
+              choice(
+                alias($._block_text, $.str_text),
+                alias($._block_line, $.line_end),
+                alias($._block_subst_whole, $.subst),
+              ),
+            ),
+          ),
+          alias($._block_end, '"'),
+        ),
+      ),
 
     // A `$` is text where no `{` follows it: there the longer `${` is taken.
     str_text: ($) =>
@@ -608,6 +653,14 @@ module.exports = grammar({
     subst: ($) =>
       seq(
         token.immediate("${"),
+        field("value", $._expression),
+        optional(field("spec", $.fmt_spec)),
+        "}",
+      ),
+
+    _block_subst_whole: ($) =>
+      seq(
+        alias($._block_subst, "${"),
         field("value", $._expression),
         optional(field("spec", $.fmt_spec)),
         "}",
@@ -646,6 +699,7 @@ module.exports = grammar({
 
     name: (_) => /[a-zA-Z_][a-zA-Z0-9_]*/,
 
-    comment: (_) => token(seq("//", /[^\n]*/)),
+    // Three slashes alone and `//!` are documentation, four a comment.
+    comment: (_) => token(choice(/\/\/([^\/!\n][^\n]*)?/, /\/\/\/\/[^\n]*/)),
   },
 });

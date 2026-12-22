@@ -27,6 +27,18 @@ pub enum TokenKind {
     SubstClose,
     /// The `"` that closes a string.
     StrEnd,
+    /// The three quotes or more that open a block, a text of several lines.
+    BlockStart,
+    /// A run of a line of a block, as written, with no white space the block takes away.
+    BlockText,
+    /// A line end in a block, which its text has.
+    BlockLine,
+    /// The quotes that close a block.
+    BlockEnd,
+    /// `///` and the rest of its line: what documents the item, field or variant below.
+    Doc,
+    /// `//!` and the rest of its line, at the top of a file: what documents its module.
+    ModuleDoc,
     /// A line end that closes a statement.
     Newline,
 
@@ -183,6 +195,10 @@ impl TokenKind {
             Self::FmtSpec => "a format",
             Self::SubstClose => "`}` of a substitution",
             Self::StrEnd => "the end of a string",
+            Self::BlockStart => "a block of text",
+            Self::BlockText | Self::BlockLine => "a block's text",
+            Self::BlockEnd => "the end of a block of text",
+            Self::Doc | Self::ModuleDoc => "documentation",
             Self::Newline => "the end of the line",
             Self::Eof => "the end of the file",
             Self::Invalid => "an unknown character",
@@ -280,6 +296,7 @@ impl TokenKind {
                 | Self::Float
                 | Self::Char
                 | Self::StrEnd
+                | Self::BlockEnd
                 | Self::KwTrue
                 | Self::KwFalse
                 | Self::RParen

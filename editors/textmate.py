@@ -33,8 +33,7 @@ class Rule:
         self.content_name = raw.get("contentName")
         self.match = re.compile(raw["match"]) if "match" in raw else None
         self.begin = re.compile(raw["begin"]) if "begin" in raw else None
-        self.end = re.compile(raw["end"]) if "end" in raw else None
-        assert (self.begin is None) == (self.end is None), f"a begin without an end: {raw}"
+        assert ("begin" in raw) == ("end" in raw), f"a begin without an end: {raw}"
         self.patterns = [grammar.rule(pattern) for pattern in raw.get("patterns", [])]
 
     def candidates(self) -> list["Rule"]:
@@ -51,6 +50,11 @@ class Rule:
         if self.match is not None or self.begin is not None:
             return [self]
         return self.candidates()
+
+    def end_after(self, begun: re.Match) -> re.Pattern:
+        """What ends the rule begun there: a `\\1` of `end` is what the group of `begin` took."""
+        taken = lambda group: re.escape(begun.group(int(group[1])) or "")
+        return re.compile(re.sub(r"\\(\d)", taken, self.raw["end"]))
 
     def captures(self, kind: str) -> dict:
         return self.raw.get(kind) or self.raw.get("captures", {})
@@ -94,63 +98,79 @@ class Registry:
 
     def tokenize(self, scope_name: str, text: str) -> list[list[tuple[str, ...]]]:
         """Each line's characters, each as the stack of scopes it is in, outermost first."""
-        grammar = self.grammar(scope_name)
-        # A frame: the rule whose patterns are tried, and the scopes of what it encloses.
-        stack = [(grammar.root, (scope_name,))]
+        # A frame: the rule whose patterns are tried, the scopes of what it encloses, and what
+        # ends it.
+        stack = [(self.grammar(scope_name).root, (scope_name,), None)]
         lines = []
         for line in text.split("\n"):
             line += "\n"
             scopes = [stack[-1][1]] * len(line)
-            pos = 0
-            # Every turn takes a character or changes the stack, and a stack changes at a place
-            # at most once in each direction before a character is taken.
-            turns_at_pos = 0
-            while pos < len(line):
-                turns_at_pos += 1
-                assert turns_at_pos < 64, f"{scope_name}: no progress at {line!r}:{pos}"
-                rule, inner = stack[-1]
-                best = None
-                if rule.end is not None:
-                    found = rule.end.search(line, pos)
-                    if found:
-                        best = (found.start(), "end", found, rule)
-                for candidate in rule.candidates():
-                    regex = candidate.match or candidate.begin
-                    found = regex.search(line, pos)
-                    if found and (best is None or found.start() < best[0]):
-                        best = (found.start(), "rule", found, candidate)
-                if best is None:
-                    break
-                start, kind, found, matched = best
-                for at in range(pos, start):
-                    scopes[at] = inner
-                if kind == "end":
-                    outer = stack[-2][1] + scope(matched.name)
-                    self.paint(scopes, found, outer, matched.captures("endCaptures"))
-                    stack.pop()
-                elif matched.match is not None:
-                    own = inner + scope(matched.name)
-                    self.paint(scopes, found, own, matched.captures("captures"))
-                else:
-                    own = inner + scope(matched.name)
-                    self.paint(scopes, found, own, matched.captures("beginCaptures"))
-                    stack.append((matched, own + scope(matched.content_name)))
-                if found.end() > pos:
-                    pos = found.end()
-                    turns_at_pos = 0
-            for at in range(pos, len(line)):
-                scopes[at] = stack[-1][1]
+            self.tokenize_from(line, 0, stack, scopes)
             lines.append(scopes[:-1])
         return lines
 
-    @staticmethod
-    def paint(scopes: list, found: re.Match, outer: tuple, captures: dict):
+    def tokenize_from(self, line: str, pos: int, stack: list, scopes: list):
+        """Gives each character of `line` from `pos` on its scopes, and leaves in `stack` what the
+        next line is read under."""
+        # Every turn takes a character or changes the stack, and a stack changes at a place at
+        # most once in each direction before a character is taken.
+        turns_at_pos = 0
+        while pos < len(line):
+            turns_at_pos += 1
+            assert turns_at_pos < 64, f"no progress at {line!r}:{pos}"
+            rule, inner, end = stack[-1]
+            best = None
+            if end is not None:
+                found = end.search(line, pos)
+                if found:
+                    best = (found.start(), "end", found, rule)
+            for candidate in rule.candidates():
+                regex = candidate.match or candidate.begin
+                found = regex.search(line, pos)
+                if found and (best is None or found.start() < best[0]):
+                    best = (found.start(), "rule", found, candidate)
+            if best is None:
+                break
+            start, kind, found, matched = best
+            for at in range(pos, start):
+                scopes[at] = inner
+            if kind == "end":
+                outer = stack[-2][1] + scope(matched.name)
+                self.paint(scopes, found, outer, matched, "endCaptures")
+                stack.pop()
+            elif matched.match is not None:
+                own = inner + scope(matched.name)
+                self.paint(scopes, found, own, matched, "captures")
+            else:
+                own = inner + scope(matched.name)
+                self.paint(scopes, found, own, matched, "beginCaptures")
+                ended_by = matched.end_after(found)
+                stack.append((matched, own + scope(matched.content_name), ended_by))
+            if found.end() > pos:
+                pos = found.end()
+                turns_at_pos = 0
+        for at in range(pos, len(line)):
+            scopes[at] = stack[-1][1]
+
+    def paint(self, scopes: list, found: re.Match, outer: tuple, matched: Rule, kind: str):
         """A character in several captures is in each, the enclosing one outermost: an enclosing
-        group's number is the lower."""
-        groups = sorted((int(group), capture.get("name")) for group, capture in captures.items())
+        group's number is the lower. A capture with patterns is read by them alone, as a text that
+        ends with it: what one leaves open ends there."""
+        captures = matched.captures(kind)
+        groups = sorted((int(group), capture) for group, capture in captures.items())
         for at in range(found.start(), found.end()):
-            inside = (name for group, name in groups if found.start(group) <= at < found.end(group))
-            scopes[at] = outer + tuple(name for name in inside if name)
+            inside = (raw["name"] for group, raw in groups
+                      if "name" in raw and found.start(group) <= at < found.end(group))
+            scopes[at] = outer + tuple(inside)
+        for group, raw in groups:
+            start, end = found.span(group)
+            if "patterns" not in raw or start == end:
+                continue
+            rule = matched.grammar.rule({"patterns": raw["patterns"]})
+            within = [(rule, scopes[start], None)]
+            part = scopes[:end]
+            self.tokenize_from(found.string[:end], start, within, part)
+            scopes[start:end] = part[start:end]
 
 
 def scope(name: str | None) -> tuple:

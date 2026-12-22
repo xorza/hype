@@ -1,7 +1,7 @@
-// What a type is, which the compiler reads.
+//! What a type is, which the compiler reads.
 
-// A type whose value is copied where a place that holds it is given away, as a number is:
-// implemented for a struct or an enum whose every field is copied, most often by
-// `@derive(Copy)`.
+/// A type whose value is copied where a place that holds it is given away, as a number is:
+/// implemented for a struct or an enum whose every field is copied, most often by
+/// `@derive(Copy)`.
 @lang(copy)
 pub trait Copy { }

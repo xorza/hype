@@ -1,9 +1,11 @@
+use alloc::string::String;
 use alloc::vec::Vec;
 
 use hype_collections::{Id, index};
 use hype_source::Span;
 
 use crate::error::SyntaxError;
+use crate::escape;
 use crate::lexer::Lexer;
 use crate::token::{Token, TokenId, TokenKind};
 
@@ -37,6 +39,12 @@ impl Tokens {
         self.kinds.last().copied()
     }
 
+    /// Where the last token of `kind` starts, which there is.
+    pub(crate) fn last_start(&self, kind: TokenKind) -> usize {
+        let last = self.kinds.iter().rposition(|&found| found == kind);
+        index::to_usize(self.starts[last.expect("a token of the kind")])
+    }
+
     /// The count of tokens, the closing `Eof` among them.
     pub(crate) fn count(&self) -> u32 {
         index::from_usize(self.kinds.len())
@@ -63,6 +71,18 @@ impl Tokens {
     pub fn span(&self, text: &str, id: TokenId) -> Span {
         let Token { kind, start } = self.get(id);
         Span::new(start, Lexer::token_end(text, kind, start))
+    }
+
+    /// Appends the text the token of a `StrText` or a `LineEnd` node stands for to `out`. The tree has no
+    /// error, so every escape is whole.
+    pub fn push_text(&self, text: &str, id: TokenId, out: &mut String) {
+        let written = self.text(text, id);
+        match self.get(id).kind {
+            TokenKind::StrText => escape::unescape(written, out),
+            TokenKind::BlockText => out.push_str(written),
+            TokenKind::BlockLine => out.push('\n'),
+            kind => unreachable!("{kind:?} is no text of a string"),
+        }
     }
 
     /// The token as written in `text`, the text these tokens were lexed from.

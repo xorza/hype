@@ -16,6 +16,8 @@ const LEAF_KINDS = [
   "True",
   "False",
   "StrText",
+  "LineEnd",
+  "Doc",
   "Unit",
   "Break",
   "Continue",

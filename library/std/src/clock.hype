@@ -1,4 +1,4 @@
-// Time that passes, and nothing of the day or the year.
+//! Time that passes, and nothing of the day or the year.
 
 use cmp.Eq
 use cmp.Ord
@@ -8,7 +8,7 @@ use ops.Add
 use ops.Sub
 use platform.system
 
-// A clock that never goes back.
+/// A clock that never goes back.
 pub effect Clock {
     fn now(self: &mut Self) -> Instant
 }
@@ -20,7 +20,7 @@ impl Clock for SystemClock {
     fn now(self: &mut Self) -> Instant { Instant(ns: system.now_ns()) }
 }
 
-// A moment of one run of a program: nanoseconds from a start the system chose.
+/// A moment of one run of a program: nanoseconds from a start the system chose.
 pub struct Instant { pub ns: i64 }
 
 impl Copy for Instant { }
@@ -37,7 +37,7 @@ impl Add[Duration] for Instant {
     fn add(self: Self, rhs: Duration) -> Instant { Instant(ns: self.ns + rhs.ns) }
 }
 
-// A length of time in nanoseconds, below zero where it runs back: 292 years either way.
+/// A length of time in nanoseconds, below zero where it runs back: 292 years either way.
 pub struct Duration { pub ns: i64 }
 
 impl Copy for Duration { }

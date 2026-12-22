@@ -1,3 +1,4 @@
+use alloc::string::String;
 use alloc::vec::Vec;
 use core::ops::Range;
 
@@ -418,6 +419,13 @@ impl<'p> Resolver<'p> {
     pub(crate) fn token_text(&self, token: TokenId) -> &str {
         let text = self.program.files[self.file].text();
         self.program.asts[self.file].tokens().text(text, token)
+    }
+
+    /// Appends the text the piece of a string at `token` stands for.
+    pub(crate) fn push_text(&self, token: TokenId, out: &mut String) {
+        let text = self.program.files[self.file].text();
+        let tokens = self.program.asts[self.file].tokens();
+        tokens.push_text(text, token, out);
     }
 
     pub(crate) fn symbol(&mut self, token: TokenId) -> Symbol {

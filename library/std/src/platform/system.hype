@@ -1,5 +1,5 @@
-// The system the program is compiled for, asked one way whichever it is: the one place that
-// tells them apart.
+//! The system the program is compiled for, asked one way whichever it is: the one place that
+//! tells them apart.
 
 use fs.OpenMode
 use io_error.IoError
@@ -9,16 +9,16 @@ use slice
 use target.target
 use target.Os
 
-// The most bytes of a path, with the zero that ends it.
+/// The most bytes of a path, with the zero that ends it.
 comptime PATH_MAX = 4096_usize
 
 comptime ZEROS_64 = [0_u64, 0, 0, 0, 0, 0, 0, 0]
 comptime ZEROS_512 = [ZEROS_64, ZEROS_64, ZEROS_64, ZEROS_64, ZEROS_64, ZEROS_64, ZEROS_64, ZEROS_64]
 
-// 4096 bytes on the stack.
+/// 4096 bytes on the stack.
 pub struct Buffer { bytes: Array[Array[Array[u64, 8], 8], 8] }
 
-// A buffer of zeros.
+/// A buffer of zeros.
 pub fn new_buffer() -> Buffer {
     let part = ZEROS_512
     Buffer(bytes: [part, part, part, part, part, part, part, part])
@@ -36,7 +36,7 @@ impl Buffer {
     }
 }
 
-// `size` bytes of new pages, readable and writable, or `None` where the system has none.
+/// `size` bytes of new pages, readable and writable, or `None` where the system has none.
 pub unsafe fn map(size: usize) -> Option[*mut u8] {
     comptime if target().os == Os.Macos {
         unsafe { macos.map(size) }
@@ -45,7 +45,7 @@ pub unsafe fn map(size: usize) -> Option[*mut u8] {
     }
 }
 
-// Gives back the pages `map` gave, of the size it was asked.
+/// Gives back the pages `map` gave, of the size it was asked.
 pub unsafe fn unmap(pointer: *mut u8, size: usize) {
     comptime if target().os == Os.Macos {
         unsafe { macos.unmap(pointer, size) }
@@ -79,7 +79,7 @@ pub fn open(path: &Str, mode: OpenMode) -> Result[i32, IoError] {
     }
 }
 
-// Fills `into` from its start and gives how many bytes were read: 0 at the end.
+/// Fills `into` from its start and gives how many bytes were read: 0 at the end.
 pub fn read(file: i32, into: &mut [u8]) -> Result[usize, IoError] {
     let count = comptime if target().os == Os.Macos {
         macos.read(file, into)
@@ -92,7 +92,7 @@ pub fn read(file: i32, into: &mut [u8]) -> Result[usize, IoError] {
     }
 }
 
-// Writes every byte, in as many writes as the system takes.
+/// Writes every byte, in as many writes as the system takes.
 pub fn write(file: i32, bytes: &[u8]) -> Result[(), IoError] {
     mut written = 0_usize
     while written < bytes.len() {
@@ -119,7 +119,7 @@ pub fn close(file: i32) {
     }
 }
 
-// The nanoseconds of a clock that never goes back.
+/// The nanoseconds of a clock that never goes back.
 pub fn now_ns() -> i64 {
     comptime if target().os == Os.Macos {
         macos.now_ns()

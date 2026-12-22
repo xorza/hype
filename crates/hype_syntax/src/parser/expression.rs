@@ -104,7 +104,7 @@ impl Parser<'_> {
                 self.binding(start, pattern)
             }
             T::KwComptime if !matches!(self.nth(1), T::KwIf | T::KwFor) => {
-                self.comptime_let(start, Visibility::Private)
+                self.comptime_let(start, NodeList::EMPTY, Visibility::Private)
             }
             T::KwDefer => {
                 self.bump();
@@ -300,7 +300,7 @@ impl Parser<'_> {
             T::KwFalse => Node::False,
             T::KwBreak => Node::Break,
             T::KwContinue => Node::Continue,
-            T::StrStart => return self.string(),
+            T::StrStart | T::BlockStart => return self.string(),
             T::LParen => return self.parenthesized(),
             T::LBrace => return self.block(),
             T::KwIf => return self.conditional(Body::Statements),
@@ -386,6 +386,7 @@ impl Parser<'_> {
                 | T::Float
                 | T::Char
                 | T::StrStart
+                | T::BlockStart
                 | T::KwTrue
                 | T::KwFalse
                 | T::LParen
@@ -426,25 +427,36 @@ impl Parser<'_> {
         loop {
             let piece_start = self.pos;
             match self.kind() {
-                T::StrText => {
+                T::StrText | T::BlockText => {
                     self.bump();
                     let text = self.finish(piece_start, Node::StrText);
                     self.scratch.push(text);
+                }
+                T::BlockLine => {
+                    self.bump();
+                    let line_end = self.finish(piece_start, Node::LineEnd);
+                    self.scratch.push(line_end);
                 }
                 T::SubstOpen => {
                     self.bump();
                     let value = self.expression();
                     let spec = self.at(T::FmtSpec).then(|| self.bump());
-                    // A string cut off at its line's end is the lexer's error, reported there.
-                    if !self.eat(T::SubstClose) && !matches!(self.kind(), T::Newline | T::Eof) {
+                    // One cut off at its line's end is the lexer's error, reported there.
+                    let is_cut = matches!(
+                        self.kind(),
+                        T::Newline | T::Eof | T::BlockLine | T::BlockEnd
+                    );
+                    if !self.eat(T::SubstClose) && !is_cut {
                         self.expected(Expected::Token(T::SubstClose));
-                        self.skip_until(|kind| matches!(kind, T::SubstClose | T::StrEnd));
+                        self.skip_until(|kind| {
+                            matches!(kind, T::SubstClose | T::StrEnd | T::BlockLine | T::BlockEnd)
+                        });
                         self.eat(T::SubstClose);
                     }
                     let subst = self.finish(piece_start, Node::Subst { value, spec });
                     self.scratch.push(subst);
                 }
-                T::StrEnd => {
+                T::StrEnd | T::BlockEnd => {
                     self.bump();
                     break;
                 }
@@ -485,6 +497,8 @@ impl Parser<'_> {
         let mark = self.scratch.len();
         loop {
             self.skip_newlines();
+            let docs = self.docs(T::Doc);
+            self.stray_docs(docs);
             if matches!(self.kind(), T::RBrace | T::Eof) {
                 break;
             }

@@ -47,14 +47,17 @@
       },
       "patterns": [
         {
-          "begin": "^(?!\\s*\\^+\\s*$)",
-          "end": "$",
-          "contentName": "meta.embedded.line.hype",
-          "patterns": [
-            {
-              "include": "source.hype"
+          "match": "^(?!\\s*\\^+\\s*$)(.*)$",
+          "captures": {
+            "1": {
+              "name": "meta.embedded.line.hype",
+              "patterns": [
+                {
+                  "include": "source.hype"
+                }
+              ]
             }
-          ]
+          }
         }
       ]
     },
@@ -165,6 +168,37 @@
             },
             "4": {
               "name": "string.unquoted.hype-ast"
+            }
+          }
+        },
+        {
+          "match": "^\\s*(?:([a-z_]+)(:) )?(LineEnd)(?: (.*))?$",
+          "captures": {
+            "1": {
+              "name": "variable.other.property.hype-ast"
+            },
+            "2": {
+              "name": "punctuation.separator.hype-ast"
+            },
+            "3": {
+              "name": "entity.name.type.hype-ast"
+            }
+          }
+        },
+        {
+          "match": "^\\s*(?:([a-z_]+)(:) )?(Doc)(?: (.*))?$",
+          "captures": {
+            "1": {
+              "name": "variable.other.property.hype-ast"
+            },
+            "2": {
+              "name": "punctuation.separator.hype-ast"
+            },
+            "3": {
+              "name": "entity.name.type.hype-ast"
+            },
+            "4": {
+              "name": "comment.line.documentation.hype-ast"
             }
           }
         },

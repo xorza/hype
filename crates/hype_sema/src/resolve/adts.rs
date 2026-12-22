@@ -233,6 +233,7 @@ impl Resolver<'_> {
             attributes,
             name,
             fields,
+            ..
         } = self.node(node)
         else {
             unreachable!("an enum's variants are variants");
@@ -277,6 +278,7 @@ impl Resolver<'_> {
                 visibility: written,
                 name: field_name,
                 ty,
+                ..
             } = self.node(member)
             else {
                 result = Err(self.unsupported(member));
@@ -336,6 +338,7 @@ impl Resolver<'_> {
             visibility,
             name,
             ty,
+            ..
         } = self.node(member)
         else {
             return Err(self.unsupported(member));

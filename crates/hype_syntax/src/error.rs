@@ -19,6 +19,24 @@ pub enum SyntaxErrorKind {
     InvalidCharacter,
     /// A string still open where its line ends.
     UnterminatedString,
+    /// A block with no quotes that close it, or a string's three quotes that open one.
+    UnterminatedBlock,
+    /// Text on the line of the quotes that open a block.
+    TextAfterBlockStart,
+    /// As many quotes as open a block, or more, inside its text or where it closes.
+    QuotesInBlock,
+    /// A line of a block that does not start with the white space before the closing quotes.
+    BlockIndent,
+    /// A substitution of a block still open where its line ends.
+    UnterminatedSubst,
+    /// A string in a substitution.
+    StrInSubst,
+    /// A `///` with nothing below it that is documented.
+    StrayDoc,
+    /// A `///` or a `//!` after something else on its line.
+    DocAfterCode,
+    /// A `//!` that is not at the top of its file.
+    ModuleDocBelow,
     /// A character literal still open where its line ends.
     UnterminatedChar,
     /// A character literal that holds no character, or more than one.
@@ -94,6 +112,23 @@ impl SyntaxErrorKind {
         let text = match self {
             Self::InvalidCharacter => "no token starts with this character",
             Self::UnterminatedString => "the string is not closed on its line",
+            Self::UnterminatedBlock => {
+                "the block is not closed: its closing quotes stand first on a line of their own"
+            }
+            Self::TextAfterBlockStart => "the text of a block starts on the line below its quotes",
+            Self::QuotesInBlock => {
+                "a block that holds this many quotes takes more of them around it"
+            }
+            Self::BlockIndent => {
+                "a line of a block starts with the white space that stands before its closing quotes"
+            }
+            Self::UnterminatedSubst => "the substitution is not closed on its line",
+            Self::StrInSubst => "a substitution holds no string",
+            Self::StrayDoc => {
+                "`///` stands right before an item, a field or a variant, above its attributes"
+            }
+            Self::DocAfterCode => "documentation stands on a line of its own",
+            Self::ModuleDocBelow => "`//!` stands at the top of a file, above everything else",
             Self::UnterminatedChar => "the character literal is not closed on its line",
             Self::NotOneChar => "a character literal holds exactly one character",
             Self::UnknownEscape => "no escape has this name",

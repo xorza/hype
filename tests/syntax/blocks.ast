@@ -1,0 +1,63 @@
+File
+  items:
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=main
+      body: Block
+        statements:
+          Let
+            pattern: Name json
+            value: Str
+              pieces:
+                StrText {
+                LineEnd
+                StrText     "path": "C:\new",
+                LineEnd
+                StrText   "cost": $5
+                LineEnd
+                LineEnd
+                StrText }
+          Let
+            pattern: Name empty
+            value: Str
+          Let
+            pattern: Name one_line_end
+            value: Str
+              pieces:
+                LineEnd
+          Call
+            callee: Field name=len
+              base: Call
+                callee: Name print
+                args:
+                  Str
+                    pieces:
+                      StrText Three """ are text here, and "" too.
+          Let
+            pattern: Name none
+            value: Str
+              pieces:
+                StrText at the margin
+                LineEnd
+                StrText     in
+          Let
+            pattern: Name filled
+            value: Str
+              pieces:
+                Subst
+                  value: Name a
+                Subst spec=:.2
+                  value: Name b
+                LineEnd
+                StrText Dear 
+                Subst
+                  value: Name name
+                StrText ,
+                LineEnd
+                Subst
+                  value: Name last
+          Let
+            pattern: Name tabs
+            value: Str
+              pieces:
+                StrText a
+                LineEnd
+                StrText 	b

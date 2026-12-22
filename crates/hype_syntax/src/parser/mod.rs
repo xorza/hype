@@ -40,6 +40,13 @@ struct Words {
     linkage: Linkage,
 }
 
+/// What stands before an item's first word: its documentation and its attributes.
+#[derive(Clone, Copy)]
+struct Marks {
+    docs: NodeList,
+    attributes: NodeList,
+}
+
 /// What a `uses` list is written on, which says where it ends.
 #[derive(Clone, Copy)]
 pub(super) enum UsesOf {
@@ -82,6 +89,7 @@ impl<'a> Parser<'a> {
     }
 
     pub(crate) fn file(mut self) {
+        let docs = self.docs(T::ModuleDoc);
         let mark = self.scratch.len();
         loop {
             self.item_run();
@@ -93,7 +101,7 @@ impl<'a> Parser<'a> {
             self.bump();
         }
         let items = self.list_finish(mark);
-        self.finish_root(&Node::File { items });
+        self.finish_root(&Node::File { docs, items });
     }
 
     pub(crate) fn manifest(mut self) {
@@ -104,6 +112,11 @@ impl<'a> Parser<'a> {
                 break;
             }
             let before = self.pos;
+            if matches!(self.kind(), T::Doc | T::ModuleDoc) {
+                self.expected(Expected::Key);
+                self.bump();
+                continue;
+            }
             let entry = self.entry();
             self.scratch.push(entry);
             self.end_line();
@@ -133,7 +146,10 @@ impl<'a> Parser<'a> {
             self.ensure_progress(before);
         }
         let items = self.list_finish(mark);
-        self.finish_root(&Node::File { items });
+        self.finish_root(&Node::File {
+            docs: NodeList::EMPTY,
+            items,
+        });
     }
 
     fn entry(&mut self) -> NodeId {
@@ -200,10 +216,10 @@ impl<'a> Parser<'a> {
         while self.eat(T::Newline) {}
     }
 
-    /// The kind of the next token that is no line end.
-    fn after_newlines(&self) -> T {
+    /// The kind of the next token that is no line end and no documentation.
+    fn after_docs(&self) -> T {
         let mut n = 0;
-        while self.nth(n) == T::Newline {
+        while matches!(self.nth(n), T::Newline | T::Doc) {
             n += 1;
         }
         self.nth(n)
@@ -211,16 +227,25 @@ impl<'a> Parser<'a> {
 
     fn expected(&mut self, expected: Expected) {
         let found = self.kind();
-        self.error(SyntaxErrorKind::Expected { expected, found });
+        self.error(match found {
+            T::Doc if expected != Expected::Key => SyntaxErrorKind::StrayDoc,
+            _ => SyntaxErrorKind::Expected { expected, found },
+        });
     }
 
-    /// Reports `kind` at the next token, unless the lexer reported that token as no token.
+    /// Reports `kind` at the next token.
     fn error(&mut self, kind: SyntaxErrorKind) {
-        if self.is_abandoned || self.last_error == Some(self.pos) || self.at(T::Invalid) {
+        self.error_at(Id::new(self.pos), kind);
+    }
+
+    /// Reports `kind` at `token`, unless the lexer reported that token as no token.
+    fn error_at(&mut self, token: TokenId, kind: SyntaxErrorKind) {
+        let is_told = self.last_error == Some(token.index());
+        if self.is_abandoned || is_told || self.ast.tokens().get(token).kind == T::Invalid {
             return;
         }
-        self.last_error = Some(self.pos);
-        let at = self.ast.tokens().span(self.text, Id::new(self.pos));
+        self.last_error = Some(token.index());
+        let at = self.ast.tokens().span(self.text, token);
         self.ast.push_error(SyntaxError { kind, at });
     }
 
@@ -348,16 +373,42 @@ impl<'a> Parser<'a> {
 
     /// Adds items to the list being built, up to a `}` or `Eof`, which it does not take.
     fn item_run(&mut self) {
-        loop {
-            self.skip_newlines();
-            if matches!(self.kind(), T::RBrace | T::Eof) {
-                break;
-            }
+        while self.at_entry() {
             let before = self.pos;
             let item = self.item();
             self.scratch.push(item);
             self.end_line();
             self.ensure_progress(before);
+        }
+    }
+
+    /// Whether an item, a field or a variant follows, on this line or below, and not the end of
+    /// the braces around it. Documentation above that end is reported.
+    fn at_entry(&mut self) -> bool {
+        self.skip_newlines();
+        if matches!(self.after_docs(), T::RBrace | T::Eof) {
+            let docs = self.docs(T::Doc);
+            self.stray_docs(docs);
+        }
+        !matches!(self.kind(), T::RBrace | T::Eof)
+    }
+
+    /// The lines of documentation here, each a token of `kind`.
+    pub(super) fn docs(&mut self, kind: T) -> NodeList {
+        let mark = self.scratch.len();
+        while self.at(kind) {
+            let start = self.pos;
+            self.bump();
+            let doc = self.finish(start, Node::Doc);
+            self.scratch.push(doc);
+        }
+        self.list_finish(mark)
+    }
+
+    /// Reports `docs`, read where nothing below is documented, where there are any.
+    pub(super) fn stray_docs(&mut self, docs: NodeList) {
+        if let Some(&first) = self.ast.list(docs).first() {
+            self.error_at(self.ast.token_range(first).0, SyntaxErrorKind::StrayDoc);
         }
     }
 
@@ -474,8 +525,12 @@ impl<'a> Parser<'a> {
     }
 
     fn item_unguarded(&mut self) -> NodeId {
+        let docs = self.docs(T::Doc);
         let start = self.pos;
-        let attributes = self.attributes();
+        let marks = Marks {
+            docs,
+            attributes: self.attributes(),
+        };
         let marked = self.pos > start;
         let visibility = self.visibility();
         let before_words = self.pos;
@@ -500,24 +555,27 @@ impl<'a> Parser<'a> {
         if unmarkable {
             self.error(SyntaxErrorKind::Unmarkable);
         }
+        if matches!(kind, T::KwUse | T::KwLet | T::KwMut) {
+            self.stray_docs(docs);
+        }
         match kind {
-            T::KwFn => self.function(start, attributes, words),
+            T::KwFn => self.function(start, marks, words),
             // After `extern`, which starts nothing but a function.
             _ if has_words => {
                 self.expected(Expected::Token(T::KwFn));
                 self.error_line(start)
             }
             T::KwStruct | T::KwEnum | T::KwTrait | T::KwEffect => {
-                self.type_item(start, attributes, visibility)
+                self.type_item(start, marks, visibility)
             }
-            T::KwImpl => self.implementation(start, attributes, impl_safety),
+            T::KwImpl => self.implementation(start, marks, impl_safety),
             _ if self.at_type_item() => {
                 self.bump();
                 let Some(name) = self.name() else {
                     return self.error_line(start);
                 };
                 let ty = self.eat(T::Eq).then(|| self.ty());
-                self.finish(start, Node::AssocType { name, ty })
+                self.finish(start, Node::AssocType { docs, name, ty })
             }
             T::KwUse => {
                 self.bump();
@@ -525,7 +583,7 @@ impl<'a> Parser<'a> {
                 self.finish(start, Node::Use { path })
             }
             T::KwComptime if !matches!(self.nth(1), T::KwIf | T::KwFor) => {
-                self.comptime_let(start, visibility)
+                self.comptime_let(start, docs, visibility)
             }
             T::KwLet | T::KwMut => self.statement(),
             _ => {
@@ -541,7 +599,7 @@ impl<'a> Parser<'a> {
         self.finish(start, Node::Error)
     }
 
-    fn function(&mut self, start: u32, attributes: NodeList, words: Words) -> NodeId {
+    fn function(&mut self, start: u32, marks: Marks, words: Words) -> NodeId {
         self.bump();
         let Some(name) = self.name() else {
             return self.error_line(start);
@@ -573,7 +631,8 @@ impl<'a> Parser<'a> {
         let uses = self.uses(UsesOf::Function);
         let body = self.at(T::LBrace).then(|| self.block());
         let function = Node::Fn {
-            attributes,
+            docs: marks.docs,
+            attributes: marks.attributes,
             visibility: words.visibility,
             asyncness: words.asyncness,
             safety: words.safety,
@@ -701,7 +760,7 @@ impl<'a> Parser<'a> {
     }
 
     /// A struct, an enum, a trait or an effect: a name, generics, and members in braces.
-    fn type_item(&mut self, start: u32, attributes: NodeList, visibility: Visibility) -> NodeId {
+    fn type_item(&mut self, start: u32, marks: Marks, visibility: Visibility) -> NodeId {
         let keyword = self.kind();
         self.bump();
         let Some(name) = self.name() else {
@@ -710,21 +769,24 @@ impl<'a> Parser<'a> {
         let generics = self.generics();
         let node = match keyword {
             T::KwStruct => Node::Struct {
-                attributes,
+                docs: marks.docs,
+                attributes: marks.attributes,
                 visibility,
                 name,
                 generics,
                 members: self.brace_list(Self::member),
             },
             T::KwEnum => Node::Enum {
-                attributes,
+                docs: marks.docs,
+                attributes: marks.attributes,
                 visibility,
                 name,
                 generics,
                 variants: self.brace_list(Self::variant),
             },
             T::KwTrait => Node::Trait {
-                attributes,
+                docs: marks.docs,
+                attributes: marks.attributes,
                 visibility,
                 name,
                 generics,
@@ -732,7 +794,8 @@ impl<'a> Parser<'a> {
                 items: self.item_body(),
             },
             T::KwEffect => Node::Effect {
-                attributes,
+                docs: marks.docs,
+                attributes: marks.attributes,
                 visibility,
                 name,
                 generics,
@@ -753,7 +816,7 @@ impl<'a> Parser<'a> {
         self.list_finish(mark)
     }
 
-    fn implementation(&mut self, start: u32, attributes: NodeList, safety: Safety) -> NodeId {
+    fn implementation(&mut self, start: u32, marks: Marks, safety: Safety) -> NodeId {
         self.bump();
         // A `[` here is always the block's generics, so a slice type is implemented as
         // `impl[T] [T]`.
@@ -766,7 +829,8 @@ impl<'a> Parser<'a> {
         };
         let items = self.item_body();
         let node = Node::Impl {
-            attributes,
+            docs: marks.docs,
+            attributes: marks.attributes,
             safety,
             generics,
             implemented,
@@ -778,8 +842,10 @@ impl<'a> Parser<'a> {
 
     /// A field of a struct or of a variant, or a `comptime if` or `comptime for` over them.
     fn member(&mut self) -> NodeId {
+        let docs = self.docs(T::Doc);
         let start = self.pos;
         if self.at(T::KwComptime) {
+            self.stray_docs(docs);
             return self.comptime(Body::Members);
         }
         let attributes = self.attributes();
@@ -790,6 +856,7 @@ impl<'a> Parser<'a> {
         self.finish(
             start,
             Node::FieldDecl {
+                docs,
                 attributes,
                 visibility,
                 name,
@@ -807,6 +874,7 @@ impl<'a> Parser<'a> {
     }
 
     fn variant(&mut self) -> NodeId {
+        let docs = self.docs(T::Doc);
         let start = self.pos;
         let attributes = self.attributes();
         let Some(name) = self.name() else {
@@ -820,6 +888,7 @@ impl<'a> Parser<'a> {
         self.finish(
             start,
             Node::Variant {
+                docs,
                 attributes,
                 name,
                 fields,
@@ -828,7 +897,12 @@ impl<'a> Parser<'a> {
     }
 
     /// `comptime name: ty = value`, at the `comptime`.
-    pub(super) fn comptime_let(&mut self, start: u32, visibility: Visibility) -> NodeId {
+    pub(super) fn comptime_let(
+        &mut self,
+        start: u32,
+        docs: NodeList,
+        visibility: Visibility,
+    ) -> NodeId {
         self.bump();
         let Some(name) = self.name() else {
             return self.error_line(start);
@@ -839,6 +913,7 @@ impl<'a> Parser<'a> {
         self.finish(
             start,
             Node::ComptimeLet {
+                docs,
                 visibility,
                 name,
                 ty,
@@ -889,16 +964,12 @@ impl<'a> Parser<'a> {
             return NodeList::EMPTY;
         }
         let mark = self.scratch.len();
-        loop {
-            self.skip_newlines();
-            if matches!(self.kind(), T::RBrace | T::Eof) {
-                break;
-            }
+        while self.at_entry() {
             let before = self.pos;
             let node = item(self);
             self.scratch.push(node);
             let is_block = matches!(self.ast.node(node), Node::Comptime { .. });
-            let is_last = matches!(self.after_newlines(), T::RBrace | T::Eof);
+            let is_last = matches!(self.after_docs(), T::RBrace | T::Eof);
             if !self.eat(T::Comma) && !is_block && !is_last {
                 // Reported where the comma is missing. At a line's end nothing is skipped, so
                 // the item on the next line is read.

@@ -23,7 +23,7 @@ fn grouped(text: &str) -> String {
 }
 
 fn statement(ast: &Ast) -> NodeId {
-    let Node::File { items } = ast.node(ast.root()) else {
+    let Node::File { items, .. } = ast.node(ast.root()) else {
         panic!("the root is a file");
     };
     let Node::Fn { body, .. } = ast.node(ast.list(items)[0]) else {

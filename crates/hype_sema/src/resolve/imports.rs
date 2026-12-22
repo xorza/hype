@@ -54,7 +54,7 @@ impl Resolver<'_> {
         for module in self.program.modules.ids() {
             self.enter(module);
             self.shared_name();
-            let Node::File { items } = self.node(self.program.asts[self.file].root()) else {
+            let Node::File { items, .. } = self.node(self.program.asts[self.file].root()) else {
                 unreachable!("a module's tree is `Ast::parse`'s");
             };
             for nth in 0..items.len() {

@@ -1,5 +1,5 @@
-// What the library asks of macOS, through its system library, which is the only way to it. A
-// call that fails gives the error's number.
+//! What the library asks of macOS, through its system library, which is the only way to it. A
+//! call that fails gives the error's number.
 
 use fs.OpenMode
 use platform.c
@@ -9,16 +9,16 @@ comptime O_WRONLY = 0x1_i32
 comptime O_APPEND = 0x8_i32
 comptime O_CREAT = 0x200_i32
 comptime O_TRUNC = 0x400_i32
-// A program this one starts does not get the file.
+/// A program this one starts does not get the file.
 comptime O_CLOEXEC = 0x1000000_i32
-// Whom a new file is read and written by: everyone, less what the user's mask takes away.
+/// Whom a new file is read and written by: everyone, less what the user's mask takes away.
 comptime MODE = 0o666_i32
 comptime CLOCK_UPTIME_RAW = 8_i32
 
 comptime PROT_READ_WRITE = 3_i32
 comptime MAP_PRIVATE_ANON = 0x1002_i32
 
-// `size` bytes of new pages, readable and writable, or `None` where the system has none.
+/// `size` bytes of new pages, readable and writable, or `None` where the system has none.
 pub unsafe fn map(size: usize) -> Option[*mut u8] {
     // No file: its descriptor is -1.
     let address = unsafe { c.mmap(0, size, PROT_READ_WRITE, MAP_PRIVATE_ANON, -1, 0) }
@@ -29,12 +29,12 @@ pub unsafe fn map(size: usize) -> Option[*mut u8] {
     Some(from_address[u8](usize.wrapping_from(address)))
 }
 
-// Gives back the pages `map` gave, of the size it was asked.
+/// Gives back the pages `map` gave, of the size it was asked.
 pub unsafe fn unmap(pointer: *mut u8, size: usize) {
     unsafe { c.munmap(pointer.address(), size) }.drop()
 }
 
-// `path` ends with a zero.
+/// `path` ends with a zero.
 pub unsafe fn open(path: *u8, mode: OpenMode) -> Result[i32, i32] {
     let flags = match mode {
         OpenMode.Read => O_CLOEXEC,
@@ -56,10 +56,10 @@ pub fn write(file: i32, bytes: &[u8]) -> Result[usize, i32] {
 
 pub fn close(file: i32) { unsafe { c.close(file) }.drop() }
 
-// The time the machine was awake.
+/// The time the machine was awake.
 pub fn now_ns() -> i64 { i64.from(unsafe { c.clock_gettime_nsec_np(CLOCK_UPTIME_RAW) }) }
 
-// What a call gave: a failure is -1, and the error's number is kept apart.
+/// What a call gave: a failure is -1, and the error's number is kept apart.
 fn result(given: isize) -> Result[usize, i32] {
     if given < 0 { Err(errno()) } else { Ok(usize.from(given)) }
 }

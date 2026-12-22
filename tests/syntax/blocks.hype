@@ -1,0 +1,31 @@
+fn main() {
+    let json = """
+        {
+            "path": "C:\new",
+          "cost": $5
+
+        }
+        """
+    let empty = """
+        """
+    let one_line_end = """
+
+
+        """
+    print(""""   
+        Three """ are text here, and "" too.
+        """").len()
+    let none = """
+at the margin
+    in
+"""
+    let filled = """
+        ${a}${b:.2}
+        Dear ${name},
+        ${last}
+        """
+    let tabs = """
+	a
+		b
+	"""
+}

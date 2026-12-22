@@ -1,0 +1,84 @@
+err_blocks.hype:1:17: error: the text of a block starts on the line below its quotes
+let after = """ text
+                ^^^^
+err_blocks.hype:4:14: error: the text of a block starts on the line below its quotes
+let one = """one line"""
+             ^^^^^^^^
+err_blocks.hype:7:3: error: a line of a block starts with the white space that stands before its closing quotes
+  does not
+  ^^^^^^^^
+err_blocks.hype:8:2: error: a line of a block starts with the white space that stands before its closing quotes
+    a tab
+    ^^^^^
+err_blocks.hype:11:7: error: a block that holds this many quotes takes more of them around it
+    a """ and """" b
+      ^^^
+err_blocks.hype:11:15: error: a block that holds this many quotes takes more of them around it
+    a """ and """" b
+              ^^^^
+err_blocks.hype:12:5: error: a block that holds this many quotes takes more of them around it
+    """"
+    ^^^^
+err_blocks.hype:14:5: error: the substitution is not closed on its line
+    ${a
+    ^^^
+err_blocks.hype:15:9: error: a substitution holds no string
+    ${b "text" }
+        ^^^^^^
+err_blocks.hype:16:7: error: a substitution holds no string
+    ${"text"} ${c d}
+      ^^^^^^
+err_blocks.hype:16:19: error: expected `}` of a substitution, found a name
+    ${"text"} ${c d}
+                  ^
+err_blocks.hype:20:12: error: the block is not closed: its closing quotes stand first on a line of their own
+let open = """
+           ^^^
+
+File
+  items:
+    Let
+      pattern: Name after
+      value: Str
+        pieces:
+          StrText below
+    Let
+      pattern: Name one
+      value: Str
+    Let
+      pattern: Name less
+      value: Str
+        pieces:
+          StrText fits
+          LineEnd
+          StrText does not
+          LineEnd
+          StrText a tab
+    Let
+      pattern: Name more
+      value: Str
+        pieces:
+          StrText a """ and """" b
+    Let
+      pattern: Name subst
+      value: Str
+        pieces:
+          Subst
+            value: Name a
+          LineEnd
+          Subst
+            value: Name b
+          LineEnd
+          Subst
+            value: Error "text"
+          StrText  
+          Subst
+            value: Name c
+          LineEnd
+          StrText end
+    Let
+      pattern: Name good
+      value: Int 1
+    Let
+      pattern: Name open
+      value: Str

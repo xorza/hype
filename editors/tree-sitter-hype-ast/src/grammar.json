@@ -368,6 +368,14 @@
                         },
                         {
                           "type": "STRING",
+                          "value": "LineEnd"
+                        },
+                        {
+                          "type": "STRING",
+                          "value": "Doc"
+                        },
+                        {
+                          "type": "STRING",
                           "value": "Unit"
                         },
                         {

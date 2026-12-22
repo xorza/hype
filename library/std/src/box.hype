@@ -1,4 +1,4 @@
-// One value in memory of its own.
+//! One value in memory of its own.
 
 use alloc.Alloc
 use alloc.Heap
@@ -6,10 +6,10 @@ use mem.align_of
 use mem.size_of
 use ops.Destroy
 
-// A value of `T` in memory of `alloc`, which ends with the `Box`. The value is reached as
-// through a reference: `b.name`, `b.area()`, `*b`. Where a `Box[dyn Shape]` or a
-// `Box[fn(i32) -> i32]` is taken, a `Box` of a type that implements the trait, or of a closure,
-// is taken too.
+/// A value of `T` in memory of `alloc`, which ends with the `Box`. The value is reached as
+/// through a reference: `b.name`, `b.area()`, `*b`. Where a `Box[dyn Shape]` or a
+/// `Box[fn(i32) -> i32]` is taken, a `Box` of a type that implements the trait, or of a closure,
+/// is taken too.
 @lang(box)
 pub struct Box[@unsized T, A = Heap] { pointer: *mut T, alloc: A }
 

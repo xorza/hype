@@ -158,7 +158,7 @@ impl Ast {
         let (first, last) = self.token_range(id);
         let is_shown = !matches!(
             self.tokens.get(first).kind,
-            TokenKind::Newline | TokenKind::Eof
+            TokenKind::Newline | TokenKind::BlockLine | TokenKind::Eof
         );
         if !has_field && first == last && is_shown {
             out.extend([" ", self.tokens.text(text, first)]);

@@ -1,18 +1,18 @@
-// What a program prints.
+//! What a program prints.
 
 use io_error.IoError
 use platform.system
 
-// The two streams a program prints to. Its operations are `&Self`, so threads share it.
+/// The two streams a program prints to. Its operations are `&Self`, so threads share it.
 pub effect Out {
-    // Writes the whole text to the standard output.
+    /// Writes the whole text to the standard output.
     fn write(self: &Self, text: &Str) -> Result[(), IoError]
 
-    // Writes the whole text to the standard error, which is for what is not the result.
+    /// Writes the whole text to the standard error, which is for what is not the result.
     fn write_error(self: &Self, text: &Str) -> Result[(), IoError]
 }
 
-// The system's streams, with no buffer: each text is one write or more.
+/// The system's streams, with no buffer: each text is one write or more.
 struct SystemOut {}
 
 @default

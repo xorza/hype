@@ -1,9 +1,9 @@
-// What a program is compiled for.
+//! What a program is compiled for.
 
 use cmp.Eq
 
-// An architecture and a system, known as the program is compiled:
-// `comptime if target().os == Os.Macos { ... } else { ... }`.
+/// An architecture and a system, known as the program is compiled:
+/// `comptime if target().os == Os.Macos { ... } else { ... }`.
 @lang(target)
 pub struct Target { pub arch: Arch, pub os: Os }
 
@@ -13,7 +13,7 @@ pub enum Arch { Aarch64, X86_64 }
 @lang(os)
 pub enum Os { Linux, Macos, Windows }
 
-// What the program is compiled for.
+/// What the program is compiled for.
 @intrinsic
 pub fn target() -> Target
 
