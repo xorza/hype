@@ -34,6 +34,14 @@ pub enum Intrinsic {
     /// `unsafe fn write(self: Self, value: T)` of `*mut T`: `value` goes to where it points,
     /// and what was there does not end.
     Write,
+    /// `unsafe fn drop_in_place(self: Self)` of `*mut T`: the value it points to ends, as one a
+    /// place holds does.
+    DropInPlace,
+    /// `unsafe fn size_of_value(self: Self) -> usize` of `*mut T`: the bytes the value it
+    /// points to takes, whose type may state no size.
+    SizeOfValue,
+    /// `unsafe fn align_of_value(self: Self) -> usize` of `*mut T`, as `size_of_value`.
+    AlignOfValue,
     /// `fn len(self: &Self) -> usize` of `[T]`, its values, and of `Str`, its bytes.
     Len,
     /// `fn as_ptr(self: &Self) -> *T` of `[T]`: where its first value is.
@@ -90,6 +98,9 @@ impl Intrinsic {
             (Some(Owner::Str), "from_bytes_unchecked") => Self::FromBytes,
             (Some(Owner::Ptr(_)), "read") => Self::Read,
             (Some(Owner::Ptr(Mutability::Mutable)), "write") => Self::Write,
+            (Some(Owner::Ptr(Mutability::Mutable)), "drop_in_place") => Self::DropInPlace,
+            (Some(Owner::Ptr(Mutability::Mutable)), "size_of_value") => Self::SizeOfValue,
+            (Some(Owner::Ptr(Mutability::Mutable)), "align_of_value") => Self::AlignOfValue,
             (Some(Owner::Ptr(_)), "add") => Self::Add,
             (Some(Owner::Ptr(_)), "sub") => Self::Sub,
             (Some(Owner::Ptr(_)), "cast") => Self::Cast,
@@ -113,6 +124,9 @@ impl Intrinsic {
             Self::Address => "fn address(self: Self) -> usize",
             Self::Read => "unsafe fn read(self: Self) -> T",
             Self::Write => "unsafe fn write(self: Self, value: T)",
+            Self::DropInPlace => "unsafe fn drop_in_place(self: Self)",
+            Self::SizeOfValue => "unsafe fn size_of_value(self: Self) -> usize",
+            Self::AlignOfValue => "unsafe fn align_of_value(self: Self) -> usize",
             Self::Len => "fn len(self: &Self) -> usize",
             Self::AsPtr => "fn as_ptr(self: &Self) -> *T",
             Self::AsMutPtr => "fn as_mut_ptr(self: &mut Self) -> *mut T",
@@ -173,6 +187,15 @@ mod tests {
         assert_eq!(Intrinsic::find(pointer, "read"), Some(Intrinsic::Read));
         assert_eq!(Intrinsic::find(mutable, "write"), Some(Intrinsic::Write));
         assert_eq!(Intrinsic::find(pointer, "write"), None);
+        // Nor does it end or measure what it points to.
+        for (name, intrinsic) in [
+            ("drop_in_place", Intrinsic::DropInPlace),
+            ("size_of_value", Intrinsic::SizeOfValue),
+            ("align_of_value", Intrinsic::AlignOfValue),
+        ] {
+            assert_eq!(Intrinsic::find(mutable, name), Some(intrinsic));
+            assert_eq!(Intrinsic::find(pointer, name), None);
+        }
         let (slice, text) = (Some(Owner::Slice), Some(Owner::Str));
         assert_eq!(Intrinsic::find(slice, "len"), Some(Intrinsic::Len));
         assert_eq!(Intrinsic::find(text, "len"), Some(Intrinsic::Len));

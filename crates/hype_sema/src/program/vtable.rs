@@ -6,6 +6,7 @@ use crate::program::Program;
 use crate::program::def::{DefId, DefKind};
 use crate::program::error::DynWhy;
 use crate::program::instance::InstanceId;
+use crate::program::intrinsic::Intrinsic;
 use crate::program::lazy::Lazy;
 use crate::program::trait_ref::TraitRef;
 use crate::program::ty::{Arg, ArgsId, AssocTy, ClosureTy, DynTy, FnTy, TyId, TyKind};
@@ -13,9 +14,11 @@ use crate::program::ty::{Arg, ArgsId, AssocTy, ClosureTy, DynTy, FnTy, TyId, TyK
 pub type VTableId = Id<VTable>;
 
 /// The functions a `dyn` or a `fn`, `of`, calls for one type it is made of: what the second
-/// word of a reference to the `dyn`, or of the `fn`, names. A `dyn`'s slots are the functions
-/// of its trait, and of those it builds on, that take `self` by reference, each filled with
-/// the type's instance; a `fn`'s one is its closure's function.
+/// word of a reference to the `dyn`, or of the `fn`, names. The first ends a value of the type,
+/// where the library declares `drop_in_place`, whose instance it is: no other code ends one so
+/// hidden. After it a `dyn`'s slots are the functions of its trait, and of those it builds on,
+/// that take `self` by reference, each filled with the type's instance; a `fn`'s one is its
+/// closure's function.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct VTable {
     /// The type the value has, which holds no parameter: one that implements the trait, or
@@ -25,6 +28,23 @@ pub struct VTable {
 }
 
 impl Program {
+    /// The slot of the function that ends a value.
+    pub(crate) const DROP_SLOT: u32 = 0;
+
+    /// The library's `drop_in_place`, where it declares one.
+    pub(crate) fn drop_in_place(&self) -> Option<DefId> {
+        let mut declared = self.intrinsics.iter();
+        declared.find_map(|(&def, &found)| (found == Ok(Intrinsic::DropInPlace)).then_some(def))
+    }
+
+    /// The slot of the first function a table holds for its trait, or of a closure's.
+    pub(crate) fn first_slot(&self) -> u32 {
+        match self.drop_in_place() {
+            Some(_) => Self::DROP_SLOT + 1,
+            None => Self::DROP_SLOT,
+        }
+    }
+
     /// The trait of `dyn_ty` with `self_ty` for its `Self`.
     pub(crate) fn dyn_trait_ref(&mut self, self_ty: TyId, dyn_ty: DynTy) -> TraitRef {
         let mut args = Vec::with_capacity(self.args[dyn_ty.args].len() + 1);
@@ -172,7 +192,13 @@ impl Program {
     pub(crate) fn dyn_slot(&mut self, dyn_ty: DynTy, def: DefId, args: ArgsId) -> u32 {
         let slots = self.dyn_slots(dyn_ty);
         let slot = slots.iter().position(|&slot| slot == (def, args));
-        index::from_usize(slot.expect("a function called through a `dyn` is in its table"))
+        let slot = slot.expect("a function called through a `dyn` is in its table");
+        self.first_slot() + index::from_usize(slot)
+    }
+
+    /// The type a table is of.
+    pub fn vtable_ty(&self, table: VTableId) -> TyId {
+        self.vtables[table].ty
     }
 
     /// The instance a slot of a table calls.

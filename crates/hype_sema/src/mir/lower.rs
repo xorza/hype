@@ -68,6 +68,9 @@ impl Lowered {
             MovePaths::effects(mir, at, |effect| {
                 let (place, is_whole) = match effect {
                     Effect::Move(place) => (place, false),
+                    // One the body does not name is a `Box` made one of a `dyn`, whose parts
+                    // the new one holds.
+                    Effect::Deinit(place) if self.find_read(at, place).is_none() => return,
                     Effect::Deinit(place) => (place, true),
                     Effect::Read(_) | Effect::Write(_) | Effect::Drop(_) => return,
                 };
@@ -760,6 +763,11 @@ impl<'a> Lowerer<'a> {
                     self.operand_stack.truncate(mark);
                     let to = self.behind(pointer, node);
                     self.push(to, Rvalue::Use(value), node);
+                } else if intrinsic == Some(Intrinsic::DropInPlace) {
+                    let pointer = self.operand_stack[mark];
+                    self.operand_stack.truncate(mark);
+                    let ended = self.behind(pointer, node);
+                    self.drop_place(ended, node);
                 } else if let Some(intrinsic) = intrinsic.filter(|found| !found.is_call()) {
                     let value = self.intrinsic(intrinsic, generics, mark, expr);
                     self.operand_stack.truncate(mark);
@@ -829,18 +837,16 @@ impl<'a> Lowerer<'a> {
                 self.push(place, Rvalue::Aggregate { ty, fields }, node);
             }
             Expr::Slice { .. } => unreachable!("a slice is borrowed or indexed, and never read"),
-            Expr::Unsize(reference) => {
-                let reference = self.operand(reference);
-                let place = self.place_of(dest, expr);
-                let pointee = self.program.pointee(self.ty(expr));
-                let value = match self.program.types[pointee] {
-                    TyKind::Dyn(_) | TyKind::Fn(_) => Rvalue::Erase {
-                        operand: reference,
-                        ty: pointee,
-                    },
-                    _ => Rvalue::Unsize(reference),
-                };
-                self.push(place, value, node);
+            Expr::Unsize(of) => {
+                let ty = self.ty(expr);
+                if let TyKind::Adt { args, .. } = self.program.types[ty] {
+                    self.lower_box_unsized(of, ty, args, dest, expr);
+                } else {
+                    let reference = self.operand(of);
+                    let place = self.place_of(dest, expr);
+                    let value = self.unsized_as(reference, self.program.pointee(ty));
+                    self.push(place, value, node);
+                }
             }
             Expr::Pointer(reference) => {
                 let reference = self.operand(reference);
@@ -1129,6 +1135,47 @@ impl<'a> Lowerer<'a> {
         self.enter(around.exit);
     }
 
+    /// The reference or the pointer `reference` as one to `pointee`, a type of no size.
+    fn unsized_as(&self, reference: Operand, pointee: TyId) -> Rvalue {
+        match self.program.types[pointee] {
+            TyKind::Dyn(_) | TyKind::Fn(_) => Rvalue::Erase {
+                operand: reference,
+                ty: pointee,
+            },
+            _ => Rvalue::Unsize(reference),
+        }
+    }
+
+    /// The library's `Box`, `of`, as one of the type `ty`, a `Box` of `args`, whose value has
+    /// no size its type states: taken apart, and made of its pointer and its allocator.
+    fn lower_box_unsized(&mut self, of: ExprId, ty: TyId, args: ArgsId, dest: Dest, expr: ExprId) {
+        let node = self.hir.nodes[expr];
+        let [Arg::Ty(pointee), Arg::Ty(alloc_ty)] = self.program.args[args] else {
+            unreachable!("a `Box` is of a value and an allocator");
+        };
+        let whole = self.operand(of);
+        let held = self.temp(self.ty(of), node);
+        self.push(held, Rvalue::Use(whole), node);
+        let pointer_ty = self.program.types.intern(TyKind::Ptr {
+            mutability: Mutability::Mutable,
+            pointee,
+        });
+        let pointer = self.temp(pointer_ty, node);
+        let from = self.part(held, Projection::Field(0));
+        let value = self.unsized_as(Operand::Copy(from), pointee);
+        self.push(pointer, value, node);
+        let alloc = self.temp(alloc_ty, node);
+        let from = self.part(held, Projection::Field(1));
+        self.push(alloc, Rvalue::Use(Operand::Copy(from)), node);
+        self.statements.push(Statement::Deinit(held));
+        self.nodes.push(node);
+        let fields = self
+            .operands
+            .intern(&[Operand::Copy(pointer), Operand::Move(alloc)]);
+        let place = self.place_of(dest, expr);
+        self.push(place, Rvalue::Aggregate { ty, fields }, node);
+    }
+
     /// `&&` or `||` into a place neither side reads: the left side's value, and the right
     /// side's over it where the left does not decide.
     fn lower_logic(&mut self, op: LogicOp, lhs: ExprId, rhs: ExprId, place: Place, node: NodeId) {
@@ -1181,15 +1228,34 @@ impl<'a> Lowerer<'a> {
             return Rvalue::Len(of);
         }
         let args = &self.operand_stack[mark..];
-        let measure = |measure| {
+        let measured = || {
             let Arg::Ty(ty) = self.program.args[generics][0] else {
-                unreachable!("`size_of` and `align_of` take a type");
+                unreachable!("what is measured is a type, or a pointer's");
             };
-            Rvalue::Measure { measure, ty }
+            ty
+        };
+        let measure = |measure| Rvalue::Measure {
+            measure,
+            ty: measured(),
+        };
+        // A value whose type states its size is as large as any other of it.
+        let measure_of = |how| {
+            let ty = measured();
+            if self.program.is_unsized(ty) {
+                Rvalue::MeasureOf {
+                    measure: how,
+                    pointer: args[0],
+                    ty,
+                }
+            } else {
+                measure(how)
+            }
         };
         match intrinsic {
             Intrinsic::SizeOf => measure(Measure::Size),
             Intrinsic::AlignOf => measure(Measure::Align),
+            Intrinsic::SizeOfValue => measure_of(Measure::Size),
+            Intrinsic::AlignOfValue => measure_of(Measure::Align),
             Intrinsic::Add | Intrinsic::Sub => Rvalue::Offset {
                 step: match intrinsic {
                     Intrinsic::Add => Step::Forward,
@@ -1218,6 +1284,7 @@ impl<'a> Lowerer<'a> {
                 unreachable!("made above")
             }
             Intrinsic::OutOfMemory => unreachable!("a panic ends its block"),
+            Intrinsic::DropInPlace => unreachable!("a drop ends its block"),
             Intrinsic::Syscall | Intrinsic::HeapAlloc | Intrinsic::HeapFree => {
                 unreachable!("a call stays one")
             }

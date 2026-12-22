@@ -202,9 +202,22 @@ impl Program {
     /// The impl whose header is `goal`, with the arguments of its parameters: one or none,
     /// as no two impls overlap. Whether its bounds hold is not asked.
     fn impl_of(&mut self, goal: TraitRef) -> Option<(ImplId, ArgsId)> {
-        let first = self.trait_impls.partition_point(|&(def, _)| def < goal.def);
+        let (block, args) = self.match_impl(goal.def, &self.args[goal.args])?;
+        Some((block, self.args.intern(&args)))
+    }
+
+    /// The impl of the trait `trait_def` whose header is `target`, as
+    /// [`impl_of`](Self::impl_of).
+    pub(crate) fn match_impl(
+        &self,
+        trait_def: DefId,
+        target: &[Arg],
+    ) -> Option<(ImplId, Vec<Arg>)> {
+        let first = self
+            .trait_impls
+            .partition_point(|&(def, _)| def < trait_def);
         for &(def, block) in &self.trait_impls[first..] {
-            if def != goal.def {
+            if def != trait_def {
                 break;
             }
             let Some(header) = self.impls[block].header() else {
@@ -212,12 +225,12 @@ impl Program {
             };
             let row = self.impl_generics[block].clone();
             let mut bindings = vec![None; index::to_usize(row.end - row.start)];
-            if self.match_args(header.args, goal.args, &mut bindings) {
-                let args: Vec<Arg> = bindings
+            if self.match_args(&self.args[header.args], target, &mut bindings) {
+                let args = bindings
                     .into_iter()
                     .map(|arg| arg.expect("an impl's every parameter is in its header"))
                     .collect();
-                return Some((block, self.args.intern(&args)));
+                return Some((block, args));
             }
         }
         None
@@ -410,8 +423,7 @@ impl Program {
 
     /// Whether the arguments `pattern`, of an impl's header, are `target` with an argument
     /// for each of its parameters, which `bindings` gets.
-    fn match_args(&self, pattern: ArgsId, target: ArgsId, bindings: &mut [Option<Arg>]) -> bool {
-        let (pattern, target) = (&self.args[pattern], &self.args[target]);
+    fn match_args(&self, pattern: &[Arg], target: &[Arg], bindings: &mut [Option<Arg>]) -> bool {
         pattern.len() == target.len()
             && pattern
                 .iter()
@@ -477,7 +489,7 @@ impl Program {
                     def: to,
                     args: to_args,
                 }),
-            ) => def == to && self.match_args(args, to_args, bindings),
+            ) => def == to && self.match_args(&self.args[args], &self.args[to_args], bindings),
             (
                 TyKind::Fn(FnTy { params, ret }),
                 TyKind::Fn(FnTy {

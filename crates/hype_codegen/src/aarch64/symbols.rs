@@ -89,6 +89,13 @@ impl Symbols {
     /// The bytes of a slot of a table.
     pub(crate) const SLOT_SIZE: u32 = 4;
 
+    /// Where a table holds the size of its type, and where the alignment, eight bytes each.
+    pub(crate) const SIZE: u64 = 0;
+    pub(crate) const ALIGN: u64 = 8;
+
+    /// Where a table's slots begin.
+    pub(crate) const SLOTS: u32 = 16;
+
     const I64: IntType = IntType::Bits {
         signedness: Signedness::Signed,
         width: BitWidth::new(64).unwrap(),
@@ -231,24 +238,28 @@ impl Symbols {
         datum
     }
 
-    /// The table of a `dyn`: four bytes a slot, each the distance from the table's start to
-    /// the function it calls, which a call adds to the table's address. One datum, however
-    /// many places make it.
+    /// The table of a `dyn` or a `fn`: the size and the alignment of the type it is made of,
+    /// then four bytes a slot, each the distance from the table's start to the function it
+    /// calls, which a call adds to the table's address. One datum, however many places make it.
     pub(crate) fn table(&mut self, program: &Program, table: VTableId) -> DatumId {
         if let Some(&datum) = self.tables.get(&table) {
             return datum;
         }
         let instances = program.vtable_instances(table);
-        let size = index::from_usize(instances.len()) * Self::SLOT_SIZE;
-        let bytes = vec![0; index::to_usize(size)];
-        let datum = self
-            .object
-            .add_datum(&bytes, Self::SLOT_SIZE, DatumKind::ReadOnly);
+        let layout = program
+            .layout(program.vtable_ty(table))
+            .expect("a type a table is of has its layout");
+        let size = Self::SLOTS + index::from_usize(instances.len()) * Self::SLOT_SIZE;
+        let mut bytes = Vec::with_capacity(index::to_usize(size));
+        bytes.extend_from_slice(&layout.size.to_le_bytes());
+        bytes.extend_from_slice(&layout.align.to_le_bytes());
+        bytes.resize(index::to_usize(size), 0);
+        let datum = self.object.add_datum(&bytes, 8, DatumKind::ReadOnly);
         for (nth, &instance) in (0..).zip(instances) {
             let target = self.function(Item::Instance(instance));
             self.object.add_data_relocation(DataRelocation {
                 datum,
-                offset: nth * Self::SLOT_SIZE,
+                offset: Self::SLOTS + nth * Self::SLOT_SIZE,
                 target,
             });
         }

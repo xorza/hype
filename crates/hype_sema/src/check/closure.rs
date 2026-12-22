@@ -37,8 +37,9 @@ pub(super) struct ClosureFrame {
 struct Taken {
     env: Env,
     fn_ty: FnTy,
-    /// The type of the place: `&fn`, `&mut fn` or `fn`.
-    ty: TyId,
+    /// The type of the place: `&fn`, `&mut fn` or `fn`; `None` where the closure is a value of
+    /// its own type, which a `Box` is made of.
+    ty: Option<TyId>,
 }
 
 impl Checker<'_> {
@@ -202,6 +203,14 @@ impl Checker<'_> {
 
     /// The `fn` type `expect` states, and how a closure is given to it, where it states one.
     fn fn_taken(&mut self, expect: Expect) -> Option<Taken> {
+        // A `Box[fn]` is called as a `&fn` is, any number of times.
+        if let Expect::Boxed { fn_ty, .. } = expect {
+            return Some(Taken {
+                env: Env::Shared,
+                fn_ty,
+                ty: None,
+            });
+        }
         let ty = self.resolved(expect.ty()?);
         let (env, fn_ty) = match self.kind(ty) {
             TyKind::Ref {
@@ -220,7 +229,11 @@ impl Checker<'_> {
             TyKind::Fn(fn_ty) => (Env::Owned, fn_ty),
             _ => return None,
         };
-        Some(Taken { env, fn_ty, ty })
+        Some(Taken {
+            env,
+            fn_ty,
+            ty: Some(ty),
+        })
     }
 
     fn enter_closure(&mut self, frame: ClosureFrame) -> Saved {
@@ -275,11 +288,14 @@ impl Checker<'_> {
                 }
                 // What must be closed is not held by a closure yet.
                 CaptureBy::Value if self.names.program.is_must_close(ty) => self.unsupported(node),
-                CaptureBy::Value if self.names.program.is_copy(ty, self.names.env()) => {
+                CaptureBy::Value => {
                     self.ask(ty, self.names.at(node), Question::Captured);
-                    place
+                    if self.names.program.is_copy(ty, self.names.env()) {
+                        place
+                    } else {
+                        self.push(Expr::Move(place), ty, node)
+                    }
                 }
-                CaptureBy::Value => self.push(Expr::Move(place), ty, node),
             };
             let field = index::from_usize(nth - frame.captures);
             let init = self.push(Expr::Init { field, value }, ty, node);
@@ -291,8 +307,9 @@ impl Checker<'_> {
             Err(Reported(())) => self.error,
         };
         let value = self.push(Expr::Struct { inits }, closure_ty, node);
-        let value = match taken.env {
-            Env::Shared | Env::Mutable => {
+        let value = match (taken.ty, taken.env) {
+            (None, _) => value,
+            (Some(taken_ty), Env::Shared | Env::Mutable) => {
                 let (mutability, borrow) = match taken.env {
                     Env::Shared => (Mutability::Shared, Borrow::Shared),
                     _ => (Mutability::Mutable, Borrow::Mutable),
@@ -306,9 +323,9 @@ impl Checker<'_> {
                     ty,
                     node,
                 );
-                self.push(Expr::Unsize(reference), taken.ty, node)
+                self.push(Expr::Unsize(reference), taken_ty, node)
             }
-            Env::Owned => self.push(Expr::Own(value), taken.ty, node),
+            (Some(taken_ty), Env::Owned) => self.push(Expr::Own(value), taken_ty, node),
         };
         let captures = index::from_usize(frame.captures)..index::from_usize(self.captures.len());
         self.closures.push(ClosureBody {
@@ -348,6 +365,22 @@ impl Checker<'_> {
         program.bodies[def] = Lazy::Running;
         self.closure_defs.push(def);
         def
+    }
+
+    /// Whether the closure `def`, written in the body, is one of `fn_ty`.
+    pub(super) fn is_closure_of(&mut self, def: DefId, fn_ty: FnTy) -> bool {
+        let Some(closure) = self.closures.iter().find(|closure| closure.def == def) else {
+            return false;
+        };
+        let (params, ret) = (closure.params.clone(), closure.ret);
+        let count = index::to_usize(params.end - params.start);
+        self.names.program.ty_lists[fn_ty.params].len() == count
+            && params.zip(0..count).all(|(binding, nth)| {
+                let found = self.bindings[BindingId::new(binding)].ty;
+                let expected = self.names.program.ty_lists[fn_ty.params][nth];
+                self.is_same(found, expected)
+            })
+            && self.is_same(ret, fn_ty.ret)
     }
 
     /// The generic parameters of `def` as its arguments for itself.
@@ -441,10 +474,19 @@ impl Checker<'_> {
         true
     }
 
-    /// `f(a, b)`, of `callee`, a binding or a value in parentheses: a call of the closure a
-    /// `fn` holds or a `&fn` or a `&mut fn` refers to.
-    pub(super) fn call_fn(&mut self, callee: NodeId, args: NodeList, node: NodeId) -> ExprId {
-        let place = self.place(callee, Expect::None);
+    /// `f(a, b)`, of `place`, a binding, a field or a value in parentheses, written at
+    /// `callee`: a call of the closure a `fn` holds, or a `&fn`, a `&mut fn` or a `Box[fn]`
+    /// refers to.
+    pub(super) fn call_fn(
+        &mut self,
+        mut place: ExprId,
+        callee: NodeId,
+        args: NodeList,
+        node: NodeId,
+    ) -> ExprId {
+        while let Some(value) = self.box_get(place) {
+            place = value;
+        }
         let ty = self.known(self.tys[place], callee);
         let fn_ty = match self.kind(ty) {
             TyKind::Ref { pointee, .. } => match self.kind(pointee) {

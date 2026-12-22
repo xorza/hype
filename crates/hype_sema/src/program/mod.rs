@@ -32,7 +32,7 @@ use crate::program::module::{Module, ModuleId};
 use crate::program::must_close::MustClose;
 use crate::program::package::{Package, PackageId, Symbol};
 use crate::program::reported::Reported;
-use crate::program::signature::{Arity, ResultSource, Signature};
+use crate::program::signature::{Arity, ImplResult, ResultSource, Signature};
 use crate::program::solve::{Source, Unmet};
 use crate::program::trait_ref::{Bound, TraitRef};
 use crate::program::ty::{Arg, ArgsId, AssocTy, TupleField, TyId, TyKind, TysId};
@@ -71,6 +71,7 @@ pub(crate) mod package;
 pub(crate) mod package_name;
 mod regions;
 pub(crate) mod reported;
+pub(crate) mod second_word;
 pub(crate) mod signature;
 pub(crate) mod solve;
 mod subst;
@@ -188,6 +189,8 @@ pub struct Program {
     /// Whether each trait a `dyn` is made of is one a table holds every function of, and
     /// where not, the first function it cannot hold and why: asked once a body makes one.
     pub(crate) dyn_refusals: IndexMap<DefId, Option<(DefId, DynWhy)>>,
+    /// What a trait states of the result of each function of an impl of it.
+    pub(crate) impl_results: IndexMap<DefId, ImplResult>,
     /// What each closure captures, as a tuple of a field for each, by the name it has in
     /// the body: `&T`, `&mut T` or `T`, in the types of the body's own parameters. `()`
     /// where it captures nothing.
@@ -300,6 +303,7 @@ impl Program {
             vtable_runs: Vec::new(),
             vtable_slots: Vec::new(),
             dyn_refusals: IndexMap::default(),
+            impl_results: IndexMap::default(),
             closure_captures: IndexMap::default(),
             intrinsics: IndexMap::default(),
             closure_tuples: IndexMap::default(),
@@ -697,10 +701,11 @@ impl Program {
         self.mirs.iter().map(|(&instance, mir)| (instance, mir))
     }
 
-    /// The function the compiler supplies an instance is of, where it is one.
+    /// The function the compiler supplies an instance is of, where it is one a call of it
+    /// runs with no body: `drop_in_place` has one, which a table names.
     pub fn intrinsic_of(&self, instance: InstanceId) -> Option<Intrinsic> {
         match self.intrinsics.get(&self.instances[instance].def) {
-            Some(&Ok(intrinsic)) => Some(intrinsic),
+            Some(&Ok(intrinsic)) if intrinsic != Intrinsic::DropInPlace => Some(intrinsic),
             _ => None,
         }
     }

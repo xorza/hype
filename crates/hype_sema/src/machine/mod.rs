@@ -13,6 +13,7 @@ use crate::program::Program;
 use crate::program::def::DefId;
 use crate::program::instance::InstanceId;
 use crate::program::intrinsic::Intrinsic;
+use crate::program::second_word::SecondWord;
 use crate::program::ty::{TyId, TyKind};
 use crate::program::vtable::VTableId;
 use crate::value::Value;
@@ -460,7 +461,7 @@ impl Machine {
                         // it by value.
                         let stored = if through
                             && nth == 0
-                            && !matches!(program.types[ty], TyKind::Ref { .. })
+                            && !matches!(program.types[ty], TyKind::Ref { .. } | TyKind::Ptr { .. })
                         {
                             self.given_where(program, mir, locals, arg, to, ty)
                         } else {
@@ -550,7 +551,8 @@ impl Machine {
                     // A reference is aligned as it is made; a pointer, where it is read
                     // through.
                     if let TyKind::Ptr { .. } = program.types[through] {
-                        self.memory.aligned(at, Self::align(program, ty, len))?;
+                        self.memory
+                            .aligned(at, Self::measured(program, ty, len).align)?;
                     }
                 }
                 Projection::Index(index) => {
@@ -579,20 +581,24 @@ impl Machine {
         Ok(Located { at, ty, len })
     }
 
-    /// What the address of a value of `ty` is a multiple of: where the type states no size,
-    /// `second` is the word after its address.
-    fn align(program: &Program, ty: TyId, second: Option<u64>) -> u64 {
-        let sized = match program.types[ty] {
-            TyKind::Str => return 1,
-            TyKind::Slice(elem) => elem,
-            TyKind::Dyn(_) | TyKind::Fn(_) => {
-                let second = second.expect("the address of a `dyn` is two words");
-                program.vtables[Self::table(second)].ty
-            }
-            _ => ty,
+    /// The size of a value of `ty`, and what its address is a multiple of: where the type
+    /// states no size, `second` is the word after the address.
+    fn measured(program: &Program, ty: TyId, second: Option<u64>) -> Layout {
+        let layout = |ty| {
+            let layout = program.layout(ty);
+            layout.expect("a type in a checked body has a layout")
         };
-        let layout = program.layout(sized);
-        layout.expect("a type in a checked body has a layout").align
+        if !program.is_unsized(ty) {
+            return layout(ty);
+        }
+        let second = second.expect("the address of a value of no size is two words");
+        match program.second_word(ty) {
+            SecondWord::Count(elem) => Layout {
+                size: elem.size.saturating_mul(second),
+                align: elem.align,
+            },
+            SecondWord::Table => layout(program.vtable_ty(Self::table(second))),
+        }
     }
 
     /// The table a second word names.
@@ -955,6 +961,24 @@ impl Machine {
                 let at = self.memory.read_pointer(pointer.at)?;
                 let moved = self.memory.moved(at, count.checked_mul(stride), step)?;
                 self.memory.write_pointer(to, moved)?;
+            }
+            Rvalue::MeasureOf {
+                measure,
+                pointer,
+                ty,
+            } => {
+                let (Operand::Copy(pointer) | Operand::Move(pointer)) = pointer else {
+                    unreachable!("a pointer is no constant");
+                };
+                let mut second = self.place(program, mir, locals, pointer)?.at;
+                second.offset += Repr::PAIR_SECOND;
+                let second = self.memory.read(second, Self::USIZE.size())?;
+                let layout = Self::measured(program, ty, Some(second));
+                let bits = match measure {
+                    Measure::Size => layout.size,
+                    Measure::Align => layout.align,
+                };
+                self.memory.write(to, Self::USIZE.size(), bits)?;
             }
             Rvalue::Measure { measure, ty } => {
                 let layout = program.layout(ty);

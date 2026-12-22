@@ -32,8 +32,8 @@ pub(crate) struct Points {
 }
 
 /// The regions of one body: those of each local's type, the result's and the parameters'
-/// first, which are the signature's, then one each loan. A type has a region a reference and
-/// a struct's one, in the order of [`Program::region_variances`].
+/// first, which are the signature's, then one each loan, and those of what a call's generic
+/// arguments are. A type has them in the order of [`Program::region_variances`].
 #[derive(Debug)]
 pub(crate) struct Regions {
     /// The first region of each local's type, by the local's index, then how many the locals
@@ -42,8 +42,11 @@ pub(crate) struct Regions {
     /// How many are the signature's: those of the result's and the parameters' types, the
     /// first of all. Each holds every point and its own end.
     universal_count: u32,
-    /// The locals' and the loans'.
+    /// The locals', the loans' and the calls'.
     count: u32,
+    /// The regions of the places read, each one's a run: the locals' first, each at its own
+    /// position.
+    lists: Vec<RegionId>,
     pub(crate) constraints: Vec<Outlives>,
     /// What each region holds, once [`solve`](Self::solve) has found it.
     pub(crate) values: Vec<BitSet<Element>>,
@@ -59,13 +62,11 @@ pub(crate) struct Outlives {
     pub(crate) at: Point,
 }
 
-/// The regions of the type of a place, in their order.
+/// The regions of the type of a place, in their order: a run of [`Regions`]' `lists`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum PlaceRegions {
-    /// A run of a local's.
-    Run { start: u32, len: u32 },
-    /// One region in every position: inside a struct, whose references have its one.
-    Repeat { region: RegionId, len: u32 },
+pub(crate) struct PlaceRegions {
+    start: u32,
+    len: u32,
 }
 
 impl Points {
@@ -101,48 +102,27 @@ impl Points {
 }
 
 impl PlaceRegions {
-    pub(crate) const EMPTY: Self = Self::Run { start: 0, len: 0 };
-
     pub(crate) const fn len(self) -> u32 {
-        match self {
-            Self::Run { len, .. } | Self::Repeat { len, .. } => len,
-        }
+        self.len
     }
 
-    pub(crate) fn nth(self, nth: u32) -> RegionId {
-        assert!(nth < self.len(), "a region of the type");
-        match self {
-            Self::Run { start, .. } => RegionId::new(start + nth),
-            Self::Repeat { region, .. } => region,
+    /// Those from the one at `start` on, `len` of them.
+    pub(crate) fn run(self, start: u32, len: u32) -> Self {
+        assert!(start + len <= self.len, "regions of the type");
+        Self {
+            start: self.start + start,
+            len,
         }
     }
 
     /// A reference's own.
     pub(crate) fn first(self) -> Self {
-        assert!(self.len() > 0, "a reference has its own region");
-        match self {
-            Self::Run { start, .. } => Self::Run { start, len: 1 },
-            Self::Repeat { region, .. } => Self::Repeat { region, len: 1 },
-        }
+        self.run(0, 1)
     }
 
     /// Those of what a reference refers to, after its own.
     pub(crate) fn inner(self) -> Self {
-        assert!(self.len() > 0, "a reference has its own region");
-        match self {
-            Self::Run { start, len } => Self::Run {
-                start: start + 1,
-                len: len - 1,
-            },
-            Self::Repeat { region, len } => Self::Repeat {
-                region,
-                len: len - 1,
-            },
-        }
-    }
-
-    pub(crate) fn iter(self) -> impl Iterator<Item = RegionId> {
-        (0..self.len()).map(move |nth| self.nth(nth))
+        self.run(1, self.len - 1)
     }
 }
 
@@ -162,6 +142,7 @@ impl Regions {
             universal_count,
             count,
             constraints: Vec::new(),
+            lists: (0..count).map(RegionId::new).collect(),
             values: Vec::new(),
         }
     }
@@ -170,7 +151,7 @@ impl Regions {
         self.universal_count
     }
 
-    /// A region of its own, for a loan.
+    /// A region of its own, for a loan or a generic argument of a call.
     pub(crate) fn add(&mut self) -> RegionId {
         debug_assert!(
             self.values.is_empty(),
@@ -183,10 +164,68 @@ impl Regions {
     pub(crate) fn of_local(&self, local: LocalId) -> PlaceRegions {
         let slot = index::to_usize(local.index());
         let start = self.local_starts[slot];
-        PlaceRegions::Run {
+        PlaceRegions {
             start,
             len: self.local_starts[slot + 1] - start,
         }
+    }
+
+    pub(crate) fn nth(&self, regions: PlaceRegions, nth: u32) -> RegionId {
+        assert!(nth < regions.len, "a region of the type");
+        self.lists[index::to_usize(regions.start + nth)]
+    }
+
+    pub(crate) fn iter(&self, regions: PlaceRegions) -> impl Iterator<Item = RegionId> + '_ {
+        let start = index::to_usize(regions.start);
+        self.lists[start..start + index::to_usize(regions.len)]
+            .iter()
+            .copied()
+    }
+
+    /// The type of a part of a value of the type `ty`, whose regions are `regions`, and the
+    /// part's regions, which are among them.
+    pub(crate) fn part(
+        &mut self,
+        program: &Program,
+        ty: TyId,
+        regions: PlaceRegions,
+        step: Projection,
+    ) -> (TyId, PlaceRegions) {
+        // A value an array is made of, at its position.
+        if let (TyKind::Array { elem, .. }, Projection::Field(_)) = (program.types[ty], step) {
+            return (elem, regions);
+        }
+        let part = Projection::ty_of(program, ty, &[step]);
+        let position = match step {
+            Projection::Field(field) => field,
+            Projection::VariantField { variant, field } => {
+                program.variant_field_index(ty, variant, field)
+            }
+            // A value of an array, and a slice of it, has the array's.
+            Projection::Index(_) | Projection::Range { .. } => return (part, regions),
+            Projection::Deref => unreachable!("what a reference refers to is no part of it"),
+        };
+        let captured = match program.types[ty] {
+            TyKind::Closure(_) => program.captures(ty),
+            _ => ty,
+        };
+        if let TyKind::Tuple(fields) = program.types[captured] {
+            let before = &program.tuples[fields][..index::to_usize(position)];
+            let start = before
+                .iter()
+                .map(|field| program.region_count(field.ty))
+                .sum();
+            return (part, regions.run(start, program.region_count(part)));
+        }
+        let start = index::from_usize(self.lists.len());
+        let declared = program.declared_field_ty(ty, position);
+        program.part_regions(ty, declared, part, &mut |nth| {
+            let region = self.nth(regions, nth);
+            self.lists.push(region);
+        });
+        let len = index::from_usize(self.lists.len()) - start;
+        debug_assert_eq!(len, program.region_count(part));
+        (part, PlaceRegions { start, len })
     }
 
     /// The local a region of a local's type is of.
@@ -201,7 +240,7 @@ impl Regions {
     /// The type of a place and its regions. Each reference the place is reached through goes
     /// to `derefs`, with its region and whether it is a `&mut`, the outermost first.
     pub(crate) fn place(
-        &self,
+        &mut self,
         program: &Program,
         mir: &Mir,
         place: Place,
@@ -211,30 +250,18 @@ impl Regions {
         let mut regions = self.of_local(place.local);
         for &step in mir.projection(place) {
             match step {
-                // A value of an array, and a slice of it, has the array's one region, as a
-                // field has its struct's.
                 Projection::Field(_)
                 | Projection::VariantField { .. }
                 | Projection::Index(_)
                 | Projection::Range { .. } => {
-                    let field = Projection::ty_of(program, ty, &[step]);
-                    let len = program.region_count(field);
-                    regions = if len == 0 {
-                        PlaceRegions::EMPTY
-                    } else {
-                        PlaceRegions::Repeat {
-                            region: regions.nth(0),
-                            len,
-                        }
-                    };
-                    ty = field;
+                    (ty, regions) = self.part(program, ty, regions, step);
                 }
                 Projection::Deref => match program.types[ty] {
                     TyKind::Ref {
                         mutability,
                         pointee,
                     } => {
-                        derefs.push((regions.nth(0), mutability));
+                        derefs.push((self.nth(regions, 0), mutability));
                         regions = regions.inner();
                         ty = pointee;
                     }
@@ -271,16 +298,16 @@ impl Regions {
         at: Point,
     ) {
         let mut nth = 0;
-        program.region_variances(ty, outer, |variance| {
-            let (long, short) = (value.nth(nth), place.nth(nth));
+        program.region_variances(ty, outer, &mut |variance| {
+            let (long, short) = (self.nth(value, nth), self.nth(place, nth));
             self.outlives(long, short, at);
             if variance == Variance::Invariant {
                 self.outlives(short, long, at);
             }
             nth += 1;
         });
-        debug_assert_eq!(nth, value.len());
-        debug_assert_eq!(nth, place.len());
+        debug_assert_eq!(nth, value.len);
+        debug_assert_eq!(nth, place.len);
     }
 
     /// Finds what each region holds: the signature's every point and their own end, a local's
@@ -370,9 +397,10 @@ impl Regions {
                     if local.index() <= mir.param_count {
                         continue;
                     }
-                    let regions = self.of_local(local);
-                    for region in regions.iter() {
-                        self.values[index::to_usize(region.index())].insert(element);
+                    // A local's regions are listed at their own positions.
+                    let PlaceRegions { start, len } = self.of_local(local);
+                    for region in start..start + len {
+                        self.values[index::to_usize(region)].insert(element);
                     }
                 }
             }
@@ -434,6 +462,9 @@ impl Regions {
                         | Rvalue::Cast(operand)
                         | Rvalue::Address(operand)
                         | Rvalue::FromAddress(operand)
+                        | Rvalue::MeasureOf {
+                            pointer: operand, ..
+                        }
                         | Rvalue::Erase { operand, .. } => {
                             read(state, operand);
                         }

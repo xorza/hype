@@ -101,7 +101,8 @@ impl Program {
                         self.rewrite_callee(caller, block, written);
                     }
                     Callee::Fn(FnTy { params, ret }) => {
-                        let written = self.virtual_callee(params, ret, 0);
+                        let slot = self.first_slot();
+                        let written = self.virtual_callee(params, ret, slot);
                         self.rewrite_callee(caller, block, written);
                     }
                     Callee::Instance(instance) => reaches.push((instance, node)),
@@ -114,6 +115,12 @@ impl Program {
                     continue;
                 }
                 let start = index::from_usize(self.vtable_slots.len());
+                if let Some(def) = self.drop_in_place() {
+                    let args = self.args.intern(&[Arg::Ty(ty)]);
+                    let instance = self.reached_by(Instance { def, args }, caller, node);
+                    self.vtable_slots.push(instance);
+                    reaches.push((instance, node));
+                }
                 let dyn_ty = match self.types[of] {
                     TyKind::Dyn(dyn_ty) => dyn_ty,
                     TyKind::Fn(_) => {
@@ -161,8 +168,10 @@ impl Program {
                 if self.defs[def].kind == DefKind::ExternFn {
                     continue;
                 }
+                let intrinsic = self.intrinsic_of(instance);
+                let is_drop = self.drop_in_place() == Some(def);
                 // An executable's heap is the library's, which the runtime calls.
-                if let Some(intrinsic) = self.intrinsic_of(instance) {
+                if let Some(intrinsic) = intrinsic {
                     let runtime = match intrinsic {
                         Intrinsic::HeapAlloc => self.lang.get(LangItem::RuntimeAlloc),
                         Intrinsic::HeapFree => self.lang.get(LangItem::RuntimeFree),
@@ -186,7 +195,10 @@ impl Program {
                 }
                 let called = Instance { def, args };
                 let is_operator = self.builtin_operator(called).is_some();
-                if !is_operator && let Err(error) = self.body(def, node, caller) {
+                if !is_operator
+                    && !is_drop
+                    && let Err(error) = self.body(def, node, caller)
+                {
                     reached = Err(error);
                     continue;
                 }
@@ -213,8 +225,11 @@ impl Program {
                         ret: self.subst(signature.ret, args),
                         ..signature
                     };
-                    let mir = if is_operator {
-                        let at = self.defs[def].node;
+                    let at = self.defs[def].node;
+                    let mir = if is_drop {
+                        let pointer = self.ty_lists[signature.params][0];
+                        Mir::of_drop(pointer, signature.ret, at)
+                    } else if is_operator {
                         let params = &self.ty_lists[signature.params];
                         Mir::of_operator(called, params, signature.ret, at)
                     } else {
@@ -265,7 +280,7 @@ impl Program {
     /// The call of the function in the slot `slot` of a table, which takes `params` after
     /// what it is called on and returns `ret`: it is given the first word of the reference to
     /// the `dyn`, or of the `fn`, as each function a table holds takes where its value is.
-    fn virtual_callee(&mut self, params: TysId, ret: TyId, slot: u32) -> Callee {
+    pub(crate) fn virtual_callee(&mut self, params: TysId, ret: TyId, slot: u32) -> Callee {
         let unit = self.types.intern(TyKind::Unit);
         let first = self.types.intern(TyKind::Ref {
             mutability: Mutability::Shared,

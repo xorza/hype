@@ -434,6 +434,7 @@ impl Shown {
     let region_of = |holds_mut, variance| {
         Some(AdtRegion {
             holds_mut,
+            hides: false,
             variance,
         })
     };

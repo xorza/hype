@@ -78,7 +78,7 @@ impl Program {
     }
 
     /// The position of a variant's field among the fields of every variant of its enum.
-    pub(super) fn variant_field_index(&self, ty: TyId, variant: u32, field: u32) -> u32 {
+    pub(crate) fn variant_field_index(&self, ty: TyId, variant: u32, field: u32) -> u32 {
         let TyKind::Adt { def, .. } = self.types[ty] else {
             unreachable!("a variant is an enum's");
         };
@@ -90,20 +90,29 @@ impl Program {
 
     /// The type of the field at a position of the run of a struct's or an enum's fields.
     pub(super) fn adt_field_ty(&self, ty: TyId, field: u32) -> TyId {
-        let TyKind::Adt { def, args } = self.types[ty] else {
+        let TyKind::Adt { args, .. } = self.types[ty] else {
             unreachable!("a field is a struct's, an enum's or a tuple's");
         };
         if self.args[args].is_empty() {
-            let fields = self
-                .adt_fields(def)
-                .expect("a field of a type whose fields are read");
-            return self.fields[index::to_usize(fields.start + field)].ty;
+            return self.declared_field_ty(ty, field);
         }
         let run = self
             .field_tys
             .get(&ty)
             .expect("a type with arguments that a body holds has its fields' types");
         self.substituted[index::to_usize(run.start + field)]
+    }
+
+    /// The type of the field at a position of the run of a struct's or an enum's fields, `ty`'s,
+    /// as declared.
+    pub(crate) fn declared_field_ty(&self, ty: TyId, field: u32) -> TyId {
+        let TyKind::Adt { def, .. } = self.types[ty] else {
+            unreachable!("a field is a struct's, an enum's or a tuple's");
+        };
+        let fields = self
+            .adt_fields(def)
+            .expect("a field of a type whose fields are read");
+        self.fields[index::to_usize(fields.start + field)].ty
     }
 
     /// The run of `fields` of a struct, `ty`, whose fields are read.

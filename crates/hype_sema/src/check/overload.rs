@@ -179,10 +179,10 @@ impl Checker<'_> {
         }
     }
 
-    /// Turns the call of `Index.index` that `call` is into one of `IndexMut.index_mut`,
-    /// which lends what it indexes as `&mut`, and returns that place; `None` where `call` is
-    /// no such call.
-    pub(super) fn index_mut(&mut self, call: ExprId) -> Option<ExprId> {
+    /// Turns the call of `Index.index` or `box_get` that `call` is into one of
+    /// `IndexMut.index_mut` or `box_get_mut`, which lends what it indexes, or the `Box`, as
+    /// `&mut`, and returns that place; `None` where `call` is no such call.
+    pub(super) fn lent_mut(&mut self, call: ExprId) -> Option<ExprId> {
         let Expr::Call {
             callee,
             generics,
@@ -191,17 +191,22 @@ impl Checker<'_> {
         else {
             return None;
         };
-        if Some(callee) != self.lang_function(LangItem::Index, "index") {
+        let is_box = Some(callee) == self.names.program.lang.get(LangItem::BoxGet);
+        if !is_box && Some(callee) != self.lang_function(LangItem::Index, "index") {
             return None;
         }
-        let &[lent, _] = &self.lists[args] else {
-            unreachable!("`index` is called with what it indexes and the index");
+        let Expr::Ref { place: base, .. } = self.exprs[self.lists[args][0]] else {
+            unreachable!("what is indexed, or the `Box`, is lent to the call");
         };
-        let Expr::Ref { place: base, .. } = self.exprs[lent] else {
-            unreachable!("what is indexed is lent to `index`");
-        };
+        let lent = self.lists[args][0];
         let node = self.node(call);
-        let Ok(def) = self.lang_method(LangItem::IndexMut, "index_mut", node) else {
+        let def = if is_box {
+            let (item, at) = (LangItem::BoxGetMut, self.names.at(node));
+            self.names.lang_def(item, LangUse::Box, at)
+        } else {
+            self.lang_method(LangItem::IndexMut, "index_mut", node)
+        };
+        let Ok(def) = def else {
             return Some(base);
         };
         let Ok(signature) = self.names.signature(def) else {
@@ -252,7 +257,7 @@ impl Checker<'_> {
     }
 
     /// `&place`, as an operator lends it.
-    fn borrowed(&mut self, place: ExprId) -> ExprId {
+    pub(super) fn borrowed(&mut self, place: ExprId) -> ExprId {
         let ty = self.ty(place);
         let ty = self.names.reference(Mutability::Shared, ty);
         let expr = Expr::Ref {

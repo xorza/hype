@@ -118,8 +118,10 @@ impl Program {
             TyKind::Tuple(fields) => self.tuples[fields]
                 .iter()
                 .any(|field| self.destroys_with(field.ty, params)),
-            TyKind::Array { elem, .. } => self.destroys_with(elem, params),
+            TyKind::Array { elem, .. } | TyKind::Slice(elem) => self.destroys_with(elem, params),
             TyKind::Closure(_) => self.destroys_with(self.captures(ty), params),
+            // Any type may stand behind it.
+            TyKind::Dyn(_) => true,
             TyKind::Param(_) | TyKind::Assoc(_) => params == Params::AsMarked,
             TyKind::Bool
             | TyKind::Int(_)
@@ -127,8 +129,6 @@ impl Program {
             | TyKind::Unit
             | TyKind::Never
             | TyKind::Str
-            | TyKind::Slice(_)
-            | TyKind::Dyn(_)
             | TyKind::Fn(_)
             | TyKind::Ref { .. }
             | TyKind::Ptr { .. }
@@ -156,7 +156,6 @@ impl Program {
                             && self.closes(arg, params))
                     })
             }
-            TyKind::Closure(_) => self.closes(self.captures(ty), params),
             TyKind::Tuple(fields) => self.tuples[fields]
                 .iter()
                 .any(|field| self.closes(field.ty, params)),
@@ -164,6 +163,7 @@ impl Program {
             TyKind::Param(param) => {
                 params == Params::AsMarked && param.marks.closing == Closing::MustClose
             }
+            // No closure captures one, whose captures are not known until its body's end.
             _ => false,
         }
     }

@@ -15,7 +15,7 @@ use crate::program::lang::{LangFieldTy, LangItem, LangMarker};
 use crate::program::lang_operator::LangOperator;
 use crate::program::reported::Reported;
 use crate::program::signature::Signature;
-use crate::program::ty::{TyId, TyKind};
+use crate::program::ty::{Arg, TyId, TyKind};
 use crate::resolve::Resolver;
 
 impl Resolver<'_> {
@@ -34,7 +34,7 @@ impl Resolver<'_> {
     }
 
     /// Whether `def`, the struct marked as `item`, has the shape the compiler builds it by:
-    /// one type parameter, and the fields `item` names in their order, each of its type.
+    /// its type parameters, and the fields `item` names in their order, each of its type.
     fn is_lang_struct(&self, item: LangItem, def: DefId) -> bool {
         let program = &*self.program;
         let Some(fields) = program.adt_fields(def) else {
@@ -53,6 +53,14 @@ impl Resolver<'_> {
                 program.symbols[field.name] == *shape.name
                     && match (shape.ty, program.types[field.ty]) {
                         (LangFieldTy::Param(nth), TyKind::Param(param)) => param.index == nth,
+                        (
+                            LangFieldTy::Pointer(nth),
+                            TyKind::Ptr {
+                                mutability: Mutability::Mutable,
+                                pointee,
+                            },
+                        ) => matches!(program.types[pointee], TyKind::Param(param)
+                            if param.index == nth),
                         (LangFieldTy::Item(item), TyKind::Adt { def, args }) => {
                             program.lang.get(item) == Some(def) && args == Program::NO_ARGS
                         }
@@ -80,9 +88,11 @@ impl Resolver<'_> {
         for (item, def) in items {
             let is_shape = match item.kind() {
                 DefKind::Trait => self.is_lang_trait(item, def),
-                DefKind::Fn => self
-                    .signature(def)
-                    .map(|signature| self.is_runtime_typed(item, def, signature)),
+                DefKind::Fn => self.signature(def).map(|signature| match item {
+                    LangItem::BoxGet => self.is_box_get(Mutability::Shared, def, signature),
+                    LangItem::BoxGetMut => self.is_box_get(Mutability::Mutable, def, signature),
+                    _ => self.is_runtime_typed(item, def, signature),
+                }),
                 DefKind::Struct => match self.program.adt_fields(def) {
                     Some(_) => Ok(self.is_lang_struct(item, def)),
                     None => Err(Reported(())),
@@ -202,6 +212,40 @@ impl Resolver<'_> {
             && is_state
             && is_ret
             && is_shared
+    }
+
+    /// Whether `box_get` or `box_get_mut`, `def`, of `signature`, is declared as the compiler
+    /// calls it: safe, of a `Box`'s two parameters, given a reference of `mutability` to one
+    /// and giving such a one to its value.
+    fn is_box_get(&self, mutability: Mutability, def: DefId, signature: Signature) -> bool {
+        let program = &*self.program;
+        let Some(boxed) = program.lang.get(LangItem::Box) else {
+            return false;
+        };
+        let lent = |ty| match program.types[ty] {
+            TyKind::Ref {
+                mutability: found,
+                pointee,
+            } if found == mutability => Some(pointee),
+            _ => None,
+        };
+        let is_param =
+            |ty: TyId, nth| matches!(program.types[ty], TyKind::Param(param) if param.index == nth);
+        let &[param] = &program.ty_lists[signature.params] else {
+            return false;
+        };
+        let is_of_box = lent(param).is_some_and(|ty| match program.types[ty] {
+            TyKind::Adt { def, args } => {
+                def == boxed
+                    && matches!(program.args[args], [Arg::Ty(value), Arg::Ty(alloc)]
+                        if is_param(value, 0) && is_param(alloc, 1))
+            }
+            _ => false,
+        });
+        program.generics[def].len() == 2
+            && signature.safety == Safety::Safe
+            && is_of_box
+            && lent(signature.ret).is_some_and(|ty| is_param(ty, 0) && program.is_unsized(ty))
     }
 
     /// `*mut u8`, which the heap gives and takes.

@@ -14,6 +14,7 @@ use hype_collections::{BitSet, Id, IndexMap, Table, index};
 use hype_source::{FileId, Location};
 use hype_syntax::{Mutability, NodeId};
 
+use crate::borrowck::assoc_regions::{ArgRegions, OfRegion};
 use crate::borrowck::regions::{PlaceRegions, Points, Region, RegionId, Regions};
 use crate::hir::Borrow;
 use crate::mir::lower::Lowered;
@@ -22,11 +23,13 @@ use crate::mir::{
     Statement, Terminator,
 };
 use crate::program::Program;
-use crate::program::adt_region::Variance;
+use crate::program::adt_region::{DeclaredRegion, Variance};
+use crate::program::def::DefId;
 use crate::program::error::{Access, Ended, Lent, Outlived, ResultRule, SemaError};
-use crate::program::signature::{ResultSource, Signature};
-use crate::program::ty::{Arg, ArgsId, FnTy, TyId, TyKind};
+use crate::program::signature::{ImplResult, ResultSource, Signature};
+use crate::program::ty::{Arg, ArgsId, AssocTy, ClosureTy, DynTy, FnTy, TyId, TyKind};
 
+mod assoc_regions;
 mod regions;
 
 type LoanId = Id<Loan>;
@@ -75,6 +78,13 @@ enum UseKind {
     End,
 }
 
+/// Which side of a call a type of its signature stands on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Side {
+    Argument,
+    Result,
+}
+
 /// The loans that may be in use at a point, on some way to it.
 #[derive(Debug, Clone)]
 struct LoanState {
@@ -86,6 +96,8 @@ struct LoanState {
 /// The check of one body's borrows.
 pub(crate) struct Borrowck<'a> {
     program: &'a Program,
+    /// The function the body is of.
+    def: DefId,
     lowered: &'a Lowered,
     mir: &'a Mir,
     signature: Signature,
@@ -102,13 +114,19 @@ pub(crate) struct Borrowck<'a> {
     entry: Vec<LoanState>,
     /// The references a place is reached through, for the place being read.
     derefs: Vec<(RegionId, Mutability)>,
-    /// The first region of a call's argument of each generic parameter of its callee, by
-    /// the parameter's position, for the call being read.
-    groups: Vec<Option<RegionId>>,
+    /// What each generic parameter of the callee stands for, by its position, with regions of
+    /// the call's own, for the call being read.
+    groups: Vec<ArgRegions>,
+    /// How each region of the type being read relates.
+    variances: Vec<Variance>,
+    /// What the regions of the type being read are of.
+    found: Vec<OfRegion>,
     /// The generic parameters a type of a signature holds, for the type being read.
     params: Vec<u32>,
     /// What the result of the call being read depends on, kept between calls.
     sources: Vec<ResultSource>,
+    /// The regions of that result its declaration writes.
+    written: Vec<RegionId>,
 }
 
 impl LoanState {
@@ -137,6 +155,7 @@ impl<'a> Borrowck<'a> {
     /// wrong to `errors`.
     pub(crate) fn run(
         program: &'a Program,
+        def: DefId,
         lowered: &'a Lowered,
         destroying: &BitSet<Block>,
         signature: Signature,
@@ -146,6 +165,7 @@ impl<'a> Borrowck<'a> {
         let mir = &lowered.mir;
         let mut check = Self {
             program,
+            def,
             lowered,
             mir,
             signature,
@@ -158,8 +178,11 @@ impl<'a> Borrowck<'a> {
             entry: Vec::new(),
             derefs: Vec::new(),
             groups: Vec::new(),
+            variances: Vec::new(),
+            found: Vec::new(),
             params: Vec::new(),
             sources: Vec::new(),
+            written: Vec::new(),
         };
         check.constrain();
         check.regions.solve(mir, destroying, &check.points);
@@ -199,11 +222,12 @@ impl<'a> Borrowck<'a> {
                     // with the reference.
                     Rvalue::Erase { operand, .. } => {
                         if let Some((_, value)) = self.operand(operand) {
-                            for (long, short) in value
-                                .iter()
-                                .flat_map(|long| dest.iter().map(move |short| (long, short)))
-                            {
-                                self.regions.outlives(long, short, at);
+                            for long in 0..value.len() {
+                                for short in 0..dest.len() {
+                                    let long = self.regions.nth(value, long);
+                                    let short = self.regions.nth(dest, short);
+                                    self.regions.outlives(long, short, at);
+                                }
                             }
                         }
                     }
@@ -224,21 +248,23 @@ impl<'a> Borrowck<'a> {
                     Rvalue::Own { place: lent, .. } => {
                         self.lend(Borrow::Mutable, lent, place, dest, at);
                     }
-                    // Each reference a field holds is the struct's, the tuple's or the enum's
-                    // one.
-                    Rvalue::Aggregate { fields, .. } | Rvalue::Variant { fields, .. } => {
-                        for &operand in mir.operands(fields) {
-                            let Some((ty, value)) = self.operand(operand) else {
+                    Rvalue::Aggregate { ty: whole, fields }
+                    | Rvalue::Variant {
+                        ty: whole, fields, ..
+                    } => {
+                        let step = |field| match value {
+                            Rvalue::Variant { variant, .. } => {
+                                Projection::VariantField { variant, field }
+                            }
+                            _ => Projection::Field(field),
+                        };
+                        for (nth, &operand) in (0..).zip(mir.operands(fields)) {
+                            let Some((ty, given)) = self.operand(operand) else {
                                 continue;
                             };
-                            if value.len() == 0 {
-                                continue;
-                            }
-                            let region = dest.nth(0);
-                            let len = value.len();
-                            let field = PlaceRegions::Repeat { region, len };
+                            let (_, field) = self.regions.part(program, whole, dest, step(nth));
                             self.regions
-                                .relate(program, ty, value, field, Variance::Covariant, at);
+                                .relate(program, ty, given, field, Variance::Covariant, at);
                         }
                     }
                     // What a pointer points to has the regions it had through the reference
@@ -268,6 +294,7 @@ impl<'a> Borrowck<'a> {
                     | Rvalue::Discriminant(_)
                     | Rvalue::Len(_)
                     | Rvalue::Measure { .. }
+                    | Rvalue::MeasureOf { .. }
                     | Rvalue::Distance { .. }
                     | Rvalue::Address(_) => {}
                     // The values of the slice have the regions they had through the pointer,
@@ -303,7 +330,9 @@ impl<'a> Borrowck<'a> {
                         if let TyKind::Ref { .. } = program.types[mir.place_ty(program, place)]
                             && let Some((_, value)) = self.operand(operand)
                         {
-                            self.regions.outlives(value.nth(0), dest.nth(0), at);
+                            let long = self.regions.nth(value, 0);
+                            let short = self.regions.nth(dest, 0);
+                            self.regions.outlives(long, short, at);
                         }
                     }
                     Rvalue::FromAddress(_) => {}
@@ -366,11 +395,13 @@ impl<'a> Borrowck<'a> {
             );
             self.two_phase.insert(holder.local, loan);
         }
-        self.regions.outlives(region, dest.nth(0), at);
+        let reference = self.regions.nth(dest, 0);
+        self.regions.outlives(region, reference, at);
         let (ty, inner) = self.place(lent);
         // What the place refers to outlives the loan, as a type's references outlive a
         // reference to it.
-        for through in inner.iter() {
+        for nth in 0..inner.len() {
+            let through = self.regions.nth(inner, nth);
             self.regions.outlives(through, region, at);
         }
         // A place reached through a reference is lent no longer than that reference lives;
@@ -388,22 +419,29 @@ impl<'a> Borrowck<'a> {
     /// A call's result lives no longer than what the signature says it depends on.
     fn call(&mut self, callee: Callee, args: OperandsId, dest: Place, at: Point) {
         let program = self.program;
-        let (_, results) = self.place(dest);
         let mut sources = mem::take(&mut self.sources);
         sources.clear();
+        let mut written = mem::take(&mut self.written);
+        written.clear();
         match callee {
             Callee::Item {
                 def: callee,
                 args: generics,
-            } => {
+            } if !program.args[generics].is_empty() => {
                 let signature = program.signature(callee);
-                if !program.args[generics].is_empty() {
-                    self.relate_params(signature, generics, args, dest, at);
-                }
+                self.relate_params(signature, generics, args, dest, &mut written, at);
+                sources.extend_from_slice(&program.result_sources[signature.result_from]);
+            }
+            Callee::Item { def: callee, .. } => {
+                let (_, results) = self.place(dest);
+                written.extend(self.regions.iter(results));
+                let signature = program.signature(callee);
                 sources.extend_from_slice(&program.result_sources[signature.result_from]);
             }
             // What a closure's function is given after its captures.
             Callee::Fn(FnTy { params, ret }) => {
+                let (_, results) = self.place(dest);
+                written.extend(self.regions.iter(results));
                 sources.extend(program.result_borrows(params, ret, 1));
             }
             Callee::Instance(_) | Callee::Virtual { .. } => {
@@ -411,97 +449,149 @@ impl<'a> Borrowck<'a> {
             }
         }
         for &source in &sources {
-            let (ResultSource::Borrow(nth) | ResultSource::Inner(nth)) = source;
-            let arg = self.mir.operands(args)[index::to_usize(nth)];
+            let arg = self.mir.operands(args)[index::to_usize(source.param())];
             let Some((ty, arg)) = self.operand(arg) else {
                 continue;
             };
             let from = Self::source_regions(program, source, ty, arg);
-            for long in from.iter() {
-                for short in results.iter() {
+            for nth in 0..from.len() {
+                let long = self.regions.nth(from, nth);
+                for &short in &written {
                     self.regions.outlives(long, short, at);
                 }
             }
         }
         self.sources = sources;
+        self.written = written;
     }
 
-    /// Makes every region of a call's arguments that stands for one generic parameter of its
-    /// callee one region, wherever the callee's signature has the parameter: a generic body
-    /// sees no region of a `T`, so it may keep one value of `T` in another, as `v.push(x)`
-    /// keeps `x` in `v`, and the call holds them to that.
+    /// Relates each region of a call that a generic argument of it has: every type a parameter
+    /// of the callee stands for has the same regions, which each argument outlives where the
+    /// signature has the parameter, and which outlive the result's. A `T` that may be changed,
+    /// as in a `&mut Vec[T]`, has them exactly. So what a generic body, which sees no region
+    /// of a `T`, keeps in another `T` is held to it, as `v.push(x)` holds `x` to `v`. The
+    /// result's other regions, which its declaration writes, go to `written`.
     fn relate_params(
         &mut self,
         signature: Signature,
         generics: ArgsId,
         args: OperandsId,
         dest: Place,
+        written: &mut Vec<RegionId>,
         at: Point,
     ) {
         let program = self.program;
         self.groups.clear();
-        self.groups.resize(program.args[generics].len(), None);
-        for (nth, &declared) in program.ty_lists[signature.params].iter().enumerate() {
-            let Some((ty, regions)) = self.operand(self.mir.operands(args)[nth]) else {
-                continue;
+        for &arg in &program.args[generics] {
+            let count = match arg {
+                Arg::Ty(ty) => program.region_count(ty),
+                Arg::Value(_) => 0,
             };
-            self.group(declared, ty, regions, &mut 0, at);
+            let regions = (0..count).map(|_| self.regions.add()).collect();
+            self.groups.push(ArgRegions { arg, regions });
+        }
+        for (nth, &declared) in program.ty_lists[signature.params].iter().enumerate() {
+            if let Some((ty, regions)) = self.operand(self.mir.operands(args)[nth]) {
+                self.relate_declared(declared, ty, regions, Side::Argument, at, |_| {});
+                // What a closure gives its caller's `T` lives no longer than what it captured,
+                // nor than the closure.
+                let mut params = mem::take(&mut self.params);
+                params.clear();
+                Self::params_given(program, declared, &mut params);
+                for &param in &params {
+                    let group = &self.groups[index::to_usize(param)].regions;
+                    for nth in 0..regions.len() {
+                        let region = self.regions.nth(regions, nth);
+                        for &own in group {
+                            self.regions.outlives(region, own, at);
+                        }
+                    }
+                }
+                self.params = params;
+            }
         }
         let (ty, regions) = self.place(dest);
-        self.group(signature.ret, ty, regions, &mut 0, at);
+        let each = |region| written.push(region);
+        self.relate_declared(signature.ret, ty, regions, Side::Result, at, each);
     }
 
-    /// Joins the regions of a type, `ty`, from the one at `next` of `regions`, to the groups
-    /// of the generic parameters its type as the signature declares it, `declared`, has
-    /// there: the type a parameter stands for has its every region in the parameter's, and
-    /// a struct's, an enum's or a tuple's one is in each parameter of its arguments'.
-    fn group(
+    /// Relates the regions of a type of a call, `ty`, to those of the generic parameters its
+    /// type as the signature declares it, `declared`, has there. A parameter's are the ones of
+    /// the type it stands for; an associated type's are each related to every one of each
+    /// parameter it is of. One the declaration writes goes to `written`, and where a value of
+    /// any type may stand behind it, one of any parameter's may, where the call could put it
+    /// there: it lives no longer than all of theirs.
+    fn relate_declared(
         &mut self,
         declared: TyId,
         ty: TyId,
         regions: PlaceRegions,
-        next: &mut u32,
+        side: Side,
         at: Point,
+        mut written: impl FnMut(RegionId),
     ) {
         let program = self.program;
-        let count = program.region_count(ty);
-        match (program.types[declared], program.types[ty]) {
-            (TyKind::Param(param), _) => {
-                for nth in *next..*next + count {
-                    self.join(param.index, regions.nth(nth), at);
+        let mut variances = mem::take(&mut self.variances);
+        variances.clear();
+        program.region_variances(ty, Variance::Covariant, &mut |variance| {
+            variances.push(variance);
+        });
+        let mut found = mem::take(&mut self.found);
+        found.clear();
+        let mut next = 0;
+        program.declared_regions(declared, ty, &mut |region, count| {
+            match region {
+                DeclaredRegion::Param(param) => {
+                    let own = &self.groups[index::to_usize(param)].regions;
+                    let each = (next..next + count).zip(own);
+                    found.extend(each.map(|(position, &region)| OfRegion { position, region }));
                 }
-                *next += count;
-            }
-            (
-                TyKind::Ref {
-                    pointee: declared, ..
-                },
-                TyKind::Ref { pointee, .. },
-            ) => {
-                *next += 1;
-                self.group(declared, pointee, regions, next, at);
-            }
-            (TyKind::Adt { .. } | TyKind::Tuple(_), _) if count > 0 => {
-                let region = regions.nth(*next);
-                *next += count;
-                let mut params = mem::take(&mut self.params);
-                params.clear();
-                Self::params_in(program, declared, &mut params);
-                for &param in &params {
-                    self.join(param, region, at);
+                DeclaredRegion::Assoc { declared, ty } => {
+                    declared.regions(program, ty, &self.groups, next, &mut found);
                 }
-                self.params = params;
+                DeclaredRegion::Written { hides } => {
+                    for position in next..next + count {
+                        let own = self.regions.nth(regions, position);
+                        written(own);
+                        let variance = variances[index::to_usize(position)];
+                        if hides && (side == Side::Result || variance == Variance::Invariant) {
+                            for &region in self.groups.iter().flat_map(|group| &group.regions) {
+                                self.regions.outlives(region, own, at);
+                            }
+                        }
+                    }
+                }
             }
-            _ => *next += count,
+            next += count;
+        });
+        debug_assert_eq!(next, regions.len());
+        for &OfRegion { position, region } in &found {
+            let own = self.regions.nth(regions, position);
+            let (long, short) = match side {
+                Side::Argument => (own, region),
+                Side::Result => (region, own),
+            };
+            self.regions.outlives(long, short, at);
+            if variances[index::to_usize(position)] == Variance::Invariant {
+                self.regions.outlives(short, long, at);
+            }
         }
+        self.found = found;
+        self.variances = variances;
     }
 
     /// The position of each generic parameter a type holds, anywhere in it.
     fn params_in(program: &Program, ty: TyId, params: &mut Vec<u32>) {
         match program.types[ty] {
             TyKind::Param(param) => params.push(param.index),
-            TyKind::Ref { pointee, .. } => Self::params_in(program, pointee, params),
-            TyKind::Adt { args, .. } => {
+            TyKind::Ref { pointee: inner, .. }
+            | TyKind::Ptr { pointee: inner, .. }
+            | TyKind::Array { elem: inner, .. }
+            | TyKind::Slice(inner) => Self::params_in(program, inner, params),
+            TyKind::Adt { args, .. }
+            | TyKind::Assoc(AssocTy { args, .. })
+            | TyKind::Dyn(DynTy { args, .. })
+            | TyKind::Closure(ClosureTy { args, .. }) => {
                 for &arg in &program.args[args] {
                     if let Arg::Ty(arg) = arg {
                         Self::params_in(program, arg, params);
@@ -513,20 +603,17 @@ impl<'a> Borrowck<'a> {
                     Self::params_in(program, field.ty, params);
                 }
             }
+            TyKind::Fn(_) => Self::params_given(program, ty, params),
             _ => {}
         }
     }
 
-    /// Puts a region in the group of the generic parameter at `param`: it and the group's
-    /// first outlive each other.
-    fn join(&mut self, param: u32, region: RegionId, at: Point) {
-        let slot = &mut self.groups[index::to_usize(param)];
-        match *slot {
-            None => *slot = Some(region),
-            Some(first) => {
-                self.regions.outlives(first, region, at);
-                self.regions.outlives(region, first, at);
-            }
+    /// The position of each generic parameter in the result of a `fn` a type is, or refers to.
+    fn params_given(program: &Program, ty: TyId, params: &mut Vec<u32>) {
+        match program.types[ty] {
+            TyKind::Fn(FnTy { ret, .. }) => Self::params_in(program, ret, params),
+            TyKind::Ref { pointee, .. } => Self::params_given(program, pointee, params),
+            _ => {}
         }
     }
 
@@ -543,7 +630,7 @@ impl<'a> Borrowck<'a> {
             ResultSource::Inner(_) if matches!(program.types[ty], TyKind::Ref { .. }) => {
                 regions.inner()
             }
-            ResultSource::Inner(_) => regions,
+            ResultSource::Inner(_) | ResultSource::Whole(_) => regions,
         }
     }
 
@@ -561,22 +648,20 @@ impl<'a> Borrowck<'a> {
         let signature_locals = (0..=mir.param_count).map(LocalId::new);
         for local in signature_locals.clone() {
             let regions = self.regions.of_local(local);
-            for outer in 0..regions.len() {
-                for inner in outer + 1..regions.len() {
-                    let slot = index::to_usize(regions.nth(inner).index());
-                    known[slot].insert(regions.nth(outer));
-                }
-            }
+            program.nested_regions(mir.locals[local].ty, 0, &mut |outer, inner| {
+                let slot = index::to_usize(self.regions.nth(regions, inner).index());
+                known[slot].insert(self.regions.nth(regions, outer));
+            });
         }
-        let results = self.regions.of_local(Mir::RESULT);
-        for &source in &program.result_sources[self.signature.result_from] {
-            let (ResultSource::Borrow(nth) | ResultSource::Inner(nth)) = source;
-            let param = Mir::param(nth);
-            let regions = self.regions.of_local(param);
-            let from = Self::source_regions(program, source, mir.locals[param].ty, regions);
-            for long in from.iter() {
-                for short in results.iter() {
-                    known[index::to_usize(long.index())].insert(short);
+        let sources = &program.result_sources[self.signature.result_from];
+        for (nth, region) in (0..).zip(self.regions.iter(self.regions.of_local(Mir::RESULT))) {
+            let sources = self.hidden_sources(nth).unwrap_or(sources);
+            for &source in sources {
+                let param = Mir::param(source.param());
+                let regions = self.regions.of_local(param);
+                let longs = Self::source_regions(program, source, mir.locals[param].ty, regions);
+                for long in self.regions.iter(longs) {
+                    known[index::to_usize(long.index())].insert(region);
                 }
             }
         }
@@ -603,7 +688,7 @@ impl<'a> Borrowck<'a> {
 
         let mut reported: Vec<(LocalId, LocalId)> = Vec::new();
         for local in signature_locals.skip(1) {
-            for long in self.regions.of_local(local).iter() {
+            for long in self.regions.iter(self.regions.of_local(local)) {
                 let value = &self.regions.values[index::to_usize(long.index())];
                 for short in (0..universal_count).map(RegionId::new) {
                     let is_stated = known[index::to_usize(long.index())].contains(short);
@@ -625,7 +710,7 @@ impl<'a> Borrowck<'a> {
                         SemaError::ResultSource {
                             at,
                             from: name(local),
-                            rule: self.result_rule(),
+                            rule: self.result_rule(short),
                         }
                     } else {
                         SemaError::OutlivesOwner {
@@ -639,8 +724,33 @@ impl<'a> Borrowck<'a> {
         }
     }
 
-    /// The rule of `DESIGN.md` that gives the function's result its sources.
-    fn result_rule(&self) -> ResultRule {
+    /// What the region at a position of the result's depends on where the function is of an
+    /// impl whose trait's own signature does not write it: it is of what the impl gives for an
+    /// associated type or a parameter.
+    fn hidden_sources(&self, position: u32) -> Option<&'a [ResultSource]> {
+        let &ImplResult { declared, from } = self.program.impl_results.get(&self.def)?;
+        let mut next = 0;
+        let mut is_hidden = false;
+        let ret = self.signature.ret;
+        self.program
+            .declared_regions(declared, ret, &mut |region, count| {
+                if (next..next + count).contains(&position) {
+                    is_hidden = !matches!(region, DeclaredRegion::Written { .. });
+                }
+                next += count;
+            });
+        is_hidden.then(|| &self.program.result_sources[from])
+    }
+
+    /// The rule of `DESIGN.md` that gives the function's result the sources of its region
+    /// `short`.
+    fn result_rule(&self, short: RegionId) -> ResultRule {
+        let results = self.regions.of_local(Mir::RESULT);
+        let position = (0..results.len()).find(|&nth| self.regions.nth(results, nth) == short);
+        let position = position.expect("a region of the result");
+        if self.hidden_sources(position).is_some() {
+            return ResultRule::Assoc;
+        }
         let sources = &self.program.result_sources[self.signature.result_from];
         match sources {
             [] => ResultRule::Constant,
@@ -750,6 +860,9 @@ impl<'a> Borrowck<'a> {
                             | Rvalue::Cast(operand)
                             | Rvalue::Address(operand)
                             | Rvalue::FromAddress(operand)
+                            | Rvalue::MeasureOf {
+                                pointer: operand, ..
+                            }
                             | Rvalue::Erase { operand, .. } => {
                                 if let Some((read, kind)) = read(operand) {
                                     used(read, Depth::Deep, kind, state);
@@ -953,8 +1066,9 @@ impl<'a> Borrowck<'a> {
                         let region =
                             &self.regions.values[index::to_usize(self.loans[loan].region.index())];
                         let results = self.regions.of_local(Mir::RESULT);
-                        let outlived = if results
-                            .iter()
+                        let outlived = if self
+                            .regions
+                            .iter(results)
                             .any(|result| region.contains(self.points.end(result)))
                         {
                             Outlived::Result

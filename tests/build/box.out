@@ -1,0 +1,68 @@
+--- stderr
+box/src/main.hype:19:28: error: the result refers to `n`, which ends with the call
+    Box.new(heap, View(of: &n))
+                           ^^
+box/src/main.hype:20:1: note: it ends here
+}
+^
+box/src/main.hype:24:22: error: the result refers to `n`, which ends with the call
+    Box.new(heap, || n)
+                     ^
+box/src/main.hype:25:1: note: it ends here
+}
+^
+box/src/main.hype:31:16: error: the result refers to `n`, which ends with the call
+    made(heap, &n)
+               ^^
+box/src/main.hype:32:1: note: it ends here
+}
+^
+box/src/main.hype:34:52: error: `i64` does not implement `Shape`
+pub fn not_a_shape(heap: Heap) -> Box[dyn Shape] { Box.new(heap, 5_i64) }
+                                                   ^^^^^^^^^^^^^^^^^^^^
+box/src/main.hype:38:29: error: expected `Box[dyn Shape, Heap]`, found `Box[Square, &Arena[Heap]]`
+    let b: Box[dyn Shape] = Box.new(&arena, Square(side: 1))
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+box/src/main.hype:43:43: error: the closure changes `count`, and is taken as `&fn`, which changes nothing: `&mut fn` does
+    let f: Box[fn()] = Box.new(heap, || { count += 1 })
+                                          ^^^^^
+box/src/main.hype:50:33: error: `Box[Square, Heap]` is not copyable: `.move()` gives it away
+    let shape: Box[dyn Shape] = square
+                                ^^^^^^
+box/src/main.hype:56:5: error: `square` was moved, and holds no value here
+    square.side
+    ^^^^^^
+box/src/main.hype:55:33: note: moved here
+    let shape: Box[dyn Shape] = square.move()
+                                ^^^^^^
+box/src/main.hype:61:18: error: `.move()` and `.drop()` end a place, and this one is behind a reference
+    let whole = (*square).move()
+                 ^^^^^^^
+box/src/main.hype:66:5: error: `square` is not declared `mut`
+    square.side = 2
+    ^^^^^^^^^^^
+box/src/main.hype:65:9: note: declared here
+    let square = Box.new(heap, Square(side: 1))
+        ^^^^^^
+box/src/main.hype:72:5: error: `square` is lent, and the loan is still used: this lends it as `&mut`
+    square.side = 3
+    ^^^^^^
+box/src/main.hype:71:17: note: lent here
+    let side = &square.side
+                ^^^^^^
+box/src/main.hype:76:45: error: `Square` has no field `pointer`
+pub fn private(b: &Box[Square]) { let p = b.pointer }
+                                            ^^^^^^^
+box/src/main.hype:89:41: error: `first` ends while a reference to it is still used
+        let shape = hide(heap, View(of: &first))
+                                        ^^^^^^
+box/src/main.hype:91:5: note: it ends here
+    }
+    ^
+box/src/main.hype:94:39: error: `second` ends while a reference to it is still used
+        keep(heap, &mut all, View(of: &second))
+                                      ^^^^^^^
+box/src/main.hype:95:5: note: it ends here
+    }
+    ^
+--- status 1

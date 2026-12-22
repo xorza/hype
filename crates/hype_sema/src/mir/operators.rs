@@ -177,19 +177,7 @@ impl Mir {
     /// and the result `ret`: a call of itself, which [`Operators`] writes as the operator.
     /// What a `dyn`'s table holds of it.
     pub(crate) fn of_operator(called: Instance, params: &[TyId], ret: TyId, node: NodeId) -> Self {
-        let mut projections = SliceInterner::default();
-        let whole = projections.intern(&[]);
-        debug_assert_eq!(whole, Place::WHOLE);
-        let mut mir = Self {
-            blocks: Table::default(),
-            statements: Vec::new(),
-            nodes: Vec::new(),
-            locals: Table::default(),
-            projections,
-            operands: SliceInterner::default(),
-            cases: SliceInterner::default(),
-            param_count: index::from_usize(params.len()),
-        };
+        let mut mir = Self::empty(index::from_usize(params.len()));
         let dest = mir.push_local(ret);
         let mut args = Vec::new();
         for &param in params {
@@ -209,5 +197,35 @@ impl Mir {
         mir.push_block(&[], call, node);
         mir.push_block(&[], Terminator::Return, node);
         mir
+    }
+
+    /// The body of `drop_in_place` of a pointer of the type `pointer`, which a table calls:
+    /// what it points to ends.
+    pub(crate) fn of_drop(pointer: TyId, unit: TyId, node: NodeId) -> Self {
+        let mut mir = Self::empty(1);
+        mir.push_local(unit);
+        let pointer = mir.push_local(pointer);
+        let place = mir.project(pointer, Projection::Deref);
+        let next = BlockId::new(1);
+        mir.push_block(&[], Terminator::Drop { place, next }, node);
+        mir.push_block(&[], Terminator::Return, node);
+        mir
+    }
+
+    /// A body of no block yet, which takes `param_count` parameters.
+    fn empty(param_count: u32) -> Self {
+        let mut projections = SliceInterner::default();
+        let whole = projections.intern(&[]);
+        debug_assert_eq!(whole, Place::WHOLE);
+        Self {
+            blocks: Table::default(),
+            statements: Vec::new(),
+            nodes: Vec::new(),
+            locals: Table::default(),
+            projections,
+            operands: SliceInterner::default(),
+            cases: SliceInterner::default(),
+            param_count,
+        }
     }
 }

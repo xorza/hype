@@ -19,7 +19,7 @@ use crate::program::generic_param::GenericKind;
 use crate::program::impl_block::Owner;
 use crate::program::reported::Reported;
 use crate::program::signature::{Arity, Signature};
-use crate::program::ty::{Arg, ArgsId, Closing, Marks, Sizing, TyId, TyKind, VarKind};
+use crate::program::ty::{Arg, ArgsId, Closing, FnTy, Marks, Sizing, TyId, TyKind, VarKind};
 use crate::resolve::{MarkedArg, Named};
 use crate::value::Value;
 
@@ -290,7 +290,14 @@ impl Checker<'_> {
         }
     }
 
-    pub(super) fn call(&mut self, callee: NodeId, args: NodeList, node: NodeId) -> ExprId {
+    /// A call, written where `expect` says what takes its result.
+    pub(super) fn call(
+        &mut self,
+        callee: NodeId,
+        args: NodeList,
+        node: NodeId,
+        expect: Expect,
+    ) -> ExprId {
         let named = match self.names.node(callee) {
             Node::Field { base, name } => {
                 if let Some(module) = self.module_before_dot(base) {
@@ -302,7 +309,7 @@ impl Checker<'_> {
                 } else if self.names.token_text(name) == "move" {
                     return self.move_(base, args, node);
                 } else if let Some(owner) = self.type_before_dot(base, callee) {
-                    return self.call_on_type(owner, base, name, args, node);
+                    return self.call_on_type(owner, base, name, args, node, expect);
                 } else {
                     return self.method_call(base, name, args, node);
                 }
@@ -318,19 +325,23 @@ impl Checker<'_> {
                 }
                 // A binding, which may hold a `fn` or refer to one.
                 None if self.names.node(callee) == Node::Name => {
-                    return self.call_fn(callee, args, node);
+                    let place = self.place(callee, Expect::None);
+                    return self.call_fn(place, callee, args, node);
                 }
                 // A value indexed, which is called in no batch yet.
                 None => Err(self.names.unsupported(callee)),
             },
-            Node::Paren { .. } => return self.call_fn(callee, args, node),
+            Node::Paren { .. } => {
+                let place = self.place(callee, Expect::None);
+                return self.call_fn(place, callee, args, node);
+            }
             _ => Err(self.names.unsupported(callee)),
         };
         match named {
             Ok((Named::Def(def), written)) => match self.names.program.defs[def].kind {
                 DefKind::Fn | DefKind::ExternFn => {
                     if let Ok(instance) = self.item_args(def, written, callee) {
-                        return self.call_function(def, None, instance, args, node);
+                        return self.call_function(def, None, instance, args, node, expect);
                     }
                 }
                 DefKind::Struct => return self.struct_value(def, written, args, node),
@@ -365,6 +376,7 @@ impl Checker<'_> {
         name: TokenId,
         args: NodeList,
         node: NodeId,
+        expect: Expect,
     ) -> ExprId {
         if let Ok((BeforeDot::Type(Owner::Builtin(ty)), _)) = before
             && matches!(self.kind(ty), TyKind::Int(_) | TyKind::Float(_))
@@ -375,7 +387,7 @@ impl Checker<'_> {
         let owner = match before {
             Ok((BeforeDot::Trait(def), written)) => {
                 if let Ok((def, instance)) = self.trait_call(def, written, name, node) {
-                    return self.call_function(def, None, instance, args, node);
+                    return self.call_function(def, None, instance, args, node, expect);
                 }
                 self.arguments_alone(args);
                 return self.error_expr(node);
@@ -386,7 +398,7 @@ impl Checker<'_> {
                     Err(self.names.error(SemaError::NoMethod { of, at }))
                 });
                 if let Ok((def, instance)) = found {
-                    return self.call_function(def, None, instance, args, node);
+                    return self.call_function(def, None, instance, args, node, expect);
                 }
                 self.arguments_alone(args);
                 return self.error_expr(node);
@@ -438,7 +450,7 @@ impl Checker<'_> {
             found
         });
         if let Ok((def, instance)) = called {
-            return self.call_function(def, None, instance, args, node);
+            return self.call_function(def, None, instance, args, node, expect);
         }
         self.arguments_alone(args);
         self.error_expr(node)
@@ -539,63 +551,47 @@ impl Checker<'_> {
     /// `base.name(args)` where `base` is a value: a call of a method of its type, through
     /// every reference, which lends the value or takes it as the method's `self` says.
     fn method_call(&mut self, base: NodeId, name: TokenId, args: NodeList, node: NodeId) -> ExprId {
-        let receiver = self.place(base, Expect::None);
-        let mut ty = self.ty(receiver);
-        while let TyKind::Ref { pointee, .. } = self.kind(ty) {
-            ty = pointee;
-        }
-        ty = self.known(ty, base);
-        if self.is_integer(ty)
-            && let Some(op) = number::wrapping_op(self.names.token_text(name))
-        {
-            let value = self.through_references(receiver);
-            return self.wrapping(op, value, ty, args, node);
-        }
-        let at = self.names.at_token(name);
-        let (owner, of) = match self.kind(ty) {
-            TyKind::Adt { def, args } => (Some((Owner::Adt(def), args)), FieldsOwner::Def(def)),
-            TyKind::Bool | TyKind::Int(_) | TyKind::Float(_) => (
-                Some((Owner::Builtin(ty), Program::NO_ARGS)),
-                FieldsOwner::Ty(ty),
-            ),
-            TyKind::Array { elem, len } => {
-                let args = [Arg::Ty(elem), Arg::Value(len)];
-                let args = self.names.program.args.intern(&args);
-                (Some((Owner::Array, args)), FieldsOwner::Ty(ty))
+        let mut receiver = self.place(base, Expect::None);
+        // Each `Box` on the way is of a value whose type is the smaller, so this ends.
+        let found = loop {
+            let mut ty = self.ty(receiver);
+            while let TyKind::Ref { pointee, .. } = self.kind(ty) {
+                ty = pointee;
             }
-            TyKind::Slice(elem) => {
-                let args = self.names.program.args.intern(&[Arg::Ty(elem)]);
-                (Some((Owner::Slice, args)), FieldsOwner::Ty(ty))
+            let ty = self.known(ty, base);
+            if self.is_integer(ty)
+                && let Some(op) = number::wrapping_op(self.names.token_text(name))
+            {
+                let value = self.through_references(receiver);
+                return self.wrapping(op, value, ty, args, node);
             }
-            TyKind::Str => (Some((Owner::Str, Program::NO_ARGS)), FieldsOwner::Ty(ty)),
-            TyKind::Ptr {
-                mutability,
-                pointee,
-            } => {
-                let args = self.names.program.args.intern(&[Arg::Ty(pointee)]);
-                (Some((Owner::Ptr(mutability), args)), FieldsOwner::Ty(ty))
+            if ty == self.error {
+                break Err(Reported(()));
             }
-            _ => (None, FieldsOwner::Ty(ty)),
-        };
-        // A type's own method first, then a trait's.
-        let symbol = self.names.symbol(name);
-        let inherent =
-            owner.filter(|&(owner, _)| self.names.program.methods.contains_key(&(owner, symbol)));
-        let found = match inherent {
-            _ if self.kind(ty) == TyKind::Error => Err(Reported(())),
-            Some((owner, owner_args)) => self.method_named(owner, of, name).and_then(|def| {
-                let instance = self.method_args(def, owner, owner_args, node)?;
-                Ok((def, instance))
-            }),
-            None => self
-                .trait_method(ty, name, node)
-                .unwrap_or_else(|| Err(self.names.error(SemaError::NoMethod { of, at }))),
+            if let Some(found) = self.method_of(ty, name, node) {
+                break found;
+            }
+            // Its value's where a `Box` has none, and last what a field holds.
+            if let Some(value) = self.box_get(receiver) {
+                receiver = value;
+                continue;
+            }
+            if let Some(callee) = self.fn_field(receiver, name) {
+                return self.call_fn(callee, base, args, node);
+            }
+            let of = match self.kind(ty) {
+                TyKind::Adt { def, .. } => FieldsOwner::Def(def),
+                _ => FieldsOwner::Ty(ty),
+            };
+            let at = self.names.at_token(name);
+            break Err(self.names.error(SemaError::NoMethod { of, at }));
         };
         let method = found.and_then(|(def, instance)| {
             let signature = self.names.signature(def);
             let signature = match signature {
                 Ok(signature) if signature.has_receiver => signature,
                 Ok(_) => {
+                    let at = self.names.at_token(name);
                     let declared = self.names.program.def_location(def);
                     self.names.error(SemaError::NoReceiver { at, declared });
                     self.forget_args(instance);
@@ -636,11 +632,52 @@ impl Checker<'_> {
                 self.taken(value)
             }
         };
-        self.call_function(def, Some(receiver), instance, args, node)
+        self.call_function(def, Some(receiver), instance, args, node, Expect::None)
+    }
+
+    /// The function `name` a value of the type `ty` has, the type's own first, then a
+    /// trait's, with its generic arguments: `None` where it has none.
+    fn method_of(
+        &mut self,
+        ty: TyId,
+        name: TokenId,
+        node: NodeId,
+    ) -> Option<Result<(DefId, ArgsId), Reported>> {
+        let (owner, args, of) = match self.kind(ty) {
+            TyKind::Adt { def, args } => (Owner::Adt(def), args, FieldsOwner::Def(def)),
+            TyKind::Bool | TyKind::Int(_) | TyKind::Float(_) => {
+                (Owner::Builtin(ty), Program::NO_ARGS, FieldsOwner::Ty(ty))
+            }
+            TyKind::Array { elem, len } => {
+                let args = [Arg::Ty(elem), Arg::Value(len)];
+                let args = self.names.program.args.intern(&args);
+                (Owner::Array, args, FieldsOwner::Ty(ty))
+            }
+            TyKind::Slice(elem) => {
+                let args = self.names.program.args.intern(&[Arg::Ty(elem)]);
+                (Owner::Slice, args, FieldsOwner::Ty(ty))
+            }
+            TyKind::Str => (Owner::Str, Program::NO_ARGS, FieldsOwner::Ty(ty)),
+            TyKind::Ptr {
+                mutability,
+                pointee,
+            } => {
+                let args = self.names.program.args.intern(&[Arg::Ty(pointee)]);
+                (Owner::Ptr(mutability), args, FieldsOwner::Ty(ty))
+            }
+            _ => return self.trait_method(ty, name, node),
+        };
+        let symbol = self.names.symbol(name);
+        if !self.names.program.methods.contains_key(&(owner, symbol)) {
+            return self.trait_method(ty, name, node);
+        }
+        let found = self.method_named(owner, of, name);
+        Some(found.and_then(|def| Ok((def, self.method_args(def, owner, args, node)?))))
     }
 
     /// A call of the function `def`, with the generic arguments `instance`, and the
-    /// arguments written, after `receiver` where it is a method called on one.
+    /// arguments written, after `receiver` where it is a method called on one, where `expect`
+    /// takes the result.
     fn call_function(
         &mut self,
         def: DefId,
@@ -648,6 +685,7 @@ impl Checker<'_> {
         instance: ArgsId,
         args: NodeList,
         node: NodeId,
+        expect: Expect,
     ) -> ExprId {
         let signature = self.names.signature(def);
         if self.names.program.is_destructor(def) {
@@ -692,6 +730,10 @@ impl Checker<'_> {
         if signature.is_err() || !is_counted {
             self.forget_args(instance);
         }
+        let boxed = match signature {
+            Ok(signature) => self.boxed_fn(signature.ret, instance, expect),
+            Err(Reported(())) => None,
+        };
         let mark = self.stack.len();
         self.stack.extend(receiver);
         for nth in 0..args.len() {
@@ -706,7 +748,13 @@ impl Checker<'_> {
                 (arg, param) = (value, None);
             }
             let expect = match (param, arity) {
-                (Some(param), _) => Expect::Type(self.declared(param, instance)),
+                (Some(param), _) => {
+                    let ty = self.declared(param, instance);
+                    match boxed {
+                        Some((of, fn_ty)) if self.resolved(ty) == of => Expect::Boxed { ty, fn_ty },
+                        _ => Expect::Type(ty),
+                    }
+                }
                 // Past `...` an argument states its own type, held to the few a variadic
                 // function takes once every type is known.
                 (None, Arity::Variadic) => Expect::None,
@@ -727,6 +775,20 @@ impl Checker<'_> {
             args,
         };
         self.push(call, ty, node)
+    }
+
+    /// Where the declared result `ret` of a call is a `Box` of a type no argument states yet,
+    /// and `expect` takes a `Box` of a `fn`: that type, and the `fn`.
+    fn boxed_fn(&mut self, ret: TyId, instance: ArgsId, expect: Expect) -> Option<(TyId, FnTy)> {
+        let expected = self.resolved(expect.ty()?);
+        let TyKind::Fn(fn_ty) = self.kind(self.boxed(expected)?) else {
+            return None;
+        };
+        let ret = self.declared(ret, instance);
+        let ret = self.resolved(ret);
+        let of = self.boxed(ret)?;
+        let of = self.resolved(of);
+        matches!(self.kind(of), TyKind::Infer(_)).then_some((of, fn_ty))
     }
 
     /// Reports the arguments of a call of `.drop()` or `.move()`, which takes none.

@@ -6,7 +6,7 @@ use hype_syntax::{Mutability, NodeId};
 use crate::check::{Asked, Change, Checker, Expect, Question, Reach};
 use crate::hir::{Borrow, Expr, ExprId};
 use crate::program::error::SemaError;
-use crate::program::ty::{Arg, ArgsId, DynTy, FnTy, InferVar, TyId, TyKind, VarKind};
+use crate::program::ty::{Arg, ArgsId, ClosureTy, DynTy, FnTy, InferVar, TyId, TyKind, VarKind};
 use crate::value::{Value, ValueId};
 
 impl Checker<'_> {
@@ -183,7 +183,9 @@ impl Checker<'_> {
         let at = self.node(expr);
         let error = match expect {
             Expect::None => return expr,
-            Expect::Type(expected) | Expect::Returned(expected) => {
+            Expect::Type(expected)
+            | Expect::Returned(expected)
+            | Expect::Boxed { ty: expected, .. } => {
                 let expected = self.resolved(expected);
                 if let Expect::Returned(_) = expect
                     && let Some(wrapped) = self.wrapped(expr, found, expected)
@@ -225,28 +227,49 @@ impl Checker<'_> {
     /// mutability, of one type of values. Or a reference to a value of a type that implements
     /// a trait as one to a `dyn` of the trait, of one mutability too: one whose type does not
     /// implement it, or which the check does not take yet, is reported at `at`, and is taken
-    /// all the same.
+    /// all the same. And a `Box` of an array, of such a value or of a closure as one of a
+    /// slice, of the `dyn` or of the closure's `fn`, of one allocator.
     fn is_unsized_to(&mut self, found: TyId, expected: TyId, at: NodeId) -> bool {
-        let (
-            TyKind::Ref {
-                mutability: found_mutability,
-                pointee: array,
-            },
-            TyKind::Ref {
-                mutability: expected_mutability,
-                pointee: slice,
-            },
-        ) = (self.kind(found), self.kind(expected))
-        else {
-            return false;
+        let (array, slice) = match (self.kind(found), self.kind(expected)) {
+            (
+                TyKind::Ref {
+                    mutability: found,
+                    pointee: array,
+                },
+                TyKind::Ref {
+                    mutability: expected,
+                    pointee: slice,
+                },
+            ) if found == expected => (array, slice),
+            (
+                TyKind::Adt {
+                    args: found_args, ..
+                },
+                TyKind::Adt { args, .. },
+            ) => {
+                let (Some(array), Some(slice)) = (self.boxed(found), self.boxed(expected)) else {
+                    return false;
+                };
+                let program = &*self.names.program;
+                let allocs = (program.args[found_args][1], program.args[args][1]);
+                let (Arg::Ty(found), Arg::Ty(expected)) = allocs else {
+                    unreachable!("a `Box`'s allocator is a type");
+                };
+                // One already so is no coercion, and what differs is told of the types whole.
+                if !self.names.program.is_unsized(slice) || !self.is_same(found, expected) {
+                    return false;
+                }
+                (array, slice)
+            }
+            _ => return false,
         };
-        if found_mutability != expected_mutability {
-            return false;
-        }
         let pointee = self.resolved(array);
         match (self.kind(pointee), self.kind(slice)) {
             (TyKind::Array { elem: found, .. }, TyKind::Slice(expected)) => {
                 self.is_same(found, expected)
+            }
+            (TyKind::Closure(ClosureTy { def, .. }), TyKind::Fn(fn_ty)) => {
+                self.is_closure_of(def, fn_ty)
             }
             // A value of no size the type states has no table of it; one being inferred is
             // not known to implement the trait.

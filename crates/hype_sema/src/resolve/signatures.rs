@@ -243,6 +243,20 @@ impl Resolver<'_> {
                     && program.types[ret] == TyKind::Unit
                     && safety == Safety::Unsafe
             }
+            (
+                Intrinsic::DropInPlace | Intrinsic::SizeOfValue | Intrinsic::AlignOfValue,
+                Some(self_ty),
+            ) => {
+                let result = match intrinsic {
+                    Intrinsic::DropInPlace => TyKind::Unit,
+                    _ => TyKind::Int(IntType::Usize),
+                };
+                generics.len() == 1
+                    && has_receiver
+                    && *params == [self_ty]
+                    && program.types[ret] == result
+                    && safety == Safety::Unsafe
+            }
             // Of `[T]`, whose block has its `T` alone, or of `Str`, whose block has none.
             (Intrinsic::Len, Some(self_ty)) => {
                 generics.len() == usize::from(program.types[self_ty] != TyKind::Str)

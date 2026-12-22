@@ -7,8 +7,9 @@ use crate::check::{Change, Checker, Expect, FieldsOf, Reach};
 use crate::hir::{Binding, Borrow, Expr, ExprId};
 use crate::program::def::DefKind;
 use crate::program::error::{FieldsOwner, SemaError, Through};
+use crate::program::lang::LangItem;
 use crate::program::reported::Reported;
-use crate::program::ty::TyKind;
+use crate::program::ty::{Arg, TyId, TyKind};
 use crate::resolve::Named;
 
 impl Checker<'_> {
@@ -86,8 +87,10 @@ impl Checker<'_> {
             self.changeable(place, Change::Borrow);
         }
         let pointee = self.ty(place);
-        // The closure a `fn` owns is reached through it, a place no lowering reads yet.
-        if let TyKind::Fn(_) = self.kind(pointee) {
+        // The closure a `fn` held by value lends is reached through it, a place no lowering
+        // reads yet.
+        if let (TyKind::Fn(_), Some(Reach::Owned) | None) = (self.kind(pointee), self.reach(place))
+        {
             return self.unsupported(node);
         }
         let ty = self.names.reference(mutability, pointee);
@@ -97,7 +100,13 @@ impl Checker<'_> {
 
     /// `*operand`
     pub(super) fn deref(&mut self, operand: NodeId, node: NodeId) -> ExprId {
-        let reference = self.place(operand, Expect::None);
+        let mut reference = self.place(operand, Expect::None);
+        let ty = self.ty(reference);
+        if self.boxed(ty).is_some()
+            && let Some(value) = self.box_get(reference)
+        {
+            reference = value;
+        }
         let ty = self.known(self.tys[reference], operand);
         match self.kind(ty) {
             // Where the length of a place of `Str` is, a value of no size its type states, is
@@ -133,10 +142,76 @@ impl Checker<'_> {
         }
     }
 
+    /// The type of the value the library's `Box` `ty` holds, where it is one.
+    pub(super) fn boxed(&self, ty: TyId) -> Option<TyId> {
+        let TyKind::Adt { def, args } = self.kind(ty) else {
+            return None;
+        };
+        match self.names.program.args[args] {
+            [Arg::Ty(value), _] if self.names.program.lang.get(LangItem::Box) == Some(def) => {
+                Some(value)
+            }
+            _ => None,
+        }
+    }
+
+    /// Where `expr` is a `Box`, or refers to one: a `&` to its value, the call of the
+    /// library's `box_get`, which [`changeable`](Self::changeable) turns into `box_get_mut`'s
+    /// where the value is changed.
+    pub(super) fn box_get(&mut self, expr: ExprId) -> Option<ExprId> {
+        let def = self.names.program.lang.get(LangItem::BoxGet)?;
+        let mut ty = self.ty(expr);
+        while let TyKind::Ref { pointee, .. } = self.kind(ty) {
+            ty = pointee;
+        }
+        self.boxed(ty)?;
+        let TyKind::Adt { args, .. } = self.kind(ty) else {
+            unreachable!("a `Box` is a struct");
+        };
+        let args = self.names.program.args[args].to_vec();
+        let place = self.through_references(expr);
+        let lent = self.borrowed(place);
+        Some(self.lang_call(def, &args, &[lent], self.node(expr)))
+    }
+
+    /// [`box_get`](Self::box_get), but in the module of `Box`, whose code names its fields.
+    fn value_of_box(&mut self, expr: ExprId) -> Option<ExprId> {
+        let def = self.names.program.lang.get(LangItem::Box)?;
+        if self.names.program.defs[def].module == self.names.module() {
+            return None;
+        }
+        self.box_get(expr)
+    }
+
+    /// The field `name` of `base`, where it is a struct with one that holds a `fn`, or refers
+    /// to one: `button.on_click()` calls it.
+    pub(super) fn fn_field(&mut self, base: ExprId, name: TokenId) -> Option<ExprId> {
+        let mut ty = self.ty(base);
+        while let TyKind::Ref { pointee, .. } = self.kind(ty) {
+            ty = pointee;
+        }
+        let TyKind::Adt { def, args } = self.kind(ty) else {
+            return None;
+        };
+        let symbol = self.names.symbol(name);
+        let field = *self.names.program.field_indices.get(&(def, symbol))?;
+        let fields = self.names.program.adt_fields(def)?;
+        let declared = self.names.program.fields(fields)[index::to_usize(field)].ty;
+        let mut ty = self.declared(declared, args);
+        ty = self.resolved(ty);
+        loop {
+            ty = match self.kind(ty) {
+                TyKind::Fn(_) => return Some(self.field_of(base, name, self.node(base))),
+                TyKind::Ref { pointee, .. } => pointee,
+                _ => self.boxed(ty)?,
+            };
+        }
+    }
+
     /// Reports what is changed where it cannot be: a binding that is not `mut` or a field
     /// of one, what a `&` leads to, and, assigned to, what is no place. What `Index.index`
-    /// gives is changed through `IndexMut.index_mut`, which lends what it indexes as
-    /// `&mut`.
+    /// gives is changed through `IndexMut.index_mut`, which lends what it indexes as `&mut`,
+    /// and the value of a `Box` likewise.
     pub(super) fn changeable(&mut self, place: ExprId, mut change: Change) {
         let at = self.names.at(self.node(place));
         let mut expr = place;
@@ -149,8 +224,8 @@ impl Checker<'_> {
                     expr = base;
                 }
                 Expr::Deref(reference) => {
-                    if let Some(base) = self.index_mut(reference) {
-                        // What is indexed is lent, and needs to be no place of its own.
+                    if let Some(base) = self.lent_mut(reference) {
+                        // What is indexed, or the `Box`, is lent, and needs to be no place of its own.
                         (change, expr) = (Change::Borrow, base);
                         continue;
                     }
@@ -224,6 +299,15 @@ impl Checker<'_> {
             };
         }
         let base = self.place(base, Expect::None);
+        self.field_of(base, name, node)
+    }
+
+    /// The field `name` of `base`, through every reference and every `Box` whose module this
+    /// is not, as a place.
+    fn field_of(&mut self, mut base: ExprId, name: TokenId, node: NodeId) -> ExprId {
+        while let Some(value) = self.value_of_box(base) {
+            base = value;
+        }
         let base = self.through_references(base);
         let ty = self.known(self.tys[base], self.node(base));
         let field = match self.kind(ty) {
@@ -256,7 +340,10 @@ impl Checker<'_> {
         if self.named_before_dot(base).is_some() {
             return self.unsupported(node);
         }
-        let base = self.place(base, Expect::None);
+        let mut base = self.place(base, Expect::None);
+        while let Some(value) = self.box_get(base) {
+            base = value;
+        }
         let base = self.through_references(base);
         let ty = self.known(self.tys[base], self.node(base));
         let usize = self.names.intern(TyKind::Int(IntType::Usize));

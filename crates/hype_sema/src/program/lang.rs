@@ -42,6 +42,9 @@ pub(crate) enum LangItem {
     Heap,
     RuntimeAlloc,
     RuntimeFree,
+    Box,
+    BoxGet,
+    BoxGetMut,
 }
 
 /// What the compiler knows of a lang item: how it is named and the shape it has.
@@ -426,10 +429,37 @@ const SPECS: [LangSpec; LangItem::ALL.len()] = [
         "runtime_free",
         "fn runtime_free(state: *mut S, pointer: *mut u8, size: usize, align: usize)",
     ),
+    // What the compiler makes a `Box[dyn T]` and a `Box[fn(…)]` of.
+    LangSpec::structure(
+        "box",
+        "Box",
+        &["T", "A"],
+        &[
+            LangField {
+                name: "pointer",
+                ty: LangFieldTy::Pointer(0),
+            },
+            LangField {
+                name: "alloc",
+                ty: LangFieldTy::Param(1),
+            },
+        ],
+    ),
+    // How the value of a `Box` is reached, to read and to change.
+    LangSpec::function(
+        "box_get",
+        "box_get",
+        "fn box_get[@unsized T, A](of: &Box[T, A]) -> &T",
+    ),
+    LangSpec::function(
+        "box_get_mut",
+        "box_get_mut",
+        "fn box_get_mut[@unsized T, A](of: &mut Box[T, A]) -> &mut T",
+    ),
 ];
 
 impl LangItem {
-    const ALL: [Self; 30] = [
+    const ALL: [Self; 33] = [
         Self::Option,
         Self::Result,
         Self::Copy,
@@ -460,6 +490,9 @@ impl LangItem {
         Self::Heap,
         Self::RuntimeAlloc,
         Self::RuntimeFree,
+        Self::Box,
+        Self::BoxGet,
+        Self::BoxGetMut,
     ];
 
     /// The item a marker names by `name`, as `option` in `@lang(option)`.
@@ -607,6 +640,8 @@ pub(crate) struct LangField {
 pub(crate) enum LangFieldTy {
     /// The struct's parameter of this position.
     Param(u32),
+    /// A `*mut` to it.
+    Pointer(u32),
     /// Another lang item, of no parameter.
     Item(LangItem),
     /// `()`.
@@ -680,12 +715,18 @@ impl fmt::Display for LangShape {
                     _ if nth + 1 == fields.len() => " and ",
                     _ => ", ",
                 };
+                let pointer = match field.ty {
+                    LangFieldTy::Pointer(_) => "*mut ",
+                    LangFieldTy::Param(_) | LangFieldTy::Item(_) | LangFieldTy::Unit => "",
+                };
                 let ty = match field.ty {
-                    LangFieldTy::Param(nth) => item.params()[index::to_usize(nth)],
+                    LangFieldTy::Param(nth) | LangFieldTy::Pointer(nth) => {
+                        item.params()[index::to_usize(nth)]
+                    }
                     LangFieldTy::Item(item) => item.name(),
                     LangFieldTy::Unit => "()",
                 };
-                write!(f, "{before}`{}: {ty}`", field.name)?;
+                write!(f, "{before}`{}: {pointer}{ty}`", field.name)?;
             }
             return Ok(());
         }
@@ -711,9 +752,17 @@ impl fmt::Display for LangShape {
 }
 
 /// The library item each [`LangItem`] is, where a package declares it.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(crate) struct LangItems {
     defs: [Option<DefId>; LangItem::ALL.len()],
+}
+
+impl Default for LangItems {
+    fn default() -> Self {
+        Self {
+            defs: [None; LangItem::ALL.len()],
+        }
+    }
 }
 
 impl LangItems {

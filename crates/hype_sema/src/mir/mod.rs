@@ -307,6 +307,13 @@ pub enum Rvalue {
         measure: Measure,
         ty: TyId,
     },
+    /// The size or the alignment, a `usize`, of the value `pointer` points to, of the type
+    /// `ty`, which states none: its length or its table does, the pointer's second word.
+    MeasureOf {
+        measure: Measure,
+        pointer: Operand,
+        ty: TyId,
+    },
     /// How many values of what both point to the pointer `pointer` is past `origin`, an
     /// `isize`.
     Distance {
@@ -326,7 +333,7 @@ pub enum Step {
     Back,
 }
 
-/// What `Rvalue::Measure` gives of a type.
+/// What `Rvalue::Measure` gives of a type and `Rvalue::MeasureOf` of a value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Measure {
     Size,
@@ -477,6 +484,24 @@ impl Mir {
         Projection::ty_of(program, self.locals[place.local].ty, projection)
     }
 
+    /// Whether a place is what a reference or a pointer refers to, whole.
+    fn is_behind(&self, place: Place) -> bool {
+        self.projections[place.projection].last() == Some(&Projection::Deref)
+    }
+
+    /// The reference or the pointer that `place` is what it refers to.
+    fn holder(&mut self, place: Place) -> Place {
+        let (step, before) = self.projections[place.projection]
+            .split_last()
+            .expect("a place behind a pointer has a step");
+        debug_assert_eq!(*step, Projection::Deref);
+        let before = before.to_vec();
+        Place {
+            local: place.local,
+            projection: self.projections.intern(&before),
+        }
+    }
+
     /// Each type whose size or alignment a statement reads.
     pub(crate) fn measured(&self) -> impl Iterator<Item = TyId> {
         self.statements
@@ -514,6 +539,7 @@ impl Mir {
                         | Rvalue::Cast(value)
                         | Rvalue::Address(value)
                         | Rvalue::FromAddress(value)
+                        | Rvalue::MeasureOf { pointer: value, .. }
                         | Rvalue::Erase { operand: value, .. } => {
                             operand(value, &mut each);
                         }
@@ -651,6 +677,22 @@ impl Mir {
                     measure,
                     ty: program.subst(ty, args),
                 },
+                Rvalue::MeasureOf {
+                    measure,
+                    pointer,
+                    ty,
+                } => {
+                    let ty = program.subst(ty, args);
+                    if program.is_unsized(ty) {
+                        Rvalue::MeasureOf {
+                            measure,
+                            pointer,
+                            ty,
+                        }
+                    } else {
+                        Rvalue::Measure { measure, ty }
+                    }
+                }
                 Rvalue::Parts { pointer, len } => Rvalue::Parts {
                     pointer: constant(pointer, program),
                     len: constant(len, program),
@@ -1004,6 +1046,16 @@ impl Mir {
                     Step::Back => " - ",
                 });
                 self.dump_operand(program, count, out);
+                out.push(')');
+            }
+            Rvalue::MeasureOf {
+                measure, pointer, ..
+            } => {
+                out.push_str(match measure {
+                    Measure::Size => "SizeOfValue(",
+                    Measure::Align => "AlignOfValue(",
+                });
+                self.dump_operand(program, pointer, out);
                 out.push(')');
             }
             Rvalue::Measure { measure, ty } => {

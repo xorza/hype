@@ -47,6 +47,8 @@ pub(crate) struct Held {
     /// It stands behind a `&mut`, so a region it has is one with the type's, as a `&mut T`'s
     /// is with `T`'s.
     pub(crate) invariant: bool,
+    /// It stands behind a reference, which every region it has outlives.
+    pub(crate) lent: bool,
 }
 
 impl Held {
@@ -54,6 +56,7 @@ impl Held {
     pub(crate) const BY_VALUE: Self = Self {
         by_value: true,
         invariant: false,
+        lent: false,
     };
 
     /// What two fields hold of it together.
@@ -61,6 +64,7 @@ impl Held {
         Self {
             by_value: self.by_value || other.by_value,
             invariant: self.invariant || other.invariant,
+            lent: self.lent || other.lent,
         }
     }
 }

@@ -66,6 +66,19 @@ impl[@must_close @unsized T] *mut T {
     // The number a system takes for it, which a run of the interpreter has none of.
     @intrinsic
     pub fn address(self: Self) -> usize
+
+    // Ends the value it points to, whose place holds none after: as a place's value ends, its
+    // destructor and its parts'.
+    @intrinsic
+    pub unsafe fn drop_in_place(self: Self)
+
+    // The bytes the value it points to takes, whose type may state no size.
+    @intrinsic
+    pub unsafe fn size_of_value(self: Self) -> usize
+
+    // What the address of the value it points to is a multiple of.
+    @intrinsic
+    pub unsafe fn align_of_value(self: Self) -> usize
 }
 
 // The pointer a system gave as a number, or one to values of no byte: a run of the interpreter

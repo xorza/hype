@@ -38,6 +38,7 @@ pub use crate::program::names::{DefPath, InstancePath, PanicLine, RunPlace};
 pub use crate::program::package::{Package, PackageId, PathId, Symbol};
 pub use crate::program::package_name::PackageName;
 pub use crate::program::reported::Reported;
+pub use crate::program::second_word::SecondWord;
 pub use crate::program::signature::Arity;
 pub use crate::program::ty::{
     Arg, ArgsId, AssocTy, ClosureTy, DynTy, FnTy, InferVar, ParamTy, TupleField, TyId, TyKind,

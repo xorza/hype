@@ -35,4 +35,26 @@ pub(crate) enum ResultSource {
     /// The result lives no longer than what the parameter's type refers to: what a view
     /// refers to, through the reference to it or in it.
     Inner(u32),
+    /// The result lives no longer than anything the parameter, given by value, refers to: of
+    /// an impl's `self`, whose `Self` may be a reference.
+    Whole(u32),
+}
+
+impl ResultSource {
+    pub(crate) const fn param(self) -> u32 {
+        match self {
+            Self::Borrow(nth) | Self::Inner(nth) | Self::Whole(nth) => nth,
+        }
+    }
+}
+
+/// What the trait's own signature states of the result of an impl's function.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct ImplResult {
+    /// Its type by it, in the trait's own parameters.
+    pub(crate) declared: TyId,
+    /// What a region of what the impl gives for an associated type or a parameter there
+    /// depends on, as a caller that knows the trait alone holds it to: what the type that
+    /// implements it refers to, where the function takes a `self`.
+    pub(crate) from: Id<[ResultSource]>,
 }

@@ -1,22 +1,22 @@
-//! Which parameters of a struct or an enum are held behind a reference, and the regions a type has.
+//! How a struct or an enum holds its parameters, and the regions a type has.
 
 use hype_collections::index;
 use hype_syntax::Mutability;
 
 use crate::program::Program;
-use crate::program::adt_region::{AdtRegion, Variance};
-use crate::program::def::DefId;
+use crate::program::adt_region::{AdtRegion, DeclaredRegion, Variance};
 use crate::program::generic_param::Held;
-use crate::program::ty::{Arg, ArgsId, ParamTy, TupleId, TyId, TyKind};
+use crate::program::ty::{Arg, ParamTy, TyId, TyKind};
 
 impl Program {
-    /// Finds the region of each struct and enum that holds a reference, once every one's
-    /// fields are read and none holds itself by value. What one holds of its fields' only
-    /// grows, from nothing to a region that holds a `&mut` and is invariant, so each round
-    /// but the last makes one of the three steps for some struct or enum.
+    /// Finds the own region of each struct and enum whose declaration writes a reference, once
+    /// every one's fields are read and none holds itself by value. What one holds of its
+    /// fields' only grows, from nothing to a region that holds a `&mut`, hides a type and is
+    /// invariant, so each round but the last makes one of the four steps for some struct or
+    /// enum.
     pub(crate) fn find_adt_regions(&mut self) {
         let defs = self.defs.len();
-        for _ in 0..=3 * defs {
+        for _ in 0..=4 * defs {
             let mut is_changed = false;
             for def in self.defs.ids() {
                 // One whose fields are an error holds what is reported.
@@ -43,11 +43,11 @@ impl Program {
     }
 
     /// Finds how the fields of each generic struct and enum hold its type parameters, once
-    /// every one's fields are read. What is found only grows, two flags a parameter, so
+    /// every one's fields are read. What is found only grows, three flags a parameter, so
     /// each round but the last sets one.
     pub(crate) fn find_held_params(&mut self) {
         let params = self.generic_params.len();
-        for _ in 0..=2 * params {
+        for _ in 0..=3 * params {
             let mut is_changed = false;
             for def in self.defs.ids() {
                 if self.generics[def].is_empty() {
@@ -80,16 +80,17 @@ impl Program {
                 *param = joined;
                 is_changed
             }
-            TyKind::Ref {
+            kind @ (TyKind::Ref {
                 mutability,
                 pointee,
             }
             | TyKind::Ptr {
                 mutability,
                 pointee,
-            } => {
+            }) => {
                 let held = Held {
                     by_value: false,
+                    lent: held.lent || matches!(kind, TyKind::Ref { .. }),
                     invariant: held.invariant || mutability == Mutability::Mutable,
                 };
                 self.hold_params(start, pointee, held)
@@ -112,6 +113,7 @@ impl Program {
                         self.generic_params[index::to_usize(self.generics[def].start) + nth].held;
                     let held = Held {
                         by_value: held.by_value && inner.by_value,
+                        lent: held.lent || inner.lent,
                         invariant: held.invariant || inner.invariant,
                     };
                     is_changed |= self.hold_params(start, arg, held);
@@ -122,140 +124,271 @@ impl Program {
         }
     }
 
-    /// What a field of the type gives its struct's region: every region of the field is the
-    /// struct's one, which is invariant where any of them is.
+    /// What a field of the type gives its struct's own region: every region of the field's
+    /// type as declared, which is invariant where any of them is. A parameter has none there:
+    /// its argument's are beside the struct's own.
     fn field_region(&self, ty: TyId) -> Option<AdtRegion> {
         let mut variance = None;
-        self.region_variances(ty, Variance::Covariant, |each| {
+        self.region_variances(ty, Variance::Covariant, &mut |each| {
             variance = Some(variance.map_or(each, |found: Variance| found.max(each)));
         });
-        let holds_mut = match self.types[ty] {
-            TyKind::Ref { mutability, .. } => mutability == Mutability::Mutable,
-            // It owns what its closure captured, and changes it as it is called.
-            TyKind::Fn(_) => true,
-            TyKind::Closure(_) => self
-                .field_region(self.captures(ty))
-                .is_some_and(|region| region.holds_mut),
-            TyKind::Adt { def, args } => self
-                .adt_region(def, args)
-                .is_some_and(|region| region.holds_mut),
-            TyKind::Tuple(fields) => self
-                .tuple_region(fields)
-                .is_some_and(|region| region.holds_mut),
-            TyKind::Array { elem, .. }
-            | TyKind::Slice(elem)
-            | TyKind::Ptr { pointee: elem, .. } => self
-                .field_region(elem)
-                .is_some_and(|region| region.holds_mut),
-            _ => false,
-        };
         variance.map(|variance| AdtRegion {
-            holds_mut,
+            holds_mut: self.holds_mut(ty),
+            hides: self.hides(ty),
             variance,
         })
     }
 
-    /// The one region of a struct or an enum with its arguments: its fields' own, and every
-    /// region of a type argument, which is invariant where the parameter stands behind a
-    /// `&mut`. A parameter has none in the body it is declared for: what a call gives it is
-    /// held to the call.
-    pub(super) fn adt_region(&self, def: DefId, args: ArgsId) -> Option<AdtRegion> {
-        let mut region = self.adt_regions.get(&def).copied();
-        for (nth, &arg) in self.args[args].iter().enumerate() {
-            let Arg::Ty(arg) = arg else {
-                continue;
-            };
-            let Some(mut inner) = self.field_region(arg) else {
-                continue;
-            };
-            let param = &self.generic_params[index::to_usize(self.generics[def].start) + nth];
-            if param.held.invariant {
-                inner.variance = Variance::Invariant;
+    /// Whether a value of the type holds a `&mut`, not behind a `&`.
+    fn holds_mut(&self, ty: TyId) -> bool {
+        match self.types[ty] {
+            TyKind::Ref { mutability, .. } => mutability == Mutability::Mutable,
+            // It owns what its closure captured, or the value, and changes it as it is called.
+            TyKind::Fn(_) | TyKind::Dyn(_) => true,
+            TyKind::Closure(_) => self.holds_mut(self.captures(ty)),
+            TyKind::Adt { def, args } => {
+                self.adt_regions
+                    .get(&def)
+                    .is_some_and(|region| region.holds_mut)
+                    || self.args[args]
+                        .iter()
+                        .any(|&arg| matches!(arg, Arg::Ty(arg) if self.holds_mut(arg)))
             }
-            region = Some(region.map_or(inner, |region| region.join(inner)));
+            TyKind::Tuple(fields) => self.tuples[fields]
+                .iter()
+                .any(|field| self.holds_mut(field.ty)),
+            TyKind::Array { elem, .. }
+            | TyKind::Slice(elem)
+            | TyKind::Ptr { pointee: elem, .. } => self.holds_mut(elem),
+            _ => false,
         }
-        region
+    }
+
+    /// Whether a `dyn` or a `fn` stands anywhere in the type, which may hold a value of any
+    /// type.
+    fn hides(&self, ty: TyId) -> bool {
+        match self.types[ty] {
+            TyKind::Fn(_) | TyKind::Dyn(_) => true,
+            TyKind::Closure(_) => self.hides(self.captures(ty)),
+            TyKind::Adt { def, args } => {
+                self.adt_regions
+                    .get(&def)
+                    .is_some_and(|region| region.hides)
+                    || self.args[args]
+                        .iter()
+                        .any(|&arg| matches!(arg, Arg::Ty(arg) if self.hides(arg)))
+            }
+            TyKind::Tuple(fields) => self.tuples[fields].iter().any(|field| self.hides(field.ty)),
+            TyKind::Array { elem: inner, .. }
+            | TyKind::Slice(inner)
+            | TyKind::Ptr { pointee: inner, .. }
+            | TyKind::Ref { pointee: inner, .. } => self.hides(inner),
+            _ => false,
+        }
     }
 
     /// Each region of a type in its order, with how it relates where a value of the type is
     /// given to a place of it, under `outer`: a reference's own, then those of what it refers
-    /// to, then a struct's one.
+    /// to; a struct's or an enum's own, one for every reference its declaration writes, then
+    /// those of each type argument, which are invariant where the parameter stands behind a
+    /// `&mut`; each field's of a tuple. A parameter has none in the body it is declared for:
+    /// what a call gives it is held to the call.
     pub(crate) fn region_variances(
         &self,
         ty: TyId,
         outer: Variance,
-        mut each: impl FnMut(Variance),
+        each: &mut impl FnMut(Variance),
     ) {
-        let (mut ty, mut variance) = (ty, outer);
-        loop {
-            match self.types[ty] {
-                TyKind::Ref {
-                    mutability,
-                    pointee,
-                } => {
-                    each(variance);
-                    if mutability == Mutability::Mutable {
-                        variance = Variance::Invariant;
+        let behind = |mutability| match mutability {
+            Mutability::Mutable => Variance::Invariant,
+            Mutability::Shared => outer,
+        };
+        match self.types[ty] {
+            TyKind::Ref {
+                mutability,
+                pointee,
+            } => {
+                each(outer);
+                self.region_variances(pointee, behind(mutability), each);
+            }
+            // No loan: the regions of what it points to, as Rust's `*const T` is covariant in
+            // `T` and `*mut T` invariant.
+            TyKind::Ptr {
+                mutability,
+                pointee,
+            } => self.region_variances(pointee, behind(mutability), each),
+            // How long what its closure captured, or what the value holds, lives, which no
+            // call of it gives out: `dyn Trait + 'a` to Rust.
+            TyKind::Fn(_) | TyKind::Dyn(_) => each(outer),
+            TyKind::Closure(_) => self.region_variances(self.captures(ty), outer, each),
+            TyKind::Adt { def, args } => {
+                if let Some(region) = self.adt_regions.get(&def) {
+                    each(outer.max(region.variance));
+                }
+                let start = index::to_usize(self.generics[def].start);
+                for (nth, &arg) in self.args[args].iter().enumerate() {
+                    if let Arg::Ty(arg) = arg {
+                        let variance = if self.generic_params[start + nth].held.invariant {
+                            Variance::Invariant
+                        } else {
+                            outer
+                        };
+                        self.region_variances(arg, variance, each);
                     }
-                    ty = pointee;
                 }
-                // No loan: the regions of what it points to, as Rust's `*const T` is
-                // covariant in `T` and `*mut T` invariant.
-                TyKind::Ptr {
-                    mutability,
-                    pointee,
-                } => {
-                    if mutability == Mutability::Mutable {
-                        variance = Variance::Invariant;
+            }
+            TyKind::Tuple(fields) => {
+                for field in &self.tuples[fields] {
+                    self.region_variances(field.ty, outer, each);
+                }
+            }
+            TyKind::Array { elem, .. } | TyKind::Slice(elem) => {
+                self.region_variances(elem, outer, each);
+            }
+            _ => {}
+        }
+    }
+
+    /// How many regions a type has, as [`region_variances`](Self::region_variances) orders
+    /// them.
+    pub(crate) fn region_count(&self, ty: TyId) -> u32 {
+        let mut count = 0;
+        self.region_variances(ty, Variance::Covariant, &mut |_| count += 1);
+        count
+    }
+
+    /// What each region of the type `ty` is by the type as a declaration writes it,
+    /// `declared`, whose parameters `ty` has arguments for: in the regions' order, each with
+    /// how many it is of.
+    pub(crate) fn declared_regions(
+        &self,
+        declared: TyId,
+        ty: TyId,
+        each: &mut impl FnMut(DeclaredRegion, u32),
+    ) {
+        match (self.types[declared], self.types[ty]) {
+            (TyKind::Param(param), _) => {
+                each(DeclaredRegion::Param(param.index), self.region_count(ty));
+            }
+            (TyKind::Assoc(declared), _) => {
+                each(
+                    DeclaredRegion::Assoc { declared, ty },
+                    self.region_count(ty),
+                );
+            }
+            (TyKind::Ref { pointee: outer, .. }, TyKind::Ref { pointee, .. }) => {
+                each(DeclaredRegion::Written { hides: false }, 1);
+                self.declared_regions(outer, pointee, each);
+            }
+            (TyKind::Ptr { pointee: outer, .. }, TyKind::Ptr { pointee: inner, .. })
+            | (TyKind::Array { elem: outer, .. }, TyKind::Array { elem: inner, .. })
+            | (TyKind::Slice(outer), TyKind::Slice(inner)) => {
+                self.declared_regions(outer, inner, each);
+            }
+            (TyKind::Adt { def, args: outer }, TyKind::Adt { args, .. }) => {
+                if let Some(region) = self.adt_regions.get(&def) {
+                    each(
+                        DeclaredRegion::Written {
+                            hides: region.hides,
+                        },
+                        1,
+                    );
+                }
+                for (&outer, &arg) in self.args[outer].iter().zip(&self.args[args]) {
+                    if let (Arg::Ty(outer), Arg::Ty(arg)) = (outer, arg) {
+                        self.declared_regions(outer, arg, each);
                     }
-                    ty = pointee;
                 }
-                // How long what its closure captured lives, which no call of it gives out:
-                // `fn` is `dyn Trait + 'a` to Rust.
-                TyKind::Fn(_) => {
-                    each(variance);
-                    return;
+            }
+            (TyKind::Tuple(outer), TyKind::Tuple(fields)) => {
+                for (outer, field) in self.tuples[outer].iter().zip(&self.tuples[fields]) {
+                    self.declared_regions(outer.ty, field.ty, each);
                 }
-                // Its captures, as a tuple of them.
-                TyKind::Closure(_) => ty = self.captures(ty),
-                TyKind::Adt { def, args } => {
-                    if let Some(region) = self.adt_region(def, args) {
-                        each(variance.max(region.variance));
-                    }
-                    return;
-                }
-                // A struct with no name, which has one region as a struct does.
-                TyKind::Tuple(fields) => {
-                    if let Some(region) = self.tuple_region(fields) {
-                        each(variance.max(region.variance));
-                    }
-                    return;
-                }
-                // Its values, which have one region as a struct's fields do.
-                TyKind::Array { elem, .. } | TyKind::Slice(elem) => {
-                    if let Some(region) = self.field_region(elem) {
-                        each(variance.max(region.variance));
-                    }
-                    return;
-                }
-                _ => return,
+            }
+            _ => {
+                let hides = self.hides(ty);
+                each(DeclaredRegion::Written { hides }, self.region_count(ty));
             }
         }
     }
 
-    /// The one region of a tuple whose fields hold a reference.
-    fn tuple_region(&self, fields: TupleId) -> Option<AdtRegion> {
-        self.tuples[fields]
-            .iter()
-            .filter_map(|field| self.field_region(field.ty))
-            .reduce(AdtRegion::join)
+    /// The regions of a part of a value of the type `ty`, a field or a value of an array, by
+    /// their positions among `ty`'s: `declared` is the part's type as the struct or the enum
+    /// declares it, and `part` with `ty`'s arguments put in.
+    pub(crate) fn part_regions(
+        &self,
+        ty: TyId,
+        declared: TyId,
+        part: TyId,
+        each: &mut impl FnMut(u32),
+    ) {
+        let TyKind::Adt { def, args } = self.types[ty] else {
+            unreachable!("a declared field is a struct's or an enum's");
+        };
+        self.declared_regions(declared, part, &mut |region, count| match region {
+            DeclaredRegion::Written { .. } => (0..count).for_each(|_| each(0)),
+            DeclaredRegion::Param(param) => {
+                let own = u32::from(self.adt_regions.contains_key(&def));
+                let before = &self.args[args][..index::to_usize(param)];
+                let first: u32 = before
+                    .iter()
+                    .map(|&arg| match arg {
+                        Arg::Ty(arg) => self.region_count(arg),
+                        Arg::Value(_) => 0,
+                    })
+                    .sum();
+                (0..count).for_each(|nth| each(own + first + nth));
+            }
+            DeclaredRegion::Assoc { .. } => {
+                unreachable!("a struct's parameter has no bound, so no associated type")
+            }
+        });
     }
 
-    /// How many regions a type has: one a reference, and a struct's, an enum's or a tuple's
-    /// one.
-    pub(crate) fn region_count(&self, ty: TyId) -> u32 {
-        let mut count = 0;
-        self.region_variances(ty, Variance::Covariant, |_| count += 1);
-        count
+    /// Each pair of regions of a type, by their positions from `first` on, of which the second
+    /// outlives the first in any value of it: what a reference refers to outlives the
+    /// reference, and an argument a struct's own region it stands behind a reference of.
+    /// Returns the position after the type's.
+    pub(crate) fn nested_regions(
+        &self,
+        ty: TyId,
+        first: u32,
+        each: &mut impl FnMut(u32, u32),
+    ) -> u32 {
+        match self.types[ty] {
+            TyKind::Ref { pointee, .. } => {
+                let end = self.nested_regions(pointee, first + 1, each);
+                (first + 1..end).for_each(|inner| each(first, inner));
+                end
+            }
+            TyKind::Closure(_) => self.nested_regions(self.captures(ty), first, each),
+            TyKind::Adt { def, args } => {
+                let has_own = self.adt_regions.contains_key(&def);
+                let start = index::to_usize(self.generics[def].start);
+                let mut next = first + u32::from(has_own);
+                for (nth, &arg) in self.args[args].iter().enumerate() {
+                    let Arg::Ty(arg) = arg else {
+                        continue;
+                    };
+                    let end = self.nested_regions(arg, next, each);
+                    if has_own && self.generic_params[start + nth].held.lent {
+                        (next..end).for_each(|inner| each(first, inner));
+                    }
+                    next = end;
+                }
+                next
+            }
+            TyKind::Tuple(fields) => {
+                let mut next = first;
+                for field in &self.tuples[fields] {
+                    next = self.nested_regions(field.ty, next, each);
+                }
+                next
+            }
+            TyKind::Ptr { pointee: inner, .. }
+            | TyKind::Array { elem: inner, .. }
+            | TyKind::Slice(inner) => self.nested_regions(inner, first, each),
+            _ => first + self.region_count(ty),
+        }
     }
 }

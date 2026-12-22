@@ -127,6 +127,7 @@ Memory is freed automatically at the end of a block. Everything else is closed e
 - An unclosed value of such a type is a compile error. `.drop()` is not allowed on it, and it is not copied.
 - A type parameter takes a must-close type only where it is marked: `fn unwrap[@must_close T](self: Option[T]) -> T`. Code under the mark never drops a `T`: it hands it on. A parameter without the mark refuses such a type, as `Vec[File]`. This holds for a parameter of a function, a type or an impl, and for a trait a must-close type implements, `@must_close trait Show`. An associated type is never must-close.
 - A type with no size of its own, a `Str`, a slice `[T]`, a `dyn` or the closure behind a `fn`, is held behind a reference or a pointer, which carries its length or its table. A type parameter takes such a type only where it is marked: `struct Box[@unsized T, A = Heap]`. A trait's `Self` may be one.
+- The library's `Box[T, A]` owns one value in memory of the allocator `A`. The value is reached as through a reference, with nothing written: `b.name`, `b.area()`, `b[i]`, and `*b` for the whole. No other type is reached through so, and what a `Box` holds is not moved out of it. A `Box` of a type that implements a trait, of a closure or function, or of an array is taken where a `Box` of the `dyn`, of the `fn` or of the slice is expected, with the same allocator: `let s: Box[dyn Shape] = Box.new(heap, circle)`.
 - A must-close value ends by being taken apart with a pattern, `let File(fd) = self`. Only code where every field is visible can write that, the type's own module unless its fields are `pub`, so the type's author writes the function that closes it. A pattern takes apart a must-close value the function owns with no `.move()`.
 - `defer` postpones a call until the block exits, including exits through `?` and `fail`. The whole call runs there, its arguments too, the last `defer` first and before the block's variables end. A deferred call cannot leave its block: a `break`, `continue` or `return` in it is an error.
 
@@ -189,7 +190,7 @@ async fn crawl(heap: Heap, url: &Str, depth: u32) uses impl Net {
 - A package must allow `unsafe` in its manifest (`unsafe = true`); otherwise it is a compile error. The manifests show which dependencies have to be trusted.
 - An external function is declared only in such a package, as its signature is taken on trust, and called only in an `unsafe` block.
 - A function that is safe only under a condition is an `unsafe fn`: declared only in such a package and called only in an `unsafe` block. Its body is ordinary code, with `unsafe` blocks of its own. A trait's method may be one, and its impl then says so too: an allocator's `free` is.
-- A raw pointer, `*T` or `*mut T`, is copied, owns nothing and holds no loan. A `&T` or a `*mut T` is taken where a `*T` is, and a `&mut T` where either is. What one points to is read and written only in an `unsafe` block, and through a `*T` it is only read. The library's `p.add(n)` and `p.sub(n)` are `unsafe fn`s that move a pointer by `n` values, within what it points into or to the place past its end; `p.cast()` makes it a pointer to another type. `p.read()` takes the value it points to and `p.write(x)` puts one there, neither of which ends what the place held: a container built on them says itself when a value ends. `slice.from_parts(p, n)` is the slice of `n` values from `p` on. `size_of[T]()` and `align_of[T]()` give a type's size and alignment.
+- A raw pointer, `*T` or `*mut T`, is copied, owns nothing and holds no loan. A `&T` or a `*mut T` is taken where a `*T` is, and a `&mut T` where either is. What one points to is read and written only in an `unsafe` block, and through a `*T` it is only read. The library's `p.add(n)` and `p.sub(n)` are `unsafe fn`s that move a pointer by `n` values, within what it points into or to the place past its end; `p.cast()` makes it a pointer to another type. `p.read()` takes the value it points to and `p.write(x)` puts one there, neither of which ends what the place held: a container built on them says itself when a value ends, with `p.drop_in_place()`. `p.size_of_value()` and `p.align_of_value()` measure what a `*mut T` points to where its type states no size. `slice.from_parts(p, n)` is the slice of `n` values from `p` on. `size_of[T]()` and `align_of[T]()` give a type's size and alignment.
 - An external function is one, and is written `unsafe extern fn`: a call needs an `unsafe` block exactly where the declaration says `unsafe`.
 - The library reaches Linux through `syscall`, a function of its own that the compiler supplies, callable only in `unsafe` code. The executable holds no outside code.
 - An `unsafe extern fn` names a function of a C library. On macOS it is one of the system's library, which the loader binds, and this is how the library reaches macOS. On Linux a call of one is an error at `hype build`, until an executable links a library there. A `syscall` is such an error on macOS.
@@ -415,7 +416,9 @@ There is no lifetime syntax. The compiler infers lifetimes by these rules:
 - Method of a struct that owns memory, or that holds a `&mut`: the result depends on `self`.
 - Method of a view struct (only `&` references and plain values): the result depends on what the struct refers to.
 - Method of a trait: the result depends on `self`, whatever type implements the trait.
-- Struct with references: one shared lifetime for all its references.
+- Struct with references: one shared lifetime for all the references its declaration writes.
+- A type parameter's argument keeps its own lifetimes: `v.pop()` of a `Vec[&T]` gives what `v` held, which outlives `v`, and `v.push(x)` holds `x` to what `v` may hold. An associated type has those of the type that implements the trait: what `next` gives of an `Iter[T]` depends on what the `Iter` refers to, not on the borrow `next` takes.
+- A `dyn` or a `fn` has one lifetime for all that the value or the closure it hides refers to: `Box[dyn Shape]` made of a `View` does not outlive what the `View` refers to.
 
 ```
 fn pick(a: &Str, b: &Str) -> &Str          // from a and b
@@ -626,7 +629,7 @@ players.each(print_player)                     // a plain function fits too
 
 A closure literal is written directly in the argument, without `&`.
 
-A closure is stored in a field or returned in one of two ways: borrowed as `&fn`, or owned as `Box[fn]`, which needs an allocator. A `fn` type with no `uses` holds a closure whatever effects it uses, in a field as in a parameter: such a closure carries its effects and stays inside the function that wrote it. One that outlives its writer names its effects in its type, and whoever calls it supplies them.
+A closure is stored in a field or returned in one of two ways: borrowed as `&fn`, or owned as `Box[fn]`, which needs an allocator and is called as a `&fn` is. `button.on_click()` calls what the field holds, where the type has no method of that name. A `fn` type with no `uses` holds a closure whatever effects it uses, in a field as in a parameter: such a closure carries its effects and stays inside the function that wrote it. One that outlives its writer names its effects in its type, and whoever calls it supplies them.
 
 ```
 struct Rule { check: &fn(&Player) -> bool }             // borrowed: cannot outlive the closure

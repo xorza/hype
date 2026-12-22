@@ -168,6 +168,12 @@ enum Expect {
     /// The function's result, of its type: a place written there is moved out of with no
     /// `.move()`.
     Returned(TyId),
+    /// The type of a value a `Box` is made of, `ty`, where the place states a `Box` of a `fn`:
+    /// a closure written there is taken as that `fn` is, and is a value of its own type.
+    Boxed {
+        ty: TyId,
+        fn_ty: FnTy,
+    },
     /// No value: the place drops what it is given, so a value there would be lost.
     Discard,
 }
@@ -176,7 +182,7 @@ impl Expect {
     /// The type the place states, where it states one.
     const fn ty(self) -> Option<TyId> {
         match self {
-            Self::Type(ty) | Self::Returned(ty) => Some(ty),
+            Self::Type(ty) | Self::Returned(ty) | Self::Boxed { ty, .. } => Some(ty),
             Self::None | Self::Discard => None,
         }
     }
@@ -669,7 +675,7 @@ impl<'p> Checker<'p> {
         // elaboration leaves as it is.
         let file = program.def_file(def);
         let errors = &mut self.borrow_errors;
-        Borrowck::run(program, &lowered, &destroying, signature, file, errors);
+        Borrowck::run(program, def, &lowered, &destroying, signature, file, errors);
         // A body with something wrong is not run.
         if self.moved_uses.is_empty()
             && self.unclosed.is_empty()
@@ -1104,7 +1110,7 @@ impl<'p> Checker<'p> {
             Node::Return { value } => self.return_(value, node),
             Node::Unary { op, operand } => self.unary(op, operand, node, expect),
             Node::Binary { op, lhs, rhs } => self.binary(op, lhs, rhs, node, expect),
-            Node::Call { callee, args } => self.call(callee, args, node),
+            Node::Call { callee, args } => self.call(callee, args, node, expect),
             Node::Field { base, name } => self.field(base, name, node, expect),
             Node::Tuple { fields } => self.tuple_value(fields, node, expect),
             Node::Array { items } => self.array_value(items, node, expect),

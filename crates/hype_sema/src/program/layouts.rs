@@ -10,6 +10,7 @@ use crate::program::Program;
 use crate::program::def::{DefId, DefKind};
 use crate::program::error::SemaError;
 use crate::program::layout_marker::LayoutMarker;
+use crate::program::second_word::SecondWord;
 use crate::program::ty::{TyId, TyKind};
 use crate::value::Value;
 use crate::value::layout::Layout;
@@ -231,6 +232,21 @@ impl Program {
                 self.fill(pointee);
             }
         });
+    }
+
+    /// What the second word of a pointer to a value of `ty`, a type that states no size, is.
+    pub fn second_word(&self, ty: TyId) -> SecondWord {
+        match self.types[ty] {
+            TyKind::Str => SecondWord::Count(Layout { size: 1, align: 1 }),
+            TyKind::Slice(elem) => {
+                let layout = self.layout(elem);
+                SecondWord::Count(
+                    layout.expect("a value of a slice of a body that runs is laid out"),
+                )
+            }
+            TyKind::Dyn(_) | TyKind::Fn(_) => SecondWord::Table,
+            _ => unreachable!("a pointer to a value of a size is one word"),
+        }
     }
 
     /// The type of the values of an array or a slice.

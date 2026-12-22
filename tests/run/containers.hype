@@ -153,6 +153,28 @@ fn empties(heap: Heap) {
     say(count)
 }
 
+// A value taken out of a list, or read from it, outlives the list.
+fn borrowed(heap: Heap) {
+    let n = 30_i64
+    mut kept: Vec[&i64] = Vec.new(heap)
+    {
+        mut short = Vec.from(heap, [&n, &n])
+        kept.push(short[0])
+        kept.push(short.pop().unwrap_or(&n))
+    }
+    say(*kept[0] + *kept[1])
+    say(total(&mut kept))
+}
+
+// Each loop lends the list for itself alone, whatever its values refer to.
+fn total(values: &mut Vec[&i64]) -> i64 {
+    mut sum = 0_i64
+    for value in values.iter() { sum += **value }
+    for value in values.iter_mut() { sum += **value }
+    for value in values.iter() { sum += **value }
+    sum
+}
+
 fn main(heap: Heap) {
     // On the heap a list holds no allocator.
     say(i64.from(size_of[Vec[i64]]()))
@@ -162,4 +184,5 @@ fn main(heap: Heap) {
     strings(heap)
     counted(heap)
     empties(heap)
+    borrowed(heap)
 }

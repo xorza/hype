@@ -18,6 +18,7 @@ use crate::program::impl_block::{ImplBlock, ImplId, ImplOf};
 use crate::program::lang::LangItem;
 use crate::program::lazy::Lazy;
 use crate::program::reported::Reported;
+use crate::program::signature::{ImplResult, ResultSource};
 use crate::program::solve::Unmet;
 use crate::program::trait_ref::{Bound, TraitRef};
 use crate::program::ty::{Arg, ArgsId, AssocTy, Closing, ClosureTy, DynTy, FnTy, TyId, TyKind};
@@ -729,6 +730,20 @@ impl Resolver<'_> {
                 Err(Reported(())) => return,
             }
         }
+        let sources = if expected.has_receiver {
+            let receiver = self.program.ty_lists[expected.params][0];
+            &[match self.program.types[receiver] {
+                TyKind::Ref { .. } => ResultSource::Inner(0),
+                _ => ResultSource::Whole(0),
+            }][..]
+        } else {
+            &[]
+        };
+        let found = ImplResult {
+            declared: expected.ret,
+            from: self.program.result_sources.intern(sources),
+        };
+        self.program.impl_results.insert(def, found);
         let args = self.program.args.intern(&args);
         let params = self.program.ty_lists[expected.params].to_vec();
         let mut is_same = params.len() == self.program.ty_lists[signature.params].len()

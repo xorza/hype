@@ -6,6 +6,7 @@ dependencies = (std: (path: "../library/std"))
 // What a container cannot hold or outlive, and what a value of no known type cannot do yet.
 use std.alloc.Heap
 use std.arena.Arena
+use std.iter.Iterator
 use std.mem.size_of
 use std.string.String
 use std.vec.Vec
@@ -73,4 +74,44 @@ fn whole[T](x: &T) -> usize { size_of[T]() }
 pub fn no_size(text: &Str, values: &[i64]) {
     whole(text).drop()
     whole(values).drop()
+}
+
+// What a slice, an index and an array hold is held to what the container holds.
+pub fn through_slice(v: &mut Vec[&i64]) {
+    let n = 2_i64
+    v.as_mut_slice()[0] = &n
+}
+
+pub fn through_index(v: &mut Vec[&i64]) {
+    let n = 2_i64
+    v[0] = &n
+}
+
+pub fn from_array(heap: Heap) -> Vec[&i64] {
+    let n = 2_i64
+    Vec.from(heap, [&n])
+}
+
+struct Owner { n: i64 }
+
+impl Iterator for Owner {
+    type Item = &i64
+    fn next(self: &mut Self) -> Option[&i64] { Some(&self.n) }
+}
+
+// Each value of a list is changed for as long as the list is lent, and holds what the list's
+// values do.
+pub fn through_iter_mut(v: &mut Vec[&i64]) {
+    let n = 1_i64
+    for x in v.iter_mut() { *x = &n }
+}
+
+pub fn item_outlives(heap: Heap) -> i64 {
+    mut v = Vec.from(heap, [1_i64, 2])
+    let first = {
+        mut values = v.iter()
+        values.next()
+    }
+    v.push(3)
+    *first.unwrap_or(&0)
 }

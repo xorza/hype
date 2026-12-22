@@ -4,8 +4,8 @@ use hype_collections::index;
 use hype_link::{FunctionId, ImportId, SymbolRef};
 use hype_sema::{
     BinOp, BlockId, Callee, Conversion, InstanceId, Intrinsic, LocalId, Measure, Mir, Operand,
-    PanicKind, Place, Program, Projection, Repr, Rvalue, Scalar, Statement, Step, Terminator, TyId,
-    UnOp, Value,
+    PanicKind, Place, Program, Projection, Repr, Rvalue, Scalar, SecondWord, Statement, Step,
+    Terminator, TyId, UnOp, Value,
 };
 use hype_syntax::{FloatType, IntType, NodeId, NumberType, Signedness};
 
@@ -779,6 +779,41 @@ impl Emitter<'_> {
                     ra: Self::LHS,
                 });
                 Scalar::Pointer
+            }
+            Rvalue::MeasureOf {
+                measure,
+                pointer,
+                ty,
+            } => {
+                let [_, (_, second)] = self.pair(pointer, [Self::LHS, Self::RHS]);
+                match (program.second_word(ty), measure) {
+                    (SecondWord::Count(elem), Measure::Size) => {
+                        self.asm.mov_imm(Self::STRIDE, elem.size);
+                        self.asm.mov_imm(Self::LHS, 0);
+                        self.asm.push(Inst::MulAdd {
+                            op: MulAddOp::Madd,
+                            rd: Self::LHS,
+                            rn: second,
+                            rm: Self::STRIDE,
+                            ra: Self::LHS,
+                        });
+                    }
+                    (SecondWord::Count(elem), Measure::Align) => {
+                        self.asm.mov_imm(Self::LHS, elem.align);
+                    }
+                    (SecondWord::Table, measure) => {
+                        let offset = match measure {
+                            Measure::Size => Symbols::SIZE,
+                            Measure::Align => Symbols::ALIGN,
+                        };
+                        let word = Mem {
+                            base: second,
+                            offset,
+                        };
+                        self.load_scalar(Scalar::Int(IntType::Usize), Self::LHS, word);
+                    }
+                }
+                Scalar::Int(IntType::Usize)
             }
             Rvalue::Measure { measure, ty } => {
                 let layout = program.layout(ty);
@@ -1559,7 +1594,7 @@ impl Emitter<'_> {
             // in its slot to the function, added to it.
             Target::Slot(slot) => {
                 let [_, (_, table)] = self.pair(args[0], [Self::LHS, Self::TEMP]);
-                let offset = u64::from(slot * Symbols::SLOT_SIZE);
+                let offset = u64::from(Symbols::SLOTS + slot * Symbols::SLOT_SIZE);
                 self.load(
                     LoadKind::Sw,
                     Self::TO,

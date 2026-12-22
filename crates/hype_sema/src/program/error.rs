@@ -957,6 +957,9 @@ pub(crate) enum ResultRule {
     SelfBorrow,
     /// A view's method's: what `self` refers to.
     SelfInner,
+    /// What an impl gives for the associated type its trait's function gives, which a caller
+    /// that knows the trait alone sees no reference in: what `self` refers to.
+    Assoc,
     /// One with nothing to depend on: the program's constant data.
     Constant,
 }
@@ -1018,6 +1021,8 @@ pub(crate) enum LangUse {
     Checked,
     /// `a..b` is a `Range`.
     Range,
+    /// The value of a `Box` is changed by it.
+    Box,
 }
 
 /// A function of a number type that converts a number, as `DESIGN.md`'s Numbers section
@@ -1221,6 +1226,7 @@ impl SemaError {
                     LangUse::Name => "this names the item",
                     LangUse::Checked => "`checked_from` gives the item",
                     LangUse::Range => "this range is the item",
+                    LangUse::Box => "the value of a `Box` is changed by the item",
                 };
                 (
                     format!(
@@ -2007,6 +2013,10 @@ impl SemaError {
                     ResultRule::SelfBorrow => "a method's result depends on `self`",
                     ResultRule::SelfInner => {
                         "the result of a view's method depends on what `self` refers to"
+                    }
+                    ResultRule::Assoc => {
+                        "a trait's associated type depends on what `self` \
+                         refers to"
                     }
                     ResultRule::Constant => {
                         "a result with no reference parameter to depend on refers to the \

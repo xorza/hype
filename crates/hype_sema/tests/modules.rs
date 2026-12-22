@@ -10,7 +10,7 @@ const USES: [(&str, &[&str]); 8] = [
     ("program", &["check", "machine", "mir", "resolve", "value"]),
     ("hir", &["program", "value"]),
     ("mir", &["hir", "program", "value"]),
-    ("borrowck", &["hir", "mir", "program"]),
+    ("borrowck", &["hir", "mir", "program", "value"]),
     ("machine", &["mir", "program", "value"]),
     ("resolve", &["hir", "program", "value"]),
     (

@@ -2050,10 +2050,6 @@ The batches follow what each stands on, and three things come before their first
 - **A batch that held two things is two**, a letter each, so every commit ends at a command
   that does something new and the numbers other sections name stay.
 
-## Batch 13b: Allocators and the library's containers
-
-- [ ] `std`: `Box`, `Box[fn]` and `Box[dyn T]`.
-
 ## Batch 14: Effects
 
 - [ ] `effect` declarations, their impls, `E.op(…)`; `uses` on a function, a trait method, an
@@ -3212,3 +3208,37 @@ Taken while the plan was carried out; each stays when its item is deleted.
 - **Batch 13b, what a `*mut` points to is changed whatever holds the pointer**, a `&` among
   them, as in Rust: the pointer is copied out of it. Before, a `&self` on the way refused it,
   and no allocator could be written.
+- **Batch 13b, a `Box` is reached through by the compiler**: a method, a field, an index, `*b`
+  and a call go through the library's `box_get`, turned into `box_get_mut` where the value is
+  changed, as `v[i]` is into `index_mut`. The two are `@lang` functions, so the pointer and its
+  `unsafe` stay in the library. Refused: a trait as Rust's
+  [`Deref`](https://doc.rust-lang.org/std/ops/trait.Deref.html), whose own page warns of the
+  implicit calls it gives any type; and `b.get()` written each time, which `DESIGN.md`'s
+  `b.on_click()` rules out.
+- **Batch 13b, moving a value out of a `Box` is refused**: its destructor runs on it whole, as on
+  every type with one. Rust's `*b` moves out by a
+  [rule of `Box` alone](https://doc.rust-lang.org/reference/special-types-and-traits.html#boxt);
+  a later `into_inner` adds it without a change to what is written now.
+- **Batch 13b, every table starts with the size, the alignment and the function that ends the
+  value**, as Rust's
+  [vtable](https://doc.rust-lang.org/reference/type-layout.html#trait-object-layout) does, each
+  there for a type with nothing to end too. Refused: rustc's null for one, a branch at every end
+  for a call that is rare. The function is the instance of the library's `drop_in_place`, whose
+  body is made beside the operators'.
+- **Batch 13b, a `dyn` has a region of its own**, as a `fn` has: `dyn Shape + 'a` to
+  [Rust](https://doc.rust-lang.org/reference/lifetime-elision.html#default-trait-object-lifetimes).
+  A `&dyn` hid what its value refers to behind the borrow, which a `Box` has none of. A generic
+  function may hide its `T` in one it gives or fills, which no signature says, so a call holds
+  every such region to every argument's. Refused: Rust's `T: 'static` for it, as Hype writes no
+  lifetime.
+- **Batch 13b, a type argument has its own regions beside a struct's one**, as in Rust, where a
+  struct with one lifetime parameter still has its type parameters'. With one region for both,
+  a `Vec[Box[dyn Shape]]` was lent for good by its first `iter_mut()`, and what a slice, an index
+  or an array of a generic call held was held to nothing. An associated type's regions are found
+  through the impl. An impl's function gives for its associated type only what `self` refers to:
+  Rust refuses
+  [a lifetime the impl's header does not name](https://doc.rust-lang.org/error_codes/E0207.html).
+- **Batch 13b, `Box.new(heap, |x| x + n)` where a `Box[fn(i32) -> i32]` is expected** checks the
+  closure against that `fn`, as a `&fn` parameter does. The closure is called any number of times,
+  so it changes no capture; `Box[fn]` of one that does waits for a use, as Rust's `Box<dyn FnMut>`
+  is a type of its own.

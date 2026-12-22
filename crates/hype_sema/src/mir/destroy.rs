@@ -61,7 +61,13 @@ impl<'a> Destroyer<'a> {
                 continue;
             };
             let ty = destroyer.mir.place_ty(destroyer.program, place);
-            if destroyer.program.may_destroy(ty) {
+            // A closure a `fn` held by value lends ends where it is written.
+            let is_erased = matches!(destroyer.program.types[ty], TyKind::Dyn(_) | TyKind::Fn(_))
+                && destroyer.mir.is_behind(place);
+            if is_erased {
+                let first = destroyer.erased(place, next, node);
+                destroyer.mir.blocks[block].terminator = Terminator::Goto(first);
+            } else if destroyer.program.may_destroy(ty) {
                 let first = destroyer.end(place, ty, next, node);
                 destroyer.mir.blocks[block].terminator = Terminator::Goto(first);
             }
@@ -91,8 +97,17 @@ impl<'a> Destroyer<'a> {
                     unreachable!("an array of a body that runs has a number of values");
                 };
                 if len > 0 {
+                    let len = self.usize(len);
                     next = self.values(place, elem, len, next, node);
                 }
+            }
+            // As many as the pointer it is behind says.
+            TyKind::Slice(elem) => {
+                let usize_ty = self.program.types.intern(TyKind::Int(IntType::Usize));
+                let len = self.mir.push_local(usize_ty);
+                let first = self.values(place, elem, Operand::Copy(len), next, node);
+                let read = Statement::Assign(len, Rvalue::Len(place));
+                next = self.mir.push_block(&[read], Terminator::Goto(first), node);
             }
             _ => unreachable!("a type that may run a destructor holds values"),
         }
@@ -138,6 +153,33 @@ impl<'a> Destroyer<'a> {
         self.mir.push_block(&[lend], call, node)
     }
 
+    /// The end of the value `place` holds, whose type a `dyn` or a `fn` hides: the function of
+    /// its table that ends one, given where it is.
+    fn erased(&mut self, place: Place, next: BlockId, node: NodeId) -> BlockId {
+        let pointer = self.mir.holder(place);
+        let args = self.mir.operands.intern(&[Operand::Copy(pointer)]);
+        let unit = self.program.types.intern(TyKind::Unit);
+        let no_params = self.program.ty_lists.intern(&[]);
+        let call = Terminator::Call {
+            callee: self
+                .program
+                .virtual_callee(no_params, unit, Program::DROP_SLOT),
+            args,
+            dest: self.mir.push_local(unit),
+            next,
+        };
+        self.mir.push_block(&[], call, node)
+    }
+
+    /// The `usize` `bits`.
+    fn usize(&mut self, bits: u64) -> Operand {
+        let value = Value::Int {
+            ty: IntType::Usize,
+            bits,
+        };
+        Operand::Const(self.program.values.intern(value))
+    }
+
     /// The end of each part of the variant an enum, `ty`, holds in `place`, after a switch on
     /// its tag: a variant none of whose parts may run a destructor goes on to `next`.
     fn variants(&mut self, place: Place, ty: TyId, next: BlockId, node: NodeId) -> BlockId {
@@ -176,25 +218,19 @@ impl<'a> Destroyer<'a> {
         self.mir.push_block(&[read], switch, node)
     }
 
-    /// The end of each of the `len` values of the array `place` holds, of the type `elem`,
+    /// The end of each of the `len` values of the array or the slice `place` holds, of the type `elem`,
     /// from the first: a loop over a position below `len`.
     fn values(
         &mut self,
         place: Place,
         elem: TyId,
-        len: u64,
+        len: Operand,
         next: BlockId,
         node: NodeId,
     ) -> BlockId {
         let usize_ty = self.program.types.intern(TyKind::Int(IntType::Usize));
         let bool_ty = self.program.types.intern(TyKind::Bool);
-        let [zero, one, len] = [0, 1, len].map(|bits| {
-            let value = Value::Int {
-                ty: IntType::Usize,
-                bits,
-            };
-            Operand::Const(self.program.values.intern(value))
-        });
+        let [zero, one] = [0, 1].map(|bits| self.usize(bits));
         let at = self.mir.push_local(usize_ty);
         let is_below = self.mir.push_local(bool_ty);
         // The test's block is written first, with no way on yet: each other one leads there.

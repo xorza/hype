@@ -1,53 +1,86 @@
 --- stderr
-containers/src/main.hype:11:29: error: `File` is must-close, and `T` of `Vec` takes no must-close type: a parameter marked `@must_close` does
+containers/src/main.hype:12:29: error: `File` is must-close, and `T` of `Vec` takes no must-close type: a parameter marked `@must_close` does
 pub struct Files { all: Vec[File] }
                             ^^^^
-containers/src/main.hype:14:42: error: `Arena.new(heap)` ends while a reference to it is still used
+containers/src/main.hype:15:42: error: `Arena.new(heap)` ends while a reference to it is still used
     mut kept: Vec[i64, &Arena] = Vec.new(&Arena.new(heap))
                                          ^^^^^^^^^^^^^^^^
-containers/src/main.hype:14:5: note: a value in no place ends with its statement
+containers/src/main.hype:15:5: note: a value in no place ends with its statement
     mut kept: Vec[i64, &Arena] = Vec.new(&Arena.new(heap))
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-containers/src/main.hype:17:25: error: `arena` ends while a reference to it is still used
+containers/src/main.hype:18:25: error: `arena` ends while a reference to it is still used
         mut v = Vec.new(&arena)
                         ^^^^^^
-containers/src/main.hype:20:5: note: it ends here
+containers/src/main.hype:21:5: note: it ends here
     }
     ^
-containers/src/main.hype:26:14: error: the result refers to `arena`, which ends with the call
+containers/src/main.hype:27:14: error: the result refers to `arena`, which ends with the call
     Vec.from(&arena, [1_i64])
              ^^^^^^
-containers/src/main.hype:27:1: note: it ends here
+containers/src/main.hype:28:1: note: it ends here
 }
 ^
-containers/src/main.hype:32:5: error: `v` is lent, and the loan is still used: this lends it as `&mut`
+containers/src/main.hype:33:5: error: `v` is lent, and the loan is still used: this lends it as `&mut`
     v.push(3)
     ^
-containers/src/main.hype:31:18: note: lent here
+containers/src/main.hype:32:18: note: lent here
     let first = &v[0]
                  ^
-containers/src/main.hype:38:17: error: this is behind a reference, and what is not copyable is not moved out of one
+containers/src/main.hype:39:17: error: this is behind a reference, and what is not copyable is not moved out of one
     let first = v[0]
                 ^^^^
-containers/src/main.hype:42:13: error: `File` is must-close, and `T` of `Vec` takes no must-close type: a parameter marked `@must_close` does
+containers/src/main.hype:43:13: error: `File` is must-close, and `T` of `Vec` takes no must-close type: a parameter marked `@must_close` does
     mut v = Vec.new(heap)
             ^^^
-containers/src/main.hype:50:5: error: nothing before this states its type: write it where the value is made
+containers/src/main.hype:51:5: error: nothing before this states its type: write it where the value is made
     v[0].len()
     ^^^^
-containers/src/main.hype:55:13: error: nothing here states the argument of `T`: write it in `[]`
+containers/src/main.hype:56:13: error: nothing here states the argument of `T`: write it in `[]`
     let v = Vec.new(heap)
             ^^^
-containers/src/main.hype:60:17: error: this is behind a reference, and what is not copyable is not moved out of one
+containers/src/main.hype:61:17: error: this is behind a reference, and what is not copyable is not moved out of one
     let first = v[0]
                 ^^^^
-containers/src/main.hype:64:29: error: `Str` has no size of its own, and `T` of `Vec` takes no such type: a parameter marked `@unsized` does
+containers/src/main.hype:65:29: error: `Str` has no size of its own, and `T` of `Vec` takes no such type: a parameter marked `@unsized` does
 pub struct Texts { all: Vec[Str] }
                             ^^^
-containers/src/main.hype:69:5: error: `Str` has no size of its own, and `T` of `whole` takes no such type: a parameter marked `@unsized` does
+containers/src/main.hype:70:5: error: `Str` has no size of its own, and `T` of `whole` takes no such type: a parameter marked `@unsized` does
     whole(text).drop()
     ^^^^^
-containers/src/main.hype:70:5: error: `[i64]` has no size of its own, and `T` of `whole` takes no such type: a parameter marked `@unsized` does
+containers/src/main.hype:71:5: error: `[i64]` has no size of its own, and `T` of `whole` takes no such type: a parameter marked `@unsized` does
     whole(values).drop()
     ^^^^^
+containers/src/main.hype:77:27: error: `n` ends while a reference to it is still used
+    v.as_mut_slice()[0] = &n
+                          ^^
+containers/src/main.hype:78:1: note: it ends here
+}
+^
+containers/src/main.hype:82:12: error: `n` ends while a reference to it is still used
+    v[0] = &n
+           ^^
+containers/src/main.hype:83:1: note: it ends here
+}
+^
+containers/src/main.hype:87:21: error: the result refers to `n`, which ends with the call
+    Vec.from(heap, [&n])
+                    ^^
+containers/src/main.hype:88:1: note: it ends here
+}
+^
+containers/src/main.hype:94:48: error: the result refers to `self`, and a trait's associated type depends on what `self` refers to alone
+    fn next(self: &mut Self) -> Option[&i64] { Some(&self.n) }
+                                               ^^^^^^^^^^^^^
+containers/src/main.hype:101:34: error: `n` ends while a reference to it is still used
+    for x in v.iter_mut() { *x = &n }
+                                 ^^
+containers/src/main.hype:102:1: note: it ends here
+}
+^
+containers/src/main.hype:110:5: error: `v` is lent, and the loan is still used: this lends it as `&mut`
+    v.push(3)
+    ^
+containers/src/main.hype:107:22: note: lent here
+        mut values = v.iter()
+                     ^
 --- status 1
