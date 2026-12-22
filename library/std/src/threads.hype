@@ -30,11 +30,18 @@ pub fn join[A: Send, B: Send](
     mut b: Option[B] = None
     let left = Half(run: left, result: &mut a)
     let right = Half(run: right, result: &mut b)
-    // One call has each of them.
-    Threads.run(2, |nth| unsafe { if nth == 0 { left.work() } else { right.work() } })
+    // An implementation may call with one number twice, so each closure is taken once here.
+    let next = Atomic.new(0_usize)
+    Threads.run(2, |_| {
+        match next.add(1) {
+            0 => unsafe { left.work() },
+            1 => unsafe { right.work() },
+            _ => (),
+        }
+    })
     match (left: a.move(), right: b.move()) {
         (left: Some(a), right: Some(b)) => (left: a.move(), right: b.move()),
-        _ => panic("`Threads.run` returned before its calls did"),
+        _ => panic("${MISSED}"),
     }
 }
 
@@ -53,14 +60,25 @@ impl[T] Half[T] {
 }
 
 /// Calls `job` with each of `items`, several at once where processors are free, in any order: no
-/// call may wait for another. A thread takes some 20 µs to start, so what takes less than 200 µs in all is
-/// as quick in a loop.
+/// call may wait for another. A thread takes some 20 µs to start, so what takes less than 200 µs
+/// in all is as quick in a loop.
 pub fn each[T: Send](items: &mut [T], job: &fn(&mut T) + Sync) uses impl Threads {
     let count = items.len()
     let start = Start(at: items.as_mut_ptr())
-    // One call has each of them.
-    Threads.run(count, |nth| job(unsafe { &mut *start.at.add(nth) }))
+    // As in `join`, each item is taken once whatever numbers the calls have.
+    let next = Atomic.new(0_usize)
+    Threads.run(count, |_| {
+        let nth = next.add(1)
+        if nth < count {
+            job(unsafe { &mut *start.at.add(nth) })
+        }
+    })
+    if next.load() < count {
+        panic("${MISSED}")
+    }
 }
+
+comptime MISSED = "`Threads.run` made fewer calls than it was asked for"
 
 struct Start[T] { at: *mut T }
 

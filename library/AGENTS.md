@@ -25,6 +25,9 @@ it, as Rust and Zig keep theirs. It moves out when packages are fetched.
   `Atomic`. Refused: a pool of waiting threads, state for the program's life, with a wait of each system's, until a program
   measures a need: a start takes 18 µs on Linux, and the parser reads this repository's files 7 times as fast on all
   processors ([measured](../.notes/research/2026-12-22-threads-and-self-hosting.md)).
+- **`join` and `each` take each closure and each item by a count of their own**, not by the number `Threads.run` calls
+  with, so an implementation that calls twice with one number breaks nothing `unsafe` code relies on. Refused: an
+  effect that is `unsafe` to implement. Cost: an atomic operation an item, and no say over which item a call has.
 - **A thread's stack is 8 MiB**, as the first one's, so recursion reaches as deep in each. On Linux the library maps it,
   with a page below it that no one may touch, and the system clears a word at the thread's end, as Zig does.
 - **A panic writes its thread's number into a word before it prints**, and a thread that finds another's there stops for

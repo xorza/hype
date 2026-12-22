@@ -4,7 +4,7 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // Closures run by several threads, of which each gives what it gives one after the other too: `join`
 // inside `join`, more items than processors, what one thread asks for freed by another, and an
-// implementation of the program's own, which runs them in order.
+// implementation of the program's own that makes calls it was not asked for.
 use std.alloc.Heap
 use std.marker.Send
 use std.marker.Sync
@@ -49,15 +49,13 @@ fn emptied(texts: &mut Vec[String]) -> usize {
     len
 }
 
-// Says which call it makes, last to first.
-struct Backward { }
+// Makes each call twice, all with one number.
+struct Twice { }
 
-impl Threads for Backward {
+impl Threads for Twice {
     fn run(self: &Self, count: usize, job: &fn(usize) + Sync) {
-        mut left = count
-        while left > 0 {
-            left -= 1
-            job(left)
+        for _ in 0..count * 2 {
+            job(0)
         }
     }
 }
@@ -66,7 +64,8 @@ fn order(heap: Heap) uses impl Threads, impl Out {
     let met = Mutex.new(String.new(heap))
     mut items = [1_i64, 2, 3]
     each(&mut items, |item| met.lock(|m| m.append("${item} ")))
-    print(met.into_value().as_str())
+    let both = join(|| 4_i64, || 5_i64)
+    print("${met.into_value().as_str()}${both.left} ${both.right}")
 }
 
 fn main(heap: Heap) uses impl Threads, impl Out {
@@ -105,5 +104,5 @@ fn main(heap: Heap) uses impl Threads, impl Out {
 
     // A thread prints, as the effect is shared.
     each(&mut [7_i64], |n| print("from a thread: ${n}"))
-    with Threads = Backward() { order(heap) }
+    with Threads = Twice() { order(heap) }
 }

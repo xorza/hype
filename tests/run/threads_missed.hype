@@ -1,0 +1,23 @@
+//- package
+name = "corpus.threads_missed"
+dependencies = (std: (path: "../library/std"))
+//- main
+// An implementation of `Threads` that makes one call of the three it is asked for.
+use std.marker.Sync
+use std.out.Out
+use std.out.print
+use std.threads.Threads
+use std.threads.each
+
+struct Once { }
+
+impl Threads for Once {
+    fn run(self: &Self, count: usize, job: &fn(usize) + Sync) {
+        job(count - 1)
+    }
+}
+
+fn main() uses impl Out {
+    mut items = [1_i64, 2, 3]
+    with Threads = Once() { each(&mut items, |item| print(*item)) }
+}
