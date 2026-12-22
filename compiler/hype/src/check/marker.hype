@@ -4,27 +4,17 @@ use check.Checker
 use check.comptime_value.comptime_value
 use check.construct.struct_value
 use check.literal.constant
-use check.pattern.Constructor
-use check.pattern.constructor
+use check.pattern.{Constructor, constructor}
 use check.traits.has_bound_method
 use hir.Expr
-use id.Id
-use id.Run
-use node.NO_NODES
-use node.Node
-use node.NodeId
-use node.NodeList
-use node.Visibility
-use program.adt.field
-use program.adt.variant_fields
-use program.adt.variants_of
+use id.{Id, Run}
+use node.{NO_NODES, Node, NodeId, NodeList, Visibility}
+use program.adt.{field, variant_fields, variants_of}
 use program.def.Def
 use program.error.SemaError
 use program.impl_block.Owner
-use program.member_key.NodeKey
-use program.member_key.OwnedName
-use program.reflected.FieldsIn
-use program.reflected.Reflected
+use program.member_key.{NodeKey, OwnedName}
+use program.reflected.{FieldsIn, Reflected}
 use program.reported.Reported
 use program.ty.TyKind
 use resolve.reflection.reflected

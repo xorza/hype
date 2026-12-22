@@ -4,8 +4,7 @@ use diagnostic.Severity
 use id.Id
 use load_error.LoadError
 use package_files
-use package_files.folder_of
-use package_files.of_path
+use package_files.{folder_of, of_path}
 use program.Program
 use program.package.Package
 use std.alloc.Heap

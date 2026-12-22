@@ -5,56 +5,27 @@
 //! so no later stage knows them.
 
 use check
-use check.Checker
-use check.Expect
-use check.FieldsOf
-use check.Matched
-use check.Question
+use check.{Checker, Expect, FieldsOf, Matched, Question, pattern, statement}
 use check.closure.exit_in_closure
-use check.construct.has_fields
-use check.construct.positional_field
-use check.fit.ask
-use check.fit.fits
-use check.fit.given
-use check.fit.is_same
-use check.fit.known
+use check.construct.{has_fields, positional_field}
+use check.fit.{ask, fits, given, is_same, known}
 use check.literal.constant
-use check.overload.lang_call
-use check.overload.lang_method
-use check.pattern
-use check.pattern.Bound
-use check.pattern.Part
-use check.pattern.behind_references
-use check.pattern.pattern_top
-use check.pattern.push_pat
-use check.pattern.through_layers
+use check.overload.{lang_call, lang_method}
+use check.pattern.{Bound, Part, behind_references, pattern_top, push_pat, through_layers}
 use check.place.place
-use check.statement
-use check.statement.EVERY_LOOP
-use check.statement.jump_from_defer
-use hir.Binding
-use hir.Borrow
-use hir.Expr
-use hir.Pat
+use check.statement.{EVERY_LOOP, jump_from_defer}
+use hir.{Binding, Borrow, Expr, Pat}
 use id.Id
 use list_pool.no_ids
-use node.Mutability
-use node.NodeId
-use program.error.ClosureExit
-use program.error.FallibleForm
-use program.error.LangUse
-use program.error.SemaError
+use node.{Mutability, NodeId}
+use program.error.{ClosureExit, FallibleForm, LangUse, SemaError}
 use program.lang.LangItem
 use program.ownership.is_must_close
-use program.ty.Arg
-use program.ty.DynTy
-use program.ty.TyKind
-use program.ty.VarKind
+use program.ty.{Arg, DynTy, TyKind, VarKind}
 use resolve.adts.enum_variants
 use std.marker.Copy
 use std.panic.panic
-use token.TokenId
-use token.TokenKind
+use token.{TokenId, TokenKind}
 use value.Value
 
 /// The variant of the library's `Option` and `Result` that holds the value: `Some`, `Ok`.

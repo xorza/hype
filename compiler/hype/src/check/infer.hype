@@ -2,13 +2,10 @@ use id.Id
 use interner.Interner
 use number_type.IntType
 use program.reported.Reported
-use program.ty.InferVar
-use program.ty.TyKind
-use program.ty.VarKind
+use program.ty.{InferVar, TyKind, VarKind}
 use std.alloc.Heap
 use std.mem.replace
-use std.panic.assert
-use std.panic.panic
+use std.panic.{assert, panic}
 use std.vec.Vec
 use value.Value
 

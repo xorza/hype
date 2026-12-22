@@ -10,17 +10,11 @@
 use id.Id
 use link.dwarf
 use link.error.LinkError
-use link.file.File
-use link.file.count_of
-use link.file.next_multiple
-use link.object.Addresses
-use link.object.DatumKind
-use link.object.Function
-use link.object.Object
+use link.file.{File, count_of, next_multiple}
+use link.object.{Addresses, DatumKind, Function, Object}
 use std.alloc.Heap
 use std.marker.Copy
-use std.panic.assert
-use std.panic.panic
+use std.panic.{assert, panic}
 use std.vec.Vec
 use target.Arch
 

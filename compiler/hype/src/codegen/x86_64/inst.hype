@@ -1,10 +1,7 @@
 use codegen.extension.Extension
-use codegen.reg.FpReg
-use codegen.reg.Reg
+use codegen.reg.{FpReg, Reg}
 use codegen.width.Width
-use codegen.x86_64.encoding.Encoding
-use codegen.x86_64.encoding.is_imm32
-use codegen.x86_64.encoding.is_short
+use codegen.x86_64.encoding.{Encoding, is_imm32, is_short}
 use number_type.FloatType
 use std.cmp.Eq
 use std.marker.Copy

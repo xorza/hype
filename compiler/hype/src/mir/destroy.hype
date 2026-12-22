@@ -1,36 +1,19 @@
 use hir.Borrow
-use id.Id
-use id.Run
-use mir.Block
-use mir.Callee
-use mir.Case
-use mir.Mir
-use mir.Operand
-use mir.Place
-use mir.Projection
-use mir.Rvalue
-use mir.Statement
-use mir.Terminator
-use node.Mutability
-use node.NodeId
+use id.{Id, Run}
+use mir.{Block, Callee, Case, Mir, Operand, Place, Projection, Rvalue, Statement, Terminator}
+use node.{Mutability, NodeId}
 use number_type.IntType
 use program.Program
-use program.adt.field_count
-use program.adt.field_ty
-use program.adt.variant_field_ty
-use program.adt.variants_of
-use program.def.Def
-use program.def.DefKind
+use program.adt.{field_count, field_ty, variant_field_ty, variants_of}
+use program.def.{Def, DefKind}
 use program.instances.virtual_callee
 use program.lang.LangItem
 use program.layouts.tag_ty
 use program.member_key.MemberKey
-use program.ownership.has_destructor
-use program.ownership.may_destroy
+use program.ownership.{has_destructor, may_destroy}
 use program.solve.solve
 use program.trait_ref.TraitRef
-use program.ty.Arg
-use program.ty.TyKind
+use program.ty.{Arg, TyKind}
 use program.vtable.DROP_SLOT
 use std.alloc.Heap
 use std.panic.panic

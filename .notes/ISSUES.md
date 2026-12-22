@@ -12,3 +12,4 @@
     `&&T` stands in a `${…}`.
   - A variant of the library's `Result` that holds a type by the name of a variant, as `Err { error: Err }`, is an index out
     of bounds, and `Some { value: Some }` of `Option` a stack overflow.
+- `editors/__pycache__/textmate.cpython-314.pyc`, a file Python makes, is in the repository.

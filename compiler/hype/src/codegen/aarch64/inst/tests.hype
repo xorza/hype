@@ -1,37 +1,12 @@
-use codegen.aarch64.inst.BRANCH_REACH
-use codegen.aarch64.inst.BinaryOp
-use codegen.aarch64.inst.COND_REACH
-use codegen.aarch64.inst.Cond
-use codegen.aarch64.inst.FloatOp
-use codegen.aarch64.inst.FloatSize
-use codegen.aarch64.inst.ImmOp
-use codegen.aarch64.inst.Inst
-use codegen.aarch64.inst.MulAddOp
-use codegen.aarch64.inst.cmp
-use codegen.aarch64.inst.cmp_imm
-use codegen.aarch64.inst.extend
-use codegen.aarch64.inst.is_scaled
-use codegen.aarch64.inst.mov
-use codegen.aarch64.inst.sign_of
-use codegen.aarch64.reg.FP
-use codegen.aarch64.reg.LR
-use codegen.aarch64.reg.SP
-use codegen.aarch64.reg.V0
-use codegen.aarch64.reg.X0
-use codegen.aarch64.reg.X1
-use codegen.aarch64.reg.X10
-use codegen.aarch64.reg.X11
-use codegen.aarch64.reg.X14
-use codegen.aarch64.reg.X16
-use codegen.aarch64.reg.X2
-use codegen.aarch64.reg.X9
-use codegen.aarch64.reg.ZR
+use codegen.aarch64.inst.{
+    BRANCH_REACH, BinaryOp, COND_REACH, Cond, FloatOp, FloatSize, ImmOp, Inst, MulAddOp, cmp,
+    cmp_imm, extend, is_scaled, mov, sign_of,
+}
+use codegen.aarch64.reg.{FP, LR, SP, V0, X0, X1, X10, X11, X14, X16, X2, X9, ZR}
 use codegen.extension.Extension
-use codegen.reg.FpReg
-use codegen.reg.Reg
+use codegen.reg.{FpReg, Reg}
 use codegen.width.Width
-use std.panic.assert
-use std.panic.assert_eq
+use std.panic.{assert, assert_eq}
 
 comptime V31: FpReg = FpReg(number: 31)
 

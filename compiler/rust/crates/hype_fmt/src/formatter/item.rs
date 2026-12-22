@@ -1,11 +1,10 @@
-use alloc::string::String;
 use alloc::vec::Vec;
 use core::mem;
 
-use hype_collections::index;
 use hype_syntax::{Node, NodeId, NodeList, TokenKind as T};
 
 use crate::formatter::list::Brackets;
+use crate::formatter::used_names::{UseLine, UsedNames};
 use crate::formatter::{Formatter, Place};
 use crate::layout::{GroupKind, Mark, Op};
 
@@ -21,13 +20,12 @@ impl Formatter<'_> {
 
     /// Items, each from a line of its own.
     fn items(&mut self, items: &[NodeId]) {
-        // The `use` lines of the run being written, each by its path and its ops.
-        let mut run: Vec<(String, Vec<Op>)> = Vec::new();
+        let mut run = Vec::new();
         for (nth, &item) in items.iter().enumerate() {
             if nth > 0 {
                 self.line_end();
             }
-            let Node::Use { path } = self.node(item) else {
+            let Some(names) = UsedNames::of(self.ast, item) else {
                 self.item(item);
                 continue;
             };
@@ -35,40 +33,23 @@ impl Formatter<'_> {
             self.comments();
             let start = self.layout.at();
             self.item(item);
+            let ops = self.layout.take_from(start);
             self.trailing();
-            run.push((self.path_text(path), self.layout.take_from(start)));
+            run.push(UseLine {
+                names,
+                ops,
+                trailing: self.layout.take_from(start),
+            });
             let goes_on = items
                 .get(nth + 1)
                 .is_some_and(|&next| matches!(self.node(next), Node::Use { .. }))
                 && !self.is_commented()
                 && !self.gap.is_blank_next();
             // The line ends between them are written with the run.
-            if goes_on {
-                continue;
-            }
-            run.sort_by(|(a, _), (b, _)| a.cmp(b));
-            for (nth, (_, ops)) in mem::take(&mut run).into_iter().enumerate() {
-                if nth > 0 {
-                    self.layout.push(Op::Hard { is_blank: false });
-                }
-                for op in ops {
-                    self.layout.push(op);
-                }
+            if !goes_on {
+                self.use_run(mem::take(&mut run));
             }
         }
-    }
-
-    /// A path with nothing between its tokens: what `use` lines are sorted by.
-    fn path_text(&self, path: NodeId) -> String {
-        let (first, last) = self.ast.token_range(path);
-        let tokens = self.ast.tokens();
-        tokens
-            .ids()
-            .skip(index::to_usize(first.index()))
-            .take_while(|id| id.index() <= last.index())
-            .filter(|&id| tokens.get(id).kind != T::Newline)
-            .map(|id| tokens.text(self.text, id))
-            .collect()
     }
 
     /// Lines of documentation, each ended: no blank line stands between two of them, nor
@@ -217,9 +198,17 @@ impl Formatter<'_> {
                     self.value(ty);
                 }
             }
-            Node::Use { path } => {
+            Node::Use { path, names } => {
                 self.word(T::KwUse);
                 self.value(path);
+                if !names.is_empty() {
+                    self.take(T::Dot);
+                    let names = self.list(names);
+                    self.comma_list(T::LBrace, names, Brackets::Filled, |f, name| {
+                        f.value(name);
+                        None
+                    });
+                }
             }
             Node::ComptimeLet {
                 docs,

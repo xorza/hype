@@ -2,8 +2,7 @@
 name = "corpus.panic_neg_i64"
 dependencies = (std: (path: "../library/std"))
 //- main
-use std.out.Out
-use std.out.print
+use std.out.{Out, print}
 
 fn sub(a: i64, b: i64) -> i64 {
     a - b

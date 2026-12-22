@@ -1,6 +1,5 @@
 use ast.Ast
-use node.Node
-use node.NodeId
+use node.{Node, NodeId}
 use program.lang.is_name
 use std.cmp.Eq
 use std.marker.Copy

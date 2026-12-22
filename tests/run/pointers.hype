@@ -5,10 +5,8 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // Pointers run: made of references, moved by values, read and written through, cast to the
 // bytes they point to, and a type's size and alignment.
-use std.mem.align_of
-use std.mem.size_of
-use std.out.Out
-use std.out.print
+use std.mem.{align_of, size_of}
+use std.out.{Out, print}
 
 fn say(x: i64) uses impl Out {
     print(x)

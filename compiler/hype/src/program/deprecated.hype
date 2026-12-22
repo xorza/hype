@@ -1,15 +1,10 @@
-use diagnostic.Diagnostic
-use diagnostic.Place
-use diagnostic.Severity
+use diagnostic.{Diagnostic, Place, Severity}
 use id.Id
-use node.Node
-use node.NodeId
-use node.NodeList
+use node.{Node, NodeId, NodeList}
 use program.Program
 use program.def.Def
 use program.error.SemaError
-use program.impl_block.ImplOf
-use program.impl_block.Owner
+use program.impl_block.{ImplOf, Owner}
 use program.lazy.Lazy
 use program.member_key.NodeKey
 use program.solve.self_arg

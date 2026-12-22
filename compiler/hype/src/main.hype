@@ -3,9 +3,7 @@
 
 use ast.Ast
 use command
-use command.Command
-use command.Dump
-use command.USAGE
+use command.{Command, Dump, USAGE}
 use executable
 use executable.DebugInfo
 use format_run.format_package
@@ -25,8 +23,7 @@ use std.panic.panic
 use std.path
 use std.string.String
 use std.threads.Threads
-use streams.print_all
-use streams.tell
+use streams.{print_all, tell}
 use syntax_errors.render_errors
 use table.Table
 use target.Target

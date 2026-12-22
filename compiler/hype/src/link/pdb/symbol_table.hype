@@ -1,8 +1,7 @@
 use link.file.File
 use link.pdb.hash.hash
 use std.alloc.Heap
-use std.cmp.Ord
-use std.cmp.Ordering
+use std.cmp.{Ord, Ordering}
 use std.iter.Iterator
 use std.marker.Copy
 use std.vec.Vec

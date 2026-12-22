@@ -2,15 +2,11 @@
 
 use alloc.Heap
 use box.Box
-use marker.Send
-use marker.Sync
-use mem.align_of
-use mem.size_of
-use panic.assert_eq
-use panic.panic
+use marker.{Send, Sync}
+use mem.{align_of, size_of}
+use panic.{assert_eq, panic}
 use platform.system
-use sync.Atomic
-use sync.Mutex
+use sync.{Atomic, Mutex}
 use vec.Vec
 
 /// What calls one closure several times at once. Its operation is `&Self`, so threads start threads.

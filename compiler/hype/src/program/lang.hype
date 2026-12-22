@@ -2,26 +2,17 @@
 
 use ast.Ast
 use id.Id
-use node.Node
-use node.NodeId
-use number_type.FloatType
-use number_type.IntType
-use number_type.NumberType
-use number_type.Signedness
+use node.{Node, NodeId}
+use number_type.{FloatType, IntType, NumberType, Signedness}
 use program.def.Def
-use program.lang_shapes.LangShapes
-use program.lang_shapes.LangTy
-use program.ty.ThreadTrait
-use program.ty.TyKind
+use program.lang_shapes.{LangShapes, LangTy}
+use program.ty.{ThreadTrait, TyKind}
 use std.alloc.Heap
 use std.cmp.Eq
-use std.fmt.Show
-use std.fmt.Writer
+use std.fmt.{Show, Writer}
 use std.iter.Iterator
 use std.marker.Copy
-use std.panic.assert
-use std.panic.assert_eq
-use std.panic.panic
+use std.panic.{assert, assert_eq, panic}
 use std.vec.Vec
 use tokens.token_text
 use variant_index.VariantIndex

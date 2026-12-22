@@ -2,8 +2,7 @@
 name = "corpus.panic_sub_u7"
 dependencies = (std: (path: "../library/std"))
 //- main
-use std.out.Out
-use std.out.print
+use std.out.{Out, print}
 
 fn sub(a: u7, b: u7) -> u7 {
     a - b

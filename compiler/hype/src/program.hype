@@ -2,118 +2,67 @@ use ast.Ast
 use bit_set.BitSet
 use check.Checker
 use check.comptime_value.evaluate
-use diagnostic.Diagnostic
-use diagnostic.Note
-use diagnostic.Place
-use id.Id
-use id.Run
-use interner.Interner
-use interner.SliceInterner
-use interner.StrInterner
+use diagnostic.{Diagnostic, Note, Place}
+use id.{Id, Run}
+use interner.{Interner, SliceInterner, StrInterner}
 use mir.Mir
 use mir.destroy.Destroyer
 use mir.operators.Operators
-use node.Mutability
-use node.Node
-use node.NodeId
-use node.Visibility
-use number_type.BitWidth
-use number_type.IntType
-use number_type.Signedness
+use node.{Mutability, Node, NodeId, Visibility}
+use number_type.{BitWidth, IntType, Signedness}
 use program.adt_region.AdtRegion
-use program.comptime_value.Comptime
-use program.comptime_value.Global
-use program.def.Def
-use program.def.DefKind
-use program.deprecated.Deprecated
-use program.deprecated.warning_diagnostics
+use program.comptime_value.{Comptime, Global}
+use program.def.{Def, DefKind}
+use program.deprecated.{Deprecated, warning_diagnostics}
 use program.destroys.Destroys
-use program.entry.Tests
-use program.entry.entries
-use program.error.DynWhy
-use program.error.SemaError
+use program.entry.{Tests, entries}
+use program.error.{DynWhy, SemaError}
 use program.field.Field
 use program.generic_param.GenericParam
-use program.impl_block.ImplBlock
-use program.impl_block.ImplOf
-use program.impl_block.Owner
-use program.instance.Caller
-use program.instance.DefaultTaken
-use program.instance.Instance
-use program.instances.RunBy
-use program.instances.check_defaults
-use program.instances.reach_instances
+use program.impl_block.{ImplBlock, ImplOf, Owner}
+use program.instance.{Caller, DefaultTaken, Instance}
+use program.instances.{RunBy, check_defaults, reach_instances}
 use program.intrinsic.Intrinsic
-use program.lang.LangItem
-use program.lang.LangItems
-use program.lang_shapes.LangShapes
-use program.lang_shapes.LangTy
+use program.lang.{LangItem, LangItems}
+use program.lang_shapes.{LangShapes, LangTy}
 use program.lazy.Lazy
-use program.manifest.Manifest
-use program.manifest.UnsafeCode
-use program.member_key.ImplItemKey
-use program.member_key.MemberKey
-use program.member_key.NodeKey
-use program.member_key.OwnedName
+use program.manifest.{Manifest, UnsafeCode}
+use program.member_key.{ImplItemKey, MemberKey, NodeKey, OwnedName}
 use program.module.Module
 use program.must_close.MustClose
-use program.names.args_text
-use program.names.def_path
-use program.names.instance_path
-use program.names.item_name
+use program.names.{args_text, def_path, instance_path, item_name}
 use program.package.Package
 use program.reported.Reported
 use program.shape.Shape
-use program.signature.Arity
-use program.signature.ImplResult
-use program.signature.ResultSource
-use program.signature.Signature
-use program.solve.Goal
-use program.solve.Source
-use program.solve.Step
-use program.solve.Unmet
+use program.signature.{Arity, ImplResult, ResultSource, Signature}
+use program.solve.{Goal, Source, Step, Unmet}
 use program.specialize.InstanceErrors
 use program.subst.fill
-use program.trait_ref.Bound
-use program.trait_ref.TraitRef
-use program.ty.Arg
-use program.ty.AssocTy
-use program.ty.DynTy
-use program.ty.FnTy
-use program.ty.TupleField
-use program.ty.TyKind
+use program.trait_ref.{Bound, TraitRef}
+use program.ty.{Arg, AssocTy, DynTy, FnTy, TupleField, TyKind}
 use program.used_effect.UsedEffect
 use program.variant.Variant
 use program.vtable.VTable
-use resolve.Local
-use resolve.Resolver
+use resolve.{Local, Resolver}
 use resolve.adts.structs
 use resolve.collect.Collector
 use resolve.generics.generics
 use resolve.imports.imports
-use resolve.lang.drop_in_place
-use resolve.lang.lang_shapes
-use resolve.traits.assoc_values
-use resolve.traits.bounds
-use resolve.traits.coherence
-use resolve.traits.trait_impls
+use resolve.lang.{drop_in_place, lang_shapes}
+use resolve.traits.{assoc_values, bounds, coherence, trait_impls}
 use source_file.SourceFile
 use span.Location
 use std.alloc.Heap
-use std.cmp.Eq
-use std.cmp.Ord
+use std.cmp.{Eq, Ord}
 use std.fmt.Writer
 use std.iter.Iterator
 use std.map.Map
 use std.marker.Copy
 use std.mem.replace
-use std.panic.assert
-use std.panic.assert_eq
-use std.panic.panic
+use std.panic.{assert, assert_eq, panic}
 use std.string.String
 use std.vec.Vec
-use table.SideTable
-use table.Table
+use table.{SideTable, Table}
 use target.Target
 use token.TokenId
 use value.Value

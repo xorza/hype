@@ -5,8 +5,7 @@ dependencies = (std: (path: "../library/std"))
 // Calls through a `dyn`: two types behind one trait, a function of the trait it builds on, a
 // `&mut` that changes what it refers to, a `dyn` made in a generic function, and arguments
 // and a result after `self`, a struct among them.
-use std.out.Out
-use std.out.print
+use std.out.{Out, print}
 
 fn say(x: i64) uses impl Out {
     print(x)

@@ -21,20 +21,11 @@
 //! less those only a tool reads: where functions start, what in the code is data, the
 //! source's version, and the symbols for other images, of which an executable has none.
 
-use link.dwarf.DebugSection
-use link.dwarf.sections
+use link.dwarf.{DebugSection, sections}
 use link.error.LinkError
-use link.file.File
-use link.file.count_of
-use link.file.next_multiple
-use link.file.put_u32_at
-use link.object.Addresses
-use link.object.DataLayout
-use link.object.DatumKind
-use link.object.Object
-use link.object.SLOT_LEN
-use link.sha256.DIGEST_LEN
-use link.sha256.digest
+use link.file.{File, count_of, next_multiple, put_u32_at}
+use link.object.{Addresses, DataLayout, DatumKind, Object, SLOT_LEN}
+use link.sha256.{DIGEST_LEN, digest}
 use std.alloc.Heap
 use std.cmp.min
 use std.marker.Copy

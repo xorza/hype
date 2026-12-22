@@ -1,14 +1,9 @@
-use format.layout.Fit
-use format.layout.Group
-use format.layout.GroupKind
-use format.layout.Layout
-use format.layout.Op
+use format.layout.{Fit, Group, GroupKind, Layout, Op, spelled}
 use span.Span
 use std.alloc.Heap
 use std.cmp.Eq
 use std.marker.Copy
-use std.panic.assert
-use std.panic.assert_eq
+use std.panic.{assert, assert_eq}
 use std.string.String
 use std.vec.Vec
 use width.cells
@@ -101,7 +96,7 @@ impl Printer {
     fn op(self: &mut Self, at: usize) {
         match self.ops[at] {
             Op.Text(at: span) => self.write(source(self.text, span)),
-            Op.Comma => self.write(","),
+            Op.Token(kind) => self.write(spelled(kind)),
             Op.Space => self.pend(Pending.Space),
             Op.Line(is_spaced, is_blank) => {
                 if self.is_broken() {
@@ -235,7 +230,8 @@ impl Printer {
         for next in at + 1..self.ops.len() {
             match self.ops[next] {
                 Op.Text(at: span) => { column += cells_of(source(self.text, span)) },
-                Op.Comma | Op.CommaIfBroken => { column += 1 },
+                Op.Token(kind) => { column += cells_of(spelled(kind)) },
+                Op.CommaIfBroken => { column += 1 },
                 Op.Space => { column += 1 },
                 _ => break,
             }
@@ -261,7 +257,7 @@ impl Printer {
             let op = self.ops[next]
             match op {
                 Op.Text(at: span) => { column += cells_of(source(self.text, span)) },
-                Op.Comma => { column += 1 },
+                Op.Token(kind) => { column += cells_of(spelled(kind)) },
                 Op.Space => { column += 1 },
                 Op.Line(is_spaced: _, is_blank: _) | Op.Fill => {
                     let is_taken = if is_after {

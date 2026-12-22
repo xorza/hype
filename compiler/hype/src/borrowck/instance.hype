@@ -3,29 +3,20 @@
 //! sees the argument's references.
 
 use bit_set.BitSet
-use borrowck.Borrowck
-use borrowck.assoc_regions
-use borrowck.assoc_regions.ArgRegions
-use borrowck.assoc_regions.OfRegion
+use borrowck.{Borrowck, assoc_regions}
+use borrowck.assoc_regions.{ArgRegions, OfRegion}
 use borrowck.regions.Region
-use id.Id
-use id.Run
-use mir.Local
-use mir.RESULT
-use program.adt_region.DeclaredRegion
-use program.adt_region.Variance
+use id.{Id, Run}
+use mir.{Local, RESULT}
+use program.adt_region.{DeclaredRegion, Variance}
 use program.instance.Instance
 use program.lazy.Lazy
-use program.regions.declared_regions
-use program.regions.handed_params
-use program.regions.region_count
-use program.regions.region_variances
+use program.regions.{declared_regions, handed_params, region_count, region_variances}
 use program.signature.Signature
 use program.specialize.specialized
 use program.ty.Arg
 use std.alloc.Heap
-use std.cmp.Eq
-use std.cmp.min
+use std.cmp.{Eq, min}
 use std.iter.IntoIterator
 use std.marker.Copy
 use std.panic.panic

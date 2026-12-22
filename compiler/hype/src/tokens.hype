@@ -10,9 +10,7 @@ use std.iter.Iterator
 use std.panic.panic
 use std.string.String
 use std.vec.Vec
-use token.Token
-use token.TokenId
-use token.TokenKind
+use token.{Token, TokenId, TokenKind}
 
 /// The tokens of one text, a column a field. The last one is always `Eof`.
 pub struct Tokens { kinds: Vec[TokenKind], starts: Vec[u32] }

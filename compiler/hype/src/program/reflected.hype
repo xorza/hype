@@ -1,8 +1,6 @@
 use id.Id
 use program.Program
-use program.adt.field_symbol
-use program.adt.variant_fields
-use program.adt.variant_name
+use program.adt.{field_symbol, variant_fields, variant_name}
 use program.names.ty_name
 use program.ty.TyKind
 use std.cmp.Eq

@@ -1,19 +1,13 @@
 //! The effects a function uses, and how a type of a call says that a parameter of it is for one.
 
 use id.Id
-use node.Mutability
-use node.Passing
-use program.NO_ARGS
-use program.Program
-use program.def.Def
-use program.def.DefKind
-use program.def.Parent
+use node.{Mutability, Passing}
+use program.{NO_ARGS, Program}
+use program.def.{Def, DefKind, Parent}
 use program.generic_param.ParamOrigin
 use program.lazy.Lazy
 use program.signature.Signature
-use program.ty.DynTy
-use program.ty.NO_THREADS
-use program.ty.TyKind
+use program.ty.{DynTy, NO_THREADS, TyKind}
 use std.cmp.Eq
 use std.hash.Hash
 use std.iter.Iterator

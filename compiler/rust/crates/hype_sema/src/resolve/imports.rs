@@ -3,9 +3,9 @@
 use alloc::vec::Vec;
 
 use hype_source::Location;
-use hype_syntax::{Node, NodeId};
+use hype_syntax::{Node, NodeId, NodeList};
 
-use crate::program::error::{Expected, SemaError};
+use crate::program::error::SemaError;
 use crate::program::module::{Entity, Import, ModuleId};
 use crate::program::package::{Package, Symbol};
 use crate::program::reported::Reported;
@@ -58,8 +58,8 @@ impl Resolver<'_> {
                 unreachable!("a module's tree is `Ast::parse`'s");
             };
             for nth in 0..items.len() {
-                if let Node::Use { path } = self.node(self.nth(items, nth)) {
-                    self.import(path);
+                if let Node::Use { path, names } = self.node(self.nth(items, nth)) {
+                    self.import(path, names);
                 }
             }
         }
@@ -83,31 +83,30 @@ impl Resolver<'_> {
         }
     }
 
-    /// Reads `use path`: the path leads to a module, or to an item of one.
-    fn import(&mut self, path: NodeId) {
+    /// Reads `use path`, or `use path.{names}`, which is a `use` of each name after the path.
+    fn import(&mut self, path: NodeId, names: NodeList) {
         self.path_tokens.clear();
         let mut node = path;
-        loop {
-            match self.node(node) {
-                Node::Field { base, name } => {
-                    self.path_tokens.push(name);
-                    node = base;
-                }
-                Node::Name => {
-                    self.path_tokens.push(self.first_token(node));
-                    break;
-                }
-                _ => {
-                    let at = self.at(path);
-                    self.error(SemaError::Expected {
-                        what: Expected::Path,
-                        at,
-                    });
-                    return;
-                }
-            }
+        while let Node::Field { base, name } = self.node(node) {
+            self.path_tokens.push(name);
+            node = base;
         }
+        self.path_tokens.push(self.first_token(node));
         self.path_tokens.reverse();
+        if names.is_empty() {
+            self.import_one(self.at(path));
+        }
+        for nth in 0..names.len() {
+            let name = self.nth(names, nth);
+            self.path_tokens.push(self.first_token(name));
+            self.import_one(self.at(name));
+            self.path_tokens.pop();
+        }
+    }
+
+    /// Declares the last name of `path_tokens`: the path leads to a module, or to an item of one.
+    /// `at` is where one that leads to nothing is reported.
+    fn import_one(&mut self, at: Location) {
         self.path.clear();
         for nth in 0..self.path_tokens.len() {
             let name = self.symbol(self.path_tokens[nth]);
@@ -136,7 +135,6 @@ impl Resolver<'_> {
         } else if let Some(&parent) = modules.get(&parent) {
             self.item_of(parent, last).map(Entity::Def)
         } else {
-            let at = self.at(path);
             Err(self.error(SemaError::UnresolvedPath { at }))
         };
 

@@ -1,15 +1,10 @@
-use number_type.FloatType
-use number_type.IntType
-use number_type.U32
+use number_type.{FloatType, IntType, U32}
 use std.cmp.Eq
 use std.marker.Copy
 use std.panic.panic
 use value.Value
 use value.bin_op.bit
-use value.layout.BOOL
-use value.layout.CHAR
-use value.layout.Layout
-use value.layout.POINTER
+use value.layout.{BOOL, CHAR, Layout, POINTER}
 
 /// What the bits of a value that fits a register stand for.
 @derive(Copy)

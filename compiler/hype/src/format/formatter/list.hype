@@ -1,18 +1,8 @@
 use format.formatter.Formatter
-use format.formatter.expression.argument
-use format.formatter.expression.arm
-use format.formatter.expression.field_value
-use format.formatter.item.generic_param
-use format.formatter.item.item
-use format.formatter.item.member
-use format.formatter.item.param
-use format.formatter.item.variant
-use format.layout.GroupKind
-use format.layout.Mark
-use format.layout.Op
-use node.Node
-use node.NodeId
-use node.NodeList
+use format.formatter.expression.{argument, arm, field_value, value}
+use format.formatter.item.{generic_param, item, member, param, variant}
+use format.layout.{GroupKind, Mark, Op}
+use node.{Node, NodeId, NodeList}
 use std.cmp.Eq
 use std.marker.Copy
 use token.TokenKind
@@ -34,7 +24,7 @@ pub enum Brackets {
 /// What the items of a list are.
 @derive(Copy)
 @derive(Eq)
-pub enum Items { Argument, Arm, FieldValue, GenericParam, Member, Param, Variant }
+pub enum Items { Argument, Arm, FieldValue, GenericParam, Member, Param, UsedName, Variant }
 
 /// A list that is written.
 @derive(Copy)
@@ -55,6 +45,10 @@ fn one(f: &mut Formatter, of: Items, id: NodeId) -> Option[Mark] {
         Items.GenericParam => generic_param(f, id),
         Items.Member => member(f, id),
         Items.Param => param(f, id),
+        Items.UsedName => {
+            value(f, id)
+            None
+        },
         Items.Variant => variant(f, id),
     }
 }
@@ -123,7 +117,9 @@ fn last_comma(f: &mut Formatter, brackets: Brackets) {
     if f.is_in_subst {
         return
     }
-    f.layout.push(if brackets == Brackets.Lines { Op.Comma } else { Op.CommaIfBroken })
+    f.layout.push(
+        if brackets == Brackets.Lines { Op.Token(kind: TokenKind.Comma) } else { Op.CommaIfBroken },
+    )
 }
 
 /// The line end after the opening bracket.

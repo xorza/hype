@@ -11,9 +11,11 @@ use player.Player
 use world.map
 use world.map.map
 use main.helper
-use 5
-use player.spawn()
 use bool
+use player.{leak, missing, secret, Player, helper}
+use nowhere.{one, two}
+use world.map.{map, deep}
+use player.{u8, mode, mode}
 use world.i8
 use world.char
 

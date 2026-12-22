@@ -2,8 +2,7 @@
 name = "corpus.panic_from_surrogate"
 dependencies = (std: (path: "../library/std"))
 //- main
-use std.out.Out
-use std.out.print
+use std.out.{Out, print}
 
 fn code(n: u32) -> u32 {
     n

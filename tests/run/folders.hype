@@ -5,13 +5,9 @@ dependencies = (std: (path: "../library/std"))
 // Folders over the system, from the folder above the package: made, listed in order, told from files,
 // and where they really are. What is wrong is the same error on every system.
 use std.alloc.Heap
-use std.fs.File
-use std.fs.Fs
-use std.fs.OpenMode
-use std.fs.make_folders
+use std.fs.{File, Fs, OpenMode, make_folders}
 use std.io_error.IoError
-use std.out.Out
-use std.out.print
+use std.out.{Out, print}
 use std.path
 use std.string.String
 

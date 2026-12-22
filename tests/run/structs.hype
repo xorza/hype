@@ -2,8 +2,7 @@
 name = "corpus.structs"
 dependencies = (std: (path: "../library/std"))
 //- main
-use std.out.Out
-use std.out.print
+use std.out.{Out, print}
 
 struct Pair { x: i64, y: i64 }
 // 3 bytes, then 9, 27 and 81 of them with no padding: a move of words, then of what is left.

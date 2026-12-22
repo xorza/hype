@@ -4,9 +4,7 @@ use std.alloc.Heap
 use std.cmp.Eq
 use std.hash.Hash
 use std.marker.Copy
-use std.panic.assert
-use std.panic.assert_eq
-use std.panic.panic
+use std.panic.{assert, assert_eq, panic}
 use std.vec.Vec
 use token.TokenId
 
@@ -456,8 +454,9 @@ pub enum Node {
         ty: NodeId,
         items: NodeList,
     },
-    /// `use world.map`
-    Use { path: NodeId },
+    /// `use world.map`, or `use world.{map, Tile}`, whose `names` stand after `path` each. With no
+    /// braces there are none. The path is a `Name`, or `Field`s of one.
+    Use { path: NodeId, names: NodeList },
 
     /// `let pattern: ty = value`, and `mut name = value`, whose pattern is a `MutBind`.
     Let { pattern: NodeId, ty: Option[NodeId], value: NodeId },

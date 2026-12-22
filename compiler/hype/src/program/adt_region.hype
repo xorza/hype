@@ -1,6 +1,5 @@
 use id.Id
-use program.ty.AssocTy
-use program.ty.TyKind
+use program.ty.{AssocTy, TyKind}
 use std.cmp.Eq
 use std.marker.Copy
 

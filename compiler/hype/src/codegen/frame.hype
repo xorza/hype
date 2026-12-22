@@ -1,22 +1,13 @@
-use codegen.arguments.Arguments
-use codegen.arguments.saturating_add
-use codegen.arguments.saturating_multiple
+use codegen.arguments.{Arguments, saturating_add, saturating_multiple}
 use codegen.macro_assembler.Parts
 use id.Id
-use mir.Callee
-use mir.Local
-use mir.Mir
-use mir.RESULT
-use mir.Terminator
+use mir.{Callee, Local, Mir, RESULT, Terminator}
 use program.Program
-use program.layouts.layout
-use program.layouts.repr
+use program.layouts.{layout, repr}
 use std.alloc.Heap
-use std.cmp.Eq
-use std.cmp.max
+use std.cmp.{Eq, max}
 use std.marker.Copy
-use std.panic.assert
-use std.panic.panic
+use std.panic.{assert, panic}
 use std.vec.Vec
 use value.scalar.Repr
 

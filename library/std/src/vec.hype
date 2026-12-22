@@ -1,22 +1,14 @@
 //! A growing run of values of one type.
 
-use alloc.Alloc
-use alloc.Heap
+use alloc.{Alloc, Heap}
 use cmp.Eq
-use iter.IntoIterator
-use iter.Iterator
-use marker.Copy
-use marker.Send
-use marker.Sync
-use mem.align_of
-use mem.size_of
-use ops.Destroy
-use ops.Index
-use ops.IndexMut
+use iter.{IntoIterator, Iterator}
+use marker.{Copy, Send, Sync}
+use mem.{align_of, size_of}
+use ops.{Destroy, Index, IndexMut}
 use ptr
 use slice
-use slice.Iter
-use slice.IterMut
+use slice.{Iter, IterMut}
 
 /// The first room a list takes, which it doubles where it is full.
 comptime ROOM_MIN = 4_usize

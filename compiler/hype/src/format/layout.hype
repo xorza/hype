@@ -4,6 +4,7 @@ use std.cmp.Eq
 use std.marker.Copy
 use std.panic.panic
 use std.vec.Vec
+use token.TokenKind
 
 /// One step of what is written. A line end is one of its group's: a group is on one line, or
 /// every line end in it that is not in a group of its own is taken.
@@ -12,8 +13,8 @@ use std.vec.Vec
 pub enum Op {
     /// A piece of the source text.
     Text { at: Span },
-    /// A comma.
-    Comma,
+    /// A `use`, a dot, a comma or a brace, whether the source text has it there or not.
+    Token { kind: TokenKind },
     Space,
     /// A line end where the group is broken, a blank line with it where `is_blank`; else a
     /// space where `is_spaced`, or nothing.
@@ -45,6 +46,18 @@ impl Op {
             Op.Hard(is_blank: _) | Op.TextLine | Op.Comment(at: _) | Op.Trailing(at: _) => true,
             _ => false,
         }
+    }
+}
+
+/// How the token of an `Op.Token` is written.
+pub fn spelled(kind: TokenKind) -> &Str {
+    match kind {
+        TokenKind.KwUse => "use",
+        TokenKind.Dot => ".",
+        TokenKind.Comma => ",",
+        TokenKind.LBrace => "{",
+        TokenKind.RBrace => "}",
+        _ => { panic("another token is the source text's") },
     }
 }
 

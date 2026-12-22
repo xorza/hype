@@ -4,32 +4,26 @@
 
 use ast.Ast
 use check.Checker
-use id.Id
-use id.Run
-use node.Node
-use node.NodeId
+use id.{Id, Run}
+use node.{Node, NodeId}
 use program.Program
 use program.closure.subst_tys
-use program.def.Def
-use program.def.Parent
+use program.def.{Def, Parent}
 use program.generic_param.GenericParam
 use program.instance.Instance
 use program.lazy.Lazy
 use program.member_key.MemberKey
 use program.module.Module
-use program.reflected.is_marker_read
-use program.reflected.is_of_type
+use program.reflected.{is_marker_read, is_of_type}
 use program.reported.Reported
 use program.signature.Signature
 use program.solve.match_impl
 use program.subst.subst
-use program.ty.Arg
-use program.ty.TyKind
+use program.ty.{Arg, TyKind}
 use std.cmp.Eq
 use std.iter.Iterator
 use std.marker.Copy
-use std.panic.assert
-use std.panic.panic
+use std.panic.{assert, panic}
 use std.path.name
 use std.vec.Vec
 use token.TokenId

@@ -2,8 +2,7 @@
 name = "corpus.strings"
 dependencies = (std: (path: "../library/std"))
 //- main
-use std.out.Out
-use std.out.print
+use std.out.{Out, print}
 
 struct Named { id: i64, name: &Str }
 

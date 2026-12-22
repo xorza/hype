@@ -3,15 +3,11 @@
 
 use fs.OpenMode
 use io_error.IoError
-use panic.assert_eq
-use panic.panic
-use platform.linux
-use platform.macos
-use platform.windows
+use panic.{assert_eq, panic}
+use platform.{linux, macos, windows}
 use slice
 use sync.Atomic
-use target.Os
-use target.target
+use target.{Os, target}
 
 /// The most bytes of a path, with a zero that ends it.
 comptime PATH_MAX = 4096_usize

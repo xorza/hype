@@ -1,8 +1,7 @@
 use ast.Ast
+use format.formatter.used_names.used_names
 use format.gap.Gap
-use node.NO_NODES
-use node.Node
-use node.NodeId
+use node.{NO_NODES, Node, NodeId}
 use std.alloc.Heap
 use std.cmp.Ord
 use std.panic.panic
@@ -29,8 +28,8 @@ pub fn assert_same(heap: Heap, ast: &Ast, text: &Str, formatted: &Str) {
     }
 }
 
-/// The trees of a file's items, or of a manifest's lines, each run of neighbouring `use` lines
-/// in one order.
+/// The trees of a file's items, or of a manifest's lines. A run of neighbouring `use` lines is the
+/// paths they name, in one order.
 fn parts(heap: Heap, ast: &Ast, text: &Str) -> Vec[String] {
     let (docs, items) = match ast.node(ast.root()) {
         Node.File(docs, items) => (docs: docs, items: items),
@@ -41,28 +40,23 @@ fn parts(heap: Heap, ast: &Ast, text: &Str) -> Vec[String] {
     for doc in ast.list(docs) {
         parts.push(dumped(heap, ast, text, *doc))
     }
-    mut run = Vec.new(heap)
+    mut run_start = parts.len()
     for item in ast.list(items) {
-        let part = dumped(heap, ast, text, *item)
-        if part.as_str().starts_with("Use\n") {
-            run.push(part.move())
+        if let names = used_names(heap, ast, *item) {
+            names.push_paths(heap, ast, text, &mut parts)
             continue
         }
-        push_sorted(&mut parts, &mut run)
-        parts.push(part.move())
+        sort_from(&mut parts, run_start)
+        parts.push(dumped(heap, ast, text, *item))
+        run_start = parts.len()
     }
-    push_sorted(&mut parts, &mut run)
+    sort_from(&mut parts, run_start)
     parts
 }
 
-/// Moves a run of `use` lines to the parts, in order.
-fn push_sorted(parts: &mut Vec[String], run: &mut Vec[String]) {
-    // The last first, as they are taken from the end.
-    run.as_mut_slice().sort_by(|a, b| b.cmp(a))
-    loop {
-        let part = run.pop() else { break }
-        parts.push(part.move())
-    }
+fn sort_from(parts: &mut Vec[String], start: usize) {
+    let end = parts.len()
+    parts.as_mut_slice()[start..end].sort()
 }
 
 fn dumped(heap: Heap, ast: &Ast, text: &Str, id: NodeId) -> String {

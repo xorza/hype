@@ -10,6 +10,26 @@ use std.vec.Vec
 use a
 use z
 
+use long.name.of_a_module.{
+    eighth_function, fifth, first_function, fourth_function, ninth_function, second_function,
+    seventh_function, sixth_function, tenth, third_function,
+}
+use m.{A, c} // stays
+use m.{A, b, z}
+use m.b.{One, Two, four, one}
+use m.b.{
+    Three,
+    // of what follows
+    Four,
+}
+
+use a.{b, c}
+use a.d // alone
+use a.{
+    f, // of the name
+}
+use fits.of_one_line.{alpha_function, bravo_function, charlie_function, delta_function, echo_functi}
+
 /// A type.
 @derive(Eq)
 @derive(Copy)

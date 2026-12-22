@@ -1,33 +1,21 @@
 use bit_set.BitSet
-use id.Id
-use id.Run
-use mir.Block
-use mir.Local
-use mir.Mir
-use mir.Operand
-use mir.Place
-use mir.Point
-use mir.Projection
-use mir.RESULT
-use mir.Rvalue
-use mir.Statement
-use mir.Terminator
+use id.{Id, Run}
+use mir.{
+    Block, Local, Mir, Operand, Place, Point, Projection, RESULT, Rvalue, Statement, Terminator,
+}
 use node.Mutability
 use program.Program
 use program.adt.variant_field_index
 use program.adt_region.Variance
 use program.closure.captures
-use program.regions.field_regions
-use program.regions.region_count
-use program.regions.region_variances
+use program.regions.{field_regions, region_count, region_variances}
 use program.ty.TyKind
 use std.alloc.Heap
 use std.cmp.Eq
 use std.iter.Iterator
 use std.marker.Copy
 use std.mem.replace
-use std.panic.assert
-use std.panic.panic
+use std.panic.{assert, panic}
 use std.vec.Vec
 
 /// What a region holds: a point of the body, or the end of one of the signature's regions,

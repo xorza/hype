@@ -1,11 +1,7 @@
-use number_type.FloatType
-use number_type.IntType
-use number_type.NumberType
+use number_type.{FloatType, IntType, NumberType}
 use std.cmp.Eq
 use std.marker.Copy
-use std.panic.assert
-use std.panic.assert_eq
-use std.panic.panic
+use std.panic.{assert, assert_eq, panic}
 
 /// How a type's values lie in memory.
 @derive(Copy)

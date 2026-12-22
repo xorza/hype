@@ -1,51 +1,26 @@
 //! Every function a program runs, each with the arguments it runs with.
 
 use check.Checker
-use id.Id
-use id.Run
-use mir.Block
-use mir.Callee
-use mir.Operand
-use mir.Rvalue
-use mir.Statement
-use mir.Terminator
-use mir.operators.of_drop
-use mir.operators.of_operator
-use node.Mutability
-use node.NodeId
-use program.INSTANCE_DEPTH_MAX
-use program.NO_ARGS
-use program.Program
+use id.{Id, Run}
+use mir.{Block, Callee, Operand, Rvalue, Statement, Terminator}
+use mir.operators.{of_drop, of_operator}
+use node.{Mutability, NodeId}
+use program.{INSTANCE_DEPTH_MAX, NO_ARGS, Program}
 use program.closure.subst_tys
-use program.def.Def
-use program.def.DefKind
+use program.def.{Def, DefKind}
 use program.error.SemaError
-use program.instance.Caller
-use program.instance.DefaultTaken
-use program.instance.Instance
-use program.layouts.layout
-use program.layouts.prepare
+use program.instance.{Caller, DefaultTaken, Instance}
+use program.layouts.{layout, prepare}
 use program.lazy.Lazy
 use program.ownership.is_unsized
 use program.reported.Reported
 use program.signature.Signature
-use program.solve.Called
-use program.solve.builtin_operator
-use program.solve.instance_of
-use program.specialize.reflects
-use program.specialize.signature_with
-use program.specialize.specialize
-use program.subst.fill
-use program.subst.subst
-use program.ty.Arg
-use program.ty.ClosureTy
-use program.ty.FnTy
-use program.ty.TyKind
+use program.solve.{Called, builtin_operator, instance_of}
+use program.specialize.{reflects, signature_with, specialize}
+use program.subst.{fill, subst}
+use program.ty.{Arg, ClosureTy, FnTy, TyKind}
 use program.used_effect.written_count
-use program.vtable.VTable
-use program.vtable.drop_in_place
-use program.vtable.dyn_slots
-use program.vtable.first_slot
+use program.vtable.{VTable, drop_in_place, dyn_slots, first_slot}
 use std.cmp.Eq
 use std.iter.Iterator
 use std.map.Map

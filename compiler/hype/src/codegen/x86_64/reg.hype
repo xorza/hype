@@ -1,8 +1,7 @@
 //! The registers of x86-64. Each has one part in the code, stated beside it; a function of Hype
 //! keeps `rsp` and `rbp` alone.
 
-use codegen.reg.FpReg
-use codegen.reg.Reg
+use codegen.reg.{FpReg, Reg}
 
 /// The result, which a product and a quotient are made in, and the first operand.
 pub comptime RAX: Reg = Reg(number: 0)

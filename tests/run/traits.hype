@@ -2,13 +2,10 @@
 name = "corpus.traits"
 dependencies = (std: (path: "../library/std"))
 //- main
-use std.cmp.Eq
-use std.cmp.Ord
-use std.cmp.Ordering
+use std.cmp.{Eq, Ord, Ordering}
 use std.marker.Copy
 use std.ops.Mul
-use std.out.Out
-use std.out.print
+use std.out.{Out, print}
 
 fn say(x: i64) uses impl Out {
     print(x)

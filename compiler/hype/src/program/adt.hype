@@ -1,18 +1,13 @@
 //! What a struct, an enum and a tuple are made of.
 
-use id.Id
-use id.Run
-use id.items_of
-use program.Program
-use program.adt
+use id.{Id, Run, items_of}
+use program.{Program, adt}
 use program.closure.captures
-use program.def.Def
-use program.def.DefKind
+use program.def.{Def, DefKind}
 use program.field.Field
 use program.lang.LangItem
 use program.lazy.Lazy
-use program.ty.Arg
-use program.ty.TyKind
+use program.ty.{Arg, TyKind}
 use program.variant.Variant
 use std.panic.panic
 

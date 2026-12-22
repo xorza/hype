@@ -3,20 +3,12 @@
 //! `rcx` and `r11`.
 
 use codegen.extension.Extension
-use codegen.macro_assembler.MacroAssembler
-use codegen.macro_assembler.Mem
+use codegen.macro_assembler.{MacroAssembler, Mem}
 use codegen.reg.Reg
 use codegen.width.Width
 use codegen.x86_64.assembler.X64Assembler
-use codegen.x86_64.inst.BinaryOp
-use codegen.x86_64.inst.Inst
-use codegen.x86_64.inst.ShiftOp
-use codegen.x86_64.reg.RAX
-use codegen.x86_64.reg.RCX
-use codegen.x86_64.reg.RDI
-use codegen.x86_64.reg.RDX
-use codegen.x86_64.reg.RSI
-use codegen.x86_64.reg.RSP
+use codegen.x86_64.inst.{BinaryOp, Inst, ShiftOp}
+use codegen.x86_64.reg.{RAX, RCX, RDI, RDX, RSI, RSP}
 
 /// `write(fd, bytes, len)`.
 comptime SYS_WRITE: u64 = 1

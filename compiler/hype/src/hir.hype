@@ -1,40 +1,24 @@
-use id.Id
-use id.Run
-use id.items_of
-use list_pool.IdList
-use list_pool.ListPool
-use list_pool.no_ids
-use node.Mutability
-use node.NodeId
+use id.{Id, Run, items_of}
+use list_pool.{IdList, ListPool, no_ids}
+use node.{Mutability, NodeId}
 use program.Program
-use program.adt.field_name
-use program.adt.field_symbol
-use program.adt.variant_fields
-use program.adt.variant_name
+use program.adt.{field_name, field_symbol, variant_fields, variant_name}
 use program.comptime_value.Global
 use program.def.Def
-use program.names.args_text
-use program.names.def_path
-use program.names.item_name
-use program.names.ty_name
-use program.names.value_text
-use program.ty.Arg
-use program.ty.TyKind
+use program.names.{args_text, def_path, item_name, ty_name, value_text}
+use program.ty.{Arg, TyKind}
 use std.cmp.Eq
 use std.convert.From
-use std.fmt.Show
-use std.fmt.Writer
+use std.fmt.{Show, Writer}
 use std.iter.Iterator
 use std.marker.Copy
 use std.panic.panic
 use std.string.String
 use std.vec.Vec
-use table.SideTable
-use table.Table
+use table.{SideTable, Table}
 use value.Value
 use value.bin_op.BinOp
-use value.conversion.Conversion
-use value.conversion.ConvertTy
+use value.conversion.{Conversion, ConvertTy}
 use value.un_op.UnOp
 
 /// One function's body, with the type of everything in it. It lives from the check of the

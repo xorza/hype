@@ -1,97 +1,39 @@
 //! Calls: what is named, its generic arguments, and the arguments it takes.
 
-use check.BeforeDot
-use check.Change
-use check.Checker
-use check.Expect
-use check.Inference
-use check.Inferred
-use check.Question
-use check.Reach
-use check.StatedArgs
-use check.closure.call_fn
-use check.closure.out_of_capture
-use check.construct.reflected_variant_value
-use check.construct.struct_value
-use check.construct.variant_value
-use check.effects.operation
-use check.effects.pass_effects
-use check.fit.ask
-use check.fit.known
-use check.fit.taken
+use check.{BeforeDot, Change, Checker, Expect, Inference, Inferred, Question, Reach, StatedArgs}
+use check.closure.{call_fn, out_of_capture}
+use check.construct.{reflected_variant_value, struct_value, variant_value}
+use check.effects.{operation, pass_effects}
+use check.fit.{ask, known, taken}
 use check.literal.marks
 use check.marker.marker_read
-use check.number.conversion
-use check.number.is_integer
-use check.number.wrapping
-use check.number.wrapping_op
-use check.place.box_get
-use check.place.boxed
-use check.place.changeable
-use check.place.fn_field
-use check.place.place
-use check.place.reach
-use check.place.through_references
-use check.reflection.field_by_name
-use check.reflection.get
-use check.reflection.holds_fields
-use check.reflection.payload_field
-use check.reflection.variant_of_name
-use check.traits.has_bound_method
-use check.traits.oblige
-use check.traits.trait_call
-use check.traits.trait_method
-use hir.Borrow
-use hir.Expr
-use id.Id
-use id.Run
-use node.Mutability
-use node.Node
-use node.NodeId
-use node.NodeList
-use node.Safety
-use node.Visibility
-use number_type.FloatType
-use number_type.NumberType
-use program.NO_ARGS
-use program.NO_EFFECTS
+use check.number.{conversion, is_integer, wrapping, wrapping_op}
+use check.place.{box_get, boxed, changeable, fn_field, place, reach, through_references}
+use check.reflection.{field_by_name, get, holds_fields, payload_field, variant_of_name}
+use check.traits.{has_bound_method, oblige, trait_call, trait_method}
+use hir.{Borrow, Expr}
+use id.{Id, Run}
+use node.{Mutability, Node, NodeId, NodeList, Safety, Visibility}
+use number_type.{FloatType, NumberType}
+use program.{NO_ARGS, NO_EFFECTS}
 use program.builtin.Builtin
-use program.def.Def
-use program.def.DefKind
-use program.error.ArgOf
-use program.error.Expected
-use program.error.FieldsOwner
-use program.error.NumberFunction
-use program.error.SemaError
+use program.def.{Def, DefKind}
+use program.error.{ArgOf, Expected, FieldsOwner, NumberFunction, SemaError}
 use program.generic_param.GenericKind
 use program.impl_block.Owner
-use program.member_key.MemberKey
-use program.member_key.OwnedName
-use program.ownership.is_destructor
-use program.ownership.is_must_close
-use program.ownership.is_unsized
+use program.member_key.{MemberKey, OwnedName}
+use program.ownership.{is_destructor, is_must_close, is_unsized}
 use program.reported.Reported
-use program.signature.Arity
-use program.signature.Signature
+use program.signature.{Arity, Signature}
 use program.subst.subst
-use program.ty.Arg
-use program.ty.Closing
-use program.ty.FnTy
-use program.ty.Marks
-use program.ty.Sizing
-use program.ty.TyKind
-use program.ty.VarKind
-use program.used_effect.written_count
-use program.used_effect.written_generic_count
-use resolve.MarkedArg
-use resolve.Named
+use program.ty.{Arg, Closing, FnTy, Marks, Sizing, TyKind, VarKind}
+use program.used_effect.{written_count, written_generic_count}
+use resolve.{MarkedArg, Named, types}
 use resolve.adts.enum_variants
 use resolve.lang.is_lang_variant
 use resolve.signatures.signature
-use resolve.types
 use resolve.types.param_before_dot
-use std.panic.assert
-use std.panic.panic
+use std.panic.{assert, panic}
 use token.TokenId
 use value.Value
 

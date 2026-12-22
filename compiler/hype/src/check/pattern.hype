@@ -1,69 +1,35 @@
 //! The patterns of `let` and of `match`, checked against the type of the value they match.
 
 use check
-use check.Checker
-use check.Expect
-use check.FieldsOf
-use check.Question
-use check.Reach
-use check.StatedArgs
-use check.call.forget_args
-use check.call.item_args
+use check.{Checker, Expect, FieldsOf, Question, Reach, StatedArgs}
+use check.call.{forget_args, item_args}
 use check.closure.out_of_capture
-use check.construct.field_position
-use check.construct.field_symbol
-use check.construct.field_visible_ty
-use check.construct.fields_len
-use check.construct.has_fields
-use check.construct.positional_arg
-use check.construct.positional_field
-use check.construct.struct_fields
-use check.fit.ask
-use check.fit.fits
-use check.fit.is_same
-use check.fit.known
-use check.literal.character
-use check.literal.constant
-use check.literal.literal
-use check.literal.string
+use check.construct.{
+    field_position, field_symbol, field_visible_ty, fields_len, has_fields, positional_arg,
+    positional_field, struct_fields,
+}
+use check.fit.{ask, fits, is_same, known}
+use check.literal.{character, constant, literal, string}
 use check.overload.lang_method
-use check.place.changeable_through
-use check.place.reach
+use check.place.{changeable_through, reach}
 use check.reflection.variant_of_name
 use check.traits.oblige
-use hir.Binding
-use hir.Expr
-use hir.Pat
-use id.Id
-use id.Run
+use hir.{Binding, Expr, Pat}
+use id.{Id, Run}
 use list_pool.no_ids
-use node.BinaryOp
-use node.Mutability
-use node.Node
-use node.NodeId
-use node.NodeList
-use node.UnaryOp
+use node.{BinaryOp, Mutability, Node, NodeId, NodeList, UnaryOp}
 use program.adt.variant_fields
 use program.def
-use program.def.Def
-use program.def.DefKind
-use program.error.Expected
-use program.error.FieldsOwner
-use program.error.LangUse
-use program.error.OrDiffers
-use program.error.SemaError
+use program.def.{Def, DefKind}
+use program.error.{Expected, FieldsOwner, LangUse, OrDiffers, SemaError}
 use program.lang.LangItem
 use program.member_key.MemberKey
-use program.ownership.is_copy
-use program.ownership.is_must_close
+use program.ownership.{is_copy, is_must_close}
 use program.reflected.FieldsIn
 use program.reported.Reported
-use program.ty.Arg
-use program.ty.TyKind
-use resolve.Local
-use resolve.Named
-use resolve.adts.enum_variants
-use resolve.adts.variant
+use program.ty.{Arg, TyKind}
+use resolve.{Local, Named}
+use resolve.adts.{enum_variants, variant}
 use resolve.lang.is_lang_variant
 use resolve.reflection.field_type
 use resolve.types.reference
@@ -72,8 +38,7 @@ use std.cmp.Eq
 use std.iter.Iterator
 use std.marker.Copy
 use std.mem.replace
-use std.panic.assert
-use std.panic.panic
+use std.panic.{assert, panic}
 use std.path.name
 use std.vec.Vec
 use token.TokenId

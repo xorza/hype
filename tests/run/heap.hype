@@ -5,12 +5,9 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // The heap: a pool over pages of the test's own, whose blocks lie where their sizes say, and
 // the program's, past one run of its pool.
-use std.alloc.Alloc
-use std.alloc.Heap
-use std.out.Out
-use std.out.print
-use std.pool.Pages
-use std.pool.Pool
+use std.alloc.{Alloc, Heap}
+use std.out.{Out, print}
+use std.pool.{Pages, Pool}
 
 fn say(x: i64) uses impl Out {
     print(x)

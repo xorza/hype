@@ -2,8 +2,7 @@
 name = "corpus.panic_from_2147483648"
 dependencies = (std: (path: "../library/std"))
 //- main
-use std.out.Out
-use std.out.print
+use std.out.{Out, print}
 
 fn whole(x: f64) -> i32 {
     i32.from(x)

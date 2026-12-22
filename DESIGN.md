@@ -268,7 +268,7 @@ A program has one formatted text, which `hype fmt` writes and no option changes:
 - `match` arms, and the members of an `impl`, a `trait` or an `effect`, take a line each. The fields of a struct and the variants of an enum are a list.
 - An array of numbers or characters alone fills its lines, as rustfmt's [short items](https://github.com/rust-lang/rustfmt/blob/master/Configurations.md#short_array_element_width_threshold) do. Refused: an item a line, which makes a table of 128 numbers three screens long.
 - An attribute stands on a line above an item, and before a field, a variant or a parameter on its line.
-- Neighbouring `use` lines are sorted; a blank line or a comment starts a new run. Refused: one sorted block for a file, which takes the author's groups.
+- Neighbouring `use` lines are sorted, and those of one module become one, its names in order: braces hold two names or more, and those too long for a line fill several. A blank line or a comment starts a new run, and a `use` with a comment in it or after it joins no other. Refused: one sorted block for a file, which takes the author's groups; keeping how the names were grouped, two ways to write one thing; a name a line, 26 of them for some modules.
 - One blank line between items, statements, fields or arms stays, more become one, and those at a block's ends go, as [Prettier](https://prettier.io/docs/rationale) has it: where a thought ends is in no token.
 - The outermost list that does not fit breaks first, then the next inside it. A value starts a line of its own after `=`, `=>`, `:` or `else` only where not even its start fits. Refused: a search for the best breaks, whose result no one can tell by hand.
 - A last argument that ends in a block keeps the call on its line: `each(|p| {`.
@@ -341,6 +341,7 @@ dependencies = (
 ```
 use player.Player      // a single name: written as Player from here on
 use world.map          // a module: written as map.load(...) from here on
+use world.map.{Tile, load}    // two items of one module
 
 pub struct Player { pub name: String, hp: i32 }     // hp is visible only inside the module
 pub fn spawn(heap: Heap) -> Player { ... }
@@ -351,8 +352,9 @@ mut counter = 0_i32                // error outside a function
 ```
 
 - Every `.hype` file under `src/` is a module and is checked, used or not. A file or a folder there is named as a name is written, and no keyword: `my-file.hype` is an error. A module and an item of its parent module cannot share a name. Refused: reading only what is named, as Rust, where a file drops out of the build without a word.
-- There are no glob imports (`use world.map.*`), no renaming on import and no re-exports. Every name has one place of declaration and one spelling, so a plain search finds it.
+- There are no glob imports (`use world.map.*`), no renaming on import and no re-exports. Every name has one place of declaration and one spelling, so a plain search for the name finds it.
 - A `use` names a module, or one item of a module, by its path from the package's `src/`. The last name of the path is the one it declares in the file.
+- `use tokens.{Tokens, token_text}` is a `use` of each name in the braces, as [Rust](https://doc.rust-lang.org/reference/items/use-declarations.html), Scala and Gleam write it. The braces stand last and hold names alone, so a path is read on one line, and a module itself has a `use` of its own: `use command` beside `use command.{Command, Dump}`. Refused: paths and braces inside the braces, and `self` for the module, as Rust's; `use tokens.(…)`, which reads as a call; `use tokens.[…]`, whose brackets are generic arguments; `use tokens: Tokens, token_text`, which no mark ends and whose colon is a type's.
 - Without `use`, a file sees only what the language names: the number types, `bool`, `char`, `Str`, `Fmt`, `Type`, `Never`, `Array`, `Option`, `Result`, `Some`, `None`, `Ok` and `Err`. Every other name takes a `use` line, `Vec` and `print` among them. Refused: a prelude the library marks, as Rust's, names from nowhere.
 - A name the language declares is declared by nothing else: no item, field, parameter, binding or `use` is named `bool`, `u2` or `Option`.
 - A file declares a name once: two items, or an item and a `use`, cannot share one. Nor can an item have the name of a module under its own: `world.map` is the item `map` of `src/world.hype` or the module `src/world/map.hype`, never both.

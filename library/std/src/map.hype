@@ -1,17 +1,12 @@
 //! Values found by a key.
 
-use alloc.Alloc
-use alloc.Heap
+use alloc.{Alloc, Heap}
 use cmp.Eq
-use hash.Hash
-use hash.Hasher
-use iter.IntoIterator
-use iter.Iterator
+use hash.{Hash, Hasher}
+use iter.{IntoIterator, Iterator}
 use marker.Copy
 use mem.replace
-use panic.assert
-use panic.assert_eq
-use panic.panic
+use panic.{assert, assert_eq, panic}
 use slice
 use string.String
 use vec.Vec

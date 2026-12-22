@@ -8,73 +8,41 @@
 
 use bit_set.BitSet
 use borrowck.assoc_regions
-use borrowck.assoc_regions.ArgRegions
-use borrowck.assoc_regions.OfRegion
+use borrowck.assoc_regions.{ArgRegions, OfRegion}
 use borrowck.effects.check_effects
-use borrowck.instance.is_of_param
-use borrowck.instance.known_by_params
-use borrowck.regions.PlaceRegions
-use borrowck.regions.Points
-use borrowck.regions.Region
-use borrowck.regions.Regions
+use borrowck.instance.{is_of_param, known_by_params}
+use borrowck.regions.{PlaceRegions, Points, Region, Regions}
 use hir.Borrow
-use id.Id
-use id.Run
-use mir.Block
-use mir.Callee
-use mir.ENTRY
-use mir.Local
-use mir.Mir
-use mir.Operand
-use mir.Place
-use mir.Point
-use mir.Projection
-use mir.RESULT
-use mir.Rvalue
-use mir.Statement
-use mir.Terminator
+use id.{Id, Run}
+use mir.{
+    Block, Callee, ENTRY, Local, Mir, Operand, Place, Point, Projection, RESULT, Rvalue, Statement,
+    Terminator,
+}
 use mir.lower.Lowered
-use node.Mutability
-use node.NodeId
+use node.{Mutability, NodeId}
 use program.Program
-use program.adt_region.DeclaredRegion
-use program.adt_region.Variance
-use program.closure.captures
-use program.closure.result_borrows
+use program.adt_region.{DeclaredRegion, Variance}
+use program.closure.{captures, result_borrows}
 use program.def.Def
-use program.error.Access
-use program.error.Ended
-use program.error.Lent
-use program.error.Outlived
-use program.error.ResultRule
-use program.error.SemaError
+use program.error.{Access, Ended, Lent, Outlived, ResultRule, SemaError}
 use program.generic_param.ParamOrigin
-use program.regions.declared_regions
-use program.regions.given_variances
-use program.regions.handed_params
-use program.regions.nested_regions
-use program.regions.params_in
-use program.regions.region_count
-use program.regions.region_variances
-use program.signature.ImplResult
-use program.signature.ResultSource
-use program.signature.Signature
+use program.regions.{
+    declared_regions, given_variances, handed_params, nested_regions, params_in, region_count,
+    region_variances,
+}
+use program.signature.{ImplResult, ResultSource, Signature}
 use program.specialize.specialized
-use program.ty.Arg
-use program.ty.FnTy
-use program.ty.TyKind
+use program.ty.{Arg, FnTy, TyKind}
 use program.used_effect.operation_of
 use source_file.SourceFile
 use span.Location
 use std.alloc.Heap
-use std.cmp.Eq
-use std.cmp.min
+use std.cmp.{Eq, min}
 use std.iter.Iterator
 use std.map.Map
 use std.marker.Copy
 use std.mem.replace
-use std.panic.assert
-use std.panic.panic
+use std.panic.{assert, panic}
 use std.vec.Vec
 use table.Table
 

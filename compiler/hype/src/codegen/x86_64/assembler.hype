@@ -1,71 +1,33 @@
-use codegen.arguments.Convention
-use codegen.arguments.Registers
-use codegen.arguments.StackSlots
+use codegen.arguments.{Convention, Registers, StackSlots}
 use codegen.checks.Site
-use codegen.code.Code
-use codegen.code.Label
+use codegen.code.{Code, Label}
 use codegen.extension.Extension
-use codegen.float_bounds.FloatBounds
-use codegen.float_bounds.Least
-use codegen.float_bounds.pow2
+use codegen.float_bounds.{FloatBounds, Least, pow2}
 use codegen.frame.RECORD_SIZE
-use codegen.macro_assembler.MacroAssembler
-use codegen.macro_assembler.Mem
-use codegen.macro_assembler.Parts
-use codegen.macro_assembler.Status
-use codegen.names.Name
-use codegen.names.Names
-use codegen.reg.FpReg
-use codegen.reg.Reg
+use codegen.macro_assembler.{MacroAssembler, Mem, Parts, Status}
+use codegen.names.{Name, Names}
+use codegen.reg.{FpReg, Reg}
 use codegen.system.System
 use codegen.width.Width
 use codegen.x86_64.encoding.is_imm32
-use codegen.x86_64.inst.Address
-use codegen.x86_64.inst.BinaryOp
-use codegen.x86_64.inst.Cond
-use codegen.x86_64.inst.FloatOp
-use codegen.x86_64.inst.FloatSize
-use codegen.x86_64.inst.Inst
-use codegen.x86_64.inst.ShiftOp
-use codegen.x86_64.inst.UnaryOp
-use codegen.x86_64.reg.R10
-use codegen.x86_64.reg.R11
-use codegen.x86_64.reg.R12
-use codegen.x86_64.reg.R13
-use codegen.x86_64.reg.R14
-use codegen.x86_64.reg.R15
-use codegen.x86_64.reg.R8
-use codegen.x86_64.reg.R9
-use codegen.x86_64.reg.RAX
-use codegen.x86_64.reg.RBP
-use codegen.x86_64.reg.RBX
-use codegen.x86_64.reg.RCX
-use codegen.x86_64.reg.RDI
-use codegen.x86_64.reg.RDX
-use codegen.x86_64.reg.RSI
-use codegen.x86_64.reg.RSP
-use codegen.x86_64.reg.XMM0
-use codegen.x86_64.reg.XMM1
-use codegen.x86_64.runtime.Runtime
-use codegen.x86_64.runtime.linux
+use codegen.x86_64.inst.{Address, BinaryOp, Cond, FloatOp, FloatSize, Inst, ShiftOp, UnaryOp}
+use codegen.x86_64.reg.{
+    R10, R11, R12, R13, R14, R15, R8, R9, RAX, RBP, RBX, RCX, RDI, RDX, RSI, RSP, XMM0, XMM1,
+}
+use codegen.x86_64.runtime.{Runtime, linux}
 use id.Id
 use link.file.put_u32_at
 use link.relocation.RelocationKind
 use mir.Step
-use number_type.FloatType
-use number_type.IntType
-use number_type.NumberType
-use number_type.Signedness
+use number_type.{FloatType, IntType, NumberType, Signedness}
 use std.alloc.Heap
 use std.marker.Copy
-use std.panic.assert
-use std.panic.panic
+use std.panic.{assert, panic}
 use std.vec.Vec
 use value.bin_op.BinOp
 use value.conversion.ConvertTy
 use value.panic_kind.PanicKind
-use value.scalar.CHAR_NUMBER
-use value.scalar.Scalar
+use value.scalar.{CHAR_NUMBER, Scalar}
 use value.un_op.UnOp
 
 /// The instructions of one function, and the branches in them that wait for their labels.

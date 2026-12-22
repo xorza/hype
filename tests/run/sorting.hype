@@ -4,11 +4,9 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // Slices put in order: equal values stay as they came, whatever the length.
 use std.alloc.Heap
-use std.cmp.Ord
-use std.cmp.Ordering
+use std.cmp.{Ord, Ordering}
 use std.marker.Copy
-use std.out.Out
-use std.out.print
+use std.out.{Out, print}
 use std.string.String
 use std.vec.Vec
 

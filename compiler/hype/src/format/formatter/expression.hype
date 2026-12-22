@@ -1,28 +1,12 @@
-use format.formatter.Formatter
-use format.formatter.Place
-use format.formatter.item.annotation
-use format.formatter.item.assigned
-use format.formatter.item.is_item
-use format.formatter.item.item
-use format.formatter.item.signature_end
-use format.formatter.list.Brackets
-use format.formatter.list.Items
-use format.formatter.list.comma_items
-use format.formatter.list.comma_list
-use format.formatter.list.empty
-use format.formatter.list.end_list
-use format.formatter.list.start_list
-use format.layout.Mark
-use format.layout.Op
-use node.BinaryOp
-use node.Node
-use node.NodeId
-use node.NodeList
+use format.formatter.{Formatter, Place}
+use format.formatter.item.{annotation, assigned, is_item, item, signature_end}
+use format.formatter.list.{Brackets, Items, comma_items, comma_list, empty, end_list, start_list}
+use format.layout.{Mark, Op}
+use node.{BinaryOp, Node, NodeId, NodeList}
 use std.cmp.Eq
 use std.marker.Copy
 use std.panic.panic
-use token.TokenId
-use token.TokenKind
+use token.{TokenId, TokenKind}
 use tokens.token_text
 
 /// How far the lines of a sum of terms stand in after the first.

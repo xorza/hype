@@ -1,18 +1,13 @@
 //! The functions of the library's traits that the compiler supplies for its own types.
 
-use number_type.FloatType
-use number_type.IntType
-use number_type.Signedness
-use program.lang.LangItem
-use program.lang.PieceKind
+use number_type.{FloatType, IntType, Signedness}
+use program.lang.{LangItem, PieceKind}
 use program.ty.TyKind
 use std.cmp.Eq
 use std.iter.Iterator
 use std.marker.Copy
-use std.panic.assert
-use std.panic.assert_eq
-use value.bin_op.BinOp
-use value.bin_op.Operands
+use std.panic.{assert, assert_eq}
+use value.bin_op.{BinOp, Operands}
 
 /// A function of a library's trait that the compiler supplies for a number or a `bool`, which
 /// has the trait with no impl, as rustc gives a tuple `Clone`. An operator calls most of them,

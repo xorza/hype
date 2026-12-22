@@ -1,29 +1,18 @@
 //! What the compiler knows of each lang item: how it is named and the shape it has.
 
-use id.Id
-use id.Run
-use id.items_of
+use id.{Id, Run, items_of}
 use interner.StrInterner
 use node.Mutability
-use number_type.BitWidth
-use number_type.FloatType
-use number_type.IntType
-use number_type.Signedness
-use number_type.U64
-use number_type.U8
+use number_type.{BitWidth, FloatType, IntType, Signedness, U64, U8}
 use program.def.DefKind
-use program.lang.LANG_ITEMS
-use program.lang.LangItem
+use program.lang.{LANG_ITEMS, LangItem}
 use program.lang_operator.LangOperator
 use std.alloc.Heap
 use std.cmp.Eq
-use std.fmt.Show
-use std.fmt.Writer
+use std.fmt.{Show, Writer}
 use std.iter.Iterator
 use std.marker.Copy
-use std.panic.assert
-use std.panic.assert_eq
-use std.panic.panic
+use std.panic.{assert, assert_eq, panic}
 use std.string.String
 use std.vec.Vec
 use table.Table

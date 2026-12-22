@@ -2,36 +2,14 @@
 //! between two registers, that of a load is the one it does not give, and reads back as.
 
 use codegen.extension.Extension
-use codegen.reg.FpReg
-use codegen.reg.Reg
+use codegen.reg.{FpReg, Reg}
 use codegen.width.Width
-use codegen.x86_64.inst.Address
-use codegen.x86_64.inst.BinaryOp
-use codegen.x86_64.inst.Cond
-use codegen.x86_64.inst.FloatOp
-use codegen.x86_64.inst.FloatSize
-use codegen.x86_64.inst.Inst
-use codegen.x86_64.inst.ShiftOp
-use codegen.x86_64.inst.UnaryOp
-use codegen.x86_64.reg.R10
-use codegen.x86_64.reg.R12
-use codegen.x86_64.reg.R13
-use codegen.x86_64.reg.R14
-use codegen.x86_64.reg.R15
-use codegen.x86_64.reg.R8
-use codegen.x86_64.reg.R9
-use codegen.x86_64.reg.RAX
-use codegen.x86_64.reg.RBP
-use codegen.x86_64.reg.RBX
-use codegen.x86_64.reg.RCX
-use codegen.x86_64.reg.RDI
-use codegen.x86_64.reg.RSI
-use codegen.x86_64.reg.RSP
-use codegen.x86_64.reg.XMM0
-use codegen.x86_64.reg.XMM1
+use codegen.x86_64.inst.{Address, BinaryOp, Cond, FloatOp, FloatSize, Inst, ShiftOp, UnaryOp}
+use codegen.x86_64.reg.{
+    R10, R12, R13, R14, R15, R8, R9, RAX, RBP, RBX, RCX, RDI, RSI, RSP, XMM0, XMM1,
+}
 use std.alloc.Heap
-use std.panic.assert_eq
-use std.panic.panic
+use std.panic.{assert_eq, panic}
 use std.string.String
 use std.vec.Vec
 

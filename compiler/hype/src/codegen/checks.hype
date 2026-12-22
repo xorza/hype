@@ -1,5 +1,4 @@
-use codegen.code.Code
-use codegen.code.Label
+use codegen.code.{Code, Label}
 use node.NodeId
 use std.alloc.Heap
 use std.marker.Copy

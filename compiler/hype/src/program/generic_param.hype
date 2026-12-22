@@ -3,8 +3,7 @@ use node.NodeId
 use number_type.IntType
 use program.lazy.Lazy
 use program.reported.Reported
-use program.ty.Marks
-use program.ty.TyKind
+use program.ty.{Marks, TyKind}
 use std.cmp.Eq
 use std.marker.Copy
 

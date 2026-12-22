@@ -1,14 +1,10 @@
 //! What is wrong with a text, as a reader sees it.
 
 use id.Id
-use source_file.SourceFile
-use source_file.file_of
-use span.Location
-use span.Span
+use source_file.{SourceFile, file_of}
+use span.{Location, Span}
 use std.alloc.Heap
-use std.cmp.Eq
-use std.cmp.Ord
-use std.cmp.Ordering
+use std.cmp.{Eq, Ord, Ordering}
 use std.iter.Iterator
 use std.marker.Copy
 use std.panic.assert_eq

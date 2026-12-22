@@ -1,18 +1,14 @@
 use codegen.arguments.Convention
 use codegen.checks.Site
-use codegen.code.Code
-use codegen.code.Label
+use codegen.code.{Code, Label}
 use codegen.extension.Extension
-use codegen.names.Name
-use codegen.names.Names
+use codegen.names.{Name, Names}
 use codegen.reg.Reg
 use codegen.system.System
 use codegen.width.Width
 use id.Id
 use mir.Step
-use number_type.FloatType
-use number_type.IntType
-use number_type.NumberType
+use number_type.{FloatType, IntType, NumberType}
 use std.alloc.Heap
 use std.cmp.Eq
 use std.marker.Copy

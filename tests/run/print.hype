@@ -8,8 +8,7 @@ dependencies = (std: (path: "../library/std"))
 use std.alloc.Heap
 use std.io_error.IoError
 use std.marker.Sync
-use std.out.Out
-use std.out.print
+use std.out.{Out, print}
 use std.string.String
 
 struct Written { count: *mut usize, longest: *mut usize }

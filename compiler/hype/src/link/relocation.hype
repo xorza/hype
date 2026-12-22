@@ -1,8 +1,6 @@
 use id.Id
 use link.error.LinkError
-use link.object.Datum
-use link.object.Function
-use link.object.Import
+use link.object.{Datum, Function, Import}
 use std.cmp.Eq
 use std.marker.Copy
 use std.panic.assert

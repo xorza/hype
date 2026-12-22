@@ -3,15 +3,9 @@
 
 use marker.Copy
 use mem.size_of
-use panic.assert
-use panic.assert_eq
-use panic.panic
+use panic.{assert, assert_eq, panic}
 use platform.system
-use pool.PAGE
-use pool.Pages
-use pool.Pool
-use pool.RUN
-use pool.is_large
+use pool.{PAGE, Pages, Pool, RUN, is_large}
 
 /// How many pools there are, a power of two.
 pub comptime COUNT = 64_usize

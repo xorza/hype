@@ -1,6 +1,5 @@
 use id.Id
-use node.Node
-use node.NodeId
+use node.{Node, NodeId}
 use program.Program
 use program.deprecated.is_deprecated
 use program.error.SemaError

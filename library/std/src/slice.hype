@@ -1,10 +1,7 @@
 //! Values of one type, one after another: a slice, `[T]`, and an array, `Array[T, N]`.
 
-use cmp.Eq
-use cmp.Ord
-use cmp.Ordering
-use iter.IntoIterator
-use iter.Iterator
+use cmp.{Eq, Ord, Ordering}
+use iter.{IntoIterator, Iterator}
 use sort
 
 @lang

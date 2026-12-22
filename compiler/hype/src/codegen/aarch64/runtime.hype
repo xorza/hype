@@ -3,31 +3,16 @@
 //! its own way: a file here a system, with the same two functions.
 
 use codegen.aarch64.assembler.A64Assembler
-use codegen.aarch64.inst.BinaryOp
-use codegen.aarch64.inst.Cond
-use codegen.aarch64.inst.Inst
-use codegen.aarch64.inst.cmp_imm
-use codegen.aarch64.inst.mov
-use codegen.aarch64.reg.SP
-use codegen.aarch64.reg.X0
-use codegen.aarch64.reg.X1
-use codegen.aarch64.reg.X19
-use codegen.aarch64.reg.X2
-use codegen.aarch64.reg.X20
-use codegen.aarch64.reg.X9
-use codegen.aarch64.runtime.linux
-use codegen.aarch64.runtime.macos
-use codegen.macro_assembler.MacroAssembler
-use codegen.macro_assembler.Mem
-use codegen.macro_assembler.Status
-use codegen.names.Name
-use codegen.names.Names
+use codegen.aarch64.inst.{BinaryOp, Cond, Inst, cmp_imm, mov}
+use codegen.aarch64.reg.{SP, X0, X1, X19, X2, X20, X9}
+use codegen.aarch64.runtime.{linux, macos}
+use codegen.macro_assembler.{MacroAssembler, Mem, Status}
+use codegen.names.{Name, Names}
 use codegen.reg.Reg
 use codegen.system.System
 use codegen.width.Width
 use id.Id
-use std.panic.assert
-use std.panic.panic
+use std.panic.{assert, panic}
 
 /// One function of the runtime as it is written.
 pub struct Runtime { pub asm: &mut A64Assembler, pub names: &mut Names, pub system: System }

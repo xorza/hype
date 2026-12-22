@@ -1,42 +1,24 @@
-use check.Checker
-use check.Expect
+use check.{Checker, Expect}
 use check.literal.constant
 use check.marker.marker_value
 use hir.Expr
-use id.Id
-use id.Run
-use machine.ExternCall
-use machine.Machine
-use machine.Outcome
-use machine.Returned
+use id.{Id, Run}
+use machine.{ExternCall, Machine, Outcome, Returned}
 use mir.Mir
-use node.Node
-use node.NodeId
-use node.Safety
-use program.COMPTIME_CALLS_MAX
-use program.NO_ARGS
-use program.NO_EFFECTS
-use program.NO_GIVEN
-use program.Program
-use program.comptime_value.Comptime
-use program.comptime_value.ComptimeValue
-use program.comptime_value.Global
+use node.{Node, NodeId, Safety}
+use program.{COMPTIME_CALLS_MAX, NO_ARGS, NO_EFFECTS, NO_GIVEN, Program}
+use program.comptime_value.{Comptime, ComptimeValue, Global}
 use program.def.Def
 use program.error.SemaError
 use program.instance.Instance
-use program.instances.RunBy
-use program.instances.reach_instances
+use program.instances.{RunBy, reach_instances}
 use program.names.run_place
 use program.reflected.Reflected
 use program.reported.Reported
-use program.signature.Arity
-use program.signature.Signature
+use program.signature.{Arity, Signature}
 use program.ty.TyKind
-use resolve.Local
-use resolve.Resolver
-use resolve.reflection.holds
-use resolve.reflection.reflected
-use resolve.types
+use resolve.{Local, Resolver, types}
+use resolve.reflection.{holds, reflected}
 use std.alloc.Heap
 use std.cmp.min
 use std.panic.panic

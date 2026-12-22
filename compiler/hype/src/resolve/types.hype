@@ -1,29 +1,16 @@
 //! The type a type expression names.
 
 use check.literal.marks
-use id.Id
-use id.Run
-use node.Asyncness
-use node.Mutability
-use node.Node
-use node.NodeId
-use node.NodeList
-use node.UnaryOp
-use node.Visibility
+use id.{Id, Run}
+use node.{Asyncness, Mutability, Node, NodeId, NodeList, UnaryOp, Visibility}
 use number_literal.NumberLiteral
-use number_type.IntType
-use number_type.NumberType
+use number_type.{IntType, NumberType}
 use program.NO_GIVEN
 use program.builtin.Builtin
 use program.comptime_value.ComptimeValue
-use program.def.Def
-use program.def.DefKind
-use program.error.ArgOf
-use program.error.Expected
-use program.error.SemaError
-use program.generic_param.GenericKind
-use program.generic_param.GenericParam
-use program.generic_param.TyDefault
+use program.def.{Def, DefKind}
+use program.error.{ArgOf, Expected, SemaError}
+use program.generic_param.{GenericKind, GenericParam, TyDefault}
 use program.impl_block.Owner
 use program.lang.LangItem
 use program.lazy.Lazy
@@ -32,37 +19,18 @@ use program.reflected.Reflected
 use program.regions.gives_param
 use program.reported.Reported
 use program.subst.subst
-use program.ty.Arg
-use program.ty.DynTy
-use program.ty.FnTy
-use program.ty.NO_MARKS
-use program.ty.NO_THREADS
-use program.ty.ParamTy
-use program.ty.ThreadMarks
-use program.ty.ThreadTrait
-use program.ty.TupleField
-use program.ty.TyKind
+use program.ty.{
+    Arg, DynTy, FnTy, NO_MARKS, NO_THREADS, ParamTy, ThreadMarks, ThreadTrait, TupleField, TyKind,
+}
 use program.used_effect.effect_pair
-use resolve.Behind
-use resolve.Local
-use resolve.MarkedArg
-use resolve.Named
-use resolve.Resolver
-use resolve.SelfOf
-use resolve.Wanted
-use resolve.effect_uses
-use resolve.effect_uses.UsesOf
-use resolve.effect_uses.used_effects
+use resolve.{Behind, Local, MarkedArg, Named, Resolver, SelfOf, Wanted, effect_uses, types}
+use resolve.effect_uses.{UsesOf, used_effects}
 use resolve.reflection.reflected_ty
-use resolve.traits.assoc_ty
-use resolve.traits.trait_written
-use resolve.types
+use resolve.traits.{assoc_ty, trait_written}
 use std.iter.Iterator
-use std.panic.assert
-use std.panic.panic
+use std.panic.{assert, panic}
 use std.vec.Vec
-use value.Value
-use value.int_value
+use value.{Value, int_value}
 
 /// The type written at `node`, in what something of `visibility` declares: a `pub`
 /// item's parameter, result or `pub` field, which names only `pub` types, or anything

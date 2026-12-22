@@ -3,8 +3,7 @@ name = "corpus.edges"
 dependencies = (std: (path: "../library/std"))
 //- main
 // What the instructions of one architecture or another do apart at the ends of a type.
-use std.out.Out
-use std.out.print
+use std.out.{Out, print}
 
 fn div_i8(a: i8, b: i8) -> i8 {
     a / b

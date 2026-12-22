@@ -19,22 +19,12 @@
 //! [x64 exception handling](https://learn.microsoft.com/en-us/cpp/build/exception-handling-x64).
 
 use id.Id
-use link.dwarf
+use link.{dwarf, pdb}
 use link.error.LinkError
-use link.file.File
-use link.file.next_multiple
-use link.file.put_u32_at
+use link.file.{File, next_multiple, put_u32_at}
 use link.linked.Linked
-use link.object.ALIGN_MAX
-use link.object.Addresses
-use link.object.DatumKind
-use link.object.Function
-use link.object.Object
-use link.object.SLOT_LEN
-use link.pdb
-use link.pdb.AGE
-use link.pdb.ID_LEN
-use link.pdb.Pdb
+use link.object.{ALIGN_MAX, Addresses, DatumKind, Function, Object, SLOT_LEN}
+use link.pdb.{AGE, ID_LEN, Pdb}
 use link.sha256.digest
 use std.alloc.Heap
 use std.marker.Copy

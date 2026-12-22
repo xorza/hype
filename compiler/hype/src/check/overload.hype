@@ -2,43 +2,29 @@
 //! that the operator stands for, its lang item. A number's, a `char`'s and a `bool`'s stay the compiler's.
 
 use check
-use check.Change
-use check.Checker
-use check.Expect
+use check.{Change, Checker, Expect}
 use check.call.declared
-use check.fit.given
-use check.fit.held_to
-use check.place.changeable
-use check.place.place
+use check.fit.{given, held_to}
+use check.place.{changeable, place}
 use check.traits.oblige
-use hir.Borrow
-use hir.Expr
+use hir.{Borrow, Expr}
 use id.Id
-use node.Mutability
-use node.NodeId
-use program.def.Def
-use program.def.Parent
-use program.error.LangUse
-use program.error.SemaError
+use node.{Mutability, NodeId}
+use program.def.{Def, Parent}
+use program.error.{LangUse, SemaError}
 use program.lang.LangItem
-use program.lang_operator.LangOperator
-use program.lang_operator.OperatorMethod
+use program.lang_operator.{LangOperator, OperatorMethod}
 use program.member_key.MemberKey
 use program.reported.Reported
-use program.solve.fits_impl_self
-use program.solve.impls_of
-use program.solve.solve
+use program.solve.{fits_impl_self, impls_of, solve}
 use program.subst.is_concrete
 use program.trait_ref.TraitRef
-use program.ty.Arg
-use program.ty.TyKind
-use program.ty.VarKind
+use program.ty.{Arg, TyKind, VarKind}
 use resolve.lang.lang_def
 use resolve.signatures.signature
 use resolve.types.reference
 use std.iter.Iterator
-use std.panic.assert
-use std.panic.panic
+use std.panic.{assert, panic}
 use std.vec.Vec
 use value.bin_op.BinOp
 

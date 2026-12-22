@@ -1,5 +1,4 @@
-use id.Id
-use id.Run
+use id.{Id, Run}
 use program.def.Def
 use program.ty.TyKind
 use std.cmp.Eq

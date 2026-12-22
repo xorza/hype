@@ -14,8 +14,7 @@ use program.instance.Instance
 use std.alloc.Heap
 use std.panic.assert
 use std.threads.Threads
-use target.Arch
-use target.Os
+use target.{Arch, Os}
 
 /// The code of a program that starts at `entry`, its `main`, for the target it is checked
 /// for. For a program that is checked and has no error.

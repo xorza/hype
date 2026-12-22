@@ -8,14 +8,10 @@ use program.adt_region.DeclaredRegion
 use program.def.Parent
 use program.impl_block.ImplBlock
 use program.member_key.ImplItemKey
-use program.regions.declared_regions
-use program.regions.region_count
+use program.regions.{declared_regions, region_count}
 use program.solve.match_impl
-use program.ty.Arg
-use program.ty.AssocTy
-use program.ty.TyKind
-use std.cmp.Eq
-use std.cmp.min
+use program.ty.{Arg, AssocTy, TyKind}
+use std.cmp.{Eq, min}
 use std.iter.Iterator
 use std.marker.Copy
 use std.panic.panic

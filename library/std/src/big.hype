@@ -1,8 +1,7 @@
 //! A whole number of any size its words hold.
 
 use marker.Copy
-use panic.assert
-use panic.assert_eq
+use panic.{assert, assert_eq}
 
 /// A whole number below `2^(32 * N)`, its lowest word first. A result that is not below it is a
 /// panic.

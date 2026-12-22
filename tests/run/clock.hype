@@ -4,11 +4,8 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // The library's `Clock`: the system's does not go back, and one in its place says what it is
 // told.
-use std.clock.Clock
-use std.clock.Duration
-use std.clock.Instant
-use std.out.Out
-use std.out.print
+use std.clock.{Clock, Duration, Instant}
+use std.out.{Out, print}
 
 fn say(x: i64) uses impl Out {
     print(x)

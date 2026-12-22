@@ -4,40 +4,28 @@
 //! as rustc finds them: a pattern is useful after others where some value matches it and
 //! none of them.
 
-use hir.Expr
-use hir.Pat
-use id.Id
-use id.Run
-use id.items_of
+use hir.{Expr, Pat}
+use id.{Id, Run, items_of}
 use list_pool.ListPool
-use number_type.FloatType
-use number_type.IntType
+use number_type.{FloatType, IntType}
 use program.Program
-use program.adt.adt_fields
-use program.adt.field_count
-use program.adt.field_name
-use program.adt.field_ty
-use program.adt.variant_field_ty
-use program.adt.variant_fields
-use program.adt.variant_name
-use program.adt.variants_of
+use program.adt.{
+    adt_fields, field_count, field_name, field_ty, variant_field_ty, variant_fields, variant_name,
+    variants_of,
+}
 use program.def.DefKind
 use program.ty.TyKind
 use std.alloc.Heap
-use std.cmp.Eq
-use std.cmp.max
+use std.cmp.{Eq, max}
 use std.float.f64_of
 use std.iter.Iterator
 use std.marker.Copy
-use std.panic.assert
-use std.panic.panic
+use std.panic.{assert, panic}
 use std.string.String
 use std.vec.Vec
-use table.SideTable
-use table.Table
+use table.{SideTable, Table}
 use value
-use value.Value
-use value.int
+use value.{Value, int}
 use value.int.Number
 
 /// The most cases the sides of `|` in one pattern make, each a choice of a side of every

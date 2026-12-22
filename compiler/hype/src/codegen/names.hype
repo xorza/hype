@@ -11,8 +11,7 @@ use program.intrinsic.Intrinsic
 use program.names.panic_line
 use program.vtable.VTable
 use source_file.SourceFile
-use span.Location
-use span.Span
+use span.{Location, Span}
 use std.alloc.Heap
 use std.cmp.Eq
 use std.hash.Hash

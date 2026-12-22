@@ -1,31 +1,14 @@
-use id.Id
-use id.Run
-use id.items_of
-use mir.Local
-use mir.Mir
-use mir.Operand
-use mir.Place
-use mir.Point
-use mir.Projection
-use mir.Rvalue
-use mir.Statement
-use mir.Terminator
+use id.{Id, Run, items_of}
+use mir.{Local, Mir, Operand, Place, Point, Projection, Rvalue, Statement, Terminator}
 use std.alloc.Heap
-use std.cmp.Eq
-use std.cmp.Ord
-use std.cmp.Ordering
-use std.cmp.min
+use std.cmp.{Eq, Ord, Ordering, min}
 use std.hash.Hash
-use std.iter.IntoIterator
-use std.iter.Iterator
+use std.iter.{IntoIterator, Iterator}
 use std.map.Map
 use std.marker.Copy
-use std.panic.assert
-use std.panic.assert_eq
-use std.panic.panic
+use std.panic.{assert, assert_eq, panic}
 use std.vec.Vec
-use table.Ids
-use table.Table
+use table.{Ids, Table}
 
 /// A place a body may move a value out of by itself: a local, or a part that some statement
 /// moves or takes apart, and each part on the way to one. A part is a field, or a field of a

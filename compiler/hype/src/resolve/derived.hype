@@ -1,42 +1,24 @@
 //! The members of a derived struct, one with a `comptime if` or a `comptime for` in its body: as
 //! they are declared, and as the fields of one type of it.
 
-use id.Id
-use id.Run
-use node.Node
-use node.NodeId
-use node.NodeList
-use node.Visibility
+use id.{Id, Run}
+use node.{Node, NodeId, NodeList, Visibility}
 use program.adt.variant_field_index
 use program.adt_region.DeclaredRegion
 use program.def.Def
 use program.error.SemaError
 use program.field.Field
 use program.member_key.MemberKey
-use program.reflected.FieldsIn
-use program.reflected.Reflected
-use program.regions.arg_regions
-use program.regions.declared_regions
-use program.regions.field_regions
-use program.regions.region_count
+use program.reflected.{FieldsIn, Reflected}
+use program.regions.{arg_regions, declared_regions, field_regions, region_count}
 use program.reported.Reported
 use program.shape.ShapeRegions
-use program.ty.Arg
-use program.ty.TyKind
-use resolve.Local
-use resolve.Resolver
-use resolve.adts.each_member
-use resolve.adts.member_markers
-use resolve.adts.stored_ty
-use resolve.reflection.Turns
-use resolve.reflection.field_type
-use resolve.reflection.holds
-use resolve.reflection.reflected
-use resolve.reflection.turns
-use resolve.types
+use program.ty.{Arg, TyKind}
+use resolve.{Local, Resolver, types}
+use resolve.adts.{each_member, member_markers, stored_ty}
+use resolve.reflection.{Turns, field_type, holds, reflected, turns}
 use std.mem.replace
-use std.panic.assert
-use std.panic.panic
+use std.panic.{assert, panic}
 use std.vec.Vec
 
 /// What reading the fields of one type of a derived struct holds.

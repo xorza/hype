@@ -2,25 +2,16 @@
 //! comment is written where it stands among them; only a list's last comma is not.
 
 use ast.Ast
-use format.formatter.item.assigned
-use format.formatter.item.file
-use format.formatter.item.item
+use format.formatter.item.{assigned, file, item}
 use format.gap.Gap
-use format.layout.GroupKind
-use format.layout.Layout
-use format.layout.Mark
-use format.layout.Op
-use node.Node
-use node.NodeId
-use node.NodeList
+use format.layout.{GroupKind, Layout, Mark, Op}
+use node.{Node, NodeId, NodeList}
 use std.alloc.Heap
 use std.cmp.Eq
 use std.marker.Copy
-use std.panic.assert
-use std.panic.panic
+use std.panic.{assert, panic}
 use std.vec.Vec
-use token.TokenId
-use token.TokenKind
+use token.{TokenId, TokenKind}
 
 /// One walk over a tree.
 pub struct Formatter {

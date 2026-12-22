@@ -581,8 +581,7 @@ impl<'a> Parser<'a> {
             }
             T::KwUse => {
                 self.bump();
-                let path = self.postfix();
-                self.finish(start, Node::Use { path })
+                self.use_path(start)
             }
             T::KwComptime if !matches!(self.nth(1), T::KwIf | T::KwFor) => {
                 self.comptime_let(start, marks, visibility)
@@ -593,6 +592,44 @@ impl<'a> Parser<'a> {
                 self.error_line(start)
             }
         }
+    }
+
+    /// What follows `use`: names with dots between them, the last of which may be several in braces.
+    fn use_path(&mut self, start: u32) -> NodeId {
+        let Some(name) = self.name() else {
+            return self.error_line(start);
+        };
+        let mut path = self.finish(name.index(), Node::Name);
+        let mut names = NodeList::EMPTY;
+        while self.eat(T::Dot) {
+            if self.at(T::LBrace) {
+                if self.nth(1) == T::RBrace {
+                    self.bump();
+                    self.expected(Expected::Token(T::Ident));
+                    self.bump();
+                } else {
+                    names = self.brace_list(Self::use_name);
+                }
+                break;
+            }
+            let Some(field) = self.name() else {
+                break;
+            };
+            path = self.finish(
+                name.index(),
+                Node::Field {
+                    base: path,
+                    name: field,
+                },
+            );
+        }
+        self.finish(start, Node::Use { path, names })
+    }
+
+    fn use_name(&mut self) -> NodeId {
+        let start = self.pos;
+        let node = self.name().map_or(Node::Error, |_| Node::Name);
+        self.finish(start, node)
     }
 
     /// An `Error` node for an item or a statement that cannot be read: the rest of its line.

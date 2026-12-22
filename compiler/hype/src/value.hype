@@ -2,28 +2,20 @@
 
 use id.Id
 use interner.StrInterner
-use number_type.FloatType
-use number_type.IntType
-use number_type.Signedness
+use number_type.{FloatType, IntType, Signedness}
 use std.alloc.Heap
 use std.cmp.Eq
 use std.float
-use std.float.f32_bits
-use std.float.f64_bits
-use std.float.f64_of
-use std.fmt.Show
-use std.fmt.Writer
+use std.float.{f32_bits, f64_bits, f64_of}
+use std.fmt.{Show, Writer}
 use std.hash.Hash
 use std.iter.Iterator
 use std.marker.Copy
 use std.number.Parse
-use std.panic.assert
-use std.panic.assert_eq
-use std.panic.panic
+use std.panic.{assert, assert_eq, panic}
 use std.string.String
 use value.int
-use value.int.Number
-use value.int.named
+use value.int.{Number, named}
 use width
 
 /// A value known when the program is compiled. Interned, so equal values are one id.

@@ -3,18 +3,12 @@
 //! what it is passed there, and takes its first arguments in `rcx`, `rdx`, `r8` and `r9`.
 
 use codegen.extension.Extension
-use codegen.macro_assembler.MacroAssembler
-use codegen.macro_assembler.Mem
+use codegen.macro_assembler.{MacroAssembler, Mem}
 use codegen.names.Names
 use codegen.reg.Reg
 use codegen.width.Width
 use codegen.x86_64.assembler.X64Assembler
-use codegen.x86_64.reg.R8
-use codegen.x86_64.reg.R9
-use codegen.x86_64.reg.RAX
-use codegen.x86_64.reg.RCX
-use codegen.x86_64.reg.RDX
-use codegen.x86_64.reg.RSP
+use codegen.x86_64.reg.{R8, R9, RAX, RCX, RDX, RSP}
 
 /// The frame of a function that calls [`write_error`]: what the call has to itself, its fifth
 /// argument, and how many bytes it says were written.

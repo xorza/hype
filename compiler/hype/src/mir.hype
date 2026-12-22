@@ -1,51 +1,32 @@
 use hir.Borrow
-use id.Id
-use id.Run
+use id.{Id, Run}
 use interner.SliceInterner
 use node.NodeId
-use program.Program
-use program.adt.field_name
-use program.adt.field_ty
-use program.adt.variant_field_ty
-use program.adt.variant_fields
-use program.adt.variant_name
+use program.{Program, instances}
+use program.adt.{field_name, field_ty, variant_field_ty, variant_fields, variant_name}
 use program.closure.subst_fn
 use program.comptime_value.Global
 use program.def.Def
 use program.instance.Instance
-use program.instances
-use program.layouts.elem
-use program.layouts.range_ty
-use program.names.args_text
-use program.names.def_path
-use program.names.ty_name
-use program.names.typed_value_text
-use program.names.value_text
+use program.layouts.{elem, range_ty}
+use program.names.{args_text, def_path, ty_name, typed_value_text, value_text}
 use program.ownership.is_unsized
-use program.subst.subst
-use program.subst.subst_args
-use program.subst.subst_value
-use program.ty.Arg
-use program.ty.FnTy
-use program.ty.TyKind
+use program.subst.{subst, subst_args, subst_value}
+use program.ty.{Arg, FnTy, TyKind}
 use std.alloc.Heap
 use std.cmp.Eq
 use std.hash.Hash
 use std.iter.Iterator
 use std.marker.Copy
 use std.mem.replace
-use std.panic.assert
-use std.panic.panic
+use std.panic.{assert, panic}
 use std.string.String
 use std.vec.Vec
 use table.Table
-use value.Value
+use value.{Value, int}
 use value.bin_op.BinOp
-use value.conversion.Conversion
-use value.conversion.ConvertTy
-use value.int
-use value.int.Number
-use value.int.value
+use value.conversion.{Conversion, ConvertTy}
+use value.int.{Number, value}
 use value.panic_kind.PanicKind
 use value.un_op.UnOp
 

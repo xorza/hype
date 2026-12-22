@@ -1,40 +1,22 @@
 //! The generic parameters a definition declares, and their marks.
 
 use id.Run
-use node.Linkage
-use node.NO_NODES
-use node.Node
-use node.NodeId
-use node.NodeList
-use node.Passing
-use number_type.IntType
-use number_type.NumberType
+use node.{Linkage, NO_NODES, Node, NodeId, NodeList, Passing}
+use number_type.{IntType, NumberType}
 use program.builtin.Builtin
-use program.def.Def
-use program.def.Parent
+use program.def.{Def, Parent}
 use program.deprecated.is_deprecated
 use program.error.SemaError
-use program.generic_param.GenericKind
-use program.generic_param.GenericParam
-use program.generic_param.Held
-use program.generic_param.NOT_HELD
-use program.generic_param.ParamOrigin
-use program.generic_param.TyDefault
-use program.impl_block.ImplBlock
-use program.impl_block.ImplOf
+use program.generic_param.{GenericKind, GenericParam, Held, NOT_HELD, ParamOrigin, TyDefault}
+use program.impl_block.{ImplBlock, ImplOf}
 use program.lazy.Lazy
 use program.reported.Reported
-use program.ty.Closing
-use program.ty.Marks
-use program.ty.NO_MARKS
-use program.ty.Sizing
-use resolve.Defaults
-use resolve.Resolver
+use program.ty.{Closing, Marks, NO_MARKS, Sizing}
+use resolve.{Defaults, Resolver}
 use resolve.lang.is_lang
 use resolve.markers.refuse_marker
 use resolve.signatures.is_marker
-use std.panic.assert
-use std.panic.panic
+use std.panic.{assert, panic}
 use std.string.String
 
 /// Reads the generic parameters of every `impl` block and every definition, in their

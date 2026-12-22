@@ -1,17 +1,13 @@
 use ast.Ast
 use id.Id
 use interner.StrInterner
-use node.Node
-use node.NodeId
-use program.error.ManifestError
-use program.error.ManifestValue
-use program.error.SemaError
+use node.{Node, NodeId}
+use program.error.{ManifestError, ManifestValue, SemaError}
 use program.module.Module
 use program.package_name.PackageName
 use program.reported.Reported
 use source_file.SourceFile
-use span.Location
-use span.Span
+use span.{Location, Span}
 use std.alloc.Heap
 use std.cmp.Eq
 use std.iter.Iterator

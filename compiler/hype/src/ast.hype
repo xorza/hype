@@ -1,10 +1,7 @@
 //! The tree of a text.
 
 use error.SyntaxError
-use node.Node
-use node.NodeId
-use node.NodeList
-use node.Shown
+use node.{Node, NodeId, NodeList, Shown}
 use parser.Parser
 use span.Span
 use std.alloc.Heap
@@ -12,10 +9,8 @@ use std.cmp.Eq
 use std.panic.assert
 use std.string.String
 use std.vec.Vec
-use token.TokenId
-use token.TokenKind
-use tokens.Tokens
-use tokens.token_text
+use token.{TokenId, TokenKind}
+use tokens.{Tokens, token_text}
 
 /// The tree of one text, a column a field, with its tokens and everything wrong with it. The
 /// last node is the root, and no node stands deeper than 256 levels under it, so a walk may

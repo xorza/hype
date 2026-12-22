@@ -1,6 +1,5 @@
 use std.cmp.Eq
-use std.fmt.Show
-use std.fmt.Writer
+use std.fmt.{Show, Writer}
 use std.marker.Copy
 
 /// What no checked program does, and `unsafe` code did, but for [`Self::Relocked`].

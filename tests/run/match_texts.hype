@@ -4,8 +4,7 @@ unsafe = true
 dependencies = (std: (path: "../library/std"))
 //- main
 // A `match` on a text.
-use std.out.Out
-use std.out.print
+use std.out.{Out, print}
 use std.panic.assert_eq
 
 // Texts of one length, one the start of another, the empty one, and one past ASCII.

@@ -2,30 +2,17 @@
 //! the program starts, and what a panic runs. They ask the system to write and to end the
 //! program, each system in its own way: a file here a system, with the same functions.
 
-use codegen.macro_assembler.MacroAssembler
-use codegen.macro_assembler.Mem
-use codegen.macro_assembler.Status
-use codegen.names.Name
-use codegen.names.Names
+use codegen.macro_assembler.{MacroAssembler, Mem, Status}
+use codegen.names.{Name, Names}
 use codegen.reg.Reg
 use codegen.system.System
 use codegen.width.Width
 use codegen.x86_64.assembler.X64Assembler
-use codegen.x86_64.inst.BinaryOp
-use codegen.x86_64.inst.Cond
-use codegen.x86_64.inst.Inst
-use codegen.x86_64.reg.R12
-use codegen.x86_64.reg.RAX
-use codegen.x86_64.reg.RBX
-use codegen.x86_64.reg.RCX
-use codegen.x86_64.reg.RDI
-use codegen.x86_64.reg.RDX
-use codegen.x86_64.reg.RSI
-use codegen.x86_64.runtime.linux
-use codegen.x86_64.runtime.windows
+use codegen.x86_64.inst.{BinaryOp, Cond, Inst}
+use codegen.x86_64.reg.{R12, RAX, RBX, RCX, RDI, RDX, RSI}
+use codegen.x86_64.runtime.{linux, windows}
 use id.Id
-use std.panic.assert
-use std.panic.panic
+use std.panic.{assert, panic}
 
 /// One function of the runtime as it is written.
 pub struct Runtime { pub asm: &mut X64Assembler, pub names: &mut Names, pub system: System }

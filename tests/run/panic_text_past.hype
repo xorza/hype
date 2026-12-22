@@ -4,8 +4,7 @@ unsafe = true
 dependencies = (std: (path: "../library/std"))
 //- main
 // A part that ends past the text.
-use std.out.Out
-use std.out.print
+use std.out.{Out, print}
 
 fn part(text: &Str, start: usize, end: usize) -> &Str {
     &text[start..end]

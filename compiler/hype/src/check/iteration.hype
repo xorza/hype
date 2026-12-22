@@ -5,46 +5,28 @@
 //! operators are; any other value is iterated by the library's `Iterator`, or first made one
 //! by its `IntoIterator`.
 
-use check.Checker
-use check.Expect
-use check.Matched
-use check.fallible.ABSENT
-use check.fallible.PRESENT
-use check.fallible.fallible
-use check.fallible.variant_pat
+use check.{Checker, Expect, Matched, statement}
+use check.fallible.{ABSENT, PRESENT, fallible, variant_pat}
 use check.fit.known
 use check.literal.constant
-use check.overload.lang_call
-use check.overload.lang_method
-use check.pattern.Part
-use check.pattern.pattern_top
-use check.pattern.push_pat
-use check.pattern.scrutinee
+use check.overload.{lang_call, lang_method}
+use check.pattern.{Part, pattern_top, push_pat, scrutinee}
 use check.place.deref
-use check.statement
-use check.statement.held
-use check.statement.loop_body
-use hir.Binding
-use hir.Borrow
-use hir.Expr
-use hir.Pat
+use check.statement.{held, loop_body}
+use hir.{Binding, Borrow, Expr, Pat}
 use id.Id
-use node.Mutability
-use node.NodeId
+use node.{Mutability, NodeId}
 use number_type.IntType
-use program.error.LangUse
-use program.error.SemaError
+use program.error.{LangUse, SemaError}
 use program.lang.LangItem
 use program.solve.solve
 use program.trait_ref.TraitRef
-use program.ty.Arg
-use program.ty.TyKind
+use program.ty.{Arg, TyKind}
 use resolve.lang.lang_def
 use std.marker.Copy
 use std.panic.panic
-use value.Value
+use value.{Value, int_value}
 use value.bin_op.BinOp
-use value.int_value
 
 /// How a `for` loop goes through the value it is given.
 @derive(Copy)

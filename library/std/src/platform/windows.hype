@@ -6,13 +6,9 @@ use fs.OpenMode
 use io_error.IoError
 use iter.Iterator
 use panic.assert
-use platform.buffer.Buffer
-use platform.buffer.SIZE
-use platform.buffer.new_buffer
-use platform.kernel32
-use platform.utf16.Units
-use platform.utf16.Utf8Writer
-use platform.windows_start
+use platform.buffer.{Buffer, SIZE, new_buffer}
+use platform.{kernel32, windows_start}
+use platform.utf16.{Units, Utf8Writer}
 use ptr.from_address
 use slice
 

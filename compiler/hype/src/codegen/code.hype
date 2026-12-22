@@ -5,8 +5,7 @@ use link.relocation.RelocationKind
 use std.alloc.Heap
 use std.cmp.Eq
 use std.marker.Copy
-use std.panic.assert
-use std.panic.panic
+use std.panic.{assert, panic}
 use std.vec.Vec
 
 /// The code of one function as it is written: its bytes, the places in it a branch aims at,

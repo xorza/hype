@@ -3,22 +3,16 @@
 use ast.Ast
 use format.format
 use load_error.LoadError
-use package_files.folder_of
-use package_files.manifest
-use package_files.modules
-use package_files.read
+use package_files.{folder_of, manifest, modules, read}
 use std.alloc.Heap
 use std.cmp.Eq
-use std.fs.File
-use std.fs.Fs
-use std.fs.OpenMode
+use std.fs.{File, Fs, OpenMode}
 use std.io_error.IoError
 use std.marker.Copy
 use std.out.Out
 use std.string.String
 use std.vec.Vec
-use streams.print_all
-use streams.tell
+use streams.{print_all, tell}
 use syntax_errors.render_errors
 use table.Table
 

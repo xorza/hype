@@ -2,8 +2,7 @@
 name = "corpus.widths"
 dependencies = (std: (path: "../library/std"))
 //- main
-use std.out.Out
-use std.out.print
+use std.out.{Out, print}
 
 // Prints `id` where a check holds and `-id` where not.
 fn expect(ok: bool, id: i64) uses impl Out {

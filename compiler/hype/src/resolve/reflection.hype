@@ -2,36 +2,22 @@
 //! `comptime for` stands for.
 
 use id.Id
-use node.Node
-use node.NodeId
-use program.adt.field_count
-use program.adt.field_ty
-use program.adt.is_enum
-use program.adt.variant_field_ty
-use program.adt.variant_fields
-use program.adt.variant_symbol
+use node.{Node, NodeId}
+use program.adt.{field_count, field_ty, is_enum, variant_field_ty, variant_fields, variant_symbol}
 use program.builtin.Builtin
 use program.comptime_value.ComptimeValue
-use program.def.Def
-use program.def.DefKind
-use program.error.Reflecting
-use program.error.SemaError
+use program.def.{Def, DefKind}
+use program.error.{Reflecting, SemaError}
 use program.generic_param.GenericKind
 use program.names.ty_name
 use program.ownership.is_copy
-use program.reflected.FieldsIn
-use program.reflected.Reflected
-use program.reflected.reflected_symbol
+use program.reflected.{FieldsIn, Reflected, reflected_symbol}
 use program.reported.Reported
-use program.shape.is_derived
-use program.shape.shape
+use program.shape.{is_derived, shape}
 use program.subst.fill
-use program.ty.Arg
-use program.ty.TyKind
-use resolve.Local
-use resolve.Resolver
-use resolve.adts.enum_variants
-use resolve.adts.struct_fields
+use program.ty.{Arg, TyKind}
+use resolve.{Local, Resolver}
+use resolve.adts.{enum_variants, struct_fields}
 use resolve.types.not_a_type
 use std.cmp.Eq
 use std.marker.Copy

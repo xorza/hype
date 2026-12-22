@@ -1,11 +1,8 @@
 //! Time that passes, and nothing of the day or the year.
 
-use cmp.Eq
-use cmp.Ord
-use cmp.Ordering
+use cmp.{Eq, Ord, Ordering}
 use marker.Copy
-use ops.Add
-use ops.Sub
+use ops.{Add, Sub}
 use platform.system
 
 /// A clock that never goes back.

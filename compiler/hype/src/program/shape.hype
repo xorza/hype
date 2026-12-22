@@ -1,11 +1,9 @@
 //! What a struct whose body reflects, as `Columns[T]`, is made of for one list of arguments: its
 //! members say which fields it has only once they are known.
 
-use id.Id
-use id.Run
+use id.{Id, Run}
 use program.Program
-use program.adt.adt_fields
-use program.adt.fields
+use program.adt.{adt_fields, fields}
 use program.def.Def
 use program.error.SemaError
 use program.instance.Instance
@@ -14,13 +12,11 @@ use program.reported.Reported
 use program.specialize.InstanceErrors
 use program.subst.is_concrete
 use program.ty.TyKind
-use resolve.Resolver
-use resolve.derived
+use resolve.{Resolver, derived}
 use std.alloc.Heap
 use std.cmp.Eq
 use std.iter.Iterator
-use std.panic.assert
-use std.panic.panic
+use std.panic.{assert, panic}
 use std.vec.Vec
 
 /// The fields of one type of a derived struct.

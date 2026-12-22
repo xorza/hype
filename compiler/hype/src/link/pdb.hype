@@ -8,20 +8,14 @@
 
 use id.Id
 use link.error.LinkError
-use link.file.File
-use link.file.next_multiple
-use link.file.put_u32_at
-use link.file.u32_at
-use link.object.Function
-use link.object.Object
+use link.file.{File, next_multiple, put_u32_at, u32_at}
+use link.object.{Function, Object}
 use link.pdb.hash.hash
 use link.pdb.msf
-use link.pdb.symbol_table.SymbolRecord
-use link.pdb.symbol_table.symbol_table
+use link.pdb.symbol_table.{SymbolRecord, symbol_table}
 use link.row.Row
 use std.alloc.Heap
-use std.cmp.Ord
-use std.cmp.min
+use std.cmp.{Ord, min}
 use std.marker.Copy
 use std.panic.assert
 use std.vec.Vec

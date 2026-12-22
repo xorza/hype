@@ -2,8 +2,9 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use hype_collections::index;
-use hype_syntax::{Ast, Node, TokenKind};
+use hype_syntax::{Ast, Node, NodeId, TokenKind};
 
+use crate::formatter::used_names::UsedNames;
 use crate::gap::Gap;
 
 /// Holds `formatted` to say what `text` does, whose tree is `ast`.
@@ -29,10 +30,10 @@ pub(crate) fn assert_same(ast: &Ast, text: &str, formatted: &str) {
     assert_eq!(comments(ast, text), comments(&again, formatted));
 }
 
-/// The trees of a file's items, or of a manifest's lines, each run of neighbouring `use` lines
-/// in one order.
+/// The trees of a file's items, or of a manifest's lines. A run of neighbouring `use` lines is the
+/// paths they name, in one order.
 fn parts(ast: &Ast, text: &str) -> Vec<String> {
-    let dump = |&id: &_| {
+    let dump = |id: NodeId| {
         let mut dump = String::new();
         ast.dump(text, id, &mut dump);
         dump
@@ -42,10 +43,18 @@ fn parts(ast: &Ast, text: &str) -> Vec<String> {
         Node::Manifest { entries } => (&[][..], ast.list(entries)),
         _ => unreachable!("a root is a file or a manifest"),
     };
-    let mut parts: Vec<String> = docs.iter().chain(items).map(dump).collect();
-    for run in parts.chunk_by_mut(|a, b| a.starts_with("Use\n") && b.starts_with("Use\n")) {
-        run.sort_unstable();
+    let mut parts: Vec<String> = docs.iter().map(|&doc| dump(doc)).collect();
+    let mut run_start = parts.len();
+    for &item in items {
+        if let Some(names) = UsedNames::of(ast, item) {
+            parts.extend(names.paths(ast, text));
+        } else {
+            parts[run_start..].sort_unstable();
+            parts.push(dump(item));
+            run_start = parts.len();
+        }
     }
+    parts[run_start..].sort_unstable();
     parts
 }
 

@@ -1,50 +1,32 @@
 //! Where a package's program starts: its `main` or one of its tests, and what the result ends the
 //! program with.
 
-use id.Id
-use id.Run
+use id.{Id, Run}
 use mir.Mir
-use mir.operators.of_start
-use mir.operators.of_tests
-use node.Mutability
-use node.Passing
-use node.Visibility
+use mir.operators.{of_start, of_tests}
+use node.{Mutability, Passing, Visibility}
 use number_type.U8
-use program.NO_ARGS
-use program.NO_EFFECTS
-use program.Program
-use program.def.Def
-use program.def.DefKind
-use program.def.Parent
-use program.error.LangUse
-use program.error.SemaError
+use program.{NO_ARGS, NO_EFFECTS, Program}
+use program.def.{Def, DefKind, Parent}
+use program.error.{LangUse, SemaError}
 use program.instance.Instance
 use program.instances.instantiate
 use program.lang.LangItem
 use program.layouts.prepare
 use program.lazy.Lazy
-use program.names.args_ty
-use program.names.def_path
+use program.names.{args_ty, def_path}
 use program.ownership.is_must_close
 use program.signature.Signature
-use program.solve.self_arg
-use program.solve.solve
+use program.solve.{self_arg, solve}
 use program.trait_ref.TraitRef
-use program.ty.Arg
-use program.ty.DynTy
-use program.ty.NO_THREADS
-use program.ty.TyKind
-use program.used_effect.UsedEffect
-use program.used_effect.written_count
-use program.used_effect.written_generic_count
+use program.ty.{Arg, DynTy, NO_THREADS, TyKind}
+use program.used_effect.{UsedEffect, written_count, written_generic_count}
 use span.Location
 use std.cmp.Eq
-use std.fmt.Show
-use std.fmt.Writer
+use std.fmt.{Show, Writer}
 use std.iter.Iterator
 use std.marker.Copy
-use std.panic.assert
-use std.panic.panic
+use std.panic.{assert, panic}
 use std.string.String
 use std.vec.Vec
 use value.Value

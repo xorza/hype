@@ -1,18 +1,12 @@
 //! The files of a package, as they lie on the disk.
 
 use load_error.LoadError
-use program.module.EXTENSION
-use program.module.FOLDER
+use program.module.{EXTENSION, FOLDER}
 use source_file.SourceFile
 use std.alloc.Heap
-use std.fs.File
-use std.fs.Fs
-use std.fs.OpenMode
+use std.fs.{File, Fs, OpenMode}
 use std.io_error.IoError
-use std.path.extension
-use std.path.join
-use std.path.name
-use std.path.stem
+use std.path.{extension, join, name, stem}
 use std.string.String
 use std.vec.Vec
 

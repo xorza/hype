@@ -2,22 +2,15 @@
 //! `tests/run`, whose comptime values it does.
 
 use id.Id
-use machine.Machine
-use machine.Outcome
-use machine.STACK_BYTES_MAX
+use machine.{Machine, Outcome, STACK_BYTES_MAX}
 use program.Program
 use program.instance.Instance
 use program.instances.instance
-use program.tests.empty_program
-use program.tests.file
-use program.tests.rendered
+use program.tests.{empty_program, file, rendered}
 use source_file.SourceFile
-use span.Location
-use span.Span
+use span.{Location, Span}
 use std.alloc.Heap
-use std.panic.assert
-use std.panic.assert_eq
-use std.panic.panic
+use std.panic.{assert, assert_eq, panic}
 use std.string.String
 use target.Target
 use value.panic_kind.PanicKind

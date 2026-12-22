@@ -1,0 +1,17 @@
+use
+use 5
+use player.spawn()
+use player.
+use .player
+use player..spawn
+use player.{}
+use player.{Player spawn}
+use player.{Player,, spawn}
+use player.{map.Tile, spawn}
+use player.*
+use player.{*}
+use player.{spawn as start}
+use player.{Player}.spawn
+use {player, world}
+use player.{Player, spawn
+fn after() { }

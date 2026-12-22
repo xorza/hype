@@ -1,8 +1,7 @@
 //! Why the system did not do what a program asked of it.
 
 use cmp.Eq
-use fmt.Show
-use fmt.Writer
+use fmt.{Show, Writer}
 use marker.Copy
 
 @derive(Eq)

@@ -2,8 +2,7 @@
 name = "corpus.floats"
 dependencies = (std: (path: "../library/std"))
 //- main
-use std.out.Out
-use std.out.print
+use std.out.{Out, print}
 
 fn expect(ok: bool, id: i64) uses impl Out {
     if ok { print(id) } else { print(-id) }

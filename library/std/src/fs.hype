@@ -1,7 +1,6 @@
 //! Files.
 
-use alloc.Alloc
-use alloc.Heap
+use alloc.{Alloc, Heap}
 use io_error.IoError
 use marker.Copy
 use path

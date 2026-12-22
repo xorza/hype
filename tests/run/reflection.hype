@@ -3,10 +3,8 @@ name = "corpus.reflection"
 dependencies = (std: (path: "../library/std"))
 //- main
 use members
-use std.fmt.Show
-use std.fmt.Writer
-use std.out.Out
-use std.out.print
+use std.fmt.{Show, Writer}
+use std.out.{Out, print}
 
 struct Vec2 { x: f32, y: f32 }
 struct Player { hp: i32, pos: Vec2, name: &Str }
@@ -149,8 +147,7 @@ fn main() uses impl Out {
 //- members
 use std.box.Box
 use std.cmp.Eq
-use std.out.Out
-use std.out.print
+use std.out.{Out, print}
 
 trait Same {
     fn same(self: &Self, other: &Self) -> bool {

@@ -1,36 +1,19 @@
 use codegen.error.CodegenError
-use codegen.names.Item
-use codegen.names.LineKey
-use codegen.names.Name
-use codegen.names.Names
-use codegen.names.SLOT_SIZE
-use codegen.names.TABLE_SLOTS
+use codegen.names.{Item, LineKey, Name, Names, SLOT_SIZE, TABLE_SLOTS}
 use codegen.system.System
 use codegen.writer.CodeLine
 use id.Id
 use link.file.File
-use link.object.Datum
-use link.object.DatumKind
-use link.object.Function
-use link.object.Import
-use link.object.Object
-use link.relocation.DataRelocation
-use link.relocation.SymbolRef
-use link.row.Row
-use link.row.Source
-use link.row.SourcePlace
+use link.object.{Datum, DatumKind, Function, Import, Object}
+use link.relocation.{DataRelocation, SymbolRef}
+use link.row.{Row, Source, SourcePlace}
 use program.Program
 use program.comptime_value.Global
 use program.instance.Instance
-use program.intrinsic.Intrinsic
-use program.intrinsic.START_WORDS
+use program.intrinsic.{Intrinsic, START_WORDS}
 use program.layouts.layout
-use program.names.instance_path
-use program.names.panic_line
-use program.names.run_file
-use program.vtable.VTable
-use program.vtable.vtable_instances
-use program.vtable.vtable_ty
+use program.names.{instance_path, panic_line, run_file}
+use program.vtable.{VTable, vtable_instances, vtable_ty}
 use source_file.SourceFile
 use span.Location
 use std.alloc.Heap
@@ -38,8 +21,7 @@ use std.cmp.Eq
 use std.hash.Hash
 use std.map.Map
 use std.marker.Copy
-use std.panic.assert
-use std.panic.panic
+use std.panic.{assert, panic}
 use std.string.String
 use std.vec.Vec
 use value.panic_kind.PanicKind

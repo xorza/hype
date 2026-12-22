@@ -1,8 +1,7 @@
 //! What Linux and macOS have alike.
 
 use io_error.IoError
-use platform.buffer.Buffer
-use platform.buffer.new_buffer
+use platform.buffer.{Buffer, new_buffer}
 
 /// The error an `errno` stands for: the numbers the two share.
 pub fn error(code: i32) -> IoError {

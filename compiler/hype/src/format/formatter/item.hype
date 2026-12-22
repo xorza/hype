@@ -1,33 +1,14 @@
-use format.formatter.Formatter
-use format.formatter.Place
-use format.formatter.expression.block
-use format.formatter.expression.expression
-use format.formatter.expression.statement
-use format.formatter.expression.value
-use format.formatter.list.Brackets
-use format.formatter.list.Items
-use format.formatter.list.between
-use format.formatter.list.comma_items
-use format.formatter.list.comma_list
-use format.formatter.list.empty
-use format.formatter.list.end_list
-use format.formatter.list.start_list
-use format.layout.GroupKind
-use format.layout.Mark
-use format.layout.Op
-use node.Node
-use node.NodeId
-use node.NodeList
-use std.cmp.Ord
+use format.formatter.{Formatter, Place}
+use format.formatter.expression.{block, expression, statement, value}
+use format.formatter.list.{
+    Brackets, Items, between, comma_items, comma_list, empty, end_list, start_list,
+}
+use format.formatter.used_names.{UseLine, use_run, used_names}
+use format.layout.{GroupKind, Mark, Op}
+use node.{Node, NodeId, NodeList}
 use std.panic.panic
-use std.string.String
 use std.vec.Vec
-use token.TokenId
 use token.TokenKind
-use tokens.token_text
-
-/// A `use` line of the run being written: its path, and where its ops are.
-struct UseLine { path: String, start: usize, end: usize }
 
 pub fn file(f: &mut Formatter, docs: NodeList, items: NodeList) {
     write_docs(f, docs)
@@ -42,58 +23,35 @@ fn write_items(f: &mut Formatter, items: NodeList) {
     let items = f.ast.list(items)
     let heap = f.heap
     mut run: Vec[UseLine] = Vec.new(heap)
-    mut ops: Vec[Op] = Vec.new(heap)
     for nth in 0..items.len() {
         if nth > 0 {
             f.line_end()
         }
-        let path = match f.node(items[nth]) {
-            Node.Use(path) => path,
-            _ => {
-                item(f, items[nth])
-                continue
-            },
+        let names = used_names(heap, f.ast, items[nth]) else {
+            item(f, items[nth])
+            continue
         }
         // A comment above it is not its own: it stays above the run it starts.
         f.comments()
         let start = f.layout.at()
         item(f, items[nth])
-        f.trailing()
-        let ops_start = ops.len()
+        mut ops = Vec.new(heap)
         f.layout.take_from(start, &mut ops)
-        run.push(UseLine(path: path_text(f, path), start: ops_start, end: ops.len()))
+        f.trailing()
+        mut trailing = Vec.new(heap)
+        f.layout.take_from(start, &mut trailing)
+        run.push(UseLine(names: names.move(), ops: ops.move(), trailing: trailing.move()))
         let is_use_next = nth + 1 < items.len() && match f.node(items[nth + 1]) {
-            Node.Use(path: _) => true,
+            Node.Use(path: _, names: _) => true,
             _ => false,
         }
         // The line ends between them are written with the run.
         if is_use_next && !f.is_commented() && !f.gap.is_blank_next() {
             continue
         }
-        run.as_mut_slice().sort_by(|a, b| a.path.cmp(&b.path))
-        for nth in 0..run.len() {
-            if nth > 0 {
-                f.layout.push(Op.Hard(is_blank: false))
-            }
-            for at in run[nth].start..run[nth].end {
-                f.layout.push(ops[at])
-            }
-        }
-        run.clear()
-        ops.clear()
+        use_run(f, run.move())
+        run = Vec.new(heap)
     }
-}
-
-/// A path with nothing between its tokens: what `use` lines are sorted by.
-fn path_text(f: &Formatter, path: NodeId) -> String {
-    let tokens = f.ast.tokens()
-    mut text = String.new(f.heap)
-    for at in f.ast.first_token(path).index()..f.ast.last_token(path).index() + 1 {
-        if tokens.kind_at(at) != TokenKind.Newline {
-            text.append(token_text(tokens, f.text, TokenId.new(at)))
-        }
-    }
-    text
 }
 
 /// Lines of documentation, each ended: no blank line stands between two of them, nor
@@ -210,9 +168,13 @@ pub fn item(f: &mut Formatter, id: NodeId) {
                 value(f, ty)
             }
         },
-        Node.Use(path) => {
+        Node.Use(path, names) => {
             f.word(TokenKind.KwUse)
             value(f, path)
+            if !names.is_empty() {
+                f.take(TokenKind.Dot)
+                comma_list(f, TokenKind.LBrace, names, Brackets.Filled, Items.UsedName).drop()
+            }
         },
         Node.ComptimeLet(docs, attributes, visibility: _, name: _, ty, value: inner) => {
             write_docs(f, docs)
@@ -456,7 +418,7 @@ pub fn is_item(node: Node) -> bool {
         Node.Effect(docs: _, attributes: _, visibility: _, name: _, generics: _, items: _) |
         Node.Impl(docs: _, attributes: _, safety: _, generics: _, implemented: _, ty: _, items: _) |
         Node.AssocType(docs: _, name: _, ty: _) |
-        Node.Use(path: _) |
+        Node.Use(path: _, names: _) |
         Node.ComptimeLet(docs: _, attributes: _, visibility: _, name: _, ty: _, value: _) => true,
         _ => false,
     }

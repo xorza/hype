@@ -1,18 +1,11 @@
-use number_type.FloatType
-use number_type.IntType
-use number_type.Signedness
-use std.cmp.Eq
-use std.cmp.Ord
-use std.float.f32_bits
-use std.float.f64_bits
-use std.float.f64_of
+use number_type.{FloatType, IntType, Signedness}
+use std.cmp.{Eq, Ord}
+use std.float.{f32_bits, f64_bits, f64_of}
 use std.fmt.Show
 use std.hash.Hash
 use std.marker.Copy
-use std.panic.assert
-use std.panic.panic
-use value.f32_of
-use value.int
+use std.panic.{assert, panic}
+use value.{f32_of, int}
 use value.panic_kind.PanicKind
 
 /// An operator of two values that evaluates both.

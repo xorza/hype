@@ -6,11 +6,9 @@ dependencies = (std: (path: "../library/std"))
 // How the library reads what Windows starts a program with: nothing of it asks the system, so
 // it is the same on each.
 use std.iter.Iterator
-use std.out.Out
-use std.out.print
+use std.out.{Out, print}
 use std.platform.utf16.Units
-use std.platform.windows_start.args_of
-use std.platform.windows_start.vars_of
+use std.platform.windows_start.{args_of, vars_of}
 use std.slice
 
 // The bytes from `start` on to the first zero.

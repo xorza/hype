@@ -1,0 +1,101 @@
+err_use.hype:2:1: error: expected a name, found `use`
+use 5
+^^^
+err_use.hype:3:17: error: expected the end of the line, found `(`
+use player.spawn()
+                ^
+err_use.hype:5:1: error: expected a name, found `use`
+use .player
+^^^
+err_use.hype:5:5: error: expected a name, found `.`
+use .player
+    ^
+err_use.hype:6:11: error: expected the end of the line, found `..`
+use player..spawn
+          ^^
+err_use.hype:7:13: error: expected a name, found `}`
+use player.{}
+            ^
+err_use.hype:8:20: error: expected `,` or `}`, found a name
+use player.{Player spawn}
+                   ^^^^^
+err_use.hype:9:20: error: expected a name, found `,`
+use player.{Player,, spawn}
+                   ^
+err_use.hype:10:16: error: expected `,` or `}`, found `.`
+use player.{map.Tile, spawn}
+               ^
+err_use.hype:11:12: error: expected a name, found `*`
+use player.*
+           ^
+err_use.hype:12:13: error: expected a name, found `*`
+use player.{*}
+            ^
+err_use.hype:13:19: error: expected `,` or `}`, found a name
+use player.{spawn as start}
+                  ^^
+err_use.hype:14:20: error: expected the end of the line, found `.`
+use player.{Player}.spawn
+                   ^
+err_use.hype:15:5: error: expected a name, found `{`
+use {player, world}
+    ^
+err_use.hype:16:26: error: expected `,` or `}`, found the end of the line
+use player.{Player, spawn
+                         ^
+err_use.hype:17:1: error: expected a name, found `fn`
+fn after() { }
+^^
+err_use.hype:18:1: error: expected `}`, found the end of the file
+
+^
+
+File
+  items:
+    Error
+    Use
+      path: Field name=spawn
+        base: Name player
+    Use
+      path: Name player
+    Error
+    Use
+      path: Name player
+    Use
+      path: Name player
+    Use
+      path: Name player
+      names:
+        Name Player
+    Use
+      path: Name player
+      names:
+        Name Player
+        Error ,
+        Name spawn
+    Use
+      path: Name player
+      names:
+        Name map
+        Name spawn
+    Use
+      path: Name player
+    Use
+      path: Name player
+      names:
+        Error *
+    Use
+      path: Name player
+      names:
+        Name spawn
+    Use
+      path: Name player
+      names:
+        Name Player
+    Error
+    Use
+      path: Name player
+      names:
+        Name Player
+        Name spawn
+        Error fn

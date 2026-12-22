@@ -4,8 +4,7 @@ unsafe = true
 dependencies = (std: (path: "../library/std"))
 //- main
 // Where a text or a character is in a text, and what stands around it.
-use std.panic.assert
-use std.panic.assert_eq
+use std.panic.{assert, assert_eq}
 
 fn main() {
     let text = "naïve, né 😀 né"

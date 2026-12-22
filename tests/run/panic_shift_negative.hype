@@ -2,8 +2,7 @@
 name = "corpus.panic_shift_negative"
 dependencies = (std: (path: "../library/std"))
 //- main
-use std.out.Out
-use std.out.print
+use std.out.{Out, print}
 
 fn shl(a: i32, b: i32) -> i32 {
     a << b

@@ -4,12 +4,9 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // The library's `panic`, with a message of more than one write and of values shown, and its
 // `assert`, which goes on where it holds. A panic stands where any value does.
-use std.fmt.Show
-use std.fmt.Writer
-use std.out.Out
-use std.out.print
-use std.panic.assert
-use std.panic.panic
+use std.fmt.{Show, Writer}
+use std.out.{Out, print}
+use std.panic.{assert, panic}
 
 struct Level { number: i32 }
 

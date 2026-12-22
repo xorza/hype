@@ -5,10 +5,8 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // The parts of a text: a line for each, in brackets.
 use std.iter.Iterator
-use std.out.Out
-use std.out.print
-use std.panic.assert
-use std.panic.assert_eq
+use std.out.{Out, print}
+use std.panic.{assert, assert_eq}
 use std.pattern.Pattern
 
 fn parts[P: Pattern](text: &Str, separator: P) uses impl Out {

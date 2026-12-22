@@ -7,8 +7,7 @@ use float
 use fmt.Show
 use iter.Iterator
 use marker.Copy
-use panic.assert
-use panic.assert_eq
+use panic.{assert, assert_eq}
 use range.Range
 use string.String
 

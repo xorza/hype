@@ -1,29 +1,18 @@
 //! Tokens to a tree.
 
 use ast.Ast
-use error.DEPTH_MAX
-use error.Expected
-use error.SyntaxError
-use error.SyntaxErrorKind
-use node.Asyncness
-use node.Linkage
-use node.Mutability
-use node.NO_NODES
-use node.Node
-use node.NodeId
-use node.NodeList
-use node.Passing
-use node.Safety
-use node.Shown
-use node.Visibility
+use error.{DEPTH_MAX, Expected, SyntaxError, SyntaxErrorKind}
+use node.{
+    Asyncness, Linkage, Mutability, NO_NODES, Node, NodeId, NodeList, Passing, Safety, Shown,
+    Visibility,
+}
 use parser.expression
 use std.alloc.Heap
 use std.cmp.Eq
 use std.marker.Copy
 use std.panic.panic
 use std.vec.Vec
-use token.TokenId
-use token.TokenKind
+use token.{TokenId, TokenKind}
 use tokens.token_text
 
 /// One run over a text's tokens, which fills the tree it is given. Recursive descent, with a
@@ -584,8 +573,7 @@ impl Parser {
             },
             TokenKind.KwUse => {
                 self.skip()
-                let path = expression.postfix(self)
-                self.finish(start, Node.Use(path: path))
+                self.use_path(start)
             },
             TokenKind.KwLet | TokenKind.KwMut => expression.statement(self),
             TokenKind.KwComptime => {
@@ -606,6 +594,37 @@ impl Parser {
     pub fn error_line(self: &mut Self, start: usize) -> NodeId {
         self.skip_until(|_| false)
         self.finish(start, Node.Error)
+    }
+
+    /// What follows `use`: names with dots between them, the last of which may be several in braces.
+    fn use_path(self: &mut Self, start: usize) -> NodeId {
+        let first = self.pos
+        if self.name().is_none() {
+            return self.error_line(start)
+        }
+        mut path = self.finish(first, Node.Name)
+        mut names = NO_NODES
+        while self.eat(TokenKind.Dot) {
+            if self.at(TokenKind.LBrace) {
+                if self.nth(1) == TokenKind.RBrace {
+                    self.skip()
+                    self.expected(Expected.Token(kind: TokenKind.Ident))
+                    self.skip()
+                } else {
+                    names = self.brace_list(|parser| parser.use_name())
+                }
+                break
+            }
+            let field = self.name() else { break }
+            path = self.finish(first, Node.Field(base: path, name: field))
+        }
+        self.finish(start, Node.Use(path: path, names: names))
+    }
+
+    fn use_name(self: &mut Self) -> NodeId {
+        let start = self.pos
+        let node = if self.name().is_some() { Node.Name } else { Node.Error }
+        self.finish(start, node)
     }
 
     /// The type after `mark`, or `None` where the next token is another.

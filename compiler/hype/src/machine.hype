@@ -1,50 +1,26 @@
 use id.Id
-use machine.memory.Allocation
-use machine.memory.BYTES_MAX
-use machine.memory.Full
-use machine.memory.Memory
-use machine.memory.Pointer
-use mir.Block
-use mir.Callee
-use mir.ENTRY
-use mir.Local
-use mir.Measure
-use mir.Mir
-use mir.Operand
-use mir.Place
-use mir.Projection
-use mir.RESULT
-use mir.Rvalue
-use mir.Statement
-use mir.Terminator
+use machine.memory.{Allocation, BYTES_MAX, Full, Memory, Pointer}
+use mir.{
+    Block, Callee, ENTRY, Local, Measure, Mir, Operand, Place, Projection, RESULT, Rvalue,
+    Statement, Terminator,
+}
 use node.NodeId
 use number_type.IntType
 use program.Program
-use program.adt.option_variants
-use program.adt.variants_of
+use program.adt.{option_variants, variants_of}
 use program.def.Def
 use program.instance.Instance
 use program.instances.instance
-use program.intrinsic.Intrinsic
-use program.intrinsic.START_WORDS
+use program.intrinsic.{Intrinsic, START_WORDS}
 use program.lang.LangItem
-use program.layouts.array_len
-use program.layouts.elem
-use program.layouts.field_slot
-use program.layouts.layout
-use program.layouts.range_ty
-use program.layouts.repr
-use program.layouts.second_word
-use program.layouts.stride
-use program.layouts.tag
-use program.layouts.variant_field_slot
+use program.layouts.{
+    array_len, elem, field_slot, layout, range_ty, repr, second_word, stride, tag,
+    variant_field_slot,
+}
 use program.ownership.is_unsized
 use program.second_word.SecondWord
 use program.ty.TyKind
-use program.vtable.VTable
-use program.vtable.vtable
-use program.vtable.vtable_slot
-use program.vtable.vtable_ty
+use program.vtable.{VTable, vtable, vtable_slot, vtable_ty}
 use span.Location
 use std.alloc.Heap
 use std.cmp.Eq
@@ -54,24 +30,15 @@ use std.iter.Iterator
 use std.map.Map
 use std.marker.Copy
 use std.mem.size_of
-use std.panic.assert
-use std.panic.panic
+use std.panic.{assert, panic}
 use std.vec.Vec
 use value.Value
 use value.bin_op.BinOp
-use value.conversion.Conversion
-use value.conversion.ConvertTy
+use value.conversion.{Conversion, ConvertTy}
 use value.int.extend
-use value.layout.Layout
-use value.layout.POINTER
+use value.layout.{Layout, POINTER}
 use value.panic_kind.PanicKind
-use value.scalar.CHAR_NUMBER
-use value.scalar.PAIR_SECOND
-use value.scalar.Repr
-use value.scalar.Scalar
-use value.scalar.bits_of
-use value.scalar.char_of
-use value.scalar.scalar_of
+use value.scalar.{CHAR_NUMBER, PAIR_SECOND, Repr, Scalar, bits_of, char_of, scalar_of}
 use value.un_op.UnOp
 use value.undefined.Undefined
 

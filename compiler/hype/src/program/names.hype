@@ -4,40 +4,25 @@ use diagnostic.Note
 use id.Id
 use node.Mutability
 use program.Program
-use program.def.Def
-use program.def.DefKind
-use program.def.Parent
-use program.impl_block.ImplOf
-use program.impl_block.Owner
+use program.def.{Def, DefKind, Parent}
+use program.impl_block.{ImplOf, Owner}
 use program.instance.Instance
 use program.instances.instance
 use program.lazy.Lazy
-use program.module.EXTENSION
-use program.module.FOLDER
-use program.module.Module
-use program.solve.Step
-use program.solve.self_arg
+use program.module.{EXTENSION, FOLDER, Module}
+use program.solve.{Step, self_arg}
 use program.specialize.specialized
 use program.trait_ref.TraitRef
-use program.ty.Arg
-use program.ty.ClosureTy
-use program.ty.DynTy
-use program.ty.FnTy
-use program.ty.ThreadMarks
-use program.ty.TyKind
-use program.ty.VarKind
+use program.ty.{Arg, ClosureTy, DynTy, FnTy, ThreadMarks, TyKind, VarKind}
 use program.used_effect.fn_written_count
-use source_file.LineCol
-use source_file.SourceFile
+use source_file.{LineCol, SourceFile}
 use span.Location
 use std.alloc.Heap
-use std.fmt.Show
-use std.fmt.Writer
+use std.fmt.{Show, Writer}
 use std.marker.Copy
 use std.panic.panic
 use std.string.String
-use value.Value
-use value.ValueText
+use value.{Value, ValueText}
 use value.panic_kind.PanicKind
 
 /// The file of a function that ran, by its module's path under its package's folder, with

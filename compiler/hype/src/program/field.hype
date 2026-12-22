@@ -1,6 +1,5 @@
 use id.Id
-use node.NodeId
-use node.Visibility
+use node.{NodeId, Visibility}
 use program.ty.TyKind
 use std.cmp.Eq
 use std.marker.Copy

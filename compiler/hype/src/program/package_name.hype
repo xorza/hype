@@ -1,9 +1,7 @@
 use std.alloc.Heap
 use std.cmp.Eq
 use std.iter.Iterator
-use std.panic.assert
-use std.panic.assert_eq
-use std.panic.panic
+use std.panic.{assert, assert_eq, panic}
 use std.string.String
 
 /// The name a package declares in its manifest, `mona.game`: an owner, then the package. It

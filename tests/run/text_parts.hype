@@ -4,8 +4,7 @@ unsafe = true
 dependencies = (std: (path: "../library/std"))
 //- main
 // Parts of a text, by its bytes: from and to each place where a character starts, and the end.
-use std.out.Out
-use std.out.print
+use std.out.{Out, print}
 
 struct Token { text: &Str }
 

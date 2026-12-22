@@ -3,8 +3,7 @@
 use fs.OpenMode
 use io_error.IoError
 use platform.buffer.new_buffer
-use platform.c
-use platform.posix
+use platform.{c, posix}
 use ptr.from_address
 
 comptime O_WRONLY = 0x1_i32

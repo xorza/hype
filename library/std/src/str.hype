@@ -5,11 +5,8 @@ use chars.Chars
 use iter.Iterator
 use panic.panic
 use pattern
-use pattern.Pattern
-use pattern.text_of
-use split.Lines
-use split.Split
-use split.Words
+use pattern.{Pattern, text_of}
+use split.{Lines, Split, Words}
 
 @lang
 impl Str {

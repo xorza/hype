@@ -6,6 +6,22 @@ File
     Use
       path: Field name=map
         base: Name world
+    Use
+      path: Name world
+      names:
+        Name map
+        Name Tile
+    Use
+      path: Field name=net
+        base: Name std
+      names:
+        Name Socket
+        Name Address
+    Use
+      path: Field name=b
+        base: Name a
+      names:
+        Name c
     ComptimeLet visibility=Private name=MAX_PLAYERS
       value: Int 10_usize
     ComptimeLet visibility=Public name=LIMIT

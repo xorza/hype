@@ -1,34 +1,21 @@
 use bit_set.BitSet
-use id.Id
-use id.Run
-use mir.Block
-use mir.ENTRY
-use mir.Mir
-use mir.Point
-use mir.Projection
-use mir.Terminator
+use id.{Id, Run}
+use mir.{Block, ENTRY, Mir, Point, Projection, Terminator}
 use mir.lower.Lowered
-use mir.move_paths.Effect
-use mir.move_paths.Found
-use mir.move_paths.MovePath
-use mir.move_paths.MovePaths
+use mir.move_paths.{Effect, Found, MovePath, MovePaths}
 use node.NodeId
 use program.Program
-use program.adt.field_count
-use program.adt.field_ty
+use program.adt.{field_count, field_ty}
 use program.def.DefKind
 use program.must_close.MustClose
-use program.ownership.is_must_close
-use program.ownership.may_destroy
+use program.ownership.{is_must_close, may_destroy}
 use program.ty.TyKind
 use std.alloc.Heap
-use std.cmp.Eq
-use std.cmp.min
+use std.cmp.{Eq, min}
 use std.iter.Iterator
 use std.marker.Copy
 use std.mem.replace
-use std.panic.assert
-use std.panic.panic
+use std.panic.{assert, panic}
 use std.vec.Vec
 
 /// Which places of a body may hold a value and which may hold none, where each of its blocks

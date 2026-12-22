@@ -2,8 +2,7 @@
 name = "corpus.panic_mul_u32"
 dependencies = (std: (path: "../library/std"))
 //- main
-use std.out.Out
-use std.out.print
+use std.out.{Out, print}
 
 fn mul(a: u32, b: u32) -> u32 {
     a * b

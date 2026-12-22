@@ -1,5 +1,4 @@
-use id.Id
-use id.Run
+use id.{Id, Run}
 use node.NodeId
 use std.cmp.Eq
 use std.marker.Copy

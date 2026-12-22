@@ -3,8 +3,7 @@
 //! text is lost, and who asks whether the bytes are UTF-8 is told that they are not.
 
 use iter.Iterator
-use panic.assert
-use panic.assert_eq
+use panic.{assert, assert_eq}
 
 /// The units of a text, in turn.
 pub struct Units {

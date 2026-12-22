@@ -1,49 +1,27 @@
 //! Effects in a body: what each call of a function that uses one is passed for it, calls of an
 //! effect's operations, and `with`.
 
-use check.Checker
-use check.Expect
-use check.Obligation
-use check.call
-use check.call.arguments_alone
-use check.call.call_function
-use check.call.declared
-use check.call.forget_args
+use check.{Checker, Expect, Obligation, call}
+use check.call.{arguments_alone, call_function, declared, forget_args}
 use check.closure.capture
-use check.fit.is_same
-use check.fit.known
+use check.fit.{is_same, known}
 use check.pattern.push_pat
 use check.statement.held
-use hir.Binding
-use hir.Borrow
-use hir.Expr
-use hir.Pat
-use hir.Role
+use hir.{Binding, Borrow, Expr, Pat, Role}
 use id.Id
-use node.Mutability
-use node.NodeId
-use node.NodeList
-use node.Passing
-use node.Visibility
-use program.def.Def
-use program.def.DefKind
-use program.error.EffectCallee
-use program.error.EffectUser
-use program.error.FieldsOwner
-use program.error.SemaError
+use node.{Mutability, NodeId, NodeList, Passing, Visibility}
+use program.def.{Def, DefKind}
+use program.error.{EffectCallee, EffectUser, FieldsOwner, SemaError}
 use program.member_key.MemberKey
 use program.names.def_path
 use program.reported.Reported
-use program.ty.Arg
-use program.ty.TyKind
-use program.used_effect.UsedEffect
-use program.used_effect.effect_pair
+use program.ty.{Arg, TyKind}
+use program.used_effect.{UsedEffect, effect_pair}
 use resolve.effect_uses.effect_named
 use resolve.signatures.signature
 use resolve.types.reference
 use std.marker.Copy
-use std.panic.assert
-use std.panic.panic
+use std.panic.{assert, panic}
 use std.string.String
 use token.TokenId
 

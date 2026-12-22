@@ -1,46 +1,29 @@
-use id.Id
-use id.Run
+use id.{Id, Run}
 use node.Mutability
 use number_type.IntType
-use program.NO_ARGS
-use program.Program
+use program.{NO_ARGS, Program}
 use program.adt.adt_fields
-use program.closure.captures
-use program.closure.fill_closure
-use program.closure.given_in
-use program.def.Def
-use program.def.Parent
+use program.closure.{captures, fill_closure, given_in}
+use program.def.{Def, Parent}
 use program.impl_block.ImplBlock
 use program.instance.Instance
 use program.lang.LangItem
 use program.lang_operator.LangOperator
 use program.member_key.ImplItemKey
-use program.ownership.CopyRule
-use program.ownership.copy_rule
-use program.ownership.is_unsized
+use program.ownership.{CopyRule, copy_rule, is_unsized}
 use program.reported.Reported
-use program.subst.subst
-use program.subst.subst_args
+use program.subst.{subst, subst_args}
 use program.trait_ref.TraitRef
-use program.ty.Arg
-use program.ty.AssocTy
-use program.ty.ClosureTy
-use program.ty.DynTy
-use program.ty.FnTy
-use program.ty.Sizing
-use program.ty.ThreadTrait
-use program.ty.TyKind
+use program.ty.{Arg, AssocTy, ClosureTy, DynTy, FnTy, Sizing, ThreadTrait, TyKind}
 use program.used_effect.is_shared_effect
-use program.vtable.dyn_slot
-use program.vtable.dyn_traits
+use program.vtable.{dyn_slot, dyn_traits}
 use std.alloc.Heap
 use std.cmp.Eq
 use std.hash.Hash
 use std.iter.Iterator
 use std.map.Map
 use std.marker.Copy
-use std.panic.assert
-use std.panic.panic
+use std.panic.{assert, panic}
 use std.path.name
 use std.vec.Vec
 use value.Value

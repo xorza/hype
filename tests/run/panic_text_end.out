@@ -1,4 +1,4 @@
 é
 --- stderr
-src/main.hype:6:6: panic: not at a character's edge
+src/main.hype:5:6: panic: not at a character's edge
 --- status 101

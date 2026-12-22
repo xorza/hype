@@ -6,11 +6,9 @@ dependencies = (std: (path: "../library/std"))
 // one with fewer marks is.
 use std.alloc.Heap
 use std.box.Box
-use std.marker.Send
-use std.marker.Sync
+use std.marker.{Send, Sync}
 use std.ops.Destroy
-use std.out.Out
-use std.out.print
+use std.out.{Out, print}
 use std.vec.Vec
 
 trait Shape {

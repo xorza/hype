@@ -1,23 +1,16 @@
-use id.Id
-use id.Run
-use id.items_of
-use mir.Local
-use mir.Step
+use id.{Id, Run, items_of}
+use mir.{Local, Step}
 use program.Program
 use program.layouts.layout
 use std.alloc.Heap
 use std.cmp.Eq
-use std.iter.IntoIterator
-use std.iter.Iterator
+use std.iter.{IntoIterator, Iterator}
 use std.marker.Copy
 use std.mem.replace
-use std.panic.assert
-use std.panic.assert_eq
-use std.panic.panic
+use std.panic.{assert, assert_eq, panic}
 use std.vec.Vec
 use table.Table
-use value.layout.Layout
-use value.layout.POINTER
+use value.layout.{Layout, POINTER}
 use value.undefined.Undefined
 
 /// The interpreter's memory: the program's data, then the bytes of every local of the calls

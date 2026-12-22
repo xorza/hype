@@ -5,8 +5,7 @@
 use big.Big
 use fmt.Writer
 use marker.Copy
-use panic.assert
-use panic.assert_eq
+use panic.{assert, assert_eq}
 
 /// A float taken apart: `mantissa * 2^exponent`, or no number.
 pub struct Parts {

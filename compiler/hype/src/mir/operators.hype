@@ -1,32 +1,18 @@
 use hir.Borrow
 use id.Id
 use interner.SliceInterner
-use mir.Block
-use mir.Callee
-use mir.Case
-use mir.Mir
-use mir.Operand
-use mir.Place
-use mir.Projection
-use mir.RESULT
-use mir.Rvalue
-use mir.Statement
-use mir.Terminator
-use mir.WHOLE
-use node.Mutability
-use node.NodeId
-use number_type.IntType
-use number_type.NumberType
-use number_type.U8
-use program.NO_ARGS
-use program.Program
-use program.adt.result_variants
-use program.adt.variant_field_ty
+use mir.{
+    Block, Callee, Case, Mir, Operand, Place, Projection, RESULT, Rvalue, Statement, Terminator,
+    WHOLE,
+}
+use node.{Mutability, NodeId}
+use number_type.{IntType, NumberType, U8}
+use program.{NO_ARGS, Program}
+use program.adt.{result_variants, variant_field_ty}
 use program.def.Def
 use program.entry.StartError
 use program.instance.Instance
-use program.lang.LangItem
-use program.lang.PieceKind
+use program.lang.{LangItem, PieceKind}
 use program.lang_operator.LangOperator
 use program.layouts.tag
 use program.solve.builtin_operator
@@ -34,14 +20,12 @@ use program.ty.TyKind
 use std.alloc.Heap
 use std.iter.Iterator
 use std.marker.Copy
-use std.panic.assert
-use std.panic.panic
+use std.panic.{assert, panic}
 use std.vec.Vec
 use table.Table
 use value.Value
 use value.bin_op.BinOp
-use value.conversion.Conversion
-use value.conversion.ConvertTy
+use value.conversion.{Conversion, ConvertTy}
 use value.int.value
 use value.un_op.UnOp
 use variant_index.VariantIndex

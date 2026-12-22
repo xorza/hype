@@ -2,8 +2,7 @@
 name = "corpus.panic_overflow"
 dependencies = (std: (path: "../library/std"))
 //- main
-use std.out.Out
-use std.out.print
+use std.out.{Out, print}
 
 fn double(x: i8) -> i8 {
     x * 2

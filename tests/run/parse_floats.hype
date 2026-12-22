@@ -4,12 +4,9 @@ unsafe = true
 dependencies = (std: (path: "../library/std"))
 //- main
 // A float read from its text is the nearest there is.
-use std.float.f32_of
-use std.float.f64_of
-use std.number.Parse
-use std.number.ParseError
-use std.panic.assert
-use std.panic.assert_eq
+use std.float.{f32_of, f64_of}
+use std.number.{Parse, ParseError}
+use std.panic.{assert, assert_eq}
 
 fn main() {
     written()

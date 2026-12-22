@@ -1,42 +1,24 @@
 //! What a body does with what is read of a type as it is compiled: loops over its fields, and
 //! values and fields read by them.
 
-use check.Checker
-use check.Expect
-use check.FieldName
-use check.FieldsOf
-use check.LoopFrame
+use check.{Checker, Expect, FieldName, FieldsOf, LoopFrame}
 use check.closure.capture
 use check.construct.field_position
 use check.fit.known
 use check.literal.constant
-use check.place.box_get
-use check.place.field_of
-use check.place.place
-use check.place.through_references
-use hir.Binding
-use hir.Borrow
-use hir.Expr
+use check.place.{box_get, field_of, place, through_references}
+use hir.{Binding, Borrow, Expr}
 use id.Id
-use node.Mutability
-use node.Node
-use node.NodeId
-use node.NodeList
-use node.Visibility
+use node.{Mutability, Node, NodeId, NodeList, Visibility}
 use program.adt.field
 use program.def.Def
-use program.error.Expected
-use program.error.SemaError
-use program.reflected.FieldsIn
-use program.reflected.Reflected
+use program.error.{Expected, SemaError}
+use program.reflected.{FieldsIn, Reflected}
 use program.reported.Reported
 use program.specialize.sees_as_impl
 use program.ty.TyKind
 use resolve.Local
-use resolve.reflection.Turns
-use resolve.reflection.field_type
-use resolve.reflection.reflected
-use resolve.reflection.turns
+use resolve.reflection.{Turns, field_type, reflected, turns}
 use resolve.types.reference
 use std.panic.panic
 use token.TokenId

@@ -1,43 +1,25 @@
-use check.Change
-use check.Checker
-use check.Expect
+use check.{Change, Checker, Expect}
 use check.fallible.operand_hint
-use check.fit.given
-use check.fit.held_to
-use check.fit.known
+use check.fit.{given, held_to, known}
 use check.iteration.range_value
 use check.literal.literal
-use check.overload.assign_call
-use check.overload.assign_trait
-use check.overload.binary_call
-use check.overload.binary_trait
-use check.overload.is_builtin_operand
-use check.overload.mixed_operator
-use check.overload.negation_trait
-use check.place.changeable
-use check.place.deref
-use check.place.place
-use check.place.reference
-use hir.Borrow
-use hir.Expr
-use hir.LogicOp
+use check.overload.{
+    assign_call, assign_trait, binary_call, binary_trait, is_builtin_operand, mixed_operator,
+    negation_trait,
+}
+use check.place.{changeable, deref, place, reference}
+use hir.{Borrow, Expr, LogicOp}
 use id.Id
-use node.BinaryOp
-use node.Mutability
-use node.Node
-use node.NodeId
-use node.UnaryOp
+use node.{BinaryOp, Mutability, Node, NodeId, UnaryOp}
 use number_type.Signedness
 use program.error.SemaError
 use program.lang_operator.LangOperator
 use program.ownership.is_unsized
-use program.ty.TyKind
-use program.ty.VarKind
+use program.ty.{TyKind, VarKind}
 use std.cmp.Eq
 use std.convert.From
 use std.marker.Copy
-use value.bin_op.BinOp
-use value.bin_op.Operands
+use value.bin_op.{BinOp, Operands}
 use value.un_op.UnOp
 
 /// What a binary operator of the syntax is to the checker.

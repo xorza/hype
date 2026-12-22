@@ -1,15 +1,13 @@
 //! Number literals.
 
-use error.SyntaxError
-use error.SyntaxErrorKind
+use error.{SyntaxError, SyntaxErrorKind}
 use number_type.NumberType
 use scan
 use span.Span
 use std.cmp.Eq
 use std.fmt.Show
 use std.marker.Copy
-use std.panic.assert
-use std.panic.assert_eq
+use std.panic.{assert, assert_eq}
 use token.TokenKind
 
 /// One number literal as the lexer finds it: where it ends and whether it is well formed. Its

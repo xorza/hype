@@ -1,49 +1,29 @@
 //! Where each value lies in memory: the size of a type, and where its parts start.
 
-use id.Id
-use id.Run
-use mir.Mir
-use mir.Place
-use mir.Projection
-use mir.Rvalue
-use mir.Slot
-use mir.Statement
+use id.{Id, Run}
+use mir.{Mir, Place, Projection, Rvalue, Slot, Statement}
 use node.Node
-use number_type.BitWidth
-use number_type.IntType
-use number_type.Signedness
-use number_type.U8
+use number_type.{BitWidth, IntType, Signedness, U8}
 use program.Program
-use program.adt.adt_field_ty
-use program.adt.adt_fields
-use program.adt.field_count
-use program.adt.field_ty
-use program.adt.variant_field_index
-use program.adt.variant_field_ty
-use program.adt.variants_of
+use program.adt.{
+    adt_field_ty, adt_fields, field_count, field_ty, variant_field_index, variant_field_ty,
+    variants_of,
+}
 use program.closure.captures
-use program.def.Def
-use program.def.DefKind
+use program.def.{Def, DefKind}
 use program.error.SemaError
 use program.layout_marker.LayoutMarker
 use program.ownership.is_unsized
 use program.second_word.SecondWord
-use program.subst.fill
-use program.subst.is_concrete
+use program.subst.{fill, is_concrete}
 use program.ty.TyKind
 use std.cmp.max
 use std.iter.Iterator
 use std.marker.Copy
 use std.panic.panic
 use value.Value
-use value.layout.BOOL
-use value.layout.CHAR
-use value.layout.EMPTY
-use value.layout.Layout
-use value.layout.POINTER
-use value.layout.WIDE_POINTER
-use value.scalar.Repr
-use value.scalar.Scalar
+use value.layout.{BOOL, CHAR, EMPTY, Layout, POINTER, WIDE_POINTER}
+use value.scalar.{Repr, Scalar}
 
 /// How a value of a type in a checked body is held.
 pub fn repr(program: &Program, ty: Id[TyKind]) -> Repr {

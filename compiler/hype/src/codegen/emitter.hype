@@ -1,60 +1,30 @@
-use codegen.arguments.ArgLoc
-use codegen.arguments.Arguments
-use codegen.arguments.Convention
-use codegen.arguments.Passed
+use codegen.arguments.{ArgLoc, Arguments, Convention, Passed}
 use codegen.checks.Checks
 use codegen.code.Label
 use codegen.error.CodegenError
 use codegen.extension.Extension
-use codegen.frame.Frame
-use codegen.frame.Home
-use codegen.frame.RECORD_SIZE
-use codegen.macro_assembler.MacroAssembler
-use codegen.macro_assembler.Mem
-use codegen.macro_assembler.Parts
-use codegen.names.Item
-use codegen.names.Name
-use codegen.names.NamedCallee
-use codegen.names.Names
-use codegen.names.SLOT_SIZE
-use codegen.names.TABLE_ALIGN
-use codegen.names.TABLE_SIZE
-use codegen.names.TABLE_SLOTS
-use codegen.names.runtime
+use codegen.frame.{Frame, Home, RECORD_SIZE}
+use codegen.macro_assembler.{MacroAssembler, Mem, Parts}
+use codegen.names.{
+    Item, Name, NamedCallee, Names, SLOT_SIZE, TABLE_ALIGN, TABLE_SIZE, TABLE_SLOTS, runtime,
+}
 use codegen.reg.Reg
 use codegen.system.System
 use codegen.width.Width
 use id.Id
-use mir.Block
-use mir.Callee
-use mir.Local
-use mir.Measure
-use mir.Mir
-use mir.Operand
-use mir.Place
-use mir.Projection
-use mir.RESULT
-use mir.Rvalue
-use mir.Statement
-use mir.Step
-use mir.Terminator
+use mir.{
+    Block, Callee, Local, Measure, Mir, Operand, Place, Projection, RESULT, Rvalue, Statement, Step,
+    Terminator,
+}
 use node.NodeId
-use number_type.IntType
-use number_type.NumberType
-use number_type.Signedness
+use number_type.{IntType, NumberType, Signedness}
 use program.Program
 use program.instance.Instance
 use program.intrinsic.Intrinsic
-use program.layouts.array_len
-use program.layouts.elem
-use program.layouts.field_slot
-use program.layouts.layout
-use program.layouts.range_ty
-use program.layouts.repr
-use program.layouts.second_word
-use program.layouts.stride
-use program.layouts.tag
-use program.layouts.variant_field_slot
+use program.layouts.{
+    array_len, elem, field_slot, layout, range_ty, repr, second_word, stride, tag,
+    variant_field_slot,
+}
 use program.second_word.SecondWord
 use program.ty.TyKind
 use program.vtable.vtable
@@ -63,15 +33,10 @@ use std.marker.Copy
 use std.panic.panic
 use std.vec.Vec
 use value.Value
-use value.conversion.Conversion
-use value.conversion.ConvertTy
+use value.conversion.{Conversion, ConvertTy}
 use value.layout.Layout
 use value.panic_kind.PanicKind
-use value.scalar.PAIR_SECOND
-use value.scalar.Repr
-use value.scalar.Scalar
-use value.scalar.bits_of
-use value.scalar.scalar_of
+use value.scalar.{PAIR_SECOND, Repr, Scalar, bits_of, scalar_of}
 
 /// Writes the code of one function from its `Mir`, in one pass: a statement loads its
 /// operands from their slots into `lhs` and `rhs`, computes, and stores the result, as

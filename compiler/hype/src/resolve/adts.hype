@@ -1,17 +1,11 @@
 //! The fields and the variants of every struct and enum.
 
 use bit_set.BitSet
-use id.Id
-use id.Run
-use node.Node
-use node.NodeId
-use node.NodeList
-use node.Visibility
+use id.{Id, Run}
+use node.{Node, NodeId, NodeList, Visibility}
 use program.adt.adt_fields
-use program.def.Def
-use program.def.DefKind
-use program.deprecated.is_deprecated
-use program.deprecated.read_deprecated
+use program.def.{Def, DefKind}
+use program.deprecated.{is_deprecated, read_deprecated}
 use program.error.SemaError
 use program.field.Field
 use program.generic_param.GenericKind
@@ -20,26 +14,20 @@ use program.lang.LangItem
 use program.layout_marker.LayoutMarker
 use program.layouts.has_c_layout
 use program.lazy.Lazy
-use program.member_key.MemberKey
-use program.member_key.OwnedName
+use program.member_key.{MemberKey, OwnedName}
 use program.must_close.MustClose
 use program.ownership.find_must_close
-use program.regions.find_adt_regions
-use program.regions.find_held_params
+use program.regions.{find_adt_regions, find_held_params}
 use program.reported.Reported
-use program.ty.Arg
-use program.ty.TyKind
+use program.ty.{Arg, TyKind}
 use program.variant.Variant
-use resolve.Resolver
-use resolve.Visit
+use resolve.{Resolver, Visit}
 use resolve.derived.declared_members
 use resolve.lang.is_lang
 use resolve.markers.own_marker
 use resolve.signatures.is_marker
 use resolve.traits.is_derive
-use resolve.types.default_ty
-use resolve.types.marked_arg
-use resolve.types.ty
+use resolve.types.{default_ty, marked_arg, ty}
 use std.iter.Iterator
 use std.mem.replace
 use std.panic.panic

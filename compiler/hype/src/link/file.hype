@@ -1,8 +1,7 @@
 use std.alloc.Heap
 use std.cmp.Eq
 use std.iter.Iterator
-use std.panic.assert
-use std.panic.panic
+use std.panic.{assert, panic}
 use std.vec.Vec
 
 /// The bytes of a file, written from its start. Its numbers are `usize`s, which hold every

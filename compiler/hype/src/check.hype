@@ -1,97 +1,36 @@
 use bit_set.BitSet
 use borrowck.Borrowck
-use check.call.call
-use check.call.check_variadic
-use check.call.is_passed_in_a_register
-use check.closure.ClosureFrame
-use check.closure.capture
-use check.closure.closure
-use check.closure.function_value
-use check.closure.settle_closures
-use check.comptime_value.comptime_if
-use check.comptime_value.comptime_value
-use check.construct.array_value
-use check.construct.tuple_value
-use check.construct.unit_variant
-use check.effects.InForce
-use check.effects.enter_effect
-use check.effects.with_
-use check.fallible.catch_
-use check.fallible.else_
-use check.fallible.fail_
-use check.fallible.try_
-use check.fit.given
-use check.fit.held_to
-use check.fit.settle_asked
-use check.fit.settled_given
+use check.call.{call, check_variadic, is_passed_in_a_register}
+use check.closure.{ClosureFrame, capture, closure, function_value, settle_closures}
+use check.comptime_value.{comptime_if, comptime_value}
+use check.construct.{array_value, tuple_value, unit_variant}
+use check.effects.{InForce, enter_effect, with_}
+use check.fallible.{catch_, else_, fail_, try_}
+use check.fit.{given, held_to, settle_asked, settled_given}
 use check.infer.InferTable
 use check.iteration.for_
-use check.literal.character
-use check.literal.constant
-use check.literal.literal
-use check.literal.settle
-use check.literal.settle_inferred
-use check.literal.string
+use check.literal.{character, constant, literal, settle, settle_inferred, string}
 use check.marker.markers
-use check.operator.binary
-use check.operator.unary
-use check.pattern.Bound
-use check.pattern.OrFrame
-use check.pattern.OrName
-use check.pattern.PatName
-use check.place.field
-use check.place.index
-use check.reflection.comptime_for
-use check.reflection.holds_fields
-use check.reflection.reflected_value
-use check.statement.block
-use check.statement.if_else
-use check.statement.jump
-use check.statement.loop_body
-use check.statement.match_
-use check.statement.return_
-use check.statement.unsafe_block
-use check.traits.settle_crossings
-use check.traits.settle_obligations
-use check.usefulness.Finding
-use check.usefulness.Usefulness
-use hir.Binding
-use hir.Borrow
-use hir.Captured
-use hir.ClosureBody
-use hir.Expr
-use hir.Hir
-use hir.Pat
-use hir.Role
-use id.Id
-use id.Run
-use list_pool.IdList
-use list_pool.ListPool
+use check.operator.{binary, unary}
+use check.pattern.{Bound, OrFrame, OrName, PatName}
+use check.place.{field, index}
+use check.reflection.{comptime_for, holds_fields, reflected_value}
+use check.statement.{block, if_else, jump, loop_body, match_, return_, unsafe_block}
+use check.traits.{settle_crossings, settle_obligations}
+use check.usefulness.{Finding, Usefulness}
+use hir.{Binding, Borrow, Captured, ClosureBody, Expr, Hir, Pat, Role}
+use id.{Id, Run}
+use list_pool.{IdList, ListPool}
 use mir.Mir
-use mir.dataflow.Dataflow
-use mir.dataflow.MovedUse
-use mir.dataflow.Unclosed
+use mir.dataflow.{Dataflow, MovedUse, Unclosed}
 use mir.elaborate.Elaborator
-use mir.lower.Lowerer
-use mir.lower.Root
+use mir.lower.{Lowerer, Root}
 use mir.move_paths.MovePaths
-use node.Mutability
-use node.Node
-use node.NodeId
-use node.NodeList
-use node.Passing
-use node.Safety
-use program.NO_ARGS
-use program.Program
+use node.{Mutability, Node, NodeId, NodeList, Passing, Safety}
+use program.{NO_ARGS, Program}
 use program.builtin.Builtin
-use program.def.Def
-use program.def.DefKind
-use program.def.Parent
-use program.error.CaptureWhy
-use program.error.Expected
-use program.error.FallibleForm
-use program.error.SemaError
-use program.error.Through
+use program.def.{Def, DefKind, Parent}
+use program.error.{CaptureWhy, Expected, FallibleForm, SemaError, Through}
 use program.generic_param.GenericKind
 use program.impl_block.Owner
 use program.instance.Instance
@@ -103,18 +42,9 @@ use program.signature.Signature
 use program.solve.normalize
 use program.specialize.reflects
 use program.subst.fill
-use program.ty.Arg
-use program.ty.AssocTy
-use program.ty.DynTy
-use program.ty.FnTy
-use program.ty.ThreadMarks
-use program.ty.TupleField
-use program.ty.TyKind
+use program.ty.{Arg, AssocTy, DynTy, FnTy, ThreadMarks, TupleField, TyKind}
 use program.used_effect.written_count
-use resolve.Local
-use resolve.MarkedArg
-use resolve.Named
-use resolve.Resolver
+use resolve.{Local, MarkedArg, Named, Resolver}
 use resolve.imports.imported_module
 use resolve.lang.is_lang_variant
 use resolve.signatures.signature
@@ -126,14 +56,11 @@ use std.fmt.Show
 use std.iter.Iterator
 use std.marker.Copy
 use std.mem.replace
-use std.panic.assert
-use std.panic.panic
+use std.panic.{assert, panic}
 use std.string.String
 use std.vec.Vec
-use table.SideTable
-use table.Table
-use token.TokenId
-use token.TokenKind
+use table.{SideTable, Table}
+use token.{TokenId, TokenKind}
 use value.Value
 
 /// Checks the body of each function: builds its [`Hir`], from one with no error its `Mir`,

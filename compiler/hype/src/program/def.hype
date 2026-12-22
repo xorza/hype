@@ -1,8 +1,6 @@
 use ast.Ast
 use id.Id
-use node.Node
-use node.NodeId
-use node.Visibility
+use node.{Node, NodeId, Visibility}
 use program.impl_block.ImplBlock
 use program.module.Module
 use std.cmp.Eq

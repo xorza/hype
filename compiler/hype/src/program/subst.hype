@@ -1,21 +1,12 @@
 //! A generic type with its arguments put in for its parameters.
 
-use id.Id
-use id.Run
+use id.{Id, Run}
 use program.Program
-use program.closure.captures
-use program.closure.fill_closure
-use program.closure.subst_fn
+use program.closure.{captures, fill_closure, subst_fn}
 use program.layouts.lay_out
 use program.shape.held_fields
 use program.solve.normalize
-use program.ty.Arg
-use program.ty.AssocTy
-use program.ty.ClosureTy
-use program.ty.DynTy
-use program.ty.FnTy
-use program.ty.TupleField
-use program.ty.TyKind
+use program.ty.{Arg, AssocTy, ClosureTy, DynTy, FnTy, TupleField, TyKind}
 use std.iter.Iterator
 use std.panic.panic
 use std.vec.Vec

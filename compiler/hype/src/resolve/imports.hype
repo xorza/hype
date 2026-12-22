@@ -1,13 +1,9 @@
 //! What each `use` of a module names.
 
 use id.Id
-use node.Node
-use node.NodeId
-use program.error.Expected
+use node.{Node, NodeId, NodeList}
 use program.error.SemaError
-use program.module.Entity
-use program.module.Import
-use program.module.Module
+use program.module.{Entity, Import, Module}
 use program.package.Package
 use program.reported.Reported
 use resolve.Resolver
@@ -52,7 +48,7 @@ pub fn imports(resolver: &mut Resolver) {
         }
         for nth in 0..items.len() {
             match resolver.node(resolver.nth(items, nth)) {
-                Node.Use(path) => { import(resolver, path) },
+                Node.Use(path, names) => { import(resolver, path, names) },
                 _ => { },
             }
         }
@@ -75,8 +71,8 @@ fn shared_name(resolver: &mut Resolver) {
     }
 }
 
-/// Reads `use path`: the path leads to a module, or to an item of one.
-fn import(resolver: &mut Resolver, path: NodeId) {
+/// Reads `use path`, or `use path.{names}`, which is a `use` of each name after the path.
+fn import(resolver: &mut Resolver, path: NodeId, names: NodeList) {
     resolver.path_tokens.clear()
     mut node = path
     loop {
@@ -85,18 +81,27 @@ fn import(resolver: &mut Resolver, path: NodeId) {
                 resolver.path_tokens.push(name)
                 node = base
             },
-            Node.Name => {
-                resolver.path_tokens.push(resolver.first_token(node))
-                break
-            },
-            _ => {
-                let at = resolver.at(path)
-                resolver.error(SemaError.Expected(what: Expected.Path, at: at)).drop()
-                return
-            },
+            _ => { break },
         }
     }
+    resolver.path_tokens.push(resolver.first_token(node))
     resolver.path_tokens.as_mut_slice().reverse()
+    if names.is_empty() {
+        let at = resolver.at(path)
+        import_one(resolver, at)
+    }
+    for nth in 0..names.len() {
+        let name = resolver.nth(names, nth)
+        let at = resolver.at(name)
+        resolver.path_tokens.push(resolver.first_token(name))
+        import_one(resolver, at)
+        resolver.path_tokens.pop().drop()
+    }
+}
+
+/// Declares the last name of `path_tokens`: the path leads to a module, or to an item of one.
+/// `at` is where one that leads to nothing is reported.
+fn import_one(resolver: &mut Resolver, at: Location) {
     resolver.path.clear()
     for nth in 0..resolver.path_tokens.len() {
         let name = resolver.symbol(resolver.path_tokens[nth])
@@ -130,7 +135,6 @@ fn import(resolver: &mut Resolver, path: NodeId) {
                 Err(reported) => Err(reported),
             }
         } else {
-            let at = resolver.at(path)
             Err(resolver.error(SemaError.UnresolvedPath(at: at)))
         }
     }

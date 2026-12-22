@@ -1,24 +1,15 @@
-use number_type.FloatType
-use number_type.IntType
-use number_type.NumberType
+use number_type.{FloatType, IntType, NumberType}
 use std.cmp.Eq
-use std.float.f32_bits
-use std.float.f64_bits
-use std.float.f64_of
-use std.fmt.Show
-use std.fmt.Writer
+use std.float.{f32_bits, f64_bits, f64_of}
+use std.fmt.{Show, Writer}
 use std.hash.Hash
 use std.marker.Copy
-use std.panic.assert
-use std.panic.panic
+use std.panic.{assert, panic}
 use value.bin_op.bit
-use value.f32_of
-use value.int
+use value.{f32_of, int}
 use value.int.Number
 use value.panic_kind.PanicKind
-use value.scalar.CHAR_NUMBER
-use value.scalar.Scalar
-use value.scalar.char_of
+use value.scalar.{CHAR_NUMBER, Scalar, char_of}
 
 /// A type a [`Conversion`] is from or to.
 @derive(Copy)

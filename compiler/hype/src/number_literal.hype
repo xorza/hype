@@ -1,18 +1,12 @@
 //! What a number literal says.
 
-use number.Base
-use number.Number
-use number_type.FloatType
-use number_type.IntType
-use number_type.NumberType
-use number_type.U8
+use number.{Base, Number}
+use number_type.{FloatType, IntType, NumberType, U8}
 use std.alloc.Heap
 use std.cmp.Eq
 use std.iter.Iterator
 use std.marker.Copy
-use std.panic.assert
-use std.panic.assert_eq
-use std.panic.panic
+use std.panic.{assert, assert_eq, panic}
 use std.string.String
 use token.TokenKind
 

@@ -1,33 +1,17 @@
 //! Blocks, what they hold and what leaves them.
 
-use check.Checker
-use check.Expect
-use check.LoopFrame
-use check.Matched
+use check.{Checker, Expect, LoopFrame, Matched, pattern}
 use check.closure.exit_in_closure
-use check.comptime_value.comptime_let
-use check.comptime_value.picked
+use check.comptime_value.{comptime_let, picked}
 use check.fallible.if_let
-use check.literal.marks
-use check.literal.settle
-use check.pattern
-use check.pattern.Part
-use check.pattern.pattern_top
-use check.pattern.push_pat
-use check.pattern.scrutinee
+use check.literal.{marks, settle}
+use check.pattern.{Part, pattern_top, push_pat, scrutinee}
 use check.place.place
 use check.reflection.each_turn
-use hir.Binding
-use hir.Expr
-use hir.Pat
+use hir.{Binding, Expr, Pat}
 use id.Id
-use node.Mutability
-use node.Node
-use node.NodeId
-use node.NodeList
-use node.Visibility
-use program.error.ClosureExit
-use program.error.SemaError
+use node.{Mutability, Node, NodeId, NodeList, Visibility}
+use program.error.{ClosureExit, SemaError}
 use program.reported.Reported
 use program.ty.TyKind
 use resolve.types

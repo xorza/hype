@@ -383,7 +383,13 @@ module.exports = grammar({
 
     _item_body: ($) => seq("{", optional(lines($, field("items", $._item))), "}"),
 
-    use: ($) => seq("use", field("path", $._postfix)),
+    // `Parser::use_path`
+    use: ($) =>
+      seq("use", field("path", $._use_path), optional(seq(".", braceList("names", $.name)))),
+
+    _use_path: ($) => choice($.name, alias($._use_field, $.field)),
+
+    _use_field: ($) => seq(field("base", $._use_path), ".", field("name", $.name)),
 
     _statement: ($) => choice($.let, $.comptime_let, $.defer, $._expression),
 

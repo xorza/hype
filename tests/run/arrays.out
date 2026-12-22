@@ -12,5 +12,5 @@
 0
 6
 --- stderr
-src/main.hype:70:9: panic: index out of bounds
+src/main.hype:69:9: panic: index out of bounds
 --- status 101

@@ -1,8 +1,7 @@
 //! What a program on Windows is started with, as the other systems give it: the arguments and the
 //! environment as lists of pointers to UTF-8, each ended by a zero.
 
-use mem.align_of
-use mem.size_of
+use mem.{align_of, size_of}
 use platform.utf16.Utf8Writer
 
 comptime SPACE = 0x20_u16

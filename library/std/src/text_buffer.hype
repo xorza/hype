@@ -1,7 +1,6 @@
 //! Text on its way to where it goes, a few hundred bytes at a time and not piece by piece.
 
-use fmt.Show
-use fmt.Writer
+use fmt.{Show, Writer}
 use slice
 
 comptime ZEROS = [0_u64, 0, 0, 0, 0, 0, 0, 0]

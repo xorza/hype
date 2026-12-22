@@ -47,7 +47,7 @@
       },
       "patterns": [
         {
-          "match": "^(?!\\s*\\^+\\s*$)(.*)$",
+          "match": "^(?!\\s*\\^+\\s*$)(.+)$",
           "captures": {
             "1": {
               "name": "meta.embedded.line.hype",

@@ -3,8 +3,7 @@
 use id.Id
 use node.NodeId
 use program.def.Def
-use program.impl_block.ImplBlock
-use program.impl_block.Owner
+use program.impl_block.{ImplBlock, Owner}
 use source_file.SourceFile
 use std.cmp.Eq
 use std.hash.Hash

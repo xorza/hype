@@ -23,9 +23,9 @@ use crate::printer::Printer;
 /// `text`, a source file or a manifest whose tree is `ast`, in the one style. The tree has no
 /// error.
 ///
-/// The result is parsed again and has the same tree and the same comments, but for the order of
-/// neighbouring `use` lines. A difference is a bug here, and panics: no caller is given a text
-/// that says something else.
+/// The result is parsed again and has the same tree and the same comments, but for neighbouring
+/// `use` lines, which name the same in another order and grouping. A difference is a bug here, and
+/// panics: no caller is given a text that says something else.
 pub fn format(ast: &Ast, text: &str) -> String {
     assert!(ast.errors().is_empty(), "a text with an error has no style");
     let layout = Formatter::run(ast, text);

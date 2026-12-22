@@ -1,45 +1,26 @@
 //! The items the compiler finds in a library, held to the shape it needs of each.
 
 use check.place.place
-use id.Id
-use id.items_of
-use node.Mutability
-use node.NodeId
-use node.Safety
-use number_type.IntType
-use number_type.U64
-use number_type.U8
-use program.NO_ARGS
-use program.Program
-use program.adt
-use program.adt.adt_fields
-use program.adt.fields
-use program.adt.is_option_of
-use program.adt.variants
+use id.{Id, items_of}
+use node.{Mutability, NodeId, Safety}
+use number_type.{IntType, U64, U8}
+use program.{NO_ARGS, Program, adt}
+use program.adt.{adt_fields, fields, is_option_of, variants}
 use program.builtin.Builtin
-use program.def.Def
-use program.def.DefKind
-use program.error.LangUse
-use program.error.SemaError
+use program.def.{Def, DefKind}
+use program.error.{LangUse, SemaError}
 use program.generic_param.GenericKind
 use program.impl_block.Owner
-use program.lang.LANG_ITEMS
-use program.lang.LangItem
-use program.lang.LangMarker
+use program.lang.{LANG_ITEMS, LangItem, LangMarker}
 use program.lang_operator.LangOperator
-use program.lang_shapes.KnownTys
-use program.lang_shapes.LangTy
-use program.member_key.MemberKey
-use program.member_key.OwnedName
+use program.lang_shapes.{KnownTys, LangTy}
+use program.member_key.{MemberKey, OwnedName}
 use program.ownership.is_unsized
 use program.reported.Reported
 use program.signature.Signature
-use program.ty.Arg
-use program.ty.TyKind
-use resolve.Resolver
-use resolve.adts.enum_variants
-use resolve.adts.struct_fields
-use resolve.signatures
+use program.ty.{Arg, TyKind}
+use resolve.{Resolver, signatures}
+use resolve.adts.{enum_variants, struct_fields}
 use resolve.signatures.signature
 use span.Location
 use std.iter.Iterator

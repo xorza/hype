@@ -1,83 +1,36 @@
-use codegen.aarch64.inst.BRANCH_REACH
-use codegen.aarch64.inst.BinaryOp
-use codegen.aarch64.inst.COND_REACH
-use codegen.aarch64.inst.Cond
-use codegen.aarch64.inst.FloatOp
-use codegen.aarch64.inst.FloatSize
-use codegen.aarch64.inst.IMM_END
-use codegen.aarch64.inst.ImmOp
-use codegen.aarch64.inst.Inst
-use codegen.aarch64.inst.MulAddOp
-use codegen.aarch64.inst.cmp
-use codegen.aarch64.inst.cmp_imm
-use codegen.aarch64.inst.extend
-use codegen.aarch64.inst.is_scaled
-use codegen.aarch64.inst.mov
-use codegen.aarch64.inst.sign_of
-use codegen.aarch64.reg.FP
-use codegen.aarch64.reg.LR
-use codegen.aarch64.reg.SP
-use codegen.aarch64.reg.V0
-use codegen.aarch64.reg.V1
-use codegen.aarch64.reg.X0
-use codegen.aarch64.reg.X1
-use codegen.aarch64.reg.X10
-use codegen.aarch64.reg.X11
-use codegen.aarch64.reg.X12
-use codegen.aarch64.reg.X13
-use codegen.aarch64.reg.X14
-use codegen.aarch64.reg.X16
-use codegen.aarch64.reg.X17
-use codegen.aarch64.reg.X2
-use codegen.aarch64.reg.X3
-use codegen.aarch64.reg.X4
-use codegen.aarch64.reg.X5
-use codegen.aarch64.reg.X6
-use codegen.aarch64.reg.X7
-use codegen.aarch64.reg.X8
-use codegen.aarch64.reg.X9
-use codegen.aarch64.reg.ZR
-use codegen.aarch64.runtime.Runtime
-use codegen.aarch64.runtime.linux
-use codegen.arguments.Convention
-use codegen.arguments.Registers
-use codegen.arguments.StackSlots
+use codegen.aarch64.inst.{
+    BRANCH_REACH, BinaryOp, COND_REACH, Cond, FloatOp, FloatSize, IMM_END, ImmOp, Inst, MulAddOp,
+    cmp, cmp_imm, extend, is_scaled, mov, sign_of,
+}
+use codegen.aarch64.reg.{
+    FP, LR, SP, V0, V1, X0, X1, X10, X11, X12, X13, X14, X16, X17, X2, X3, X4, X5, X6, X7, X8, X9,
+    ZR,
+}
+use codegen.aarch64.runtime.{Runtime, linux}
+use codegen.arguments.{Convention, Registers, StackSlots}
 use codegen.checks.Site
-use codegen.code.Code
-use codegen.code.Label
+use codegen.code.{Code, Label}
 use codegen.extension.Extension
-use codegen.float_bounds.FloatBounds
-use codegen.float_bounds.Least
+use codegen.float_bounds.{FloatBounds, Least}
 use codegen.frame.RECORD_SIZE
-use codegen.macro_assembler.MacroAssembler
-use codegen.macro_assembler.Mem
-use codegen.macro_assembler.Parts
-use codegen.macro_assembler.Status
-use codegen.names.Name
-use codegen.names.Names
-use codegen.reg.FpReg
-use codegen.reg.Reg
+use codegen.macro_assembler.{MacroAssembler, Mem, Parts, Status}
+use codegen.names.{Name, Names}
+use codegen.reg.{FpReg, Reg}
 use codegen.system.System
 use codegen.width.Width
 use id.Id
 use link.file.put_u32_at
 use link.relocation.RelocationKind
 use mir.Step
-use number_type.FloatType
-use number_type.IntType
-use number_type.NumberType
-use number_type.Signedness
+use number_type.{FloatType, IntType, NumberType, Signedness}
 use std.alloc.Heap
 use std.marker.Copy
-use std.panic.assert
-use std.panic.assert_eq
-use std.panic.panic
+use std.panic.{assert, assert_eq, panic}
 use std.vec.Vec
 use value.bin_op.BinOp
 use value.conversion.ConvertTy
 use value.panic_kind.PanicKind
-use value.scalar.CHAR_NUMBER
-use value.scalar.Scalar
+use value.scalar.{CHAR_NUMBER, Scalar}
 use value.un_op.UnOp
 
 /// The instructions of one function, and the branches in them that wait for their labels.

@@ -10,8 +10,7 @@
 // and one of a package `package.hype` depends on by that package's name first.
 use shapes.rect
 use shapes.rect.Rect
-use std.out.Out
-use std.out.print
+use std.out.{Out, print}
 
 fn fib(n: i64) -> i64 {
     if n < 2 { n } else { fib(n - 1) + fib(n - 2) }

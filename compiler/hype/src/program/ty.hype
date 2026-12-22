@@ -1,11 +1,9 @@
 use id.Id
 use node.Mutability
-use number_type.FloatType
-use number_type.IntType
+use number_type.{FloatType, IntType}
 use program.def.Def
 use std.cmp.Eq
-use std.fmt.Show
-use std.fmt.Writer
+use std.fmt.{Show, Writer}
 use std.hash.Hash
 use std.marker.Copy
 use value.Value

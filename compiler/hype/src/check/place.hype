@@ -1,53 +1,27 @@
 //! Expressions that name a place, and what is done with one: read, lent, changed.
 
-use check.Change
-use check.Checker
-use check.Expect
-use check.FieldName
-use check.FieldsOf
-use check.Reach
-use check.call
-use check.closure.capture_changed
-use check.closure.captured_reach
-use check.construct.field_position
-use check.construct.field_visible_ty
-use check.construct.struct_fields
-use check.construct.variant_without_fields
-use check.fit.held_to
-use check.fit.known
-use check.overload.borrowed
-use check.overload.index_trait
-use check.overload.is_builtin_operand
-use check.overload.lang_call
-use check.overload.lent_mut
+use check.{Change, Checker, Expect, FieldName, FieldsOf, Reach, call}
+use check.closure.{capture_changed, captured_reach}
+use check.construct.{field_position, field_visible_ty, struct_fields, variant_without_fields}
+use check.fit.{held_to, known}
+use check.overload.{borrowed, index_trait, is_builtin_operand, lang_call, lent_mut}
 use check.reflection.reflected_value
-use hir.Binding
-use hir.Borrow
-use hir.Expr
+use hir.{Binding, Borrow, Expr}
 use id.Id
-use node.BinaryOp
-use node.Mutability
-use node.Node
-use node.NodeId
-use node.NodeList
+use node.{BinaryOp, Mutability, Node, NodeId, NodeList}
 use number_type.IntType
 use program.adt
 use program.adt.adt_fields
-use program.def.Def
-use program.def.DefKind
-use program.error.FieldsOwner
-use program.error.SemaError
-use program.error.Through
+use program.def.{Def, DefKind}
+use program.error.{FieldsOwner, SemaError, Through}
 use program.lang.LangItem
 use program.member_key.MemberKey
 use program.reported.Reported
 use program.shape.is_derived
 use program.subst.is_concrete
-use program.ty.Arg
-use program.ty.TyKind
-use resolve.Named
+use program.ty.{Arg, TyKind}
+use resolve.{Named, types}
 use resolve.reflection.reflected
-use resolve.types
 use span.Location
 use std.panic.panic
 use std.vec.Vec

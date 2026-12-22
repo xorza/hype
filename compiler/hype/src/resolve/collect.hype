@@ -1,29 +1,16 @@
 use ast.Ast
 use id.Id
-use node.Asyncness
-use node.Linkage
-use node.Node
-use node.NodeId
-use node.NodeList
-use node.Safety
-use node.Visibility
+use node.{Asyncness, Linkage, Node, NodeId, NodeList, Safety, Visibility}
 use program.Program
 use program.builtin.Builtin
-use program.def.Def
-use program.def.DefKind
-use program.def.Parent
-use program.deprecated.is_deprecated
-use program.deprecated.read_deprecated
+use program.def.{Def, DefKind, Parent}
+use program.deprecated.{is_deprecated, read_deprecated}
 use program.error.SemaError
 use program.hint.misplaced_marker
-use program.impl_block.ImplBlock
-use program.impl_block.ImplMark
-use program.impl_block.ImplOf
-use program.lang.LangItem
-use program.lang.LangMarker
+use program.impl_block.{ImplBlock, ImplMark, ImplOf}
+use program.lang.{LangItem, LangMarker}
 use program.lazy.Lazy
-use program.member_key.ImplItemKey
-use program.member_key.MemberKey
+use program.member_key.{ImplItemKey, MemberKey}
 use program.module.Module
 use program.reported.Reported
 use std.panic.panic
@@ -160,7 +147,7 @@ impl Collector {
                 self.program.errors.push(SemaError.GlobalBinding(at: at))
             },
             // Resolved once every module's items are known.
-            Node.Use(path: _) => { },
+            Node.Use(path: _, names: _) => { },
             // An associated type stands in a trait or in an impl of one.
             Node.AssocType(docs: _, name: _, ty: _) => self.unsupported(module, item),
             _ => self.declare(module, item, Parent.Module),

@@ -1,14 +1,9 @@
 use codegen.code.Link
-use codegen.emitter.Buffers
-use codegen.emitter.Emitter
+use codegen.emitter.{Buffers, Emitter}
 use codegen.error.CodegenError
 use codegen.frame.Frame
-use codegen.macro_assembler.MacroAssembler
-use codegen.macro_assembler.Parts
-use codegen.macro_assembler.Status
-use codegen.names.Item
-use codegen.names.Name
-use codegen.names.Names
+use codegen.macro_assembler.{MacroAssembler, Parts, Status}
+use codegen.names.{Item, Name, Names}
 use codegen.system.System
 use id.Id
 use program.Program
@@ -18,13 +13,11 @@ use program.names.instance_path
 use source_file.SourceFile
 use std.alloc.Heap
 use std.marker.Copy
-use std.panic.assert
-use std.panic.panic
+use std.panic.{assert, panic}
 use std.string.String
 use std.sync.Atomic
 use std.vec.Vec
-use value.scalar.Repr
-use value.scalar.Scalar
+use value.scalar.{Repr, Scalar}
 
 /// What one thread writes functions with, and the functions it wrote, one after another.
 pub struct Writer[M] {

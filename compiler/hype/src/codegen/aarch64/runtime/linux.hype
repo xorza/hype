@@ -3,17 +3,10 @@
 //! kept.
 
 use codegen.aarch64.assembler.A64Assembler
-use codegen.aarch64.inst.ImmOp
-use codegen.aarch64.inst.Inst
-use codegen.aarch64.inst.MulAddOp
-use codegen.aarch64.reg.SP
-use codegen.aarch64.reg.X0
-use codegen.aarch64.reg.X1
-use codegen.aarch64.reg.X2
-use codegen.aarch64.reg.X8
+use codegen.aarch64.inst.{ImmOp, Inst, MulAddOp}
+use codegen.aarch64.reg.{SP, X0, X1, X2, X8}
 use codegen.extension.Extension
-use codegen.macro_assembler.MacroAssembler
-use codegen.macro_assembler.Mem
+use codegen.macro_assembler.{MacroAssembler, Mem}
 use codegen.width.Width
 
 /// `write(fd, bytes, len)`.

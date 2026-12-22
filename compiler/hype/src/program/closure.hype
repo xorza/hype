@@ -1,18 +1,13 @@
 //! What the program keeps of closures and `fn` types: the captures of each closure type, and
 //! what a call through a `fn` depends on.
 
-use id.Id
-use id.Run
+use id.{Id, Run}
 use program.Program
 use program.adt_region.DeclaredRegion
-use program.regions.declared_regions
-use program.regions.region_count
+use program.regions.{declared_regions, region_count}
 use program.signature.ResultSource
 use program.subst.subst
-use program.ty.Arg
-use program.ty.ClosureTy
-use program.ty.FnTy
-use program.ty.TyKind
+use program.ty.{Arg, ClosureTy, FnTy, TyKind}
 use program.used_effect.effect_of_pair
 use std.iter.Iterator
 use std.panic.panic

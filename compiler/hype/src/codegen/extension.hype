@@ -1,5 +1,4 @@
-use number_type.IntType
-use number_type.Signedness
+use number_type.{IntType, Signedness}
 use std.cmp.Eq
 use std.marker.Copy
 

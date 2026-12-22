@@ -4,6 +4,7 @@
 mod expression;
 mod item;
 mod list;
+pub(crate) mod used_names;
 
 use alloc::vec::Vec;
 

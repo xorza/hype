@@ -1,46 +1,24 @@
 //! What the resolver reads of effects: the `uses` lists, what an operation is declared as, and
 //! the implementations a program starts with.
 
-use id.Id
-use id.Run
-use node.Mutability
-use node.Node
-use node.NodeId
-use node.NodeList
-use node.Passing
-use node.Visibility
+use id.{Id, Run}
+use node.{Mutability, Node, NodeId, NodeList, Passing, Visibility}
 use program.adt.adt_fields
-use program.def.Def
-use program.def.DefKind
-use program.error.DynWhy
-use program.error.OperationWhy
-use program.error.PassingWhy
-use program.error.SemaError
+use program.def.{Def, DefKind}
+use program.error.{DynWhy, OperationWhy, PassingWhy, SemaError}
 use program.generic_param.GenericParam
-use program.impl_block.ImplBlock
-use program.impl_block.ImplOf
+use program.impl_block.{ImplBlock, ImplOf}
 use program.reported.Reported
 use program.signature.Signature
-use program.solve.is_self
-use program.solve.self_arg
-use program.trait_ref.Bound
-use program.trait_ref.TraitRef
-use program.ty.Arg
-use program.ty.TyKind
-use program.used_effect.UsedEffect
-use program.used_effect.effect_pair
-use program.used_effect.is_effect
-use program.used_effect.operation_of
-use program.used_effect.written_generic_count
+use program.solve.{is_self, self_arg}
+use program.trait_ref.{Bound, TraitRef}
+use program.ty.{Arg, TyKind}
+use program.used_effect.{UsedEffect, effect_pair, is_effect, operation_of, written_generic_count}
 use program.vtable.dyn_why
-use resolve.Resolver
-use resolve.Wanted
-use resolve.effect_uses
-use resolve.traits.enter_function_scope
-use resolve.traits.trait_written
+use resolve.{Resolver, Wanted, effect_uses}
+use resolve.traits.{enter_function_scope, trait_written}
 use resolve.types.reference
-use std.cmp.Eq
-use std.cmp.Ord
+use std.cmp.{Eq, Ord}
 use std.iter.Iterator
 use std.marker.Copy
 use std.panic.panic

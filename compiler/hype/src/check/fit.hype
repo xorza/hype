@@ -1,41 +1,22 @@
 //! Whether a value fits the place it is given to, and what makes it fit.
 
-use check.Asked
-use check.Change
-use check.Checker
-use check.Expect
-use check.Question
-use check.Reach
-use check.closure.is_closure_of
-use check.closure.out_of_capture
+use check.{Asked, Change, Checker, Expect, Question, Reach}
+use check.closure.{is_closure_of, out_of_capture}
 use check.fallible.wrapped
 use check.pattern.not_bound
-use check.place.boxed
-use check.place.changeable
-use check.place.reach
+use check.place.{boxed, changeable, reach}
 use check.traits.crosses
-use hir.Borrow
-use hir.Expr
+use hir.{Borrow, Expr}
 use id.Id
-use node.Mutability
-use node.NodeId
+use node.{Mutability, NodeId}
 use program.closure.given_through
 use program.error.SemaError
-use program.ownership.is_copy
-use program.ownership.is_must_close
-use program.ownership.is_unsized
+use program.ownership.{is_copy, is_must_close, is_unsized}
 use program.regions.region_count
 use program.solve.solve
 use program.subst.is_concrete
-use program.ty.Arg
-use program.ty.ClosureTy
-use program.ty.DynTy
-use program.ty.FnTy
-use program.ty.InferVar
-use program.ty.TyKind
-use program.ty.VarKind
-use program.vtable.dyn_refusal
-use program.vtable.dyn_trait_ref
+use program.ty.{Arg, ClosureTy, DynTy, FnTy, InferVar, TyKind, VarKind}
+use program.vtable.{dyn_refusal, dyn_trait_ref}
 use resolve.traits
 use resolve.types.reference
 use span.Location

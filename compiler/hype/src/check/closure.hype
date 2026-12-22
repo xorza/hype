@@ -1,72 +1,25 @@
 //! Closures, plain functions given where a `fn` is taken, and calls through a `fn`.
 
-use check.Checker
-use check.Expect
-use check.LoopFrame
-use check.Question
-use check.Reach
-use check.StatedArgs
-use check.call.arguments_alone
-use check.call.item_args
-use check.effects.capture_name
-use check.effects.enter_effect
-use check.effects.pass_effects
-use check.effects.pass_pair
-use check.fit.ask
-use check.fit.fits
-use check.fit.given
-use check.fit.is_same
-use check.fit.known
-use check.fit.settled_given
-use check.fit.taken
-use check.fit.takes_and_returns
+use check.{Checker, Expect, LoopFrame, Question, Reach, StatedArgs}
+use check.call.{arguments_alone, item_args}
+use check.effects.{capture_name, enter_effect, pass_effects, pass_pair}
+use check.fit.{ask, fits, given, is_same, known, settled_given, taken, takes_and_returns}
 use check.place.box_get
 use check.traits.crosses
-use hir.Binding
-use hir.Borrow
-use hir.CaptureBy
-use hir.Captured
-use hir.ClosureBody
-use hir.Env
-use hir.Expr
-use hir.Role
-use id.Id
-use id.Run
-use node.Asyncness
-use node.Capture
-use node.Mutability
-use node.Node
-use node.NodeId
-use node.NodeList
-use node.Passing
-use node.Safety
-use node.Visibility
+use hir.{Binding, Borrow, CaptureBy, Captured, ClosureBody, Env, Expr, Role}
+use id.{Id, Run}
+use node.{Asyncness, Capture, Mutability, Node, NodeId, NodeList, Passing, Safety, Visibility}
 use program.closure.function_result_from
-use program.def.Def
-use program.def.DefKind
-use program.def.Parent
-use program.error.CaptureWhy
-use program.error.ClosureExit
-use program.error.EffectCallee
-use program.error.Expected
-use program.error.SemaError
+use program.def.{Def, DefKind, Parent}
+use program.error.{CaptureWhy, ClosureExit, EffectCallee, Expected, SemaError}
 use program.lazy.Lazy
-use program.ownership.is_copy
-use program.ownership.is_must_close
+use program.ownership.{is_copy, is_must_close}
 use program.reported.Reported
-use program.signature.Arity
-use program.signature.Signature
-use program.ty.Arg
-use program.ty.ClosureTy
-use program.ty.FnTy
-use program.ty.NO_THREADS
-use program.ty.TupleField
-use program.ty.TyKind
-use program.used_effect.UsedEffect
-use program.used_effect.effect_of_pair
-use program.used_effect.fn_written_count
-use program.used_effect.written_count
-use program.used_effect.written_generic_count
+use program.signature.{Arity, Signature}
+use program.ty.{Arg, ClosureTy, FnTy, NO_THREADS, TupleField, TyKind}
+use program.used_effect.{
+    UsedEffect, effect_of_pair, fn_written_count, written_count, written_generic_count,
+}
 use resolve.signatures.signature
 use resolve.types
 use resolve.types.reference
@@ -75,8 +28,7 @@ use std.cmp.Ord
 use std.iter.Iterator
 use std.marker.Copy
 use std.mem.replace
-use std.panic.assert
-use std.panic.panic
+use std.panic.{assert, panic}
 use std.range.Range
 use std.string.String
 use std.vec.Vec

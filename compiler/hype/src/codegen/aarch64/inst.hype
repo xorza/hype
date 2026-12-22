@@ -1,11 +1,6 @@
-use codegen.aarch64.reg.LR
-use codegen.aarch64.reg.ZR
-use codegen.aarch64.reg.fp
-use codegen.aarch64.reg.or_sp
-use codegen.aarch64.reg.or_zr
+use codegen.aarch64.reg.{LR, ZR, fp, or_sp, or_zr}
 use codegen.extension.Extension
-use codegen.reg.FpReg
-use codegen.reg.Reg
+use codegen.reg.{FpReg, Reg}
 use codegen.width.Width
 use number_type.FloatType
 use std.cmp.Eq

@@ -1,23 +1,9 @@
 //! Statements, expressions, types and patterns: one grammar, of operators over what stands alone.
 
-use error.Expected
-use error.SyntaxErrorKind
-use node.Asyncness
-use node.BinaryOp
-use node.Capture
-use node.NO_NODES
-use node.Node
-use node.NodeId
-use node.NodeList
-use node.UnaryOp
-use node.Visibility
-use parser.Body
-use parser.Marks
-use parser.Parser
-use parser.UsesOf
-use std.cmp.Eq
-use std.cmp.Ord
-use std.cmp.Ordering
+use error.{Expected, SyntaxErrorKind}
+use node.{Asyncness, BinaryOp, Capture, NO_NODES, Node, NodeId, NodeList, UnaryOp, Visibility}
+use parser.{Body, Marks, Parser, UsesOf}
+use std.cmp.{Eq, Ord, Ordering}
 use std.marker.Copy
 use token.TokenKind
 

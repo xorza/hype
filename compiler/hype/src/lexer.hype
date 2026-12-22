@@ -1,7 +1,6 @@
 //! Source text to tokens.
 
-use error.SyntaxError
-use error.SyntaxErrorKind
+use error.{SyntaxError, SyntaxErrorKind}
 use escape.Escape
 use lexer.block
 use lexer.block.Block
@@ -12,11 +11,9 @@ use std.alloc.Heap
 use std.cmp.Eq
 use std.iter.Iterator
 use std.marker.Copy
-use std.panic.assert
-use std.panic.panic
+use std.panic.{assert, panic}
 use std.vec.Vec
-use token.Token
-use token.TokenKind
+use token.{Token, TokenKind}
 use tokens.Tokens
 
 /// One run over a text, from its first byte to `Eof`.

@@ -1,46 +1,29 @@
 //! `"${x}: ${y:.2}"`: a literal with substitutions, a `Fmt` of its texts and its values.
 
-use check.Checker
-use check.Expect
-use check.fit.held_to
-use check.fit.known
-use check.literal.constant
-use check.literal.marks
-use check.literal.settle
+use check.{Checker, Expect}
+use check.fit.{held_to, known}
+use check.literal.{constant, marks, settle}
 use check.overload.borrowed
 use hir.Expr
 use id.Id
-use node.Mutability
-use node.Node
-use node.NodeId
-use node.NodeList
-use number_type.FloatType
-use number_type.IntType
-use number_type.NumberType
-use number_type.Signedness
+use node.{Mutability, Node, NodeId, NodeList}
+use number_type.{FloatType, IntType, NumberType, Signedness}
 use program.NO_ARGS
-use program.error.FormatPart
-use program.error.LangUse
-use program.error.SemaError
-use program.lang.LangItem
-use program.lang.PieceKind
+use program.error.{FormatPart, LangUse, SemaError}
+use program.lang.{LangItem, PieceKind}
 use program.reported.Reported
-use program.ty.DynTy
-use program.ty.NO_THREADS
-use program.ty.TyKind
+use program.ty.{DynTy, NO_THREADS, TyKind}
 use resolve.lang.lang_def
 use resolve.types.reference
 use std.cmp.Eq
 use std.iter.Iterator
 use std.marker.Copy
 use std.mem.replace
-use std.panic.assert
-use std.panic.panic
+use std.panic.{assert, panic}
 use std.string.String
 use token.TokenId
 use value.Value
-use value.conversion.Conversion
-use value.conversion.ConvertTy
+use value.conversion.{Conversion, ConvertTy}
 use variant_index.VariantIndex
 
 /// How a substitution's value is written: `5`, `.2`, `x`, or a width before one of the two.

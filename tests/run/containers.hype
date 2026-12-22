@@ -5,8 +5,7 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // The library's containers: a `Vec` grows past its room, gives its values back, lends them
 // and ends each once; a `String` appends; an `Arena` holds what several of them ask for.
-use std.alloc.Alloc
-use std.alloc.Heap
+use std.alloc.{Alloc, Heap}
 use std.arena.Arena
 use std.fmt.Show
 use std.mem.size_of

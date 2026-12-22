@@ -1,43 +1,25 @@
 //! What the checker reads of traits: the method a trait gives a type, a function named
 //! through its trait, and the bounds of each call, held once the body's types are known.
 
-use check.Checker
-use check.Crossing
-use check.Inference
-use check.Obligation
-use check.call.push_args
-use check.call.take_args
+use check.{Checker, Crossing, Inference, Obligation}
+use check.call.{push_args, take_args}
 use check.fit.dyn_made
-use id.Id
-use id.Run
-use node.NodeId
-use node.NodeList
+use id.{Id, Run}
+use node.{NodeId, NodeList}
 use program.Program
-use program.def.Def
-use program.def.DefKind
-use program.def.Parent
-use program.error.FieldsOwner
-use program.error.SemaError
+use program.def.{Def, DefKind, Parent}
+use program.error.{FieldsOwner, SemaError}
 use program.lang.LANG_ITEMS
 use program.lang_operator.LangOperator
 use program.member_key.MemberKey
-use program.module.Entity
-use program.module.Module
+use program.module.{Entity, Module}
 use program.reported.Reported
-use program.solve.SOLVE_DEPTH_MAX
-use program.solve.Source
-use program.solve.fits_impl_self
-use program.solve.self_arg
-use program.solve.solve
-use program.solve.supertraits
-use program.solve.thread_goal
+use program.solve.{
+    SOLVE_DEPTH_MAX, Source, fits_impl_self, self_arg, solve, supertraits, thread_goal,
+}
 use program.subst.subst_args
 use program.trait_ref.TraitRef
-use program.ty.Arg
-use program.ty.NO_THREADS
-use program.ty.ThreadMarks
-use program.ty.ThreadTrait
-use program.ty.TyKind
+use program.ty.{Arg, NO_THREADS, ThreadMarks, ThreadTrait, TyKind}
 use program.used_effect.is_effect
 use program.vtable.dyn_trait_ref
 use resolve.traits

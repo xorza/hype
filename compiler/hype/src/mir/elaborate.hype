@@ -1,36 +1,19 @@
 use bit_set.BitSet
-use id.Id
-use id.Run
+use id.{Id, Run}
 use interner.SliceInterner
-use mir.Block
-use mir.Case
-use mir.ENTRY
-use mir.Local
-use mir.Mir
-use mir.Operand
-use mir.Place
-use mir.Projection
-use mir.Rvalue
-use mir.Statement
-use mir.Terminator
-use mir.dataflow.Dataflow
-use mir.dataflow.State
-use mir.move_paths.Effect
-use mir.move_paths.MovePath
-use mir.move_paths.MovePaths
+use mir.{Block, Case, ENTRY, Local, Mir, Operand, Place, Projection, Rvalue, Statement, Terminator}
+use mir.dataflow.{Dataflow, State}
+use mir.move_paths.{Effect, MovePath, MovePaths}
 use node.NodeId
 use program.Program
-use program.adt.field_count
-use program.adt.field_ty
-use program.adt.is_enum
+use program.adt.{field_count, field_ty, is_enum}
 use program.ownership.needs_drop
 use program.ty.TyKind
 use std.alloc.Heap
 use std.iter.Iterator
 use std.marker.Copy
 use std.mem.replace
-use std.panic.assert
-use std.panic.panic
+use std.panic.{assert, panic}
 use std.vec.Vec
 use table.Table
 use value.Value

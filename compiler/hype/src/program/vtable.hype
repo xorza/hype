@@ -1,22 +1,14 @@
 use id.Id
 use program.Program
-use program.def.Def
-use program.def.DefKind
+use program.def.{Def, DefKind}
 use program.error.DynWhy
 use program.instance.Instance
 use program.intrinsic.Intrinsic
 use program.lazy.Lazy
 use program.signature.Signature
-use program.solve.SOLVE_DEPTH_MAX
-use program.solve.is_self
-use program.solve.supertraits
+use program.solve.{SOLVE_DEPTH_MAX, is_self, supertraits}
 use program.trait_ref.TraitRef
-use program.ty.Arg
-use program.ty.AssocTy
-use program.ty.ClosureTy
-use program.ty.DynTy
-use program.ty.FnTy
-use program.ty.TyKind
+use program.ty.{Arg, AssocTy, ClosureTy, DynTy, FnTy, TyKind}
 use program.used_effect.written_generic_count
 use std.cmp.Eq
 use std.hash.Hash

@@ -374,8 +374,9 @@ nodes! {
         ty: NodeId,
         items: NodeList,
     },
-    /// `use world.map`
-    Use { path: NodeId },
+    /// `use world.map`, or `use world.{map, Tile}`, whose `names` stand after `path` each. With no
+    /// braces there are none. The path is a `Name`, or `Field`s of one.
+    Use { path: NodeId, names: NodeList },
 
     /// `let pattern: ty = value`, and `mut name = value`, whose pattern is a `MutBind`.
     Let { pattern: NodeId, ty: Option<NodeId>, value: NodeId },

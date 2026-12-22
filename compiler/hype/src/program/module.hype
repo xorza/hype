@@ -9,13 +9,10 @@ use std.cmp.Eq
 use std.iter.Iterator
 use std.map.Map
 use std.marker.Copy
-use std.panic.assert
-use std.panic.panic
+use std.panic.{assert, panic}
 use std.vec.Vec
-use token.TokenId
-use token.TokenKind
-use tokens.Tokens
-use tokens.token_text
+use token.{TokenId, TokenKind}
+use tokens.{Tokens, token_text}
 
 /// One source file of a package.
 pub struct Module {

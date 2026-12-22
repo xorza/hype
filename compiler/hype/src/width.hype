@@ -1,10 +1,8 @@
 //! The cells a character takes in a row of a terminal.
 
-use std.cmp.Eq
-use std.cmp.Ord
+use std.cmp.{Eq, Ord}
 use std.marker.Copy
-use std.panic.assert
-use std.panic.assert_eq
+use std.panic.{assert, assert_eq}
 use width.table.RUNS
 
 /// The characters from `first` to `last`, each of `cells`.

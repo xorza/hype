@@ -2,36 +2,23 @@
 //! declares: `T.from(x)`, `T.wrapping_from(x)` and `T.checked_from(x)`, two of which `char` has
 //! as well, and `x.wrapping_add(y)`, `x.wrapping_sub(y)` and `x.wrapping_mul(y)`.
 
-use check.Checker
-use check.Expect
+use check.{Checker, Expect}
 use check.call.arguments_alone
-use check.fallible.ABSENT
-use check.fallible.PRESENT
-use check.fallible.fallible
-use check.fallible.variant_of
+use check.fallible.{ABSENT, PRESENT, fallible, variant_of}
 use check.fit.taken
 use check.pattern.push_pat
-use hir.Expr
-use hir.Pat
+use hir.{Expr, Pat}
 use id.Id
-use node.Mutability
-use node.Node
-use node.NodeId
-use node.NodeList
+use node.{Mutability, Node, NodeId, NodeList}
 use number_type.NumberType
-use program.error.LangUse
-use program.error.NumberFunction
-use program.error.SemaError
+use program.error.{LangUse, NumberFunction, SemaError}
 use program.lang.LangItem
-use program.ty.Arg
-use program.ty.TyKind
-use program.ty.VarKind
+use program.ty.{Arg, TyKind, VarKind}
 use resolve.lang.lang_def
 use std.panic.panic
 use token.TokenId
 use value.bin_op.BinOp
-use value.conversion.Conversion
-use value.conversion.ConvertTy
+use value.conversion.{Conversion, ConvertTy}
 
 /// The operator of `x.name(y)` that wraps, where `name` names one.
 pub fn wrapping_op(name: &Str) -> Option[BinOp] {

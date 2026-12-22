@@ -1,33 +1,19 @@
-use id.Id
-use id.Run
-use id.items_of
-use link.elf
+use id.{Id, Run, items_of}
+use link.{elf, macho, pe}
 use link.error.LinkError
-use link.file.next_multiple
-use link.file.put_u32_at
-use link.file.u32_at
+use link.file.{next_multiple, put_u32_at, u32_at}
 use link.linked.Linked
-use link.macho
-use link.pe
-use link.relocation.DataRelocation
-use link.relocation.Relocation
-use link.relocation.SymbolRef
-use link.relocation.distance
-use link.row.Row
-use link.row.Source
+use link.relocation.{DataRelocation, Relocation, SymbolRef, distance}
+use link.row.{Row, Source}
 use std.alloc.Heap
-use std.cmp.Eq
-use std.cmp.max
+use std.cmp.{Eq, max}
 use std.iter.Iterator
 use std.marker.Copy
-use std.panic.assert
-use std.panic.panic
+use std.panic.{assert, panic}
 use std.string.String
 use std.vec.Vec
 use table.Table
-use target.Arch
-use target.Os
-use target.Target
+use target.{Arch, Os, Target}
 
 /// What a backend made of a program: all its code in one buffer and all its data in another,
 /// a function or a datum a run of one, and the places the linker fills with an address.

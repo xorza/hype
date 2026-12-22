@@ -2,8 +2,7 @@
 
 use source_file.SourceError
 use std.alloc.Heap
-use std.fmt.Show
-use std.fmt.Writer
+use std.fmt.{Show, Writer}
 use std.io_error.IoError
 use std.path.join
 use std.string.String

@@ -12,21 +12,15 @@ use program.instance.Instance
 use program.names.instance_path
 use std.alloc.Heap
 use std.cmp.Eq
-use std.fmt.Show
-use std.fmt.Writer
-use std.fs.File
-use std.fs.Fs
-use std.fs.OpenMode
-use std.fs.make_folders
+use std.fmt.{Show, Writer}
+use std.fs.{File, Fs, OpenMode, make_folders}
 use std.io_error.IoError
 use std.marker.Copy
-use std.panic.assert_eq
-use std.panic.panic
+use std.panic.{assert_eq, panic}
 use std.path
 use std.string.String
 use std.threads.Threads
-use target.Os
-use target.Target
+use target.{Os, Target}
 
 /// Whether an executable says where its code was written.
 @derive(Copy)

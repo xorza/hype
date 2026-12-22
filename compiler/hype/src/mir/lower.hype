@@ -1,62 +1,29 @@
-use hir.Binding
-use hir.Borrow
-use hir.CaptureBy
-use hir.ClosureBody
-use hir.Env
-use hir.Expr
-use hir.Hir
-use hir.LogicOp
-use hir.Pat
-use hir.Role
-use id.Id
-use id.Run
-use id.items_of
+use hir.{Binding, Borrow, CaptureBy, ClosureBody, Env, Expr, Hir, LogicOp, Pat, Role}
+use id.{Id, Run, items_of}
 use interner.SliceInterner
-use mir.Block
-use mir.Callee
-use mir.Case
-use mir.ENTRY
-use mir.Local
-use mir.Measure
-use mir.Mir
-use mir.Operand
-use mir.Place
-use mir.Point
-use mir.Projection
-use mir.RESULT
-use mir.Rvalue
-use mir.Statement
-use mir.Step
-use mir.Terminator
-use mir.WHOLE
-use mir.move_paths.Effect
-use mir.move_paths.MovePaths
-use node.Mutability
-use node.NodeId
-use number_type.IntType
-use number_type.U8
-use program.NO_ARGS
-use program.Program
+use mir.{
+    Block, Callee, Case, ENTRY, Local, Measure, Mir, Operand, Place, Point, Projection, RESULT,
+    Rvalue, Statement, Step, Terminator, WHOLE,
+}
+use mir.move_paths.{Effect, MovePaths}
+use node.{Mutability, NodeId}
+use number_type.{IntType, U8}
+use program.{NO_ARGS, Program}
 use program.adt.field
 use program.def.Def
 use program.intrinsic.Intrinsic
 use program.lang.LangItem
 use program.layouts.tag_ty
 use program.names.run_place
-use program.ownership.has_destructor
-use program.ownership.is_copy
-use program.ownership.is_unsized
-use program.ownership.needs_drop
-use program.ty.Arg
-use program.ty.TyKind
+use program.ownership.{has_destructor, is_copy, is_unsized, needs_drop}
+use program.ty.{Arg, TyKind}
 use source_file.SourceFile
 use std.alloc.Heap
 use std.cmp.Eq
 use std.iter.Iterator
 use std.marker.Copy
 use std.mem.replace
-use std.panic.assert
-use std.panic.panic
+use std.panic.{assert, panic}
 use std.vec.Vec
 use table.Table
 use target.Target

@@ -1,25 +1,19 @@
 use codegen.error.CodegenError
-use codegen.macro_assembler.MacroAssembler
-use codegen.macro_assembler.Parts
+use codegen.macro_assembler.{MacroAssembler, Parts}
 use codegen.names.Item
 use codegen.symbols.Symbols
 use codegen.system.System
-use codegen.writer.Ends
-use codegen.writer.Job
-use codegen.writer.Writer
+use codegen.writer.{Ends, Job, Writer}
 use id.Id
 use link.object.Object
-use link.relocation.Relocation
-use link.relocation.SymbolRef
+use link.relocation.{Relocation, SymbolRef}
 use program.Program
 use program.instance.Instance
 use std.alloc.Heap
 use std.cmp.min
-use std.marker.Copy
-use std.marker.Send
+use std.marker.{Copy, Send}
 use std.sync.Atomic
-use std.threads.Threads
-use std.threads.each
+use std.threads.{Threads, each}
 use std.vec.Vec
 
 /// How many threads write functions at most, where the machine runs as many.

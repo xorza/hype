@@ -3,12 +3,9 @@
 
 use marker.Copy
 use mem.size_of
-use platform.atomic.atomic_compare_swap
-use platform.atomic.atomic_load
+use platform.atomic.{atomic_compare_swap, atomic_load}
 use platform.system
-use pool.PAGE
-use pool.Pages
-use pool.pages_of
+use pool.{PAGE, Pages, pages_of}
 use pools
 use pools.Pools
 use ptr.from_address

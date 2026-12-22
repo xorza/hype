@@ -2,8 +2,7 @@
 name = "corpus.panic_rem_zero"
 dependencies = (std: (path: "../library/std"))
 //- main
-use std.out.Out
-use std.out.print
+use std.out.{Out, print}
 
 fn rem(a: u16, b: u16) -> u16 {
     a % b

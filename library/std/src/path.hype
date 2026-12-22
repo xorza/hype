@@ -2,11 +2,9 @@
 //! for: a path's parts are its text's.
 
 use alloc.Alloc
-use panic.assert
-use panic.assert_eq
+use panic.{assert, assert_eq}
 use string.String
-use target.Os
-use target.target
+use target.{Os, target}
 
 /// Whether a path is the same wherever it is read from.
 pub fn is_absolute(path: &Str) -> bool {

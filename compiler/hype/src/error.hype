@@ -1,16 +1,12 @@
 //! What is wrong with a text.
 
-use diagnostic.Diagnostic
-use diagnostic.Place
-use diagnostic.Severity
+use diagnostic.{Diagnostic, Place, Severity}
 use id.Id
 use source_file.SourceFile
-use span.Location
-use span.Span
+use span.{Location, Span}
 use std.alloc.Heap
 use std.cmp.Eq
-use std.fmt.Show
-use std.fmt.Writer
+use std.fmt.{Show, Writer}
 use std.marker.Copy
 use std.string.String
 use std.vec.Vec

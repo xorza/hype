@@ -3,16 +3,11 @@
 
 use fs.OpenMode
 use io_error.IoError
-use platform.atomic.atomic_compare_swap
-use platform.atomic.atomic_load
-use platform.atomic.atomic_store
-use platform.atomic.atomic_swap
-use platform.buffer.SIZE
-use platform.buffer.new_buffer
+use platform.atomic.{atomic_compare_swap, atomic_load, atomic_store, atomic_swap}
+use platform.buffer.{SIZE, new_buffer}
 use platform.posix
 use ptr.from_address
-use target.Arch
-use target.target
+use target.{Arch, target}
 
 comptime MKDIRAT = number(34, 258)
 comptime UNLINKAT = number(35, 263)

@@ -6,16 +6,11 @@ dependencies = (std: (path: "../library/std"))
 // inside `join`, more items than processors, what one thread asks for freed by another, and an
 // implementation of the program's own that makes calls it was not asked for.
 use std.alloc.Heap
-use std.marker.Send
-use std.marker.Sync
-use std.out.Out
-use std.out.print
+use std.marker.{Send, Sync}
+use std.out.{Out, print}
 use std.string.String
-use std.sync.Atomic
-use std.sync.Mutex
-use std.threads.Threads
-use std.threads.each
-use std.threads.join
+use std.sync.{Atomic, Mutex}
+use std.threads.{Threads, each, join}
 use std.vec.Vec
 
 // 2^depth, one leaf at a time.

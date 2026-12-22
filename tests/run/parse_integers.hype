@@ -7,11 +7,8 @@ dependencies = (std: (path: "../library/std"))
 use std.cmp.Eq
 use std.convert.From
 use std.fmt.Show
-use std.number.Parse
-use std.number.ParseError
-use std.number.parse_digits
-use std.out.Out
-use std.out.print
+use std.number.{Parse, ParseError, parse_digits}
+use std.out.{Out, print}
 use std.panic.assert_eq
 
 fn main() uses impl Out {

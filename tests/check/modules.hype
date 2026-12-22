@@ -1,5 +1,4 @@
-use player.Player
-use player.spawn
+use player.{Player, spawn}
 use world.map
 use world
 

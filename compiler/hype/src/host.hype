@@ -3,9 +3,7 @@
 use std.alloc.Heap
 use std.panic.panic
 use std.string.String
-use std.target.Arch
-use std.target.Os
-use std.target.target
+use std.target.{Arch, Os, target}
 use target.Target
 
 /// What the compiler was built for.

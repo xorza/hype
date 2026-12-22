@@ -1,27 +1,16 @@
 //! What the declaration of a function states.
 
 use id.Id
-use node.Mutability
-use node.Node
-use node.NodeId
-use node.Safety
+use node.{Mutability, Node, NodeId, Safety}
 use number_type.IntType
-use program.NO_EFFECTS
-use program.NO_GIVEN
-use program.Program
+use program.{NO_EFFECTS, NO_GIVEN, Program}
 use program.adt.is_option_of
 use program.closure.function_result_from
-use program.def.Def
-use program.def.DefKind
-use program.def.Parent
+use program.def.{Def, DefKind, Parent}
 use program.deprecated.is_deprecated
-use program.error.OperationWhy
-use program.error.SemaError
-use program.generic_param.GenericKind
-use program.generic_param.GenericParam
-use program.hint.Hint
-use program.hint.bare_marker
-use program.hint.hint
+use program.error.{OperationWhy, SemaError}
+use program.generic_param.{GenericKind, GenericParam}
+use program.hint.{Hint, bare_marker, hint}
 use program.impl_block.Owner
 use program.intrinsic.Intrinsic
 use program.lang.LangItem
@@ -30,28 +19,15 @@ use program.layouts.elem
 use program.lazy.Lazy
 use program.regions.region_count
 use program.reported.Reported
-use program.signature.Arity
-use program.signature.ResultSource
-use program.signature.Signature
-use program.ty.FnTy
-use program.ty.NO_THREADS
-use program.ty.ParamTy
-use program.ty.TyKind
-use program.used_effect.operation_of
-use program.used_effect.written_generic_count
-use resolve.Resolver
-use resolve.SelfOf
-use resolve.effect_uses.effect_params_of
-use resolve.effect_uses.operation_form
-use resolve.lang.bytes_ptr
-use resolve.lang.is_lang
-use resolve.lang.is_lang_target
-use resolve.lang.word_ptr
-use resolve.markers.own_marker
-use resolve.markers.refuse_marker
+use program.signature.{Arity, ResultSource, Signature}
+use program.ty.{FnTy, NO_THREADS, ParamTy, TyKind}
+use program.used_effect.{operation_of, written_generic_count}
+use resolve.{Resolver, SelfOf}
+use resolve.effect_uses.{effect_params_of, operation_form}
+use resolve.lang.{bytes_ptr, is_lang, is_lang_target, word_ptr}
+use resolve.markers.{own_marker, refuse_marker}
 use resolve.reflection.holds
-use resolve.types.reference
-use resolve.types.ty
+use resolve.types.{reference, ty}
 use std.iter.Iterator
 use std.panic.panic
 use std.vec.Vec

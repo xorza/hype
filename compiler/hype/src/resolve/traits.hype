@@ -1,90 +1,39 @@
 //! What the resolver reads of traits: the header of each impl, its associated types, the
 //! bounds of every definition and block, and the rules impls are held to.
 
-use id.Id
-use id.Run
-use node.BinaryOp
-use node.Node
-use node.NodeId
-use node.NodeList
-use node.Safety
-use node.Visibility
+use id.{Id, Run}
+use node.{BinaryOp, Node, NodeId, NodeList, Safety, Visibility}
 use program.adt.adt_fields
-use program.def.Def
-use program.def.DefKind
-use program.def.Parent
+use program.def.{Def, DefKind, Parent}
 use program.destroys.Destroys
-use program.error.Expected
-use program.error.SemaError
+use program.error.{Expected, SemaError}
 use program.generic_param.GenericKind
-use program.impl_block.ImplBlock
-use program.impl_block.ImplOf
+use program.impl_block.{ImplBlock, ImplOf}
 use program.instance.DefaultTaken
 use program.lang.LangItem
 use program.lazy.Lazy
-use program.member_key.ImplItemKey
-use program.member_key.MemberKey
-use program.ownership.find_destroys
-use program.ownership.has_destructor
-use program.ownership.is_copy
-use program.ownership.is_must_close
-use program.ownership.is_unsized
+use program.member_key.{ImplItemKey, MemberKey}
+use program.ownership.{find_destroys, has_destructor, is_copy, is_must_close, is_unsized}
 use program.reported.Reported
-use program.signature.ImplResult
-use program.signature.ResultSource
-use program.signature.Signature
-use program.solve.SOLVE_DEPTH_MAX
-use program.solve.Step
-use program.solve.Unmet
-use program.solve.impls_of
-use program.solve.is_self
-use program.solve.is_written_alike
-use program.solve.normalize
-use program.solve.overlaps
-use program.solve.overlaps_builtin
-use program.solve.self_arg
-use program.solve.solve
-use program.solve.supertraits
-use program.solve.thread_goal
-use program.subst.subst
-use program.subst.subst_args
-use program.trait_ref.Bound
-use program.trait_ref.TraitRef
-use program.ty.Arg
-use program.ty.AssocTy
-use program.ty.Closing
-use program.ty.ClosureTy
-use program.ty.DynTy
-use program.ty.FnTy
-use program.ty.Marks
-use program.ty.Sizing
-use program.ty.ThreadTrait
-use program.ty.TyKind
-use program.used_effect.is_effect
-use program.used_effect.is_shared_effect
-use resolve.Behind
-use resolve.Named
-use resolve.Resolver
-use resolve.SelfOf
-use resolve.Wanted
+use program.signature.{ImplResult, ResultSource, Signature}
+use program.solve.{
+    SOLVE_DEPTH_MAX, Step, Unmet, impls_of, is_self, is_written_alike, normalize, overlaps,
+    overlaps_builtin, self_arg, solve, supertraits, thread_goal,
+}
+use program.subst.{subst, subst_args}
+use program.trait_ref.{Bound, TraitRef}
+use program.ty.{Arg, AssocTy, Closing, ClosureTy, DynTy, FnTy, Marks, Sizing, ThreadTrait, TyKind}
+use program.used_effect.{is_effect, is_shared_effect}
+use resolve.{Behind, Named, Resolver, SelfOf, Wanted, traits, types}
 use resolve.collect.derive_list
-use resolve.effect_uses.effect_bounds
-use resolve.effect_uses.effect_default
-use resolve.effect_uses.read_uses
+use resolve.effect_uses.{effect_bounds, effect_default, read_uses}
 use resolve.signatures.signature
-use resolve.traits
-use resolve.types
-use resolve.types.held_to
-use resolve.types.self_ty
-use resolve.types.ty
-use resolve.types.ty_behind
-use resolve.types.value_arg
+use resolve.types.{held_to, self_ty, ty, ty_behind, value_arg}
 use span.Location
 use std.cmp.Ord
 use std.iter.Iterator
 use std.map.Map
-use std.panic.assert
-use std.panic.panic
+use std.panic.{assert, panic}
 use std.vec.Vec
 use token.TokenId
 use value.Value

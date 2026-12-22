@@ -1,8 +1,7 @@
 //! The parts of a text, each found as it is asked for.
 
 use iter.Iterator
-use pattern.Pattern
-use pattern.text_of
+use pattern.{Pattern, text_of}
 
 /// What stands before, between and after the separators in a text: one part more than there are
 /// separators.

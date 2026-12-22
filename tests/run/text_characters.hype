@@ -6,10 +6,8 @@ dependencies = (std: (path: "../library/std"))
 // The characters of a text from both ends, and what each is.
 use std.character.encode
 use std.iter.Iterator
-use std.out.Out
-use std.out.print
-use std.panic.assert
-use std.panic.assert_eq
+use std.out.{Out, print}
+use std.panic.{assert, assert_eq}
 
 fn main() uses impl Out {
     // Of one byte, two, three and four, the first and the last of each length.

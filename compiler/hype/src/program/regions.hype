@@ -1,25 +1,13 @@
 //! How a struct or an enum holds its parameters, and the regions a type has.
 
-use id.Id
-use id.Run
+use id.{Id, Run}
 use node.Mutability
-use program.Program
-use program.adt
-use program.adt.adt_fields
-use program.adt.declared_field_ty
-use program.adt_region.AdtRegion
-use program.adt_region.DeclaredRegion
-use program.adt_region.Variance
+use program.{Program, adt}
+use program.adt.{adt_fields, declared_field_ty}
+use program.adt_region.{AdtRegion, DeclaredRegion, Variance}
 use program.closure.captures
-use program.generic_param.BY_VALUE
-use program.generic_param.Held
-use program.ty.Arg
-use program.ty.AssocTy
-use program.ty.ClosureTy
-use program.ty.DynTy
-use program.ty.FnTy
-use program.ty.ParamTy
-use program.ty.TyKind
+use program.generic_param.{BY_VALUE, Held}
+use program.ty.{Arg, AssocTy, ClosureTy, DynTy, FnTy, ParamTy, TyKind}
 use std.cmp.max
 use std.iter.Iterator
 use std.panic.panic

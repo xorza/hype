@@ -1,24 +1,17 @@
 //! What the end of a value of a type runs, and whether one is copied.
 
-use id.Id
-use id.Run
+use id.{Id, Run}
 use node.Mutability
-use program.Params
-use program.Program
-use program.adt
+use program.{Params, Program, adt}
 use program.adt.adt_fields
 use program.closure.captures
-use program.def.Def
-use program.def.Parent
+use program.def.{Def, Parent}
 use program.destroys.Destroys
 use program.lang.LangItem
 use program.must_close.MustClose
 use program.solve.solve
 use program.trait_ref.TraitRef
-use program.ty.Arg
-use program.ty.Closing
-use program.ty.Sizing
-use program.ty.TyKind
+use program.ty.{Arg, Closing, Sizing, TyKind}
 use std.cmp.Eq
 use std.iter.Iterator
 use std.panic.panic

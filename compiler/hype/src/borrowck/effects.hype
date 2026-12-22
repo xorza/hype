@@ -6,29 +6,16 @@
 
 use bit_set.BitSet
 use borrowck.Borrowck
-use borrowck.regions.PlaceRegions
-use borrowck.regions.Region
+use borrowck.regions.{PlaceRegions, Region}
 use id.Id
-use mir.Callee
-use mir.Operand
-use mir.Point
-use mir.Rvalue
-use mir.Statement
-use mir.Terminator
-use mir.lower.Given
-use mir.lower.GivenAs
-use mir.lower.Implementation
-use program.Program
-use program.adt
+use mir.{Callee, Operand, Point, Rvalue, Statement, Terminator}
+use mir.lower.{Given, GivenAs, Implementation}
+use program.{Program, adt}
 use program.adt.adt_fields
 use program.def.Def
-use program.error.EffectHeld
-use program.error.SemaError
-use program.ty.Arg
-use program.ty.TyKind
-use program.used_effect.is_shared_effect
-use program.used_effect.operation_of
-use program.used_effect.written_generic_count
+use program.error.{EffectHeld, SemaError}
+use program.ty.{Arg, TyKind}
+use program.used_effect.{is_shared_effect, operation_of, written_generic_count}
 use std.alloc.Heap
 use std.iter.Iterator
 use std.marker.Copy

@@ -1438,8 +1438,6 @@ pub(crate) enum Expected {
     Trait,
     Effect,
     TraitOrEffect,
-    /// Names with dots between them, as a `use` takes.
-    Path,
 }
 
 impl SemaError {
@@ -1969,7 +1967,6 @@ impl SemaError {
                     Expected::Trait => "a trait",
                     Expected::Effect => "an effect",
                     Expected::TraitOrEffect => "a trait or an effect",
-                    Expected::Path => "names with dots between them",
                 };
                 (format!("expected {what}"), at)
             }

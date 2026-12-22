@@ -1,6 +1,5 @@
 use link.error.LinkError
-use link.file.File
-use link.file.next_multiple
+use link.file.{File, next_multiple}
 use std.alloc.Heap
 use std.cmp.min
 use std.panic.assert

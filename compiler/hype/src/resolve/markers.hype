@@ -1,10 +1,8 @@
 //! The markers a program declares of its own, `@Range(min: 0, max: 100)`: each a value of a
 //! struct, computed as the program is compiled, which reflection reads.
 
-use id.Id
-use id.Run
-use node.Node
-use node.NodeId
+use id.{Id, Run}
+use node.{Node, NodeId}
 use program.def.Def
 use program.error.SemaError
 use program.hint.misplaced_marker
@@ -13,8 +11,7 @@ use program.reported.Reported
 use resolve.Resolver
 use source_file.SourceFile
 use std.iter.Iterator
-use std.panic.assert
-use std.panic.panic
+use std.panic.{assert, panic}
 
 /// Reports the marker `attribute` of what takes no marker of the program's own, and not this
 /// one of the compiler's.

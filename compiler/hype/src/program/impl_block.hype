@@ -1,7 +1,5 @@
 use id.Id
-use node.Mutability
-use node.NodeId
-use node.Safety
+use node.{Mutability, NodeId, Safety}
 use program.def.Def
 use program.lazy.Lazy
 use program.module.Module

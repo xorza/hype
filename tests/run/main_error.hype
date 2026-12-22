@@ -5,8 +5,7 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // An error `main` returns: what it deferred has run, the error is printed with what it holds,
 // and then dropped.
-use std.fmt.Show
-use std.fmt.Writer
+use std.fmt.{Show, Writer}
 use std.ops.Destroy
 use std.platform.system
 use std.text_buffer.show_buffered

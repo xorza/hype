@@ -2,8 +2,7 @@
 name = "corpus.must_close"
 dependencies = (std: (path: "../library/std"))
 //- main
-use std.out.Out
-use std.out.print
+use std.out.{Out, print}
 
 @must_close
 struct File { fd: i64 }
