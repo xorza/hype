@@ -64,6 +64,8 @@ pub(super) enum Body {
     Statements,
     /// The members of a struct, under `comptime`.
     Members,
+    /// The fields of a value of a struct or a variant, under `comptime`.
+    Fields,
 }
 
 impl<'a> Parser<'a> {
@@ -873,6 +875,26 @@ impl<'a> Parser<'a> {
         })
     }
 
+    /// A field in the braces of a `comptime` block in a value of a struct or a variant.
+    fn field_value(&mut self) -> NodeId {
+        let start = self.pos;
+        if self.at(T::KwComptime) {
+            return self.comptime(Body::Fields);
+        }
+        let name = self.postfix();
+        self.expect(T::Colon);
+        let value = self.expression();
+        self.finish(start, Node::FieldValue { name, value })
+    }
+
+    pub(super) fn fields_block(&mut self) -> NodeId {
+        self.nested(|parser| {
+            let start = parser.pos;
+            let fields = parser.brace_list(Self::field_value);
+            parser.finish(start, Node::Fields { fields })
+        })
+    }
+
     fn variant(&mut self) -> NodeId {
         let docs = self.docs(T::Doc);
         let start = self.pos;
@@ -942,6 +964,10 @@ impl<'a> Parser<'a> {
             if self.eat(T::Comma) {
                 continue;
             }
+            if self.ends_in_comptime(mark) {
+                self.skip_newlines();
+                continue;
+            }
             if !self.at(close) {
                 self.expected(Expected::CommaOr(close));
                 // Not into a `{`: where the closing bracket is missing, the block after the
@@ -957,6 +983,25 @@ impl<'a> Parser<'a> {
         self.list_finish(mark)
     }
 
+    /// Whether the last of the list that starts at `mark` is a `comptime` block of more of it,
+    /// which needs no comma after it.
+    fn ends_in_comptime(&self, mark: usize) -> bool {
+        self.scratch[mark..]
+            .last()
+            .is_some_and(|&node| match self.ast.node(node) {
+                Node::Comptime { inner } => match self.ast.node(inner) {
+                    Node::If { then: body, .. } | Node::For { body, .. } => {
+                        matches!(
+                            self.ast.node(body),
+                            Node::Members { .. } | Node::Fields { .. }
+                        )
+                    }
+                    _ => false,
+                },
+                _ => false,
+            })
+    }
+
     /// Items between commas in braces, each on lines of its own or not. A `comptime` block
     /// among them needs no comma after it.
     pub(super) fn brace_list(&mut self, item: fn(&mut Self) -> NodeId) -> NodeList {
@@ -968,7 +1013,7 @@ impl<'a> Parser<'a> {
             let before = self.pos;
             let node = item(self);
             self.scratch.push(node);
-            let is_block = matches!(self.ast.node(node), Node::Comptime { .. });
+            let is_block = self.ends_in_comptime(mark);
             let is_last = matches!(self.after_docs(), T::RBrace | T::Eof);
             if !self.eat(T::Comma) && !is_block && !is_last {
                 // Reported where the comma is missing. At a line's end nothing is skipped, so

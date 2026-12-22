@@ -299,9 +299,25 @@ enum Question {
     Captured,
 }
 
-/// The generic arguments written after what an expression names, in `[]`: the first ones,
-/// where any are.
-type Written = Option<NodeList>;
+/// The generic arguments an expression states of what it names.
+#[derive(Clone, Copy, Debug)]
+enum StatedArgs {
+    None,
+    /// Those in `[]` after it: the first ones.
+    First(NodeList),
+    /// Those of `Self`, which is a type with every argument.
+    Own(ArgsId),
+}
+
+impl StatedArgs {
+    /// Those in `[]`, where any are.
+    const fn first(self) -> Option<NodeList> {
+        match self {
+            Self::First(args) => Some(args),
+            Self::None | Self::Own(_) => None,
+        }
+    }
+}
 
 /// Whether generic arguments of something named are left to infer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1146,6 +1162,11 @@ impl<'p> Checker<'p> {
                 then,
                 otherwise,
             } => self.if_else(condition, then, otherwise, node, expect),
+            Node::Comptime { inner } if self.holds_fields(inner) => {
+                let at = self.names.at(node);
+                self.names.error(SemaError::ComptimeFields { at });
+                self.error_expr(node)
+            }
             Node::Comptime { inner } => match self.names.node(inner) {
                 Node::For {
                     pattern,
@@ -1239,7 +1260,9 @@ impl<'p> Checker<'p> {
                 DefKind::AssocType => unreachable!("an associated type is named after its type"),
                 DefKind::Closure => unreachable!("a closure has no name a program writes"),
             },
-            Named::Variant { def, variant } => return self.unit_variant(def, None, variant, node),
+            Named::Variant { def, variant } => {
+                return self.unit_variant(def, StatedArgs::None, variant, node);
+            }
             Named::Builtin(Builtin::Unchecked) => return self.unsupported(node),
             Named::Module(_) | Named::Builtin(_) => {}
         }
@@ -1275,32 +1298,44 @@ impl<'p> Checker<'p> {
     /// What a name before a dot or a callee stands for, where no value is: an item that is
     /// no binding, by its name or as a member of a module, with the generic arguments
     /// written after it. `None` where it is something else.
-    fn named_before_dot(&mut self, base: NodeId) -> Option<(Result<Named, Reported>, Written)> {
-        match self.names.node(base) {
+    fn named_before_dot(&mut self, node: NodeId) -> Option<(Result<Named, Reported>, StatedArgs)> {
+        match self.names.node(node) {
             Node::Name => {
-                let token = self.names.first_token(base);
+                let token = self.names.first_token(node);
                 let name = self.names.symbol(token);
                 // `None` is a value, and `Some` a variant called.
                 if self.names.local(name).is_some() || self.names.is_lang_variant(token) {
                     return None;
                 }
                 let named = self.names.name(token);
-                (!self.is_comptime(named)).then_some((named, None))
+                (!self.is_comptime(named)).then(|| (named, self.args_of_self(token)))
             }
             Node::Field { base, name } => {
                 let module = self.module_before_dot(base)?;
                 let named = self.names.member(module, name).map(Named::Def);
-                (!self.is_comptime(named)).then_some((named, None))
+                (!self.is_comptime(named)).then_some((named, StatedArgs::None))
             }
             Node::Bracket { base, args } => {
                 let (named, written) = self.named_before_dot(base)?;
-                if written.is_some() {
-                    return Some((Err(self.names.unsupported(base)), None));
-                }
-                Some((named, Some(args)))
+                let named = match written {
+                    StatedArgs::None => named,
+                    StatedArgs::First(_) => Err(self.names.unsupported(base)),
+                    StatedArgs::Own(_) => {
+                        let at = self.names.at(node);
+                        Err(self.names.error(SemaError::NotGeneric { at }))
+                    }
+                };
+                Some((named, StatedArgs::First(args)))
             }
             _ => None,
         }
+    }
+
+    /// The arguments that the name `token` states by itself, as `Self` does.
+    fn args_of_self(&mut self, token: TokenId) -> StatedArgs {
+        self.names
+            .args_of_self(token)
+            .map_or(StatedArgs::None, StatedArgs::Own)
     }
 
     /// Whether a name stands for a `comptime` binding, which is a value.

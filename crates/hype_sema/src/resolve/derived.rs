@@ -222,15 +222,7 @@ impl Resolver<'_> {
             unreachable!("matched by the caller");
         };
         let at = self.at(name);
-        let symbol = if self.node(name) == Node::Name {
-            self.symbol(self.first_token(name))
-        } else {
-            match self.reflected(name) {
-                Some(Ok(Reflected::Text(text))) => text,
-                Some(Err(reported)) => return Err(reported),
-                Some(Ok(_)) | None => return Err(self.error(SemaError::DerivedName { at })),
-            }
-        };
+        let symbol = self.written_name(name)?;
         let position = index::from_usize(self.fields.len());
         let shape = reading.shape;
         if let Some(&first) = self.program.field_indices.get(&(shape, symbol)) {
@@ -258,6 +250,22 @@ impl Resolver<'_> {
         let end = index::from_usize(reading.regions.positions.len());
         reading.regions.of_field.push(end);
         Ok(())
+    }
+
+    /// The name written at `node` in a `comptime` block of fields: a plain one, or the `name` of
+    /// what a loop goes through.
+    pub(crate) fn written_name(&mut self, node: NodeId) -> Result<Symbol, Reported> {
+        if self.node(node) == Node::Name {
+            return Ok(self.symbol(self.first_token(node)));
+        }
+        match self.reflected(node) {
+            Some(Ok(Reflected::Text(text))) => Ok(text),
+            Some(Err(reported)) => Err(reported),
+            Some(Ok(_)) | None => {
+                let at = self.at(node);
+                Err(self.error(SemaError::DerivedName { at }))
+            }
+        }
     }
 
     /// Adds the regions of a field of the type `ty`, written at `node`: the type is read again

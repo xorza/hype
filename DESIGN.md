@@ -765,12 +765,19 @@ struct Networked[T] {
     comptime for f in T.fields { f.name: f.type, }
 }
 
+impl[T] Columns[T] {
+    fn new(heap: Heap) -> Self {
+        Self(comptime for f in T.fields { f.name: Vec.new(heap) })
+    }
+}
+
 mut cols = Columns[Player].new(heap)
 cols.hp.push(100)
 ```
 
 - Methods of the original type do not carry over to the new one.
-- A value is written as the type is, with the loop in its place: inside `impl[T] Columns[T]`, `Self(comptime for f in T.fields { f.name: Vec.new(heap) })`.
+- A value is written as the type is, with the loop in its place, as `new` above is. A `comptime` that starts an argument holds such fields, so a function takes a value picked by one in parentheses of its own: `f((comptime if DEBUG { 1 } else { 2 }))`.
+- `Self` is one type with its arguments, in a value as where a type is written: inside `impl[T] Columns[T]`, `Self(...)` is a `Columns[T]` and of no other `T`.
 - Which fields the type has is known once each of its arguments is: `Columns[Player]` has them wherever it is written, and a function over `Columns[T]` reaches them by reflection alone, `self.field(f.name)`. A field is named by a name or by the `name` of a field or a variant, and two of one name are an error.
 - The members are checked for each type of the struct, and an error in one names the type. What a type may hold is told from the declaration: every field of a `Columns[T]` is taken to hold what a `T` holds, whichever `comptime if` picks.
 - Only a generic struct has `comptime` in its body, and an enum has none.

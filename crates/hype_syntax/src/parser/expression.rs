@@ -247,7 +247,7 @@ impl Parser<'_> {
             let next = match self.kind() {
                 T::LParen => {
                     self.bump();
-                    let args = self.comma_list(T::RParen, Self::argument);
+                    let args = self.comma_list(T::RParen, Self::call_argument);
                     Node::Call { callee: node, args }
                 }
                 T::LBracket => {
@@ -274,6 +274,16 @@ impl Parser<'_> {
             node = self.finish(start, next);
         }
         node
+    }
+
+    /// What stands in a call's parentheses: a `comptime` there is a block of the fields of a
+    /// value, whatever is called.
+    fn call_argument(&mut self) -> NodeId {
+        if self.at(T::KwComptime) {
+            self.comptime(Body::Fields)
+        } else {
+            self.argument()
+        }
     }
 
     /// `name: value` or a plain expression: an argument, or a field of a tuple.
@@ -517,6 +527,7 @@ impl Parser<'_> {
         match body {
             Body::Statements => self.block(),
             Body::Members => self.members_block(),
+            Body::Fields => self.fields_block(),
         }
     }
 

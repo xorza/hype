@@ -368,6 +368,19 @@ impl<'p> Resolver<'p> {
         }
     }
 
+    /// The generic arguments of the struct or enum that `token` names, where it is `Self`.
+    pub(crate) fn args_of_self(&mut self, token: TokenId) -> Option<ArgsId> {
+        if Builtin::from_name(self.token_text(token)) != Some(Builtin::SelfType) {
+            return None;
+        }
+        let ty = self.self_of_ty(self.self_of?.ok()?);
+        let ty = self.in_instance(ty);
+        match self.program.types[ty] {
+            TyKind::Adt { args, .. } => Some(args),
+            _ => None,
+        }
+    }
+
     /// Moves into a struct or an enum, to read its fields in the scope of its parameters.
     fn enter_adt(&mut self, def: DefId) {
         self.enter(self.program.defs[def].module);
@@ -548,16 +561,15 @@ impl<'p> Resolver<'p> {
         let at = self.at_token(token);
         match Builtin::from_name(self.token_text(token)) {
             Some(Builtin::SelfType) => match self.self_of {
-                Some(Ok(SelfOf::Type(Owner::Adt(def)))) => Ok(Named::Def(def)),
-                Some(Ok(SelfOf::Impl(ty)))
-                    if let TyKind::Adt { def, .. } = self.program.types[ty] =>
-                {
-                    Ok(Named::Def(def))
-                }
-                // A built-in type's functions are named through the type, and a trait's
-                // through a value.
-                Some(Ok(SelfOf::Type(_) | SelfOf::Impl(_) | SelfOf::Trait)) => {
-                    Err(self.error(SemaError::Unsupported { at }))
+                Some(Ok(of)) => {
+                    let ty = self.self_of_ty(of);
+                    let ty = self.in_instance(ty);
+                    match self.program.types[ty] {
+                        TyKind::Adt { def, .. } => Ok(Named::Def(def)),
+                        // A built-in type's functions are named through the type, and a
+                        // trait's through a value.
+                        _ => Err(self.error(SemaError::Unsupported { at })),
+                    }
                 }
                 Some(Err(reported)) => Err(reported),
                 None => Err(self.error(SemaError::SelfOutsideImpl { at })),

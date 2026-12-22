@@ -87,6 +87,109 @@ File
                 FieldDecl visibility=Private
                   name: Name version
                   ty: Name u32
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=values
+      body: Block
+        statements:
+          Call
+            callee: Name Self
+            args:
+              Comptime
+                inner: For
+                  pattern: Name f
+                  iterable: Field name=fields
+                    base: Name T
+                  body: Fields
+                    fields:
+                      FieldValue
+                        name: Field name=name
+                          base: Name f
+                        value: Call
+                          callee: Field name=new
+                            base: Name Vec
+                          args:
+                            Name heap
+          Call
+            callee: Bracket
+              base: Name Networked
+              args:
+                Name T
+            args:
+              Labeled name=net_id
+                value: Int 1
+              Comptime
+                inner: For
+                  pattern: Name f
+                  iterable: Field name=fields
+                    base: Name T
+                  body: Fields
+                    fields:
+                      FieldValue
+                        name: Field name=name
+                          base: Name f
+                        value: Call
+                          callee: Field name=move
+                            base: Call
+                              callee: Field name=get
+                                base: Name value
+                              args:
+                                Name f
+              Comptime
+                inner: If
+                  condition: Field name=is_copy
+                    base: Name T
+                  then: Fields
+                    fields:
+                      FieldValue
+                        name: Name dirty
+                        value: True true
+                  otherwise: If
+                    condition: Field name=is_enum
+                      base: Name T
+                    then: Fields
+                    otherwise: Fields
+                      fields:
+                        Comptime
+                          inner: For
+                            pattern: Name g
+                            iterable: Field name=fields
+                              base: Field name=type
+                                base: Name f
+                            body: Fields
+                              fields:
+                                FieldValue
+                                  name: Field name=name
+                                    base: Name g
+                                  value: Int 1
+                                FieldValue
+                                  name: Name count
+                                  value: Int 2
+              Labeled name=version
+                value: Int 3
+          Call
+            callee: Field name=Circle
+              base: Name Shape
+            args:
+              Comptime
+                inner: If
+                  condition: Name a
+                  then: Fields
+                    fields:
+                      FieldValue
+                        name: Name r
+                        value: Float 1.0
+          Call
+            callee: Name f
+            args:
+              Paren
+                inner: Comptime
+                  inner: If
+                    condition: Name a
+                    then: Block
+                      statements:
+                        Int 1
+                    otherwise: Block
+                      statements:
+                        Int 2
     Struct visibility=Private name=Vec
       generics:
         TypeParam name=T

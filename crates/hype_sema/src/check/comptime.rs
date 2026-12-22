@@ -228,14 +228,7 @@ impl Checker<'_> {
         else {
             unreachable!("a `comptime` in a body is before an `if` or a `for`");
         };
-        if let Node::LetCondition { .. } = self.names.node(condition) {
-            return self.unsupported(condition);
-        }
-        let keyword = self.names.symbol(self.names.first_token(node));
-        let owner = self.function.expect("a body is being checked");
-        let def = self.names.program.push_comptime(owner, keyword, node);
-        self.names.outer_scope(&mut self.scope);
-        let Ok(picked) = self.names.holds(def, condition, &self.scope) else {
+        let Ok(picked) = self.picks(condition, node) else {
             return self.error_expr(node);
         };
         match (picked, otherwise) {
@@ -252,5 +245,18 @@ impl Checker<'_> {
             }
             (false, None) => self.constant(Value::Unit, self.unit, node),
         }
+    }
+
+    /// Whether `condition`, of a `comptime if` that starts at `node`, holds as the program is
+    /// compiled.
+    pub(super) fn picks(&mut self, condition: NodeId, node: NodeId) -> Result<bool, Reported> {
+        if let Node::LetCondition { .. } = self.names.node(condition) {
+            return Err(self.names.unsupported(condition));
+        }
+        let keyword = self.names.symbol(self.names.first_token(node));
+        let owner = self.function.expect("a body is being checked");
+        let def = self.names.program.push_comptime(owner, keyword, node);
+        self.names.outer_scope(&mut self.scope);
+        self.names.holds(def, condition, &self.scope)
     }
 }

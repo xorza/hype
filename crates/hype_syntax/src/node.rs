@@ -405,6 +405,11 @@ nodes! {
     Tuple { fields: NodeList },
     /// `x: 0`, in a tuple or among arguments.
     Labeled { name: TokenId, value: NodeId },
+    /// The braces of a `comptime if` or `comptime for` in the value of a struct or a variant, and
+    /// the fields inside.
+    Fields { fields: NodeList },
+    /// `f.name: 0`, a field in such braces. `name` is an expression, or a plain name.
+    FieldValue { name: NodeId, value: NodeId },
     /// `[1, 2, 3]`, or the slice type `[u8]`.
     Array { items: NodeList },
     Block { statements: NodeList },

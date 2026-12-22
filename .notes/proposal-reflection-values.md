@@ -94,8 +94,7 @@ enum FieldsIn { Type(TyId), Variant { of: TyId, nth: u32 } }
 // program/specialize.rs: the instance a body is of, and whose fields of `Self` it sees.
 struct Specialized { instance: InstanceId, sees_as: ModuleId }
 
-// hype_syntax: `Body` gains `Fields` and `Arms`; a field's name in the first is an expression, as
-// `Node::FieldDecl`'s is.
+// hype_syntax: `Body` gains `Arms`, as it has `Fields`.
 
 // hype_source: `Diagnostic` gains `severity: Severity`, `Error` or `Warning`.
 // hype_sema: `Program::warnings: Vec<Deprecated>`, apart from `errors`, so `is_sound` does not change.
@@ -117,9 +116,6 @@ struct Deprecated { item: Named, text: Symbol, at: Location }
 
 Each batch ends green, its grammars, its `DESIGN.md` lines and their Zed pin with it.
 
-- [ ] **2. `comptime for` and `comptime if` in a struct's value**, unrolled before each field is held to be set
-  once. Errors: a field missing or twice in an instance, a block in a call's arguments, an array or a tuple.
-  Tests: `DESIGN.md`'s `Columns` and `Networked`, run.
 - [ ] **3. A default sees the fields of `Self` as its impl does.** Tests: a `Clone` of another module derived
   for a struct with private fields, run; an impl in the trait's module, and a function that is no default,
   refused.

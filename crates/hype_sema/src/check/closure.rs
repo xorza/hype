@@ -11,7 +11,7 @@ use hype_syntax::{
     Asyncness, Capture as Written, Mutability, Node, NodeId, NodeList, Passing, Safety, Visibility,
 };
 
-use crate::check::{Checker, Expect, LoopFrame, Question, Reach};
+use crate::check::{Checker, Expect, LoopFrame, Question, Reach, StatedArgs};
 use crate::hir::{
     Binding, BindingId, Borrow, Capture, CaptureBy, ClosureBody, Env, Expr, ExprId, Role,
 };
@@ -205,7 +205,7 @@ impl Checker<'_> {
         self.enter_fn_effects(taken.fn_ty, node);
         let params = first..self.bindings.len();
         let outer = self.closure.replace(frame);
-        let generics = match self.item_args(def, None, node) {
+        let generics = match self.item_args(def, StatedArgs::None, node) {
             Ok(generics) => generics,
             Err(Reported(())) => unreachable!("an effect's argument is always inferred"),
         };

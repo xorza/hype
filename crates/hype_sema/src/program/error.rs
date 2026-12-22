@@ -478,8 +478,9 @@ pub(crate) enum SemaError {
         name: Symbol,
         at: Location,
     },
-    /// `at` is the field's name, where it is written again.
+    /// `at` is where the field `name` is written again.
     SetTwice {
+        name: Symbol,
         at: Location,
     },
     /// A value with no name in a struct, tuple or variant value, or a pattern with none in
@@ -583,6 +584,10 @@ pub(crate) enum SemaError {
     /// A field, named at `at`, by something else than a name or the `name` of a field or a
     /// variant.
     DerivedName {
+        at: Location,
+    },
+    /// A `comptime` block of fields among the arguments of a function.
+    ComptimeFields {
         at: Location,
     },
     /// A field of the name another has, `first`, where a member gives it the name.
@@ -2063,7 +2068,17 @@ impl SemaError {
             Self::MissingField { name, at } => {
                 (format!("the field `{}` is missing", symbol(name)), at)
             }
-            Self::SetTwice { at } => (format!("the field `{}` is written twice", text(at)), at),
+            Self::SetTwice { name, at } => {
+                (format!("the field `{}` is written twice", symbol(name)), at)
+            }
+            Self::ComptimeFields { at } => (
+                String::from(
+                    "a `comptime` block in parentheses holds the fields of a struct's or a \
+                     variant's value, and what a function takes has no names: a value picked by \
+                     one is put in parentheses of its own",
+                ),
+                at,
+            ),
             Self::UnlabeledField { at } => (
                 String::from("each field is written with its name, as `x: 0`"),
                 at,

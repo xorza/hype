@@ -1,7 +1,7 @@
 //! What a body does with what is read of a type as it is compiled: loops over its fields, and
 //! values and fields read by them.
 
-use hype_syntax::{Mutability, NodeId, NodeList, TokenId, Visibility};
+use hype_syntax::{Mutability, Node, NodeId, NodeList, TokenId, Visibility};
 
 use crate::check::{Checker, Expect, FieldName, LoopFrame};
 use crate::hir::{Borrow, Expr, ExprId};
@@ -39,23 +39,48 @@ impl Checker<'_> {
         body: NodeId,
         node: NodeId,
     ) -> ExprId {
-        let turns = self.names.turns(pattern, iterable, &mut self.turn_count);
-        let Ok(Turns { name, first, count }) = turns else {
-            return self.error_expr(node);
-        };
         let mark = self.stack.len();
-        for turn in 0..count {
-            let scope = self.names.locals_mark();
-            let field = Local::Reflected(first.at_turn(turn));
-            self.names.declare_local(name, field);
-            self.loops.push(LoopFrame::Unrolled);
-            let turn = self.expr(body, Expect::Discard);
-            self.loops.pop();
-            self.names.leave(scope);
-            self.stack.push(turn);
+        let unrolled = self.each_turn(pattern, iterable, |checker| {
+            let turn = checker.expr(body, Expect::Discard);
+            checker.stack.push(turn);
+        });
+        if unrolled.is_err() {
+            return self.error_expr(node);
         }
         let stmts = self.take_list(mark);
         self.push(Expr::Block { stmts, tail: None }, self.unit, node)
+    }
+
+    /// Runs `turn` once for each field or variant of `iterable`, in their order, where the name
+    /// at `pattern` stands for it.
+    pub(super) fn each_turn(
+        &mut self,
+        pattern: NodeId,
+        iterable: NodeId,
+        mut turn: impl FnMut(&mut Self),
+    ) -> Result<(), Reported> {
+        let turns = self.names.turns(pattern, iterable, &mut self.turn_count);
+        let Turns { name, first, count } = turns?;
+        for nth in 0..count {
+            let scope = self.names.locals_mark();
+            let field = Local::Reflected(first.at_turn(nth));
+            self.names.declare_local(name, field);
+            self.loops.push(LoopFrame::Unrolled);
+            turn(self);
+            self.loops.pop();
+            self.names.leave(scope);
+        }
+        Ok(())
+    }
+
+    /// Whether `inner`, after a `comptime`, holds the fields of a value: no expression.
+    pub(super) fn holds_fields(&self, inner: NodeId) -> bool {
+        match self.names.node(inner) {
+            Node::If { then: body, .. } | Node::For { body, .. } => {
+                matches!(self.names.node(body), Node::Fields { .. })
+            }
+            _ => false,
+        }
     }
 
     /// `base.get(f)`, where `f` is a field of a type: the field of `base`, through every

@@ -4,7 +4,7 @@ use hype_collections::{IdList, index};
 use hype_source::Location;
 use hype_syntax::{BinaryOp, Mutability, Node, NodeId, NodeList, TokenId, UnaryOp};
 
-use crate::check::{Checker, Expect, FieldsOf, Question, Reach, Written};
+use crate::check::{Checker, Expect, FieldsOf, Question, Reach, StatedArgs};
 use crate::hir::{BindingId, Expr, ExprId, Pat, PatId};
 use crate::program::def::{DefId, DefKind};
 use crate::program::error::{Expected, FieldsOwner, OrDiffers, SemaError};
@@ -47,12 +47,12 @@ pub(super) struct OrFrame {
 pub(super) enum Constructor {
     Struct {
         def: DefId,
-        written: Written,
+        written: StatedArgs,
     },
     Variant {
         def: DefId,
         variant: u32,
-        written: Written,
+        written: StatedArgs,
     },
 }
 
@@ -86,7 +86,7 @@ impl Checker<'_> {
             Node::Name if self.names.is_lang_variant(self.names.first_token(node)) => {
                 match self.names.name(self.names.first_token(node)) {
                     Ok(Named::Variant { def, variant }) => {
-                        self.unit_variant_pattern(def, None, variant, ty, node)
+                        self.unit_variant_pattern(def, StatedArgs::None, variant, ty, node)
                     }
                     Ok(_) => unreachable!("`Some` names a variant"),
                     Err(Reported(())) => self.push_pat(Pat::Wild, self.error, node),
@@ -185,7 +185,7 @@ impl Checker<'_> {
     fn unit_variant_pattern(
         &mut self,
         def: DefId,
-        written: Written,
+        written: StatedArgs,
         variant: u32,
         ty: TyId,
         node: NodeId,
@@ -235,11 +235,11 @@ impl Checker<'_> {
     fn pattern_adt(
         &mut self,
         def: DefId,
-        written: Written,
+        written: StatedArgs,
         ty: TyId,
         node: NodeId,
     ) -> Result<(TyId, TyId), Reported> {
-        if written.is_none()
+        if matches!(written, StatedArgs::None)
             && let TyKind::Adt { def: of, .. } = self.kind(ty)
             && of == def
         {
@@ -275,8 +275,13 @@ impl Checker<'_> {
             Node::Bracket { base, args } => (base, Some(args)),
             _ => (callee, None),
         };
+        let mut own = StatedArgs::None;
         let named = match self.names.node(callee) {
-            Node::Name => self.names.name(self.names.first_token(callee))?,
+            Node::Name => {
+                let token = self.names.first_token(callee);
+                own = self.args_of_self(token);
+                self.names.name(token)?
+            }
             Node::Field { base, name } => {
                 if let Some(module) = self.module_before_dot(base) {
                     Named::Def(self.names.member(module, name)?)
@@ -309,6 +314,14 @@ impl Checker<'_> {
         };
         match named {
             Named::Def(def) if self.names.program.defs[def].kind == DefKind::Struct => {
+                let written = match (written, own) {
+                    (None, own) => own,
+                    (Some(args), StatedArgs::None) => StatedArgs::First(args),
+                    (Some(_), _) => {
+                        let at = self.names.at(callee);
+                        return Err(self.names.error(SemaError::NotGeneric { at }));
+                    }
+                };
                 Ok(Constructor::Struct { def, written })
             }
             // A variant takes no arguments of its own.
@@ -316,7 +329,7 @@ impl Checker<'_> {
             Named::Variant { def, variant } => Ok(Constructor::Variant {
                 def,
                 variant,
-                written: None,
+                written: StatedArgs::None,
             }),
             _ => {
                 self.expected(Expected::Type, callee);
@@ -451,8 +464,8 @@ impl Checker<'_> {
             let pat = self.pattern(pattern, field_ty.unwrap_or(self.error));
             let slot = &mut self.pat_slots[slots + index::to_usize(position)];
             if slot.replace(pat).is_some() {
-                let at = name.at;
-                self.names.error(SemaError::SetTwice { at });
+                let (name, at) = (name.symbol, name.at);
+                self.names.error(SemaError::SetTwice { name, at });
                 is_whole = false;
             }
         }

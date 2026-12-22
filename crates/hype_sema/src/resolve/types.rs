@@ -739,7 +739,10 @@ impl Resolver<'_> {
                 .any(|field| field.name == name_symbol);
             if is_twice {
                 let at = self.at_token(name);
-                result = Err(self.error(SemaError::SetTwice { at }));
+                result = Err(self.error(SemaError::SetTwice {
+                    name: name_symbol,
+                    at,
+                }));
                 continue;
             }
             self.tuple_fields.push(TupleField {

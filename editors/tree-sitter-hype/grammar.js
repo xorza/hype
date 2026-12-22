@@ -109,6 +109,19 @@ function braceList(name, item, block) {
   return seq("{", repeat(entry), optional(field(name, item)), "}");
 }
 
+// `Parser::call_argument`: arguments between commas, and blocks of fields that need none after.
+function argList($) {
+  const block = seq(
+    field("args", alias($._field_comptime, $.comptime)),
+    optional($._newline),
+    optional(","),
+  );
+  return seq(
+    repeat(choice(seq(field("args", $._argument), ","), block)),
+    optional(field("args", $._argument)),
+  );
+}
+
 // Items or statements, a line each.
 function lines($, rule) {
   return seq(rule, repeat(seq($._newline, rule)), optional($._newline));
@@ -492,7 +505,7 @@ module.exports = grammar({
     call: ($) =>
       prec(
         POWER.POSTFIX,
-        seq(field("callee", $._postfix), "(", commaList(field("args", $._argument)), ")"),
+        seq(field("callee", $._postfix), "(", argList($), ")"),
       ),
 
     bracket: ($) =>
@@ -512,6 +525,38 @@ module.exports = grammar({
     _argument: ($) => choice($.labeled, $._expression),
 
     labeled: ($) => seq(field("name", $.name), ":", field("value", $._expression)),
+
+    // Above a block: a `comptime` that starts an argument holds fields, and is no value.
+    fields: ($) =>
+      prec(1, braceList("fields", $.field_value, alias($._field_comptime, $.comptime))),
+
+    field_value: ($) => seq(field("name", $._postfix), ":", field("value", $._expression)),
+
+    _field_comptime: ($) =>
+      prec(
+        1,
+        seq(
+          "comptime",
+          field("inner", choice(alias($._field_if, $.if), alias($._field_for, $.for))),
+        ),
+      ),
+
+    _field_if: ($) =>
+      seq(
+        "if",
+        field("condition", choice($._operand, $.let_condition)),
+        field("then", $.fields),
+        optional(seq("else", field("otherwise", choice(alias($._field_if, $.if), $.fields)))),
+      ),
+
+    _field_for: ($) =>
+      seq(
+        "for",
+        field("pattern", $._operand),
+        "in",
+        field("iterable", $._operand),
+        field("body", $.fields),
+      ),
 
     unit: (_) => seq("(", ")"),
 
