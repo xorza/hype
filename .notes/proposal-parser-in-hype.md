@@ -36,9 +36,6 @@ File
 
 Each batch ends green, its lines of `DESIGN.md` and of the `AGENTS.md` files with it.
 
-- [ ] **1. What is missing**: a string literal as a pattern, `&vec[a..b]`, a `comptime` array that holds
-  text. Tests: `tests/check/`, `tests/mir/`, `tests/run/`; a `match` of texts of equal length, the empty text,
-  and one with no `_`, which is an error.
 - [ ] **2. The package and its lexer**: ids, tokens, literals, escapes, blocks of text. `@test`s with the cases
   of `lexer/tests.rs`. The gate runs `hype test compiler`.
 - [ ] **3. The nodes and the tree**: storage by reflection, and the dump. Tests: each kind of field written and
@@ -51,6 +48,13 @@ Each batch ends green, its lines of `DESIGN.md` and of the `AGENTS.md` files wit
   build. It goes to `research/`, and decides whether the optimizing backend moves up in the roadmap.
 
 Done when both suites pass on every lane.
+
+## Declined
+
+- **`&vec[a..b]`**: its `Index[Range[usize]]` gives a `[T]`, and `DESIGN.md` marks a type parameter and a trait
+  `@unsized`, not an associated type. That is a rule for the user to take. `&vec.as_slice()[a..b]` is the same.
+- **A `comptime` array that holds text**: nothing in the parser needs one, now that a text is matched. It would
+  be copied to the stack at each use, its addresses filled in one by one.
 
 ## Risks
 

@@ -329,6 +329,13 @@ pub(crate) enum Pat {
     Deref(PatId),
     /// A number or a `bool`: an expression of the body, the `Literal` the value equals.
     Literal(ExprId),
+    /// A string literal, whose text the `Str` equals, as `callee`, the `Eq.eq` of `generics`,
+    /// a `Str`, finds.
+    Text {
+        text: ValueId,
+        callee: DefId,
+        generics: ArgsId,
+    },
     /// A struct's, a tuple's or `()`'s fields: a pattern each, in the order of the type's
     /// fields.
     Fields(IdList<Self>),
@@ -695,6 +702,7 @@ impl Hir {
                 };
                 write!(out, "Literal {}", program.value_text(value))
             }
+            Pat::Text { text, .. } => write!(out, "Literal {}", program.value_text(text)),
             Pat::Fields(fields) => {
                 list = fields;
                 out.write_str(match program.types[ty] {

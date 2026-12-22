@@ -9,11 +9,12 @@ use hype_syntax::{BinaryOp, Mutability, Node, NodeId, NodeList, TokenId, UnaryOp
 use crate::check::{Checker, Expect, FieldsOf, Question, Reach, StatedArgs};
 use crate::hir::{BindingId, Expr, ExprId, Pat, PatId};
 use crate::program::def::{DefId, DefKind};
-use crate::program::error::{Expected, FieldsOwner, OrDiffers, SemaError};
+use crate::program::error::{Expected, FieldsOwner, LangUse, OrDiffers, SemaError};
+use crate::program::lang::LangItem;
 use crate::program::package::Symbol;
 use crate::program::reflected::FieldsIn;
 use crate::program::reported::Reported;
-use crate::program::ty::{TyId, TyKind};
+use crate::program::ty::{Arg, TyId, TyKind};
 use crate::resolve::{Local, Named};
 use crate::value::Value;
 
@@ -197,6 +198,7 @@ impl Checker<'_> {
                 let literal = self.char(node);
                 self.literal_against(literal, ty, node)
             }
+            Node::Str { pieces } => self.text_pattern(pieces, ty, node),
             Node::Unit => {
                 let ty = self.pattern_ty(self.unit, ty, node);
                 self.push_pat(Pat::Fields(IdList::default()), ty, node)
@@ -443,6 +445,45 @@ impl Checker<'_> {
     ) -> PatId {
         let literal = self.literal(node, literal, is_negative, Expect::Type(ty));
         self.literal_against(literal, ty, node)
+    }
+
+    /// A string literal pattern, matched against a value of the type `ty`: a `Str` behind the
+    /// references passed, or a value nothing is known of, which it makes a `&Str`.
+    fn text_pattern(&mut self, pieces: NodeList, ty: TyId, node: NodeId) -> PatId {
+        let literal = self.string(pieces, node, Expect::None);
+        let found = self.ty(literal);
+        let layers = match self.kind(ty) {
+            _ if found == self.error => return self.push_pat(Pat::Wild, self.error, node),
+            TyKind::Error | TyKind::Never => return self.push_pat(Pat::Wild, self.error, node),
+            TyKind::Str if found == self.text_ref => Vec::new(),
+            TyKind::Infer(_) if self.is_same(found, ty) => Vec::from([ty]),
+            _ => {
+                let at = self.names.at(node);
+                self.names.error(SemaError::Mismatch {
+                    expected: ty,
+                    found,
+                    at,
+                });
+                return self.push_pat(Pat::Wild, self.error, node);
+            }
+        };
+        let Ok(callee) = self.lang_method(LangItem::Eq, "eq", LangUse::Pattern, node) else {
+            return self.push_pat(Pat::Wild, self.error, node);
+        };
+        // A literal with a substitution is a `Fmt`, which is no type a value is matched as.
+        let Expr::Literal(text) = self.exprs[literal] else {
+            unreachable!("a `&Str` is a literal's here");
+        };
+        let str_ty = self.names.intern(TyKind::Str);
+        let generics = self.names.program.args.intern(&[Arg::Ty(str_ty)]);
+        self.oblige(callee, generics, node);
+        let pat = Pat::Text {
+            text,
+            callee,
+            generics,
+        };
+        let pat = self.push_pat(pat, str_ty, node);
+        self.through_layers(pat, &layers, node)
     }
 
     /// A literal pattern, matched against a value of the type `ty`. Where nothing is known
@@ -863,9 +904,12 @@ impl Checker<'_> {
             Pat::Or(sides) => self.pat_lists[sides]
                 .iter()
                 .any(|&side| self.destructures(side)),
-            Pat::Wild | Pat::Binding(_) | Pat::Lent { .. } | Pat::Deref(_) | Pat::Literal(_) => {
-                false
-            }
+            Pat::Wild
+            | Pat::Binding(_)
+            | Pat::Lent { .. }
+            | Pat::Deref(_)
+            | Pat::Literal(_)
+            | Pat::Text { .. } => false,
         }
     }
 

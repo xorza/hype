@@ -90,7 +90,8 @@ impl Checker<'_> {
             Some(Through::Iterator) => self.iterate(value, pattern, body, node),
             Some(Through::IntoIterator) => {
                 let ty = self.ty(value);
-                match self.lang_method(LangItem::IntoIterator, "into_iter", node) {
+                match self.lang_method(LangItem::IntoIterator, "into_iter", LangUse::Operator, node)
+                {
                     Ok(into_iter) => {
                         let value = self.lang_call(into_iter, &[Arg::Ty(ty)], &[value], node);
                         self.iterate(value, pattern, body, node)
@@ -322,7 +323,7 @@ impl Checker<'_> {
     /// Iterator.next(&mut it) { Some(pattern) => body, None => break } }`.
     fn iterate(&mut self, value: ExprId, pattern: NodeId, body: NodeId, node: NodeId) -> ExprId {
         let iterator_ty = self.ty(value);
-        let Ok(next) = self.lang_method(LangItem::Iterator, "next", node) else {
+        let Ok(next) = self.lang_method(LangItem::Iterator, "next", LangUse::Operator, node) else {
             return self.unlooped(pattern, body, node);
         };
         let (iterator, bound) = self.loop_binding(value, Mutability::Mutable, node);

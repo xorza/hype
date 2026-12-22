@@ -1,0 +1,62 @@
+main.Eq.ne
+    _0: bool
+    _1: &Self self
+    _2: &Self other
+    _3: bool
+bb0:
+    StorageLive(_3)
+    _3 = call main.Eq.eq[Self](_1, _2) -> bb1
+bb1:
+    _0 = Not(_3)
+    StorageDead(_3)
+    return
+main.<Str as Eq>.eq
+    _0: bool
+    _1: &Str self
+    _2: &Str other
+bb0:
+    _0 = true
+    return
+main.kind
+    _0: i32
+    _1: &Str word
+    _2: &Str
+    _3: bool
+    _4: &Str
+    _5: bool
+    _6: &Str
+    _7: bool
+bb0:
+    _2 = &*_1
+    _3 = call main.<Str as Eq>.eq(_2, "if") -> bb1
+bb1:
+    switch _3 [1: bb2, else: bb4]
+bb2:
+    goto bb3
+bb3:
+    _0 = 1_i32
+    goto bb13
+bb4:
+    _4 = &*_1
+    _5 = call main.<Str as Eq>.eq(_4, "in") -> bb5
+bb5:
+    switch _5 [1: bb6, else: bb7]
+bb6:
+    goto bb10
+bb7:
+    _6 = &*_1
+    _7 = call main.<Str as Eq>.eq(_6, "") -> bb8
+bb8:
+    switch _7 [1: bb9, else: bb11]
+bb9:
+    goto bb10
+bb10:
+    _0 = 2_i32
+    goto bb13
+bb11:
+    goto bb12
+bb12:
+    _0 = 0_i32
+    goto bb13
+bb13:
+    return

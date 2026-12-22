@@ -14,7 +14,6 @@ fn main() {
     let b = *"text"
     let e = *mut a
     let f = dyn a
-    let g = match "text" { "text" => 1_i32, _ => 2_i32 }
     let h = |x| x
     let p = 1_i32..=2
     let s = a.move()

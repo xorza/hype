@@ -1,0 +1,56 @@
+//- package
+name = "corpus.match_texts"
+unsafe = true
+dependencies = (std: (path: "../library/std"))
+//- main
+// A `match` on a text.
+use std.out.Out
+use std.out.print
+use std.panic.assert_eq
+
+// Texts of one length, one the start of another, the empty one, and one past ASCII.
+fn kind(word: &Str) -> i32 {
+    match word {
+        "if" => 1,
+        "in" => 2,
+        "int" | "into" => 3,
+        "" => 4,
+        "żó\n" => 5,
+        _ => 0,
+    }
+}
+
+enum Word { Written { text: &Str, count: i32 }, Nothing }
+
+// A text inside another pattern, tested before and after a part beside it.
+fn inside(word: &Word) -> i32 {
+    match word {
+        Word.Written(text: "a", count: 1) => 1,
+        Word.Written(text: "a", count) => *count,
+        Word.Written(text, count: _) => match text { "b" => 20, other => i32.wrapping_from(other.len()) },
+        Word.Nothing => 0,
+    }
+}
+
+// Through every reference.
+fn behind(word: & &Str) -> i32 { match word { "in" => 1, _ => 0 } }
+
+comptime AT_COMPILE = kind("into")
+
+fn main() uses impl Out {
+    let words = ["if", "in", "int", "into", "", "żó\n", "i", "intoo", "IF"]
+    for word in &words { print(kind(*word)) }
+    let literal = match "in" { "in" => 1_i32, _ => 0 }
+    assert_eq(literal, 1)
+    // A part of a longer text is compared as it is, not by where it stands.
+    let line = "let into = 1"
+    assert_eq(kind(&line[4..8]), 3)
+    assert_eq(kind(&line[4..6]), 2)
+    assert_eq(behind(& &line[4..6]), 1)
+    assert_eq(AT_COMPILE, 3)
+    assert_eq(inside(&Word.Written(text: "a", count: 1)), 1)
+    assert_eq(inside(&Word.Written(text: "a", count: 7)), 7)
+    assert_eq(inside(&Word.Written(text: "b", count: 7)), 20)
+    assert_eq(inside(&Word.Written(text: "four", count: 7)), 4)
+    assert_eq(inside(&Word.Nothing), 0)
+}

@@ -18,7 +18,7 @@ use crate::hir::{Expr, Pat, PatId};
 use crate::program::Program;
 use crate::program::def::DefKind;
 use crate::program::ty::{TyId, TyKind};
-use crate::value::{Value, int};
+use crate::value::{Value, ValueId, int};
 
 /// The most cases the sides of `|` in one pattern make, each a choice of a side of every
 /// `|` in it: past it the pattern is refused, as rustc refuses a match past its
@@ -74,6 +74,7 @@ enum Ctor {
     /// An integer by its bits, as a value holds them.
     Int(u64),
     Char(char),
+    Text(ValueId),
     /// A float by its bits, `-0.0` as `0.0` is, as `==` finds them equal.
     Float(u64),
 }
@@ -282,9 +283,17 @@ impl Run<'_, '_> {
                     Value::Char(value) => Ctor::Char(value),
                     Value::Unit => Ctor::Single,
                     Value::Str(_) | Value::Param { .. } | Value::Infer { .. } => {
-                        unreachable!("a pattern is a literal, and no text yet")
+                        unreachable!("a text's pattern is no literal's")
                     }
                 };
+                let flat = self.flat(ty, FlatKind::Ctor { ctor, fields: 0..0 });
+                return Ok(vec![Alternative {
+                    flat,
+                    sides: Vec::new(),
+                }]);
+            }
+            Pat::Text { text, .. } => {
+                let ctor = Ctor::Text(text);
                 let flat = self.flat(ty, FlatKind::Ctor { ctor, fields: 0..0 });
                 return Ok(vec![Alternative {
                     flat,
@@ -516,8 +525,8 @@ impl Run<'_, '_> {
                 write!(out, "{}", int::value(int, *bits)).expect(written);
                 return;
             }
-            (Ctor::Float(_) | Ctor::Char(_), _) => {
-                unreachable!("no witness names a float or a `char`")
+            (Ctor::Float(_) | Ctor::Char(_) | Ctor::Text(_), _) => {
+                unreachable!("no witness names a float, a `char` or a text")
             }
             (Ctor::Single, TyKind::Unit) => {
                 out.push_str("()");

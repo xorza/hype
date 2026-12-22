@@ -1,0 +1,18 @@
+src/main.hype:12:39: error: this `match` does not cover `_`
+fn missing(text: &Str) -> i32 { match text { "a" => 1, "b" => 2 } }
+                                      ^^^^
+src/main.hype:17:9: error: no value reaches this pattern
+        "a" => 2,
+        ^^^
+src/main.hype:16:9: note: every value it matches is matched here
+        "a" | "b" => 1,
+        ^^^^^^^^^
+src/main.hype:22:55: error: a literal with a substitution is the item marked `@lang(fmt)`, which no package of the program declares
+fn computed(text: &Str, n: i32) -> i32 { match text { "${n}" => 1, _ => 0 } }
+                                                      ^^^^^^
+src/main.hype:24:40: error: expected `i32`, found `&Str`
+fn a_number(n: i32) -> i32 { match n { "1" => 1, _ => 0 } }
+                                       ^^^
+src/main.hype:26:53: error: expected `Str`, found an integer
+fn a_number_there(text: &Str) -> i32 { match text { 1 => 1, _ => 0 } }
+                                                    ^

@@ -23,9 +23,9 @@ use crate::program::intrinsic::Intrinsic;
 use crate::program::lang::LangItem;
 use crate::program::package::Symbol;
 use crate::program::ty::{Arg, ArgsId, TyId, TyKind};
-use crate::value::Value;
 use crate::value::bin_op::BinOp;
 use crate::value::panic_kind::PanicKind;
+use crate::value::{Value, ValueId};
 
 /// A body lowered, and what its checks say of it with.
 #[derive(Debug)]
@@ -1647,7 +1647,9 @@ impl<'a> Lowerer<'a> {
     /// How many cases a pattern has: a choice of a side of each `|` in it.
     fn cases_of(hir: &Hir, pat: PatId) -> usize {
         match hir.pats[pat] {
-            Pat::Wild | Pat::Binding(_) | Pat::Lent { .. } | Pat::Literal(_) => 1,
+            Pat::Wild | Pat::Binding(_) | Pat::Lent { .. } | Pat::Literal(_) | Pat::Text { .. } => {
+                1
+            }
             Pat::Deref(pat) => Self::cases_of(hir, pat),
             Pat::Fields(fields) | Pat::Variant { fields, .. } => hir.pat_lists[fields]
                 .iter()
@@ -1665,7 +1667,8 @@ impl<'a> Lowerer<'a> {
     fn choose(&mut self, pat: PatId, mut case: usize) {
         let hir = self.hir;
         match hir.pats[pat] {
-            Pat::Wild | Pat::Binding(_) | Pat::Lent { .. } | Pat::Literal(_) => {}
+            Pat::Wild | Pat::Binding(_) | Pat::Lent { .. } | Pat::Literal(_) | Pat::Text { .. } => {
+            }
             Pat::Deref(pat) => self.choose(pat, case),
             Pat::Fields(fields) | Pat::Variant { fields, .. } => {
                 for &field in &hir.pat_lists[fields] {
@@ -1702,7 +1705,7 @@ impl<'a> Lowerer<'a> {
         match hir.pats[pat] {
             Pat::Binding(binding) | Pat::Lent { binding, .. } => self.pat_bindings.push(binding),
             Pat::Deref(pat) => self.bindings_of(pat),
-            Pat::Wild | Pat::Literal(_) => {}
+            Pat::Wild | Pat::Literal(_) | Pat::Text { .. } => {}
             Pat::Fields(fields) | Pat::Variant { fields, .. } => {
                 for &field in &hir.pat_lists[fields] {
                     self.bindings_of(field);
@@ -1760,11 +1763,19 @@ impl<'a> Lowerer<'a> {
                         return self.switch_to(Operand::Copy(is_equal), 1, fail, node);
                     }
                     Value::Str(_) | Value::Param { .. } | Value::Infer { .. } => {
-                        unreachable!("a pattern is a literal, and no text yet")
+                        unreachable!("a text's pattern is no literal's")
                     }
                 };
                 self.note_read(place, read_node);
                 return self.switch_to(Operand::Copy(place), bits, fail, node);
+            }
+            Pat::Text {
+                text,
+                callee,
+                generics,
+            } => {
+                let is_equal = self.text_equals(place, text, callee, generics, read_node, node);
+                return self.switch_to(Operand::Copy(is_equal), 1, fail, node);
             }
             Pat::Fields(fields) => fields,
             Pat::Variant { variant, fields } => {
@@ -1779,6 +1790,45 @@ impl<'a> Lowerer<'a> {
             let part = self.field_place(pat, place, nth);
             self.test(field, part, read_node, fail);
         }
+    }
+
+    /// Where the call of `callee`, the `Eq.eq` of `Str`, says whether the text `place` holds
+    /// is `text`.
+    fn text_equals(
+        &mut self,
+        place: Place,
+        text: ValueId,
+        callee: DefId,
+        generics: ArgsId,
+        read_node: NodeId,
+        node: NodeId,
+    ) -> Place {
+        let pointee = self.program.types.intern(TyKind::Str);
+        let reference = self.program.types.intern(TyKind::Ref {
+            mutability: Mutability::Shared,
+            pointee,
+        });
+        let bool_ty = self.program.types.intern(TyKind::Bool);
+        let lent = self.flag_local(reference);
+        let borrow = Borrow::Shared;
+        self.note_read(place, read_node);
+        self.push(lent, Rvalue::Ref { borrow, place }, node);
+        let is_equal = self.flag_local(bool_ty);
+        let args = [Operand::Copy(lent), Operand::Const(text)];
+        let args = self.operands.intern(&args);
+        let next = self.block();
+        let call = Terminator::Call {
+            callee: Callee::Item {
+                def: callee,
+                args: generics,
+            },
+            args,
+            dest: is_equal,
+            next,
+        };
+        self.end(call, node);
+        self.enter(next);
+        is_equal
     }
 
     /// A local for a value a pattern needs beside what it matches, whose storage is the call's.
@@ -1807,7 +1857,7 @@ impl<'a> Lowerer<'a> {
     fn bind(&mut self, pat: PatId, place: Place, read_node: NodeId, taking: Taking) {
         let hir = self.hir;
         let fields = match hir.pats[pat] {
-            Pat::Wild | Pat::Literal(_) => return,
+            Pat::Wild | Pat::Literal(_) | Pat::Text { .. } => return,
             Pat::Or(_) => return self.bind(self.chosen(pat), place, read_node, taking),
             Pat::Lent {
                 binding,
@@ -1874,7 +1924,7 @@ impl<'a> Lowerer<'a> {
             Pat::Lent { .. } => unreachable!("what is lent is behind a reference"),
             Pat::Or(_) => self.end_taken(self.chosen(pat), place, read_node, is_top),
             Pat::Wild if self.program.needs_drop(ty) => self.drop_place(place, node),
-            Pat::Wild | Pat::Literal(_) => {
+            Pat::Wild | Pat::Literal(_) | Pat::Text { .. } => {
                 if is_top {
                     self.deinit(place, read_node, node);
                 }

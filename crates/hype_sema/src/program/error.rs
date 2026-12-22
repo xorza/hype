@@ -1320,6 +1320,8 @@ pub(crate) enum ClosureExit {
 pub(crate) enum LangUse {
     /// An operator, as `+` and `?`, calls the trait's function.
     Operator,
+    /// A string literal pattern is compared by the trait's function.
+    Pattern,
     /// A name, as `Option` and `Some`, names it.
     Name,
     /// `T.checked_from(x)` gives an `Option`.
@@ -1577,6 +1579,7 @@ impl SemaError {
             Self::LangMissing { item, by, at } => {
                 let what = match by {
                     LangUse::Operator => "this operator calls the trait",
+                    LangUse::Pattern => "a text is matched by the trait",
                     LangUse::Name => "this names the item",
                     LangUse::Checked => "`checked_from` gives the item",
                     LangUse::Range => "this range is the item",

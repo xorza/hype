@@ -28,3 +28,6 @@ fn checked(n: i32) { let byte = u8.checked_from(n) }
 src/main.hype:17:33: error: this range is the item marked `@lang(range)`, which no package of the program declares
 fn ranged(n: i32) { let range = 0..n }
                                 ^^^^
+src/main.hype:19:46: error: a text is matched by the trait marked `@lang(eq)`, which no package of the program declares
+fn matched(text: &Str) -> i32 { match text { "a" => 1, _ => 0 } }
+                                             ^^^

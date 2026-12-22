@@ -107,7 +107,7 @@ impl Checker<'_> {
     /// `-a` where `value`, `a`, is of a type of the program: the call of `Neg.neg`, which
     /// takes it.
     pub(super) fn negation_trait(&mut self, value: ExprId, node: NodeId) -> ExprId {
-        let Ok(def) = self.lang_method(LangItem::Neg, "neg", node) else {
+        let Ok(def) = self.lang_method(LangItem::Neg, "neg", LangUse::Operator, node) else {
             return self.error_expr(node);
         };
         let ty = self.ty(value);
@@ -164,7 +164,7 @@ impl Checker<'_> {
     /// refers to, which [`changeable`](Self::changeable) turns into `IndexMut.index_mut`'s
     /// where the place is changed.
     pub(super) fn index_trait(&mut self, base: ExprId, arg: NodeId, node: NodeId) -> ExprId {
-        let Ok(def) = self.lang_method(LangItem::Index, "index", node) else {
+        let Ok(def) = self.lang_method(LangItem::Index, "index", LangUse::Operator, node) else {
             self.place(arg, Expect::None);
             return self.error_expr(node);
         };
@@ -207,7 +207,7 @@ impl Checker<'_> {
             let (item, at) = (LangItem::BoxGetMut, self.names.at(node));
             self.names.lang_def(item, LangUse::Box, at)
         } else {
-            self.lang_method(LangItem::IndexMut, "index_mut", node)
+            self.lang_method(LangItem::IndexMut, "index_mut", LangUse::Operator, node)
         };
         let Ok(def) = def else {
             return Some(base);
@@ -290,20 +290,20 @@ impl Checker<'_> {
             let (ty, at) = (self.ty(operand), self.names.at(self.node(operand)));
             return Err(self.names.error(SemaError::Operand { ty, at }));
         };
-        self.lang_method(item, method, node)
+        self.lang_method(item, method, LangUse::Operator, node)
     }
 
-    /// The function `method` of the lang trait `item`, which an operator at `node` calls:
+    /// The function `method` of the lang trait `item`, which `by` at `node` calls:
     /// an error where no package declares the trait.
     pub(super) fn lang_method(
         &mut self,
         item: LangItem,
         method: &str,
+        by: LangUse,
         node: NodeId,
     ) -> Result<DefId, Reported> {
         if self.names.program.lang.get(item).is_none() {
             let at = self.names.at(node);
-            let by = LangUse::Operator;
             return Err(self.names.error(SemaError::LangMissing { item, by, at }));
         }
         let function = self.lang_function(item, method);

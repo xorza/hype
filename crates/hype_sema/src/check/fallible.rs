@@ -10,7 +10,7 @@ use hype_syntax::{Mutability, NodeId, TokenId, TokenKind};
 use crate::check::pattern::{Bound, Part};
 use crate::check::{Checker, Expect, FieldsOf, Matched, Question};
 use crate::hir::{BindingId, Borrow, Expr, ExprId, Pat, PatId};
-use crate::program::error::{ClosureExit, FallibleForm, SemaError};
+use crate::program::error::{ClosureExit, FallibleForm, LangUse, SemaError};
 use crate::program::lang::LangItem;
 use crate::program::ty::{Arg, DynTy, TyId, TyKind, VarKind};
 use crate::value::{Value, ValueId};
@@ -486,7 +486,7 @@ impl Checker<'_> {
         if self.is_same(error, ret_error) {
             return value;
         }
-        let Ok(from) = self.lang_method(LangItem::From, "from", node) else {
+        let Ok(from) = self.lang_method(LangItem::From, "from", LangUse::Operator, node) else {
             return self.error_expr(node);
         };
         let args = [Arg::Ty(ret_error), Arg::Ty(error)];

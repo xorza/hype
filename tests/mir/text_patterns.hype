@@ -1,0 +1,17 @@
+// A text in a pattern: a call of `Eq.eq` with the text lent, where the arms before it do not match.
+@lang(eq)
+@unsized
+trait Eq {
+    fn eq(self: &Self, other: &Self) -> bool
+    fn ne(self: &Self, other: &Self) -> bool { !self.eq(other) }
+}
+
+impl Eq for Str { fn eq(self: &Self, other: &Self) -> bool { true } }
+
+fn kind(word: &Str) -> i32 {
+    match word {
+        "if" => 1,
+        "in" | "" => 2,
+        _ => 0,
+    }
+}

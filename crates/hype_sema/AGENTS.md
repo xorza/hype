@@ -56,6 +56,9 @@ is in `src/lib.rs`, the language in `DESIGN.md`.
   that sound.
 - **A `match` is lowered one arm after another.** Cost: a tag is read again for each arm that tests it,
   where rustc's decision tree reads it once.
+- **A text in a pattern is found equal by a call of `Eq.eq`**, as `==` finds it and as rustc lowers it.
+  Refused: its bytes compared one by one in the blocks, a second meaning of equal. Cost: a `match` on a text
+  needs a library.
 
 ## The interpreter
 
