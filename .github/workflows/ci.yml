@@ -60,7 +60,7 @@ jobs:
         run: cargo --locked gate-doctest
       - if: ${{ !cancelled() && runner.os == 'Linux' }}
         run: command -v gdb || { sudo apt-get update && sudo apt-get install --yes gdb; }
-      - if: ${{ !cancelled() && runner.os != 'Windows' }}
+      - if: ${{ !cancelled() }}
         timeout-minutes: 5
         run: cargo --locked gate-debug
       - uses: xorza/rust-ci/failure-report@9e0f2bdcf19159d1b0672db25a5a539ae613087f # v1

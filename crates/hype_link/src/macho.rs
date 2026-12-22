@@ -800,7 +800,7 @@ mod tests {
             offset: 0,
             target: f,
         });
-        let file = object.link(MACOS).unwrap();
+        let file = object.link(MACOS, "a.pdb").unwrap().executable;
         // The commands of one function and one datum: the code at 0x2c0, and the datum right
         // after it, at 0x2c4, in the one segment, so 4 bytes back.
         assert_eq!(file[0x2c0..0x2c4], RET);
@@ -812,7 +812,7 @@ mod tests {
         let mut object = Object::default();
         object.add_function("f", &RET);
         object.add_datum(b"abc", 1, DatumKind::ReadOnly);
-        let file = object.link(MACOS).unwrap();
+        let file = object.link(MACOS, "a.pdb").unwrap().executable;
 
         // Twelve commands: three segments of 72 bytes, `__TEXT` with two sections of 80
         // more, and 16 + 24 + 80 + 32 + 24 + 24 + 24 + 56 + 16, in all 672. So the code is at
@@ -928,7 +928,7 @@ mod tests {
         let mut object = Object::default();
         object.add_function("f", &RET);
         object.add_datum(b"abc", 1, DatumKind::ReadOnly);
-        let file = object.link(MACOS).unwrap();
+        let file = object.link(MACOS, "a.pdb").unwrap().executable;
         // As in `the_commands_of_one_function_and_one_datum`: it starts at 0x4050.
         let signature = &file[0x4050..];
         assert_eq!(signature.len(), 274);
@@ -972,7 +972,7 @@ mod tests {
     fn the_uuid_is_the_hash_of_the_file_before_it_has_one() {
         let mut object = Object::default();
         object.add_function("f", &RET);
-        let first = object.link(MACOS).unwrap();
+        let first = object.link(MACOS, "a.pdb").unwrap().executable;
         // Three segments and one section: 80 bytes fewer than with a datum, so the UUID is
         // at 568 - 80.
         let uuid = 488..504;
@@ -990,7 +990,7 @@ mod tests {
         // Another program is another image.
         let mut other = Object::default();
         other.add_function("g", &RET);
-        let second = other.link(MACOS).unwrap();
+        let second = other.link(MACOS, "a.pdb").unwrap().executable;
         assert_ne!(second[uuid.clone()], first[uuid]);
     }
 
@@ -1024,7 +1024,7 @@ mod tests {
                 });
             }
         }
-        let file = object.link(MACOS).unwrap();
+        let file = object.link(MACOS, "a.pdb").unwrap().executable;
 
         // Five segments: `__TEXT` with one section, 152 bytes, then `__DATA_CONST` and
         // `__DATA` with one each. 72 + 3 * 152 + 72 + 296 of the other commands are 896, and
@@ -1134,9 +1134,9 @@ mod tests {
             object.add_function("f", &RET);
             object.add_import("ab");
             object.add_import(&"c".repeat(len));
-            object.link(MACOS)
+            object.link(MACOS, "a.pdb")
         };
-        let at_bound = link((1 << 23) - 7).unwrap();
+        let at_bound = link((1 << 23) - 7).unwrap().executable;
         // The imports are the second page's, so the names are in the third: the second
         // import of the two at 0x50 there has its name at 5, after `\0_ab\0`.
         let import = le(&[(1 | (5 << 9), 4)]);

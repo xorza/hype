@@ -77,3 +77,7 @@ seven runs on a high-end laptop CPU, x86-64 Linux. The Rust one is a release bui
 - **The executable names its PDB in a CodeView record** by a GUID, an age and a path; `/Brepro` with
   `/pdbaltpath:%_PDB%` made the path the file's name alone. Seen with `llvm-readobj`.
 - **Go's `-w` leaves the DWARF out, and `-s` the symbol table too** ([link](https://pkg.go.dev/cmd/link)).
+- **`dbghelp.dll` reads the PDB `hype` writes**: the functions by name and by address, and their lines. Tried on
+  Windows 11 by a script; stepping in Visual Studio was not tried.
+- **`dbghelp.dll` takes a name with brackets as a pattern**, so `main.main[SystemOut]` is found as `main.main*`
+  or `main.main?SystemOut?`, and by its address as itself. Tried on Windows 11.

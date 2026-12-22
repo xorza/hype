@@ -8,6 +8,7 @@ use hype_target::{Arch, Os, Target};
 use crate::elf;
 use crate::error::LinkError;
 use crate::file;
+use crate::linked::Linked;
 use crate::macho;
 use crate::pe;
 use crate::relocation::{DataRelocation, Relocation, SymbolRef};
@@ -208,12 +209,29 @@ impl Object {
         start..index::from_usize(buffer.len())
     }
 
-    /// The bytes of an executable for `target`, which starts at the first function. Its code
+    /// Each function with its rows, for an object with any.
+    pub(crate) fn functions_with_rows(&self) -> impl Iterator<Item = (&Function, &[Row])> {
+        let mut rows = self.rows.as_slice();
+        self.functions.iter().map(move |function| {
+            let count = rows.partition_point(|row| row.offset < function.code.end);
+            let (own, rest) = rows.split_at(count);
+            rows = rest;
+            assert!(
+                own.first()
+                    .is_some_and(|row| row.offset == function.code.start),
+                "a function starts with a row, where one has any"
+            );
+            (function, own)
+        })
+    }
+
+    /// The executable for `target`, which starts at the first function. Its code
     /// is of the target's architecture, which nothing here can see, and an object for Linux
-    /// has no import: its executable is static.
-    pub fn link(&self, target: Target) -> Result<Vec<u8>, LinkError> {
+    /// has no import: its executable is static. `pdb_name` is the name its PDB will have
+    /// beside it, where there is one.
+    pub fn link(&self, target: Target, pdb_name: &str) -> Result<Linked, LinkError> {
         assert!(!self.functions.is_empty(), "a program starts at a function");
-        match target {
+        let executable = match target {
             Target {
                 arch,
                 os: Os::Linux,
@@ -222,18 +240,22 @@ impl Object {
                     self.imports.is_empty(),
                     "a static executable imports nothing"
                 );
-                elf::link(self, arch)
+                elf::link(self, arch)?
             }
             Target {
                 arch: Arch::Aarch64,
                 os: Os::Macos,
-            } => macho::link(self),
+            } => macho::link(self)?,
             Target {
                 arch: Arch::X86_64,
                 os: Os::Windows,
-            } => pe::link(self),
-            _ => Err(LinkError::Unsupported(target)),
-        }
+            } => return pe::link(self, pdb_name),
+            _ => return Err(LinkError::Unsupported(target)),
+        };
+        Ok(Linked {
+            executable,
+            pdb: None,
+        })
     }
 
     /// The datums gathered by kind, in the order added.
@@ -331,11 +353,18 @@ mod tests {
                     (Arch::Aarch64, Os::Macos) => &[0xcf, 0xfa, 0xed, 0xfe],
                     (Arch::X86_64, Os::Windows) => b"MZ\0\0",
                     _ => {
-                        assert_eq!(object.link(target), Err(LinkError::Unsupported(target)));
+                        assert_eq!(
+                            object.link(target, "a.pdb"),
+                            Err(LinkError::Unsupported(target))
+                        );
                         continue;
                     }
                 };
-                assert_eq!(object.link(target).unwrap()[..4], *start, "{target}");
+                assert_eq!(
+                    object.link(target, "a.pdb").unwrap().executable[..4],
+                    *start,
+                    "{target}"
+                );
             }
         }
     }
@@ -350,6 +379,6 @@ mod tests {
             arch: Arch::Aarch64,
             os: Os::Linux,
         };
-        drop(object.link(linux));
+        drop(object.link(linux, "a.pdb"));
     }
 }

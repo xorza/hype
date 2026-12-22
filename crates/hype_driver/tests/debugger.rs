@@ -1,5 +1,6 @@
 //! The debugger of the system a test runs on, over an executable `hype build` writes: it stops
-//! at a function and at a line, steps by line, and names the stack. No gate runs these but
+//! at a function and at a line, steps by line, and names the stack. Windows has none of its
+//! own, so there it is the library its debuggers read a PDB by. No gate runs these but
 //! CI's, as a machine needs no debugger to build the compiler: `cargo gate-debug`.
 
 use std::env::consts::OS;
@@ -100,6 +101,14 @@ up
 up
 ";
 
+/// What `debugger/lines.ps1` answers: the lines each function's code goes through, in the
+/// order it stands in memory.
+const LINES: &str = "\
+main.add main.hype:1 main.hype:2 main.hype:3 main.hype:2
+main.total main.hype:5 main.hype:6 main.hype:7 main.hype:8 main.hype:9 main.hype:10 main.hype:12 \
+main.hype:13 main.hype:10
+";
+
 #[test]
 #[ignore = "runs the system's debugger, which CI has"]
 fn a_debugger_steps_by_line() {
@@ -111,7 +120,7 @@ fn a_debugger_steps_by_line() {
         ],
     );
     let built = Command::new(env!("CARGO_BIN_EXE_hype"))
-        .args(["build", "--output", "pong"])
+        .args(["build", "--output", "pong.exe"])
         .current_dir(&package)
         .status()
         .unwrap();
@@ -121,12 +130,13 @@ fn a_debugger_steps_by_line() {
     let (program, script, args): (_, _, &[&str]) = match OS {
         "linux" => ("gdb", GDB, &["-nx", "-batch", "-x"]),
         "macos" => ("lldb", LLDB, &["--no-lldbinit", "--batch", "--source"]),
+        "windows" => return check_lines(&package),
         _ => panic!("no debugger is known for {OS}"),
     };
     fs::write(package.join("script"), script).unwrap();
     let run = Command::new(program)
         .args(args)
-        .args(["script", "./pong"])
+        .args(["script", "./pong.exe"])
         .current_dir(&package)
         .output()
         .unwrap_or_else(|error| panic!("{program}: {error}"));
@@ -134,6 +144,20 @@ fn a_debugger_steps_by_line() {
     let stops: Vec<(&str, u32)> = text.lines().filter_map(stop).collect();
     let errors = String::from_utf8_lossy(&run.stderr);
     assert_eq!(stops, STOPS, "{text}\n{errors}");
+}
+
+/// Asks Windows for the lines of the program in `package`.
+fn check_lines(package: &Path) {
+    let script = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/debugger/lines.ps1");
+    let run = Command::new("powershell")
+        .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script])
+        .args(["pong.exe", "main.add", "main.total"])
+        .current_dir(package)
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&run.stdout).replace('\r', "");
+    let errors = String::from_utf8_lossy(&run.stderr);
+    assert_eq!(text, LINES, "{errors}");
 }
 
 /// The function and the line of a frame, as a command that shows one alone prints it: gdb's

@@ -12,14 +12,17 @@ mod dwarf;
 mod elf;
 mod error;
 mod file;
+mod linked;
 mod macho;
 mod object;
+mod pdb;
 mod pe;
 mod relocation;
 mod row;
 mod sha256;
 
 pub use crate::error::LinkError;
+pub use crate::linked::Linked;
 pub use crate::object::{
     Datum, DatumId, DatumKind, Function, FunctionId, Import, ImportId, Object,
 };

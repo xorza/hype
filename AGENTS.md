@@ -123,7 +123,7 @@ it fast.
   `tests/packages/`. The other suites are not: how a case is laid out is what it tests.
 - **`gate-doctest` is a lane of its own**: `cargo test --tests` leaves doc examples out, and
   `--doc` runs nothing else.
-- **`cargo gate-debug` runs the system's own debugger** over an executable, and CI alone runs it: a
+- **`cargo gate-debug` runs the system's own debugger**, on Windows `dbghelp.dll`, over an executable, and CI alone runs it: a
   machine needs none to build the compiler. It is an ignored test, so the gate says it was left out.
 - **CI runs on [`xorza/rust-ci`](https://github.com/xorza/rust-ci)**, pinned by commit; its README
   holds the decisions its callers share. `rust-toolchain.toml` pins the compiler for CI and every

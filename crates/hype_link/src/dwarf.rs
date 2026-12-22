@@ -159,13 +159,10 @@ fn unit(object: &Object, text: u64) -> File {
     file.u64(text);
     file.u32(object.code_len());
 
-    let mut rows = object.rows.iter();
-    for function in &object.functions {
+    for (function, rows) in object.functions_with_rows() {
         let start = function.code.start;
-        let first = rows.find(|row| row.offset >= start);
-        let first = first.filter(|row| row.offset == start);
-        let first = first.expect("a function starts with a row, where one has any");
-        file.uleb(if first.place.is_some() {
+        let place = rows[0].place;
+        file.uleb(if place.is_some() {
             FUNCTION
         } else {
             RUNTIME_FUNCTION
@@ -173,7 +170,7 @@ fn unit(object: &Object, text: u64) -> File {
         file.str(object.text(&function.name));
         file.u64(text + u64::from(start));
         file.u32(function.code.end - start);
-        if let Some(SourcePlace { source, line, .. }) = first.place {
+        if let Some(SourcePlace { source, line, .. }) = place {
             file.uleb(u64::from(source.index()));
             file.uleb(u64::from(line));
         }
@@ -365,7 +362,7 @@ mod tests {
         }
 
         for target in TARGETS {
-            let executable = Executable::read(&object.link(target).unwrap());
+            let executable = Executable::read(&object.link(target, "a.pdb").unwrap().executable);
             let text = executable.section("text").unwrap();
             let mut expected = DebugInfo {
                 functions: Vec::new(),
@@ -400,7 +397,7 @@ mod tests {
     fn debug_info_leaves_what_runs_as_it_was() {
         let mut object = Object::default();
         object.add_function("main", &code(8));
-        let plain = TARGETS.map(|target| object.link(target).unwrap());
+        let plain = TARGETS.map(|target| object.link(target, "a.pdb").unwrap().executable);
 
         let mut object = Object::default();
         let source = object.add_source("src/main.hype");
@@ -415,10 +412,14 @@ mod tests {
             is_prologue_end: false,
         });
         object.add_function("main", &code(8));
-        let debug = TARGETS.map(|target| object.link(target).unwrap());
+        let debug = TARGETS.map(|target| object.link(target, "a.pdb").unwrap().executable);
         object.strip();
         for ((target, plain), debug) in TARGETS.into_iter().zip(plain).zip(debug) {
-            assert_eq!(object.link(target).unwrap(), plain, "{target}");
+            assert_eq!(
+                object.link(target, "a.pdb").unwrap().executable,
+                plain,
+                "{target}"
+            );
             let without = Executable::read(&plain);
             assert_eq!(DebugInfo::read(&without), None);
             let with = Executable::read(&debug);
@@ -430,7 +431,9 @@ mod tests {
                     "{target}: {names:?}"
                 );
             }
-            assert_eq!(names.len(), without.sections().len() + 3, "{target}");
+            // Windows has the record of the PDB beside them.
+            let added = if target.os == Os::Windows { 4 } else { 3 };
+            assert_eq!(names.len(), without.sections().len() + added, "{target}");
             assert_eq!(
                 with.section("text").unwrap().bytes,
                 without.section("text").unwrap().bytes,
@@ -450,6 +453,6 @@ mod tests {
         });
         object.add_function("one", &code(4));
         object.add_function("two", &code(4));
-        drop(object.link(TARGETS[0]));
+        drop(object.link(TARGETS[0], "a.pdb"));
     }
 }

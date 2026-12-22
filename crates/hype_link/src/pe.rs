@@ -7,7 +7,8 @@
 //! function, which a debugger walks the stack by. Then the debug info, whose sections' names
 //! are longer than the format has room for, and stand among the symbols' as the GNU and LLVM
 //! linkers write them: gdb reads them there. A symbol a function and the names end it, which
-//! only a tool reads.
+//! only a tool reads. An executable with debug info has a PDB too, for the debuggers that read
+//! no DWARF, and in `.buildid` the record that names it.
 //!
 //! The code names every address by its distance, so the loader places the image anywhere and
 //! changes nothing in it but the imports, and there is no relocation table: it is not needed
@@ -25,7 +26,10 @@ use hype_collections::index;
 use crate::dwarf;
 use crate::error::LinkError;
 use crate::file::{File, len};
+use crate::linked::Linked;
 use crate::object::{DatumId, DatumKind, ImportId, Object};
+use crate::pdb::{self, Pdb};
+use crate::sha256;
 
 /// Where the file's first byte is in memory if the loader leaves the image there, as
 /// Microsoft's linker places an executable.
@@ -68,6 +72,7 @@ const HEAP_COMMIT: u64 = 0x1000;
 /// Which of the directories the optional header lists each table is.
 const IMPORT_DIRECTORY: usize = 1;
 const EXCEPTION_DIRECTORY: usize = 3;
+const DEBUG_DIRECTORY: usize = 6;
 const IMPORT_ADDRESS_DIRECTORY: usize = 12;
 
 const CODE: u32 = 0x20 | EXECUTE | READ;
@@ -96,6 +101,12 @@ const RUNTIME_FUNCTION_LEN: u64 = 12;
 /// `IMAGE_SYM_DTYPE_FUNCTION`, and a symbol other files may name.
 const SYMBOL_TYPE: u16 = 0x20;
 const IMAGE_SYM_CLASS_EXTERNAL: u8 = 2;
+
+/// The entry that says where the record of the PDB is, which follows it, and what of the
+/// record is before the id.
+const DEBUG_ENTRY_LEN: u32 = 28;
+const IMAGE_DEBUG_TYPE_CODEVIEW: u32 = 2;
+const PDB_MARK: &[u8; 4] = b"RSDS";
 
 /// A table of the image: where it is from the image's first byte, and its bytes.
 #[derive(Debug, Clone, Copy, Default)]
@@ -189,7 +200,7 @@ const fn next_sector(end: u64) -> u64 {
 }
 
 /// Every address here is a distance from the image's first byte, as the format states them.
-pub(crate) fn link(object: &Object) -> Result<Vec<u8>, LinkError> {
+pub(crate) fn link(object: &Object, pdb_name: &str) -> Result<Linked, LinkError> {
     let mut data = object.lay_out_data();
     let text_addr = u64::from(SECTION_ALIGN);
     let read_only_addr = next_section(text_addr + len(&object.code));
@@ -204,10 +215,14 @@ pub(crate) fn link(object: &Object) -> Result<Vec<u8>, LinkError> {
         .sum();
     let pdata_len = RUNTIME_FUNCTION_LEN * u64::from(object.functions.len());
     let debug = dwarf::sections(object, BASE + text_addr)?;
+    let has_pdb = !debug.is_empty();
+    if has_pdb && !pdb::fits(object) {
+        return Err(LinkError::TooLarge);
+    }
     let debug_len: u64 = debug.iter().map(|section| len(&section.bytes)).sum();
     let rest = imports_len_max + len(&data.writable.bytes) + pdata_len + debug_len;
-    // Seven sections' ends, and the tables' fixed part, are less than a page each.
-    if imports_addr + rest + 8 * u64::from(SECTION_ALIGN) > IMAGE_SIZE_MAX {
+    // Eight sections' ends, and the tables' fixed part, are less than a page each.
+    if imports_addr + rest + 9 * u64::from(SECTION_ALIGN) > IMAGE_SIZE_MAX {
         return Err(LinkError::TooLarge);
     }
     let imports = Imports::new(object, imports_addr);
@@ -306,7 +321,42 @@ pub(crate) fn link(object: &Object) -> Result<Vec<u8>, LinkError> {
         });
         image_end = next_section(image_end + len(&section.bytes));
     }
-    let section_count = u16::try_from(sections.len()).expect("seven sections at most");
+    let mut directories = [Directory::default(); DIRECTORY_COUNT as usize];
+    directories[IMPORT_DIRECTORY] = imports.descriptors;
+    directories[IMPORT_ADDRESS_DIRECTORY] = imports.slots;
+    directories[EXCEPTION_DIRECTORY] = Directory {
+        addr: pdata_addr,
+        size: pdata.len(),
+    };
+
+    let mut pdb_record = File::default();
+    if has_pdb {
+        // Four bytes with no meaning, no time and no version; the bytes of the record, and
+        // where it is in memory and in the file, the last filled in below.
+        pdb_record.pad_to(12);
+        pdb_record.u32(IMAGE_DEBUG_TYPE_CODEVIEW);
+        let record_len = PDB_MARK.len() + pdb::ID_LEN + 4 + pdb_name.len() + 1;
+        pdb_record.u32(index::from_usize(record_len));
+        pdb_record.u32(u32_of(image_end) + DEBUG_ENTRY_LEN);
+        pdb_record.u32(0);
+        pdb_record.bytes(PDB_MARK);
+        pdb_record.bytes(&[0; pdb::ID_LEN]);
+        pdb_record.u32(pdb::AGE);
+        pdb_record.str(pdb_name);
+        directories[DEBUG_DIRECTORY] = Directory {
+            addr: image_end,
+            size: u64::from(DEBUG_ENTRY_LEN),
+        };
+        // Last and in a section of its own, so what runs is where it would be without.
+        sections.push(Section {
+            name: *b".buildid",
+            flags: INITIALIZED_DATA | READ,
+            addr: image_end,
+            bytes: &pdb_record.bytes,
+        });
+        image_end = next_section(image_end + pdb_record.len());
+    }
+    let section_count = u16::try_from(sections.len()).expect("eight sections at most");
     let headers_len = DOS_HEADER_LEN
         + COFF_HEADER_LEN
         + u32::from(OPTIONAL_HEADER_LEN)
@@ -315,14 +365,6 @@ pub(crate) fn link(object: &Object) -> Result<Vec<u8>, LinkError> {
     let raw_size = |section: &Section<'_>| next_sector(len(section.bytes));
     let data_size: u64 = sections[1..].iter().map(raw_size).sum();
     let symbols_offset = headers_size + raw_size(&sections[0]) + data_size;
-
-    let mut directories = [Directory::default(); DIRECTORY_COUNT as usize];
-    directories[IMPORT_DIRECTORY] = imports.descriptors;
-    directories[IMPORT_ADDRESS_DIRECTORY] = imports.slots;
-    directories[EXCEPTION_DIRECTORY] = Directory {
-        addr: pdata_addr,
-        size: pdata.len(),
-    };
 
     let mut file = File::default();
     file.bytes(b"MZ");
@@ -375,6 +417,7 @@ pub(crate) fn link(object: &Object) -> Result<Vec<u8>, LinkError> {
         file.u32(u32_of(directory.size));
     }
 
+    let section_headers = file.bytes.len();
     let mut offset = headers_size;
     for section in &sections {
         file.bytes(&section.name);
@@ -388,8 +431,11 @@ pub(crate) fn link(object: &Object) -> Result<Vec<u8>, LinkError> {
         offset += raw_size(section);
     }
     debug_assert_eq!(file.len(), u64::from(headers_len));
+    let section_headers = section_headers..file.bytes.len();
     file.pad_to(headers_size);
+    let mut record_at = 0;
     for section in &sections {
+        record_at = file.bytes.len();
         file.bytes(section.bytes);
         file.pad_to(next_sector(file.len()));
     }
@@ -397,7 +443,29 @@ pub(crate) fn link(object: &Object) -> Result<Vec<u8>, LinkError> {
     file.bytes(&symbols.bytes);
     file.u32(4 + u32_of(names.len()));
     file.bytes(&names.bytes);
-    Ok(file.bytes)
+
+    let pdb = if has_pdb {
+        // The record is the last section's.
+        let place = record_at + DEBUG_ENTRY_LEN as usize;
+        file.bytes[place - 4..place].copy_from_slice(&index::from_usize(place).to_le_bytes());
+        let pdb = Pdb::new(object, &file.bytes[section_headers])?;
+        // The id is of what both files hold, so two builds of one program are one.
+        let mut both = file.bytes.clone();
+        for stream in pdb.streams() {
+            both.extend_from_slice(stream);
+        }
+        let hash = sha256::digest(&both);
+        let id = *hash.first_chunk().expect("a hash is longer than an id");
+        let id_at = place + PDB_MARK.len();
+        file.bytes[id_at..id_at + pdb::ID_LEN].copy_from_slice(&id);
+        Some(pdb.write(id)?)
+    } else {
+        None
+    };
+    Ok(Linked {
+        executable: file.bytes,
+        pdb,
+    })
 }
 
 #[cfg(test)]
@@ -444,7 +512,7 @@ mod tests {
             target: start,
         });
         let _ = exit;
-        let file = object.link(WINDOWS).unwrap();
+        let file = object.link(WINDOWS, "a.pdb").unwrap().executable;
 
         // 64 + 24 + 240 + 4 * 40 = 488 bytes of headers, which take one sector. In memory the
         // sections are 16 KiB apart: the code at 0x4000, `.rdata` at 0x8000, `.data` at
@@ -597,7 +665,7 @@ mod tests {
     fn what_a_program_has_none_of_is_left_out() {
         let mut object = Object::default();
         object.add_function("start", &PROLOGUE);
-        let file = object.link(WINDOWS).unwrap();
+        let file = object.link(WINDOWS, "a.pdb").unwrap().executable;
         // `.text`, `.rdata` with the unwind record alone, and `.pdata`.
         assert_eq!(file[70..72], 3_u16.to_le_bytes());
         let names: Vec<_> = (0..3).map(|nth| &file[328 + 40 * nth..][..8]).collect();
@@ -613,6 +681,6 @@ mod tests {
     fn a_function_starts_with_the_prologue() {
         let mut object = Object::default();
         object.add_function("start", &[0xc3]);
-        drop(object.link(WINDOWS));
+        drop(object.link(WINDOWS, "a.pdb"));
     }
 }

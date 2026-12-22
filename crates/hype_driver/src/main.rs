@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use std::process::{self, ExitCode};
 use std::thread;
 
+use hype_link::Linked;
 use hype_sema::{InstanceId, Module, PackageId};
 use hype_target::{Os, Target};
 
@@ -183,7 +184,8 @@ fn program(package: &Path, target: Target) -> Result<(Session, PackageId, Instan
     Ok((session, id, entry))
 }
 
-/// Compiles the program from `entry` and writes its executable to `path`, which is returned.
+/// Compiles the program from `entry` and writes its executable to `path`, which is returned,
+/// and what a debugger reads beside it.
 /// With anything in the way, that is printed and the status is a failure.
 fn write_executable(
     session: &Session,
@@ -191,7 +193,11 @@ fn write_executable(
     path: PathBuf,
     debug_info: DebugInfo,
 ) -> Result<PathBuf, ExitCode> {
-    let written = session.build(entry, debug_info).and_then(|bytes| {
+    // Text, as the executable states it: what is not UTF-8 is replaced, in both places.
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let pdb_name = format!("{}.pdb", name.strip_suffix(".exe").unwrap_or(&name));
+    let linked = session.build(entry, debug_info, &pdb_name);
+    let written = linked.and_then(|Linked { executable, pdb }| {
         let failed = |source| BuildError::Output {
             path: path.clone(),
             source,
@@ -199,7 +205,10 @@ fn write_executable(
         if let Some(folder) = path.parent() {
             fs::create_dir_all(folder).map_err(failed)?;
         }
-        host::write_executable(&path, &bytes).map_err(failed)
+        if let Some(pdb) = pdb {
+            fs::write(path.with_file_name(&pdb_name), pdb).map_err(failed)?;
+        }
+        host::write_executable(&path, &executable).map_err(failed)
     });
     written.map_err(|error| {
         print(io::stderr(), &format!("{}\n", session.describe(&error)));

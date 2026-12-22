@@ -14,8 +14,8 @@ use std::sync::{LazyLock, Mutex};
 
 use hype_collections::Table;
 use hype_corpus::{
-    DebugInfo, Executable, Fixture, Mode, Mutator, Outcome, Scratch, Suite, hype_files, repository,
-    side_by_side, tests_folder,
+    DebugInfo, Executable, Fixture, Mode, Mutator, Outcome, Pdb, Scratch, Suite, hype_files,
+    repository, side_by_side, tests_folder,
 };
 use hype_source::SourceFile;
 use hype_syntax::Ast;
@@ -88,6 +88,12 @@ What follows `--` goes to the program that interpret or run starts.
 A package is a folder with a `package.hype` and a `src`: the current folder where none is named.
 ";
 
+/// The target whose executable has a PDB beside it.
+const WINDOWS: &str = "x86_64-windows";
+
+/// The line a PDB has for code that no source line wrote.
+const HIDDEN_LINE: u32 = 0xfe_efee;
+
 /// The targets an executable is written for, each with what its file starts with: the
 /// mark of the format its system runs, up to the machine it is for.
 const TARGETS: [(&str, &[u8]); 4] = [
@@ -102,7 +108,7 @@ const TARGETS: [(&str, &[u8]); 4] = [
     ),
     // Its header is where the 32 bits at 60 say, at 64.
     (
-        "x86_64-windows",
+        WINDOWS,
         b"MZ\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\
           \x40\0\0\0PE\0\0\x64\x86",
     ),
@@ -481,7 +487,11 @@ fn run_native() {
             let folder = above.join(&name).join("build").join(target);
             let path = folder.join(executable_name(&name, target));
             let file = executable(&path, mark);
-            check_debug_info(&file, &above.join(&name), &format!("{name} for {target}"));
+            let case = format!("{name} for {target}");
+            check_debug_info(&file, &above.join(&name), &case);
+            if target == WINDOWS {
+                check_pdb(&file, &path.with_extension("pdb"), &case);
+            }
         }
         if !is_target {
             return String::new();
@@ -540,6 +550,44 @@ fn check_debug_info(file: &[u8], package: &Path, case: &str) {
     assert_eq!(functions.next(), None, "{case}: a function with no row");
 }
 
+/// The PDB of an executable says of its functions what the DWARF does, by their names and by
+/// their places.
+fn check_pdb(file: &[u8], path: &Path, case: &str) {
+    let pdb = Pdb::read(&fs::read(path).unwrap());
+    let name = path.file_name().unwrap().to_str().unwrap();
+    let record = (pdb.id, pdb.age, String::from(name));
+    assert_eq!(Executable::pdb_record(file), Some(record), "{case}");
+
+    let executable = Executable::read(file);
+    let info = DebugInfo::read(&executable).unwrap();
+    let start = executable.section("text").unwrap().addr;
+    assert_eq!(pdb.functions.len(), info.functions.len(), "{case}");
+    let mut rows = info.rows.iter().peekable();
+    for (function, expected) in pdb.functions.iter().zip(&info.functions) {
+        assert_eq!(function.name, expected.name, "{case}");
+        let addr = start + u64::from(function.offset);
+        assert_eq!(addr, expected.addr, "{case}: {}", function.name);
+        // A line for each row, but for one on the line of the row before it.
+        let mut lines: Vec<(u32, u32)> = Vec::new();
+        let end = addr + u64::from(function.len);
+        let mut file = None;
+        while let Some(row) = rows.next_if(|row| row.addr < end) {
+            let line = row.place.as_ref().map_or(HIDDEN_LINE, |(_, line, _)| *line);
+            file = file.or_else(|| row.place.as_ref().map(|(path, _, _)| path.clone()));
+            if lines.len() < 2 || lines.last().is_some_and(|last| last.1 != line) {
+                lines.push(((row.addr - addr).try_into().unwrap(), line));
+            }
+        }
+        let lines = expected.declared.as_ref().map(|_| (file.unwrap(), lines));
+        assert_eq!(function.lines, lines, "{case}: {}", function.name);
+    }
+    assert_eq!(rows.next(), None, "{case}");
+    let offsets: Vec<u32> = pdb.functions.iter().map(|it| it.offset).collect();
+    assert_eq!(pdb.addresses(), offsets, "{case}");
+    let last = pdb.functions.last().unwrap();
+    assert_eq!(pdb.find(&last.name), Some(last.offset), "{case}");
+}
+
 /// The bytes of an executable at a path: a file that starts with its format's mark.
 fn executable(path: &Path, mark: &[u8]) -> Vec<u8> {
     let file = fs::read(path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
@@ -569,6 +617,9 @@ fn an_executable_is_written_where_it_is_asked_for() {
         let built = built.join(executable_name("game", target));
         assert_eq!(hype(&above, &["build", "pong", "--target", target]), silent);
         let first = executable(&built, mark);
+        // Windows alone has a second file, which both names of the executable give the name of.
+        let pdb = fs::read(built.with_extension("pdb")).ok();
+        assert_eq!(pdb.is_some(), target == WINDOWS);
         fs::remove_dir_all(package.join("build")).unwrap();
         assert_eq!(hype(&package, &["build", "--target", target]), silent);
         // Two builds of one program are the same bytes, and the second replaces the first.
@@ -587,6 +638,8 @@ fn an_executable_is_written_where_it_is_asked_for() {
         ];
         assert_eq!(hype(&above, &args), silent);
         assert_eq!(executable(&above.join("out/bin/game"), mark), first);
+        assert_eq!(fs::read(above.join("out/bin/game.pdb")).ok(), pdb);
+        fs::remove_dir_all(package.join("build")).unwrap();
 
         // Without its debug info it names its functions all the same.
         let has_name = |file: &[u8]| file.windows(9).any(|bytes| bytes == b"main.main");
@@ -597,6 +650,7 @@ fn an_executable_is_written_where_it_is_asked_for() {
         );
         let stripped = executable(&built, mark);
         assert_eq!(DebugInfo::read(&Executable::read(&stripped)), None);
+        assert!(!built.with_extension("pdb").exists());
         assert!(has_name(&stripped), "{target}");
         assert!(stripped.len() < first.len(), "{target}");
 

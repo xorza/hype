@@ -181,7 +181,10 @@ fn main() {
         let build = |target| -> Result<_, LinkError> {
             // A program read anew, as a second run of the compiler has it.
             let (program, entry) = fixture::program_for(source, target);
-            compile(&program, entry).unwrap().link(target)
+            compile(&program, entry)
+                .unwrap()
+                .link(target, "a.pdb")
+                .map(|linked| linked.executable)
         };
         let linux = build(LINUX).unwrap();
         assert!(linux.starts_with(b"\x7fELF"));
@@ -239,7 +242,11 @@ fn main() {
         // The runtime's `_exit` where it starts, then what `main` calls: `getppid` is of the
         // branch not compiled.
         let (program, entry) = fixture::program_for(source, MACOS);
-        let macos = compile(&program, entry).unwrap().link(MACOS).unwrap();
+        let macos = compile(&program, entry)
+            .unwrap()
+            .link(MACOS, "a.pdb")
+            .unwrap()
+            .executable;
         let imports = b"\0__exit\0_getpid\0";
         let found = macos.windows(imports.len()).filter(|it| it == imports);
         assert_eq!(found.count(), 2, "to bind, and as symbols");

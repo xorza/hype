@@ -30,6 +30,34 @@ impl Executable {
         Self { sections }
     }
 
+    /// The id a PE file shares with its PDB, how often that was written, and the PDB's name:
+    /// `None` for one that names none.
+    pub fn pdb_record(file: &[u8]) -> Option<([u8; 16], u32, String)> {
+        let optional = u64::from(ByteReader::at(file, 60).u32()) + 24;
+        let mut directory = ByteReader::at(file, optional + 112 + 6 * 8);
+        let addr = u64::from(directory.u32());
+        let len = directory.u32();
+        if len == 0 {
+            assert_eq!(addr, 0);
+            return None;
+        }
+        assert_eq!(len, 28, "one entry");
+        let base = ByteReader::at(file, optional + 24).u64();
+        let executable = Self::read(file);
+        let section = executable.section("buildid").unwrap();
+        assert_eq!(section.addr, base + addr);
+        let mut entry = ByteReader::at(&section.bytes, 12);
+        // The kind of the record, how long it is, and where, in memory and in the file.
+        assert_eq!(entry.u32(), 2);
+        let record_len = u64::from(entry.u32());
+        assert_eq!(u64::from(entry.u32()), addr + 28);
+        let mut record = ByteReader::at(file, u64::from(entry.u32()));
+        assert_eq!(record_len, section.bytes.len() as u64 - 28);
+        assert_eq!(record.bytes(4), b"RSDS");
+        let id = record.bytes(16).try_into().unwrap();
+        Some((id, record.u32(), String::from(record.text())))
+    }
+
     pub fn sections(&self) -> &[Section] {
         &self.sections
     }

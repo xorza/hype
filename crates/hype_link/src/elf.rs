@@ -345,7 +345,7 @@ mod tests {
         let mut object = Object::default();
         object.add_function("f", &RET);
         object.add_datum(b"abc", 1, DatumKind::ReadOnly);
-        let file = object.link(LINUX).unwrap();
+        let file = object.link(LINUX, "a.pdb").unwrap().executable;
 
         // Three segments: 64 + 3 * 56 bytes of headers, so the code is at 0xe8, four bytes,
         // and the datum at 0xec, on the next 64 KiB page at the same place in it.
@@ -462,7 +462,7 @@ mod tests {
     fn an_object_with_no_data_has_two_segments() {
         let mut object = Object::default();
         object.add_function("start", &RET);
-        let file = object.link(LINUX).unwrap();
+        let file = object.link(LINUX, "a.pdb").unwrap().executable;
         // 64 + 2 * 56 bytes of headers.
         assert_eq!(file[24..32], 0x40_00b0_u64.to_le_bytes());
         assert_eq!(file[56..58], 2_u16.to_le_bytes());
@@ -472,11 +472,15 @@ mod tests {
 
         // For x86-64 the header states another machine, and nothing else differs.
         let mut other = object
-            .link(Target {
-                arch: Arch::X86_64,
-                os: Os::Linux,
-            })
-            .unwrap();
+            .link(
+                Target {
+                    arch: Arch::X86_64,
+                    os: Os::Linux,
+                },
+                "a.pdb",
+            )
+            .unwrap()
+            .executable;
         assert_eq!(other[18..20], 62_u16.to_le_bytes());
         other[18..20].copy_from_slice(&183_u16.to_le_bytes());
         assert_eq!(other, file);
@@ -494,7 +498,7 @@ mod tests {
             target: SymbolRef::Function(second),
             addend: 0,
         });
-        let file = object.link(LINUX).unwrap();
+        let file = object.link(LINUX, "a.pdb").unwrap().executable;
         // From the `ret` after the call to the function after it.
         assert_eq!(file[0xb0..0xb7], [0xe8, 1, 0, 0, 0, 0xc3, 0xc3]);
     }
@@ -524,7 +528,7 @@ mod tests {
             });
         }
         let _ = byte;
-        let file = object.link(LINUX).unwrap();
+        let file = object.link(LINUX, "a.pdb").unwrap().executable;
 
         // Four segments: 64 + 4 * 56 = 0x120 bytes of headers, and the code to 0x128. The
         // read-only data is one byte, three of padding and the word: 0x128 to 0x130. The
@@ -587,7 +591,7 @@ mod tests {
             addend: 4,
         });
         assert_eq!(object.code_len(), 12);
-        let file = object.link(LINUX).unwrap();
+        let file = object.link(LINUX, "a.pdb").unwrap().executable;
         // One instruction ahead, and one back: 26 bits of ones.
         assert_eq!(file[0xb4..0xb8], 1_u32.to_le_bytes());
         assert_eq!(file[0xb8..0xbc], 0x03ff_ffff_u32.to_le_bytes());
