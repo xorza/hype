@@ -196,6 +196,7 @@
   "enum"
   "extern"
   "fn"
+  "from"
   "impl"
   "let"
   "move"

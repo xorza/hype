@@ -699,25 +699,28 @@ impl Program {
                 TyKind::Fn(FnTy {
                     params,
                     ret,
+                    from,
                     given: declared,
                     threads,
                 }),
                 TyKind::Fn(FnTy {
                     params: to,
                     ret: to_ret,
+                    from: to_from,
                     given,
                     threads: to_threads,
                 }),
             ) => {
                 let count = self.ty_lists[params].len();
                 threads == to_threads
+                    && from == to_from
                     && count == self.ty_lists[to].len()
                     && (0..count).all(|nth| {
                         let (param, to) = (self.ty_lists[params][nth], self.ty_lists[to][nth]);
                         self.match_ty(param, to, bindings)
                     })
                     && self.match_ty(ret, to_ret, bindings)
-                    && *self.given_in(ret, declared, to_ret) == self.given_regions[given]
+                    && *self.given_in(ret, declared, to_ret) == self.positions[given]
             }
             (
                 TyKind::Ref {
@@ -901,18 +904,21 @@ impl Program {
                 TyKind::Fn(FnTy {
                     params,
                     ret,
+                    from,
                     threads,
                     ..
                 }),
                 TyKind::Fn(FnTy {
                     params: other,
                     ret: other_ret,
+                    from: other_from,
                     threads: other_threads,
                     ..
                 }),
             ) => {
                 let count = self.ty_lists[params].len();
                 threads == other_threads
+                    && from == other_from
                     && count == self.ty_lists[other].len()
                     && (0..count).all(|nth| {
                         let (param, other) =

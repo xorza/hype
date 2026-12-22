@@ -1,0 +1,52 @@
+//- package
+name = "corpus.from"
+//- main
+// What `from` after a result's type leaves free: each parameter it does not name.
+struct View { text: &Str }
+
+fn first(a: &i64, b: &i64) -> &i64 from a { a }
+fn either(a: &i64, b: &i64, c: &i64) -> &i64 from (c, a) { if *b > 0 { a } else { c } }
+fn text(view: View, n: &i64) -> &Str from view { view.text }
+
+impl View {
+    fn borrowed(self: &Self) -> &&Str from self { &self.text }
+    fn or(self: &Self, text: &Str) -> &Str from text { text }
+    fn any(self: &Self, text: &Str, n: &i64) -> &Str from (self, text) { if *n > 0 { self.text } else { text } }
+}
+
+trait Pick {
+    fn pick(self: &Self, a: &i64) -> &i64 from a
+}
+
+struct First { value: i64 }
+
+impl Pick for First {
+    fn pick(self: &Self, a: &i64) -> &i64 from a { a }
+}
+
+fn picked[T: Pick](by: &T, a: &i64) -> &i64 from a { by.pick(a) }
+
+fn call(f: &fn(a: &i64, &i64) -> &i64 from a, a: &i64) -> &i64 from a {
+    let own = 5_i64
+    f(a, &own)
+}
+
+fn call_either(f: &fn(a: &i64, &i64, c: &i64) -> &i64 from (a, c), a: &i64) -> &i64 from a {
+    let own = 5_i64
+    f(a, &own, a)
+}
+
+fn name(from: &i64) -> i64 { *from }
+
+fn main() {
+    let kept = 1_i64
+    mut other = 2_i64
+    let value = first(&kept, &other)
+    other = *value
+    let value = either(&kept, &other, &kept)
+    other = *value
+    let value = call(first, &kept)
+    let value = call(|a, b| a, value)
+    let value = call_either(either, value)
+    other = *value + name(&kept)
+}

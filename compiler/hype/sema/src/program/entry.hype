@@ -375,6 +375,7 @@ fn push_start(program: &mut Program, name: Id[Str], at: Id[Def], mir: Mir) -> Id
                 has_receiver: signature.has_receiver,
                 safety: signature.safety,
                 arity: signature.arity,
+                from: signature.from,
                 result_from: signature.result_from,
                 given: signature.given,
             ),

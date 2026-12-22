@@ -19,6 +19,9 @@ pub struct Signature {
     pub safety: Safety,
     pub arity: Arity,
     pub effects: Id[[UsedEffect]],
+    /// The parameters `from` names, by which `result_from` is not the rule's: none where nothing
+    /// is written.
+    pub from: Id[[usize]],
     /// The parameters the result lives no longer than, in their order: none where it holds
     /// no reference, or where it refers to the program's constant data.
     pub result_from: Id[[ResultSource]],

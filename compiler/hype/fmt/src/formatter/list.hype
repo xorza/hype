@@ -22,7 +22,17 @@ pub enum Brackets {
 
 /// What the items of a list are.
 @derive(Copy, Eq)
-pub enum Items { Argument, Arm, FieldValue, GenericParam, Member, Param, UsedName, Variant }
+pub enum Items {
+    Argument,
+    Arm,
+    FieldValue,
+    FnParam,
+    GenericParam,
+    Member,
+    Param,
+    UsedName,
+    Variant,
+}
 
 /// A list that is written.
 @derive(Copy, Eq)
@@ -39,6 +49,7 @@ fn one(f: &mut Formatter, of: Items, id: NodeId) -> Option[Mark] {
         .Argument => argument(f, id),
         .Arm => arm(f, id),
         .FieldValue => field_value(f, id),
+        .FnParam => if f.node(id) is .Param(..) { param(f, id) } else { argument(f, id) },
         .GenericParam => generic_param(f, id),
         .Member => member(f, id),
         .Param => param(f, id),

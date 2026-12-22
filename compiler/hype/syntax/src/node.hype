@@ -355,6 +355,8 @@ pub enum Node {
         /// The `...` after the last parameter, which takes more arguments.
         variadic: Option[TokenId],
         ret: Option[NodeId],
+        /// The names after `from`: the parameters the result borrows from.
+        from: NodeList,
         used_effects: NodeList,
         body: Option[NodeId],
     ),
@@ -527,8 +529,10 @@ pub enum Node {
     /// `marks` are the names after each `+` at its end.
     FnType(
         asyncness: Asyncness,
+        /// A type each, or a `Param` where `from` names it.
         params: NodeList,
         ret: Option[NodeId],
+        from: NodeList,
         used_effects: NodeList,
         marks: NodeList,
     ),

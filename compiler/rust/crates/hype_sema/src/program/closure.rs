@@ -8,7 +8,7 @@ use hype_collections::{Id, index};
 use crate::program::Program;
 use crate::program::adt_region::DeclaredRegion;
 use crate::program::signature::ResultSource;
-use crate::program::ty::{ArgsId, ClosureTy, FnTy, GivenId, TyId, TyKind, TysId};
+use crate::program::ty::{ArgsId, ClosureTy, FnTy, PositionsId, TyId, TyKind, TysId};
 
 impl Program {
     /// The captures of a closure type a body holds, as a tuple of them, or `()`.
@@ -51,6 +51,7 @@ impl Program {
         FnTy {
             params: self.subst_tys(fn_ty.params, args),
             ret,
+            from: fn_ty.from,
             given: self.given_through(fn_ty.ret, fn_ty.given, ret),
             threads: fn_ty.threads,
         }
@@ -58,17 +59,22 @@ impl Program {
 
     /// The given regions of a `fn`'s result, `ret`, which is `declared`, whose given ones are
     /// `given`, with types put in for some of its parts.
-    pub(crate) fn given_through(&mut self, declared: TyId, given: GivenId, ret: TyId) -> GivenId {
+    pub(crate) fn given_through(
+        &mut self,
+        declared: TyId,
+        given: PositionsId,
+        ret: TyId,
+    ) -> PositionsId {
         if declared == ret {
             return given;
         }
         let found = self.given_in(declared, given, ret);
-        self.given_regions.intern(&found)
+        self.positions.intern(&found)
     }
 
     /// What [`Self::given_through`] finds, before it is kept.
-    pub(crate) fn given_in(&self, declared: TyId, given: GivenId, ret: TyId) -> Vec<u32> {
-        let before = &self.given_regions[given];
+    pub(crate) fn given_in(&self, declared: TyId, given: PositionsId, ret: TyId) -> Vec<u32> {
+        let before = &self.positions[given];
         let mut given = Vec::new();
         // The positions among the regions of the result as declared, and as it is.
         let (mut declared_next, mut next) = (0, 0);
@@ -86,8 +92,9 @@ impl Program {
     }
 
     /// The parameters of a function or a `fn`, of the type `fn_ty`, that its result depends on
-    /// by `DESIGN.md`'s rule: each reference parameter, where the result holds a reference of the
-    /// call's, counted from `first`, where the first of them stands among what the call is given.
+    /// where the result holds a reference of the call's: those `from` names, and by `DESIGN.md`'s
+    /// rule each reference parameter. They are counted from `first`, where the first of them
+    /// stands among what the call is given.
     pub(crate) fn function_result_from(&mut self, fn_ty: FnTy, first: u32) -> Id<[ResultSource]> {
         let sources: Vec<ResultSource> = self.result_borrows(fn_ty, first).collect();
         self.result_sources.intern(&sources)
@@ -99,14 +106,23 @@ impl Program {
         fn_ty: FnTy,
         first: u32,
     ) -> impl Iterator<Item = ResultSource> + '_ {
-        let given = self.given_regions[fn_ty.given].len();
+        let given = self.positions[fn_ty.given].len();
         let holds = index::to_usize(self.region_count(fn_ty.ret)) > given;
-        (first..)
+        let named = &self.positions[fn_ty.from];
+        (0..)
             .zip(&self.ty_lists[fn_ty.params])
-            .filter(move |&(_, &ty)| {
-                let is_reference = matches!(self.types[ty], TyKind::Ref { .. });
-                holds && is_reference && self.effect_of_pair(ty).is_none()
+            .filter(move |&(nth, &ty)| {
+                holds
+                    && if named.is_empty() {
+                        matches!(self.types[ty], TyKind::Ref { .. })
+                            && self.effect_of_pair(ty).is_none()
+                    } else {
+                        named.contains(&nth)
+                    }
             })
-            .map(|(nth, _)| ResultSource::Borrow(nth))
+            .map(move |(nth, &ty)| match self.types[ty] {
+                TyKind::Ref { .. } => ResultSource::Borrow(first + nth),
+                _ => ResultSource::Whole(first + nth),
+            })
     }
 }

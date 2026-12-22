@@ -34,6 +34,21 @@ unsafe extern fn open(path: *u8, ..., flags: i32) -> i32
 err_lists.hype:26:24: error: `...` is the last parameter
 unsafe extern fn twice(..., ...)
                        ^^^
+err_lists.hype:29:27: error: expected a name, found `{`
+fn none(a: &A) -> &B from { a }
+                          ^
+err_lists.hype:30:26: error: one name after `from` stands alone, and several in parentheses, as `from (a, b)`
+fn one(a: &A) -> &B from (a) { a }
+                         ^
+err_lists.hype:31:28: error: one name after `from` stands alone, and several in parentheses, as `from (a, b)`
+fn empty(a: &A) -> &B from () { a }
+                           ^
+err_lists.hype:32:28: error: expected the end of the line, found `,`
+fn list(a: &A) -> &B from a, b { a }
+                           ^
+err_lists.hype:33:19: error: expected the end of the line, found a name
+fn untyped(a: &A) from a { a }
+                  ^^^^
 
 File
   items:
@@ -120,3 +135,51 @@ File
           ty: Name i32
       ret: Name i32
     Fn visibility=Private asyncness=Plain safety=Unsafe linkage=Extern name=twice variadic=...
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=none
+      params:
+        Param mutability=Shared name=a
+          ty: Unary op=Ref
+            operand: Name A
+      ret: Unary op=Ref
+        operand: Name B
+      from:
+        Error {
+      body: Block
+        statements:
+          Name a
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=one
+      params:
+        Param mutability=Shared name=a
+          ty: Unary op=Ref
+            operand: Name A
+      ret: Unary op=Ref
+        operand: Name B
+      from:
+        Name a
+      body: Block
+        statements:
+          Name a
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=empty
+      params:
+        Param mutability=Shared name=a
+          ty: Unary op=Ref
+            operand: Name A
+      ret: Unary op=Ref
+        operand: Name B
+      body: Block
+        statements:
+          Name a
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=list
+      params:
+        Param mutability=Shared name=a
+          ty: Unary op=Ref
+            operand: Name A
+      ret: Unary op=Ref
+        operand: Name B
+      from:
+        Name a
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=untyped
+      params:
+        Param mutability=Shared name=a
+          ty: Unary op=Ref
+            operand: Name A

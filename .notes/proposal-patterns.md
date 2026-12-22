@@ -20,8 +20,6 @@ if world.find(id) is Some(p) && p.hp > 0 { … }
 match a, b { .Int(x), .Int(y) => x == y, _, _ => false }
 let config = load(path) catch _ { default_config() }
 for byte in 0..=255_u8 { … }
-
-fn get(map: &Map, key: &Str) -> &Value from map
 ```
 
 ## Decisions
@@ -50,10 +48,6 @@ fn get(map: &Map, key: &Str) -> &Value from map
 - **A variant is declared in parentheses, `Circle(r: f32)`**, as it is built and matched, and as Swift declares a case. A struct
   keeps its braces, as an item with members. Refused: `struct Vec2(x: f32, y: f32)`, where a long struct with `pub`, text and
   attributes a field reads worse; braces for both, two shapes for each variant.
-- **`-> &V from map` names the parameters a result borrows from**, as Blood's, where a function's result is else held to all of its
-  reference parameters. It names parameters and no lifetime, and a body that gives back anything else is an error. Refused: to
-  wait for a need, as 6 functions of the library and the compiler have two such parameters. Cost: a clause that function
-  types and the methods of traits have to have too.
 - **The package being built lists the packages of its build that may have `unsafe` code**, those it reaches through others too, and
   any other with `unsafe = true` is an error. An effect touches the world in `unsafe` code alone, so the list is of all that
   does. In a workspace it is the workspace's, as `pins` are. Refused: a grant in each entry, by which a dependency
@@ -62,14 +56,7 @@ fn get(map: &Map, key: &Str) -> &Value from map
 
 ## To settle
 
-- **How `from` reads**: `from` is a method's name, `i32.from(x)`, so it is a word only after a result's type. A `fn` type's
-  parameters have no names for it to name. Whether it lets a function store one parameter in another is a further question.
-- **How several names after `from` are written**, as a comma ends a parameter where the type is a `fn`.
 - **The key of the list of `unsafe` packages.**
-
-## What it takes back in `DESIGN.md`
-
-"There is no lifetime syntax", which `from` narrows to no lifetime names.
 
 ## Plan
 
@@ -77,7 +64,6 @@ The compiler in Hype is to use these forms, so the one in Rust learns them too, 
 compilers take the new form beside the old, a rewrite over the tree changes the library, the compiler, the examples and the
 cases of `tests/`, and the old form goes, with its error naming the new one. The grammars in `editors/` follow in the same step.
 
-- [ ] **9. `from`**, in signatures and the borrow check.
 - [ ] **10. The list of `unsafe` packages**, before a package can be fetched.
 
 Step 10 comes before [packages](proposal-packages.md).

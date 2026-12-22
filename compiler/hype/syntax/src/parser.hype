@@ -490,9 +490,13 @@ impl Parser {
     /// Whether `type Name` starts here: `type` is a word only there, as a field may be named
     /// `f.type`.
     fn at_type_item(self: &Self) -> bool {
+        self.at_word("type") && self.nth(1) == TokenKind.Ident
+    }
+
+    /// Whether the name `word`, which is a word of the language in one place, is next.
+    fn at_word(self: &Self, word: &Str) -> bool {
         self.at(TokenKind.Ident) &&
-            self.nth(1) == TokenKind.Ident &&
-            token_text(self.ast.tokens(), self.text, TokenId.new(self.pos)) == "type"
+            token_text(self.ast.tokens(), self.text, TokenId.new(self.pos)) == word
     }
 
     /// Whether a function starts here: `fn` before a name, under the words that stand before
@@ -652,7 +656,7 @@ impl Parser {
                     self.expected(Expected.Token(TokenKind.Ident))
                     self.skip()
                 } else {
-                    names = self.brace_list(|parser| parser.use_name())
+                    names = self.brace_list(|parser| parser.bare_name())
                 }
                 break
             }
@@ -662,7 +666,7 @@ impl Parser {
         self.finish(start, Node.Use(path:, names:))
     }
 
-    fn use_name(self: &mut Self) -> NodeId {
+    fn bare_name(self: &mut Self) -> NodeId {
         let start = self.pos
         let node = if self.name().is_some() { Node.Name } else { Node.Error }
         self.finish(start, node)
@@ -703,6 +707,7 @@ impl Parser {
             NO_NODES
         }
         let ret = self.ty_after(TokenKind.Arrow)
+        let from = self.from(ret)
         let effects = self.used_effects(UsesOf.Function)
         let body = self.at(TokenKind.LBrace).then(|| expression.block(self))
         self.finish(
@@ -719,6 +724,7 @@ impl Parser {
                 params:,
                 variadic:,
                 ret:,
+                from:,
                 used_effects: effects,
                 body:,
             ),
@@ -731,7 +737,7 @@ impl Parser {
             self.nth(1) == TokenKind.Comma && self.nth(2) == TokenKind.RParen
     }
 
-    fn param(self: &mut Self) -> NodeId {
+    pub fn param(self: &mut Self) -> NodeId {
         let start = self.pos
         let mutability = if self.eat(TokenKind.KwMut) {
             Mutability.Mutable
@@ -770,6 +776,27 @@ impl Parser {
         let bound = self.ty_after(TokenKind.Colon)
         let default = self.ty_after(TokenKind.Eq)
         self.finish(start, Node.TypeParam(attributes:, name:, bound:, default:))
+    }
+
+    /// `from map` or `from (a, b)` after the type `ret` of a result, or nothing. `from` is a name
+    /// anywhere else.
+    pub fn from(self: &mut Self, ret: Option[NodeId]) -> NodeList {
+        if ret.is_none() || !self.at_word("from") {
+            return NO_NODES
+        }
+        self.skip()
+        let start = self.pos
+        if !self.eat(TokenKind.LParen) {
+            let mark = self.scratch.len()
+            let name = self.bare_name()
+            self.scratch.push(name)
+            return self.list_finish(mark)
+        }
+        let names = self.comma_list(TokenKind.RParen, |parser| parser.bare_name())
+        if names.len() < 2 {
+            self.error_at(TokenId.new(start), SyntaxErrorKind.FromInParens)
+        }
+        names
     }
 
     /// `uses Fs, dyn Net`, or nothing.

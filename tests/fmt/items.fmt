@@ -172,6 +172,17 @@ fn effects() -> Result[(), IoError]
             std.output.OutXXXXXXXXXXXXXXXXXXXXXXX { }
 fn effects_() -> Result[(), IoError]
         uses std.fs.Fs, std.clock.Clock, std.random.Random, std.output.OutXXXXXXXXXXXXXXXXXXXXXX { }
+fn borrows(a: &A, b: &B) -> &C from a { }
+fn borrows_two(a: &A, b: &B, c: &C) -> &D from (c, a)
+        uses Out, Fs { }
+fn borrows_in_a_type(
+    f: &fn(a: &A, &B) -> &C from a uses dyn Out + Sync,
+    g: Box[fn(a: &A, b: &B, &C) -> &D from (a, b)],
+) { }
+fn borrows_one_a_line(
+    first_parameter: &Parameter,
+    second_parameter: &Parameter,
+) -> &Parameter from first_parameter { }
 fn types(
     f: &fn(&T, i32) -> bool uses dyn Out + Send + Sync,
     g: async fn(),

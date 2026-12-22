@@ -1,10 +1,10 @@
 src/main.hype:13:46: error: a reference from `s` is stored in what `self` reaches, which no signature can show: the function returns a new value instead
     fn set_input(self: &mut Self, s: &Str) { self.input = s }
                                              ^^^^^^^^^^^^^^
-src/main.hype:14:36: error: the result refers to `self`, and the result of a view's method depends on what `self` refers to alone
+src/main.hype:14:36: error: the result refers to `self`, and the result of a view's method depends on what `self` refers to alone, unless `from` after its type names others
     fn at(self: &Self) -> &usize { &self.pos }
                                    ^^^^^^^^^
-src/main.hype:20:49: error: the result refers to `other`, and a method's result depends on `self` alone
+src/main.hype:20:49: error: the result refers to `other`, and a method's result depends on `self` alone, unless `from` after its type names others
     fn pick(self: &Self, other: &i64) -> &i64 { other }
                                                 ^^^^^
 src/main.hype:30:5: error: `v` is lent, and the loan is still used: this lends it as `&mut`
@@ -82,7 +82,7 @@ src/main.hype:92:5: note: it ends here
 src/main.hype:95:34: error: a reference from `b` is stored in what `a` reaches, which no signature can show: the function returns a new value instead
 fn swap(a: &mut &i64, b: &i64) { *a = b }
                                  ^^^^^^
-src/main.hype:97:33: error: the result refers to `p`, and a result with no reference parameter to depend on refers to the program's constant data alone
+src/main.hype:97:33: error: the result refers to `p`, and a result with no reference parameter to depend on refers to the program's constant data alone, unless `from` after its type names others
 fn unowned(p: Parser) -> &Str { p.input }
                                 ^^^^^^^
 src/main.hype:111:5: error: a reference from `shape` is stored in what `shelf` reaches, which no signature can show: the function returns a new value instead

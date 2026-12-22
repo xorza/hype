@@ -22,6 +22,7 @@ use crate::program::reported::Reported;
 use crate::program::ty::{
     Arg, DynTy, FnTy, Marks, ParamTy, ThreadMarks, ThreadTrait, TupleField, TyId, TyKind,
 };
+use crate::resolve::borrowed_from::Returned;
 use crate::resolve::uses::UsesOf;
 use crate::resolve::{Behind, Local, MarkedArg, Named, Resolver, SelfOf, Wanted};
 use crate::value::{Value, ValueId};
@@ -80,6 +81,7 @@ impl Resolver<'_> {
                 asyncness,
                 params,
                 ret,
+                from,
                 uses,
                 marks,
             } => {
@@ -88,7 +90,8 @@ impl Resolver<'_> {
                     self.unsupported(node);
                     return self.intern(TyKind::Error);
                 }
-                return self.fn_ty(params, ret, uses, marks, visibility);
+                let returned = Returned { ret, from };
+                return self.fn_ty(params, returned, uses, marks, visibility);
             }
             Node::Bracket { base, args } => (base, Some(args)),
             // `[u8]`: a slice.
@@ -714,33 +717,50 @@ impl Resolver<'_> {
         ty
     }
 
-    /// `fn(A, B) -> R uses dyn E`, of the parameters `params`, the result `ret`, `()` where
-    /// none is written, the effects `uses`, each the pair its caller passes after them, and the
-    /// marks `marks` at its end.
+    /// `fn(A, B) -> R uses dyn E`, of the parameters `params`, the result `returned`, the effects
+    /// `uses`, each the pair its caller passes after them, and the marks `marks` at its end.
     fn fn_ty(
         &mut self,
         params: NodeList,
-        ret: Option<NodeId>,
+        returned: Returned,
         uses: NodeList,
         marks: NodeList,
         visibility: Visibility,
     ) -> TyId {
         let mut tys = Vec::with_capacity(index::to_usize(params.len()));
         let mut is_known = true;
+        let mut names = Vec::with_capacity(tys.capacity());
         for nth in 0..params.len() {
-            let ty = self.ty(self.nth(params, nth), visibility);
+            let param = self.nth(params, nth);
+            let (name, ty) = match self.node(param) {
+                Node::Param {
+                    mutability,
+                    name,
+                    ty,
+                } => {
+                    if mutability == Mutability::Mutable {
+                        unreachable!("a parameter of a `fn` type starts with its name");
+                    }
+                    (Some(name), ty)
+                }
+                _ => (None, param),
+            };
+            let ty = self.ty(ty, visibility);
             is_known &= self.program.types[ty] != TyKind::Error;
             tys.push(ty);
+            names.push(name);
         }
-        let ret = match ret {
+        let ret = match returned.ret {
             Some(ret) => self.ty(ret, visibility),
             None => self.intern(TyKind::Unit),
         };
+        let from = self.fn_from(returned.from, &names, &tys, ret);
         let effects = self.used_effects(uses, UsesOf::FnTy, visibility);
         let threads = self.thread_marks(marks, visibility);
-        let (Ok(effects), Ok(threads), true) = (
+        let (Ok(effects), Ok(threads), Ok(from), true) = (
             effects,
             threads,
+            from,
             is_known && self.program.types[ret] != TyKind::Error,
         ) else {
             return self.intern(TyKind::Error);
@@ -752,7 +772,8 @@ impl Resolver<'_> {
         self.intern(TyKind::Fn(FnTy {
             params,
             ret,
-            given: Program::NO_GIVEN,
+            from,
+            given: Program::NO_POSITIONS,
             threads,
         }))
     }

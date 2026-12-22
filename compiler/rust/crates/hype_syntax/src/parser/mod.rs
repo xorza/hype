@@ -486,9 +486,12 @@ impl<'a> Parser<'a> {
     /// Whether `type Name` starts here: `type` is a word only there, as a field may be named
     /// `f.type`.
     fn at_type_item(&self) -> bool {
-        self.at(T::Ident)
-            && self.nth(1) == T::Ident
-            && self.ast.tokens().text(self.text, Id::new(self.pos)) == "type"
+        self.at_word("type") && self.nth(1) == T::Ident
+    }
+
+    /// Whether the name `word`, which is a word of the language in one place, is next.
+    fn at_word(&self, word: &str) -> bool {
+        self.at(T::Ident) && self.ast.tokens().text(self.text, Id::new(self.pos)) == word
     }
 
     /// Whether a function starts here: `fn` before a name, under the words that stand before
@@ -637,7 +640,7 @@ impl<'a> Parser<'a> {
                     self.expected(Expected::Token(T::Ident));
                     self.bump();
                 } else {
-                    names = self.brace_list(Self::use_name);
+                    names = self.brace_list(Self::bare_name);
                 }
                 break;
             }
@@ -655,7 +658,7 @@ impl<'a> Parser<'a> {
         self.finish(start, Node::Use { path, names })
     }
 
-    fn use_name(&mut self) -> NodeId {
+    fn bare_name(&mut self) -> NodeId {
         let start = self.pos;
         let node = self.name().map_or(Node::Error, |_| Node::Name);
         self.finish(start, node)
@@ -696,6 +699,7 @@ impl<'a> Parser<'a> {
             NodeList::EMPTY
         };
         let ret = self.eat(T::Arrow).then(|| self.ty());
+        let from = self.from(ret);
         let uses = self.uses(UsesOf::Function);
         let body = self.at(T::LBrace).then(|| self.block());
         let function = Node::Fn {
@@ -710,6 +714,7 @@ impl<'a> Parser<'a> {
             params,
             variadic,
             ret,
+            from,
             uses,
             body,
         };
@@ -773,6 +778,27 @@ impl<'a> Parser<'a> {
             }
         };
         self.finish(start, node)
+    }
+
+    /// `from map` or `from (a, b)` after the type `ret` of a result, or nothing. `from` is a name
+    /// anywhere else.
+    pub(super) fn from(&mut self, ret: Option<NodeId>) -> NodeList {
+        if ret.is_none() || !self.at_word("from") {
+            return NodeList::EMPTY;
+        }
+        self.bump();
+        let start = self.pos;
+        if !self.eat(T::LParen) {
+            let mark = self.scratch.len();
+            let name = self.bare_name();
+            self.scratch.push(name);
+            return self.list_finish(mark);
+        }
+        let names = self.comma_list(T::RParen, Self::bare_name);
+        if names.len() < 2 {
+            self.error_at(Id::new(start), SyntaxErrorKind::FromInParens);
+        }
+        names
     }
 
     /// `uses Fs, dyn Net`, or nothing.

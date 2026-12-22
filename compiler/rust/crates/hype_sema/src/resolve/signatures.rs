@@ -16,7 +16,8 @@ use crate::program::lang::{LangItem, LangTy};
 use crate::program::lazy::Lazy;
 use crate::program::reported::Reported;
 use crate::program::signature::{Arity, ResultSource, Signature};
-use crate::program::ty::{FnTy, ParamTy, ThreadMarks, TyId, TyKind, TysId};
+use crate::program::ty::{FnTy, ParamTy, PositionsId, ThreadMarks, TyId, TyKind, TysId};
+use crate::resolve::borrowed_from::{FromOf, FromParams};
 use crate::resolve::{Resolver, SelfOf};
 
 impl Resolver<'_> {
@@ -59,6 +60,7 @@ impl Resolver<'_> {
             params,
             variadic,
             ret,
+            from,
             uses,
             body,
             ..
@@ -125,6 +127,7 @@ impl Resolver<'_> {
         }
         let mut receiver = Ok(false);
         self.tys.clear();
+        let mut names = Vec::with_capacity(index::to_usize(params.len()));
         for nth in 0..params.len() {
             let Node::Param {
                 name, ty: written, ..
@@ -134,6 +137,7 @@ impl Resolver<'_> {
             };
             let ty = self.ty(written, visibility);
             self.tys.push(ty);
+            names.push(Some(name));
             let Some(self_ty) = self_ty.filter(|_| self.token_text(name) == "self") else {
                 continue;
             };
@@ -156,17 +160,35 @@ impl Resolver<'_> {
         let has_receiver = receiver?;
         // An operation's result refers to what its other parameters do, and to nothing of the
         // implementation, which the next operation may change.
-        let result_from = if operation_of.is_some() && has_receiver {
+        let by_rule = if operation_of.is_some() && has_receiver {
             let others = self.program.ty_lists.intern(&tys[1..]);
             let others = FnTy {
                 params: others,
                 ret,
-                given: Program::NO_GIVEN,
+                from: Program::NO_POSITIONS,
+                given: Program::NO_POSITIONS,
                 threads: ThreadMarks::NONE,
             };
             self.program.function_result_from(others, 1)
         } else {
             self.result_from(params, ret, self_of.filter(|_| has_receiver))
+        };
+        let named = FromParams {
+            names: &names,
+            tys: &tys,
+            of: match self_of {
+                _ if !has_receiver => FromOf::Function,
+                _ if operation_of.is_some() => FromOf::Operation,
+                Some(SelfOf::Trait | SelfOf::Impl(_)) => FromOf::Trait,
+                _ => FromOf::Function,
+            },
+        };
+        let named = self.named_sources(from, named, ret)?;
+        let result_from = if from.is_empty() {
+            by_rule
+        } else {
+            let sources = self.sources_of(named, &tys, has_receiver);
+            self.beside_the_rule(from, sources, by_rule)?
         };
         let effects = effects?;
         self.effect_params_of(def, effects, &mut tys);
@@ -181,8 +203,9 @@ impl Resolver<'_> {
                 None => Arity::Fixed,
             },
             effects,
+            from: named,
             result_from,
-            given: Program::NO_GIVEN,
+            given: Program::NO_POSITIONS,
         };
         if operation_of.is_some() && matches!(function.parent, Parent::Trait(_)) {
             self.operation_form(def, signature);
@@ -551,7 +574,8 @@ impl Resolver<'_> {
             let fn_ty = FnTy {
                 params,
                 ret,
-                given: Program::NO_GIVEN,
+                from: Program::NO_POSITIONS,
+                given: Program::NO_POSITIONS,
                 threads: ThreadMarks::NONE,
             };
             return self.program.function_result_from(fn_ty, 0);
@@ -583,6 +607,24 @@ impl Resolver<'_> {
             }
         }
         self.program.result_sources.intern(&sources)
+    }
+
+    /// What a result borrows from by the parameters `named`, of the types `tys`: a reference's
+    /// borrow, and of any other all it refers to.
+    fn sources_of(
+        &mut self,
+        named: PositionsId,
+        tys: &[TyId],
+        has_receiver: bool,
+    ) -> Id<[ResultSource]> {
+        let program = &mut *self.program;
+        let source = |&nth: &u32| match program.types[tys[index::to_usize(nth)]] {
+            TyKind::Ref { .. } => ResultSource::Borrow(nth),
+            _ if has_receiver && nth == 0 => ResultSource::Inner(nth),
+            _ => ResultSource::Whole(nth),
+        };
+        let sources: Vec<ResultSource> = program.positions[named].iter().map(source).collect();
+        program.result_sources.intern(&sources)
     }
 
     /// Whether a type is one a method's `self` has: `Self`, `self_ty`, or a reference to it.

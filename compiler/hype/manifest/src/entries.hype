@@ -86,7 +86,7 @@ pub fn find[K: Copy + Eq](entries: &[Entry[K]], key: K) -> Option[Entry[K]] {
 }
 
 /// The text of a string that is text alone, between its quotes as it is written.
-pub fn string(ast: &Ast, text: &Str, value: NodeId) -> Option[&Str] {
+pub fn string(ast: &Ast, text: &Str, value: NodeId) -> Option[&Str] from text {
     let pieces = match ast.node(value) {
         .StrLiteral(pieces) => ast.list(pieces),
         _ => { return None },

@@ -2,7 +2,7 @@ use hype_collections::Id;
 use hype_syntax::Safety;
 
 use crate::program::effect::EffectsId;
-use crate::program::ty::{GivenId, TyId, TysId};
+use crate::program::ty::{PositionsId, TyId, TysId};
 
 /// What a function's declaration states of its types.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -17,12 +17,15 @@ pub(crate) struct Signature {
     pub(crate) safety: Safety,
     pub(crate) arity: Arity,
     pub(crate) effects: EffectsId,
+    /// The parameters `from` names, by which `result_from` is not the rule's: none where nothing
+    /// is written.
+    pub(crate) from: PositionsId,
     /// The parameters the result lives no longer than, in their order: none where it holds
     /// no reference, or where it refers to the program's constant data.
     pub(crate) result_from: Id<[ResultSource]>,
     /// The regions of the result of a closure that are of no parameter of its own, but of what
     /// it captures by reference, as its `fn` type says: none of any other function's.
-    pub(crate) given: GivenId,
+    pub(crate) given: PositionsId,
 }
 
 /// Whether a call gives a function exactly its parameters, or more past them.

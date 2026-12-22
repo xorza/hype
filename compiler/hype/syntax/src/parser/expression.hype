@@ -731,14 +731,26 @@ fn fn_type(parser: &mut Parser) -> NodeId {
     let asyncness = asyncness(parser)
     parser.skip()
     let params = if parser.expect(TokenKind.LParen) {
-        parser.comma_list(TokenKind.RParen, ty)
+        parser.comma_list(TokenKind.RParen, fn_type_param)
     } else {
         NO_NODES
     }
     // The result is read from the prefix operators down, so a `+` after it is the function
     // type's own.
     let ret = parser.eat(TokenKind.Arrow).then(|| binary(parser, PREFIX))
+    let from = parser.from(ret)
     let effects = parser.used_effects(UsesOf.FnType)
     let marks = parser.marks()
-    parser.finish(start, Node.FnType(asyncness:, params:, ret:, used_effects: effects, marks:))
+    parser.finish(
+        start,
+        Node.FnType(asyncness:, params:, ret:, from:, used_effects: effects, marks:),
+    )
+}
+
+fn fn_type_param(parser: &mut Parser) -> NodeId {
+    if parser.at(TokenKind.Ident) && parser.nth(1) == TokenKind.Colon {
+        parser.param()
+    } else {
+        ty(parser)
+    }
 }

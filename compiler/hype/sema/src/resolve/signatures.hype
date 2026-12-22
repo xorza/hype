@@ -1,7 +1,7 @@
 //! What the declaration of a function states.
 
 use collections.id.Id
-use program.{NO_EFFECTS, NO_GIVEN, Program}
+use program.{NO_EFFECTS, NO_POSITIONS, Program}
 use program.adt.is_option_of
 use program.closure.function_result_from
 use program.def.{Def, DefKind, Parent}
@@ -20,6 +20,7 @@ use program.signature.{Arity, ResultSource, Signature}
 use program.ty.{FnTy, NO_THREADS, ParamTy, TyKind}
 use program.used_effect.{operation_of, written_generic_count}
 use resolve.{Resolver, SelfOf}
+use resolve.borrowed_from.{FromOf, FromParams, beside_the_rule, named_sources}
 use resolve.effect_uses.{effect_params_of, operation_form}
 use resolve.lang.{bytes_ptr, is_lang, is_lang_target, word_ptr}
 use resolve.markers.{own_marker, refuse_marker}
@@ -65,17 +66,10 @@ fn read_signature(resolver: &mut Resolver, def: Id[Def]) -> Result[Signature, Re
         Some(of) => Some(resolver.self_of_ty(of)),
         None => None,
     }
-    let (attributes:, safety:, params:, variadic:, ret:, used_effects:, body:) =
+    let (attributes:, safety:, params:, variadic:, ret:, from:, used_effects:, body:) =
         match resolver.node(function.node) {
-            .Fn(attributes:, safety:, params:, variadic:, ret:, used_effects:, body:, ..) => (
-                attributes:,
-                safety:,
-                params:,
-                variadic:,
-                ret:,
-                used_effects:,
-                body:,
-            ),
+            .Fn(attributes:, safety:, params:, variadic:, ret:, from:, used_effects:, body:, ..) =>
+                (attributes:, safety:, params:, variadic:, ret:, from:, used_effects:, body:),
             _ => { panic("a function's node is its declaration") },
         }
     mut unsupported = Ok(())
@@ -154,6 +148,7 @@ fn read_signature(resolver: &mut Resolver, def: Id[Def]) -> Result[Signature, Re
     }
     mut receiver = Ok(false)
     resolver.tys.clear()
+    mut names = Vec.new(resolver.program.heap)
     for nth in 0..params.len() {
         let (name:, written:) = match resolver.node(resolver.nth(params, nth)) {
             .Param(name:, ty: written, ..) => (name:, written:),
@@ -161,6 +156,7 @@ fn read_signature(resolver: &mut Resolver, def: Id[Def]) -> Result[Signature, Re
         }
         let ty = ty(resolver, written, visibility)
         resolver.tys.push(ty)
+        names.push(Some(name))
         let self_ty = (match self_ty {
             Some(found) => (resolver.token_text(name) == "self").then(|| found),
             None => None,
@@ -187,15 +183,39 @@ fn read_signature(resolver: &mut Resolver, def: Id[Def]) -> Result[Signature, Re
     let has_receiver = receiver?
     // An operation's result refers to what its other parameters do, and to nothing of the
     // implementation, which the next operation may change.
-    let result_from = if operation_of.is_some() && has_receiver {
+    let by_rule = if operation_of.is_some() && has_receiver {
         let others = resolver.program.ty_lists.intern(&tys.as_slice()[1..])
-        let others = FnTy(params: others, ret:, given: NO_GIVEN, threads: NO_THREADS)
+        let others = FnTy(
+            params: others,
+            ret:,
+            from: NO_POSITIONS,
+            given: NO_POSITIONS,
+            threads: NO_THREADS,
+        )
         function_result_from(resolver.program, others, 1)
     } else {
         result_from(resolver, params, ret, match self_of {
             Some(found) => has_receiver.then(|| found),
             None => None,
         })
+    }
+    let of = if !has_receiver {
+        FromOf.Function
+    } else if operation_of.is_some() {
+        FromOf.Operation
+    } else {
+        match self_of {
+            Some(.Trait | .Impl(..)) => FromOf.Trait,
+            _ => FromOf.Function,
+        }
+    }
+    let params_named = FromParams(names: names.as_slice(), tys: tys.as_slice(), of:)
+    let named = named_sources(resolver, from, params_named, ret)?
+    let result_from = if from.is_empty() {
+        by_rule
+    } else {
+        let sources = sources_of(resolver, named, tys.as_slice(), has_receiver)
+        beside_the_rule(resolver, from, sources, by_rule)?
     }
     let effects = effects?
     effect_params_of(resolver, def, effects, &mut tys)
@@ -210,8 +230,9 @@ fn read_signature(resolver: &mut Resolver, def: Id[Def]) -> Result[Signature, Re
             None => Arity.Fixed,
         },
         effects:,
+        from: named,
         result_from:,
-        given: NO_GIVEN,
+        given: NO_POSITIONS,
     )
     if operation_of.is_some() && function.parent is .Trait(..) {
         operation_form(resolver, def, signature)
@@ -536,7 +557,13 @@ fn result_from(
     method_of: Option[SelfOf],
 ) -> Id[[ResultSource]] {
     let owner = method_of else {
-        let fn_ty = FnTy(params:, ret:, given: NO_GIVEN, threads: NO_THREADS)
+        let fn_ty = FnTy(
+            params:,
+            ret:,
+            from: NO_POSITIONS,
+            given: NO_POSITIONS,
+            threads: NO_THREADS,
+        )
         return function_result_from(resolver.program, fn_ty, 0)
     }
     let program = &*resolver.program
@@ -565,6 +592,31 @@ fn result_from(
         }
     }
     resolver.program.result_sources.intern(sources.as_slice())
+}
+
+/// What a result borrows from by the parameters `named`, of the types `tys`: a reference's
+/// borrow, and of any other all it refers to.
+fn sources_of(
+    resolver: &mut Resolver,
+    named: Id[[usize]],
+    tys: &[Id[TyKind]],
+    has_receiver: bool,
+) -> Id[[ResultSource]] {
+    let program = &mut *resolver.program
+    mut sources = Vec.new(program.heap)
+    for nth in program.positions.get(named) {
+        let nth = *nth
+        sources.push(
+            if program.types[tys[nth]] is .Ref(..) {
+                ResultSource.Borrow(nth)
+            } else if has_receiver && nth == 0 {
+                ResultSource.Inner(nth)
+            } else {
+                ResultSource.Whole(nth)
+            },
+        )
+    }
+    program.result_sources.intern(sources.as_slice())
 }
 
 /// Whether a type is one a method's `self` has: `Self`, `self_ty`, or a reference to it.

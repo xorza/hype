@@ -357,7 +357,13 @@ fn is_unmarked_to(checker: &mut Checker, found: Id[TyKind], expected: Id[TyKind]
     let from = match checker.kind(from), checker.kind(to) {
         .Fn(from), .Fn(to) => if from.threads.cover(to.threads) {
             TyKind.Fn(
-                FnTy(threads: to.threads, params: from.params, ret: from.ret, given: from.given),
+                FnTy(
+                    threads: to.threads,
+                    params: from.params,
+                    ret: from.ret,
+                    from: from.from,
+                    given: from.given,
+                ),
             )
         } else {
             return false
@@ -496,6 +502,7 @@ pub fn is_same(checker: &mut Checker, found: Id[TyKind], expected: Id[TyKind]) -
         },
         .Fn(found), .Fn(expected) => {
             found.threads == expected.threads &&
+                found.from == expected.from &&
                 takes_and_returns(checker, found, expected) &&
                 settled_given(checker, found.ret, found.given) ==
                     settled_given(checker, expected.ret, expected.given)

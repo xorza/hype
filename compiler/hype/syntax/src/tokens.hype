@@ -74,7 +74,7 @@ impl Tokens {
 }
 
 /// The token `id` of `tokens` as written in `text`, the text they were lexed from.
-pub fn token_text(tokens: &Tokens, text: &Str, id: TokenId) -> &Str {
+pub fn token_text(tokens: &Tokens, text: &Str, id: TokenId) -> &Str from text {
     let span = tokens.span(text, id)
     &text[span.start..span.end]
 }

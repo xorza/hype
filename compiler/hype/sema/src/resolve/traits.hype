@@ -766,6 +766,7 @@ fn impl_fn(
                     safety: signature.safety,
                     arity: signature.arity,
                     effects: signature.effects,
+                    from: signature.from,
                     result_from: signature.result_from,
                     given: signature.given,
                 ),
@@ -792,7 +793,7 @@ fn impl_fn(
             is_same = false
         }
     }
-    if !(signature.effects == expected.effects) {
+    if !(signature.effects == expected.effects) || signature.from != expected.from {
         is_same = false
     }
     if !is_same {

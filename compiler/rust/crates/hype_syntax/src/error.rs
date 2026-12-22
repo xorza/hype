@@ -76,6 +76,8 @@ pub enum SyntaxErrorKind {
     VariantInBraces,
     /// A `let` where a condition starts.
     LetCondition,
+    /// Less than two names in parentheses after `from`.
+    FromInParens,
     /// `impl` before an effect of a `uses` list.
     ImplOfEffect,
     /// `a < b < c`: comparisons do not chain.
@@ -162,6 +164,9 @@ impl SyntaxErrorKind {
             }
             Self::LetCondition => {
                 "a condition tests a pattern by `is`, as `if find(id) is Some(p)`"
+            }
+            Self::FromInParens => {
+                "one name after `from` stands alone, and several in parentheses, as `from (a, b)`"
             }
             Self::ImplOfEffect => "an effect stands alone, as `uses Out`, or after `dyn`",
             Self::ChainedComparison => "comparisons do not chain: put one of them in parentheses",

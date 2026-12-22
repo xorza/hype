@@ -181,11 +181,11 @@ pub fn expression(f: &mut Formatter, id: NodeId, place: Place) -> Option[Mark] {
             return Some(block(f, handler, Place.Value))
         },
         .Try(..) | .Call(..) | .Bracket(..) | .Field(..) => postfix(f, id),
-        .FnType(params:, ret:, used_effects:, marks:, ..) => {
+        .FnType(params:, ret:, from:, used_effects:, marks:, ..) => {
             f.eat_word(TokenKind.KwAsync)
             f.take(TokenKind.KwFn)
-            comma_list(f, TokenKind.LParen, params, Brackets.Tight, Items.Argument).drop()
-            returned(f, ret)
+            comma_list(f, TokenKind.LParen, params, Brackets.Tight, Items.FnParam).drop()
+            returned(f, ret, from)
             if !used_effects.is_empty() {
                 f.space()
                 uses_of(f, used_effects)

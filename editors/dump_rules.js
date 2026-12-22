@@ -45,12 +45,18 @@ module.exports = (word) => ({
     prec.right(
       seq(
         "fn(",
-        optional(commas($._type)),
+        optional(commas(choice($._type, $.record_field))),
         ")",
-        optional(seq(" -> ", field("result", $._type))),
+        optional(seq(" -> ", field("result", $._type), optional($._from))),
         optional(seq(" uses ", commas(field("effect", $.dyn)))),
       ),
     ),
+
+  // `from p0`, `from (p0, p2)`: the parameters the result borrows from, by their positions.
+  _from: ($) =>
+    seq(" from ", choice($._source, seq("(", commas($._source), ")"))),
+
+  _source: ($) => field("source", alias(word($), $.field)),
 
   dyn: ($) =>
     prec.right(seq("dyn", " ", field("trait", alias(word($), $.type)), optional($.args))),

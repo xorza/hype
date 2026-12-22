@@ -729,10 +729,11 @@ fn match_ty(
                     bindings,
                 )
         },
-        .Fn(FnTy(params:, ret:, given: declared, threads:)),
-        .Fn(FnTy(params: to, ret: to_ret, given:, threads: to_threads)) => {
+        .Fn(FnTy(params:, ret:, from:, given: declared, threads:)),
+        .Fn(FnTy(params: to, ret: to_ret, from: to_from, given:, threads: to_threads)) => {
             let count = program.ty_lists.get(params).len()
             threads == to_threads &&
+                from == to_from &&
                 count == program.ty_lists.get(to).len() &&
                 {
                     mut is_every = true
@@ -749,8 +750,7 @@ fn match_ty(
                     is_every
                 } &&
                 match_ty(program, ret, to_ret, bindings) &&
-                given_in(program, ret, declared, to_ret).as_slice() ==
-                    program.given_regions.get(given)
+                given_in(program, ret, declared, to_ret).as_slice() == program.positions.get(given)
         },
         .Ref(mutability:, pointee:), .Ref(mutability: to, pointee: to_pointee) => mutability ==
             to &&
@@ -902,7 +902,9 @@ impl Sides {
             .Fn(fn_ty), .Fn(other) => {
                 let params = program.ty_lists.get(fn_ty.params)
                 let other_params = program.ty_lists.get(other.params)
-                if fn_ty.threads != other.threads || params.len() != other_params.len() {
+                if (fn_ty.threads != other.threads ||
+                    fn_ty.from != other.from ||
+                    params.len() != other_params.len()) {
                     return false
                 }
                 for nth in 0..params.len() {

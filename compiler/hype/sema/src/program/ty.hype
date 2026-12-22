@@ -89,6 +89,12 @@ pub struct DynTy { pub def: Id[Def], pub args: Id[[Arg]], pub threads: ThreadMar
 pub struct FnTy {
     pub params: Id[[Id[TyKind]]],
     pub ret: Id[TyKind],
+    /// The parameters `from` names, which the result borrows from: none where the rule of
+    /// `DESIGN.md` says which.
+    pub from: Id[[usize]],
+    /// The regions of the result that an argument put in for a type parameter brought: they are
+    /// the same at each call, and none is of what the call is given. Each other one the type's
+    /// declaration writes, so it is of the call's arguments.
     pub given: Id[[usize]],
     pub threads: ThreadMarks,
 }

@@ -129,7 +129,7 @@ struct Of { columns: Columns[Player], networked: Networked[Player], none: Column
 /// The layout of the struct `name` of a program checked, and where each field starts.
 #[test]
 fn a_result_depends_on_what_design_md_s_rules_say() {
-    use ResultSource::{Borrow, Inner};
+    use ResultSource::{Borrow, Inner, Whole};
 
     let (mut program, package) = package(&named(""));
     // `DESIGN.md`'s Lifetimes example, `Buf` standing in for a `Vec`: it owns what it
@@ -150,6 +150,8 @@ fn count(s: &Str, n: i64) -> i64 { n }
 fn constant() -> &Str { \"text\" }
 fn unowned(p: Parser, s: &Str) -> &Str { s }
 fn mixed(n: i64, a: &mut i64, p: Parser, b: &&Str) -> &i64 { a }
+fn named(a: &Str, b: &Str) -> &Str from b { b }
+fn out_of(p: Parser, a: &Str, b: &Str) -> &Str from (b, p) { b }
 
 impl Player {
     fn name(self: &Self) -> &Str { \"Ann\" }
@@ -162,6 +164,8 @@ impl Parser {
     fn next(self: &mut Self) -> &Str { self.input }
     fn into_input(self: Self) -> &Str { self.input }
     fn set_input(self: &mut Self, s: &Str) { }
+    fn pos(self: &Self) -> &usize from self { &self.pos }
+    fn either(self: Self, s: &Str) -> &Str from (self, s) { s }
 }
 impl Cursor {
     fn rest(self: &mut Self) -> &mut i64 { &mut *self.bytes }
@@ -220,6 +224,9 @@ impl Shown {
     assert_eq!(sources("constant"), []);
     assert_eq!(sources("unowned"), [Borrow(1)]);
     assert_eq!(sources("mixed"), [Borrow(1), Borrow(3)]);
+    // `from` says it otherwise, and of a parameter by value names all that it refers to.
+    assert_eq!(sources("named"), [Borrow(1)]);
+    assert_eq!(sources("out_of"), [Whole(0), Borrow(2)]);
     // A method of a struct that owns, or holds a `&mut`, depends on `self`.
     assert_eq!(sources("name"), [Borrow(0)]);
     assert_eq!(sources("heal"), []);
@@ -232,6 +239,8 @@ impl Shown {
     assert_eq!(sources("next"), [Inner(0)]);
     assert_eq!(sources("into_input"), [Inner(0)]);
     assert_eq!(sources("set_input"), []);
+    assert_eq!(sources("pos"), [Borrow(0)]);
+    assert_eq!(sources("either"), [Inner(0), Borrow(1)]);
     assert_eq!(sources("into_rest"), [Inner(0)]);
     assert_eq!(sources("lexed"), [Inner(0)]);
     assert_eq!(sources("shown"), [Inner(0)]);

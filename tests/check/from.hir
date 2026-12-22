@@ -1,0 +1,137 @@
+main.first(a: &i64, b: &i64) -> &i64
+  Block: &i64
+    value: Binding a: &i64
+main.either(a: &i64, b: &i64, c: &i64) -> &i64
+  Block: &i64
+    value: If: &i64
+      cond: Gt: bool
+        Deref: i64
+          Binding b: &i64
+        Literal 0: i64
+      then: Block: &i64
+        value: Binding a: &i64
+      else: Block: &i64
+        value: Binding c: &i64
+main.text(view: View, n: &i64) -> &Str
+  Block: &Str
+    value: Field text: &Str
+      Binding view: View
+main.View.borrowed(self: &View) -> &&Str
+  Block: &&Str
+    value: Ref: &&Str
+      Field text: &Str
+        Deref: View
+          Binding self: &View
+main.View.or(self: &View, text: &Str) -> &Str
+  Block: &Str
+    value: Binding text: &Str
+main.View.any(self: &View, text: &Str, n: &i64) -> &Str
+  Block: &Str
+    value: If: &Str
+      cond: Gt: bool
+        Deref: i64
+          Binding n: &i64
+        Literal 0: i64
+      then: Block: &Str
+        value: Field text: &Str
+          Deref: View
+            Binding self: &View
+      else: Block: &Str
+        value: Binding text: &Str
+main.<First as Pick>.pick(self: &First, a: &i64) -> &i64
+  Block: &i64
+    value: Binding a: &i64
+main.picked(by: &T, a: &i64) -> &i64
+  Block: &i64
+    value: Call Pick.pick[T]: &i64
+      Binding by: &T
+      Binding a: &i64
+main.call(f: &fn(p0: &i64, &i64) -> &i64 from p0, a: &i64) -> &i64
+  Block: &i64
+    Let own: i64
+      Literal 5: i64
+    value: CallFn: &i64
+      Binding a: &i64
+      Ref: &i64
+        Binding own: i64
+      Binding f: &fn(p0: &i64, &i64) -> &i64 from p0
+main.call_either(f: &fn(p0: &i64, &i64, p2: &i64) -> &i64 from (p0, p2), a: &i64) -> &i64
+  Block: &i64
+    Let own: i64
+      Literal 5: i64
+    value: CallFn: &i64
+      Binding a: &i64
+      Ref: &i64
+        Binding own: i64
+      Binding a: &i64
+      Binding f: &fn(p0: &i64, &i64, p2: &i64) -> &i64 from (p0, p2)
+main.name(from: &i64) -> i64
+  Block: i64
+    value: Deref: i64
+      Binding from: &i64
+main.main() -> ()
+  Block: ()
+    Let kept: i64
+      Literal 1: i64
+    Let mut other: i64
+      Literal 2: i64
+    Let value: &i64
+      Call first: &i64
+        Ref: &i64
+          Binding kept: i64
+        Ref: &i64
+          Binding other: i64
+    Assign: ()
+      Binding other: i64
+      Deref: i64
+        Binding value: &i64
+    Let value#1: &i64
+      Call either: &i64
+        Ref: &i64
+          Binding kept: i64
+        Ref: &i64
+          Binding other: i64
+        Ref: &i64
+          Binding kept: i64
+    Assign: ()
+      Binding other: i64
+      Deref: i64
+        Binding value#1: &i64
+    Let value#2: &i64
+      Call call: &i64
+        Unsize: &fn(p0: &i64, &i64) -> &i64 from p0
+          Ref: &main.main.{closure#0}
+            Closure: main.main.{closure#0}
+        Ref: &i64
+          Binding kept: i64
+    Let value#3: &i64
+      Call call: &i64
+        Unsize: &fn(p0: &i64, &i64) -> &i64 from p0
+          Ref: &main.main.{closure#1}
+            Closure: main.main.{closure#1}
+        Binding value#2: &i64
+    Let value#4: &i64
+      Call call_either: &i64
+        Unsize: &fn(p0: &i64, &i64, p2: &i64) -> &i64 from (p0, p2)
+          Ref: &main.main.{closure#2}
+            Closure: main.main.{closure#2}
+        Binding value#3: &i64
+    value: Assign: ()
+      Binding other: i64
+      Add: i64
+        Deref: i64
+          Binding value#4: &i64
+        Call name: i64
+          Ref: &i64
+            Binding kept: i64
+main.main.{closure#0}(arg0: &i64, arg1: &i64) -> &i64
+  Call first: &i64
+    Binding arg0: &i64
+    Binding arg1: &i64
+main.main.{closure#1}(a: &i64, b: &i64) -> &i64
+  Binding a: &i64
+main.main.{closure#2}(arg0#1: &i64, arg1#1: &i64, arg2: &i64) -> &i64
+  Call either: &i64
+    Binding arg0#1: &i64
+    Binding arg1#1: &i64
+    Binding arg2: &i64

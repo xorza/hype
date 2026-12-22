@@ -311,6 +311,8 @@ nodes! {
         /// The `...` after the last parameter, which takes more arguments.
         variadic: Option<TokenId>,
         ret: Option<NodeId>,
+        /// The names after `from`: the parameters the result borrows from.
+        from: NodeList,
         uses: NodeList,
         body: Option<NodeId>,
     },
@@ -484,8 +486,10 @@ nodes! {
     /// `marks` are the names after each `+` at its end.
     FnType {
         asyncness: Asyncness,
+        /// A type each, or a `Param` where `from` names it.
         params: NodeList,
         ret: Option<NodeId>,
+        from: NodeList,
         uses: NodeList,
         marks: NodeList,
     },

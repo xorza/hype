@@ -134,6 +134,50 @@ File
         UsedEffect form=Dyn
           effect: Name Out
       body: Block
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=get
+      params:
+        Param mutability=Shared name=map
+          ty: Unary op=Ref
+            operand: Name Map
+        Param mutability=Shared name=key
+          ty: Unary op=Ref
+            operand: Name Str
+      ret: Unary op=Ref
+        operand: Name Value
+      from:
+        Name map
+      body: Block
+        statements:
+          Call
+            callee: Field name=from
+              base: Name map
+            args:
+              Name key
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=any
+      params:
+        Param mutability=Shared name=a
+          ty: Unary op=Ref
+            operand: Name A
+        Param mutability=Shared name=b
+          ty: Unary op=Ref
+            operand: Name B
+        Param mutability=Shared name=c
+          ty: Unary op=Ref
+            operand: Name C
+      ret: Bracket
+        base: Name Option
+        args:
+          Unary op=Ref
+            operand: Name D
+      from:
+        Name a
+        Name c
+      uses:
+        UsedEffect form=Plain
+          effect: Name Out
+      body: Block
+        statements:
+          Name from
     Fn visibility=Public asyncness=Async safety=Unsafe linkage=Extern name=wait
       params:
         Param mutability=Shared name=fd

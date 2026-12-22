@@ -1,0 +1,84 @@
+src/main.hype:5:43: error: the function has no parameter `c`
+fn unknown(a: &i64, b: &i64) -> &i64 from c { a }
+                                          ^
+src/main.hype:6:43: error: the type of the result writes no reference, so it borrows from nothing
+fn no_result(a: &i64, b: i64) -> i64 from a { b }
+                                          ^
+src/main.hype:7:47: error: `i64` holds no reference for the result to borrow from
+fn no_reference(a: &i64, b: i64) -> &i64 from b { a }
+                                              ^
+src/main.hype:8:54: error: `a` is written twice
+fn twice(a: &i64, b: &i64, c: &i64) -> &i64 from (a, a) { a }
+                                                     ^
+src/main.hype:8:51: note: the first is here
+fn twice(a: &i64, b: &i64, c: &i64) -> &i64 from (a, a) { a }
+                                                  ^
+src/main.hype:9:40: error: a result with no `from` borrows from the same, so none is written
+fn known(a: &i64, b: i64) -> &i64 from a { a }
+                                       ^
+src/main.hype:10:46: error: a result with no `from` borrows from the same, so none is written
+fn known_all(a: &i64, b: &i64) -> &i64 from (b, a) { a }
+                                             ^^^^
+src/main.hype:11:38: error: the type of the result writes no reference, so it borrows from nothing
+fn generic[T](a: T, b: &T) -> T from a { a }
+                                     ^
+src/main.hype:13:44: error: the result refers to `a`, and a result with a `from` depends on what that names alone
+fn body(a: &i64, b: &i64) -> &i64 from b { a }
+                                           ^
+src/main.hype:14:34: error: the result refers to `view`, and a result with no reference parameter to depend on refers to the program's constant data alone, unless `from` after its type names others
+fn by_rule(view: View) -> &Str { view.text }
+                                 ^^^^^^^^^
+src/main.hype:18:49: error: the result refers to `text`, and the result of a view's method depends on what `self` refers to alone, unless `from` after its type names others
+    fn other(self: &Self, text: &Str) -> &Str { text }
+                                                ^^^^
+src/main.hype:19:64: error: the result refers to `self`, and a result with a `from` depends on what that names alone
+    fn from_other(self: &Self, text: &Str) -> &Str from text { self.text }
+                                                               ^^^^^^^^^
+src/main.hype:30:8: error: `pick` is not of the shape its trait declares, with the impl's arguments put in
+    fn pick(self: &Self, a: &i64) -> &i64 { &self.value }
+       ^^^^
+src/main.hype:23:8: note: declared here
+    fn pick(self: &Self, a: &i64) -> &i64 from a
+       ^^^^
+src/main.hype:31:8: error: `plain` is not of the shape its trait declares, with the impl's arguments put in
+    fn plain(self: &Self, a: &i64) -> &i64 from a { a }
+       ^^^^^
+src/main.hype:24:8: note: declared here
+    fn plain(self: &Self, a: &i64) -> &i64
+       ^^^^^
+src/main.hype:35:53: error: an operation's result borrows nothing from the implementation, which the next operation may change
+    fn name(self: &mut Self, of: &i64) -> &Str from self
+                                                    ^^^^
+src/main.hype:41:28: error: a parameter of a `fn` type has a name only for `from` to name it
+fn unnamed(f: &fn(a: &i64, b: &i64) -> &i64 from a) { }
+                           ^
+src/main.hype:42:19: error: a parameter of a `fn` type has a name only for `from` to name it
+fn no_from(f: &fn(a: &i64) -> &i64) { }
+                  ^
+src/main.hype:43:49: error: a result with no `from` borrows from the same, so none is written
+fn known_type(f: &fn(a: &i64, i64) -> &i64 from a) { }
+                                                ^
+src/main.hype:57:13: error: `other` is lent, and the loan is still used: this assigns to it
+    other = 3
+            ^
+src/main.hype:56:24: note: lent here
+    let value = longer(&other, &kept)
+                       ^^^^^^
+src/main.hype:65:13: error: `other` is lent, and the loan is still used: this assigns to it
+    other = 3
+            ^
+src/main.hype:64:19: note: lent here
+    let value = f(&other, &kept)
+                  ^^^^^^
+src/main.hype:71:11: error: expected `fn(p0: &i64, &i64) -> &i64 from p0`, found `fn(&i64, &i64) -> &i64`
+    takes(both)
+          ^^^^
+src/main.hype:73:17: error: expected `fn(&i64, p1: &i64) -> &i64 from p1`, found `fn(p0: &i64, &i64) -> &i64 from p0`
+    takes_other(longer)
+                ^^^^^^
+src/main.hype:76:35: error: the result refers to `b`, and a result with a `from` depends on what that names alone
+fn other_closure() { takes(|a, b| b) }
+                                  ^
+src/main.hype:78:51: error: expected `&fn(p0: &i64, &i64) -> &i64 from p0`, found `&fn(&i64, &i64) -> &i64`
+fn other_type(f: &fn(&i64, &i64) -> &i64) { takes(f) }
+                                                  ^

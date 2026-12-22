@@ -44,7 +44,7 @@ use crate::program::solve::{Source, Step, Unmet};
 use crate::program::specialize::InstanceErrors;
 use crate::program::trait_ref::{Bound, TraitRef};
 use crate::program::ty::{
-    Arg, ArgsId, AssocTy, DynTy, FnTy, GivenId, TupleField, TyId, TyKind, TysId,
+    Arg, ArgsId, AssocTy, DynTy, FnTy, PositionsId, TupleField, TyId, TyKind, TysId,
 };
 use crate::program::variant::Variant;
 use crate::program::vtable::VTable;
@@ -166,7 +166,7 @@ pub struct Program {
     /// Each function's run of the parameters its result depends on, by `Signature`.
     pub(crate) result_sources: SliceInterner<ResultSource>,
     /// Each list of regions of a `fn`'s result that `FnTy` names.
-    pub(crate) given_regions: SliceInterner<u32>,
+    pub(crate) positions: SliceInterner<u32>,
     /// The fields of every struct read so far, each struct's a run in the order declared.
     pub(crate) fields: Vec<Field>,
     /// Each struct's run of `fields`, read when first asked for.
@@ -350,7 +350,7 @@ impl Program {
             impl_generics: SideTable::default(),
             signatures: SideTable::default(),
             result_sources: SliceInterner::default(),
-            given_regions: SliceInterner::default(),
+            positions: SliceInterner::default(),
             fields: Vec::new(),
             struct_fields: SideTable::default(),
             field_indices: IndexMap::default(),
@@ -556,7 +556,7 @@ impl Program {
 
     /// The given regions of a `fn` type as it is written: the first list, as
     /// [`check_into`](Self::check_into) interns it first.
-    pub(crate) const NO_GIVEN: GivenId = Id::new(0);
+    pub(crate) const NO_POSITIONS: PositionsId = Id::new(0);
 
     fn check_into(&mut self, limits: Limits) {
         assert!(!self.is_checked, "a program is checked once");
@@ -574,10 +574,10 @@ impl Program {
             Self::NO_EFFECTS,
             "the first list interned is the empty one"
         );
-        let no_given = self.given_regions.intern(&[]);
+        let no_given = self.positions.intern(&[]);
         assert_eq!(
             no_given,
-            Self::NO_GIVEN,
+            Self::NO_POSITIONS,
             "the first list interned is the empty one"
         );
         // The type of each tag an enum may have, which a body that reads one names.

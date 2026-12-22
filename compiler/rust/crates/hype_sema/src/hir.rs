@@ -10,7 +10,7 @@ use crate::program::Program;
 use crate::program::comptime::GlobalId;
 use crate::program::def::DefId;
 use crate::program::package::Symbol;
-use crate::program::ty::{ArgsId, GivenId, TyId, TyKind};
+use crate::program::ty::{ArgsId, PositionsId, TyId, TyKind};
 use crate::value::ValueId;
 use crate::value::bin_op::BinOp;
 use crate::value::conversion::{Conversion, ConvertTy};
@@ -60,8 +60,10 @@ pub(crate) struct ClosureBody {
     pub(crate) captures: Range<u32>,
     pub(crate) env: Env,
     pub(crate) ret: TyId,
+    /// The parameters of its own that its `fn` type says `ret` borrows from.
+    pub(crate) from: PositionsId,
     /// The regions of `ret` that its `fn` type says are given.
-    pub(crate) given: GivenId,
+    pub(crate) given: PositionsId,
 }
 
 /// How a closure's function is given its captures, as the closure is taken: `&fn`,

@@ -24,3 +24,10 @@ fn g() {
 // `...` before a parameter, and twice.
 unsafe extern fn open(path: *u8, ..., flags: i32) -> i32
 unsafe extern fn twice(..., ...)
+
+// `from` with no name, with one or none in parentheses, and with no type before it.
+fn none(a: &A) -> &B from { a }
+fn one(a: &A) -> &B from (a) { a }
+fn empty(a: &A) -> &B from () { a }
+fn list(a: &A) -> &B from a, b { a }
+fn untyped(a: &A) from a { a }

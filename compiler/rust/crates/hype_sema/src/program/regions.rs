@@ -352,7 +352,7 @@ impl Program {
 
     /// How each region of a `fn`'s result that is the same at each call relates.
     pub(crate) fn given_variances(&self, fn_ty: FnTy) -> Vec<Variance> {
-        let given = &self.given_regions[fn_ty.given];
+        let given = &self.positions[fn_ty.given];
         if given.is_empty() {
             return Vec::new();
         }
@@ -437,7 +437,7 @@ impl Program {
     /// What each region of a `fn`'s result that is the same at each call is, by the `fn` type as
     /// a declaration writes it.
     fn declared_given(&self, declared: FnTy, fn_ty: FnTy) -> Vec<(DeclaredRegion, u32)> {
-        let before = &self.given_regions[declared.given];
+        let before = &self.positions[declared.given];
         let mut found = Vec::new();
         let mut next = 0;
         self.declared_regions(declared.ret, fn_ty.ret, &mut |region, count| {

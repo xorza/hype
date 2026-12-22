@@ -370,23 +370,37 @@ impl Show for TyName {
                 self.def(def, out)
                 out.write("${self.args(args)}${threads}")
             },
-            .Fn(FnTy(params:, ret:, threads:, ..)) => {
+            .Fn(FnTy(params:, ret:, from:, threads:, ..)) => {
                 let program = self.program
                 let written = fn_written_count(program, params)
                 let all = program.ty_lists.get(params)
                 let params = &all[..written]
                 let passed = &all[written..]
+                // A type has no names for its parameters: they are told by their positions.
+                let from = program.positions.get(from)
                 out.put("fn(")
                 for nth in 0..params.len() {
                     let param = params[nth]
                     if nth > 0 {
                         out.put(", ")
                     }
+                    if from.contains(&nth) {
+                        out.write("p${nth}: ")
+                    }
                     self.part(param).show(out)
                 }
                 out.put(")")
                 if program.types[ret] != TyKind.Unit {
                     out.write(" -> ${self.part(ret)}")
+                }
+                if from.len() == 1 {
+                    out.write(" from p${from[0]}")
+                } else if !from.is_empty() {
+                    out.write(" from (p${from[0]}")
+                    for nth in &from[1..] {
+                        out.write(", p${nth}")
+                    }
+                    out.put(")")
                 }
                 for nth in 0..passed.len() {
                     let pair = passed[nth]

@@ -2,7 +2,7 @@
 
 use check.literal.marks
 use collections.id.{Id, Run}
-use program.NO_GIVEN
+use program.NO_POSITIONS
 use program.builtin.Builtin
 use program.def.{Def, DefKind}
 use program.error.{ArgOf, Expected, SemaError}
@@ -17,6 +17,7 @@ use program.subst.subst
 use program.ty.{Arg, DynTy, FnTy, NO_MARKS, NO_THREADS, ParamTy, ThreadMarks, TupleField, TyKind}
 use program.used_effect.effect_pair
 use resolve.{Behind, MarkedArg, Named, Resolver, SelfOf, Wanted, effect_uses, types}
+use resolve.borrowed_from.{Returned, fn_from}
 use resolve.effect_uses.{UsesOf, used_effects}
 use resolve.reflection.reflected_ty
 use resolve.traits.{assoc_ty, trait_written}
@@ -63,13 +64,13 @@ pub fn ty_behind(
             return pointer(resolver, Mutability.Mutable, operand, visibility)
         },
         .Dyn(ty:, marks:) => return dyn_ty(resolver, ty, marks, visibility, behind, node),
-        .FnType(asyncness:, params:, ret:, used_effects:, marks:) => {
+        .FnType(asyncness:, params:, ret:, from:, used_effects:, marks:) => {
             // An `async fn` is not checked yet.
             if asyncness == Asyncness.Async {
                 resolver.unsupported(node).drop()
                 return resolver.intern(TyKind.Error)
             }
-            return fn_ty(resolver, params, ret, used_effects, marks, visibility)
+            return fn_ty(resolver, params, Returned(ret:, from:), used_effects, marks, visibility)
         },
         .Bracket(base:, args:) => (base:, written: Some(args)),
         // `[u8]`: a slice.
@@ -688,37 +689,46 @@ pub fn default_ty(resolver: &mut Resolver, def: Id[Def], nth: usize) -> Id[TyKin
     ty
 }
 
-/// `fn(A, B) -> R uses dyn E`, of the parameters `params`, the result `ret`, `()` where
-/// none is written, the effects `uses`, each the pair its caller passes after them, and the
+/// `fn(A, B) -> R uses dyn E`, of the parameters `params`, the result `returned`,
+/// the effects `uses`, each the pair its caller passes after them, and the
 /// marks `marks` at its end.
 fn fn_ty(
     resolver: &mut Resolver,
     params: NodeList,
-    ret: Option[NodeId],
+    returned: Returned,
     used_effects: NodeList,
     marks: NodeList,
     visibility: Visibility,
 ) -> Id[TyKind] {
     mut tys = Vec.new(resolver.program.heap)
     mut is_known = true
+    mut names = Vec.new(resolver.program.heap)
     for nth in 0..params.len() {
-        let ty = ty(resolver, resolver.nth(params, nth), visibility)
+        let param = resolver.nth(params, nth)
+        let (name:, written:) = match resolver.node(param) {
+            .Param(name:, ty: written, ..) => (name: Some(name), written:),
+            _ => (name: None, written: param),
+        }
+        names.push(name)
+        let ty = ty(resolver, written, visibility)
         if !(resolver.program.types[ty] != TyKind.Error) {
             is_known = false
         }
         tys.push(ty)
     }
-    let ret = match ret {
+    let ret = match returned.ret {
         Some(ret) => ty(resolver, ret, visibility),
         None => resolver.intern(TyKind.Unit),
     }
+    let from = fn_from(resolver, returned.from, names.as_slice(), tys.as_slice(), ret)
     let effects = effect_uses.used_effects(resolver, used_effects, UsesOf.FnTy, visibility)
     let threads = thread_marks(resolver, marks, visibility)
-    let (effects:, threads:) = match effects.move(),
+    let (effects:, threads:, from:) = match effects.move(),
             threads,
+            from,
             is_known && resolver.program.types[ret] != TyKind.Error {
-        Ok(effects), Ok(threads), true => (effects: effects.move(), threads:),
-        _, _, _ => { return resolver.intern(TyKind.Error) },
+        Ok(effects), Ok(threads), Ok(from), true => (effects: effects.move(), threads:, from:),
+        _, _, _, _ => { return resolver.intern(TyKind.Error) },
     }
     mut defs: Vec[Id[Def]] = Vec.new(resolver.program.heap)
     for used in &effects {
@@ -730,7 +740,7 @@ fn fn_ty(
         tys.push(item)
     }
     let params = resolver.program.ty_lists.intern(tys.as_slice())
-    resolver.intern(TyKind.Fn(FnTy(params:, ret:, given: NO_GIVEN, threads:)))
+    resolver.intern(TyKind.Fn(FnTy(params:, ret:, from:, given: NO_POSITIONS, threads:)))
 }
 
 /// A tuple type, `(w: i32, h: i32)`: a field each name once, in any order.

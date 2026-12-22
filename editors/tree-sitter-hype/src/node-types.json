@@ -5836,6 +5836,16 @@
           }
         ]
       },
+      "from": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "name",
+            "named": true
+          }
+        ]
+      },
       "generics": {
         "multiple": true,
         "required": false,
@@ -6098,6 +6108,16 @@
           }
         ]
       },
+      "from": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "name",
+            "named": true
+          }
+        ]
+      },
       "marks": {
         "multiple": true,
         "required": false,
@@ -6210,6 +6230,10 @@
           },
           {
             "type": "name",
+            "named": true
+          },
+          {
+            "type": "param",
             "named": true
           },
           {
@@ -12224,6 +12248,10 @@
   },
   {
     "type": "for",
+    "named": false
+  },
+  {
+    "type": "from",
     "named": false
   },
   {

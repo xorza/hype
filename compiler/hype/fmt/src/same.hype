@@ -156,7 +156,7 @@ fn depth_of(line: &Str) -> usize {
 }
 
 /// Every comment, in one order.
-fn comments(heap: Heap, ast: &Ast, text: &Str) -> Vec[&Str] {
+fn comments(heap: Heap, ast: &Ast, text: &Str) -> Vec[&Str] from text {
     let tokens = ast.tokens()
     mut comments: Vec[&Str] = Vec.new(heap)
     mut gap = Gap.new(heap)

@@ -831,12 +831,19 @@ pub(crate) enum SemaError {
         ty: TyId,
         at: Location,
     },
+    /// `from` after a result's type, or a parameter's name it leaves out of a `fn` type.
+    From {
+        why: FromWhy,
+        at: Location,
+    },
     /// A result that refers to what the parameter `from` refers to, which the function's
     /// result does not depend on by `rule`. `at` is what gives the result.
     ResultSource {
         at: Location,
         from: Symbol,
         rule: ResultRule,
+        /// Whether `from` after the result's type may name it.
+        can_name: bool,
     },
     /// `function`, whose result refers to what it is lent, given at `at` as a `fn` whose result
     /// is a type parameter's: it holds none of the call's arguments.
@@ -1267,8 +1274,37 @@ pub(crate) enum ResultRule {
     Operation,
     /// A closure's, where its `fn` type gives a type parameter: what it captures by reference.
     Given,
+    /// What `from` after its type names.
+    From,
     /// One with nothing to depend on: the program's constant data.
     Constant,
+}
+
+impl ResultRule {
+    /// Whether `from` may name a parameter in place of what the rule says.
+    pub(crate) const fn gives_way(self) -> bool {
+        matches!(
+            self,
+            Self::Params | Self::SelfBorrow | Self::SelfInner | Self::Constant
+        )
+    }
+}
+
+/// Why `from` after a result's type does not say what the result borrows from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FromWhy {
+    /// The function has no parameter of the name.
+    NoParam(Symbol),
+    /// The result holds no reference that its type writes.
+    NoResult,
+    /// The parameter, of the type, holds no reference.
+    NoReference(TyId),
+    /// It names the `self` of an operation, whose implementation the next operation may change.
+    Implementation,
+    /// The rule of `DESIGN.md` says the same.
+    Known,
+    /// It does not name a parameter of a `fn` type that has a name.
+    Unnamed,
 }
 
 /// Why a table of a `dyn` cannot hold a function of its trait, as Rust's dyn compatibility
@@ -2758,10 +2794,16 @@ impl SemaError {
                 ),
                 at,
             ),
-            Self::ResultSource { at, from, rule } => {
+            Self::ResultSource {
+                at,
+                from,
+                rule,
+                can_name,
+            } => {
                 let rule = match rule {
                     ResultRule::Params => "a function's result depends on its reference parameters",
                     ResultRule::SelfBorrow => "a method's result depends on `self`",
+                    ResultRule::From => "a result with a `from` depends on what that names",
                     ResultRule::SelfInner => {
                         "the result of a view's method depends on what `self` refers to"
                     }
@@ -2786,10 +2828,43 @@ impl SemaError {
                     }
                 };
                 (
-                    format!("the result refers to `{}`, and {rule} alone", symbol(from)),
+                    format!(
+                        "the result refers to `{}`, and {rule}{}",
+                        symbol(from),
+                        if can_name {
+                            " alone, unless `from` after its type names others"
+                        } else {
+                            " alone"
+                        }
+                    ),
                     at,
                 )
             }
+            Self::From { why, at } => (
+                match why {
+                    FromWhy::NoParam(name) => {
+                        format!("the function has no parameter `{}`", symbol(name))
+                    }
+                    FromWhy::NoResult => String::from(
+                        "the type of the result writes no reference, so it borrows from nothing",
+                    ),
+                    FromWhy::NoReference(ty) => format!(
+                        "`{}` holds no reference for the result to borrow from",
+                        program.ty_name(ty)
+                    ),
+                    FromWhy::Implementation => String::from(
+                        "an operation's result borrows nothing from the implementation, which the \
+                         next operation may change",
+                    ),
+                    FromWhy::Known => String::from(
+                        "a result with no `from` borrows from the same, so none is written",
+                    ),
+                    FromWhy::Unnamed => String::from(
+                        "a parameter of a `fn` type has a name only for `from` to name it",
+                    ),
+                },
+                at,
+            ),
             Self::FnGivesArgument { function, at } => (
                 format!(
                     "the result of `{}` refers to what it is given, and what a `fn` gives for a \

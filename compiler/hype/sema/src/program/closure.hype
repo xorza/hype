@@ -55,6 +55,7 @@ pub fn subst_fn(program: &mut Program, fn_ty: FnTy, args: Id[[Arg]]) -> FnTy {
     FnTy(
         params: subst_tys(program, fn_ty.params, args),
         ret:,
+        from: fn_ty.from,
         given: given_through(program, fn_ty.ret, fn_ty.given, ret),
         threads: fn_ty.threads,
     )
@@ -72,7 +73,7 @@ pub fn given_through(
         return given
     }
     let found = given_in(program, declared, given, ret)
-    program.given_regions.intern(found.as_slice())
+    program.positions.intern(found.as_slice())
 }
 
 /// What [`Self::given_through`] finds, before it is kept.
@@ -82,7 +83,7 @@ pub fn given_in(
     given: Id[[usize]],
     ret: Id[TyKind],
 ) -> Vec[usize] {
-    let before = program.given_regions.get(given)
+    let before = program.positions.get(given)
     mut given = Vec.new(program.heap)
     // The positions among the regions of the result as declared, and as it is.
     mut declared_next = 0_usize
@@ -109,8 +110,9 @@ pub fn given_in(
 }
 
 /// The parameters of a function or a `fn`, of the type `fn_ty`, that its result depends on
-/// by `DESIGN.md`'s rule: each reference parameter, where the result holds a reference of the
-/// call's, counted from `first`, where the first of them stands among what the call is given.
+/// where the result holds a reference of the call's: those `from` names, and by `DESIGN.md`'s
+/// rule each reference parameter. They are counted from `first`, where the first of them stands
+/// among what the call is given.
 pub fn function_result_from(
     program: &mut Program,
     fn_ty: FnTy,
@@ -123,16 +125,24 @@ pub fn function_result_from(
 
 /// What [`Self::function_result_from`] finds, before it is kept.
 pub fn result_borrows(program: &Program, fn_ty: FnTy, first: usize, out: &mut Vec[ResultSource]) {
-    let given = program.given_regions.get(fn_ty.given).len()
+    let given = program.positions.get(fn_ty.given).len()
     let holds = region_count(program, fn_ty.ret) > given
     if !holds {
         return
     }
     let params = program.ty_lists.get(fn_ty.params)
+    let named = program.positions.get(fn_ty.from)
     for nth in 0..params.len() {
         let is_reference = program.types[params[nth]] is .Ref(..)
-        if is_reference && effect_of_pair(program, params[nth]).is_none() {
+        let is_source = if named.is_empty() {
+            is_reference && effect_of_pair(program, params[nth]).is_none()
+        } else {
+            named.contains(&nth)
+        }
+        if is_source && is_reference {
             out.push(ResultSource.Borrow(first + nth))
+        } else if is_source {
+            out.push(ResultSource.Whole(first + nth))
         }
     }
 }

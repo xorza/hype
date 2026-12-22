@@ -117,6 +117,49 @@ File
               marks:
                 Name Send
                 Name Sync
+        Param mutability=Shared name=u
+          ty: Unary op=Ref
+            operand: FnType asyncness=Plain
+              params:
+                Param mutability=Shared name=map
+                  ty: Unary op=Ref
+                    operand: Name Map
+                Unary op=Ref
+                  operand: Name Str
+              ret: Unary op=Ref
+                operand: Name V
+              from:
+                Name map
+              uses:
+                UsedEffect form=Dyn
+                  effect: Name Out
+              marks:
+                Name Sync
+        Param mutability=Shared name=v
+          ty: Bracket
+            base: Name Box
+            args:
+              FnType asyncness=Plain
+                params:
+                  Param mutability=Shared name=a
+                    ty: Unary op=Ref
+                      operand: Name A
+                  Param mutability=Shared name=b
+                    ty: Unary op=Ref
+                      operand: Name B
+                ret: Unary op=Ref
+                  operand: Name C
+                from:
+                  Name a
+                  Name b
+              Name D
+        Param mutability=Shared name=from
+          ty: FnType asyncness=Plain
+            params:
+              Unary op=Ref
+                operand: Name A
+            ret: Unary op=Ref
+              operand: Name B
       ret: Name Never
     Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=same
       generics:

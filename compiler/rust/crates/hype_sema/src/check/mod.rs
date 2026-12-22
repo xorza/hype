@@ -1083,6 +1083,7 @@ impl<'p> Checker<'p> {
             TyKind::Fn(FnTy {
                 params,
                 ret,
+                from,
                 given,
                 threads,
             }) => {
@@ -1101,6 +1102,7 @@ impl<'p> Checker<'p> {
                 self.names.intern(TyKind::Fn(FnTy {
                     params,
                     ret,
+                    from,
                     given,
                     threads,
                 }))

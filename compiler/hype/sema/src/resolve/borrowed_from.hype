@@ -1,0 +1,158 @@
+//! What `from` after the type of a result names: the parameters it borrows from.
+
+use collections.id.Id
+use program.NO_POSITIONS
+use program.closure.function_result_from
+use program.error.{FromWhy, SemaError}
+use program.regions.region_count
+use program.reported.Reported
+use program.signature.ResultSource
+use program.ty.{FnTy, NO_THREADS, TyKind}
+use resolve.Resolver
+use std.cmp.Eq
+use std.iter.Iterator
+use std.marker.Copy
+use std.vec.Vec
+use syntax.node.{NodeId, NodeList}
+use syntax.token.TokenId
+
+/// What is written after the parameters of a `fn` type: its result, `()` where it has none, and
+/// the names after `from`.
+@derive(Copy)
+pub struct Returned { pub ret: Option[NodeId], pub from: NodeList }
+
+/// The parameters `from` may name.
+@derive(Copy)
+pub struct FromParams {
+    /// The name of each, `None` where a `fn` type has none.
+    pub names: &[Option[TokenId]],
+    pub tys: &[Id[TyKind]],
+    pub of: FromOf,
+}
+
+/// Whose result `from` stands after, by what its `self` is.
+@derive(Copy, Eq)
+pub enum FromOf {
+    /// A function with no `self`, or a method of a type, whose own says what it holds.
+    Function,
+    /// A trait's method, whose `self` may be a type that holds references.
+    Trait,
+    /// An operation of an effect, whose `self` no result refers to.
+    Operation,
+}
+
+/// The positions of the parameters that `from` names for a result of the type `ret`: none where
+/// nothing is written.
+pub fn named_sources(
+    resolver: &mut Resolver,
+    from: NodeList,
+    params: FromParams,
+    ret: Id[TyKind],
+) -> Result[Id[[usize]], Reported] {
+    if from.is_empty() {
+        return Ok(NO_POSITIONS)
+    }
+    if (resolver.program.types[ret] != TyKind.Error && region_count(resolver.program, ret) == 0) {
+        let at = resolver.at_run(resolver.nth(from, 0), resolver.nth(from, from.len() - 1))
+        fail resolver.error(SemaError.From(why: FromWhy.NoResult, at:))
+    }
+    mut positions: Vec[usize] = Vec.new(resolver.program.heap)
+    mut nodes: Vec[NodeId] = Vec.new(resolver.program.heap)
+    for nth in 0..from.len() {
+        let node = resolver.nth(from, nth)
+        let at = resolver.at(node)
+        let position = position_of(resolver, params, node) else {
+            let name = resolver.symbol(resolver.first_token(node))
+            fail resolver.error(SemaError.From(why: FromWhy.NoParam(name), at:))
+        }
+        if positions.iter().position(|other| *other == position) is Some(first) {
+            let first = resolver.at(nodes[first])
+            fail resolver.error(SemaError.WrittenTwice(at:, first:))
+        }
+        if refused(resolver, params, node, position) is Some(why) {
+            fail resolver.error(SemaError.From(why:, at:))
+        }
+        positions.push(position)
+        nodes.push(node)
+    }
+    positions.as_mut_slice().sort()
+    Ok(resolver.program.positions.intern(positions.as_slice()))
+}
+
+/// The parameter of the name at `node`, by its position.
+fn position_of(resolver: &Resolver, params: FromParams, node: NodeId) -> Option[usize] {
+    let name = resolver.token_text(resolver.first_token(node))
+    params.names.iter().position(|token| match *token {
+        Some(token) => resolver.token_text(token) == name,
+        None => false,
+    })
+}
+
+/// Why no result borrows from the parameter at `position`, named at `node`, where one does not.
+fn refused(
+    resolver: &Resolver,
+    params: FromParams,
+    node: NodeId,
+    position: usize,
+) -> Option[FromWhy] {
+    if position == 0 && resolver.token_text(resolver.first_token(node)) == "self" {
+        match params.of {
+            .Operation => return Some(FromWhy.Implementation),
+            .Trait => return None,
+            .Function => { },
+        }
+    }
+    let ty = params.tys[position]
+    let holds = resolver.program.types[ty] is .Ref(..) | .Error ||
+        region_count(resolver.program, ty) > 0
+    if holds { None } else { Some(FromWhy.NoReference(ty)) }
+}
+
+/// What `sources`, a function's by what `from` names, is, where the rule of `DESIGN.md` says
+/// `by_rule`: an error where that is the same.
+pub fn beside_the_rule(
+    resolver: &mut Resolver,
+    from: NodeList,
+    sources: Id[[ResultSource]],
+    by_rule: Id[[ResultSource]],
+) -> Result[Id[[ResultSource]], Reported] {
+    if sources != by_rule {
+        return Ok(sources)
+    }
+    let at = resolver.at_run(resolver.nth(from, 0), resolver.nth(from, from.len() - 1))
+    fail resolver.error(SemaError.From(why: FromWhy.Known, at:))
+}
+
+/// What `from` names in a `fn` type of the parameters `names` and `tys` and the result `ret`:
+/// each parameter that has a name is one it names.
+pub fn fn_from(
+    resolver: &mut Resolver,
+    from: NodeList,
+    names: &[Option[TokenId]],
+    tys: &[Id[TyKind]],
+    ret: Id[TyKind],
+) -> Result[Id[[usize]], Reported] {
+    let params = FromParams(names:, tys:, of: FromOf.Function)
+    let positions = named_sources(resolver, from, params, ret)?
+    for nth in 0..names.len() {
+        if (names[nth] is Some(name) && !resolver.program.positions.get(positions).contains(&nth)) {
+            let at = resolver.at_token(name)
+            fail resolver.error(SemaError.From(why: FromWhy.Unnamed, at:))
+        }
+    }
+    if !from.is_empty() {
+        let params = resolver.program.ty_lists.intern(tys)
+        let named = FnTy(params:, ret:, from: positions, given: NO_POSITIONS, threads: NO_THREADS)
+        let sources = function_result_from(resolver.program, named, 0)
+        let ruled = FnTy(
+            params:,
+            ret:,
+            from: NO_POSITIONS,
+            given: NO_POSITIONS,
+            threads: NO_THREADS,
+        )
+        let by_rule = function_result_from(resolver.program, ruled, 0)
+        beside_the_rule(resolver, from, sources, by_rule)?.drop()
+    }
+    Ok(positions)
+}

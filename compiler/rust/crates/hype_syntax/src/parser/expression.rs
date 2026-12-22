@@ -798,22 +798,32 @@ impl Parser<'_> {
         let asyncness = self.asyncness();
         self.bump();
         let params = if self.expect(T::LParen) {
-            self.comma_list(T::RParen, Self::ty)
+            self.comma_list(T::RParen, Self::fn_type_param)
         } else {
             NodeList::EMPTY
         };
         // The result is read from the prefix operators down, so a `+` after it is the
         // function type's own.
         let ret = self.eat(T::Arrow).then(|| self.binary(Power::Prefix));
+        let from = self.from(ret);
         let uses = self.uses(UsesOf::FnType);
         let marks = self.marks();
         let fn_type = Node::FnType {
             asyncness,
             params,
             ret,
+            from,
             uses,
             marks,
         };
         self.finish(start, fn_type)
+    }
+
+    fn fn_type_param(&mut self) -> NodeId {
+        if self.at(T::Ident) && self.nth(1) == T::Colon {
+            self.param()
+        } else {
+            self.ty()
+        }
     }
 }

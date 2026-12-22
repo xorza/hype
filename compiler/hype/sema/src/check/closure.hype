@@ -8,7 +8,7 @@ use check.place.{box_get, reach, taken_in_guard}
 use check.traits.crosses
 use collections.id.{Id, Run}
 use hir.{Binding, Borrow, CaptureBy, Captured, ClosureBody, Env, Expr, Role}
-use program.closure.function_result_from
+use program.closure.{function_result_from, result_borrows}
 use program.def.{Def, DefKind, Parent}
 use program.error.{CaptureWhy, ClosureExit, EffectCallee, Expected, SemaError}
 use program.lazy.Lazy
@@ -150,6 +150,7 @@ pub fn function_value(
     let found = FnTy(
         params: signature.params,
         ret: signature.ret,
+        from: signature.from,
         given: signature.given,
         threads: taken.fn_ty.threads,
     )
@@ -157,23 +158,19 @@ pub fn function_value(
     let expected_count = fn_written_count(checker.names.program, taken.fn_ty.params)
     let expected = written_fn(checker, taken.fn_ty, expected_count)
     if !takes_and_returns(checker, found, expected) {
-        let at = checker.names.at(node)
-        let error = SemaError.Mismatch(
-            expected: checker.names.intern(TyKind.Fn(expected)),
-            found: checker.names.intern(TyKind.Fn(found)),
-            at:,
-        )
-        checker.names.error(error).drop()
-        return checker.error_expr(node)
+        return other_fn(checker, found, expected, node)
     }
     // What the function gives back of what it is lent, the type taken says is none of it.
     let given = settled_given(checker, taken.fn_ty.ret, taken.fn_ty.given)
     let program = &*checker.names.program
-    if !program.given_regions.get(given).is_empty() &&
+    if !program.positions.get(given).is_empty() &&
             !program.result_sources.get(signature.result_from).is_empty() {
         let at = checker.names.at(node)
         checker.names.error(SemaError.FnGivesArgument(function: def, at:)).drop()
         return checker.error_expr(node)
+    }
+    if !borrows_within(checker, signature, taken.fn_ty) {
+        return other_fn(checker, found, expected, node)
     }
     let first = checker.bindings.len()
     let frame = ClosureFrame(
@@ -214,6 +211,32 @@ pub fn function_value(
     closure_value(checker, node, taken, frame.move(), params, root)
 }
 
+/// Reports the function named at `node`, of the type `found`, where `expected` is taken.
+fn other_fn(checker: &mut Checker, found: FnTy, expected: FnTy, node: NodeId) -> Id[Expr] {
+    let at = checker.names.at(node)
+    let error = SemaError.Mismatch(
+        expected: checker.names.intern(TyKind.Fn(expected)),
+        found: checker.names.intern(TyKind.Fn(found)),
+        at:,
+    )
+    checker.names.error(error).drop()
+    checker.error_expr(node)
+}
+
+/// Whether the result of a function of `signature` borrows from no parameter but those the type
+/// `fn_ty` it is taken as says.
+fn borrows_within(checker: &Checker, signature: Signature, fn_ty: FnTy) -> bool {
+    let program = &*checker.names.program
+    mut said = Vec.new(checker.heap)
+    result_borrows(program, fn_ty, 0, &mut said)
+    for source in program.result_sources.get(signature.result_from) {
+        if !said.iter().any(|one| one.param() == source.param()) {
+            return false
+        }
+    }
+    true
+}
+
 /// Puts the effects the type `fn_ty` of a closure at `node` names in force, each what the
 /// closure's caller passes, after the parameters declared.
 fn enter_fn_effects(checker: &mut Checker, fn_ty: FnTy, node: NodeId) {
@@ -233,7 +256,7 @@ fn written_fn(checker: &mut Checker, fn_ty: FnTy, count: usize) -> FnTy {
         &checker.names.program.ty_lists.get(fn_ty.params)[..count],
     )
     let params = checker.names.program.ty_lists.intern(written.as_slice())
-    FnTy(params:, ret: fn_ty.ret, given: fn_ty.given, threads: fn_ty.threads)
+    FnTy(params:, ret: fn_ty.ret, from: fn_ty.from, given: fn_ty.given, threads: fn_ty.threads)
 }
 
 /// A closure or a function written where no `fn` is taken: one where the type taken is
@@ -391,6 +414,7 @@ fn closure_value(
             captures:,
             env: taken.env,
             ret: taken.fn_ty.ret,
+            from: taken.fn_ty.from,
             given: taken.fn_ty.given,
         ),
     )
@@ -442,6 +466,7 @@ pub fn is_closure_of(checker: &mut Checker, def: Id[Def], fn_ty: FnTy) -> bool {
         }
     }
     is_same(checker, closure.ret, fn_ty.ret) &&
+        closure.from == fn_ty.from &&
         settled_given(checker, closure.ret, closure.given) ==
             settled_given(checker, fn_ty.ret, fn_ty.given)
 }
@@ -608,7 +633,7 @@ pub fn settle_closures(checker: &mut Checker) {
     mut fields = Vec.new(checker.heap)
     mut tys = Vec.new(checker.heap)
     for nth in 0..checker.closures.len() {
-        let ClosureBody(def:, ty:, params: own, captures:, env:, ret:, given:, ..) =
+        let ClosureBody(def:, ty:, params: own, captures:, env:, ret:, from:, given:, ..) =
             checker.closures[nth]
         let given = settled_given(checker, ret, given)
         let ret = checker.resolved(ret)
@@ -658,7 +683,7 @@ pub fn settle_closures(checker: &mut Checker) {
         program.closure_captures.insert(def, captures).drop()
         program.closure_effects.insert(def, held.move()).drop()
         let own = program.ty_lists.intern(&tys.as_slice()[1..])
-        let fn_ty = FnTy(params: own, ret:, given:, threads: NO_THREADS)
+        let fn_ty = FnTy(params: own, ret:, from:, given:, threads: NO_THREADS)
         let result_from = function_result_from(program, fn_ty, 1)
         let params = program.ty_lists.intern(tys.as_slice())
         program.signatures[def] = Lazy.Done(
@@ -670,6 +695,7 @@ pub fn settle_closures(checker: &mut Checker) {
                     safety: Safety.Safe,
                     arity: Arity.Fixed,
                     effects:,
+                    from:,
                     result_from:,
                     given:,
                 ),

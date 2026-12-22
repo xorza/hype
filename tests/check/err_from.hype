@@ -1,0 +1,81 @@
+//- package
+name = "corpus.err_from"
+//- main
+// `from` after a result's type, where it does not say what the result borrows from, and a body
+// or a caller that does not keep to it.
+struct View { text: &Str }
+
+fn unknown(a: &i64, b: &i64) -> &i64 from c { a }
+fn no_result(a: &i64, b: i64) -> i64 from a { b }
+fn no_reference(a: &i64, b: i64) -> &i64 from b { a }
+fn twice(a: &i64, b: &i64, c: &i64) -> &i64 from (a, a) { a }
+fn known(a: &i64, b: i64) -> &i64 from a { a }
+fn known_all(a: &i64, b: &i64) -> &i64 from (b, a) { a }
+fn generic[T](a: T, b: &T) -> T from a { a }
+
+fn body(a: &i64, b: &i64) -> &i64 from b { a }
+fn by_rule(view: View) -> &Str { view.text }
+
+impl View {
+    fn known(self: &Self) -> &Str from self { self.text }
+    fn other(self: &Self, text: &Str) -> &Str { text }
+    fn from_other(self: &Self, text: &Str) -> &Str from text { self.text }
+}
+
+trait Pick {
+    fn pick(self: &Self, a: &i64) -> &i64 from a
+    fn plain(self: &Self, a: &i64) -> &i64
+}
+
+struct First { value: i64 }
+
+impl Pick for First {
+    fn pick(self: &Self, a: &i64) -> &i64 { &self.value }
+    fn plain(self: &Self, a: &i64) -> &i64 from a { a }
+}
+
+effect Names {
+    fn name(self: &mut Self, of: &i64) -> &Str from self
+}
+
+fn longer(a: &i64, b: &i64) -> &i64 from a { a }
+fn takes(f: &fn(a: &i64, &i64) -> &i64 from a) { }
+fn takes_other(f: &fn(&i64, b: &i64) -> &i64 from b) { }
+fn unnamed(f: &fn(a: &i64, b: &i64) -> &i64 from a) { }
+fn no_from(f: &fn(a: &i64) -> &i64) { }
+fn known_type(f: &fn(a: &i64, i64) -> &i64 from a) { }
+fn both(a: &i64, b: &i64) -> &i64 { b }
+
+fn kept_free() {
+    let kept = 1_i64
+    mut other = 2_i64
+    let value = longer(&kept, &other)
+    other = *value
+}
+
+fn kept_lent() {
+    let kept = 1_i64
+    mut other = 2_i64
+    let value = longer(&other, &kept)
+    other = 3
+    other = *value
+}
+
+fn lent_by_a_closure(f: &fn(a: &i64, &i64) -> &i64 from a) {
+    let kept = 1_i64
+    mut other = 2_i64
+    let value = f(&other, &kept)
+    other = 3
+    other = *value
+}
+
+fn main() {
+    takes(longer)
+    takes(both)
+    takes(|a, b| a)
+    takes_other(longer)
+}
+
+fn other_closure() { takes(|a, b| b) }
+
+fn other_type(f: &fn(&i64, &i64) -> &i64) { takes(f) }

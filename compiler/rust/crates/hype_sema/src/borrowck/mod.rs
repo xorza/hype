@@ -518,7 +518,7 @@ impl<'a> Borrowck<'a> {
             // What a closure's function is given after its captures.
             Callee::Fn(fn_ty) => {
                 let (_, results) = self.place(dest);
-                let given = &program.given_regions[fn_ty.given];
+                let given = &program.positions[fn_ty.given];
                 let of_call = (0..).zip(self.regions.iter(results));
                 written.extend(
                     of_call
@@ -561,7 +561,7 @@ impl<'a> Borrowck<'a> {
             _ => 1,
         };
         let variances = program.given_variances(fn_ty);
-        let given = &program.given_regions[fn_ty.given];
+        let given = &program.positions[fn_ty.given];
         for ((nth, &position), variance) in (first..).zip(given).zip(variances) {
             let long = self.regions.nth(called, nth);
             let short = self.regions.nth(results, position);
@@ -782,10 +782,14 @@ impl<'a> Borrowck<'a> {
                             .expect("a parameter is a binding the source declares")
                     };
                     errors.push(if owner == Mir::RESULT {
+                        let rule = self.result_rule(short);
+                        // An effect is passed after the parameters written, which have the names.
+                        let is_written = local.index() <= program.written_count(self.signature);
                         SemaError::ResultSource {
                             at,
                             from: name(local),
-                            rule: self.result_rule(short),
+                            rule,
+                            can_name: is_written && rule.gives_way(),
                         }
                     } else {
                         SemaError::OutlivesOwner {
@@ -832,7 +836,7 @@ impl<'a> Borrowck<'a> {
     /// Whether the region at a position of the result's is of what a closure gives at each call
     /// alike: of what it captures by reference, which its first parameter holds.
     fn is_given(&self, position: u32) -> bool {
-        self.program.given_regions[self.signature.given].contains(&position)
+        self.program.positions[self.signature.given].contains(&position)
     }
 
     /// What the region at a position of the result's depends on where the function is of an
@@ -874,6 +878,7 @@ impl<'a> Borrowck<'a> {
         }
         let sources = &self.program.result_sources[self.signature.result_from];
         match sources {
+            _ if self.signature.from != Program::NO_POSITIONS => ResultRule::From,
             _ if self.program.operation_of(self.def).is_some() => ResultRule::Operation,
             [] => ResultRule::Constant,
             [ResultSource::Borrow(0)] if self.signature.has_receiver => ResultRule::SelfBorrow,

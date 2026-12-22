@@ -7,7 +7,7 @@ use crate::check::{Asked, Change, Checker, Expect, Question, Reach};
 use crate::hir::{Borrow, Expr, ExprId};
 use crate::program::error::SemaError;
 use crate::program::ty::{
-    Arg, ArgsId, ClosureTy, DynTy, FnTy, GivenId, InferVar, TyId, TyKind, VarKind,
+    Arg, ArgsId, ClosureTy, DynTy, FnTy, InferVar, PositionsId, TyId, TyKind, VarKind,
 };
 use crate::value::{Value, ValueId};
 
@@ -516,6 +516,7 @@ impl Checker<'_> {
             }
             (TyKind::Fn(found), TyKind::Fn(expected)) => {
                 found.threads == expected.threads
+                    && found.from == expected.from
                     && self.takes_and_returns(found, expected)
                     && self.settled_given(found.ret, found.given)
                         == self.settled_given(expected.ret, expected.given)
@@ -552,7 +553,7 @@ impl Checker<'_> {
     }
 
     /// The regions of a `fn`'s result, `ret`, that are given, as far as its type is known now.
-    pub(super) fn settled_given(&mut self, ret: TyId, given: GivenId) -> GivenId {
+    pub(super) fn settled_given(&mut self, ret: TyId, given: PositionsId) -> PositionsId {
         let found = self.resolved(ret);
         self.names.program.given_through(ret, given, found)
     }

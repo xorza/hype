@@ -520,8 +520,11 @@ fn build(heap: Heap) -> Config {
 
 ### Lifetimes
 
-There is no lifetime syntax. The compiler infers lifetimes by these rules:
+A lifetime has no name. The compiler infers what a result depends on by these rules, and `from` after its type says otherwise:
 
+- `-> &V from map` names the parameters the result depends on, and no other does: `map.get(key)` leaves `key` free. One name stands alone and several in parentheses, `from (a, b)`, as [Mojo](https://mojolang.org/docs/manual/values/lifetimes) lists them in `ref[a, b]`. A reference it names is borrowed itself, `self` of a view among them, and a parameter by value gives what it refers to. A body that gives back anything else is an error, and so is a `from` that says what the rules below do, as a second way to write one thing. `from` is a word there alone, so `i32.from(x)` stays a call. Refused: lifetime names, as Rust's, where the parameter has a name already; `from a, b`, as a comma ends a parameter where the type is a `fn`; `a | b`, which a `|` ends in a closure's parameters.
+- A method of a trait has its `from` in the impl too, and an operation of an effect names any parameter but `self`. A `fn` type gives a name to each parameter `from` names and to no other, `&fn(map: &Map, &Str) -> &V from map`: a function or a closure whose result depends on less is taken as one. Refused: names on every parameter, which say nothing of the type; positions, `from 0`, which a parameter put before them changes.
+- `from` speaks of the result alone. Refused: a clause by which a function stores one reference parameter in another, which returns a new value instead.
 - Function: the result depends on all reference parameters.
 - Method of a struct that owns memory, or that holds a `&mut`: the result depends on `self`. A `&mut` reached through `self` lives no longer than the borrow of `self`, so such a struct is no view.
 - Method of a view struct (only `&` references and plain values): the result depends on what the struct refers to.
@@ -534,6 +537,7 @@ There is no lifetime syntax. The compiler infers lifetimes by these rules:
 
 ```
 fn pick(a: &Str, b: &Str) -> &Str          // from a and b
+fn after(text: &Str, mark: &Str) -> &Str from text      // from text alone
 fn name(self: &Player) -> &Str             // from self
 fn first(self: &Vec[T, A]) -> &T           // from self: Vec owns its buffer, even on an arena
 

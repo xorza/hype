@@ -31,6 +31,10 @@ fn log()
     // What it writes to.
     uses dyn Out { }
 
+fn get(map: &Map, key: &Str) -> &Value from map { map.from(key) }
+
+fn any(a: &A, b: &B, c: &C) -> Option[&D] from (a, c) uses Out { from }
+
 pub async unsafe extern fn wait(fd: i32) -> i32
 
 async fn crawl(heap: Heap, url: &Str) uses Net {

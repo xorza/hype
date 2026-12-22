@@ -25,6 +25,7 @@ use crate::program::variant::Variant;
 use crate::value::{Value, ValueId};
 
 mod adts;
+mod borrowed_from;
 pub(crate) mod collect;
 mod derived;
 mod generics;

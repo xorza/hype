@@ -412,7 +412,7 @@
           "name": "keyword.operator.hype-mir"
         },
         {
-          "match": "\\b(?:mut|dyn|impl|uses)(?= )",
+          "match": "\\b(?:mut|dyn|impl|uses|from)(?= )",
           "name": "storage.modifier.hype-mir"
         },
         {
@@ -479,6 +479,11 @@
         },
         {
           "match": "[A-Za-z_][A-Za-z0-9_]*(?=: )",
+          "name": "variable.other.property.hype-mir"
+        },
+        {
+          "comment": "`from p0`: a parameter of a `fn`, by its position.",
+          "match": "(?<![A-Za-z0-9_])p[0-9]+(?![A-Za-z0-9_])",
           "name": "variable.other.property.hype-mir"
         },
         {

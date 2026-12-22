@@ -354,6 +354,8 @@ SOURCE_EXPECTATIONS = r"""
 ["struct" "enum" "trait" "effect" "impl"] @p08.storage.type
 ["let" "mut" "comptime" "pub" "async" "extern" "unsafe" "move" "dyn"] @p08.storage.modifier
 ["use" "uses" "with" "defer"] @p08.keyword.other
+(fn "from" @p08.keyword.other)
+(fn_type "from" @p08.keyword.other)
 (binary op: _ @p09.keyword.operator)
 (unary op: _ @p09.keyword.operator)
 (try "?" @p09.keyword.operator)

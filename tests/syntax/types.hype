@@ -18,6 +18,9 @@ fn f(
     r: fn() -> &Str + Send,
     s: fn() -> dyn Shape + Send,
     t: &dyn std.Shape + Send + Sync,
+    u: &fn(map: &Map, &Str) -> &V from map uses dyn Out + Sync,
+    v: Box[fn(a: &A, b: &B) -> &C from (a, b), D],
+    from: fn(&A) -> &B,
 ) -> Never
 
 fn same[T: Eq + Show](a: T, b: T) -> bool

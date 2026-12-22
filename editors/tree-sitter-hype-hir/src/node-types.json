@@ -466,6 +466,16 @@
             "named": true
           }
         ]
+      },
+      "source": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "field",
+            "named": true
+          }
+        ]
       }
     },
     "children": {
@@ -498,6 +508,10 @@
         },
         {
           "type": "record",
+          "named": true
+        },
+        {
+          "type": "record_field",
           "named": true
         },
         {
@@ -1108,6 +1122,10 @@
   },
   {
     "type": " as ",
+    "named": false
+  },
+  {
+    "type": " from ",
     "named": false
   },
   {

@@ -220,7 +220,7 @@ module.exports = grammar({
           ),
         ),
         ")",
-        optional(seq("->", field("ret", $._operand))),
+        optional(seq("->", field("ret", $._operand), optional($._from))),
         optional($._uses),
         optional(field("body", $.block)),
       ),
@@ -253,6 +253,16 @@ module.exports = grammar({
       ),
 
     value_param: ($) => seq("comptime", field("name", $.name), ":", field("ty", $._operand)),
+
+    // `from` is a word after the type of a result alone.
+    _from: ($) =>
+      seq(
+        "from",
+        choice(
+          field("from", $.name),
+          seq("(", field("from", $.name), repeat1(seq(",", field("from", $.name))), optional(","), ")"),
+        ),
+      ),
 
     // `UsesOf::Function`: every comma goes on.
     _uses: ($) =>
@@ -731,6 +741,7 @@ module.exports = grammar({
 
     await: ($) => prec.right(POWER.TAIL, seq("await", field("value", $._expression))),
 
+    // A `param` in it is one that `from` names, with no `mut`.
     fn_type: ($) =>
       prec.right(
         POWER.TAIL,
@@ -738,9 +749,9 @@ module.exports = grammar({
           optional(field("asyncness", "async")),
           "fn",
           "(",
-          commaList(field("params", $._operand)),
+          commaList(field("params", choice($._operand, $.param))),
           ")",
-          optional(seq("->", field("ret", $._prefixed))),
+          optional(seq("->", field("ret", $._prefixed), optional($._from))),
           optional($._type_uses),
           optional($._marks),
         ),

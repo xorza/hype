@@ -92,6 +92,8 @@ pub enum SyntaxErrorKind {
     ChainedComparison,
     /// A `let` where a condition starts.
     LetCondition,
+    /// Less than two names in parentheses after `from`.
+    FromInParens,
     /// `impl` before an effect of a `uses` list.
     ImplOfEffect,
     /// The fields of a variant in braces, at the `{`.
@@ -175,6 +177,9 @@ impl SyntaxErrorKind {
             .ItemInBody => "an item cannot stand inside a body",
             .VariantInBraces => "the fields of a variant stand in parentheses, as `Circle(r: f32)`",
             .LetCondition => "a condition tests a pattern by `is`, as `if find(id) is Some(p)`",
+            .FromInParens => {
+                "one name after `from` stands alone, and several in parentheses, as `from (a, b)`"
+            },
             .ImplOfEffect => "an effect stands alone, as `uses Out`, or after `dyn`",
             .ChainedComparison => "comparisons do not chain: put one of them in parentheses",
             .TooDeep => {

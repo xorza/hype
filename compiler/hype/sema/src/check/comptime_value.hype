@@ -5,7 +5,7 @@ use collections.id.{Id, Run}
 use hir.Expr
 use machine.Machine
 use mir.Mir
-use program.{COMPTIME_CALLS_MAX, NO_ARGS, NO_EFFECTS, NO_GIVEN, Program}
+use program.{COMPTIME_CALLS_MAX, NO_ARGS, NO_EFFECTS, NO_POSITIONS, Program}
 use program.comptime_value.{Comptime, ComptimeValue, Global}
 use program.def.Def
 use program.error.SemaError
@@ -163,8 +163,9 @@ fn comptime_body(
         safety: Safety.Safe,
         arity: Arity.Fixed,
         effects: NO_EFFECTS,
+        from: NO_POSITIONS,
         result_from: program.result_sources.intern(&[]),
-        given: NO_GIVEN,
+        given: NO_POSITIONS,
     )
     let mir = checker.lower_body(def, root, signature, 0, error_count) else { fail Reported() }
     Ok((mir: mir.move(), ty:))

@@ -155,6 +155,7 @@ impl Checker<'_> {
         let found = FnTy {
             params: signature.params,
             ret: signature.ret,
+            from: signature.from,
             given: signature.given,
             threads: taken.fn_ty.threads,
         };
@@ -162,25 +163,21 @@ impl Checker<'_> {
         let expected_count = self.names.program.fn_written_count(taken.fn_ty.params);
         let expected = self.written_fn(taken.fn_ty, index::to_usize(expected_count));
         if !self.takes_and_returns(found, expected) {
-            let at = self.names.at(node);
-            let error = SemaError::Mismatch {
-                expected: self.names.intern(TyKind::Fn(expected)),
-                found: self.names.intern(TyKind::Fn(found)),
-                at,
-            };
-            self.names.error(error);
-            return self.error_expr(node);
+            return self.other_fn(found, expected, node);
         }
         // What the function gives back of what it is lent, the type taken says is none of it.
         let given = self.settled_given(taken.fn_ty.ret, taken.fn_ty.given);
         let program = &*self.names.program;
-        if !program.given_regions[given].is_empty()
+        if !program.positions[given].is_empty()
             && !program.result_sources[signature.result_from].is_empty()
         {
             let at = self.names.at(node);
             self.names
                 .error(SemaError::FnGivesArgument { function: def, at });
             return self.error_expr(node);
+        }
+        if !self.borrows_within(signature, taken.fn_ty) {
+            return self.other_fn(found, expected, node);
         }
         let first = self.bindings.len();
         let frame = ClosureFrame {
@@ -224,6 +221,30 @@ impl Checker<'_> {
         };
         let root = self.push(call, signature.ret, node);
         self.closure_value(node, taken, frame, params, root)
+    }
+
+    /// Reports the function named at `node`, of the type `found`, where `expected` is taken.
+    fn other_fn(&mut self, found: FnTy, expected: FnTy, node: NodeId) -> ExprId {
+        let at = self.names.at(node);
+        let error = SemaError::Mismatch {
+            expected: self.names.intern(TyKind::Fn(expected)),
+            found: self.names.intern(TyKind::Fn(found)),
+            at,
+        };
+        self.names.error(error);
+        self.error_expr(node)
+    }
+
+    /// Whether the result of a function of `signature` borrows from no parameter but those the
+    /// type `fn_ty` it is taken as says.
+    fn borrows_within(&self, signature: Signature, fn_ty: FnTy) -> bool {
+        let program = &*self.names.program;
+        let mut sources = program.result_sources[signature.result_from].iter();
+        sources.all(|source| {
+            program
+                .result_borrows(fn_ty, 0)
+                .any(|said| said.param() == source.param())
+        })
     }
 
     /// Puts the effects the type `fn_ty` of a closure at `node` names in force, each what the
@@ -414,6 +435,7 @@ impl Checker<'_> {
             captures,
             env: taken.env,
             ret: taken.fn_ty.ret,
+            from: taken.fn_ty.from,
             given: taken.fn_ty.given,
         });
         value
@@ -451,7 +473,8 @@ impl Checker<'_> {
         let Some(closure) = self.closures.iter().find(|closure| closure.def == def) else {
             return false;
         };
-        let (params, ret, given) = (closure.params.clone(), closure.ret, closure.given);
+        let (params, ret) = (closure.params.clone(), closure.ret);
+        let (from, given) = (closure.from, closure.given);
         let count = index::to_usize(params.end - params.start);
         self.names.program.ty_lists[fn_ty.params].len() == count
             && params.zip(0..count).all(|(binding, nth)| {
@@ -460,6 +483,7 @@ impl Checker<'_> {
                 self.is_same(found, expected)
             })
             && self.is_same(ret, fn_ty.ret)
+            && from == fn_ty.from
             && self.settled_given(ret, given) == self.settled_given(fn_ty.ret, fn_ty.given)
     }
 
@@ -641,6 +665,7 @@ impl Checker<'_> {
                     },
                 env,
                 ret,
+                from,
                 given,
                 ..
             } = self.closures[nth];
@@ -692,6 +717,7 @@ impl Checker<'_> {
             let fn_ty = FnTy {
                 params: own,
                 ret,
+                from,
                 given,
                 threads: ThreadMarks::NONE,
             };
@@ -705,6 +731,7 @@ impl Checker<'_> {
                 safety: Safety::Safe,
                 arity: Arity::Fixed,
                 effects,
+                from,
                 result_from,
                 given,
             }));

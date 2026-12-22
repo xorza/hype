@@ -61,6 +61,8 @@ pub struct ClosureBody {
     pub captures: Run,
     pub env: Env,
     pub ret: Id[TyKind],
+    /// The parameters of its own that its `fn` type says `ret` borrows from.
+    pub from: Id[[usize]],
     /// The regions of `ret` that its `fn` type says are given.
     pub given: Id[[usize]],
 }

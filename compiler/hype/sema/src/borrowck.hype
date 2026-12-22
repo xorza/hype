@@ -17,7 +17,7 @@ use collections.table.Table
 use hir.Borrow
 use mir.{Block, Callee, ENTRY, Local, Mir, Operand, Place, Point, Projection, RESULT, Statement}
 use mir.lower.Lowered
-use program.Program
+use program.{NO_POSITIONS, Program}
 use program.adt_region.Variance
 use program.closure.{captures, result_borrows}
 use program.def.Def
@@ -30,7 +30,7 @@ use program.regions.{
 use program.signature.{ResultSource, Signature}
 use program.specialize.specialized
 use program.ty.{Arg, FnTy, TyKind}
-use program.used_effect.operation_of
+use program.used_effect.{operation_of, written_count}
 use source.source_file.SourceFile
 use source.span.Location
 use std.alloc.Heap
@@ -490,7 +490,7 @@ impl Borrowck {
             // What a closure's function is given after its captures.
             .Fn(fn_ty) => {
                 let (regions: results, ..) = self.place(dest)
-                let given = program.given_regions.get(fn_ty.given)
+                let given = program.positions.get(fn_ty.given)
                 for nth in 0..results.len() {
                     if !given.contains(&nth) {
                         written.push(self.regions.nth(results, nth))
@@ -532,7 +532,7 @@ impl Borrowck {
             _ => 1,
         }
         let variances = given_variances(program, fn_ty)
-        let given = program.given_regions.get(fn_ty.given)
+        let given = program.positions.get(fn_ty.given)
         mut others = variances.iter()
         mut nth_next = first
         for position in given {
@@ -777,9 +777,13 @@ impl Borrowck {
                     reported.push((local:, lent: owner))
                     let at = self.location(self.node(self.blame(heap, *long, short)))
                     let stored = self.name(local)
+                    // An effect is passed after the parameters written, which have the names.
+                    let is_written = local.index() <= written_count(self.program, self.signature)
                     errors.push(
                         if owner == RESULT {
-                            SemaError.ResultSource(at:, from: stored, rule: self.result_rule(short))
+                            let rule = self.result_rule(short)
+                            let can_name = is_written && rule.gives_way()
+                            SemaError.ResultSource(at:, from: stored, rule:, can_name:)
                         } else {
                             SemaError.OutlivesOwner(at:, stored:, owner: self.name(owner))
                         },
@@ -848,7 +852,7 @@ impl Borrowck {
     /// Whether the region at a position of the result's is of what a closure gives at each call
     /// alike: of what it captures by reference, which its first parameter holds.
     fn is_given(self: &Self, position: usize) -> bool {
-        self.program.given_regions.get(self.signature.given).contains(&position)
+        self.program.positions.get(self.signature.given).contains(&position)
     }
 
     /// What the region at a position of the result's depends on where the function is of an
@@ -886,6 +890,9 @@ impl Borrowck {
         }
         if self.hidden_sources(position).is_some() {
             return ResultRule.Assoc
+        }
+        if self.signature.from != NO_POSITIONS {
+            return ResultRule.From
         }
         if operation_of(self.program, self.def).is_some() {
             return ResultRule.Operation

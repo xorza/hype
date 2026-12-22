@@ -78,7 +78,18 @@ pub fn attribute(f: &mut Formatter, attribute: NodeId) {
 /// An item. A statement that is none, which the checker refuses, is one here too.
 pub fn item(f: &mut Formatter, id: NodeId) {
     match f.node(id) {
-        .Fn(docs:, attributes:, generics:, params:, variadic:, ret:, used_effects:, body:, ..) => {
+        .Fn(
+            docs:,
+            attributes:,
+            generics:,
+            params:,
+            variadic:,
+            ret:,
+            from:,
+            used_effects:,
+            body:,
+            ..,
+        ) => {
             write_docs(f, docs)
             write_attributes(f, attributes)
             let mark = f.open()
@@ -90,7 +101,7 @@ pub fn item(f: &mut Formatter, id: NodeId) {
             f.take(TokenKind.Ident)
             write_generics(f, generics)
             write_params(f, params, variadic.is_some())
-            returned(f, ret)
+            returned(f, ret, from)
             f.close(mark, None)
             if !used_effects.is_empty() {
                 f.trailing()
@@ -277,12 +288,25 @@ pub fn param(f: &mut Formatter, param: NodeId) -> Option[Mark] {
     None
 }
 
-/// `-> ty`, where there is one.
-pub fn returned(f: &mut Formatter, ret: Option[NodeId]) {
+/// `-> ty`, where there is one, and `from` with the names after it.
+pub fn returned(f: &mut Formatter, ret: Option[NodeId], from: NodeList) {
     if ret is Some(ret) {
         f.space()
         f.word(TokenKind.Arrow)
         value(f, ret)
+    }
+    match f.ast.list(from).len() {
+        0 => { },
+        1 => {
+            f.space()
+            f.word(TokenKind.Ident)
+            f.take(TokenKind.Ident)
+        },
+        _ => {
+            f.space()
+            f.word(TokenKind.Ident)
+            comma_list(f, TokenKind.LParen, from, Brackets.Tight, Items.UsedName).drop()
+        },
     }
 }
 

@@ -144,7 +144,7 @@ pub struct Program {
     /// Each function's run of the parameters its result depends on, by `Signature`.
     pub result_sources: SliceInterner[ResultSource],
     /// Each list of regions of a `fn`'s result that `FnTy` names.
-    pub given_regions: SliceInterner[usize],
+    pub positions: SliceInterner[usize],
     /// The fields of every struct read so far, each struct's a run in the order declared.
     pub fields: Vec[Field],
     /// Each struct's run of `fields`, read when first asked for.
@@ -301,7 +301,7 @@ pub comptime NO_EFFECTS: Id[[UsedEffect]] = Id.new(0)
 
 /// The given regions of a `fn` type as it is written: the first list, as
 /// [`check_into`](Self::check_into) interns it first.
-pub comptime NO_GIVEN: Id[[usize]] = Id.new(0)
+pub comptime NO_POSITIONS: Id[[usize]] = Id.new(0)
 
 /// How many comptime values wait on each other at most: as deep as instances are made,
 /// for the same reason.
@@ -353,7 +353,7 @@ impl Program {
             impl_generics: SideTable.new(heap),
             signatures: SideTable.new(heap),
             result_sources: SliceInterner.new(heap),
-            given_regions: SliceInterner.new(heap),
+            positions: SliceInterner.new(heap),
             fields: Vec.new(heap),
             struct_fields: SideTable.new(heap),
             field_indices: Map.new(heap),
@@ -580,8 +580,8 @@ impl Program {
         assert(no_args == NO_ARGS)
         let no_effects = self.effects.intern(&[])
         assert(no_effects == NO_EFFECTS)
-        let no_given = self.given_regions.intern(&[])
-        assert(no_given == NO_GIVEN)
+        let no_positions = self.positions.intern(&[])
+        assert(no_positions == NO_POSITIONS)
         // The type of each tag an enum may have, which a body that reads one names.
         let listed = [8_u64, 16, 32]
         for bits in &listed {

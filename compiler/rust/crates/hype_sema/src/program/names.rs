@@ -507,6 +507,7 @@ impl fmt::Display for TyName<'_> {
             TyKind::Fn(FnTy {
                 params,
                 ret,
+                from,
                 threads,
                 ..
             }) => {
@@ -514,15 +515,31 @@ impl fmt::Display for TyName<'_> {
                 let written = index::to_usize(program.fn_written_count(params));
                 let (params, passed) = program.ty_lists[params].split_at(written);
                 f.write_str("fn(")?;
-                for (nth, &param) in params.iter().enumerate() {
+                // A type has no names for its parameters: they are told by their positions.
+                let from = &program.positions[from];
+                for (nth, &param) in (0..).zip(params) {
                     if nth > 0 {
                         f.write_str(", ")?;
+                    }
+                    if from.contains(&nth) {
+                        write!(f, "p{nth}: ")?;
                     }
                     self.part(param).fmt(f)?;
                 }
                 f.write_str(")")?;
                 if program.types[ret] != TyKind::Unit {
                     write!(f, " -> {}", self.part(ret))?;
+                }
+                match from {
+                    [] => {}
+                    [only] => write!(f, " from p{only}")?,
+                    [first, rest @ ..] => {
+                        write!(f, " from (p{first}")?;
+                        for nth in rest {
+                            write!(f, ", p{nth}")?;
+                        }
+                        f.write_str(")")?;
+                    }
                 }
                 for (nth, &pair) in passed.iter().enumerate() {
                     f.write_str(if nth == 0 { " uses " } else { ", " })?;

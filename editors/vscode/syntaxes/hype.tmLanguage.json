@@ -305,6 +305,11 @@
           }
         },
         {
+          "comment": "`from` is no keyword: it is one between the type of a result and a name.",
+          "match": "(?<=[A-Za-z0-9_\\])] )from(?=\\s+(?!(?:in|is|else|catch)\\b)[a-z_(])",
+          "name": "keyword.other.hype"
+        },
+        {
           "match": "\\b(comptime)\\s+(?!(?:if|for)\\b)([A-Za-z_][A-Za-z0-9_]*)",
           "captures": {
             "1": {
