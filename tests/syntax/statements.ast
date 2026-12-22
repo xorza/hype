@@ -22,8 +22,10 @@ File
           Let
             pattern: Tuple
               fields:
-                Name a
-                MutBind name=b
+                Labeled name=a
+                  value: Name a
+                Labeled name=b
+                  value: MutBind name=b
             value: Name pair
           Let
             pattern: Tuple
@@ -41,7 +43,8 @@ File
             pattern: Call
               callee: Name File
               args:
-                Name fd
+                Labeled name=fd
+                  value: Name fd
             value: Name self
           Defer
             value: Call

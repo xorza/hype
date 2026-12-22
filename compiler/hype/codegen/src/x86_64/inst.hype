@@ -15,75 +15,75 @@ use x86_64.encoding.{Encoding, is_imm32, is_short}
 @derive(Copy, Eq)
 pub enum Inst {
     /// `mov rd, imm`, in the shortest of its three forms.
-    MovImm { rd: Reg, imm: u64 },
+    MovImm(rd: Reg, imm: u64),
     /// `mov rd, rn`.
-    Mov { rd: Reg, rn: Reg },
+    Mov(rd: Reg, rn: Reg),
     /// `mov`, `movzx`, `movsx` or `movsxd` to a register: the low bytes of the place, the
     /// rest filled as `extension` says.
-    Load { width: Width, extension: Extension, rd: Reg, from: Address },
+    Load(width: Width, extension: Extension, rd: Reg, from: Address),
     /// As `Load`, of the low bytes of a register.
-    Extend { width: Width, extension: Extension, rd: Reg, rn: Reg },
+    Extend(width: Width, extension: Extension, rd: Reg, rn: Reg),
     /// `mov [base + offset], rn`, of the register's low bytes.
-    Store { width: Width, rn: Reg, to: Address },
+    Store(width: Width, rn: Reg, to: Address),
     /// `lea rd, [base + offset]`.
-    Lea { rd: Reg, of: Address },
+    Lea(rd: Reg, of: Address),
     /// `lea rd, [rip + distance]`, the distance for the linker to fill.
-    LeaRip { rd: Reg },
+    LeaRip(rd: Reg),
     /// `op rd, rn`: `rd` is the first operand and the result.
-    Binary { op: BinaryOp, rd: Reg, rn: Reg },
+    Binary(op: BinaryOp, rd: Reg, rn: Reg),
     /// `op rd, imm`, the number extended with its sign from 32 bits.
-    Imm { op: BinaryOp, rd: Reg, imm: i64 },
+    Imm(op: BinaryOp, rd: Reg, imm: i64),
     /// `imul rd, rn`: the low 64 bits of the product, and the overflow flag where a signed one
     /// needs more.
-    Imul { rd: Reg, rn: Reg },
-    Unary { op: UnaryOp, rd: Reg },
+    Imul(rd: Reg, rn: Reg),
+    Unary(op: UnaryOp, rd: Reg),
     /// `cqo`: `rdx` is the sign of `rax` in every bit.
     Cqo,
     /// A shift by the low six bits of `rcx`.
-    Shift { op: ShiftOp, rd: Reg },
+    Shift(op: ShiftOp, rd: Reg),
     /// A shift by a number below 64.
-    ShiftImm { op: ShiftOp, rd: Reg, by: u64 },
+    ShiftImm(op: ShiftOp, rd: Reg, by: u64),
     /// `setcc`: the low byte is 1 where the condition holds and 0 where not. The rest is kept.
-    Set { cond: Cond, rd: Reg },
-    Push { rn: Reg },
-    Pop { rd: Reg },
+    Set(cond: Cond, rd: Reg),
+    Push(rn: Reg),
+    Pop(rd: Reg),
     /// `jmp`: to a place a distance past the next instruction, for its label to fill.
     Jmp,
     /// `jcc`, as `jmp`.
-    Jcc { cond: Cond },
+    Jcc(cond: Cond),
     /// `call`, as `jmp`, for the linker to fill.
     Call,
     /// `call rn`: of the function whose address the register holds.
-    CallReg { rn: Reg },
+    CallReg(rn: Reg),
     /// `call [rip + distance]`: of the function whose address is in the eight bytes there, the
     /// distance for the linker to fill.
     CallRip,
     /// `xchg [base + offset], rn`: the two change places, at once and in one order for every
     /// thread.
-    Xchg { rn: Reg, at: Address },
+    Xchg(rn: Reg, at: Address),
     /// `lock cmpxchg [base + offset], rn`: where the place holds `rax` it holds `rn` after, and
     /// `rax` is what it held, as `Xchg` runs.
-    LockCmpxchg { rn: Reg, at: Address },
+    LockCmpxchg(rn: Reg, at: Address),
     Ret,
     /// Stops the program: what stands where nothing is run.
     Int3,
     Syscall,
     /// `movd` and `movq`: a general register's bits to a floating-point one.
-    MovToFp { size: FloatSize, rd: FpReg, rn: Reg },
+    MovToFp(size: FloatSize, rd: FpReg, rn: Reg),
     /// `movd` and `movq`: a floating-point register's bits to a general one, the rest zero.
-    MovFromFp { size: FloatSize, rd: Reg, rn: FpReg },
+    MovFromFp(size: FloatSize, rd: Reg, rn: FpReg),
     /// `op rd, rn`: `rd` is the first operand and the result.
-    Float { op: FloatOp, size: FloatSize, rd: FpReg, rn: FpReg },
+    Float(op: FloatOp, size: FloatSize, rd: FpReg, rn: FpReg),
     /// `ucomiss` and `ucomisd`: the flags of an unsigned comparison of two floats, all three
     /// of zero, parity and carry set where one is a NaN.
-    Ucomi { size: FloatSize, rn: FpReg, rm: FpReg },
+    Ucomi(size: FloatSize, rn: FpReg, rm: FpReg),
     /// `cvtsi2ss` and `cvtsi2sd`: the float nearest the signed 64-bit integer.
-    IntToFloat { size: FloatSize, rd: FpReg, rn: Reg },
+    IntToFloat(size: FloatSize, rd: FpReg, rn: Reg),
     /// `cvttss2si` and `cvttsd2si`: the signed 64-bit integer of a float with its fraction
     /// dropped.
-    FloatToInt { size: FloatSize, rd: Reg, rn: FpReg },
+    FloatToInt(size: FloatSize, rd: Reg, rn: FpReg),
     /// `cvtsd2ss` and `cvtss2sd`: the float of the size `to` nearest that of the other size.
-    FloatToFloat { to: FloatSize, rd: FpReg, rn: FpReg },
+    FloatToFloat(to: FloatSize, rd: FpReg, rn: FpReg),
 }
 
 /// A place in memory: a number of bytes above a register, or below it, of 32 bits with a sign.
@@ -271,7 +271,7 @@ impl Inst {
     pub fn encode(self: Self, bytes: &mut Vec[u8]) {
         mut out = Encoding.of(bytes)
         match self {
-            Inst.MovImm(rd, imm) => {
+            Inst.MovImm(rd:, imm:) => {
                 if imm >> 32 == 0 {
                     // The upper half of the register is zeros.
                     out.rex(false, 0, rd.number, false)
@@ -286,9 +286,9 @@ impl Inst {
                     out.imm64(imm)
                 }
             },
-            Inst.Mov(rd, rn) => out.reg(true, 0x89, rn.number, rd.number),
-            Inst.Load(width, extension, rd, from) => {
-                let (is_wide, is_second, opcode) = load_opcode(width, extension)
+            Inst.Mov(rd:, rn:) => out.reg(true, 0x89, rn.number, rd.number),
+            Inst.Load(width:, extension:, rd:, from:) => {
+                let (is_wide:, is_second:, opcode:) = load_opcode(width, extension)
                 out.rex(is_wide, rd.number, from.base.number, false)
                 if is_second {
                     out.opcode2(opcode)
@@ -297,8 +297,8 @@ impl Inst {
                 }
                 out.indirect(rd.number, from)
             },
-            Inst.Extend(width, extension, rd, rn) => {
-                let (is_wide, is_second, opcode) = load_opcode(width, extension)
+            Inst.Extend(width:, extension:, rd:, rn:) => {
+                let (is_wide:, is_second:, opcode:) = load_opcode(width, extension)
                 out.rex(is_wide, rd.number, rn.number, width == Width.B)
                 if is_second {
                     out.opcode2(opcode)
@@ -307,7 +307,7 @@ impl Inst {
                 }
                 out.direct(rd.number, rn.number)
             },
-            Inst.Store(width, rn, to) => {
+            Inst.Store(width:, rn:, to:) => {
                 if width == Width.H {
                     out.byte(0x66)
                 }
@@ -315,7 +315,7 @@ impl Inst {
                 out.byte(if width == Width.B { 0x88 } else { 0x89 })
                 out.indirect(rn.number, to)
             },
-            Inst.Lea(rd, of) => out.mem(true, 0x8d, rd.number, of),
+            Inst.Lea(rd:, of:) => out.mem(true, 0x8d, rd.number, of),
             Inst.LeaRip(rd) => {
                 out.rex(true, rd.number, 0, false)
                 out.byte(0x8d)
@@ -323,8 +323,8 @@ impl Inst {
                 out.byte((rd.number & 7) << 3 | 5)
                 out.imm32(0)
             },
-            Inst.Binary(op, rd, rn) => out.reg(true, 8 * op.number() + 1, rn.number, rd.number),
-            Inst.Imm(op, rd, imm) => {
+            Inst.Binary(op:, rd:, rn:) => out.reg(true, 8 * op.number() + 1, rn.number, rd.number),
+            Inst.Imm(op:, rd:, imm:) => {
                 if is_short(imm) {
                     out.reg(true, 0x83, op.number(), rd.number)
                     out.byte(u8.wrapping_from(imm))
@@ -334,19 +334,19 @@ impl Inst {
                     out.imm32(imm)
                 }
             },
-            Inst.Imul(rd, rn) => out.reg2(true, 0xaf, rd.number, rn.number),
-            Inst.Unary(op, rd) => out.reg(true, 0xf7, op.number(), rd.number),
+            Inst.Imul(rd:, rn:) => out.reg2(true, 0xaf, rd.number, rn.number),
+            Inst.Unary(op:, rd:) => out.reg(true, 0xf7, op.number(), rd.number),
             Inst.Cqo => {
                 out.byte(0x48)
                 out.byte(0x99)
             },
-            Inst.Shift(op, rd) => out.reg(true, 0xd3, op.number(), rd.number),
-            Inst.ShiftImm(op, rd, by) => {
+            Inst.Shift(op:, rd:) => out.reg(true, 0xd3, op.number(), rd.number),
+            Inst.ShiftImm(op:, rd:, by:) => {
                 assert_lt(by, 64)
                 out.reg(true, 0xc1, op.number(), rd.number)
                 out.byte(u8.from(by))
             },
-            Inst.Set(cond, rd) => {
+            Inst.Set(cond:, rd:) => {
                 out.rex(false, 0, rd.number, true)
                 out.opcode2(0x90 + cond.number())
                 out.direct(0, rd.number)
@@ -377,8 +377,8 @@ impl Inst {
                 out.byte(0x15)
                 out.imm32(0)
             },
-            Inst.Xchg(rn, at) => out.mem(true, 0x87, rn.number, at),
-            Inst.LockCmpxchg(rn, at) => {
+            Inst.Xchg(rn:, at:) => out.mem(true, 0x87, rn.number, at),
+            Inst.LockCmpxchg(rn:, at:) => {
                 out.byte(0xf0)
                 out.rex(true, rn.number, at.base.number, false)
                 out.opcode2(0xb1)
@@ -387,33 +387,33 @@ impl Inst {
             Inst.Ret => out.byte(0xc3),
             Inst.Int3 => out.byte(0xcc),
             Inst.Syscall => out.opcode2(0x05),
-            Inst.MovToFp(size, rd, rn) => {
+            Inst.MovToFp(size:, rd:, rn:) => {
                 out.byte(0x66)
                 out.reg2(size == FloatSize.D, 0x6e, rd.number, rn.number)
             },
-            Inst.MovFromFp(size, rd, rn) => {
+            Inst.MovFromFp(size:, rd:, rn:) => {
                 out.byte(0x66)
                 out.reg2(size == FloatSize.D, 0x7e, rn.number, rd.number)
             },
-            Inst.Float(op, size, rd, rn) => {
+            Inst.Float(op:, size:, rd:, rn:) => {
                 out.byte(size.prefix())
                 out.reg2(false, op.opcode(), rd.number, rn.number)
             },
-            Inst.Ucomi(size, rn, rm) => {
+            Inst.Ucomi(size:, rn:, rm:) => {
                 if size == FloatSize.D {
                     out.byte(0x66)
                 }
                 out.reg2(false, 0x2e, rn.number, rm.number)
             },
-            Inst.IntToFloat(size, rd, rn) => {
+            Inst.IntToFloat(size:, rd:, rn:) => {
                 out.byte(size.prefix())
                 out.reg2(true, 0x2a, rd.number, rn.number)
             },
-            Inst.FloatToInt(size, rd, rn) => {
+            Inst.FloatToInt(size:, rd:, rn:) => {
                 out.byte(size.prefix())
                 out.reg2(true, 0x2c, rd.number, rn.number)
             },
-            Inst.FloatToFloat(to, rd, rn) => {
+            Inst.FloatToFloat(to:, rd:, rn:) => {
                 // The prefix is of the size it is converted from.
                 out.byte(match to {
                     FloatSize.S => FloatSize.D.prefix(),

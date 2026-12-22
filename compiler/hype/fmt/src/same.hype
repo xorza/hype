@@ -19,7 +19,7 @@ pub fn assert_same(heap: Heap, ast: &Ast, text: &Str, formatted: &Str) {
 /// What `formatted` has that `text`, whose tree is `ast`, has not.
 fn difference(heap: Heap, ast: &Ast, text: &Str, formatted: &Str) -> Option[&Str] {
     let again = match ast.node(ast.root()) {
-        Node.Manifest(entries: _) => Ast.parse_manifest(heap, formatted),
+        Node.Manifest(..) => Ast.parse_manifest(heap, formatted),
         _ => Ast.parse(heap, formatted),
     }
     if !again.errors().is_empty() {
@@ -39,8 +39,8 @@ fn difference(heap: Heap, ast: &Ast, text: &Str, formatted: &Str) -> Option[&Str
 /// The trees of a file's items, or of a manifest's lines. A run of neighbouring `use` lines is the
 /// paths they name, in one order, and one of derives is one.
 fn parts(heap: Heap, ast: &Ast, text: &Str) -> Vec[String] {
-    let (docs, items) = match ast.node(ast.root()) {
-        Node.File(docs, items) => (docs: docs, items: items),
+    let (docs:, items:) = match ast.node(ast.root()) {
+        Node.File(docs:, items:) => (docs:, items:),
         Node.Manifest(entries) => (docs: NO_NODES, items: entries),
         _ => { panic("a root is a file or a manifest") },
     }
@@ -94,7 +94,7 @@ fn with_joined_derives(heap: Heap, dump: &Str) -> String {
         }
         mut traits: Vec[String] = Vec.new(heap)
         loop {
-            let (len, depth) = next else { break }
+            let (len:, depth:) = next else { break }
             if depth != first.depth {
                 break
             }
@@ -148,7 +148,7 @@ fn derive_at(lines: &[&Str], at: usize) -> Option[(len: usize, depth: usize)] {
     while end < lines.len() && depth_of(lines[end]) >= depth {
         end += 1
     }
-    Some((len: end - at, depth: depth))
+    Some((len: end - at, depth:))
 }
 
 fn depth_of(line: &Str) -> usize {
@@ -196,7 +196,7 @@ fn only_the_layout_and_the_order_of_uses_may_differ(heap: Heap) {
         (after: "use b // b\nuse a // b\nfn f() { g(1, 2) } // f", expected: "other comments"),
         (after: "use b // b\nuse a\nfn f() { g(1, 2 } // f", expected: "errors"),
     ]
-    for (after, expected) in &others {
+    for (after:, expected:) in &others {
         assert(difference(heap, &ast, before, *after) == Some(*expected))
     }
 }

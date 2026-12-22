@@ -75,11 +75,11 @@ enum Depth {
 @derive(Copy, Eq)
 enum UseKind {
     Read,
-    Lend { value: Mutability },
+    Lend(value: Mutability),
     /// A `&mut` lent in two phases, which reads the place until its call.
     Reserve,
     /// The call a `&mut` is lent in two phases to, where its loan is a `&mut`.
-    Activate { value: Id[Loan] },
+    Activate(value: Id[Loan]),
     Assign,
     Move,
     /// Its storage ends, or the function returns with it.
@@ -169,12 +169,12 @@ impl Borrowck {
     ) {
         let mir = &lowered.mir
         mut check = Borrowck(
-            program: program,
-            def: def,
-            lowered: lowered,
-            mir: mir,
-            signature: signature,
-            file: file,
+            program:,
+            def:,
+            lowered:,
+            mir:,
+            signature:,
+            file:,
             points: Points.new(program.heap, mir),
             regions: Regions.new(program, mir),
             loans: Table.new(program.heap),
@@ -214,7 +214,7 @@ impl Borrowck {
             // An effect's implementation is reached through the reference passed for it alone.
             let origin = program.generic_params[generics.start() + param].origin
             if origin == ParamOrigin.Written && !handed.contains(&param) {
-                self.lent.push((param: param, region: self.regions.add()))
+                self.lent.push((param:, region: self.regions.add()))
             }
         }
         self.handed = handed.move()
@@ -224,11 +224,11 @@ impl Borrowck {
     fn lent_in(self: &Self, heap: Heap, ty: Id[TyKind]) -> Vec[Id[Region]] {
         let program = self.program
         let held = match program.types[ty] {
-            TyKind.Closure(closure: _) => captures(program, ty),
+            TyKind.Closure(..) => captures(program, ty),
             _ => ty,
         }
         mut regions = Vec.new(heap)
-        params_in(program, held, |param| for (param: position, region) in &self.lent {
+        params_in(program, held, |param| for (param: position, region:) in &self.lent {
             if *position == param {
                 regions.push(*region)
             }
@@ -243,19 +243,19 @@ impl Borrowck {
         for block in mir.blocks.ids() {
             for statement in 0..mir.statements(block).len() {
                 let each = mir.statements(block)[statement]
-                let at = Point(block: block, statement: statement)
-                let (place, value) = match each {
-                    Statement.Assign(place, value) => (place: place, value: value),
+                let at = Point(block:, statement:)
+                let (place:, value:) = match each {
+                    Statement.Assign(place:, value:) => (place:, value:),
                     _ => { continue },
                 }
-                let (ty: _, regions: dest) = self.place(place)
+                let (regions: dest, ..) = self.place(place)
                 match value {
                     // A slice of an array has the regions the array has, and a pointer moved
                     // those it had.
-                    Rvalue.Use(value: operand) |
-                    Rvalue.Unsize(value: operand) |
-                    Rvalue.Offset(pointer: operand, step: _, count: _) => {
-                        if let (ty, regions: value) = self.operand(operand) {
+                    Rvalue.Use(operand) |
+                    Rvalue.Unsize(operand) |
+                    Rvalue.Offset(pointer: operand, ..) => {
+                        if let (ty:, regions: value) = self.operand(operand) {
                             self.regions.relate(program, ty, value, dest, Variance.Covariant, at)
                         }
                     },
@@ -265,11 +265,11 @@ impl Borrowck {
                     // ([reference: lifetime elision](https://doc.rust-lang.org/reference/lifetime-elision.html#default-trait-object-lifetimes)).
                     // A `fn` has a region of its own for its closure's, which those outlive
                     // with the reference.
-                    Rvalue.Erase(operand, ty: _) => {
-                        if let (ty, regions: value) = self.operand(operand) {
+                    Rvalue.Erase(operand:, ..) => {
+                        if let (ty:, regions: value) = self.operand(operand) {
                             self.hide(heap, ty, dest, at)
                             let is_lent = match program.types[ty] {
-                                TyKind.Ref(mutability: _, pointee: _) => true,
+                                TyKind.Ref(..) => true,
                                 _ => false,
                             }
                             // What the closure gives at each call it holds by reference: that
@@ -290,8 +290,8 @@ impl Borrowck {
                             }
                         }
                     },
-                    Rvalue.Ref(borrow, place: lent) => {
-                        let (ty, regions: inner) = self.lend(borrow, lent, place, dest, at)
+                    Rvalue.Ref(borrow:, place: lent) => {
+                        let (ty:, regions: inner) = self.lend(borrow, lent, place, dest, at)
                         let variance = match borrow {
                             Borrow.Shared => Variance.Covariant,
                             Borrow.Mutable | Borrow.TwoPhase => Variance.Invariant,
@@ -300,8 +300,8 @@ impl Borrowck {
                     },
                     // A `fn` held by value keeps the closure where it was written, which it
                     // changes as a `&mut` would, and hides its captures as a `&mut fn` does.
-                    Rvalue.Own(place: lent, ty: _) => {
-                        let (ty, regions: captured) = self.lend(
+                    Rvalue.Own(place: lent, ..) => {
+                        let (ty:, regions: captured) = self.lend(
                             Borrow.Mutable,
                             lent,
                             place,
@@ -318,68 +318,65 @@ impl Borrowck {
                             }
                         }
                     },
-                    Rvalue.Aggregate(ty: whole, fields) |
-                    Rvalue.Variant(ty: whole, fields, variant: _) => {
-                        for nth in 0..mir.operands(fields).len() {
-                            let operand = mir.operands(fields)[nth]
-                            let (ty, regions: given) = self.operand(operand) else { continue }
-                            let step = match value {
-                                Rvalue.Variant(variant, ty: _, fields: _) => {
-                                    Projection.VariantField(variant: variant, field: nth)
-                                },
-                                _ => Projection.Field(value: nth),
+                    Rvalue.Aggregate(ty: whole, fields:) | Rvalue.Variant(ty: whole, fields:, ..) =>
+                        {
+                            for nth in 0..mir.operands(fields).len() {
+                                let operand = mir.operands(fields)[nth]
+                                let (ty:, regions: given) = self.operand(operand) else { continue }
+                                let step = match value {
+                                    Rvalue.Variant(variant:, ..) => {
+                                        Projection.VariantField(variant:, field: nth)
+                                    },
+                                    _ => Projection.Field(nth),
+                                }
+                                let (regions: field, ..) = self.regions.part(
+                                    program,
+                                    whole,
+                                    dest,
+                                    step,
+                                )
+                                self.regions.relate(
+                                    program,
+                                    ty,
+                                    given,
+                                    field,
+                                    Variance.Covariant,
+                                    at,
+                                )
                             }
-                            let (ty: _, regions: field) = self.regions.part(
-                                program,
-                                whole,
-                                dest,
-                                step,
-                            )
-                            self.regions.relate(program, ty, given, field, Variance.Covariant, at)
-                        }
-                    },
+                        },
                     // What a pointer points to has the regions it had through the reference
                     // or the pointer it is made of, as Rust's `*const T` is covariant in `T`
                     // and `*mut T` invariant.
-                    Rvalue.Pointer(value: operand) => {
-                        if let (ty, regions: value) = self.operand(operand) {
-                            let (pointee, value) = match program.types[ty] {
-                                TyKind.Ref(pointee, mutability: _) => (
-                                    pointee: pointee,
-                                    value: value.inner(),
-                                ),
-                                TyKind.Ptr(pointee, mutability: _) => (
-                                    pointee: pointee,
-                                    value: value,
-                                ),
+                    Rvalue.Pointer(operand) => {
+                        if let (ty:, regions: value) = self.operand(operand) {
+                            let (pointee:, value:) = match program.types[ty] {
+                                TyKind.Ref(pointee:, ..) => (pointee:, value: value.inner()),
+                                TyKind.Ptr(pointee:, ..) => (pointee:, value:),
                                 _ => panic("a pointer is made of a reference or a pointer"),
                             }
                             let variance = match program.types[mir.place_ty(program, place)] {
-                                TyKind.Ptr(mutability: Mutability.Shared, pointee: _) =>
-                                    Variance.Covariant,
+                                TyKind.Ptr(mutability: Mutability.Shared, ..) => Variance.Covariant,
                                 _ => Variance.Invariant,
                             }
                             self.regions.relate(program, pointee, value, dest, variance, at)
                         }
                     },
-                    Rvalue.Binary(op: _, lhs: _, rhs: _) |
-                    Rvalue.Unary(op: _, operand: _) |
-                    Rvalue.Convert(conversion: _, operand: _, to: _) |
-                    Rvalue.Discriminant(value: _) |
-                    Rvalue.Len(value: _) |
-                    Rvalue.Measure(measure: _, ty: _) |
-                    Rvalue.MeasureOf(measure: _, pointer: _, ty: _) |
-                    Rvalue.Distance(pointer: _, origin: _) |
-                    Rvalue.Address(value: _) => { },
+                    Rvalue.Binary(..) |
+                    Rvalue.Unary(..) |
+                    Rvalue.Convert(..) |
+                    Rvalue.Discriminant(..) |
+                    Rvalue.Len(..) |
+                    Rvalue.Measure(..) |
+                    Rvalue.MeasureOf(..) |
+                    Rvalue.Distance(..) |
+                    Rvalue.Address(..) => { },
                     // The values of the slice have the regions they had through the pointer,
                     // which bounds no loan of its own.
-                    Rvalue.Parts(pointer, len: _) => {
-                        if let (ty, regions: value) = self.operand(pointer) {
-                            let (mutability, pointee) = match program.types[ty] {
-                                TyKind.Ptr(mutability, pointee) => (
-                                    mutability: mutability,
-                                    pointee: pointee,
-                                ),
+                    Rvalue.Parts(pointer:, ..) => {
+                        if let (ty:, regions: value) = self.operand(pointer) {
+                            let (mutability:, pointee:) = match program.types[ty] {
+                                TyKind.Ptr(mutability:, pointee:) => (mutability:, pointee:),
                                 _ => { panic("a slice is made of a pointer") },
                             }
                             let variance = match mutability {
@@ -393,10 +390,10 @@ impl Borrowck {
                     // holds as the code that casts it says, as Rust's `as` relates nothing,
                     // and so does one a system gave. The bytes of a text and a text of bytes
                     // are lent as what they are made of is.
-                    Rvalue.Cast(value: operand) => {
+                    Rvalue.Cast(operand) => {
                         match program.types[mir.place_ty(program, place)] {
-                            TyKind.Ref(mutability: _, pointee: _) => {
-                                if let (ty: _, regions: value) = self.operand(operand) {
+                            TyKind.Ref(..) => {
+                                if let (regions: value, ..) = self.operand(operand) {
                                     let long = self.regions.nth(value, 0)
                                     let short = self.regions.nth(dest, 0)
                                     self.regions.outlives(long, short, at)
@@ -405,13 +402,13 @@ impl Borrowck {
                             _ => { },
                         }
                     },
-                    Rvalue.FromAddress(value: _) => { },
+                    Rvalue.FromAddress(..) => { },
                 }
             }
             let run = &mir.blocks[block].statements
-            let at = Point(block: block, statement: run.end() - run.start())
+            let at = Point(block:, statement: run.end() - run.start())
             match mir.blocks[block].terminator {
-                Terminator.Call(callee, args, dest, next: _) => {
+                Terminator.Call(callee:, args:, dest:, ..) => {
                     self.call(heap, callee, args, dest, at)
                 },
                 _ => { },
@@ -429,10 +426,10 @@ impl Borrowck {
         operand: Operand,
     ) -> Option[(ty: Id[TyKind], regions: PlaceRegions)] {
         match operand {
-            Operand.Copy(value: place) | Operand.Move(value: place) => Some(self.place(place)),
+            Operand.Copy(place) | Operand.Move(place) => Some(self.place(place)),
             // A constant's references are to the program's constant data, which outlives
             // every region, and the bytes a comptime value holds are no reference.
-            Operand.Const(value: _) | Operand.Global(global: _) => None,
+            Operand.Const(..) | Operand.Global(..) => None,
         }
     }
 
@@ -450,7 +447,7 @@ impl Borrowck {
             return self.place(lent)
         }
         let region = self.regions.add()
-        let loan = self.loans.push(Loan(place: lent, borrow: borrow, at: at, region: region))
+        let loan = self.loans.push(Loan(place: lent, borrow:, at:, region:))
         self.loan_at.insert(self.points.index(at), loan).drop()
         if borrow == Borrow.TwoPhase {
             assert(self.mir.projection(holder).is_empty())
@@ -458,7 +455,7 @@ impl Borrowck {
         }
         let reference = self.regions.nth(dest, 0)
         self.regions.outlives(region, reference, at)
-        let (ty, regions: inner) = self.place(lent)
+        let (ty:, regions: inner) = self.place(lent)
         // What the place refers to outlives the loan, as a type's references outlive a
         // reference to it.
         for nth in 0..inner.len() {
@@ -469,13 +466,13 @@ impl Borrowck {
         // through a `&`, which is copied, no longer than that one, whatever it is reached
         // through.
         for back in 0..self.derefs.len() {
-            let (region: through, mutability) = self.derefs[self.derefs.len() - 1 - back]
+            let (region: through, mutability:) = self.derefs[self.derefs.len() - 1 - back]
             self.regions.outlives(through, region, at)
             if mutability == Mutability.Shared {
                 break
             }
         }
-        (ty: ty, regions: inner)
+        (ty:, regions: inner)
     }
 
     /// A value of the type `ty` goes where a `dyn` or a `fn` hides it, with the regions `dest`.
@@ -506,7 +503,7 @@ impl Borrowck {
             Callee.Item(def: callee, args: generics) => {
                 let signature = program.signature(callee)
                 if program.args.get(generics).is_empty() {
-                    let (ty: _, regions: results) = self.place(dest)
+                    let (regions: results, ..) = self.place(dest)
                     written.push_all(self.regions.listed(results))
                 } else {
                     self.relate_params(heap, signature, generics, args, dest, &mut written, at)
@@ -515,7 +512,7 @@ impl Borrowck {
             },
             // What a closure's function is given after its captures.
             Callee.Fn(fn_ty) => {
-                let (ty: _, regions: results) = self.place(dest)
+                let (regions: results, ..) = self.place(dest)
                 let given = program.given_regions.get(fn_ty.given)
                 for nth in 0..results.len() {
                     if !given.contains(&nth) {
@@ -525,13 +522,13 @@ impl Borrowck {
                 result_borrows(program, fn_ty, 1, &mut sources)
                 self.relate_given(fn_ty, args, results, at)
             },
-            Callee.Instance(value: _) | Callee.Virtual(params: _, ret: _, slot: _) => {
+            Callee.Instance(..) | Callee.Virtual(..) => {
                 panic("a body is checked as it is lowered")
             },
         }
         for source in &sources {
             let arg = self.mir.operands(args)[source.param()]
-            let (ty, regions: arg) = self.operand(arg) else { continue }
+            let (ty:, regions: arg) = self.operand(arg) else { continue }
             let from = Borrowck.source_regions(program, *source, ty, arg)
             for nth in 0..from.len() {
                 let long = self.regions.nth(from, nth)
@@ -554,9 +551,9 @@ impl Borrowck {
         at: Point,
     ) {
         let program = self.program
-        let (ty, regions: called) = self.operand(self.mir.operands(args)[0]) else { return }
+        let (ty:, regions: called) = self.operand(self.mir.operands(args)[0]) else { return }
         let first = match program.types[ty] {
-            TyKind.Ref(mutability: _, pointee: _) => 2_usize,
+            TyKind.Ref(..) => 2_usize,
             _ => 1,
         }
         let variances = given_variances(program, fn_ty)
@@ -595,9 +592,9 @@ impl Borrowck {
         let program = self.program
         self.groups.clear()
         for arg in program.args.get(generics) {
-            let (count, lent) = match *arg {
+            let (count:, lent:) = match *arg {
                 Arg.Ty(ty) => (count: region_count(program, ty), lent: self.lent_in(heap, ty)),
-                Arg.Value(value: _) => (count: 0, lent: Vec.new(heap)),
+                Arg.Value(..) => (count: 0, lent: Vec.new(heap)),
             }
             mut regions = Vec.new(heap)
             for _ in 0..count {
@@ -611,11 +608,11 @@ impl Borrowck {
         self.handed = handed.move()
         for nth in 0..program.ty_lists.get(signature.params).len() {
             let declared = program.ty_lists.get(signature.params)[nth]
-            if let (ty, regions) = self.operand(self.mir.operands(args)[nth]) {
+            if let (ty:, regions:) = self.operand(self.mir.operands(args)[nth]) {
                 self.relate_declared(heap, declared, ty, regions, Side.Argument, at, |_| { })
             }
         }
-        let (ty, regions) = self.place(dest)
+        let (ty:, regions:) = self.place(dest)
         self.relate_declared(
             heap,
             signature.ret,
@@ -653,13 +650,13 @@ impl Borrowck {
         mut next = 0_usize
         declared_regions(program, declared, ty, |region, count| {
             match region {
-                DeclaredRegion.Param(nth: param) => {
+                DeclaredRegion.Param(param) => {
                     let own = &self.groups[param].regions
                     for nth in 0..min(count, own.len()) {
                         found.push(OfRegion(position: next + nth, region: own[nth]))
                     }
                 },
-                DeclaredRegion.Assoc(declared, ty) => {
+                DeclaredRegion.Assoc(declared:, ty:) => {
                     assoc_regions.regions(
                         declared,
                         program,
@@ -698,7 +695,7 @@ impl Borrowck {
         assert_eq(next, regions.len())
         for item in &found {
             let own = self.regions.nth(regions, item.position)
-            let (long, short) = match side {
+            let (long:, short:) = match side {
                 Side.Argument => (long: own, short: item.region),
                 Side.ResultTy => (long: item.region, short: own),
             }
@@ -720,13 +717,13 @@ impl Borrowck {
         regions: PlaceRegions,
     ) -> PlaceRegions {
         let is_reference = match program.types[ty] {
-            TyKind.Ref(mutability: _, pointee: _) => true,
+            TyKind.Ref(..) => true,
             _ => false,
         }
         match source {
-            ResultSource.Borrow(param: _) => regions.first(),
-            ResultSource.Inner(param: _) => if is_reference { regions.inner() } else { regions },
-            ResultSource.Whole(param: _) => regions,
+            ResultSource.Borrow(..) => regions.first(),
+            ResultSource.Inner(..) => if is_reference { regions.inner() } else { regions },
+            ResultSource.Whole(..) => regions,
         }
     }
 
@@ -759,7 +756,7 @@ impl Borrowck {
                 continue
             }
             if self.is_given(nth) {
-                self.know_source(ResultSource.Inner(param: 0), region, &mut known)
+                self.know_source(ResultSource.Inner(0), region, &mut known)
                 continue
             }
             let from = self.hidden_sources(nth).unwrap_or(self.signature.result_from)
@@ -805,18 +802,14 @@ impl Borrowck {
                     if reported.iter().any(|pair| pair.local == local && pair.lent == owner) {
                         continue
                     }
-                    reported.push((local: local, lent: owner))
+                    reported.push((local:, lent: owner))
                     let at = self.location(self.node(self.blame(heap, *long, short)))
                     let stored = self.name(local)
                     errors.push(
                         if owner == RESULT {
-                            SemaError.ResultSource(
-                                at: at,
-                                from: stored,
-                                rule: self.result_rule(short),
-                            )
+                            SemaError.ResultSource(at:, from: stored, rule: self.result_rule(short))
                         } else {
-                            SemaError.OutlivesOwner(at: at, stored: stored, owner: self.name(owner))
+                            SemaError.OutlivesOwner(at:, stored:, owner: self.name(owner))
                         },
                     )
                 }
@@ -826,17 +819,17 @@ impl Borrowck {
         // What a parameter's value refers to, which the body was lent, is stated to outlive
         // nothing but the result, which a caller holds to it. A reference to the value kept in
         // the same place is reported for both.
-        for (param, region: long) in &self.lent {
+        for (param:, region: long) in &self.lent {
             let short = self.kept_by(*long) else { continue }
             let at = self.location(self.node(self.blame(heap, *long, short)))
             let is_reported = errors.iter().any(|error| match *error {
-                SemaError.OutlivesOwner(at: other, stored: _, owner: _) => other == at,
+                SemaError.OutlivesOwner(at: other, ..) => other == at,
                 _ => false,
             })
             if !is_reported {
                 let owner = self.name(self.regions.local_of(short))
                 let stored = self.param_name(*param)
-                errors.push(SemaError.OutlivesOwner(at: at, stored: stored, owner: owner))
+                errors.push(SemaError.OutlivesOwner(at:, stored:, owner:))
             }
         }
     }
@@ -900,7 +893,7 @@ impl Borrowck {
         declared_regions(self.program, hidden.declared, self.signature.ret, |region, count| {
             if Run.new(next, next + count).contains(position) {
                 is_hidden = match region {
-                    DeclaredRegion.Written(hides: _) => false,
+                    DeclaredRegion.Written(..) => false,
                     _ => true,
                 }
             }
@@ -936,8 +929,8 @@ impl Borrowck {
             return ResultRule.Params
         }
         match sources[0] {
-            ResultSource.Borrow(param: 0) => ResultRule.SelfBorrow,
-            ResultSource.Inner(param: 0) => ResultRule.SelfInner,
+            ResultSource.Borrow(0) => ResultRule.SelfBorrow,
+            ResultSource.Inner(0) => ResultRule.SelfInner,
             _ => ResultRule.Params,
         }
     }
@@ -1028,11 +1021,10 @@ impl Borrowck {
                 continue
             }
             match mir.blocks[block].terminator {
-                Terminator.Switch(value, cases: _, otherwise: _) |
-                Terminator.Assert(cond: value, kind: _, next: _) => {
+                Terminator.Switch(value:, ..) | Terminator.Assert(cond: value, ..) => {
                     self.used(at, read(value), state, each)
                 },
-                Terminator.Call(args, dest, callee: _, next: _) => {
+                Terminator.Call(args:, dest:, ..) => {
                     let args = mir.operands(args)
                     for arg in args {
                         self.used(at, read(*arg), state, each)
@@ -1043,7 +1035,7 @@ impl Borrowck {
                         let loan = self.two_phase.get(&holder.place.local) else { continue }
                         assert(mir.projection(holder.place).is_empty())
                         let lent = self.loans[*loan].place
-                        self.used(at, deep(lent, UseKind.Activate(value: *loan)), state, each)
+                        self.used(at, deep(lent, UseKind.Activate(*loan)), state, each)
                         state.activated.insert(*loan)
                     }
                     self.used(at, shallow(dest, UseKind.Assign), state, each)
@@ -1054,7 +1046,7 @@ impl Borrowck {
                     let place = Place.whole(Mir.param(nth))
                     self.used(at, shallow(place, UseKind.End), state, each)
                 },
-                Terminator.Goto(block: _) | Terminator.Drop(place: _, next: _) => { },
+                Terminator.Goto(..) | Terminator.Drop(..) => { },
             }
         }
     }
@@ -1066,8 +1058,8 @@ impl Borrowck {
         state: &mut LoanState,
         mut each: &mut fn(Point, Use, &LoanState),
     ) {
-        let (place, value) = match statement {
-            Statement.Assign(place, value) => (place: place, value: value),
+        let (place:, value:) = match statement {
+            Statement.Assign(place:, value:) => (place:, value:),
             Statement.StorageDead(local) => {
                 let place = Place.whole(local)
                 self.used(at, shallow(place, UseKind.End), state, each)
@@ -1075,50 +1067,50 @@ impl Borrowck {
                 return
             },
             // What is taken apart is moved out of, its parts each by itself.
-            Statement.Deinit(value: place) => {
+            Statement.Deinit(place) => {
                 self.used(at, deep(place, UseKind.Move), state, each)
                 self.kill(place, state)
                 return
             },
-            Statement.StorageLive(local: _) => return,
+            Statement.StorageLive(..) => return,
         }
         match value {
-            Rvalue.Use(value: operand) |
-            Rvalue.Unary(operand, op: _) |
-            Rvalue.Convert(operand, conversion: _, to: _) |
-            Rvalue.Unsize(value: operand) |
-            Rvalue.Pointer(value: operand) |
-            Rvalue.Cast(value: operand) |
-            Rvalue.Address(value: operand) |
-            Rvalue.FromAddress(value: operand) |
-            Rvalue.MeasureOf(pointer: operand, measure: _, ty: _) |
-            Rvalue.Erase(operand, ty: _) => self.used(at, read(operand), state, each),
-            Rvalue.Binary(lhs, rhs, op: _) |
-            Rvalue.Offset(pointer: lhs, count: rhs, step: _) |
+            Rvalue.Use(operand) |
+            Rvalue.Unary(operand:, ..) |
+            Rvalue.Convert(operand:, ..) |
+            Rvalue.Unsize(operand) |
+            Rvalue.Pointer(operand) |
+            Rvalue.Cast(operand) |
+            Rvalue.Address(operand) |
+            Rvalue.FromAddress(operand) |
+            Rvalue.MeasureOf(pointer: operand, ..) |
+            Rvalue.Erase(operand:, ..) => self.used(at, read(operand), state, each),
+            Rvalue.Binary(lhs:, rhs:, ..) |
+            Rvalue.Offset(pointer: lhs, count: rhs, ..) |
             Rvalue.Parts(pointer: lhs, len: rhs) |
             Rvalue.Distance(pointer: lhs, origin: rhs) => {
                 self.used(at, read(lhs), state, each)
                 self.used(at, read(rhs), state, each)
             },
-            Rvalue.Measure(measure: _, ty: _) => { },
-            Rvalue.Aggregate(fields, ty: _) | Rvalue.Variant(fields, ty: _, variant: _) => {
+            Rvalue.Measure(..) => { },
+            Rvalue.Aggregate(fields:, ..) | Rvalue.Variant(fields:, ..) => {
                 for field in self.mir.operands(fields) {
                     self.used(at, read(*field), state, each)
                 }
             },
-            Rvalue.Discriminant(value: place) | Rvalue.Len(value: place) => {
+            Rvalue.Discriminant(place) | Rvalue.Len(place) => {
                 self.used(at, deep(place, UseKind.Read), state, each)
             },
             // The closure is moved where it is, and stays there lent.
-            Rvalue.Own(place: lent, ty: _) => {
-                let kind = UseKind.Lend(value: Mutability.Mutable)
+            Rvalue.Own(place: lent, ..) => {
+                let kind = UseKind.Lend(Mutability.Mutable)
                 self.used(at, deep(lent, kind), state, each)
                 self.used(at, deep(lent, UseKind.Move), state, each)
             },
-            Rvalue.Ref(borrow, place: lent) => {
+            Rvalue.Ref(borrow:, place: lent) => {
                 let kind = match borrow {
-                    Borrow.Shared => UseKind.Lend(value: Mutability.Shared),
-                    Borrow.Mutable => UseKind.Lend(value: Mutability.Mutable),
+                    Borrow.Shared => UseKind.Lend(Mutability.Shared),
+                    Borrow.Mutable => UseKind.Lend(Mutability.Mutable),
                     Borrow.TwoPhase => UseKind.Reserve,
                 }
                 self.used(at, deep(lent, kind), state, each)
@@ -1128,7 +1120,7 @@ impl Borrowck {
         self.kill(place, state)
         // A place behind a pointer is lent with no loan.
         match value {
-            Rvalue.Ref(borrow: _, place: _) | Rvalue.Own(place: _, ty: _) => {
+            Rvalue.Ref(..) | Rvalue.Own(..) => {
                 if let loan = self.loan_at.get(&self.points.index(at)) {
                     state.in_scope.insert(*loan)
                     state.activated.remove(*loan)
@@ -1183,12 +1175,12 @@ impl Borrowck {
         if shared < min(lent.len(), used.len()) {
             let overlaps = match (left: lent[shared], shared: used[shared]) {
                 (
-                    left: Projection.VariantField(variant: a, field: _),
-                    shared: Projection.VariantField(variant: b, field: _),
+                    left: Projection.VariantField(variant: a, ..),
+                    shared: Projection.VariantField(variant: b, ..),
                 ) => a != b,
                 (
-                    left: Projection.Index(value: _) | Projection.Range(start: _, end: _),
-                    shared: Projection.Index(value: _) | Projection.Range(start: _, end: _),
+                    left: Projection.Index(..) | Projection.Range(..),
+                    shared: Projection.Index(..) | Projection.Range(..),
                 ) => true,
                 _ => false,
             }
@@ -1201,10 +1193,10 @@ impl Borrowck {
 
     /// Whether a loan that may be in use forbids a use of a place.
     fn forbids(self: &Self, loan: Id[Loan], used: Use, state: &LoanState) -> bool {
-        if used.kind == UseKind.Activate(value: loan) {
+        if used.kind == UseKind.Activate(loan) {
             return false
         }
-        let Loan(place, borrow, at: _, region: _) = self.loans[loan]
+        let Loan(place:, borrow:, ..) = self.loans[loan]
         if !self.conflicts(place, used.place, used.depth) {
             return false
         }
@@ -1214,9 +1206,9 @@ impl Borrowck {
             Borrow.TwoPhase => state.activated.contains(loan),
         }
         match used.kind {
-            UseKind.Read | UseKind.Lend(value: Mutability.Shared) | UseKind.Reserve => is_mutable,
-            UseKind.Lend(value: Mutability.Mutable) |
-            UseKind.Activate(value: _) |
+            UseKind.Read | UseKind.Lend(Mutability.Shared) | UseKind.Reserve => is_mutable,
+            UseKind.Lend(Mutability.Mutable) |
+            UseKind.Activate(..) |
             UseKind.Assign |
             UseKind.Move |
             UseKind.End => true,
@@ -1245,7 +1237,7 @@ impl Borrowck {
                 }
                 let node = self.node_of_use(at, used)
                 if !reported.iter().any(|one| one.node == node && one.loan == loan) {
-                    reported.push((node: node, loan: loan))
+                    reported.push((node:, loan:))
                     errors.push(
                         SemaError.LentConflict(
                             at: self.location(node),
@@ -1271,17 +1263,17 @@ impl Borrowck {
         let is_temporary = place.local.index() > self.mir.param_count &&
             self.mir.locals[place.local].name.is_none()
         let ended = if is_temporary {
-            Ended.Statement(at: self.location(self.node(at)))
+            Ended.Statement(self.location(self.node(at)))
         } else {
-            Ended.Scope(at: self.end_location(self.node(at)))
+            Ended.Scope(self.end_location(self.node(at)))
         }
-        SemaError.EndedWhileLent(lent: self.lent(loan), ended: ended, outlived: outlived)
+        SemaError.EndedWhileLent(lent: self.lent(loan), ended:, outlived:)
     }
 
     /// The node a use of a place is written as.
     fn node_of_use(self: &Self, at: Point, used: Use) -> NodeId {
         match used.kind {
-            UseKind.Activate(value: own) => {
+            UseKind.Activate(own) => {
                 let own = self.loans[own]
                 self.lowered.find_read(own.at, own.place) else self.node(own.at)
             },
@@ -1292,7 +1284,7 @@ impl Borrowck {
 
     /// A loan as an error names it.
     fn lent(self: &Self, loan: Id[Loan]) -> Lent {
-        let Loan(place, borrow, at, region: _) = self.loans[loan]
+        let Loan(place:, borrow:, at:, ..) = self.loans[loan]
         Lent(
             place: match self.lowered.find_read(at, place) {
                 Some(node) => Some(self.location(node)),
@@ -1331,20 +1323,20 @@ impl Borrowck {
 
 /// A use of a place and of what is reached through it.
 fn deep(place: Place, kind: UseKind) -> Option[Use] {
-    Some(Use(place: place, depth: Depth.Deep, kind: kind))
+    Some(Use(place:, depth: Depth.Deep, kind:))
 }
 
 /// A use of a place alone.
 fn shallow(place: Place, kind: UseKind) -> Option[Use] {
-    Some(Use(place: place, depth: Depth.Shallow, kind: kind))
+    Some(Use(place:, depth: Depth.Shallow, kind:))
 }
 
 /// The use an operand is of its place, where it has one.
 fn read(operand: Operand) -> Option[Use] {
     match operand {
-        Operand.Copy(value: place) => deep(place, UseKind.Read),
-        Operand.Move(value: place) => deep(place, UseKind.Move),
-        Operand.Const(value: _) | Operand.Global(global: _) => None,
+        Operand.Copy(place) => deep(place, UseKind.Read),
+        Operand.Move(place) => deep(place, UseKind.Move),
+        Operand.Const(..) | Operand.Global(..) => None,
     }
 }
 
@@ -1352,9 +1344,8 @@ fn read(operand: Operand) -> Option[Use] {
 fn access(kind: UseKind) -> Access {
     match kind {
         UseKind.Read => Access.Read,
-        UseKind.Lend(value: Mutability.Shared) => Access.Lend,
-        UseKind.Lend(value: Mutability.Mutable) | UseKind.Reserve | UseKind.Activate(value: _) =>
-            Access.LendMut,
+        UseKind.Lend(Mutability.Shared) => Access.Lend,
+        UseKind.Lend(Mutability.Mutable) | UseKind.Reserve | UseKind.Activate(..) => Access.LendMut,
         UseKind.Assign => Access.Assign,
         UseKind.Move => Access.Move,
         UseKind.End => panic("an end is an error of its own"),

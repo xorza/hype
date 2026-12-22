@@ -28,10 +28,10 @@ pub struct DataRelocation {
 
 @derive(Copy, Eq)
 pub enum SymbolRef {
-    Function { id: Id[Function] },
-    Datum { id: Id[Datum] },
+    Function(id: Id[Function]),
+    Datum(id: Id[Datum]),
     /// The eight bytes that hold the address of a function of the system's library.
-    Import { id: Id[Import] },
+    Import(id: Id[Import]),
 }
 
 /// How an instruction holds an address, in four of its bytes: aarch64's named as its ELF
@@ -111,7 +111,7 @@ fn patches(
     place: usize,
     cases: &[(target: usize, patched: Option[u32])],
 ) {
-    for (target, patched) in cases {
+    for (target:, patched:) in cases {
         let expected = match *patched {
             Some(patched) => Ok(patched),
             None => Err(LinkError.TooLarge),

@@ -81,13 +81,13 @@ struct Added {
 impl Elaborator {
     /// The body with every drop decided.
     pub fn run(program: &mut Program, mir: Mir, flow: &Dataflow) -> Mir {
-        let on = program.values.intern(Value.Bool(value: true))
-        let off = program.values.intern(Value.Bool(value: false))
+        let on = program.values.intern(Value.Bool(true))
+        let off = program.values.intern(Value.Bool(false))
         let bool_ty = program.types.intern(TyKind.Bool)
         let block_count = mir.blocks.len()
         mut elaborator = Elaborator(
-            program: program,
-            flow: flow,
+            program:,
+            flow:,
             mir: mir.move(),
             steps: Vec.new(program.heap),
             runs: Vec.filled(program.heap, block_count, Run.new(0, 0)),
@@ -101,8 +101,8 @@ impl Elaborator {
             cases: SliceInterner.new(program.heap),
             case_list: Vec.new(program.heap),
             projection: Vec.new(program.heap),
-            on: on,
-            off: off,
+            on:,
+            off:,
         )
         elaborator.decide(program.heap)
         for each in 0..flow.paths.len() {
@@ -124,7 +124,7 @@ impl Elaborator {
         for block in self.mir.blocks.ids() {
             self.numbers.push(Id[Block].new(self.kept_count))
             match self.mir.blocks[block].terminator {
-                Terminator.Drop(place, next) => {
+                Terminator.Drop(place:, next:) => {
                     assert_eq(next.index(), block.index() + 1)
                     let start = self.steps.len()
                     let found = flow.paths.find(&self.mir, place)
@@ -135,7 +135,7 @@ impl Elaborator {
                     } else {
                         // A field nothing moves, or what a reference refers to, holds its value
                         // wherever the place it is in is written to.
-                        self.steps.push(Step(place: place, flag: None))
+                        self.steps.push(Step(place:, flag: None))
                     }
                     let run = Run.new(start, self.steps.len())
                     let is_gone = run.is_empty()
@@ -166,14 +166,14 @@ impl Elaborator {
             return
         }
         if !paths.with_inner(path).any(|inner| state.maybe_uninit.contains(inner)) {
-            self.steps.push(Step(place: place, flag: None))
+            self.steps.push(Step(place:, flag: None))
             return
         }
         // An enum is ended whole: what a pattern takes out of it, it takes apart before
         // anything ends, so its parts lack their values together.
         if paths.with_inner(path).count() == 1 || is_enum(self.program, ty) {
             self.flagged.insert(path)
-            self.steps.push(Step(place: place, flag: Some(path)))
+            self.steps.push(Step(place:, flag: Some(path)))
             return
         }
         // Some of its parts may hold a value and some none: each field for itself. One that
@@ -186,14 +186,14 @@ impl Elaborator {
                 continue
             }
             let place = self.field(place, field)
-            if let inner = paths.field(path, Projection.Field(value: field)) {
+            if let inner = paths.field(path, Projection.Field(field)) {
                 self.decide_path(inner, place, field_ty, state)
             } else if holds {
                 if lacks {
                     self.flagged.insert(path)
                 }
                 let flag = lacks.then(|| path)
-                self.steps.push(Step(place: place, flag: flag))
+                self.steps.push(Step(place:, flag:))
             }
         }
     }
@@ -202,7 +202,7 @@ impl Elaborator {
     fn field(self: &mut Self, of: Place, field: usize) -> Place {
         self.projection.clear()
         self.projection.push_all(self.mir.projection(of))
-        self.projection.push(Projection.Field(value: field))
+        self.projection.push(Projection.Field(field))
         Place(local: of.local, projection: self.mir.projections.intern(self.projection.as_slice()))
     }
 
@@ -221,8 +221,8 @@ impl Elaborator {
         for inner in self.flow.paths.with_inner(path) {
             if let flag = self.flag(inner) {
                 let flag = Place.whole(flag)
-                let value = Rvalue.Use(value: Operand.Const(value: value))
-                self.statements.push(Statement.Assign(place: flag, value: value))
+                let value = Rvalue.Use(Operand.Const(value))
+                self.statements.push(Statement.Assign(place: flag, value:))
                 self.nodes.push(node)
             }
         }
@@ -232,18 +232,18 @@ impl Elaborator {
     fn follow(self: &mut Self, effect_def: Effect, node: NodeId) {
         let paths = &self.flow.paths
         match effect_def {
-            Effect.Move(value: place) | Effect.Deinit(value: place) => {
+            Effect.Move(place) | Effect.Deinit(place) => {
                 let moved = paths.find(&self.mir, place).path
                 self.set_flags(moved, false, node)
             },
-            Effect.Write(value: place) => {
+            Effect.Write(place) => {
                 let found = paths.find(&self.mir, place)
                 if found.is_exact {
                     self.set_flags(found.path, true, node)
                 }
             },
             // A drop's flags are `false` after every step of it.
-            Effect.Read(value: _) | Effect.Drop(value: _) => { },
+            Effect.Read(..) | Effect.Drop(..) => { },
         }
     }
 
@@ -263,7 +263,7 @@ impl Elaborator {
         mut results = Vec.filled(heap, block_count, None)
         for block in &self.mir.blocks {
             match block.terminator {
-                Terminator.Call(dest, next, callee: _, args: _) => {
+                Terminator.Call(dest:, next:, ..) => {
                     let slot = &mut results[next.index()]
                     assert(slot.is_none())
                     *slot = Some(dest)
@@ -277,7 +277,7 @@ impl Elaborator {
         mut effects = Vec.new(heap)
         for id in self.mir.blocks.ids() {
             let slot = id.index()
-            let Block(statements: run, terminator, node) = self.mir.blocks[id]
+            let Block(statements: run, terminator:, node:) = self.mir.blocks[id]
             if id == ENTRY {
                 // The flags are locals too, after the ones the paths are of.
                 for each in 0..self.flow.paths.local_count() {
@@ -287,7 +287,7 @@ impl Elaborator {
                 }
             }
             if let dest = results[slot] {
-                self.follow(Effect.Write(value: dest), node)
+                self.follow(Effect.Write(dest), node)
             }
             for at in self.mir.points_of(id) {
                 effects.clear()
@@ -297,7 +297,7 @@ impl Elaborator {
                     // is there when it returns.
                     for effect_def in &effects {
                         if (match *effect_def {
-                            Effect.Move(value: _) => true,
+                            Effect.Move(..) => true,
                             _ => false,
                         }) {
                             self.follow(*effect_def, node)
@@ -314,8 +314,8 @@ impl Elaborator {
                 }
             }
             let terminator = match terminator {
-                Terminator.Goto(block: target) => Terminator.Goto(block: self.number(target)),
-                Terminator.Switch(value, cases, otherwise) => {
+                Terminator.Goto(target) => Terminator.Goto(self.number(target)),
+                Terminator.Switch(value:, cases:, otherwise:) => {
                     self.case_list.clear()
                     for case in self.mir.cases(cases) {
                         self.case_list.push(
@@ -323,18 +323,18 @@ impl Elaborator {
                         )
                     }
                     Terminator.Switch(
-                        value: value,
+                        value:,
                         cases: self.cases.intern(self.case_list.as_slice()),
                         otherwise: self.number(otherwise),
                     )
                 },
-                Terminator.Call(callee, args, dest, next) => Terminator.Call(
-                    callee: callee,
-                    args: args,
-                    dest: dest,
+                Terminator.Call(callee:, args:, dest:, next:) => Terminator.Call(
+                    callee:,
+                    args:,
+                    dest:,
                     next: self.number(next),
                 ),
-                Terminator.Drop(place, next) => {
+                Terminator.Drop(place:, next:) => {
                     let steps = self.runs[slot]
                     if steps.is_empty() {
                         continue
@@ -343,30 +343,26 @@ impl Elaborator {
                     let path = found.is_exact.then(|| found.path)
                     self.steps_to(steps, path, self.number(next), node)
                 },
-                Terminator.Assert(cond, kind, next) => Terminator.Assert(
-                    cond: cond,
-                    kind: kind,
+                Terminator.Assert(cond:, kind:, next:) => Terminator.Assert(
+                    cond:,
+                    kind:,
                     next: self.number(next),
                 ),
                 Terminator.Return => Terminator.Return,
             }
             let end = self.statements.len()
-            blocks
-                .push(Block(statements: Run.new(start, end), terminator: terminator, node: node))
-                .drop()
+            blocks.push(Block(statements: Run.new(start, end), terminator:, node:)).drop()
             start = end
         }
         assert_eq(blocks.len(), self.kept_count)
 
         for nth in 0..self.added.len() {
-            let Added(cleared, terminator, node) = self.added[nth]
+            let Added(cleared:, terminator:, node:) = self.added[nth]
             if let path = cleared {
                 self.set_flags(path, false, node)
             }
             let end = self.statements.len()
-            blocks
-                .push(Block(statements: Run.new(start, end), terminator: terminator, node: node))
-                .drop()
+            blocks.push(Block(statements: Run.new(start, end), terminator:, node:)).drop()
             start = end
         }
         self.mir.blocks = blocks.move()
@@ -394,25 +390,25 @@ impl Elaborator {
         }
         let cleared = if has_flag { path } else { None }
         mut after = if cleared.is_some() {
-            self.add(Added(cleared: cleared, terminator: Terminator.Goto(block: next), node: node))
+            self.add(Added(cleared:, terminator: Terminator.Goto(next), node:))
         } else {
             next
         }
         // From the last step back: each goes on to the one after it.
         for back in 0..steps.len() {
             let nth = steps.end() - 1 - back
-            let Step(place, flag) = self.steps[nth]
-            let drop = Terminator.Drop(place: place, next: after)
+            let Step(place:, flag:) = self.steps[nth]
+            let drop = Terminator.Drop(place:, next: after)
             let terminator = match flag {
                 None => drop,
                 Some(flag) => {
                     let flag = self.flag(flag)
                     let flag = flag else { panic("a path a step reads the flag of has one") }
-                    let dropped = self.add(Added(cleared: None, terminator: drop, node: node))
+                    let dropped = self.add(Added(cleared: None, terminator: drop, node:))
                     let cases = self.cases.intern(&[Case(value: 0, target: after)])
                     Terminator.Switch(
-                        value: Operand.Copy(value: Place.whole(flag)),
-                        cases: cases,
+                        value: Operand.Copy(Place.whole(flag)),
+                        cases:,
                         otherwise: dropped,
                     )
                 },
@@ -420,7 +416,7 @@ impl Elaborator {
             if nth == steps.start() {
                 return terminator
             }
-            after = self.add(Added(cleared: None, terminator: terminator, node: node))
+            after = self.add(Added(cleared: None, terminator:, node:))
         }
         panic("a `Drop` that stays has a first step")
     }

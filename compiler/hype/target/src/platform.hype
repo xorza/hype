@@ -33,7 +33,7 @@ impl Target {
             "windows" => Os.Windows,
             _ => return None,
         }
-        Some(Target(arch: arch, os: os))
+        Some(Target(arch:, os:))
     }
 }
 

@@ -556,7 +556,7 @@ fn a_manifest_with_a_syntax_error_is_none() {
         "unsafe = true false",
         "name \"a.b\"",
         "members []",
-        "dependencies = (a: (path: ))",
+        "dependencies = (a: (path: \"b\" c))",
     ] {
         assert_eq!(Ast::parse_manifest(text).errors().len(), 1, "{text}");
         let errors = |errors: Vec<ManifestError>| {

@@ -30,6 +30,9 @@ fn get(map: &Map, key: &Str) -> &Value from map
   [Gleam](https://gleam.run/news/supercharged-labels/). A value and its pattern are then one text. Refused: `Rect(w, h)`
   for both, where a value reads as a call; no `..`, where 692 patterns name every field to use none; today's `Rect(h, w)`
   in a pattern alone, which reads as positions and is none. Cost: a field added is not seen where a `..` stands.
+- **`..` stands for no field private to another module**, so a must-close value is still taken apart by its own module alone.
+  Refused: Rust's `..`, which hides [private fields](https://doc.rust-lang.org/error_codes/E0451.html) too: with it a file
+  could be taken apart anywhere and left open. It can be allowed later, and not taken back.
 - **`x is pattern` is a `bool`, and what it binds holds after `&&` and in the branch**, in an `if` and a `while`. It takes the
   place of `if let`, a second way to say `is Some(p)`. Refused: a test that binds nothing, where any variant but an
   `Option`'s and a `Result`'s takes a `match` to open; `if let` with any pattern, by which `if let p = find(id)` means two
@@ -101,8 +104,7 @@ fn get(map: &Map, key: &Str) -> &Value from map
 ## What it takes back in `DESIGN.md`
 
 `if let`; no guards; an `assert` that looks into its comparison; a bare `uses Net` as an error; `else` for a `Result`; no text in a
-substitution; no positional form of a variant, `Some`, `Ok` and `Err` aside; a `Show` of an `Option` as `Some(value: 3)`; "there
-is no lifetime syntax", which `from` narrows to no lifetime names.
+substitution; "there is no lifetime syntax", which `from` narrows to no lifetime names.
 
 ## Plan
 
@@ -110,8 +112,6 @@ The compiler in Hype is to use these forms, so the one in Rust learns them too, 
 compilers take the new form beside the old, a rewrite over the tree changes the library, the compiler, the examples and the
 cases of `tests/`, and the old form goes, with its error naming the new one. The grammars in `editors/` follow in the same step.
 
-- [ ] **1. Values and patterns**: `w:`, `..`, a variant of one field, variants declared in parentheses. First, as each later step
-  writes patterns.
 - [ ] **2. `is`**, in an `if`, a `while` and any condition; `if let` goes.
 - [ ] **3. `match`**: several values, `.Circle`, guards, enums that grow. The check that every case is covered changes once.
 - [ ] **4. Errors**: `else` and `catch` parted, `unwrap_or` and `return Err(…)` gone.

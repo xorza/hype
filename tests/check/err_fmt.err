@@ -49,9 +49,9 @@ struct Kept { text: Fmt }
 src/main.hype:33:24: error: a `Fmt` refers to the values of its literal and is held in no field: a `String` keeps the text
 struct Nested { texts: (all: &[Fmt], n: i32) }
                        ^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:34:27: error: a `Fmt` refers to the values of its literal and is held in no field: a `String` keeps the text
-enum Held { Text { value: Fmt } }
-                          ^^^
+src/main.hype:34:25: error: a `Fmt` refers to the values of its literal and is held in no field: a `String` keeps the text
+enum Held { Text(value: Fmt) }
+                        ^^^
 src/main.hype:38:16: error: `"${n}"` ends while a reference to it is still used
     let text = "${n}"
                ^^^^^^

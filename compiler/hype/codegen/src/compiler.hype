@@ -46,7 +46,7 @@ impl[M: MacroAssembler + Send] Compiler[M] {
             writers.push(Writer[M].new(heap))
         }
         Compiler(
-            system: system,
+            system:,
             parts: M.parts(heap, system),
             symbols: Symbols.new(heap),
             writers: writers.move(),
@@ -87,7 +87,7 @@ impl[M: MacroAssembler + Send] Compiler[M] {
     fn write(self: &mut Self, program: &Program, entry: Id[Instance])
             uses impl Threads {
         let items = self.symbols.waiting()
-        let job = Job(program: program, entry: entry, system: self.system, parts: &self.parts)
+        let job = Job(program:, entry:, system: self.system, parts: &self.parts)
         let count = min(1 + items.len() / FUNCTIONS_PER_WRITER, WRITERS_MAX)
         let writers = &mut self.writers.as_mut_slice()[0..count]
         let next = Atomic.new(0_usize)
@@ -100,7 +100,7 @@ impl[M: MacroAssembler + Send] Compiler[M] {
         for writer in 0..count {
             let functions = self.writers[writer].functions.as_slice()
             for index in 0..functions.len() {
-                self.places[functions[index].nth] = Place(writer: writer, index: index)
+                self.places[functions[index].nth] = Place(writer:, index:)
             }
         }
     }
@@ -134,7 +134,7 @@ impl[M: MacroAssembler + Send] Compiler[M] {
         for link in &writer.links.as_slice()[from.links..to.links] {
             let target = self.resolved[link.target.index() - from.names]
             self.symbols.object.add_relocation(
-                Relocation(offset: start + link.at, kind: link.kind, target: target),
+                Relocation(offset: start + link.at, kind: link.kind, target:),
             )
         }
         Ok(())

@@ -46,7 +46,7 @@ fn calls() {
     self.program.types.intern(TyKind.Ref(mutability: Mutability.Shared, pointee: a_type_of_it, more: x))
     unsafe { self.start.add(at).read() }.drop()
     Self(comptime for f in T.fields { f.name: Vec.new(heap) })
-    Self(net_id: net_id, comptime for f in T.fields { f.name: Vec.new(heap) }, dirty: true)
+    Self(net_id:, comptime for f in T.fields { f.name: Vec.new(heap) }, dirty: true)
     Self(comptime for f in T.fields { f.name: a_function_with_a_long_name(heap, value.get(f).move()), })
 }
 fn arrays() {

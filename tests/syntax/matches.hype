@@ -1,14 +1,18 @@
 fn f() {
     let area = match shape {
         Shape.Circle(r) => 3.14 * r * r,
-        Shape.Rect(w, h) => w * h,
+        Shape.Rect(w:, h:) => w * h,
         Shape.Empty => 0.0,
+        // Fields left out: every one, the rest, and those of a tuple.
+        Shape.Rect(..) | Shape.Rect(w: 1, ..,) => 1,
+        (..) => 2,
+        (a:, ..) => 3
     }
     match x {
         0 | 1 => "low",
         _ => "high"
     }
-    match pair { (a, mut b) => a, Some(Shape.Circle(r)) => r, 'c' => 1, "s" => 2, true => 3 }
+    match pair { (a:, b: mut b) => a, Some(Shape.Circle(r)) => r, 'c' => 1, "s" => 2, true => 3 }
     match x {
     }
     match x {

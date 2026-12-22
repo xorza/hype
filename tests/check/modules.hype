@@ -13,7 +13,7 @@ fn main() {
 pub struct Player { pub id: u32, hp: i32 }
 
 pub fn spawn(id: u32) -> Player {
-    Player(id: id, hp: full())
+    Player(id:, hp: full())
 }
 
 fn full() -> i32 { 100 }

@@ -1,4 +1,4 @@
-Number(cause: NotANumber(at: 0))
+Number(NotANumber(0))
 0
 no side
 --- status 0

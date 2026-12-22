@@ -19,7 +19,7 @@ pub struct Session { heap: Heap, pub program: Program }
 impl Session {
     /// A session of a program compiled for `target`.
     pub fn new(heap: Heap, target: Target) -> Session {
-        Session(heap: heap, program: Program.new(heap, target))
+        Session(heap:, program: Program.new(heap, target))
     }
 
     /// Reads the packages in the folders `built`, and every package they depend on.

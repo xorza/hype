@@ -131,6 +131,10 @@ impl Resolver<'_> {
                 let found = match read {
                     "name" => Some(Reflected::Text(self.program.variant_symbol(of, nth))),
                     "fields" => Some(Reflected::Fields(FieldsIn::Variant { of, nth })),
+                    "has_one_field" => {
+                        let fields = self.program.variant_fields(of, nth);
+                        Some(Reflected::Bool(fields.len() == 1))
+                    }
                     _ => None,
                 };
                 (Reflecting::Variant, found)

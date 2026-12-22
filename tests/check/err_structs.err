@@ -22,10 +22,10 @@ src/main.hype:15:13: error: the field `x` is missing
 src/main.hype:15:13: error: the field `y` is missing
     let b = Point()
             ^^^^^^^
-src/main.hype:16:19: error: each field is written with its name, as `x: 0`
+src/main.hype:16:19: error: each field is written with its name, as `x: 0`, and `x:` is short for `x: x`
     let c = Point(1, 2)
                   ^
-src/main.hype:16:22: error: each field is written with its name, as `x: 0`
+src/main.hype:16:22: error: each field is written with its name, as `x: 0`, and `x:` is short for `x: x`
     let c = Point(1, 2)
                      ^
 src/main.hype:17:31: error: `Point` has no field `z`

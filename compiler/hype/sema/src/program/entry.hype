@@ -64,7 +64,7 @@ enum EntryResult {
     /// Nothing, or a `u8` of a `main`.
     Status,
     /// A `Result` of either, whose `Err` is of the type `error`.
-    Fallible { error: Id[TyKind] },
+    Fallible(error: Id[TyKind]),
 }
 
 /// The error a `main` or a test returns, by a reference to it, `error`, and as a `&dyn Show`,
@@ -89,10 +89,10 @@ pub fn entries(program: &mut Program) {
         }
         if written_generic_count(program, def) != 0 {
             let at = program.def_location(def)
-            program.errors.push(SemaError.GenericMain(at: at))
+            program.errors.push(SemaError.GenericMain(at))
             continue
         }
-        let (instance, result: ends) = entry_instance(program, Entry.Main, def) else { continue }
+        let (instance:, result: ends) = entry_instance(program, Entry.Main, def) else { continue }
         program.packages[package].entry = Some(instance)
         match ends {
             Some(EntryResult.Fallible(error)) => {
@@ -112,14 +112,14 @@ pub fn entries(program: &mut Program) {
         let package = program.modules[program.defs[def].module].package
         let made = entry_instance(program, Entry.Test, def)
         match made {
-            Some((instance: instance, result: Some(ends))) => {
+            Some((instance:, result: Some(ends))) => {
                 if program.errors.is_empty() && program.packages[package].role == Role.Built {
                     let error = match ends {
                         EntryResult.Status => None,
                         EntryResult.Fallible(error) => Some(error),
                     }
                     let start = start(program, Entry.Test, instance, error)
-                    runs.push((package: package, run: TestRun(def: def, start: start)))
+                    runs.push((package:, run: TestRun(def:, start:)))
                 }
             },
             _ => { },
@@ -157,8 +157,8 @@ fn executable_of_nothing(program: &mut Program, package: Id[Package]) {
     let file = package.manifest_file
     if let manifest = package.manifest() {
         if let span = manifest.executable_at() {
-            let at = Location(file: file, span: span)
-            program.errors.push(SemaError.ExecutableOfNothing(at: at))
+            let at = Location(file:, span:)
+            program.errors.push(SemaError.ExecutableOfNothing(at))
         }
     }
 }
@@ -173,7 +173,7 @@ fn entry_instance(
     let at = program.def_location(def)
     // One that could not be read is reported as that.
     let signature = match program.signatures[def] {
-        Lazy.Done(value: Ok(signature)) => signature,
+        Lazy.Done(Ok(signature)) => signature,
         _ => { return None },
     }
     let heap = program.lang.get(LangItem.Heap)
@@ -181,25 +181,25 @@ fn entry_instance(
     let params = &program.ty_lists.get(signature.params)[0..written]
     let is_taken = params.len() <= 1 &&
         params.iter().all(|param| match program.types[*param] {
-            TyKind.Adt(def, args: _) => Some(def) == heap,
+            TyKind.Adt(def:, ..) => Some(def) == heap,
             _ => false,
         })
     let ends = entry_result(program, entry, signature.ret)
     if (!is_taken || ends.is_none()) {
-        program.errors.push(SemaError.EntrySignature(entry: entry, at: at))
+        program.errors.push(SemaError.EntrySignature(entry:, at:))
     }
     match ends {
         Some(EntryResult.Fallible(error)) => { entry_error(program, entry, error, at) },
         _ => { },
     }
     let args = default_implementations(program, entry, signature, at)?
-    let instance = program.instances.intern(Instance(def: def, args: args))
+    let instance = program.instances.intern(Instance(def:, args:))
     // One with an error has no body, and is reported.
     if args != NO_ARGS && program.generic_mirs.contains(&def) && !program.mirs.contains(&instance) {
         let made = instantiate(program, instance)
         made else { panic("its generic body is kept") }
     }
-    Some((instance: instance, result: ends))
+    Some((instance:, result: ends))
 }
 
 /// The type of the default implementation of each effect `entry` uses, of `signature`, as the
@@ -213,18 +213,18 @@ fn default_implementations(
     mut args = Vec.new(program.heap)
     mut is_whole = true
     for nth in 0..program.effects.get(signature.effects).len() {
-        let UsedEffect(def: effect_def, passing) = program.effects.get(signature.effects)[nth]
+        let UsedEffect(def: effect_def, passing:) = program.effects.get(signature.effects)[nth]
         if passing == Passing.Dyn {
-            program.errors.push(SemaError.EntryDyn(entry: entry, effect_def: effect_def, at: at))
+            program.errors.push(SemaError.EntryDyn(entry:, effect_def:, at:))
             is_whole = false
             continue
         }
         if let block = program.effect_defaults.get(&effect_def) {
             let header = program.impls[*block].header()
             let header = header else { panic("a default's header was read") }
-            args.push(Arg.Ty(ty: self_arg(program, header)))
+            args.push(Arg.Ty(self_arg(program, header)))
         } else {
-            program.errors.push(SemaError.EntryEffect(entry: entry, effect_def: effect_def, at: at))
+            program.errors.push(SemaError.EntryEffect(entry:, effect_def:, at:))
             is_whole = false
         }
     }
@@ -236,15 +236,15 @@ fn entry_result(program: &mut Program, entry: Entry, ret: Id[TyKind]) -> Option[
     if is_status(program, entry, ret) {
         return Some(EntryResult.Status)
     }
-    let (def, args) = match program.types[ret] {
-        TyKind.Adt(def, args) => (def: def, args: args),
+    let (def:, args:) = match program.types[ret] {
+        TyKind.Adt(def:, args:) => (def:, args:),
         _ => { return None },
     }
     if program.lang.get(LangItem.ResultTy) != Some(def) {
         return None
     }
     let error = args_ty(program, args, 1)
-    is_status(program, entry, args_ty(program, args, 0)).then(|| EntryResult.Fallible(error: error))
+    is_status(program, entry, args_ty(program, args, 0)).then(|| EntryResult.Fallible(error))
 }
 
 /// Holds the type of the error of an `entry` to what ends a run with one: it is shown, and
@@ -253,19 +253,19 @@ fn entry_error(program: &mut Program, entry: Entry, ty: Id[TyKind], at: Location
     let listed = [LangItem.Show, LangItem.MainFailed]
     for item in &listed {
         if program.lang.get(*item).is_none() {
-            let by = LangUse.EntryError(entry: entry)
-            program.errors.push(SemaError.LangMissing(item: *item, by: by, at: at))
+            let by = LangUse.EntryError(entry)
+            program.errors.push(SemaError.LangMissing(item: *item, by:, at:))
             return
         }
     }
     if is_must_close(program, ty) {
-        program.errors.push(SemaError.EntryErrorKept(entry: entry, ty: ty, at: at))
+        program.errors.push(SemaError.EntryErrorKept(entry:, ty:, at:))
         return
     }
     let def = program.lang.get(LangItem.Show) else { panic("found above") }
-    let args = program.args.intern(&[Arg.Ty(ty: ty)])
-    if solve(program, TraitRef(def: def, args: args), Run.new(0, 0)).is_err() {
-        program.errors.push(SemaError.EntryErrorHidden(entry: entry, ty: ty, at: at))
+    let args = program.args.intern(&[Arg.Ty(ty)])
+    if solve(program, TraitRef(def:, args:), Run.new(0, 0)).is_err() {
+        program.errors.push(SemaError.EntryErrorHidden(entry:, ty:, at:))
     }
 }
 
@@ -282,7 +282,7 @@ pub fn start(
             let show = program.lang.get(LangItem.Show)
             let shown = program.types.intern(
                 TyKind.Dyn(
-                    dyn_ty: DynTy(
+                    DynTy(
                         def: show else { panic("an error is shown by it") },
                         args: NO_ARGS,
                         threads: NO_THREADS,
@@ -295,7 +295,7 @@ pub fn start(
             let shown = program.types.intern(
                 TyKind.Ref(mutability: Mutability.Shared, pointee: shown),
             )
-            StartError(error: error, shown: shown)
+            StartError(error:, shown:)
         }),
         None => None,
     }
@@ -313,7 +313,7 @@ pub fn start(
 
 /// Whether what an entry returns says by itself how the program ends.
 fn is_status(program: &mut Program, entry: Entry, ty: Id[TyKind]) -> bool {
-    let u8_ty = program.types.intern(TyKind.Int(ty: U8))
+    let u8_ty = program.types.intern(TyKind.Int(U8))
     program.types[ty] == TyKind.Unit || entry == Entry.Main && ty == u8_ty
 }
 
@@ -326,15 +326,15 @@ fn start_tests(program: &mut Program, runs: &[TestRun]) -> Option[Tests] {
         if program.lang.get(*item).is_none() {
             let by = LangUse.Test
             let at = program.def_location(at)
-            program.errors.push(SemaError.LangMissing(item: *item, by: by, at: at))
+            program.errors.push(SemaError.LangMissing(item: *item, by:, at:))
             return None
         }
     }
     mut tests = Vec.new(program.heap)
-    for TestRun(def, start) in runs {
+    for TestRun(def:, start:) in runs {
         tests.push({
             let name = String.from(program.heap, def_path(program, *def))
-            let name = Value.Text(value: program.symbols.intern(name.as_str()))
+            let name = Value.Text(program.symbols.intern(name.as_str()))
             (name: program.values.intern(name), instance: *start)
         })
     }
@@ -345,19 +345,19 @@ fn start_tests(program: &mut Program, runs: &[TestRun]) -> Option[Tests] {
     for run in runs {
         defs.push(run.def)
     }
-    Some(Tests(defs: defs.move(), entry: entry))
+    Some(Tests(defs: defs.move(), entry:))
 }
 
 /// Declares the function `name` of the compiler's own, written where `at` is, that takes
 /// nothing, returns a status and has the body `mir`.
 fn push_start(program: &mut Program, name: Id[Str], at: Id[Def], mir: Mir) -> Id[Instance] {
-    let Def(module, node, kind: _, name: _, visibility: _, parent: _) = program.defs[at]
+    let Def(module:, node:, ..) = program.defs[at]
     let def = program.push_def(
         Def(
             kind: DefKind.Fn,
-            name: name,
-            module: module,
-            node: node,
+            name:,
+            module:,
+            node:,
             visibility: Visibility.Private,
             parent: Parent.Module,
         ),
@@ -366,13 +366,13 @@ fn push_start(program: &mut Program, name: Id[Str], at: Id[Def], mir: Mir) -> Id
     assert_eq(row, def)
     let row = program.bounds.push(Run.new(0, 0))
     assert_eq(row, def)
-    let ret = program.types.intern(TyKind.Int(ty: U8))
+    let ret = program.types.intern(TyKind.Int(U8))
     let signature = program.signature(at)
     program.signatures[def] = Lazy.Done(
-        value: Ok(
+        Ok(
             Signature(
                 params: program.ty_lists.intern(&[]),
-                ret: ret,
+                ret:,
                 effects: NO_EFFECTS,
                 has_receiver: signature.has_receiver,
                 safety: signature.safety,
@@ -382,9 +382,9 @@ fn push_start(program: &mut Program, name: Id[Str], at: Id[Def], mir: Mir) -> Id
             ),
         ),
     )
-    program.bodies[def] = Lazy.Done(value: Ok(()))
+    program.bodies[def] = Lazy.Done(Ok(()))
     prepare(program, &mir, def)
-    let instance = program.instances.intern(Instance(def: def, args: NO_ARGS))
+    let instance = program.instances.intern(Instance(def:, args: NO_ARGS))
     program.keep_mir(instance, mir.move())
     instance
 }

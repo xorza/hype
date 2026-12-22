@@ -20,7 +20,7 @@ enum Same { A, A }
 impl Destroy for Same { fn destroy(self: &mut Self) { } }
 fn same(s: Same) { }
 
-enum Seen { A { pub n: i32 }, B }
+enum Seen { A(pub n: i32), B }
 impl Destroy for Seen { fn destroy(self: &mut Self) { } }
 fn seen(s: Seen) { }
 
@@ -47,17 +47,17 @@ fn given(t: *mut Twice) { unsafe { ends(t.read()) } }
 
 // A pattern under a field whose type is an error.
 struct Point { x: i32, y: i32 }
-enum Side { Left { n: i32 }, Right }
-enum Message { Move { to: y }, Turn { side: y }, Stop }
+enum Side { Left(n: i32), Right }
+enum Message { Move(to: y), Turn(side: y), Stop }
 fn moved(m: &mut Message) {
     match m {
-        Message.Move(to: Point(x, y: 0 | 1)) => { },
-        Message.Turn(side: Side.Left(n: 0)) => { },
-        Message.Turn(side: Side.Right) => { },
+        Message.Move(Point(x:, y: 0 | 1)) => { },
+        Message.Turn(Side.Left(0)) => { },
+        Message.Turn(Side.Right) => { },
         _ => { },
     }
 }
-fn under(m: &Message) { match m { Message.Move(to: Point(x: true, z)) => { }, _ => { } } }
+fn under(m: &Message) { match m { Message.Move(Point(x: true, z:)) => { }, _ => { } } }
 
 // A function of an impl whose signature is an error, called through its trait.
 trait Named { fn id(self: &Self) -> i32 }

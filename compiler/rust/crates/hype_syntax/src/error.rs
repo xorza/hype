@@ -72,6 +72,8 @@ pub enum SyntaxErrorKind {
     WordOrder,
     /// An item where a statement stands, in a body.
     ItemInBody,
+    /// The fields of a variant in braces, at the `{`.
+    VariantInBraces,
     /// `a < b < c`: comparisons do not chain.
     ChainedComparison,
     /// Brackets, blocks and operators nested past the parser's bound, or a chain of operators
@@ -151,6 +153,9 @@ impl SyntaxErrorKind {
                 "the words before `fn` stand in one order: `pub async unsafe extern fn`"
             }
             Self::ItemInBody => "an item cannot stand inside a body",
+            Self::VariantInBraces => {
+                "the fields of a variant stand in parentheses, as `Circle(r: f32)`"
+            }
             Self::ChainedComparison => "comparisons do not chain: put one of them in parentheses",
             Self::TooDeep => {
                 return alloc::format!(

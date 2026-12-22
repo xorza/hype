@@ -74,7 +74,7 @@ fn a_width_is_the_first_rule_that_holds() {
         (c: '\u{e01f0}', cells: 1),
         (c: '\u{10ffff}', cells: 1),
     ]
-    for (c, cells: expected) in &cases {
+    for (c:, cells: expected) in &cases {
         assert_eq(cells(*c), *expected)
     }
 }

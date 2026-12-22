@@ -37,6 +37,12 @@ fn values() {
         version: 3
     )
     Shape.Circle(comptime if a { r: 1.0 },)
+    // The name of a field alone, short for a value of the same name.
+    Point(x:, y: y,)
+    (x:)
+    Self(comptime if a { x:, y: } else {
+        x:
+    })
     // One value picked, in parentheses of its own.
     f((comptime if a { 1 } else { 2 }))
 }
@@ -45,5 +51,15 @@ fn values() {
 struct Vec[T, A: Alloc = Heap, comptime N: usize] { first: T }
 
 // A type parameter marked to take a must-close type.
-enum Maybe[@must_close T] { Just { value: T }, Nothing }
+enum Maybe[@must_close T] { Just(value: T), Nothing }
+enum Held[T] {
+    /// Of a variant.
+    @Skip Both(
+        /// Of a field.
+        @Range(min: 0, max: 1) a: i32,
+        comptime for f in T.fields { f.name: f.type }
+        last: u8,
+    ),
+    None()
+}
 fn unwrap[@must_close T, U](self: Maybe[T]) -> T { }

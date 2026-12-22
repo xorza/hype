@@ -1,9 +1,9 @@
 true
-Some(value: 40)
+Some(40)
 Bob 82
 Ann 62
 Cid 40
-Some(value: 82)
+Some(82)
 None
 2 false true
 Ann

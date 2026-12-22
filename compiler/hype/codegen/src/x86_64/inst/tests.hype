@@ -32,36 +32,36 @@ fn encodes(heap: Heap, inst: Inst, text: &Str, bytes: &Str) {
 }
 
 fn mov_imm(rd: Reg, imm: u64) -> Inst {
-    Inst.MovImm(rd: rd, imm: imm)
+    Inst.MovImm(rd:, imm:)
 }
 
 fn load(width: Width, extension: Extension, rd: Reg, base: Reg, offset: i64) -> Inst {
-    let from = Address(base: base, offset: offset)
-    Inst.Load(width: width, extension: extension, rd: rd, from: from)
+    let from = Address(base:, offset:)
+    Inst.Load(width:, extension:, rd:, from:)
 }
 
 fn extend(width: Width, extension: Extension, rd: Reg, rn: Reg) -> Inst {
-    Inst.Extend(width: width, extension: extension, rd: rd, rn: rn)
+    Inst.Extend(width:, extension:, rd:, rn:)
 }
 
 fn store(width: Width, rn: Reg, base: Reg, offset: i64) -> Inst {
-    Inst.Store(width: width, rn: rn, to: Address(base: base, offset: offset))
+    Inst.Store(width:, rn:, to: Address(base:, offset:))
 }
 
 fn binary(op: BinaryOp, rd: Reg, rn: Reg) -> Inst {
-    Inst.Binary(op: op, rd: rd, rn: rn)
+    Inst.Binary(op:, rd:, rn:)
 }
 
 fn imm(op: BinaryOp, rd: Reg, imm: i64) -> Inst {
-    Inst.Imm(op: op, rd: rd, imm: imm)
+    Inst.Imm(op:, rd:, imm:)
 }
 
 fn xchg(rn: Reg, base: Reg, offset: i64) -> Inst {
-    Inst.Xchg(rn: rn, at: Address(base: base, offset: offset))
+    Inst.Xchg(rn:, at: Address(base:, offset:))
 }
 
 fn cmpxchg(rn: Reg, base: Reg, offset: i64) -> Inst {
-    Inst.LockCmpxchg(rn: rn, at: Address(base: base, offset: offset))
+    Inst.LockCmpxchg(rn:, at: Address(base:, offset:))
 }
 
 @test
@@ -183,8 +183,8 @@ fn an_address_is_a_base_and_an_offset_in_as_few_bytes_as_hold_it(heap: Heap) {
         "lea r15, [rsp + 128]",
         "4c 8d bc 24 80 00 00 00",
     )
-    encodes(heap, Inst.LeaRip(rd: RAX), "lea rax, [rip + 0]", "48 8d 05 00 00 00 00")
-    encodes(heap, Inst.LeaRip(rd: R15), "lea r15, [rip + 0]", "4c 8d 3d 00 00 00 00")
+    encodes(heap, Inst.LeaRip(RAX), "lea rax, [rip + 0]", "48 8d 05 00 00 00 00")
+    encodes(heap, Inst.LeaRip(R15), "lea r15, [rip + 0]", "4c 8d 3d 00 00 00 00")
 }
 
 /// The low bytes of `rsi` and `rdi` are named with a prefix.
@@ -474,20 +474,20 @@ fn a_condition_is_a_byte(heap: Heap) {
 /// A distance is from the next instruction.
 @test
 fn a_function_is_called_and_left(heap: Heap) {
-    encodes(heap, Inst.Push(rn: RBP), "push rbp", "55")
-    encodes(heap, Inst.Push(rn: R15), "push r15", "41 57")
-    encodes(heap, Inst.Pop(rd: RBP), "pop rbp", "5d")
-    encodes(heap, Inst.Pop(rd: R15), "pop r15", "41 5f")
-    encodes(heap, Inst.CallReg(rn: RBX), "call rbx", "ff d3")
-    encodes(heap, Inst.CallReg(rn: R15), "call r15", "41 ff d7")
+    encodes(heap, Inst.Push(RBP), "push rbp", "55")
+    encodes(heap, Inst.Push(R15), "push r15", "41 57")
+    encodes(heap, Inst.Pop(RBP), "pop rbp", "5d")
+    encodes(heap, Inst.Pop(R15), "pop r15", "41 5f")
+    encodes(heap, Inst.CallReg(RBX), "call rbx", "ff d3")
+    encodes(heap, Inst.CallReg(R15), "call r15", "41 ff d7")
     encodes(heap, Inst.CallRip, "call qword ptr [rip + 0]", "ff 15 00 00 00 00")
     encodes(heap, Inst.Ret, "ret", "c3")
     encodes(heap, Inst.Int3, "int3", "cc")
     encodes(heap, Inst.Syscall, "syscall", "0f 05")
     encodes(heap, Inst.Jmp, "jmp 0", "e9 00 00 00 00")
     encodes(heap, Inst.Call, "call 0", "e8 00 00 00 00")
-    encodes(heap, Inst.Jcc(cond: Cond.O), "jo 0", "0f 80 00 00 00 00")
-    encodes(heap, Inst.Jcc(cond: Cond.G), "jg 0", "0f 8f 00 00 00 00")
+    encodes(heap, Inst.Jcc(Cond.O), "jo 0", "0f 80 00 00 00 00")
+    encodes(heap, Inst.Jcc(Cond.G), "jg 0", "0f 8f 00 00 00 00")
 }
 
 @test

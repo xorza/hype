@@ -106,6 +106,7 @@ main.shape(s: Shape) -> i32
       Arm: i32
         Variant Box: Shape
           side: Binding side: i32
+          depth: Wild: i32
         Binding side: i32
       Arm: i32
         Variant Empty: Shape

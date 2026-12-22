@@ -114,11 +114,11 @@ fn next[T](x: &T)
     }
 }
 
-enum Shape { Dot, Circle { r: f32 } }
+enum Shape { Dot, Circle(r: f32), Rect(w: f32, h: f32) }
 fn variants[E]()
         uses impl Out {
     comptime for v in E.variants {
-        print(v.name)
+        print("${v.name} ${v.has_one_field}")
     }
 }
 
@@ -200,7 +200,7 @@ impl[A, B] Pair[A, B] {
     }
     fn swap(self: Self) -> Pair[B, A] {
         comptime BOTH = A.is_copy && B.is_copy
-        let Pair(a, b) = self
+        let Pair(a:, b:) = self
         if BOTH { Pair(a: b.move(), b: a.move()) } else { Pair(b: a.move(), a: b.move()) }
     }
 }

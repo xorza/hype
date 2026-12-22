@@ -19,7 +19,7 @@ use std.vec.Vec
 struct Place { x: i32, y: i32 }
 
 @derive(Eq, Hash)
-enum Key { Nothing, At { place: Place }, Named { name: String } }
+enum Key { Nothing, At(place: Place), Named(name: String) }
 
 struct Counted { ended: &Atomic[i64], by: i64 }
 
@@ -86,7 +86,7 @@ fn agrees[K: Hash + Eq + Copy](heap: Heap, key_of: &fn(u32) -> K) -> bool {
             return false
         }
         mut nth = 0_usize
-        for (key, value) in &map {
+        for (key:, value:) in &map {
             if *key != key_of(keys[nth]) || *value != values[nth] {
                 return false
             }
@@ -110,10 +110,10 @@ fn main(heap: Heap)
     if let age = ages.get_mut("Ann") {
         *age += 1
     }
-    for (key: _, value) in &mut ages {
+    for (value:, ..) in &mut ages {
         *value *= 2
     }
-    for (key, value) in &ages {
+    for (key:, value:) in &ages {
         print("${key} ${value}")
     }
     print(ages.remove("Bob"))
@@ -123,7 +123,7 @@ fn main(heap: Heap)
     print("${ages.len()} ${has_bob} ${has_cid}")
     ages.insert(String.from(heap, "Bob"), 1).drop()
     // It is the last now.
-    for (key, value: _) in &ages {
+    for (key:, ..) in &ages {
         print(key)
     }
     ages.clear()
@@ -132,15 +132,15 @@ fn main(heap: Heap)
 
     mut keys: Map[Key, i64] = Map.new(heap)
     keys.insert(Key.Nothing, 1).drop()
-    keys.insert(Key.At(place: Place(x: 1, y: 2)), 2).drop()
-    keys.insert(Key.At(place: Place(x: 2, y: 1)), 3).drop()
-    keys.insert(Key.Named(name: String.from(heap, "a")), 4).drop()
-    print(keys.get(&Key.At(place: Place(x: 2, y: 1))).unwrap_or(&0))
-    print(keys.get(&Key.Named(name: String.from(heap, "a"))).unwrap_or(&0))
-    print(keys.get(&Key.At(place: Place(x: 2, y: 2))).unwrap_or(&0))
+    keys.insert(Key.At(Place(x: 1, y: 2)), 2).drop()
+    keys.insert(Key.At(Place(x: 2, y: 1)), 3).drop()
+    keys.insert(Key.Named(String.from(heap, "a")), 4).drop()
+    print(keys.get(&Key.At(Place(x: 2, y: 1))).unwrap_or(&0))
+    print(keys.get(&Key.Named(String.from(heap, "a"))).unwrap_or(&0))
+    print(keys.get(&Key.At(Place(x: 2, y: 2))).unwrap_or(&0))
 
     print(agrees(heap, |n| n))
-    print(agrees(heap, |n| Same(n: n)))
+    print(agrees(heap, |n| Same(n:)))
 
     // Each value ends once: the one taken over, the one taken out, and with the map the last.
     let ended = Atomic.new(0_i64)

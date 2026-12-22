@@ -29,7 +29,7 @@ use value.panic_kind.PanicKind
 /// of the machine that built it, as Go's `-trimpath` records a file by its module
 /// ([`go build`](https://pkg.go.dev/cmd/go#hdr-Compile_packages_and_dependencies)).
 pub fn run_file(program: &Program, file: Id[SourceFile]) -> RunFile {
-    RunFile(program: program, module: program.file_modules[file] else {
+    RunFile(program:, module: program.file_modules[file] else {
         panic("what runs is in a module's file")
     })
 }
@@ -43,13 +43,13 @@ pub fn run_place(program: &Program, at: Location) -> RunPlace {
 /// The line a panic at a place prints, without its end: `path:line:col: panic: ` and
 /// what failed. The interpreter's and a backend's are this one.
 pub fn panic_line(program: &Program, kind: PanicKind, at: Location) -> PanicLine {
-    PanicLine(place: run_place(program, at), kind: kind)
+    PanicLine(place: run_place(program, at), kind:)
 }
 
 /// A definition by its module's path and its name, as `world.map.load`, a function of a
 /// type with the type's name between them, as `world.map.Tile.new`.
 pub fn def_path(program: &Program, def: Id[Def]) -> DefPath {
-    DefPath(program: program, def: def, naming: Naming.Name)
+    DefPath(program:, def:, naming: Naming.Name)
 }
 
 /// An instance by its definition's path and its arguments, every type and trait among them
@@ -58,56 +58,56 @@ pub fn def_path(program: &Program, def: Id[Def]) -> DefPath {
 /// path where two names meet alone, as a function's name would tell what else is there; a
 /// number, which no one reads.
 pub fn instance_path(program: &Program, instance: Instance) -> InstancePath {
-    InstancePath(program: program, instance: instance, naming: Naming.Path)
+    InstancePath(program:, instance:, naming: Naming.Path)
 }
 
 /// An instance as an error names it, by its definition's path and its arguments as a program
 /// writes them: `world.map.Grid.new[Tile]`.
 pub fn instance_name(program: &Program, instance: Instance) -> InstancePath {
-    InstancePath(program: program, instance: instance, naming: Naming.Name)
+    InstancePath(program:, instance:, naming: Naming.Name)
 }
 
 /// A definition by its name in its module: `load`, and `Tile.new` for a function of a
 /// type.
 pub fn item_name(program: &Program, def: Id[Def]) -> ItemName {
-    ItemName(program: program, def: def, naming: Naming.Name)
+    ItemName(program:, def:, naming: Naming.Name)
 }
 
 /// The type whose `impl` block of its functions declares a function, where one does.
 pub fn owner(program: &Program, def: Id[Def]) -> Option[Owner] {
     let block = program.defs[def].parent.block()?
     match program.impls[block].of {
-        ImplOf.Ty(target: Lazy.Done(value: Ok(owner)), mark: _) => Some(owner),
-        ImplOf.Trait(derived: _, safety: _, header: _) => None,
-        ImplOf.Ty(mark: _, target: _) => panic("a function of a block for no type is not checked"),
+        ImplOf.Ty(target: Lazy.Done(Ok(owner)), ..) => Some(owner),
+        ImplOf.Trait(..) => None,
+        ImplOf.Ty(..) => panic("a function of a block for no type is not checked"),
     }
 }
 
 /// A trait with its arguments but `Self`, as a program writes it: `` `Mul[Vec2]` ``.
 pub fn trait_name(program: &Program, trait_ref: TraitRef) -> String {
-    let of = TraitName(program: program, of: trait_ref, naming: Naming.Name)
+    let of = TraitName(program:, of: trait_ref, naming: Naming.Name)
     String.from(program.heap, "`${of}`")
 }
 
 /// What an error says of a step on the way to a trait not met.
 pub fn step_note(program: &Program, step: Step) -> Note {
-    let (message, location) = match step {
+    let (message:, location:) = match step {
         Step.Impl(block) => (
             message: String.from(program.heap, "required by this impl"),
             location: program.header_location(block),
         ),
-        Step.Field(owner, field) => (
+        Step.Field(owner:, field:) => (
             message: String.from(program.heap, "held by this field"),
             location: program.field_location(owner, &program.fields[field]),
         ),
-        Step.Captured(closure, name) => (
+        Step.Captured(closure:, name:) => (
             message: String.from(
                 program.heap,
                 "this closure captures `${program.symbols.text(name)}`",
             ),
             location: program.def_location(closure),
         ),
-        Step.Shared(def: effect_def) => (
+        Step.Shared(effect_def) => (
             message: String.from(program.heap, "threads share what implements this effect"),
             location: program.def_location(effect_def),
         ),
@@ -119,24 +119,24 @@ pub fn step_note(program: &Program, step: Step) -> Note {
 pub fn args_ty(program: &Program, args: Id[[Arg]], nth: usize) -> Id[TyKind] {
     match program.args.get(args)[nth] {
         Arg.Ty(ty) => ty,
-        Arg.Value(value: _) => panic("the argument is a type parameter's"),
+        Arg.Value(..) => panic("the argument is a type parameter's"),
     }
 }
 
 /// The type as a program writes it.
 pub fn ty_name(program: &Program, ty: Id[TyKind]) -> TyName {
-    TyName(program: program, ty: ty, naming: Naming.Name)
+    TyName(program:, ty:, naming: Naming.Name)
 }
 
 /// The type as [`ty_name`](ty_name) writes it, with the module's path before the name
 /// of each struct, enum and trait in it: `ids.Id[world.Tile]`.
 pub fn ty_path(program: &Program, ty: Id[TyKind]) -> TyName {
-    TyName(program: program, ty: ty, naming: Naming.Path)
+    TyName(program:, ty:, naming: Naming.Path)
 }
 
 /// Generic arguments as a program writes them, `[i32, 4]`: nothing for none.
 pub fn args_text(program: &Program, args: Id[[Arg]]) -> ArgsText {
-    ArgsText(program: program, args: program.args.get(args), naming: Naming.Name)
+    ArgsText(program:, args: program.args.get(args), naming: Naming.Name)
 }
 
 /// A value a body names, as a program writes it.
@@ -172,8 +172,8 @@ impl Show for PanicLine {
     fn show(self: &Self, out: &mut Writer) {
         match self {
             // The library wrote it.
-            PanicLine(kind: PanicKind.Message, place: _) => { },
-            PanicLine(place, kind) => out.write("${place}: panic: ${kind}"),
+            PanicLine(kind: PanicKind.Message, ..) => { },
+            PanicLine(place:, kind:) => out.write("${place}: panic: ${kind}"),
         }
     }
 }
@@ -195,7 +195,7 @@ pub struct RunPlace { pub file: RunFile, pub at: LineCol }
 
 impl Show for RunFile {
     fn show(self: &Self, out: &mut Writer) {
-        let RunFile(program, module) = *self
+        let RunFile(program:, module:) = *self
         program.package_prefix(program.modules[module].package, out)
         out.put(FOLDER)
         for part in program.paths.get(program.modules[module].path) {
@@ -207,7 +207,7 @@ impl Show for RunFile {
 
 impl Show for RunPlace {
     fn show(self: &Self, out: &mut Writer) {
-        let LineCol(line, col) = self.at
+        let LineCol(line:, col:) = self.at
         out.write("${self.file}:${line + 1}:${col + 1}")
     }
 }
@@ -239,38 +239,34 @@ pub struct ItemName { pub program: &Program, pub def: Id[Def], naming: Naming }
 
 impl Show for ItemName {
     fn show(self: &Self, out: &mut Writer) {
-        let ItemName(program, naming, def: _) = *self
+        let ItemName(program:, naming:, ..) = *self
         let symbols = &program.symbols
         match program.defs[self.def].parent {
             Parent.Module => { },
-            Parent.Body(def: owner) => out.write(
-                "${ItemName(program: program, def: owner, naming: naming)}.",
-            ),
-            Parent.Trait(def: owner) => out.write("${symbols.text(program.defs[owner].name)}."),
+            Parent.Body(owner) => out.write("${ItemName(program:, def: owner, naming:)}."),
+            Parent.Trait(owner) => out.write("${symbols.text(program.defs[owner].name)}."),
             // As rustc writes a function of an impl of a trait: `<Point as Eq>`.
             Parent.Impl(block) => match (
                 left: program.impls[block].header(),
                 owner: owner(program, self.def),
             ) {
-                (left: Some(header), owner: _) => {
+                (left: Some(header), ..) => {
                     let ty = self_arg(program, header)
-                    let ty = TyName(program: program, ty: ty, naming: naming)
-                    let of = TraitName(program: program, of: header, naming: naming)
+                    let ty = TyName(program:, ty:, naming:)
+                    let of = TraitName(program:, of: header, naming:)
                     out.write("<${ty} as ${of}>.")
                 },
-                (left: None, owner: Some(Owner.Adt(def: owner))) => {
+                (left: None, owner: Some(Owner.Adt(owner))) => {
                     out.write("${symbols.text(program.defs[owner].name)}.")
                 },
                 (left: None, owner: Some(Owner.Builtin(ty))) => out.write(
-                    "${TyName(program: program, ty: ty, naming: naming)}.",
+                    "${TyName(program:, ty:, naming:)}.",
                 ),
                 (left: None, owner: Some(Owner.StrTy)) => out.put("Str."),
                 (left: None, owner: Some(Owner.Slice)) => out.put("[T]."),
                 (left: None, owner: Some(Owner.ArrayTy)) => out.put("Array."),
-                (left: None, owner: Some(Owner.Ptr(value: Mutability.Shared))) => out.put("*T."),
-                (left: None, owner: Some(Owner.Ptr(value: Mutability.Mutable))) => out.put(
-                    "*mut T.",
-                ),
+                (left: None, owner: Some(Owner.Ptr(Mutability.Shared))) => out.put("*T."),
+                (left: None, owner: Some(Owner.Ptr(Mutability.Mutable))) => out.put("*mut T."),
                 (left: None, owner: None) => panic("a block's function has its type"),
             },
         }
@@ -280,8 +276,8 @@ impl Show for ItemName {
             DefKind.Fn | DefKind.Struct => true,
             _ => false,
         }) {
-            if let Instance(args, def: _) = specialized(program, self.def) {
-                ArgsText(program: program, args: program.args.get(args), naming: naming).show(out)
+            if let Instance(args:, ..) = specialized(program, self.def) {
+                ArgsText(program:, args: program.args.get(args), naming:).show(out)
             }
         }
     }
@@ -293,9 +289,9 @@ pub struct InstancePath { pub program: &Program, instance: Instance, naming: Nam
 
 impl Show for InstancePath {
     fn show(self: &Self, out: &mut Writer) {
-        let InstancePath(program, instance: Instance(def, args), naming) = *self
-        DefPath(program: program, def: def, naming: naming).show(out)
-        ArgsText(program: program, args: program.args.get(args), naming: naming).show(out)
+        let InstancePath(program:, instance: Instance(def:, args:), naming:) = *self
+        DefPath(program:, def:, naming:).show(out)
+        ArgsText(program:, args: program.args.get(args), naming:).show(out)
     }
 }
 
@@ -312,7 +308,7 @@ impl Naming {
     fn def(self: Self, program: &Program, def: Id[Def], out: &mut Writer) {
         match self {
             Naming.Name => out.put(program.symbols.text(program.defs[def].name)),
-            Naming.Path => DefPath(program: program, def: def, naming: self).show(out),
+            Naming.Path => DefPath(program:, def:, naming: self).show(out),
         }
     }
 }
@@ -328,9 +324,7 @@ impl Show for ArgsText {
             let arg = args[nth]
             out.put(if nth == 0 { "[" } else { ", " })
             match arg {
-                Arg.Ty(ty) => {
-                    TyName(program: self.program, ty: ty, naming: self.naming).show(out)
-                },
+                Arg.Ty(ty) => { TyName(program: self.program, ty:, naming: self.naming).show(out) },
                 Arg.Value(value) => out.write("${value_text(self.program, value)}"),
             }
         }
@@ -347,7 +341,7 @@ pub struct TyName { pub program: &Program, pub ty: Id[TyKind], naming: Naming }
 impl TyName {
     /// A type in this one, named as this one is.
     fn part(self: &Self, ty: Id[TyKind]) -> TyName {
-        TyName(program: self.program, ty: ty, naming: self.naming)
+        TyName(program: self.program, ty:, naming: self.naming)
     }
 
     fn args(self: &Self, args: Id[[Arg]]) -> ArgsText {
@@ -369,24 +363,24 @@ impl Show for TyName {
             TyKind.Unit => out.put("()"),
             TyKind.NeverTy => out.put("Never"),
             TyKind.StrTy => out.put("Str"),
-            TyKind.ArrayTy(elem, len) => {
+            TyKind.ArrayTy(elem:, len:) => {
                 let program = self.program
                 out.write("Array[${self.part(elem)}, ${value_text(program, len)}]")
             },
             TyKind.Slice(elem) => out.write("[${self.part(elem)}]"),
-            TyKind.Ptr(mutability, pointee) => {
+            TyKind.Ptr(mutability:, pointee:) => {
                 let word = match mutability {
                     Mutability.Shared => "",
                     Mutability.Mutable => "mut ",
                 }
                 out.write("*${word}${self.part(pointee)}")
             },
-            TyKind.Dyn(dyn_ty: DynTy(def, args, threads)) => {
+            TyKind.Dyn(DynTy(def:, args:, threads:)) => {
                 out.put("dyn ")
                 self.def(def, out)
                 out.write("${self.args(args)}${threads}")
             },
-            TyKind.Fn(fn_ty: FnTy(params, ret, threads, given: _)) => {
+            TyKind.Fn(FnTy(params:, ret:, threads:, ..)) => {
                 let program = self.program
                 let written = fn_written_count(program, params)
                 let all = program.ty_lists.get(params)
@@ -411,11 +405,11 @@ impl Show for TyName {
                 }
                 threads.show(out)
             },
-            TyKind.Closure(closure: ClosureTy(def, args)) => {
-                let path = DefPath(program: self.program, def: def, naming: self.naming)
+            TyKind.Closure(ClosureTy(def:, args:)) => {
+                let path = DefPath(program: self.program, def:, naming: self.naming)
                 out.write("${path}${self.args(args)}")
             },
-            TyKind.Adt(def, args) => {
+            TyKind.Adt(def:, args:) => {
                 self.def(def, out)
                 self.args(args).show(out)
             },
@@ -437,7 +431,7 @@ impl Show for TyName {
                 }
                 out.put(")")
             },
-            TyKind.Ref(mutability, pointee) => {
+            TyKind.Ref(mutability:, pointee:) => {
                 out.put(match mutability {
                     Mutability.Shared => "&",
                     Mutability.Mutable => "&mut ",
@@ -462,9 +456,9 @@ struct TraitName { program: &Program, of: TraitRef, naming: Naming }
 
 impl Show for TraitName {
     fn show(self: &Self, out: &mut Writer) {
-        let TraitName(program, of, naming) = *self
+        let TraitName(program:, of:, naming:) = *self
         naming.def(program, of.def, out)
         let args = program.args.get(of.args)
-        ArgsText(program: program, args: &args[1..args.len()], naming: naming).show(out)
+        ArgsText(program:, args: &args[1..args.len()], naming:).show(out)
     }
 }

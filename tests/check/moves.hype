@@ -4,7 +4,7 @@ struct Team { size: u32 }
 struct View { best: &mut Player }
 
 impl Player {
-    fn new(hp: i32) -> Player { Player(hp: hp, pack: Pack(weight: 1)) }
+    fn new(hp: i32) -> Player { Player(hp:, pack: Pack(weight: 1)) }
     fn clone(self: &Self) -> Self { Player(hp: self.hp, pack: Pack(weight: self.pack.weight)) }
     fn hp(self: &Self) -> i32 { self.hp }
     fn heal(self: &mut Self, by: i32) { self.hp += by }

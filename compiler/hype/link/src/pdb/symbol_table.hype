@@ -61,7 +61,7 @@ pub fn symbol_table(heap: Heap, records: &[SymbolRecord]) -> File {
     file.put_u32(0xeffe_0000 + 19_990_810)
     file.put_u32(8 * order.len())
     file.put_u32(4 * bitmap.len() + starts.len())
-    for (record, bucket: _) in &order {
+    for (record:, ..) in &order {
         // Counted from 1, and how many refer to it.
         file.put_u32(record.offset + 1)
         file.put_u32(1)

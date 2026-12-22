@@ -5,8 +5,8 @@ use float
 use marker.Copy
 
 /// A type whose values have a text for people to read. By `@derive(Show)` a struct's is
-/// `Vec2(x: 1.0, y: 2.0)`, each field by its own, and an enum's `Circle(r: 2.0)`, or the name of
-/// the variant alone, `Empty`, where it has no field.
+/// `Vec2(x: 1.0, y: 2.0)`, each field by its own, and an enum's `Rect(w: 1.0, h: 2.0)`,
+/// `Circle(2.0)` where the variant has one field, or its name alone, `Empty`, where it has none.
 @lang(show)
 @unsized
 pub trait Show {
@@ -21,7 +21,10 @@ pub trait Show {
                         comptime for f in v.fields {
                             out.put(if is_bare { "(" } else { ", " })
                             is_bare = false
-                            out.write("${f.name}: ${a.get(f)}")
+                            comptime if !v.has_one_field {
+                                out.write("${f.name}: ")
+                            }
+                            out.write("${a.get(f)}")
                         }
                         if !is_bare {
                             out.put(")")
@@ -52,7 +55,7 @@ pub struct Writer { sink: &mut fn(&Str) }
 impl Writer {
     /// One that hands each piece to `sink`, in order.
     pub fn new(sink: &mut fn(&Str)) -> Writer {
-        Writer(sink: sink)
+        Writer(sink:)
     }
 
     /// Writes a literal: `out.write("(${self.x}, ${self.y})")`.
@@ -86,17 +89,17 @@ impl Copy for Fmt { }
 /// shows itself.
 @lang(piece)
 pub enum Piece {
-    Text { value: &Str, width: usize },
-    Signed { value: i64, width: usize },
-    Unsigned { value: u64, width: usize },
-    Hex { value: u64, width: usize },
-    F32 { value: f32, width: usize },
-    F64 { value: f64, width: usize },
+    Text(value: &Str, width: usize),
+    Signed(value: i64, width: usize),
+    Unsigned(value: u64, width: usize),
+    Hex(value: u64, width: usize),
+    F32(value: f32, width: usize),
+    F64(value: f64, width: usize),
     /// With `precision` digits after its point.
-    Fixed { value: f64, width: usize, precision: usize },
-    Bool { value: bool, width: usize },
-    Char { value: char, width: usize },
-    Value { value: &dyn Show },
+    Fixed(value: f64, width: usize, precision: usize),
+    Bool(value: bool, width: usize),
+    Char(value: char, width: usize),
+    Value(value: &dyn Show),
 }
 
 impl Copy for Piece { }
@@ -132,31 +135,31 @@ impl[@unsized T: Show] Show for &mut T {
 @lang(show_piece)
 fn show_piece(piece: &Piece, out: &mut Writer) {
     match *piece {
-        Piece.Text(value, width) => {
+        Piece.Text(value:, width:) => {
             out.put(value)
             if width > 0 {
                 out.pad(width, count_chars(value))
             }
         },
-        Piece.Signed(value, width) => {
+        Piece.Signed(value:, width:) => {
             let bits = u64.wrapping_from(value)
             let is_negative = value < 0
             let magnitude = if is_negative { 0_u64.wrapping_sub(bits) } else { bits }
             show_integer(magnitude, is_negative, 10, width, out)
         },
-        Piece.Unsigned(value, width) => show_integer(value, false, 10, width, out),
-        Piece.Hex(value, width) => show_integer(value, false, 16, width, out),
-        Piece.F32(value, width) => float.show_shortest(float.of_f32(value), width, out),
-        Piece.F64(value, width) => float.show_shortest(float.of_f64(value), width, out),
-        Piece.Fixed(value, width, precision) => {
+        Piece.Unsigned(value:, width:) => show_integer(value, false, 10, width, out),
+        Piece.Hex(value:, width:) => show_integer(value, false, 16, width, out),
+        Piece.F32(value:, width:) => float.show_shortest(float.of_f32(value), width, out),
+        Piece.F64(value:, width:) => float.show_shortest(float.of_f64(value), width, out),
+        Piece.Fixed(value:, width:, precision:) => {
             float.show_fixed(float.of_f64(value), precision, width, out)
         },
-        Piece.Bool(value, width) => {
+        Piece.Bool(value:, width:) => {
             let text = if value { "true" } else { "false" }
             out.put(text)
             out.pad(width, text.len())
         },
-        Piece.Char(value, width) => {
+        Piece.Char(value:, width:) => {
             mut bytes = [0_u8, 0, 0, 0]
             out.put(encode(value, &mut bytes))
             out.pad(width, 1)

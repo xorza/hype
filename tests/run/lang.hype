@@ -39,7 +39,7 @@ fn main() -> u8 {
 name = "corpus.core"
 //- core/option
 @lang(option)
-pub enum Option[T] { Some { value: T }, None }
+pub enum Option[T] { Some(value: T), None }
 //- core/array
 @lang
 impl[T, comptime N: usize] Array[T, N] {

@@ -33,8 +33,8 @@ pub fn wrapping_op(name: &Str) -> Option[BinOp] {
 /// The type a conversion is to, whose function was named.
 fn convert_ty(checker: &Checker, ty: Id[TyKind]) -> ConvertTy {
     match checker.kind(ty) {
-        TyKind.Int(ty) => ConvertTy.Number(ty: NumberType.Int(ty: ty)),
-        TyKind.Float(ty) => ConvertTy.Number(ty: NumberType.Float(ty: ty)),
+        TyKind.Int(ty) => ConvertTy.Number(NumberType.Int(ty)),
+        TyKind.Float(ty) => ConvertTy.Number(NumberType.Float(ty)),
         TyKind.Char => ConvertTy.Char,
         _ => panic("a number type or `char` is named before the dot"),
     }
@@ -44,7 +44,7 @@ fn convert_ty(checker: &Checker, ty: Id[TyKind]) -> ConvertTy {
 /// point whose type is not known yet.
 pub fn is_integer(checker: &Checker, ty: Id[TyKind]) -> bool {
     match checker.kind(ty) {
-        TyKind.Int(ty: _) => true,
+        TyKind.Int(..) => true,
         TyKind.Infer(var) => var.kind == VarKind.Int,
         _ => false,
     }
@@ -69,20 +69,20 @@ pub fn conversion(
     let from = checker.ty(value)
     let from = checker.resolved(from)
     let is_integer = is_integer(checker, from)
-    let to_number = target == ConvertTy.Number(ty: ConvertTy.Char.number())
-    let is_taken = match (target: target, kind: checker.kind(from)) {
-        (target: ConvertTy.Char, kind: _) => is_integer,
-        (target: _, kind: TyKind.Char) => to_number && function == NumberFunction.From,
+    let to_number = target == ConvertTy.Number(ConvertTy.Char.number())
+    let is_taken = match (target:, kind: checker.kind(from)) {
+        (target: ConvertTy.Char, ..) => is_integer,
+        (kind: TyKind.Char, ..) => to_number && function == NumberFunction.From,
         _ => is_integer || is_float(checker, from),
     }
     if !is_taken {
         let ty = from
         let at = checker.names.at(checker.node(value))
-        let error = match (target: target, kind: checker.kind(from)) {
-            (target: _, kind: TyKind.Error | TyKind.NeverTy) => return checker.error_expr(node),
-            (target: ConvertTy.Char, kind: _) => SemaError.CharNotOfInteger(ty: ty, at: at),
-            (target: _, kind: TyKind.Char) => SemaError.ConvertedChar(at: at),
-            _ => SemaError.ConvertedNotNumber(function: function, ty: ty, at: at),
+        let error = match (target:, kind: checker.kind(from)) {
+            (kind: TyKind.Error | TyKind.NeverTy, ..) => return checker.error_expr(node),
+            (target: ConvertTy.Char, ..) => SemaError.CharNotOfInteger(ty:, at:),
+            (kind: TyKind.Char, ..) => SemaError.ConvertedChar(at),
+            _ => SemaError.ConvertedNotNumber(function:, ty:, at:),
         }
         checker.names.error(error).drop()
         return checker.error_expr(node)
@@ -91,20 +91,20 @@ pub fn conversion(
         NumberFunction.From => Conversion.Exact,
         NumberFunction.WrappingFrom => {
             if is_float(checker, to) || is_float(checker, from) {
-                let (ty, node_of) = if is_float(checker, to) {
+                let (ty:, node_of:) = if is_float(checker, to) {
                     (ty: to, node_of: owner)
                 } else {
                     (ty: from, node_of: checker.node(value))
                 }
                 let at = checker.names.at(node_of)
-                checker.names.error(SemaError.WrappingFloat(ty: ty, at: at)).drop()
+                checker.names.error(SemaError.WrappingFloat(ty:, at:)).drop()
                 return checker.error_expr(node)
             }
             Conversion.Wrapping
         },
         NumberFunction.CheckedFrom => return checked(checker, value, from, to, name, node),
     }
-    let expr = Expr.Convert(conversion: conversion, value: value, to: target)
+    let expr = Expr.Convert(conversion:, value:, to: target)
     checker.push(expr, to, node)
 }
 
@@ -126,8 +126,8 @@ fn checked(
         Err(_) => None,
     } {
         Some(def) => {
-            let args = checker.names.program.args.intern(&[Arg.Ty(ty: to)])
-            let ty = checker.names.intern(TyKind.Adt(def: def, args: args))
+            let args = checker.names.program.args.intern(&[Arg.Ty(to)])
+            let ty = checker.names.intern(TyKind.Adt(def:, args:))
             fallible(checker, ty)
         },
         None => None,
@@ -135,16 +135,16 @@ fn checked(
     let option = option else { return checker.error_expr(node) }
     let scope = checker.names.locals_mark()
     let binding = checker.declare(name, from, Mutability.Shared)
-    let pat = push_pat(checker, Pat.Binding(binding: binding), from, node)
-    let bound = checker.push(Expr.Let(pat: pat, value: value), checker.unit, node)
+    let pat = push_pat(checker, Pat.Binding(binding), from, node)
+    let bound = checker.push(Expr.Let(pat:, value:), checker.unit, node)
     let fits = {
-        let value = checker.push(Expr.Binding(binding: binding), from, node)
-        let expr = Expr.Convert(conversion: Conversion.Fits, value: value, to: target)
+        let value = checker.push(Expr.Binding(binding), from, node)
+        let expr = Expr.Convert(conversion: Conversion.Fits, value:, to: target)
         checker.push(expr, checker.bool_ty, node)
     }
     let exact = {
-        let value = checker.push(Expr.Binding(binding: binding), from, node)
-        let expr = Expr.Convert(conversion: Conversion.Exact, value: value, to: target)
+        let value = checker.push(Expr.Binding(binding), from, node)
+        let expr = Expr.Convert(conversion: Conversion.Exact, value:, to: target)
         checker.push(expr, to, node)
     }
     checker.names.leave(scope)
@@ -155,7 +155,7 @@ fn checked(
     let mark = checker.stack.len()
     checker.stack.push(bound)
     let stmts = checker.take_list(mark)
-    let block = Expr.Block(stmts: stmts, tail: Some(tail))
+    let block = Expr.Block(stmts:, tail: Some(tail))
     checker.push(block, option.ty, node)
 }
 
@@ -169,10 +169,8 @@ pub fn wrapping(
     node: NodeId,
 ) -> Id[Expr] {
     let lhs = taken(checker, receiver)
-    let rhs = one_arg(checker, args, Expect.Ty(ty: ty), node) else {
-        return checker.error_expr(node)
-    }
-    checker.push(Expr.Binary(op: op, lhs: lhs, rhs: rhs), ty, node)
+    let rhs = one_arg(checker, args, Expect.Ty(ty), node) else { return checker.error_expr(node) }
+    checker.push(Expr.Binary(op:, lhs:, rhs:), ty, node)
 }
 
 /// The one argument of `args`, written with no name, checked as `expect` says; `None`
@@ -185,15 +183,15 @@ fn one_arg(
 ) -> Option[Id[Expr]] {
     if args.len() != 1 {
         let at = checker.names.at(node)
-        checker.names.error(SemaError.ArgumentCount(expected: 1, found: args.len(), at: at)).drop()
+        checker.names.error(SemaError.ArgumentCount(expected: 1, found: args.len(), at:)).drop()
         arguments_alone(checker, args)
         return None
     }
     let arg = checker.names.nth(args, 0)
     let arg = match checker.names.node(arg) {
-        Node.Labeled(value, name: _) => {
+        Node.Labeled(value:, ..) => {
             let at = checker.names.at(arg)
-            checker.names.error(SemaError.LabeledArgument(at: at)).drop()
+            checker.names.error(SemaError.LabeledArgument(at)).drop()
             value
         },
         _ => arg,
@@ -203,7 +201,7 @@ fn one_arg(
 
 fn is_float(checker: &Checker, ty: Id[TyKind]) -> bool {
     match checker.kind(ty) {
-        TyKind.Float(ty: _) => true,
+        TyKind.Float(..) => true,
         TyKind.Infer(var) => var.kind == VarKind.Float,
         _ => false,
     }

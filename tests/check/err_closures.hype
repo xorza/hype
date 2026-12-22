@@ -10,7 +10,7 @@ unsafe = true
 // that gives a reference to its own argument for a type parameter, one whose parameter has a type
 // that nothing states, and what is not checked yet.
 @lang(option)
-enum Option[@must_close T] { Some { value: T }, None }
+enum Option[@must_close T] { Some(value: T), None }
 
 struct Player { hp: i32 }
 

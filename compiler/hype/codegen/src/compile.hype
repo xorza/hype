@@ -35,6 +35,6 @@ pub fn compile(heap: Heap, program: &Program, entry: Id[Instance]) -> Result[Obj
         (arch: Arch.X86_64, os: Os.Windows) => Compiler[X64Assembler]
             .new(heap, System.Windows)
             .compile(program, entry),
-        _ => Err(CodegenError.Unsupported(target: target)),
+        _ => Err(CodegenError.Unsupported(target)),
     }
 }

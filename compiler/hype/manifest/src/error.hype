@@ -16,33 +16,33 @@ pub enum ManifestError {
     /// A workspace's with no `members`. It is about the file itself.
     NoMembers,
     /// A `name` that is no owner and package. `at` is the value.
-    NameForm { at: Span },
+    NameForm(at: Span),
     /// An `executable` that is no name of one. `at` is the value.
-    ExecutableForm { at: Span },
+    ExecutableForm(at: Span),
     /// A key the file does not have. `at` is the key.
-    UnknownKey { of: ManifestFile, at: Span },
+    UnknownKey(of: ManifestFile, at: Span),
     /// A key written a second time. `at` is the second.
-    DuplicateKey { at: Span },
+    DuplicateKey(at: Span),
     /// A value of another form than what it stands for takes. `at` is the value.
-    Expected { form: Form, at: Span },
+    Expected(form: Form, at: Span),
     /// A dependency's name that is no name a `use` path starts with. `at` is the name.
-    DependencyName { at: Span },
+    DependencyName(at: Span),
     /// A dependency named a second time. `at` is the second.
-    DuplicateDependency { at: Span },
+    DuplicateDependency(at: Span),
     /// A member that is no folder of the workspace's. `at` is the member.
-    MemberForm { at: Span },
+    MemberForm(at: Span),
     /// A member listed a second time. `at` is the second.
-    DuplicateMember { at: Span },
+    DuplicateMember(at: Span),
     /// `workspace` in place of a source, in a package no workspace lists. `at` is the word.
-    NoWorkspace { at: Span },
+    NoWorkspace(at: Span),
     /// A dependency taken from the workspace, which has none of the name. `at` is the name.
-    NotShared { at: Span },
+    NotShared(at: Span),
     /// A dependency with a source of its own, whose name the workspace has. `at` is the source.
-    Restated { at: Span },
+    Restated(at: Span),
     /// `pins` in a member. `at` is the key.
-    MemberPins { at: Span },
+    MemberPins(at: Span),
     /// What the compiler does not read yet.
-    Unsupported { at: Span },
+    Unsupported(at: Span),
 }
 
 /// The file an error is in.
@@ -66,7 +66,7 @@ pub enum Form {
 impl ManifestError {
     /// The error as a reader sees it, in the file it is about.
     pub fn diagnostic(self: Self, heap: Heap, file: Id[SourceFile]) -> Diagnostic {
-        let (message, span) = match self {
+        let (message:, span:) = match self {
             ManifestError.NoName => (
                 message: "a manifest states its package's name, as `name = \"mona.game\"`",
                 span: None,
@@ -86,16 +86,16 @@ impl ManifestError {
                     "an executable is named as `\"game\"`: a lowercase letter, then lowercase letters, digits and `_`, 32 at most",
                 span: Some(at),
             ),
-            ManifestError.UnknownKey(of: ManifestFile.Package, at) => (
+            ManifestError.UnknownKey(of: ManifestFile.Package, at:) => (
                 message: "a manifest has no key of this name",
                 span: Some(at),
             ),
-            ManifestError.UnknownKey(of: ManifestFile.Workspace, at) => (
+            ManifestError.UnknownKey(of: ManifestFile.Workspace, at:) => (
                 message: "a workspace has no key of this name",
                 span: Some(at),
             ),
             ManifestError.DuplicateKey(at) => (message: "this key is set twice", span: Some(at)),
-            ManifestError.Expected(form, at) => (message: form.expected(), span: Some(at)),
+            ManifestError.Expected(form:, at:) => (message: form.expected(), span: Some(at)),
             ManifestError.DependencyName(at) => (
                 message: "a dependency is named as a name is written, and no keyword",
                 span: Some(at),
@@ -140,8 +140,8 @@ impl ManifestError {
             severity: Severity.Error,
             message: String.from(heap, message),
             place: match span {
-                Some(span) => Place.Span(at: Location(file: file, span: span)),
-                None => Place.File(file: file),
+                Some(span) => Place.Span(Location(file:, span:)),
+                None => Place.File(file),
             },
             notes: Vec.new(heap),
         )

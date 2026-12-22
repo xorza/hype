@@ -30,7 +30,7 @@ comptime LEN: Reg = X20
 impl Runtime {
     /// The system starts the program here, with the stack it made.
     pub fn start(self: &mut Self, start: Start) {
-        let Start(words, runtime, main, status) = start
+        let Start(words:, runtime:, main:, status:) = start
         if self.system == System.Linux {
             linux.started(self.asm)
         }

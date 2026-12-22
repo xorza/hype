@@ -58,8 +58,8 @@ impl Dependency {
             },
         }
         for field in fields {
-            let (name, value) = match ast.node(*field) {
-                Node.Labeled(name, value) => (name: name, value: value),
+            let (name:, value:) = match ast.node(*field) {
+                Node.Labeled(name:, value:) => (name:, value:),
                 _ => {
                     reader.expected(Form.Dependencies, *field)
                     break
@@ -68,12 +68,12 @@ impl Dependency {
             let at = ast.tokens().span(text, name)
             let written = token_text(ast.tokens(), text, name)
             if !is_name(reader.heap, written) {
-                reader.error(ManifestError.DependencyName(at: at))
+                reader.error(ManifestError.DependencyName(at))
                 break
             }
             let name = reader.symbols.intern(written)
             if dependencies.iter().any(|dependency| dependency.name == name) {
-                reader.error(ManifestError.DuplicateDependency(at: at))
+                reader.error(ManifestError.DuplicateDependency(at))
                 break
             }
             let dependency = Dependency.read(reader, name, at, value, standing) else { break }
@@ -93,7 +93,7 @@ impl Dependency {
     ) -> Option[Dependency] {
         let value_at = reader.ast.span(reader.text, value)
         let shared = match standing {
-            Some(Standing.Member(workspace: Some(workspace))) => {
+            Some(Standing.Member(Some(workspace))) => {
                 let all = workspace.dependencies()
                 match all.iter().position(|dependency| dependency.name == name) {
                     Some(nth) => Some(&all[nth]),
@@ -105,26 +105,24 @@ impl Dependency {
         let is_shared = reader.ast.node(value) == Node.Name &&
             &reader.text[value_at.start..value_at.end] == SHARED
         match if is_shared { standing } else { None } {
-            Some(Standing.Alone) => reader.error(ManifestError.NoWorkspace(at: value_at)),
-            Some(Standing.Member(workspace: Some(_))) => if shared.is_none() {
-                reader.error(ManifestError.NotShared(at: at))
+            Some(Standing.Alone) => reader.error(ManifestError.NoWorkspace(value_at)),
+            Some(Standing.Member(Some(_))) => if shared.is_none() {
+                reader.error(ManifestError.NotShared(at))
             },
             // What the workspace shares is not known, as its file has errors.
-            Some(Standing.Member(workspace: None)) => { },
+            Some(Standing.Member(None)) => { },
             None => {
                 if shared.is_some() {
-                    reader.error(ManifestError.Restated(at: value_at))
+                    reader.error(ManifestError.Restated(value_at))
                     return None
                 }
                 let path = Dependency.source(reader, value)?
-                return Some(
-                    Dependency(name: name, path: path.move(), base: PathBase.Package, at: at),
-                )
+                return Some(Dependency(name:, path: path.move(), base: PathBase.Package, at:))
             },
         }
         let shared = shared?
         let path = String.from(reader.heap, shared.path.as_str())
-        Some(Dependency(name: name, path: path.move(), base: PathBase.Workspace, at: at))
+        Some(Dependency(name:, path: path.move(), base: PathBase.Workspace, at:))
     }
 
     /// Where a dependency is, `value`: `(path: "…")`, the one source read yet. What is wrong with
@@ -143,7 +141,7 @@ impl Dependency {
             _ => { },
         }
         match source {
-            Node.Labeled(name, value: path) => match token_text(ast.tokens(), text, name) {
+            Node.Labeled(name:, value: path) => match token_text(ast.tokens(), text, name) {
                 "path" => match string(ast, text, path) {
                     Some(written) => { return Some(String.from(reader.heap, written)) },
                     None => reader.expected(Form.Text, path),
@@ -151,7 +149,7 @@ impl Dependency {
                 // A package fetched comes with fetching.
                 "git" => {
                     let at = ast.span(text, value)
-                    reader.error(ManifestError.Unsupported(at: at))
+                    reader.error(ManifestError.Unsupported(at))
                 },
                 _ => reader.expected(Form.Source, value),
             },

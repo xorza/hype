@@ -24,8 +24,10 @@ File
                     callee: Field name=Rect
                       base: Name Shape
                     args:
-                      Name w
-                      Name h
+                      Labeled name=w
+                        value: Name w
+                      Labeled name=h
+                        value: Name h
                   value: Binary op=Mul
                     lhs: Name w
                     rhs: Name h
@@ -33,6 +35,33 @@ File
                   pattern: Field name=Empty
                     base: Name Shape
                   value: Float 0.0
+                Arm
+                  pattern: Binary op=BitOr
+                    lhs: Call
+                      callee: Field name=Rect
+                        base: Name Shape
+                      args:
+                        Rest ..
+                    rhs: Call
+                      callee: Field name=Rect
+                        base: Name Shape
+                      args:
+                        Labeled name=w
+                          value: Int 1
+                        Rest ..
+                  value: Int 1
+                Arm
+                  pattern: Tuple
+                    fields:
+                      Rest ..
+                  value: Int 2
+                Arm
+                  pattern: Tuple
+                    fields:
+                      Labeled name=a
+                        value: Name a
+                      Rest ..
+                  value: Int 3
           Match
             scrutinee: Name x
             arms:
@@ -54,8 +83,10 @@ File
               Arm
                 pattern: Tuple
                   fields:
-                    Name a
-                    MutBind name=b
+                    Labeled name=a
+                      value: Name a
+                    Labeled name=b
+                      value: MutBind name=b
                 value: Name a
               Arm
                 pattern: Call

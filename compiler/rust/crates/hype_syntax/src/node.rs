@@ -409,14 +409,18 @@ nodes! {
     Unit,
     /// `(inner)`
     Paren { inner: NodeId },
-    /// `(w: 800, h: 600)`, `(a, mut b)`
+    /// `(w: 800, h: 600)`, `(a:, b: mut c)`
     Tuple { fields: NodeList },
-    /// `x: 0`, in a tuple or among arguments.
+    /// `x: 0`, in a tuple or among arguments. The value of `x:` alone is the `Name` at the same
+    /// token, as it is short for `x: x`.
     Labeled { name: TokenId, value: NodeId },
+    /// `..`, last in a pattern's fields: those it leaves out.
+    Rest,
     /// The braces of a `comptime if` or `comptime for` in the value of a struct or a variant, and
     /// the fields inside.
     Fields { fields: NodeList },
-    /// `f.name: 0`, a field in such braces. `name` is an expression, or a plain name.
+    /// `f.name: 0`, a field in such braces. `name` is an expression, or a plain name, and `x:`
+    /// alone is as in a `Labeled`.
     FieldValue { name: NodeId, value: NodeId },
     /// The braces of a `comptime if` or `comptime for` among the arms of a `match`, and the arms
     /// inside.

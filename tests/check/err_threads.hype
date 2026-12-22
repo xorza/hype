@@ -29,7 +29,7 @@ struct Node { value: i64, next: Option[Box[Node]] }
 
 struct Looped { at: *u8, next: Option[Box[Looped]] }
 
-enum Shape { Dot, Line { to: Pointed } }
+enum Shape { Dot, Line(to: Pointed) }
 
 struct Pair[A, B] { a: A, b: B }
 
@@ -197,7 +197,7 @@ pub trait Send { }
 pub trait Sync { }
 
 @lang(option)
-pub enum Option[T] { Some { value: T }, None }
+pub enum Option[T] { Some(value: T), None }
 
 @derive(Copy)
 pub struct Heap { private: () }

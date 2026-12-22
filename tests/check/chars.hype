@@ -11,6 +11,6 @@ fn is_lower(c: char) -> bool { 'a' <= c && c <= 'z' }
 fn kind(key: Key) -> i32 {
     match key {
         Key(c: '\n' | '\u{301}') => 1,
-        Key(c) => 0,
+        Key(c:) => 0,
     }
 }

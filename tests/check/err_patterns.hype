@@ -2,24 +2,24 @@ struct Point { x: i32, y: i32 }
 struct Pack { weight: u32 }
 
 enum Shape {
-    Circle { r: f32 },
-    Rect { w: f32, h: f32 },
+    Circle(r: f32),
+    Rect(w: f32, h: f32),
     Empty,
 }
 
-enum Wrapped { Full { shape: Shape }, Hollow }
+enum Wrapped { Full(shape: Shape), Hollow }
 
-enum Message { Quit, Carry { pack: Pack } }
+enum Message { Quit, Carry(pack: Pack) }
 
 fn missing(shape: Shape, wrapped: Wrapped, n: u8, flag: bool) -> i32 {
     // A variant left out, one left out inside another, and a number with no `_`.
     let a = match shape {
-        Shape.Circle(r: _) => 1_i32,
+        Shape.Circle(..) => 1_i32,
         Shape.Empty => 2,
     }
     let b = match wrapped {
-        Wrapped.Full(shape: Shape.Circle(r: _)) => 1_i32,
-        Wrapped.Full(shape: Shape.Empty) => 2,
+        Wrapped.Full(Shape.Circle(..)) => 1_i32,
+        Wrapped.Full(Shape.Empty) => 2,
         Wrapped.Hollow => 3,
     }
     let c = match n {
@@ -28,7 +28,7 @@ fn missing(shape: Shape, wrapped: Wrapped, n: u8, flag: bool) -> i32 {
     }
     let d = match (a: flag, b: flag) {
         (a: true, b: false) => 1_i32,
-        (a: false, b: _) => 2,
+        (a: false, ..) => 2,
     }
     // A `let` whose pattern can fail.
     let Shape.Circle(r) = Shape.Empty
@@ -44,8 +44,8 @@ fn unreachable(shape: Shape, n: i32) -> i32 {
         _ => 3,
     }
     let b = match shape {
-        Shape.Circle(r: _) => 1_i32,
-        Shape.Rect(w: _, h: _) | Shape.Empty => 2,
+        Shape.Circle(..) => 1_i32,
+        Shape.Rect(..) | Shape.Empty => 2,
         _ => 3,
     }
     let c = match n {
@@ -57,34 +57,45 @@ fn unreachable(shape: Shape, n: i32) -> i32 {
 fn bindings(point: Point, pair: (a: i32, b: i32), shape: Shape) -> i32 {
     // The two sides of `A | B` binding different names, and a name bound twice.
     let a = match point {
-        Point(x, y: 0) | Point(x: 0, y) => 1_i32,
+        Point(x:, y: 0) | Point(x: 0, y:) => 1_i32,
         _ => 2,
     }
     let b = match point {
-        Point(x, y: 0) | Point(mut x, y: 1) => x,
+        Point(x:, y: 0) | Point(x: mut x, y: 1) => x,
         _ => 2,
     }
     let c = match shape {
-        Shape.Rect(w, h: 0.0) | Shape.Circle(r: w) => 1_i32,
-        Shape.Rect(w: _, h: _) | Shape.Empty => 2,
+        Shape.Rect(w:, h: 0.0) | Shape.Circle(w) => 1_i32,
+        Shape.Rect(..) | Shape.Empty => 2,
     }
     let (a: x, b: x) = pair
-    let Point(x: y, y) = point
+    let Point(x: y, y:) = point
     a + b + c
 }
 
 fn forms(point: Point, pair: (a: i32, b: i32), shape: Shape, message: Message) {
     // A field left out, one written twice, one with no name, one the type has not, and a
     // pattern of the wrong form.
-    let Point(x) = point
-    let Point(x, x: z, y) = point
-    let (a, 1) = pair
-    let (a, b, c) = pair
-    let (x, y) = point
-    let Shape.Square(side) = shape
-    let Shape.Empty(size) = shape
+    let Point(x:) = point
+    let Point(x:, x: z, y:) = point
+    let (a:, 1) = pair
+    let (a:, b:, c:) = pair
+    let (x:, y:) = point
+    let Shape.Square(side:) = shape
+    let Shape.Empty(size:) = shape
     let Shape.Circle = shape
-    let Point(x: 1.5, y) = point
+    let Point(x: 1.5, y:) = point
+    // The name of a field alone names it by a `:`, and a variant's one field has no name.
+    let Point(x, y) = point
+    let Shape.Circle(r:) = shape
+    let Shape.Circle(r, ..) = shape
+    let Shape.Empty(..) = shape
+    // `..` stands last, and once.
+    let Point(.., x:) = point
+    let Point(.., ..) = point
+    let (a:, ..) = point
+    let size = Point(x: 1, ..)
+    let area = Shape.Circle(..)
     // A part that is not copied, read from a place.
     let pack = match message {
         Message.Carry(pack) => 1_i32,
@@ -114,29 +125,29 @@ fn taken(message: Message, lent: Message) -> u32 {
 
 // Patterns against references.
 struct Kept { n: i32 }
-enum Round { Circle { r: Kept }, Empty }
-fn takes_mut(s: &Round) { match s { Round.Circle(r: mut r) => {}, _ => {} } }
+enum Round { Circle(r: Kept), Empty }
+fn takes_mut(s: &Round) { match s { Round.Circle(mut r) => {}, _ => {} } }
 fn changes(s: &mut Round) { match s { Round.Circle(r) => { r.n = 1 }, _ => {} } }
 fn behind_shared(s: &Round) { match s { Round.Circle(r) => { r.n = 1 }, _ => {} } }
 fn past_shared(s: & &mut Round) { match s { Round.Circle(r) => { r.n = 1 }, _ => {} } }
-enum May { Is { held: &mut Round }, Not }
+enum May { Is(held: &mut Round), Not }
 struct Has { s: &mut Round, v: May }
 fn shared_holder(h: &Has) { match h.s { Round.Circle(r) => {}, _ => {} } }
 fn mut_holder(h: &mut Has) { match h.s { Round.Circle(r) => { r.n = 2 }, _ => {} } }
-fn uncovered(h: Has) { match h.v { May.Is(held: Round.Circle(r)) => { r.n = 2 }, May.Not => {} } }
-fn short() -> &Kept { let s = Round.Circle(r: Kept(n: 1))
+fn uncovered(h: Has) { match h.v { May.Is(Round.Circle(r)) => { r.n = 2 }, May.Not => {} } }
+fn short() -> &Kept { let s = Round.Circle(Kept(n: 1))
     match &s { Round.Circle(r) => r, _ => loop { } } }
 fn assigned(s: &mut Round) { match s { Round.Circle(r) => { *s = Round.Empty
     r.n = 1 }, _ => {} } }
 fn left_out(s: &Round) { match s { Round.Empty => {} } }
-fn crossed(s: &(a: Round, b: bool)) { match s { (a: Round.Circle(r), b) => {}, (a: Round.Empty, b: true) => {} } }
+fn crossed(s: &(a: Round, b: bool)) { match s { (a: Round.Circle(r), b:) => {}, (a: Round.Empty, b: true) => {} } }
 fn moved_unused(s: &mut Round) { match s.move() { Round.Circle(r) => {}, _ => {} }
     match s { _ => {} } }
 fn literals(s: &i32) { match s { 1.5 => {}, true => {}, _ => {} } }
 fn hides(s: &Round) { match s { x => {}, Round.Empty => {} } }
 fn read(s: &Round) { match *s { Round.Circle(r) => {}, _ => {} } }
-fn unlike(s: (a: &Kept, b: Kept)) { match s { (a: Kept(n), b: Kept(n: m)) | (a: Kept(n: m), b: Kept(n)) => {} } }
+fn unlike(s: (a: &Kept, b: Kept)) { match s { (a: Kept(n:), b: Kept(n: m)) | (a: Kept(n: m), b: Kept(n:)) => {} } }
 fn moved(s: &mut Round) { match s.move() { Round.Circle(r) => {}, _ => {} }
     s.drop() }
-enum E3 { L { w: &mut i32 }, R { w: &mut (n: i32) } }
-fn held_mut(e: E3) { match e { E3.L(w) | E3.R(w: (n: w)) => {} } }
+enum E3 { L(w: &mut i32), R(w: &mut (n: i32)) }
+fn held_mut(e: E3) { match e { E3.L(w) | E3.R((n: w)) => {} } }

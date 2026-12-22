@@ -9,17 +9,17 @@ pub trait Pattern {
     fn wanted(self: &Self) -> Wanted
 }
 
-pub enum Wanted { Character { value: char }, Text { value: &Str } }
+pub enum Wanted { Character(value: char), Text(value: &Str) }
 
 impl Pattern for char {
     fn wanted(self: &Self) -> Wanted {
-        Wanted.Character(value: *self)
+        Wanted.Character(*self)
     }
 }
 
 impl Pattern for &Str {
     fn wanted(self: &Self) -> Wanted {
-        Wanted.Text(value: *self)
+        Wanted.Text(*self)
     }
 }
 
@@ -48,12 +48,12 @@ impl View {
 
 /// Where `wanted` is in `bytes` first.
 pub fn find(bytes: &[u8], wanted: &[u8]) -> Option[usize] {
-    search(View(bytes: bytes, is_back: false), View(bytes: wanted, is_back: false))
+    search(View(bytes:, is_back: false), View(bytes: wanted, is_back: false))
 }
 
 /// Where `wanted` is in `bytes` last.
 pub fn rfind(bytes: &[u8], wanted: &[u8]) -> Option[usize] {
-    match search(View(bytes: bytes, is_back: true), View(bytes: wanted, is_back: true)) {
+    match search(View(bytes:, is_back: true), View(bytes: wanted, is_back: true)) {
         Some(at) => Some(bytes.len() - wanted.len() - at),
         None => None,
     }
@@ -157,7 +157,7 @@ fn last_suffix(of: View, is_reversed: bool) -> Cut {
             period = 1
         }
     }
-    Cut(at: start, period: period)
+    Cut(at: start, period:)
 }
 
 /// Every text of `a` and `b` up to 11 long, and every one looked for up to 6, against the first and

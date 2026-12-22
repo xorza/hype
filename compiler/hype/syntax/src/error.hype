@@ -26,7 +26,7 @@ impl SyntaxError {
         Diagnostic(
             severity: Severity.Error,
             message: self.kind.message(heap),
-            place: Place.Span(at: Location(file: file, span: self.at)),
+            place: Place.Span(Location(file:, span: self.at)),
             notes: Vec.new(heap),
         )
     }
@@ -79,7 +79,7 @@ pub enum SyntaxErrorKind {
     /// A float type after a number with a base prefix.
     FloatSuffixOnPrefixed,
     /// A token that cannot stand where it is.
-    Expected { expected: Expected, found: TokenKind },
+    Expected(expected: Expected, found: TokenKind),
     /// An attribute or `pub` before an item that takes neither.
     Unmarkable,
     /// `...` before another parameter.
@@ -90,6 +90,8 @@ pub enum SyntaxErrorKind {
     ItemInBody,
     /// `a < b < c`: comparisons do not chain.
     ChainedComparison,
+    /// The fields of a variant in braces, at the `{`.
+    VariantInBraces,
     /// Brackets, blocks and operators nested past the parser's bound, or a chain of operators
     /// longer than it.
     TooDeep,
@@ -98,9 +100,9 @@ pub enum SyntaxErrorKind {
 /// What the parser was looking for where it found something else.
 @derive(Copy, Eq, Show)
 pub enum Expected {
-    Token { kind: TokenKind },
+    Token(kind: TokenKind),
     /// A comma, or the token that closes the list.
-    CommaOr { close: TokenKind },
+    CommaOr(close: TokenKind),
     Item,
     Expression,
     /// A manifest's key: a name or a keyword.
@@ -173,6 +175,8 @@ impl SyntaxErrorKind {
             SyntaxErrorKind.WordOrder =>
                 "the words before `fn` stand in one order: `pub async unsafe extern fn`",
             SyntaxErrorKind.ItemInBody => "an item cannot stand inside a body",
+            SyntaxErrorKind.VariantInBraces =>
+                "the fields of a variant stand in parentheses, as `Circle(r: f32)`",
             SyntaxErrorKind.ChainedComparison =>
                 "comparisons do not chain: put one of them in parentheses",
             SyntaxErrorKind.TooDeep => {
@@ -180,7 +184,7 @@ impl SyntaxErrorKind {
                     "nested deeper than ${DEPTH_MAX} levels, a chain of operators counted by its length",
                 )
             },
-            SyntaxErrorKind.Expected(expected, found) => {
+            SyntaxErrorKind.Expected(expected:, found:) => {
                 out.put("expected ")
                 expected.describe(out)
                 out.put(", found ")

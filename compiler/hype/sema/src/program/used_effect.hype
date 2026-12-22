@@ -24,9 +24,9 @@ pub fn is_effect(program: &Program, def: Id[Def]) -> bool {
 /// The effect a function is an operation of, as the effect declares it or an impl gives it.
 pub fn operation_of(program: &Program, def: Id[Def]) -> Option[Id[Def]] {
     let owner = match program.defs[def].parent {
-        Parent.Trait(def: owner) => owner,
+        Parent.Trait(owner) => owner,
         Parent.Impl(block) => program.impls[block].header()?.def,
-        Parent.Module | Parent.Body(def: _) => return None,
+        Parent.Module | Parent.Body(..) => return None,
     }
     is_effect(program, owner).then(|| owner)
 }
@@ -34,18 +34,18 @@ pub fn operation_of(program: &Program, def: Id[Def]) -> Option[Id[Def]] {
 /// Whether an effect is made for sharing between threads: each of its operations takes
 /// `self` by a shared reference.
 pub fn is_shared_effect(program: &Program, effect_def: Id[Def]) -> bool {
-    for (key, value: def) in &program.trait_items {
+    for (key:, value: def) in &program.trait_items {
         if key.def != effect_def {
             continue
         }
         // One with an error is reported.
         let signature = match program.signatures[*def] {
-            Lazy.Done(value: Ok(signature)) => signature,
+            Lazy.Done(Ok(signature)) => signature,
             _ => continue,
         }
         let this = program.ty_lists.get(signature.params).first() else { return false }
         match program.types[*this] {
-            TyKind.Ref(mutability: Mutability.Shared, pointee: _) => { },
+            TyKind.Ref(mutability: Mutability.Shared, ..) => { },
             _ => return false,
         }
     }
@@ -57,19 +57,19 @@ pub fn is_shared_effect(program: &Program, effect_def: Id[Def]) -> bool {
 pub fn effect_pair(program: &mut Program, effect_def: Id[Def]) -> Id[TyKind] {
     let args = NO_ARGS
     let pointee = program.types.intern(
-        TyKind.Dyn(dyn_ty: DynTy(def: effect_def, args: args, threads: NO_THREADS)),
+        TyKind.Dyn(DynTy(def: effect_def, args:, threads: NO_THREADS)),
     )
-    program.types.intern(TyKind.Ref(mutability: Mutability.Shared, pointee: pointee))
+    program.types.intern(TyKind.Ref(mutability: Mutability.Shared, pointee:))
 }
 
 /// The effect a parameter of the type `ty` is passed the pair of, where it is one for it.
 pub fn effect_of_pair(program: &Program, ty: Id[TyKind]) -> Option[Id[Def]] {
     let pointee = match program.types[ty] {
-        TyKind.Ref(pointee, mutability: _) => pointee,
+        TyKind.Ref(pointee:, ..) => pointee,
         _ => { return None },
     }
     match program.types[pointee] {
-        TyKind.Dyn(dyn_ty: DynTy(def, args: _, threads: _)) => is_effect(program, def).then(|| def),
+        TyKind.Dyn(DynTy(def:, ..)) => is_effect(program, def).then(|| def),
         _ => None,
     }
 }

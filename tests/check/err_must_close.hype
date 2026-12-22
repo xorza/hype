@@ -10,12 +10,12 @@ unsafe extern fn close_fd(fd: i32)
 struct File { fd: i32 }
 
 // An enum that holds one is must-close.
-enum Maybe { Open { file: File }, Shut }
+enum Maybe { Open(file: File), Shut }
 
 impl File {
-    fn open(fd: i32) -> File { File(fd: fd) }
+    fn open(fd: i32) -> File { File(fd:) }
     fn close(self: Self) {
-        let File(fd) = self
+        let File(fd:) = self
         unsafe { close_fd(fd) }
     }
 }
@@ -46,13 +46,13 @@ fn returns(flag: bool) -> i32 {
 }
 
 fn enums() {
-    let maybe = Maybe.Open(file: File.open(1))
+    let maybe = Maybe.Open(File.open(1))
 }
 
 // A part matched by `_` is left unclosed, and so is one bound and left.
 fn parts(maybe: Maybe) {
     match maybe.move() {
-        Maybe.Open(file: _) => { },
+        Maybe.Open(..) => { },
         Maybe.Shut => { },
     }
 }
@@ -72,7 +72,12 @@ fn dropped() {
 
 // Taken apart outside its module, where its field is not visible.
 fn apart(handle: fs.Handle) {
-    let fs.Handle(fd) = handle.move()
+    let fs.Handle(fd:) = handle.move()
+}
+
+// Nor is one that `..` stands for.
+fn apart_unnamed(handle: fs.Handle) {
+    let fs.Handle(..) = handle.move()
 }
 
 // A type parameter takes a must-close type where it is marked, and refuses one where it is
@@ -154,7 +159,7 @@ trait Lose {
 // `Option` takes a must-close value, and a block whose `T` is not marked gives a method that
 // refuses one: `unwrap` hands it on, and `unwrap_or` may drop it.
 @lang(option)
-enum Option[@must_close T] { Some { value: T }, None }
+enum Option[@must_close T] { Some(value: T), None }
 
 impl[@must_close T] Option[T] {
     fn unwrap(self: Self) -> T {

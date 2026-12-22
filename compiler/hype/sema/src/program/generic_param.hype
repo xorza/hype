@@ -34,10 +34,10 @@ pub enum ParamOrigin {
 pub enum GenericKind {
     /// A type parameter, with the type a type written without its argument takes, where the
     /// parameter has one: `A = Heap`.
-    Ty { default: Option[TyDefault], marks: Marks },
+    Ty(default: Option[TyDefault], marks: Marks),
     /// A `comptime` parameter, a value of an integer type: none where the type written is
     /// another, which is reported.
-    Value { value: Result[IntType, Reported] },
+    Value(value: Result[IntType, Reported]),
 }
 
 /// The type a parameter takes where a type is written without its argument: written at

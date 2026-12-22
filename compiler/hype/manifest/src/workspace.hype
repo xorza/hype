@@ -57,11 +57,11 @@ impl Workspace {
         errors: &mut Vec[ManifestError],
     ) -> Option[Self] {
         mut reader = Reader(
-            heap: heap,
-            ast: ast,
-            text: text,
-            symbols: symbols,
-            errors: errors,
+            heap:,
+            ast:,
+            text:,
+            symbols:,
+            errors:,
             is_wrong: !ast.errors().is_empty(),
         )
         let entries = reader.entries(ManifestFile.Workspace, |name| Key.from_name(name))
@@ -77,7 +77,7 @@ impl Workspace {
             None => Vec.new(heap),
         }
         if let entry = find(entries, Key.Pins) {
-            reader.error(ManifestError.Unsupported(at: entry.key_at))
+            reader.error(ManifestError.Unsupported(entry.key_at))
         }
         if reader.is_wrong {
             return None
@@ -116,11 +116,11 @@ impl Member {
             }
             let at = ast.span(text, *item)
             if !Member.is_path(path) {
-                reader.error(ManifestError.MemberForm(at: at))
+                reader.error(ManifestError.MemberForm(at))
             } else if members.iter().any(|member| member.path.as_str() == path) {
-                reader.error(ManifestError.DuplicateMember(at: at))
+                reader.error(ManifestError.DuplicateMember(at))
             } else {
-                members.push(Member(path: String.from(reader.heap, path), at: at))
+                members.push(Member(path: String.from(reader.heap, path), at:))
             }
         }
         members

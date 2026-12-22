@@ -25,13 +25,13 @@ fn hangs[T]() -> bool {
     let x: Hang[Of] = loop { }
     x.a > 0
 }
-struct Tuple[T] { comptime for (a, b) in T.fields { a: i32 } comptime if let a = 1_i32 { a: i32 } }
+struct Tuple[T] { comptime for (a:, b:) in T.fields { a: i32 } comptime if let a = 1_i32 { a: i32 } }
 
 fn unknown[T](x: &Soa[T]) { let a = &x.a }
 fn dupe(x: &Net[(dirty: bool)]) { let a = x.dirty }
 fn dupe_again(x: Net[(dirty: bool)]) { }
 fn on_enum(x: &Net[Slotted]) { let a = x.dirty }
-enum Slotted { A, B, C { a: i32 } }
+enum Slotted { A, B, C(a: i32) }
 fn fails(x: Fail[Vec2]) { }
 fn hang(x: Hang[Vec2]) { }
 fn no_field(x: &Net[Vec2]) { let a = x.z }
@@ -40,7 +40,7 @@ fn left_open(x: Net[(a: Open)]) { }
 fn not_taken(x: Soa[(a: Open)]) { }
 
 fn infer() { let a = Net(dirty: true, x: 1.0) }
-fn pattern(x: Net[Vec2]) { let Net[Vec2](dirty, x) = x }
+fn pattern(x: Net[Vec2]) { let Net[Vec2](dirty:, x:) = x }
 fn missing_field() { let a = Net[Vec2](dirty: true, x: 1.0) }
 
 // The regions of each field are those of the field it is made from.

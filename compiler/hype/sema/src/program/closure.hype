@@ -26,8 +26,8 @@ pub fn fill_closure(program: &mut Program, closure: Id[TyKind]) {
     if program.closure_tuples.contains(&closure) {
         return
     }
-    let (def, args) = match program.types[closure] {
-        TyKind.Closure(closure: ClosureTy(def, args)) => (def: def, args: args),
+    let (def:, args:) = match program.types[closure] {
+        TyKind.Closure(ClosureTy(def:, args:)) => (def:, args:),
         _ => { panic("a closure's captures are a closure type's") },
     }
     let declared = *(program.closure_captures.get(&def) else {
@@ -55,7 +55,7 @@ pub fn subst_fn(program: &mut Program, fn_ty: FnTy, args: Id[[Arg]]) -> FnTy {
     let ret = subst(program, fn_ty.ret, args)
     FnTy(
         params: subst_tys(program, fn_ty.params, args),
-        ret: ret,
+        ret:,
         given: given_through(program, fn_ty.ret, fn_ty.given, ret),
         threads: fn_ty.threads,
     )
@@ -90,7 +90,7 @@ pub fn given_in(
     mut next = 0_usize
     declared_regions(program, declared, ret, |region, count| {
         match region {
-            DeclaredRegion.Written(hides: _) => {
+            DeclaredRegion.Written(..) => {
                 for nth in 0..count {
                     if before.contains(&(declared_next + nth)) {
                         given.push(next + nth)
@@ -132,11 +132,11 @@ pub fn result_borrows(program: &Program, fn_ty: FnTy, first: usize, out: &mut Ve
     let params = program.ty_lists.get(fn_ty.params)
     for nth in 0..params.len() {
         let is_reference = match program.types[params[nth]] {
-            TyKind.Ref(mutability: _, pointee: _) => true,
+            TyKind.Ref(..) => true,
             _ => false,
         }
         if is_reference && effect_of_pair(program, params[nth]).is_none() {
-            out.push(ResultSource.Borrow(param: first + nth))
+            out.push(ResultSource.Borrow(first + nth))
         }
     }
 }

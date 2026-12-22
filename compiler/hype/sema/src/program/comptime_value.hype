@@ -13,9 +13,9 @@ pub struct Comptime { pub ty: Id[TyKind], pub value: ComptimeValue }
 @derive(Copy, Eq)
 pub enum ComptimeValue {
     /// A number, a `bool`, `()` or a string literal's `&Str`: a value a type can name.
-    Value { value: Id[Value] },
+    Value(value: Id[Value]),
     /// A struct, a tuple, an enum or an array: bytes the executable holds as data.
-    Global { global: Id[Global] },
+    Global(global: Id[Global]),
 }
 
 /// The bytes of a value a `comptime` binding computed, which a body copies where it names

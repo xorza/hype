@@ -62,7 +62,7 @@ fn lex_right(heap: Heap, text: &Str) -> Tokens {
 }
 
 fn error(kind: SyntaxErrorKind, start: usize, end: usize) -> SyntaxError {
-    SyntaxError(kind: kind, at: Span(start: start, end: end))
+    SyntaxError(kind:, at: Span(start:, end:))
 }
 
 @test
@@ -173,7 +173,7 @@ fn every_word_and_mark_is_one_token(heap: Heap) {
         "ShrEq >>=",
     ]
     for case in &cases {
-        let (before: _, after: text) = case.split_once(' ') else { panic("no space in a case") }
+        let (after: text, ..) = case.split_once(' ') else { panic("no space in a case") }
         lexes(heap, text, &[*case])
         // The same between blanks, and against a neighbour that is no part of it.
         lexes(heap, String.from(heap, " ${text}\t").as_str(), &[*case])

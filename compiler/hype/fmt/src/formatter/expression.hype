@@ -27,14 +27,14 @@ pub fn statement(f: &mut Formatter, id: NodeId, place: Place) {
         return
     }
     match node {
-        Node.Let(pattern, ty, value: inner) => {
+        Node.Let(pattern:, ty:, value: inner) => {
             f.eat_word(TokenKind.KwLet)
             value(f, pattern)
             annotation(f, ty)
             f.space()
             assigned(f, TokenKind.Eq, inner).drop()
         },
-        Node.Defer(value: inner) => {
+        Node.Defer(inner) => {
             f.word(TokenKind.KwDefer)
             value(f, inner)
         },
@@ -66,24 +66,24 @@ pub fn expression(f: &mut Formatter, id: NodeId, place: Place) -> Option[Mark] {
             let brackets = if are_short(f, items) { Brackets.Filled } else { Brackets.Tight }
             comma_list(f, TokenKind.LBracket, items, brackets, Items.Argument).drop()
         },
-        Node.Block(statements: _) => return Some(block(f, id, place)),
+        Node.Block(..) => return Some(block(f, id, place)),
         Node.Unsafe(body) => {
             f.word(TokenKind.KwUnsafe)
             return Some(block(f, body, Place.Value))
         },
-        Node.If(condition: _, then: _, otherwise: _) => {
+        Node.If(..) => {
             let mark = f.open()
             conditional(f, id, place)
             f.close(mark, None)
             return Some(mark)
         },
-        Node.Match(scrutinee, arms) => {
+        Node.Match(scrutinee:, arms:) => {
             f.word(TokenKind.KwMatch)
             head(f, scrutinee)
             f.space()
             return comma_list(f, TokenKind.LBrace, arms, Brackets.Lines, Items.Arm).group
         },
-        Node.While(condition, body) => {
+        Node.While(condition:, body:) => {
             f.word(TokenKind.KwWhile)
             head(f, condition)
             f.space()
@@ -93,7 +93,7 @@ pub fn expression(f: &mut Formatter, id: NodeId, place: Place) -> Option[Mark] {
             f.word(TokenKind.KwLoop)
             return Some(block(f, body, Place.Statement))
         },
-        Node.For(pattern, iterable, body: inner) => {
+        Node.For(pattern:, iterable:, body: inner) => {
             f.word(TokenKind.KwFor)
             value(f, pattern)
             f.space()
@@ -109,7 +109,7 @@ pub fn expression(f: &mut Formatter, id: NodeId, place: Place) -> Option[Mark] {
             f.word(TokenKind.KwComptime)
             return expression(f, inner, place)
         },
-        Node.With(effect_path, value: given, body) => {
+        Node.With(effect_path:, value: given, body:) => {
             f.word(TokenKind.KwWith)
             value(f, effect_path)
             f.space()
@@ -118,23 +118,23 @@ pub fn expression(f: &mut Formatter, id: NodeId, place: Place) -> Option[Mark] {
             f.space()
             return Some(block(f, body, place))
         },
-        Node.Closure(asyncness: _, capture: _, params, body) => return closure(f, params, body),
-        Node.Return(value: given) => {
+        Node.Closure(params:, body:, ..) => return closure(f, params, body),
+        Node.Return(given) => {
             f.take(TokenKind.KwReturn)
             if let given = given {
                 f.space()
                 value(f, given)
             }
         },
-        Node.Fail(value: given) => {
+        Node.Fail(given) => {
             f.word(TokenKind.KwFail)
             value(f, given)
         },
-        Node.Await(value: given) => {
+        Node.Await(given) => {
             f.word(TokenKind.KwAwait)
             value(f, given)
         },
-        Node.Unary(op: _, operand) => {
+        Node.Unary(operand:, ..) => {
             // `&&` is the token of two operators, the one in the other.
             if f.ast.first_token(operand) != f.ast.first_token(id) {
                 f.take_any()
@@ -142,29 +142,26 @@ pub fn expression(f: &mut Formatter, id: NodeId, place: Place) -> Option[Mark] {
             }
             return expression(f, operand, Place.Value)
         },
-        Node.Dyn(ty, marks) => {
+        Node.Dyn(ty:, marks:) => {
             f.word(TokenKind.KwDyn)
             value(f, ty)
             write_marks(f, marks)
         },
-        Node.Binary(op, lhs, rhs) => return binary(f, id, op, lhs, rhs),
-        Node.Else(value: given, otherwise) => {
+        Node.Binary(op:, lhs:, rhs:) => return binary(f, id, op, lhs, rhs),
+        Node.Else(value: given, otherwise:) => {
             value(f, given)
             f.space()
             return assigned(f, TokenKind.KwElse, otherwise)
         },
-        Node.Catch(value: given, name: _, handler) => {
+        Node.Catch(value: given, handler:, ..) => {
             value(f, given)
             f.space()
             f.word(TokenKind.KwCatch)
             f.word(TokenKind.Ident)
             return Some(block(f, handler, Place.Value))
         },
-        Node.Try(value: _) |
-        Node.Call(callee: _, args: _) |
-        Node.Bracket(base: _, args: _) |
-        Node.Field(base: _, name: _) => postfix(f, id),
-        Node.FnType(asyncness: _, params, ret, used_effects, marks) => {
+        Node.Try(..) | Node.Call(..) | Node.Bracket(..) | Node.Field(..) => postfix(f, id),
+        Node.FnType(params:, ret:, used_effects:, marks:, ..) => {
             f.eat_word(TokenKind.KwAsync)
             f.take(TokenKind.KwFn)
             comma_list(f, TokenKind.LParen, params, Brackets.Tight, Items.Argument).drop()
@@ -175,7 +172,7 @@ pub fn expression(f: &mut Formatter, id: NodeId, place: Place) -> Option[Mark] {
             }
             write_marks(f, marks)
         },
-        Node.MutBind(name: _) => {
+        Node.MutBind(..) => {
             f.word(TokenKind.KwMut)
             f.take(TokenKind.Ident)
         },
@@ -187,7 +184,8 @@ pub fn expression(f: &mut Formatter, id: NodeId, place: Place) -> Option[Mark] {
         Node.False |
         Node.Break |
         Node.Continue |
-        Node.Wildcard => f.take_any(),
+        Node.Wildcard |
+        Node.Rest => f.take_any(),
         Node.Unit => {
             f.take(TokenKind.LParen)
             f.take(TokenKind.RParen)
@@ -204,7 +202,7 @@ fn are_short(f: &Formatter, items: NodeList) -> bool {
         mut id = *one
         loop {
             match f.node(id) {
-                Node.Unary(op: _, operand) => { id = operand },
+                Node.Unary(operand:, ..) => { id = operand },
                 Node.Int | Node.Float | Node.Char => break,
                 _ => return false,
             }
@@ -225,16 +223,12 @@ fn write_marks(f: &mut Formatter, marks: NodeList) {
 /// An argument, a field of a tuple or an item of an array.
 pub fn argument(f: &mut Formatter, id: NodeId) -> Option[Mark] {
     match f.node(id) {
-        Node.Labeled(name: _, value: given) => {
+        Node.Labeled(name:, value: given) => {
             f.take(TokenKind.Ident)
-            assigned(f, TokenKind.Colon, given)
+            named_value(f, name, given)
         },
         // One that starts as a statement does is read as one, from a line of its own.
-        Node.If(condition: _, then: _, otherwise: _) |
-        Node.For(pattern: _, iterable: _, body: _) |
-        Node.While(condition: _, body: _) |
-        Node.Loop(body: _) |
-        Node.With(effect_path: _, value: _, body: _) => {
+        Node.If(..) | Node.For(..) | Node.While(..) | Node.Loop(..) | Node.With(..) => {
             value(f, id)
             None
         },
@@ -242,12 +236,36 @@ pub fn argument(f: &mut Formatter, id: NodeId) -> Option[Mark] {
     }
 }
 
+/// `: value` after the name of a field, at `name`: `:` alone where the value has the same name, and
+/// no comment stands between the two.
+fn named_value(f: &mut Formatter, name: TokenId, value: NodeId) -> Option[Mark] {
+    let tokens = f.ast.tokens()
+    let written = f.ast.first_token(value)
+    if written == name {
+        f.take(TokenKind.Colon)
+        return None
+    }
+    let is_short = f.node(value) == Node.Name &&
+        token_text(tokens, f.text, name) == token_text(tokens, f.text, written) &&
+        f.text[tokens.get(name).start..tokens.get(written).start].find('/').is_none()
+    if !is_short {
+        return assigned(f, TokenKind.Colon, value)
+    }
+    f.take(TokenKind.Colon)
+    f.skip_name()
+    None
+}
+
 /// `f.name: value`, or a `comptime` block of more of them.
 pub fn field_value(f: &mut Formatter, field: NodeId) -> Option[Mark] {
     match f.node(field) {
-        Node.FieldValue(name, value: given) => {
+        Node.FieldValue(name:, value: given) => {
             value(f, name)
-            assigned(f, TokenKind.Colon, given)
+            if f.node(name) == Node.Name {
+                named_value(f, f.ast.first_token(name), given)
+            } else {
+                assigned(f, TokenKind.Colon, given)
+            }
         },
         _ => expression(f, field, Place.Value),
     }
@@ -255,14 +273,12 @@ pub fn field_value(f: &mut Formatter, field: NodeId) -> Option[Mark] {
 
 /// `pattern => value`, or a `comptime` block of more arms.
 pub fn arm(f: &mut Formatter, arm: NodeId) -> Option[Mark] {
-    let (pattern, given) = match f.node(arm) {
-        Node.Arm(pattern, value: given) => (pattern: pattern, given: given),
+    let (pattern:, given:) = match f.node(arm) {
+        Node.Arm(pattern:, value: given) => (pattern:, given:),
         _ => return expression(f, arm, Place.Value),
     }
     match f.node(pattern) {
-        Node.Binary(op: BinaryOp.BitOr, lhs: _, rhs: _) => {
-            write_terms(f, pattern, TermIndent.Same).drop()
-        },
+        Node.Binary(op: BinaryOp.BitOr, ..) => { write_terms(f, pattern, TermIndent.Same).drop() },
         _ => value(f, pattern),
     }
     f.space()
@@ -272,14 +288,14 @@ pub fn arm(f: &mut Formatter, arm: NodeId) -> Option[Mark] {
 /// The expression before the `{` of a construct.
 fn head(f: &mut Formatter, id: NodeId) {
     match f.node(id) {
-        Node.LetCondition(pattern, value: given) => {
+        Node.LetCondition(pattern:, value: given) => {
             f.word(TokenKind.KwLet)
             value(f, pattern)
             f.space()
             f.word(TokenKind.Eq)
             head(f, given)
         },
-        Node.Binary(op, lhs: _, rhs: _) => {
+        Node.Binary(op:, ..) => {
             if level(op) == Level.Range {
                 value(f, id)
             } else {
@@ -295,10 +311,8 @@ fn head(f: &mut Formatter, id: NodeId) {
 fn conditional(f: &mut Formatter, id: NodeId, place: Place) {
     mut id = id
     loop {
-        let (condition, then, otherwise) = match f.node(id) {
-            Node.If(condition, then, otherwise) => {
-                (condition: condition, then: then, otherwise: otherwise)
-            },
+        let (condition:, then:, otherwise:) = match f.node(id) {
+            Node.If(condition:, then:, otherwise:) => { (condition:, then:, otherwise:) },
             _ => break,
         }
         f.word(TokenKind.KwIf)
@@ -316,7 +330,7 @@ fn conditional(f: &mut Formatter, id: NodeId, place: Place) {
 /// What stands in the braces of an `if` or a `for`: statements, or more of the list around
 /// a `comptime` one. Its line ends are the group's around it.
 fn write_body(f: &mut Formatter, body: NodeId, place: Place) {
-    let (items, brackets, of) = match f.node(body) {
+    let (items:, brackets:, of:) = match f.node(body) {
         Node.Members(members) => (items: members, brackets: Brackets.Braces, of: Items.Member),
         Node.Fields(fields) => (items: fields, brackets: Brackets.Braces, of: Items.FieldValue),
         Node.Arms(arms) => (items: arms, brackets: Brackets.Lines, of: Items.Arm),
@@ -357,7 +371,7 @@ fn write_statements(f: &mut Formatter, statements: NodeList, place: Place) {
     let last = statements[before]
     let node = f.node(last)
     let is_expression = !is_item(node) && match node {
-        Node.Let(pattern: _, ty: _, value: _) | Node.Defer(value: _) => false,
+        Node.Let(..) | Node.Defer(..) => false,
         _ => true,
     }
     let is_value = before == 0 && is_expression && place == Place.Value
@@ -380,7 +394,7 @@ fn last_place(f: &Formatter, last: NodeId) -> Place {
         node => node,
     }
     match inner {
-        Node.If(condition: _, then: _, otherwise: None) => Place.Statement,
+        Node.If(otherwise: None, ..) => Place.Statement,
         _ => Place.Value,
     }
 }
@@ -396,7 +410,7 @@ fn closure(f: &mut Formatter, params: NodeList, body: NodeId) -> Option[Mark] {
                 f.word(TokenKind.Comma)
             }
             match f.node(params[nth]) {
-                Node.ClosureParam(pattern, ty) => {
+                Node.ClosureParam(pattern:, ty:) => {
                     value(f, pattern)
                     annotation(f, ty)
                 },
@@ -437,18 +451,18 @@ fn write_terms(f: &mut Formatter, id: NodeId, indent: TermIndent) -> Option[Mark
     }
     let mark = f.open()
     let tail = terms_from(f, id, of, levels)
-    f.layout.push(Op.Dedent(levels: levels))
+    f.layout.push(Op.Dedent(levels))
     f.close(mark, tail)
     tail
 }
 
 fn terms_from(f: &mut Formatter, id: NodeId, of: Level, levels: usize) -> Option[Mark] {
     match f.node(id) {
-        Node.Binary(op, lhs, rhs) => {
+        Node.Binary(op:, lhs:, rhs:) => {
             if level(op) == of {
                 terms_from(f, lhs, of, levels).drop()
                 if level_of(f, lhs) != Some(of) {
-                    f.layout.push(Op.Indent(levels: levels))
+                    f.layout.push(Op.Indent(levels))
                 }
                 f.space()
                 f.take_any()
@@ -464,7 +478,7 @@ fn terms_from(f: &mut Formatter, id: NodeId, of: Level, levels: usize) -> Option
 /// The level of an operator's node, where it is one.
 fn level_of(f: &Formatter, id: NodeId) -> Option[Level] {
     match f.node(id) {
-        Node.Binary(op, lhs: _, rhs: _) => Some(level(op)),
+        Node.Binary(op:, ..) => Some(level(op)),
         _ => None,
     }
 }
@@ -476,10 +490,10 @@ fn postfix(f: &mut Formatter, id: NodeId) {
     mut base = id
     loop {
         let inner = match f.node(base) {
-            Node.Call(callee: inner, args: _) => inner,
-            Node.Bracket(base: inner, args: _) => inner,
-            Node.Field(base: inner, name: _) => inner,
-            Node.Try(value: inner) => inner,
+            Node.Call(callee: inner, ..) => inner,
+            Node.Bracket(base: inner, ..) => inner,
+            Node.Field(base: inner, ..) => inner,
+            Node.Try(inner) => inner,
             _ => break,
         }
         f.links.push(base)
@@ -497,15 +511,15 @@ fn postfix(f: &mut Formatter, id: NodeId) {
             f.indent()
         }
         match f.node(f.links[at]) {
-            Node.Call(callee: _, args) => {
+            Node.Call(args:, ..) => {
                 let list = comma_list(f, TokenKind.LParen, args, Brackets.Tight, Items.Argument)
                 tail = list.tail
             },
-            Node.Bracket(base: _, args) => {
+            Node.Bracket(args:, ..) => {
                 comma_list(f, TokenKind.LBracket, args, Brackets.Tight, Items.Argument).drop()
                 tail = None
             },
-            Node.Field(base: _, name: _) => {
+            Node.Field(..) => {
                 if first_dot.is_some() && first_dot.unwrap_or(0) <= at {
                     f.line(false)
                 }
@@ -513,7 +527,7 @@ fn postfix(f: &mut Formatter, id: NodeId) {
                 f.take_any()
                 tail = None
             },
-            Node.Try(value: _) => f.take(TokenKind.Question),
+            Node.Try(..) => f.take(TokenKind.Question),
             _ => { panic("only what follows an expression is a link") },
         }
     }
@@ -565,14 +579,14 @@ fn first_dot(f: &Formatter, start: usize, base: NodeId) -> Option[usize] {
 /// The name of a link that is a field.
 fn dot_name(f: &Formatter, at: usize) -> Option[TokenId] {
     match f.node(*f.links.as_slice().get(at)?) {
-        Node.Field(base: _, name) => Some(name),
+        Node.Field(name:, ..) => Some(name),
         _ => None,
     }
 }
 
 fn is_call(f: &Formatter, at: usize) -> bool {
     at < f.links.len() && match f.node(f.links[at]) {
-        Node.Call(callee: _, args: _) => true,
+        Node.Call(..) => true,
         _ => false,
     }
 }
@@ -617,7 +631,7 @@ fn piece(f: &mut Formatter, piece: NodeId) {
             f.layout.push(Op.TextLine)
             f.pass()
         },
-        Node.Subst(value: given, spec) => {
+        Node.Subst(value: given, spec:) => {
             f.take(TokenKind.SubstOpen)
             let is_in_subst = f.is_in_subst
             f.is_in_subst = true

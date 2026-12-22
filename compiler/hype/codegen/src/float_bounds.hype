@@ -17,9 +17,9 @@ pub struct FloatBounds {
 @derive(Copy, Eq)
 pub enum Least {
     /// The least float that converts.
-    Included { bits: u64 },
+    Included(bits: u64),
     /// The greatest that does not.
-    Excluded { bits: u64 },
+    Excluded(bits: u64),
 }
 
 impl FloatBounds {
@@ -34,15 +34,15 @@ impl FloatBounds {
                 // number below it.
                 FloatBounds(
                     least: if width <= precision(from) {
-                        Least.Excluded(bits: bits(from, least - 1.0))
+                        Least.Excluded(bits(from, least - 1.0))
                     } else {
-                        Least.Included(bits: bits(from, least))
+                        Least.Included(bits(from, least))
                     },
-                    end: end,
+                    end:,
                 )
             },
             Signedness.Unsigned => FloatBounds(
-                least: Least.Excluded(bits: bits(from, -1.0)),
+                least: Least.Excluded(bits(from, -1.0)),
                 end: pow2(from, width),
             ),
         }
@@ -83,7 +83,7 @@ fn bits(ty: FloatType, value: f64) -> u64 {
 
 fn int(signedness: Signedness, width: u64) -> IntType {
     let width = BitWidth.new(width) else { panic("a type has 1 to 64 bits") }
-    IntType.Bits(signedness: signedness, width: width)
+    IntType.Bits(signedness:, width:)
 }
 
 /// Holds the bounds of a conversion to the least one and the float past the last.
@@ -95,19 +95,19 @@ fn holds(from: FloatType, to: IntType, least: Least, end: f64) {
 
 @test
 fn a_bound_is_a_float_of_the_type_converted_from() {
-    let (narrow, wide) = (narrow: FloatType.F32, wide: FloatType.F64)
+    let (narrow:, wide:) = (narrow: FloatType.F32, wide: FloatType.F64)
     // An `i24` has 24 bits, which an `f32` holds all of; of an `i25`'s 25 it holds -2^24
     // and not -2^24 - 1.
-    let excluded = Least.Excluded(bits: bits(narrow, -8_388_609.0))
+    let excluded = Least.Excluded(bits(narrow, -8_388_609.0))
     holds(narrow, int(Signedness.Signed, 24), excluded, 8_388_608.0)
-    let included = Least.Included(bits: bits(narrow, -16_777_216.0))
+    let included = Least.Included(bits(narrow, -16_777_216.0))
     holds(narrow, int(Signedness.Signed, 25), included, 16_777_216.0)
-    let excluded = Least.Excluded(bits: bits(wide, -16_777_217.0))
+    let excluded = Least.Excluded(bits(wide, -16_777_217.0))
     holds(wide, int(Signedness.Signed, 25), excluded, 16_777_216.0)
-    let excluded = Least.Excluded(bits: bits(wide, -1.0))
+    let excluded = Least.Excluded(bits(wide, -1.0))
     // 2^64.
     holds(wide, int(Signedness.Unsigned, 64), excluded, 18_446_744_073_709_551_616.0)
-    let excluded = Least.Excluded(bits: bits(narrow, -1.0))
+    let excluded = Least.Excluded(bits(narrow, -1.0))
     holds(narrow, int(Signedness.Unsigned, 8), excluded, 256.0)
 
     assert_eq(pow2(narrow, 0), 0x3f80_0000)

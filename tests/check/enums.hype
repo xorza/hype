@@ -1,15 +1,15 @@
 enum Shape {
-    Circle { r: f32 },
-    Rect { w: f32, h: f32 },
+    Circle(r: f32),
+    Rect(w: f32, h: f32),
     Empty,
 }
 
 impl Shape {
-    fn unit() -> Shape { Shape.Circle(r: 1.0) }
+    fn unit() -> Shape { Shape.Circle(1.0) }
     fn area(self: &Self) -> f32 {
         match *self {
             Shape.Circle(r) => 3.0 * r * r,
-            Shape.Rect(w, h) => w * h,
+            Shape.Rect(w:, h:) => w * h,
             Shape.Empty => 0.0,
         }
     }
@@ -18,7 +18,7 @@ impl Shape {
 // One variant of no fields: a value is its tag alone.
 enum Unit { Only }
 
-enum Wrapped { Full { shape: Shape }, Hollow }
+enum Wrapped { Full(shape: Shape), Hollow }
 
 fn make(flag: bool) -> Shape {
     if flag { Shape.Rect(h: 2.0, w: 3.0) } else { Shape.Empty }
@@ -26,7 +26,7 @@ fn make(flag: bool) -> Shape {
 
 fn nested(wrapped: Wrapped) -> f32 {
     match wrapped.move() {
-        Wrapped.Full(shape: Shape.Circle(r)) => r,
+        Wrapped.Full(Shape.Circle(r)) => r,
         Wrapped.Full(shape) => shape.area(),
         Wrapped.Hollow => 0.0,
     }

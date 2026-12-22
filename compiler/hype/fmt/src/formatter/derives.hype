@@ -29,7 +29,7 @@ impl Derive {
     fn is_commented(self: &Self) -> bool {
         for op in &self.ops {
             match *op {
-                Op.Comment(at: _) | Op.Trailing(at: _) => { return true },
+                Op.Comment(..) | Op.Trailing(..) => { return true },
                 _ => { },
             }
         }
@@ -46,7 +46,7 @@ pub fn write_attributes(f: &mut Formatter, attributes: NodeList) {
         let list = derived(f, attributes[nth]) else {
             attribute(f, attributes[nth])
             f.trailing()
-            f.layout.push(Op.Hard(is_blank: false))
+            f.layout.push(Op.Hard(false))
             continue
         }
         mut traits = Vec.new(heap)
@@ -114,7 +114,7 @@ fn derive_run(f: &mut Formatter, run: Vec[Derive]) {
         for op in &line.trailing {
             f.layout.push(*op)
         }
-        f.layout.push(Op.Hard(is_blank: false))
+        f.layout.push(Op.Hard(false))
     }
 }
 
@@ -122,25 +122,25 @@ fn derive_run(f: &mut Formatter, run: Vec[Derive]) {
 fn write_derive(f: &mut Formatter, traits: &[NodeId]) {
     f.layout.push(Op.Derive)
     let group = f.layout.open(GroupKind.Whole)
-    f.layout.push(Op.Indent(levels: 1))
+    f.layout.push(Op.Indent(1))
     for nth in 0..traits.len() {
         if nth > 0 {
-            f.layout.push(Op.Token(kind: TokenKind.Comma))
+            f.layout.push(Op.Token(TokenKind.Comma))
         }
         f.layout.push(Op.Line(is_spaced: nth > 0, is_blank: false))
         let tokens = f.ast.tokens()
         for at in f.ast.first_token(traits[nth]).index()..f.ast.last_token(traits[nth]).index() +
             1 {
             if tokens.kind_at(at) != TokenKind.Newline {
-                f.layout.push(Op.Text(at: tokens.span(f.text, TokenId.new(at))))
+                f.layout.push(Op.Text(tokens.span(f.text, TokenId.new(at))))
             }
         }
     }
     f.layout.push(Op.CommaIfBroken)
-    f.layout.push(Op.Dedent(levels: 1))
+    f.layout.push(Op.Dedent(1))
     f.layout.push(Op.Line(is_spaced: false, is_blank: false))
     f.layout.close(group, None)
-    f.layout.push(Op.Token(kind: TokenKind.RParen))
+    f.layout.push(Op.Token(TokenKind.RParen))
 }
 
 /// The names and the dots of a path.
@@ -160,7 +160,7 @@ fn is_path(ast: &Ast, path: NodeId) -> bool {
     mut node = path
     loop {
         match ast.node(node) {
-            Node.Field(base, name: _) => { node = base },
+            Node.Field(base:, ..) => { node = base },
             Node.Name => { return true },
             _ => { return false },
         }

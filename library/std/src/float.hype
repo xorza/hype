@@ -127,7 +127,7 @@ impl Digits {
         mut digits = Digits(
             bytes: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
             len: 0,
-            point: point,
+            point:,
         )
         loop {
             let digit = value.take_digit(&unit)
@@ -257,7 +257,7 @@ pub fn show_fixed(of: Parts, precision: usize, width: usize, out: &mut Writer) {
     let rounding = split.rounding(precision)
     match rounding {
         Rounding.Whole => split.whole.add(&wide(1)),
-        Rounding.Down | Rounding.Digit(at: _) => { },
+        Rounding.Down | Rounding.Digit(..) => { },
     }
 
     // Nine digits each, the lowest first.
@@ -299,7 +299,7 @@ pub fn show_fixed(of: Parts, precision: usize, width: usize, out: &mut Writer) {
 enum Rounding {
     Down,
     /// The digit at `at` is one more, and each after it, a nine, a zero.
-    Digit { at: usize },
+    Digit(at: usize),
     /// The whole part is one more, and each digit after the point, a nine, a zero.
     Whole,
 }
@@ -323,7 +323,7 @@ impl Split {
             rest = wide(low)
             unit.multiply_pow2(shift)
         }
-        Split(whole: whole, rest: rest, unit: unit)
+        Split(whole:, rest:, unit:)
     }
 
     /// Takes the first digit after the point off `rest`.
@@ -353,7 +353,7 @@ impl Split {
         if order < 0 || order == 0 && !is_odd {
             Rounding.Down
         } else if let at = raised {
-            Rounding.Digit(at: at)
+            Rounding.Digit(at)
         } else {
             Rounding.Whole
         }

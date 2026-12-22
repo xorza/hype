@@ -23,7 +23,7 @@ impl[T] *T {
 @intrinsic
 fn out_of_memory() -> Never
 
-enum Found { At { place: *u8 }, Nowhere }
+enum Found { At(place: *u8), Nowhere }
 
 // The binding is written on every way to its use: none goes on from the panic.
 fn found(at: Found) -> *u8 {

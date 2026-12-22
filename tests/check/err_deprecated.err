@@ -35,14 +35,14 @@ src/main.hype:12:24: error: `@deprecated` takes one text, which says what to use
 @deprecated struct A { @deprecated a: i32 }
                        ^^^^^^^^^^^
 src/main.hype:13:1: error: `@deprecated` takes one text, which says what to use and has no `${}`: `@deprecated("use `push`")`
-@deprecated enum B { @deprecated X { @deprecated b: i32 } }
+@deprecated enum B { @deprecated X(@deprecated b: i32) }
 ^^^^^^^^^^^
 src/main.hype:13:22: error: `@deprecated` takes one text, which says what to use and has no `${}`: `@deprecated("use `push`")`
-@deprecated enum B { @deprecated X { @deprecated b: i32 } }
+@deprecated enum B { @deprecated X(@deprecated b: i32) }
                      ^^^^^^^^^^^
-src/main.hype:13:38: error: `@deprecated` takes one text, which says what to use and has no `${}`: `@deprecated("use `push`")`
-@deprecated enum B { @deprecated X { @deprecated b: i32 } }
-                                     ^^^^^^^^^^^
+src/main.hype:13:36: error: `@deprecated` takes one text, which says what to use and has no `${}`: `@deprecated("use `push`")`
+@deprecated enum B { @deprecated X(@deprecated b: i32) }
+                                   ^^^^^^^^^^^
 src/main.hype:14:1: error: `@deprecated` takes one text, which says what to use and has no `${}`: `@deprecated("use `push`")`
 @deprecated trait C { @deprecated fn c(self: &Self) }
 ^^^^^^^^^^^

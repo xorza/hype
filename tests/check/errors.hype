@@ -1,9 +1,9 @@
 // The forms of DESIGN.md's Errors section, each a match of the library's enum.
 @lang(option)
-enum Option[@must_close T] { Some { value: T }, None }
+enum Option[@must_close T] { Some(value: T), None }
 
 @lang(result)
-enum Result[@must_close T, @must_close E] { Ok { value: T }, Err { error: E } }
+enum Result[@must_close T, @must_close E] { Ok(value: T), Err(error: E) }
 
 @lang(from)
 trait From[T] {
@@ -30,10 +30,10 @@ impl Player {
 
 struct ParseError { at: u32 }
 
-enum Error { Empty, NotFound, Parse { cause: ParseError } }
+enum Error { Empty, NotFound, Parse(cause: ParseError) }
 
 impl From[ParseError] for Error {
-    fn from(e: ParseError) -> Error { Error.Parse(cause: e.move()) }
+    fn from(e: ParseError) -> Error { Error.Parse(e.move()) }
 }
 
 fn report(e: &Error) { }
@@ -120,7 +120,7 @@ fn results(n: i32, e: bool) -> Result[Result[i32, bool], bool] {
 // `else` after a `Result`, and `if let` on a `Result`, with a tuple, and as a value.
 fn lets(o: Option[(a: i32, b: i32)], r: Result[i32, bool], empty: bool) -> i32 {
     let parsed = parse(empty) else 0
-    if let (a, b) = o { report_n(a + b) }
+    if let (a:, b:) = o { report_n(a + b) }
     let x = if let n = r { n } else { 0 }
     parsed + x
 }

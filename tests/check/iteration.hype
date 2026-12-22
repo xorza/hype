@@ -2,7 +2,7 @@
 // an array or a slice it is lent, and calls `next` of any other value's `Iterator`, made one
 // first where its type implements `IntoIterator`.
 @lang(option)
-enum Option[@must_close T] { Some { value: T }, None }
+enum Option[@must_close T] { Some(value: T), None }
 
 @lang(range)
 struct Range[T] { start: T, end: T }

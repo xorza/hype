@@ -37,7 +37,7 @@ pub fn given(checker: &mut Checker, expr: Id[Expr], expect: Expect, lend: Borrow
     let ty = checker.ty(expr)
     let node = checker.node(expr)
     match checker.kind(ty) {
-        TyKind.Ref(mutability: Mutability.Mutable, pointee) => {
+        TyKind.Ref(mutability: Mutability.Mutable, pointee:) => {
             let taken = match expect.ty() {
                 Some(taken) => Some(checker.resolved(taken)),
                 None => None,
@@ -46,13 +46,13 @@ pub fn given(checker: &mut Checker, expr: Id[Expr], expect: Expect, lend: Borrow
                 Some(taken) => Some(checker.kind(taken)),
                 None => None,
             } {
-                Some(TyKind.Ref(mutability, pointee: _)) => mutability,
+                Some(TyKind.Ref(mutability:, ..)) => mutability,
                 _ => Mutability.Mutable,
             }
             if reach.is_none() && mutability == Mutability.Mutable {
                 return expr
             }
-            let place = checker.push(Expr.Deref(value: expr), pointee, node)
+            let place = checker.push(Expr.Deref(expr), pointee, node)
             if mutability == Mutability.Mutable {
                 changeable(checker, place, Change.Borrow)
             }
@@ -61,20 +61,20 @@ pub fn given(checker: &mut Checker, expr: Id[Expr], expect: Expect, lend: Borrow
                 Mutability.Shared => Borrow.Shared,
                 Mutability.Mutable => lend,
             }
-            return checker.push(Expr.Ref(borrow: borrow, place: place), ty, node)
+            return checker.push(Expr.Ref(borrow:, place:), ty, node)
         },
         _ => { },
     }
     let reach = reach else { return expr }
     if reach == Reach.Owned &&
             (match expect {
-                Expect.Returned(ty: _) => true,
+                Expect.Returned(..) => true,
                 _ => false,
             }) {
         return taken(checker, expr)
     }
     if is_copy(checker.names.program, ty, checker.names.env()) {
-        ask(checker, ty, checker.names.at(node), Question.Copied(value: reach))
+        ask(checker, ty, checker.names.at(node), Question.Copied(reach))
         return expr
     }
     let error = not_copied(checker, ty, reach, checker.names.at(node))
@@ -92,17 +92,17 @@ pub fn taken(checker: &mut Checker, expr: Id[Expr]) -> Id[Expr] {
     let from = reach(checker, expr) else { return expr }
     if from == Reach.Owned {
         if !is_copy {
-            return checker.push(Expr.Move(value: expr), ty, node)
+            return checker.push(Expr.Move(expr), ty, node)
         }
         if is_open(checker, ty) {
-            let moved = checker.push(Expr.Move(value: expr), ty, node)
-            ask(checker, ty, checker.names.at(node), Question.Moved(value: moved))
+            let moved = checker.push(Expr.Move(expr), ty, node)
+            ask(checker, ty, checker.names.at(node), Question.Moved(moved))
             return moved
         }
         return expr
     }
     if is_copy {
-        ask(checker, ty, checker.names.at(node), Question.Copied(value: from))
+        ask(checker, ty, checker.names.at(node), Question.Copied(from))
     } else {
         let error = not_copied(checker, ty, from, checker.names.at(node))
         checker.names.error(error).drop()
@@ -115,15 +115,15 @@ pub fn taken(checker: &mut Checker, expr: Id[Expr]) -> Id[Expr] {
 /// another at `at` with no `.move()`.
 fn not_copied(checker: &Checker, ty: Id[TyKind], reach: Reach, at: Location) -> SemaError {
     match checker.kind(ty) {
-        TyKind.Slice(elem: _) => return SemaError.SliceValue(at: at),
-        TyKind.Dyn(dyn_ty: _) => return SemaError.DynValue(ty: ty, at: at),
+        TyKind.Slice(..) => return SemaError.SliceValue(at),
+        TyKind.Dyn(..) => return SemaError.DynValue(ty:, at:),
         _ => { },
     }
     match reach {
-        Reach.Borrowed(value: through) => SemaError.MoveOutOfReference(through: through, at: at),
-        Reach.Indexed => SemaError.MoveOutOfIndex(at: at),
-        Reach.Captured(binding, value: why) => out_of_capture(checker, binding, why, at),
-        Reach.Owned => SemaError.NotCopyable(ty: ty, at: at),
+        Reach.Borrowed(through) => SemaError.MoveOutOfReference(through:, at:),
+        Reach.Indexed => SemaError.MoveOutOfIndex(at),
+        Reach.Captured(binding:, value: why) => out_of_capture(checker, binding, why, at),
+        Reach.Owned => SemaError.NotCopyable(ty:, at:),
     }
 }
 
@@ -131,7 +131,7 @@ fn not_copied(checker: &Checker, ty: Id[TyKind], reach: Reach, at: Location) -> 
 /// body's end, where an argument in it is not known yet.
 pub fn ask(checker: &mut Checker, ty: Id[TyKind], at: Location, what: Question) {
     if is_open(checker, ty) {
-        checker.asked.push(Asked(ty: ty, at: at, what: what))
+        checker.asked.push(Asked(ty:, at:, what:))
     }
 }
 
@@ -152,7 +152,7 @@ pub fn known(checker: &mut Checker, ty: Id[TyKind], node: NodeId) -> Id[TyKind] 
         return ty
     }
     let at = checker.names.at(node)
-    checker.names.error(SemaError.TypeNotKnown(at: at)).drop()
+    checker.names.error(SemaError.TypeNotKnown(at)).drop()
     checker.infer.bind(var, checker.error)
     checker.error
 }
@@ -160,7 +160,7 @@ pub fn known(checker: &mut Checker, ty: Id[TyKind], node: NodeId) -> Id[TyKind] 
 /// Asks each question of the body again, of the types as they are known now.
 pub fn settle_asked(checker: &mut Checker) {
     for nth in 0..checker.asked.len() {
-        let Asked(ty, at, what) = checker.asked[nth]
+        let Asked(ty:, at:, what:) = checker.asked[nth]
         let ty = checker.resolved(ty)
         if ty == checker.error {
             continue
@@ -168,10 +168,10 @@ pub fn settle_asked(checker: &mut Checker) {
         let is_copy = is_copy(checker.names.program, ty, checker.names.env())
         let is_must_close = is_must_close(checker.names.program, ty)
         let error = match what {
-            Question.Moved(value: moved) => {
+            Question.Moved(moved) => {
                 if is_copy {
                     match checker.exprs[moved] {
-                        Expr.Move(value: place) => {
+                        Expr.Move(place) => {
                             let taken = checker.exprs[place]
                             checker.exprs[moved] = taken
                         },
@@ -180,31 +180,27 @@ pub fn settle_asked(checker: &mut Checker) {
                 }
                 continue
             },
-            Question.Copied(value: reach) => if !is_copy {
+            Question.Copied(reach) => if !is_copy {
                 not_copied(checker, ty, reach, at)
             } else {
                 continue
             },
-            Question.Bound(value: reach) => if !is_copy {
+            Question.Bound(reach) => if !is_copy {
                 not_bound(checker, ty, reach, at)
             } else {
                 continue
             },
             Question.Dropped => if is_must_close {
-                SemaError.DropMustClose(ty: ty, at: at)
+                SemaError.DropMustClose(ty:, at:)
             } else {
                 continue
             },
-            Question.ErrorDropped(value: form) => if is_must_close {
-                SemaError.ErrorDropped(form: form, ty: ty, at: at)
+            Question.ErrorDropped(form) => if is_must_close {
+                SemaError.ErrorDropped(form:, ty:, at:)
             } else {
                 continue
             },
-            Question.Captured => if is_must_close {
-                SemaError.Unsupported(at: at)
-            } else {
-                continue
-            },
+            Question.Captured => if is_must_close { SemaError.Unsupported(at) } else { continue },
             Question.Discarded => if !(match checker.kind(ty) {
                 TyKind.Unit | TyKind.NeverTy => true,
                 _ => false,
@@ -223,9 +219,9 @@ pub fn settle_asked(checker: &mut Checker) {
 fn discarded(checker: &Checker, ty: Id[TyKind], at: Location) -> SemaError {
     if is_must_close(checker.names.program, ty) {
         // `.drop()` does not end it.
-        SemaError.NotClosed(name: None, at: at)
+        SemaError.NotClosed(name: None, at:)
     } else {
-        SemaError.UnusedResult(at: at)
+        SemaError.UnusedResult(at)
     }
 }
 
@@ -235,12 +231,10 @@ pub fn held_to(checker: &mut Checker, expr: Id[Expr], expect: Expect) -> Id[Expr
     let at = checker.node(expr)
     let error = match expect {
         Expect.Anything => return expr,
-        Expect.Ty(ty: expected) |
-        Expect.Returned(ty: expected) |
-        Expect.Boxed(ty: expected, fn_ty: _) => {
+        Expect.Ty(expected) | Expect.Returned(expected) | Expect.Boxed(ty: expected, ..) => {
             let expected = checker.resolved(expected)
             match expect {
-                Expect.Returned(ty: _) => {
+                Expect.Returned(..) => {
                     if let wrapped = wrapped(checker, expr, found, expected) {
                         return wrapped
                     }
@@ -251,13 +245,13 @@ pub fn held_to(checker: &mut Checker, expr: Id[Expr], expect: Expect) -> Id[Expr
                 return expr
             }
             if is_unsized_to(checker, found, expected, at) {
-                return checker.push(Expr.Unsize(value: expr), expected, at)
+                return checker.push(Expr.Unsize(expr), expected, at)
             }
             if is_unmarked_to(checker, found, expected) {
-                return checker.push(Expr.Unmark(value: expr), expected, at)
+                return checker.push(Expr.Unmark(expr), expected, at)
             }
             if is_pointer_to(checker, found, expected) {
-                return checker.push(Expr.Pointer(value: expr), expected, at)
+                return checker.push(Expr.Pointer(expr), expected, at)
             }
             SemaError.Mismatch(
                 expected: checker.resolved(expected),
@@ -268,7 +262,7 @@ pub fn held_to(checker: &mut Checker, expr: Id[Expr], expect: Expect) -> Id[Expr
         Expect.Discard => match checker.kind(found) {
             TyKind.Unit | TyKind.NeverTy | TyKind.Error => return expr,
             // A literal with no type is reported as that, at the end of its statement.
-            TyKind.Infer(var: _) => {
+            TyKind.Infer(..) => {
                 ask(checker, found, checker.names.at(at), Question.Discarded)
                 return expr
             },
@@ -293,63 +287,57 @@ fn is_unsized_to(
     expected: Id[TyKind],
     at: NodeId,
 ) -> bool {
-    let (array, slice) = match (left: checker.kind(found), kind: checker.kind(expected)) {
+    let (array:, slice:) = match (left: checker.kind(found), kind: checker.kind(expected)) {
         (
             left: TyKind.Ref(mutability: found, pointee: array),
             kind: TyKind.Ref(mutability: expected, pointee: slice),
-        ) => if found == expected { (array: array, slice: slice) } else { return false },
-        (left: TyKind.Adt(args: found_args, def: _), kind: TyKind.Adt(args, def: _)) => {
-            let (array, slice) = match (
+        ) => if found == expected { (array:, slice:) } else { return false },
+        (left: TyKind.Adt(args: found_args, ..), kind: TyKind.Adt(args:, ..)) => {
+            let (array:, slice:) = match (
                 left: boxed(checker, found),
                 boxed: boxed(checker, expected),
             ) {
-                (left: Some(array), boxed: Some(slice)) => (array: array, slice: slice),
+                (left: Some(array), boxed: Some(slice)) => (array:, slice:),
                 _ => { return false },
             }
             let program = &*checker.names.program
             let allocs = (array: program.args.get(found_args)[1], slice: program.args.get(args)[1])
-            let (found, expected) = match allocs {
-                (array: Arg.Ty(ty: found), slice: Arg.Ty(ty: expected)) => (
-                    found: found,
-                    expected: expected,
-                ),
+            let (found:, expected:) = match allocs {
+                (array: Arg.Ty(found), slice: Arg.Ty(expected)) => (found:, expected:),
                 _ => { panic("a `Box`'s allocator is a type") },
             }
             // One already so is no coercion, and what differs is told of the types whole.
             if (!is_unsized(checker.names.program, slice) || !is_same(checker, found, expected)) {
                 return false
             }
-            (array: array, slice: slice)
+            (array:, slice:)
         },
         _ => return false,
     }
     let pointee = checker.resolved(array)
     match (left: checker.kind(pointee), kind: checker.kind(slice)) {
-        (left: TyKind.ArrayTy(elem: found, len: _), kind: TyKind.Slice(elem: expected)) => {
+        (left: TyKind.ArrayTy(elem: found, ..), kind: TyKind.Slice(expected)) => {
             is_same(checker, found, expected)
         },
-        (left: TyKind.Closure(closure: ClosureTy(def, args: _)), kind: TyKind.Fn(fn_ty)) => {
+        (left: TyKind.Closure(ClosureTy(def:, ..)), kind: TyKind.Fn(fn_ty)) => {
             crosses(checker, pointee, fn_ty.threads, at)
             is_closure_of(checker, def, fn_ty)
         },
         // A value of no size the type states has no table of it; one being inferred is
         // not known to implement the trait.
-        (
-            left: TyKind.StrTy | TyKind.Slice(elem: _) | TyKind.Infer(var: _),
-            kind: TyKind.Dyn(dyn_ty: _),
-        ) => false,
+        (left: TyKind.StrTy | TyKind.Slice(..) | TyKind.Infer(..), kind: TyKind.Dyn(..)) => false,
         // One that differs in its marks alone is no other `dyn`, and what fewer marks do not
         // tell is that it lacks one. One taken as a `dyn` of a trait it builds on is not
         // checked yet.
-        (left: TyKind.Dyn(dyn_ty: from), kind: TyKind.Dyn(dyn_ty: to)) => {
+        (left: TyKind.Dyn(from), kind: TyKind.Dyn(to)) => {
             if from.def == to.def && from.args == to.args {
                 return false
             }
             let at = checker.names.at(at)
-            checker.names.error(SemaError.Unsupported(at: at)).drop()
+            checker.names.error(SemaError.Unsupported(at)).drop()
             true
         },
-        (left: _, kind: TyKind.Dyn(dyn_ty)) => {
+        (kind: TyKind.Dyn(dyn_ty), ..) => {
             crosses(checker, pointee, dyn_ty.threads, at)
             let at = checker.names.at(at)
             dyn_made(checker, dyn_ty, at)
@@ -368,30 +356,30 @@ fn is_unsized_to(
 /// Whether `found` is `expected` but for more marks of threads at the end of the `fn` or the
 /// `dyn` that it refers to, or a `Box` of it holds, or, a `fn`, it is.
 fn is_unmarked_to(checker: &mut Checker, found: Id[TyKind], expected: Id[TyKind]) -> bool {
-    let (from, to) = match (left: checker.kind(found), kind: checker.kind(expected)) {
+    let (from:, to:) = match (left: checker.kind(found), kind: checker.kind(expected)) {
         (
             left: TyKind.Ref(mutability: from, pointee: found),
             kind: TyKind.Ref(mutability: to, pointee: expected),
         ) => if from == to { (from: found, to: expected) } else { return false },
-        (left: TyKind.Fn(fn_ty: _), kind: TyKind.Fn(fn_ty: _)) => (from: found, to: expected),
-        (left: TyKind.Adt(args: found_args, def: _), kind: TyKind.Adt(args, def: _)) => {
-            let (from, to) = match (left: boxed(checker, found), boxed: boxed(checker, expected)) {
-                (left: Some(from), boxed: Some(to)) => (from: from, to: to),
+        (left: TyKind.Fn(..), kind: TyKind.Fn(..)) => (from: found, to: expected),
+        (left: TyKind.Adt(args: found_args, ..), kind: TyKind.Adt(args:, ..)) => {
+            let (from:, to:) = match (
+                left: boxed(checker, found),
+                boxed: boxed(checker, expected),
+            ) {
+                (left: Some(from), boxed: Some(to)) => (from:, to:),
                 _ => { return false },
             }
             let program = &*checker.names.program
             let allocs = (from: program.args.get(found_args)[1], to: program.args.get(args)[1])
-            let (found, expected) = match allocs {
-                (from: Arg.Ty(ty: found), to: Arg.Ty(ty: expected)) => (
-                    found: found,
-                    expected: expected,
-                ),
+            let (found:, expected:) = match allocs {
+                (from: Arg.Ty(found), to: Arg.Ty(expected)) => (found:, expected:),
                 _ => { panic("a `Box`'s allocator is a type") },
             }
             if !is_same(checker, found, expected) {
                 return false
             }
-            (from: from, to: to)
+            (from:, to:)
         },
         _ => return false,
     }
@@ -399,24 +387,15 @@ fn is_unmarked_to(checker: &mut Checker, found: Id[TyKind], expected: Id[TyKind]
     let to = checker.resolved(to)
     // `from` with the marks of `to` is `to`.
     let from = match (left: checker.kind(from), kind: checker.kind(to)) {
-        (left: TyKind.Fn(fn_ty: from), kind: TyKind.Fn(fn_ty: to)) => if from.threads.cover(
-            to.threads,
-        ) {
+        (left: TyKind.Fn(from), kind: TyKind.Fn(to)) => if from.threads.cover(to.threads) {
             TyKind.Fn(
-                fn_ty: FnTy(
-                    threads: to.threads,
-                    params: from.params,
-                    ret: from.ret,
-                    given: from.given,
-                ),
+                FnTy(threads: to.threads, params: from.params, ret: from.ret, given: from.given),
             )
         } else {
             return false
         },
-        (left: TyKind.Dyn(dyn_ty: from), kind: TyKind.Dyn(dyn_ty: to)) => if from.threads.cover(
-            to.threads,
-        ) {
-            TyKind.Dyn(dyn_ty: DynTy(threads: to.threads, def: from.def, args: from.args))
+        (left: TyKind.Dyn(from), kind: TyKind.Dyn(to)) => if from.threads.cover(to.threads) {
+            TyKind.Dyn(DynTy(threads: to.threads, def: from.def, args: from.args))
         } else {
             return false
         },
@@ -431,13 +410,13 @@ fn is_unmarked_to(checker: &mut Checker, found: Id[TyKind], expected: Id[TyKind]
 /// coerces them
 /// ([reference: coercion types](https://doc.rust-lang.org/reference/type-coercions.html#coercion-types)).
 fn is_pointer_to(checker: &mut Checker, found: Id[TyKind], expected: Id[TyKind]) -> bool {
-    let (to, expected) = match checker.kind(expected) {
-        TyKind.Ptr(mutability: to, pointee: expected) => (to: to, expected: expected),
+    let (to:, expected:) = match checker.kind(expected) {
+        TyKind.Ptr(mutability: to, pointee: expected) => (to:, expected:),
         _ => { return false },
     }
-    let (from, found) = match checker.kind(found) {
+    let (from:, found:) = match checker.kind(found) {
         TyKind.Ref(mutability: from, pointee: found) |
-        TyKind.Ptr(mutability: from, pointee: found) => (from: from, found: found),
+        TyKind.Ptr(mutability: from, pointee: found) => (from:, found:),
         _ => { return false },
     }
     (from == Mutability.Mutable || to == Mutability.Shared) && is_same(checker, found, expected)
@@ -450,20 +429,13 @@ pub fn dyn_made(checker: &mut Checker, dyn_ty: DynTy, at: Location) {
     let program = &mut *checker.names.program
     let is_plain = program.args.get(dyn_ty.args).iter().all(|arg| match *arg {
         Arg.Ty(ty) => is_concrete(program, ty) && region_count(program, ty) == 0,
-        Arg.Value(value: _) => true,
+        Arg.Value(..) => true,
     })
     if !is_plain {
-        checker.names.error(SemaError.Unsupported(at: at)).drop()
-    } else if let (def: function, why) = dyn_refusal(program, dyn_ty) {
+        checker.names.error(SemaError.Unsupported(at)).drop()
+    } else if let (def: function, why:) = dyn_refusal(program, dyn_ty) {
         checker.names
-            .error(
-                SemaError.NotDynCompatible(
-                    dyn_def: dyn_ty.def,
-                    function: function,
-                    why: why,
-                    at: at,
-                ),
-            )
+            .error(SemaError.NotDynCompatible(dyn_def: dyn_ty.def, function:, why:, at:))
             .drop()
     }
 }
@@ -477,7 +449,7 @@ pub fn fits(checker: &mut Checker, found: Id[TyKind], expected: Id[TyKind]) -> b
             checker.infer.bind(var, checker.error)
             true
         },
-        (left: TyKind.Error | TyKind.NeverTy, kind: _) | (left: _, kind: TyKind.Error) => true,
+        (left: TyKind.Error | TyKind.NeverTy, ..) | (kind: TyKind.Error, ..) => true,
         _ => is_same(checker, found, expected),
     }
 }
@@ -490,11 +462,11 @@ pub fn is_same(checker: &mut Checker, found: Id[TyKind], expected: Id[TyKind]) -
     mut found = checker.infer.resolve(&checker.names.program.types, found)
     mut expected = checker.infer.resolve(&checker.names.program.types, expected)
     match checker.kind(found) {
-        TyKind.Assoc(assoc: _) => { found = checker.resolved(found) },
+        TyKind.Assoc(..) => { found = checker.resolved(found) },
         _ => { },
     }
     match checker.kind(expected) {
-        TyKind.Assoc(assoc: _) => { expected = checker.resolved(expected) },
+        TyKind.Assoc(..) => { expected = checker.resolved(expected) },
         _ => { },
     }
     if found == expected {
@@ -533,7 +505,7 @@ pub fn is_same(checker: &mut Checker, found: Id[TyKind], expected: Id[TyKind]) -
             left: TyKind.Ptr(mutability: found_mutability, pointee: found),
             kind: TyKind.Ptr(mutability: expected_mutability, pointee: expected),
         ) => found_mutability == expected_mutability && is_same(checker, found, expected),
-        (left: TyKind.Tuple(fields: found), kind: TyKind.Tuple(fields: expected)) => {
+        (left: TyKind.Tuple(found), kind: TyKind.Tuple(expected)) => {
             let count = checker.names.program.tuples.get(found).len()
             count == checker.names.program.tuples.get(expected).len() && {
                 mut is_every = true
@@ -554,12 +526,12 @@ pub fn is_same(checker: &mut Checker, found: Id[TyKind], expected: Id[TyKind]) -
             left: TyKind.Adt(def: found_def, args: found),
             kind: TyKind.Adt(def: expected_def, args: expected),
         ) => found_def == expected_def && is_same_args(checker, found, expected),
-        (left: TyKind.Dyn(dyn_ty: found), kind: TyKind.Dyn(dyn_ty: expected)) => {
+        (left: TyKind.Dyn(found), kind: TyKind.Dyn(expected)) => {
             found.def == expected.def &&
                 found.threads == expected.threads &&
                 is_same_args(checker, found.args, expected.args)
         },
-        (left: TyKind.Fn(fn_ty: found), kind: TyKind.Fn(fn_ty: expected)) => {
+        (left: TyKind.Fn(found), kind: TyKind.Fn(expected)) => {
             found.threads == expected.threads &&
                 takes_and_returns(checker, found, expected) &&
                 settled_given(checker, found.ret, found.given) ==
@@ -569,7 +541,7 @@ pub fn is_same(checker: &mut Checker, found: Id[TyKind], expected: Id[TyKind]) -
             left: TyKind.ArrayTy(elem: found, len: found_len),
             kind: TyKind.ArrayTy(elem: expected, len: expected_len),
         ) => is_same(checker, found, expected) && is_same_value(checker, found_len, expected_len),
-        (left: TyKind.Slice(elem: found), kind: TyKind.Slice(elem: expected)) => is_same(
+        (left: TyKind.Slice(found), kind: TyKind.Slice(expected)) => is_same(
             checker,
             found,
             expected,
@@ -617,13 +589,16 @@ fn is_same_args(checker: &mut Checker, found: Id[[Arg]], expected: Id[[Arg]]) ->
             if !({
                 let program = &checker.names.program
                 match (left: program.args.get(found)[nth], nth: program.args.get(expected)[nth]) {
-                    (left: Arg.Ty(ty: found), nth: Arg.Ty(ty: expected)) => is_same(
+                    (left: Arg.Ty(found), nth: Arg.Ty(expected)) => is_same(
                         checker,
                         found,
                         expected,
                     ),
-                    (left: Arg.Value(value: found), nth: Arg.Value(value: expected)) =>
-                        is_same_value(checker, found, expected),
+                    (left: Arg.Value(found), nth: Arg.Value(expected)) => is_same_value(
+                        checker,
+                        found,
+                        expected,
+                    ),
                     _ => panic("one parameter takes one kind of argument"),
                 }
             }) {
@@ -654,10 +629,10 @@ fn holds_var(checker: &mut Checker, ty: Id[TyKind], is_sought: &fn(InferVar) -> 
     let ty = checker.infer.resolve(&checker.names.program.types, ty)
     match checker.kind(ty) {
         TyKind.Infer(var) => is_sought(var),
-        TyKind.Ref(pointee, mutability: _) |
-        TyKind.Ptr(pointee, mutability: _) |
-        TyKind.ArrayTy(elem: pointee, len: _) |
-        TyKind.Slice(elem: pointee) => holds_var(checker, pointee, is_sought),
+        TyKind.Ref(pointee:, ..) |
+        TyKind.Ptr(pointee:, ..) |
+        TyKind.ArrayTy(elem: pointee, ..) |
+        TyKind.Slice(pointee) => holds_var(checker, pointee, is_sought),
         TyKind.Tuple(fields) => {
             {
                 mut is_found = false
@@ -673,13 +648,13 @@ fn holds_var(checker: &mut Checker, ty: Id[TyKind], is_sought: &fn(InferVar) -> 
                 is_found
             }
         },
-        TyKind.Adt(args, def: _) | TyKind.Dyn(dyn_ty: DynTy(args, def: _, threads: _)) => {
+        TyKind.Adt(args:, ..) | TyKind.Dyn(DynTy(args:, ..)) => {
             {
                 mut is_found = false
                 for nth in 0..checker.names.program.args.get(args).len() {
                     if match checker.names.program.args.get(args)[nth] {
-                        Arg.Ty(ty: arg) => holds_var(checker, arg, is_sought),
-                        Arg.Value(value: _) => false,
+                        Arg.Ty(arg) => holds_var(checker, arg, is_sought),
+                        Arg.Value(..) => false,
                     } {
                         is_found = true
                         break
@@ -688,7 +663,7 @@ fn holds_var(checker: &mut Checker, ty: Id[TyKind], is_sought: &fn(InferVar) -> 
                 is_found
             }
         },
-        TyKind.Fn(fn_ty: FnTy(params, ret, given: _, threads: _)) => {
+        TyKind.Fn(FnTy(params:, ret:, ..)) => {
             {
                 mut is_found = false
                 for nth in 0..checker.names.program.ty_lists.get(params).len() {
@@ -712,25 +687,19 @@ fn holds_var(checker: &mut Checker, ty: Id[TyKind], is_sought: &fn(InferVar) -> 
 /// other.
 fn is_same_value(checker: &mut Checker, found: Id[Value], expected: Id[Value]) -> bool {
     let values = &checker.names.program.values
-    let (found, expected) = match (
+    let (found:, expected:) = match (
         left: checker.infer.resolve_value(values, found),
         resolve_value: checker.infer.resolve_value(values, expected),
     ) {
-        (left: Ok(found), resolve_value: Ok(expected)) => (found: found, expected: expected),
+        (left: Ok(found), resolve_value: Ok(expected)) => (found:, expected:),
         _ => { return true },
     }
     if found == expected {
         return true
     }
     match (found: values[found], expected: values[expected]) {
-        (found: Value.Infer(index, ty: _), expected: _) => checker.infer.bind_value(
-            index,
-            Ok(expected),
-        ),
-        (found: _, expected: Value.Infer(index, ty: _)) => checker.infer.bind_value(
-            index,
-            Ok(found),
-        ),
+        (found: Value.Infer(index:, ..), ..) => checker.infer.bind_value(index, Ok(expected)),
+        (expected: Value.Infer(index:, ..), ..) => checker.infer.bind_value(index, Ok(found)),
         _ => return false,
     }
     true
@@ -746,10 +715,9 @@ fn var_of(kind: TyKind) -> Option[InferVar] {
 /// Whether a variable of the kind `var`, of a number literal, stands for a type of the kind
 /// `ty`.
 fn stands_for(var: VarKind, ty: TyKind) -> bool {
-    match (var: var, ty: ty) {
-        (var: VarKind.Int, ty: TyKind.Int(ty: _)) | (var: VarKind.Float, ty: TyKind.Float(ty: _)) =>
-            true,
-        (var: _, ty: TyKind.Infer(var: other)) => other.kind == var,
+    match (var:, ty:) {
+        (var: VarKind.Int, ty: TyKind.Int(..)) | (var: VarKind.Float, ty: TyKind.Float(..)) => true,
+        (ty: TyKind.Infer(other), ..) => other.kind == var,
         _ => false,
     }
 }

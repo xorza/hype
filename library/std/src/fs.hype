@@ -173,7 +173,7 @@ impl File {
     /// Ends it. What a system says of a write only as the file closes is not told.
     pub fn close(self: Self)
             uses impl Fs {
-        let File(number) = self
+        let File(number:) = self
         Fs.close(number)
     }
 }

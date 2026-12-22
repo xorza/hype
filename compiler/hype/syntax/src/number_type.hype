@@ -9,12 +9,12 @@ use std.panic.{assert, assert_eq}
 
 /// A built-in number type, as a literal's suffix and a type's name spell it.
 @derive(Copy, Eq, Hash)
-pub enum NumberType { Int { ty: IntType }, Float { ty: FloatType } }
+pub enum NumberType { Int(ty: IntType), Float(ty: FloatType) }
 
 @derive(Copy, Eq, Hash)
 pub enum IntType {
     /// `i1` to `i64` and `u1` to `u64`.
-    Bits { signedness: Signedness, width: BitWidth },
+    Bits(signedness: Signedness, width: BitWidth),
     Isize,
     Usize,
 }
@@ -34,7 +34,7 @@ pub comptime BITS_MAX = 64_u64
 
 impl BitWidth {
     pub fn new(bits: u64) -> Option[BitWidth] {
-        (bits >= 1 && bits <= BITS_MAX).then(|| BitWidth(bits: bits))
+        (bits >= 1 && bits <= BITS_MAX).then(|| BitWidth(bits:))
     }
 
     pub fn bits(self: Self) -> u64 {
@@ -51,14 +51,14 @@ impl IntType {
     /// The bits of a value: 64 for `isize` and `usize`, as every target is 64-bit.
     pub fn bits(self: Self) -> u64 {
         match self {
-            IntType.Bits(width, signedness: _) => width.bits(),
+            IntType.Bits(width:, ..) => width.bits(),
             IntType.Isize | IntType.Usize => BITS_MAX,
         }
     }
 
     pub fn signedness(self: Self) -> Signedness {
         match self {
-            IntType.Bits(signedness, width: _) => signedness,
+            IntType.Bits(signedness:, ..) => signedness,
             IntType.Isize => Signedness.Signed,
             IntType.Usize => Signedness.Unsigned,
         }
@@ -69,7 +69,7 @@ impl IntType {
 impl Show for IntType {
     fn show(self: &Self, out: &mut Writer) {
         match self {
-            IntType.Bits(signedness, width) => {
+            IntType.Bits(signedness:, width:) => {
                 let letter = match signedness {
                     Signedness.Signed => 'i',
                     Signedness.Unsigned => 'u',
@@ -105,10 +105,10 @@ impl NumberType {
     /// leading zero, so each type has one name.
     pub fn from_name(name: &Str) -> Option[NumberType] {
         match name {
-            "isize" => return Some(NumberType.Int(ty: IntType.Isize)),
-            "usize" => return Some(NumberType.Int(ty: IntType.Usize)),
-            "f32" => return Some(NumberType.Float(ty: FloatType.F32)),
-            "f64" => return Some(NumberType.Float(ty: FloatType.F64)),
+            "isize" => return Some(NumberType.Int(IntType.Isize)),
+            "usize" => return Some(NumberType.Int(IntType.Usize)),
+            "f32" => return Some(NumberType.Float(FloatType.F32)),
+            "f64" => return Some(NumberType.Float(FloatType.F64)),
             _ => { },
         }
         let signedness = if name.starts_with('i') { Signedness.Signed } else { Signedness.Unsigned }
@@ -119,13 +119,13 @@ impl NumberType {
         }
         let bits = u64.parse(digits) else { return None }
         let width = BitWidth.new(bits)?
-        Some(NumberType.Int(ty: IntType.Bits(signedness: signedness, width: width)))
+        Some(NumberType.Int(IntType.Bits(signedness:, width:)))
     }
 }
 
 fn bits_of(signedness: Signedness, bits: u64) -> Option[NumberType] {
     let width = BitWidth.new(bits)?
-    Some(NumberType.Int(ty: IntType.Bits(signedness: signedness, width: width)))
+    Some(NumberType.Int(IntType.Bits(signedness:, width:)))
 }
 
 @test
@@ -133,14 +133,14 @@ fn every_number_type_has_one_name() {
     assert_eq(NumberType.from_name("i1"), bits_of(Signedness.Signed, 1))
     assert_eq(NumberType.from_name("u1"), bits_of(Signedness.Unsigned, 1))
     assert_eq(NumberType.from_name("i7"), bits_of(Signedness.Signed, 7))
-    assert_eq(NumberType.from_name("u8"), Some(NumberType.Int(ty: U8)))
-    assert_eq(NumberType.from_name("u32"), Some(NumberType.Int(ty: U32)))
+    assert_eq(NumberType.from_name("u8"), Some(NumberType.Int(U8)))
+    assert_eq(NumberType.from_name("u32"), Some(NumberType.Int(U32)))
     assert_eq(NumberType.from_name("i64"), bits_of(Signedness.Signed, 64))
-    assert_eq(NumberType.from_name("u64"), Some(NumberType.Int(ty: U64)))
-    assert_eq(NumberType.from_name("isize"), Some(NumberType.Int(ty: IntType.Isize)))
-    assert_eq(NumberType.from_name("usize"), Some(NumberType.Int(ty: IntType.Usize)))
-    assert_eq(NumberType.from_name("f32"), Some(NumberType.Float(ty: FloatType.F32)))
-    assert_eq(NumberType.from_name("f64"), Some(NumberType.Float(ty: FloatType.F64)))
+    assert_eq(NumberType.from_name("u64"), Some(NumberType.Int(U64)))
+    assert_eq(NumberType.from_name("isize"), Some(NumberType.Int(IntType.Isize)))
+    assert_eq(NumberType.from_name("usize"), Some(NumberType.Int(IntType.Usize)))
+    assert_eq(NumberType.from_name("f32"), Some(NumberType.Float(FloatType.F32)))
+    assert_eq(NumberType.from_name("f64"), Some(NumberType.Float(FloatType.F64)))
     // Past either end of the widths, a second spelling of one, and no width.
     let others = [
         "i0",

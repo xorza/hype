@@ -33,7 +33,7 @@ impl InferTable {
     pub fn fresh_value(self: &mut Self, ty: IntType, values: &mut Interner[Value]) -> Id[Value] {
         let index = self.values.len()
         self.values.push(None)
-        values.intern(Value.Infer(index: index, ty: ty))
+        values.intern(Value.Infer(index:, ty:))
     }
 
     /// The value `value` stands for now: itself, what its variable is bound to, followed
@@ -47,7 +47,7 @@ impl InferTable {
         // Each step is to a variable bound later than the one before, so it ends.
         loop {
             match values[end] {
-                Value.Infer(index, ty: _) => {
+                Value.Infer(index:, ..) => {
                     if let next = self.values[index] { end = next? } else { break }
                 },
                 _ => { break },
@@ -67,7 +67,7 @@ impl InferTable {
     pub fn fresh(self: &mut Self, kind: VarKind, types: &mut Interner[TyKind]) -> Id[TyKind] {
         let index = self.vars.len()
         self.vars.push(None)
-        types.intern(TyKind.Infer(var: InferVar(kind: kind, index: index)))
+        types.intern(TyKind.Infer(InferVar(kind:, index:)))
     }
 
     /// The type `ty` stands for now: itself, or what its variable is bound to, followed to

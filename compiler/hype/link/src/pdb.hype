@@ -156,7 +156,7 @@ fn info_stream(heap: Heap, id: &[u8]) -> File {
     // A hash table of eight places, each a name's offset among the names, and its stream.
     mut places = Vec.filled(heap, 8, NO_NAME)
     let named = [(name: "/LinkInfo", stream: LINK_INFO), (name: "/names", stream: NAMES)]
-    for (name, stream) in &named {
+    for (name:, stream:) in &named {
         // The hash is cut to 16 bits, as Microsoft's own code has it.
         mut place = usize.from(hash(name.as_bytes())) & 0xffff & places.len() - 1
         while places[place].is_some() {
@@ -296,7 +296,7 @@ impl Module {
         end_record(&mut symbols, start, "hype".as_bytes())
 
         mut functions = Vec.new(heap)
-        for (function, rows) in object.functions_with_rows() {
+        for (function:, rows:) in object.functions_with_rows() {
             let code = function.code
             // Where a debugger that stops at the function does: past what makes its frame.
             let body = if rows.len() > 1 { rows[1].offset - code.start() } else { 0 }
@@ -360,7 +360,7 @@ fn lines(heap: Heap, object: &Object) -> File {
         name += source.name.len() + 1
     }
     end_part(&mut file, start)
-    for (function, rows) in object.functions_with_rows() {
+    for (function:, rows:) in object.functions_with_rows() {
         // Where there is none, no source line wrote it.
         let place = rows[0].place else { continue }
         let start = begin_part(&mut file, DEBUG_S_LINES)
@@ -456,7 +456,7 @@ impl SymbolStreams {
         stream.put_u32(4 * by_address.len())
         stream.pad_to(28)
         stream.put_bytes(by_name.bytes.as_slice())
-        for (offset, code: _) in &by_address {
+        for (offset:, ..) in &by_address {
             stream.put_u32(*offset)
         }
         let globals = symbol_table(heap, globals.as_slice())
@@ -468,7 +468,7 @@ impl Symbol {
     /// The record of it that starts at `offset`, whose name is cut as [`end_record`] cuts it
     /// after the ten bytes both kinds of record have, and the kind.
     fn record(self: Self, offset: usize) -> SymbolRecord {
-        SymbolRecord(name: name_of_record(self.name, 12), offset: offset)
+        SymbolRecord(name: name_of_record(self.name, 12), offset:)
     }
 }
 
@@ -629,7 +629,7 @@ pub fn fits(object: &Object) -> bool {
 
 @test
 fn a_line_past_what_the_format_counts_is_of_no_source() {
-    for (line, expected) in &[
+    for (line:, expected:) in &[
         (line: 1_usize, expected: 1_usize),
         (line: LINE_SPECIAL_MIN - 1, expected: 0xf0_0eff),
         (line: LINE_SPECIAL_MIN, expected: LINE_HIDDEN),

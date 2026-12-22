@@ -1,5 +1,5 @@
 struct Vec2 { x: f32, y: f32 }
-enum Shape { Dot, Circle { r: f32 } }
+enum Shape { Dot, Circle(r: f32) }
 
 fn total[T](x: &T) -> i32 {
     mut sum = 0_i32
@@ -24,7 +24,7 @@ fn forms[T](x: &T) {
     comptime for f in x { }
     comptime for f in T { }
     comptime for Some in T.fields { }
-    comptime for (a, b) in T.fields { }
+    comptime for (a:, b:) in T.fields { }
     comptime Of = T.fields
     comptime of = Of.len
     comptime for f in Of {

@@ -25,10 +25,10 @@ use value.un_op.UnOp
 /// What a binary operator of the syntax is to the checker.
 @derive(Copy, Eq)
 pub enum Operator {
-    Value { op: BinOp },
-    Logic { value: LogicOp },
+    Value(op: BinOp),
+    Logic(value: LogicOp),
     /// `=`, or `op=` with its operator.
-    Assign { value: Option[BinOp] },
+    Assign(value: Option[BinOp]),
     /// `..`
     Range,
     /// `..=`
@@ -38,37 +38,37 @@ pub enum Operator {
 impl From[BinaryOp] for Operator {
     fn from(op: BinaryOp) -> Self {
         match op {
-            BinaryOp.Mul => Operator.Value(op: BinOp.Mul),
-            BinaryOp.Div => Operator.Value(op: BinOp.Div),
-            BinaryOp.Rem => Operator.Value(op: BinOp.Rem),
-            BinaryOp.Add => Operator.Value(op: BinOp.Add),
-            BinaryOp.Sub => Operator.Value(op: BinOp.Sub),
-            BinaryOp.Shl => Operator.Value(op: BinOp.Shl),
-            BinaryOp.Shr => Operator.Value(op: BinOp.Shr),
-            BinaryOp.BitAnd => Operator.Value(op: BinOp.BitAnd),
-            BinaryOp.BitXor => Operator.Value(op: BinOp.BitXor),
-            BinaryOp.BitOr => Operator.Value(op: BinOp.BitOr),
-            BinaryOp.Eq => Operator.Value(op: BinOp.Eq),
-            BinaryOp.Ne => Operator.Value(op: BinOp.Ne),
-            BinaryOp.Lt => Operator.Value(op: BinOp.Lt),
-            BinaryOp.Le => Operator.Value(op: BinOp.Le),
-            BinaryOp.Gt => Operator.Value(op: BinOp.Gt),
-            BinaryOp.Ge => Operator.Value(op: BinOp.Ge),
-            BinaryOp.And => Operator.Logic(value: LogicOp.And),
-            BinaryOp.Or => Operator.Logic(value: LogicOp.Or),
+            BinaryOp.Mul => Operator.Value(BinOp.Mul),
+            BinaryOp.Div => Operator.Value(BinOp.Div),
+            BinaryOp.Rem => Operator.Value(BinOp.Rem),
+            BinaryOp.Add => Operator.Value(BinOp.Add),
+            BinaryOp.Sub => Operator.Value(BinOp.Sub),
+            BinaryOp.Shl => Operator.Value(BinOp.Shl),
+            BinaryOp.Shr => Operator.Value(BinOp.Shr),
+            BinaryOp.BitAnd => Operator.Value(BinOp.BitAnd),
+            BinaryOp.BitXor => Operator.Value(BinOp.BitXor),
+            BinaryOp.BitOr => Operator.Value(BinOp.BitOr),
+            BinaryOp.Eq => Operator.Value(BinOp.Eq),
+            BinaryOp.Ne => Operator.Value(BinOp.Ne),
+            BinaryOp.Lt => Operator.Value(BinOp.Lt),
+            BinaryOp.Le => Operator.Value(BinOp.Le),
+            BinaryOp.Gt => Operator.Value(BinOp.Gt),
+            BinaryOp.Ge => Operator.Value(BinOp.Ge),
+            BinaryOp.And => Operator.Logic(LogicOp.And),
+            BinaryOp.Or => Operator.Logic(LogicOp.Or),
             BinaryOp.Range => Operator.Range,
             BinaryOp.RangeInclusive => Operator.RangeInclusive,
-            BinaryOp.Assign => Operator.Assign(value: None),
-            BinaryOp.AddAssign => Operator.Assign(value: Some(BinOp.Add)),
-            BinaryOp.SubAssign => Operator.Assign(value: Some(BinOp.Sub)),
-            BinaryOp.MulAssign => Operator.Assign(value: Some(BinOp.Mul)),
-            BinaryOp.DivAssign => Operator.Assign(value: Some(BinOp.Div)),
-            BinaryOp.RemAssign => Operator.Assign(value: Some(BinOp.Rem)),
-            BinaryOp.BitAndAssign => Operator.Assign(value: Some(BinOp.BitAnd)),
-            BinaryOp.BitOrAssign => Operator.Assign(value: Some(BinOp.BitOr)),
-            BinaryOp.BitXorAssign => Operator.Assign(value: Some(BinOp.BitXor)),
-            BinaryOp.ShlAssign => Operator.Assign(value: Some(BinOp.Shl)),
-            BinaryOp.ShrAssign => Operator.Assign(value: Some(BinOp.Shr)),
+            BinaryOp.Assign => Operator.Assign(None),
+            BinaryOp.AddAssign => Operator.Assign(Some(BinOp.Add)),
+            BinaryOp.SubAssign => Operator.Assign(Some(BinOp.Sub)),
+            BinaryOp.MulAssign => Operator.Assign(Some(BinOp.Mul)),
+            BinaryOp.DivAssign => Operator.Assign(Some(BinOp.Div)),
+            BinaryOp.RemAssign => Operator.Assign(Some(BinOp.Rem)),
+            BinaryOp.BitAndAssign => Operator.Assign(Some(BinOp.BitAnd)),
+            BinaryOp.BitOrAssign => Operator.Assign(Some(BinOp.BitOr)),
+            BinaryOp.BitXorAssign => Operator.Assign(Some(BinOp.BitXor)),
+            BinaryOp.ShlAssign => Operator.Assign(Some(BinOp.Shl)),
+            BinaryOp.ShrAssign => Operator.Assign(Some(BinOp.Shr)),
         }
     }
 }
@@ -104,12 +104,12 @@ pub fn unary(
     }
     let value = held_to(checker, value, hint)
     mut ty = checker.ty(value)
-    let is_taken = match (op: op, kind: checker.kind(ty)) {
-        (op: _, kind: TyKind.NeverTy | TyKind.Error) |
-        (op: UnOp.Neg, kind: TyKind.Float(ty: _)) |
-        (op: UnOp.Not, kind: TyKind.Bool | TyKind.Int(ty: _)) => true,
-        (op: UnOp.Neg, kind: TyKind.Int(ty: int)) => int.signedness() == Signedness.Signed,
-        (op: UnOp.Neg, kind: TyKind.Infer(var: _)) => {
+    let is_taken = match (op:, kind: checker.kind(ty)) {
+        (kind: TyKind.NeverTy | TyKind.Error, ..) |
+        (op: UnOp.Neg, kind: TyKind.Float(..)) |
+        (op: UnOp.Not, kind: TyKind.Bool | TyKind.Int(..)) => true,
+        (op: UnOp.Neg, kind: TyKind.Int(int)) => int.signedness() == Signedness.Signed,
+        (op: UnOp.Neg, kind: TyKind.Infer(..)) => {
             // Whether it has a sign is known when the statement ends.
             checker.negations.push(value)
             true
@@ -119,10 +119,10 @@ pub fn unary(
     }
     if !is_taken {
         let at = checker.names.at(operand)
-        checker.names.error(SemaError.Operand(ty: ty, at: at)).drop()
+        checker.names.error(SemaError.Operand(ty:, at:)).drop()
         ty = checker.error
     }
-    checker.push(Expr.Unary(op: op, operand: value), ty, node)
+    checker.push(Expr.Unary(op:, operand: value), ty, node)
 }
 
 pub fn binary(
@@ -151,10 +151,10 @@ pub fn binary(
             // The operand beside it states a literal's type.
             let beside = match checker.kind(left_ty) {
                 TyKind.NeverTy => hint,
-                _ => Expect.Ty(ty: left_ty),
+                _ => Expect.Ty(left_ty),
             }
             let right = checker.infer_expr(rhs, beside)
-            let operator = LangOperator.Binary(op: op)
+            let operator = LangOperator.Binary(op)
             let right_ty = checker.ty(right)
             if let def = mixed_operator(checker, operator, left_ty, right_ty) {
                 return binary_call(checker, def, left, right, node)
@@ -164,7 +164,7 @@ pub fn binary(
             let left_ty = checker.ty(left)
             let beside = match checker.kind(left_ty) {
                 TyKind.NeverTy => hint,
-                _ => Expect.Ty(ty: left_ty),
+                _ => Expect.Ty(left_ty),
             }
             let right = held_to(checker, right, beside)
             let ty = match checker.kind(left_ty) {
@@ -173,11 +173,11 @@ pub fn binary(
             }
             let ty = operand(checker, op, ty, lhs)
             let ty = if op.is_comparison() { checker.bool_ty } else { ty }
-            let expr = Expr.Binary(op: op, lhs: left, rhs: right)
+            let expr = Expr.Binary(op:, lhs: left, rhs: right)
             checker.push(expr, ty, node)
         },
-        Operator.Logic(value: op) => logic(checker, op, lhs, rhs, node),
-        Operator.Assign(value: op) => assign(checker, op, lhs, rhs, node),
+        Operator.Logic(op) => logic(checker, op, lhs, rhs, node),
+        Operator.Assign(op) => assign(checker, op, lhs, rhs, node),
         Operator.Range => range_value(checker, lhs, rhs, node, expect),
         Operator.RangeInclusive => checker.unsupported(node),
     }
@@ -187,10 +187,10 @@ pub fn binary(
 /// reported for not being taken.
 fn operand(checker: &mut Checker, op: BinOp, ty: Id[TyKind], operand: NodeId) -> Id[TyKind] {
     let is_taken = match (operands: op.operands(), kind: checker.kind(ty)) {
-        (operands: _, kind: TyKind.NeverTy | TyKind.Error | TyKind.Int(ty: _)) |
+        (kind: TyKind.NeverTy | TyKind.Error | TyKind.Int(..), ..) |
         (
             operands: Operands.Numbers | Operands.Ordered | Operands.Equal,
-            kind: TyKind.Float(ty: _) | TyKind.Infer(var: _),
+            kind: TyKind.Float(..) | TyKind.Infer(..),
         ) |
         (operands: Operands.Ordered | Operands.Equal, kind: TyKind.Char) |
         (operands: Operands.Equal, kind: TyKind.Bool) => true,
@@ -201,14 +201,14 @@ fn operand(checker: &mut Checker, op: BinOp, ty: Id[TyKind], operand: NodeId) ->
         return ty
     }
     let at = checker.names.at(operand)
-    checker.names.error(SemaError.Operand(ty: ty, at: at)).drop()
+    checker.names.error(SemaError.Operand(ty:, at:)).drop()
     checker.error
 }
 
 fn logic(checker: &mut Checker, op: LogicOp, lhs: NodeId, rhs: NodeId, node: NodeId) -> Id[Expr] {
-    let lhs = place(checker, lhs, Expect.Ty(ty: checker.bool_ty))
-    let rhs = place(checker, rhs, Expect.Ty(ty: checker.bool_ty))
-    checker.push(Expr.Logic(op: op, lhs: lhs, rhs: rhs), checker.bool_ty, node)
+    let lhs = place(checker, lhs, Expect.Ty(checker.bool_ty))
+    let rhs = place(checker, rhs, Expect.Ty(checker.bool_ty))
+    checker.push(Expr.Logic(op:, lhs:, rhs:), checker.bool_ty, node)
 }
 
 fn assign(
@@ -228,21 +228,21 @@ fn assign(
             return assign_trait(checker, op, place, rhs, node)
         }
     }
-    let value = checker.infer_expr(rhs, Expect.Ty(ty: ty))
+    let value = checker.infer_expr(rhs, Expect.Ty(ty))
     if let op = op {
-        let operator = LangOperator.Assign(op: op)
+        let operator = LangOperator.Assign(op)
         let value_ty = checker.ty(value)
         if let def = mixed_operator(checker, operator, ty, value_ty) {
-            let value = given(checker, value, Expect.Ty(ty: value_ty), Borrow.TwoPhase)
+            let value = given(checker, value, Expect.Ty(value_ty), Borrow.TwoPhase)
             return assign_call(checker, def, place, value, node)
         }
     }
     changeable(checker, place, Change.Assign)
     match checker.exprs[place] {
-        Expr.Deref(value: _) => {
+        Expr.Deref(..) => {
             if is_unsized(checker.names.program, ty) {
                 let at = checker.names.at(lhs)
-                checker.names.error(SemaError.UnsizedAssigned(ty: ty, at: at)).drop()
+                checker.names.error(SemaError.UnsizedAssigned(ty:, at:)).drop()
             }
         },
         _ => { },
@@ -250,8 +250,8 @@ fn assign(
     if let op = op {
         ty = operand(checker, op, ty, lhs)
     }
-    let expect = Expect.Ty(ty: ty)
+    let expect = Expect.Ty(ty)
     let value = given(checker, value, expect, Borrow.Mutable)
     let value = held_to(checker, value, expect)
-    checker.push(Expr.Assign(op: op, place: place, value: value), checker.unit, node)
+    checker.push(Expr.Assign(op:, place:, value:), checker.unit, node)
 }

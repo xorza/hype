@@ -90,7 +90,7 @@ fn draw_dyn(shape: &dyn Shape, out: &mut Canvas) { shape.draw(out) }
 fn draw_any[T: Shape](shape: &T, out: &mut Canvas) { shape.draw(out) }
 
 fn draw_all(n: &i64, out: &mut Canvas) {
-    let view = View(n: n)
+    let view = View(n:)
     view.draw(out)
     draw_any(&view, out)
     draw_dyn(&view, out)
@@ -99,4 +99,4 @@ fn draw_all(n: &i64, out: &mut Canvas) {
 struct Sink { put: &mut fn(&Str) }
 
 // What a `&mut fn` hides may be taken to live as long as the reference.
-fn sink(put: &mut fn(&Str)) -> Sink { Sink(put: put) }
+fn sink(put: &mut fn(&Str)) -> Sink { Sink(put:) }

@@ -8,7 +8,7 @@ src/main.hype:10:7: error: `@lang(range)` marks a struct
 @lang(range)
       ^^^^^
 src/main.hype:13:6: error: the item `@lang(option)` marks is named `Option`
-enum Maybe[T] { Just { value: T }, Nothing }
+enum Maybe[T] { Just(value: T), Nothing }
      ^^^^^
 src/main.hype:16:1: error: an item takes one `@lang(name)`, and an `impl` block of a built-in type `@lang` alone
 @lang(option, result)
@@ -35,13 +35,13 @@ src/main.hype:36:28: error: the compiler does not check this yet
 impl[comptime N: usize, T] Array[T, N] { fn turned() { } }
                            ^^^^^^^^^^^
 src/other.hype:3:10: error: `Option` is already declared
-pub enum Option[T] { Some { value: T }, None }
+pub enum Option[T] { Some(value: T), None }
          ^^^^^^
 src/main.hype:3:10: note: declared here
-pub enum Option[T] { Some { value: T }, None }
+pub enum Option[T] { Some(value: T), None }
          ^^^^^^
 src/other.hype:5:10: error: `@lang(result)` marks an item of another shape: `Result[T, E]` has the variants `Ok`, with one field of type `T`, and `Err`, with one field of type `E`
-pub enum Result[T] { Ok { value: T }, Err { value: T } }
+pub enum Result[T] { Ok(value: T), Err(value: T) }
          ^^^^^^
 src/other.hype:7:11: error: `@lang(copy)` marks an item of another shape: `Copy` is a trait with no item
 pub trait Copy { fn copy(self: &Self) -> Self }
@@ -122,7 +122,7 @@ src/fourth.hype:11:12: error: `@lang(fmt)` marks an item of another shape: `Fmt`
 pub struct Fmt { pieces: &Str }
            ^^^
 src/fourth.hype:13:10: error: `@lang(piece)` marks an item of another shape: `Piece` has the variants `Text`, with `value: &Str` and `width: usize`, `Signed`, with `value: i64` and `width: usize`, `Unsigned`, with `value: u64` and `width: usize`, `Hex`, with `value: u64` and `width: usize`, `F32`, with `value: f32` and `width: usize`, `F64`, with `value: f64` and `width: usize`, `Fixed`, with `value: f64`, `width: usize` and `precision: usize`, `Bool`, with `value: bool` and `width: usize`, `Char`, with `value: char` and `width: usize`, and `Value`, with `value: &dyn Show`
-pub enum Piece { Text { value: &Str, width: i64 }, Value { value: &dyn Show } }
+pub enum Piece { Text(value: &Str, width: i64), Value(value: &dyn Show) }
          ^^^^^
 src/fourth.hype:15:12: error: `@lang(writer)` marks an item of another shape: `Writer` is a struct with the fields `sink: &mut fn(&Str)`
 pub struct Writer { sink: &mut fn() }

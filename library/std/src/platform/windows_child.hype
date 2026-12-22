@@ -52,7 +52,7 @@ pub fn start(command: &Command, streams: Option[Array[i32, 3]]) -> Result[Starte
     }
     mut line = Line.new(command)
     if line.len > LINE_MAX {
-        return Err(IoError.Other(code: ERROR_FILENAME_EXCED_RANGE))
+        return Err(IoError.Other(ERROR_FILENAME_EXCED_RANGE))
     }
     mut program = new_wide_path(command.program)
     mut folder = new_wide_path(command.folder.unwrap_or(""))
@@ -205,7 +205,7 @@ impl Line {
             Some(start) => start.cast(),
             None => out_of_memory(),
         }
-        mut line = Line(start: start, len: 0, room: room)
+        mut line = Line(start:, len: 0, room:)
         // The backslashes of the name are themselves, and it holds no quote.
         line.push(QUOTE)
         for unit in Units.new(command.program.as_bytes()) {
@@ -293,7 +293,7 @@ pub fn new_pipe() -> Result[Pipe, IoError] {
         }
         let from = i32.wrapping_from(from)
         return match open(name.start(), GENERIC_WRITE) {
-            Ok(to) => Ok(Pipe(from: from, to: to)),
+            Ok(to) => Ok(Pipe(from:, to:)),
             Err(why) => {
                 windows.close(from)
                 Err(why)
@@ -466,7 +466,7 @@ pub fn wait(process: i64) -> Result[Ended, IoError] {
     }
     let code = last_error()
     unsafe { kernel32.CloseHandle(process) }.drop()
-    if is_told { Ok(Ended.Exited(status: status)) } else { Err(error(code)) }
+    if is_told { Ok(Ended.Exited(status)) } else { Err(error(code)) }
 }
 
 pub fn kill(process: i64) -> Result[(), IoError] {
@@ -500,9 +500,7 @@ fn a_line_is_split_into_the_arguments_it_is_of() {
         "\"\"",
     ]
     let program = "a b\\c.exe"
-    let line = Line.new(
-        &Command(program: program, args: &args, folder: None, streams: Streams.Read),
-    )
+    let line = Line.new(&Command(program:, args: &args, folder: None, streams: Streams.Read))
     let texts = unsafe { args_of(line.start) }
     assert_eq(texts.count, args.len() + 1)
     unsafe {

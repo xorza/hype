@@ -36,7 +36,7 @@ fn parts(h: Holder, k: Holder, loose: Loose) {
 }
 
 // Taken apart where it is matched.
-enum Slot { Full { guard: Guard }, Empty }
+enum Slot { Full(guard: Guard), Empty }
 impl Destroy for Slot { fn destroy(self: &mut Self) { } }
 fn matched(slot: Slot) {
     match slot.move() {

@@ -1,24 +1,24 @@
 src/main.hype:4:10: error: `@lang(option)` marks an item of another shape: `Option[T]` has the variants `Some`, with one field of type `T`, and `None`, with none
-pub enum Option[T] { Some { value: Some }, None }
+pub enum Option[T] { Some(value: Some), None }
          ^^^^^^
-src/main.hype:4:36: error: expected a type
-pub enum Option[T] { Some { value: Some }, None }
-                                   ^^^^
+src/main.hype:4:34: error: expected a type
+pub enum Option[T] { Some(value: Some), None }
+                                 ^^^^
 src/main.hype:6:10: error: `@lang(result)` marks an item of another shape: `Result[T, E]` has the variants `Ok`, with one field of type `T`, and `Err`, with one field of type `E`
-pub enum Result[T, E] { Ok { value: T }, Err { error: Err } }
+pub enum Result[T, E] { Ok(value: T), Err(error: Err) }
          ^^^^^^
-src/main.hype:6:55: error: expected a type
-pub enum Result[T, E] { Ok { value: T }, Err { error: Err } }
-                                                      ^^^
+src/main.hype:6:50: error: expected a type
+pub enum Result[T, E] { Ok(value: T), Err(error: Err) }
+                                                 ^^^
 src/main.hype:8:19: error: expected a type
 struct Held { of: Err, n: i32 }
                   ^^^
-src/main.hype:9:22: error: expected a type
-enum Other { A { of: Ok }, B { of: &None } }
-                     ^^
-src/main.hype:9:37: error: expected a type
-enum Other { A { of: Ok }, B { of: &None } }
-                                    ^^^^
+src/main.hype:9:20: error: expected a type
+enum Other { A(of: Ok), B(of: &None) }
+                   ^^
+src/main.hype:9:32: error: expected a type
+enum Other { A(of: Ok), B(of: &None) }
+                               ^^^^
 src/main.hype:10:31: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
 struct Count { of: Array[i32, None] }
                               ^^^^

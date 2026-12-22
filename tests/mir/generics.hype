@@ -7,7 +7,7 @@ fn pair[A, B](first: A, second: B) -> Pair[A, B] {
 }
 
 fn second[A, B](pair: Pair[A, B]) -> B {
-    let Pair(first, second) = pair.move()
+    let Pair(first:, second:) = pair.move()
     first.drop()
     second
 }

@@ -1,6 +1,6 @@
-enum Mark { Named { text: &Str, n: i32 }, Owned { of: Own }, Bare }
-enum Round { Dot, Ring { r: f32 } }
-enum Lone { Only { n: i32 } }
+enum Mark { Named(text: &Str, n: i32), Owned(of: Own), Bare }
+enum Round { Dot, Ring(r: f32) }
+enum Lone { Only(n: i32) }
 struct Own { n: i32 }
 
 // A loop's variant takes one name for all it holds, and that name is no value.
@@ -42,7 +42,7 @@ fn some_of[E](e: &E) {
 // in what a loop writes first, it has one.
 fn cover[E](e: E, n: i32) {
     match e { comptime for v in E.variants { v(_) => { } } _ => { } }
-    match e { Lone.Only(n) => { }, Lone.Only(n: _) => { }, comptime for v in E.variants { v(_) => { } } }
+    match e { Lone.Only(n) => { }, Lone.Only(..) => { }, comptime for v in E.variants { v(_) => { } } }
     match n { _ => { }, comptime for v in E.variants { 1 => { } } 2 => { } }
     match n { comptime for v in E.variants { 3 => { } } 4 => { }, 4 => { } }
 }
@@ -63,7 +63,7 @@ fn made[E](e: E) -> E {
 fn main() {
     bind(&Mark.Bare)
     some_of(&Round.Dot)
-    cover(Lone.Only(n: 1), 1)
+    cover(Lone.Only(1), 1)
     other[Lone](1)
-    made(Mark.Owned(of: Own(n: 1))).drop()
+    made(Mark.Owned(Own(n: 1))).drop()
 }

@@ -55,7 +55,7 @@ pub fn first_slot(program: &Program) -> usize {
 /// The trait of `dyn_ty` with `self_ty` for its `Self`.
 pub fn dyn_trait_ref(program: &mut Program, self_ty: Id[TyKind], dyn_ty: DynTy) -> TraitRef {
     mut args = Vec.new(program.heap)
-    args.push(Arg.Ty(ty: self_ty))
+    args.push(Arg.Ty(self_ty))
     args.push_all(program.args.get(dyn_ty.args))
     TraitRef(def: dyn_ty.def, args: program.args.intern(args.as_slice()))
 }
@@ -64,7 +64,7 @@ pub fn dyn_trait_ref(program: &mut Program, self_ty: Id[TyKind], dyn_ty: DynTy) 
 /// itself their `Self`: the traits a `dyn` implements. Traits that bound each other in a
 /// circle are reported, and this stops where they are.
 pub fn dyn_traits(program: &mut Program, dyn_ty: DynTy) -> Vec[TraitRef] {
-    let ty = program.types.intern(TyKind.Dyn(dyn_ty: dyn_ty))
+    let ty = program.types.intern(TyKind.Dyn(dyn_ty))
     mut found = Vec.from(program.heap, [dyn_trait_ref(program, ty, dyn_ty)])
     mut open = Vec.new(program.heap)
     mut nth = 0_usize
@@ -96,19 +96,19 @@ pub fn dyn_slots(program: &mut Program, dyn_ty: DynTy) -> Vec[(def: Id[Def], arg
     let traits = dyn_traits(program, dyn_ty)
     mut slots = Vec.new(program.heap)
     for held in traits.move() {
-        for (key, value: item) in &program.trait_items {
+        for (key:, value: item) in &program.trait_items {
             if key.def != held.def || program.defs[*item].kind != DefKind.Fn {
                 continue
             }
             let signature = match program.signatures[*item] {
-                Lazy.Done(value: Ok(signature)) => signature,
+                Lazy.Done(Ok(signature)) => signature,
                 _ => { continue },
             }
             let is_own_generic = program.generics[*item].len() != program.generics[held.def].len()
             let takes_reference = signature.has_receiver &&
                 !is_own_generic &&
                 (match program.types[program.ty_lists.get(signature.params)[0]] {
-                    TyKind.Ref(mutability: _, pointee: _) => true,
+                    TyKind.Ref(..) => true,
                     _ => false,
                 })
             if takes_reference {
@@ -133,17 +133,17 @@ pub fn dyn_refusal(program: &mut Program, dyn_ty: DynTy) -> Option[(def: Id[Def]
 
 fn find_dyn_refusal(program: &mut Program, dyn_ty: DynTy) -> Option[(def: Id[Def], why: DynWhy)] {
     for held in dyn_traits(program, dyn_ty) {
-        for (key, value: item) in &program.trait_items {
+        for (key:, value: item) in &program.trait_items {
             if key.def != held.def || program.defs[*item].kind != DefKind.Fn {
                 continue
             }
             // One whose signature has an error is reported.
             let signature = match program.signatures[*item] {
-                Lazy.Done(value: Ok(signature)) => signature,
+                Lazy.Done(Ok(signature)) => signature,
                 _ => { continue },
             }
             if let why = dyn_why(program, key.def, *item, signature) {
-                return Some((def: *item, why: why))
+                return Some((def: *item, why:))
             }
         }
     }
@@ -180,35 +180,35 @@ pub fn dyn_why(
 fn names_self(program: &Program, ty: Id[TyKind]) -> bool {
     match program.types[ty] {
         TyKind.Param(param) => param.index == 0,
-        TyKind.Adt(args, def: _) |
-        TyKind.Assoc(assoc: AssocTy(args, item: _)) |
-        TyKind.Dyn(dyn_ty: DynTy(args, def: _, threads: _)) |
-        TyKind.Closure(closure: ClosureTy(args, def: _)) => {
+        TyKind.Adt(args:, ..) |
+        TyKind.Assoc(AssocTy(args:, ..)) |
+        TyKind.Dyn(DynTy(args:, ..)) |
+        TyKind.Closure(ClosureTy(args:, ..)) => {
             program.args.get(args).iter().any(|arg| match *arg {
                 Arg.Ty(ty) => names_self(program, ty),
                 _ => false,
             })
         },
-        TyKind.Fn(fn_ty: FnTy(params, ret, given: _, threads: _)) => {
+        TyKind.Fn(FnTy(params:, ret:, ..)) => {
             program.ty_lists.get(params).iter().any(|param| names_self(program, *param)) ||
                 names_self(program, ret)
         },
-        TyKind.Ref(pointee, mutability: _) |
-        TyKind.Ptr(pointee, mutability: _) |
-        TyKind.Slice(elem: pointee) |
-        TyKind.ArrayTy(elem: pointee, len: _) => names_self(program, pointee),
+        TyKind.Ref(pointee:, ..) |
+        TyKind.Ptr(pointee:, ..) |
+        TyKind.Slice(pointee) |
+        TyKind.ArrayTy(elem: pointee, ..) => names_self(program, pointee),
         TyKind.Tuple(fields) => program.tuples
             .get(fields)
             .iter()
             .any(|field| names_self(program, field.ty)),
         TyKind.Bool |
         TyKind.Char |
-        TyKind.Int(ty: _) |
-        TyKind.Float(ty: _) |
+        TyKind.Int(..) |
+        TyKind.Float(..) |
         TyKind.Unit |
         TyKind.NeverTy |
         TyKind.StrTy |
-        TyKind.Infer(var: _) |
+        TyKind.Infer(..) |
         TyKind.Error => false,
     }
 }
@@ -240,6 +240,6 @@ pub fn vtable_instances(program: &Program, table: Id[VTable]) -> &[Id[Instance]]
 /// The table of `ty` for `of`, a `dyn` of a trait `ty` implements or a `fn` of a closure
 /// `ty` is: one reached by a body that runs.
 pub fn vtable(program: &Program, ty: Id[TyKind], of: Id[TyKind]) -> Id[VTable] {
-    let table = program.vtables.get(&VTable(ty: ty, of: of))
+    let table = program.vtables.get(&VTable(ty:, of:))
     table else { panic("a table a body that runs makes is reached with it") }
 }

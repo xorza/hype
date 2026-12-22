@@ -396,6 +396,10 @@
                         },
                         {
                           "type": "STRING",
+                          "value": "Rest"
+                        },
+                        {
+                          "type": "STRING",
                           "value": "Error"
                         }
                       ]

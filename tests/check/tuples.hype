@@ -14,7 +14,7 @@ fn tuples() -> i32 {
     let ab: (a: i32, b: bool) = (b: true, a: 1)
     let ba: (b: bool, a: i32) = ab
     let r = range(1, 2)
-    let (min, max: hi) = r
+    let (min:, max: hi) = r
     let nothing = ()
     let seven = single().only
     sum(ba) + r.min + min + hi

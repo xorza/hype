@@ -35,7 +35,7 @@ impl Rows {
         let goes_on = if let last = self.list.last() { last.source == source } else { false }
         // The body begins a row of its own, wherever it is written.
         if self.list.len() < 2 || !goes_on {
-            self.list.push(CodeRow(at: at, source: source))
+            self.list.push(CodeRow(at:, source:))
         }
     }
 }

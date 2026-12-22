@@ -10,7 +10,6 @@ use crate::hir::{Expr, ExprId};
 use crate::program::Program;
 use crate::program::def::DefId;
 use crate::program::error::{ArgOf, FieldsOwner, SemaError};
-use crate::program::lang::LangItem;
 use crate::program::package::Symbol;
 use crate::program::reported::Reported;
 use crate::program::ty::{ArgsId, Marks, TupleField, TyId, TyKind, VarKind};
@@ -126,9 +125,7 @@ impl Checker<'_> {
         for nth in 0..fields.len() {
             let field = self.names.nth(fields, nth);
             let Node::Labeled { name, value } = self.names.node(field) else {
-                let at = self.names.at(field);
-                self.names.error(SemaError::UnlabeledField { at });
-                self.expr(field, Expect::Type(self.error));
+                self.unlabeled(field);
                 is_whole = false;
                 continue;
             };
@@ -182,6 +179,16 @@ impl Checker<'_> {
         self.push(Expr::Struct { inits }, ty, node)
     }
 
+    /// Reports a field of a value written with no name, `field`, and what is wrong inside it.
+    fn unlabeled(&mut self, field: NodeId) {
+        // `..` says itself what is wrong with it.
+        if self.names.node(field) != Node::Rest {
+            let at = self.names.at(field);
+            self.names.error(SemaError::UnlabeledField { at });
+        }
+        self.expr(field, Expect::Type(self.error));
+    }
+
     /// The fields of the struct `def` with the arguments `args`, as asked at `node`: a derived
     /// one's are those of the one type, which every argument has to be known for.
     pub(super) fn struct_fields(
@@ -221,19 +228,15 @@ impl Checker<'_> {
         }
     }
 
-    /// The type of the one field of `of`, where it is a variant of the library's `Option` or
-    /// `Result`, which `DESIGN.md` writes with no name: `Some(x)`. `None` for any other.
+    /// The type of the one field of `of`, where it is a variant of one, whose value and pattern
+    /// have no name for it: `Circle(r)`. `None` for any other.
     pub(super) fn positional_field(&mut self, of: FieldsOf) -> Option<TyId> {
         let FieldsOf::Variant { ty, variant } = of else {
             return None;
         };
-        let TyKind::Adt { def, args } = self.kind(ty) else {
+        let TyKind::Adt { args, .. } = self.kind(ty) else {
             unreachable!("a variant is an enum's");
         };
-        let Some(LangItem::Option | LangItem::Result) = self.names.program.lang.item_of(def) else {
-            return None;
-        };
-        // One of another shape is reported.
         let [field] = self.names.program.variant_fields(ty, variant) else {
             return None;
         };
@@ -399,8 +402,16 @@ impl Checker<'_> {
             && !self.sees_private(owner, |ty| ty == of || program.is_shape_of(owner, ty))
         {
             let declared = program.field_location(owner, &field);
-            let at = name.at;
-            return Err(self.names.error(SemaError::Private { at, declared }));
+            let FieldName {
+                symbol: name,
+                at,
+                is_written,
+            } = name;
+            return Err(self.names.error(if is_written {
+                SemaError::Private { at, declared }
+            } else {
+                SemaError::PrivateField { name, at, declared }
+            }));
         }
         Ok(self.declared(field.ty, args))
     }
@@ -436,7 +447,7 @@ impl Checker<'_> {
         self.push(Expr::Struct { inits }, ty, node)
     }
 
-    /// `Shape.Circle(r: 1.0)`: a value of the variant at `variant` of the enum `def`, with
+    /// `Shape.Circle(1.0)`: a value of the variant at `variant` of the enum `def`, with
     /// the generic arguments `written`, which sets its every field as a struct's value does.
     pub(super) fn variant_value(
         &mut self,
@@ -470,8 +481,8 @@ impl Checker<'_> {
     }
 
     /// `v(...)`, where `v` stands for the variant at `variant` of the enum `ty`: a value of it,
-    /// which sets every field by name, `Some`'s too, and has empty parentheses where there is
-    /// none.
+    /// which sets every field by name, one that stands alone too, and has empty parentheses where
+    /// there is none.
     pub(super) fn reflected_variant_value(
         &mut self,
         ty: TyId,
@@ -483,10 +494,15 @@ impl Checker<'_> {
         self.push(Expr::Variant { variant, inits }, ty, node)
     }
 
-    /// The `Init`s of a value of a struct or a variant, `of`, each field set once by name, and
+    /// The `Init`s of a value of a struct or a variant, `of`, each field set once, and
     /// whether its fields are known.
     fn inits(&mut self, of: FieldsOf, args: NodeList, node: NodeId) -> (IdList<Expr>, bool) {
-        if let Some(ty) = self.positional_field(of) {
+        // How many fields a loop writes is not known where it stands, so it names each.
+        let is_unrolled = (0..args.len()).any(|nth| {
+            let arg = self.names.nth(args, nth);
+            matches!(self.names.node(arg), Node::Comptime { inner } if self.holds_fields(inner))
+        });
+        if !is_unrolled && let Some(ty) = self.positional_field(of) {
             let Some(arg) = self.positional_arg(args, node) else {
                 self.arguments_alone(args);
                 return (IdList::default(), false);
@@ -580,9 +596,8 @@ impl Checker<'_> {
                 return result;
             }
             _ => {
-                let at = self.names.at(node);
-                self.expr(node, Expect::Type(self.error));
-                return Err(self.names.error(SemaError::UnlabeledField { at }));
+                self.unlabeled(node);
+                return Err(Reported(()));
             }
         };
         let Ok(field) = self.field_position(of, name) else {

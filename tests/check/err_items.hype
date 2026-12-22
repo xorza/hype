@@ -3,7 +3,7 @@ mut counter = 0_i32
 comptime MAX = 64_usize
 pub comptime LIMIT: u8 = 255
 
-enum Shape { Circle { r: f32 }, Empty }
+enum Shape { Circle(r: f32), Empty }
 
 trait Area { fn area(self: &Self) -> f32 }
 

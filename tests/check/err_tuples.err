@@ -7,10 +7,10 @@ src/main.hype:8:11: error: expected `(b: i32)`, found `(a: i32)`
 src/main.hype:9:28: error: the field `a` is written twice
     let twice = (a: 1_i32, a: 2_i32)
                            ^
-src/main.hype:10:17: error: each field is written with its name, as `x: 0`
+src/main.hype:10:17: error: each field is written with its name, as `x: 0`, and `x:` is short for `x: x`
     let bare = (1_i32, 2_i32)
                 ^^^^^
-src/main.hype:10:24: error: each field is written with its name, as `x: 0`
+src/main.hype:10:24: error: each field is written with its name, as `x: 0`, and `x:` is short for `x: x`
     let bare = (1_i32, 2_i32)
                        ^^^^^
 src/main.hype:11:20: error: `(a: i32)` has no field `b`
@@ -19,9 +19,9 @@ src/main.hype:11:20: error: `(a: i32)` has no field `b`
 src/main.hype:14:22: error: the field `x` is written twice
 fn types(a: (x: i32, x: bool), b: (i32, bool)) { }
                      ^
-src/main.hype:14:36: error: each field is written with its name, as `x: 0`
+src/main.hype:14:36: error: each field is written with its name, as `x: 0`, and `x:` is short for `x: x`
 fn types(a: (x: i32, x: bool), b: (i32, bool)) { }
                                    ^^^
-src/main.hype:14:41: error: each field is written with its name, as `x: 0`
+src/main.hype:14:41: error: each field is written with its name, as `x: 0`, and `x:` is short for `x: x`
 fn types(a: (x: i32, x: bool), b: (i32, bool)) { }
                                         ^^^^

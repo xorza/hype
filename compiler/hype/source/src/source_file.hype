@@ -35,7 +35,7 @@ impl Show for Position {
 @derive(Copy, Eq)
 pub enum SourceError {
     /// An offset into a file is 32 bits, so a file holds less than 4 GiB.
-    TooLarge { bytes: usize },
+    TooLarge(bytes: usize),
 }
 
 comptime OFFSET_MAX = 0xffff_ffff_usize
@@ -45,7 +45,7 @@ impl SourceFile {
     pub fn new(heap: Heap, name: String, text: String) -> Result[SourceFile, SourceError] {
         // The one at the end of the text is an offset too.
         if text.len() > OFFSET_MAX {
-            fail SourceError.TooLarge(bytes: text.len())
+            fail SourceError.TooLarge(text.len())
         }
         mut line_starts = Vec.from(heap, [0_usize])
         let bytes = text.as_str().as_bytes()
@@ -93,7 +93,7 @@ impl SourceFile {
         while chars.next().is_some() && rest.len() - chars.as_str().len() <= offset - start {
             col += 1
         }
-        LineCol(line: low, col: col)
+        LineCol(line: low, col:)
     }
 
     /// The span of a line, without its line end.
@@ -107,7 +107,7 @@ impl SourceFile {
         let whole = &self.text()[start..end]
         let text = whole.strip_suffix('\n') else whole
         let line = text.strip_suffix('\r') else text
-        Span(start: start, end: start + line.len())
+        Span(start:, end: start + line.len())
     }
 }
 
@@ -133,7 +133,7 @@ fn an_offset_is_a_line_and_a_column_of_characters(heap: Heap) {
         (offset: 7, line: 1, col: 2),
         (offset: 8, line: 2, col: 0),
     ]
-    for (offset, line, col) in &cases {
+    for (offset:, line:, col:) in &cases {
         let at = file.line_col(*offset)
         assert_eq(at.line, *line)
         assert_eq(at.col, *col)

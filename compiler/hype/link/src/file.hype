@@ -151,7 +151,7 @@ fn a_leb128_number_is_as_long_as_it_needs(heap: Heap) {
         (value: 12_857, bytes: Vec.from(heap, [0xb9, 0x64])),
         (value: 0, bytes: Vec.from(heap, [0])),
     ]
-    for (value, bytes) in &unsigned {
+    for (value:, bytes:) in &unsigned {
         mut file = File.new(heap)
         file.put_uleb(*value)
         assert(file.bytes == *bytes)
@@ -167,7 +167,7 @@ fn a_leb128_number_is_as_long_as_it_needs(heap: Heap) {
         (value: 128, bytes: Vec.from(heap, [0x80, 1])),
         (value: -129, bytes: Vec.from(heap, [0xff, 0x7e])),
     ]
-    for (value, bytes) in &signed {
+    for (value:, bytes:) in &signed {
         mut file = File.new(heap)
         file.put_sleb(*value)
         assert(file.bytes == *bytes)

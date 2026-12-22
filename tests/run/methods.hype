@@ -10,7 +10,7 @@ struct Counter { n: i64 }
 
 impl Counter {
     fn new(n: i64) -> Counter {
-        Counter(n: n)
+        Counter(n:)
     }
     fn add(self: Self, by: i64) -> Self {
         Self(n: self.n + by)

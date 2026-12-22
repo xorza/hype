@@ -53,23 +53,17 @@ pub struct KnownTys {
 impl KnownTys {
     fn new(tys: &mut Table[LangTy]) -> KnownTys {
         let shared = Mutability.Shared
-        let value = tys.push(LangTy.Param(nth: 0))
-        let error = tys.push(LangTy.Item(item: LangItem.ParseError))
-        let writer = tys.push(LangTy.Item(item: LangItem.Writer))
+        let value = tys.push(LangTy.Param(0))
+        let error = tys.push(LangTy.Item(LangItem.ParseError))
+        let writer = tys.push(LangTy.Item(LangItem.Writer))
         KnownTys(
-            word: LangTy.Pointer(pointee: tys.push(LangTy.Int(ty: U64))),
-            bytes: LangTy.Pointer(pointee: tys.push(LangTy.Int(ty: U8))),
+            word: LangTy.Pointer(tys.push(LangTy.Int(U64))),
+            bytes: LangTy.Pointer(tys.push(LangTy.Int(U8))),
             text: LangTy.Ref(mutability: shared, pointee: tys.push(LangTy.StrTy)),
-            piece: LangTy.Ref(
-                mutability: shared,
-                pointee: tys.push(LangTy.Item(item: LangItem.Piece)),
-            ),
+            piece: LangTy.Ref(mutability: shared, pointee: tys.push(LangTy.Item(LangItem.Piece))),
             writer: LangTy.Ref(mutability: Mutability.Mutable, pointee: writer),
-            shown: LangTy.Ref(
-                mutability: shared,
-                pointee: tys.push(LangTy.Dyn(item: LangItem.Show)),
-            ),
-            parsed: LangTy.ResultTy(value: value, error: error),
+            shown: LangTy.Ref(mutability: shared, pointee: tys.push(LangTy.Dyn(LangItem.Show))),
+            parsed: LangTy.ResultTy(value:, error:),
         )
     }
 }
@@ -123,25 +117,25 @@ pub enum LangTy {
     /// `Self`.
     SelfTy,
     /// The item's parameter of this position, a trait's `Self` not counted.
-    Param { nth: usize },
+    Param(nth: usize),
     /// The associated type of this name of `Self`.
-    Assoc { name: Id[Str] },
-    Ref { mutability: Mutability, pointee: Id[LangTy] },
+    Assoc(name: Id[Str]),
+    Ref(mutability: Mutability, pointee: Id[LangTy]),
     /// The library's `Option` of the type.
-    OptionTy { value: Id[LangTy] },
+    OptionTy(value: Id[LangTy]),
     /// The library's `Result` of the two.
-    ResultTy { value: Id[LangTy], error: Id[LangTy] },
+    ResultTy(value: Id[LangTy], error: Id[LangTy]),
     /// Another lang item, of no parameter.
-    Item { item: LangItem },
+    Item(item: LangItem),
     /// A `*mut` to it.
-    Pointer { pointee: Id[LangTy] },
-    Slice { elem: Id[LangTy] },
+    Pointer(pointee: Id[LangTy]),
+    Slice(elem: Id[LangTy]),
     /// A `dyn` of a lang trait of no parameter but `Self`.
-    Dyn { item: LangItem },
+    Dyn(item: LangItem),
     /// A `fn` that takes one value and gives none.
-    Fn { param: Id[LangTy] },
-    Int { ty: IntType },
-    Float { ty: FloatType },
+    Fn(param: Id[LangTy]),
+    Int(ty: IntType),
+    Float(ty: FloatType),
     Bool,
     Char,
     StrTy,
@@ -161,7 +155,7 @@ impl LangShapes {
             items: Vec.new(heap),
             fields: Vec.new(heap),
             tys: tys.move(),
-            known: known,
+            known:,
         )
         shapes.declare()
         assert_eq(shapes.specs.len(), LANG_ITEMS.len())
@@ -241,7 +235,7 @@ impl LangShapes {
     /// field of type `T`, and `None`, with none ``, or `` `Add[Rhs]` is a trait with the associated
     /// type `Output` and the function `add` ``.
     pub fn shape(self: &Self, item: LangItem) -> LangShape {
-        LangShape(shapes: self, item: item)
+        LangShape(shapes: self, item:)
     }
 
     fn spec(self: &Self, item: LangItem) -> &LangSpec {
@@ -257,7 +251,7 @@ impl LangShapes {
             LangSpec(
                 marker: self.names.intern(marker),
                 name: self.names.intern(name),
-                kind: kind,
+                kind:,
                 params: Run.new(self.param_names.len(), self.param_names.len()),
                 variants: Run.new(self.variants.len(), self.variants.len()),
                 fields: Run.new(self.fields.len(), self.fields.len()),
@@ -290,7 +284,7 @@ impl LangShapes {
     /// A variant of the enum begun last.
     fn variant(self: &mut Self, name: &Str, fields: &[LangField]) {
         let fields = self.push_fields(fields)
-        self.variants.push(LangVariant(name: self.names.intern(name), fields: fields))
+        self.variants.push(LangVariant(name: self.names.intern(name), fields:))
         let end = self.variants.len()
         let spec = self.last()
         spec.variants = Run.new(spec.variants.start(), end)
@@ -311,7 +305,7 @@ impl LangShapes {
     }
 
     fn push_item(self: &mut Self, name: Id[Str], signature: Option[LangSignature]) {
-        self.items.push(LangTraitItem(name: name, signature: signature))
+        self.items.push(LangTraitItem(name:, signature:))
         let end = self.items.len()
         let spec = self.last()
         spec.items = Run.new(spec.items.start(), end)
@@ -328,7 +322,7 @@ impl LangShapes {
         let params = self.push_fields(params)
         let ret = self.tys.push(ret)
         let name = self.names.intern(name)
-        self.push_item(name, Some(LangSignature(params: params, ret: ret)))
+        self.push_item(name, Some(LangSignature(params:, ret:)))
     }
 
     /// A function that is a lang item, whose marker is its name.
@@ -343,11 +337,11 @@ impl LangShapes {
     }
 
     fn reference(self: &mut Self, mutability: Mutability, pointee: LangTy) -> LangTy {
-        LangTy.Ref(mutability: mutability, pointee: self.tys.push(pointee))
+        LangTy.Ref(mutability:, pointee: self.tys.push(pointee))
     }
 
     fn assoc_ty(self: &mut Self, name: &Str) -> LangTy {
-        LangTy.Assoc(name: self.names.intern(name))
+        LangTy.Assoc(self.names.intern(name))
     }
 
     /// `a + b`, which takes both.
@@ -355,7 +349,7 @@ impl LangShapes {
         self.begin(item, DefKind.Trait, name, trait_name)
         self.with_params(&["Rhs"])
         self.assoc("Output")
-        let params = [self.field("self", LangTy.SelfTy), self.field("rhs", LangTy.Param(nth: 0))]
+        let params = [self.field("self", LangTy.SelfTy), self.field("rhs", LangTy.Param(0))]
         let output = self.assoc_ty("Output")
         self.method(name, &params, output)
     }
@@ -365,7 +359,7 @@ impl LangShapes {
         self.begin(item, DefKind.Trait, name, trait_name)
         self.with_params(&["Rhs"])
         let by_mut = self.reference(Mutability.Mutable, LangTy.SelfTy)
-        let params = [self.field("self", by_mut), self.field("rhs", LangTy.Param(nth: 0))]
+        let params = [self.field("self", by_mut), self.field("rhs", LangTy.Param(0))]
         self.method(name, &params, LangTy.Unit)
     }
 
@@ -378,10 +372,7 @@ impl LangShapes {
 
     /// A variant of `Piece`, whose value is shown in no fewer characters than its width.
     fn piece(self: &mut Self, name: &Str, value: LangTy) {
-        let fields = [
-            self.field("value", value),
-            self.field("width", LangTy.Int(ty: IntType.Usize)),
-        ]
+        let fields = [self.field("value", value), self.field("width", LangTy.Int(IntType.Usize))]
         self.variant(name, &fields)
     }
 
@@ -390,7 +381,7 @@ impl LangShapes {
         let by_mut = self.reference(Mutability.Mutable, LangTy.SelfTy)
         let text = self.reference(Mutability.Shared, LangTy.StrTy)
         // The one field of a variant whose value is written with no name.
-        let unnamed = [self.field("", LangTy.Param(nth: 0)), self.field("", LangTy.Param(nth: 1))]
+        let unnamed = [self.field("", LangTy.Param(0)), self.field("", LangTy.Param(1))]
 
         self.begin(LangItem.OptionTy, DefKind.Enum, "option", "Option")
         self.with_params(&["T"])
@@ -425,7 +416,7 @@ impl LangShapes {
         self.comparison("eq", LangTy.Bool)
         self.comparison("ne", LangTy.Bool)
         self.begin(LangItem.Ord, DefKind.Trait, "ord", "Ord")
-        self.comparison("cmp", LangTy.Item(item: LangItem.Ordering))
+        self.comparison("cmp", LangTy.Item(LangItem.Ordering))
         self.comparison("lt", LangTy.Bool)
         self.comparison("le", LangTy.Bool)
         self.comparison("gt", LangTy.Bool)
@@ -438,31 +429,28 @@ impl LangShapes {
         self.begin(LangItem.Index, DefKind.Trait, "index", "Index")
         self.with_params(&["Idx"])
         self.assoc("Output")
-        let params = [self.field("self", by_ref), self.field("index", LangTy.Param(nth: 0))]
+        let params = [self.field("self", by_ref), self.field("index", LangTy.Param(0))]
         let output = self.assoc_ty("Output")
         let output = self.reference(Mutability.Shared, output)
         self.method("index", &params, output)
         self.begin(LangItem.IndexMut, DefKind.Trait, "index_mut", "IndexMut")
         self.with_params(&["Idx"])
-        let params = [self.field("self", by_mut), self.field("index", LangTy.Param(nth: 0))]
+        let params = [self.field("self", by_mut), self.field("index", LangTy.Param(0))]
         let output = self.assoc_ty("Output")
         let output = self.reference(Mutability.Mutable, output)
         self.method("index_mut", &params, output)
         self.begin(LangItem.From, DefKind.Trait, "from", "From")
         self.with_params(&["T"])
-        let params = [self.field("value", LangTy.Param(nth: 0))]
+        let params = [self.field("value", LangTy.Param(0))]
         self.method("from", &params, LangTy.SelfTy)
-        let fields = [
-            self.field("start", LangTy.Param(nth: 0)),
-            self.field("end", LangTy.Param(nth: 0)),
-        ]
+        let fields = [self.field("start", LangTy.Param(0)), self.field("end", LangTy.Param(0))]
         self.structure(LangItem.Range, "range", "Range", &["T"], &fields)
         self.begin(LangItem.Iterator, DefKind.Trait, "iterator", "Iterator")
         self.assoc("Item")
         let params = [self.field("self", by_mut)]
         let item = self.assoc_ty("Item")
         let item = self.tys.push(item)
-        self.method("next", &params, LangTy.OptionTy(value: item))
+        self.method("next", &params, LangTy.OptionTy(item))
         self.begin(LangItem.IntoIterator, DefKind.Trait, "into_iterator", "IntoIterator")
         self.assoc("IntoIter")
         let params = [self.field("self", LangTy.SelfTy)]
@@ -470,8 +458,8 @@ impl LangShapes {
         self.method("into_iter", &params, made)
         // The variants of `Arch` and `Os` are `target`'s, in its order.
         let fields = [
-            self.field("arch", LangTy.Item(item: LangItem.Arch)),
-            self.field("os", LangTy.Item(item: LangItem.Os)),
+            self.field("arch", LangTy.Item(LangItem.Arch)),
+            self.field("os", LangTy.Item(LangItem.Os)),
         ]
         self.structure(LangItem.Target, "target", "Target", &[], &fields)
         self.begin(LangItem.Arch, DefKind.Enum, "arch", "Arch")
@@ -519,10 +507,10 @@ impl LangShapes {
         // What an executable calls before its first function.
         self.function(LangItem.RuntimeStart, "runtime_start", "fn runtime_start()")
         // What the compiler makes a `Box[dyn T]` and a `Box[fn(…)]` of.
-        let held = self.tys.push(LangTy.Param(nth: 0))
+        let held = self.tys.push(LangTy.Param(0))
         let fields = [
-            self.field("pointer", LangTy.Pointer(pointee: held)),
-            self.field("alloc", LangTy.Param(nth: 1)),
+            self.field("pointer", LangTy.Pointer(held)),
+            self.field("alloc", LangTy.Param(1)),
         ]
         self.structure(LangItem.Box, "box", "Box", &["T", "A"], &fields)
         // How the value of a `Box` is reached, to read and to change.
@@ -533,16 +521,16 @@ impl LangShapes {
             "fn box_get_mut[@unsized T, A](of: &mut Box[T, A]) -> &mut T",
         )
         self.begin(LangItem.Show, DefKind.Trait, "show", "Show")
-        let writer = self.reference(Mutability.Mutable, LangTy.Item(item: LangItem.Writer))
+        let writer = self.reference(Mutability.Mutable, LangTy.Item(LangItem.Writer))
         let params = [self.field("self", by_ref), self.field("out", writer)]
         self.method("show", &params, LangTy.Unit)
         let written = self.tys.push(text)
-        let sink = self.reference(Mutability.Mutable, LangTy.Fn(param: written))
+        let sink = self.reference(Mutability.Mutable, LangTy.Fn(written))
         let fields = [self.field("sink", sink)]
         self.structure(LangItem.Writer, "writer", "Writer", &[], &fields)
         // What the compiler makes a literal with substitutions of.
-        let piece = self.tys.push(LangTy.Item(item: LangItem.Piece))
-        let pieces = self.reference(Mutability.Shared, LangTy.Slice(elem: piece))
+        let piece = self.tys.push(LangTy.Item(LangItem.Piece))
+        let pieces = self.reference(Mutability.Shared, LangTy.Slice(piece))
         let fields = [self.field("pieces", pieces)]
         self.structure(LangItem.FmtTy, "fmt", "Fmt", &[], &fields)
         // In the order of `PieceKind`.
@@ -551,17 +539,17 @@ impl LangShapes {
         self.piece("Signed", bits_64(Signedness.Signed))
         self.piece("Unsigned", bits_64(Signedness.Unsigned))
         self.piece("Hex", bits_64(Signedness.Unsigned))
-        self.piece("F32", LangTy.Float(ty: FloatType.F32))
-        self.piece("F64", LangTy.Float(ty: FloatType.F64))
+        self.piece("F32", LangTy.Float(FloatType.F32))
+        self.piece("F64", LangTy.Float(FloatType.F64))
         let fields = [
-            self.field("value", LangTy.Float(ty: FloatType.F64)),
-            self.field("width", LangTy.Int(ty: IntType.Usize)),
-            self.field("precision", LangTy.Int(ty: IntType.Usize)),
+            self.field("value", LangTy.Float(FloatType.F64)),
+            self.field("width", LangTy.Int(IntType.Usize)),
+            self.field("precision", LangTy.Int(IntType.Usize)),
         ]
         self.variant("Fixed", &fields)
         self.piece("Bool", LangTy.Bool)
         self.piece("Char", LangTy.Char)
-        let shown = self.reference(Mutability.Shared, LangTy.Dyn(item: LangItem.Show))
+        let shown = self.reference(Mutability.Shared, LangTy.Dyn(LangItem.Show))
         let fields = [self.field("value", shown)]
         self.variant("Value", &fields)
         // How a number, a `bool` and a `char` are shown.
@@ -622,7 +610,7 @@ impl LangShapes {
         // What is wrong with the text of a number.
         self.begin(LangItem.ParseError, DefKind.Enum, "parse_error", "ParseError")
         self.variant("Empty", &[])
-        let fields = [self.field("at", LangTy.Int(ty: IntType.Usize))]
+        let fields = [self.field("at", LangTy.Int(IntType.Usize))]
         self.variant("NotANumber", &fields)
         self.variant("OutOfRange", &[])
         // How a number is read, whichever it is.
@@ -639,7 +627,7 @@ impl LangShapes {
             LangTy.SelfTy => out.put("Self"),
             LangTy.Param(nth) => out.put(self.names.text(self.params(item)[nth])),
             LangTy.Assoc(name) => out.write("Self.${self.names.text(name)}"),
-            LangTy.Ref(mutability, pointee) => {
+            LangTy.Ref(mutability:, pointee:) => {
                 out.put(match mutability {
                     Mutability.Shared => "&",
                     Mutability.Mutable => "&mut ",
@@ -651,7 +639,7 @@ impl LangShapes {
                 self.write_ty(value, item, out)
                 out.put("]")
             },
-            LangTy.ResultTy(value, error) => {
+            LangTy.ResultTy(value:, error:) => {
                 out.put("Result[")
                 self.write_ty(value, item, out)
                 out.put(", ")
@@ -668,7 +656,7 @@ impl LangShapes {
                 self.write_ty(elem, item, out)
                 out.put("]")
             },
-            LangTy.Dyn(item: of) => out.write("dyn ${self.name(of)}"),
+            LangTy.Dyn(of) => out.write("dyn ${self.name(of)}"),
             LangTy.Fn(param) => {
                 out.put("fn(")
                 self.write_ty(param, item, out)
@@ -750,7 +738,7 @@ impl LangShapes {
 
 fn bits_64(signedness: Signedness) -> LangTy {
     let width = BitWidth.new(64) else { panic("a type of 64 bits") }
-    LangTy.Int(ty: IntType.Bits(signedness: signedness, width: width))
+    LangTy.Int(IntType.Bits(signedness:, width:))
 }
 
 /// What stands before the item at `nth` of `count` that are told one after another.
@@ -764,7 +752,7 @@ pub struct LangShape { shapes: &LangShapes, item: LangItem }
 
 impl Show for LangShape {
     fn show(self: &Self, out: &mut Writer) {
-        let LangShape(shapes, item) = *self
+        let LangShape(shapes:, item:) = *self
         out.write("`${shapes.name(item)}")
         if shapes.kind(item) == DefKind.Fn {
             return out.write("` is the function `${shapes.text(shapes.spec(item).form)}`")
@@ -890,7 +878,7 @@ fn a_shape_is_told_from_its_parts(heap: Heap) {
                 "`IndexMut[Idx]` is a trait with the function `index_mut(self: &mut Self, index: Idx) -> &mut Self.Output`",
         ),
     ]
-    for (item, shape) in &cases {
+    for (item:, shape:) in &cases {
         assert_eq(String.from(heap, shapes.shape(*item)).as_str(), *shape)
     }
 }

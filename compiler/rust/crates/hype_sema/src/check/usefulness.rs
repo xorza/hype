@@ -562,12 +562,20 @@ impl Run<'_, '_> {
             (ctor, ty) => unreachable!("no {ctor:?} makes a {ty:?}"),
         };
         out.push('(');
-        for (nth, (name, field)) in names.iter().zip(fields).enumerate() {
-            if nth > 0 {
-                out.push_str(", ");
-            }
-            write!(out, "{name}: ").expect(written);
+        if let (Ctor::Variant(_), [field]) = (ctor, &**fields) {
             self.write(field, out);
+        } else {
+            let mut separator = "";
+            for (name, field) in names.iter().zip(fields) {
+                if !matches!(field, Witness::Wild) {
+                    write!(out, "{separator}{name}: ").expect(written);
+                    self.write(field, out);
+                    separator = ", ";
+                }
+            }
+            if fields.iter().any(|field| matches!(field, Witness::Wild)) {
+                write!(out, "{separator}..").expect(written);
+            }
         }
         out.push(')');
     }

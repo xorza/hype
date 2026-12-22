@@ -58,7 +58,7 @@ pub fn reach_instances(
 ) -> Result[(), Reported] {
     mut reached = Ok(())
     mut queued = Map.new(program.heap)
-    for (instance: root, depth: _) in &queue {
+    for (instance: root, ..) in &queue {
         queued.insert(*root, ()).drop()
     }
     mut calls = Vec.new(program.heap)
@@ -69,7 +69,7 @@ pub fn reach_instances(
         if cursor == queue.len() {
             break
         }
-        let (instance: caller, depth) = queue[cursor]
+        let (instance: caller, depth:) = queue[cursor]
         cursor += 1
         calls.clear()
         tables.clear()
@@ -83,40 +83,38 @@ pub fn reach_instances(
         for block in mir.blocks.ids() {
             let node = mir.blocks[block].node
             match mir.blocks[block].terminator {
-                Terminator.Call(callee, args: _, dest: _, next: _) => {
-                    calls.push((block: block, callee: callee, node: node))
-                },
+                Terminator.Call(callee:, ..) => { calls.push((block:, callee:, node:)) },
                 _ => { },
             }
             for statement in mir.statements(block) {
                 match *statement {
-                    Statement.Assign(place: _, value: Rvalue.Erase(operand, ty)) => {
+                    Statement.Assign(value: Rvalue.Erase(operand:, ty:), ..) => {
                         let place = match operand {
-                            Operand.Copy(value: place) | Operand.Move(value: place) => place,
+                            Operand.Copy(place) | Operand.Move(place) => place,
                             _ => { panic("a reference erased is no constant") },
                         }
                         let reference = mir.place_ty(program, place)
-                        tables.push((ty: program.pointee(reference), of: ty, node: node))
+                        tables.push((ty: program.pointee(reference), of: ty, node:))
                     },
-                    Statement.Assign(place: _, value: Rvalue.Own(place, ty)) => {
-                        tables.push((ty: mir.place_ty(program, place), of: ty, node: node))
+                    Statement.Assign(value: Rvalue.Own(place:, ty:), ..) => {
+                        tables.push((ty: mir.place_ty(program, place), of: ty, node:))
                     },
                     _ => { },
                 }
             }
         }
-        for (block, callee, node) in &calls {
+        for (block:, callee:, node:) in &calls {
             match callee {
-                Callee.Item(def, args) => {
+                Callee.Item(def:, args:) => {
                     let called = instance_of(program, *def, *args) else {
                         reached = Err(Reported())
                         continue
                     }
                     let written = match called {
-                        Called.Instance(value: called) => {
+                        Called.Instance(called) => {
                             let instance = reached_by(program, called, caller, *node)
-                            reaches.push((instance: instance, node: *node))
-                            Callee.Instance(value: instance)
+                            reaches.push((instance:, node: *node))
+                            Callee.Instance(instance)
                         },
                         Called.Virtual(slot) => {
                             let signature = program.signature(*def)
@@ -136,57 +134,50 @@ pub fn reach_instances(
                     }
                     rewrite_callee(program, caller, *block, written)
                 },
-                Callee.Fn(fn_ty: FnTy(params, ret, given: _, threads: _)) => {
+                Callee.Fn(FnTy(params:, ret:, ..)) => {
                     let slot = first_slot(program)
                     let written = virtual_callee(program, *params, *ret, slot)
                     rewrite_callee(program, caller, *block, written)
                 },
-                Callee.Instance(value: instance) => reaches.push(
-                    (instance: *instance, node: *node),
-                ),
-                Callee.Virtual(params: _, ret: _, slot: _) => { },
+                Callee.Instance(instance) => reaches.push((instance: *instance, node: *node)),
+                Callee.Virtual(..) => { },
             }
         }
         // A table calls each instance it holds wherever it is made.
-        for (ty, of, node) in &tables {
+        for (ty:, of:, node:) in &tables {
             if program.vtables.get(&VTable(ty: *ty, of: *of)).is_some() {
                 continue
             }
             let start = program.vtable_slots.len()
             if let def = drop_in_place(program) {
-                let args = program.args.intern(&[Arg.Ty(ty: *ty)])
-                let instance = reached_by(program, Instance(def: def, args: args), caller, *node)
+                let args = program.args.intern(&[Arg.Ty(*ty)])
+                let instance = reached_by(program, Instance(def:, args:), caller, *node)
                 program.vtable_slots.push(instance)
-                reaches.push((instance: instance, node: *node))
+                reaches.push((instance:, node: *node))
             }
             let dyn_ty = match program.types[*of] {
                 TyKind.Dyn(dyn_ty) => dyn_ty,
-                TyKind.Fn(fn_ty: _) => {
-                    let (def, args) = match program.types[*ty] {
-                        TyKind.Closure(closure: ClosureTy(def, args)) => (def: def, args: args),
+                TyKind.Fn(..) => {
+                    let (def:, args:) = match program.types[*ty] {
+                        TyKind.Closure(ClosureTy(def:, args:)) => (def:, args:),
                         _ => { panic("a `fn` is made of a closure") },
                     }
-                    let instance = reached_by(
-                        program,
-                        Instance(def: def, args: args),
-                        caller,
-                        *node,
-                    )
+                    let instance = reached_by(program, Instance(def:, args:), caller, *node)
                     program.vtable_slots.push(instance)
-                    reaches.push((instance: instance, node: *node))
+                    reaches.push((instance:, node: *node))
                     program.vtables.intern(VTable(ty: *ty, of: *of)).drop()
                     program.vtable_runs.push(Run.new(start, program.vtable_slots.len()))
                     continue
                 },
                 _ => panic("a table is of a `dyn` or a `fn`"),
             }
-            for (def, args: trait_args) in dyn_slots(program, dyn_ty) {
+            for (def:, args: trait_args) in dyn_slots(program, dyn_ty) {
                 mut args = Vec.from_slice(program.heap, program.args.get(trait_args))
-                args[0] = Arg.Ty(ty: *ty)
+                args[0] = Arg.Ty(*ty)
                 let args = program.args.intern(args.as_slice())
                 let called = match instance_of(program, def, args) {
-                    Ok(Called.Instance(value: called)) => called,
-                    Ok(Called.Virtual(slot: _)) => {
+                    Ok(Called.Instance(called)) => called,
+                    Ok(Called.Virtual(..)) => {
                         panic("a `dyn` is made of a type with a table of its own")
                     },
                     // The impl that would give it is reported.
@@ -197,17 +188,17 @@ pub fn reach_instances(
                 }
                 let instance = reached_by(program, called, caller, *node)
                 program.vtable_slots.push(instance)
-                reaches.push((instance: instance, node: *node))
+                reaches.push((instance:, node: *node))
             }
             program.vtables.intern(VTable(ty: *ty, of: *of)).drop()
             program.vtable_runs.push(Run.new(start, program.vtable_slots.len()))
         }
         for reach in &reaches {
-            let (instance, node) = *reach
+            let (instance:, node:) = *reach
             if queued.contains(&instance) {
                 continue
             }
-            let Instance(def, args) = program.instances[instance]
+            let Instance(def:, args:) = program.instances[instance]
             if program.defs[def].kind == DefKind.ExternFn {
                 continue
             }
@@ -229,12 +220,12 @@ pub fn reach_instances(
                         reached = Err(Reported())
                     } else if !queued.contains(&runtime) {
                         queued.insert(runtime, ()).drop()
-                        queue.push((instance: runtime, depth: depth))
+                        queue.push((instance: runtime, depth:))
                     }
                 }
                 continue
             }
-            let called = Instance(def: def, args: args)
+            let called = Instance(def:, args:)
             let is_supplied = builtin_operator(program, called).is_some() ||
                 drop_in_place(program) == Some(def)
             if !is_supplied {
@@ -253,14 +244,14 @@ pub fn reach_instances(
                     continue
                 }
                 if depth + 1 > INSTANCE_DEPTH_MAX {
-                    program.errors.push(SemaError.InstanceTooDeep(instance: instance))
+                    program.errors.push(SemaError.InstanceTooDeep(instance))
                     reached = Err(Reported())
                     continue
                 }
                 if program.mirs.len() >= program.limits.instance_count_max {
                     let at = program.location(program.instances[caller].def, node)
                     let max = program.limits.instance_count_max
-                    program.errors.push(SemaError.TooManyInstances(at: at, max: max))
+                    program.errors.push(SemaError.TooManyInstances(at:, max:))
                     fail Reported()
                 }
                 let made = match program.specializations.get(&instance) {
@@ -283,7 +274,7 @@ pub fn reach_instances(
             }
             let depth = if program.args.get(args).is_empty() { depth } else { depth + 1 }
             queued.insert(instance, ()).drop()
-            queue.push((instance: instance, depth: depth))
+            queue.push((instance:, depth:))
         }
     }
     reached
@@ -295,7 +286,7 @@ pub fn reach_instances(
 /// has one, which is reported.
 pub fn instantiate(program: &mut Program, instance: Id[Instance]) -> Result[(), Reported] {
     let called = program.instances[instance]
-    let Instance(def, args) = called
+    let Instance(def:, args:) = called
     for nth in 0..program.args.get(args).len() {
         match program.args.get(args)[nth] {
             Arg.Ty(ty) => {
@@ -304,7 +295,7 @@ pub fn instantiate(program: &mut Program, instance: Id[Instance]) -> Result[(), 
                     fail Reported()
                 }
             },
-            Arg.Value(value: _) => { },
+            Arg.Value(..) => { },
         }
     }
     mut signature = signature_with(program, def, args)?
@@ -320,7 +311,7 @@ pub fn instantiate(program: &mut Program, instance: Id[Instance]) -> Result[(), 
     }
     // A body checked with nothing wrong and not kept is each instance's own.
     let reflects = supplied.is_none() &&
-        program.bodies[def] == Lazy.Done(value: Ok(())) &&
+        program.bodies[def] == Lazy.Done(Ok(())) &&
         !program.generic_mirs.contains(&def)
     if reflects {
         specialize(program, instance)?
@@ -365,16 +356,16 @@ fn passed_params(program: &mut Program, signature: Signature) -> Id[[Id[TyKind]]
 /// impl with generic parameters is checked where an instance of it is reached.
 pub fn check_defaults(program: &mut Program) {
     for nth in 0..program.defaults_taken.len() {
-        let DefaultTaken(item, args, at) = program.defaults_taken[nth]
+        let DefaultTaken(item:, args:, at:) = program.defaults_taken[nth]
         // One with parameters of its own holds for no arguments but a call's.
         if (program.generics[item].len() != program.args.get(args).len() ||
-            program.bodies[item] != Lazy.Done(value: Ok(())) ||
+            program.bodies[item] != Lazy.Done(Ok(())) ||
             !reflects(program, item)) {
             continue
         }
-        let instance = program.instances.intern(Instance(def: item, args: args))
+        let instance = program.instances.intern(Instance(def: item, args:))
         if program.callers.get(&instance).is_none() {
-            program.callers.insert(instance, Caller(instance: None, at: at)).drop()
+            program.callers.insert(instance, Caller(instance: None, at:)).drop()
         }
         if !program.specializations.contains(&instance) {
             // What is wrong with it is reported.
@@ -395,7 +386,7 @@ fn reached_by(
     let instance = program.instances.intern(called)
     if is_new && !program.args.get(called.args).is_empty() {
         let at = program.location(program.instances[caller].def, node)
-        program.callers.insert(instance, Caller(instance: Some(caller), at: at)).drop()
+        program.callers.insert(instance, Caller(instance: Some(caller), at:)).drop()
     }
     instance
 }
@@ -414,14 +405,14 @@ pub fn virtual_callee(
     mut all = Vec.new(program.heap)
     all.push(first)
     all.push_all(program.ty_lists.get(params))
-    Callee.Virtual(params: program.ty_lists.intern(all.as_slice()), ret: ret, slot: slot)
+    Callee.Virtual(params: program.ty_lists.intern(all.as_slice()), ret:, slot:)
 }
 
 /// Writes what the call that ends `block` of the body of `caller` runs.
 fn rewrite_callee(program: &mut Program, caller: Id[Instance], block: Id[Block], written: Callee) {
     let mir = program.mirs.get_mut(&caller) else { panic("walked as it has a body") }
     let callee = match &mut mir.blocks[block].terminator {
-        Terminator.Call(callee, args: _, dest: _, next: _) => callee,
+        Terminator.Call(callee:, ..) => callee,
         _ => { panic("found as a call") },
     }
     *callee = written
@@ -446,9 +437,9 @@ fn body(
             let computed = *(program.comptime_chain.last() else {
                 panic("a body is run by a comptime value")
             })
-            program.errors.push(SemaError.ComptimeCycle(def: computed, at: at))
+            program.errors.push(SemaError.ComptimeCycle(def: computed, at:))
             Err(Reported())
         },
-        Lazy.Done(value: _) => Ok(()),
+        Lazy.Done(..) => Ok(()),
     }
 }

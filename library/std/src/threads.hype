@@ -95,7 +95,7 @@ struct Helper { thread: Array[u64, 2], before: Option[*mut Helper] }
 @default
 impl Threads for SystemThreads {
     fn run(self: &Self, count: usize, job: &fn(usize) + Sync) {
-        let run = Run(job: job, count: count, next: Atomic.new(0))
+        let run = Run(job:, count:, next: Atomic.new(0))
         mut last: Option[*mut Helper] = None
         mut threads = 1_usize
         while threads < count && run.next.load() < count {
@@ -136,7 +136,7 @@ fn start_helper(run: &Run, before: Option[*mut Helper]) -> Option[*mut Helper] {
             None => return None,
         }
         let helper: *mut Helper = block.cast()
-        helper.write(Helper(thread: [0, 0], before: before))
+        helper.write(Helper(thread: [0, 0], before:))
         if start_thread(block.cast(), run.cast_mut().cast()) {
             return Some(helper)
         }

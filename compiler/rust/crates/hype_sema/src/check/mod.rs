@@ -1250,6 +1250,11 @@ impl<'p> Checker<'p> {
                 name,
                 handler,
             } => self.catch(value, name, handler, node),
+            Node::Rest => {
+                let at = self.names.at(node);
+                self.names.error(SemaError::RestOutsidePattern { at });
+                self.error_expr(node)
+            }
             _ => self.unsupported(node),
         }
     }

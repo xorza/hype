@@ -7,12 +7,12 @@ impl[A, B] Pair[A, B] {
     fn new(first: A, second: B) -> Self { Pair(first: first.move(), second: second.move()) }
     fn first(self: &Self) -> &A { &self.first }
     fn swap(self: Self) -> Pair[B, A] {
-        let Pair(first, second) = self.move()
+        let Pair(first:, second:) = self.move()
         Pair(first: second.move(), second: first.move())
     }
 }
 
-enum Maybe[T] { Just { value: T }, Nothing }
+enum Maybe[T] { Just(value: T), Nothing }
 
 fn or[T](maybe: Maybe[T], other: T) -> T {
     match maybe.move() {
@@ -46,7 +46,7 @@ fn main() {
     let first: &i32 = pair.first()
     let swapped = pair.swap()
     let written = Pair[u8, u8].new(1, 2)
-    let n = or(Maybe.Just(value: 3_i64), 4)
+    let n = or(Maybe.Just(3_i64), 4)
     let none: Maybe[i64] = Maybe.Nothing
     let m = or(none.move(), 5)
     let buffer = Buffer[8](used: 3)

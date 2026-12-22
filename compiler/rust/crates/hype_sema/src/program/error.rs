@@ -272,6 +272,12 @@ pub(crate) enum SemaError {
         at: Location,
         declared: Location,
     },
+    /// The field `name`, used outside its struct's module at something else than its name.
+    PrivateField {
+        name: Symbol,
+        at: Location,
+        declared: Location,
+    },
     /// A private type, trait or effect named in what a `pub` item declares. `at` is the
     /// name.
     PrivateInPub {
@@ -521,6 +527,14 @@ pub(crate) enum SemaError {
     UnlabeledField {
         at: Location,
     },
+    /// A `..` where a value or a type is written.
+    RestOutsidePattern {
+        at: Location,
+    },
+    /// A `..` before other fields of its pattern.
+    RestNotLast {
+        at: Location,
+    },
     /// `form` written after a value of `ty`, which is no `Option` or `Result` it takes.
     NotFallible {
         form: FallibleForm,
@@ -567,7 +581,7 @@ pub(crate) enum SemaError {
         ty: TyId,
         at: Location,
     },
-    /// A named value of `Some`, `Ok` or `Err`, whose one value has no name.
+    /// The name of the one field of a variant, whose value and pattern have none for it.
     LabeledVariant {
         at: Location,
     },
@@ -1853,6 +1867,11 @@ impl SemaError {
                 notes = note("declared here", declared);
                 (format!("`{}` is private to its module", text(at)), at)
             }
+            Self::PrivateField { name, at, declared } => {
+                notes = note("declared here", declared);
+                let message = format!("the field `{}` is private to its module", symbol(name));
+                (message, at)
+            }
             Self::PrivateInPub { at, declared } => {
                 notes = note("declared here", declared);
                 let message = format!(
@@ -2171,7 +2190,17 @@ impl SemaError {
                 at,
             ),
             Self::UnlabeledField { at } => (
-                String::from("each field is written with its name, as `x: 0`"),
+                String::from(
+                    "each field is written with its name, as `x: 0`, and `x:` is short for `x: x`",
+                ),
+                at,
+            ),
+            Self::RestOutsidePattern { at } => (
+                String::from("`..` stands for the fields a pattern leaves out, and this is none"),
+                at,
+            ),
+            Self::RestNotLast { at } => (
+                String::from("`..` stands last, after the fields the pattern names"),
                 at,
             ),
             Self::NotFallible { form, ty, at } => {
@@ -2246,9 +2275,7 @@ impl SemaError {
                 at,
             ),
             Self::LabeledVariant { at } => (
-                String::from(
-                    "`Some`, `Ok` and `Err` hold one value, written with no name: `Some(x)`",
-                ),
+                String::from("a variant of one field is written without its name, as `Some(x)`"),
                 at,
             ),
             Self::LabeledArgument { at } => {
@@ -2471,7 +2498,9 @@ impl SemaError {
                              read of one"
                         }
                         Reflecting::Field => "`name` and `type` are read of one",
-                        Reflecting::Variant => "`name` and `fields` are read of one",
+                        Reflecting::Variant => {
+                            "`name`, `fields` and `has_one_field` are read of one"
+                        }
                     }
                 ),
                 at,

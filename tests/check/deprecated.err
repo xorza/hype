@@ -26,7 +26,7 @@ src/main.hype:53:22: warning: `Extent` is deprecated: use `Size`
 fn sizes(s: Size, e: Extent) -> i32 {
                      ^^^^^^
 src/main.hype:54:14: warning: `width` is deprecated: use `w`
-    let Size(width, w) = s
+    let Size(width:, w:) = s
              ^^^^^
 src/main.hype:55:21: warning: `new` is deprecated: use a value
     let made = Size.new()
@@ -50,7 +50,7 @@ src/main.hype:63:15: warning: `Round` is deprecated: use `Oval`
         Shape.Round(radius) => radius,
               ^^^^^
 src/main.hype:64:19: warning: `side` is deprecated: use `Oval`
-        Shape.Box(side) => side,
+        Shape.Box(side:, ..) => side,
                   ^^^^
 src/main.hype:65:15: warning: `Empty` is deprecated: use no shape
         Shape.Empty => LEN,
@@ -59,7 +59,7 @@ src/main.hype:65:24: warning: `LEN` is deprecated: use `COUNT`
         Shape.Empty => LEN,
                        ^^^
 src/main.hype:69:29: warning: `Round` is deprecated: use `Oval`
-fn round() -> Shape { Shape.Round(radius: 1) }
+fn round() -> Shape { Shape.Round(1) }
                             ^^^^^
 src/main.hype:72:14: warning: `Meter` is deprecated: use `metres`
 fn meters(m: Meter) -> i32 { append(old.append(m.count)) }

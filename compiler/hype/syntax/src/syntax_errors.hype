@@ -23,7 +23,7 @@ pub fn render_errors(
         let diagnostic = Diagnostic(
             severity: Severity.Error,
             message: error.kind.message(heap),
-            place: Place.Span(at: Location(file: file, span: error.at)),
+            place: Place.Span(Location(file:, span: error.at)),
             notes: Vec.new(heap),
         )
         diagnostic.render(files, out)

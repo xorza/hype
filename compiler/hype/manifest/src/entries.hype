@@ -43,20 +43,20 @@ impl Reader {
         mut read: Vec[Entry[K]] = Vec.new(self.heap)
         for entry in ast.list(entries) {
             // A line the parser reported is an `Error` node.
-            let (key, value) = match ast.node(*entry) {
-                Node.Entry(key, value) => (key: key, value: value),
+            let (key:, value:) = match ast.node(*entry) {
+                Node.Entry(key:, value:) => (key:, value:),
                 _ => { continue },
             }
             let key_at = ast.tokens().span(text, key)
             let key = key_of(token_text(ast.tokens(), text, key)) else {
-                self.error(ManifestError.UnknownKey(of: of, at: key_at))
+                self.error(ManifestError.UnknownKey(of:, at: key_at))
                 continue
             }
             if find(read.as_slice(), key).is_some() {
-                self.error(ManifestError.DuplicateKey(at: key_at))
+                self.error(ManifestError.DuplicateKey(key_at))
                 continue
             }
-            read.push(Entry(key: key, key_at: key_at, value: value))
+            read.push(Entry(key:, key_at:, value:))
         }
         read
     }
@@ -70,7 +70,7 @@ impl Reader {
     pub fn expected(self: &mut Self, form: Form, value: NodeId) {
         if self.ast.node(value) != Node.Error {
             let at = self.ast.span(self.text, value)
-            self.error(ManifestError.Expected(form: form, at: at))
+            self.error(ManifestError.Expected(form:, at:))
         }
     }
 }

@@ -79,11 +79,11 @@ struct Numbers[T] {
     },
     last: u8
 }
-enum Shape { Dot, Box { w: f32, h: f32, }, Line{ } }
+enum Shape { Dot, Box(w: f32, h: f32,), Line( ) }
 enum Kind {
   /// None of it.
   A,
-  @Skip B { a: i32 } }
+  @Skip B(a: i32) }
 
 pub trait Ord : Eq+Show { type Output
   fn cmp(self:&Self,other:&Self)->Ordering

@@ -43,13 +43,13 @@ impl Block {
         while end > start && is_blank(char.from(text.as_bytes()[end - 1])) {
             end -= 1
         }
-        let stray = Span(start: start, end: if end > start { end } else { start })
+        let stray = Span(start:, end: if end > start { end } else { start })
 
         if let found = text[stray.start..stray.end].find(&text[open..after]) {
             let close = stray.start + found
             return Opened(
                 stray: Span(start: stray.start, end: close),
-                block: Some(Block(quotes: quotes, close: close, indent: 0)),
+                block: Some(Block(quotes:, close:, indent: 0)),
                 first: close,
             )
         }
@@ -58,16 +58,16 @@ impl Block {
         while line_start <= text.len() {
             let close = scan.end_while(text, line_start, is_indent)
             if quotes_end(text, close) - close >= quotes {
-                let block = Block(quotes: quotes, close: close, indent: close - line_start)
+                let block = Block(quotes:, close:, indent: close - line_start)
                 return Opened(
-                    stray: stray,
+                    stray:,
                     block: Some(block),
                     first: block.line_start(text, line_end + 1),
                 )
             }
             line_start = line_break(text, close) + 1
         }
-        Opened(stray: stray, block: None, first: text.len())
+        Opened(stray:, block: None, first: text.len())
     }
 
     /// Where the text of the line that starts at `line` starts, or the closing quotes: after

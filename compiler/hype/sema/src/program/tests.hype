@@ -23,7 +23,7 @@ pub fn empty_program(heap: Heap) -> (program: Program, package: Id[Package]) {
     let manifest = file(heap, "package.hype", "name = \"test.program\"")
     let place = PackagePlace(workspace: None, role: Role.Built)
     let package = program.add_package(manifest.move(), place)
-    (program: program.move(), package: package)
+    (program: program.move(), package:)
 }
 
 /// Every error of a program, as a reader sees them.
@@ -37,7 +37,7 @@ pub fn rendered(program: &Program) -> String {
 
 /// Holds a program of one module, checked within `limits`, to its errors.
 fn checks_within(heap: Heap, main: &Str, limits: Limits, expected: &Str) {
-    let (mut program, package) = empty_program(heap)
+    let (program: mut program, package:) = empty_program(heap)
     program.add_module(package, &["main"], file(heap, "src/main.hype", main)).drop()
     program.check_into(limits)
     assert_eq(rendered(&program).as_str(), expected)

@@ -61,7 +61,7 @@ pub struct Symbols {
 impl Symbols {
     pub fn new(heap: Heap) -> Self {
         Symbols(
-            heap: heap,
+            heap:,
             object: Object.new(heap),
             functions: Map.new(heap),
             queue: Vec.new(heap),
@@ -108,14 +108,14 @@ impl Symbols {
     /// What a name of a function's code is in the object.
     pub fn resolve(self: &mut Self, program: &Program, names: &Names, name: Name) -> SymbolRef {
         match name {
-            Name.Function(item) => SymbolRef.Function(id: self.function(item)),
-            Name.Import(name) => SymbolRef.Import(id: self.import(names.text_of(name))),
-            Name.Line(key, line) => SymbolRef.Datum(id: self.line(key, names.text_of(line))),
-            Name.Text(id) => SymbolRef.Datum(id: self.text(program, id)),
-            Name.Global(id) => SymbolRef.Datum(id: self.global(program, id)),
-            Name.Table(id) => SymbolRef.Datum(id: self.table(program, id)),
-            Name.HeapState(runtime) => SymbolRef.Datum(id: self.heap_state(program, runtime)),
-            Name.StartData => SymbolRef.Datum(id: self.start_data()),
+            Name.Function(item) => SymbolRef.Function(self.function(item)),
+            Name.Import(name) => SymbolRef.Import(self.import(names.text_of(name))),
+            Name.Line(key:, line:) => SymbolRef.Datum(self.line(key, names.text_of(line))),
+            Name.Text(id) => SymbolRef.Datum(self.text(program, id)),
+            Name.Global(id) => SymbolRef.Datum(self.global(program, id)),
+            Name.Table(id) => SymbolRef.Datum(self.table(program, id)),
+            Name.HeapState(runtime) => SymbolRef.Datum(self.heap_state(program, runtime)),
+            Name.StartData => SymbolRef.Datum(self.start_data()),
         }
     }
 
@@ -133,11 +133,11 @@ impl Symbols {
         if let file = file {
             let source = self.source(program, file)
             for nth in 0..lines.len() {
-                let CodeLine(at, line, col) = lines[nth]
+                let CodeLine(at:, line:, col:) = lines[nth]
                 self.object.add_row(
                     Row(
                         offset: start + at,
-                        place: Some(SourcePlace(source: source, line: line, col: col)),
+                        place: Some(SourcePlace(source:, line:, col:)),
                         is_prologue_end: nth == 1,
                     ),
                 )
@@ -188,7 +188,7 @@ impl Symbols {
         if let datum = self.globals.get(&global) {
             return *datum
         }
-        let (ty, bytes) = program.global(global)
+        let (ty:, bytes:) = program.global(global)
         let layout = layout(program, ty) else { panic("a comptime value's type is no error") }
         let align = usize.from(layout.align)
         let datum = self.object.add_datum(bytes, align, DatumKind.ReadOnly)
@@ -213,9 +213,9 @@ impl Symbols {
         file.pad_to(TABLE_SLOTS + instances.len() * SLOT_SIZE)
         let datum = self.object.add_datum(file.bytes.as_slice(), 8, DatumKind.ReadOnly)
         for nth in 0..instances.len() {
-            let target = self.function(Item.Instance(value: instances[nth]))
+            let target = self.function(Item.Instance(instances[nth]))
             self.object.add_data_relocation(
-                DataRelocation(datum: datum, offset: TABLE_SLOTS + nth * SLOT_SIZE, target: target),
+                DataRelocation(datum:, offset: TABLE_SLOTS + nth * SLOT_SIZE, target:),
             )
         }
         self.tables.insert(table, datum).drop()

@@ -1,12 +1,12 @@
 // The name of a variant of the library's enums, where a type, a trait, a value or a module is
 // written: in the enum that declares it, in another, and in a struct.
 @lang(option)
-pub enum Option[T] { Some { value: Some }, None }
+pub enum Option[T] { Some(value: Some), None }
 @lang(result)
-pub enum Result[T, E] { Ok { value: T }, Err { error: Err } }
+pub enum Result[T, E] { Ok(value: T), Err(error: Err) }
 
 struct Held { of: Err, n: i32 }
-enum Other { A { of: Ok }, B { of: &None } }
+enum Other { A(of: Ok), B(of: &None) }
 struct Count { of: Array[i32, None] }
 struct Shown { of: &dyn Some }
 struct Within { of: Some.Item }

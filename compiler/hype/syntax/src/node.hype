@@ -80,7 +80,7 @@ trait Field {
     fn shown(self: &Self) -> Shown {
         match self {
             comptime for v in Self.variants {
-                v(_) => Shown.Tag(name: v.name),
+                v(_) => Shown.Tag(v.name),
             }
         }
     }
@@ -112,10 +112,10 @@ fn label(name: &Str) -> &Str {
 
 /// A node's field, as the dump prints it.
 pub enum Shown {
-    Token { id: Option[TokenId] },
-    Node { id: Option[NodeId] },
-    List { list: NodeList },
-    Tag { name: &Str },
+    Token(id: Option[TokenId]),
+    Node(id: Option[NodeId]),
+    List(list: NodeList),
+    Tag(name: &Str),
 }
 
 /// The words of a node that are not read yet.
@@ -144,7 +144,7 @@ impl Field for TokenId {
     }
 
     fn shown(self: &Self) -> Shown {
-        Shown.Token(id: Some(*self))
+        Shown.Token(Some(*self))
     }
 }
 
@@ -158,7 +158,7 @@ impl Field for NodeId {
     }
 
     fn shown(self: &Self) -> Shown {
-        Shown.Node(id: Some(*self))
+        Shown.Node(Some(*self))
     }
 }
 
@@ -178,7 +178,7 @@ impl Field for Option[TokenId] {
     }
 
     fn shown(self: &Self) -> Shown {
-        Shown.Token(id: *self)
+        Shown.Token(*self)
     }
 }
 
@@ -198,7 +198,7 @@ impl Field for Option[NodeId] {
     }
 
     fn shown(self: &Self) -> Shown {
-        Shown.Node(id: *self)
+        Shown.Node(*self)
     }
 }
 
@@ -210,11 +210,11 @@ impl Field for NodeList {
 
     fn read(words: &mut Words) -> Self {
         let start = words.next()
-        NodeList(start: start, len: words.next())
+        NodeList(start:, len: words.next())
     }
 
     fn shown(self: &Self) -> Shown {
-        Shown.List(list: *self)
+        Shown.List(*self)
     }
 }
 
@@ -329,19 +329,19 @@ impl BinaryOp {
 @derive(Copy, Eq)
 pub enum Node {
     /// A source file: the `//!` lines at its top and its items.
-    File { docs: NodeList, items: NodeList },
+    File(docs: NodeList, items: NodeList),
     /// A line of documentation, a `///` or a `//!` one. Those of an item, a field or a variant
     /// are its `docs`, and stand before its first token.
     Doc,
     /// A manifest: its lines.
-    Manifest { entries: NodeList },
+    Manifest(entries: NodeList),
     /// `key = value`, a line of a manifest. `key` is a name or a keyword, as `unsafe`.
-    Entry { key: TokenId, value: NodeId },
+    Entry(key: TokenId, value: NodeId),
 
     /// `@derive(Copy)`, `@Skip`: what follows the `@`.
-    Attribute { value: NodeId },
+    Attribute(value: NodeId),
     /// A function with a body, or without one in a trait, an effect or after `extern`.
-    Fn {
+    Fn(
         docs: NodeList,
         attributes: NodeList,
         visibility: Visibility,
@@ -356,51 +356,46 @@ pub enum Node {
         ret: Option[NodeId],
         used_effects: NodeList,
         body: Option[NodeId],
-    },
+    ),
     /// `impl Fs` or `dyn Out` after `uses`, or `Out` alone. `effect_path` is its path.
-    UsedEffect { passing: Passing, effect_path: NodeId },
+    UsedEffect(passing: Passing, effect_path: NodeId),
     /// `mut n: i32`, a parameter of a function.
-    Param { mutability: Mutability, name: TokenId, ty: NodeId },
+    Param(mutability: Mutability, name: TokenId, ty: NodeId),
     /// `T`, `T: Shape`, `T: Eq + Show`, `A = Heap` or `@must_close T`, a generic parameter
     /// that is a type: `bound` is what follows the colon, traits joined by `+`.
-    TypeParam {
-        attributes: NodeList,
-        name: TokenId,
-        bound: Option[NodeId],
-        default: Option[NodeId],
-    },
+    TypeParam(attributes: NodeList, name: TokenId, bound: Option[NodeId], default: Option[NodeId]),
     /// `comptime N: usize`, a generic parameter that is a value.
-    ValueParam { name: TokenId, ty: NodeId },
-    Struct {
+    ValueParam(name: TokenId, ty: NodeId),
+    Struct(
         docs: NodeList,
         attributes: NodeList,
         visibility: Visibility,
         name: TokenId,
         generics: NodeList,
         members: NodeList,
-    },
+    ),
     /// `pub name: String`, in a struct or a variant. `name` is an expression, a plain name
     /// outside a `comptime for`.
-    FieldDecl {
+    FieldDecl(
         docs: NodeList,
         attributes: NodeList,
         visibility: Visibility,
         name: NodeId,
         ty: NodeId,
-    },
+    ),
     /// The braces of a `comptime if` or `comptime for` in a struct, and the members inside.
-    Members { members: NodeList },
-    Enum {
+    Members(members: NodeList),
+    Enum(
         docs: NodeList,
         attributes: NodeList,
         visibility: Visibility,
         name: TokenId,
         generics: NodeList,
         variants: NodeList,
-    },
-    Variant { docs: NodeList, attributes: NodeList, name: TokenId, fields: NodeList },
+    ),
+    Variant(docs: NodeList, attributes: NodeList, name: TokenId, fields: NodeList),
     /// `trait Ord: Eq { … }`: `bounds` is what follows the colon, traits joined by `+`.
-    Trait {
+    Trait(
         docs: NodeList,
         attributes: NodeList,
         visibility: Visibility,
@@ -408,20 +403,20 @@ pub enum Node {
         generics: NodeList,
         bounds: Option[NodeId],
         items: NodeList,
-    },
+    ),
     /// `type Output` in a trait, `type Output = Vec2` in an `impl` of one. `type` is no
     /// keyword: a name, before another.
-    AssocType { docs: NodeList, name: TokenId, ty: Option[NodeId] },
-    Effect {
+    AssocType(docs: NodeList, name: TokenId, ty: Option[NodeId]),
+    Effect(
         docs: NodeList,
         attributes: NodeList,
         visibility: Visibility,
         name: TokenId,
         generics: NodeList,
         items: NodeList,
-    },
+    ),
     /// `impl[T] Trait for Type { … }`, or without `Trait for`, and `unsafe impl`.
-    Impl {
+    Impl(
         docs: NodeList,
         attributes: NodeList,
         safety: Safety,
@@ -429,23 +424,23 @@ pub enum Node {
         implemented: Option[NodeId],
         ty: NodeId,
         items: NodeList,
-    },
+    ),
     /// `use world.map`, or `use world.{map, Tile}`, whose `names` stand after `path` each. With no
     /// braces there are none. The path is a `Name`, or `Field`s of one.
-    Use { path: NodeId, names: NodeList },
+    Use(path: NodeId, names: NodeList),
 
     /// `let pattern: ty = value`, and `mut name = value`, whose pattern is a `MutBind`.
-    Let { pattern: NodeId, ty: Option[NodeId], value: NodeId },
+    Let(pattern: NodeId, ty: Option[NodeId], value: NodeId),
     /// `comptime N = 64_usize`
-    ComptimeLet {
+    ComptimeLet(
         docs: NodeList,
         attributes: NodeList,
         visibility: Visibility,
         name: TokenId,
         ty: Option[NodeId],
         value: NodeId,
-    },
-    Defer { value: NodeId },
+    ),
+    Defer(value: NodeId),
 
     /// A name.
     Name,
@@ -455,80 +450,82 @@ pub enum Node {
     True,
     False,
     /// A string or a block: `StrText`, `LineEnd` and `Subst` pieces between its quotes.
-    StrLiteral { pieces: NodeList },
+    StrLiteral(pieces: NodeList),
     StrText,
     /// A line end of a block that its text has.
     LineEnd,
     /// `${value:spec}`
-    Subst { value: NodeId, spec: Option[TokenId] },
+    Subst(value: NodeId, spec: Option[TokenId]),
     /// `()`
     Unit,
     /// `(inner)`
-    Paren { inner: NodeId },
+    Paren(inner: NodeId),
     /// `(w: 800, h: 600)`, `(a, mut b)`
-    Tuple { fields: NodeList },
+    Tuple(fields: NodeList),
     /// `x: 0`, in a tuple or among arguments.
-    Labeled { name: TokenId, value: NodeId },
+    Labeled(name: TokenId, value: NodeId),
+    /// `..`, last in a pattern's fields: those it leaves out.
+    Rest,
     /// The braces of a `comptime if` or `comptime for` in the value of a struct or a variant, and
     /// the fields inside.
-    Fields { fields: NodeList },
+    Fields(fields: NodeList),
     /// `f.name: 0`, a field in such braces. `name` is an expression, or a plain name.
-    FieldValue { name: NodeId, value: NodeId },
+    FieldValue(name: NodeId, value: NodeId),
     /// The braces of a `comptime if` or `comptime for` among the arms of a `match`, and the arms
     /// inside.
-    Arms { arms: NodeList },
+    Arms(arms: NodeList),
     /// `[1, 2, 3]`, or the slice type `[u8]`.
-    ArrayLiteral { items: NodeList },
-    Block { statements: NodeList },
-    Unsafe { body: NodeId },
-    If { condition: NodeId, then: NodeId, otherwise: Option[NodeId] },
+    ArrayLiteral(items: NodeList),
+    Block(statements: NodeList),
+    Unsafe(body: NodeId),
+    If(condition: NodeId, then: NodeId, otherwise: Option[NodeId]),
     /// `let p = value`, as the condition of an `if`.
-    LetCondition { pattern: NodeId, value: NodeId },
-    Match { scrutinee: NodeId, arms: NodeList },
-    Arm { pattern: NodeId, value: NodeId },
-    While { condition: NodeId, body: NodeId },
-    Loop { body: NodeId },
-    For { pattern: NodeId, iterable: NodeId, body: NodeId },
+    LetCondition(pattern: NodeId, value: NodeId),
+    Match(scrutinee: NodeId, arms: NodeList),
+    Arm(pattern: NodeId, value: NodeId),
+    While(condition: NodeId, body: NodeId),
+    Loop(body: NodeId),
+    For(pattern: NodeId, iterable: NodeId, body: NodeId),
     /// `comptime if …` or `comptime for …`: `inner` is the `If` or the `For`.
-    Comptime { inner: NodeId },
+    Comptime(inner: NodeId),
     /// `with Fs = value { … }`
-    With { effect_path: NodeId, value: NodeId, body: NodeId },
+    With(effect_path: NodeId, value: NodeId, body: NodeId),
     /// `async move |x| x`
-    Closure { asyncness: Asyncness, capture: Capture, params: NodeList, body: NodeId },
-    ClosureParam { pattern: NodeId, ty: Option[NodeId] },
-    Return { value: Option[NodeId] },
+    Closure(asyncness: Asyncness, capture: Capture, params: NodeList, body: NodeId),
+    ClosureParam(pattern: NodeId, ty: Option[NodeId]),
+    Return(value: Option[NodeId]),
     Break,
     Continue,
-    Fail { value: NodeId },
+    Fail(value: NodeId),
     /// `await value`: a mark over every `async` call in `value`.
-    Await { value: NodeId },
-    Unary { op: UnaryOp, operand: NodeId },
+    Await(value: NodeId),
+    Unary(op: UnaryOp, operand: NodeId),
     /// `dyn Shape + Send`: a trait's object, and the names after each `+` at its end.
-    Dyn { ty: NodeId, marks: NodeList },
-    Binary { op: BinaryOp, lhs: NodeId, rhs: NodeId },
+    Dyn(ty: NodeId, marks: NodeList),
+    Binary(op: BinaryOp, lhs: NodeId, rhs: NodeId),
     /// `value else otherwise`
-    Else { value: NodeId, otherwise: NodeId },
+    Else(value: NodeId, otherwise: NodeId),
     /// `value catch name { … }`
-    Catch { value: NodeId, name: TokenId, handler: NodeId },
+    Catch(value: NodeId, name: TokenId, handler: NodeId),
     /// `value?`
-    Try { value: NodeId },
+    Try(value: NodeId),
     /// `f(a)`, or `Point(x: 0)`: a call, a struct value or a pattern of one.
-    Call { callee: NodeId, args: NodeList },
+    Call(callee: NodeId, args: NodeList),
     /// `a[b]`: an index or generic arguments.
-    Bracket { base: NodeId, args: NodeList },
+    Bracket(base: NodeId, args: NodeList),
     /// `a.b`: a field, a method, a variant or a module's member. `name` is a name or `move`.
-    Field { base: NodeId, name: TokenId },
+    Field(base: NodeId, name: TokenId),
     /// `fn(&T) -> bool uses dyn Out + Sync`, the type of a closure, and `async fn(A) -> R`.
     /// `marks` are the names after each `+` at its end.
-    FnType {
+    FnType(
         asyncness: Asyncness,
         params: NodeList,
         ret: Option[NodeId],
         used_effects: NodeList,
         marks: NodeList,
-    },
+    ),
     /// `mut name`, in a pattern.
-    MutBind { name: TokenId },
+    MutBind(name: TokenId),
     /// `_`, in a pattern.
     Wildcard,
     /// Where no tree could be built; the error is in the list.
@@ -642,7 +639,7 @@ fn a_node_is_read_back_as_it_was_written(heap: Heap) {
             words: 3,
         ),
     ]
-    for (node, words: count) in &cases {
+    for (node:, words: count) in &cases {
         mut words = Vec.new(heap)
         node.write(&mut words)
         assert_eq(words.len(), *count)

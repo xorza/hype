@@ -34,9 +34,9 @@ pub enum Streams {
 /// How a child ended.
 @derive(Copy, Eq)
 pub enum Ended {
-    Exited { status: u32 },
+    Exited(status: u32),
     /// The system or another program killed it, by a signal. On Windows that is a status.
-    Killed { signal: i32 },
+    Killed(signal: i32),
 }
 
 impl Show for Ended {
@@ -52,9 +52,9 @@ impl Show for Ended {
 @derive(Copy, Eq, Show)
 pub enum ChildRead {
     /// The first `count` bytes are of the standard output.
-    Output { count: usize },
+    Output(count: usize),
     /// The first `count` bytes are of the standard error.
-    Error { count: usize },
+    Error(count: usize),
     /// The time is past.
     Late,
     /// The child has ended, and all it wrote was given.
@@ -95,13 +95,7 @@ pub struct ChildFiles {
 
 impl ChildFiles {
     fn new(started: Started, output: i32, error: i32) -> ChildFiles {
-        ChildFiles(
-            process: started.process,
-            end: started.end,
-            output: output,
-            error: error,
-            rest: None,
-        )
+        ChildFiles(process: started.process, end: started.end, output:, error:, rest: None)
     }
 }
 
@@ -136,7 +130,7 @@ impl Child {
     /// Waits for its end, and drops what is left to read.
     pub fn wait(self: Self) -> Result[Ended, IoError]
             uses impl Processes {
-        let Child(files) = self.move()
+        let Child(files:) = self.move()
         mut files = files.move()
         mut piece = new_buffer()
         loop {
@@ -152,7 +146,7 @@ impl Child {
     /// Kills it at once, and waits for its end. What is left to read is lost.
     pub fn stop(self: Self) -> Result[Ended, IoError]
             uses impl Processes {
-        let Child(files) = self.move()
+        let Child(files:) = self.move()
         Processes.stop(files.move())
     }
 }
@@ -235,14 +229,14 @@ impl Processes for SystemProcesses {
             } else if ready.is_output {
                 let count = system.read_pipe(child.output, into)?
                 if count > 0 {
-                    return Ok(ChildRead.Output(count: count))
+                    return Ok(ChildRead.Output(count))
                 }
                 system.close(child.output)
                 child.output = -1
             } else if ready.is_error {
                 let count = system.read_pipe(child.error, into)?
                 if count > 0 {
-                    return Ok(ChildRead.Error(count: count))
+                    return Ok(ChildRead.Error(count))
                 }
                 system.close(child.error)
                 child.error = -1
@@ -271,14 +265,14 @@ fn read_rest(child: &mut ChildFiles, rest: Rest, into: &mut [u8]) -> Result[Chil
         // They are in the pipe, and nobody else reads it.
         assert_gt(count, 0)
         child.rest = Some(Rest(output: rest.output - count, error: rest.error))
-        return Ok(ChildRead.Output(count: count))
+        return Ok(ChildRead.Output(count))
     }
     if rest.error > 0 {
         let wanted = min(rest.error, into.len())
         let count = system.read_pipe(child.error, &mut into[0..wanted])?
         assert_gt(count, 0)
         child.rest = Some(Rest(output: 0, error: rest.error - count))
-        return Ok(ChildRead.Error(count: count))
+        return Ok(ChildRead.Error(count))
     }
     Ok(ChildRead.Ended)
 }

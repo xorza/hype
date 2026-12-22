@@ -6,7 +6,7 @@ use hype_collections::{IdList, index};
 use hype_source::Location;
 use hype_syntax::{BinaryOp, Mutability, Node, NodeId, NodeList, TokenId, UnaryOp};
 
-use crate::check::{Checker, Expect, FieldsOf, Question, Reach, StatedArgs};
+use crate::check::{Checker, Expect, FieldName, FieldsOf, Question, Reach, StatedArgs};
 use crate::hir::{BindingId, Expr, ExprId, Pat, PatId};
 use crate::program::def::{DefId, DefKind};
 use crate::program::error::{Expected, FieldsOwner, LangUse, OrDiffers, SemaError};
@@ -347,6 +347,7 @@ impl Checker<'_> {
             let arg = self.names.nth(args, nth);
             let arg = match self.names.node(arg) {
                 Node::Labeled { value, .. } => value,
+                Node::Rest => continue,
                 _ => arg,
             };
             self.pattern(arg, Part::given(self.error));
@@ -514,7 +515,7 @@ impl Checker<'_> {
         self.push_pat(Pat::Literal(literal), ty, node)
     }
 
-    /// `(min, max: hi)`: a tuple's every field, each by its name, in any order.
+    /// `(min:, max: hi)`: a tuple's fields, each by its name, in any order.
     fn tuple_pattern(&mut self, fields: NodeList, part: Part, node: NodeId) -> PatId {
         let ty = self.known(part.ty, node);
         match self.kind(ty) {
@@ -532,20 +533,8 @@ impl Checker<'_> {
         self.push_pat(Pat::Wild, self.error, node)
     }
 
-    /// The pattern a field of a struct, a variant or a tuple pattern holds, and the name of
-    /// the field: `r` binds the field `r`, and `r: pattern` matches it. `None` for anything
-    /// else.
-    fn field_pattern_node(&self, field: NodeId) -> (Option<NodeId>, Option<TokenId>) {
-        match self.names.node(field) {
-            Node::Labeled { name, value } => (Some(value), Some(name)),
-            Node::Name => (Some(field), Some(self.names.first_token(field))),
-            Node::MutBind { name } => (Some(field), Some(name)),
-            _ => (None, None),
-        }
-    }
-
-    /// A pattern of every field of a struct, a variant or a tuple, `of`, each named once:
-    /// `fields` as written, `part` what is matched.
+    /// A pattern of the fields of a struct, a variant or a tuple, `of`, each named once, and those
+    /// left out where `..` stands for them: `fields` as written, `part` what is matched.
     fn fields_pattern(
         &mut self,
         of: FieldsOf,
@@ -562,7 +551,12 @@ impl Checker<'_> {
                 self.patterns_alone(fields);
                 return self.push_pat(Pat::Wild, self.error, node);
             };
-            let pat = self.pattern(field, Part { ty: field_ty, lent });
+            let field_part = Part { ty: field_ty, lent };
+            let pat = if self.names.node(field) == Node::Rest {
+                self.push_pat(Pat::Wild, field_ty, field)
+            } else {
+                self.pattern(field, field_part)
+            };
             let fields = self.pat_lists.push(&[pat]);
             return self.push_pat(Pat::Variant { variant, fields }, ty, node);
         }
@@ -573,14 +567,27 @@ impl Checker<'_> {
         let mut is_whole = count.is_some();
         // Whether every pattern says which field it is, so the fields left out are known.
         let mut is_labeled = true;
+        let mut rest = None;
         for nth in 0..fields.len() {
             let field = self.names.nth(fields, nth);
-            let (Some(pattern), Some(name)) = self.field_pattern_node(field) else {
-                let at = self.names.at(field);
-                self.names.error(SemaError::UnlabeledField { at });
-                self.pattern(field, Part::given(self.error));
-                is_labeled = false;
-                continue;
+            let (name, pattern) = match self.names.node(field) {
+                Node::Labeled { name, value } => (name, value),
+                Node::Rest => {
+                    rest = Some(field);
+                    if nth + 1 < fields.len() {
+                        let at = self.names.at(field);
+                        self.names.error(SemaError::RestNotLast { at });
+                        is_whole = false;
+                    }
+                    continue;
+                }
+                _ => {
+                    let at = self.names.at(field);
+                    self.names.error(SemaError::UnlabeledField { at });
+                    self.pattern(field, Part::given(self.error));
+                    is_labeled = false;
+                    continue;
+                }
             };
             let name = self.field_name(name);
             let Ok(position) = self.field_position(of, name) else {
@@ -607,12 +614,30 @@ impl Checker<'_> {
             && is_labeled
         {
             for position in 0..count {
-                if self.pat_slots[slots + index::to_usize(position)].is_none() {
-                    let name = self.field_symbol(of, position);
-                    let at = self.names.at(node);
-                    self.names.error(SemaError::MissingField { name, at });
-                    is_whole = false;
+                let slot = slots + index::to_usize(position);
+                if self.pat_slots[slot].is_some() {
+                    continue;
                 }
+                let symbol = self.field_symbol(of, position);
+                let at = self.names.at(rest.unwrap_or(node));
+                let Some(rest) = rest else {
+                    self.names
+                        .error(SemaError::MissingField { name: symbol, at });
+                    is_whole = false;
+                    continue;
+                };
+                // A must-close value is taken apart in its module alone, so `..` stands for no
+                // field that the module may not name.
+                let name = FieldName {
+                    symbol,
+                    at,
+                    is_written: false,
+                };
+                let Ok(ty) = self.field_visible_ty(of, position, name) else {
+                    is_whole = false;
+                    break;
+                };
+                self.pat_slots[slot] = Some(self.push_pat(Pat::Wild, ty, rest));
             }
         }
         let mark = self.pat_stack.len();

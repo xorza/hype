@@ -206,8 +206,10 @@ File
                   ClosureParam
                     pattern: Tuple
                       fields:
-                        Name a
-                        Name b
+                        Labeled name=a
+                          value: Name a
+                        Labeled name=b
+                          value: Name b
                 body: Name x
           Call
             callee: Field name=join

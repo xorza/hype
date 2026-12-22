@@ -18,87 +18,87 @@ fn encodes(inst: Inst, word: u64) {
 }
 
 fn movz(rd: Reg, imm: u64, word: u64) -> Inst {
-    Inst.MovZ(rd: rd, imm: imm, word: word)
+    Inst.MovZ(rd:, imm:, word:)
 }
 
 fn movk(rd: Reg, imm: u64, word: u64) -> Inst {
-    Inst.MovK(rd: rd, imm: imm, word: word)
+    Inst.MovK(rd:, imm:, word:)
 }
 
 fn imm(op: ImmOp, rd: Reg, rn: Reg, imm: u64) -> Inst {
-    Inst.Imm(op: op, rd: rd, rn: rn, imm: imm)
+    Inst.Imm(op:, rd:, rn:, imm:)
 }
 
 fn binary(op: BinaryOp, rd: Reg, rn: Reg, rm: Reg) -> Inst {
-    Inst.Binary(op: op, rd: rd, rn: rn, rm: rm)
+    Inst.Binary(op:, rd:, rn:, rm:)
 }
 
 fn mul_add(op: MulAddOp, rd: Reg, rn: Reg, rm: Reg, ra: Reg) -> Inst {
-    Inst.MulAdd(op: op, rd: rd, rn: rn, rm: rm, ra: ra)
+    Inst.MulAdd(op:, rd:, rn:, rm:, ra:)
 }
 
 fn cset(rd: Reg, cond: Cond) -> Inst {
-    Inst.Cset(rd: rd, cond: cond)
+    Inst.Cset(rd:, cond:)
 }
 
 fn ccmp(rn: Reg, imm: u64, nzcv: u64, cond: Cond) -> Inst {
-    Inst.Ccmp(rn: rn, imm: imm, nzcv: nzcv, cond: cond)
+    Inst.Ccmp(rn:, imm:, nzcv:, cond:)
 }
 
 fn load(width: Width, extension: Extension, rt: Reg, base: Reg, offset: u64) -> Inst {
-    Inst.Load(width: width, extension: extension, rt: rt, base: base, offset: offset)
+    Inst.Load(width:, extension:, rt:, base:, offset:)
 }
 
 fn store(width: Width, rt: Reg, base: Reg, offset: u64) -> Inst {
-    Inst.Store(width: width, rt: rt, base: base, offset: offset)
+    Inst.Store(width:, rt:, base:, offset:)
 }
 
 fn push(rt: Reg, rt2: Reg, base: Reg, offset: i64) -> Inst {
-    Inst.StpPre(rt: rt, rt2: rt2, base: base, offset: offset)
+    Inst.StpPre(rt:, rt2:, base:, offset:)
 }
 
 fn pop(rt: Reg, rt2: Reg, base: Reg, offset: i64) -> Inst {
-    Inst.LdpPost(rt: rt, rt2: rt2, base: base, offset: offset)
+    Inst.LdpPost(rt:, rt2:, base:, offset:)
 }
 
 fn to_fp(size: FloatSize, rd: FpReg, rn: Reg) -> Inst {
-    Inst.FmovToFp(size: size, rd: rd, rn: rn)
+    Inst.FmovToFp(size:, rd:, rn:)
 }
 
 fn from_fp(size: FloatSize, rd: Reg, rn: FpReg) -> Inst {
-    Inst.FmovFromFp(size: size, rd: rd, rn: rn)
+    Inst.FmovFromFp(size:, rd:, rn:)
 }
 
 fn float(op: FloatOp, size: FloatSize, rd: FpReg, rn: FpReg, rm: FpReg) -> Inst {
-    Inst.Float(op: op, size: size, rd: rd, rn: rn, rm: rm)
+    Inst.Float(op:, size:, rd:, rn:, rm:)
 }
 
 fn to_float(extension: Extension, size: FloatSize, rd: FpReg, rn: Reg) -> Inst {
-    Inst.IntToFloat(extension: extension, size: size, rd: rd, rn: rn)
+    Inst.IntToFloat(extension:, size:, rd:, rn:)
 }
 
 fn to_int(extension: Extension, size: FloatSize, rd: Reg, rn: FpReg) -> Inst {
-    Inst.FloatToInt(extension: extension, size: size, rd: rd, rn: rn)
+    Inst.FloatToInt(extension:, size:, rd:, rn:)
 }
 
 fn fcvt(to: FloatSize, rd: FpReg, rn: FpReg) -> Inst {
-    Inst.Fcvt(to: to, rd: rd, rn: rn)
+    Inst.Fcvt(to:, rd:, rn:)
 }
 
 fn ldar(rt: Reg, base: Reg) -> Inst {
-    Inst.Ldar(rt: rt, base: base)
+    Inst.Ldar(rt:, base:)
 }
 
 fn stlr(rt: Reg, base: Reg) -> Inst {
-    Inst.Stlr(rt: rt, base: base)
+    Inst.Stlr(rt:, base:)
 }
 
 fn ldaxr(rt: Reg, base: Reg) -> Inst {
-    Inst.Ldaxr(rt: rt, base: base)
+    Inst.Ldaxr(rt:, base:)
 }
 
 fn stlxr(status: Reg, rt: Reg, base: Reg) -> Inst {
-    Inst.Stlxr(status: status, rt: rt, base: base)
+    Inst.Stlxr(status:, rt:, base:)
 }
 
 @test
@@ -242,23 +242,23 @@ fn a_pair_is_pushed_and_popped() {
 @test
 fn a_branch_reaches_each_end_of_its_field() {
     // 26 bits with a sign, counted in instructions.
-    encodes(Inst.B(offset: 0), 0x1400_0000)
-    encodes(Inst.B(offset: 1), 0x1400_0001)
-    encodes(Inst.B(offset: -1), 0x17ff_ffff)
-    encodes(Inst.B(offset: BRANCH_REACH - 1), 0x15ff_ffff)
-    encodes(Inst.B(offset: -BRANCH_REACH), 0x1600_0000)
-    encodes(Inst.Bl(offset: 0), 0x9400_0000)
-    encodes(Inst.Bl(offset: BRANCH_REACH - 1), 0x95ff_ffff)
-    encodes(Inst.Bl(offset: -BRANCH_REACH), 0x9600_0000)
+    encodes(Inst.B(0), 0x1400_0000)
+    encodes(Inst.B(1), 0x1400_0001)
+    encodes(Inst.B(-1), 0x17ff_ffff)
+    encodes(Inst.B(BRANCH_REACH - 1), 0x15ff_ffff)
+    encodes(Inst.B(-BRANCH_REACH), 0x1600_0000)
+    encodes(Inst.Bl(0), 0x9400_0000)
+    encodes(Inst.Bl(BRANCH_REACH - 1), 0x95ff_ffff)
+    encodes(Inst.Bl(-BRANCH_REACH), 0x9600_0000)
     // 19 bits with a sign at bit 5, the condition at bit 0.
     encodes(Inst.BCond(cond: Cond.Eq, offset: 0), 0x5400_0000)
     encodes(Inst.BCond(cond: Cond.Le, offset: COND_REACH - 1), 0x5400_0000 | (0x3_ffff << 5) | 13)
     encodes(Inst.BCond(cond: Cond.Ne, offset: -COND_REACH), 0x5400_0000 | (0x4_0000 << 5) | 1)
     encodes(Inst.BCond(cond: Cond.Vs, offset: 1), 0x5400_0000 | (1 << 5) | 6)
-    encodes(Inst.Blr(rn: X16), 0xd63f_0200)
+    encodes(Inst.Blr(X16), 0xd63f_0200)
     encodes(Inst.Ret, 0xd65f_03c0)
-    encodes(Inst.Adrp(rd: X0), 0x9000_0000)
-    encodes(Inst.Adrp(rd: LR), 0x9000_001e)
+    encodes(Inst.Adrp(X0), 0x9000_0000)
+    encodes(Inst.Adrp(LR), 0x9000_001e)
     encodes(Inst.Svc, 0xd400_0001)
 }
 

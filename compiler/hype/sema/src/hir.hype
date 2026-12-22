@@ -147,9 +147,9 @@ pub enum Role {
     /// What the body was passed for an effect, or made of the value of a `with`: a `&` to the
     /// implementation, or its pair, copied to each call that uses the effect. No name in the
     /// source reaches it, nor the next.
-    Effect { def: Id[Def] },
+    Effect(def: Id[Def]),
     /// The value of a `with`, which lives as long as the block.
-    Implementation { def: Id[Def] },
+    Implementation(def: Id[Def]),
 }
 
 /// A binding as a dump names it: `n`, then `n#1` and `n#2` for the bindings after it that
@@ -182,86 +182,86 @@ impl Show for BindingName {
 
 @derive(Copy, Eq)
 pub enum Expr {
-    Literal { value: Id[Value] },
+    Literal(value: Id[Value]),
     /// A binding read, or written where it is assigned.
-    Binding { binding: Id[Binding] },
+    Binding(binding: Id[Binding]),
     /// `let` and `mut`: what the pattern binds starts with the value. The pattern matches
     /// every value.
-    Let { pat: Id[Pat], value: Id[Expr] },
+    Let(pat: Id[Pat], value: Id[Expr]),
     /// A call of `callee` with the arguments of its generic parameters, `generics`.
-    Call { callee: Id[Def], generics: Id[[Arg]], args: IdList[Expr] },
+    Call(callee: Id[Def], generics: Id[[Arg]], args: IdList[Expr]),
     /// A call of the closure a `fn`, `callee`, holds or a `&fn` or a `&mut fn` refers to.
-    CallFn { callee: Id[Expr], args: IdList[Expr] },
+    CallFn(callee: Id[Expr], args: IdList[Expr]),
     /// A closure, a struct of what it captures, given where a `fn` is taken by value: the
     /// `fn` keeps it where it is made.
-    Own { value: Id[Expr] },
+    Own(value: Id[Expr]),
     /// A struct value, a tuple's, or a closure's of what it captures. `inits` are `Init`s in
     /// the order written, one a field.
-    Struct { inits: IdList[Expr] },
+    Struct(inits: IdList[Expr]),
     /// A value of the variant at the position `variant` of its enum, `inits` as a struct's.
-    Variant { variant: usize, inits: IdList[Expr] },
+    Variant(variant: usize, inits: IdList[Expr]),
     /// `field` is the field's position in its struct, tuple or variant.
-    Init { field: usize, value: Id[Expr] },
-    Field { base: Id[Expr], field: usize },
+    Init(field: usize, value: Id[Expr]),
+    Field(base: Id[Expr], field: usize),
     /// The bytes a `comptime` binding computed, copied where it is named.
-    Global { global: Id[Global] },
+    Global(global: Id[Global]),
     /// `[a, b, c]`: an array of the values in the order written.
-    ArrayOf { items: IdList[Expr] },
+    ArrayOf(items: IdList[Expr]),
     /// `base[index]`: the value of an array or a slice at the position `index`, a `usize`.
-    Index { base: Id[Expr], index: Id[Expr] },
+    Index(base: Id[Expr], index: Id[Expr]),
     /// `base[start..end]`: the values of an array or a slice from `start` up to `end`, a
     /// slice, which is borrowed or indexed.
-    Slice { base: Id[Expr], start: Id[Expr], end: Id[Expr] },
+    Slice(base: Id[Expr], start: Id[Expr], end: Id[Expr]),
     /// The number of values of the array or the slice the place holds, a `usize`.
-    Len { value: Id[Expr] },
+    Len(value: Id[Expr]),
     /// A `&Array[T, N]` or a `&mut Array[T, N]` taken where its place states a `&[T]` or a
     /// `&mut [T]`: a reference to a slice of every value of the array. Or a `&T` or a
     /// `&mut T` taken where its place states a `&dyn Trait` or a `&mut dyn Trait` that `T`
     /// implements. Or a `&` or a `&mut` to a closure taken where its place states a `&fn`
     /// or a `&mut fn`.
-    Unsize { value: Id[Expr] },
+    Unsize(value: Id[Expr]),
     /// A `fn`, a reference or a `Box`, whose type says at its end what the one its place states
     /// does not, `+ Send` or `+ Sync`: the value itself.
-    Unmark { value: Id[Expr] },
+    Unmark(value: Id[Expr]),
     /// What an operation takes as its `self`, a `&` or a `&mut`, of what the body has for the
     /// effect: an implementation is reached by one operation at a time, so it lends nothing.
-    Implementation { value: Id[Expr] },
+    Implementation(value: Id[Expr]),
     /// A reference or a pointer taken where its place states a pointer to what it refers to:
     /// the pointer.
-    Pointer { value: Id[Expr] },
-    Unary { op: UnOp, operand: Id[Expr] },
+    Pointer(value: Id[Expr]),
+    Unary(op: UnOp, operand: Id[Expr]),
     /// A number of one type as one of the type `to`, or whether it fits it.
-    Convert { conversion: Conversion, value: Id[Expr], to: ConvertTy },
-    Binary { op: BinOp, lhs: Id[Expr], rhs: Id[Expr] },
+    Convert(conversion: Conversion, value: Id[Expr], to: ConvertTy),
+    Binary(op: BinOp, lhs: Id[Expr], rhs: Id[Expr]),
     /// `&&` and `||`: `rhs` is evaluated only where `lhs` does not decide.
-    Logic { op: LogicOp, lhs: Id[Expr], rhs: Id[Expr] },
+    Logic(op: LogicOp, lhs: Id[Expr], rhs: Id[Expr]),
     /// `place = value`, or `place op= value` with an operator.
-    Assign { op: Option[BinOp], place: Id[Expr], value: Id[Expr] },
+    Assign(op: Option[BinOp], place: Id[Expr], value: Id[Expr]),
     /// `&place` or `&mut place`, written or what a method call lends its receiver as.
-    Ref { borrow: Borrow, place: Id[Expr] },
+    Ref(borrow: Borrow, place: Id[Expr]),
     /// `*reference`, written or what a field or a method reached through a reference goes
     /// through.
-    Deref { value: Id[Expr] },
+    Deref(value: Id[Expr]),
     /// A value given away out of the place it is in, which holds none after it: `place.move()`,
     /// or a place that is returned, dropped or taken by a method as its `self`.
-    Move { value: Id[Expr] },
+    Move(value: Id[Expr]),
     /// `value.drop()`
-    Drop { value: Id[Expr] },
-    Block { stmts: IdList[Expr], tail: Option[Id[Expr]] },
-    If { cond: Id[Expr], then: Id[Expr], otherwise: Option[Id[Expr]] },
-    While { cond: Id[Expr], body: Id[Expr] },
-    Loop { body: Id[Expr] },
+    Drop(value: Id[Expr]),
+    Block(stmts: IdList[Expr], tail: Option[Id[Expr]]),
+    If(cond: Id[Expr], then: Id[Expr], otherwise: Option[Id[Expr]]),
+    While(cond: Id[Expr], body: Id[Expr]),
+    Loop(body: Id[Expr]),
     /// `arms` are `Arm`s, in the order written. Where the scrutinee is a place, the arms
     /// read it, and copy what they bind; anything else, a value or a place given with
     /// `.move()`, an arm takes apart.
-    Match { scrutinee: Id[Expr], arms: IdList[Expr] },
+    Match(scrutinee: Id[Expr], arms: IdList[Expr]),
     /// An arm of a `match`: `value` is what the match is where the pattern matches.
-    Arm { pat: Id[Pat], value: Id[Expr] },
+    Arm(pat: Id[Pat], value: Id[Expr]),
     /// `defer call`: the call is made where the block it is in exits, but by a panic.
-    Defer { value: Id[Expr] },
+    Defer(value: Id[Expr]),
     Break,
     Continue,
-    Return { value: Option[Id[Expr]] },
+    Return(value: Option[Id[Expr]]),
     /// Where an error is already reported.
     Error,
 }
@@ -272,24 +272,24 @@ pub enum Pat {
     /// `_`
     Wild,
     /// A name: it matches anything, and binds it.
-    Binding { binding: Id[Binding] },
+    Binding(binding: Id[Binding]),
     /// A name behind a reference: it matches anything, and binds a reference to it.
-    Lent { binding: Id[Binding], mutability: Mutability },
+    Lent(binding: Id[Binding], mutability: Mutability),
     /// A reference, whose value the pattern inside matches.
-    Deref { value: Id[Pat] },
+    Deref(value: Id[Pat]),
     /// A number or a `bool`: an expression of the body, the `Literal` the value equals.
-    Literal { value: Id[Expr] },
+    Literal(value: Id[Expr]),
     /// A string literal, whose text the `Str` equals, as `callee`, the `Eq.eq` of `generics`,
     /// a `Str`, finds.
-    Text { text: Id[Value], callee: Id[Def], generics: Id[[Arg]] },
+    Text(text: Id[Value], callee: Id[Def], generics: Id[[Arg]]),
     /// A struct's, a tuple's or `()`'s fields: a pattern each, in the order of the type's
     /// fields.
-    Fields { value: IdList[Pat] },
+    Fields(value: IdList[Pat]),
     /// The variant at the position `variant` of its enum, a pattern for each of its fields in
     /// their order.
-    Variant { variant: usize, fields: IdList[Pat] },
+    Variant(variant: usize, fields: IdList[Pat]),
     /// `A | B`: the sides in the order written, each binding the same bindings.
-    Or { value: IdList[Pat] },
+    Or(value: IdList[Pat]),
 }
 
 @derive(Copy, Eq, Show)
@@ -393,12 +393,12 @@ impl Hir {
                 let def = program.globals[global].def
                 out.append("Comptime ${def_path(program, def)}")
             },
-            Expr.Binding(binding: id) => out.append("Binding ${binding_name(self, program, id)}"),
+            Expr.Binding(id) => out.append("Binding ${binding_name(self, program, id)}"),
             // One that binds a name alone is written as its name.
-            Expr.Let(pat, value) => {
+            Expr.Let(pat:, value:) => {
                 children[0] = (label: "", child: Some(value))
                 match self.pats[pat] {
-                    Pat.Binding(binding: id) => {
+                    Pat.Binding(id) => {
                         let mutability = match self.bindings[id].mutability {
                             Mutability.Shared => "",
                             Mutability.Mutable => "mut ",
@@ -411,51 +411,51 @@ impl Hir {
                     },
                 }
             },
-            Expr.Call(callee, generics, args) => {
+            Expr.Call(callee:, generics:, args:) => {
                 list = args
                 let generics = args_text(program, generics)
                 out.append("Call ${item_name(program, callee)}${generics}")
             },
-            Expr.CallFn(callee, args) => {
+            Expr.CallFn(callee:, args:) => {
                 children[0] = (label: "", child: Some(callee))
                 list = args
                 out.append("CallFn")
             },
-            Expr.Own(value: closure) => {
+            Expr.Own(closure) => {
                 children[0] = (label: "", child: Some(closure))
                 out.append("Own")
             },
             Expr.Struct(inits) => {
                 list = inits
                 out.append(match program.types[self.tys[expr]] {
-                    TyKind.Tuple(fields: _) => "Tuple",
-                    TyKind.Closure(closure: _) => "Closure",
+                    TyKind.Tuple(..) => "Tuple",
+                    TyKind.Closure(..) => "Closure",
                     _ => "Struct",
                 })
             },
-            Expr.Variant(variant, inits) => {
+            Expr.Variant(variant:, inits:) => {
                 list = inits
                 variant_of = Some(variant)
                 let ty = self.tys[expr]
                 out.append("Variant ${variant_name(program, ty, variant)}")
             },
-            Expr.Match(scrutinee, arms) => {
+            Expr.Match(scrutinee:, arms:) => {
                 children[0] = (label: "", child: Some(scrutinee))
                 list = arms
                 out.append("Match")
             },
-            Expr.Arm(pat, value) => {
+            Expr.Arm(pat:, value:) => {
                 pat_line = Some(pat)
                 children[0] = (label: "", child: Some(value))
                 out.append("Arm")
             },
-            Expr.Defer(value: call) => {
+            Expr.Defer(call) => {
                 children[0] = (label: "", child: Some(call))
                 out.append("Defer")
             },
             // Under its struct value, which prints it.
-            Expr.Init(field: _, value: _) => panic("an `Init` stands in a struct value alone"),
-            Expr.Field(base, field) => {
+            Expr.Init(..) => panic("an `Init` stands in a struct value alone"),
+            Expr.Field(base:, field:) => {
                 children[0] = (label: "", child: Some(base))
                 out.append("Field ${field_name(program, self.tys[base], field)}")
             },
@@ -463,18 +463,18 @@ impl Hir {
                 list = items
                 out.append("Array")
             },
-            Expr.Index(base, index) => {
+            Expr.Index(base:, index:) => {
                 children[0] = (label: "", child: Some(base))
                 children[1] = (label: "index: ", child: Some(index))
                 out.append("Index")
             },
-            Expr.Slice(base, start, end) => {
+            Expr.Slice(base:, start:, end:) => {
                 children[0] = (label: "", child: Some(base))
                 children[1] = (label: "start: ", child: Some(start))
                 children[2] = (label: "end: ", child: Some(end))
                 out.append("Slice")
             },
-            Expr.Unsize(value: reference) => {
+            Expr.Unsize(reference) => {
                 children[0] = (label: "", child: Some(reference))
                 out.append("Unsize")
             },
@@ -482,37 +482,37 @@ impl Hir {
                 children[0] = (label: "", child: Some(value))
                 out.append("Unmark")
             },
-            Expr.Implementation(value: effect_def) => {
+            Expr.Implementation(effect_def) => {
                 children[0] = (label: "", child: Some(effect_def))
                 out.append("Implementation")
             },
-            Expr.Pointer(value: reference) => {
+            Expr.Pointer(reference) => {
                 children[0] = (label: "", child: Some(reference))
                 out.append("Pointer")
             },
-            Expr.Len(value: of) => {
+            Expr.Len(of) => {
                 children[0] = (label: "", child: Some(of))
                 out.append("Len")
             },
-            Expr.Unary(op, operand) => {
+            Expr.Unary(op:, operand:) => {
                 children[0] = (label: "", child: Some(operand))
                 out.append("${op}")
             },
-            Expr.Convert(conversion, value, to) => {
+            Expr.Convert(conversion:, value:, to:) => {
                 children[0] = (label: "", child: Some(value))
                 out.append("Convert ${conversion} to ${to}")
             },
-            Expr.Binary(op, lhs, rhs) => {
+            Expr.Binary(op:, lhs:, rhs:) => {
                 children[0] = (label: "", child: Some(lhs))
                 children[1] = (label: "", child: Some(rhs))
                 out.append("${op}")
             },
-            Expr.Logic(op, lhs, rhs) => {
+            Expr.Logic(op:, lhs:, rhs:) => {
                 children[0] = (label: "", child: Some(lhs))
                 children[1] = (label: "", child: Some(rhs))
                 out.append("${op}")
             },
-            Expr.Assign(op, place, value) => {
+            Expr.Assign(op:, place:, value:) => {
                 children[0] = (label: "", child: Some(place))
                 children[1] = (label: "", child: Some(value))
                 match op {
@@ -520,18 +520,18 @@ impl Hir {
                     None => out.append("Assign"),
                 }
             },
-            Expr.Ref(borrow, place) => {
+            Expr.Ref(borrow:, place:) => {
                 children[0] = (label: "", child: Some(place))
                 out.append(match borrow {
                     Borrow.Shared => "Ref",
                     Borrow.Mutable | Borrow.TwoPhase => "Ref mut",
                 })
             },
-            Expr.Deref(value: reference) => {
+            Expr.Deref(reference) => {
                 children[0] = (label: "", child: Some(reference))
                 out.append("Deref")
             },
-            Expr.Move(value: place) => {
+            Expr.Move(place) => {
                 children[0] = (label: "", child: Some(place))
                 out.append("Move")
             },
@@ -539,18 +539,18 @@ impl Hir {
                 children[0] = (label: "", child: Some(value))
                 out.append("Drop")
             },
-            Expr.Block(stmts, tail) => {
+            Expr.Block(stmts:, tail:) => {
                 list = stmts
                 children[0] = (label: "value: ", child: tail)
                 out.append("Block")
             },
-            Expr.If(cond, then, otherwise) => {
+            Expr.If(cond:, then:, otherwise:) => {
                 children[0] = (label: "cond: ", child: Some(cond))
                 children[1] = (label: "then: ", child: Some(then))
                 children[2] = (label: "else: ", child: otherwise)
                 out.append("If")
             },
-            Expr.While(cond, body) => {
+            Expr.While(cond:, body:) => {
                 children[0] = (label: "cond: ", child: Some(cond))
                 children[1] = (label: "body: ", child: Some(body))
                 out.append("While")
@@ -569,7 +569,7 @@ impl Hir {
         }
         // A `let` shows the type its binding has; the statement's own is always `()`.
         let ty = match self.exprs[expr] {
-            Expr.Let(pat, value: _) => self.pat_tys[pat],
+            Expr.Let(pat:, ..) => self.pat_tys[pat],
             _ => self.tys[expr],
         }
         out.append(": ${ty_name(program, ty)}\n")
@@ -578,7 +578,7 @@ impl Hir {
         }
         for item in self.lists.get(list) {
             match self.exprs[*item] {
-                Expr.Init(field, value) => {
+                Expr.Init(field:, value:) => {
                     let name = match variant_of {
                         Some(variant) => {
                             variant_fields(program, self.tys[expr], variant)[field].name
@@ -591,7 +591,7 @@ impl Hir {
                 _ => { self.dump_expr(program, *item, "", depth + 1, out) },
             }
         }
-        for (label, child) in &children {
+        for (label:, child:) in &children {
             if let child = child {
                 self.dump_expr(program, *child, *label, depth + 1, out)
             }
@@ -618,14 +618,14 @@ impl Hir {
         mut behind = None
         match self.pats[pat] {
             Pat.Wild => out.append("Wild"),
-            Pat.Binding(binding: id) => {
+            Pat.Binding(id) => {
                 let mutability = match self.bindings[id].mutability {
                     Mutability.Shared => "",
                     Mutability.Mutable => "mut ",
                 }
                 out.append("Binding ${mutability}${binding_name(self, program, id)}")
             },
-            Pat.Lent(binding, mutability) => {
+            Pat.Lent(binding:, mutability:) => {
                 let reference = match mutability {
                     Mutability.Shared => "&",
                     Mutability.Mutable => "&mut ",
@@ -633,34 +633,32 @@ impl Hir {
                 let name = binding_name(self, program, binding)
                 out.append("Binding ${reference}${name}")
             },
-            Pat.Deref(value: pat) => {
+            Pat.Deref(pat) => {
                 behind = Some(pat)
                 out.append("Deref")
             },
-            Pat.Literal(value: literal) => {
+            Pat.Literal(literal) => {
                 let value = match self.exprs[literal] {
                     Expr.Literal(value) => value,
                     _ => { panic("a literal pattern's expression is a literal") },
                 }
                 out.append("Literal ${value_text(program, value)}")
             },
-            Pat.Text(text, callee: _, generics: _) => out.append(
-                "Literal ${value_text(program, text)}",
-            ),
-            Pat.Fields(value: fields) => {
+            Pat.Text(text:, ..) => out.append("Literal ${value_text(program, text)}"),
+            Pat.Fields(fields) => {
                 list = fields
                 out.append(match program.types[ty] {
-                    TyKind.Tuple(fields: _) => "Tuple",
+                    TyKind.Tuple(..) => "Tuple",
                     TyKind.Unit => "Unit",
                     _ => "Struct",
                 })
             },
-            Pat.Variant(variant, fields) => {
+            Pat.Variant(variant:, fields:) => {
                 list = fields
                 variant_of = Some(variant)
                 out.append("Variant ${variant_name(program, ty, variant)}")
             },
-            Pat.Or(value: sides) => {
+            Pat.Or(sides) => {
                 list = sides
                 out.append("Or")
             },
@@ -671,12 +669,12 @@ impl Hir {
         }
         for nth in 0..self.pat_lists.get(list).len() {
             let item = self.pat_lists.get(list)[nth]
-            let name = match (pat: self.pats[pat], variant_of: variant_of) {
-                (pat: Pat.Or(value: _), variant_of: _) => None,
-                (pat: _, variant_of: Some(variant)) => {
+            let name = match (pat: self.pats[pat], variant_of:) {
+                (pat: Pat.Or(..), ..) => None,
+                (variant_of: Some(variant), ..) => {
                     Some(variant_fields(program, ty, variant)[nth].name)
                 },
-                (pat: _, variant_of: None) => Some(field_symbol(program, ty, nth)),
+                (variant_of: None, ..) => Some(field_symbol(program, ty, nth)),
             }
             let label = match name {
                 Some(name) => String.from(program.heap, "${program.symbols.text(name)}: "),

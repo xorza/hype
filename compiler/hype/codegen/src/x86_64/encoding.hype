@@ -14,7 +14,7 @@ comptime BASE_AND_INDEX: u8 = 4
 
 impl Encoding {
     pub fn of(bytes: &mut Vec[u8]) -> Self {
-        Encoding(bytes: bytes)
+        Encoding(bytes:)
     }
 
     pub fn byte(self: &mut Self, byte: u8) {

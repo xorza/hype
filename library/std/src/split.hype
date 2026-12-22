@@ -24,7 +24,7 @@ impl[P: Pattern] Iterator for Split[P] {
         }
         mut room = [0_u8, 0, 0, 0]
         match rest.split_once(text_of(&self.separator.wanted(), &mut room)) {
-            Some((before, after)) => {
+            Some((before:, after:)) => {
                 self.rest = Some(after)
                 Some(before)
             },
@@ -76,7 +76,7 @@ impl Iterator for Lines {
             return None
         }
         match self.rest.split_once('\n') {
-            Some((before, after)) => {
+            Some((before:, after:)) => {
                 self.rest = after
                 Some(before.strip_suffix('\r') else before)
             },

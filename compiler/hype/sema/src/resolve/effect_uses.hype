@@ -49,14 +49,11 @@ pub fn used_effects(
     mut result = Ok(())
     for nth in 0..used_effects.len() {
         let node = resolver.nth(used_effects, nth)
-        let (passing, effect_def) = match resolver.node(node) {
-            Node.UsedEffect(passing, effect_path: effect_def) => (
-                passing: passing,
-                effect_def: effect_def,
-            ),
+        let (passing:, effect_def:) = match resolver.node(node) {
+            Node.UsedEffect(passing:, effect_path: effect_def) => (passing:, effect_def:),
             _ => { panic("a list of effects holds effects") },
         }
-        let why = match (of: of, passing: passing) {
+        let why = match (of:, passing:) {
             (of: UsesOf.Fn, passing: Passing.Impl | Passing.Dyn) |
             (of: UsesOf.ExternFn, passing: Passing.Bare) |
             (of: UsesOf.FnTy, passing: Passing.Dyn) => None,
@@ -66,13 +63,13 @@ pub fn used_effects(
         }
         let at = resolver.at(node)
         if let why = why {
-            result = Err(resolver.error(SemaError.EffectPassing(why: why, at: at)))
+            result = Err(resolver.error(SemaError.EffectPassing(why:, at:)))
         }
         match effect_named(resolver, effect_def, visibility) {
             Ok(def) => if found.iter().any(|used| used.def == def) {
-                result = Err(resolver.error(SemaError.EffectTwice(at: at)))
+                result = Err(resolver.error(SemaError.EffectTwice(at)))
             } else {
-                found.push(UsedEffect(def: def, passing: passing))
+                found.push(UsedEffect(def:, passing:))
             },
             Err(reported) => result = Err(reported),
         }
@@ -138,10 +135,8 @@ pub fn read_uses(
 /// Notes that the parameter `nth` of the scope implements `effect`, as `node` states.
 fn push_effect_bound(resolver: &mut Resolver, effect_def: Id[Def], nth: usize, node: NodeId) {
     let implementation = effect_param(resolver, nth)
-    let args = resolver.program.args.intern(&[Arg.Ty(ty: implementation)])
-    resolver.program.predicates.push(
-        Bound(trait_ref: TraitRef(def: effect_def, args: args), node: node),
-    )
+    let args = resolver.program.args.intern(&[Arg.Ty(implementation)])
+    resolver.program.predicates.push(Bound(trait_ref: TraitRef(def: effect_def, args:), node:))
 }
 
 /// The generic parameter `nth` of the scope, one that stands for an implementation.
@@ -176,7 +171,7 @@ pub fn effect_params_of(
 ) {
     mut nth = written_generic_count(resolver.program, def)
     for slot in 0..resolver.program.effects.get(effects).len() {
-        let UsedEffect(def, passing) = resolver.program.effects.get(effects)[slot]
+        let UsedEffect(def:, passing:) = resolver.program.effects.get(effects)[slot]
         tys.push(match passing {
             Passing.Bare => continue,
             Passing.Impl => {
@@ -212,7 +207,7 @@ pub fn operation_form(resolver: &mut Resolver, def: Id[Def], signature: Signatur
         }
     }
     if let why = why {
-        resolver.error(SemaError.OperationForm(why: why, at: at)).drop()
+        resolver.error(SemaError.OperationForm(why:, at:)).drop()
     }
 }
 
@@ -221,12 +216,11 @@ pub fn operation_form(resolver: &mut Resolver, def: Id[Def], signature: Signatur
 pub fn effect_default(resolver: &mut Resolver, block: Id[ImplBlock], header: TraitRef) {
     let node = resolver.program.impls[block].node
     match resolver.program.impls[block].of {
-        ImplOf.Trait(derived: None, safety: _, header: _) => { },
+        ImplOf.Trait(derived: None, ..) => { },
         _ => { return },
     }
     let attributes = match resolver.node(node) {
-        Node.Impl(attributes, docs: _, safety: _, generics: _, implemented: _, ty: _, items: _) =>
-            attributes,
+        Node.Impl(attributes:, ..) => attributes,
         _ => { panic("a written block's node is its `impl`") },
     }
     if attributes.is_empty() {
@@ -235,7 +229,7 @@ pub fn effect_default(resolver: &mut Resolver, block: Id[ImplBlock], header: Tra
     let at = resolver.at(resolver.nth(attributes, 0))
     let self_ty = self_arg(resolver.program, header)
     let has_no_field = match resolver.program.types[self_ty] {
-        TyKind.Adt(def, args: _) => {
+        TyKind.Adt(def:, ..) => {
             resolver.program.defs[def].kind == DefKind.Struct &&
                 resolver.program.generics[def].is_empty() &&
                 (match adt_fields(resolver.program, def) {
@@ -246,12 +240,12 @@ pub fn effect_default(resolver: &mut Resolver, block: Id[ImplBlock], header: Tra
         _ => false,
     }
     if (!is_effect(resolver.program, header.def) || !has_no_field) {
-        resolver.error(SemaError.DefaultForm(at: at)).drop()
+        resolver.error(SemaError.DefaultForm(at)).drop()
         return
     }
     if let first = resolver.program.effect_defaults.get(&header.def) {
         let first = resolver.program.header_location(*first)
-        resolver.error(SemaError.DefaultTwice(at: at, first: first)).drop()
+        resolver.error(SemaError.DefaultTwice(at:, first:)).drop()
         return
     }
     resolver.program.effect_defaults.insert(header.def, block).drop()

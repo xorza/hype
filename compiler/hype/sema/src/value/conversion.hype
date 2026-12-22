@@ -14,7 +14,7 @@ use value.scalar.{CHAR_NUMBER, Scalar, char_of}
 /// A type a [`Conversion`] is from or to.
 @derive(Copy, Eq, Hash)
 pub enum ConvertTy {
-    Number { ty: NumberType },
+    Number(ty: NumberType),
     /// To one from any integer, and from one to a `u32` alone.
     Char,
 }
@@ -22,8 +22,8 @@ pub enum ConvertTy {
 impl ConvertTy {
     pub fn of(scalar: Scalar) -> Option[Self] {
         match scalar {
-            Scalar.Int(ty) => Some(ConvertTy.Number(ty: NumberType.Int(ty: ty))),
-            Scalar.Float(ty) => Some(ConvertTy.Number(ty: NumberType.Float(ty: ty))),
+            Scalar.Int(ty) => Some(ConvertTy.Number(NumberType.Int(ty))),
+            Scalar.Float(ty) => Some(ConvertTy.Number(NumberType.Float(ty))),
             Scalar.Char => Some(ConvertTy.Char),
             Scalar.Bool | Scalar.Pointer | Scalar.Unit => None,
         }
@@ -31,8 +31,8 @@ impl ConvertTy {
 
     pub fn scalar(self: Self) -> Scalar {
         match self {
-            ConvertTy.Number(ty: NumberType.Int(ty)) => Scalar.Int(ty: ty),
-            ConvertTy.Number(ty: NumberType.Float(ty)) => Scalar.Float(ty: ty),
+            ConvertTy.Number(NumberType.Int(ty)) => Scalar.Int(ty),
+            ConvertTy.Number(NumberType.Float(ty)) => Scalar.Float(ty),
             ConvertTy.Char => Scalar.Char,
         }
     }
@@ -41,7 +41,7 @@ impl ConvertTy {
     pub fn number(self: Self) -> NumberType {
         match self {
             ConvertTy.Number(ty) => ty,
-            ConvertTy.Char => NumberType.Int(ty: CHAR_NUMBER),
+            ConvertTy.Char => NumberType.Int(CHAR_NUMBER),
         }
     }
 }
@@ -74,7 +74,7 @@ impl Conversion {
     pub fn eval(self: Self, from: ConvertTy, to: ConvertTy, bits: u64) -> Result[u64, PanicKind] {
         let from = from.number()
         let to = match to {
-            ConvertTy.Number(ty: to) => to,
+            ConvertTy.Number(to) => to,
             _ => {
                 // A number below zero is held as one past every character's.
                 let is_char = char_of(bits).is_some()
@@ -88,11 +88,9 @@ impl Conversion {
         match self {
             Conversion.Exact => exact(from, to, bits),
             Conversion.Fits => Ok(bit(exact(from, to, bits).is_ok())),
-            Conversion.Wrapping => match (from: from, to: to) {
+            Conversion.Wrapping => match (from:, to:) {
                 // The bits are extended as `from` says, so its low bits are the number's.
-                (from: NumberType.Int(ty: _), to: NumberType.Int(ty: to)) => Ok(
-                    int.extend(to, bits),
-                ),
+                (from: NumberType.Int(..), to: NumberType.Int(to)) => Ok(int.extend(to, bits)),
                 _ => panic("`wrapping_from` takes integers alone, as it is checked"),
             },
         }
@@ -100,18 +98,18 @@ impl Conversion {
 }
 
 fn exact(from: NumberType, to: NumberType, bits: u64) -> Result[u64, PanicKind] {
-    match (from: from, to: to) {
-        (from: NumberType.Int(ty: from), to: NumberType.Int(ty: to)) => {
+    match (from:, to:) {
+        (from: NumberType.Int(from), to: NumberType.Int(to)) => {
             int.bits(to, int.value(from, bits)) else { fail PanicKind.Overflow }
         },
-        (from: NumberType.Int(ty: from), to: NumberType.Float(ty: to)) => {
+        (from: NumberType.Int(from), to: NumberType.Float(to)) => {
             Ok(int_to_float(int.value(from, bits), to))
         },
-        (from: NumberType.Float(ty: from), to: NumberType.Int(ty: to)) => float_to_int(
+        (from: NumberType.Float(from), to: NumberType.Int(to)) => float_to_int(
             float_value(from, bits),
             to,
         ),
-        (from: NumberType.Float(ty: from), to: NumberType.Float(ty: to)) => {
+        (from: NumberType.Float(from), to: NumberType.Float(to)) => {
             Ok(float_to_float(float_value(from, bits), to))
         },
     }
@@ -158,7 +156,7 @@ fn float_to_int(value: f64, to: IntType) -> Result[u64, PanicKind] {
 }
 
 fn number(name: &Str) -> ConvertTy {
-    ConvertTy.Number(ty: NumberType.from_name(name) else { panic("a number type") })
+    ConvertTy.Number(NumberType.from_name(name) else { panic("a number type") })
 }
 
 /// Holds `T.from(value)` of a float, `T` the integer type `to`, to a number or to a panic, and
@@ -263,7 +261,7 @@ fn a_character_is_made_of_its_number_alone() {
         // Its low 32 bits are 0x61.
         (number: 0x1_0000_0061, is_char: false),
     ]
-    for (number: bits, is_char) in &cases {
+    for (number: bits, is_char:) in &cases {
         let made = Conversion.Exact.eval(number("u64"), ConvertTy.Char, *bits)
         assert_eq(made, if *is_char { Ok(*bits) } else { Err(PanicKind.NotChar) })
         assert_eq(Conversion.Fits.eval(number("u64"), ConvertTy.Char, *bits), Ok(bit(*is_char)))

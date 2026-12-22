@@ -45,13 +45,13 @@ pub fn reflected(resolver: &mut Resolver, node: NodeId) -> Option[Result[Reflect
             let token = resolver.first_token(node)
             let symbol = resolver.symbol(token)
             match resolver.local(symbol) {
-                Some(Local.Reflected(value: reflected)) => return Some(Ok(reflected)),
+                Some(Local.Reflected(reflected)) => return Some(Ok(reflected)),
                 Some(_) => return None,
                 None => { },
             }
-            let ty = if let (nth, param) = resolver.generic_named(symbol) {
+            let ty = if let (nth:, param:) = resolver.generic_named(symbol) {
                 match param.kind {
-                    GenericKind.Ty(default: _, marks: _) => { },
+                    GenericKind.Ty(..) => { },
                     _ => { return None },
                 }
                 let ty = match resolver.param_arg(nth) {
@@ -71,9 +71,9 @@ pub fn reflected(resolver: &mut Resolver, node: NodeId) -> Option[Result[Reflect
                     _ => { return None },
                 }
             }
-            Some(Ok(Reflected.Ty(ty: resolver.in_instance(ty))))
+            Some(Ok(Reflected.Ty(resolver.in_instance(ty))))
         },
-        Node.Field(base, name) => {
+        Node.Field(base:, name:) => {
             Some(match reflected(resolver, base)? {
                 Ok(of) => read_of(resolver, of, name),
                 Err(reported) => Err(reported),
@@ -89,14 +89,14 @@ pub fn reflected_ty(resolver: &mut Resolver, node: NodeId) -> Option[Result[Id[T
     mut root = node
     loop {
         match resolver.node(root) {
-            Node.Field(base, name: _) => { root = base },
+            Node.Field(base:, ..) => { root = base },
             _ => break,
         }
     }
     let symbol = resolver.symbol(resolver.first_token(root))
     if (resolver.node(root) != Node.Name ||
         !(match resolver.local(symbol) {
-            Some(Local.Reflected(value: _)) => true,
+            Some(Local.Reflected(..)) => true,
             _ => false,
         })) {
         return None
@@ -115,7 +115,7 @@ pub fn reflected_ty(resolver: &mut Resolver, node: NodeId) -> Option[Result[Id[T
 fn read_of(resolver: &mut Resolver, of: Reflected, name: TokenId) -> Result[Reflected, Reported] {
     let at = resolver.at_token(name)
     let read = resolver.token_text(name)
-    let (what, found) = match of {
+    let (what:, found:) = match of {
         Reflected.Ty(ty) => {
             if resolver.program.types[ty] == TyKind.Error {
                 fail Reported()
@@ -124,52 +124,52 @@ fn read_of(resolver: &mut Resolver, of: Reflected, name: TokenId) -> Result[Refl
             let found = match read {
                 "name" => {
                     let text = String.from(resolver.program.heap, ty_name(resolver.program, ty))
-                    Some(Reflected.Text(name: resolver.program.symbols.intern(text.as_str())))
+                    Some(Reflected.Text(resolver.program.symbols.intern(text.as_str())))
                 },
                 "fields" => if is_enum(resolver.program, ty) {
-                    fail resolver.error(SemaError.FieldsOfEnum(ty: ty, at: at))
+                    fail resolver.error(SemaError.FieldsOfEnum(ty:, at:))
                 } else {
-                    Some(Reflected.Fields(value: FieldsIn.Ty(ty: ty)))
+                    Some(Reflected.Fields(FieldsIn.Ty(ty)))
                 },
-                "variants" => Some(Reflected.Variants(ty: ty)),
-                "is_copy" => Some(
-                    Reflected.Bool(value: is_copy(resolver.program, ty, resolver.env())),
-                ),
-                "is_enum" => Some(Reflected.Bool(value: is_enum(resolver.program, ty))),
+                "variants" => Some(Reflected.Variants(ty)),
+                "is_copy" => Some(Reflected.Bool(is_copy(resolver.program, ty, resolver.env()))),
+                "is_enum" => Some(Reflected.Bool(is_enum(resolver.program, ty))),
                 "is_number" => Some(
-                    Reflected.Bool(value: match kind {
-                        TyKind.Int(ty: _) | TyKind.Float(ty: _) => true,
+                    Reflected.Bool(match kind {
+                        TyKind.Int(..) | TyKind.Float(..) => true,
                         _ => false,
                     }),
                 ),
                 _ => None,
             }
-            (what: Reflecting.Ty, found: found)
+            (what: Reflecting.Ty, found:)
         },
-        Reflected.Field(of, nth) => {
+        Reflected.Field(of:, nth:) => {
             let found = match read {
-                "name" => Some(Reflected.Text(name: reflected_symbol(resolver.program, of, nth))),
-                "type" => Some(Reflected.Ty(ty: field_type(resolver, of, nth))),
+                "name" => Some(Reflected.Text(reflected_symbol(resolver.program, of, nth))),
+                "type" => Some(Reflected.Ty(field_type(resolver, of, nth))),
                 _ => None,
             }
-            (what: Reflecting.Field, found: found)
+            (what: Reflecting.Field, found:)
         },
-        Reflected.Variant(of, nth) => {
+        Reflected.Variant(of:, nth:) => {
             let found = match read {
-                "name" => Some(Reflected.Text(name: variant_symbol(resolver.program, of, nth))),
-                "fields" => Some(Reflected.Fields(value: FieldsIn.Variant(of: of, nth: nth))),
+                "name" => Some(Reflected.Text(variant_symbol(resolver.program, of, nth))),
+                "fields" => Some(Reflected.Fields(FieldsIn.Variant(of:, nth:))),
+                "has_one_field" => {
+                    Some(Reflected.Bool(variant_fields(resolver.program, of, nth).len() == 1))
+                },
                 _ => None,
             }
-            (what: Reflecting.Variant, found: found)
+            (what: Reflecting.Variant, found:)
         },
-        Reflected.Fields(value: _) |
-        Reflected.Variants(ty: _) |
-        Reflected.Text(name: _) |
-        Reflected.Bool(value: _) => { fail resolver.error(SemaError.Unsupported(at: at)) },
+        Reflected.Fields(..) | Reflected.Variants(..) | Reflected.Text(..) | Reflected.Bool(..) => {
+            fail resolver.error(SemaError.Unsupported(at))
+        },
     }
     match found {
         Some(found) => Ok(found),
-        None => Err(resolver.error(SemaError.NoReflection(what: what, at: at))),
+        None => Err(resolver.error(SemaError.NoReflection(what:, at:))),
     }
 }
 
@@ -179,13 +179,13 @@ fn read_of(resolver: &mut Resolver, of: Reflected, name: TokenId) -> Result[Refl
 pub fn field_type(resolver: &mut Resolver, of: FieldsIn, nth: usize) -> Id[TyKind] {
     let ty = of.ty()
     match resolver.program.types[ty] {
-        TyKind.Param(param: _) => { return ty },
+        TyKind.Param(..) => { return ty },
         _ => { },
     }
     fill(resolver.program, ty)
     match of {
         FieldsIn.Ty(ty) => field_ty(resolver.program, ty, nth),
-        FieldsIn.Variant(of, nth: variant) => {
+        FieldsIn.Variant(of:, nth: variant) => {
             variant_field_ty(resolver.program, of, variant, nth)
         },
     }
@@ -200,19 +200,19 @@ pub fn turns(
     iterable: NodeId,
     turn_count: &mut usize,
 ) -> Result[Turns, Reported] {
-    let (first, count) = match reflected(resolver, iterable) {
-        Some(Ok(Reflected.Fields(value: of))) => {
+    let (first:, count:) = match reflected(resolver, iterable) {
+        Some(Ok(Reflected.Fields(of))) => {
             let count = reflected_field_count(resolver, of)?
-            (first: Reflected.Field(of: of, nth: 0), count: count)
+            (first: Reflected.Field(of:, nth: 0), count:)
         },
-        Some(Ok(Reflected.Variants(ty: of))) => {
+        Some(Ok(Reflected.Variants(of))) => {
             let count = reflected_variant_count(resolver, of)?
-            (first: Reflected.Variant(of: of, nth: 0), count: count)
+            (first: Reflected.Variant(of:, nth: 0), count:)
         },
         Some(Err(reported)) => fail reported,
         Some(Ok(_)) | None => {
             let at = resolver.at(iterable)
-            fail resolver.error(SemaError.ComptimeFor(at: at))
+            fail resolver.error(SemaError.ComptimeFor(at))
         },
     }
     if resolver.node(pattern) != Node.Name {
@@ -224,10 +224,10 @@ pub fn turns(
     *turn_count += count
     if *turn_count > max {
         let at = resolver.at(iterable)
-        fail resolver.error(SemaError.TooManyTurns(max: max, at: at))
+        fail resolver.error(SemaError.TooManyTurns(max:, at:))
     }
     let name = resolver.symbol(name)
-    Ok(Turns(name: name, first: first, count: count))
+    Ok(Turns(name:, first:, count:))
 }
 
 /// Whether the condition of a `comptime if`, declared as `def`, holds: computed where the
@@ -244,7 +244,7 @@ pub fn holds(
         _ => { panic("a `bool` is a value") },
     }
     match resolver.program.values[value] {
-        Value.Bool(value: holds) => Ok(holds),
+        Value.Bool(holds) => Ok(holds),
         _ => panic("a condition is a `bool`"),
     }
 }
@@ -253,9 +253,9 @@ pub fn holds(
 fn reflected_field_count(resolver: &mut Resolver, of: FieldsIn) -> Result[usize, Reported] {
     let ty = of.ty()
     match resolver.program.types[ty] {
-        TyKind.Adt(def, args: _) => {
+        TyKind.Adt(def:, ..) => {
             match of {
-                FieldsIn.Variant(nth, of: _) => {
+                FieldsIn.Variant(nth:, ..) => {
                     return variant_fields(resolver.program, ty, nth).len()
                 },
                 _ => { },
@@ -267,7 +267,7 @@ fn reflected_field_count(resolver: &mut Resolver, of: FieldsIn) -> Result[usize,
             }
             Ok(field_count(resolver.program, ty))
         },
-        TyKind.Tuple(fields: _) => Ok(field_count(resolver.program, ty)),
+        TyKind.Tuple(..) => Ok(field_count(resolver.program, ty)),
         _ => Ok(0),
     }
 }
@@ -275,7 +275,7 @@ fn reflected_field_count(resolver: &mut Resolver, of: FieldsIn) -> Result[usize,
 /// How many variants `ty` has: an enum has some.
 pub fn reflected_variant_count(resolver: &mut Resolver, ty: Id[TyKind]) -> Result[usize, Reported] {
     match resolver.program.types[ty] {
-        TyKind.Adt(def, args: _) => if resolver.program.defs[def].kind == DefKind.Enum {
+        TyKind.Adt(def:, ..) => if resolver.program.defs[def].kind == DefKind.Enum {
             let variants = enum_variants(resolver, def)?
             Ok(variants.end() - variants.start())
         } else {

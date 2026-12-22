@@ -29,12 +29,12 @@ pub enum Item {
     Panic,
     /// Where macOS and Windows start a thread: it calls the library's `runtime_thread`, this
     /// instance.
-    ThreadEntry { runtime: Id[Instance] },
+    ThreadEntry(runtime: Id[Instance]),
     /// What `heap_alloc` or `heap_free` calls: the library's `runtime_alloc` or
     /// `runtime_free`, this instance, given the runtime's block before the call's arguments.
-    Heap { runtime: Id[Instance] },
+    Heap(runtime: Id[Instance]),
     /// An instance of a function with a body.
-    Instance { value: Id[Instance] },
+    Instance(value: Id[Instance]),
 }
 
 /// What tells the line of one panic from another's.
@@ -44,21 +44,21 @@ pub struct LineKey { pub kind: PanicKind, pub file: Id[SourceFile], pub at: usiz
 /// Something of the executable that code holds the address of.
 @derive(Copy, Eq)
 pub enum Name {
-    Function { item: Item },
+    Function(item: Item),
     /// The eight bytes that hold the address of a function of the system's library, whose name
     /// is this part of the text.
-    Import { name: Span },
+    Import(name: Span),
     /// The line a panic prints, this part of the text.
-    Line { key: LineKey, line: Span },
+    Line(key: LineKey, line: Span),
     /// The text of a string literal.
-    Text { id: Id[Str] },
+    Text(id: Id[Str]),
     /// The bytes a `comptime` binding computed.
-    Global { id: Id[Global] },
+    Global(id: Id[Global]),
     /// The table of a `dyn` or a `fn`.
-    Table { id: Id[VTable] },
+    Table(id: Id[VTable]),
     /// The block of the library's heap, of the type that `runtime`, `runtime_alloc` or
     /// `runtime_free`, takes a `*mut` to first.
-    HeapState { runtime: Id[Instance] },
+    HeapState(runtime: Id[Instance]),
     /// The words the program's start writes.
     StartData,
 }
@@ -106,7 +106,7 @@ pub fn runtime(
 ) -> Result[Id[Instance], CodegenError] {
     match program.runtime_function(intrinsic) {
         Some(runtime) => Ok(runtime),
-        None => Err(CodegenError.NoRuntime(callee: program.instances[callee].def)),
+        None => Err(CodegenError.NoRuntime(program.instances[callee].def)),
     }
 }
 
@@ -131,7 +131,7 @@ impl Names {
     }
 
     pub fn function(self: &mut Self, item: Item) -> Id[Name] {
-        self.name(Name.Function(item: item))
+        self.name(Name.Function(item))
     }
 
     /// What a call of `callee` on `system` reaches: its own function, or for an external
@@ -146,13 +146,13 @@ impl Names {
             let runtime = runtime(program, callee, intrinsic)?
             // The heap's functions are given the runtime's block too.
             let item = match intrinsic {
-                Intrinsic.HeapAlloc | Intrinsic.HeapFree => Item.Heap(runtime: runtime),
-                _ => Item.Instance(value: runtime),
+                Intrinsic.HeapAlloc | Intrinsic.HeapFree => Item.Heap(runtime),
+                _ => Item.Instance(runtime),
             }
             return Ok(NamedCallee(name: self.function(item), is_import: false))
         }
         if !program.is_extern(callee) {
-            let item = Item.Instance(value: callee)
+            let item = Item.Instance(callee)
             return Ok(NamedCallee(name: self.function(item), is_import: false))
         }
         let callee = program.instances[callee].def
@@ -160,7 +160,7 @@ impl Names {
             System.Macos | System.Windows => Ok(
                 NamedCallee(name: self.import(program.name(callee)), is_import: true),
             ),
-            System.Linux => Err(CodegenError.NoExtern(callee: callee)),
+            System.Linux => Err(CodegenError.NoExtern(callee)),
         }
     }
 
@@ -168,7 +168,7 @@ impl Names {
     pub fn import(self: &mut Self, name: &Str) -> Id[Name] {
         let start = self.text.len()
         self.text.append(name)
-        self.name(Name.Import(name: Span(start: start, end: self.text.len())))
+        self.name(Name.Import(Span(start:, end: self.text.len())))
     }
 
     /// The line a panic of a kind at a place prints.
@@ -176,14 +176,14 @@ impl Names {
         let start = self.text.len()
         self.text.append(panic_line(program, kind, at))
         self.text.append("\n")
-        let line = Span(start: start, end: self.text.len())
-        let key = LineKey(kind: kind, file: at.file, at: at.span.start)
-        let name = self.name(Name.Line(key: key, line: line))
-        NamedText(name: name, len: u64.from(line.end - line.start))
+        let line = Span(start:, end: self.text.len())
+        let key = LineKey(kind:, file: at.file, at: at.span.start)
+        let name = self.name(Name.Line(key:, line:))
+        NamedText(name:, len: u64.from(line.end - line.start))
     }
 
     pub fn text(self: &mut Self, program: &Program, text: Id[Str]) -> NamedText {
         let len = u64.from(program.text(text).len())
-        NamedText(name: self.name(Name.Text(id: text)), len: len)
+        NamedText(name: self.name(Name.Text(text)), len:)
     }
 }

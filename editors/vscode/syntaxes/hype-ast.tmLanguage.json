@@ -305,6 +305,23 @@
           }
         },
         {
+          "match": "^\\s*(?:([a-z_]+)(:) )?(Rest)(?: (.*))?$",
+          "captures": {
+            "1": {
+              "name": "variable.other.property.hype-ast"
+            },
+            "2": {
+              "name": "punctuation.separator.hype-ast"
+            },
+            "3": {
+              "name": "entity.name.type.hype-ast"
+            },
+            "4": {
+              "name": "keyword.operator.hype-ast"
+            }
+          }
+        },
+        {
           "match": "^\\s*(?:([a-z_]+)(:) )?(Unit)(?: (.*))?$",
           "captures": {
             "1": {

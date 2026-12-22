@@ -36,10 +36,10 @@ impl Destroy for Pair {
 // No destructor of its own: its fields' alone.
 struct Quiet { first: Loud, second: Loud }
 
-enum Maybe { Held { loud: Loud }, Empty }
+enum Maybe { Held(loud: Loud), Empty }
 
 fn make(n: i64) -> Loud {
-    Loud(n: n)
+    Loud(n:)
 }
 
 fn read(loud: &Loud) -> i64 {
@@ -106,7 +106,7 @@ fn main() {
     say(read(&make(41)))
     // 51
     {
-        let held = Maybe.Held(loud: Loud(n: 51))
+        let held = Maybe.Held(Loud(n: 51))
         let empty = Maybe.Empty
     }
     // the temporary, then the binding: 62, 61, then 620
@@ -156,13 +156,20 @@ fn main() {
             break
         }
     }
+    // What `..` leaves out of a value taken ends where the arm begins: 182, 180, then 181.
+    {
+        let quiet = Quiet(first: Loud(n: 181), second: Loud(n: 182))
+        match quiet.move() {
+            Quiet(first:, ..) => say(180),
+        }
+    }
 }
 
 // Counts to 3, and refers to `of` as long.
 struct Lent { of: &Loud, at: i64 }
 
 fn lent(of: &Loud) -> Lent {
-    Lent(of: of, at: 0)
+    Lent(of:, at: 0)
 }
 
 impl Iterator for Lent {

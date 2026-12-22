@@ -1,6 +1,6 @@
 struct Point { x: i32, y: f32, tag: &Str }
 
-enum Shape { Dot, Circle { r: f32 } }
+enum Shape { Dot, Circle(r: f32) }
 
 fn take(name: &Str) { }
 

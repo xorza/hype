@@ -36,7 +36,7 @@ pub fn is_deprecated(program: &Program, file: Id[SourceFile], attribute: NodeId)
         _ => { panic("a marker's node is its attribute") },
     }
     let named = match ast.node(value) {
-        Node.Call(callee, args: _) => callee,
+        Node.Call(callee:, ..) => callee,
         _ => value,
     }
     let text = program.files[file].text()
@@ -60,16 +60,16 @@ pub fn read_deprecated(
         }
         let at = program.node_location(file, attribute)
         if let first = first {
-            program.errors.push(SemaError.WrittenTwice(at: at, first: first))
+            program.errors.push(SemaError.WrittenTwice(at:, first:))
             continue
         }
         first = Some(at)
         match deprecated_text(program, file, attribute) {
             Some(text) => {
                 let text = program.symbols.intern(text.as_str())
-                program.deprecated.insert(NodeKey(file: file, node: of), text).drop()
+                program.deprecated.insert(NodeKey(file:, node: of), text).drop()
             },
-            None => program.errors.push(SemaError.DeprecatedForm(at: at)),
+            None => program.errors.push(SemaError.DeprecatedForm(at)),
         }
     }
 }
@@ -82,7 +82,7 @@ fn deprecated_text(program: &Program, file: Id[SourceFile], attribute: NodeId) -
         _ => { panic("a marker's node is its attribute") },
     }
     let args = match ast.node(value) {
-        Node.Call(args, callee: _) => args,
+        Node.Call(args:, ..) => args,
         _ => { return None },
     }
     let items = ast.list(args)
@@ -97,7 +97,7 @@ fn deprecated_text(program: &Program, file: Id[SourceFile], attribute: NodeId) -
     mut text = String.new(program.heap)
     for piece in ast.list(pieces) {
         match ast.node(*piece) {
-            Node.Subst(value: _, spec: _) => { return None },
+            Node.Subst(..) => { return None },
             _ => { },
         }
         let token = ast.first_token(*piece)
@@ -114,7 +114,7 @@ pub fn note_use(program: &mut Program, owner: Id[Def], of: NodeId, name: Id[Str]
     }
     let module = program.file_modules[at.file] else { panic("a name is used in a module") }
     if program.packages[program.modules[module].package].role == Role.Built {
-        program.warnings.push(Deprecated(name: name, text: *text, at: at))
+        program.warnings.push(Deprecated(name:, text: *text, at:))
     }
 }
 
@@ -125,7 +125,7 @@ pub fn warning_diagnostics(program: &Program) -> Vec[Diagnostic] {
         return Vec.new(program.heap)
     }
     mut leaving: Vec[Location] = Vec.new(program.heap)
-    for (key: item, value: _) in &program.deprecated {
+    for (key: item, ..) in &program.deprecated {
         leaving.push(program.node_location(item.file, item.node))
     }
     leaving.push_all(deprecated_blocks(program).as_slice())
@@ -143,7 +143,7 @@ pub fn warning_diagnostics(program: &Program) -> Vec[Diagnostic] {
                         program.heap,
                         "`${program.symbols.text(warning.name)}` is deprecated: ${program.symbols.text(warning.text)}",
                     ),
-                    place: Place.Span(at: warning.at),
+                    place: Place.Span(warning.at),
                     notes: Vec.new(program.heap),
                 ),
             )
@@ -157,14 +157,14 @@ fn deprecated_blocks(program: &Program) -> Vec[Location] {
     mut blocks = Vec.new(program.heap)
     for block in &program.impls {
         let target = match block.of {
-            ImplOf.Ty(target: Lazy.Done(value: Ok(Owner.Adt(def))), mark: _) => def,
-            ImplOf.Trait(header: Lazy.Done(value: Ok(header)), derived: _, safety: _) =>
-                match program.types[self_arg(program, header)] {
-                    TyKind.Adt(def, args: _) => def,
-                    _ => continue,
-                },
-            ImplOf.Ty(mark: _, target: _) | ImplOf.Trait(derived: _, safety: _, header: _) =>
-                continue,
+            ImplOf.Ty(target: Lazy.Done(Ok(Owner.Adt(def))), ..) => def,
+            ImplOf.Trait(header: Lazy.Done(Ok(header)), ..) => match program.types[
+                self_arg(program, header),
+            ] {
+                TyKind.Adt(def:, ..) => def,
+                _ => continue,
+            },
+            ImplOf.Ty(..) | ImplOf.Trait(..) => continue,
         }
         let of = NodeKey(file: program.def_file(target), node: program.defs[target].node)
         if program.deprecated.contains(&of) {

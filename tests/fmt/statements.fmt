@@ -51,7 +51,7 @@ fn more() -> i32 {
     loop {
         break
     }
-    for (i, _) in 0..10 {
+    for (i:, ..) in 0..10 {
         continue
     }
     for x in &things { }
@@ -83,9 +83,16 @@ fn more() -> i32 {
             a_long_value_to_compare_with_it(c, d, e, f, g, h, i) {
         f()
     }
+    let Point(x:, y: mut y, ..) = Point(x:, y: y.x) // short
+    let Point(
+        x: // of the value
+            x,
+        y:, // after it
+    ) = p
+    P(comptime if A { x:, y: } else { x: })
     match shape {
         Shape.Dot => 0,
-        Shape.Box(w, h: 1..2) | Shape.Line => { w * h }, // the box
+        Shape.Box(w:, h: 1..2) | Shape.Line => { w * h }, // the box
         // before the last
 
         _ => {

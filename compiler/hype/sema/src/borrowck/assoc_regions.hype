@@ -65,25 +65,25 @@ fn regions_at(
         return
     }
     if depth < DEPTH_MAX {
-        if let (ty: value, args, regions: written) = through_impl(assocty, program, env) {
+        if let (ty: value, args:, regions: written) = through_impl(assocty, program, env) {
             mut next = first
             declared_regions(program, value, ty, |region, count| {
                 match region {
-                    DeclaredRegion.Param(nth: param) => {
+                    DeclaredRegion.Param(param) => {
                         let regions = &args[param].regions
                         for nth in 0..min(count, regions.len()) {
                             found.push(OfRegion(position: next + nth, region: regions[nth]))
                         }
                     },
-                    DeclaredRegion.Written(hides: _) => {
+                    DeclaredRegion.Written(..) => {
                         for position in next..next + count {
                             for region in &written {
-                                let item = OfRegion(position: position, region: *region)
+                                let item = OfRegion(position:, region: *region)
                                 found.push(item)
                             }
                         }
                     },
-                    DeclaredRegion.Assoc(declared, ty) => {
+                    DeclaredRegion.Assoc(declared:, ty:) => {
                         regions_at(declared, program, ty, args.as_slice(), next, depth + 1, found)
                     },
                     DeclaredRegion.Inferred => panic("an impl's type is declared"),
@@ -96,7 +96,7 @@ fn regions_at(
     for position in first..first + count {
         for arg in env {
             for region in &arg.regions {
-                let item = OfRegion(position: position, region: *region)
+                let item = OfRegion(position:, region: *region)
                 found.push(item)
             }
         }
@@ -111,7 +111,7 @@ fn through_impl(
     env: &[ArgRegions],
 ) -> Option[(ty: Id[TyKind], args: Vec[ArgRegions], regions: Vec[Id[Region]])] {
     let trait_def = match program.defs[assocty.item].parent {
-        Parent.Trait(def: trait_def) => trait_def,
+        Parent.Trait(trait_def) => trait_def,
         _ => { panic("an associated type is a trait's") },
     }
     mut given: Vec[&ArgRegions] = Vec.new(program.heap)
@@ -122,7 +122,7 @@ fn through_impl(
                 _ => return None,
             },
             Arg.Value(value) => match program.values[value] {
-                Value.Param(index, name: _, ty: _) => index,
+                Value.Param(index:, ..) => index,
                 _ => return None,
             },
         }
@@ -132,24 +132,24 @@ fn through_impl(
     for given in &given {
         target.push(given.arg)
     }
-    let (block, args: bindings) = match_impl(program, trait_def, target.as_slice())?
+    let (block:, args: bindings) = match_impl(program, trait_def, target.as_slice())?
     let name = program.defs[assocty.item].name
-    let item = program.impl_items.get(&ImplItemKey(block: block, name: name))?
+    let item = program.impl_items.get(&ImplItemKey(block:, name:))?
     let value = (match (*program.assoc_values.get(item)?) {
         Ok(value) => Some(value),
         Err(_) => None,
     })?
     mut args: Vec[ArgRegions] = Vec.new(program.heap)
     for arg in bindings.move() {
-        args.push(ArgRegions(arg: arg, regions: Vec.new(program.heap), lent: Vec.new(program.heap)))
+        args.push(ArgRegions(arg:, regions: Vec.new(program.heap), lent: Vec.new(program.heap)))
     }
     mut written = Vec.new(program.heap)
     let header = program.impls[block].header()?
     for nth in 0..program.args.get(header.args).len() {
         let declared = program.args.get(header.args)[nth]
         let given = &given[nth]
-        let (declared, ty) = match (declared: declared, arg: given.arg) {
-            (declared: Arg.Ty(ty: declared), arg: Arg.Ty(ty)) => (declared: declared, ty: ty),
+        let (declared:, ty:) = match (declared:, arg: given.arg) {
+            (declared: Arg.Ty(declared), arg: Arg.Ty(ty)) => (declared:, ty:),
             _ => { continue },
         }
         mut next = 0_usize
@@ -157,13 +157,13 @@ fn through_impl(
             let end = next + count
             let run = &given.regions.as_slice()[next..end]
             match region {
-                DeclaredRegion.Param(nth: param) => {
+                DeclaredRegion.Param(param) => {
                     let slot = &mut args[param].regions
                     slot.clear()
                     slot.push_all(run)
                 },
-                DeclaredRegion.Written(hides: _) => written.push_all(run),
-                DeclaredRegion.Assoc(declared: _, ty: _) | DeclaredRegion.Inferred => {
+                DeclaredRegion.Written(..) => written.push_all(run),
+                DeclaredRegion.Assoc(..) | DeclaredRegion.Inferred => {
                     panic("an impl's header holds no associated type")
                 },
             }

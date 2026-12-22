@@ -37,11 +37,11 @@ impl Escape {
     }
 
     fn unknown(end: usize) -> Escape {
-        Escape(end: end, value: Err(SyntaxErrorKind.UnknownEscape))
+        Escape(end:, value: Err(SyntaxErrorKind.UnknownEscape))
     }
 
     fn invalid(end: usize) -> Escape {
-        Escape(end: end, value: Err(SyntaxErrorKind.InvalidEscape))
+        Escape(end:, value: Err(SyntaxErrorKind.InvalidEscape))
     }
 
     /// `\xNN`, from after the `x`: two hex digits that give an ASCII character, as a larger byte
@@ -68,7 +68,7 @@ impl Escape {
             return Escape.invalid(end)
         }
         match char.checked_from(digits.value) {
-            Some(c) => Escape(end: end, value: Ok(c)),
+            Some(c) => Escape(end:, value: Ok(c)),
             None => Escape.invalid(end),
         }
     }
@@ -116,7 +116,7 @@ fn a_text_is_its_characters_with_each_escape_read(heap: Heap) {
         (text: "\\\\", read: ">\\"),
         (text: "a\\n\\\"b\\u{e9} {x} $5 \\\${y}\\x41", read: ">a\n\"bé {x} $5 \${y}A"),
     ]
-    for (text, read) in &cases {
+    for (text:, read:) in &cases {
         mut out = String.from(heap, ">")
         unescape(*text, &mut out)
         assert_eq(out.as_str(), *read)
@@ -145,7 +145,7 @@ fn every_escape_gives_its_character() {
         (text: "\\u{10ffff}", c: '\u{10ffff}'),
         (text: "\\u{00E9}", c: 'é'),
     ]
-    for (text, c) in &cases {
+    for (text:, c:) in &cases {
         let escape = Escape.scan(*text, 0)
         assert_eq(escape.value, Ok(*c))
         assert_eq(escape.end, text.len())
@@ -164,7 +164,7 @@ fn a_wrong_escape_ends_where_its_form_does() {
         (text: "\\\nn", end: 1),
         (text: "\\\r\n", end: 1),
     ]
-    for (text, end) in &unknown {
+    for (text:, end:) in &unknown {
         let escape = Escape.scan(*text, 0)
         assert_eq(escape.value, Err(SyntaxErrorKind.UnknownEscape))
         assert_eq(escape.end, *end)
@@ -188,7 +188,7 @@ fn a_wrong_escape_ends_where_its_form_does() {
         (text: "\\u{d800}", end: 8),
         (text: "\\u{110000}", end: 10),
     ]
-    for (text, end) in &invalid {
+    for (text:, end:) in &invalid {
         let escape = Escape.scan(*text, 0)
         assert_eq(escape.value, Err(SyntaxErrorKind.InvalidEscape))
         assert_eq(escape.end, *end)

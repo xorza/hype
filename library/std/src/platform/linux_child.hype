@@ -66,7 +66,7 @@ pub fn start(command: &Command, streams: Option[Array[i32, 3]]) -> Result[Starte
             Some(folder) => folder.as_slice().as_ptr().address(),
             None => 0,
         },
-        streams: streams,
+        streams:,
         failed: 0,
     )
     unsafe { begin(&mut task) }
@@ -89,7 +89,7 @@ pub fn new_pipe() -> Result[Pipe, IoError] {
     let at: *mut Array[i32, 2] = &mut ends
     result(unsafe { syscall(PIPE2, at.address(), O_CLOEXEC, 0, 0, 0, 0) })?.drop()
     match past_streams(ends[1]) {
-        Ok(to) => Ok(Pipe(from: ends[0], to: to)),
+        Ok(to) => Ok(Pipe(from: ends[0], to:)),
         Err(why) => {
             close(ends[0])
             Err(why)
@@ -112,7 +112,7 @@ fn past_streams(file: i32) -> Result[i32, IoError] {
 unsafe fn begin(task: &mut Task) -> Result[Started, IoError] {
     unsafe {
         // The two do not share a stack: what one writes there the other would read.
-        let stack = map(STACK) else { return Err(IoError.Other(code: 12)) }
+        let stack = map(STACK) else { return Err(IoError.Other(12)) }
         let top: *mut *mut u8 = stack.add(STACK - 16).cast()
         let argument: *mut Task = task
         top.write(argument.cast())
@@ -122,7 +122,7 @@ unsafe fn begin(task: &mut Task) -> Result[Started, IoError] {
         unmap(stack, STACK)
         let process = i64.from(result(given)?)
         if task.failed == 0 {
-            return Ok(Started(process: process, end: end[0]))
+            return Ok(Started(process:, end: end[0]))
         }
         close(end[0])
         wait(process)?.drop()

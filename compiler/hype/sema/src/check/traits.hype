@@ -56,7 +56,7 @@ pub fn trait_method(
     // A parameter has the functions of its bounds, and a `dyn` those of its trait, and
     // of every trait each builds on.
     let held = match program.types[ty] {
-        TyKind.Param(param: _) | TyKind.Assoc(assoc: _) => Some(bounds.move()),
+        TyKind.Param(..) | TyKind.Assoc(..) => Some(bounds.move()),
         TyKind.Dyn(dyn_ty) => Some(Vec.from(checker.heap, [dyn_trait_ref(program, ty, dyn_ty)])),
         _ => if is_bound { Some(bounds.move()) } else { None },
     }
@@ -78,7 +78,7 @@ pub fn trait_method(
             supertraits(program, next, &mut open)
         }
     } else {
-        for (def, block) in &program.trait_impls {
+        for (def:, block:) in &program.trait_impls {
             // An effect's operations are called through its name alone.
             if !is_effect(program, *def) &&
                     has_function(program, *def, symbol) &&
@@ -95,7 +95,7 @@ pub fn trait_method(
                     has_function(program, def, symbol) &&
                     !found.iter().any(|candidate| candidate.def == def) &&
                     is_in_scope(program, module_id, def) {
-                found.push(Candidate(def: def, args: None))
+                found.push(Candidate(def:, args: None))
             }
         }
     }
@@ -104,13 +104,7 @@ pub fn trait_method(
         let at = checker.names.at_token(name)
         let first = checker.names.program.def_location(first.def)
         let second = checker.names.program.def_location(second.def)
-        return Some(
-            Err(
-                checker.names.error(
-                    SemaError.MethodAmbiguous(at: at, first: first, second: second),
-                ),
-            ),
-        )
+        return Some(Err(checker.names.error(SemaError.MethodAmbiguous(at:, first:, second:))))
     }
     let def = *(checker.names.program.trait_items.get(&MemberKey(def: first.def, name: symbol)) else
         { panic("a candidate has the method") })
@@ -124,12 +118,12 @@ pub fn trait_method(
         checker.arg_stack.push_all(args.as_slice())
         Ok(Inference.NothingLeft)
     } else {
-        checker.arg_stack.push(Arg.Ty(ty: ty))
+        checker.arg_stack.push(Arg.Ty(ty))
         let rest = Run.new(trait_params.start() + 1, trait_params.end())
         push_args(checker, first.def, rest, None, node)
     }
     Some(match own_args(checker, def, mark, inference, node) {
-        Ok(args) => Ok((def: def, args: args)),
+        Ok(args) => Ok((def:, args:)),
         Err(reported) => Err(reported),
     })
 }
@@ -144,7 +138,7 @@ pub fn has_bound_method(checker: &mut Checker, ty: Id[TyKind], name: Id[Str]) ->
     let program = &mut *checker.names.program
     for _ in 0..SOLVE_DEPTH_MAX {
         let next = open.pop() else { return false }
-        if let item = program.trait_items.get(&MemberKey(def: next.def, name: name)) {
+        if let item = program.trait_items.get(&MemberKey(def: next.def, name:)) {
             if program.defs[*item].kind == DefKind.Fn {
                 return true
             }
@@ -192,8 +186,8 @@ pub fn trait_call(
         Some(def) => (checker.names.program.defs[def].kind == DefKind.Fn).then(|| def),
         None => None,
     }) else {
-        let of = FieldsOwner.Def(def: trait_def)
-        fail checker.names.error(SemaError.NoMethod(of: of, at: at))
+        let of = FieldsOwner.Def(trait_def)
+        fail checker.names.error(SemaError.NoMethod(of:, at:))
     }
     checker.names.used(def, at)
     let params = checker.names.program.generics[trait_def]
@@ -224,7 +218,7 @@ pub fn trait_call(
         Err(reported) => Err(reported),
     }
     match own_args(checker, def, mark, inference, node) {
-        Ok(args) => Ok((def: def, args: args)),
+        Ok(args) => Ok((def:, args:)),
         Err(reported) => Err(reported),
     }
 }
@@ -269,7 +263,7 @@ fn own_args(
 /// the body's types are known.
 pub fn oblige(checker: &mut Checker, def: Id[Def], args: Id[[Arg]], node: NodeId) {
     for nth in checker.names.program.bounds[def] {
-        checker.obligations.push(Obligation(bound: nth, callee: def, args: args, node: node))
+        checker.obligations.push(Obligation(bound: nth, callee: def, args:, node:))
     }
 }
 
@@ -294,7 +288,7 @@ pub fn settle_obligations(checker: &mut Checker) {
         )
         // A trait's function is bound by its trait first, which the goal names.
         let is_own_trait = (match program.defs[obligation.callee].parent {
-            Parent.Trait(def: _) => true,
+            Parent.Trait(..) => true,
             _ => false,
         }) &&
             program.bounds[obligation.callee].start() == obligation.bound
@@ -327,7 +321,7 @@ pub fn settle_obligations(checker: &mut Checker) {
 /// Notes that a value of `ty` is taken at `node` as one of a type that says `threads`.
 pub fn crosses(checker: &mut Checker, ty: Id[TyKind], threads: ThreadMarks, node: NodeId) {
     if threads != NO_THREADS {
-        checker.crossings.push(Crossing(ty: ty, threads: threads, node: node))
+        checker.crossings.push(Crossing(ty:, threads:, node:))
     }
 }
 
@@ -335,7 +329,7 @@ pub fn crosses(checker: &mut Checker, ty: Id[TyKind], threads: ThreadMarks, node
 pub fn settle_crossings(checker: &mut Checker) {
     let env = checker.names.env()
     for nth in 0..checker.crossings.len() {
-        let Crossing(ty, threads, node) = checker.crossings[nth]
+        let Crossing(ty:, threads:, node:) = checker.crossings[nth]
         let ty = checker.resolved(ty)
         let listed = [ThreadTrait.Send, ThreadTrait.Sync]
         for which in &listed {
@@ -360,7 +354,7 @@ pub fn settle_crossings(checker: &mut Checker) {
 
 /// Whether the trait `def` has a function `name`.
 fn has_function(program: &Program, def: Id[Def], name: Id[Str]) -> bool {
-    match program.trait_items.get(&MemberKey(def: def, name: name)) {
+    match program.trait_items.get(&MemberKey(def:, name:)) {
         Some(item) => program.defs[*item].kind == DefKind.Fn,
         None => false,
     }
@@ -371,9 +365,9 @@ fn is_in_scope(program: &Program, module: Id[Module], def: Id[Def]) -> bool {
     if program.defs[def].module == module {
         return true
     }
-    for (key: _, value: import) in &program.modules[module].imports {
+    for (value: import, ..) in &program.modules[module].imports {
         match import.target {
-            Ok(Entity.Def(def: found)) => if found == def { return true },
+            Ok(Entity.Def(found)) => if found == def { return true },
             _ => { },
         }
     }

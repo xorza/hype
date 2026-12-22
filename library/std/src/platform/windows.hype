@@ -112,7 +112,7 @@ fn new_wide(bytes: &[u8]) -> Wide {
         unsafe { start.add(len).write(unit) }
         len += 1
     }
-    Wide(start: start, len: len, size: size)
+    Wide(start:, len:, size:)
 }
 
 impl Wide {
@@ -520,7 +520,7 @@ pub fn error(code: u32) -> IoError {
         206 => IoError.InvalidPath,
         232 => IoError.BrokenPipe,
         267 => IoError.NotAFolder,
-        _ => IoError.Other(code: i32.wrapping_from(code)),
+        _ => IoError.Other(i32.wrapping_from(code)),
     }
 }
 

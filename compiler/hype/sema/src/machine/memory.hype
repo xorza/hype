@@ -76,9 +76,9 @@ pub struct Pointer { base: Base, life: u64, pub offset: u64 }
 @derive(Copy, Eq)
 enum Base {
     /// The program's data or a call's local.
-    Stack { value: Id[Allocation] },
+    Stack(value: Id[Allocation]),
     /// A block of the heap.
-    Heap { value: Id[Allocation] },
+    Heap(value: Id[Allocation]),
     /// None: a number read as a pointer, its offset the number, which points to values of no
     /// byte alone, as Rust's
     /// [`without_provenance`](https://doc.rust-lang.org/std/ptr/fn.without_provenance.html).
@@ -279,7 +279,7 @@ impl Memory {
     pub fn start(self: &Self, allocation: Id[Allocation]) -> Pointer {
         assert_lt(allocation.index(), self.live_count)
         let life = self.allocations[allocation.index()].life
-        Pointer(base: Base.Stack(value: allocation), life: life, offset: 0)
+        Pointer(base: Base.Stack(allocation), life:, offset: 0)
     }
 
     /// Begins a block of the heap of `layout`, none of its bytes set, where the heap has
@@ -310,7 +310,7 @@ impl Memory {
         block.pointers.clear()
         block.align = layout.align
         block.life = life
-        Ok(Pointer(base: Base.Heap(value: id), life: life, offset: 0))
+        Ok(Pointer(base: Base.Heap(id), life:, offset: 0))
     }
 
     /// Ends the block of the heap `at` is the start of, which [`heap_alloc`] began with
@@ -320,7 +320,7 @@ impl Memory {
     pub fn heap_free(self: &mut Self, at: Pointer, layout: Layout) -> Result[(), Undefined] {
         self.range(at, 0)?.drop()
         let id = match at.base {
-            Base.Heap(value: id) => id,
+            Base.Heap(id) => id,
             _ => { fail Undefined.FreeMismatch },
         }
         let block = &self.heap[id.index()]
@@ -342,16 +342,16 @@ impl Memory {
     /// The allocation `base` names, live or not.
     fn allocation(self: &Self, base: Base) -> &Allocation {
         match base {
-            Base.Stack(value: id) => &self.allocations[id.index()],
-            Base.Heap(value: id) => &self.heap[id.index()],
+            Base.Stack(id) => &self.allocations[id.index()],
+            Base.Heap(id) => &self.heap[id.index()],
             Base.Number => &self.nowhere,
         }
     }
 
     fn allocation_mut(self: &mut Self, base: Base) -> &mut Allocation {
         match base {
-            Base.Stack(value: id) => &mut self.allocations[id.index()],
-            Base.Heap(value: id) => &mut self.heap[id.index()],
+            Base.Stack(id) => &mut self.allocations[id.index()],
+            Base.Heap(id) => &mut self.heap[id.index()],
             Base.Number => &mut self.nowhere,
         }
     }
@@ -374,8 +374,8 @@ impl Memory {
     fn range(self: &Self, at: Pointer, size: u64) -> Result[Run, Undefined] {
         // A stack's allocation past the live ones keeps the life it ended in.
         let is_live = match at.base {
-            Base.Stack(value: id) => id.index() < self.live_count,
-            Base.Heap(value: _) => true,
+            Base.Stack(id) => id.index() < self.live_count,
+            Base.Heap(..) => true,
             Base.Number => if size == 0 {
                 return Ok(Run.new(0, 0))
             } else {
@@ -454,7 +454,7 @@ impl Memory {
             Step.Forward => at.offset + bytes,
             Step.Back => at.offset - bytes,
         }
-        Ok(Pointer(offset: offset, base: at.base, life: at.life))
+        Ok(Pointer(offset:, base: at.base, life: at.life))
     }
 
     /// How many bytes `pointer` is past `origin`, both in one live allocation's life.
@@ -576,7 +576,7 @@ impl Memory {
         for pointer in &self.allocation(from.base).pointers {
             if pointer.at >= from.offset && pointer.at + POINTER_SIZE <= end {
                 let at = pointer.at - from.offset + to.offset
-                carried.push(Written(at: at, to: pointer.to))
+                carried.push(Written(at:, to: pointer.to))
             }
         }
         if from.base == to.base {
@@ -598,7 +598,7 @@ impl Memory {
 
 /// Of a value of `size` bytes aligned to one.
 fn of_bytes(size: u64) -> Layout {
-    Layout(size: size, align: 1)
+    Layout(size:, align: 1)
 }
 
 /// One more allocation of a memory, of `size` bytes.
@@ -630,7 +630,7 @@ fn a_value_is_read_as_written_low_byte_first(heap: Heap) {
         (at: 0, size: 0, bits: 0),
         (at: 16, size: 0, bits: 0),
     ]
-    for (at, size, bits) in &cases {
+    for (at:, size:, bits:) in &cases {
         assert_eq(memory.read(place_in(&memory, a, *at), *size), Ok(*bits))
     }
 }
@@ -785,7 +785,7 @@ fn a_pointer_moves_inside_its_allocation_and_to_its_end(heap: Heap) {
         (from: 4, bytes: None, step: Step.Forward, to: None),
         (from: 4, bytes: Some(0xffff_ffff_ffff_ffff), step: Step.Forward, to: None),
     ]
-    for (from, bytes, step, to) in &cases {
+    for (from:, bytes:, step:, to:) in &cases {
         let moved = memory.moved(place_in(&memory, a, *from), *bytes, *step)
         assert(moved == match *to {
             Some(to) => Ok(place_in(&memory, a, to)),

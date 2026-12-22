@@ -11,7 +11,7 @@ fn second() -> Result[(), i64] { }
 fn third() { }
 //- fmt
 @lang(result)
-pub enum Result[T, E] { Ok { value: T }, Err { error: E } }
+pub enum Result[T, E] { Ok(value: T), Err(error: E) }
 
 @lang(show)
 @unsized
@@ -25,16 +25,16 @@ pub struct Fmt { pieces: &[Piece] }
 
 @lang(piece)
 pub enum Piece {
-    Text { value: &Str, width: usize },
-    Signed { value: i64, width: usize },
-    Unsigned { value: u64, width: usize },
-    Hex { value: u64, width: usize },
-    F32 { value: f32, width: usize },
-    F64 { value: f64, width: usize },
-    Fixed { value: f64, width: usize, precision: usize },
-    Bool { value: bool, width: usize },
-    Char { value: char, width: usize },
-    Value { value: &dyn Show },
+    Text(value: &Str, width: usize),
+    Signed(value: i64, width: usize),
+    Unsigned(value: u64, width: usize),
+    Hex(value: u64, width: usize),
+    F32(value: f32, width: usize),
+    F64(value: f64, width: usize),
+    Fixed(value: f64, width: usize, precision: usize),
+    Bool(value: bool, width: usize),
+    Char(value: char, width: usize),
+    Value(value: &dyn Show),
 }
 
 @lang(show_piece)

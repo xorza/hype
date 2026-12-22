@@ -9,17 +9,17 @@ struct File { fd: i64 }
 
 impl File {
     fn open(fd: i64) -> File {
-        File(fd: fd)
+        File(fd:)
     }
     // Taken apart in its module, which closes it.
     fn close(self: Self)
             uses impl Out {
-        let File(fd) = self
+        let File(fd:) = self
         print(fd)
     }
 }
 
-enum Maybe { Open { file: File }, Shut }
+enum Maybe { Open(file: File), Shut }
 
 fn shut(maybe: Maybe)
         uses impl Out {
@@ -35,6 +35,6 @@ fn main()
     defer first.close()
     let second = File.open(2)
     second.close()
-    shut(Maybe.Open(file: File.open(3)))
+    shut(Maybe.Open(File.open(3)))
     shut(Maybe.Shut)
 }

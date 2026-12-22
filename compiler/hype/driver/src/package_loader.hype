@@ -66,8 +66,8 @@ pub fn load(
         )
     }
     mut loader = PackageLoader(
-        heap: heap,
-        program: program,
+        heap:,
+        program:,
         built: folders.move(),
         loaded: Map.new(heap),
         workspaces: Map.new(heap),
@@ -159,7 +159,7 @@ impl PackageLoader {
         let manifest = package_files.read(heap, package_files.manifest(heap, shown))?
         let workspace = self.workspace_of(&folder)?
         let is_built = self.built.iter().any(|built| built.real == folder.real)
-        let (workspace, file) = match workspace.move() {
+        let (workspace:, file:) = match workspace.move() {
             Some(workspace) => (
                 workspace: Some(workspace.shown.move()),
                 file: Some(workspace.file),
@@ -181,7 +181,7 @@ impl PackageLoader {
             self.program.add_module(id, names.as_slice(), file.move()).drop()
         }
         self.loaded.insert(String.from(heap, folder.real.as_str()), id).drop()
-        Ok(Open(id: id, shown: folder.shown.move(), workspace: workspace.move(), next: 0))
+        Ok(Open(id:, shown: folder.shown.move(), workspace: workspace.move(), next: 0))
     }
 
     /// The workspace that lists `package`: the nearest one, where that one does.
@@ -206,7 +206,7 @@ impl PackageLoader {
                 let folder = folder_at(heap, up.as_str())?
                 let path = package_files.workspace(heap, folder.shown.as_str())
                 let file = self.program.add_workspace(package_files.read(heap, path.move())?)
-                let read = WorkspaceFolder(shown: folder.shown.move(), file: file)
+                let read = WorkspaceFolder(shown: folder.shown.move(), file:)
                 self.workspaces.insert(real.move(), read.copy(heap)).drop()
                 read.move()
             },

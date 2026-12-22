@@ -67,10 +67,10 @@ pub struct Buffers {
 /// What a call jumps to.
 @derive(Copy)
 enum Callable {
-    Named { callee: NamedCallee },
+    Named(callee: NamedCallee),
     /// The function in this slot of the table that the second word of the first argument, a
     /// reference to a `dyn`, is the address of.
-    Slot { slot: usize },
+    Slot(slot: usize),
 }
 
 /// Two scalars in registers.
@@ -78,7 +78,7 @@ enum Callable {
 struct InRegs { first: Scalar, first_reg: Reg, second: Scalar, second_reg: Reg }
 
 /// An `usize` as it is held.
-comptime USIZE: Scalar = Scalar.Int(ty: IntType.Usize)
+comptime USIZE: Scalar = Scalar.Int(IntType.Usize)
 
 impl Buffers {
     pub fn new(heap: Heap) -> Self {
@@ -129,8 +129,8 @@ impl[M: MacroAssembler] Emitter[M] {
             self.asm.code_mut().bind(label)
             for nth in block.statements {
                 // A local has its slot of the frame for the whole call.
-                let (place, value) = match mir.statements[nth] {
-                    Statement.Assign(place, value) => (place: place, value: value),
+                let (place:, value:) = match mir.statements[nth] {
+                    Statement.Assign(place:, value:) => (place:, value:),
                     _ => continue,
                 }
                 let node = mir.nodes[nth]
@@ -139,7 +139,7 @@ impl[M: MacroAssembler] Emitter[M] {
                 self.assign(place, value, node)
             }
             let is_goto = match block.terminator {
-                Terminator.Goto(block: _) => true,
+                Terminator.Goto(..) => true,
                 _ => false,
             }
             // A jump is no step of the program: it is of the one before, where one is.
@@ -147,12 +147,10 @@ impl[M: MacroAssembler] Emitter[M] {
                 self.row(block.node)
             }
             is_placed = match block.terminator {
-                Terminator.Call(next, callee: _, args: _, dest: _) |
-                Terminator.Drop(next, place: _) |
-                Terminator.Assert(next, cond: _, kind: _) => next.index() == id.index() + 1,
-                Terminator.Goto(block: _) |
-                Terminator.Switch(value: _, cases: _, otherwise: _) |
-                Terminator.Return => false,
+                Terminator.Call(next:, ..) |
+                Terminator.Drop(next:, ..) |
+                Terminator.Assert(next:, ..) => next.index() == id.index() + 1,
+                Terminator.Goto(..) | Terminator.Switch(..) | Terminator.Return => false,
             }
             self.terminator(block.terminator, block.node)?
         }
@@ -213,21 +211,19 @@ impl[M: MacroAssembler] Emitter[M] {
                     // An effect's implementation of no bytes is passed no address: the
                     // reference is to where one could be.
                     let ty = mir.locals[param].ty
-                    if repr(program, ty) == Repr.Scalar(value: Scalar.Pointer) {
+                    if repr(program, ty) == Repr.Scalar(Scalar.Pointer) {
                         let layout = layout_of(program, program.pointee(ty))
                         self.asm.mov_imm(self.parts.lhs, layout.align)
                         self.asm.store(Width.X, self.parts.lhs, to)
                     }
                 },
-                Passed.Scalar(scalar, loc) => self.param(scalar.size(), loc, to),
-                Passed.Pair(first, first_loc, second, second_loc) => {
+                Passed.Scalar(scalar:, loc:) => self.param(scalar.size(), loc, to),
+                Passed.Pair(first:, first_loc:, second:, second_loc:) => {
                     self.param(first.size(), first_loc, to)
                     self.param(second.size(), second_loc, second_of(to))
                 },
-                Passed.Copied(pointer, copy_at: _, size: _) => self.param(8, pointer, to),
-                Passed.Variadic(loc: _) => {
-                    panic("no function of the program's own is variadic")
-                },
+                Passed.Copied(pointer:, ..) => self.param(8, pointer, to),
+                Passed.Variadic(..) => { panic("no function of the program's own is variadic") },
             }
         }
     }
@@ -236,7 +232,7 @@ impl[M: MacroAssembler] Emitter[M] {
     fn param(self: &mut Self, size: u64, loc: ArgLoc, to: Mem) {
         let value = match loc {
             ArgLoc.Integer(nth) => self.parts.hype.integers[nth],
-            ArgLoc.Float(nth, ty) => {
+            ArgLoc.Float(nth:, ty:) => {
                 self.asm.float_from_argument(nth, ty)
                 self.parts.lhs
             },
@@ -252,7 +248,7 @@ impl[M: MacroAssembler] Emitter[M] {
 
     /// The slot at a number of bytes above the stack pointer.
     fn slot(self: &Self, offset: u64) -> Mem {
-        Mem(base: self.parts.sp, offset: offset)
+        Mem(base: self.parts.sp, offset:)
     }
 
     /// Loads the 8 bytes at an address.
@@ -278,13 +274,13 @@ impl[M: MacroAssembler] Emitter[M] {
         mut ty = mir.locals[place.local].ty
         for projection in mir.projection(place) {
             match *projection {
-                Projection.Field(value: field) => {
+                Projection.Field(field) => {
                     let field = field_slot(program, ty, field)
                     // Inside a value, whose size is bounded.
                     mem.offset += field.offset
                     ty = field.ty
                 },
-                Projection.VariantField(variant, field) => {
+                Projection.VariantField(variant:, field:) => {
                     let field = variant_field_slot(program, ty, variant, field)
                     mem.offset += field.offset
                     ty = field.ty
@@ -297,11 +293,11 @@ impl[M: MacroAssembler] Emitter[M] {
                     self.load_word(scratch, mem)
                     mem = Mem(base: scratch, offset: 0)
                 },
-                Projection.Index(value: index) => {
+                Projection.Index(index) => {
                     ty = elem(program, ty)
                     mem = self.advance(mem, index, ty, scratch)
                 },
-                Projection.Range(start, end) => {
+                Projection.Range(start:, end:) => {
                     let elem = elem(program, ty)
                     mem = self.advance(mem, start, elem, scratch)
                     let end = self.local_slot(end)
@@ -311,7 +307,7 @@ impl[M: MacroAssembler] Emitter[M] {
                 },
             }
         }
-        (mem: mem, ty: ty)
+        (mem:, ty:)
     }
 
     /// The address `scratch` holds of the value of the type `elem` at the position a local
@@ -335,7 +331,7 @@ impl[M: MacroAssembler] Emitter[M] {
     fn local_slot(self: &Self, local: Id[Local]) -> Mem {
         match self.frame.home(local) {
             Home.Direct(at) => self.slot(at),
-            Home.Indirect(at: _) => {
+            Home.Indirect(..) => {
                 panic("a position is a local of its own, which is no parameter")
             },
         }
@@ -347,7 +343,7 @@ impl[M: MacroAssembler] Emitter[M] {
         let extension = match scalar {
             Scalar.Unit => return,
             Scalar.Int(ty) => Extension.of(ty),
-            Scalar.Bool | Scalar.Char | Scalar.Float(ty: _) | Scalar.Pointer => Extension.Zero,
+            Scalar.Bool | Scalar.Char | Scalar.Float(..) | Scalar.Pointer => Extension.Zero,
         }
         self.asm.load(Width.of(scalar.size()), extension, rt, mem)
     }
@@ -369,9 +365,9 @@ impl[M: MacroAssembler] Emitter[M] {
                 }
                 scalar
             },
-            Operand.Global(global: _) => { panic("a comptime value of bytes fits no register") },
-            Operand.Copy(value: place) | Operand.Move(value: place) => {
-                let (mem, ty) = self.place(place, self.parts.from)
+            Operand.Global(..) => { panic("a comptime value of bytes fits no register") },
+            Operand.Copy(place) | Operand.Move(place) => {
+                let (mem:, ty:) = self.place(place, self.parts.from)
                 let scalar = scalar_repr(self.program, ty)
                 self.load_scalar(scalar, rt, mem)
                 scalar
@@ -391,23 +387,18 @@ impl[M: MacroAssembler] Emitter[M] {
                 let text = self.names.text(self.program, text)
                 self.asm.address_of(first_reg, text.name)
                 self.asm.mov_imm(second_reg, text.len)
-                InRegs(
-                    first: Scalar.Pointer,
-                    first_reg: first_reg,
-                    second: USIZE,
-                    second_reg: second_reg,
-                )
+                InRegs(first: Scalar.Pointer, first_reg:, second: USIZE, second_reg:)
             },
-            Operand.Global(global: _) => { panic("a comptime value of bytes is no pair") },
-            Operand.Copy(value: place) | Operand.Move(value: place) => {
-                let (mem, ty) = self.place(place, self.parts.from)
-                let (first, second) = match repr(self.program, ty) {
-                    Repr.Pair(first, second) => (first: first, second: second),
+            Operand.Global(..) => { panic("a comptime value of bytes is no pair") },
+            Operand.Copy(place) | Operand.Move(place) => {
+                let (mem:, ty:) = self.place(place, self.parts.from)
+                let (first:, second:) = match repr(self.program, ty) {
+                    Repr.Pair(first:, second:) => (first:, second:),
                     _ => { panic("the operand is a pair") },
                 }
                 self.load_scalar(first, first_reg, mem)
                 self.load_scalar(second, second_reg, second_of(mem))
-                InRegs(first: first, first_reg: first_reg, second: second, second_reg: second_reg)
+                InRegs(first:, first_reg:, second:, second_reg:)
             },
         }
     }
@@ -437,12 +428,12 @@ impl[M: MacroAssembler] Emitter[M] {
     fn operand_address(self: &mut Self, operand: Operand) {
         let from = self.parts.from
         match operand {
-            Operand.Const(value: _) => { panic("a struct is no constant") },
+            Operand.Const(..) => { panic("a struct is no constant") },
             Operand.Global(global) => {
-                let datum = self.names.name(Name.Global(id: global))
+                let datum = self.names.name(Name.Global(global))
                 self.asm.address_of(from, datum)
             },
-            Operand.Copy(value: place) | Operand.Move(value: place) => {
+            Operand.Copy(place) | Operand.Move(place) => {
                 let mem = self.place(place, from).mem
                 self.asm.address(from, mem)
             },
@@ -452,12 +443,12 @@ impl[M: MacroAssembler] Emitter[M] {
     /// Writes an operand of the type `ty` to a place, `inside` bytes into it.
     fn write(self: &mut Self, place: Place, inside: u64, ty: Id[TyKind], operand: Operand) {
         match repr(self.program, ty) {
-            Repr.Scalar(value: scalar) => {
+            Repr.Scalar(scalar) => {
                 self.operand(operand, self.parts.lhs).drop()
                 let to = self.inside(place, inside)
                 self.store_scalar(scalar, self.parts.lhs, to)
             },
-            Repr.Pair(first: _, second: _) => {
+            Repr.Pair(..) => {
                 let regs = self.pair(operand, self.parts.lhs, self.parts.rhs)
                 let to = self.inside(place, inside)
                 self.store_pair(regs, to)
@@ -484,11 +475,11 @@ impl[M: MacroAssembler] Emitter[M] {
         let lhs = self.parts.lhs
         let rhs = self.parts.rhs
         let scalar = match value {
-            Rvalue.Use(value: operand) => {
+            Rvalue.Use(operand) => {
                 self.write(place, 0, mir.place_ty(program, place), operand)
                 return
             },
-            Rvalue.Aggregate(ty, fields) => {
+            Rvalue.Aggregate(ty:, fields:) => {
                 let operands = mir.operands(fields)
                 for nth in 0..operands.len() {
                     let field = field_slot(program, ty, nth)
@@ -497,10 +488,10 @@ impl[M: MacroAssembler] Emitter[M] {
                 return
             },
             // The tag, then the variant's fields: the bytes of the others stay as they were.
-            Rvalue.Variant(ty, variant, fields) => {
+            Rvalue.Variant(ty:, variant:, fields:) => {
                 self.asm.mov_imm(lhs, u64.from(variant))
                 let to = self.place(place, self.parts.to).mem
-                self.store_scalar(Scalar.Int(ty: tag(program, ty)), lhs, to)
+                self.store_scalar(Scalar.Int(tag(program, ty)), lhs, to)
                 let operands = mir.operands(fields)
                 for nth in 0..operands.len() {
                     let field = variant_field_slot(program, ty, variant, nth)
@@ -508,30 +499,30 @@ impl[M: MacroAssembler] Emitter[M] {
                 }
                 return
             },
-            Rvalue.Discriminant(value: of) => {
-                let (mem: from, ty) = self.place(of, self.parts.from)
-                let tag = Scalar.Int(ty: tag(program, ty))
+            Rvalue.Discriminant(of) => {
+                let (mem: from, ty:) = self.place(of, self.parts.from)
+                let tag = Scalar.Int(tag(program, ty))
                 self.load_scalar(tag, lhs, from)
                 tag
             },
-            Rvalue.Binary(op, lhs: first, rhs: second) => {
+            Rvalue.Binary(op:, lhs: first, rhs: second) => {
                 let scalar = self.operand(first, lhs)
                 self.operand(second, rhs).drop()
                 self.asm.binary(op, scalar, self.buffers.checks.at(node))
                 if op.is_comparison() { Scalar.Bool } else { scalar }
             },
-            Rvalue.Unary(op, operand) => {
+            Rvalue.Unary(op:, operand:) => {
                 let scalar = self.operand(operand, lhs)
                 self.asm.unary(op, scalar, self.buffers.checks.at(node))
                 scalar
             },
-            Rvalue.Convert(conversion, operand, to) => {
+            Rvalue.Convert(conversion:, operand:, to:) => {
                 let from = ConvertTy.of(self.operand(operand, lhs)) else {
                     panic("a conversion takes a number or a `char`, as it is checked")
                 }
                 self.convert(conversion, from, to, node)
             },
-            Rvalue.Ref(place: lent, borrow: _) => {
+            Rvalue.Ref(place: lent, ..) => {
                 let mem = self.place(lent, self.parts.from).mem
                 self.asm.address(lhs, mem)
                 if is_pair(program, mir.place_ty(program, place)) {
@@ -542,7 +533,7 @@ impl[M: MacroAssembler] Emitter[M] {
                 }
                 Scalar.Pointer
             },
-            Rvalue.Len(value: of) => {
+            Rvalue.Len(of) => {
                 if let len = array_len(program, mir.place_ty(program, of)) {
                     self.asm.mov_imm(lhs, len)
                 } else {
@@ -551,27 +542,25 @@ impl[M: MacroAssembler] Emitter[M] {
                 }
                 USIZE
             },
-            Rvalue.Erase(operand, ty) => {
+            Rvalue.Erase(operand:, ty:) => {
                 let pointee = self.pointee_of(operand)
-                let table = self.names.name(Name.Table(id: vtable(program, pointee, ty)))
+                let table = self.names.name(Name.Table(vtable(program, pointee, ty)))
                 self.operand(operand, lhs).drop()
                 self.asm.address_of(rhs, table)
                 self.store_fat(place)
                 return
             },
             // Where the closure is, and its table.
-            Rvalue.Own(place: closure, ty) => {
+            Rvalue.Own(place: closure, ty:) => {
                 let closure_ty = mir.place_ty(program, closure)
-                let table = self.names.name(Name.Table(id: vtable(program, closure_ty, ty)))
+                let table = self.names.name(Name.Table(vtable(program, closure_ty, ty)))
                 let mem = self.place(closure, self.parts.from).mem
                 self.asm.address(lhs, mem)
                 self.asm.address_of(rhs, table)
                 self.store_fat(place)
                 return
             },
-            Rvalue.Pointer(value: operand) |
-            Rvalue.Cast(value: operand) |
-            Rvalue.FromAddress(value: operand) => {
+            Rvalue.Pointer(operand) | Rvalue.Cast(operand) | Rvalue.FromAddress(operand) => {
                 let ty = mir.place_ty(program, place)
                 if is_pair(program, ty) {
                     self.write(place, 0, ty, operand)
@@ -579,37 +568,37 @@ impl[M: MacroAssembler] Emitter[M] {
                 }
                 self.first_word(operand)
             },
-            Rvalue.Parts(pointer, len) => {
+            Rvalue.Parts(pointer:, len:) => {
                 self.operand(pointer, lhs).drop()
                 self.operand(len, rhs).drop()
                 self.store_fat(place)
                 return
             },
             // A pointer is its address.
-            Rvalue.Address(value: operand) => {
+            Rvalue.Address(operand) => {
                 self.operand(operand, lhs).drop()
                 USIZE
             },
             // The bytes between them, a whole number of values, divided by a value's.
-            Rvalue.Distance(pointer, origin) => {
+            Rvalue.Distance(pointer:, origin:) => {
                 let stride = stride(program, self.pointee_of(pointer))
                 self.operand(pointer, lhs).drop()
                 self.operand(origin, rhs).drop()
                 self.asm.distance(stride)
-                Scalar.Int(ty: IntType.Isize)
+                Scalar.Int(IntType.Isize)
             },
             // Moved by its count of values.
-            Rvalue.Offset(step, pointer, count) => {
+            Rvalue.Offset(step:, pointer:, count:) => {
                 let stride = stride(program, self.pointee_of(pointer))
                 self.operand(pointer, lhs).drop()
                 self.operand(count, rhs).drop()
                 self.asm.step(step, lhs, rhs, stride)
                 Scalar.Pointer
             },
-            Rvalue.MeasureOf(measure, pointer, ty) => {
+            Rvalue.MeasureOf(measure:, pointer:, ty:) => {
                 let second = self.pair(pointer, lhs, rhs).second_reg
                 match second_word(program, ty) {
-                    SecondWord.Count(layout: elem) => match measure {
+                    SecondWord.Count(elem) => match measure {
                         Measure.Size => self.asm.multiple(second, elem.size),
                         Measure.Align => self.asm.mov_imm(lhs, elem.align),
                     },
@@ -618,12 +607,12 @@ impl[M: MacroAssembler] Emitter[M] {
                             Measure.Size => TABLE_SIZE,
                             Measure.Align => TABLE_ALIGN,
                         }
-                        self.load_scalar(USIZE, lhs, Mem(base: second, offset: offset))
+                        self.load_scalar(USIZE, lhs, Mem(base: second, offset:))
                     },
                 }
                 USIZE
             },
-            Rvalue.Measure(measure, ty) => {
+            Rvalue.Measure(measure:, ty:) => {
                 let layout = layout_of(program, ty)
                 self.asm.mov_imm(lhs, match measure {
                     Measure.Size => layout.size,
@@ -631,7 +620,7 @@ impl[M: MacroAssembler] Emitter[M] {
                 })
                 USIZE
             },
-            Rvalue.Unsize(value: reference) => {
+            Rvalue.Unsize(reference) => {
                 let len = array_len(program, self.pointee_of(reference)) else {
                     panic("an array states its number of values")
                 }
@@ -648,10 +637,10 @@ impl[M: MacroAssembler] Emitter[M] {
     /// What an operand that is a reference or a pointer points to.
     fn pointee_of(self: &Self, operand: Operand) -> Id[TyKind] {
         match operand {
-            Operand.Copy(value: place) | Operand.Move(value: place) => self.program.pointee(
+            Operand.Copy(place) | Operand.Move(place) => self.program.pointee(
                 self.mir.place_ty(self.program, place),
             ),
-            Operand.Const(value: _) | Operand.Global(global: _) => {
+            Operand.Const(..) | Operand.Global(..) => {
                 panic("a reference that is read is no constant")
             },
         }
@@ -660,14 +649,14 @@ impl[M: MacroAssembler] Emitter[M] {
     /// `lhs` holds an operand of one word, or the first of a reference of two.
     fn first_word(self: &mut Self, operand: Operand) -> Scalar {
         match operand {
-            Operand.Copy(value: from) | Operand.Move(value: from) => {
+            Operand.Copy(from) | Operand.Move(from) => {
                 if is_pair(self.program, self.mir.place_ty(self.program, from)) {
                     let mem = self.place(from, self.parts.from).mem
                     self.load_scalar(Scalar.Pointer, self.parts.lhs, mem)
                     return Scalar.Pointer
                 }
             },
-            Operand.Const(value: _) | Operand.Global(global: _) => { },
+            Operand.Const(..) | Operand.Global(..) => { },
         }
         self.operand(operand, self.parts.lhs)
     }
@@ -683,10 +672,10 @@ impl[M: MacroAssembler] Emitter[M] {
     ) -> Scalar {
         let lhs = self.parts.lhs
         let from = from.number()
-        let is_checked = to == ConvertTy.Char || match (from: from, to: to.number()) {
-            (from: NumberType.Int(ty: from), to: NumberType.Int(ty: to)) => !holds(to, from),
-            (from: NumberType.Float(ty: _), to: NumberType.Int(ty: _)) => true,
-            (to: NumberType.Float(ty: _), from: _) => false,
+        let is_checked = to == ConvertTy.Char || match (from:, to: to.number()) {
+            (from: NumberType.Int(from), to: NumberType.Int(to)) => !holds(to, from),
+            (from: NumberType.Float(..), to: NumberType.Int(..)) => true,
+            (to: NumberType.Float(..), ..) => false,
         }
         match conversion {
             Conversion.Fits => {
@@ -708,7 +697,7 @@ impl[M: MacroAssembler] Emitter[M] {
                 if is_checked {
                     let kind = match to {
                         ConvertTy.Char => PanicKind.NotChar,
-                        ConvertTy.Number(ty: _) => PanicKind.Overflow,
+                        ConvertTy.Number(..) => PanicKind.Overflow,
                     }
                     let unfit = self.buffers.checks.at(node).label(self.asm.code_mut(), kind)
                     self.asm.fits(from, to, unfit)
@@ -720,28 +709,28 @@ impl[M: MacroAssembler] Emitter[M] {
             ConvertTy.Number(ty) => ty,
             ConvertTy.Char => return Scalar.Char,
         }
-        match (from: from, to: to) {
-            (from: NumberType.Int(ty: _), to: NumberType.Int(ty: to)) => {
+        match (from:, to:) {
+            (from: NumberType.Int(..), to: NumberType.Int(to)) => {
                 // A number that fits is held as `to` holds it already; one that wraps keeps
                 // the low bits.
                 if conversion == Conversion.Wrapping && to.bits() < 64 {
                     self.asm.extend(to, lhs)
                 }
-                Scalar.Int(ty: to)
+                Scalar.Int(to)
             },
-            (from: NumberType.Int(ty: from), to: NumberType.Float(ty: to)) => {
+            (from: NumberType.Int(from), to: NumberType.Float(to)) => {
                 self.asm.int_to_float(from, to)
-                Scalar.Float(ty: to)
+                Scalar.Float(to)
             },
-            (from: NumberType.Float(ty: from), to: NumberType.Int(ty: to)) => {
+            (from: NumberType.Float(from), to: NumberType.Int(to)) => {
                 self.asm.float_to_int(from, to)
-                Scalar.Int(ty: to)
+                Scalar.Int(to)
             },
-            (from: NumberType.Float(ty: from), to: NumberType.Float(ty: to)) => {
+            (from: NumberType.Float(from), to: NumberType.Float(to)) => {
                 if from != to {
                     self.asm.float_to_float(from, to)
                 }
-                Scalar.Float(ty: to)
+                Scalar.Float(to)
             },
         }
     }
@@ -754,8 +743,8 @@ impl[M: MacroAssembler] Emitter[M] {
     ) -> Result[(), CodegenError] {
         match terminator {
             // A drop that is left ends a value whose type has nothing to run.
-            Terminator.Goto(block) | Terminator.Drop(next: block, place: _) => self.goto(block),
-            Terminator.Switch(value, cases, otherwise) => {
+            Terminator.Goto(block) | Terminator.Drop(next: block, ..) => self.goto(block),
+            Terminator.Switch(value:, cases:, otherwise:) => {
                 self.operand(value, self.parts.lhs).drop()
                 for case in self.mir.cases(cases) {
                     let target = self.block(case.target)
@@ -763,11 +752,11 @@ impl[M: MacroAssembler] Emitter[M] {
                 }
                 self.goto(otherwise)
             },
-            Terminator.Call(callee, args, dest, next) => {
+            Terminator.Call(callee:, args:, dest:, next:) => {
                 self.call_any(callee, self.mir.operands(args), dest)?
                 self.goto(next)
             },
-            Terminator.Assert(cond, kind, next) => {
+            Terminator.Assert(cond:, kind:, next:) => {
                 self.operand(cond, self.parts.lhs).drop()
                 let failed = self.buffers.checks.at(node).label(self.asm.code_mut(), kind)
                 self.asm.branch_if_zero(failed)
@@ -783,12 +772,12 @@ impl[M: MacroAssembler] Emitter[M] {
         let ty = self.mir.locals[RESULT].ty
         let at = self.local_slot(RESULT)
         match repr(self.program, ty) {
-            Repr.Scalar(value: Scalar.Float(ty: float)) => {
-                self.load_scalar(Scalar.Float(ty: float), self.parts.lhs, at)
+            Repr.Scalar(Scalar.Float(float)) => {
+                self.load_scalar(Scalar.Float(float), self.parts.lhs, at)
                 self.asm.float_to_result(float)
             },
-            Repr.Scalar(value: scalar) => self.load_scalar(scalar, self.parts.result, at),
-            Repr.Pair(first, second) => {
+            Repr.Scalar(scalar) => self.load_scalar(scalar, self.parts.result, at),
+            Repr.Pair(first:, second:) => {
                 self.load_scalar(first, self.parts.result, at)
                 self.load_scalar(second, self.parts.result_second, second_of(at))
             },
@@ -861,7 +850,7 @@ impl[M: MacroAssembler] Emitter[M] {
 
     /// Stores what an atomic operation read, which `lhs` holds.
     fn store_atomic(self: &mut Self, dest: Place) {
-        let (mem: to, ty) = self.place(dest, self.parts.to)
+        let (mem: to, ty:) = self.place(dest, self.parts.to)
         self.store_scalar(scalar_repr(self.program, ty), self.parts.lhs, to)
     }
 
@@ -876,9 +865,9 @@ impl[M: MacroAssembler] Emitter[M] {
     /// `thread_entry`: where a thread starts that runs `run`.
     fn thread_entry(self: &mut Self, dest: Place, run: Id[Instance]) -> Result[(), CodegenError] {
         if self.system == System.Linux {
-            fail CodegenError.NoThreadEntry(caller: self.instance)
+            fail CodegenError.NoThreadEntry(self.instance)
         }
-        let entry = self.names.function(Item.ThreadEntry(runtime: run))
+        let entry = self.names.function(Item.ThreadEntry(run))
         self.asm.address_of(self.parts.lhs, entry)
         let to = self.place(dest, self.parts.to).mem
         self.store_scalar(USIZE, self.parts.lhs, to)
@@ -895,7 +884,7 @@ impl[M: MacroAssembler] Emitter[M] {
         run: Option[Id[Instance]],
     ) -> Result[(), CodegenError] {
         if self.system != System.Linux {
-            fail CodegenError.NoSyscall(caller: self.instance)
+            fail CodegenError.NoSyscall(self.instance)
         }
         // The number, then the words.
         for nth in 1..args.len() {
@@ -904,11 +893,11 @@ impl[M: MacroAssembler] Emitter[M] {
         self.operand(args[0], self.parts.syscall_number).drop()
         self.asm.syscall()
         if let run = run {
-            let run = self.names.function(Item.Instance(value: run))
+            let run = self.names.function(Item.Instance(run))
             self.asm.run_thread(run)
         }
         let to = self.place(dest, self.parts.to).mem
-        self.store_scalar(Scalar.Int(ty: IntType.Isize), self.parts.result, to)
+        self.store_scalar(Scalar.Int(IntType.Isize), self.parts.result, to)
         Ok(())
     }
 
@@ -923,8 +912,8 @@ impl[M: MacroAssembler] Emitter[M] {
         mut is_extern = false
         let parts = self.parts
         mut convention = &parts.hype
-        let (target, types) = match callee {
-            Callee.Instance(value: callee) => {
+        let (target:, types:) = match callee {
+            Callee.Instance(callee) => {
                 is_extern = program.is_extern(callee)
                 let named = self.names.callee(program, callee, self.system)?
                 if named.is_import {
@@ -932,25 +921,25 @@ impl[M: MacroAssembler] Emitter[M] {
                         panic("an import is of a library that is linked")
                     }
                 }
-                let target = Callable.Named(callee: named)
-                (target: target, types: program.signature_types(callee))
+                let target = Callable.Named(named)
+                (target:, types: program.signature_types(callee))
             },
-            Callee.Virtual(params, ret, slot) => (
-                target: Callable.Slot(slot: slot),
-                types: (params: program.ty_list(params), ret: ret),
+            Callee.Virtual(params:, ret:, slot:) => (
+                target: Callable.Slot(slot),
+                types: (params: program.ty_list(params), ret:),
             ),
-            Callee.Item(def: _, args: _) | Callee.Fn(fn_ty: _) => {
+            Callee.Item(..) | Callee.Fn(..) => {
                 panic("a call of a body that runs is of its instance")
             },
         }
-        let (params, ret) = types
+        let (params:, ret:) = types
         let variadic = args.len() - params.len()
         self.buffers.arguments.assign(program, params, convention, variadic)
         for nth in 0..args.len() {
             // A function of a table is given the first word of the reference to the `dyn`, or
             // of the `fn`: where its closure is, which it takes by reference or as its own copy.
             let is_receiver = nth == 0 && match target {
-                Callable.Slot(slot: _) => true,
+                Callable.Slot(..) => true,
                 _ => false,
             }
             self.pass(convention, self.buffers.arguments.args[nth], args[nth], is_receiver)
@@ -990,14 +979,14 @@ impl[M: MacroAssembler] Emitter[M] {
         let lhs = self.parts.lhs
         match passed {
             Passed.Nowhere => { },
-            Passed.Pair(first_loc, second_loc, first: _, second: _) => {
+            Passed.Pair(first_loc:, second_loc:, ..) => {
                 let first = reg_of(convention, first_loc, lhs)
                 let second = reg_of(convention, second_loc, self.parts.rhs)
                 self.pair(operand, first, second).drop()
                 self.pass_from(first, first_loc, Width.X)
                 self.pass_from(second, second_loc, Width.X)
             },
-            Passed.Scalar(scalar, loc) => {
+            Passed.Scalar(scalar:, loc:) => {
                 let value = reg_of(convention, loc, lhs)
                 if is_receiver {
                     self.pair(operand, value, self.parts.table).drop()
@@ -1018,14 +1007,14 @@ impl[M: MacroAssembler] Emitter[M] {
                             _ => { },
                         }
                     },
-                    ArgLoc.Float(nth: _, ty: _) | ArgLoc.Stack(offset: _) => self.pass_from(
+                    ArgLoc.Float(..) | ArgLoc.Stack(..) => self.pass_from(
                         lhs,
                         loc,
                         Width.of(scalar.size()),
                     ),
                 }
             },
-            Passed.Copied(copy_at, size, pointer) => {
+            Passed.Copied(copy_at:, size:, pointer:) => {
                 let copy = self.slot(self.frame.copies + copy_at)
                 self.operand_address(operand)
                 self.asm.address(self.parts.to, copy)
@@ -1040,8 +1029,8 @@ impl[M: MacroAssembler] Emitter[M] {
     /// Moves a scalar `value` holds to where it travels, unless that is `value`.
     fn pass_from(self: &mut Self, value: Reg, loc: ArgLoc, width: Width) {
         match loc {
-            ArgLoc.Integer(nth: _) => { },
-            ArgLoc.Float(nth, ty) => self.asm.float_to_argument(nth, ty),
+            ArgLoc.Integer(..) => { },
+            ArgLoc.Float(nth:, ty:) => self.asm.float_to_argument(nth, ty),
             ArgLoc.Stack(offset) => {
                 let to = self.slot(offset)
                 self.asm.store(width, value, to)
@@ -1052,15 +1041,15 @@ impl[M: MacroAssembler] Emitter[M] {
     /// Stores the result of a call to `dest`, which one returned in memory is in already.
     fn take_result(self: &mut Self, result: Repr, dest: Place, is_extern: bool) {
         let scalar = match result {
-            Repr.Scalar(value: Scalar.Unit) | Repr.Aggregate => return,
-            Repr.Scalar(value: scalar) => scalar,
-            Repr.Pair(first, second) => {
+            Repr.Scalar(Scalar.Unit) | Repr.Aggregate => return,
+            Repr.Scalar(scalar) => scalar,
+            Repr.Pair(first:, second:) => {
                 let to = self.place(dest, self.parts.to).mem
                 self.store_pair(
                     InRegs(
-                        first: first,
+                        first:,
                         first_reg: self.parts.result,
-                        second: second,
+                        second:,
                         second_reg: self.parts.result_second,
                     ),
                     to,
@@ -1091,7 +1080,7 @@ impl[M: MacroAssembler] Emitter[M] {
 fn reg_of(convention: &Convention, loc: ArgLoc, scratch: Reg) -> Reg {
     match loc {
         ArgLoc.Integer(nth) => convention.integers[nth],
-        ArgLoc.Float(nth: _, ty: _) | ArgLoc.Stack(offset: _) => scratch,
+        ArgLoc.Float(..) | ArgLoc.Stack(..) => scratch,
     }
 }
 
@@ -1102,8 +1091,8 @@ fn layout_of(program: &Program, ty: Id[TyKind]) -> Layout {
 /// Whether a value of a type is held as two scalars.
 fn is_pair(program: &Program, ty: Id[TyKind]) -> bool {
     match repr(program, ty) {
-        Repr.Pair(first: _, second: _) => true,
-        Repr.Scalar(value: _) | Repr.Aggregate => false,
+        Repr.Pair(..) => true,
+        Repr.Scalar(..) | Repr.Aggregate => false,
     }
 }
 
@@ -1111,7 +1100,7 @@ fn is_pair(program: &Program, ty: Id[TyKind]) -> bool {
 fn scalar_repr(program: &Program, ty: Id[TyKind]) -> Scalar {
     match repr(program, ty) {
         Repr.Scalar(value) => value,
-        Repr.Pair(first: _, second: _) | Repr.Aggregate => {
+        Repr.Pair(..) | Repr.Aggregate => {
             panic("a pair or a struct is no operand of an operation")
         },
     }

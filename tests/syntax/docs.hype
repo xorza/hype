@@ -21,10 +21,9 @@ pub struct Player {
 enum Shape {
     /// The unit circle.
     Unit,
-    Square {
+    Square(
         /// Of each side.
-        side: f64,
-    },
+        side: f64,),
 }
 
 /// What has an area.

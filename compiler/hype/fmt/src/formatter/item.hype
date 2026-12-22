@@ -41,7 +41,7 @@ fn write_items(f: &mut Formatter, items: NodeList) {
         f.layout.take_from(start, &mut trailing)
         run.push(UseLine(names: names.move(), ops: ops.move(), trailing: trailing.move()))
         let is_use_next = nth + 1 < items.len() && match f.node(items[nth + 1]) {
-            Node.Use(path: _, names: _) => true,
+            Node.Use(..) => true,
             _ => false,
         }
         // The line ends between them are written with the run.
@@ -58,7 +58,7 @@ fn write_items(f: &mut Formatter, items: NodeList) {
 fn write_docs(f: &mut Formatter, docs: NodeList) {
     for _ in f.ast.list(docs) {
         f.take_any()
-        f.layout.push(Op.Hard(is_blank: false))
+        f.layout.push(Op.Hard(false))
     }
 }
 
@@ -73,7 +73,7 @@ fn inline_attributes(f: &mut Formatter, attributes: NodeList) {
 pub fn attribute(f: &mut Formatter, attribute: NodeId) {
     f.take(TokenKind.At)
     match f.node(attribute) {
-        Node.Attribute(value: inner) => value(f, inner),
+        Node.Attribute(inner) => value(f, inner),
         _ => { panic("a list of attributes holds nothing else") },
     }
 }
@@ -82,19 +82,15 @@ pub fn attribute(f: &mut Formatter, attribute: NodeId) {
 pub fn item(f: &mut Formatter, id: NodeId) {
     match f.node(id) {
         Node.Fn(
-            docs,
-            attributes,
-            visibility: _,
-            asyncness: _,
-            safety: _,
-            linkage: _,
-            name: _,
-            generics,
-            params,
-            variadic,
-            ret,
-            used_effects,
-            body,
+            docs:,
+            attributes:,
+            generics:,
+            params:,
+            variadic:,
+            ret:,
+            used_effects:,
+            body:,
+            ..,
         ) => {
             write_docs(f, docs)
             write_attributes(f, attributes)
@@ -112,10 +108,10 @@ pub fn item(f: &mut Formatter, id: NodeId) {
             if !used_effects.is_empty() {
                 f.trailing()
                 let mark = f.layout.open(GroupKind.Whole)
-                f.layout.push(Op.Indent(levels: 2))
-                f.layout.push(Op.Hard(is_blank: false))
+                f.layout.push(Op.Indent(2))
+                f.layout.push(Op.Hard(false))
                 uses_of(f, used_effects)
-                f.layout.push(Op.Dedent(levels: 2))
+                f.layout.push(Op.Dedent(2))
                 f.close(mark, None)
             }
             if let body = body {
@@ -123,26 +119,26 @@ pub fn item(f: &mut Formatter, id: NodeId) {
                 block(f, body, Place.Statement).drop()
             }
         },
-        Node.Struct(docs, attributes, visibility: _, name: _, generics, members) => {
+        Node.Struct(docs:, attributes:, generics:, members:, ..) => {
             type_head(f, docs, attributes, TokenKind.KwStruct, generics)
             f.space()
             write_members(f, members)
         },
-        Node.Enum(docs, attributes, visibility: _, name: _, generics, variants) => {
+        Node.Enum(docs:, attributes:, generics:, variants:, ..) => {
             type_head(f, docs, attributes, TokenKind.KwEnum, generics)
             f.space()
             comma_list(f, TokenKind.LBrace, variants, Brackets.Braces, Items.Variant).drop()
         },
-        Node.Trait(docs, attributes, visibility: _, name: _, generics, bounds, items) => {
+        Node.Trait(docs:, attributes:, generics:, bounds:, items:, ..) => {
             type_head(f, docs, attributes, TokenKind.KwTrait, generics)
             annotation(f, bounds)
             item_body(f, items)
         },
-        Node.Effect(docs, attributes, visibility: _, name: _, generics, items) => {
+        Node.Effect(docs:, attributes:, generics:, items:, ..) => {
             type_head(f, docs, attributes, TokenKind.KwEffect, generics)
             item_body(f, items)
         },
-        Node.Impl(docs, attributes, safety: _, generics, implemented, ty, items) => {
+        Node.Impl(docs:, attributes:, generics:, implemented:, ty:, items:, ..) => {
             write_docs(f, docs)
             write_attributes(f, attributes)
             f.eat_word(TokenKind.KwUnsafe)
@@ -157,7 +153,7 @@ pub fn item(f: &mut Formatter, id: NodeId) {
             value(f, ty)
             item_body(f, items)
         },
-        Node.AssocType(docs, name: _, ty) => {
+        Node.AssocType(docs:, ty:, ..) => {
             write_docs(f, docs)
             f.word(TokenKind.Ident)
             f.take(TokenKind.Ident)
@@ -167,7 +163,7 @@ pub fn item(f: &mut Formatter, id: NodeId) {
                 value(f, ty)
             }
         },
-        Node.Use(path, names) => {
+        Node.Use(path:, names:) => {
             f.word(TokenKind.KwUse)
             value(f, path)
             if !names.is_empty() {
@@ -175,7 +171,7 @@ pub fn item(f: &mut Formatter, id: NodeId) {
                 comma_list(f, TokenKind.LBrace, names, Brackets.Filled, Items.UsedName).drop()
             }
         },
-        Node.ComptimeLet(docs, attributes, visibility: _, name: _, ty, value: inner) => {
+        Node.ComptimeLet(docs:, attributes:, ty:, value: inner, ..) => {
             write_docs(f, docs)
             write_attributes(f, attributes)
             f.eat_word(TokenKind.KwPub)
@@ -241,7 +237,7 @@ fn write_generics(f: &mut Formatter, generics: NodeList) {
 
 pub fn generic_param(f: &mut Formatter, param: NodeId) -> Option[Mark] {
     match f.node(param) {
-        Node.TypeParam(attributes, name: _, bound, default) => {
+        Node.TypeParam(attributes:, bound:, default:, ..) => {
             inline_attributes(f, attributes)
             f.take(TokenKind.Ident)
             annotation(f, bound)
@@ -251,7 +247,7 @@ pub fn generic_param(f: &mut Formatter, param: NodeId) -> Option[Mark] {
                 value(f, default)
             }
         },
-        Node.ValueParam(name: _, ty) => {
+        Node.ValueParam(ty:, ..) => {
             f.word(TokenKind.KwComptime)
             f.take(TokenKind.Ident)
             annotation(f, Some(ty))
@@ -288,7 +284,7 @@ pub fn param(f: &mut Formatter, param: NodeId) -> Option[Mark] {
     f.eat_word(TokenKind.KwMut)
     f.take(TokenKind.Ident)
     match f.node(param) {
-        Node.Param(mutability: _, name: _, ty) => annotation(f, Some(ty)),
+        Node.Param(ty:, ..) => annotation(f, Some(ty)),
         _ => { panic("a list of parameters holds nothing else") },
     }
     None
@@ -319,7 +315,7 @@ pub fn uses_of(f: &mut Formatter, used_effects: NodeList) {
             f.space()
         }
         match f.node(used_effects[nth]) {
-            Node.UsedEffect(passing: _, effect_path) => value(f, effect_path),
+            Node.UsedEffect(effect_path:, ..) => value(f, effect_path),
             _ => { panic("a list of effects holds nothing else") },
         }
     }
@@ -335,7 +331,7 @@ fn write_members(f: &mut Formatter, members: NodeList) {
 /// A field, or a `comptime` block of more of them.
 pub fn member(f: &mut Formatter, member: NodeId) -> Option[Mark] {
     match f.node(member) {
-        Node.FieldDecl(docs, attributes, visibility: _, name, ty) => {
+        Node.FieldDecl(docs:, attributes:, name:, ty:, ..) => {
             write_docs(f, docs)
             inline_attributes(f, attributes)
             f.eat_word(TokenKind.KwPub)
@@ -348,18 +344,15 @@ pub fn member(f: &mut Formatter, member: NodeId) -> Option[Mark] {
 }
 
 pub fn variant(f: &mut Formatter, variant: NodeId) -> Option[Mark] {
-    let (docs, attributes, fields) = match f.node(variant) {
-        Node.Variant(docs, attributes, name: _, fields) => {
-            (docs: docs, attributes: attributes, fields: fields)
-        },
+    let (docs:, attributes:, fields:) = match f.node(variant) {
+        Node.Variant(docs:, attributes:, fields:, ..) => { (docs:, attributes:, fields:) },
         _ => { panic("a list of variants holds nothing else") },
     }
     write_docs(f, docs)
     inline_attributes(f, attributes)
     f.take(TokenKind.Ident)
-    if f.kind() == TokenKind.LBrace {
-        f.space()
-        write_members(f, fields)
+    if f.kind() == TokenKind.LParen {
+        comma_list(f, TokenKind.LParen, fields, Brackets.Tight, Items.Member).drop()
     }
     None
 }
@@ -388,37 +381,15 @@ pub fn assigned(f: &mut Formatter, op: TokenKind, value: NodeId) -> Option[Mark]
 /// Whether a statement of a block is an item, or the `comptime` binding both have.
 pub fn is_item(node: Node) -> bool {
     match node {
-        Node.Fn(
-            docs: _,
-            attributes: _,
-            visibility: _,
-            asyncness: _,
-            safety: _,
-            linkage: _,
-            name: _,
-            generics: _,
-            params: _,
-            variadic: _,
-            ret: _,
-            used_effects: _,
-            body: _,
-        ) |
-        Node.Struct(docs: _, attributes: _, visibility: _, name: _, generics: _, members: _) |
-        Node.Enum(docs: _, attributes: _, visibility: _, name: _, generics: _, variants: _) |
-        Node.Trait(
-            docs: _,
-            attributes: _,
-            visibility: _,
-            name: _,
-            generics: _,
-            bounds: _,
-            items: _,
-        ) |
-        Node.Effect(docs: _, attributes: _, visibility: _, name: _, generics: _, items: _) |
-        Node.Impl(docs: _, attributes: _, safety: _, generics: _, implemented: _, ty: _, items: _) |
-        Node.AssocType(docs: _, name: _, ty: _) |
-        Node.Use(path: _, names: _) |
-        Node.ComptimeLet(docs: _, attributes: _, visibility: _, name: _, ty: _, value: _) => true,
+        Node.Fn(..) |
+        Node.Struct(..) |
+        Node.Enum(..) |
+        Node.Trait(..) |
+        Node.Effect(..) |
+        Node.Impl(..) |
+        Node.AssocType(..) |
+        Node.Use(..) |
+        Node.ComptimeLet(..) => true,
         _ => false,
     }
 }

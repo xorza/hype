@@ -10,7 +10,7 @@
 @deprecated("a") @deprecated("b") fn twice() { }
 
 @deprecated struct A { @deprecated a: i32 }
-@deprecated enum B { @deprecated X { @deprecated b: i32 } }
+@deprecated enum B { @deprecated X(@deprecated b: i32) }
 @deprecated trait C { @deprecated fn c(self: &Self) }
 @deprecated effect D { @deprecated fn d(self: &Self) }
 @deprecated comptime E = 1_i32

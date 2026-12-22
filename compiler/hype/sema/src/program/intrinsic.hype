@@ -139,7 +139,7 @@ impl Intrinsic {
     /// The intrinsic of the name `name` declared in a module, `owner` `None`, or in the
     /// `@lang` block of `owner`.
     pub fn find(owner: Option[Owner], name: &Str) -> Option[Self] {
-        Some(match (owner: owner, name: name) {
+        Some(match (owner:, name:) {
             (owner: None, name: "target") => Intrinsic.Target,
             (owner: None, name: "size_of") => Intrinsic.SizeOf,
             (owner: None, name: "align_of") => Intrinsic.AlignOf,
@@ -175,21 +175,20 @@ impl Intrinsic {
             (owner: Some(Owner.Slice), name: "as_mut_ptr") => Intrinsic.AsMutPtr,
             (owner: Some(Owner.StrTy), name: "as_bytes") => Intrinsic.AsBytes,
             (owner: Some(Owner.StrTy), name: "from_bytes_unchecked") => Intrinsic.FromBytes,
-            (owner: Some(Owner.Ptr(value: _)), name: "read") => Intrinsic.Read,
-            (owner: Some(Owner.Ptr(value: Mutability.Mutable)), name: "write") => Intrinsic.Write,
-            (owner: Some(Owner.Ptr(value: Mutability.Mutable)), name: "drop_in_place") =>
+            (owner: Some(Owner.Ptr(..)), name: "read") => Intrinsic.Read,
+            (owner: Some(Owner.Ptr(Mutability.Mutable)), name: "write") => Intrinsic.Write,
+            (owner: Some(Owner.Ptr(Mutability.Mutable)), name: "drop_in_place") =>
                 Intrinsic.DropInPlace,
-            (owner: Some(Owner.Ptr(value: Mutability.Mutable)), name: "size_of_value") =>
+            (owner: Some(Owner.Ptr(Mutability.Mutable)), name: "size_of_value") =>
                 Intrinsic.SizeOfValue,
-            (owner: Some(Owner.Ptr(value: Mutability.Mutable)), name: "align_of_value") =>
+            (owner: Some(Owner.Ptr(Mutability.Mutable)), name: "align_of_value") =>
                 Intrinsic.AlignOfValue,
-            (owner: Some(Owner.Ptr(value: _)), name: "add") => Intrinsic.Add,
-            (owner: Some(Owner.Ptr(value: _)), name: "sub") => Intrinsic.Sub,
-            (owner: Some(Owner.Ptr(value: _)), name: "cast") => Intrinsic.Cast,
-            (owner: Some(Owner.Ptr(value: Mutability.Shared)), name: "cast_mut") =>
-                Intrinsic.CastMut,
-            (owner: Some(Owner.Ptr(value: _)), name: "offset_from") => Intrinsic.OffsetFrom,
-            (owner: Some(Owner.Ptr(value: _)), name: "address") => Intrinsic.Address,
+            (owner: Some(Owner.Ptr(..)), name: "add") => Intrinsic.Add,
+            (owner: Some(Owner.Ptr(..)), name: "sub") => Intrinsic.Sub,
+            (owner: Some(Owner.Ptr(..)), name: "cast") => Intrinsic.Cast,
+            (owner: Some(Owner.Ptr(Mutability.Shared)), name: "cast_mut") => Intrinsic.CastMut,
+            (owner: Some(Owner.Ptr(..)), name: "offset_from") => Intrinsic.OffsetFrom,
+            (owner: Some(Owner.Ptr(..)), name: "address") => Intrinsic.Address,
             _ => return None,
         })
     }

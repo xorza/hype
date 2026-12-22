@@ -58,7 +58,7 @@ fn a_name_is_an_owner_and_a_package(heap: Heap) {
         (text: "m0_na.game_2d", package: "game_2d"),
         (text: whole.as_str(), package: longest),
     ]
-    for (text, package) in &names {
+    for (text:, package:) in &names {
         let name = PackageName.new(heap, *text) else { panic("${*text} is a name") }
         assert_eq(name.package(), *package)
     }

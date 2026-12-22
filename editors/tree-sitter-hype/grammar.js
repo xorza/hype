@@ -109,17 +109,10 @@ function braceList(name, item, block) {
   return seq("{", repeat(entry), optional(field(name, item)), "}");
 }
 
-// `Parser::call_argument`: arguments between commas, and blocks of fields that need none after.
-function argList($) {
-  const block = seq(
-    field("args", alias($._field_comptime, $.comptime)),
-    optional($._newline),
-    optional(","),
-  );
-  return seq(
-    repeat(choice(seq(field("args", $._argument), ","), block)),
-    optional(field("args", $._argument)),
-  );
+// `Parser::comma_list` of items beside blocks of more of them, which need no comma after.
+function mixedList($, name, item, block) {
+  const more = seq(field(name, block), optional($._newline), optional(","));
+  return seq(repeat(choice(seq(field(name, item), ","), more)), optional(field(name, item)));
 }
 
 // Items or statements, a line each.
@@ -335,7 +328,13 @@ module.exports = grammar({
       seq(
         optional($._above),
         field("name", $.name),
-        optional(braceList("fields", $.field_decl, alias($._member_comptime, $.comptime))),
+        optional(
+          seq(
+            "(",
+            mixedList($, "fields", $.field_decl, alias($._member_comptime, $.comptime)),
+            ")",
+          ),
+        ),
       ),
 
     trait: ($) =>
@@ -511,7 +510,12 @@ module.exports = grammar({
     call: ($) =>
       prec(
         POWER.POSTFIX,
-        seq(field("callee", $._postfix), "(", argList($), ")"),
+        seq(
+          field("callee", $._postfix),
+          "(",
+          mixedList($, "args", $._argument, alias($._field_comptime, $.comptime)),
+          ")",
+        ),
       ),
 
     bracket: ($) =>
@@ -528,15 +532,19 @@ module.exports = grammar({
 
     try: ($) => prec(POWER.POSTFIX, seq(field("value", $._postfix), "?")),
 
-    _argument: ($) => choice($.labeled, $._expression),
+    _argument: ($) => choice($.labeled, $.rest, $._expression),
 
-    labeled: ($) => seq(field("name", $.name), ":", field("value", $._expression)),
+    // `x:` alone is short for `x: x`, whose value the compiler's tree has at the same token.
+    labeled: ($) => seq(field("name", $.name), ":", optional(field("value", $._expression))),
+
+    rest: (_) => "..",
 
     // Above a block: a `comptime` that starts an argument holds fields, and is no value.
     fields: ($) =>
       prec(1, braceList("fields", $.field_value, alias($._field_comptime, $.comptime))),
 
-    field_value: ($) => seq(field("name", $._postfix), ":", field("value", $._expression)),
+    field_value: ($) =>
+      seq(field("name", $._postfix), ":", optional(field("value", $._expression))),
 
     _field_comptime: ($) =>
       prec(
@@ -573,7 +581,10 @@ module.exports = grammar({
       seq(
         "(",
         choice(
-          seq(field("fields", $.labeled), repeat(seq(",", field("fields", $._argument)))),
+          seq(
+            field("fields", choice($.labeled, $.rest)),
+            repeat(seq(",", field("fields", $._argument))),
+          ),
           seq(field("fields", $._expression), repeat1(seq(",", field("fields", $._argument)))),
         ),
         optional(","),

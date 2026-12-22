@@ -1,7 +1,7 @@
 struct Pack { weight: u32 }
 struct Player { hp: i32, pack: Pack, spare: Pack }
 
-fn make(weight: u32) -> Pack { Pack(weight: weight) }
+fn make(weight: u32) -> Pack { Pack(weight:) }
 fn keep(pack: Pack) { pack.drop() }
 fn weigh(pack: &Pack) -> u32 { pack.weight }
 fn is_heavy(pack: Pack) -> bool { pack.weight > 9 }

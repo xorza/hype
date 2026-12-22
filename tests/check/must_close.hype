@@ -11,16 +11,16 @@ struct File { fd: i32 }
 struct Log { file: File, lines: u32 }
 
 impl File {
-    fn open(fd: i32) -> File { File(fd: fd) }
+    fn open(fd: i32) -> File { File(fd:) }
     fn close(self: Self) {
-        let File(fd) = self
+        let File(fd:) = self
         unsafe { close_fd(fd) }
     }
 }
 
 fn logs() -> u32 {
     let log = Log(file: File.open(3), lines: 1)
-    let Log(file, lines) = log
+    let Log(file:, lines:) = log
     file.close()
     let other = File.open(4)
     defer other.close()

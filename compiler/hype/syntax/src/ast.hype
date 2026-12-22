@@ -115,8 +115,8 @@ impl Ast {
             Node.Attribute(value) => value,
             _ => { panic("a marker's node is its attribute") },
         }
-        let (callee, args) = match self.node(value) {
-            Node.Call(callee, args) => (callee: callee, args: args),
+        let (callee:, args:) = match self.node(value) {
+            Node.Call(callee:, args:) => (callee:, args:),
             _ => { return None },
         }
         let is_derive = self.node(callee) == Node.Name &&
@@ -137,7 +137,7 @@ impl Ast {
         self.node(id).fields(|_, shown| match shown {
             Shown.Node(id) => if let child = id { out.push(child) },
             Shown.List(list) => out.push_all(self.list(list)),
-            Shown.Token(id: _) | Shown.Tag(name: _) => { },
+            Shown.Token(..) | Shown.Tag(..) => { },
         })
     }
 
@@ -162,11 +162,11 @@ impl Ast {
         node.fields(|name, shown| {
             has_field = true
             match shown {
-                Shown.Token(id: Some(token)) => out.append(
+                Shown.Token(Some(token)) => out.append(
                     " ${name}=${token_text(&self.tokens, text, token)}",
                 ),
-                Shown.Tag(name: tag) => out.append(" ${name}=${tag}"),
-                Shown.Token(id: None) | Shown.Node(id: _) | Shown.List(list: _) => { },
+                Shown.Tag(tag) => out.append(" ${name}=${tag}"),
+                Shown.Token(None) | Shown.Node(..) | Shown.List(..) => { },
             }
         })
         let first = self.first_token(id)
@@ -180,7 +180,7 @@ impl Ast {
         out.append("\n")
 
         node.fields(|name, shown| match shown {
-            Shown.Node(id: Some(child)) => {
+            Shown.Node(Some(child)) => {
                 push_indent(indent + 1, out)
                 out.append("${name}: ")
                 self.dump_node(text, child, indent + 1, out)
@@ -195,7 +195,7 @@ impl Ast {
                     }
                 }
             },
-            Shown.Token(id: _) | Shown.Tag(name: _) | Shown.Node(id: None) => { },
+            Shown.Token(..) | Shown.Tag(..) | Shown.Node(None) => { },
         })
     }
 }

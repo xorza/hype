@@ -96,12 +96,12 @@ impl Section {
     /// One that is not loaded, at a place in the file alone.
     fn of_file(name: usize, kind: usize, offset: usize, size: usize) -> Self {
         Section(
-            name: name,
-            kind: kind,
+            name:,
+            kind:,
             flags: 0,
             addr: 0,
-            offset: offset,
-            size: size,
+            offset:,
+            size:,
             link: 0,
             info: 0,
             align: 1,
@@ -133,7 +133,7 @@ impl Part {
     fn next(self: Self, size: usize, align: usize) -> Self {
         let offset = next_multiple(self.end(), align)
         let page = next_multiple(self.addr + self.size, SEGMENT_ALIGN)
-        Part(offset: offset, addr: page + offset % SEGMENT_ALIGN, size: size, align: align)
+        Part(offset:, addr: page + offset % SEGMENT_ALIGN, size:, align:)
     }
 
     /// The header of the section this part is.

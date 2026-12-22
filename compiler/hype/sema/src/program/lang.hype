@@ -182,8 +182,8 @@ impl PieceKind {
     pub fn number(self: Self, shapes: &LangShapes) -> Option[NumberType] {
         let variant = shapes.variants(LangItem.Piece)[self.variant_index()]
         match shapes.ty(shapes.fields_at(variant.fields)[0].ty) {
-            LangTy.Int(ty) => Some(NumberType.Int(ty: ty)),
-            LangTy.Float(ty) => Some(NumberType.Float(ty: ty)),
+            LangTy.Int(ty) => Some(NumberType.Int(ty)),
+            LangTy.Float(ty) => Some(NumberType.Float(ty)),
             _ => None,
         }
     }
@@ -196,8 +196,8 @@ impl PieceKind {
                 Signedness.Signed => PieceKind.Signed,
                 Signedness.Unsigned => PieceKind.Unsigned,
             },
-            TyKind.Float(ty: FloatType.F32) => PieceKind.F32,
-            TyKind.Float(ty: FloatType.F64) => PieceKind.F64,
+            TyKind.Float(FloatType.F32) => PieceKind.F32,
+            TyKind.Float(FloatType.F64) => PieceKind.F64,
             TyKind.Bool => PieceKind.Bool,
             TyKind.Char => PieceKind.Char,
             _ => return None,
@@ -241,7 +241,7 @@ pub enum LangMarker {
     /// `@lang`, on an `impl` block of a built-in type.
     Bare,
     /// `@lang(name)`: `name` is the node of what it names.
-    Named { name: NodeId },
+    Named(name: NodeId),
     /// `@lang(…)` with anything else than one name.
     Malformed,
     /// Any other marker.
@@ -261,12 +261,12 @@ impl LangMarker {
             } else {
                 LangMarker.Other
             },
-            Node.Call(callee, args) => {
+            Node.Call(callee:, args:) => {
                 let args = ast.list(args)
                 if !is_name(ast, text, callee, "lang") {
                     LangMarker.Other
                 } else if args.len() == 1 && ast.node(args[0]) == Node.Name {
-                    LangMarker.Named(name: args[0])
+                    LangMarker.Named(args[0])
                 } else {
                     LangMarker.Malformed
                 }
@@ -290,7 +290,7 @@ fn a_piece_stands_where_its_variant_does(heap: Heap) {
     assert_eq(shapes.text(variants[PieceKind.Hex.variant_index()].name), "Hex")
     assert_eq(shapes.text(variants[PieceKind.Fixed.variant_index()].name), "Fixed")
     assert_eq(shapes.text(variants[PieceKind.Value.variant_index()].name), "Value")
-    assert_eq(PieceKind.F32.number(&shapes), Some(NumberType.Float(ty: FloatType.F32)))
+    assert_eq(PieceKind.F32.number(&shapes), Some(NumberType.Float(FloatType.F32)))
     assert(PieceKind.Text.number(&shapes).is_none())
 }
 

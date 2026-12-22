@@ -1,10 +1,10 @@
 // The library's own items: the language's names, declared where `@lang` marks them, and the
 // functions of a built-in type.
 @lang(option)
-pub enum Option[T] { Some { value: T }, None }
+pub enum Option[T] { Some(value: T), None }
 
 @lang(result)
-pub enum Result[T, E] { Ok { value: T }, Err { error: E } }
+pub enum Result[T, E] { Ok(value: T), Err(error: E) }
 
 @lang
 impl i32 {

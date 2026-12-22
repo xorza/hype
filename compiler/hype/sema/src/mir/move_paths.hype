@@ -52,15 +52,15 @@ pub struct Found {
 @derive(Copy, Eq)
 pub enum Effect {
     /// Reads or lends what it holds.
-    Read { value: Place },
+    Read(value: Place),
     /// Takes what it holds out of it.
-    Move { value: Place },
+    Move(value: Place),
     /// Gives it a value.
-    Write { value: Place },
+    Write(value: Place),
     /// Ends what it holds: where its scope ends, or before an assignment gives it another.
-    Drop { value: Place },
+    Drop(value: Place),
     /// Leaves it with no value and ends nothing: what it held is taken apart.
-    Deinit { value: Place },
+    Deinit(value: Place),
 }
 
 impl MovePaths {
@@ -70,11 +70,11 @@ impl MovePaths {
         mut steps: Vec[Projection] = Vec.new(heap)
         mut keys: Vec[Key] = Vec.new(heap)
         for local in mir.locals.ids() {
-            keys.push(Key(local: local, steps: Run.new(0, 0)))
+            keys.push(Key(local:, steps: Run.new(0, 0)))
         }
         for at in mir.points() {
             MovePaths.effects(mir, at, |effect_def| match effect_def {
-                Effect.Move(value: place) | Effect.Deinit(value: place) => {
+                Effect.Move(place) | Effect.Deinit(place) => {
                     let start = steps.len()
                     for step in mir.projection(place) {
                         steps.push(*step)
@@ -107,7 +107,7 @@ impl MovePaths {
                 open.pop().drop()
             }
             let parent = if open.is_empty() { None } else { Some(open[open.len() - 1].path) }
-            let path = paths.paths.push(MovePath(parent: parent, end: 0))
+            let path = paths.paths.push(MovePath(parent:, end: 0))
             match parent {
                 Some(parent) => {
                     let part = Part(of: parent, step: steps[key.steps.end() - 1])
@@ -118,7 +118,7 @@ impl MovePaths {
                     paths.locals.push(path)
                 },
             }
-            open.push((path: path, depth: key.steps.len()))
+            open.push((path:, depth: key.steps.len()))
         }
         let end = paths.paths.len()
         for left in &open {
@@ -143,7 +143,7 @@ impl MovePaths {
         for at in mir.points() {
             MovePaths.effects(mir, at, |effect_def| {
                 if match effect_def {
-                    Effect.Move(value: _) | Effect.Drop(value: _) | Effect.Deinit(value: _) => true,
+                    Effect.Move(..) | Effect.Drop(..) | Effect.Deinit(..) => true,
                     _ => false,
                 } {
                     has_ends = true
@@ -161,7 +161,7 @@ impl MovePaths {
     /// The path of a part of a path, where some statement moves or takes apart the part or a
     /// part of it.
     pub fn field(self: &Self, path: Id[MovePath], step: Projection) -> Option[Id[MovePath]] {
-        match self.fields.get(&Part(of: path, step: step)) {
+        match self.fields.get(&Part(of: path, step:)) {
             Some(found) => Some(*found),
             None => None,
         }
@@ -189,16 +189,13 @@ impl MovePaths {
         mut path = self.of_local(place.local)
         for step in mir.projection(place) {
             let inner = match *step {
-                Projection.Field(value: _) | Projection.VariantField(variant: _, field: _) =>
-                    self.field(path, *step),
-                Projection.Deref |
-                Projection.Index(value: _) |
-                Projection.Range(start: _, end: _) => None,
+                Projection.Field(..) | Projection.VariantField(..) => self.field(path, *step),
+                Projection.Deref | Projection.Index(..) | Projection.Range(..) => None,
             }
-            let inner = inner else { return Found(path: path, is_exact: false) }
+            let inner = inner else { return Found(path:, is_exact: false) }
             path = inner
         }
-        Found(path: path, is_exact: true)
+        Found(path:, is_exact: true)
     }
 
     /// What the statement or the end of a block at a point does with the places it names, in
@@ -209,58 +206,63 @@ impl MovePaths {
         let block = &mir.blocks[at.block]
         if at.statement == block.statements.len() {
             match block.terminator {
-                Terminator.Switch(value, cases: _, otherwise: _) |
-                Terminator.Assert(cond: value, kind: _, next: _) => read(mir, value, each),
-                Terminator.Call(args, dest, callee: _, next: _) => {
+                Terminator.Switch(value:, ..) | Terminator.Assert(cond: value, ..) => read(
+                    mir,
+                    value,
+                    each,
+                ),
+                Terminator.Call(args:, dest:, ..) => {
                     for arg in mir.operands(args) {
                         read(mir, *arg, each)
                     }
-                    give(mir, Effect.Write(value: dest), each)
+                    give(mir, Effect.Write(dest), each)
                 },
-                Terminator.Drop(place, next: _) => give(mir, Effect.Drop(value: place), each),
-                Terminator.Goto(block: _) | Terminator.Return => { },
+                Terminator.Drop(place:, ..) => give(mir, Effect.Drop(place), each),
+                Terminator.Goto(..) | Terminator.Return => { },
             }
             return
         }
-        let (place, value) = match mir.statements(at.block)[at.statement] {
-            Statement.Assign(place, value) => (place: place, value: value),
-            Statement.Deinit(value: place) => {
-                give(mir, Effect.Deinit(value: place), each)
+        let (place:, value:) = match mir.statements(at.block)[at.statement] {
+            Statement.Assign(place:, value:) => (place:, value:),
+            Statement.Deinit(place) => {
+                give(mir, Effect.Deinit(place), each)
                 return
             },
-            Statement.StorageLive(local: _) | Statement.StorageDead(local: _) => return,
+            Statement.StorageLive(..) | Statement.StorageDead(..) => return,
         }
         match value {
-            Rvalue.Use(value: operand) |
-            Rvalue.Unary(operand, op: _) |
-            Rvalue.Convert(operand, conversion: _, to: _) |
-            Rvalue.Unsize(value: operand) |
-            Rvalue.Pointer(value: operand) |
-            Rvalue.Cast(value: operand) |
-            Rvalue.Address(value: operand) |
-            Rvalue.FromAddress(value: operand) |
-            Rvalue.MeasureOf(pointer: operand, measure: _, ty: _) |
-            Rvalue.Erase(operand, ty: _) => read(mir, operand, each),
-            Rvalue.Binary(lhs, rhs, op: _) |
-            Rvalue.Offset(pointer: lhs, count: rhs, step: _) |
+            Rvalue.Use(operand) |
+            Rvalue.Unary(operand:, ..) |
+            Rvalue.Convert(operand:, ..) |
+            Rvalue.Unsize(operand) |
+            Rvalue.Pointer(operand) |
+            Rvalue.Cast(operand) |
+            Rvalue.Address(operand) |
+            Rvalue.FromAddress(operand) |
+            Rvalue.MeasureOf(pointer: operand, ..) |
+            Rvalue.Erase(operand:, ..) => read(mir, operand, each),
+            Rvalue.Binary(lhs:, rhs:, ..) |
+            Rvalue.Offset(pointer: lhs, count: rhs, ..) |
             Rvalue.Parts(pointer: lhs, len: rhs) |
             Rvalue.Distance(pointer: lhs, origin: rhs) => {
                 read(mir, lhs, each)
                 read(mir, rhs, each)
             },
-            Rvalue.Measure(measure: _, ty: _) => { },
-            Rvalue.Aggregate(fields, ty: _) | Rvalue.Variant(fields, ty: _, variant: _) => {
+            Rvalue.Measure(..) => { },
+            Rvalue.Aggregate(fields:, ..) | Rvalue.Variant(fields:, ..) => {
                 for field in mir.operands(fields) {
                     read(mir, *field, each)
                 }
             },
-            Rvalue.Ref(place, borrow: _) |
-            Rvalue.Discriminant(value: place) |
-            Rvalue.Len(value: place) => give(mir, Effect.Read(value: place), each),
+            Rvalue.Ref(place:, ..) | Rvalue.Discriminant(place) | Rvalue.Len(place) => give(
+                mir,
+                Effect.Read(place),
+                each,
+            ),
             // The `fn` owns the closure from here, where it stays.
-            Rvalue.Own(place, ty: _) => give(mir, Effect.Move(value: place), each),
+            Rvalue.Own(place:, ..) => give(mir, Effect.Move(place), each),
         }
-        give(mir, Effect.Write(value: place), each)
+        give(mir, Effect.Write(place), each)
     }
 }
 
@@ -290,8 +292,8 @@ fn order(steps: &[Projection], a: Key, b: Key) -> Ordering {
 /// What a step to a part is ordered by: a field stands before a variant's.
 fn step_order(step: Projection) -> (kind: usize, field: usize) {
     match step {
-        Projection.Field(value: field) => (kind: 0, field: field),
-        Projection.VariantField(variant, field) => (kind: variant + 1, field: field),
+        Projection.Field(field) => (kind: 0, field:),
+        Projection.VariantField(variant:, field:) => (kind: variant + 1, field:),
         _ => panic("nothing is moved out of what a reference refers to, or of an array"),
     }
 }
@@ -299,14 +301,14 @@ fn step_order(step: Projection) -> (kind: usize, field: usize) {
 /// Hands `each` what is done with a place, after the positions of the indexes it reads.
 fn give(mir: &Mir, effect_def: Effect, mut each: &mut fn(Effect)) {
     let place = match effect_def {
-        Effect.Read(value: place) |
-        Effect.Move(value: place) |
-        Effect.Write(value: place) |
-        Effect.Drop(value: place) |
-        Effect.Deinit(value: place) => place,
+        Effect.Read(place) |
+        Effect.Move(place) |
+        Effect.Write(place) |
+        Effect.Drop(place) |
+        Effect.Deinit(place) => place,
     }
     for local in mir.index_locals(place) {
-        each(Effect.Read(value: Place.whole(local)))
+        each(Effect.Read(Place.whole(local)))
     }
     each(effect_def)
 }
@@ -314,8 +316,8 @@ fn give(mir: &Mir, effect_def: Effect, mut each: &mut fn(Effect)) {
 /// Hands `each` what reading an operand does.
 fn read(mir: &Mir, operand: Operand, mut each: &mut fn(Effect)) {
     match operand {
-        Operand.Copy(value: place) => give(mir, Effect.Read(value: place), each),
-        Operand.Move(value: place) => give(mir, Effect.Move(value: place), each),
-        Operand.Const(value: _) | Operand.Global(global: _) => { },
+        Operand.Copy(place) => give(mir, Effect.Read(place), each),
+        Operand.Move(place) => give(mir, Effect.Move(place), each),
+        Operand.Const(..) | Operand.Global(..) => { },
     }
 }

@@ -19,12 +19,12 @@ impl[A, B] Pair[A, B] {
         &self.first
     }
     fn swap(self: Self) -> Pair[B, A] {
-        let Pair(first, second) = self.move()
+        let Pair(first:, second:) = self.move()
         Pair(first: second.move(), second: first.move())
     }
 }
 
-enum Maybe[T] { Just { value: T }, Nothing }
+enum Maybe[T] { Just(value: T), Nothing }
 
 fn or[T](maybe: Maybe[T], other: T) -> T {
     match maybe.move() {
@@ -57,12 +57,12 @@ struct Token { id: i64 }
 
 impl Token {
     fn close(self: Self) -> i64 {
-        let Token(id) = self
+        let Token(id:) = self
         id
     }
 }
 
-enum Slot[@must_close T] { Full { value: T }, Empty }
+enum Slot[@must_close T] { Full(value: T), Empty }
 
 fn pass_on[@must_close T](value: T) -> T {
     value.move()
@@ -75,7 +75,7 @@ fn main()
     say(total(pair.move()))
     let swapped = Pair.new(1_i64, 2_u8).swap()
     say(swapped.second + if swapped.first == 2 { 20 } else { 0 })
-    say(or(Maybe.Just(value: 5_i64), 6))
+    say(or(Maybe.Just(5_i64), 6))
     let none: Maybe[i64] = Maybe.Nothing
     say(or(none.move(), 6))
     say(left(&Buffer[10](used: 3)))
@@ -85,7 +85,7 @@ fn main()
     mut refs = Pair(first: &a, second: &a)
     keep(&mut refs, &b)
     say(*refs.first + *refs.second)
-    let slot = Slot.Full(value: pass_on(Token(id: 4)))
+    let slot = Slot.Full(pass_on(Token(id: 4)))
     match slot.move() {
         Slot.Full(value) => say(value.close()),
         Slot.Empty => say(0),

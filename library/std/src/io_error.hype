@@ -26,7 +26,7 @@ pub enum IoError {
     /// A write that took no byte of those it was given.
     NoProgress,
     /// Any other, by the system's own number.
-    Other { code: i32 },
+    Other(code: i32),
 }
 
 impl Copy for IoError { }
@@ -45,7 +45,7 @@ impl Show for IoError {
             IoError.InvalidArgument => out.put("not a valid argument"),
             IoError.NotUtf8 => out.put("not UTF-8"),
             IoError.NoProgress => out.put("nothing was written"),
-            IoError.Other(code: code) => out.write("system error ${code}"),
+            IoError.Other(code) => out.write("system error ${code}"),
         }
     }
 }

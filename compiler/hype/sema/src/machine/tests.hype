@@ -27,12 +27,12 @@ pub struct Checked { pub program: Program, pub entry: Id[Instance] }
 
 impl Checked {
     pub fn new(heap: Heap, main: &Str) -> Self {
-        let (mut program, package) = empty_program(heap)
+        let (program: mut program, package:) = empty_program(heap)
         program.add_module(package, &["main"], file(heap, "src/main.hype", main)).drop()
         program.check()
         assert_eq(rendered(&program).as_str(), "")
         let entry = program.entry(package) else { panic("it has a `main`") }
-        Checked(program: program.move(), entry: entry)
+        Checked(program: program.move(), entry:)
     }
 
     /// How a run of `main` ends for `fuel` steps and `calls_max` calls inside one another at
@@ -59,7 +59,7 @@ impl Checked {
     fn at_offset(self: &Self, found: Option[usize], text: &Str) -> Location {
         let file = self.program.def_file(instance(&self.program, self.entry).def)
         let start = found else { panic("the module has it") }
-        Location(file: file, span: Span(start: start, end: start + text.len()))
+        Location(file:, span: Span(start:, end: start + text.len()))
     }
 }
 
@@ -81,7 +81,7 @@ fn a_panic_is_where_the_operation_is_written(heap: Heap) {
         (at: "1 % a", kind: PanicKind.DivisionByZero, lines: "let a = 0_i64\nlet b = 1 % a"),
         (at: "100 / x", kind: PanicKind.DivisionByZero, lines: "let a = half(0)"),
     ]
-    for (at, kind, lines) in &cases {
+    for (at:, kind:, lines:) in &cases {
         let main = String.from(
             heap,
             "fn half(x: i64) -> i64 { 100 / x }\nfn main() {\n${*lines}\n}",
@@ -106,12 +106,12 @@ fn calls_nest_as_deep_as_the_bound(heap: Heap) {
     // `main`, then `down` of 9998 to 0: 10 000 calls.
     assert(recursion(heap, 9_998).outcome(FUEL, CALLS_MAX) == Outcome.Returned)
     let deeper = recursion(heap, 9_999)
-    let too_deep = Outcome.TooDeep(at: deeper.at("down(n - 1)"))
+    let too_deep = Outcome.TooDeep(deeper.at("down(n - 1)"))
     assert(deeper.outcome(FUEL, 10_000) == too_deep)
     // The bound is the machine's: one call more fits a machine given one more.
     assert(deeper.outcome(FUEL, 10_001) == Outcome.Returned)
     // A machine given none runs the first call no more than any other.
-    assert(deeper.outcome(FUEL, 0) == Outcome.TooDeep(at: deeper.at("main")))
+    assert(deeper.outcome(FUEL, 0) == Outcome.TooDeep(deeper.at("main")))
 }
 
 @test
@@ -121,7 +121,7 @@ fn calls_with_no_local_nest_as_deep_as_the_bytes(heap: Heap) {
     // fits is the call with no room: the 524 288th.
     assert_eq(STACK_BYTES_MAX / 16, 524_288)
     let endless = Checked.new(heap, "fn main() { down() }\nfn down() { down() }")
-    let too_deep = Outcome.TooDeep(at: endless.at_last("down()"))
+    let too_deep = Outcome.TooDeep(endless.at_last("down()"))
     assert(endless.outcome(524_288, 1_000_000) == too_deep)
     // One step fewer and that call is not reached: every call before it had room.
     assert(endless.outcome(524_287, 1_000_000) == Outcome.OutOfFuel)

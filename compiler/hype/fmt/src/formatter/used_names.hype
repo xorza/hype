@@ -31,7 +31,7 @@ impl UseLine {
     fn is_commented(self: &Self) -> bool {
         for op in &self.ops {
             match *op {
-                Op.Comment(at: _) | Op.Trailing(at: _) => { return true },
+                Op.Comment(..) | Op.Trailing(..) => { return true },
                 _ => { },
             }
         }
@@ -41,8 +41,8 @@ impl UseLine {
 
 /// What `item` names, where it is a `use`.
 pub fn used_names(heap: Heap, ast: &Ast, item: NodeId) -> Option[UsedNames] {
-    let (path, list) = match ast.node(item) {
-        Node.Use(path, names) => (path: path, list: names),
+    let (path:, list:) = match ast.node(item) {
+        Node.Use(path:, names:) => (path:, list: names),
         _ => { return None },
     }
     let tokens = ast.tokens()
@@ -109,7 +109,7 @@ pub fn use_run(f: &mut Formatter, run: Vec[UseLine]) {
     plain.as_mut_slice().sort_by(|a, b| a.key.cmp(&b.key))
     mut last_module: Option[String] = None
     for each in plain.move() {
-        let Keyed(key: module, line) = each.move()
+        let Keyed(key: module, line:) = each.move()
         // What is in no module has no path to stand after.
         let goes_on = !module.is_empty() && match &last_module {
             Some(last) => *last == module,
@@ -141,7 +141,7 @@ pub fn use_run(f: &mut Formatter, run: Vec[UseLine]) {
     sorted.as_mut_slice().sort_by(|a, b| a.key.cmp(&b.key))
     for nth in 0..sorted.len() {
         if nth > 0 {
-            f.layout.push(Op.Hard(is_blank: false))
+            f.layout.push(Op.Hard(false))
         }
         let line = &sorted[nth].line
         if line.is_commented() {
@@ -159,31 +159,31 @@ pub fn use_run(f: &mut Formatter, run: Vec[UseLine]) {
 
 /// A `use` with no comment in it: in braces where it names more than one.
 fn write_names(f: &mut Formatter, names: &UsedNames) {
-    f.layout.push(Op.Token(kind: TokenKind.KwUse))
+    f.layout.push(Op.Token(TokenKind.KwUse))
     f.layout.push(Op.Space)
     for name in &names.module {
-        f.layout.push(Op.Text(at: f.ast.tokens().span(f.text, *name)))
-        f.layout.push(Op.Token(kind: TokenKind.Dot))
+        f.layout.push(Op.Text(f.ast.tokens().span(f.text, *name)))
+        f.layout.push(Op.Token(TokenKind.Dot))
     }
     let names = names.names.as_slice()
     if names.len() == 1 {
-        f.layout.push(Op.Text(at: f.ast.tokens().span(f.text, names[0])))
+        f.layout.push(Op.Text(f.ast.tokens().span(f.text, names[0])))
         return
     }
-    f.layout.push(Op.Token(kind: TokenKind.LBrace))
+    f.layout.push(Op.Token(TokenKind.LBrace))
     let group = f.layout.open(GroupKind.Whole)
-    f.layout.push(Op.Indent(levels: 1))
+    f.layout.push(Op.Indent(1))
     f.layout.push(Op.Line(is_spaced: false, is_blank: false))
     for nth in 0..names.len() {
         if nth > 0 {
-            f.layout.push(Op.Token(kind: TokenKind.Comma))
+            f.layout.push(Op.Token(TokenKind.Comma))
             f.layout.push(Op.Fill)
         }
-        f.layout.push(Op.Text(at: f.ast.tokens().span(f.text, names[nth])))
+        f.layout.push(Op.Text(f.ast.tokens().span(f.text, names[nth])))
     }
     f.layout.push(Op.CommaIfBroken)
-    f.layout.push(Op.Dedent(levels: 1))
+    f.layout.push(Op.Dedent(1))
     f.layout.push(Op.Line(is_spaced: false, is_blank: false))
     f.layout.close(group, None)
-    f.layout.push(Op.Token(kind: TokenKind.RBrace))
+    f.layout.push(Op.Token(TokenKind.RBrace))
 }

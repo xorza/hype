@@ -51,7 +51,7 @@ pub enum UnsafeCode {
 pub enum Standing {
     Alone,
     /// It does: `None` where the workspace's own file has errors, so what it shares is not known.
-    Member { workspace: Option[&Workspace] },
+    Member(workspace: Option[&Workspace]),
 }
 
 /// A key of a package's manifest.
@@ -85,11 +85,11 @@ impl Manifest {
         errors: &mut Vec[ManifestError],
     ) -> Option[Self] {
         mut reader = Reader(
-            heap: heap,
-            ast: ast,
-            text: text,
-            symbols: symbols,
-            errors: errors,
+            heap:,
+            ast:,
+            text:,
+            symbols:,
+            errors:,
             is_wrong: !ast.errors().is_empty(),
         )
         let entries = reader.entries(ManifestFile.Package, |name| Key.from_name(name))
@@ -100,8 +100,8 @@ impl Manifest {
                 Some(written) => {
                     let at = ast.span(text, entry.value)
                     match PackageName.new(heap, written) {
-                        Some(read) => { name = Some((name: read.move(), at: at)) },
-                        None => reader.error(ManifestError.NameForm(at: at)),
+                        Some(read) => { name = Some((name: read.move(), at:)) },
+                        None => reader.error(ManifestError.NameForm(at)),
                     }
                 },
                 None => reader.expected(Form.Text, entry.value),
@@ -120,9 +120,9 @@ impl Manifest {
             let at = ast.span(text, entry.value)
             match string(ast, text, entry.value) {
                 Some(written) => if PackageName.is_part(written) {
-                    executable = Some(Executable(name: String.from(heap, written), at: at))
+                    executable = Some(Executable(name: String.from(heap, written), at:))
                 } else {
-                    reader.error(ManifestError.ExecutableForm(at: at))
+                    reader.error(ManifestError.ExecutableForm(at))
                 },
                 None => reader.expected(Form.Text, entry.value),
             }
@@ -142,20 +142,20 @@ impl Manifest {
         if let entry = find(entries, Key.Pins) {
             let at = entry.key_at
             reader.error(match standing {
-                Standing.Alone => ManifestError.Unsupported(at: at),
-                Standing.Member(workspace: _) => ManifestError.MemberPins(at: at),
+                Standing.Alone => ManifestError.Unsupported(at),
+                Standing.Member(..) => ManifestError.MemberPins(at),
             })
         }
         if reader.is_wrong {
             return None
         }
-        let (name, at: name_at) = name.move()?
+        let (name:, at: name_at) = name.move()?
         Some(
             Manifest(
                 name: name.move(),
-                name_at: name_at,
+                name_at:,
                 executable: executable.move(),
-                unsafe_code: unsafe_code,
+                unsafe_code:,
                 dependencies: dependencies.move(),
             ),
         )

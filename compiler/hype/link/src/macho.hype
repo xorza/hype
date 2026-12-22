@@ -204,13 +204,13 @@ impl Segment {
     /// The segment of a part of the file: its pages, loaded as they are.
     fn of(name: &Str, part: Part, protection: usize, flags: usize) -> Self {
         Segment(
-            name: name,
+            name:,
             addr: BASE + part.offset,
             size: part.pages(),
             offset: part.offset,
             file_size: part.pages(),
-            protection: protection,
-            flags: flags,
+            protection:,
+            flags:,
         )
     }
 }
@@ -599,9 +599,9 @@ impl Layout {
             mut offset = self.debug.offset
             mut sections = Vec.new(heap)
             for nth in 0..debug.len() {
-                let part = Part(offset: offset, size: debug[nth].bytes.len())
+                let part = Part(offset:, size: debug[nth].bytes.len())
                 let name = names[nth].as_str()
-                sections.push(Section(name: name, part: part, align_bits: 0, flags: S_DEBUG))
+                sections.push(Section(name:, part:, align_bits: 0, flags: S_DEBUG))
                 offset += part.size
             }
             let segment = Segment.of("__DWARF", self.debug, VM_PROT_READ, 0)
@@ -708,17 +708,17 @@ pub fn link(heap: Heap, object: &Object) -> Result[Vec[u8], LinkError] {
         fail LinkError.TooLarge
     }
     let layout = Layout(
-        text: text,
-        read_only: read_only,
-        text_segment_size: text_segment_size,
-        slots: slots,
+        text:,
+        read_only:,
+        text_segment_size:,
+        slots:,
         data: writable,
-        debug: debug,
-        fixups: fixups,
-        symbols: symbols,
-        indirect: indirect,
-        names: names,
-        signature: signature,
+        debug:,
+        fixups:,
+        symbols:,
+        indirect:,
+        names:,
+        signature:,
     )
 
     let addrs = Addresses(

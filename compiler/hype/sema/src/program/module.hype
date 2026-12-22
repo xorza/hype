@@ -30,7 +30,7 @@ pub struct Import {
 
 /// What a name a module declares stands for.
 @derive(Copy, Eq)
-pub enum Entity { Module { module: Id[Module] }, Def { def: Id[Def] } }
+pub enum Entity { Module(module: Id[Module]), Def(def: Id[Def]) }
 
 /// The folder of a package that holds its modules' files.
 pub comptime FOLDER: &Str = "src"

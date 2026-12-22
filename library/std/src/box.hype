@@ -18,7 +18,7 @@ impl[T, A: Alloc] Box[T, A] {
     pub fn new(alloc: A, value: T) -> Box[T, A] {
         let pointer: *mut T = alloc.alloc(size_of[T](), align_of[T]()).cast()
         unsafe { pointer.write(value.move()) }
-        Box(pointer: pointer, alloc: alloc.move())
+        Box(pointer:, alloc: alloc.move())
     }
 }
 

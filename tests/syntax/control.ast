@@ -76,8 +76,10 @@ File
           For
             pattern: Tuple
               fields:
-                Name key
-                Name value
+                Labeled name=key
+                  value: Name key
+                Labeled name=value
+                  value: Name value
             iterable: Unary op=Ref
               operand: Name scores
             body: Block

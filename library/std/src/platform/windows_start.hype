@@ -19,7 +19,7 @@ impl Texts {
         let starts: *mut *mut u8 = block(count * size_of[*mut u8](), align_of[*mut u8]()).cast()
         // Three bytes a unit, and a zero a text.
         let bytes = block(units * 3 + count, 1)
-        Texts(starts: starts, count: 0, writer: unsafe { Utf8Writer.new(bytes) })
+        Texts(starts:, count: 0, writer: unsafe { Utf8Writer.new(bytes) })
     }
 
     /// A text starts here.

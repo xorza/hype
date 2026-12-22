@@ -13,9 +13,9 @@ src/main.hype:39:15: error: `file` is must-close, and is neither closed nor pass
 src/main.hype:46:1: error: `maybe` is must-close, and is neither closed nor passed on here
 }
 ^
-src/main.hype:51:26: error: `maybe` is must-close, and is neither closed nor passed on here
-        Maybe.Open(file: _) => { },
-                         ^
+src/main.hype:51:20: error: `maybe` is must-close, and is neither closed nor passed on here
+        Maybe.Open(..) => { },
+                   ^^
 src/main.hype:58:9: error: `file` is must-close, and is neither closed nor passed on here
         Maybe.Open(file) => { },
         ^^^^^^^^^^^^^^^^^^^^^^^
@@ -26,59 +26,65 @@ src/main.hype:66:5: error: this value is must-close, and is neither closed nor p
     File.open(2)
     ^^^^^^^^^^^^
 src/main.hype:71:19: error: `fd` is private to its module
-    let fs.Handle(fd) = handle.move()
+    let fs.Handle(fd:) = handle.move()
                   ^^
 src/fs.hype:2:21: note: declared here
 pub struct Handle { fd: i32 }
                     ^^
-src/main.hype:78:31: error: `File` is must-close, and `T` of `Holder` takes no must-close type: a parameter marked `@must_close` does
+src/main.hype:76:19: error: the field `fd` is private to its module
+    let fs.Handle(..) = handle.move()
+                  ^^
+src/fs.hype:2:21: note: declared here
+pub struct Handle { fd: i32 }
+                    ^^
+src/main.hype:83:31: error: `File` is must-close, and `T` of `Holder` takes no must-close type: a parameter marked `@must_close` does
 struct Holders { file: Holder[File], kept: Kept[File] }
                               ^^^^
-src/main.hype:84:16: error: `File` is must-close, and `T` of `keep` takes no must-close type: a parameter marked `@must_close` does
+src/main.hype:89:16: error: `File` is must-close, and `T` of `keep` takes no must-close type: a parameter marked `@must_close` does
     let file = keep(File.open(1))
                ^^^^
-src/main.hype:90:45: error: `T` is must-close, and `T` of `keep` takes no must-close type: a parameter marked `@must_close` does
+src/main.hype:95:45: error: `T` is must-close, and `T` of `keep` takes no must-close type: a parameter marked `@must_close` does
 fn forwards[@must_close T](value: T) -> T { keep(value.move()) }
                                             ^^^^
-src/main.hype:96:28: error: `T` is must-close, and `T` of `Holder` takes no must-close type: a parameter marked `@must_close` does
+src/main.hype:101:28: error: `T` is must-close, and `T` of `Holder` takes no must-close type: a parameter marked `@must_close` does
 impl[@must_close T] Holder[T] { }
                            ^
-src/main.hype:99:5: error: `File` is must-close, and `T` of `Kept.drop_value` takes no must-close type: a parameter marked `@must_close` does
+src/main.hype:104:5: error: `File` is must-close, and `T` of `Kept.drop_value` takes no must-close type: a parameter marked `@must_close` does
     Kept(value: File.open(1)).drop_value()
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:107:1: error: `file` is must-close, and is neither closed nor passed on here
+src/main.hype:112:1: error: `file` is must-close, and is neither closed nor passed on here
 }
 ^
-src/main.hype:110:37: error: `value` is must-close, and is neither closed nor passed on here
+src/main.hype:115:37: error: `value` is must-close, and is neither closed nor passed on here
 fn drops[@must_close T](value: T) { }
                                     ^
-src/main.hype:114:5: error: `held` is must-close, and is neither closed nor passed on here
+src/main.hype:119:5: error: `held` is must-close, and is neither closed nor passed on here
     held = other.move()
     ^^^^^^^^^^^^^^^^^^^
-src/main.hype:119:5: error: this value is must-close, and is neither closed nor passed on here
+src/main.hype:124:5: error: this value is must-close, and is neither closed nor passed on here
     pass(value.move())
     ^^^^^^^^^^^^^^^^^^
-src/main.hype:128:6: error: `File` is must-close, and `Show` takes none: a trait that does is marked `@must_close`
+src/main.hype:133:6: error: `File` is must-close, and `Show` takes none: a trait that does is marked `@must_close`
 impl Show for File {
      ^^^^
-src/main.hype:124:7: note: the trait is declared here
+src/main.hype:129:7: note: the trait is declared here
 trait Show {
       ^^^^
-src/main.hype:141:10: error: `Opened` is `File`, which is must-close, and a body generic over the trait may drop it
+src/main.hype:146:10: error: `Opened` is `File`, which is must-close, and a body generic over the trait may drop it
     type Opened = File
          ^^^^^^
-src/main.hype:148:27: error: `self` is must-close, and is neither closed nor passed on here
+src/main.hype:153:27: error: `self` is must-close, and is neither closed nor passed on here
     fn lose(self: Self) { }
                           ^
-src/main.hype:172:8: error: `unwrap` is already declared
+src/main.hype:177:8: error: `unwrap` is already declared
     fn unwrap(self: Self) -> T { self.unwrap_or(stop()) }
        ^^^^^^
-src/main.hype:156:8: note: declared here
+src/main.hype:161:8: note: declared here
     fn unwrap(self: Self) -> T {
        ^^^^^^
-src/main.hype:179:5: error: `File` is must-close, and `T` of `Option.unwrap_or` takes no must-close type: a parameter marked `@must_close` does
+src/main.hype:184:5: error: `File` is must-close, and `T` of `Option.unwrap_or` takes no must-close type: a parameter marked `@must_close` does
     Some(File.open(2)).unwrap_or(File.open(3)).close()
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:183:43: error: `left` is must-close, and is neither closed nor passed on here
+src/main.hype:188:43: error: `left` is must-close, and is neither closed nor passed on here
 fn left() { let left = Some(File.open(4)) }
                                           ^

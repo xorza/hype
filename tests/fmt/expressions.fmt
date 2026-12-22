@@ -107,7 +107,7 @@ fn calls() {
     unsafe { self.start.add(at).read() }.drop()
     Self(comptime for f in T.fields { f.name: Vec.new(heap) })
     Self(
-        net_id: net_id,
+        net_id:,
         comptime for f in T.fields { f.name: Vec.new(heap) }
         dirty: true,
     )

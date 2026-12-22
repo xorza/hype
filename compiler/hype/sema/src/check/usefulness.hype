@@ -41,10 +41,10 @@ comptime STEPS_MAX: usize = 1 << 16
 @derive(Eq)
 pub enum Finding {
     /// A value no pattern matches, as a pattern is written.
-    Missing { value: String },
+    Missing(value: String),
     /// An arm's pattern, or a side of `|`, that no value reaches past `covered`, the
     /// pattern after which none does.
-    Unreachable { pat: Id[Pat], covered: Id[Pat] },
+    Unreachable(pat: Id[Pat], covered: Id[Pat]),
     /// The patterns have more cases than are checked.
     TooComplex,
 }
@@ -67,7 +67,7 @@ enum FlatKind {
     /// What matches anything: `_` or a name.
     Wild,
     /// A constructor, and a pattern for each of its fields: a run of `fields`.
-    Ctor { ctor: Ctor, fields: Run },
+    Ctor(ctor: Ctor, fields: Run),
 }
 
 /// What makes a value of a type, one of a set the type's values are split by.
@@ -75,14 +75,14 @@ enum FlatKind {
 enum Ctor {
     /// The one of a struct, a tuple or `()`.
     Single,
-    Variant { value: usize },
-    Truth { value: bool },
+    Variant(value: usize),
+    Truth(value: bool),
     /// An integer by its bits, as a value holds them.
-    Int { value: u64 },
-    Char { value: char },
-    Text { value: Id[Value] },
+    Int(value: u64),
+    Char(value: char),
+    Text(value: Id[Value]),
     /// A float by its bits, `-0.0` as `0.0` is, as `==` finds them equal.
-    Float { value: u64 },
+    Float(value: u64),
 }
 
 /// One case of a pattern: a choice of a side of each `|` in it.
@@ -96,14 +96,14 @@ struct Alternative {
 struct Crossed { flats: Vec[usize], sides: Vec[Id[Pat]] }
 
 /// A value a pattern is useful for, column by column, the last column first.
-enum Witness { Wild, Ctor { ctor: Ctor, ty: Id[TyKind], fields: Vec[Witness] } }
+enum Witness { Wild, Ctor(ctor: Ctor, ty: Id[TyKind], fields: Vec[Witness]) }
 
 /// How a column's constructors split its type's values.
 enum Split {
     /// They are every one there is: these.
-    Complete { value: Vec[Ctor] },
+    Complete(value: Vec[Ctor]),
     /// Some value is missing: one with this constructor, or any where `None`.
-    Incomplete { value: Option[Ctor] },
+    Incomplete(value: Option[Ctor]),
 }
 
 /// Every case of the arms of one `match` or `let`.
@@ -141,13 +141,7 @@ impl Usefulness {
         ty: Id[TyKind],
         findings: &mut Vec[Finding],
     ) {
-        mut check = Check(
-            of: self,
-            heap: heap,
-            flats: Vec.new(heap),
-            fields: Vec.new(heap),
-            steps: 0,
-        )
+        mut check = Check(of: self, heap:, flats: Vec.new(heap), fields: Vec.new(heap), steps: 0)
         if check.check(arms, reached, ty, findings).is_err() {
             findings.clear()
             findings.push(Finding.TooComplex)
@@ -177,7 +171,7 @@ impl Check {
             rows.push(Vec.from(self.heap, [alt.flat]))
         }
         let cases = Cases(
-            arms: arms,
+            arms:,
             alternatives: alternatives.move(),
             runs: runs.move(),
             rows: rows.move(),
@@ -196,7 +190,7 @@ impl Check {
                     of_arm.push(case)
                 }
                 let covered = self.covered_cases(&cases, of_arm.as_slice())?
-                findings.push(Finding.Unreachable(pat: arms[nth], covered: covered))
+                findings.push(Finding.Unreachable(pat: arms[nth], covered:))
                 continue
             }
             for case in run {
@@ -207,7 +201,7 @@ impl Check {
         if let witness = self.useful(cases.rows.as_slice(), &[wild])? {
             mut text = String.new(self.heap)
             write_witness(self.of.program, &witness[0], &mut text)
-            findings.push(Finding.Missing(value: text.move()))
+            findings.push(Finding.Missing(text.move()))
         }
         Ok(())
     }
@@ -249,7 +243,7 @@ impl Check {
             }
             if is_outer_useful {
                 let covered = self.covered_cases(cases, with_side.as_slice())?
-                findings.push(Finding.Unreachable(pat: side, covered: covered))
+                findings.push(Finding.Unreachable(pat: side, covered:))
             }
         }
         Ok(())
@@ -278,14 +272,14 @@ impl Check {
     }
 
     fn flat(self: &mut Self, ty: Id[TyKind], kind: FlatKind) -> usize {
-        self.flats.push(Flat(ty: ty, kind: kind))
+        self.flats.push(Flat(ty:, kind:))
         self.flats.len() - 1
     }
 
     /// The one case of a pattern with no pattern in it.
     fn single(self: &mut Self, ty: Id[TyKind], kind: FlatKind) -> Vec[Alternative] {
         let flat = self.flat(ty, kind)
-        Vec.from(self.heap, [Alternative(flat: flat, sides: Vec.new(self.heap))])
+        Vec.from(self.heap, [Alternative(flat:, sides: Vec.new(self.heap))])
     }
 
     /// The cases of a pattern, `|` by `|`.
@@ -293,10 +287,8 @@ impl Check {
         let of = self.of
         let ty = of.tys[pat]
         match of.pats[pat] {
-            Pat.Wild | Pat.Binding(binding: _) | Pat.Lent(binding: _, mutability: _) => {
-                Ok(self.single(ty, FlatKind.Wild))
-            },
-            Pat.Or(value: sides) => {
+            Pat.Wild | Pat.Binding(..) | Pat.Lent(..) => { Ok(self.single(ty, FlatKind.Wild)) },
+            Pat.Or(sides) => {
                 mut all: Vec[Alternative] = Vec.new(self.heap)
                 for side in of.lists.get(sides) {
                     for alt in self.expand(*side)? {
@@ -310,32 +302,32 @@ impl Check {
                 }
                 Ok(all.move())
             },
-            Pat.Literal(value: literal) => {
+            Pat.Literal(literal) => {
                 let value = match of.exprs[literal] {
                     Expr.Literal(value) => value,
                     _ => { panic("a literal pattern's expression is a literal") },
                 }
                 let ctor = match of.program.values[value] {
-                    Value.Int(bits, ty: _) => Ctor.Int(value: bits),
-                    Value.Float(ty, bits) => Ctor.Float(value: canonical(ty, bits)),
-                    Value.Bool(value) => Ctor.Truth(value: value),
-                    Value.Char(value) => Ctor.Char(value: value),
+                    Value.Int(bits:, ..) => Ctor.Int(bits),
+                    Value.Float(ty:, bits:) => Ctor.Float(canonical(ty, bits)),
+                    Value.Bool(value) => Ctor.Truth(value),
+                    Value.Char(value) => Ctor.Char(value),
                     Value.Unit => Ctor.Single,
-                    Value.Text(value: _) |
-                    Value.Param(index: _, name: _, ty: _) |
-                    Value.Infer(index: _, ty: _) => { panic("a text's pattern is no literal's") },
+                    Value.Text(..) | Value.Param(..) | Value.Infer(..) => {
+                        panic("a text's pattern is no literal's")
+                    },
                 }
-                Ok(self.single(ty, FlatKind.Ctor(ctor: ctor, fields: Run.new(0, 0))))
+                Ok(self.single(ty, FlatKind.Ctor(ctor:, fields: Run.new(0, 0))))
             },
-            Pat.Text(text, callee: _, generics: _) => {
-                let ctor = Ctor.Text(value: text)
-                Ok(self.single(ty, FlatKind.Ctor(ctor: ctor, fields: Run.new(0, 0))))
+            Pat.Text(text:, ..) => {
+                let ctor = Ctor.Text(text)
+                Ok(self.single(ty, FlatKind.Ctor(ctor:, fields: Run.new(0, 0))))
             },
-            Pat.Fields(value: fields) => self.cross(ty, Ctor.Single, of.lists.get(fields)),
-            Pat.Variant(variant, fields) => {
-                self.cross(ty, Ctor.Variant(value: variant), of.lists.get(fields))
+            Pat.Fields(fields) => self.cross(ty, Ctor.Single, of.lists.get(fields)),
+            Pat.Variant(variant:, fields:) => {
+                self.cross(ty, Ctor.Variant(variant), of.lists.get(fields))
             },
-            Pat.Deref(value: inner) => self.cross(ty, Ctor.Single, &[inner]),
+            Pat.Deref(inner) => self.cross(ty, Ctor.Single, &[inner]),
         }
     }
 
@@ -373,10 +365,8 @@ impl Check {
             let start = self.fields.len()
             self.fields.push_all(each.flats.as_slice())
             let run = Run.new(start, self.fields.len())
-            let flat = self.flat(ty, FlatKind.Ctor(ctor: ctor, fields: run))
-            all.push(
-                Alternative(flat: flat, sides: Vec.from_slice(self.heap, each.sides.as_slice())),
-            )
+            let flat = self.flat(ty, FlatKind.Ctor(ctor:, fields: run))
+            all.push(Alternative(flat:, sides: Vec.from_slice(self.heap, each.sides.as_slice())))
         }
         Ok(all.move())
     }
@@ -398,10 +388,10 @@ impl Check {
             }
             return Ok(None)
         }
-        let Flat(ty, kind) = self.flats[pattern[0]]
+        let Flat(ty:, kind:) = self.flats[pattern[0]]
         let rest = &pattern[1..pattern.len()]
         match kind {
-            FlatKind.Ctor(ctor, fields) => {
+            FlatKind.Ctor(ctor:, fields:) => {
                 let first = Vec.from_slice(self.heap, items_of(self.fields.as_slice(), fields))
                 return self.useful_as(rows, ty, ctor, first.move(), rest)
             },
@@ -410,7 +400,7 @@ impl Check {
         mut seen: Vec[Ctor] = Vec.new(self.heap)
         for row in rows {
             match self.flats[row[0]].kind {
-                FlatKind.Ctor(ctor, fields: _) => {
+                FlatKind.Ctor(ctor:, ..) => {
                     if !seen.contains(&ctor) {
                         seen.push(ctor)
                     }
@@ -419,7 +409,7 @@ impl Check {
             }
         }
         match split(self.of.program, self.heap, ty, seen.as_slice()) {
-            Split.Complete(value: all) => {
+            Split.Complete(all) => {
                 for ctor in &all {
                     let first = self.wilds(ty, *ctor)
                     if let witness = self.useful_as(rows, ty, *ctor, first.move(), rest)? {
@@ -428,7 +418,7 @@ impl Check {
                 }
                 Ok(None)
             },
-            Split.Incomplete(value: missing) => {
+            Split.Incomplete(missing) => {
                 mut others: Vec[Vec[usize]] = Vec.new(self.heap)
                 for row in rows {
                     match self.flats[row[0]].kind {
@@ -436,7 +426,7 @@ impl Check {
                             let after = &row.as_slice()[1..row.len()]
                             others.push(Vec.from_slice(self.heap, after))
                         },
-                        FlatKind.Ctor(ctor: _, fields: _) => { },
+                        FlatKind.Ctor(..) => { },
                     }
                 }
                 mut witness = self.useful(others.as_slice(), rest)? else { return Ok(None) }
@@ -446,7 +436,7 @@ impl Check {
                         for _ in 0..field_tys(self.of.program, self.heap, ty, ctor).len() {
                             fields.push(Witness.Wild)
                         }
-                        Witness.Ctor(ctor: ctor, ty: ty, fields: fields.move())
+                        Witness.Ctor(ctor:, ty:, fields: fields.move())
                     },
                     None => Witness.Wild,
                 })
@@ -475,7 +465,7 @@ impl Check {
         for _ in 0..arity {
             fields.push(witness.pop() else { panic("a witness has a value for each column") })
         }
-        witness.push(Witness.Ctor(ctor: ctor, ty: ty, fields: fields.move()))
+        witness.push(Witness.Ctor(ctor:, ty:, fields: fields.move()))
         Ok(Some(witness.move()))
     }
 
@@ -492,7 +482,7 @@ impl Check {
         for row in rows {
             let fields = match self.flats[row[0]].kind {
                 FlatKind.Wild => wilds.as_slice(),
-                FlatKind.Ctor(ctor: other, fields) => if other == ctor {
+                FlatKind.Ctor(ctor: other, fields:) => if other == ctor {
                     items_of(self.fields.as_slice(), fields)
                 } else {
                     continue
@@ -528,18 +518,18 @@ fn canonical(ty: FloatType, bits: u64) -> u64 {
 fn field_tys(program: &Program, heap: Heap, ty: Id[TyKind], ctor: Ctor) -> Vec[Id[TyKind]] {
     mut found: Vec[Id[TyKind]] = Vec.new(heap)
     match ctor {
-        Ctor.Variant(value: variant) => {
+        Ctor.Variant(variant) => {
             for field in 0..variant_fields(program, ty, variant).len() {
                 found.push(variant_field_ty(program, ty, variant, field))
             }
         },
         Ctor.Single => match program.types[ty] {
-            TyKind.Adt(def: _, args: _) | TyKind.Tuple(fields: _) => {
+            TyKind.Adt(..) | TyKind.Tuple(..) => {
                 for field in 0..field_count(program, ty) {
                     found.push(field_ty(program, ty, field))
                 }
             },
-            TyKind.Ref(pointee, mutability: _) => found.push(pointee),
+            TyKind.Ref(pointee:, ..) => found.push(pointee),
             _ => { },
         },
         _ => { },
@@ -552,44 +542,42 @@ fn split(program: &Program, heap: Heap, ty: Id[TyKind], seen: &[Ctor]) -> Split 
     mut all: Vec[Ctor] = Vec.new(heap)
     match program.types[ty] {
         TyKind.Bool => {
-            all.push(Ctor.Truth(value: false))
-            all.push(Ctor.Truth(value: true))
+            all.push(Ctor.Truth(false))
+            all.push(Ctor.Truth(true))
         },
-        TyKind.Adt(def, args: _) => {
+        TyKind.Adt(def:, ..) => {
             // Its fields hold an error, so no pattern here takes it apart.
             if adt_fields(program, def).is_none() {
-                return Split.Incomplete(value: None)
+                return Split.Incomplete(None)
             }
             if program.defs[def].kind == DefKind.Enum {
                 for variant in 0..variants_of(program, ty).len() {
-                    all.push(Ctor.Variant(value: variant))
+                    all.push(Ctor.Variant(variant))
                 }
             } else {
                 all.push(Ctor.Single)
             }
         },
-        TyKind.Tuple(fields: _) | TyKind.Unit | TyKind.Ref(mutability: _, pointee: _) => {
-            all.push(Ctor.Single)
-        },
-        TyKind.Int(ty: int_ty) => return split_int(heap, int_ty, seen),
-        _ => return Split.Incomplete(value: None),
+        TyKind.Tuple(..) | TyKind.Unit | TyKind.Ref(..) => { all.push(Ctor.Single) },
+        TyKind.Int(int_ty) => return split_int(heap, int_ty, seen),
+        _ => return Split.Incomplete(None),
     }
     for ctor in &all {
         if !seen.contains(ctor) {
-            return Split.Incomplete(value: if seen.is_empty() { None } else { Some(*ctor) })
+            return Split.Incomplete(if seen.is_empty() { None } else { Some(*ctor) })
         }
     }
-    Split.Complete(value: all.move())
+    Split.Complete(all.move())
 }
 
 /// An integer column is complete where it lists every value of its type; else the value
 /// missing is the first of 0, 1, …, the largest, then -1, -2, … that it does not list.
 fn split_int(heap: Heap, ty: IntType, seen: &[Ctor]) -> Split {
     if ty.bits() < 64 && u64.from(seen.len()) == 1_u64 << ty.bits() {
-        return Split.Complete(value: Vec.from_slice(heap, seen))
+        return Split.Complete(Vec.from_slice(heap, seen))
     }
     if seen.is_empty() {
-        return Split.Incomplete(value: None)
+        return Split.Incomplete(None)
     }
     let largest = int.range(ty).max.size()
     for nth in 0..u64.from(seen.len()) + 1 {
@@ -599,9 +587,9 @@ fn split_int(heap: Heap, ty: IntType, seen: &[Ctor]) -> Split {
             Number.new(true, nth - largest)
         }
         let bits = int.bits(ty, value) else { panic("a value of the type's range has bits") }
-        let ctor = Ctor.Int(value: bits)
+        let ctor = Ctor.Int(bits)
         if !seen.contains(&ctor) {
-            return Split.Incomplete(value: Some(ctor))
+            return Split.Incomplete(Some(ctor))
         }
     }
     panic("fewer values are listed than the first of them past the list")
@@ -609,8 +597,8 @@ fn split_int(heap: Heap, ty: IntType, seen: &[Ctor]) -> Split {
 
 /// A witness as a pattern is written.
 fn write_witness(program: &Program, witness: &Witness, out: &mut String) {
-    let (ctor, ty, fields) = match witness {
-        Witness.Ctor(ctor, ty, fields) => (ctor: *ctor, ty: *ty, fields: fields.as_slice()),
+    let (ctor:, ty:, fields:) = match witness {
+        Witness.Ctor(ctor:, ty:, fields:) => (ctor: *ctor, ty: *ty, fields: fields.as_slice()),
         Witness.Wild => {
             out.append('_')
             return
@@ -622,15 +610,15 @@ fn write_witness(program: &Program, witness: &Witness, out: &mut String) {
             out.append("${value}")
             return
         },
-        Ctor.Int(value: bits) => match kind {
-            TyKind.Int(ty: int_ty) => {
+        Ctor.Int(bits) => match kind {
+            TyKind.Int(int_ty) => {
                 out.append("${int.value(int_ty, bits)}")
                 return
             },
             _ => { panic("only an integer has an integer's constructor") },
         },
-        Ctor.Variant(value: variant) => match kind {
-            TyKind.Adt(def, args: _) => {
+        Ctor.Variant(variant) => match kind {
+            TyKind.Adt(def:, ..) => {
                 let enum_name = program.symbols.text(program.defs[def].name)
                 out.append("${enum_name}.${variant_name(program, ty, variant)}")
                 if fields.is_empty() {
@@ -645,31 +633,42 @@ fn write_witness(program: &Program, witness: &Witness, out: &mut String) {
                 return
             },
             // It is matched by what it refers to.
-            TyKind.Ref(mutability: _, pointee: _) => {
+            TyKind.Ref(..) => {
                 write_witness(program, &fields[0], out)
                 return
             },
-            TyKind.Adt(def, args: _) => out.append(program.symbols.text(program.defs[def].name)),
-            TyKind.Tuple(fields: _) => { },
+            TyKind.Adt(def:, ..) => out.append(program.symbols.text(program.defs[def].name)),
+            TyKind.Tuple(..) => { },
             _ => { panic("no other type has one constructor") },
         },
-        Ctor.Float(value: _) | Ctor.Char(value: _) | Ctor.Text(value: _) => {
+        Ctor.Float(..) | Ctor.Char(..) | Ctor.Text(..) => {
             panic("no witness names a float, a `char` or a text")
         },
     }
     out.append('(')
+    mut has_rest = false
+    mut separator = ""
     for nth in 0..fields.len() {
-        if nth > 0 {
-            out.append(", ")
-        }
         let name = match ctor {
-            Ctor.Variant(value: variant) => {
+            Ctor.Variant(variant) => if fields.len() == 1 {
+                write_witness(program, &fields[0], out)
+                break
+            } else {
                 program.symbols.text(variant_fields(program, ty, variant)[nth].name)
             },
             _ => field_name(program, ty, nth),
         }
-        out.append("${name}: ")
-        write_witness(program, &fields[nth], out)
+        match &fields[nth] {
+            Witness.Wild => { has_rest = true },
+            Witness.Ctor(..) => {
+                out.append("${separator}${name}: ")
+                write_witness(program, &fields[nth], out)
+                separator = ", "
+            },
+        }
+    }
+    if has_rest {
+        out.append("${separator}..")
     }
     out.append(')')
 }

@@ -67,29 +67,29 @@ pub enum StackSlots {
 pub enum Passed {
     /// A value of no bytes is not passed.
     Nowhere,
-    Scalar { scalar: Scalar, loc: ArgLoc },
+    Scalar(scalar: Scalar, loc: ArgLoc),
     /// Each of the two scalars, where it travels.
-    Pair { first: Scalar, first_loc: ArgLoc, second: Scalar, second_loc: ArgLoc },
-    Copied {
+    Pair(first: Scalar, first_loc: ArgLoc, second: Scalar, second_loc: ArgLoc),
+    Copied(
         /// Where the copy starts in the caller's copies.
         copy_at: u64,
         size: u64,
         pointer: ArgLoc,
-    },
+    ),
     /// An argument past a variadic function's parameters, a number or a raw pointer: in the
     /// register an integer would be in, a float in that of its kind too, or on the stack.
-    Variadic { loc: ArgLoc },
+    Variadic(loc: ArgLoc),
 }
 
 /// Where a value of at most 8 bytes travels.
 @derive(Copy, Eq)
 pub enum ArgLoc {
     /// In the register of this number among those that pass integers and pointers.
-    Integer { nth: usize },
+    Integer(nth: usize),
     /// In the register of this number among those that pass floats.
-    Float { nth: usize, ty: FloatType },
+    Float(nth: usize, ty: FloatType),
     /// At this many bytes above the caller's stack pointer.
-    Stack { offset: u64 },
+    Stack(offset: u64),
 }
 
 /// The bytes of the stack one argument takes.
@@ -140,16 +140,13 @@ impl Arguments {
         self.float_next = 0
         for param in params {
             let passed = match repr(program, *param) {
-                Repr.Pair(first, second) => {
+                Repr.Pair(first:, second:) => {
                     let pair = self.pair(convention, first, second)
                     self.args.push(pair)
                     continue
                 },
-                Repr.Scalar(value: Scalar.Unit) => Passed.Nowhere,
-                Repr.Scalar(value: scalar) => Passed.Scalar(
-                    scalar: scalar,
-                    loc: self.loc(convention, scalar),
-                ),
+                Repr.Scalar(Scalar.Unit) => Passed.Nowhere,
+                Repr.Scalar(scalar) => Passed.Scalar(scalar:, loc: self.loc(convention, scalar)),
                 Repr.Aggregate => {
                     let pointer = self.loc(convention, Scalar.Pointer)
                     let layout = layout(program, *param) else {
@@ -157,7 +154,7 @@ impl Arguments {
                     }
                     let copy_at = saturating_multiple(self.copies_size, layout.align)
                     self.copies_size = saturating_add(copy_at, layout.size)
-                    Passed.Copied(copy_at: copy_at, size: layout.size, pointer: pointer)
+                    Passed.Copied(copy_at:, size: layout.size, pointer:)
                 },
             }
             self.args.push(passed)
@@ -171,11 +168,11 @@ impl Arguments {
                 self.integer_next < convention.integers.len()
             let loc = if is_in_register {
                 self.integer_next += 1
-                ArgLoc.Integer(nth: self.integer_next - 1)
+                ArgLoc.Integer(self.integer_next - 1)
             } else {
                 self.on_stack(STACK_SLOT)
             }
-            self.args.push(Passed.Variadic(loc: loc))
+            self.args.push(Passed.Variadic(loc))
         }
     }
 
@@ -187,20 +184,20 @@ impl Arguments {
         if nth + 2 <= convention.integers.len() {
             self.integer_next += 2
             return Passed.Pair(
-                first: first,
-                first_loc: ArgLoc.Integer(nth: nth),
-                second: second,
-                second_loc: ArgLoc.Integer(nth: nth + 1),
+                first:,
+                first_loc: ArgLoc.Integer(nth),
+                second:,
+                second_loc: ArgLoc.Integer(nth + 1),
             )
         }
         self.integer_next = convention.integers.len()
         let at = self.stack_size
         self.stack_size = saturating_add(at, 2 * STACK_SLOT)
         Passed.Pair(
-            first: first,
-            first_loc: ArgLoc.Stack(offset: at),
-            second: second,
-            second_loc: ArgLoc.Stack(offset: saturating_add(at, STACK_SLOT)),
+            first:,
+            first_loc: ArgLoc.Stack(at),
+            second:,
+            second_loc: ArgLoc.Stack(saturating_add(at, STACK_SLOT)),
         )
     }
 
@@ -210,13 +207,13 @@ impl Arguments {
             Scalar.Float(ty) => {
                 if self.float_next < convention.float_count {
                     self.float_next += 1
-                    return ArgLoc.Float(nth: self.float_next - 1, ty: ty)
+                    return ArgLoc.Float(nth: self.float_next - 1, ty:)
                 }
             },
             _ => {
                 if self.integer_next < convention.integers.len() {
                     self.integer_next += 1
-                    return ArgLoc.Integer(nth: self.integer_next - 1)
+                    return ArgLoc.Integer(self.integer_next - 1)
                 }
             },
         }
@@ -230,13 +227,13 @@ impl Arguments {
     fn on_stack(self: &mut Self, size: u64) -> ArgLoc {
         let at = saturating_multiple(self.stack_size, size)
         self.stack_size = saturating_add(at, size)
-        ArgLoc.Stack(offset: at)
+        ArgLoc.Stack(at)
     }
 }
 
 fn is_float(scalar: Scalar) -> bool {
     match scalar {
-        Scalar.Float(ty: _) => true,
+        Scalar.Float(..) => true,
         _ => false,
     }
 }
@@ -247,7 +244,7 @@ struct Assigned { of: Checked, arguments: Arguments }
 impl Assigned {
     fn assign(self: &mut Self, name: &Str, convention: &Convention, variadic: usize) {
         let program = &self.of.program
-        for (key: instance, value: _) in program.bodies().iter() {
+        for (key: instance, ..) in program.bodies().iter() {
             if program.name(program.instances[*instance].def) == name {
                 let params = program.signature_types(*instance).params
                 self.arguments.assign(program, params, convention, variadic)
@@ -263,8 +260,8 @@ impl Assigned {
         assert_eq(args.len(), expected.len())
         for nth in 0..args.len() {
             let loc = match args[nth] {
-                Passed.Scalar(scalar: _, loc) => loc,
-                Passed.Copied(copy_at: _, size: _, pointer) => pointer,
+                Passed.Scalar(loc:, ..) => loc,
+                Passed.Copied(pointer:, ..) => pointer,
                 Passed.Variadic(loc) => loc,
                 _ => panic("it is one value"),
             }
@@ -284,22 +281,22 @@ fn convention(
     Convention(
         integers: Vec.filled(heap, count, Reg(number: 0)),
         float_count: count,
-        registers: registers,
-        stack: stack,
-        shadow_size: shadow_size,
+        registers:,
+        stack:,
+        shadow_size:,
     )
 }
 
 fn integer(nth: usize) -> ArgLoc {
-    ArgLoc.Integer(nth: nth)
+    ArgLoc.Integer(nth)
 }
 
 fn float(nth: usize) -> ArgLoc {
-    ArgLoc.Float(nth: nth, ty: FloatType.F64)
+    ArgLoc.Float(nth:, ty: FloatType.F64)
 }
 
 fn stack(offset: u64) -> ArgLoc {
-    ArgLoc.Stack(offset: offset)
+    ArgLoc.Stack(offset)
 }
 
 comptime FUNCTIONS: &Str = """
@@ -343,7 +340,7 @@ fn each_kind_fills_its_registers_then_the_stack(heap: Heap) {
     // after it: the last register is passed over.
     of.assign("split", &words, 0)
     match of.arguments.args[7] {
-        Passed.Pair(first: _, first_loc, second: _, second_loc) => {
+        Passed.Pair(first_loc:, second_loc:, ..) => {
             assert(first_loc == stack(0))
             assert(second_loc == stack(8))
         },

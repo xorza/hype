@@ -6,7 +6,7 @@ use value.layout.Layout
 @derive(Copy, Eq)
 pub enum SecondWord {
     /// How many values, each of this layout, stand there: a slice's, or a text's bytes.
-    Count { layout: Layout },
+    Count(layout: Layout),
     /// Its table, which holds the layout.
     Table,
 }

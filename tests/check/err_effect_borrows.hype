@@ -114,7 +114,7 @@ impl[T] Fs for Held[T] {
 fn implementations[T](x: T, f: &fn() -> i64) uses impl Fs {
     with Fs = Wrapped(f: || 1) { let n = Fs.read() }
     with Fs = Wrapped(f: get) { let n = Fs.read() }
-    with Fs = Wrapped(f: f) { let n = Fs.read() }
+    with Fs = Wrapped(f:) { let n = Fs.read() }
     with Fs = Held(x: x.move()) { let n = Fs.read() }
     with Fs = Held(x: 1_i32) { let n = Fs.read() }
 }

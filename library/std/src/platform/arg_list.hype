@@ -33,7 +33,7 @@ impl ArgList {
             }
             start.add(at).write(from_address(0))
         }
-        ArgList(start: start, size: size)
+        ArgList(start:, size:)
     }
 }
 

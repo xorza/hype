@@ -4,7 +4,7 @@ use world.Tile
 struct Player { name: u8, hp: i32 }
 
 impl Player {
-    fn new(name: u8) -> Player { Player(name: name, hp: 100) }
+    fn new(name: u8) -> Player { Player(name:, hp: 100) }
     fn fresh() -> Self { Self.new(0) }
     fn name(self: &Self) -> u8 { self.name }
     fn heal(self: &mut Self, amount: i32) { self.hp += amount }

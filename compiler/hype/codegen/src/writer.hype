@@ -136,7 +136,7 @@ impl[M: MacroAssembler] Writer[M] {
                 lines: self.lines.len(),
                 symbols: self.symbols.len(),
             )
-            self.functions.push(Written(nth: nth, ends: ends, file: file, error: error))
+            self.functions.push(Written(nth:, ends:, file:, error:))
         }
     }
 
@@ -147,60 +147,60 @@ impl[M: MacroAssembler] Writer[M] {
         self.asm.clear()
         match item {
             Item.Start => {
-                let main = self.names.function(Item.Instance(value: job.entry))
+                let main = self.names.function(Item.Instance(job.entry))
                 let words = self.names.name(Name.StartData)
                 let ret = program.signature_types(job.entry).ret
-                let status = if repr(program, ret) == Repr.Scalar(value: Scalar.Unit) {
+                let status = if repr(program, ret) == Repr.Scalar(Scalar.Unit) {
                     Status.Zero
                 } else {
                     Status.Returned
                 }
                 let runtime = match program.runtime_start() {
-                    Some(runtime) => Some(self.names.function(Item.Instance(value: runtime))),
+                    Some(runtime) => Some(self.names.function(Item.Instance(runtime))),
                     None => None,
                 }
-                let start = Start(words: words, runtime: runtime, main: main, status: status)
+                let start = Start(words:, runtime:, main:, status:)
                 self.asm.write_start(&mut self.names, system, start)
             },
             Item.Panic => {
                 let lock = match program.panic_lock() {
-                    Some(lock) => Some(self.names.function(Item.Instance(value: lock))),
+                    Some(lock) => Some(self.names.function(Item.Instance(lock))),
                     None => None,
                 }
                 self.asm.write_panic(&mut self.names, system, lock)
             },
             Item.ThreadEntry(runtime) => {
-                let run = self.names.function(Item.Instance(value: runtime))
+                let run = self.names.function(Item.Instance(runtime))
                 self.asm.write_thread_entry(&mut self.names, system, run)
             },
             Item.Heap(runtime) => {
-                let state = self.names.name(Name.HeapState(runtime: runtime))
-                let target = self.names.function(Item.Instance(value: runtime))
+                let state = self.names.name(Name.HeapState(runtime))
+                let target = self.names.function(Item.Instance(runtime))
                 let arg_count = program.signature_types(runtime).params.len() - 1
                 self.asm.write_heap(state, target, arg_count)
             },
-            Item.Instance(value: instance) => {
+            Item.Instance(instance) => {
                 let mir = program.mir(instance)
                 if !self.frame.lay_out(program, mir, &mut self.buffers.arguments, job.parts) {
-                    fail CodegenError.FrameTooLarge(instance: instance)
+                    fail CodegenError.FrameTooLarge(instance)
                 }
                 mut emitter = Emitter(
-                    program: program,
-                    instance: instance,
-                    mir: mir,
+                    program:,
+                    instance:,
+                    mir:,
                     frame: &self.frame,
                     parts: job.parts,
                     asm: &mut self.asm,
                     names: &mut self.names,
                     buffers: &mut self.buffers,
-                    system: system,
+                    system:,
                 )
                 emitter.emit()?
             },
         }
         if !self.asm.finish() {
             match item {
-                Item.Instance(value) => fail CodegenError.FunctionTooLarge(instance: value),
+                Item.Instance(value) => fail CodegenError.FunctionTooLarge(value),
                 _ => { panic("the runtime is a few instructions") },
             }
         }
@@ -213,7 +213,7 @@ fn push_symbol(out: &mut String, program: &Program, item: Item) {
     match item {
         Item.Start => out.append("_start"),
         Item.Panic => out.append("panic"),
-        Item.ThreadEntry(runtime: _) => out.append("thread"),
+        Item.ThreadEntry(..) => out.append("thread"),
         Item.Heap(runtime) => {
             out.append("heap.")
             out.append(instance_path(program, program.instances[runtime]))

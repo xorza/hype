@@ -32,21 +32,21 @@ struct Held { region: Id[Region], of: Id[Region] }
 /// value's, declares no parameter.
 fn declared(borrowck: &Borrowck) -> Option[(signature: Signature, args: Id[[Arg]])] {
     let program = borrowck.program
-    let Instance(def, args) = specialized(program, borrowck.def)?
-    let is_function = program.signatures[borrowck.def] == Lazy.Done(value: Ok(borrowck.signature))
-    is_function.then(|| (signature: program.signature(def), args: args))
+    let Instance(def:, args:) = specialized(program, borrowck.def)?
+    let is_function = program.signatures[borrowck.def] == Lazy.Done(Ok(borrowck.signature))
+    is_function.then(|| (signature: program.signature(def), args:))
 }
 
 /// Whether the region at a position of the result's is a parameter's argument's, which the
 /// signature states no parameter for.
 pub fn is_of_param(borrowck: &Borrowck, position: usize) -> bool {
-    let (signature, args: _) = declared(borrowck) else { return false }
+    let (signature:, ..) = declared(borrowck) else { return false }
     mut next = 0_usize
     mut is_of_param = false
     declared_regions(borrowck.program, signature.ret, borrowck.signature.ret, |region, count| {
         if Run.new(next, next + count).contains(position) {
             is_of_param = match region {
-                DeclaredRegion.Written(hides: _) => false,
+                DeclaredRegion.Written(..) => false,
                 _ => true,
             }
         }
@@ -59,7 +59,7 @@ pub fn is_of_param(borrowck: &Borrowck, position: usize) -> bool {
 /// every other one of the same: a call holds the first to outlive the argument's, and the
 /// argument's to outlive the second, as [`relate_declared`](Self::relate_declared) does.
 pub fn known_by_params(borrowck: &Borrowck, heap: Heap, known: &mut [BitSet[Region]]) {
-    let (signature, args) = declared(borrowck) else { return }
+    let (signature:, args:) = declared(borrowck) else { return }
     let program = borrowck.program
     let mir = borrowck.mir
     mut next = 0_usize
@@ -68,7 +68,7 @@ pub fn known_by_params(borrowck: &Borrowck, heap: Heap, known: &mut [BitSet[Regi
         groups.push({
             let count = match *arg {
                 Arg.Ty(ty) => region_count(program, ty),
-                Arg.Value(value: _) => 0,
+                Arg.Value(..) => 0,
             }
             mut regions = Vec.new(heap)
             for each in next..next + count {
@@ -95,13 +95,13 @@ pub fn known_by_params(borrowck: &Borrowck, heap: Heap, known: &mut [BitSet[Regi
         mut position = 0_usize
         declared_regions(program, declared, ty, |region, count| {
             match region {
-                DeclaredRegion.Param(nth: param) => {
+                DeclaredRegion.Param(param) => {
                     let own = &groups[param].regions
                     for nth in 0..min(count, own.len()) {
                         found.push(OfRegion(position: position + nth, region: own[nth]))
                     }
                 },
-                DeclaredRegion.Assoc(declared, ty) => {
+                DeclaredRegion.Assoc(declared:, ty:) => {
                     assoc_regions.regions(
                         declared,
                         program,
@@ -137,7 +137,7 @@ pub fn known_by_params(borrowck: &Borrowck, heap: Heap, known: &mut [BitSet[Regi
         })
         for item in &found {
             let region = borrowck.regions.nth(regions, item.position)
-            let held = Held(region: region, of: item.region)
+            let held = Held(region:, of: item.region)
             if is_result {
                 shorts.push(held)
             } else {

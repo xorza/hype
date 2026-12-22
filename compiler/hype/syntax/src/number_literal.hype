@@ -88,12 +88,12 @@ fn holds(text: &Str, value: Option[u64], suffix: Option[NumberType]) {
 
 @test
 fn an_integer_has_its_value_and_its_suffix() {
-    let byte = NumberType.Int(ty: U8)
+    let byte = NumberType.Int(U8)
     holds("0", Some(0), None)
     holds("007", Some(7), None)
     holds("1_000_000", Some(1_000_000), None)
     holds("5_u8", Some(5), Some(byte))
-    holds("64_usize", Some(64), Some(NumberType.Int(ty: IntType.Usize)))
+    holds("64_usize", Some(64), Some(NumberType.Int(IntType.Usize)))
     // 0xff = 255, 0o17 = 15, 0b101 = 5.
     holds("0xff", Some(255), None)
     holds("0xFF_u8", Some(255), Some(byte))
@@ -115,7 +115,7 @@ fn a_float_keeps_its_digits_without_underscores(heap: Heap) {
     let small = read("2.5e-3_f32")
     assert_eq(small.decimal(heap).as_str(), "2.5e-3")
     assert(small.has_point_or_exponent)
-    assert_eq(small.suffix, Some(NumberType.Float(ty: FloatType.F32)))
+    assert_eq(small.suffix, Some(NumberType.Float(FloatType.F32)))
     // An integer's form with a float's type.
     let whole = read("5_f32")
     assert_eq(whole.decimal(heap).as_str(), "5")

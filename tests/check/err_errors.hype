@@ -1,9 +1,9 @@
 // The forms of DESIGN.md's Errors section, refused.
 @lang(option)
-enum Option[@must_close T] { Some { value: T }, None }
+enum Option[@must_close T] { Some(value: T), None }
 
 @lang(result)
-enum Result[@must_close T, @must_close E] { Ok { value: T }, Err { error: E } }
+enum Result[@must_close T, @must_close E] { Ok(value: T), Err(error: E) }
 
 @lang(from)
 trait From[T] {

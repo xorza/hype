@@ -35,7 +35,7 @@ impl[T] Mutex[T] {
 
     /// The value, once nobody shares it.
     pub fn into_value(self: Self) -> T {
-        let Mutex(word, value, replaced) = self.move()
+        let Mutex(word:, value:, replaced:) = self.move()
         value.move()
     }
 }

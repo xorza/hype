@@ -1,6 +1,6 @@
 // What `@lang` marks, and how.
 @lang(option)
-pub enum Option[T] { Some { value: T }, None }
+pub enum Option[T] { Some(value: T), None }
 
 // One of the wrong kind; a name no lang item has; an item not named as the one it marks.
 @lang(result)
@@ -10,7 +10,7 @@ enum Range { Full }
 @lang(range)
 enum Span { Full }
 @lang(option)
-enum Maybe[T] { Just { value: T }, Nothing }
+enum Maybe[T] { Just(value: T), Nothing }
 
 // A marker of another form: two names, bare on an item, and named on a block.
 @lang(option, result)
@@ -38,9 +38,9 @@ impl[comptime N: usize, T] Array[T, N] { fn turned() { } }
 //- other
 // The second of one item; one of another shape; one not marked.
 @lang(option)
-pub enum Option[T] { Some { value: T }, None }
+pub enum Option[T] { Some(value: T), None }
 @lang(result)
-pub enum Result[T] { Ok { value: T }, Err { value: T } }
+pub enum Result[T] { Ok(value: T), Err(value: T) }
 @lang(copy)
 pub trait Copy { fn copy(self: &Self) -> Self }
 @lang(range)
@@ -146,7 +146,7 @@ trait Sub[Rhs] {
 @lang(fmt)
 pub struct Fmt { pieces: &Str }
 @lang(piece)
-pub enum Piece { Text { value: &Str, width: i64 }, Value { value: &dyn Show } }
+pub enum Piece { Text(value: &Str, width: i64), Value(value: &dyn Show) }
 @lang(writer)
 pub struct Writer { sink: &mut fn() }
 @lang(panic_at)

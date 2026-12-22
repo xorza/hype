@@ -23,21 +23,21 @@ pub struct ImplBlock {
 @derive(Copy, Eq)
 pub enum ImplOf {
     /// The functions of a type, with no trait.
-    Ty {
+    Ty(
         mark: ImplMark,
         /// The type, read once every module's names are known.
         target: Lazy[Owner],
-    },
+    ),
     /// An impl of a trait: written, or what `@derive(Trait)` on the struct or the enum
     /// `derived` stands for.
-    Trait {
+    Trait(
         derived: Option[Id[Def]],
         /// Whether it is an `unsafe impl`.
         safety: Safety,
         /// The trait and its arguments, the type first, read once every module's names are
         /// known.
         header: Lazy[TraitRef],
-    },
+    ),
 }
 
 /// What an `impl` block of a type's functions is marked with, which says what type it may be
@@ -54,9 +54,9 @@ pub enum ImplMark {
 @derive(Copy, Eq, Hash)
 pub enum Owner {
     /// A struct or an enum.
-    Adt { def: Id[Def] },
+    Adt(def: Id[Def]),
     /// A built-in type with no parameter, as `i32`, under `@lang`.
-    Builtin { ty: Id[TyKind] },
+    Builtin(ty: Id[TyKind]),
     /// `Str`, under `@lang`.
     StrTy,
     /// `[T]`, under `@lang`, for every type of its values.
@@ -64,16 +64,14 @@ pub enum Owner {
     /// `Array[T, N]`, under `@lang`, for every element type and length.
     ArrayTy,
     /// `*T` or `*mut T`, under `@lang`, for every type it points to.
-    Ptr { value: Mutability },
+    Ptr(value: Mutability),
 }
 
 impl ImplBlock {
     /// The header of an impl of a trait, read and without an error.
     pub fn header(self: &Self) -> Option[TraitRef] {
         match self.of {
-            ImplOf.Trait(header: Lazy.Done(value: Ok(header)), derived: _, safety: _) => Some(
-                header,
-            ),
+            ImplOf.Trait(header: Lazy.Done(Ok(header)), ..) => Some(header),
             _ => None,
         }
     }

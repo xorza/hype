@@ -9,11 +9,11 @@ impl Destroy for Loud { fn destroy(self: &mut Self) { } }
 struct Pair { a: Loud, n: i64, b: Loud }
 impl Destroy for Pair { fn destroy(self: &mut Self) { } }
 
-enum Maybe { Held { loud: Loud }, Empty }
+enum Maybe { Held(loud: Loud), Empty }
 
 fn pair(a: Loud, b: Loud) { let pair = Pair(a: a.move(), n: 1, b: b.move()) }
 
-fn maybe(loud: Loud) { let held = Maybe.Held(loud: loud.move()) }
+fn maybe(loud: Loud) { let held = Maybe.Held(loud.move()) }
 
 fn array(a: Loud, b: Loud) { let all = [a.move(), b.move()] }
 

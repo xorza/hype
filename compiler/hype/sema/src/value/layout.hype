@@ -33,7 +33,7 @@ pub comptime WIDE_POINTER = Layout(size: 16, align: 8)
 impl Layout {
     /// Of a value of `size` bytes, a power of two, that a register holds.
     pub fn scalar(size: u64) -> Layout {
-        Layout(size: size, align: size)
+        Layout(size:, align: size)
     }
 
     /// An integer is held in 1, 2, 4 or 8 bytes, the next that hold its bits, so every
@@ -62,7 +62,7 @@ impl Layout {
             return None
         }
         let align = if self.align > field.align { self.align } else { field.align }
-        Some((layout: Layout(size: offset + field.size, align: align), offset: offset))
+        Some((layout: Layout(size: offset + field.size, align:), offset:))
     }
 
     /// Of `count` values of this layout, one after another, as an array lays them out:
@@ -101,7 +101,7 @@ fn an_integer_is_held_in_the_bytes_that_hold_its_bits() {
         (name: "u33", size: 8),
         (name: "usize", size: 8),
     ]
-    for (name, size) in &cases {
+    for (name:, size:) in &cases {
         match NumberType.from_name(*name) {
             Some(NumberType.Int(ty)) => assert(Layout.int(ty) == Layout(size: *size, align: *size)),
             _ => assert(false),

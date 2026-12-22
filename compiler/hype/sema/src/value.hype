@@ -22,21 +22,21 @@ use value.int.{Number, named}
 @derive(Copy, Eq, Hash)
 pub enum Value {
     /// `bits` is the value extended to 64 bits, by its sign where the type has one.
-    Int { ty: IntType, bits: u64 },
+    Int(ty: IntType, bits: u64),
     /// `bits` is the float's own, an `f32`'s in the low half.
-    Float { ty: FloatType, bits: u64 },
-    Bool { value: bool },
-    Char { value: char },
+    Float(ty: FloatType, bits: u64),
+    Bool(value: bool),
+    Char(value: char),
     Unit,
     /// The text of a string literal, in the program's interner of names and text. Its value
     /// is a `&Str` to the text, which the program holds as long as it runs.
-    Text { value: Id[Str] },
+    Text(value: Id[Str]),
     /// A `comptime` parameter of the generic definition whose body names it, by its position
     /// among the definition's parameters, of an integer type: each instance gives it a value.
-    Param { index: usize, name: Id[Str], ty: IntType },
+    Param(index: usize, name: Id[Str], ty: IntType),
     /// A value nothing has stated yet, inside one body's inference: a generic argument of
     /// the integer type `ty` to be inferred.
-    Infer { index: usize, ty: IntType },
+    Infer(index: usize, ty: IntType),
 }
 
 /// A value as a program writes it: without its type, or where it is asked for, a number with its
@@ -58,7 +58,7 @@ pub fn f32_of(bits: u64) -> f32 {
 /// hold it. Zero is not negative for a type with a sign alone: `-0_u8` is zero.
 pub fn int_value(ty: IntType, magnitude: u64, is_negative: bool) -> Option[Value] {
     let bits = int.bits(ty, Number.new(is_negative, magnitude))?
-    Some(Value.Int(ty: ty, bits: bits))
+    Some(Value.Int(ty:, bits:))
 }
 
 /// The float a decimal literal rounds to, `decimal` its digits, point and exponent, or
@@ -74,13 +74,13 @@ pub fn float_value(ty: FloatType, decimal: &Str, is_negative: bool) -> Option[Va
             f64_bits(if is_negative { -value } else { value })
         },
     }
-    Some(Value.Float(ty: ty, bits: bits))
+    Some(Value.Float(ty:, bits:))
 }
 
 impl Show for ValueText {
     fn show(self: &Self, out: &mut Writer) {
         match self.value {
-            Value.Int(ty, bits) => {
+            Value.Int(ty:, bits:) => {
                 match ty.signedness() {
                     Signedness.Signed => i64.wrapping_from(bits).show(out),
                     Signedness.Unsigned => bits.show(out),
@@ -89,7 +89,7 @@ impl Show for ValueText {
                     out.write("_${ty}")
                 }
             },
-            Value.Float(ty, bits) => {
+            Value.Float(ty:, bits:) => {
                 match ty {
                     FloatType.F32 => f32_of(bits).show(out),
                     FloatType.F64 => f64_of(bits).show(out),
@@ -111,8 +111,8 @@ impl Show for ValueText {
             },
             Value.Unit => out.put("()"),
             Value.Text(value) => quote(self.texts.text(value), out),
-            Value.Param(index: _, name, ty: _) => out.put(self.texts.text(name)),
-            Value.Infer(index: _, ty: _) => out.put("_"),
+            Value.Param(name:, ..) => out.put(self.texts.text(name)),
+            Value.Infer(..) => out.put("_"),
         }
     }
 }
@@ -171,7 +171,7 @@ fn float_shows(heap: Heap, ty: FloatType, decimal: &Str, is_negative: bool, expe
 
 fn shows(heap: Heap, value: Value, is_typed: bool, expected: &Str) {
     let texts = StrInterner.new(heap)
-    let shown = String.from(heap, ValueText(value: value, texts: &texts, is_typed: is_typed))
+    let shown = String.from(heap, ValueText(value:, texts: &texts, is_typed:))
     assert_eq(shown.as_str(), expected)
 }
 
@@ -221,7 +221,7 @@ fn a_float_is_the_nearest_its_type_holds(heap: Heap) {
 
 @test
 fn the_other_values_print_as_written(heap: Heap) {
-    shows(heap, Value.Bool(value: true), false, "true")
+    shows(heap, Value.Bool(true), false, "true")
     shows(heap, Value.Unit, true, "()")
     let cases = [
         (value: 'a', written: "'a'"),
@@ -231,12 +231,12 @@ fn the_other_values_print_as_written(heap: Heap) {
         (value: '\0', written: "'\\0'"),
         (value: '\u{301}', written: "'\\u{301}'"),
     ]
-    for (value, written) in &cases {
-        shows(heap, Value.Char(value: *value), false, *written)
+    for (value:, written:) in &cases {
+        shows(heap, Value.Char(*value), false, *written)
     }
     // `\$` before a `{` alone, and no escape for a `'`.
     mut texts = StrInterner.new(heap)
-    let text = Value.Text(value: texts.intern("a\"b\\ \n\t\0é' $5 \${x}\u{7f}"))
+    let text = Value.Text(texts.intern("a\"b\\ \n\t\0é' $5 \${x}\u{7f}"))
     let shown = String.from(heap, ValueText(value: text, texts: &texts, is_typed: true))
     assert_eq(shown.as_str(), "\"a\\\"b\\\\ \\n\\t\\0é' $5 \\\${x}\\u{7f}\"")
 }
@@ -249,5 +249,5 @@ fn a_number_prints_with_its_type_when_asked(heap: Heap) {
     shows(heap, narrow, true, "1.5_f32")
     let wide = Value.Float(ty: FloatType.F64, bits: f64_bits(-0.0))
     shows(heap, wide, true, "-0.0_f64")
-    shows(heap, Value.Bool(value: true), true, "true")
+    shows(heap, Value.Bool(true), true, "true")
 }

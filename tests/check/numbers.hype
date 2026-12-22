@@ -1,7 +1,7 @@
 // The numbers' own functions: each conversion, the `Option` of a checked one, and the
 // operators that wrap.
 @lang(option)
-enum Option[@must_close T] { Some { value: T }, None }
+enum Option[@must_close T] { Some(value: T), None }
 
 fn conversions(n: i32, x: f64, big: u64) {
     let byte = u8.from(n)

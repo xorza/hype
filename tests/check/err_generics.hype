@@ -19,7 +19,7 @@ struct Secret { }
 pub struct List[T] { first: T }
 pub fn leak(list: List[Secret]) { }
 
-enum Maybe[T] { Just { value: T }, Nothing }
+enum Maybe[T] { Just(value: T), Nothing }
 
 fn id[T](x: T) -> T { x }
 

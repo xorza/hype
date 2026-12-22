@@ -6,7 +6,7 @@ use syntax.number_type.NumberType
 /// A name the language declares: a file sees it without `use`, and no program declares it.
 @derive(Copy, Eq)
 pub enum Builtin {
-    Number { ty: NumberType },
+    Number(ty: NumberType),
     Bool,
     Char,
     NeverTy,
@@ -16,10 +16,10 @@ pub enum Builtin {
     /// `Self`: in an `impl` block, the type the block is for.
     SelfType,
     /// `Option`, `Result` or `Fmt`: the library's item that `@lang` marks.
-    Lang { item: LangItem },
+    Lang(item: LangItem),
     /// `Some`, `None`, `Ok` or `Err`: a variant of the library's `Option` or `Result`, by
     /// its name.
-    LangVariant { item: LangItem },
+    LangVariant(item: LangItem),
     /// One the compiler does not check yet.
     Unchecked,
 }
@@ -33,13 +33,13 @@ impl Builtin {
             "Str" => Builtin.StrTy,
             "Array" => Builtin.ArrayTy,
             "Self" => Builtin.SelfType,
-            "Option" => Builtin.Lang(item: LangItem.OptionTy),
-            "Result" => Builtin.Lang(item: LangItem.ResultTy),
-            "Some" | "None" => Builtin.LangVariant(item: LangItem.OptionTy),
-            "Ok" | "Err" => Builtin.LangVariant(item: LangItem.ResultTy),
-            "Fmt" => Builtin.Lang(item: LangItem.FmtTy),
+            "Option" => Builtin.Lang(LangItem.OptionTy),
+            "Result" => Builtin.Lang(LangItem.ResultTy),
+            "Some" | "None" => Builtin.LangVariant(LangItem.OptionTy),
+            "Ok" | "Err" => Builtin.LangVariant(LangItem.ResultTy),
+            "Fmt" => Builtin.Lang(LangItem.FmtTy),
             "Type" => Builtin.Unchecked,
-            _ => Builtin.Number(ty: NumberType.from_name(name)?),
+            _ => Builtin.Number(NumberType.from_name(name)?),
         })
     }
 }

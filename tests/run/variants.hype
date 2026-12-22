@@ -6,8 +6,8 @@ use std.alloc.Heap
 use std.out.{Out, print}
 use std.string.String
 
-enum Shape { Circle { r: f64 }, Empty, Label { at: i32, text: Text } }
-enum One { Only { n: i32 } }
+enum Shape { Circle(r: f64), Empty, Label(at: i32, text: Text) }
+enum One { Only(n: i32) }
 struct Text { s: String, heap: Heap }
 
 trait Clone {
@@ -74,7 +74,7 @@ trait Same {
     }
 }
 @derive(Same)
-enum Flat { A { n: i32, m: f32 }, B }
+enum Flat { A(n: i32, m: f32), B }
 impl Same for One { }
 
 fn bump[T](x: &mut T) {
@@ -124,14 +124,14 @@ struct Held[T] { comptime for v in T.variants {
     comptime for f in v.fields { f.name: Option[f.type] }
     comptime if !T.is_enum { none: i32 }
 } }
-enum Lent { A { text: &Str }, B { n: i32 } }
+enum Lent { A(text: &Str), B(n: i32) }
 
 struct Help { order: i32 }
 struct Range { max: i32 }
 enum Command {
-    @Help(order: 1) @Hidden Run { @Range(max: 8) jobs: i32, @Help(order: 2) @Hidden loud: bool },
+    @Help(order: 1) @Hidden Run(@Range(max: 8) jobs: i32, @Help(order: 2) @Hidden loud: bool),
     @Help(order: 3) Stop,
-    List { of: i32 },
+    List(of: i32),
 }
 struct Hidden { }
 
@@ -162,36 +162,36 @@ fn is_enum[T]() -> bool {
 
 fn main(heap: Heap)
         uses impl Out {
-    let label = Shape.Label(at: 3, text: Text(s: String.from(heap, "hi"), heap: heap))
+    let label = Shape.Label(at: 3, text: Text(s: String.from(heap, "hi"), heap:))
     match &label.clone() {
-        Shape.Label(at, text) => print("${at} ${text.s}"),
+        Shape.Label(at:, text:) => print("${at} ${text.s}"),
         _ => print("other"),
     }
-    let two = Two(a: One.Only(n: 4), b: Some(label.move())).clone()
+    let two = Two(a: One.Only(4), b: Some(label.move())).clone()
     match &two.b {
-        Some(Shape.Label(at, text)) => print("${at} ${text.s}"),
+        Some(Shape.Label(at:, text:)) => print("${at} ${text.s}"),
         _ => print("other"),
     }
     match two.a {
         One.Only(n) => print(n),
     }
     print(name(&Shape.Empty.clone()))
-    print(One.Only(n: 1).same(&One.Only(n: 1)))
-    print(One.Only(n: 1).same(&One.Only(n: 2)))
+    print(One.Only(1).same(&One.Only(1)))
+    print(One.Only(1).same(&One.Only(2)))
     print(Flat.B.same(&Flat.B))
     print(Flat.A(n: 1, m: 2.0).same(&Flat.B))
     print(Flat.A(n: 1, m: 2.0).same(&Flat.A(n: 1, m: 2.0)))
     print(Flat.A(n: 1, m: 2.0).same(&Flat.A(n: 1, m: 2.5)))
     print(Flat.A(n: 1, m: 2.0).paired(Flat.A(n: 9, m: 2.0)))
     print(Flat.A(n: 1, m: 2.0).paired(Flat.B))
-    mut circle = Shape.Circle(r: 1.5)
+    mut circle = Shape.Circle(1.5)
     bump(&mut circle)
     match &circle {
         Shape.Circle(r) => print(r),
         _ => print("other"),
     }
     print(name(&circle))
-    print(sum(One.Only(n: 41), 100))
+    print(sum(One.Only(41), 100))
     let word = String.from(heap, "word")
     let held = Held[Lent](text: Some(word.as_str()), n: None)
     match held.text {

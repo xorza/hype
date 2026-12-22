@@ -138,7 +138,7 @@ Memory is freed automatically at the end of a block. Everything else is closed e
 - A type parameter takes a must-close type only where it is marked: `fn unwrap[@must_close T](self: Option[T]) -> T`. Code under the mark never drops a `T`: it hands it on. A parameter without the mark refuses such a type, as `Vec[File]`. This holds for a parameter of a function, a type or an impl, and for a trait a must-close type implements, `@must_close trait Show`. An associated type is never must-close. As Swift's [`~Copyable`](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0427-noncopyable-generics.md). Refused: the rule checked at each instance, where the error names the library's code.
 - A type with no size of its own, a `Str`, a slice `[T]`, a `dyn` or the closure behind a `fn`, is held behind a reference or a pointer, which carries its length or its table. A type parameter takes such a type only where it is marked: `struct Box[@unsized T, A = Heap]`. A trait is implemented for such a type only where it is marked too, `@unsized trait Show`, and its default bodies then hold no `Self` by value.
 - The library's `Box[T, A]` owns one value in memory of the allocator `A`. The value is reached as through a reference, with nothing written: `b.name`, `b.area()`, `b[i]`, and `*b` for the whole. No other type is reached through so, and what a `Box` holds is not moved out of it. A `Box` of a type that implements a trait, of a closure or function, or of an array is taken where a `Box` of the `dyn`, of the `fn` or of the slice is expected, with the same allocator: `let s: Box[dyn Shape] = Box.new(heap, circle)`. Refused: a trait that any type may be reached through, as Rust's [`Deref`](https://doc.rust-lang.org/std/ops/trait.Deref.html), whose calls no line shows.
-- A must-close value ends by being taken apart with a pattern, `let File(fd) = self`. Only code where every field is visible can write that, the type's own module unless its fields are `pub`, so the type's author writes the function that closes it. A pattern takes apart a must-close value the function owns with no `.move()`. As [Austral](https://austral.github.io/spec/spec.html) consumes a linear value. Refused: a `.forget()` in the type's module, a third operation beside `.move()` and `.drop()`.
+- A must-close value ends by being taken apart with a pattern, `let File(fd:) = self`. Only code where every field is visible can write that, with `..` too, the type's own module unless its fields are `pub`, so the type's author writes the function that closes it. A pattern takes apart a must-close value the function owns with no `.move()`. As [Austral](https://austral.github.io/spec/spec.html) consumes a linear value. Refused: a `.forget()` in the type's module, a third operation beside `.move()` and `.drop()`.
 - `defer` postpones a call until the block exits, including exits through `?` and `fail`. The whole call runs there, its arguments too, the last `defer` first and before the block's variables end. A deferred call cannot leave its block: a `break`, `continue` or `return` in it is an error.
 
 ```
@@ -160,7 +160,7 @@ struct File { fd: i32 }
 impl File {
     fn close(self: Self)
             uses impl Fs {
-        let File(fd) = self          // takes the value apart: nothing is left to close
+        let File(fd:) = self         // takes the value apart: nothing is left to close
         close_fd(fd)
     }
 }
@@ -210,18 +210,18 @@ fn measure(
     room: &mut [u8],
 ) -> Result[(bytes: usize, ended: Ended), IoError]
         uses impl Processes {
-    let command = Command(program: program, args: args, folder: None, streams: Streams.Read)
+    let command = Command(program:, args:, folder: None, streams: Streams.Read)
     mut child = Child.start(&command)?
     mut bytes = 0_usize
     loop {
         match child.read(room, None) {
             Ok(ChildRead.Output(count)) => bytes += count,
-            Ok(ChildRead.Error(count: _) | ChildRead.Late) => (),
+            Ok(ChildRead.Error(..) | ChildRead.Late) => (),
             Ok(ChildRead.Ended) | Err(_) => break,
         }
     }
     let ended = child.wait()?
-    Ok((bytes: bytes, ended: ended))
+    Ok((bytes:, ended:))
 }
 ```
 
@@ -323,6 +323,7 @@ A program has one formatted text, which `hype fmt` writes and no option changes:
 - An attribute stands on a line above an item, and before a field, a variant or a parameter on its line.
 - Neighbouring `@derive` lines become one, its traits in order, as rustfmt [merges them](https://doc.rust-lang.org/nightly/nightly-rustc/rustfmt_nightly/config/struct.MergeDerives.html) and leaves the order, which in Rust may say what a derive does. One with a comment in it or after it joins no other. Refused: a derive a line, a second way to write one thing.
 - Neighbouring `use` lines are sorted, and those of one module become one, its names in order: braces hold two names or more, and those too long for a line fill several. A blank line or a comment starts a new run, and a `use` with a comment in it or after it joins no other. Refused: one sorted block for a file, which takes the author's groups; keeping how the names were grouped, two ways to write one thing; a name a line, 26 of them for some modules.
+- A field whose value is a name as its own is written short, `w:`, for `w: w`, unless a comment stands between the two.
 - One blank line between items, statements, fields or arms stays, more become one, and those at a block's ends go, as [Prettier](https://prettier.io/docs/rationale) has it: where a thought ends is in no token.
 - The outermost list that does not fit breaks first, then the next inside it. A value starts a line of its own after `=`, `=>`, `:` or `else` only where not even its start fits. Refused: a search for the best breaks, whose result no one can tell by hand.
 - A last argument that ends in a block keeps the call on its line: `each(|p| {`.
@@ -339,7 +340,7 @@ mut y = 5_i32            // mutable
 comptime N = 64_usize    // computed at compile time, immutable
 
 fn count(mut n: i32) -> i32
-let (a, mut b) = pair
+let (a:, b: mut b) = pair
 ```
 
 - A binding may take a name that is already visible: another binding's, a parameter's, an item's. It hides the earlier one from the next statement on, so `let n = clamp(n)` reads the old `n`. The hidden value lives to the end of its own block. Refused: an error, as in Zig, where a value refined in steps takes a name a step.
@@ -577,6 +578,7 @@ impl Shape for Circle {
 ```
 
 - A type's methods are written in the module that declares it, in `impl` blocks with no trait, for a struct or an enum. A built-in type takes a method through a trait alone, `impl Double for i32`; the methods the built-in types have are the library's, in blocks it marks `@lang`. A tuple takes none. Refused: any module of the package, as in Rust and Go, where no one file shows what a type does; any package, as Swift's extensions, where two add one name.
+- `hp:` is short for `hp: hp`, in a value and in a pattern, of a struct, a variant or a tuple, as in [Gleam](https://gleam.run/news/supercharged-labels/). A value and its pattern are then one text. Refused: `Player(name, hp)` for both, where a value reads as a call; for a pattern alone, which reads as positions and is none.
 - A method is a function of its type: `p.heal(5)` is short for `Player.heal(&mut p, 5)`, which may be written too.
 - An `impl` block holds no external function.
 
@@ -584,26 +586,27 @@ impl Shape for Circle {
 
 ```
 enum Shape {
-    Circle { r: f32 },
-    Rect { w: f32, h: f32 },
+    Circle(r: f32),
+    Rect(w: f32, h: f32),
     Empty,
 }
 
-let shape = Shape.Circle(r: 2.0)
+let shape = Shape.Circle(2.0)
 
 let area = match shape {
     Shape.Circle(r) => 3.14 * r * r,
-    Shape.Rect(w, h) => w * h,
+    Shape.Rect(w:, h:) => w * h,
     Shape.Empty => 0.0,
 }
 ```
 
-- Variant data is named fields only. There is no positional form `Circle(f32)`.
-- The exception is the built-in `Some(x)`, `Ok(x)` and `Err(e)`.
+- A variant is declared in parentheses, `Circle(r: f32)`, as it is built and matched, and as Swift [declares a case](https://docs.swift.org/swift-book/documentation/the-swift-programming-language/enumerations/). A struct keeps its braces, as an item with members. Refused: `struct Vec2(x: f32, y: f32)`, where a long struct with `pub`, text and attributes a field reads worse; braces for both, two shapes for each variant.
+- A variant's fields are always named: there is no `Circle(f32)`.
+- A variant of one field is written without its name, `Shape.Circle(2.0)`, in a value and in a pattern, and in no other way, so `Some(x)`, `Ok(x)` and `Err(e)` are no exception. A `comptime for` in its value names the fields still, as how many there are is not known where it is written. Refused: structs too, which are read by their fields' names; both forms. Cost: a variant that gains a field is written another way.
 - `match` must cover every variant; otherwise it is a compile error. An arm that no value reaches is one too, as a `_` after every variant. Arms are separated by commas. The second is an error and no warning, as in Zig: a `_` that runs for no value would take a variant added later without a word.
-- A pattern binds fields by name, as a tuple's does. It may also be `_`, which matches anything; a number, `bool`, character or string literal; a pattern inside a pattern, `Some(Shape.Circle(r))`; or `A | B`, whose sides bind the same names. There are no guards and no ranges. Refused: guards, under which an arm does not count toward covering every case.
+- A pattern binds fields by name, as a tuple's does: `w:` binds `w`, `w: wide` binds `wide`. It may also be `_`, which matches anything; a number, `bool`, character or string literal; a pattern inside a pattern, `Some(Shape.Circle(r))`; or `A | B`, whose sides bind the same names. There are no guards and no ranges. Refused: guards, under which an arm does not count toward covering every case.
 - A pattern in `let` must match every value.
-- A struct, variant or tuple pattern names each field once, with `_` for one it does not use.
+- A struct, variant or tuple pattern names each field once, and `..` at its end stands for those it leaves out, whatever their number, as in Rust. It stands for no field private to another module, so what a module keeps to itself is not left out unseen. Refused: no `..`, where a pattern names every field to use none. Cost: a field added is not seen where a `..` stands.
 - A pattern reads the value it matches and copies the parts it binds. A part that is not copied is taken from a value given with `.move()`, `match msg.move() { ... }`, and what the pattern does not bind of that value ends where the arm begins.
 - A pattern matched against a reference binds references: against a `&T` each name is a `&` to its part, against a `&mut T` a `&mut`, and past a `&` on the way every name is a `&`. A literal is compared with what the reference refers to. It holds wherever a pattern stands, inside another one too, and a name alone is the reference itself. `match *m` copies and `match m.move()` takes, so what is matched says what is bound. As Rust's [binding modes](https://rust-lang.github.io/rfcs/2005-match-ergonomics.html); `mut` on a name there is an error, as in its [2024 edition](https://doc.rust-lang.org/edition-guide/rust-2024/match-ergonomics.html). Refused: parts copied where they can be and lent where not, by which a `Copy` added to a type changes what a name elsewhere is; a `&` before a name, new syntax on most arms.
 
@@ -611,7 +614,7 @@ let area = match shape {
 fn grow(shape: &mut Shape) {
     match shape {
         Shape.Circle(r) => { *r += 1.0 },
-        Shape.Rect(w, h) => { *w *= 2.0 },
+        Shape.Rect(w:, h:) => { *w *= 2.0 },
         Shape.Empty => {},
     }
 }
@@ -628,9 +631,9 @@ let r = range(&xs)
 print(r.min)
 let size = (w: 800_i32, h: 600_i32)
 
-let (min, max) = range(&xs)
+let (min:, max:) = range(&xs)
 let (min: lo, max: hi) = range(&xs)      // under different names
-for (key, value) in &scores { ... }
+for (key:, value:) in &scores { ... }
 ```
 
 - There are no unnamed tuples and no access by index (`.0`).
@@ -844,7 +847,7 @@ Comptime code has no effects and no `Heap`: calling a function that `uses` anyth
 
 ### Reflection
 
-A type parameter carries information available at compile time: `T.name`, `T.fields` (each with `f.name` and `f.type`), `T.variants` for an enum (each with `v.name` and `v.fields`), `T.is_copy`, `T.is_enum`, `T.is_number`. A field is read through its description with `x.get(f)`, or by name with `x.field(f.name)` when the value is of another type.
+A type parameter carries information available at compile time: `T.name`, `T.fields` (each with `f.name` and `f.type`), `T.variants` for an enum (each with `v.name`, `v.fields` and `v.has_one_field`), `T.is_copy`, `T.is_enum`, `T.is_number`. A field is read through its description with `x.get(f)`, or by name with `x.field(f.name)` when the value is of another type.
 
 ```
 fn debug[T](x: &T)
@@ -868,7 +871,7 @@ fn show[T](x: &T)
 - `x.get(f)` is the field itself, as `x.hp` is, and is lent, set or moved as one. A field private to another module is read through it and no more: what `x.get(f)` gives there stands behind a `&`. `x.field(name)` sees what `x.name` would. Refused: a private field given in full, which passes its module by; an error, with which nothing shows a type of another package.
 - The branch that `comptime if` does not choose is not compiled at all. An `else if` after it is chosen as the program is compiled too, in a block and in a list alike, as Nim's [`elif`](https://nim-lang.org/docs/manual.html#statements-and-expressions-when-statement) of a `when`; an `if` of the running program is written in the `else`'s braces. Refused: `else comptime if`, as C++'s `else if constexpr`, where a word left out is an `if` of another time; an `if` of the running program in a block alone, one text with two meanings.
 - `comptime for` and `comptime if` stand in a list between commas too, where its items are named: the fields of a generic struct, the fields of a struct's or a variant's value, and the arms of a `match`. What they hold is more of the list, and the list is checked once they are unrolled: a value still sets every field once, and a `match` covers every variant. As Dart's [`if` and `for` in a literal](https://dart.dev/language/collections) are elements of it. A call's arguments and an array take neither, as their items have no names, nor does a tuple's value, which would make a new type. Refused: a value set field by field, as from Zig's [`undefined`](https://ziglang.org/documentation/master/#undefined), where a missed field is not found; one declared and then set, which needs rules for the drop and the move of a part of it; a `Default` for each field, which a `Vec` has not, as it takes an allocator.
-- `v(a)` as the pattern of a loop's variant binds in `a` all the variant holds, read by `a.get(f)` for each `f` of `v.fields`, and `v(...)` is a value of the variant, with every field named and empty parentheses where it has none:
+- `v(a)` as the pattern of a loop's variant binds in `a` all the variant holds, read by `a.get(f)` for each `f` of `v.fields`, and `v(...)` is a value of the variant, with every field named, one alone too, and empty parentheses where it has none:
 
 ```
 trait Clone {
@@ -942,7 +945,7 @@ struct Tower { level: u8, pos: Vec2 }
 ```
 
 - An impl that takes a default which reflects is checked for its type where it is written, called or not: a field with no `Eq` makes `@derive(Eq)` an error. An impl over a type parameter is checked for each type it is used with. Refused: a check at the first call, as Zig's, which leaves a wrong derive unseen.
-- The library's `Eq` and `Show` have such defaults: two structs are equal where each field is, and `${tower}` is `Tower(level: 1, pos: Vec2(x: 1.0, y: 2.0))`. Two values of an enum are equal where they are of one variant and each field is, and its text is the variant's name and its fields, `Circle(r: 2.0)`, or the name alone where it has none, `Empty`, as Rust's derived [`Debug`](https://doc.rust-lang.org/std/fmt/trait.Debug.html) writes them. Refused: `Shape.Circle(r: 2.0)`, the form it is written in, longer in each place it is nested. `Option` and `Result` have both this way, so `assert_eq` takes one. Refused: no `Show` of them, as the text is `Some(value: 3)`, a form no program writes, which leaves a test nothing to print. Cost: `None` is printed where an `else` was forgotten.
+- The library's `Eq` and `Show` have such defaults: two structs are equal where each field is, and `${tower}` is `Tower(level: 1, pos: Vec2(x: 1.0, y: 2.0))`. Two values of an enum are equal where they are of one variant and each field is, and its text is the variant as it is written after its enum, `Rect(w: 1.0, h: 2.0)`, `Circle(2.0)` or `Empty`, as Rust's derived [`Debug`](https://doc.rust-lang.org/std/fmt/trait.Debug.html) writes them. Refused: `Shape.Circle(2.0)`, longer in each place it is nested. `Option` and `Result` have both this way, so `assert_eq` takes one. Refused: no `Show` of them, which leaves a test nothing to print. Cost: `None` is printed where an `else` was forgotten.
 - A default's body sees the fields of `Self` as the module of the impl that takes it does: a derive written beside its type may build and change it, where any other function of another module reads a private field and no more. It holds for the fields of `Self` alone: what the body names besides is resolved in the trait's module. Refused: a read alone, with which a `Clone` or a decoder derives only for a struct whose fields are all `pub`.
 
 A marker is an ordinary struct value attached to a field, a type, a function, a variant or a variant's field. It does nothing by itself: reflection reads it with `f.has(X)` and `f.attr(X)`. A custom marker is an ordinary struct. It is written as a struct value, and a marker without fields is written without parentheses.

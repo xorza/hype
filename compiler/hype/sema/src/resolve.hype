@@ -93,18 +93,18 @@ pub struct Resolver {
 @derive(Copy, Eq)
 pub enum Local {
     /// A `let`, a `mut`, a parameter or a pattern's: a value the program computes as it runs.
-    Binding { binding: Id[Binding] },
+    Binding(binding: Id[Binding]),
     /// A `comptime` binding: a value known when the program is compiled.
-    Comptime { def: Id[Def] },
+    Comptime(def: Id[Def]),
     /// A binding of the body around a comptime value, which the value cannot read: it is
     /// computed before the body runs.
     Outer,
     /// The `a` of the pattern `v(a)`: all that the variant `of` holds, no value of its own.
     /// `first` and those after it are the bindings of its fields, in their order.
-    Payload { of: FieldsIn, first: Id[Binding] },
+    Payload(of: FieldsIn, first: Id[Binding]),
     /// The name of a `comptime for`, or a `comptime` binding of a type, a field or another
     /// thing a type is asked of.
-    Reflected { value: Reflected },
+    Reflected(value: Reflected),
 }
 
 /// A type argument, `ty`, of what `of` says, held to `marks`: with no `@must_close` it is no
@@ -122,12 +122,12 @@ pub struct MarkedArg {
 impl MarkedArg {
     /// What is wrong with the argument, where anything is.
     pub fn error(self: Self, program: &Program) -> Option[SemaError] {
-        let MarkedArg(ty, of, marks, at) = self
+        let MarkedArg(ty:, of:, marks:, at:) = self
         if marks.sizing == Sizing.Sized && is_unsized(program, ty) {
-            return Some(SemaError.UnsizedArg(ty: ty, of: of, at: at))
+            return Some(SemaError.UnsizedArg(ty:, of:, at:))
         }
         (marks.closing == Closing.Dropped && is_must_close(program, ty)).then(
-            || SemaError.MustCloseArg(ty: ty, of: of, at: at),
+            || SemaError.MustCloseArg(ty:, of:, at:),
         )
     }
 }
@@ -136,9 +136,9 @@ impl MarkedArg {
 @derive(Copy, Eq)
 pub enum SelfOf {
     /// The type of a block of its functions.
-    Ty { owner: Owner },
+    Ty(owner: Owner),
     /// The type of an impl of a trait.
-    Impl { ty: Id[TyKind] },
+    Impl(ty: Id[TyKind]),
     /// A trait's first parameter: the type that implements it.
     Trait,
 }
@@ -146,20 +146,20 @@ pub enum SelfOf {
 /// What a name stands for where no binding of a body has it.
 @derive(Copy, Eq)
 pub enum Named {
-    Module { module: Id[Module] },
-    Def { def: Id[Def] },
+    Module(module: Id[Module]),
+    Def(def: Id[Def]),
     /// `Some`, `None`, `Ok` or `Err`: the variant at `variant` of the library's enum `def`.
-    Variant { def: Id[Def], variant: usize },
+    Variant(def: Id[Def], variant: usize),
     /// A name the language declares, but the library's items, which are named as a `Def` or a
     /// `Variant`.
-    Builtin { value: Builtin },
+    Builtin(value: Builtin),
 }
 
 impl From[Entity] for Named {
     fn from(entity: Entity) -> Self {
         match entity {
-            Entity.Module(module) => Named.Module(module: module),
-            Entity.Def(def) => Named.Def(def: def),
+            Entity.Module(module) => Named.Module(module),
+            Entity.Def(def) => Named.Def(def),
         }
     }
 }
@@ -210,9 +210,9 @@ impl Resolver {
         let heap = program.heap
         let is_marking = !program.are_structs_read
         Resolver(
-            program: program,
-            module: module,
-            file: file,
+            program:,
+            module:,
+            file:,
             self_of: None,
             item: None,
             env: Run.new(0, 0),
@@ -245,22 +245,21 @@ impl Resolver {
         if slot >= self.visible.len() {
             self.visible.resize(slot + 1, None)
         }
-        self.hidden.push((name: name, local: replace(&mut self.visible[slot], Some(local))))
+        self.hidden.push((name:, local: replace(&mut self.visible[slot], Some(local))))
     }
 
     /// The names declared where the body being read is, as a comptime value of it sees
     /// them, written to `out`: its bindings as ones it cannot read.
     pub fn outer_scope(self: &Self, out: &mut Vec[(name: Id[Str], local: Local)]) {
         out.clear()
-        for (name, local: _) in &self.hidden {
+        for (name:, ..) in &self.hidden {
             let item = {
                 let local = self.local(*name) else { panic("a name declared is visible") }
                 let local = match local {
-                    Local.Binding(binding: _) | Local.Payload(of: _, first: _) | Local.Outer =>
-                        Local.Outer,
-                    Local.Comptime(def: _) | Local.Reflected(value: _) => local,
+                    Local.Binding(..) | Local.Payload(..) | Local.Outer => Local.Outer,
+                    Local.Comptime(..) | Local.Reflected(..) => local,
                 }
-                (name: *name, local: local)
+                (name: *name, local:)
             }
             out.push(item)
         }
@@ -274,7 +273,7 @@ impl Resolver {
     /// Ends the blocks opened since the names declared were `mark` many.
     pub fn leave(self: &mut Self, mark: usize) {
         while self.hidden.len() > mark {
-            let (name, local: before) = self.hidden.pop() else { panic("longer than the mark") }
+            let (name:, local: before) = self.hidden.pop() else { panic("longer than the mark") }
             self.visible[name.index()] = before
         }
     }
@@ -293,18 +292,18 @@ impl Resolver {
 
     /// Moves to an item: its module, and the `impl` block or the trait it is in.
     pub fn enter_function(self: &mut Self, def: Id[Def]) {
-        let Def(module, parent, kind: _, name: _, node: _, visibility: _) = self.program.defs[def]
+        let Def(module:, parent:, ..) = self.program.defs[def]
         self.enter(module)
         self.self_of = match parent {
             Parent.Module => None,
             Parent.Impl(block) => Some(self.block_self(block)),
-            Parent.Trait(def: _) => Some(Ok(SelfOf.Trait)),
-            Parent.Body(def: _) => panic("a closure is checked with its body"),
+            Parent.Trait(..) => Some(Ok(SelfOf.Trait)),
+            Parent.Body(..) => panic("a closure is checked with its body"),
         }
         self.item = Some(def)
         // The body of one instance names the parameters of its function.
         let declared = match specialized(self.program, def) {
-            Some(Instance(def, args)) => {
+            Some(Instance(def:, args:)) => {
                 self.instance_args = Some(args)
                 def
             },
@@ -353,15 +352,15 @@ impl Resolver {
     /// What `Self` stands for in the `impl` block `block`, whose type is read.
     fn block_self(self: &Self, block: Id[ImplBlock]) -> Result[SelfOf, Reported] {
         match self.program.impls[block].of {
-            ImplOf.Ty(target: Lazy.Done(value: target), mark: _) => match target {
-                Ok(each) => Ok(SelfOf.Ty(owner: each)),
+            ImplOf.Ty(target: Lazy.Done(target), ..) => match target {
+                Ok(each) => Ok(SelfOf.Ty(each)),
                 Err(reported) => Err(reported),
             },
-            ImplOf.Trait(header: Lazy.Done(value: header), derived: _, safety: _) => match header {
-                Ok(header) => Ok(SelfOf.Impl(ty: self_arg(self.program, header))),
+            ImplOf.Trait(header: Lazy.Done(header), ..) => match header {
+                Ok(header) => Ok(SelfOf.Impl(self_arg(self.program, header))),
                 Err(reported) => Err(reported),
             },
-            ImplOf.Ty(mark: _, target: _) | ImplOf.Trait(derived: _, safety: _, header: _) => {
+            ImplOf.Ty(..) | ImplOf.Trait(..) => {
                 panic("an item is read after every block's type")
             },
         }
@@ -393,7 +392,7 @@ impl Resolver {
         )
         let ty = self.in_instance(ty)
         match self.program.types[ty] {
-            TyKind.Adt(args, def: _) => Some(args),
+            TyKind.Adt(args:, ..) => Some(args),
             _ => None,
         }
     }
@@ -427,7 +426,7 @@ impl Resolver {
     pub fn generic_named(self: &Self, name: Id[Str]) -> Option[(nth: usize, param: GenericParam)] {
         let params = items_of(self.program.generic_params.as_slice(), self.generic_scope)
         let nth = params.iter().position(|param| param.name == name)?
-        Some((nth: nth, param: params[nth]))
+        Some((nth:, param: params[nth]))
     }
 
     /// A generic parameter of the scope here as its definition's argument for itself: a
@@ -435,14 +434,12 @@ impl Resolver {
     pub fn param_arg(self: &mut Self, nth: usize) -> Result[Arg, Reported] {
         let param = self.program.generic_params[self.generic_scope.start() + nth]
         Ok(match param.kind {
-            GenericKind.Ty(marks, default: _) => Arg.Ty(
-                ty: self.intern(
-                    TyKind.Param(param: ParamTy(index: nth, name: param.name, marks: marks)),
-                ),
+            GenericKind.Ty(marks:, ..) => Arg.Ty(
+                self.intern(TyKind.Param(ParamTy(index: nth, name: param.name, marks:))),
             ),
-            GenericKind.Value(value: ty) => {
+            GenericKind.Value(ty) => {
                 let value = Value.Param(index: nth, name: param.name, ty: ty?)
-                Arg.Value(value: self.program.values.intern(value))
+                Arg.Value(self.program.values.intern(value))
             },
         })
     }
@@ -533,7 +530,7 @@ impl Resolver {
 
     pub fn unsupported(self: &mut Self, node: NodeId) -> Reported {
         let at = self.at(node)
-        self.error(SemaError.Unsupported(at: at))
+        self.error(SemaError.Unsupported(at))
     }
 
     pub fn intern(self: &mut Self, ty: TyKind) -> Id[TyKind] {
@@ -546,7 +543,7 @@ impl Resolver {
             return Ok(())
         }
         let at = self.at_token(token)
-        Err(self.error(SemaError.ReservedName(at: at)))
+        Err(self.error(SemaError.ReservedName(at)))
     }
 
     /// Where the module declares `name`, as an item or by a `use`.
@@ -570,8 +567,8 @@ impl Resolver {
                     self.used(def, at)
                 }
             },
-            Named.Variant(def, variant) => self.used_variant(def, variant, at),
-            Named.Module(module: _) | Named.Builtin(value: _) => { },
+            Named.Variant(def:, variant:) => self.used_variant(def, variant, at),
+            Named.Module(..) | Named.Builtin(..) => { },
         }
         Ok(named)
     }
@@ -581,23 +578,21 @@ impl Resolver {
     /// what names it.
     pub fn name_of_item(self: &mut Self, token: TokenId) -> Result[Named, Reported] {
         match Builtin.from_name(self.token_text(token)) {
-            Some(Builtin.LangVariant(item)) => {
-                Ok(Named.Builtin(value: Builtin.LangVariant(item: item)))
-            },
+            Some(Builtin.LangVariant(item)) => { Ok(Named.Builtin(Builtin.LangVariant(item))) },
             _ => self.name(token),
         }
     }
 
     /// Tells that the item `def` is named at `at`, where it is deprecated.
     pub fn used(self: &mut Self, def: Id[Def], at: Location) {
-        let Def(node, name, kind: _, module: _, visibility: _, parent: _) = self.program.defs[def]
+        let Def(node:, name:, ..) = self.program.defs[def]
         note_use(self.program, def, node, name, at)
     }
 
     /// Tells that the variant at `variant` of the enum `def`, whose variants are read, is named
     /// at `at`, where it is deprecated.
     pub fn used_variant(self: &mut Self, def: Id[Def], variant: usize, at: Location) {
-        let Variant(node, name, fields: _) = variants(self.program, def)[variant]
+        let Variant(node:, name:, ..) = variants(self.program, def)[variant]
         note_use(self.program, def, node, name, at)
     }
 
@@ -606,7 +601,7 @@ impl Resolver {
         let name = self.symbol(token)
         let module = &self.program.modules[self.module]
         if let def = module.items.get(&name) {
-            return Named.Def(def: *def)
+            return Named.Def(*def)
         }
         if let import = module.imports.get(&name) {
             return match import.target {
@@ -621,31 +616,31 @@ impl Resolver {
                     let ty = self.self_of_ty(of)
                     let ty = self.in_instance(ty)
                     match self.program.types[ty] {
-                        TyKind.Adt(def, args: _) => Ok(Named.Def(def: def)),
+                        TyKind.Adt(def:, ..) => Ok(Named.Def(def)),
                         // A built-in type's functions are named through the type, and a
                         // trait's through a value.
-                        _ => Err(self.error(SemaError.Unsupported(at: at))),
+                        _ => Err(self.error(SemaError.Unsupported(at))),
                     }
                 },
                 Some(Err(reported)) => Err(reported),
-                None => Err(self.error(SemaError.SelfOutsideImpl(at: at))),
+                None => Err(self.error(SemaError.SelfOutsideImpl(at))),
             },
             Some(Builtin.Lang(item)) => match lang_def(self, item, LangUse.Name, at) {
-                Ok(each) => Ok(Named.Def(def: each)),
+                Ok(each) => Ok(Named.Def(each)),
                 Err(reported) => Err(reported),
             },
             Some(Builtin.LangVariant(item)) => {
                 let def = lang_def(self, item, LangUse.Name, at)?
                 enum_variants(self, def)?.drop()
                 // A lang enum of another shape is reported.
-                let variant = self.program.variant_indices.get(&MemberKey(def: def, name: name))
+                let variant = self.program.variant_indices.get(&MemberKey(def:, name:))
                 match variant {
-                    Some(variant) => Ok(Named.Variant(def: def, variant: *variant)),
+                    Some(variant) => Ok(Named.Variant(def:, variant: *variant)),
                     None => Err(Reported()),
                 }
             },
-            Some(builtin) => Ok(Named.Builtin(value: builtin)),
-            None => Err(self.error(SemaError.Unresolved(at: at))),
+            Some(builtin) => Ok(Named.Builtin(builtin)),
+            None => Err(self.error(SemaError.Unresolved(at))),
         }
     }
 
@@ -670,11 +665,11 @@ impl Resolver {
         let name = self.symbol(token)
         let at = self.at_token(token)
         let def = self.program.modules[module].items.get(&name) else {
-            fail self.error(SemaError.Unresolved(at: at))
+            fail self.error(SemaError.Unresolved(at))
         }
         if self.program.defs[*def].visibility == Visibility.Private && module != self.module {
             let declared = self.program.def_location(*def)
-            fail self.error(SemaError.Private(at: at, declared: declared))
+            fail self.error(SemaError.Private(at:, declared:))
         }
         Ok(*def)
     }
@@ -687,7 +682,7 @@ impl Resolver {
         }
         match self.name_of_item(self.first_token(node))? {
             Named.Module(module) => Ok(module),
-            Named.Def(def: _) | Named.Variant(def: _, variant: _) | Named.Builtin(value: _) => {
+            Named.Def(..) | Named.Variant(..) | Named.Builtin(..) => {
                 Err(self.unsupported(node))
             },
         }
@@ -695,9 +690,9 @@ impl Resolver {
 
     /// How far what two visibilities both apply to is seen.
     pub fn seen(a: Visibility, b: Visibility) -> Visibility {
-        match (a: a, b: b) {
+        match (a:, b:) {
             (a: Visibility.Public, b: Visibility.Public) => Visibility.Public,
-            (a: Visibility.Private, b: _) | (a: _, b: Visibility.Private) => Visibility.Private,
+            (a: Visibility.Private, ..) | (b: Visibility.Private, ..) => Visibility.Private,
         }
     }
 
@@ -706,9 +701,9 @@ impl Resolver {
     /// their type, where a second function of one name is reported.
     pub fn impls(self: &mut Self) {
         for block in self.program.impls.ids() {
-            let ImplBlock(module, node, of) = self.program.impls[block]
+            let ImplBlock(module:, node:, of:) = self.program.impls[block]
             let mark = match of {
-                ImplOf.Ty(mark, target: _) => mark,
+                ImplOf.Ty(mark:, ..) => mark,
                 _ => {
                     trait_header(self, block)
                     continue
@@ -718,60 +713,51 @@ impl Resolver {
             self.enter(module)
             self.generic_scope = scope
             let written = match self.node(node) {
-                Node.Impl(
-                    ty: written,
-                    docs: _,
-                    attributes: _,
-                    safety: _,
-                    generics: _,
-                    implemented: _,
-                    items: _,
-                ) => written,
+                Node.Impl(ty: written, ..) => written,
                 _ => { panic("a block's node is its `impl`") },
             }
             let ty = ty_behind(self, written, Visibility.Private, Behind.Mark)
             let at = self.at(written)
-            let target = match (mark: mark, ty: self.program.types[ty]) {
-                (mark: _, ty: TyKind.Error) => Err(Reported()),
-                (mark: ImplMark.Own, ty: _) => self.own_target(ty, &scope, module, at),
+            let target = match (mark:, ty: self.program.types[ty]) {
+                (ty: TyKind.Error, ..) => Err(Reported()),
+                (mark: ImplMark.Own, ..) => self.own_target(ty, &scope, module, at),
                 // A block's parameters would be the type's, and these have none.
                 (
                     mark: ImplMark.Lang,
-                    ty: TyKind.Bool | TyKind.Char | TyKind.Int(ty: _) | TyKind.Float(ty: _),
+                    ty: TyKind.Bool | TyKind.Char | TyKind.Int(..) | TyKind.Float(..),
                 ) => if !scope.is_empty() {
-                    Err(self.error(SemaError.Unsupported(at: at)))
+                    Err(self.error(SemaError.Unsupported(at)))
                 } else {
-                    Ok(Owner.Builtin(ty: ty))
+                    Ok(Owner.Builtin(ty))
                 },
-                (mark: ImplMark.Lang, ty: TyKind.Adt(def: _, args: _)) => {
-                    Err(self.error(SemaError.LangImplOfType(at: at)))
+                (mark: ImplMark.Lang, ty: TyKind.Adt(..)) => {
+                    Err(self.error(SemaError.LangImplOfType(at)))
                 },
                 (mark: ImplMark.Lang, ty: TyKind.StrTy) => if scope.is_empty() {
                     Ok(Owner.StrTy)
                 } else {
-                    Err(self.error(SemaError.Unsupported(at: at)))
+                    Err(self.error(SemaError.Unsupported(at)))
                 },
-                (mark: ImplMark.Lang, ty: TyKind.Slice(elem: _)) => if scope.len() == 1 &&
+                (mark: ImplMark.Lang, ty: TyKind.Slice(..)) => if scope.len() == 1 &&
                         ty == owner_ty(self, Owner.Slice) {
                     Ok(Owner.Slice)
                 } else {
-                    Err(self.error(SemaError.Unsupported(at: at)))
+                    Err(self.error(SemaError.Unsupported(at)))
                 },
-                (mark: ImplMark.Lang, ty: TyKind.ArrayTy(elem: _, len: _)) => if scope.len() == 2 &&
+                (mark: ImplMark.Lang, ty: TyKind.ArrayTy(..)) => if scope.len() == 2 &&
                         ty == owner_ty(self, Owner.ArrayTy) {
                     Ok(Owner.ArrayTy)
                 } else {
-                    Err(self.error(SemaError.Unsupported(at: at)))
+                    Err(self.error(SemaError.Unsupported(at)))
                 },
-                (mark: ImplMark.Lang, ty: TyKind.Ptr(mutability, pointee: _)) => if scope.len() ==
-                    1 &&
-                        ty == owner_ty(self, Owner.Ptr(value: mutability)) {
-                    Ok(Owner.Ptr(value: mutability))
+                (mark: ImplMark.Lang, ty: TyKind.Ptr(mutability:, ..)) => if scope.len() == 1 &&
+                        ty == owner_ty(self, Owner.Ptr(mutability)) {
+                    Ok(Owner.Ptr(mutability))
                 } else {
-                    Err(self.error(SemaError.Unsupported(at: at)))
+                    Err(self.error(SemaError.Unsupported(at)))
                 },
-                (mark: ImplMark.Lang, ty: TyKind.Tuple(fields: _)) => {
-                    Err(self.error(SemaError.ImplBuiltin(ty: ty, at: at)))
+                (mark: ImplMark.Lang, ty: TyKind.Tuple(..)) => {
+                    Err(self.error(SemaError.ImplBuiltin(ty:, at:)))
                 },
                 // A block for some arguments of an array alone is not checked yet, as one of
                 // a struct's; a type reached through a reference takes its functions with
@@ -780,36 +766,34 @@ impl Resolver {
                     mark: ImplMark.Lang,
                     ty: TyKind.Unit |
                         TyKind.NeverTy |
-                        TyKind.Ref(mutability: _, pointee: _) |
-                        TyKind.Dyn(dyn_ty: _) |
-                        TyKind.Fn(fn_ty: _) |
-                        TyKind.Param(param: _) |
-                        TyKind.Assoc(assoc: _),
-                ) => Err(self.error(SemaError.Unsupported(at: at))),
-                (mark: ImplMark.Lang, ty: TyKind.Closure(closure: _)) => {
+                        TyKind.Ref(..) |
+                        TyKind.Dyn(..) |
+                        TyKind.Fn(..) |
+                        TyKind.Param(..) |
+                        TyKind.Assoc(..),
+                ) => Err(self.error(SemaError.Unsupported(at))),
+                (mark: ImplMark.Lang, ty: TyKind.Closure(..)) => {
                     panic("a closure's type is written nowhere")
                 },
-                (mark: ImplMark.Lang, ty: TyKind.Infer(var: _)) => {
+                (mark: ImplMark.Lang, ty: TyKind.Infer(..)) => {
                     panic("a type written is stated")
                 },
             }
-            self.program.impls[block].of = ImplOf.Ty(mark: mark, target: Lazy.Done(value: target))
+            self.program.impls[block].of = ImplOf.Ty(mark:, target: Lazy.Done(target))
         }
         for def in self.program.defs.ids() {
-            let Def(name, parent, kind: _, module: _, node: _, visibility: _) = self.program.defs[
-                def,
-            ]
+            let Def(name:, parent:, ..) = self.program.defs[def]
             let block = parent.block() else { continue }
             let owner = match self.program.impls[block].of {
-                ImplOf.Ty(target: Lazy.Done(value: Ok(owner)), mark: _) => owner,
+                ImplOf.Ty(target: Lazy.Done(Ok(owner)), ..) => owner,
                 _ => { continue },
             }
-            if let first = self.program.methods.get(&OwnedName(owner: owner, name: name)) {
+            if let first = self.program.methods.get(&OwnedName(owner:, name:)) {
                 let at = self.program.def_location(def)
                 let first = self.program.def_location(*first)
-                self.error(SemaError.Redeclared(at: at, first: first)).drop()
+                self.error(SemaError.Redeclared(at:, first:)).drop()
             } else {
-                self.program.methods.insert(OwnedName(owner: owner, name: name), def).drop()
+                self.program.methods.insert(OwnedName(owner:, name:), def).drop()
             }
         }
     }
@@ -825,41 +809,40 @@ impl Resolver {
         at: Location,
     ) -> Result[Owner, Reported] {
         let is_whole = match self.program.types[ty] {
-            TyKind.Adt(def, args: _) => {
+            TyKind.Adt(def:, ..) => {
                 self.program.generics[def].len() == scope.len() && ty == self_ty(self, def)
             },
             _ => false,
         }
         match self.program.types[ty] {
-            TyKind.Adt(def, args: _) => if self.program.defs[def].module != module {
+            TyKind.Adt(def:, ..) => if self.program.defs[def].module != module {
                 let declared = self.program.def_location(def)
-                Err(self.error(SemaError.ImplElsewhere(at: at, declared: declared)))
+                Err(self.error(SemaError.ImplElsewhere(at:, declared:)))
             } else if !is_whole {
                 // A block for some arguments of a type alone is not checked yet: its parameters
                 // are the type's, in their order.
-                Err(self.error(SemaError.Unsupported(at: at)))
+                Err(self.error(SemaError.Unsupported(at)))
             } else {
-                Ok(Owner.Adt(def: def))
+                Ok(Owner.Adt(def))
             },
             TyKind.Bool |
             TyKind.Char |
-            TyKind.Int(ty: _) |
-            TyKind.Float(ty: _) |
+            TyKind.Int(..) |
+            TyKind.Float(..) |
             TyKind.Unit |
             TyKind.NeverTy |
-            TyKind.Ref(mutability: _, pointee: _) |
-            TyKind.Ptr(mutability: _, pointee: _) |
-            TyKind.Tuple(fields: _) |
-            TyKind.ArrayTy(elem: _, len: _) |
+            TyKind.Ref(..) |
+            TyKind.Ptr(..) |
+            TyKind.Tuple(..) |
+            TyKind.ArrayTy(..) |
             TyKind.StrTy |
-            TyKind.Slice(elem: _) => Err(self.error(SemaError.ImplBuiltin(ty: ty, at: at))),
-            TyKind.Param(param: _) |
-            TyKind.Assoc(assoc: _) |
-            TyKind.Fn(fn_ty: _) |
-            TyKind.Dyn(dyn_ty: _) => { Err(self.error(SemaError.Unsupported(at: at))) },
+            TyKind.Slice(..) => Err(self.error(SemaError.ImplBuiltin(ty:, at:))),
+            TyKind.Param(..) | TyKind.Assoc(..) | TyKind.Fn(..) | TyKind.Dyn(..) => {
+                Err(self.error(SemaError.Unsupported(at)))
+            },
             TyKind.Error => Err(Reported()),
-            TyKind.Infer(var: _) => panic("a type written is stated"),
-            TyKind.Closure(closure: _) => panic("a closure's type is written nowhere"),
+            TyKind.Infer(..) => panic("a type written is stated"),
+            TyKind.Closure(..) => panic("a closure's type is written nowhere"),
         }
     }
 }

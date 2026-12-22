@@ -94,7 +94,7 @@ fn a_gap_is_its_comments_and_its_line_ends(heap: Heap) {
     let text = "a, // one \r\n\n  // two\n// three\n\nb"
     mut gap = Gap.new(heap)
     gap.read(text, 1, text.len() - 1)
-    for (is_blank, comment, line_ends) in &[
+    for (is_blank:, comment:, line_ends:) in &[
         (is_blank: false, comment: "// one", line_ends: 0_usize),
         (is_blank: true, comment: "// two", line_ends: 2),
         (is_blank: false, comment: "// three", line_ends: 1),

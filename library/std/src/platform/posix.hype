@@ -15,18 +15,14 @@ pub fn error(code: i32) -> IoError {
         21 => IoError.IsAFolder,
         28 => IoError.NoSpace,
         32 => IoError.BrokenPipe,
-        _ => IoError.Other(code: code),
+        _ => IoError.Other(code),
     }
 }
 
 /// What the status says that a wait for a child gives.
 pub fn ended(status: i32) -> Ended {
     let signal = status & 0x7f
-    if signal == 0 {
-        Ended.Exited(status: u32.from(status >> 8 & 0xff))
-    } else {
-        Ended.Killed(signal: signal)
-    }
+    if signal == 0 { Ended.Exited(u32.from(status >> 8 & 0xff)) } else { Ended.Killed(signal) }
 }
 
 /// What a `poll` is asked of a child's end and its two outputs.

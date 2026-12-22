@@ -5,7 +5,7 @@
 @inline struct Fast { a: i32 }
 struct Quick { @cold a: i32 }
 @cold enum Rare { A }
-enum Few { @cold A, B { @inline a: i32 } }
+enum Few { @cold A, B(@inline a: i32) }
 @inline trait Swift {
     @cold fn go(self: &Self)
     @inline fn stop(self: &Self) { }

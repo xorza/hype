@@ -13,7 +13,7 @@ src/main.hype:16:7: error: `u8` has no method `abs`
 src/main.hype:17:9: error: `i32` has no method `max`
     i32.max(n, n)
         ^^^
-src/main.hype:20:10: error: `Some`, `Ok` and `Err` hold one value, written with no name: `Some(x)`
+src/main.hype:20:10: error: a variant of one field is written without its name, as `Some(x)`
     Some(value: n).drop()
          ^^^^^
 src/main.hype:21:5: error: expected 1 argument, found 2

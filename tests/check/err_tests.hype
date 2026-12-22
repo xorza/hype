@@ -62,7 +62,7 @@ fn has_a_dyn() uses dyn Clock { }
 fn hides_its_error() -> Result[(), Hidden] { }
 //- fmt
 @lang(result)
-pub enum Result[T, E] { Ok { value: T }, Err { error: E } }
+pub enum Result[T, E] { Ok(value: T), Err(error: E) }
 //- lib/package
 name = "corpus.lib"
 //- lib/main

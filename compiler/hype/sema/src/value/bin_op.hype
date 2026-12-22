@@ -293,7 +293,7 @@ fn a_float_operation_follows_ieee() {
         (op: BinOp.Gt, less: 0, equal: 0, greater: 1, unordered: 0),
         (op: BinOp.Ge, less: 0, equal: 1, greater: 1, unordered: 0),
     ]
-    for (op, less, equal, greater, unordered) in &cases {
+    for (op:, less:, equal:, greater:, unordered:) in &cases {
         assert_eq(wide(*op, 1.0, 2.0), *less)
         assert_eq(wide(*op, 2.0, 2.0), *equal)
         assert_eq(wide(*op, 2.0, 1.0), *greater)

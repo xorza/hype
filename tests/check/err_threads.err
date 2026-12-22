@@ -61,9 +61,9 @@ src/main.hype:75:5: error: `*mut u8` does not implement `Send`
 src/main.hype:10:33: note: required by this bound
 fn send[@must_close @unsized T: Send]() { }
                                 ^^^^
-src/main.hype:28:26: note: held by this field
-enum Shape { Dot, Line { to: Pointed } }
-                         ^^
+src/main.hype:28:24: note: held by this field
+enum Shape { Dot, Line(to: Pointed) }
+                       ^^
 src/main.hype:15:18: note: held by this field
 struct Pointed { at: *mut u8 }
                  ^^
@@ -169,27 +169,27 @@ fn send[@must_close @unsized T: Send]() { }
 src/main.hype:97:18: note: held by this field
 struct Deep[T] { next: Option[Box[Deep[Vec[T]]]] }
                  ^^^^
-src/lib.hype:12:29: note: held by this field
-pub enum Option[T] { Some { value: T }, None }
-                            ^^^^^
+src/lib.hype:12:27: note: held by this field
+pub enum Option[T] { Some(value: T), None }
+                          ^^^^^
 src/lib.hype:23:40: note: required by this impl
 unsafe impl[@unsized T: Send, A: Send] Send for Box[T, A] { }
                                        ^^^^
 src/main.hype:97:18: note: held by this field
 struct Deep[T] { next: Option[Box[Deep[Vec[T]]]] }
                  ^^^^
-src/lib.hype:12:29: note: held by this field
-pub enum Option[T] { Some { value: T }, None }
-                            ^^^^^
+src/lib.hype:12:27: note: held by this field
+pub enum Option[T] { Some(value: T), None }
+                          ^^^^^
 src/lib.hype:23:40: note: required by this impl
 unsafe impl[@unsized T: Send, A: Send] Send for Box[T, A] { }
                                        ^^^^
 src/main.hype:97:18: note: held by this field
 struct Deep[T] { next: Option[Box[Deep[Vec[T]]]] }
                  ^^^^
-src/lib.hype:12:29: note: held by this field
-pub enum Option[T] { Some { value: T }, None }
-                            ^^^^^
+src/lib.hype:12:27: note: held by this field
+pub enum Option[T] { Some(value: T), None }
+                          ^^^^^
 src/main.hype:124:10: error: `*mut u8` does not implement `Sync`
     lend(|| {
          ^^^^

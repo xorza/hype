@@ -4,9 +4,9 @@ fn f() {
     mut z = x
     mut w: u8 = 1
     comptime N = 64_usize
-    let (a, mut b) = pair
+    let (a:, b: mut b) = pair
     let (min: lo, max: hi) = range(&xs)
-    let File(fd) = self
+    let File(fd:) = self
     defer f.close()
     z = z + 1
     z += 2

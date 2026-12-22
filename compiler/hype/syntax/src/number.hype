@@ -76,8 +76,8 @@ impl Number {
         let rest = Span(start: rest_start, end: scan.end_while(text, rest_start, scan.is_word))
         let kind = if run_count == 1 { TokenKind.Int } else { TokenKind.Float }
         Number(
-            kind: kind,
-            base: base,
+            kind:,
+            base:,
             digits: Span(start: whole.start, end: rest.start),
             end: rest.end,
             error: check(text, start, base, kind, &runs[0..run_count], rest),
@@ -107,9 +107,7 @@ fn check(
     rest: Span,
 ) -> Option[SyntaxError] {
     if scan.end_while(text, runs[0].start, |byte| byte == '_') == runs[0].end {
-        return Some(
-            SyntaxError(kind: SyntaxErrorKind.NoDigits, at: Span(start: start, end: rest.end)),
-        )
+        return Some(SyntaxError(kind: SyntaxErrorKind.NoDigits, at: Span(start:, end: rest.end)))
     }
     let rest_is_suffix = match scan.byte_at(text, rest.start) {
         Some(byte) => byte.is_ascii_letter(),
@@ -148,13 +146,13 @@ fn check(
     } else {
         match NumberType.from_name(&text[rest.start..rest.end]) {
             None => SyntaxErrorKind.UnknownSuffix,
-            Some(NumberType.Int(ty: _)) => {
+            Some(NumberType.Int(..)) => {
                 if kind == TokenKind.Int {
                     return None
                 }
                 SyntaxErrorKind.IntSuffixOnFloat
             },
-            Some(NumberType.Float(ty: _)) => {
+            Some(NumberType.Float(..)) => {
                 if base == Base.Decimal {
                     return None
                 }
@@ -402,7 +400,7 @@ fn the_first_thing_wrong_with_a_number() {
             end: 4,
         ),
     ]
-    for (text, kind, error, start, end) in &cases {
+    for (text:, kind:, error:, start:, end:) in &cases {
         let number = Number.scan(*text, 0)
         assert_eq(number.kind, *kind)
         // Every one takes the whole text as its token.
@@ -421,5 +419,5 @@ fn a_number_is_scanned_from_its_own_start() {
     // An error's place counts from the text's start, not the number's.
     let wrong = Number.scan("a + 5u8", 4)
     let at = Span(start: 5, end: 7)
-    assert_eq(wrong.error, Some(SyntaxError(kind: SyntaxErrorKind.SuffixWithoutUnderscore, at: at)))
+    assert_eq(wrong.error, Some(SyntaxError(kind: SyntaxErrorKind.SuffixWithoutUnderscore, at:)))
 }

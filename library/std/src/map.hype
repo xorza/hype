@@ -41,7 +41,7 @@ comptime LOST = "a place of a map says an entry that is none"
 
 impl[K: Hash + Eq, V, A: Alloc + Copy] Map[K, V, A] {
     pub fn new(alloc: A) -> Map[K, V, A] {
-        Map(entries: Vec.new(alloc), len: 0, places: Vec.new(alloc), alloc: alloc)
+        Map(entries: Vec.new(alloc), len: 0, places: Vec.new(alloc), alloc:)
     }
 
     pub fn len(self: &Self) -> usize {
@@ -101,7 +101,7 @@ impl[K: Hash + Eq, V, A: Alloc + Copy] Map[K, V, A] {
         if self.entries.len() > self.len * 2 + PLACES_MIN {
             self.close_gaps()
         }
-        let Entry(key: _, value: value) = entry.move()
+        let Entry(value:, ..) = entry.move()
         Some(value.move())
     }
 
@@ -115,7 +115,7 @@ impl[K: Hash + Eq, V, A: Alloc + Copy] Map[K, V, A] {
 }
 
 impl[K, V, A: Alloc + Copy] Map[K, V, A] {
-    /// Each key with its value, in the order the keys came in: `for (key, value) in &map`.
+    /// Each key with its value, in the order the keys came in: `for (key:, value:) in &map`.
     pub fn iter(self: &Self) -> Iter[K, V] {
         Iter(entries: self.entries.iter())
     }

@@ -38,8 +38,8 @@ impl Severity {
 @derive(Copy, Eq)
 pub enum Place {
     /// A file itself, as its name: no line of it is shown.
-    File { file: Id[SourceFile] },
-    Span { at: Location },
+    File(file: Id[SourceFile]),
+    Span(at: Location),
 }
 
 /// The order errors print in: file by file, what is about a file itself before what is in it, and
@@ -47,7 +47,7 @@ pub enum Place {
 impl Ord for Place {
     fn cmp(self: &Self, other: &Self) -> Ordering {
         match (left: *self, other: *other) {
-            (left: Place.File(file), other: Place.File(file: to)) => file.cmp(&to),
+            (left: Place.File(file), other: Place.File(to)) => file.cmp(&to),
             (left: Place.File(file), other: Place.Span(at)) => first_of(
                 file.cmp(&at.file),
                 Ordering.Less,
@@ -56,7 +56,7 @@ impl Ord for Place {
                 at.file.cmp(&file),
                 Ordering.Greater,
             ),
-            (left: Place.Span(at), other: Place.Span(at: to)) => first_of(
+            (left: Place.Span(at), other: Place.Span(to)) => first_of(
                 at.file.cmp(&to.file),
                 first_of(at.span.start.cmp(&to.span.start), at.span.end.cmp(&to.span.end)),
             ),
@@ -138,7 +138,7 @@ fn render_place(file: &SourceFile, span: Span, label: &Str, message: &Str, out: 
         line_span.start
     let last = if span.end < line_span.end { span.end } else { line_span.end }
     let end = if last < line_span.start + start { start } else { last - line_span.start }
-    push_carets(line, Span(start: start, end: end), out)
+    push_carets(line, Span(start:, end:), out)
 }
 
 /// Appends the carets under the bytes `marked` of `line`, and a line end.
@@ -224,7 +224,7 @@ fn renders(heap: Heap, text: &Str, start: usize, end: usize, expected: &Str) {
     let diagnostic = Diagnostic(
         severity: Severity.Error,
         message: String.from(heap, "the number has no digit"),
-        place: Place.Span(at: Location(file: file, span: Span(start: start, end: end))),
+        place: Place.Span(Location(file:, span: Span(start:, end:))),
         notes: Vec.new(heap),
     )
     mut out = String.new(heap)
@@ -278,11 +278,11 @@ fn a_caret_stands_under_its_character(heap: Heap) {
 fn a_note_follows_with_a_place_or_without(heap: Heap) {
     mut files = Table.new(heap)
     let file = files.push(file_of(heap, "ab\ncd\n"))
-    let at = Location(file: file, span: Span(start: 3, end: 5))
+    let at = Location(file:, span: Span(start: 3, end: 5))
     let diagnostic = Diagnostic(
         severity: Severity.Warning,
         message: String.from(heap, "one\ttwo\x1b"),
-        place: Place.File(file: file),
+        place: Place.File(file),
         notes: Vec.from(
             heap,
             [

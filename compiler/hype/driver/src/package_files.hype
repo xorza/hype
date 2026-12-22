@@ -70,7 +70,7 @@ pub fn exists(heap: Heap, path: &Str) -> Result[bool, LoadError]
         Ok(_) => Ok(true),
         // What is no folder holds no file.
         Err(IoError.NotFound | IoError.NotAFolder) => Ok(false),
-        Err(cause) => Err(LoadError.Io(path: String.from(heap, path), cause: cause)),
+        Err(cause) => Err(LoadError.Io(path: String.from(heap, path), cause:)),
     }
 }
 
@@ -94,7 +94,7 @@ pub fn modules(heap: Heap, package: &Str) -> Result[Vec[ModuleFile], LoadError]
                 continue
             }
             let last = if is_folder { name(path.as_str()) } else { stem(path.as_str()) }
-            let last = last else { fail LoadError.NoName(path: path.move()) }
+            let last = last else { fail LoadError.NoName(path.move()) }
             mut names = Vec.new(heap)
             for name in &folder.names {
                 names.push(String.from(heap, name.as_str()))
@@ -105,7 +105,7 @@ pub fn modules(heap: Heap, package: &Str) -> Result[Vec[ModuleFile], LoadError]
                 continue
             }
             if names.len() > FOLDER_DEPTH_MAX {
-                fail LoadError.TooDeep(path: path.move())
+                fail LoadError.TooDeep(path.move())
             }
             inner.push(Folder(path: path.move(), names: names.move()))
         }
@@ -129,7 +129,7 @@ pub fn read(heap: Heap, path: String) -> Result[SourceFile, LoadError]
 pub fn source(heap: Heap, path: String, text: String) -> Result[SourceFile, LoadError] {
     match SourceFile.new(heap, String.from(heap, path.as_str()), text.move()) {
         Ok(file) => Ok(file.move()),
-        Err(cause) => Err(LoadError.Source(path: path.move(), cause: cause)),
+        Err(cause) => Err(LoadError.Source(path: path.move(), cause:)),
     }
 }
 
@@ -144,6 +144,6 @@ fn read_text(heap: Heap, path: &Str) -> Result[String, IoError]
 pub fn of_path[T](heap: Heap, path: &Str, answer: Result[T, IoError]) -> Result[T, LoadError] {
     match answer.move() {
         Ok(value) => Ok(value.move()),
-        Err(cause) => Err(LoadError.Io(path: String.from(heap, path), cause: cause)),
+        Err(cause) => Err(LoadError.Io(path: String.from(heap, path), cause:)),
     }
 }

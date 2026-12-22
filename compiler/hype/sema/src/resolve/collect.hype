@@ -26,7 +26,7 @@ impl Collector {
         for module in self.program.modules.ids() {
             let file = self.program.modules[module].file
             let items = match self.program.asts[file].node(self.program.asts[file].root()) {
-                Node.File(items, docs: _) => items,
+                Node.File(items:, ..) => items,
                 _ => { panic("a module's tree is `Ast::parse`'s") },
             }
             for nth in 0..items.len() {
@@ -44,7 +44,7 @@ impl Collector {
     pub fn unsupported(self: &mut Self, module: Id[Module], node: NodeId) {
         let file = self.program.modules[module].file
         let at = self.program.node_location(file, node)
-        self.program.errors.push(SemaError.Unsupported(at: at))
+        self.program.errors.push(SemaError.Unsupported(at))
     }
 
     /// Reports the marker `attribute` of an `impl` block or a `comptime` binding, which takes none
@@ -60,16 +60,16 @@ impl Collector {
     fn item(self: &mut Self, module: Id[Module], item: NodeId) {
         let file = self.program.modules[module].file
         match self.program.asts[file].node(item) {
-            Node.Impl(attributes, safety, implemented, items, docs: _, generics: _, ty: _) => {
+            Node.Impl(attributes:, safety:, implemented:, items:, ..) => {
                 // `@lang` alone marks a block of a built-in type's functions.
                 let ast = &self.program.asts[file]
                 let text = self.program.files[file].text()
                 let markers = ast.list(attributes)
                 for marker in markers {
                     match LangMarker.read(ast, text, *marker) {
-                        LangMarker.Named(name: _) | LangMarker.Malformed => {
+                        LangMarker.Named(..) | LangMarker.Malformed => {
                             let at = self.program.node_location(file, *marker)
-                            self.program.errors.push(SemaError.LangForm(at: at))
+                            self.program.errors.push(SemaError.LangForm(at))
                             return
                         },
                         LangMarker.Bare | LangMarker.Other => { },
@@ -93,63 +93,45 @@ impl Collector {
                 if let marker = other {
                     return self.refuse_marker(module, marker)
                 }
-                let of = match (implemented: implemented, mark: mark) {
-                    (implemented: None, mark: _) => if safety == Safety.Unsafe {
+                let of = match (implemented:, mark:) {
+                    (implemented: None, ..) => if safety == Safety.Unsafe {
                         let at = self.program.node_location(file, item)
-                        self.program.errors.push(SemaError.ImplUnsafe(at: at))
+                        self.program.errors.push(SemaError.ImplUnsafe(at))
                         return
                     } else {
-                        ImplOf.Ty(mark: mark, target: Lazy.Pending)
+                        ImplOf.Ty(mark:, target: Lazy.Pending)
                     },
                     (implemented: Some(_), mark: ImplMark.Own) => ImplOf.Trait(
                         derived: None,
-                        safety: safety,
+                        safety:,
                         header: Lazy.Pending,
                     ),
                     (implemented: Some(_), mark: ImplMark.Lang) => {
                         let at = self.program.node_location(file, markers[0])
-                        self.program.errors.push(SemaError.LangForm(at: at))
+                        self.program.errors.push(SemaError.LangForm(at))
                         return
                     },
                 }
-                let block = self.program.impls.push(ImplBlock(module: module, node: item, of: of))
+                let block = self.program.impls.push(ImplBlock(module:, node: item, of:))
                 for nth in 0..items.len() {
                     let member = self.nth(module, items, nth)
-                    match (left: self.program.asts[file].node(member), of: of) {
-                        (
-                            left: Node.Fn(
-                                docs: _,
-                                attributes: _,
-                                visibility: _,
-                                asyncness: _,
-                                safety: _,
-                                linkage: _,
-                                name: _,
-                                generics: _,
-                                params: _,
-                                variadic: _,
-                                ret: _,
-                                used_effects: _,
-                                body: _,
-                            ),
-                            of: _,
-                        ) |
-                        (
-                            left: Node.AssocType(docs: _, name: _, ty: _),
-                            of: ImplOf.Trait(derived: _, safety: _, header: _),
-                        ) => { self.declare(module, member, Parent.Impl(block: block)) },
+                    match (left: self.program.asts[file].node(member), of:) {
+                        (left: Node.Fn(..), ..) |
+                        (left: Node.AssocType(..), of: ImplOf.Trait(..)) => {
+                            self.declare(module, member, Parent.Impl(block))
+                        },
                         _ => self.unsupported(module, member),
                     }
                 }
             },
-            Node.Let(pattern: _, ty: _, value: _) => {
+            Node.Let(..) => {
                 let at = self.program.node_location(file, item)
-                self.program.errors.push(SemaError.GlobalBinding(at: at))
+                self.program.errors.push(SemaError.GlobalBinding(at))
             },
             // Resolved once every module's items are known.
-            Node.Use(path: _, names: _) => { },
+            Node.Use(..) => { },
             // An associated type stands in a trait or in an impl of one.
-            Node.AssocType(docs: _, name: _, ty: _) => self.unsupported(module, item),
+            Node.AssocType(..) => self.unsupported(module, item),
             _ => self.declare(module, item, Parent.Module),
         }
     }
@@ -161,89 +143,66 @@ impl Collector {
     pub fn declare(self: &mut Self, module: Id[Module], item: NodeId, parent: Parent) {
         let file = self.program.modules[module].file
         let ast = &self.program.asts[file]
-        let (kind: kind, name: name, visibility: visibility, attributes: attributes) =
-            match ast.node(item) {
-                Node.Fn(
-                    attributes,
-                    visibility,
-                    asyncness,
-                    linkage,
-                    name,
-                    docs: _,
-                    safety: _,
-                    generics: _,
-                    params: _,
-                    variadic: _,
-                    ret: _,
-                    used_effects: _,
-                    body: _,
-                ) => {
-                    let kind = match linkage {
-                        Linkage.Own => DefKind.Fn,
-                        Linkage.Extern => DefKind.ExternFn,
-                    }
-                    let at = self.program.token_location(file, name)
-                    if parent != Parent.Module && linkage == Linkage.Extern {
-                        self.program.errors.push(SemaError.ExternInImpl(at: at))
-                        return
-                    }
-                    // A function that waits is not checked yet.
-                    if asyncness == Asyncness.Async {
-                        self.program.errors.push(SemaError.Unsupported(at: at))
-                    }
-                    (kind: kind, name: name, visibility: visibility, attributes: Some(attributes))
-                },
-                Node.Struct(attributes, visibility, name, docs: _, generics: _, members: _) => (
-                    kind: DefKind.Struct,
-                    name: name,
-                    visibility: visibility,
-                    attributes: Some(attributes),
-                ),
-                Node.Enum(attributes, visibility, name, docs: _, generics: _, variants: _) => (
-                    kind: DefKind.Enum,
-                    name: name,
-                    visibility: visibility,
-                    attributes: Some(attributes),
-                ),
-                Node.Trait(
-                    attributes,
-                    visibility,
-                    name,
-                    docs: _,
-                    generics: _,
-                    bounds: _,
-                    items: _,
-                ) => (
-                    kind: DefKind.Trait,
-                    name: name,
-                    visibility: visibility,
-                    attributes: Some(attributes),
-                ),
-                Node.Effect(attributes, visibility, name, docs: _, generics: _, items: _) => (
-                    kind: DefKind.Effect,
-                    name: name,
-                    visibility: visibility,
-                    attributes: Some(attributes),
-                ),
-                Node.ComptimeLet(attributes, visibility, name, docs: _, ty: _, value: _) => (
-                    kind: DefKind.Comptime,
-                    name: name,
-                    visibility: visibility,
-                    attributes: Some(attributes),
-                ),
-                Node.AssocType(name, docs: _, ty: _) => (
-                    kind: DefKind.AssocType,
-                    name: name,
-                    visibility: Visibility.Private,
-                    attributes: None,
-                ),
-                _ => panic("this is no item of a file that parses"),
-            }
+        let (kind:, name:, visibility:, attributes:) = match ast.node(item) {
+            Node.Fn(attributes:, visibility:, asyncness:, linkage:, name:, ..) => {
+                let kind = match linkage {
+                    Linkage.Own => DefKind.Fn,
+                    Linkage.Extern => DefKind.ExternFn,
+                }
+                let at = self.program.token_location(file, name)
+                if parent != Parent.Module && linkage == Linkage.Extern {
+                    self.program.errors.push(SemaError.ExternInImpl(at))
+                    return
+                }
+                // A function that waits is not checked yet.
+                if asyncness == Asyncness.Async {
+                    self.program.errors.push(SemaError.Unsupported(at))
+                }
+                (kind:, name:, visibility:, attributes: Some(attributes))
+            },
+            Node.Struct(attributes:, visibility:, name:, ..) => (
+                kind: DefKind.Struct,
+                name:,
+                visibility:,
+                attributes: Some(attributes),
+            ),
+            Node.Enum(attributes:, visibility:, name:, ..) => (
+                kind: DefKind.Enum,
+                name:,
+                visibility:,
+                attributes: Some(attributes),
+            ),
+            Node.Trait(attributes:, visibility:, name:, ..) => (
+                kind: DefKind.Trait,
+                name:,
+                visibility:,
+                attributes: Some(attributes),
+            ),
+            Node.Effect(attributes:, visibility:, name:, ..) => (
+                kind: DefKind.Effect,
+                name:,
+                visibility:,
+                attributes: Some(attributes),
+            ),
+            Node.ComptimeLet(attributes:, visibility:, name:, ..) => (
+                kind: DefKind.Comptime,
+                name:,
+                visibility:,
+                attributes: Some(attributes),
+            ),
+            Node.AssocType(name:, ..) => (
+                kind: DefKind.AssocType,
+                name:,
+                visibility: Visibility.Private,
+                attributes: None,
+            ),
+            _ => panic("this is no item of a file that parses"),
+        }
         // A trait's items are seen where it is.
         let visibility = match parent {
             Parent.Trait(def) => self.program.defs[def].visibility,
-            Parent.Module | Parent.Impl(block: _) => visibility,
-            Parent.Body(def: _) => panic("a closure is declared where its body is checked"),
+            Parent.Module | Parent.Impl(..) => visibility,
+            Parent.Body(..) => panic("a closure is declared where its body is checked"),
         }
         let at = self.program.token_location(file, name)
         let lang = match attributes {
@@ -258,7 +217,7 @@ impl Collector {
         if lang == Ok(None) &&
                 ((Builtin.from_name(name_text).is_some() ||
                     (parent != Parent.Module && name_text == "drop"))) {
-            self.program.errors.push(SemaError.ReservedName(at: at))
+            self.program.errors.push(SemaError.ReservedName(at))
             return
         }
         // The second of a lang item is not declared, as the first holds its name.
@@ -266,7 +225,7 @@ impl Collector {
             Ok(Some(item)) => {
                 if let first = self.program.lang.get(item) {
                     let first = self.program.def_location(first)
-                    let error = SemaError.LangTwice(item: item, at: at, first: first)
+                    let error = SemaError.LangTwice(item:, at:, first:)
                     self.program.errors.push(error)
                     return
                 }
@@ -276,93 +235,53 @@ impl Collector {
         let symbol = self.program.symbols.intern(name_text)
         let first = match parent {
             Parent.Module => self.program.modules[module].items.get(&symbol),
-            Parent.Trait(def) => self.program.trait_items.get(&MemberKey(def: def, name: symbol)),
-            Parent.Impl(block) => self.program.impl_items.get(
-                &ImplItemKey(block: block, name: symbol),
-            ),
-            Parent.Body(def: _) => panic("a closure is declared where its body is checked"),
+            Parent.Trait(def) => self.program.trait_items.get(&MemberKey(def:, name: symbol)),
+            Parent.Impl(block) => self.program.impl_items.get(&ImplItemKey(block:, name: symbol)),
+            Parent.Body(..) => panic("a closure is declared where its body is checked"),
         }
         if let first = first {
             let first = self.program.def_location(*first)
-            self.program.errors.push(SemaError.Redeclared(at: at, first: first))
+            self.program.errors.push(SemaError.Redeclared(at:, first:))
             return
         }
         if let attributes = attributes {
             self.deprecated(module, item, parent, attributes)
         }
         let def = self.program.push_def(
-            Def(
-                kind: kind,
-                name: symbol,
-                module: module,
-                node: item,
-                visibility: visibility,
-                parent: parent,
-            ),
+            Def(kind:, name: symbol, module:, node: item, visibility:, parent:),
         )
         match parent {
             Parent.Module => self.program.modules[module].items.insert(symbol, def).drop(),
-            Parent.Trait(def: owner) => {
+            Parent.Trait(owner) => {
                 self.program.trait_items.insert(MemberKey(def: owner, name: symbol), def).drop()
             },
             // A type's functions are found by the type, once it is read.
             Parent.Impl(block) => {
                 if (match self.program.impls[block].of {
-                    ImplOf.Trait(derived: _, safety: _, header: _) => true,
+                    ImplOf.Trait(..) => true,
                     _ => false,
                 }) {
-                    self.program.impl_items
-                        .insert(ImplItemKey(block: block, name: symbol), def)
-                        .drop()
+                    self.program.impl_items.insert(ImplItemKey(block:, name: symbol), def).drop()
                 }
             },
-            Parent.Body(def: _) => panic("a closure is declared where its body is checked"),
+            Parent.Body(..) => panic("a closure is declared where its body is checked"),
         }
         match lang {
             Ok(Some(item)) => { self.program.lang.set(item, def) },
             _ => { },
         }
         match self.program.asts[file].node(item) {
-            Node.Trait(
-                items,
-                docs: _,
-                attributes: _,
-                visibility: _,
-                name: _,
-                generics: _,
-                bounds: _,
-            ) |
-            Node.Effect(items, docs: _, attributes: _, visibility: _, name: _, generics: _) => {
+            Node.Trait(items:, ..) | Node.Effect(items:, ..) => {
                 for nth in 0..items.len() {
                     let member = self.nth(module, items, nth)
-                    match (left: self.program.asts[file].node(member), kind: kind) {
-                        (
-                            left: Node.Fn(
-                                docs: _,
-                                attributes: _,
-                                visibility: _,
-                                asyncness: _,
-                                safety: _,
-                                linkage: _,
-                                name: _,
-                                generics: _,
-                                params: _,
-                                variadic: _,
-                                ret: _,
-                                used_effects: _,
-                                body: _,
-                            ),
-                            kind: _,
-                        ) |
-                        (left: Node.AssocType(docs: _, name: _, ty: _), kind: DefKind.Trait) => {
-                            self.declare(module, member, Parent.Trait(def: def))
-                        },
+                    match (left: self.program.asts[file].node(member), kind:) {
+                        (left: Node.Fn(..), ..) | (left: Node.AssocType(..), kind: DefKind.Trait) =>
+                            { self.declare(module, member, Parent.Trait(def)) },
                         _ => self.unsupported(module, member),
                     }
                 }
             },
-            Node.Struct(attributes, docs: _, visibility: _, name: _, generics: _, members: _) |
-            Node.Enum(attributes, docs: _, visibility: _, name: _, generics: _, variants: _) => {
+            Node.Struct(attributes:, ..) | Node.Enum(attributes:, ..) => {
                 self.derives(module, def, attributes)
             },
             _ => { },
@@ -382,7 +301,7 @@ impl Collector {
         let file = self.program.modules[module].file
         let is_of_trait = match parent {
             Parent.Impl(block) => match self.program.impls[block].of {
-                ImplOf.Trait(derived: _, safety: _, header: _) => true,
+                ImplOf.Trait(..) => true,
                 _ => false,
             },
             _ => false,
@@ -391,8 +310,7 @@ impl Collector {
             read_deprecated(self.program, file, item, attributes)
         }
         let is_comptime = match self.program.asts[file].node(item) {
-            Node.ComptimeLet(docs: _, attributes: _, visibility: _, name: _, ty: _, value: _) =>
-                true,
+            Node.ComptimeLet(..) => true,
             _ => false,
         }
         for nth in 0..attributes.len() {
@@ -423,7 +341,7 @@ impl Collector {
                 self.program.impls
                     .push(
                         ImplBlock(
-                            module: module,
+                            module:,
                             node: *named,
                             of: ImplOf.Trait(
                                 derived: Some(def),
@@ -456,24 +374,24 @@ impl Collector {
             let error = match LangMarker.read(ast, text, attribute) {
                 LangMarker.Other => continue,
                 LangMarker.Bare | LangMarker.Malformed => SemaError.LangForm(
-                    at: self.program.node_location(file, attribute),
+                    self.program.node_location(file, attribute),
                 ),
-                LangMarker.Named(name: named) => {
+                LangMarker.Named(named) => {
                     let at = self.program.node_location(file, named)
                     let marker = token_text(ast.tokens(), text, ast.first_token(named))
                     match self.program.lang_shapes.from_marker(marker) {
-                        None => SemaError.LangUnknown(at: at),
+                        None => SemaError.LangUnknown(at),
                         Some(item) => if self.program.lang_shapes.kind(item) != kind {
-                            SemaError.LangKind(item: item, at: at)
+                            SemaError.LangKind(item:, at:)
                         } else if token_text(ast.tokens(), text, name) !=
                                 self.program.lang_shapes.name(item) {
                             let at = self.program.token_location(file, name)
-                            SemaError.LangName(item: item, at: at)
+                            SemaError.LangName(item:, at:)
                         } else if found == Ok(None) {
                             found = Ok(Some(item))
                             continue
                         } else {
-                            SemaError.LangForm(at: self.program.node_location(file, attribute))
+                            SemaError.LangForm(self.program.node_location(file, attribute))
                         },
                     }
                 },

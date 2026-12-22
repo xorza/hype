@@ -96,7 +96,7 @@ pub struct Interner[T] { rows: Table[T], index: IdTable, heap: Heap }
 
 impl[T: Hash + Eq] Interner[T] {
     pub fn new(heap: Heap) -> Interner[T] {
-        Interner(rows: Table.new(heap), index: IdTable.new(heap), heap: heap)
+        Interner(rows: Table.new(heap), index: IdTable.new(heap), heap:)
     }
 
     pub fn len(self: &Self) -> usize {
@@ -142,12 +142,7 @@ pub struct SliceInterner[T] { items: Vec[T], runs: Vec[Run], index: IdTable, hea
 
 impl[T: Hash + Eq + Copy] SliceInterner[T] {
     pub fn new(heap: Heap) -> SliceInterner[T] {
-        SliceInterner(
-            items: Vec.new(heap),
-            runs: Vec.new(heap),
-            index: IdTable.new(heap),
-            heap: heap,
-        )
+        SliceInterner(items: Vec.new(heap), runs: Vec.new(heap), index: IdTable.new(heap), heap:)
     }
 
     pub fn intern(self: &mut Self, slice: &[T]) -> Id[[T]] {
@@ -198,12 +193,7 @@ pub struct StrInterner { text: String, runs: Vec[Run], index: IdTable, heap: Hea
 
 impl StrInterner {
     pub fn new(heap: Heap) -> StrInterner {
-        StrInterner(
-            text: String.new(heap),
-            runs: Vec.new(heap),
-            index: IdTable.new(heap),
-            heap: heap,
-        )
+        StrInterner(text: String.new(heap), runs: Vec.new(heap), index: IdTable.new(heap), heap:)
     }
 
     pub fn text(self: &Self, id: Id[Str]) -> &Str {

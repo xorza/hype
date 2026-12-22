@@ -37,7 +37,7 @@ fn compound(mut a: i64) -> i64 {
 struct Counter { n: i64 }
 
 impl Counter {
-    fn new(n: i64) -> Self { Self(n: n) }
+    fn new(n: i64) -> Self { Self(n:) }
     fn add(self: Self, by: i64) -> i64 { self.n + by }
 }
 

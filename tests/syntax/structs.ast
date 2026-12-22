@@ -178,6 +178,36 @@ File
                         name: Name r
                         value: Float 1.0
           Call
+            callee: Name Point
+            args:
+              Labeled name=x
+                value: Name x
+              Labeled name=y
+                value: Name y
+          Tuple
+            fields:
+              Labeled name=x
+                value: Name x
+          Call
+            callee: Name Self
+            args:
+              Comptime
+                inner: If
+                  condition: Name a
+                  then: Fields
+                    fields:
+                      FieldValue
+                        name: Name x
+                        value: Name x
+                      FieldValue
+                        name: Name y
+                        value: Name y
+                  otherwise: Fields
+                    fields:
+                      FieldValue
+                        name: Name x
+                        value: Name x
+          Call
             callee: Name f
             args:
               Paren
@@ -215,6 +245,47 @@ File
               name: Name value
               ty: Name T
         Variant name=Nothing
+    Enum visibility=Private name=Held
+      generics:
+        TypeParam name=T
+      variants:
+        Variant name=Both
+          docs:
+            Doc /// Of a variant.
+          attributes:
+            Attribute
+              value: Name Skip
+          fields:
+            FieldDecl visibility=Private
+              docs:
+                Doc /// Of a field.
+              attributes:
+                Attribute
+                  value: Call
+                    callee: Name Range
+                    args:
+                      Labeled name=min
+                        value: Int 0
+                      Labeled name=max
+                        value: Int 1
+              name: Name a
+              ty: Name i32
+            Comptime
+              inner: For
+                pattern: Name f
+                iterable: Field name=fields
+                  base: Name T
+                body: Members
+                  members:
+                    FieldDecl visibility=Private
+                      name: Field name=name
+                        base: Name f
+                      ty: Field name=type
+                        base: Name f
+            FieldDecl visibility=Private
+              name: Name last
+              ty: Name u8
+        Variant name=None
     Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=unwrap
       generics:
         TypeParam name=T

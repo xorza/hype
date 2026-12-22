@@ -19,7 +19,7 @@ fn f() {
     players.for_each(|p| total += p.hp)
     run(move || store(name.move()))
     Box.new(heap, move |x| x + n)
-    map(|x: i32, (a, b)| x)
+    map(|x: i32, (a:, b:)| x)
     Tasks.join(async || await fetch(a), async move |x| await fetch(x))
     return async || 1
     timed("update", || {

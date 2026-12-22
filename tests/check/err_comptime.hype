@@ -57,14 +57,14 @@ fn forever(n: i32) -> i32 { forever(n) }
 @must_close(1)
 struct Unread { x: i32 }
 
-enum Holds { One { unread: Unread }, Two }
+enum Holds { One(unread: Unread), Two }
 
 comptime HELD = held(3)
 
 fn held(count: i32) -> i32 {
     let holds = Holds.Two
     match holds {
-        Holds.One(unread: _) => 1,
+        Holds.One(..) => 1,
         Holds.Two => count,
     }
 }

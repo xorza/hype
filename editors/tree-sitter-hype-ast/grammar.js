@@ -22,6 +22,7 @@ const LEAF_KINDS = [
   "Break",
   "Continue",
   "Wildcard",
+  "Rest",
   "Error",
 ];
 

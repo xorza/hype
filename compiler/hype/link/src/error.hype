@@ -7,7 +7,7 @@ use target.platform.Target
 @derive(Copy, Eq)
 pub enum LinkError {
     /// No executable is written for the target yet.
-    Unsupported { target: Target },
+    Unsupported(target: Target),
     /// A jump or an address past what its instruction reaches, or more of something than
     /// the executable's format holds.
     TooLarge,

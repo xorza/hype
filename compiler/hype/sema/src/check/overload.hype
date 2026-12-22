@@ -32,8 +32,8 @@ use value.bin_op.BinOp
 /// a number literal's whose type is not known yet, and one reported or never reached.
 pub fn is_builtin_operand(checker: &Checker, ty: Id[TyKind]) -> bool {
     match checker.kind(ty) {
-        TyKind.Int(ty: _) |
-        TyKind.Float(ty: _) |
+        TyKind.Int(..) |
+        TyKind.Float(..) |
         TyKind.Bool |
         TyKind.Char |
         TyKind.NeverTy |
@@ -54,15 +54,15 @@ pub fn binary_trait(
     node: NodeId,
 ) -> Id[Expr] {
     let left_ty = checker.ty(left)
-    let def = operator_method(checker, LangOperator.Binary(op: op), left, node)
+    let def = operator_method(checker, LangOperator.Binary(op), left, node)
     let def = def else {
         place(checker, rhs, Expect.Anything).drop()
         return checker.error_expr(node)
     }
     if op.is_comparison() {
-        let right = place(checker, rhs, Expect.Ty(ty: left_ty))
+        let right = place(checker, rhs, Expect.Ty(left_ty))
         let operands = [borrowed(checker, left), borrowed(checker, right)]
-        return lang_call(checker, def, &[Arg.Ty(ty: left_ty)], &operands, node)
+        return lang_call(checker, def, &[Arg.Ty(left_ty)], &operands, node)
     }
     let hint = rhs_hint(checker, def, left_ty)
     let right = place(checker, rhs, hint)
@@ -82,16 +82,16 @@ pub fn mixed_operator(
     let right = checker.resolved(right)
     if (is_builtin_operand(checker, right) ||
         (match checker.kind(right) {
-            TyKind.Infer(var: _) => true,
+            TyKind.Infer(..) => true,
             _ => false,
         }) ||
         !(match checker.kind(left) {
-            TyKind.Int(ty: _) | TyKind.Float(ty: _) => true,
+            TyKind.Int(..) | TyKind.Float(..) => true,
             _ => false,
         })) {
         return None
     }
-    let OperatorMethod(item, name: method) = operator.method()?
+    let OperatorMethod(item:, name: method) = operator.method()?
     let function = lang_function(checker, item, method)?
     let program = &mut *checker.names.program
     let def = program.lang.get(item)?
@@ -99,9 +99,9 @@ pub fn mixed_operator(
     if program.generics[def].len() != 2 {
         return None
     }
-    let args = program.args.intern(&[Arg.Ty(ty: left), Arg.Ty(ty: right)])
+    let args = program.args.intern(&[Arg.Ty(left), Arg.Ty(right)])
     let env = checker.names.env()
-    let found = solve(checker.names.program, TraitRef(def: def, args: args), env)
+    let found = solve(checker.names.program, TraitRef(def:, args:), env)
     found.is_ok().then(|| function)
 }
 
@@ -117,10 +117,10 @@ pub fn binary_call(
     let left_ty = checker.ty(left)
     let right_ty = checker.ty(right)
     let operands = [
-        given(checker, left, Expect.Ty(ty: left_ty), Borrow.TwoPhase),
-        given(checker, right, Expect.Ty(ty: right_ty), Borrow.TwoPhase),
+        given(checker, left, Expect.Ty(left_ty), Borrow.TwoPhase),
+        given(checker, right, Expect.Ty(right_ty), Borrow.TwoPhase),
     ]
-    let args = [Arg.Ty(ty: left_ty), Arg.Ty(ty: right_ty)]
+    let args = [Arg.Ty(left_ty), Arg.Ty(right_ty)]
     lang_call(checker, def, &args, &operands, node)
 }
 
@@ -131,8 +131,8 @@ pub fn negation_trait(checker: &mut Checker, value: Id[Expr], node: NodeId) -> I
         return checker.error_expr(node)
     }
     let ty = checker.ty(value)
-    let operand = given(checker, value, Expect.Ty(ty: ty), Borrow.TwoPhase)
-    lang_call(checker, def, &[Arg.Ty(ty: ty)], &[operand], node)
+    let operand = given(checker, value, Expect.Ty(ty), Borrow.TwoPhase)
+    lang_call(checker, def, &[Arg.Ty(ty)], &[operand], node)
 }
 
 /// `a += b` where `place`, `a`, is of a type of the program: the call of the assign
@@ -146,7 +146,7 @@ pub fn assign_trait(
     node: NodeId,
 ) -> Id[Expr] {
     let ty = checker.ty(target)
-    let def = operator_method(checker, LangOperator.Assign(op: op), target, node)
+    let def = operator_method(checker, LangOperator.Assign(op), target, node)
     let def = def else {
         place(checker, rhs, Expect.Anything).drop()
         return checker.error_expr(node)
@@ -168,12 +168,8 @@ pub fn assign_call(
     let ty = checker.ty(place)
     changeable(checker, place, Change.Borrow)
     let lent = reference(&mut checker.names, Mutability.Mutable, ty)
-    let lent = checker.push(
-        Expr.Ref(borrow: Borrow.TwoPhase, place: place),
-        lent,
-        checker.node(place),
-    )
-    let args = [Arg.Ty(ty: ty), Arg.Ty(ty: checker.ty(value))]
+    let lent = checker.push(Expr.Ref(borrow: Borrow.TwoPhase, place:), lent, checker.node(place))
+    let args = [Arg.Ty(ty), Arg.Ty(checker.ty(value))]
     lang_call(checker, def, &args, &[lent, value], node)
 }
 
@@ -188,12 +184,12 @@ pub fn index_trait(checker: &mut Checker, base: Id[Expr], arg: NodeId, node: Nod
     let ty = checker.ty(base)
     let hint = rhs_hint(checker, def, ty)
     let index = checker.argument(arg, hint)
-    let args = [Arg.Ty(ty: ty), Arg.Ty(ty: checker.ty(index))]
+    let args = [Arg.Ty(ty), Arg.Ty(checker.ty(index))]
     let lent = borrowed(checker, base)
     let call = lang_call(checker, def, &args, &[lent, index], node)
     let ty = checker.ty(call)
     match checker.kind(ty) {
-        TyKind.Ref(pointee, mutability: _) => checker.push(Expr.Deref(value: call), pointee, node),
+        TyKind.Ref(pointee:, ..) => checker.push(Expr.Deref(call), pointee, node),
         // What is wrong with the library's `Index` is reported.
         _ => checker.error_expr(node),
     }
@@ -203,8 +199,8 @@ pub fn index_trait(checker: &mut Checker, base: Id[Expr], arg: NodeId, node: Nod
 /// `IndexMut.index_mut` or `box_get_mut`, which lends what it indexes, or the `Box`, as
 /// `&mut`, and returns that place; `None` where `call` is no such call.
 pub fn lent_mut(checker: &mut Checker, call: Id[Expr]) -> Option[Id[Expr]] {
-    let (callee, generics, args) = match checker.exprs[call] {
-        Expr.Call(callee, generics, args) => (callee: callee, generics: generics, args: args),
+    let (callee:, generics:, args:) = match checker.exprs[call] {
+        Expr.Call(callee:, generics:, args:) => (callee:, generics:, args:),
         _ => { return None },
     }
     let is_box = Some(callee) == checker.names.program.lang.get(LangItem.BoxGet)
@@ -212,7 +208,7 @@ pub fn lent_mut(checker: &mut Checker, call: Id[Expr]) -> Option[Id[Expr]] {
         return None
     }
     let base = match checker.exprs[checker.lists.get(args)[0]] {
-        Expr.Ref(place: base, borrow: _) => base,
+        Expr.Ref(place: base, ..) => base,
         _ => { panic("what is indexed, or the `Box`, is lent to the call") },
     }
     let lent = checker.lists.get(args)[0]
@@ -229,7 +225,7 @@ pub fn lent_mut(checker: &mut Checker, call: Id[Expr]) -> Option[Id[Expr]] {
     let ty = checker.ty(base)
     checker.exprs[lent] = Expr.Ref(borrow: Borrow.TwoPhase, place: base)
     checker.tys[lent] = reference(&mut checker.names, Mutability.Mutable, ty)
-    checker.exprs[call] = Expr.Call(callee: def, generics: generics, args: args)
+    checker.exprs[call] = Expr.Call(callee: def, generics:, args:)
     let ty = declared(checker, signature.ret, generics)
     checker.tys[call] = ty
     oblige(checker, def, generics, node)
@@ -243,17 +239,17 @@ pub fn lent_mut(checker: &mut Checker, call: Id[Expr]) -> Option[Id[Expr]] {
 fn rhs_hint(checker: &Checker, method: Id[Def], ty: Id[TyKind]) -> Expect {
     let program = &*checker.names.program
     let trait_def = match program.defs[method].parent {
-        Parent.Trait(def: trait_def) => trait_def,
+        Parent.Trait(trait_def) => trait_def,
         _ => { panic("an operator calls a trait's function") },
     }
     if (match checker.kind(ty) {
-        TyKind.Param(param: _) | TyKind.Assoc(assoc: _) => true,
+        TyKind.Param(..) | TyKind.Assoc(..) => true,
         _ => false,
     }) {
         return Expect.Anything
     }
     mut stated: Option[TraitRef] = None
-    for (block, header) in impls_of(program, trait_def) {
+    for (block:, header:) in impls_of(program, trait_def) {
         if fits_impl_self(program, block, ty) {
             if stated.is_some() {
                 return Expect.Anything
@@ -263,8 +259,8 @@ fn rhs_hint(checker: &Checker, method: Id[Def], ty: Id[TyKind]) -> Expect {
     }
     let header = stated else { return Expect.Anything }
     match program.args.get(header.args).get(1) {
-        Some(Arg.Ty(ty: stated)) => if is_concrete(program, *stated) {
-            Expect.Ty(ty: *stated)
+        Some(Arg.Ty(stated)) => if is_concrete(program, *stated) {
+            Expect.Ty(*stated)
         } else {
             Expect.Anything
         },
@@ -276,7 +272,7 @@ fn rhs_hint(checker: &Checker, method: Id[Def], ty: Id[TyKind]) -> Expect {
 pub fn borrowed(checker: &mut Checker, place: Id[Expr]) -> Id[Expr] {
     let ty = checker.ty(place)
     let ty = reference(&mut checker.names, Mutability.Shared, ty)
-    let expr = Expr.Ref(borrow: Borrow.Shared, place: place)
+    let expr = Expr.Ref(borrow: Borrow.Shared, place:)
     checker.push(expr, ty, checker.node(place))
 }
 
@@ -299,10 +295,10 @@ fn operator_method(
     operand: Id[Expr],
     node: NodeId,
 ) -> Result[Id[Def], Reported] {
-    let OperatorMethod(item, name: method) = operator.method() else {
+    let OperatorMethod(item:, name: method) = operator.method() else {
         let ty = checker.ty(operand)
         let at = checker.names.at(checker.node(operand))
-        fail checker.names.error(SemaError.Operand(ty: ty, at: at))
+        fail checker.names.error(SemaError.Operand(ty:, at:))
     }
     lang_method(checker, item, method, LangUse.Operator, node)
 }
@@ -318,7 +314,7 @@ pub fn lang_method(
 ) -> Result[Id[Def], Reported] {
     if checker.names.program.lang.get(item).is_none() {
         let at = checker.names.at(node)
-        fail checker.names.error(SemaError.LangMissing(item: item, by: by, at: at))
+        fail checker.names.error(SemaError.LangMissing(item:, by:, at:))
     }
     let function = lang_function(checker, item, method)
     Ok(function else { panic("a lang trait holds the functions the compiler calls") })
@@ -344,12 +340,12 @@ pub fn lang_call(
         let operand = operands[nth]
         let param = &params[nth]
         let param = declared(checker, *param, instance)
-        let operand = held_to(checker, operand, Expect.Ty(ty: param))
+        let operand = held_to(checker, operand, Expect.Ty(param))
         checker.stack.push(operand)
     }
     let args = checker.take_list(mark)
     let ty = declared(checker, signature.ret, instance)
     oblige(checker, def, instance, node)
-    let call = Expr.Call(callee: def, generics: instance, args: args)
+    let call = Expr.Call(callee: def, generics: instance, args:)
     checker.push(call, ty, node)
 }

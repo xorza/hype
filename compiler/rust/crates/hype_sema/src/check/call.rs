@@ -373,7 +373,7 @@ impl Checker<'_> {
         self.error_expr(node)
     }
 
-    /// `Shape.Circle(r: 1.0)`, `Vec[i32].new(a)` or `i32.abs(n)`: a variant of an enum, or a
+    /// `Shape.Circle(1.0)`, `Vec[i32].new(a)` or `i32.abs(n)`: a variant of an enum, or a
     /// function of a type, `owner`, named before the dot with the arguments written there.
     fn call_on_type(
         &mut self,

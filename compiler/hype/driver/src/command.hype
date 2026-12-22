@@ -14,43 +14,43 @@ use target.platform.Target
 
 pub enum Command {
     /// Report every error in a package.
-    Check {
+    Check(
         package: &Str,
         /// What the program is checked for: this machine where none is named.
         target: Option[Target],
         /// The form of the program to print where nothing is wrong with it.
         dump: Option[Dump],
-    },
+    ),
     /// Compile a package's program to an executable.
-    Build {
+    Build(
         package: &Str,
         /// What the executable runs on: this machine where none is named.
         target: Option[Target],
         /// Where the executable is written: in the package's `build` where none is named.
         output: Option[&Str],
         debug_info: DebugInfo,
-    },
+    ),
     /// Write a package's files in the one style, or name those that are not.
-    Format { package: &Str, mode: FormatMode },
+    Format(package: &Str, mode: FormatMode),
     /// Write the text of the standard input in the one style to the standard output.
     FormatInput,
     /// Build a package's program for this machine and run it.
-    Run {
+    Run(
         package: &Str,
         /// The program's own arguments, after its name.
         args: &[&Str],
-    },
+    ),
     /// Run a package's tests on this machine.
-    Test {
+    Test(
         package: &Str,
         /// What the name of each test to run holds: every test where nothing is given.
         only: Option[&Str],
         /// How many run at once at most: as many as there are processors where no number is given.
         jobs: Option[usize],
-    },
+    ),
     Help,
     /// Print the tree of each file named, a manifest's or a module's, after what is wrong with it.
-    Syntax { files: &[&Str], is_manifest: bool },
+    Syntax(files: &[&Str], is_manifest: bool),
 }
 
 /// A form of the checked program, as text: what the compiler is compared with the one in Rust by.
@@ -66,21 +66,21 @@ pub enum Dump {
 @derive(Eq)
 pub enum UsageError {
     NoCommand,
-    UnknownCommand { name: &Str },
-    UnexpectedArgument { argument: &Str },
+    UnknownCommand(name: &Str),
+    UnexpectedArgument(argument: &Str),
     /// An argument that starts with `-` and is no option of the command.
-    UnknownOption { option: &Str },
+    UnknownOption(option: &Str),
     /// An option at the end of the line, with nothing after it.
-    NoValue { option: &Str },
-    RepeatedOption { option: &Str },
+    NoValue(option: &Str),
+    RepeatedOption(option: &Str),
     /// What follows `--target` and is no `<arch>-<os>` the compiler names.
-    UnknownTarget { target: &Str },
+    UnknownTarget(target: &Str),
     /// What is given beside `--stdin`, which takes nothing more.
-    BesideInput { argument: &Str },
+    BesideInput(argument: &Str),
     /// What follows `--dump` and is no form of a program.
-    UnknownDump { form: &Str },
+    UnknownDump(form: &Str),
     /// What follows `--jobs` and is no number from 1 on.
-    NoCount { count: &Str },
+    NoCount(count: &Str),
 }
 
 impl Show for UsageError {
@@ -170,7 +170,7 @@ pub fn parse(args: &[&Str]) -> Result[Command, UsageError] {
         "check" => {
             let given = arguments(rest, Kind.Check)?
             let package = given.package.unwrap_or(".")
-            Ok(Command.Check(package: package, target: given.target, dump: given.dump))
+            Ok(Command.Check(package:, target: given.target, dump: given.dump))
         },
         "build" => {
             let given = arguments(rest, Kind.Build)?
@@ -187,15 +187,15 @@ pub fn parse(args: &[&Str]) -> Result[Command, UsageError] {
             let given = arguments(rest, Kind.Format)?
             if given.is_input {
                 if given.is_check {
-                    fail UsageError.BesideInput(argument: "--check")
+                    fail UsageError.BesideInput("--check")
                 }
                 return match given.package {
-                    Some(package) => Err(UsageError.BesideInput(argument: package)),
+                    Some(package) => Err(UsageError.BesideInput(package)),
                     None => Ok(Command.FormatInput),
                 }
             }
             let mode = if given.is_check { FormatMode.Check } else { FormatMode.Write }
-            Ok(Command.Format(package: given.package.unwrap_or("."), mode: mode))
+            Ok(Command.Format(package: given.package.unwrap_or("."), mode:))
         },
         "run" => {
             let given = arguments(rest, Kind.Run)?
@@ -204,20 +204,20 @@ pub fn parse(args: &[&Str]) -> Result[Command, UsageError] {
         "test" => {
             let given = arguments(rest, Kind.Test)?
             let package = given.package.unwrap_or(".")
-            Ok(Command.Test(package: package, only: given.only, jobs: given.jobs))
+            Ok(Command.Test(package:, only: given.only, jobs: given.jobs))
         },
         "help" | "--help" | "-h" => {
             match arguments(rest, Kind.Help)?.package {
-                Some(argument) => Err(UsageError.UnexpectedArgument(argument: argument)),
+                Some(argument) => Err(UsageError.UnexpectedArgument(argument)),
                 None => Ok(Command.Help),
             }
         },
         "syntax" => {
             let is_manifest = !rest.is_empty() && rest[0] == "--manifest"
             let first = if is_manifest { 1_usize } else { 0 }
-            Ok(Command.Syntax(files: &rest[first..rest.len()], is_manifest: is_manifest))
+            Ok(Command.Syntax(files: &rest[first..rest.len()], is_manifest:))
         },
-        name => Err(UsageError.UnknownCommand(name: name)),
+        name => Err(UsageError.UnknownCommand(name)),
     }
 }
 
@@ -262,25 +262,25 @@ fn arguments(args: &[&Str], of: Kind) -> Result[Arguments, UsageError] {
         }
         if !argument.starts_with('-') {
             if given.package.is_some() {
-                fail UsageError.UnexpectedArgument(argument: argument)
+                fail UsageError.UnexpectedArgument(argument)
             }
             given.package = Some(argument)
             continue
         }
         if !of.takes(argument) {
-            fail UsageError.UnknownOption(option: argument)
+            fail UsageError.UnknownOption(argument)
         }
         let is_repeated = match argument {
             "--strip" => replace(&mut given.is_strip, true),
             "--check" => replace(&mut given.is_check, true),
             "--stdin" => replace(&mut given.is_input, true),
             _ => {
-                let value = *(args.get(at) else { fail UsageError.NoValue(option: argument) })
+                let value = *(args.get(at) else { fail UsageError.NoValue(argument) })
                 at += 1
                 match argument {
                     "--target" => {
                         let target = Target.from_name(value) else {
-                            fail UsageError.UnknownTarget(target: value)
+                            fail UsageError.UnknownTarget(value)
                         }
                         replace(&mut given.target, Some(target)).is_some()
                     },
@@ -289,7 +289,7 @@ fn arguments(args: &[&Str], of: Kind) -> Result[Arguments, UsageError] {
                     "--jobs" => {
                         let count = usize.parse(value).unwrap_or(0)
                         if count == 0 {
-                            fail UsageError.NoCount(count: value)
+                            fail UsageError.NoCount(value)
                         }
                         replace(&mut given.jobs, Some(count)).is_some()
                     },
@@ -297,7 +297,7 @@ fn arguments(args: &[&Str], of: Kind) -> Result[Arguments, UsageError] {
                         let dump = match value {
                             "hir" => Dump.Hir,
                             "mir" => Dump.Mir,
-                            form => fail UsageError.UnknownDump(form: form),
+                            form => fail UsageError.UnknownDump(form),
                         }
                         replace(&mut given.dump, Some(dump)).is_some()
                     },
@@ -305,7 +305,7 @@ fn arguments(args: &[&Str], of: Kind) -> Result[Arguments, UsageError] {
             },
         }
         if is_repeated {
-            fail UsageError.RepeatedOption(option: argument)
+            fail UsageError.RepeatedOption(argument)
         }
     }
     Ok(given.move())
@@ -322,7 +322,7 @@ fn refused(heap: Heap, args: &[&Str], expected: &Str) {
 /// Holds a check to the package, the target and the form it is of.
 fn checks(args: &[&Str], expected: (package: &Str, target: Option[&Str], dump: Option[Dump])) {
     match parse(args) {
-        Ok(Command.Check(package, target, dump)) => {
+        Ok(Command.Check(package:, target:, dump:)) => {
             assert_eq(package, expected.package)
             assert(target == match expected.target {
                 Some(name) => Target.from_name(name),
@@ -352,7 +352,7 @@ fn builds(
     expected: (package: &Str, target: Option[&Str], output: Option[&Str], debug_info: DebugInfo),
 ) {
     match parse(args) {
-        Ok(Command.Build(package, target, output, debug_info)) => {
+        Ok(Command.Build(package:, target:, output:, debug_info:)) => {
             assert_eq(package, expected.package)
             assert(target == match expected.target {
                 Some(name) => Target.from_name(name),
@@ -415,7 +415,7 @@ fn a_command_line_that_is_no_command_says_why(heap: Heap) {
 /// Holds a run to the package and the arguments it is of.
 fn runs(args: &[&Str], expected: (package: &Str, args: &[&Str])) {
     match parse(args) {
-        Ok(Command.Run(package, args)) => {
+        Ok(Command.Run(package:, args:)) => {
             assert_eq(package, expected.package)
             assert(args == expected.args)
         },
@@ -435,7 +435,7 @@ fn what_follows_two_dashes_is_the_programs() {
 /// Holds a run of tests to the package, the text and the number it is of.
 fn tests(args: &[&Str], expected: (package: &Str, only: Option[&Str], jobs: Option[usize])) {
     match parse(args) {
-        Ok(Command.Test(package, only, jobs)) => {
+        Ok(Command.Test(package:, only:, jobs:)) => {
             assert_eq(package, expected.package)
             assert_eq(only, expected.only)
             assert_eq(jobs, expected.jobs)
@@ -457,14 +457,14 @@ fn a_run_of_tests_names_them_and_how_many_at_once() {
 @test
 fn a_package_is_formatted_or_held_to_be() {
     match parse(&["fmt"]) {
-        Ok(Command.Format(package, mode)) => {
+        Ok(Command.Format(package:, mode:)) => {
             assert_eq(package, ".")
             assert(mode == FormatMode.Write)
         },
         _ => panic("a format is asked for"),
     }
     match parse(&["fmt", "--check", "pong"]) {
-        Ok(Command.Format(package, mode)) => {
+        Ok(Command.Format(package:, mode:)) => {
             assert_eq(package, "pong")
             assert(mode == FormatMode.Check)
         },

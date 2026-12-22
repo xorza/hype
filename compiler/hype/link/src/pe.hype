@@ -176,7 +176,7 @@ impl Imports {
         // The slots and the entries that name them, each ended by a zero, the descriptor of
         // the one library and a zero one, the library's name, then the imports'.
         let table_len = SLOT_LEN * (count + 1)
-        let slots = Directory(addr: addr, size: table_len)
+        let slots = Directory(addr:, size: table_len)
         let entries_addr = addr + table_len
         let descriptors = Directory(addr: entries_addr + table_len, size: 2 * IMPORT_DESCRIPTOR_LEN)
         let library_addr = descriptors.addr + descriptors.size
@@ -207,7 +207,7 @@ impl Imports {
         file.put_bytes(LIBRARY.as_bytes())
         file.pad_to(names_addr - addr)
         file.put_bytes(names.bytes.as_slice())
-        Imports(file: file.move(), descriptors: descriptors, slots: slots)
+        Imports(file: file.move(), descriptors:, slots:)
     }
 }
 
@@ -304,7 +304,7 @@ pub fn link(heap: Heap, object: &Object, pdb_name: &Str) -> Result[Linked, LinkE
             bytes: pdata.bytes.move(),
         ),
     ]
-    for (name, flags, addr, bytes) in &of_program {
+    for (name:, flags:, addr:, bytes:) in &of_program {
         // The loader refuses a section of no bytes.
         if !bytes.is_empty() {
             sections.push(

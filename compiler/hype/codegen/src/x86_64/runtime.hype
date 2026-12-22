@@ -40,7 +40,7 @@ impl Runtime {
     /// The system starts the program here, with the stack it made. Windows leaves nothing on it
     /// to keep in `words`.
     pub fn start(self: &mut Self, start: Start) {
-        let Start(words, runtime, main, status) = start
+        let Start(words:, runtime:, main:, status:) = start
         match self.system {
             System.Linux => {
                 linux.started(self.asm)
@@ -68,11 +68,11 @@ impl Runtime {
         let frame_size = self.frame_size()
         self.asm.enter(frame_size)
         if let lock = lock {
-            self.asm.push(Inst.Push(rn: RDI))
-            self.asm.push(Inst.Push(rn: RSI))
+            self.asm.push(Inst.Push(RDI))
+            self.asm.push(Inst.Push(RSI))
             self.asm.call(lock)
-            self.asm.push(Inst.Pop(rd: RSI))
-            self.asm.push(Inst.Pop(rd: RDI))
+            self.asm.push(Inst.Pop(RSI))
+            self.asm.push(Inst.Pop(RDI))
         }
         self.write_panic()
         self.asm.mov_imm(RAX, EXIT_PANIC)

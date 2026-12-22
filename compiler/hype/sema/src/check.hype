@@ -175,7 +175,7 @@ pub struct Checker {
 @derive(Copy, Eq)
 pub enum LoopFrame {
     /// One that runs, and whether a `break` leaves it.
-    Runs { has_break: bool },
+    Runs(has_break: bool),
     /// A `comptime for`, which is no loop as the program runs.
     Unrolled,
 }
@@ -184,12 +184,12 @@ pub enum LoopFrame {
 @derive(Copy, Eq)
 pub enum Matched {
     /// A `let`, whose pattern matches every value.
-    Let { value: Id[Expr] },
+    Let(value: Id[Expr]),
     /// A `match`, whose arms cover every value. The first `reached` of them are each matched by
     /// some value: one after an arm of a loop's variant may be left with none, by the type.
-    Match { expr: Id[Expr], reached: usize },
+    Match(expr: Id[Expr], reached: usize),
     /// A pattern that matches every value of its type: `if let`'s, under the variant.
-    Pat { value: Id[Pat] },
+    Pat(value: Id[Pat]),
 }
 
 /// What the place an expression is written in takes.
@@ -197,13 +197,13 @@ pub enum Matched {
 pub enum Expect {
     /// Anything: the expression states its own type.
     Anything,
-    Ty { ty: Id[TyKind] },
+    Ty(ty: Id[TyKind]),
     /// The function's result, of its type: a place written there is moved out of with no
     /// `.move()`.
-    Returned { ty: Id[TyKind] },
+    Returned(ty: Id[TyKind]),
     /// The type of a value a `Box` is made of, `ty`, where the place states a `Box` of a `fn`:
     /// a closure written there is taken as that `fn` is, and is a value of its own type.
-    Boxed { ty: Id[TyKind], fn_ty: FnTy },
+    Boxed(ty: Id[TyKind], fn_ty: FnTy),
     /// No value: the place drops what it is given, so a value there would be lost.
     Discard,
 }
@@ -212,7 +212,7 @@ impl Expect {
     /// The type the place states, where it states one.
     pub fn ty(self: Self) -> Option[Id[TyKind]] {
         match self {
-            Expect.Ty(ty) | Expect.Returned(ty) | Expect.Boxed(ty, fn_ty: _) => Some(ty),
+            Expect.Ty(ty) | Expect.Returned(ty) | Expect.Boxed(ty:, ..) => Some(ty),
             Expect.Anything | Expect.Discard => None,
         }
     }
@@ -224,22 +224,22 @@ pub enum Reach {
     /// A binding, or a part of one: the body's own to give away.
     Owned,
     /// Through a reference or a pointer: what is not copied stays where it is.
-    Borrowed { value: Through },
+    Borrowed(value: Through),
     /// A value of an array or a slice, or a part of one: what is not copied stays where it
     /// is, as the array is given away whole.
     Indexed,
     /// A binding the closure being checked captures, or a part of one, which the closure
     /// does not own, as `why` says.
-    Captured { binding: Id[Binding], value: CaptureWhy },
+    Captured(binding: Id[Binding], value: CaptureWhy),
 }
 
 /// What a value with fields is of, whose fields are set or matched by name.
 @derive(Copy)
 pub enum FieldsOf {
-    Struct { def: Id[Def], args: Id[[Arg]] },
-    Variant { ty: Id[TyKind], variant: usize },
+    Struct(def: Id[Def], args: Id[[Arg]]),
+    Variant(ty: Id[TyKind], variant: usize),
     /// A tuple, its type.
-    Tuple { ty: Id[TyKind] },
+    Tuple(ty: Id[TyKind]),
 }
 
 /// A field's name, and where it is written, or what gives it.
@@ -282,17 +282,17 @@ pub struct Asked { pub ty: Id[TyKind], pub at: Location, pub what: Question }
 @derive(Copy, Eq)
 pub enum Question {
     /// Whether it is copied out of the place reached so, which gives nothing away.
-    Copied { value: Reach },
+    Copied(value: Reach),
     /// Whether the place this expression moves is copied: the move is the place then.
-    Moved { value: Id[Expr] },
+    Moved(value: Id[Expr]),
     /// Whether it is copied where a pattern binds a part of the place reached so.
-    Bound { value: Reach },
+    Bound(value: Reach),
     /// Whether `.drop()` may end it, which no must-close value is.
     Dropped,
     /// Whether it is no value, as a statement's is.
     Discarded,
     /// Whether an error `form` drops may be.
-    ErrorDropped { value: FallibleForm },
+    ErrorDropped(value: FallibleForm),
     /// Whether a closure may hold it.
     Captured,
 }
@@ -302,17 +302,17 @@ pub enum Question {
 pub enum StatedArgs {
     Unstated,
     /// Those in `[]` after it: the first ones.
-    First { value: NodeList },
+    First(value: NodeList),
     /// Those of `Self`, which is a type with every argument.
-    Own { value: Id[[Arg]] },
+    Own(value: Id[[Arg]]),
 }
 
 impl StatedArgs {
     /// Those in `[]`, where any are.
     pub fn first(self: Self) -> Option[NodeList] {
         match self {
-            StatedArgs.First(value: args) => Some(args),
-            StatedArgs.Unstated | StatedArgs.Own(value: _) => None,
+            StatedArgs.First(args) => Some(args),
+            StatedArgs.Unstated | StatedArgs.Own(..) => None,
         }
     }
 }
@@ -324,7 +324,7 @@ pub enum Inference { NothingLeft, SomeLeft }
 impl Inference {
     /// Whether any of two runs of arguments is left to infer.
     pub fn or(self: Self, other: Self) -> Self {
-        match (left: self, other: other) {
+        match (left: self, other:) {
             (left: Inference.NothingLeft, other: Inference.NothingLeft) => Inference.NothingLeft,
             _ => Inference.SomeLeft,
         }
@@ -349,12 +349,12 @@ pub struct Crossing { pub ty: Id[TyKind], pub threads: ThreadMarks, pub node: No
 /// What stands before the dot of a call, where a type or a trait does.
 @derive(Copy)
 pub enum BeforeDot {
-    Ty { owner: Owner },
+    Ty(owner: Owner),
     /// A type parameter, or a trait's `Self`, which takes its functions from its bounds.
-    Param { ty: Id[TyKind] },
-    Trait { def: Id[Def] },
+    Param(ty: Id[TyKind]),
+    Trait(def: Id[Def]),
     /// An effect, whose operations are called on what is in force for it.
-    Effect { def: Id[Def] },
+    Effect(def: Id[Def]),
 }
 
 /// How long the lists of a statement were when it began.
@@ -372,7 +372,7 @@ impl Checker {
         let text_ref = reference(&mut names, Mutability.Shared, text)
         let error = names.intern(TyKind.Error)
         Checker(
-            heap: heap,
+            heap:,
             names: names.move(),
             exprs: Table.new(heap),
             tys: SideTable.new(heap),
@@ -422,11 +422,11 @@ impl Checker {
             closures: Vec.new(heap),
             captures: Vec.new(heap),
             closure_defs: Vec.new(heap),
-            unit: unit,
-            bool_ty: bool_ty,
-            never: never,
-            text_ref: text_ref,
-            error: error,
+            unit:,
+            bool_ty:,
+            never:,
+            text_ref:,
+            error:,
         )
     }
 
@@ -468,9 +468,7 @@ impl Checker {
         }
         self.names.program.bodies[def] = Lazy.Running
         self.function = Some(def)
-        let Def(kind, node, name: _, module: _, visibility: _, parent: _) = self.names.program.defs[
-            def,
-        ]
+        let Def(kind:, node:, ..) = self.names.program.defs[def]
         self.names.enter_function(def)
         // What is reported from here on is wrong with this function: a comptime value it
         // names, which fails, fails it too.
@@ -482,78 +480,64 @@ impl Checker {
         } else {
             Err(Reported())
         }
-        self.names.program.bodies[def] = Lazy.Done(value: body)
+        self.names.program.bodies[def] = Lazy.Done(body)
         for closure in replace(&mut self.closure_defs, Vec.new(self.heap)) {
-            self.names.program.bodies[closure] = Lazy.Done(value: body)
+            self.names.program.bodies[closure] = Lazy.Done(body)
         }
     }
 
     fn body(self: &mut Self, def: Id[Def], kind: DefKind, node: NodeId, error_count: usize) {
-        let (safety, name, params, variadic, ret, body) = match self.names.node(node) {
-            Node.Fn(
-                safety,
-                name,
-                params,
-                variadic,
-                ret,
-                body,
-                docs: _,
-                attributes: _,
-                visibility: _,
-                asyncness: _,
-                linkage: _,
-                generics: _,
-                used_effects: _,
-            ) => (
-                safety: safety,
-                name: name,
-                params: params,
-                variadic: variadic,
-                ret: ret,
-                body: body,
+        let (safety:, name:, params:, variadic:, ret:, body:) = match self.names.node(node) {
+            Node.Fn(safety:, name:, params:, variadic:, ret:, body:, ..) => (
+                safety:,
+                name:,
+                params:,
+                variadic:,
+                ret:,
+                body:,
             ),
             _ => { panic("a function's node is its declaration") },
         }
         if kind == DefKind.ExternFn && safety == Safety.Safe {
             let word = self.names.token_of(node, TokenKind.KwExtern)
             let at = self.names.at_token(word)
-            self.names.error(SemaError.SafeExtern(at: at)).drop()
+            self.names.error(SemaError.SafeExtern(at)).drop()
         }
-        match (kind: kind, variadic: variadic) {
+        match (kind:, variadic:) {
             (kind: DefKind.Fn, variadic: Some(variadic)) => {
                 let at = self.names.at_token(variadic)
-                self.names.error(SemaError.VariadicOwn(at: at)).drop()
+                self.names.error(SemaError.VariadicOwn(at)).drop()
             },
             _ => { },
         }
         let is_required = match self.names.program.defs[def].parent {
-            Parent.Trait(def: _) => true,
+            Parent.Trait(..) => true,
             _ => false,
         }
         // Read first: it finds whether the compiler supplies the function.
         let signature = signature(&mut self.names, def)
         let is_intrinsic = self.names.program.intrinsics.contains(&def)
-        match (kind: kind, body: body) {
+        match (kind:, body:) {
             // A trait's function with no body is one each impl writes, and the compiler
             // supplies an intrinsic's.
             (kind: DefKind.Fn, body: None) => if is_required || is_intrinsic { } else {
                 let at = self.names.at_token(name)
-                self.names.error(SemaError.MissingBody(at: at)).drop()
+                self.names.error(SemaError.MissingBody(at)).drop()
             },
             (kind: DefKind.Fn, body: Some(body)) => if is_intrinsic {
                 let at = self.names.at(body)
-                self.names.error(SemaError.IntrinsicBody(at: at)).drop()
+                self.names.error(SemaError.IntrinsicBody(at)).drop()
             } else { },
             (kind: DefKind.ExternFn, body: Some(body)) => {
                 let at = self.names.at(body)
-                self.names.error(SemaError.ExternBody(at: at)).drop()
+                self.names.error(SemaError.ExternBody(at)).drop()
             },
             _ => { },
         }
         if ((kind == DefKind.ExternFn || safety == Safety.Unsafe)) &&
                 self.names.program.is_unsafe_refused(self.names.module()) {
             let at = self.names.at_token(name)
-            self.names.error(SemaError.UnsafeRefused(at: at)).drop()
+            self.names.error(SemaError.UnsafeRefused(at)).drop()
         }
         let signature = signature else {
             self.names.program.assert_reported()
@@ -561,12 +545,10 @@ impl Checker {
         }
         self.ret = signature.ret
         for nth in 0..params.len() {
-            let (mutability, name, written) = match self.names.node(self.names.nth(params, nth)) {
-                Node.Param(mutability, name, ty: written) => (
-                    mutability: mutability,
-                    name: name,
-                    written: written,
-                ),
+            let (mutability:, name:, written:) = match self.names.node(
+                self.names.nth(params, nth),
+            ) {
+                Node.Param(mutability:, name:, ty: written) => (mutability:, name:, written:),
                 _ => { panic("a tree with no error holds whole parameters") },
             }
             let ty = self.names.program.ty_lists.get(signature.params)[nth]
@@ -577,16 +559,16 @@ impl Checker {
                 let first = self.binding_tokens[first.index()]
                 let at = self.names.at_token(name)
                 let first = self.names.at_token(first)
-                self.names.error(SemaError.Redeclared(at: at, first: first)).drop()
+                self.names.error(SemaError.Redeclared(at:, first:)).drop()
             }
             self.declare(name, ty, mutability).drop()
             if kind == DefKind.ExternFn && !is_passed_in_a_register(self, ty) {
                 let at = self.names.at(written)
-                self.names.error(SemaError.ExternType(at: at)).drop()
+                self.names.error(SemaError.ExternType(at)).drop()
             }
         }
         // A result may also be none at all.
-        match (kind: kind, ret: ret) {
+        match (kind:, ret:) {
             (kind: DefKind.ExternFn, ret: Some(written)) => {
                 if !is_passed_in_a_register(self, signature.ret) &&
                         !(match self.kind(signature.ret) {
@@ -594,7 +576,7 @@ impl Checker {
                             _ => false,
                         }) {
                     let at = self.names.at(written)
-                    self.names.error(SemaError.ExternType(at: at)).drop()
+                    self.names.error(SemaError.ExternType(at)).drop()
                 }
             },
             _ => { },
@@ -603,12 +585,12 @@ impl Checker {
         if reflects(self.names.program, def) {
             return
         }
-        match (kind: kind, body: body) {
+        match (kind:, body:) {
             (kind: DefKind.Fn, body: Some(body)) => {
                 let expect = if signature.ret == self.unit {
                     Expect.Discard
                 } else {
-                    Expect.Returned(ty: signature.ret)
+                    Expect.Returned(signature.ret)
                 }
                 let token = self.names.first_token(node)
                 let first = written_count(self.names.program, signature)
@@ -647,9 +629,7 @@ impl Checker {
                 Some(found) => Some(*found),
                 None => None,
             }
-            let instance = instance else {
-                program.instances.intern(Instance(def: def, args: NO_ARGS))
-            }
+            let instance = instance else { program.instances.intern(Instance(def:, args: NO_ARGS)) }
             program.keep_mir(instance, mir.move())
         } else {
             program.generic_mirs.insert(def, mir.move()).drop()
@@ -670,16 +650,16 @@ impl Checker {
             self.tys[expr] = ty
             assert(
                 !(match self.kind(self.tys[expr]) {
-                    TyKind.Infer(var: _) => true,
+                    TyKind.Infer(..) => true,
                     _ => false,
                 }),
             )
             match self.exprs[expr] {
-                Expr.Call(generics, callee: _, args: _) => {
+                Expr.Call(generics:, ..) => {
                     match self.resolved_args(generics) {
                         Ok(resolved) => {
                             let generics = match &mut self.exprs[expr] {
-                                Expr.Call(generics, callee: _, args: _) => generics,
+                                Expr.Call(generics:, ..) => generics,
                                 _ => { panic("matched above") },
                             }
                             *generics = resolved
@@ -734,8 +714,8 @@ impl Checker {
             pat_tys: replace(&mut self.pat_tys, SideTable.new(self.heap)),
             pat_nodes: replace(&mut self.pat_nodes, SideTable.new(self.heap)),
             pat_lists: replace(&mut self.pat_lists, ListPool.new(self.heap)),
-            param_count: param_count,
-            root: root,
+            param_count:,
+            root:,
             closures: replace(&mut self.closures, Vec.new(self.heap)),
             captures: replace(&mut self.captures, Vec.new(self.heap)),
         )
@@ -757,12 +737,12 @@ impl Checker {
             hir.dump(program, def, signature.ret, &mut text)
             program.hir_dump = Some(text.move())
         }
-        let root = Root.Function(ret: signature.ret)
+        let root = Root.Function(signature.ret)
         let mir = self.lower_checked(def, &hir, root, signature)
         for nth in 0..hir.closures.len() {
             let closure = &hir.closures[nth]
             let signature = self.names.program.signature(closure.def)
-            if let mir = self.lower_checked(def, &hir, Root.Closure(value: nth), signature) {
+            if let mir = self.lower_checked(def, &hir, Root.Closure(nth), signature) {
                 self.keep_mir(closure.def, mir.move())
             }
         }
@@ -809,26 +789,26 @@ impl Checker {
                 None => lowered.mir.move(),
             })
         }
-        for (node, ty) in replace(&mut self.destroyed_moves, Vec.new(self.heap)) {
+        for (node:, ty:) in replace(&mut self.destroyed_moves, Vec.new(self.heap)) {
             let at = self.names.at(node)
-            self.names.error(SemaError.MoveOutOfDestroyed(ty: ty, at: at)).drop()
+            self.names.error(SemaError.MoveOutOfDestroyed(ty:, at:)).drop()
         }
-        for MovedUse(used, moved) in replace(&mut self.moved_uses, Vec.new(self.heap)) {
+        for MovedUse(used:, moved:) in replace(&mut self.moved_uses, Vec.new(self.heap)) {
             let at = self.names.at(used)
             let moved = self.names.at(moved)
-            self.names.error(SemaError.UseAfterMove(at: at, moved: moved)).drop()
+            self.names.error(SemaError.UseAfterMove(at:, moved:)).drop()
         }
         for nth in 0..self.unclosed.len() {
-            let Unclosed(name, ended) = self.unclosed[nth]
+            let Unclosed(name:, ended:) = self.unclosed[nth]
             // A scope ends at its last token, `}`.
             let at = match self.names.node(ended) {
-                Node.Block(statements: _) => {
+                Node.Block(..) => {
                     let file = self.names.program.def_file(def)
                     self.names.at_token(self.names.program.asts[file].last_token(ended))
                 },
                 _ => self.names.at(ended),
             }
-            self.names.error(SemaError.NotClosed(name: name, at: at)).drop()
+            self.names.error(SemaError.NotClosed(name:, at:)).drop()
         }
         self.unclosed.clear()
         self.names.program.errors.push_all(self.borrow_errors.as_slice())
@@ -888,27 +868,27 @@ impl Checker {
         mut arms = Vec.new(self.heap)
         for nth in 0..self.matched.len() {
             arms.clear()
-            let (ty, at, reached) = match self.matched[nth] {
-                Matched.Pat(value: pat) => {
+            let (ty:, at:, reached:) = match self.matched[nth] {
+                Matched.Pat(pat) => {
                     arms.push(pat)
                     (ty: self.pat_tys[pat], at: self.pat_nodes[pat], reached: None)
                 },
-                Matched.Let(value: expr) => {
+                Matched.Let(expr) => {
                     let pat = match self.exprs[expr] {
-                        Expr.Let(pat, value: _) => pat,
+                        Expr.Let(pat:, ..) => pat,
                         _ => { panic("pushed as a `let`") },
                     }
                     arms.push(pat)
                     (ty: self.pat_tys[pat], at: self.pat_nodes[pat], reached: None)
                 },
-                Matched.Match(expr, reached) => {
-                    let (scrutinee, list) = match self.exprs[expr] {
-                        Expr.Match(scrutinee, arms: list) => (scrutinee: scrutinee, list: list),
+                Matched.Match(expr:, reached:) => {
+                    let (scrutinee:, list:) = match self.exprs[expr] {
+                        Expr.Match(scrutinee:, arms: list) => (scrutinee:, list:),
                         _ => { panic("pushed as a `match`") },
                     }
                     for arm in self.lists.get(list) {
                         let pat = match self.exprs[*arm] {
-                            Expr.Arm(pat, value: _) => pat,
+                            Expr.Arm(pat:, ..) => pat,
                             _ => { panic("a match's arms are arms") },
                         }
                         arms.push(pat)
@@ -939,20 +919,20 @@ impl Checker {
             )
             for finding in replace(&mut findings, Vec.new(self.heap)) {
                 let error = match finding.move() {
-                    Finding.Missing(value: missing) => {
+                    Finding.Missing(missing) => {
                         let missing = self.names.program.symbols.intern(missing.as_str())
                         let at = self.names.at(at)
                         if reached.is_some() {
-                            SemaError.NonExhaustive(missing: missing, at: at)
+                            SemaError.NonExhaustive(missing:, at:)
                         } else {
-                            SemaError.Refutable(missing: missing, at: at)
+                            SemaError.Refutable(missing:, at:)
                         }
                     },
-                    Finding.Unreachable(pat, covered) => SemaError.Unreachable(
+                    Finding.Unreachable(pat:, covered:) => SemaError.Unreachable(
                         at: self.names.at(self.pat_nodes[pat]),
                         covered: self.names.at(self.pat_nodes[covered]),
                     ),
-                    Finding.TooComplex => SemaError.PatternTooComplex(at: self.names.at(at)),
+                    Finding.TooComplex => SemaError.PatternTooComplex(self.names.at(at)),
                 }
                 self.names.error(error).drop()
             }
@@ -994,11 +974,11 @@ impl Checker {
     pub fn resolved(self: &mut Self, ty: Id[TyKind]) -> Id[TyKind] {
         let ty = self.infer.resolve(&self.names.program.types, ty)
         match self.kind(ty) {
-            TyKind.Ref(mutability, pointee) => {
+            TyKind.Ref(mutability:, pointee:) => {
                 let inner = self.resolved(pointee)
                 if inner == pointee { ty } else { reference(&mut self.names, mutability, inner) }
             },
-            TyKind.Ptr(mutability, pointee) => {
+            TyKind.Ptr(mutability:, pointee:) => {
                 // One to an error is the error, as a reference's is.
                 let inner = self.resolved(pointee)
                 if inner == pointee {
@@ -1006,7 +986,7 @@ impl Checker {
                 } else if inner == self.error {
                     inner
                 } else {
-                    self.names.intern(TyKind.Ptr(mutability: mutability, pointee: inner))
+                    self.names.intern(TyKind.Ptr(mutability:, pointee: inner))
                 }
             },
             TyKind.Tuple(fields) => {
@@ -1030,11 +1010,11 @@ impl Checker {
                 self.tuple_fields.truncate(mark)
                 ty
             },
-            TyKind.Adt(def, args) => match self.resolved_args(args) {
+            TyKind.Adt(def:, args:) => match self.resolved_args(args) {
                 Ok(resolved) => if resolved == args {
                     ty
                 } else {
-                    self.names.intern(TyKind.Adt(def: def, args: resolved))
+                    self.names.intern(TyKind.Adt(def:, args: resolved))
                 },
                 // A type with an argument that is an error is the error.
                 Err(_) => self.error,
@@ -1044,11 +1024,11 @@ impl Checker {
                     ty
                 } else {
                     let dyn_ty = DynTy(args: resolved, def: dyn_ty.def, threads: dyn_ty.threads)
-                    self.names.intern(TyKind.Dyn(dyn_ty: dyn_ty))
+                    self.names.intern(TyKind.Dyn(dyn_ty))
                 },
                 Err(_) => self.error,
             },
-            TyKind.Fn(fn_ty: FnTy(params, ret, given, threads)) => {
+            TyKind.Fn(FnTy(params:, ret:, given:, threads:)) => {
                 let count = self.names.program.ty_lists.get(params).len()
                 mut resolved = Vec.new(self.heap)
                 for nth in 0..count {
@@ -1061,13 +1041,9 @@ impl Checker {
                     return self.error
                 }
                 let params = self.names.program.ty_lists.intern(resolved.as_slice())
-                self.names.intern(
-                    TyKind.Fn(
-                        fn_ty: FnTy(params: params, ret: ret, given: given, threads: threads),
-                    ),
-                )
+                self.names.intern(TyKind.Fn(FnTy(params:, ret:, given:, threads:)))
             },
-            TyKind.ArrayTy(elem, len) => {
+            TyKind.ArrayTy(elem:, len:) => {
                 let resolved = self.resolved(elem)
                 let values = &self.names.program.values
                 match self.infer.resolve_value(values, len) {
@@ -1087,15 +1063,15 @@ impl Checker {
                 } else if resolved == self.error {
                     self.error
                 } else {
-                    self.names.intern(TyKind.Slice(elem: resolved))
+                    self.names.intern(TyKind.Slice(resolved))
                 },
             },
             // What its arguments are known as may name the impl that states it.
-            TyKind.Assoc(assoc: AssocTy(item, args)) => match self.resolved_args(args) {
+            TyKind.Assoc(AssocTy(item:, args:)) => match self.resolved_args(args) {
                 Ok(resolved) => if resolved == args {
                     ty
                 } else {
-                    normalize(self.names.program, AssocTy(item: item, args: resolved))
+                    normalize(self.names.program, AssocTy(item:, args: resolved))
                 },
                 Err(_) => self.error,
             },
@@ -1114,14 +1090,14 @@ impl Checker {
                     if ty == self.error {
                         result = Err(Reported())
                     }
-                    Arg.Ty(ty: ty)
+                    Arg.Ty(ty)
                 },
                 Arg.Value(value) => {
                     match self.infer.resolve_value(&self.names.program.values, value) {
-                        Ok(value) => Arg.Value(value: value),
+                        Ok(value) => Arg.Value(value),
                         Err(reported) => {
                             result = Err(reported)
-                            Arg.Value(value: value)
+                            Arg.Value(value)
                         },
                     }
                 },
@@ -1153,10 +1129,7 @@ impl Checker {
     fn binding_named(self: &Self, name: Id[Str]) -> Option[Id[Binding]] {
         match self.names.local(name)? {
             Local.Binding(binding) => Some(binding),
-            Local.Payload(of: _, first: _) |
-            Local.Comptime(def: _) |
-            Local.Outer |
-            Local.Reflected(value: _) => None,
+            Local.Payload(..) | Local.Comptime(..) | Local.Outer | Local.Reflected(..) => None,
         }
     }
 
@@ -1172,7 +1145,7 @@ impl Checker {
         // The language's name stays the language's.
         if self.names.declarable(token).is_ok() {
             let name = self.bindings[binding].name
-            self.names.declare_local(name, Local.Binding(binding: binding))
+            self.names.declare_local(name, Local.Binding(binding))
         }
         binding
     }
@@ -1186,7 +1159,7 @@ impl Checker {
     ) -> Id[Binding] {
         let name = self.names.symbol(token)
         self.binding_tokens.push(token)
-        self.bindings.push(Binding(name: name, ty: ty, mutability: mutability, role: Role.Named))
+        self.bindings.push(Binding(name:, ty:, mutability:, role: Role.Named))
     }
 
     /// Checks an expression whose value is given to the place it is written in, against
@@ -1218,13 +1191,13 @@ impl Checker {
             // What the parentheses stand in decides what is done with what they hold.
             Node.Paren(inner) => self.infer_expr(inner, expect),
             Node.Int | Node.Float => literal(self, node, node, false, expect),
-            Node.True => constant(self, Value.Bool(value: true), self.bool_ty, node),
-            Node.False => constant(self, Value.Bool(value: false), self.bool_ty, node),
+            Node.True => constant(self, Value.Bool(true), self.bool_ty, node),
+            Node.False => constant(self, Value.Bool(false), self.bool_ty, node),
             Node.Char => character(self, node),
             Node.Unit => constant(self, Value.Unit, self.unit, node),
             Node.StrLiteral(pieces) => string(self, pieces, node, expect),
             Node.Name => self.name(node, expect),
-            Node.Closure(asyncness, capture, params, body) => closure(
+            Node.Closure(asyncness:, capture:, params:, body:) => closure(
                 self,
                 node,
                 asyncness,
@@ -1235,7 +1208,7 @@ impl Checker {
             ),
             Node.Block(statements) => block(self, statements, node, expect),
             Node.Unsafe(body) => unsafe_block(self, body, node, expect),
-            Node.With(effect_path: effect_def, value, body) => with_(
+            Node.With(effect_path: effect_def, value:, body:) => with_(
                 self,
                 effect_def,
                 value,
@@ -1243,7 +1216,7 @@ impl Checker {
                 node,
                 expect,
             ),
-            Node.If(condition, then, otherwise) => if_else(
+            Node.If(condition:, then:, otherwise:) => if_else(
                 self,
                 condition,
                 then,
@@ -1253,11 +1226,11 @@ impl Checker {
             ),
             Node.Comptime(inner) => if holds_fields(self, inner) {
                 let at = self.names.at(node)
-                self.names.error(SemaError.ComptimeFields(at: at)).drop()
+                self.names.error(SemaError.ComptimeFields(at)).drop()
                 self.error_expr(node)
             } else {
                 match self.names.node(inner) {
-                    Node.For(pattern, iterable, body) => comptime_for(
+                    Node.For(pattern:, iterable:, body:) => comptime_for(
                         self,
                         pattern,
                         iterable,
@@ -1267,32 +1240,37 @@ impl Checker {
                     _ => comptime_if(self, inner, node, expect),
                 }
             },
-            Node.While(condition, body) => {
-                let cond = self.expr(condition, Expect.Ty(ty: self.bool_ty))
-                let (expr: body, is_left: _) = loop_body(self, body)
-                self.push(Expr.While(cond: cond, body: body), self.unit, node)
+            Node.While(condition:, body:) => {
+                let cond = self.expr(condition, Expect.Ty(self.bool_ty))
+                let (expr: body, ..) = loop_body(self, body)
+                self.push(Expr.While(cond:, body:), self.unit, node)
             },
-            Node.For(pattern, iterable, body) => for_(self, pattern, iterable, body, node),
+            Node.For(pattern:, iterable:, body:) => for_(self, pattern, iterable, body, node),
             Node.Loop(body) => {
                 let (expr: body, is_left: has_break) = loop_body(self, body)
                 let ty = if has_break { self.unit } else { self.never }
-                self.push(Expr.Loop(body: body), ty, node)
+                self.push(Expr.Loop(body), ty, node)
             },
             Node.Break => jump(self, Expr.Break, node),
             Node.Continue => jump(self, Expr.Continue, node),
             Node.Return(value) => return_(self, value, node),
-            Node.Unary(op, operand) => unary(self, op, operand, node, expect),
-            Node.Binary(op, lhs, rhs) => binary(self, op, lhs, rhs, node, expect),
-            Node.Call(callee, args) => call(self, callee, args, node, expect),
-            Node.Field(base, name) => field(self, base, name, node, expect),
+            Node.Unary(op:, operand:) => unary(self, op, operand, node, expect),
+            Node.Binary(op:, lhs:, rhs:) => binary(self, op, lhs, rhs, node, expect),
+            Node.Call(callee:, args:) => call(self, callee, args, node, expect),
+            Node.Field(base:, name:) => field(self, base, name, node, expect),
             Node.Tuple(fields) => tuple_value(self, fields, node, expect),
             Node.ArrayLiteral(items) => array_value(self, items, node, expect),
-            Node.Bracket(base, args) => index(self, base, args, node),
-            Node.Match(scrutinee, arms) => match_(self, scrutinee, arms, node, expect),
+            Node.Bracket(base:, args:) => index(self, base, args, node),
+            Node.Match(scrutinee:, arms:) => match_(self, scrutinee, arms, node, expect),
             Node.Fail(value) => fail_(self, value, node),
             Node.Try(value) => try_(self, value, node),
-            Node.Else(value, otherwise) => else_(self, value, otherwise, node),
-            Node.Catch(value, name, handler) => catch_(self, value, name, handler, node),
+            Node.Else(value:, otherwise:) => else_(self, value, otherwise, node),
+            Node.Catch(value:, name:, handler:) => catch_(self, value, name, handler, node),
+            Node.Rest => {
+                let at = self.names.at(node)
+                self.names.error(SemaError.RestOutsidePattern(at)).drop()
+                self.error_expr(node)
+            },
             _ => self.unsupported(node),
         }
     }
@@ -1303,35 +1281,31 @@ impl Checker {
         match self.names.local(name) {
             Some(Local.Binding(binding)) => {
                 capture(self, binding, node)
-                return self.push(Expr.Binding(binding: binding), self.bindings[binding].ty, node)
+                return self.push(Expr.Binding(binding), self.bindings[binding].ty, node)
             },
-            Some(Local.Payload(of: _, first: _)) => {
+            Some(Local.Payload(..)) => {
                 let at = self.names.at(node)
-                self.names.error(SemaError.PayloadAlone(at: at)).drop()
+                self.names.error(SemaError.PayloadAlone(at)).drop()
                 return self.error_expr(node)
             },
             Some(Local.Comptime(def)) => return comptime_value(self, def, node),
             Some(Local.Outer) => {
                 let at = self.names.at(node)
-                self.names.error(SemaError.NotComptime(at: at)).drop()
+                self.names.error(SemaError.NotComptime(at)).drop()
                 return self.error_expr(node)
             },
-            Some(Local.Reflected(value: reflected)) => return reflected_value(
-                self,
-                reflected,
-                node,
-            ),
+            Some(Local.Reflected(reflected)) => return reflected_value(self, reflected, node),
             None => { },
         }
-        if let (nth, param) = self.names.generic_named(name) {
+        if let (nth:, param:) = self.names.generic_named(name) {
             return match param.kind {
-                GenericKind.Value(value: Ok(ty)) => {
+                GenericKind.Value(Ok(ty)) => {
                     let value = self.names.param_value(nth)
-                    let ty = self.names.intern(TyKind.Int(ty: ty))
-                    self.push(Expr.Literal(value: value), ty, node)
+                    let ty = self.names.intern(TyKind.Int(ty))
+                    self.push(Expr.Literal(value), ty, node)
                 },
-                GenericKind.Value(value: Err(_)) => self.error_expr(node),
-                GenericKind.Ty(default: _, marks: _) => {
+                GenericKind.Value(Err(_)) => self.error_expr(node),
+                GenericKind.Ty(..) => {
                     self.expected(Expected.Value, node)
                     self.error_expr(node)
                 },
@@ -1353,11 +1327,11 @@ impl Checker {
                 DefKind.AssocType => panic("an associated type is named after its type"),
                 DefKind.Closure => panic("a closure has no name a program writes"),
             },
-            Named.Variant(def, variant) => {
+            Named.Variant(def:, variant:) => {
                 return unit_variant(self, def, StatedArgs.Unstated, variant, node)
             },
-            Named.Builtin(value: Builtin.Unchecked) => return self.unsupported(node),
-            Named.Module(module: _) | Named.Builtin(value: _) => { },
+            Named.Builtin(Builtin.Unchecked) => return self.unsupported(node),
+            Named.Module(..) | Named.Builtin(..) => { },
         }
         self.expected(Expected.Value, node)
         self.error_expr(node)
@@ -1365,7 +1339,7 @@ impl Checker {
 
     pub fn expected(self: &mut Self, what: Expected, node: NodeId) {
         let at = self.names.at(node)
-        self.names.error(SemaError.Expected(what: what, at: at)).drop()
+        self.names.error(SemaError.Expected(what:, at:)).drop()
     }
 
     /// The field's name written at `token`.
@@ -1406,27 +1380,27 @@ impl Checker {
                     return None
                 }
                 let named = self.names.name(token)
-                (!self.is_comptime(named)).then(|| (named: named, stated: self.args_of_self(token)))
+                (!self.is_comptime(named)).then(|| (named:, stated: self.args_of_self(token)))
             },
-            Node.Field(base, name) => {
+            Node.Field(base:, name:) => {
                 let module = self.module_before_dot(base)?
                 let named = match self.names.member(module, name) {
-                    Ok(each) => Ok(Named.Def(def: each)),
+                    Ok(each) => Ok(Named.Def(each)),
                     Err(reported) => Err(reported),
                 }
-                (!self.is_comptime(named)).then(|| (named: named, stated: StatedArgs.Unstated))
+                (!self.is_comptime(named)).then(|| (named:, stated: StatedArgs.Unstated))
             },
-            Node.Bracket(base, args) => {
-                let (named, stated: written) = self.named_before_dot(base)?
+            Node.Bracket(base:, args:) => {
+                let (named:, stated: written) = self.named_before_dot(base)?
                 let named = match written {
                     StatedArgs.Unstated => named,
-                    StatedArgs.First(value: _) => Err(self.names.unsupported(base)),
-                    StatedArgs.Own(value: _) => {
+                    StatedArgs.First(..) => Err(self.names.unsupported(base)),
+                    StatedArgs.Own(..) => {
                         let at = self.names.at(node)
-                        Err(self.names.error(SemaError.NotGeneric(at: at)))
+                        Err(self.names.error(SemaError.NotGeneric(at)))
                     },
                 }
-                Some((named: named, stated: StatedArgs.First(value: args)))
+                Some((named:, stated: StatedArgs.First(args)))
             },
             _ => None,
         }
@@ -1435,7 +1409,7 @@ impl Checker {
     /// The arguments that the name `token` states by itself, as `Self` does.
     pub fn args_of_self(self: &mut Self, token: TokenId) -> StatedArgs {
         match self.names.args_of_self(token) {
-            Some(each) => StatedArgs.Own(value: each),
+            Some(each) => StatedArgs.Own(each),
             None => StatedArgs.Unstated,
         }
     }

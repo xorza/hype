@@ -15,9 +15,9 @@ use value.bin_op.{BinOp, Operands}
 @derive(Copy, Eq)
 pub enum LangOperator {
     /// `a + b` and `a < b`.
-    Binary { op: BinOp },
+    Binary(op: BinOp),
     /// `a += b`.
-    Assign { op: BinOp },
+    Assign(op: BinOp),
     /// `-a`.
     Neg,
     /// `Ord.cmp`, which no operator writes: what `<` and `==` say at once.
@@ -35,22 +35,22 @@ pub enum LangOperator {
 pub struct OperatorMethod { pub item: LangItem, pub name: &Str }
 
 comptime LANG_OPERATORS: Array[LangOperator, 20] = [
-    LangOperator.Binary(op: BinOp.Add),
-    LangOperator.Binary(op: BinOp.Sub),
-    LangOperator.Binary(op: BinOp.Mul),
-    LangOperator.Binary(op: BinOp.Div),
-    LangOperator.Binary(op: BinOp.Rem),
-    LangOperator.Binary(op: BinOp.Eq),
-    LangOperator.Binary(op: BinOp.Ne),
-    LangOperator.Binary(op: BinOp.Lt),
-    LangOperator.Binary(op: BinOp.Le),
-    LangOperator.Binary(op: BinOp.Gt),
-    LangOperator.Binary(op: BinOp.Ge),
-    LangOperator.Assign(op: BinOp.Add),
-    LangOperator.Assign(op: BinOp.Sub),
-    LangOperator.Assign(op: BinOp.Mul),
-    LangOperator.Assign(op: BinOp.Div),
-    LangOperator.Assign(op: BinOp.Rem),
+    LangOperator.Binary(BinOp.Add),
+    LangOperator.Binary(BinOp.Sub),
+    LangOperator.Binary(BinOp.Mul),
+    LangOperator.Binary(BinOp.Div),
+    LangOperator.Binary(BinOp.Rem),
+    LangOperator.Binary(BinOp.Eq),
+    LangOperator.Binary(BinOp.Ne),
+    LangOperator.Binary(BinOp.Lt),
+    LangOperator.Binary(BinOp.Le),
+    LangOperator.Binary(BinOp.Gt),
+    LangOperator.Binary(BinOp.Ge),
+    LangOperator.Assign(BinOp.Add),
+    LangOperator.Assign(BinOp.Sub),
+    LangOperator.Assign(BinOp.Mul),
+    LangOperator.Assign(BinOp.Div),
+    LangOperator.Assign(BinOp.Rem),
     LangOperator.Neg,
     LangOperator.Cmp,
     LangOperator.Show,
@@ -61,34 +61,34 @@ impl LangOperator {
     /// The trait and the name of its function, where the operator has one.
     pub fn method(self: Self) -> Option[OperatorMethod] {
         Some(match self {
-            LangOperator.Binary(op: BinOp.Add) => OperatorMethod(item: LangItem.Add, name: "add"),
-            LangOperator.Binary(op: BinOp.Sub) => OperatorMethod(item: LangItem.Sub, name: "sub"),
-            LangOperator.Binary(op: BinOp.Mul) => OperatorMethod(item: LangItem.Mul, name: "mul"),
-            LangOperator.Binary(op: BinOp.Div) => OperatorMethod(item: LangItem.Div, name: "div"),
-            LangOperator.Binary(op: BinOp.Rem) => OperatorMethod(item: LangItem.Rem, name: "rem"),
-            LangOperator.Binary(op: BinOp.Eq) => OperatorMethod(item: LangItem.Eq, name: "eq"),
-            LangOperator.Binary(op: BinOp.Ne) => OperatorMethod(item: LangItem.Eq, name: "ne"),
-            LangOperator.Binary(op: BinOp.Lt) => OperatorMethod(item: LangItem.Ord, name: "lt"),
-            LangOperator.Binary(op: BinOp.Le) => OperatorMethod(item: LangItem.Ord, name: "le"),
-            LangOperator.Binary(op: BinOp.Gt) => OperatorMethod(item: LangItem.Ord, name: "gt"),
-            LangOperator.Binary(op: BinOp.Ge) => OperatorMethod(item: LangItem.Ord, name: "ge"),
-            LangOperator.Assign(op: BinOp.Add) => OperatorMethod(
+            LangOperator.Binary(BinOp.Add) => OperatorMethod(item: LangItem.Add, name: "add"),
+            LangOperator.Binary(BinOp.Sub) => OperatorMethod(item: LangItem.Sub, name: "sub"),
+            LangOperator.Binary(BinOp.Mul) => OperatorMethod(item: LangItem.Mul, name: "mul"),
+            LangOperator.Binary(BinOp.Div) => OperatorMethod(item: LangItem.Div, name: "div"),
+            LangOperator.Binary(BinOp.Rem) => OperatorMethod(item: LangItem.Rem, name: "rem"),
+            LangOperator.Binary(BinOp.Eq) => OperatorMethod(item: LangItem.Eq, name: "eq"),
+            LangOperator.Binary(BinOp.Ne) => OperatorMethod(item: LangItem.Eq, name: "ne"),
+            LangOperator.Binary(BinOp.Lt) => OperatorMethod(item: LangItem.Ord, name: "lt"),
+            LangOperator.Binary(BinOp.Le) => OperatorMethod(item: LangItem.Ord, name: "le"),
+            LangOperator.Binary(BinOp.Gt) => OperatorMethod(item: LangItem.Ord, name: "gt"),
+            LangOperator.Binary(BinOp.Ge) => OperatorMethod(item: LangItem.Ord, name: "ge"),
+            LangOperator.Assign(BinOp.Add) => OperatorMethod(
                 item: LangItem.AddAssign,
                 name: "add_assign",
             ),
-            LangOperator.Assign(op: BinOp.Sub) => OperatorMethod(
+            LangOperator.Assign(BinOp.Sub) => OperatorMethod(
                 item: LangItem.SubAssign,
                 name: "sub_assign",
             ),
-            LangOperator.Assign(op: BinOp.Mul) => OperatorMethod(
+            LangOperator.Assign(BinOp.Mul) => OperatorMethod(
                 item: LangItem.MulAssign,
                 name: "mul_assign",
             ),
-            LangOperator.Assign(op: BinOp.Div) => OperatorMethod(
+            LangOperator.Assign(BinOp.Div) => OperatorMethod(
                 item: LangItem.DivAssign,
                 name: "div_assign",
             ),
-            LangOperator.Assign(op: BinOp.Rem) => OperatorMethod(
+            LangOperator.Assign(BinOp.Rem) => OperatorMethod(
                 item: LangItem.RemAssign,
                 name: "rem_assign",
             ),
@@ -97,7 +97,7 @@ impl LangOperator {
             LangOperator.Show => OperatorMethod(item: LangItem.Show, name: "show"),
             LangOperator.Parse => OperatorMethod(item: LangItem.Parse, name: "parse"),
             LangOperator.Binary(
-                op: BinOp.Shl |
+                BinOp.Shl |
                     BinOp.Shr |
                     BinOp.BitAnd |
                     BinOp.BitXor |
@@ -106,14 +106,14 @@ impl LangOperator {
                     BinOp.SubWrapping |
                     BinOp.MulWrapping,
             ) |
-            LangOperator.Assign(op: _) => return None,
+            LangOperator.Assign(..) => return None,
         })
     }
 
     /// The operator whose function is `name` of the trait `item`.
     pub fn find(item: LangItem, name: &Str) -> Option[Self] {
         for operator in &LANG_OPERATORS {
-            if operator.method() == Some(OperatorMethod(item: item, name: name)) {
+            if operator.method() == Some(OperatorMethod(item:, name:)) {
                 return Some(*operator)
             }
         }
@@ -143,11 +143,11 @@ impl LangOperator {
 
     fn takes(self: Self, ty: TyKind) -> bool {
         let is_int = match ty {
-            TyKind.Int(ty: _) => true,
+            TyKind.Int(..) => true,
             _ => false,
         }
         let is_float = match ty {
-            TyKind.Float(ty: _) => true,
+            TyKind.Float(..) => true,
             _ => false,
         }
         match self {
@@ -181,9 +181,9 @@ fn an_operator_is_found_by_its_method() {
 
 @test
 fn a_type_has_the_traits_of_its_operators() {
-    let float = TyKind.Float(ty: FloatType.F64)
-    let signed = TyKind.Int(ty: IntType.Isize)
-    let unsigned = TyKind.Int(ty: IntType.Usize)
+    let float = TyKind.Float(FloatType.F64)
+    let signed = TyKind.Int(IntType.Isize)
+    let unsigned = TyKind.Int(IntType.Usize)
     let cases = [
         (item: LangItem.Add, has: [true, true, true, false, false]),
         (item: LangItem.RemAssign, has: [true, true, false, false, false]),
@@ -196,7 +196,7 @@ fn a_type_has_the_traits_of_its_operators() {
         (item: LangItem.Copy, has: [false, false, false, false, false]),
     ]
     let tys = [signed, unsigned, float, TyKind.Char, TyKind.Bool]
-    for (item, has) in &cases {
+    for (item:, has:) in &cases {
         for nth in 0..tys.len() {
             assert_eq(LangOperator.is_builtin(*item, tys[nth]), has[nth])
         }

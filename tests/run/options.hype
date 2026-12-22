@@ -25,18 +25,18 @@ fn checked(n: i64) -> Result[i64, bool] {
 
 struct ParseError { at: i64 }
 
-enum Error { Negative, Parse { cause: ParseError } }
+enum Error { Negative, Parse(cause: ParseError) }
 
 impl From[ParseError] for Error {
     fn from(e: ParseError) -> Error {
-        Error.Parse(cause: e.move())
+        Error.Parse(e.move())
     }
 }
 
 fn code(e: &Error) -> i64 {
     match *e {
         Error.Negative => -1,
-        Error.Parse(cause: ParseError(at)) => at,
+        Error.Parse(ParseError(at:)) => at,
     }
 }
 
@@ -71,7 +71,7 @@ struct File { fd: i64 }
 
 impl File {
     fn close(self: Self) -> i64 {
-        let File(fd) = self
+        let File(fd:) = self
         fd
     }
 }

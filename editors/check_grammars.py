@@ -138,6 +138,9 @@ class Dumper:
 
         for name, ty in fields:
             nodes = children.get(name, [])
+            # `x:` alone, whose value the compiler has at the token of the name.
+            if kind in ("Labeled", "FieldValue") and name == "value" and not nodes:
+                nodes = children["name"]
             if ty in ("NodeId", "Option<NodeId>"):
                 assert len(nodes) <= 1, f"{kind}.{name} holds one node"
                 if nodes:
@@ -351,7 +354,7 @@ SOURCE_EXPECTATIONS = r"""
 (binary op: _ @p09.keyword.operator)
 (unary op: _ @p09.keyword.operator)
 (try "?" @p09.keyword.operator)
-["->" "=>" (ellipsis)] @p09.keyword.operator
+["->" "=>" (ellipsis) (rest)] @p09.keyword.operator
 """
 
 TREE_EXPECTATIONS = r"""
@@ -369,6 +372,7 @@ TREE_EXPECTATIONS = r"""
 ((node kind: (kind) @_kind text: (text) @p01.keyword.control) (#any-of? @_kind "Break" "Continue"))
 ((node kind: (kind) @_kind text: (text) @p01.variable.other) (#eq? @_kind "Name"))
 ((node kind: (kind) @_kind text: (text) @p01.variable.language.wildcard) (#eq? @_kind "Wildcard"))
+((node kind: (kind) @_kind text: (text) @p01.keyword.operator) (#eq? @_kind "Rest"))
 (location) @p01.markup.underline.link
 (severity) @p01.keyword.other.severity
 (carets) @p01.keyword.operator.caret

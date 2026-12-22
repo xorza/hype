@@ -2047,6 +2047,10 @@
             "named": true
           },
           {
+            "type": "rest",
+            "named": true
+          },
+          {
             "type": "return",
             "named": true
           },
@@ -5087,7 +5091,7 @@
       },
       "value": {
         "multiple": false,
-        "required": true,
+        "required": false,
         "types": [
           {
             "type": "array",
@@ -6898,7 +6902,7 @@
       },
       "value": {
         "multiple": false,
-        "required": true,
+        "required": false,
         "types": [
           {
             "type": "array",
@@ -8389,6 +8393,11 @@
     }
   },
   {
+    "type": "rest",
+    "named": true,
+    "fields": {}
+  },
+  {
     "type": "return",
     "named": true,
     "fields": {
@@ -9362,6 +9371,10 @@
           },
           {
             "type": "paren",
+            "named": true
+          },
+          {
+            "type": "rest",
             "named": true
           },
           {

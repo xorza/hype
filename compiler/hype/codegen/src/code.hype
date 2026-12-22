@@ -80,6 +80,6 @@ impl Code {
 
     /// The four bytes at `at` hold an address.
     pub fn link(self: &mut Self, at: usize, kind: RelocationKind, target: Id[Name]) {
-        self.links.push(Link(at: at, kind: kind, target: target))
+        self.links.push(Link(at:, kind:, target:))
     }
 }

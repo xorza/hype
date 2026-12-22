@@ -1,7 +1,7 @@
 // `for` goes through ranges of integers, arrays and slices it is lent, and iterators; a
 // `..=` is not checked yet, and a pattern of `for` matches every value.
 @lang(option)
-enum Option[@must_close T] { Some { value: T }, None }
+enum Option[@must_close T] { Some(value: T), None }
 
 @lang(range)
 struct Range[T] { start: T, end: T }

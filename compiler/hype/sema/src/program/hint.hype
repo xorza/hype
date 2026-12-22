@@ -50,11 +50,11 @@ pub fn misplaced_marker(
 ) -> Option[SemaError] {
     let at = program.node_location(file, attribute)
     if is_deprecated(program, file, attribute) {
-        return Some(SemaError.DeprecatedPlace(at: at))
+        return Some(SemaError.DeprecatedPlace(at))
     }
     match bare_marker(program, file, attribute)? {
-        "test" => Some(SemaError.TestPlace(at: at)),
-        "inline" | "cold" => Some(SemaError.HintPlace(at: at)),
+        "test" => Some(SemaError.TestPlace(at)),
+        "inline" | "cold" => Some(SemaError.HintPlace(at)),
         _ => None,
     }
 }

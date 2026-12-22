@@ -15,7 +15,7 @@ struct Extent { width: i32 }
 
 // A block of a deprecated type is a part of it, and `Self` another name of it.
 impl Extent {
-    fn new(width: i32) -> Self { Extent(width: width) }
+    fn new(width: i32) -> Self { Extent(width:) }
     @deprecated("use `width`") fn wide(self: &Self) -> i32 { self.width }
 }
 
@@ -55,7 +55,7 @@ fn time() -> i32 uses impl Clock, impl Timer { Clock.now() + Timer.now() }
 fn total[T: Area](x: &T, y: &Size) -> i32 { x.area() + y.area() + Area.area(y) }
 
 fn sizes(s: Size, e: Extent) -> i32 {
-    let Size(width, w) = s
+    let Size(width:, w:) = s
     let made = Size.new()
     let wide = made.wide() + Size.wide(&made)
     plus(width, w) + plus(wide, e.surface())
@@ -65,12 +65,12 @@ fn shape(s: Shape) -> i32 {
     let empty = Shape.Empty
     match s {
         Shape.Round(radius) => radius,
-        Shape.Box(side) => side,
+        Shape.Box(side:, ..) => side,
         Shape.Empty => LEN,
     }
 }
 
-fn round() -> Shape { Shape.Round(radius: 1) }
+fn round() -> Shape { Shape.Round(1) }
 
 // In the package built, a dependency's is told as its own is.
 fn meters(m: Meter) -> i32 { append(old.append(m.count)) }
@@ -86,8 +86,8 @@ fn main() {
 }
 //- shapes
 pub enum Shape {
-    @deprecated("use `Oval`") Round { radius: i32 },
-    Box { @deprecated("use `Oval`") side: i32 },
+    @deprecated("use `Oval`") Round(radius: i32),
+    Box(@deprecated("use `Oval`") side: i32, depth: i32),
     @deprecated("use no shape") Empty,
 }
 //- lib/package

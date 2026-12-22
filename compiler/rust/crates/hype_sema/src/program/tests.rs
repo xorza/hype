@@ -332,7 +332,7 @@ fn an_enum_is_its_tag_then_its_largest_payload_at_one_offset() {
     let (mut program, package) = package(&named(""));
     // `count` variants, the first with the fields `payload`, the others with none.
     let numbered = |name: &str, count: usize, payload: &str| {
-        let mut text = format!("enum {name} {{ V0 {payload}");
+        let mut text = format!("enum {name} {{ V0{payload}");
         for nth in 1..count {
             write!(text, ", V{nth}").unwrap();
         }
@@ -342,17 +342,17 @@ fn an_enum_is_its_tag_then_its_largest_payload_at_one_offset() {
     let mut main = String::from(
         "
 enum Two { A, B }
-enum Wide { A { x: u8 }, B { y: u64, z: u16 } }
+enum Wide { A(x: u8), B(y: u64, z: u16) }
 struct Holder { t: (b: bool, a: i32), c: u8 }
 ",
     );
     for (name, count, payload) in [
         ("One", 1, ""),
-        ("OneHolds", 1, "{ x: u32 }"),
+        ("OneHolds", 1, "(x: u32)"),
         ("Byte", 256, ""),
-        ("ByteHolds", 256, "{ x: u8 }"),
+        ("ByteHolds", 256, "(x: u8)"),
         ("Short", 257, ""),
-        ("ShortHolds", 257, "{ x: u8 }"),
+        ("ShortHolds", 257, "(x: u8)"),
     ] {
         main.push_str(&numbered(name, count, payload));
     }

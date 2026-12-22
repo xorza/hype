@@ -39,17 +39,17 @@ pub enum Asked {
 /// The value of a marker, written at `value`: a struct's, and one with no fields by its name
 /// alone.
 pub fn marker_value(checker: &mut Checker, value: NodeId) -> Id[Expr] {
-    let (callee, args) = match checker.names.node(value) {
-        Node.Call(callee, args) => (callee: callee, args: args),
+    let (callee:, args:) = match checker.names.node(value) {
+        Node.Call(callee:, args:) => (callee:, args:),
         _ => (callee: value, args: NO_NODES),
     }
     match constructor(checker, callee) {
-        Ok(Constructor.Struct(def, written)) => {
+        Ok(Constructor.Struct(def:, written:)) => {
             struct_value(checker, def, written, args, value)
         },
-        Ok(Constructor.Variant(def: _, variant: _, written: _)) => {
+        Ok(Constructor.Variant(..)) => {
             let at = checker.names.at(value)
-            checker.names.error(SemaError.MarkerForm(at: at)).drop()
+            checker.names.error(SemaError.MarkerForm(at)).drop()
             checker.error_expr(value)
         },
         Err(_) => checker.error_expr(value),
@@ -60,7 +60,7 @@ pub fn marker_value(checker: &mut Checker, value: NodeId) -> Id[Expr] {
 pub fn markers(checker: &mut Checker) {
     let program = &mut *checker.names.program
     mut runs = Vec.new(checker.heap)
-    for (key: _, value: item) in &program.marker_runs {
+    for (value: item, ..) in &program.marker_runs {
         runs.push(*item)
     }
     for run in runs.move() {
@@ -73,9 +73,9 @@ pub fn markers(checker: &mut Checker) {
             let ty = computed.ty
             if let nth = found.iter().position(|earlier| earlier.ty == ty) {
                 let first = program.def_location(found[nth].def)
-                program.errors.push(SemaError.MarkerTwice(ty: ty, at: at, first: first))
+                program.errors.push(SemaError.MarkerTwice(ty:, at:, first:))
             }
-            found.push((ty: ty, def: marker))
+            found.push((ty:, def: marker))
         }
     }
 }
@@ -107,26 +107,26 @@ pub fn marker_read(
             }
             // Of a body checked for every type, so a function of a bound's.
             match checker.kind(ty) {
-                TyKind.Param(param: _) => { return None },
+                TyKind.Param(..) => { return None },
                 _ => { },
             }
             ty
         },
-        Reflected.Field(of: fields, nth: _) => fields.ty(),
-        Reflected.Variant(of: ty, nth: _) => ty,
+        Reflected.Field(of: fields, ..) => fields.ty(),
+        Reflected.Variant(of: ty, ..) => ty,
         _ => return None,
     }
     let of = match checker.kind(ty) {
-        TyKind.Adt(def, args: _) => {
+        TyKind.Adt(def:, ..) => {
             let program = &*checker.names.program
             let declared = match of {
-                Reflected.Field(of: FieldsIn.Ty(ty), nth) => field(program, ty, nth).node,
-                Reflected.Field(of: FieldsIn.Variant(of, nth: variant), nth) => variant_fields(
+                Reflected.Field(of: FieldsIn.Ty(ty), nth:) => field(program, ty, nth).node,
+                Reflected.Field(of: FieldsIn.Variant(of:, nth: variant), nth:) => variant_fields(
                     program,
                     of,
                     variant,
                 )[nth].node,
-                Reflected.Variant(of, nth) => { variants_of(program, of)[nth].node },
+                Reflected.Variant(of:, nth:) => { variants_of(program, of)[nth].node },
                 _ => program.defs[def].node,
             }
             Some(NodeKey(file: program.def_file(def), node: declared))
@@ -156,15 +156,15 @@ pub fn marker_read(
             Err(_) => return Some(checker.error_expr(node)),
         }
     }
-    Some(match (asked: asked, found: found) {
-        (asked: Asked.Whether, found: _) => {
-            let holds = Value.Bool(value: found.is_some())
+    Some(match (asked:, found:) {
+        (asked: Asked.Whether, ..) => {
+            let holds = Value.Bool(found.is_some())
             constant(checker, holds, checker.bool_ty, node)
         },
         (asked: Asked.Value, found: Some(marker)) => comptime_value(checker, marker, node),
         (asked: Asked.Value, found: None) => {
             let at = checker.names.at(node)
-            checker.names.error(SemaError.NoMarker(ty: ty, at: at)).drop()
+            checker.names.error(SemaError.NoMarker(ty:, at:)).drop()
             checker.error_expr(node)
         },
     })
@@ -173,8 +173,8 @@ pub fn marker_read(
 /// Whether the struct or the enum `ty` has a function `name` of its own.
 fn has_own_function(checker: &Checker, ty: Id[TyKind], name: Id[Str]) -> bool {
     let def = match checker.kind(ty) {
-        TyKind.Adt(def, args: _) => def,
+        TyKind.Adt(def:, ..) => def,
         _ => { return false },
     }
-    checker.names.program.methods.contains(&OwnedName(owner: Owner.Adt(def: def), name: name))
+    checker.names.program.methods.contains(&OwnedName(owner: Owner.Adt(def), name:))
 }

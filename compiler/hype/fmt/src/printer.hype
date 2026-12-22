@@ -20,7 +20,7 @@ enum Mode {
     /// No line end of it is taken.
     Flat,
     /// As `Flat`, but for its tail, the group that opens at the position, which is broken.
-    UpTo { tail: usize },
+    UpTo(tail: usize),
     /// Its own line end is not taken, and each group in it is written as it fits.
     Head,
     Broken,
@@ -36,7 +36,7 @@ enum Until {
     /// To the group's end and on to the first line end that may be taken after it.
     End,
     /// To the first line end inside the group that opens at the position.
-    Tail { at: usize },
+    Tail(at: usize),
     /// To the first line end that may be taken after the group's own.
     First,
 }
@@ -58,7 +58,7 @@ struct Printer {
 /// The text of a layout, whose pieces are of `text`.
 pub fn print(heap: Heap, text: &Str, layout: &Layout) -> String {
     mut printer = Printer(
-        text: text,
+        text:,
         ops: layout.ops.as_slice(),
         out: String.new(heap),
         column: 0,
@@ -74,7 +74,7 @@ pub fn print(heap: Heap, text: &Str, layout: &Layout) -> String {
     if !printer.out.is_empty() {
         printer.out.append("\n")
     }
-    let Printer(text: _, ops: _, out, column: _, pending: _, indent: _, modes: _) = printer.move()
+    let Printer(out:, ..) = printer.move()
     out
 }
 
@@ -92,11 +92,11 @@ impl Pending {
 impl Printer {
     fn op(self: &mut Self, at: usize) {
         match self.ops[at] {
-            Op.Text(at: span) => self.write(source(self.text, span)),
+            Op.Text(span) => self.write(source(self.text, span)),
             Op.Token(kind) => self.write(spelled(kind)),
             Op.Derive => self.write(DERIVE),
             Op.Space => self.pend(Pending.Space),
-            Op.Line(is_spaced, is_blank) => {
+            Op.Line(is_spaced:, is_blank:) => {
                 if self.is_broken() {
                     self.line_end(is_blank)
                 } else if is_spaced {
@@ -113,12 +113,12 @@ impl Printer {
                 self.out.append("\n")
                 self.column = 0
             },
-            Op.Comment(at: span) => {
+            Op.Comment(span) => {
                 self.pend(Pending.LineEnd)
                 self.write(source(self.text, span))
                 self.pend(Pending.LineEnd)
             },
-            Op.Trailing(at: span) => {
+            Op.Trailing(span) => {
                 self.pend(Pending.Space)
                 self.write(source(self.text, span))
                 self.pend(Pending.LineEnd)
@@ -202,7 +202,7 @@ impl Printer {
             Mode.UpTo(tail) => return if at == tail {
                 Mode.Broken
             } else if at < tail && tail < at + group.len {
-                Mode.UpTo(tail: tail)
+                Mode.UpTo(tail)
             } else {
                 Mode.Flat
             },
@@ -216,8 +216,8 @@ impl Printer {
             return Mode.Flat
         }
         let tail = at + group.tail
-        if group.fit != Fit.Broken && tail != at && self.fits(at, Until.Tail(at: tail)) {
-            return Mode.UpTo(tail: tail)
+        if group.fit != Fit.Broken && tail != at && self.fits(at, Until.Tail(tail)) {
+            return Mode.UpTo(tail)
         }
         Mode.Broken
     }
@@ -227,7 +227,7 @@ impl Printer {
         mut column = self.column + 1
         for next in at + 1..self.ops.len() {
             match self.ops[next] {
-                Op.Text(at: span) => { column += cells_of(source(self.text, span)) },
+                Op.Text(span) => { column += cells_of(source(self.text, span)) },
                 Op.Token(kind) => { column += cells_of(spelled(kind)) },
                 Op.Derive => { column += DERIVE.len() },
                 Op.CommaIfBroken => { column += 1 },
@@ -255,18 +255,18 @@ impl Printer {
         for next in at + 1..self.ops.len() {
             let op = self.ops[next]
             match op {
-                Op.Text(at: span) => { column += cells_of(source(self.text, span)) },
+                Op.Text(span) => { column += cells_of(source(self.text, span)) },
                 Op.Token(kind) => { column += cells_of(spelled(kind)) },
                 Op.Derive => { column += DERIVE.len() },
                 Op.Space => { column += 1 },
-                Op.Line(is_spaced: _, is_blank: _) | Op.Fill => {
+                Op.Line(..) | Op.Fill => {
                     let is_taken = if is_after {
                         // One of a group not chosen yet may be.
                         depth > 0 || around == 0 || self.modes[around - 1] == Mode.Broken
                     } else {
                         match until {
                             Until.End => false,
-                            Until.Tail(at: tail) => next > tail,
+                            Until.Tail(tail) => next > tail,
                             Until.First => {
                                 let is_own = is_first
                                 is_first = false
@@ -278,17 +278,15 @@ impl Printer {
                         return true
                     }
                     let is_tight = match op {
-                        Op.Line(is_spaced, is_blank: _) => !is_spaced,
+                        Op.Line(is_spaced:, ..) => !is_spaced,
                         _ => false,
                     }
                     if !is_tight {
                         column += 1
                     }
                 },
-                Op.Hard(is_blank: _) | Op.TextLine | Op.Comment(at: _) | Op.Trailing(at: _) => {
-                    return true
-                },
-                Op.Open(group: _) => { depth += 1 },
+                Op.Hard(..) | Op.TextLine | Op.Comment(..) | Op.Trailing(..) => { return true },
+                Op.Open(..) => { depth += 1 },
                 Op.Close => {
                     if depth > 0 {
                         depth -= 1
@@ -302,7 +300,7 @@ impl Printer {
                         column += 1
                     }
                 },
-                Op.Indent(levels: _) | Op.Dedent(levels: _) => { },
+                Op.Indent(..) | Op.Dedent(..) => { },
             }
             if column > COLUMNS {
                 return false

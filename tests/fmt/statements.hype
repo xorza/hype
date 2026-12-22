@@ -38,7 +38,7 @@ fn more() -> i32 {
     { a() }
     while a < b { a += 1 }
     loop { break }
-    for (i, _) in 0 .. 10 { continue }
+    for (i:, ..) in 0 .. 10 { continue }
     for x in &things {}
     with Fs = MemFs.new() { run() }
     let r = with Fs = memory { run() }
@@ -50,7 +50,14 @@ fn more() -> i32 {
     if let Some(x) = first { a() }
     if a_long_condition_of_the_first(a, b) && a_long_condition_of_the_second(c, d) || the_third_one(e) { f() }
     while a_long_condition_of_the_first(a, b) == a_long_value_to_compare_with_it(c, d, e, f, g, h, i) { f() }
-    match shape { Shape.Dot => 0, Shape.Box(w, h: 1 .. 2)|Shape.Line=>{ w*h }, // the box
+    let Point(x: x, y : mut y, ..) = Point( x : x, y: y.x , ) // short
+    let Point(
+      x: // of the value
+      x, y: y // after it
+    ) = p
+    P(comptime if A { x: x, y: y } else { x:
+        x })
+    match shape { Shape.Dot => 0, Shape.Box(w:, h: 1 .. 2)|Shape.Line=>{ w*h }, // the box
         // before the last
 
         _ => { let a = 1

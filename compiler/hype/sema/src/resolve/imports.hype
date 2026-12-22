@@ -15,7 +15,7 @@ use syntax.node.{Node, NodeId, NodeList}
 pub fn imported_module(resolver: &Resolver, name: Id[Str]) -> Option[Id[Module]] {
     match resolver.program.modules[resolver.module].imports.get(&name)?.target {
         Ok(Entity.Module(module)) => Some(module),
-        Ok(Entity.Def(def: _)) | Err(_) => None,
+        Ok(Entity.Def(..)) | Err(_) => None,
     }
 }
 
@@ -30,25 +30,25 @@ pub fn imports(resolver: &mut Resolver) {
             for (key: path, value: module) in &package.modules {
                 if paths.get(*path)[0] == dependency.name {
                     let at = Location(file: package.manifest_file, span: dependency.at)
-                    clashes.push((at: at, module: *module))
+                    clashes.push((at:, module: *module))
                     break
                 }
             }
         }
     }
-    for (at, module) in clashes.move() {
-        resolver.error(SemaError.DependencyNamesModule(at: at, module: module)).drop()
+    for (at:, module:) in clashes.move() {
+        resolver.error(SemaError.DependencyNamesModule(at:, module:)).drop()
     }
     for module in resolver.program.modules.ids() {
         resolver.enter(module)
         shared_name(resolver)
         let items = match resolver.node(resolver.program.asts[resolver.file].root()) {
-            Node.File(items, docs: _) => items,
+            Node.File(items:, ..) => items,
             _ => { panic("a module's tree is `Ast::parse`'s") },
         }
         for nth in 0..items.len() {
             match resolver.node(resolver.nth(items, nth)) {
-                Node.Use(path, names) => { import(resolver, path, names) },
+                Node.Use(path:, names:) => { import(resolver, path, names) },
                 _ => { },
             }
         }
@@ -67,7 +67,7 @@ fn shared_name(resolver: &mut Resolver) {
     if let def = resolver.program.modules[*parent].items.get(&name) {
         let at = resolver.program.def_location(*def)
         let module = resolver.module
-        resolver.error(SemaError.SharesModuleName(at: at, module: module)).drop()
+        resolver.error(SemaError.SharesModuleName(at:, module:)).drop()
     }
 }
 
@@ -77,7 +77,7 @@ fn import(resolver: &mut Resolver, path: NodeId, names: NodeList) {
     mut node = path
     loop {
         match resolver.node(node) {
-            Node.Field(base, name) => {
+            Node.Field(base:, name:) => {
                 resolver.path_tokens.push(name)
                 node = base
             },
@@ -113,13 +113,13 @@ fn import_one(resolver: &mut Resolver, at: Location) {
     // A path that starts with a dependency's name, and goes on, is a path in it.
     let package = resolver.program.modules[resolver.module].package
     let dependency = resolver.program.packages[package].dependencies.get(&resolver.path[0])
-    let (package, start) = match dependency {
+    let (package:, start:) = match dependency {
         Some(dependency) => if resolver.path.len() > 1 {
             (package: *dependency, start: 1_usize)
         } else {
-            (package: package, start: 0)
+            (package:, start: 0)
         },
-        _ => (package: package, start: 0),
+        _ => (package:, start: 0),
     }
     let modules = &resolver.program.packages[package].modules
     let whole = resolver.program.paths.intern(&resolver.path.as_slice()[start..resolver.path.len()])
@@ -127,15 +127,15 @@ fn import_one(resolver: &mut Resolver, at: Location) {
         &resolver.path.as_slice()[start..resolver.path.len() - 1],
     )
     let target: Result[Entity, Reported] = if let module = modules.get(&whole) {
-        Ok(Entity.Module(module: *module))
+        Ok(Entity.Module(*module))
     } else {
         if let parent = modules.get(&parent) {
             match resolver.item_of(*parent, last) {
-                Ok(each) => Ok(Entity.Def(def: each)),
+                Ok(each) => Ok(Entity.Def(each)),
                 Err(reported) => Err(reported),
             }
         } else {
-            Err(resolver.error(SemaError.UnresolvedPath(at: at)))
+            Err(resolver.error(SemaError.UnresolvedPath(at)))
         }
     }
 
@@ -144,9 +144,9 @@ fn import_one(resolver: &mut Resolver, at: Location) {
     }
     if let first = resolver.declared(name) {
         let at = resolver.at_token(last)
-        resolver.error(SemaError.Redeclared(at: at, first: first)).drop()
+        resolver.error(SemaError.Redeclared(at:, first:)).drop()
         return
     }
-    let import = Import(target: target, name: last)
+    let import = Import(target:, name: last)
     resolver.program.modules[resolver.module].imports.insert(name, import).drop()
 }

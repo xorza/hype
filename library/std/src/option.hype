@@ -8,7 +8,7 @@ use marker.Copy
 /// its methods are in two blocks: those that hand the value on, which take one, and those
 /// that may drop it, which do not.
 @lang(option)
-pub enum Option[@must_close T] { Some { value: T }, None }
+pub enum Option[@must_close T] { Some(value: T), None }
 
 /// An option of a copied value is copied.
 impl[T: Copy] Copy for Option[T] { }
@@ -16,7 +16,7 @@ impl[T: Copy] Copy for Option[T] { }
 /// `Some(a)` is equal to `Some(b)` where `a` is to `b`, and `None` to `None`.
 impl[T: Eq] Eq for Option[T] { }
 
-/// `Some(value: 3)` or `None`, as a derived `Show` writes an enum.
+/// `Some(3)` or `None`, as a derived `Show` writes an enum.
 impl[T: Show] Show for Option[T] { }
 
 impl[@must_close T] Option[T] {

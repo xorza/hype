@@ -40,7 +40,7 @@ pub fn lang_def(
 ) -> Result[Id[Def], Reported] {
     match resolver.program.lang.get(item) {
         Some(def) => Ok(def),
-        None => Err(resolver.error(SemaError.LangMissing(item: item, by: by, at: at))),
+        None => Err(resolver.error(SemaError.LangMissing(item:, by:, at:))),
     }
 }
 
@@ -69,8 +69,8 @@ fn has_ty_params(program: &Program, def: Id[Def], count: usize) -> bool {
     let params = items_of(program.generic_params.as_slice(), program.generics[def])
     params.len() == count &&
         params.iter().all(|param| match param.kind {
-            GenericKind.Ty(default: _, marks: _) => true,
-            GenericKind.Value(value: _) => false,
+            GenericKind.Ty(..) => true,
+            GenericKind.Value(..) => false,
         })
 }
 
@@ -78,7 +78,7 @@ fn has_ty_params(program: &Program, def: Id[Def], count: usize) -> bool {
 /// a pattern that writes one matches the variant, as no binding is named so.
 pub fn is_lang_variant(resolver: &Resolver, token: TokenId) -> bool {
     match Builtin.from_name(resolver.token_text(token)) {
-        Some(Builtin.LangVariant(item: _)) => true,
+        Some(Builtin.LangVariant(..)) => true,
         _ => false,
     }
 }
@@ -88,8 +88,8 @@ pub fn is_lang_variant(resolver: &Resolver, token: TokenId) -> bool {
 /// `comptime` value may run while others are read.
 pub fn drop_in_place(resolver: &mut Resolver) {
     let name = resolver.program.symbols.intern("drop_in_place")
-    let owner = Owner.Ptr(value: Mutability.Mutable)
-    if let def = resolver.program.methods.get(&OwnedName(owner: owner, name: name)) {
+    let owner = Owner.Ptr(Mutability.Mutable)
+    if let def = resolver.program.methods.get(&OwnedName(owner:, name:)) {
         // An error in it is reported.
         let _reported = signature(resolver, *def)
     }
@@ -100,7 +100,7 @@ pub fn drop_in_place(resolver: &mut Resolver) {
 /// and builds each as it states it, so no body means anything beside such a library.
 pub fn lang_shapes(resolver: &mut Resolver) -> Result[(), Reported] {
     let known = resolver.program.lang_shapes.known()
-    let KnownTys(word, bytes, text, piece: _, writer: _, shown: _, parsed: _) = known
+    let KnownTys(word:, bytes:, text:, ..) = known
     mut shapes: Result[(), Reported] = Ok(())
     for item in &LANG_ITEMS {
         let item = *item
@@ -116,7 +116,7 @@ pub fn lang_shapes(resolver: &mut Resolver) -> Result[(), Reported] {
                         is_plain_fn(resolver, def, signature, &params, LangTy.Unit)
                     },
                     LangItem.PanicAt => {
-                        let params = [text, LangTy.Item(item: LangItem.FmtTy)]
+                        let params = [text, LangTy.Item(LangItem.FmtTy)]
                         is_plain_fn(resolver, def, signature, &params, LangTy.NeverTy)
                     },
                     LangItem.MainFailed => {
@@ -165,7 +165,7 @@ pub fn lang_shapes(resolver: &mut Resolver) -> Result[(), Reported] {
             Ok(true) => { },
             Ok(false) => {
                 let at = resolver.program.def_location(def)
-                shapes = Err(resolver.error(SemaError.LangShape(item: item, at: at)))
+                shapes = Err(resolver.error(SemaError.LangShape(item:, at:)))
             },
             Err(reported) => shapes = Err(reported),
         }
@@ -176,7 +176,7 @@ pub fn lang_shapes(resolver: &mut Resolver) -> Result[(), Reported] {
         (given: LangItem.Parse, needed: LangItem.ParseError, by: LangUse.Parse),
         (given: LangItem.Parse, needed: LangItem.ParseNumber, by: LangUse.Parse),
     ]
-    for (given, needed, by) in &listed {
+    for (given:, needed:, by:) in &listed {
         if let given = resolver.program.lang.get(*given) {
             let at = resolver.program.def_location(given)
             match lang_def(resolver, *needed, *by, at) {
@@ -198,7 +198,7 @@ fn is_lang_trait(resolver: &mut Resolver, item: LangItem, def: Id[Def]) -> Resul
     }
     let stated = Vec.from_slice(resolver.program.heap, resolver.program.lang_shapes.items(item))
     if stated.is_empty() {
-        for (key, value: _) in &resolver.program.trait_items {
+        for (key:, ..) in &resolver.program.trait_items {
             if key.def == def {
                 return false
             }
@@ -208,9 +208,7 @@ fn is_lang_trait(resolver: &mut Resolver, item: LangItem, def: Id[Def]) -> Resul
     for declared in &stated {
         let name = resolver.program.lang_shapes.text(declared.name)
         let name = resolver.program.symbols.find(name) else { return false }
-        let found = resolver.program.trait_items.get(&MemberKey(def: def, name: name)) else {
-            return false
-        }
+        let found = resolver.program.trait_items.get(&MemberKey(def:, name:)) else { return false }
         let found = *found
         if resolver.program.defs[found].kind != declared.kind() {
             return false
@@ -240,7 +238,7 @@ fn is_lang_trait(resolver: &mut Resolver, item: LangItem, def: Id[Def]) -> Resul
     }
     // A number has an operator's trait with no impl, which would state any other item.
     let program = &*resolver.program
-    for (key, value: found) in &program.trait_items {
+    for (key:, value: found) in &program.trait_items {
         if key.def == def && !program.has_default(*found) {
             let name = program.symbols.text(key.name)
             if !stated.iter().any(|known| program.lang_shapes.text(known.name) == name) {
@@ -260,7 +258,7 @@ fn is_runtime_typed(
     def: Id[Def],
     signature: Signature,
 ) -> bool {
-    let usize_ty = resolver.intern(TyKind.Int(ty: IntType.Usize))
+    let usize_ty = resolver.intern(TyKind.Int(IntType.Usize))
     let bytes = bytes_ptr(resolver)
     let program = &*resolver.program
     let params = program.ty_lists.get(signature.params)
@@ -270,8 +268,8 @@ fn is_runtime_typed(
     let state = params[0]
     let rest = &params[1..params.len()]
     let is_state = match program.types[state] {
-        TyKind.Ptr(mutability: Mutability.Mutable, pointee) => match program.types[pointee] {
-            TyKind.Adt(def, args) => program.defs[def].kind == DefKind.Struct && args == NO_ARGS,
+        TyKind.Ptr(mutability: Mutability.Mutable, pointee:) => match program.types[pointee] {
+            TyKind.Adt(def:, args:) => program.defs[def].kind == DefKind.Struct && args == NO_ARGS,
             _ => false,
         },
         _ => false,
@@ -321,7 +319,7 @@ fn is_box_get(
     let param = items[0]
     let is_of_box = match lent_as(program, param, mutability) {
         Some(ty) => match program.types[ty] {
-            TyKind.Adt(def, args) => {
+            TyKind.Adt(def:, args:) => {
                 let args = program.args.get(args)
                 def == boxed &&
                     args.len() == 2 &&
@@ -336,7 +334,7 @@ fn is_box_get(
         signature.safety == Safety.Safe &&
         is_of_box &&
         (match lent_as(program, signature.ret, mutability) {
-            Some(ty) => is_param_arg(program, Arg.Ty(ty: ty), 0) && is_unsized(program, ty),
+            Some(ty) => is_param_arg(program, Arg.Ty(ty), 0) && is_unsized(program, ty),
             None => false,
         })
 }
@@ -351,7 +349,7 @@ fn is_assert_at(resolver: &Resolver, item: LangItem, def: Id[Def], signature: Si
         signature.safety == Safety.Safe &&
         params.len() == 3 &&
         program.is_lang_ty(item, params[0], program.lang_shapes.known().text) &&
-        program.is_lang_ty(item, params[1], LangTy.Param(nth: 0)) &&
+        program.is_lang_ty(item, params[1], LangTy.Param(0)) &&
         params[2] == params[1] &&
         program.is_lang_ty(item, signature.ret, LangTy.Unit)
 }
@@ -359,7 +357,7 @@ fn is_assert_at(resolver: &Resolver, item: LangItem, def: Id[Def], signature: Si
 /// What `ty` refers to, where it is a reference of `mutability`.
 fn lent_as(program: &Program, ty: Id[TyKind], mutability: Mutability) -> Option[Id[TyKind]] {
     match program.types[ty] {
-        TyKind.Ref(mutability: found, pointee) => (found == mutability).then(|| pointee),
+        TyKind.Ref(mutability: found, pointee:) => (found == mutability).then(|| pointee),
         _ => None,
     }
 }
@@ -371,7 +369,7 @@ fn is_param_arg(program: &Program, arg: Arg, nth: usize) -> bool {
             TyKind.Param(param) => param.index == nth,
             _ => false,
         },
-        Arg.Value(value: _) => false,
+        Arg.Value(..) => false,
     }
 }
 
@@ -418,13 +416,13 @@ fn is_plain_fn(
 
 /// `*mut u8`, which the heap gives and takes.
 pub fn bytes_ptr(resolver: &mut Resolver) -> Id[TyKind] {
-    let u8_ty = resolver.intern(TyKind.Int(ty: U8))
+    let u8_ty = resolver.intern(TyKind.Int(U8))
     resolver.intern(TyKind.Ptr(mutability: Mutability.Mutable, pointee: u8_ty))
 }
 
 /// `*mut u64`, which an atomic operation and a lock take.
 pub fn word_ptr(resolver: &mut Resolver) -> Id[TyKind] {
-    let word = resolver.intern(TyKind.Int(ty: U64))
+    let word = resolver.intern(TyKind.Int(U64))
     resolver.intern(TyKind.Ptr(mutability: Mutability.Mutable, pointee: word))
 }
 

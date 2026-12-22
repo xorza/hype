@@ -17,11 +17,11 @@ src/main.hype:7:1: error: `@cold` hints how fast a function should be, and stand
 @cold enum Rare { A }
 ^^^^^
 src/main.hype:8:12: error: `@cold` hints how fast a function should be, and stands on one with a body
-enum Few { @cold A, B { @inline a: i32 } }
+enum Few { @cold A, B(@inline a: i32) }
            ^^^^^
-src/main.hype:8:25: error: `@inline` hints how fast a function should be, and stands on one with a body
-enum Few { @cold A, B { @inline a: i32 } }
-                        ^^^^^^^
+src/main.hype:8:23: error: `@inline` hints how fast a function should be, and stands on one with a body
+enum Few { @cold A, B(@inline a: i32) }
+                      ^^^^^^^
 src/main.hype:9:1: error: `@inline` hints how fast a function should be, and stands on one with a body
 @inline trait Swift {
 ^^^^^^^

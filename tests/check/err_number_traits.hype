@@ -36,11 +36,11 @@ trait Rem[Rhs] {
 }
 
 @lang(option)
-enum Option[T] { Some { value: T }, None }
+enum Option[T] { Some(value: T), None }
 @lang(result)
-enum Result[T, E] { Ok { value: T }, Err { error: E } }
+enum Result[T, E] { Ok(value: T), Err(error: E) }
 @lang(parse_error)
-enum ParseError { Empty, NotANumber { at: usize }, OutOfRange }
+enum ParseError { Empty, NotANumber(at: usize), OutOfRange }
 @lang(parse)
 trait Parse {
     type Error

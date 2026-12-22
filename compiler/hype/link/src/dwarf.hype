@@ -156,7 +156,7 @@ fn abbreviation(
     file.put_uleb(kind)
     file.put_uleb(tag)
     file.put_u8(has_children)
-    for (name, form) in attributes {
+    for (name:, form:) in attributes {
         file.put_uleb(*name)
         file.put_uleb(*form)
     }
@@ -185,7 +185,7 @@ fn unit(heap: Heap, object: &Object, text: usize) -> File {
     file.put_u64(text)
     file.put_u32(object.code_len())
 
-    for (function, rows) in object.functions_with_rows() {
+    for (function:, rows:) in object.functions_with_rows() {
         let place = rows[0].place
         file.put_uleb(if place.is_some() { FUNCTION } else { RUNTIME_FUNCTION })
         file.put_text(object.text(function.name))
@@ -268,7 +268,7 @@ fn line_program(object: &Object, text: usize, file: &mut File) {
         // Code of no file has the line 0, and any file.
         let to = match row.place {
             Some(place) => (source: place.source.index(), line: place.line, col: place.col),
-            None => (source: source, line: 0, col: 0),
+            None => (source:, line: 0, col: 0),
         }
         if to.source != source {
             file.put_u8(DW_LNS_SET_FILE)

@@ -919,8 +919,17 @@ impl<'a> Parser<'a> {
             return self.comptime(Body::Fields);
         }
         let name = self.postfix();
-        self.expect(T::Colon);
-        let value = self.expression();
+        let is_short = self.ast.node(name) == Node::Name
+            && self.at(T::Colon)
+            && matches!(self.nth(1), T::Comma | T::RBrace | T::Newline);
+        let value = if is_short {
+            let value = self.finish(start, Node::Name);
+            self.bump();
+            value
+        } else {
+            self.expect(T::Colon);
+            self.expression()
+        };
         self.finish(start, Node::FieldValue { name, value })
     }
 
@@ -939,7 +948,10 @@ impl<'a> Parser<'a> {
         let Some(name) = self.name() else {
             return self.finish(start, Node::Error);
         };
-        let fields = if self.at(T::LBrace) {
+        let fields = if self.eat(T::LParen) {
+            self.comma_list(T::RParen, Self::member)
+        } else if self.at(T::LBrace) {
+            self.error(SyntaxErrorKind::VariantInBraces);
             self.brace_list(Self::member)
         } else {
             NodeList::EMPTY

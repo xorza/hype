@@ -8,7 +8,7 @@ Unit()
 true
 true
 false
-Circle(r: 2.0) Rect(min: Vec2(x: 1.0, y: 2.0), side: 3) Empty Only(tag: a)
+Circle(2.0) Rect(min: Vec2(x: 1.0, y: 2.0), side: 3) Empty Only(a)
 Named(name: n, of: Rect(min: Vec2(x: 1.0, y: 2.0), side: 3))
 true
 false

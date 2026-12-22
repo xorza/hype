@@ -31,11 +31,11 @@ pub fn result_variants(program: &Program) -> (first: usize, second: usize) {
 pub fn adt_fields(program: &Program, def: Id[Def]) -> Option[Run] {
     match program.defs[def].kind {
         DefKind.Struct => match &program.struct_fields[def] {
-            Lazy.Done(value: Ok(fields)) => Some(*fields),
+            Lazy.Done(Ok(fields)) => Some(*fields),
             _ => None,
         },
         DefKind.Enum => match &program.enum_variants[def] {
-            Lazy.Done(value: Ok(run)) => {
+            Lazy.Done(Ok(run)) => {
                 let variants = items_of(program.variants.as_slice(), *run)
                 Some(match (first: variants.first(), last: variants.last()) {
                     (first: Some(first), last: Some(last)) => Run.new(
@@ -55,7 +55,7 @@ pub fn adt_fields(program: &Program, def: Id[Def]) -> Option[Run] {
 pub fn field_count(program: &Program, ty: Id[TyKind]) -> usize {
     match program.types[ty] {
         TyKind.Tuple(fields) => program.tuples.get(fields).len(),
-        TyKind.Closure(closure: _) => match program.types[captures(program, ty)] {
+        TyKind.Closure(..) => match program.types[captures(program, ty)] {
             TyKind.Tuple(fields) => program.tuples.get(fields).len(),
             _ => 0,
         },
@@ -71,7 +71,7 @@ pub fn field_count(program: &Program, ty: Id[TyKind]) -> usize {
 pub fn field_ty(program: &Program, ty: Id[TyKind], field: usize) -> Id[TyKind] {
     match program.types[ty] {
         TyKind.Tuple(fields) => program.tuples.get(fields)[field].ty,
-        TyKind.Closure(closure: _) => field_ty(program, captures(program, ty), field),
+        TyKind.Closure(..) => field_ty(program, captures(program, ty), field),
         _ => adt_field_ty(program, ty, field),
     }
 }
@@ -95,7 +95,7 @@ pub fn variant_field_index(
     field: usize,
 ) -> usize {
     let def = match program.types[ty] {
-        TyKind.Adt(def, args: _) => def,
+        TyKind.Adt(def:, ..) => def,
         _ => { panic("a variant is an enum's") },
     }
     let all = adt_fields(program, def) else { panic("an enum whose variants are read") }
@@ -114,7 +114,7 @@ pub fn adt_field_ty(program: &Program, ty: Id[TyKind], field: usize) -> Id[TyKin
 /// derived or of an enum, `ty`'s, as declared.
 pub fn declared_field_ty(program: &Program, ty: Id[TyKind], field: usize) -> Id[TyKind] {
     let def = match program.types[ty] {
-        TyKind.Adt(def, args: _) => def,
+        TyKind.Adt(def:, ..) => def,
         _ => { panic("a field is a struct's, an enum's or a tuple's") },
     }
     let fields = adt_fields(program, def) else { panic("a field of a type whose fields are read") }
@@ -124,7 +124,7 @@ pub fn declared_field_ty(program: &Program, ty: Id[TyKind], field: usize) -> Id[
 /// The run of `fields` of a struct, `ty`, whose fields are read.
 fn struct_run(program: &Program, ty: Id[TyKind]) -> Run {
     let def = match program.types[ty] {
-        TyKind.Adt(def, args: _) => def,
+        TyKind.Adt(def:, ..) => def,
         _ => { panic("a field is a struct's or a tuple's") },
     }
     let def = match program.shapes.get(&ty) {
@@ -132,7 +132,7 @@ fn struct_run(program: &Program, ty: Id[TyKind]) -> Run {
         None => def,
     }
     match program.struct_fields[def] {
-        Lazy.Done(value: Ok(fields)) => fields,
+        Lazy.Done(Ok(fields)) => fields,
         _ => panic("a field is of a struct whose fields are read"),
     }
 }
@@ -140,7 +140,7 @@ fn struct_run(program: &Program, ty: Id[TyKind]) -> Run {
 /// The variants of an enum, `ty`, whose variants are read.
 pub fn variants_of(program: &Program, ty: Id[TyKind]) -> &[Variant] {
     let def = match program.types[ty] {
-        TyKind.Adt(def, args: _) => def,
+        TyKind.Adt(def:, ..) => def,
         _ => { panic("a variant is an enum's") },
     }
     variants(program, def)
@@ -149,7 +149,7 @@ pub fn variants_of(program: &Program, ty: Id[TyKind]) -> &[Variant] {
 /// The variants of the enum `def`, whose variants are read.
 pub fn variants(program: &Program, def: Id[Def]) -> &[Variant] {
     let run = match program.enum_variants[def] {
-        Lazy.Done(value: Ok(variants)) => variants,
+        Lazy.Done(Ok(variants)) => variants,
         _ => panic("a variant is of an enum whose variants are read"),
     }
     items_of(program.variants.as_slice(), run)
@@ -173,7 +173,7 @@ pub fn variant_symbol(program: &Program, ty: Id[TyKind], variant: usize) -> Id[S
 /// Whether a type is an enum.
 pub fn is_enum(program: &Program, ty: Id[TyKind]) -> bool {
     match program.types[ty] {
-        TyKind.Adt(def, args: _) => program.defs[def].kind == DefKind.Enum,
+        TyKind.Adt(def:, ..) => program.defs[def].kind == DefKind.Enum,
         _ => false,
     }
 }
@@ -181,9 +181,9 @@ pub fn is_enum(program: &Program, ty: Id[TyKind]) -> bool {
 /// Whether `ty` is `Option[inner]`.
 pub fn is_option_of(program: &Program, ty: Id[TyKind], inner: Id[TyKind]) -> bool {
     match program.types[ty] {
-        TyKind.Adt(def, args) => {
+        TyKind.Adt(def:, args:) => {
             program.lang.get(LangItem.OptionTy) == Some(def) &&
-                program.args.get(args) == &[Arg.Ty(ty: inner)]
+                program.args.get(args) == &[Arg.Ty(inner)]
         },
         _ => false,
     }
@@ -208,7 +208,7 @@ pub fn field_name(program: &Program, ty: Id[TyKind], field: usize) -> &Str {
 pub fn field_symbol(program: &Program, ty: Id[TyKind], field: usize) -> Id[Str] {
     match program.types[ty] {
         TyKind.Tuple(fields) => program.tuples.get(fields)[field].name,
-        TyKind.Closure(closure: _) => field_symbol(program, captures(program, ty), field),
+        TyKind.Closure(..) => field_symbol(program, captures(program, ty), field),
         _ => adt.field(program, ty, field).name,
     }
 }

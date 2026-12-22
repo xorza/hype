@@ -81,7 +81,7 @@ fn ends(heap: Heap) {
     say("ends")
     mut v = Vec.new(heap)
     for n in 1_i64..8 {
-        v.push(Loud(n: n))
+        v.push(Loud(n:))
     }
     v.pop().drop()
     say("first of a list given away")
@@ -125,7 +125,7 @@ fn counted(heap: Heap) {
     mut asked = 0_i64
     mut held = 0_i64
     {
-        let alloc = Counted(asked: &mut asked, held: &mut held, heap: heap)
+        let alloc = Counted(asked: &mut asked, held: &mut held, heap:)
         mut v = Vec.new(&alloc)
         // None is asked for before the first value, and the room doubles: 4, 8, 16.
         say(unsafe { *alloc.asked })
@@ -142,7 +142,7 @@ fn counted(heap: Heap) {
     say(held)
     asked = 0
     {
-        let alloc = Counted(asked: &mut asked, held: &mut held, heap: heap)
+        let alloc = Counted(asked: &mut asked, held: &mut held, heap:)
         let arena = Arena.new(&alloc)
         mut a = Vec.new(&arena)
         mut b = Vec.new(&arena)

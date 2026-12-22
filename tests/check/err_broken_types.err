@@ -10,24 +10,24 @@ enum Same { A, A }
 src/main.hype:19:13: note: declared here
 enum Same { A, A }
             ^
-src/main.hype:23:17: error: a variant's fields are seen wherever its enum is, and take no `pub`
-enum Seen { A { pub n: i32 }, B }
-                ^^^^^^^^^^
-src/main.hype:51:27: error: `y` is not declared
-enum Message { Move { to: y }, Turn { side: y }, Stop }
-                          ^
-src/main.hype:51:45: error: `y` is not declared
-enum Message { Move { to: y }, Turn { side: y }, Stop }
-                                            ^
-src/main.hype:60:52: error: the field `y` is missing
-fn under(m: &Message) { match m { Message.Move(to: Point(x: true, z)) => { }, _ => { } } }
-                                                   ^^^^^^^^^^^^^^^^^
-src/main.hype:60:61: error: expected `i32`, found `bool`
-fn under(m: &Message) { match m { Message.Move(to: Point(x: true, z)) => { }, _ => { } } }
-                                                            ^^^^
-src/main.hype:60:67: error: `Point` has no field `z`
-fn under(m: &Message) { match m { Message.Move(to: Point(x: true, z)) => { }, _ => { } } }
-                                                                  ^
+src/main.hype:23:15: error: a variant's fields are seen wherever its enum is, and take no `pub`
+enum Seen { A(pub n: i32), B }
+              ^^^^^^^^^^
+src/main.hype:51:25: error: `y` is not declared
+enum Message { Move(to: y), Turn(side: y), Stop }
+                        ^
+src/main.hype:51:40: error: `y` is not declared
+enum Message { Move(to: y), Turn(side: y), Stop }
+                                       ^
+src/main.hype:60:48: error: the field `y` is missing
+fn under(m: &Message) { match m { Message.Move(Point(x: true, z:)) => { }, _ => { } } }
+                                               ^^^^^^^^^^^^^^^^^^
+src/main.hype:60:57: error: expected `i32`, found `bool`
+fn under(m: &Message) { match m { Message.Move(Point(x: true, z:)) => { }, _ => { } } }
+                                                        ^^^^
+src/main.hype:60:63: error: `Point` has no field `z`
+fn under(m: &Message) { match m { Message.Move(Point(x: true, z:)) => { }, _ => { } } }
+                                                              ^
 src/main.hype:65:43: error: `self` is a method's first parameter, and a `Self`, a `&Self` or a `&mut Self`
 impl[T: Named] Named for &T { fn id(self: &usize) -> i32 { 1 } }
                                           ^^^^^^

@@ -2,20 +2,20 @@ struct Point { x: i32, y: i32 }
 struct Pack { weight: u32 }
 
 enum Shape {
-    Circle { r: f32 },
-    Rect { w: f32, h: f32 },
+    Circle(r: f32),
+    Rect(w: f32, h: f32),
     Empty,
 }
 
-enum Message { Quit, Move { to: Point }, Carry { pack: Pack } }
+enum Message { Quit, Move(to: Point), Carry(pack: Pack) }
 
 // Each form of a pattern, in `let` and in `match`.
 fn forms(point: Point, n: i32, flag: bool, x: f64) -> i32 {
     let p = point.x
     mut q = point.y
     q += p
-    let Point(x: px, y: _) = point
-    let (min: lo, max) = (max: 2_i32, min: 1_i32)
+    let Point(x: px, ..) = point
+    let (min: lo, max:) = (max: 2_i32, min: 1_i32)
     let a = match n {
         0 => 1_i32,
         -1 | 1 => 2,
@@ -24,16 +24,16 @@ fn forms(point: Point, n: i32, flag: bool, x: f64) -> i32 {
     let b = match flag { true => 1_i32, false => 0 }
     let c = match x { 0.5 => 1_i32, _ => 0 }
     let d = match point {
-        Point(x: 0, y) => y,
-        Point(x, y: 0) | Point(x, y: 1) => x,
-        Point(x: _, y: _) => 0,
+        Point(x: 0, y:) => y,
+        Point(x:, y: 0) | Point(x:, y: 1) => x,
+        Point(..) => 0,
     }
-    let e = match (flag: flag, n: n) {
+    let e = match (flag:, n:) {
         (flag: true, n: mut m) => {
             m += 1
             m
         },
-        (n, flag: false) => n,
+        (n:, flag: false) => n,
     }
     q + px + lo + max + a + b + c + d + e
 }
@@ -41,8 +41,8 @@ fn forms(point: Point, n: i32, flag: bool, x: f64) -> i32 {
 fn shapes(shape: Shape) -> f32 {
     match shape {
         Shape.Circle(r) => r,
-        Shape.Rect(w: 0.0, h) | Shape.Rect(w: h, h: 0.0) => h,
-        Shape.Rect(w, h) => w * h,
+        Shape.Rect(w: 0.0, h:) | Shape.Rect(w: h, h: 0.0) => h,
+        Shape.Rect(w:, h:) => w * h,
         Shape.Empty => 0.0,
     }
 }
@@ -51,12 +51,12 @@ fn shapes(shape: Shape) -> f32 {
 // read from the place.
 fn messages(message: Message) -> u32 {
     let moved = match message {
-        Message.Move(to: Point(x, y: _)) => x,
+        Message.Move(Point(x:, ..)) => x,
         _ => 0,
     }
     let weight = match message.move() {
         Message.Carry(pack) => pack.weight,
-        Message.Move(to: _) | Message.Quit => 0,
+        Message.Move(..) | Message.Quit => 0,
     }
     weight
 }
@@ -64,10 +64,10 @@ fn messages(message: Message) -> u32 {
 // What a reference leads to is bound as references to its parts, a `&` past a `&`.
 fn lent(message: &mut Message, inner: &(a: &mut Point, n: i32)) -> &i32 {
     match message {
-        Message.Move(to: Point(x, y: 0 | 1)) => { *x = 2 },
+        Message.Move(Point(x:, y: 0 | 1)) => { *x = 2 },
         Message.Carry(pack) => { pack.weight = 1 },
         _ => {},
     }
-    let (a: Point(x, y: _), n: _) = inner
+    let (a: Point(x:, ..), ..) = inner
     x
 }

@@ -41,8 +41,8 @@ src/main.hype:85:5: note: found in the instance `forms[Vec2]`
     forms(&v)
     ^^^^^^^^^
 src/main.hype:27:18: error: the compiler does not check this yet
-    comptime for (a, b) in T.fields { }
-                 ^^^^^^
+    comptime for (a:, b:) in T.fields { }
+                 ^^^^^^^^
 src/main.hype:85:5: note: found in the instance `forms[Vec2]`
     forms(&v)
     ^^^^^^^^^
@@ -106,7 +106,7 @@ src/main.hype:43:23: error: expected a value
 src/main.hype:85:5: note: found in the instance `forms[Vec2]`
     forms(&v)
     ^^^^^^^^^
-src/main.hype:47:46: error: a variant of a type has no `type`: `name` and `fields` are read of one
+src/main.hype:47:46: error: a variant of a type has no `type`: `name`, `fields` and `has_one_field` are read of one
     comptime for v in E.variants { let a = v.type }
                                              ^^^^
 src/main.hype:86:5: note: found in the instance `of_enum[Shape]`
@@ -163,12 +163,21 @@ src/private.hype:5:45: error: `.move()` and `.drop()` end a place, and this one 
 src/private.hype:15:5: note: found in the instance `set[Shut]`
     set(&mut a, shut())
     ^^^^^^^^^^^^^^^^^^^
-src/private.hype:8:50: error: `f.name` is private to its module
+src/private.hype:8:50: error: the field `own` is private to its module
     comptime for f in T.fields { let a = x.field(f.name) }
                                                  ^^^^^^
 src/shapes.hype:1:34: note: declared here
 pub struct Shut { pub open: i32, own: i32, held: Held }
                                  ^^^
+src/private.hype:16:5: note: found in the instance `by_name[Shut]`
+    by_name(&a)
+    ^^^^^^^^^^^
+src/private.hype:8:50: error: the field `held` is private to its module
+    comptime for f in T.fields { let a = x.field(f.name) }
+                                                 ^^^^^^
+src/shapes.hype:1:44: note: declared here
+pub struct Shut { pub open: i32, own: i32, held: Held }
+                                           ^^^^
 src/private.hype:16:5: note: found in the instance `by_name[Shut]`
     by_name(&a)
     ^^^^^^^^^^^
@@ -190,7 +199,7 @@ src/private.hype:23:25: error: the field `held` is missing
 src/private.hype:25:6: note: found in the instance `Zero.made[Shut]`
 impl Zero for Shut { }
      ^^^^
-src/private.hype:23:93: error: `f.name` is private to its module
+src/private.hype:23:93: error: the field `own` is private to its module
     fn made() -> Self { Self(comptime for f in Self.fields { comptime if f.type.is_number { f.name: 0 } }) }
                                                                                             ^^^^^^
 src/shapes.hype:1:34: note: declared here
@@ -199,7 +208,7 @@ pub struct Shut { pub open: i32, own: i32, held: Held }
 src/private.hype:25:6: note: found in the instance `Zero.made[Shut]`
 impl Zero for Shut { }
      ^^^^
-src/private.hype:31:73: error: `g.name` is private to its module
+src/private.hype:31:73: error: the field `n` is private to its module
             comptime for g in f.type.fields { let b = self.get(f).field(g.name) }
                                                                         ^^^^^^
 src/shapes.hype:6:19: note: declared here

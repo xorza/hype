@@ -16,15 +16,16 @@ false
 Sums sums
 its own
 the bound's
-Dot
-Circle
+Dot false
+Circle true
+Rect false
 true
 false
 7
 1
-Some(value: 127)
+Some(127)
 None
-Some(value: 2.0)
+Some(2.0)
 7
 copied
 no more

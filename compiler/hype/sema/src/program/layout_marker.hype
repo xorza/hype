@@ -29,7 +29,7 @@ impl LayoutMarker {
             } else {
                 LayoutMarker.Other
             },
-            Node.Call(callee, args) => {
+            Node.Call(callee:, args:) => {
                 let args = ast.list(args)
                 if !is_name(ast, text, callee, "layout") {
                     LayoutMarker.Other

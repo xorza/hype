@@ -16,7 +16,7 @@ pub struct Units {
 impl Units {
     /// Those of `bytes`, which are UTF-8 or of a `Utf8Writer`.
     pub fn new(bytes: &[u8]) -> Units {
-        Units(bytes: bytes, at: 0, second: 0)
+        Units(bytes:, at: 0, second: 0)
     }
 
     /// Whether the unit read last is the first of a character's two.
@@ -79,7 +79,7 @@ pub struct Utf8Writer {
 impl Utf8Writer {
     /// There is room from `next` on for three bytes a unit.
     pub unsafe fn new(next: *mut u8) -> Utf8Writer {
-        Utf8Writer(next: next, len: 0, first: 0)
+        Utf8Writer(next:, len: 0, first: 0)
     }
 
     pub fn put(self: &mut Self, unit: u16) {

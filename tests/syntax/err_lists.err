@@ -5,11 +5,14 @@ err_lists.hype:4:6: error: expected `:`, found the end of the line
     c
      ^
 err_lists.hype:7:12: error: expected `,` or `}`, found a name
-enum E { A B, C { x: i32 y: i32 } }
+enum E { A B, C(x: i32 y: i32), D { x: i32, y: i32 }, F }
            ^
-err_lists.hype:7:26: error: expected `,` or `}`, found a name
-enum E { A B, C { x: i32 y: i32 } }
-                         ^
+err_lists.hype:7:24: error: expected `,` or `)`, found a name
+enum E { A B, C(x: i32 y: i32), D { x: i32, y: i32 }, F }
+                       ^
+err_lists.hype:7:35: error: the fields of a variant stand in parentheses, as `Circle(r: f32)`
+enum E { A B, C(x: i32 y: i32), D { x: i32, y: i32 }, F }
+                                  ^
 err_lists.hype:11:15: error: expected `,` or `}`, found the end of the line
         1 => a
               ^
@@ -19,10 +22,16 @@ err_lists.hype:13:10: error: expected `=>`, found the end of the line
 err_lists.hype:15:22: error: expected `,` or `}`, found `comptime`
     match x { 1 => a comptime if A { b } }
                      ^^^^^^^^
-err_lists.hype:19:34: error: `...` is the last parameter
+err_lists.hype:21:15: error: expected an expression, found `+`
+    f(a: , b: +)
+              ^
+err_lists.hype:21:16: error: expected an expression, found `)`
+    f(a: , b: +)
+               ^
+err_lists.hype:25:34: error: `...` is the last parameter
 unsafe extern fn open(path: *u8, ..., flags: i32) -> i32
                                  ^^^
-err_lists.hype:20:24: error: `...` is the last parameter
+err_lists.hype:26:24: error: `...` is the last parameter
 unsafe extern fn twice(..., ...)
                        ^^^
 
@@ -47,6 +56,15 @@ File
             FieldDecl visibility=Private
               name: Name x
               ty: Name i32
+        Variant name=D
+          fields:
+            FieldDecl visibility=Private
+              name: Name x
+              ty: Name i32
+            FieldDecl visibility=Private
+              name: Name y
+              ty: Name i32
+        Variant name=F
     Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=f
       body: Block
         statements:
@@ -68,6 +86,25 @@ File
               Arm
                 pattern: Int 1
                 value: Name a
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=g
+      body: Block
+        statements:
+          Let
+            pattern: Tuple
+              fields:
+                Rest ..
+                Labeled name=a
+                  value: Name a
+            value: Name x
+          Call
+            callee: Name f
+            args:
+              Labeled name=a
+                value: Name a
+              Labeled name=b
+                value: Binary op=Add
+                  lhs: Error +
+                  rhs: Error )
     Fn visibility=Private asyncness=Plain safety=Unsafe linkage=Extern name=open
       params:
         Param mutability=Shared name=path

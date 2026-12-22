@@ -292,13 +292,23 @@ impl Parser<'_> {
 
     /// `name: value` or a plain expression: an argument, or a field of a tuple.
     fn argument(&mut self) -> NodeId {
+        let start = self.pos;
+        if self.at(T::DotDot) && matches!(self.nth(1), T::Comma | T::RParen) {
+            self.bump();
+            return self.finish(start, Node::Rest);
+        }
         if !(self.at(T::Ident) && self.nth(1) == T::Colon) {
             return self.expression();
         }
-        let start = self.pos;
         let name = self.bump();
-        self.bump();
-        let value = self.expression();
+        let value = if matches!(self.nth(1), T::Comma | T::RParen) {
+            let value = self.finish(start, Node::Name);
+            self.bump();
+            value
+        } else {
+            self.bump();
+            self.expression()
+        };
         self.finish(start, Node::Labeled { name, value })
     }
 
@@ -491,7 +501,7 @@ impl Parser<'_> {
         }
         let fields = self.comma_list(T::RParen, Self::argument);
         let node = match *self.ast.list(fields) {
-            [inner] if !matches!(self.ast.node(inner), Node::Labeled { .. }) => {
+            [inner] if !matches!(self.ast.node(inner), Node::Labeled { .. } | Node::Rest) => {
                 Node::Paren { inner }
             }
             _ => Node::Tuple { fields },

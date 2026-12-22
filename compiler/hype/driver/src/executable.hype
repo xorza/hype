@@ -28,11 +28,7 @@ use target.platform.{Os, Target}
 pub enum DebugInfo { Keep, Strip }
 
 /// Why a program with nothing wrong is no executable.
-enum BuildError {
-    Codegen { cause: CodegenError },
-    Link { cause: LinkError },
-    Output { cause: IoError },
-}
+enum BuildError { Codegen(cause: CodegenError), Link(cause: LinkError), Output(cause: IoError) }
 
 /// Where an executable goes when no path is named: `build/<target>/<name>` in the package's
 /// folder, `name` the package's part of the name its manifest declares. Windows runs no file whose
@@ -79,10 +75,10 @@ fn written(
             }
             match object.link(heap, program.target, pdb_name.as_str()) {
                 Ok(linked) => linked.move(),
-                Err(cause) => fail BuildError.Link(cause: cause),
+                Err(cause) => fail BuildError.Link(cause),
             }
         },
-        Err(cause) => fail BuildError.Codegen(cause: cause),
+        Err(cause) => fail BuildError.Codegen(cause),
     }
     let folder = path.parent(output).unwrap_or("")
     output_of(make_folders(folder))?
@@ -94,7 +90,7 @@ fn written(
     // runs.
     match Fs.remove(output) {
         Ok(_) | Err(IoError.NotFound) => { },
-        Err(cause) => fail BuildError.Output(cause: cause.move()),
+        Err(cause) => fail BuildError.Output(cause.move()),
     }
     output_of(write_file(output, linked.executable.as_slice(), OpenMode.WriteProgram))
 }
@@ -104,7 +100,7 @@ fn written(
 pub fn run(heap: Heap, program: &Str, args: &[&Str]) -> Result[u8, String]
         uses impl Processes {
     let shared = Streams.Shared
-    let command = Command(program: program, args: args, folder: None, streams: shared)
+    let command = Command(program:, args:, folder: None, streams: shared)
     let ended = match Child.start(&command) {
         Ok(child) => child.wait(),
         Err(cause) => Err(cause),
@@ -114,7 +110,7 @@ pub fn run(heap: Heap, program: &Str, args: &[&Str]) -> Result[u8, String]
             match ended {
                 // A `main` gives no greater status, and the system does where a program crashes.
                 Ended.Exited(status) => if status <= 0xff { return Ok(u8.from(status)) },
-                Ended.Killed(signal: _) => (),
+                Ended.Killed(..) => (),
             }
             Err(String.from(heap, "error: the program was ended: ${ended}"))
         },
@@ -127,7 +123,7 @@ comptime EXE: &Str = ".exe"
 fn output_of(result: Result[(), IoError]) -> Result[(), BuildError] {
     match result {
         Ok(_) => Ok(()),
-        Err(cause) => Err(BuildError.Output(cause: cause.move())),
+        Err(cause) => Err(BuildError.Output(cause.move())),
     }
 }
 

@@ -9,37 +9,37 @@ use std.string.String
 use std.vec.Vec
 
 pub enum LoadError {
-    Io { path: String, cause: IoError },
+    Io(path: String, cause: IoError),
     /// A file or a folder whose name no module path can hold.
-    NoName { path: String },
-    Source { path: String, cause: SourceError },
+    NoName(path: String),
+    Source(path: String, cause: SourceError),
     /// Folders under `src` nested past the bound, as a link to a folder above itself makes them.
-    TooDeep { path: String },
+    TooDeep(path: String),
     /// Packages that depend on each other: each folder depends on the next, and the last is
     /// the first again. `manifest` is the first one's.
-    Cycle { manifest: String, folders: Vec[String] },
+    Cycle(manifest: String, folders: Vec[String]),
     /// A workspace whose file has errors: `report` is them, as they print.
-    Workspace { report: String },
+    Workspace(report: String),
     /// A member that a link leads to, or that lies in a workspace nearer to it.
-    StrayMember { workspace: String, member: String },
+    StrayMember(workspace: String, member: String),
     /// A workspace with no program to build.
-    NoProgram { workspace: String },
+    NoProgram(workspace: String),
     /// A workspace with more than one, where one is asked for.
-    SeveralPrograms { workspace: String, programs: Vec[String] },
+    SeveralPrograms(workspace: String, programs: Vec[String]),
 }
 
 impl Show for LoadError {
     fn show(self: &Self, out: &mut Writer) {
         match self {
-            LoadError.Io(path, cause) => out.write("${*path}: error: ${*cause}"),
+            LoadError.Io(path:, cause:) => out.write("${*path}: error: ${*cause}"),
             LoadError.NoName(path) => out.write("${*path}: error: the name is not UTF-8"),
-            LoadError.Source(path, cause: _) => {
+            LoadError.Source(path:, ..) => {
                 out.write("${*path}: error: the file is 4 GiB or larger")
             },
             LoadError.TooDeep(path) => {
                 out.write("${*path}: error: folders are nested too deep")
             },
-            LoadError.Cycle(manifest, folders) => {
+            LoadError.Cycle(manifest:, folders:) => {
                 out.write("${*manifest}: error: the package depends on itself: ")
                 for nth in 0..folders.len() {
                     if nth > 0 {
@@ -51,7 +51,7 @@ impl Show for LoadError {
                 }
             },
             LoadError.Workspace(report) => out.put(report.as_str().trim_end()),
-            LoadError.StrayMember(workspace, member) => {
+            LoadError.StrayMember(workspace:, member:) => {
                 out.write(
                     "${*workspace}: error: the member `${*member}` is behind a link, or in a workspace of its own",
                 )
@@ -59,7 +59,7 @@ impl Show for LoadError {
             LoadError.NoProgram(workspace) => {
                 out.write("${*workspace}: error: no member has a `src/main.hype`")
             },
-            LoadError.SeveralPrograms(workspace, programs) => {
+            LoadError.SeveralPrograms(workspace:, programs:) => {
                 out.write("${*workspace}: error: several members have a program:")
                 for nth in 0..programs.len() {
                     out.put(if nth == 0 { "" } else { "," })

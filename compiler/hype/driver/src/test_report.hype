@@ -12,9 +12,9 @@ use std.vec.Vec
 /// How a test ended.
 pub enum TestEnd {
     /// `output` and `error` are the ends of what it wrote.
-    Ran { ended: Ended, output: Tail, error: Tail },
+    Ran(ended: Ended, output: Tail, error: Tail),
     /// The system did not start it, or lost it.
-    NotRun { cause: IoError },
+    NotRun(cause: IoError),
 }
 
 /// The last bytes a test wrote to a stream: what says why it failed is at the end, and a test
@@ -102,8 +102,8 @@ fn readable(heap: Heap, bytes: &[u8]) -> String {
 
 /// The two statuses a program ends with by itself where something is wrong, as it says: that of a
 /// panic and that of an error.
-comptime PANICKED = Ended.Exited(status: 101)
-comptime FAILED = Ended.Exited(status: 1)
+comptime PANICKED = Ended.Exited(101)
+comptime FAILED = Ended.Exited(1)
 
 pub struct TestReport {
     heap: Heap,
@@ -123,14 +123,7 @@ impl TestReport {
         for _ in 0..names.len() {
             held.push(None)
         }
-        TestReport(
-            heap: heap,
-            names: names.move(),
-            left_out: left_out,
-            held: held.move(),
-            printed: 0,
-            failed: 0,
-        )
+        TestReport(heap:, names: names.move(), left_out:, held: held.move(), printed: 0, failed: 0)
     }
 
     /// Takes the end of the test at a position, and gives what there is to print now.
@@ -138,7 +131,7 @@ impl TestReport {
         let name = &self.names[at]
         mut text = String.new(self.heap)
         match end.move() {
-            TestEnd.Ran(ended, output, error) => if ended == Ended.Exited(status: 0) {
+            TestEnd.Ran(ended:, output:, error:) => if ended == Ended.Exited(0) {
                 text.append("test ${*name} ... ok\n")
             } else {
                 self.failed += 1
@@ -199,8 +192,8 @@ fn passed(heap: Heap) -> TestEnd {
 }
 
 fn exited(heap: Heap, status: u32) -> TestEnd {
-    let ended = Ended.Exited(status: status)
-    TestEnd.Ran(ended: ended, output: Tail.new(heap), error: Tail.new(heap))
+    let ended = Ended.Exited(status)
+    TestEnd.Ran(ended:, output: Tail.new(heap), error: Tail.new(heap))
 }
 
 /// A report of tests with these names.
@@ -216,7 +209,7 @@ fn report_of(heap: Heap, names: &[&Str], left_out: usize) -> TestReport {
 fn a_test_is_printed_once_those_before_it_are(heap: Heap) {
     mut report = report_of(heap, &["a", "b", "c", "d"], 0)
     assert_eq(report.ended(1, passed(heap)).as_str(), "")
-    assert_eq(report.ended(2, TestEnd.NotRun(cause: IoError.NotFound)).as_str(), "")
+    assert_eq(report.ended(2, TestEnd.NotRun(IoError.NotFound)).as_str(), "")
     assert_eq(
         report.ended(0, passed(heap)).as_str(),
         "test a ... ok\ntest b ... ok\ntest c ... failed\n    not run: no such file or folder\n",
@@ -229,10 +222,10 @@ fn a_test_is_printed_once_those_before_it_are(heap: Heap) {
 @test
 fn a_status_no_text_tells_of_is_told(heap: Heap) {
     let cases = [
-        (ended: Ended.Exited(status: 1), told: ""),
-        (ended: Ended.Exited(status: 101), told: ""),
-        (ended: Ended.Exited(status: 3), told: "    ended by status 3\n"),
-        (ended: Ended.Killed(signal: 1), told: "    ended by signal 1\n"),
+        (ended: Ended.Exited(1), told: ""),
+        (ended: Ended.Exited(101), told: ""),
+        (ended: Ended.Exited(3), told: "    ended by status 3\n"),
+        (ended: Ended.Killed(1), told: "    ended by signal 1\n"),
     ]
     for case in &cases {
         mut report = report_of(heap, &["a"], 0)

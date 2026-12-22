@@ -1,9 +1,9 @@
 struct Hidden { x: i32 }
 
 // A variant's payload of a private type in a `pub` enum.
-pub enum Open { Has { hidden: Hidden }, Not }
+pub enum Open { Has(hidden: Hidden), Not }
 
-enum Twice { A, B { x: i32 }, A }
+enum Twice { A, B(x: i32), A }
 
 enum Methods { Go }
 
@@ -11,7 +11,7 @@ impl Methods {
     fn Go() -> Methods { Methods.Go }
 }
 
-enum Pub { Field { pub x: i32 } }
+enum Pub { Field(pub x: i32) }
 
 enum Nothing { }
 
@@ -34,7 +34,7 @@ enum Side { Left, Right }
 
 fn beside(unread: Unread, too: UnreadToo, side: Side) -> i32 {
     match (a: unread.move(), b: too.move(), side: side.move()) {
-        (a: _, b: _, side: Side.Left) => 1,
-        (a: _, b: _, side: Side.Right) => 2,
+        (side: Side.Left, ..) => 1,
+        (side: Side.Right, ..) => 2,
     }
 }

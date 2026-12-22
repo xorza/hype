@@ -34,7 +34,7 @@ pub fn run(heap: Heap, packages: &[PackageTests], left_out: usize, jobs: Option[
     mut names: Vec[String] = Vec.new(heap)
     for package in packages {
         for name in &package.names {
-            tests.push((package: package, name: name.as_str()))
+            tests.push((package:, name: name.as_str()))
             names.push(String.from(heap, name.as_str()))
         }
     }
@@ -52,7 +52,7 @@ pub fn run(heap: Heap, packages: &[PackageTests], left_out: usize, jobs: Option[
             let test = &tests[at]
             let end = match run_test(heap, test.package, test.name, at, &report) {
                 Ok(end) => end.move(),
-                Err(cause) => TestEnd.NotRun(cause: cause),
+                Err(cause) => TestEnd.NotRun(cause),
             }
             // Printed inside the lock, so the lines keep their order.
             report.lock(move |report| print_all(report.ended(at, end.move()).as_str()))
@@ -124,11 +124,11 @@ impl Processes for Scripted {
     }
 
     fn wait(self: &Self, child: ChildFiles) -> Result[Ended, IoError] {
-        Ok(Ended.Exited(status: 0))
+        Ok(Ended.Exited(0))
     }
 
     fn stop(self: &Self, child: ChildFiles) -> Result[Ended, IoError] {
-        Ok(Ended.Killed(signal: 9))
+        Ok(Ended.Killed(9))
     }
 }
 

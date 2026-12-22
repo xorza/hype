@@ -44,7 +44,7 @@ impl[@unsized T] ListPool[T] {
     pub fn push(self: &mut Self, ids: &[Id[T]]) -> IdList[T] {
         let start = u32.from(self.ids.len())
         self.ids.push_all(ids)
-        IdList(start: start, len: u32.from(ids.len()))
+        IdList(start:, len: u32.from(ids.len()))
     }
 
     pub fn get(self: &Self, list: IdList[T]) -> &[Id[T]] {

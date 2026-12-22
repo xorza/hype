@@ -35,11 +35,7 @@ pub struct Pool[P] { pages: P, mark: usize, free: Array[Option[*mut u8], 8] }
 impl[P: Pages] Pool[P] {
     /// A pool that holds no page yet, and writes `mark` at the start of each run.
     pub fn new(pages: P, mark: usize) -> Pool[P] {
-        Pool(
-            pages: pages.move(),
-            mark: mark,
-            free: [None, None, None, None, None, None, None, None],
-        )
+        Pool(pages: pages.move(), mark:, free: [None, None, None, None, None, None, None, None])
     }
 
     /// `size` bytes at a multiple of `align`, or `None` where the pages have no more or

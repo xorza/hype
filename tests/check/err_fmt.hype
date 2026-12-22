@@ -31,7 +31,7 @@ fn values(d: Dull) {
 // It lends its values, so none keeps it past its statement or the function.
 struct Kept { text: Fmt }
 struct Nested { texts: (all: &[Fmt], n: i32) }
-enum Held { Text { value: Fmt } }
+enum Held { Text(value: Fmt) }
 struct Taker { take: &fn(Fmt) }
 
 fn bound(n: i32) {
@@ -53,16 +53,16 @@ pub struct Fmt { pieces: &[Piece] }
 
 @lang(piece)
 pub enum Piece {
-    Text { value: &Str, width: usize },
-    Signed { value: i64, width: usize },
-    Unsigned { value: u64, width: usize },
-    Hex { value: u64, width: usize },
-    F32 { value: f32, width: usize },
-    F64 { value: f64, width: usize },
-    Fixed { value: f64, width: usize, precision: usize },
-    Bool { value: bool, width: usize },
-    Char { value: char, width: usize },
-    Value { value: &dyn Show },
+    Text(value: &Str, width: usize),
+    Signed(value: i64, width: usize),
+    Unsigned(value: u64, width: usize),
+    Hex(value: u64, width: usize),
+    F32(value: f32, width: usize),
+    F64(value: f64, width: usize),
+    Fixed(value: f64, width: usize, precision: usize),
+    Bool(value: bool, width: usize),
+    Char(value: char, width: usize),
+    Value(value: &dyn Show),
 }
 
 @lang(show_piece)

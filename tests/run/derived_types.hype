@@ -50,7 +50,7 @@ impl[T] Columns[T] {
 impl[T] Networked[T] {
     fn new(net_id: u32, value: T) -> Self {
         Self(
-            net_id: net_id,
+            net_id:,
             comptime for f in T.fields {
                 comptime if f.type.is_number {
                     f.name: value.get(f) + 1,
@@ -65,7 +65,7 @@ impl[T] Networked[T] {
     }
 }
 
-enum Shape { Dot, Box { w: f32, h: f32 } }
+enum Shape { Dot, Box(w: f32, h: f32) }
 
 // `Self` in a default is the type of the impl.
 trait Zero {
@@ -97,7 +97,7 @@ fn main(heap: Heap)
     print(cols.hp[2])
     let n = Networked[Player](net_id: 1, dirty: true, hp: 2, pos: Vec2(x: 0.0, y: 0.5), name: "eve")
     print(n.pos.y)
-    let Networked[Player](net_id, dirty, hp, pos, name) = n.move()
+    let Networked[Player](net_id:, dirty:, hp:, pos:, name:) = n.move()
     print(name)
     let p = Vec2(x: 0.0, y: 0.25)
     let m = Numbers[Player](hp: 7, x: &p, y: &p, name: true, count: 1)
@@ -109,7 +109,7 @@ fn main(heap: Heap)
     print("${made.net_id} ${made.dirty} ${made.hp} ${made.pos.y} ${made.name}")
     let shape = Shape.Box(w: 1.5, comptime if 1_i32 > 2 { h: 0.0 } else { h: 2.5 })
     match shape {
-        Shape.Box(w, h) => print("${w} ${h}"),
+        Shape.Box(w:, h:) => print("${w} ${h}"),
         Shape.Dot => { },
     }
     print(Vec2.zero().y)

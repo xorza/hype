@@ -1,7 +1,7 @@
-src/main.hype:16:19: error: this `match` does not cover `Shape.Rect(w: _, h: _)`
+src/main.hype:16:19: error: this `match` does not cover `Shape.Rect(..)`
     let a = match shape {
                   ^^^^^
-src/main.hype:20:19: error: this `match` does not cover `Wrapped.Full(shape: Shape.Rect(w: _, h: _))`
+src/main.hype:20:19: error: this `match` does not cover `Wrapped.Full(Shape.Rect(..))`
     let b = match wrapped {
                   ^^^^^^^
 src/main.hype:25:19: error: this `match` does not cover `3`
@@ -10,7 +10,7 @@ src/main.hype:25:19: error: this `match` does not cover `3`
 src/main.hype:29:19: error: this `match` does not cover `(a: true, b: true)`
     let d = match (a: flag, b: flag) {
                   ^^^^^^^^^^^^^^^^^^
-src/main.hype:34:9: error: a pattern of `let` or `for` matches every value, and this one does not match `Shape.Rect(w: _, h: _)`
+src/main.hype:34:9: error: a pattern of `let` or `for` matches every value, and this one does not match `Shape.Rect(..)`
     let Shape.Circle(r) = Shape.Empty
         ^^^^^^^^^^^^^^^
 src/main.hype:43:9: error: no value reaches this pattern
@@ -23,23 +23,23 @@ src/main.hype:49:9: error: no value reaches this pattern
         _ => 3,
         ^
 src/main.hype:48:9: note: every value it matches is matched here
-        Shape.Rect(w: _, h: _) | Shape.Empty => 2,
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        Shape.Rect(..) | Shape.Empty => 2,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:52:13: error: no value reaches this pattern
         _ | 1 => 1_i32,
             ^
 src/main.hype:52:9: note: every value it matches is matched here
         _ | 1 => 1_i32,
         ^
-src/main.hype:60:26: error: the first side of `|` binds `x`, and this one does not
-        Point(x, y: 0) | Point(x: 0, y) => 1_i32,
-                         ^^^^^^^^^^^^^^
-src/main.hype:60:38: error: this side of `|` binds `y`, and the first does not
-        Point(x, y: 0) | Point(x: 0, y) => 1_i32,
-                                     ^
-src/main.hype:64:36: error: the sides of `|` bind `x` as `mut` and not
-        Point(x, y: 0) | Point(mut x, y: 1) => x,
-                                   ^
+src/main.hype:60:27: error: the first side of `|` binds `x`, and this one does not
+        Point(x:, y: 0) | Point(x: 0, y:) => 1_i32,
+                          ^^^^^^^^^^^^^^^
+src/main.hype:60:39: error: this side of `|` binds `y`, and the first does not
+        Point(x:, y: 0) | Point(x: 0, y:) => 1_i32,
+                                      ^
+src/main.hype:64:40: error: the sides of `|` bind `x` as `mut` and not
+        Point(x:, y: 0) | Point(x: mut x, y: 1) => x,
+                                       ^
 src/main.hype:71:19: error: `x` is already declared
     let (a: x, b: x) = pair
                   ^
@@ -47,119 +47,149 @@ src/main.hype:71:13: note: declared here
     let (a: x, b: x) = pair
             ^
 src/main.hype:72:21: error: `y` is already declared
-    let Point(x: y, y) = point
+    let Point(x: y, y:) = point
                     ^
 src/main.hype:72:18: note: declared here
-    let Point(x: y, y) = point
+    let Point(x: y, y:) = point
                  ^
 src/main.hype:79:9: error: the field `y` is missing
-    let Point(x) = point
-        ^^^^^^^^
-src/main.hype:80:18: error: the field `x` is written twice
-    let Point(x, x: z, y) = point
+    let Point(x:) = point
+        ^^^^^^^^^
+src/main.hype:80:19: error: the field `x` is written twice
+    let Point(x:, x: z, y:) = point
+                  ^
+src/main.hype:81:14: error: each field is written with its name, as `x: 0`, and `x:` is short for `x: x`
+    let (a:, 1) = pair
+             ^
+src/main.hype:82:18: error: `(a: i32, b: i32)` has no field `c`
+    let (a:, b:, c:) = pair
                  ^
-src/main.hype:81:13: error: each field is written with its name, as `x: 0`
-    let (a, 1) = pair
-            ^
-src/main.hype:82:16: error: `(a: i32, b: i32)` has no field `c`
-    let (a, b, c) = pair
-               ^
 src/main.hype:83:9: error: `Point` is no tuple, and this pattern matches one
-    let (x, y) = point
-        ^^^^^^
+    let (x:, y:) = point
+        ^^^^^^^^
 src/main.hype:84:15: error: `Shape` has no variant `Square`
-    let Shape.Square(side) = shape
+    let Shape.Square(side:) = shape
               ^^^^^^
 src/main.hype:85:9: error: `Shape.Empty` has no fields, and is written with no `()`
-    let Shape.Empty(size) = shape
-        ^^^^^^^^^^^^^^^^^
+    let Shape.Empty(size:) = shape
+        ^^^^^^^^^^^^^^^^^^
 src/main.hype:86:9: error: `Shape.Circle` has fields, which a value of it sets, as a struct's
     let Shape.Circle = shape
         ^^^^^^^^^^^^
 src/main.hype:87:18: error: expected `i32`, found a float
-    let Point(x: 1.5, y) = point
+    let Point(x: 1.5, y:) = point
                  ^^^
-src/main.hype:90:23: error: `Pack` is not copyable, and is taken out only of a value given with `.move()`
+src/main.hype:89:15: error: each field is written with its name, as `x: 0`, and `x:` is short for `x: x`
+    let Point(x, y) = point
+              ^
+src/main.hype:89:18: error: each field is written with its name, as `x: 0`, and `x:` is short for `x: x`
+    let Point(x, y) = point
+                 ^
+src/main.hype:90:22: error: a variant of one field is written without its name, as `Some(x)`
+    let Shape.Circle(r:) = shape
+                     ^
+src/main.hype:91:9: error: expected 1 argument, found 2
+    let Shape.Circle(r, ..) = shape
+        ^^^^^^^^^^^^^^^^^^^
+src/main.hype:92:9: error: `Shape.Empty` has no fields, and is written with no `()`
+    let Shape.Empty(..) = shape
+        ^^^^^^^^^^^^^^^
+src/main.hype:94:15: error: `..` stands last, after the fields the pattern names
+    let Point(.., x:) = point
+              ^^
+src/main.hype:95:15: error: `..` stands last, after the fields the pattern names
+    let Point(.., ..) = point
+              ^^
+src/main.hype:96:9: error: `Point` is no tuple, and this pattern matches one
+    let (a:, ..) = point
+        ^^^^^^^^
+src/main.hype:97:28: error: `..` stands for the fields a pattern leaves out, and this is none
+    let size = Point(x: 1, ..)
+                           ^^
+src/main.hype:98:29: error: `..` stands for the fields a pattern leaves out, and this is none
+    let area = Shape.Circle(..)
+                            ^^
+src/main.hype:101:23: error: `Pack` is not copyable, and is taken out only of a value given with `.move()`
         Message.Carry(pack) => 1_i32,
                       ^^^^
-src/main.hype:103:23: error: `message` was moved, and holds no value here
+src/main.hype:114:23: error: `message` was moved, and holds no value here
     let again = match message.move() {
                       ^^^^^^^
-src/main.hype:99:24: note: moved here
+src/main.hype:110:24: note: moved here
     let weight = match message.move() {
                        ^^^^^^^
-src/main.hype:108:23: error: `lent` is lent, and the loan is still used: this moves it
+src/main.hype:119:23: error: `lent` is lent, and the loan is still used: this moves it
     let other = match lent.move() {
                       ^^^^
-src/main.hype:107:13: note: lent here
+src/main.hype:118:13: note: lent here
     let r = &lent
             ^^^^^
-src/main.hype:118:57: error: the pattern binds this name as a `&Kept` to a part of what it matches, and takes no `mut` there
-fn takes_mut(s: &Round) { match s { Round.Circle(r: mut r) => {}, _ => {} } }
-                                                        ^
-src/main.hype:120:62: error: this is behind a `&`, and only a `&mut` changes what it refers to
+src/main.hype:129:54: error: the pattern binds this name as a `&Kept` to a part of what it matches, and takes no `mut` there
+fn takes_mut(s: &Round) { match s { Round.Circle(mut r) => {}, _ => {} } }
+                                                     ^
+src/main.hype:131:62: error: this is behind a `&`, and only a `&mut` changes what it refers to
 fn behind_shared(s: &Round) { match s { Round.Circle(r) => { r.n = 1 }, _ => {} } }
                                                              ^^^
-src/main.hype:121:66: error: this is behind a `&`, and only a `&mut` changes what it refers to
+src/main.hype:132:66: error: this is behind a `&`, and only a `&mut` changes what it refers to
 fn past_shared(s: & &mut Round) { match s { Round.Circle(r) => { r.n = 1 }, _ => {} } }
                                                                  ^^^
-src/main.hype:124:54: error: this is behind a `&`, and only a `&mut` changes what it refers to
+src/main.hype:135:54: error: this is behind a `&`, and only a `&mut` changes what it refers to
 fn shared_holder(h: &Has) { match h.s { Round.Circle(r) => {}, _ => {} } }
                                                      ^
-src/main.hype:126:30: error: this `match` does not cover `May.Is(held: Round.Empty)`
-fn uncovered(h: Has) { match h.v { May.Is(held: Round.Circle(r)) => { r.n = 2 }, May.Not => {} } }
+src/main.hype:137:30: error: this `match` does not cover `May.Is(Round.Empty)`
+fn uncovered(h: Has) { match h.v { May.Is(Round.Circle(r)) => { r.n = 2 }, May.Not => {} } }
                              ^^^
-src/main.hype:128:11: error: the result refers to `s`, which ends with the call
+src/main.hype:139:11: error: the result refers to `s`, which ends with the call
     match &s { Round.Circle(r) => r, _ => loop { } } }
           ^^
-src/main.hype:128:54: note: it ends here
+src/main.hype:139:54: note: it ends here
     match &s { Round.Circle(r) => r, _ => loop { } } }
                                                      ^
-src/main.hype:129:61: error: `s` is lent as `&mut`, and the loan is still used: this assigns to it
+src/main.hype:140:61: error: `s` is lent as `&mut`, and the loan is still used: this assigns to it
 fn assigned(s: &mut Round) { match s { Round.Circle(r) => { *s = Round.Empty
                                                             ^^^^^^^^^^^^^^^^
-src/main.hype:129:53: note: lent here
+src/main.hype:140:53: note: lent here
 fn assigned(s: &mut Round) { match s { Round.Circle(r) => { *s = Round.Empty
                                                     ^
-src/main.hype:131:32: error: this `match` does not cover `Round.Circle(r: _)`
+src/main.hype:142:32: error: this `match` does not cover `Round.Circle(_)`
 fn left_out(s: &Round) { match s { Round.Empty => {} } }
                                ^
-src/main.hype:132:45: error: this `match` does not cover `(a: Round.Empty, b: false)`
-fn crossed(s: &(a: Round, b: bool)) { match s { (a: Round.Circle(r), b) => {}, (a: Round.Empty, b: true) => {} } }
+src/main.hype:143:45: error: this `match` does not cover `(a: Round.Empty, b: false)`
+fn crossed(s: &(a: Round, b: bool)) { match s { (a: Round.Circle(r), b:) => {}, (a: Round.Empty, b: true) => {} } }
                                             ^
-src/main.hype:135:34: error: expected `i32`, found a float
+src/main.hype:146:34: error: expected `i32`, found a float
 fn literals(s: &i32) { match s { 1.5 => {}, true => {}, _ => {} } }
                                  ^^^
-src/main.hype:135:45: error: expected `i32`, found `bool`
+src/main.hype:146:45: error: expected `i32`, found `bool`
 fn literals(s: &i32) { match s { 1.5 => {}, true => {}, _ => {} } }
                                             ^^^^
-src/main.hype:136:42: error: no value reaches this pattern
+src/main.hype:147:42: error: no value reaches this pattern
 fn hides(s: &Round) { match s { x => {}, Round.Empty => {} } }
                                          ^^^^^^^^^^^
-src/main.hype:136:33: note: every value it matches is matched here
+src/main.hype:147:33: note: every value it matches is matched here
 fn hides(s: &Round) { match s { x => {}, Round.Empty => {} } }
                                 ^
-src/main.hype:137:46: error: this is behind a reference, and what is not copyable is not moved out of one
+src/main.hype:148:46: error: this is behind a reference, and what is not copyable is not moved out of one
 fn read(s: &Round) { match *s { Round.Circle(r) => {}, _ => {} } }
                                              ^
-src/main.hype:138:77: error: no value reaches this pattern
-fn unlike(s: (a: &Kept, b: Kept)) { match s { (a: Kept(n), b: Kept(n: m)) | (a: Kept(n: m), b: Kept(n)) => {} } }
-                                                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:138:47: note: every value it matches is matched here
-fn unlike(s: (a: &Kept, b: Kept)) { match s { (a: Kept(n), b: Kept(n: m)) | (a: Kept(n: m), b: Kept(n)) => {} } }
-                                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:138:89: error: expected `i32`, found `&i32`
-fn unlike(s: (a: &Kept, b: Kept)) { match s { (a: Kept(n), b: Kept(n: m)) | (a: Kept(n: m), b: Kept(n)) => {} } }
-                                                                                        ^
-src/main.hype:138:101: error: expected `&i32`, found `i32`
-fn unlike(s: (a: &Kept, b: Kept)) { match s { (a: Kept(n), b: Kept(n: m)) | (a: Kept(n: m), b: Kept(n)) => {} } }
-                                                                                                    ^
-src/main.hype:140:5: error: `s` was moved, and holds no value here
+src/main.hype:149:78: error: no value reaches this pattern
+fn unlike(s: (a: &Kept, b: Kept)) { match s { (a: Kept(n:), b: Kept(n: m)) | (a: Kept(n: m), b: Kept(n:)) => {} } }
+                                                                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:149:47: note: every value it matches is matched here
+fn unlike(s: (a: &Kept, b: Kept)) { match s { (a: Kept(n:), b: Kept(n: m)) | (a: Kept(n: m), b: Kept(n:)) => {} } }
+                                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:149:90: error: expected `i32`, found `&i32`
+fn unlike(s: (a: &Kept, b: Kept)) { match s { (a: Kept(n:), b: Kept(n: m)) | (a: Kept(n: m), b: Kept(n:)) => {} } }
+                                                                                         ^
+src/main.hype:149:102: error: expected `&i32`, found `i32`
+fn unlike(s: (a: &Kept, b: Kept)) { match s { (a: Kept(n:), b: Kept(n: m)) | (a: Kept(n: m), b: Kept(n:)) => {} } }
+                                                                                                     ^
+src/main.hype:151:5: error: `s` was moved, and holds no value here
     s.drop() }
     ^
-src/main.hype:139:33: note: moved here
+src/main.hype:150:33: note: moved here
 fn moved(s: &mut Round) { match s.move() { Round.Circle(r) => {}, _ => {} }
                                 ^
-src/main.hype:142:37: error: `&mut i32` is not copyable, and is taken out only of a value given with `.move()`
-fn held_mut(e: E3) { match e { E3.L(w) | E3.R(w: (n: w)) => {} } }
+src/main.hype:153:37: error: `&mut i32` is not copyable, and is taken out only of a value given with `.move()`
+fn held_mut(e: E3) { match e { E3.L(w) | E3.R((n: w)) => {} } }
                                     ^

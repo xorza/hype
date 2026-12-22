@@ -67,7 +67,7 @@ pub fn comma_list(
     let tail = comma_items(f, items, brackets, of)
     f.close(mark, tail)
     f.take_any()
-    List(group: Some(mark), tail: tail)
+    List(group: Some(mark), tail:)
 }
 
 /// The items of a list and the line ends inside its brackets, which are the group's
@@ -85,7 +85,7 @@ pub fn comma_items(
     for nth in 0..items.len() {
         tail = one(f, of, items[nth])
         is_comptime = match f.node(items[nth]) {
-            Node.Comptime(inner: _) => true,
+            Node.Comptime(..) => true,
             _ => false,
         }
         let is_last = nth + 1 == items.len()
@@ -115,7 +115,7 @@ fn last_comma(f: &mut Formatter, brackets: Brackets) {
         return
     }
     f.layout.push(
-        if brackets == Brackets.Lines { Op.Token(kind: TokenKind.Comma) } else { Op.CommaIfBroken },
+        if brackets == Brackets.Lines { Op.Token(TokenKind.Comma) } else { Op.CommaIfBroken },
     )
 }
 
@@ -156,9 +156,9 @@ fn list_line(f: &mut Formatter, brackets: Brackets, is_blank: bool) {
     }
     f.layout.push(
         if brackets == Brackets.Lines {
-            Op.Hard(is_blank: is_blank)
+            Op.Hard(is_blank)
         } else {
-            Op.Line(is_spaced: brackets == Brackets.Braces, is_blank: is_blank)
+            Op.Line(is_spaced: brackets == Brackets.Braces, is_blank:)
         },
     )
 }
@@ -172,12 +172,12 @@ pub fn empty(f: &mut Formatter, brackets: Brackets) {
         f.indent()
         // A blank line above the first goes, as at any start.
         if let comment = f.gap.take() {
-            f.layout.push(Op.Hard(is_blank: false))
-            f.layout.push(Op.Comment(at: comment.at))
+            f.layout.push(Op.Hard(false))
+            f.layout.push(Op.Comment(comment.at))
         }
         f.last_comments()
         f.dedent()
-        f.layout.push(Op.Hard(is_blank: false))
+        f.layout.push(Op.Hard(false))
         f.close(mark, None)
     } else if is_brace(brackets) {
         f.space()

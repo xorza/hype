@@ -51,7 +51,7 @@ pub fn programs(heap: Heap, folder: &Str) -> Result[Vec[String], LoadError]
         }
     }
     if programs.is_empty() {
-        fail LoadError.NoProgram(workspace: package_files.workspace(heap, folder))
+        fail LoadError.NoProgram(package_files.workspace(heap, folder))
     }
     Ok(programs.move())
 }
@@ -103,7 +103,7 @@ fn workspace(heap: Heap, folder: &Str) -> Result[Option[Workspace], LoadError]
     for diagnostic in &diagnostics {
         diagnostic.render(&files, &mut report)
     }
-    Err(LoadError.Workspace(report: report.move()))
+    Err(LoadError.Workspace(report.move()))
 }
 
 /// The folder of a member of the workspace in `folder`: in it, and in no workspace nearer to the

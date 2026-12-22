@@ -18,37 +18,37 @@ pub fn subst(program: &mut Program, ty: Id[TyKind], args: Id[[Arg]]) -> Id[TyKin
     match program.types[ty] {
         TyKind.Param(param) => match program.args.get(args)[param.index] {
             Arg.Ty(ty) => ty,
-            Arg.Value(value: _) => panic("a type parameter's argument is a type"),
+            Arg.Value(..) => panic("a type parameter's argument is a type"),
         },
-        TyKind.Assoc(assoc: AssocTy(item, args: inner)) => {
+        TyKind.Assoc(AssocTy(item:, args: inner)) => {
             let args = subst_args(program, inner, args)
-            normalize(program, AssocTy(item: item, args: args))
+            normalize(program, AssocTy(item:, args:))
         },
-        TyKind.Adt(def, args: inner) => {
+        TyKind.Adt(def:, args: inner) => {
             let inner = subst_args(program, inner, args)
-            program.types.intern(TyKind.Adt(def: def, args: inner))
+            program.types.intern(TyKind.Adt(def:, args: inner))
         },
-        TyKind.Closure(closure: ClosureTy(def, args: inner)) => {
+        TyKind.Closure(ClosureTy(def:, args: inner)) => {
             let args = subst_args(program, inner, args)
-            program.types.intern(TyKind.Closure(closure: ClosureTy(def: def, args: args)))
+            program.types.intern(TyKind.Closure(ClosureTy(def:, args:)))
         },
         TyKind.Fn(fn_ty) => {
             let fn_ty = subst_fn(program, fn_ty, args)
-            program.types.intern(TyKind.Fn(fn_ty: fn_ty))
+            program.types.intern(TyKind.Fn(fn_ty))
         },
-        TyKind.Ref(mutability, pointee) => {
+        TyKind.Ref(mutability:, pointee:) => {
             let pointee = subst(program, pointee, args)
             if program.types[pointee] == TyKind.Error {
                 return pointee
             }
-            program.types.intern(TyKind.Ref(mutability: mutability, pointee: pointee))
+            program.types.intern(TyKind.Ref(mutability:, pointee:))
         },
-        TyKind.Ptr(mutability, pointee) => {
+        TyKind.Ptr(mutability:, pointee:) => {
             let pointee = subst(program, pointee, args)
             if program.types[pointee] == TyKind.Error {
                 return pointee
             }
-            program.types.intern(TyKind.Ptr(mutability: mutability, pointee: pointee))
+            program.types.intern(TyKind.Ptr(mutability:, pointee:))
         },
         TyKind.Tuple(fields) => {
             mut substituted = Vec.new(program.heap)
@@ -58,35 +58,33 @@ pub fn subst(program: &mut Program, ty: Id[TyKind], args: Id[[Arg]]) -> Id[TyKin
             }
             program.tuple(substituted.as_mut_slice())
         },
-        TyKind.ArrayTy(elem, len) => {
+        TyKind.ArrayTy(elem:, len:) => {
             let elem = subst(program, elem, args)
             if program.types[elem] == TyKind.Error {
                 return elem
             }
             let len = subst_value(program, len, args)
-            program.types.intern(TyKind.ArrayTy(elem: elem, len: len))
+            program.types.intern(TyKind.ArrayTy(elem:, len:))
         },
         TyKind.Slice(elem) => {
             let elem = subst(program, elem, args)
             if program.types[elem] == TyKind.Error {
                 return elem
             }
-            program.types.intern(TyKind.Slice(elem: elem))
+            program.types.intern(TyKind.Slice(elem))
         },
         TyKind.Dyn(dyn_ty) => {
             let args = subst_args(program, dyn_ty.args, args)
-            program.types.intern(
-                TyKind.Dyn(dyn_ty: DynTy(args: args, def: dyn_ty.def, threads: dyn_ty.threads)),
-            )
+            program.types.intern(TyKind.Dyn(DynTy(args:, def: dyn_ty.def, threads: dyn_ty.threads)))
         },
         TyKind.Bool |
         TyKind.Char |
-        TyKind.Int(ty: _) |
-        TyKind.Float(ty: _) |
+        TyKind.Int(..) |
+        TyKind.Float(..) |
         TyKind.Unit |
         TyKind.NeverTy |
         TyKind.StrTy |
-        TyKind.Infer(var: _) |
+        TyKind.Infer(..) |
         TyKind.Error => ty,
     }
 }
@@ -99,8 +97,8 @@ pub fn subst_args(program: &mut Program, inner: Id[[Arg]], args: Id[[Arg]]) -> I
     mut substituted = Vec.new(program.heap)
     for nth in 0..program.args.get(inner).len() {
         substituted.push(match program.args.get(inner)[nth] {
-            Arg.Ty(ty) => Arg.Ty(ty: subst(program, ty, args)),
-            Arg.Value(value) => Arg.Value(value: subst_value(program, value, args)),
+            Arg.Ty(ty) => Arg.Ty(subst(program, ty, args)),
+            Arg.Value(value) => Arg.Value(subst_value(program, value, args)),
         })
     }
     program.args.intern(substituted.as_slice())
@@ -109,9 +107,9 @@ pub fn subst_args(program: &mut Program, inner: Id[[Arg]], args: Id[[Arg]]) -> I
 /// A value with the argument of a value parameter, from `args`, put in where it is one.
 pub fn subst_value(program: &Program, value: Id[Value], args: Id[[Arg]]) -> Id[Value] {
     match program.values[value] {
-        Value.Param(index, name: _, ty: _) => match program.args.get(args)[index] {
+        Value.Param(index:, ..) => match program.args.get(args)[index] {
             Arg.Value(value) => value,
-            Arg.Ty(ty: _) => panic("a value parameter's argument is a value"),
+            Arg.Ty(..) => panic("a value parameter's argument is a value"),
         },
         _ => value,
     }
@@ -120,30 +118,29 @@ pub fn subst_value(program: &Program, value: Id[Value], args: Id[[Arg]]) -> Id[V
 /// Whether a type holds no parameter and nothing unknown: a value of it is laid out.
 pub fn is_concrete(program: &Program, ty: Id[TyKind]) -> bool {
     match program.types[ty] {
-        TyKind.Param(param: _) | TyKind.Assoc(assoc: _) | TyKind.Infer(var: _) | TyKind.Error =>
-            false,
-        TyKind.Fn(fn_ty: FnTy(params, ret, given: _, threads: _)) => {
+        TyKind.Param(..) | TyKind.Assoc(..) | TyKind.Infer(..) | TyKind.Error => false,
+        TyKind.Fn(FnTy(params:, ret:, ..)) => {
             program.ty_lists.get(params).iter().all(|param| is_concrete(program, *param)) &&
                 is_concrete(program, ret)
         },
-        TyKind.Adt(args, def: _) |
-        TyKind.Dyn(dyn_ty: DynTy(args, def: _, threads: _)) |
-        TyKind.Closure(closure: ClosureTy(args, def: _)) => {
+        TyKind.Adt(args:, ..) |
+        TyKind.Dyn(DynTy(args:, ..)) |
+        TyKind.Closure(ClosureTy(args:, ..)) => {
             program.args.get(args).iter().all(|arg| match *arg {
                 Arg.Ty(ty) => is_concrete(program, ty),
                 Arg.Value(value) => !(match program.values[value] {
-                    Value.Param(index: _, name: _, ty: _) | Value.Infer(index: _, ty: _) => true,
+                    Value.Param(..) | Value.Infer(..) => true,
                     _ => false,
                 }),
             })
         },
-        TyKind.Ref(pointee, mutability: _) |
-        TyKind.Ptr(pointee, mutability: _) |
-        TyKind.Slice(elem: pointee) => { is_concrete(program, pointee) },
-        TyKind.ArrayTy(elem, len) => {
+        TyKind.Ref(pointee:, ..) | TyKind.Ptr(pointee:, ..) | TyKind.Slice(pointee) => {
+            is_concrete(program, pointee)
+        },
+        TyKind.ArrayTy(elem:, len:) => {
             is_concrete(program, elem) &&
                 !(match program.values[len] {
-                    Value.Param(index: _, name: _, ty: _) | Value.Infer(index: _, ty: _) => true,
+                    Value.Param(..) | Value.Infer(..) => true,
                     _ => false,
                 })
         },
@@ -153,8 +150,8 @@ pub fn is_concrete(program: &Program, ty: Id[TyKind]) -> bool {
             .all(|field| is_concrete(program, field.ty)),
         TyKind.Bool |
         TyKind.Char |
-        TyKind.Int(ty: _) |
-        TyKind.Float(ty: _) |
+        TyKind.Int(..) |
+        TyKind.Float(..) |
         TyKind.Unit |
         TyKind.NeverTy |
         TyKind.StrTy => true,
@@ -168,7 +165,7 @@ pub fn is_concrete(program: &Program, ty: Id[TyKind]) -> bool {
 /// circle, so this ends.
 pub fn fill(program: &mut Program, ty: Id[TyKind]) {
     match program.types[ty] {
-        TyKind.Adt(args, def: _) => {
+        TyKind.Adt(args:, ..) => {
             if program.field_tys.contains(&ty) {
                 return
             }
@@ -201,8 +198,8 @@ pub fn fill(program: &mut Program, ty: Id[TyKind]) {
                 fill(program, program.tuples.get(fields)[nth].ty)
             }
         },
-        TyKind.ArrayTy(elem, len: _) | TyKind.Slice(elem) => fill(program, elem),
-        TyKind.Closure(closure: _) => {
+        TyKind.ArrayTy(elem:, ..) | TyKind.Slice(elem) => fill(program, elem),
+        TyKind.Closure(..) => {
             fill_closure(program, ty)
             fill(program, captures(program, ty))
         },
@@ -217,12 +214,12 @@ pub fn is_broken(program: &Program, ty: Id[TyKind]) -> bool {
         return false
     }
     match program.types[ty] {
-        TyKind.Adt(def: _, args: _) => program.broken_tys.contains(&ty),
+        TyKind.Adt(..) => program.broken_tys.contains(&ty),
         TyKind.Tuple(fields) => {
             program.tuples.get(fields).iter().any(|field| is_broken(program, field.ty))
         },
-        TyKind.ArrayTy(elem, len: _) | TyKind.Slice(elem) => is_broken(program, elem),
-        TyKind.Closure(closure: _) => is_broken(program, captures(program, ty)),
+        TyKind.ArrayTy(elem:, ..) | TyKind.Slice(elem) => is_broken(program, elem),
+        TyKind.Closure(..) => is_broken(program, captures(program, ty)),
         _ => false,
     }
 }

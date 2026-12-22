@@ -152,23 +152,23 @@ src/main.hype:65:5: note: found in the instance `some_of[Round]`
     some_of(&Round.Dot)
     ^^^^^^^^^^^^^^^^^^^
 src/main.hype:45:36: error: no value reaches this pattern
-    match e { Lone.Only(n) => { }, Lone.Only(n: _) => { }, comptime for v in E.variants { v(_) => { } } }
-                                   ^^^^^^^^^^^^^^^
+    match e { Lone.Only(n) => { }, Lone.Only(..) => { }, comptime for v in E.variants { v(_) => { } } }
+                                   ^^^^^^^^^^^^^
 src/main.hype:45:15: note: every value it matches is matched here
-    match e { Lone.Only(n) => { }, Lone.Only(n: _) => { }, comptime for v in E.variants { v(_) => { } } }
+    match e { Lone.Only(n) => { }, Lone.Only(..) => { }, comptime for v in E.variants { v(_) => { } } }
               ^^^^^^^^^^^^
 src/main.hype:66:5: note: found in the instance `cover[Lone]`
-    cover(Lone.Only(n: 1), 1)
-    ^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:45:91: error: no value reaches this pattern
-    match e { Lone.Only(n) => { }, Lone.Only(n: _) => { }, comptime for v in E.variants { v(_) => { } } }
-                                                                                          ^^^^
+    cover(Lone.Only(1), 1)
+    ^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:45:89: error: no value reaches this pattern
+    match e { Lone.Only(n) => { }, Lone.Only(..) => { }, comptime for v in E.variants { v(_) => { } } }
+                                                                                        ^^^^
 src/main.hype:45:15: note: every value it matches is matched here
-    match e { Lone.Only(n) => { }, Lone.Only(n: _) => { }, comptime for v in E.variants { v(_) => { } } }
+    match e { Lone.Only(n) => { }, Lone.Only(..) => { }, comptime for v in E.variants { v(_) => { } } }
               ^^^^^^^^^^^^
 src/main.hype:66:5: note: found in the instance `cover[Lone]`
-    cover(Lone.Only(n: 1), 1)
-    ^^^^^^^^^^^^^^^^^^^^^^^^^
+    cover(Lone.Only(1), 1)
+    ^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:46:56: error: no value reaches this pattern
     match n { _ => { }, comptime for v in E.variants { 1 => { } } 2 => { } }
                                                        ^
@@ -176,14 +176,14 @@ src/main.hype:46:15: note: every value it matches is matched here
     match n { _ => { }, comptime for v in E.variants { 1 => { } } 2 => { } }
               ^
 src/main.hype:66:5: note: found in the instance `cover[Lone]`
-    cover(Lone.Only(n: 1), 1)
-    ^^^^^^^^^^^^^^^^^^^^^^^^^
+    cover(Lone.Only(1), 1)
+    ^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:47:11: error: this `match` does not cover `0`
     match n { comptime for v in E.variants { 3 => { } } 4 => { }, 4 => { } }
           ^
 src/main.hype:66:5: note: found in the instance `cover[Lone]`
-    cover(Lone.Only(n: 1), 1)
-    ^^^^^^^^^^^^^^^^^^^^^^^^^
+    cover(Lone.Only(1), 1)
+    ^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:50:33: error: a `comptime for` goes through the `fields` or the `variants` of a type
     match n { comptime for f in n { 1 => { } } }
                                 ^
@@ -200,83 +200,83 @@ src/main.hype:55:20: error: the field `text` is missing
         let a: E = v()
                    ^^^
 src/main.hype:68:5: note: found in the instance `made[Mark]`
-    made(Mark.Owned(of: Own(n: 1))).drop()
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    made(Mark.Owned(Own(n: 1))).drop()
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:55:20: error: the field `n` is missing
         let a: E = v()
                    ^^^
 src/main.hype:68:5: note: found in the instance `made[Mark]`
-    made(Mark.Owned(of: Own(n: 1))).drop()
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    made(Mark.Owned(Own(n: 1))).drop()
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:55:20: error: the field `of` is missing
         let a: E = v()
                    ^^^
 src/main.hype:68:5: note: found in the instance `made[Mark]`
-    made(Mark.Owned(of: Own(n: 1))).drop()
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:56:22: error: each field is written with its name, as `x: 0`
+    made(Mark.Owned(Own(n: 1))).drop()
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:56:22: error: each field is written with its name, as `x: 0`, and `x:` is short for `x: x`
         let b: E = v(1)
                      ^
 src/main.hype:68:5: note: found in the instance `made[Mark]`
-    made(Mark.Owned(of: Own(n: 1))).drop()
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    made(Mark.Owned(Own(n: 1))).drop()
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:57:20: error: the field `text` is missing
         let c: E = v(n: 1, n: 2)
                    ^^^^^^^^^^^^^
 src/main.hype:68:5: note: found in the instance `made[Mark]`
-    made(Mark.Owned(of: Own(n: 1))).drop()
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    made(Mark.Owned(Own(n: 1))).drop()
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:57:20: error: the field `of` is missing
         let c: E = v(n: 1, n: 2)
                    ^^^^^^^^^^^^^
 src/main.hype:68:5: note: found in the instance `made[Mark]`
-    made(Mark.Owned(of: Own(n: 1))).drop()
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    made(Mark.Owned(Own(n: 1))).drop()
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:57:22: error: `Mark.Owned` has no field `n`
         let c: E = v(n: 1, n: 2)
                      ^
 src/main.hype:68:5: note: found in the instance `made[Mark]`
-    made(Mark.Owned(of: Own(n: 1))).drop()
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    made(Mark.Owned(Own(n: 1))).drop()
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:57:22: error: `Mark.Bare` has no field `n`
         let c: E = v(n: 1, n: 2)
                      ^
 src/main.hype:68:5: note: found in the instance `made[Mark]`
-    made(Mark.Owned(of: Own(n: 1))).drop()
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    made(Mark.Owned(Own(n: 1))).drop()
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:57:28: error: the field `n` is written twice
         let c: E = v(n: 1, n: 2)
                            ^
 src/main.hype:68:5: note: found in the instance `made[Mark]`
-    made(Mark.Owned(of: Own(n: 1))).drop()
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    made(Mark.Owned(Own(n: 1))).drop()
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:57:28: error: `Mark.Owned` has no field `n`
         let c: E = v(n: 1, n: 2)
                            ^
 src/main.hype:68:5: note: found in the instance `made[Mark]`
-    made(Mark.Owned(of: Own(n: 1))).drop()
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    made(Mark.Owned(Own(n: 1))).drop()
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:57:28: error: `Mark.Bare` has no field `n`
         let c: E = v(n: 1, n: 2)
                            ^
 src/main.hype:68:5: note: found in the instance `made[Mark]`
-    made(Mark.Owned(of: Own(n: 1))).drop()
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    made(Mark.Owned(Own(n: 1))).drop()
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:58:17: error: expected a value
         let d = v
                 ^
 src/main.hype:68:5: note: found in the instance `made[Mark]`
-    made(Mark.Owned(of: Own(n: 1))).drop()
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    made(Mark.Owned(Own(n: 1))).drop()
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:60:48: error: `Own` is not copyable, and is taken out only of a value given with `.move()`
     match e { comptime for v in E.variants { v(a) => v(comptime for f in v.fields { f.name: a.get(f) }) } }
                                                ^
 src/main.hype:68:5: note: found in the instance `made[Mark]`
-    made(Mark.Owned(of: Own(n: 1))).drop()
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    made(Mark.Owned(Own(n: 1))).drop()
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:60:93: error: `Own` is not copyable: `.move()` gives it away
     match e { comptime for v in E.variants { v(a) => v(comptime for f in v.fields { f.name: a.get(f) }) } }
                                                                                             ^^^^^^^^
 src/main.hype:68:5: note: found in the instance `made[Mark]`
-    made(Mark.Owned(of: Own(n: 1))).drop()
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    made(Mark.Owned(Own(n: 1))).drop()
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^

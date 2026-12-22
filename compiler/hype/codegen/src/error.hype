@@ -9,18 +9,18 @@ use target.platform.Target
 @derive(Copy, Eq)
 pub enum CodegenError {
     /// No code is generated for the target yet.
-    Unsupported { target: Target },
+    Unsupported(target: Target),
     /// A call of an external function on Linux, where an executable links no library.
-    NoExtern { callee: Id[Def] },
+    NoExtern(callee: Id[Def]),
     /// A system call in `caller` on macOS or Windows, which is asked through its library.
-    NoSyscall { caller: Id[Instance] },
+    NoSyscall(caller: Id[Instance]),
     /// A `thread_entry` in `caller` on Linux, whose call that starts a thread takes no function.
-    NoThreadEntry { caller: Id[Instance] },
+    NoThreadEntry(caller: Id[Instance]),
     /// A call of `callee`, an intrinsic the library has a part in, in a program whose library
     /// declares no function of the runtime for it.
-    NoRuntime { callee: Id[Def] },
+    NoRuntime(callee: Id[Def]),
     /// A function whose locals, with what its calls pass, are 16 MiB or more.
-    FrameTooLarge { instance: Id[Instance] },
+    FrameTooLarge(instance: Id[Instance]),
     /// A function with more than 1 MiB of code, which its branches do not reach across.
-    FunctionTooLarge { instance: Id[Instance] },
+    FunctionTooLarge(instance: Id[Instance]),
 }

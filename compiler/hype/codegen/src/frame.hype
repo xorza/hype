@@ -31,9 +31,9 @@ pub struct Frame {
 @derive(Copy, Eq)
 pub enum Home {
     /// The value itself is there.
-    Direct { at: u64 },
+    Direct(at: u64),
     /// A pointer to the value is there: a struct that is a parameter, in its caller's copy.
-    Indirect { at: u64 },
+    Indirect(at: u64),
 }
 
 /// The bytes the caller's frame pointer and the address to return to take.
@@ -83,13 +83,13 @@ impl Frame {
         mut stack_size = 0_u64
         mut copies_size = 0_u64
         for block in &mir.blocks {
-            let (callee, args) = match block.terminator {
-                Terminator.Call(callee, args, dest: _, next: _) => (callee: callee, args: args),
+            let (callee:, args:) = match block.terminator {
+                Terminator.Call(callee:, args:, ..) => (callee:, args:),
                 _ => continue,
             }
             mut convention = &parts.hype
             let params = match callee {
-                Callee.Instance(value: callee) => {
+                Callee.Instance(callee) => {
                     if program.is_extern(callee) {
                         // Where nothing is linked, the call is refused as it is written.
                         if let external = parts.external.as_ref() {
@@ -98,8 +98,8 @@ impl Frame {
                     }
                     program.signature_types(callee).params
                 },
-                Callee.Virtual(params, ret: _, slot: _) => program.ty_list(params),
-                Callee.Item(def: _, args: _) | Callee.Fn(fn_ty: _) => {
+                Callee.Virtual(params:, ..) => program.ty_list(params),
+                Callee.Item(..) | Callee.Fn(..) => {
                     panic("a call of a body that runs is of its instance")
                 },
             }
@@ -116,12 +116,12 @@ impl Frame {
             let is_param = id != RESULT && id.index() <= mir.param_count
             self.homes.push(
                 if is_param && repr(program, ty) == Repr.Aggregate {
-                    Home.Indirect(at: slot(&mut end, POINTER_SIZE, POINTER_SIZE))
+                    Home.Indirect(slot(&mut end, POINTER_SIZE, POINTER_SIZE))
                 } else {
                     let layout = layout(program, ty) else {
                         panic("a type of a checked body has its layout")
                     }
-                    Home.Direct(at: slot(&mut end, layout.size, layout.align))
+                    Home.Direct(slot(&mut end, layout.size, layout.align))
                 },
             )
         }

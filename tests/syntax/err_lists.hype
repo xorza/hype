@@ -4,7 +4,7 @@ struct S {
     c
 }
 
-enum E { A B, C { x: i32 y: i32 } }
+enum E { A B, C(x: i32 y: i32), D { x: i32, y: i32 }, F }
 
 fn f() {
     match x {
@@ -13,6 +13,12 @@ fn f() {
         3
     }
     match x { 1 => a comptime if A { b } }
+}
+
+// `..` before another field is the checker's to refuse.
+fn g() {
+    let (.., a:) = x
+    f(a: , b: +)
 }
 
 // `...` before a parameter, and twice.

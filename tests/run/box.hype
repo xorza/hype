@@ -157,7 +157,7 @@ fn slices(heap: Heap) {
 // Each `Box` gives back the bytes and the alignment it asked for, whatever hides its type.
 fn sizes(heap: Heap) {
     mut held = 0_i64
-    let counted = Counted(heap: heap, held: &mut held)
+    let counted = Counted(heap:, held: &mut held)
     {
         let byte = Box.new(&counted, 1_u8)
         let border = 1_i64

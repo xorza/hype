@@ -29,7 +29,7 @@ struct Unit { }
 struct Bag { name: String, items: Vec[Tower], best: Box[Tower], sides: Array[i32, 2], tag: &Str }
 
 fn tower(level: u8) -> Tower {
-    Tower(level: level, pos: Vec2(x: 1.0, y: 2.0))
+    Tower(level:, pos: Vec2(x: 1.0, y: 2.0))
 }
 
 fn bag(heap: Heap, last: i32) -> Bag {
@@ -43,13 +43,13 @@ fn bag(heap: Heap, last: i32) -> Bag {
 }
 
 @derive(Copy, Eq, Show)
-enum Shape { Circle { r: f64 }, Rect { min: Vec2, side: i32 }, Empty }
+enum Shape { Circle(r: f64), Rect(min: Vec2, side: i32), Empty }
 
 @derive(Eq, Show)
-enum Lone { Only { tag: &Str } }
+enum Lone { Only(tag: &Str) }
 
 @derive(Eq, Show)
-enum Tree[T] { Leaf, Named { name: String, of: T } }
+enum Tree[T] { Leaf, Named(name: String, of: T) }
 
 struct Skip { }
 struct Unread { }
@@ -136,22 +136,22 @@ fn main(heap: Heap)
     print(Unit() == Unit())
     print(bag(heap, 2) == bag(heap, 2))
     print(bag(heap, 2) == bag(heap, 3))
-    let lone = Lone.Only(tag: "a")
+    let lone = Lone.Only("a")
     let rect = Shape.Rect(min: Vec2(x: 1.0, y: 2.0), side: 3)
-    print("${Shape.Circle(r: 2.0)} ${rect} ${Shape.Empty} ${lone}")
+    print("${Shape.Circle(2.0)} ${rect} ${Shape.Empty} ${lone}")
     print(Tree.Named(name: String.from(heap, "n"), of: rect))
     print(rect == rect)
     print(rect == Shape.Rect(min: Vec2(x: 1.0, y: 2.0), side: 4))
-    print(Shape.Circle(r: 2.0) == Shape.Circle(r: 2.5))
-    print(Shape.Circle(r: 2.0) == Shape.Empty)
+    print(Shape.Circle(2.0) == Shape.Circle(2.5))
+    print(Shape.Circle(2.0) == Shape.Empty)
     print(Shape.Empty != Shape.Empty)
-    print(lone == Lone.Only(tag: "a"))
-    print(lone == Lone.Only(tag: "b"))
+    print(lone == Lone.Only("a"))
+    print(lone == Lone.Only("b"))
     print(Some(rect) == Some(rect))
     print(Some(rect) == Some(Shape.Empty))
     print(Some(rect) == None)
     let ok: Result[i32, Lone] = Ok(3)
-    let err: Result[i32, Lone] = Err(Lone.Only(tag: "e"))
+    let err: Result[i32, Lone] = Err(Lone.Only("e"))
     print("${ok == Ok(3)} ${ok == Ok(4)} ${ok == err} ${err == err}")
     print(Player(hp: 100, cache: Cache(), side: -1, name: "in").valid())
     print(Player(hp: 101, cache: Cache(), side: 0, name: "hp").valid())

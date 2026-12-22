@@ -240,7 +240,7 @@ impl[T, A: Alloc] IntoIterator for Vec[T, A] {
         let end = list.len
         // The list holds its memory alone from here: the values are the iterator's.
         list.len = 0
-        Drain(list: list.move(), next: 0, end: end)
+        Drain(list: list.move(), next: 0, end:)
     }
 }
 

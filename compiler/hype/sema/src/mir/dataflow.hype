@@ -155,7 +155,7 @@ impl Dataflow {
         mut state = State.new(program.heap, self.paths.len())
         for block in mir.blocks.ids() {
             let place = match mir.blocks[block].terminator {
-                Terminator.Drop(place, next: _) => place,
+                Terminator.Drop(place:, ..) => place,
                 _ => { continue },
             }
             if !may_destroy(program, mir.place_ty(program, place)) {
@@ -175,7 +175,7 @@ impl Dataflow {
         state.set(&self.entry[block.index()])
         let run = &mir.blocks[block].statements
         for statement in 0..run.end() - run.start() {
-            let at = Point(block: block, statement: statement)
+            let at = Point(block:, statement:)
             MovePaths.effects(mir, at, |effect_def| self.apply(mir, effect_def, state))
         }
     }
@@ -183,13 +183,13 @@ impl Dataflow {
     /// What a statement or a block's end does to what the paths hold.
     fn apply(self: &Self, mir: &Mir, effect_def: Effect, state: &mut State) {
         match effect_def {
-            Effect.Read(value: _) => { },
-            Effect.Move(value: place) | Effect.Drop(value: place) | Effect.Deinit(value: place) => {
+            Effect.Read(..) => { },
+            Effect.Move(place) | Effect.Drop(place) | Effect.Deinit(place) => {
                 let found = self.paths.find(mir, place)
                 assert(
                     found.is_exact ||
                         (match effect_def {
-                            Effect.Drop(value: _) => true,
+                            Effect.Drop(..) => true,
                             _ => false,
                         }),
                 )
@@ -201,7 +201,7 @@ impl Dataflow {
                     }
                 }
             },
-            Effect.Write(value: place) => {
+            Effect.Write(place) => {
                 let found = self.paths.find(mir, place)
                 // A field nothing moves, or what a reference refers to, is never without
                 // its value by itself.
@@ -219,7 +219,7 @@ impl Dataflow {
     /// one may hold no value: the place itself, a part of it, or what it is a part of.
     fn missing(self: &Self, mir: &Mir, effect_def: Effect, state: &State) -> Option[Id[MovePath]] {
         let path = match effect_def {
-            Effect.Read(value: place) | Effect.Move(value: place) => {
+            Effect.Read(place) | Effect.Move(place) => {
                 let found = self.paths.find(mir, place)
                 if found.is_exact {
                     // The whole of it is read, so every part has to be there.
@@ -233,13 +233,13 @@ impl Dataflow {
                 found.path
             },
             // A part is written only into a whole that is there: what it is inside of.
-            Effect.Write(value: place) => {
+            Effect.Write(place) => {
                 let found = self.paths.find(mir, place)
                 if found.is_exact { self.paths.parent(found.path)? } else { found.path }
             },
             // What holds no value where it would end is not ended, and what is taken apart
             // was read as its parts.
-            Effect.Drop(value: _) | Effect.Deinit(value: _) => return None,
+            Effect.Drop(..) | Effect.Deinit(..) => return None,
         }
         state.maybe_uninit.contains(path).then(|| path)
     }
@@ -256,7 +256,7 @@ impl Dataflow {
                     let moved = self.mover(heap, lowered, at, nth, path)
                     if found.iter().all(|earlier| earlier.moved != moved) {
                         let used = Dataflow.written(lowered, at, effect_def)
-                        found.push(MovedUse(used: used, moved: moved))
+                        found.push(MovedUse(used:, moved:))
                     }
                 }
             })
@@ -271,12 +271,12 @@ impl Dataflow {
         mut state = State.new(program.heap, self.paths.len())
         for block in mir.blocks.ids() {
             self.walk(mir, block, &mut state, |_, _, effect_def, state| match effect_def {
-                Effect.Drop(value: place) => {
+                Effect.Drop(place) => {
                     let ty = mir.place_ty(program, place)
                     let at = self.paths.find(mir, place)
                     if self.is_open(program, at, ty, state) {
                         let ended = mir.blocks[block].node
-                        found.push(Unclosed(name: mir.locals[place.local].name, ended: ended))
+                        found.push(Unclosed(name: mir.locals[place.local].name, ended:))
                     }
                 },
                 _ => { },
@@ -290,14 +290,14 @@ impl Dataflow {
     fn is_open(self: &Self, program: &Program, at: Found, ty: Id[TyKind], state: &State) -> bool {
         let is_by_field = match program.types[ty] {
             // A struct that holds one, by a field or by an argument, is open where a field is.
-            TyKind.Adt(def, args: _) => program.defs[def].kind == DefKind.Struct &&
+            TyKind.Adt(def:, ..) => program.defs[def].kind == DefKind.Struct &&
                 match program.must_close.get(&def) {
                     Some(found) => *found != MustClose.Marked,
                     None => true,
                 },
-            TyKind.Tuple(fields: _) => true,
+            TyKind.Tuple(..) => true,
             // A parameter marked `@must_close` is whole, as a marked struct is.
-            TyKind.Param(param: _) => false,
+            TyKind.Param(..) => false,
             _ => return false,
         }
         if !is_must_close(program, ty) {
@@ -315,8 +315,8 @@ impl Dataflow {
             // A part that is no path holds what the path it is in does.
             mut inner = Found(path: at.path, is_exact: false)
             if at.is_exact {
-                if let path = self.paths.field(at.path, Projection.Field(value: field)) {
-                    inner = Found(path: path, is_exact: true)
+                if let path = self.paths.field(at.path, Projection.Field(field)) {
+                    inner = Found(path:, is_exact: true)
                 }
             }
             if self.is_open(program, inner, field_ty(program, ty, field), state) {
@@ -331,17 +331,15 @@ impl Dataflow {
         let mir = &lowered.mir
         match effect_def {
             // Only a place the body names is read where it may hold no value.
-            Effect.Read(value: place) | Effect.Move(value: place) => lowered.read(at, place),
+            Effect.Read(place) | Effect.Move(place) => lowered.read(at, place),
             // A part is written by a statement that is the assignment, and a call gives its
             // result to a whole local.
-            Effect.Write(value: _) => {
+            Effect.Write(..) => {
                 let run = &mir.blocks[at.block].statements
                 assert_lt(at.statement, run.end() - run.start())
                 mir.nodes[run.start() + at.statement]
             },
-            Effect.Drop(value: _) | Effect.Deinit(value: _) => {
-                panic("the end of a value is no use of it")
-            },
+            Effect.Drop(..) | Effect.Deinit(..) => { panic("the end of a value is no use of it") },
         }
     }
 
@@ -368,7 +366,7 @@ impl Dataflow {
         mut block = at.block
         loop {
             match before {
-                Before.Moved(at: node) => return node,
+                Before.Moved(node) => return node,
                 Before.Given => { },
                 Before.Start => for from in mir.blocks.ids() {
                     mir.successors(from, |to| if to == block && !is_scanned[from.index()] {
@@ -382,7 +380,7 @@ impl Dataflow {
             }
             block = queue[next]
             next += 1
-            let end = Point(block: block, statement: mir.blocks[block].statements.len())
+            let end = Point(block:, statement: mir.blocks[block].statements.len())
             before = self.last_end(lowered, end, None, path, &mut effects)
         }
     }
@@ -410,11 +408,11 @@ impl Dataflow {
             for nth in 0..effects.len() {
                 let effect_def = effects[effects.len() - 1 - nth]
                 let place = match effect_def {
-                    Effect.Move(value: place) |
-                    Effect.Write(value: place) |
-                    Effect.Drop(value: place) |
-                    Effect.Deinit(value: place) => place,
-                    Effect.Read(value: _) => continue,
+                    Effect.Move(place) |
+                    Effect.Write(place) |
+                    Effect.Drop(place) |
+                    Effect.Deinit(place) => place,
+                    Effect.Read(..) => continue,
                 }
                 let found = self.paths.find(mir, place)
                 if !found.is_exact || !self.paths.holds(found.path, path) {
@@ -422,12 +420,10 @@ impl Dataflow {
                 }
                 // A place taken apart is moved out of where the scrutinee is written.
                 return match effect_def {
-                    Effect.Move(value: _) | Effect.Deinit(value: _) => {
-                        Before.Moved(at: lowered.read(at, place))
+                    Effect.Move(..) | Effect.Deinit(..) => {
+                        Before.Moved(lowered.read(at, place))
                     },
-                    Effect.Write(value: _) | Effect.Drop(value: _) | Effect.Read(value: _) => {
-                        Before.Given
-                    },
+                    Effect.Write(..) | Effect.Drop(..) | Effect.Read(..) => { Before.Given },
                 }
             }
         }
@@ -439,7 +435,7 @@ impl Dataflow {
 @derive(Copy)
 enum Before {
     /// The node that moved it out.
-    Moved { at: NodeId },
+    Moved(at: NodeId),
     /// It was given or ended here, so no move before this is the one looked for.
     Given,
     /// Neither: the way back goes on past the block's start.

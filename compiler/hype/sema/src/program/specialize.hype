@@ -44,41 +44,21 @@ pub fn reflects(program: &Program, def: Id[Def]) -> bool {
     let ast = &program.asts[file]
     let text = program.files[file].text()
     let body = match ast.node(program.defs[def].node) {
-        Node.Fn(
-            body: Some(body),
-            docs: _,
-            attributes: _,
-            visibility: _,
-            asyncness: _,
-            safety: _,
-            linkage: _,
-            name: _,
-            generics: _,
-            params: _,
-            variadic: _,
-            ret: _,
-            used_effects: _,
-        ) => body,
+        Node.Fn(body: Some(body), ..) => body,
         _ => { return false },
     }
     let params = program.generics[def]
     let params = &program.generic_params.as_slice()[params.start()..params.end()]
     let has_self = program.defs[def].parent != Parent.Module
-    let named = ParamsNamed(
-        program: program,
-        ast: ast,
-        text: text,
-        params: params,
-        has_self: has_self,
-    )
+    let named = ParamsNamed(program:, ast:, text:, params:, has_self:)
     mut open = Vec.from(program.heap, [body])
     loop {
         let node = open.pop() else { break }
         match ast.node(node) {
             // `T.name()` calls a function the bounds of `T` give it, but for the two that
             // read its markers where no bound has one so named.
-            Node.Call(callee, args) => match ast.node(callee) {
-                Node.Field(base, name) => {
+            Node.Call(callee:, args:) => match ast.node(callee) {
+                Node.Field(base:, name:) => {
                     let name = token_text(ast.tokens(), text, name)
                     if ast.node(base) == Node.Name &&
                             named.is_param(token_text(ast.tokens(), text, ast.first_token(base))) &&
@@ -92,7 +72,7 @@ pub fn reflects(program: &Program, def: Id[Def]) -> bool {
                 },
                 _ => { },
             },
-            Node.Field(base, name) => {
+            Node.Field(base:, name:) => {
                 let of = ast.first_token(base)
                 if ast.node(base) == Node.Name &&
                         named.is_param(token_text(ast.tokens(), text, of)) &&
@@ -100,11 +80,10 @@ pub fn reflects(program: &Program, def: Id[Def]) -> bool {
                     return true
                 }
             },
-            Node.ComptimeLet(docs: _, attributes: _, visibility: _, name: _, ty: _, value: _) =>
-                if named.has_any(node) { return true } else { },
+            Node.ComptimeLet(..) => if named.has_any(node) { return true } else { },
             Node.Comptime(inner) => {
                 match ast.node(inner) {
-                    Node.For(iterable, pattern: _, body: _) => {
+                    Node.For(iterable:, ..) => {
                         if named.has_any(iterable) {
                             return true
                         }
@@ -114,7 +93,7 @@ pub fn reflects(program: &Program, def: Id[Def]) -> bool {
                 mut branches = inner
                 loop {
                     match ast.node(branches) {
-                        Node.If(condition, otherwise, then: _) => {
+                        Node.If(condition:, otherwise:, ..) => {
                             if named.has_any(condition) {
                                 return true
                             }
@@ -170,7 +149,7 @@ fn is_bound_function(program: &Program, def: Id[Def], name: &Str) -> bool {
                 .iter()
                 .any(
                     |bound| program.trait_items.contains(
-                        &MemberKey(def: bound.trait_ref.def, name: name),
+                        &MemberKey(def: bound.trait_ref.def, name:),
                     ),
                 )
         },
@@ -191,9 +170,9 @@ pub fn sees_as_impl(
     program: &Program,
     def: Id[Def],
 ) -> Option[(ty: Id[TyKind], module: Id[Module])] {
-    let Instance(def, args) = specialized(program, def)?
+    let Instance(def:, args:) = specialized(program, def)?
     let trait_def = match program.defs[def].parent {
-        Parent.Trait(def: trait_def) => trait_def,
+        Parent.Trait(trait_def) => trait_def,
         _ => { return None },
     }
     let header = &program.args.get(args)[0..program.generics[trait_def].len()]
@@ -201,8 +180,8 @@ pub fn sees_as_impl(
         Arg.Ty(ty) => ty,
         _ => { panic("a trait's first parameter is its type, `Self`") },
     }
-    let (block, args: _) = match_impl(program, trait_def, header)?
-    Some((ty: ty, module: program.impls[block].module))
+    let (block:, ..) = match_impl(program, trait_def, header)?
+    Some((ty:, module: program.impls[block].module))
 }
 
 /// The signature of `def` with the arguments `args` put in, or the error it is.
@@ -212,7 +191,7 @@ pub fn signature_with(
     args: Id[[Arg]],
 ) -> Result[Signature, Reported] {
     let signature = match program.signatures[def] {
-        Lazy.Done(value: signature) => signature?,
+        Lazy.Done(signature) => signature?,
         _ => { panic("the signatures are read before an instance is made") },
     }
     Ok(
@@ -233,7 +212,7 @@ pub fn signature_with(
 /// generic parameters, a definition of its own. What is wrong with it is told to be so in
 /// the instance.
 pub fn specialize(program: &mut Program, instance: Id[Instance]) -> Result[(), Reported] {
-    let Instance(def, args) = program.instances[instance]
+    let Instance(def:, args:) = program.instances[instance]
     let signature = signature_with(program, def, args)?
     let start = program.errors.len()
     let specialized = program.push_def(program.defs[def])
@@ -241,13 +220,13 @@ pub fn specialize(program: &mut Program, instance: Id[Instance]) -> Result[(), R
     assert_eq(row, specialized)
     let row = program.bounds.push(Run.new(0, 0))
     assert_eq(row, specialized)
-    program.signatures[specialized] = Lazy.Done(value: Ok(signature))
+    program.signatures[specialized] = Lazy.Done(Ok(signature))
     program.specialized.insert(specialized, instance).drop()
     program.specializations.insert(instance, specialized).drop()
     Checker.check_body(program, specialized)
     if program.errors.len() > start {
         program.instance_errors.push(
-            InstanceErrors(errors: Run.new(start, program.errors.len()), instance: instance),
+            InstanceErrors(errors: Run.new(start, program.errors.len()), instance:),
         )
     }
     if program.mirs.contains(&instance) {

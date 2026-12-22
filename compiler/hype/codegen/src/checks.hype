@@ -26,7 +26,7 @@ impl Checks {
     }
 
     pub fn at(self: &mut Self, node: NodeId) -> Site {
-        Site(checks: self, node: node)
+        Site(checks: self, node:)
     }
 }
 
@@ -40,7 +40,7 @@ impl Site {
             }
         }
         let label = code.label()
-        self.checks.list.push(Check(kind: kind, node: self.node, label: label))
+        self.checks.list.push(Check(kind:, node: self.node, label:))
         label
     }
 }

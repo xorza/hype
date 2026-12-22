@@ -50,15 +50,15 @@ fn main(heap: Heap) -> u8
         },
     }
     match command.parse(&args[1..args.len()]) {
-        Ok(Command.Check(package, target, dump)) => {
+        Ok(Command.Check(package:, target:, dump:)) => {
             check(heap, package, target.unwrap_or(host(heap)), dump)
         },
-        Ok(Command.Build(package, target, output, debug_info)) => {
+        Ok(Command.Build(package:, target:, output:, debug_info:)) => {
             build(heap, package, target.unwrap_or(host(heap)), output, debug_info)
         },
-        Ok(Command.Run(package, args)) => run(heap, package, args),
-        Ok(Command.Test(package, only, jobs)) => test(heap, package, only, jobs),
-        Ok(Command.Format(package, mode)) => {
+        Ok(Command.Run(package:, args:)) => run(heap, package, args),
+        Ok(Command.Test(package:, only:, jobs:)) => test(heap, package, only, jobs),
+        Ok(Command.Format(package:, mode:)) => {
             match format_packages(heap, package, mode) {
                 Ok(is_well) => if is_well { 0 } else { FAILURE },
                 Err(error) => not_read(heap, &error),
@@ -74,7 +74,7 @@ fn main(heap: Heap) -> u8
             print_all(USAGE)
             0
         },
-        Ok(Command.Syntax(files, is_manifest)) => syntax(heap, files, is_manifest),
+        Ok(Command.Syntax(files:, is_manifest:)) => syntax(heap, files, is_manifest),
         Err(error) => {
             tell(String.from(heap, "error: ${error}\n\n").as_str())
             tell(USAGE)
@@ -93,7 +93,7 @@ fn check(heap: Heap, package: &Str, target: Target, dump: Option[Dump]) -> u8
         Ok(packages) => packages.move(),
         Err(error) => return not_read(heap, &error),
     }
-    let (session, roots: _) = checked(heap, packages.as_slice(), target, hir.move()) else {
+    let (session:, ..) = checked(heap, packages.as_slice(), target, hir.move()) else {
         return FAILURE
     }
     if dump == Some(Dump.Mir) {
@@ -182,7 +182,7 @@ fn build_package(
         uses impl Fs, impl Out, impl Threads {
     mut packages = Vec.new(heap)
     packages.push(folder.move())
-    let (session, roots) = checked(heap, packages.as_slice(), target, None)?
+    let (session:, roots:) = checked(heap, packages.as_slice(), target, None)?
     let package = packages[0].as_str()
     let root = roots[0]
     let entry = session.program.entry(root) else {
@@ -246,7 +246,7 @@ fn test(heap: Heap, folder: &Str, only: Option[&Str], jobs: Option[usize]) -> u8
         Err(error) => return not_read(heap, &error),
     }
     let target = host(heap)
-    let (session, roots) = checked(heap, folders.as_slice(), target, None) else { return FAILURE }
+    let (session:, roots:) = checked(heap, folders.as_slice(), target, None) else { return FAILURE }
     mut packages: Vec[PackageTests] = Vec.new(heap)
     mut left_out = 0_usize
     for nth in 0..roots.len() {

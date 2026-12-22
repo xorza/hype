@@ -19,14 +19,14 @@ fn kind(word: &Str) -> i32 {
     }
 }
 
-enum Word { Written { text: &Str, count: i32 }, Nothing }
+enum Word { Written(text: &Str, count: i32), Nothing }
 
 // A text inside another pattern, tested before and after a part beside it.
 fn inside(word: &Word) -> i32 {
     match word {
         Word.Written(text: "a", count: 1) => 1,
-        Word.Written(text: "a", count) => *count,
-        Word.Written(text, count: _) => match text {
+        Word.Written(text: "a", count:) => *count,
+        Word.Written(text:, ..) => match text {
             "b" => 20,
             other => i32.wrapping_from(other.len()),
         },

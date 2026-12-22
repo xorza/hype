@@ -30,7 +30,7 @@ impl[A: Alloc] Arena[A] {
         let block = alloc.alloc(size_of[Cursor](), align_of[Cursor]())
         let cursor: *mut Cursor = block.cast()
         unsafe { cursor.write(Cursor(run: None, next: block, left: 0)) }
-        Arena(cursor: cursor, alloc: alloc.move())
+        Arena(cursor:, alloc: alloc.move())
     }
 }
 
@@ -84,7 +84,7 @@ impl[A: Alloc] Destroy for Arena[A] {
         while true {
             match run {
                 Some(last) => {
-                    let Run(before, size, align) = unsafe { last.read() }
+                    let Run(before:, size:, align:) = unsafe { last.read() }
                     unsafe { self.alloc.free(last.cast(), size, align) }
                     run = before
                 },

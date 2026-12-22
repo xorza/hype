@@ -40,21 +40,21 @@ fn main()
     assert_eq(u32.parse("+5"), Ok(5_u32))
 
     assert_eq(i32.parse(""), Err(ParseError.Empty))
-    assert_eq(i32.parse("-"), Err(ParseError.NotANumber(at: 1)))
-    assert_eq(i32.parse("+"), Err(ParseError.NotANumber(at: 1)))
-    assert_eq(i32.parse("+-5"), Err(ParseError.NotANumber(at: 1)))
-    assert_eq(i32.parse("--5"), Err(ParseError.NotANumber(at: 1)))
-    assert_eq(u32.parse("-5"), Err(ParseError.NotANumber(at: 0)))
-    assert_eq(u32.parse("-0"), Err(ParseError.NotANumber(at: 0)))
-    assert_eq(i32.parse(" 5"), Err(ParseError.NotANumber(at: 0)))
-    assert_eq(i32.parse("5 "), Err(ParseError.NotANumber(at: 1)))
-    assert_eq(i32.parse("1_000"), Err(ParseError.NotANumber(at: 1)))
-    assert_eq(i32.parse("12é"), Err(ParseError.NotANumber(at: 2)))
-    assert_eq(i32.parse("1.0"), Err(ParseError.NotANumber(at: 1)))
-    assert_eq(i32.parse("0x10"), Err(ParseError.NotANumber(at: 1)))
-    assert_eq(i32.parse("-1a"), Err(ParseError.NotANumber(at: 2)))
+    assert_eq(i32.parse("-"), Err(ParseError.NotANumber(1)))
+    assert_eq(i32.parse("+"), Err(ParseError.NotANumber(1)))
+    assert_eq(i32.parse("+-5"), Err(ParseError.NotANumber(1)))
+    assert_eq(i32.parse("--5"), Err(ParseError.NotANumber(1)))
+    assert_eq(u32.parse("-5"), Err(ParseError.NotANumber(0)))
+    assert_eq(u32.parse("-0"), Err(ParseError.NotANumber(0)))
+    assert_eq(i32.parse(" 5"), Err(ParseError.NotANumber(0)))
+    assert_eq(i32.parse("5 "), Err(ParseError.NotANumber(1)))
+    assert_eq(i32.parse("1_000"), Err(ParseError.NotANumber(1)))
+    assert_eq(i32.parse("12é"), Err(ParseError.NotANumber(2)))
+    assert_eq(i32.parse("1.0"), Err(ParseError.NotANumber(1)))
+    assert_eq(i32.parse("0x10"), Err(ParseError.NotANumber(1)))
+    assert_eq(i32.parse("-1a"), Err(ParseError.NotANumber(2)))
     // What is no number is none, however large what stands before.
-    assert_eq(i8.parse("99999999999999999999999x"), Err(ParseError.NotANumber(at: 23)))
+    assert_eq(i8.parse("99999999999999999999999x"), Err(ParseError.NotANumber(23)))
 
     assert_eq(parse_digits("ff", 16), Ok(255_u64))
     assert_eq(parse_digits("FF", 16), Ok(255_u64))
@@ -63,9 +63,9 @@ fn main()
     assert_eq(parse_digits("ffffffffffffffff", 16), Ok(0xffff_ffff_ffff_ffff_u64))
     assert_eq(parse_digits("10000000000000000", 16), Err(ParseError.OutOfRange))
     assert_eq(parse_digits("", 16), Err(ParseError.Empty))
-    assert_eq(parse_digits("+1", 16), Err(ParseError.NotANumber(at: 0)))
-    assert_eq(parse_digits("102", 2), Err(ParseError.NotANumber(at: 2)))
-    assert_eq(parse_digits("1g", 16), Err(ParseError.NotANumber(at: 1)))
+    assert_eq(parse_digits("+1", 16), Err(ParseError.NotANumber(0)))
+    assert_eq(parse_digits("102", 2), Err(ParseError.NotANumber(2)))
+    assert_eq(parse_digits("1g", 16), Err(ParseError.NotANumber(1)))
 
     assert_eq(COMPUTED, 8080)
     assert_eq(port("port=80") else 0, 80)
@@ -83,17 +83,17 @@ fn main()
 comptime COMPUTED = u16.parse("8080") else 0
 
 fn port(line: &Str) -> Result[u16, Wrong] {
-    let (before, after) = line.split_once('=') else { fail Wrong.NoValue }
+    let (before:, after:) = line.split_once('=') else { fail Wrong.NoValue }
     assert_eq(before, "port")
     u16.parse(after)?
 }
 
 @derive(Show)
-enum Wrong { NoValue, Number { cause: ParseError } }
+enum Wrong { NoValue, Number(cause: ParseError) }
 
 impl From[ParseError] for Wrong {
     fn from(e: ParseError) -> Wrong {
-        Wrong.Number(cause: e)
+        Wrong.Number(e)
     }
 }
 
