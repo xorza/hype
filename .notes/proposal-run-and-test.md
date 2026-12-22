@@ -1,0 +1,133 @@
+# `run`, `test` and `fmt --stdin` in the compiler in Hype
+
+The library starts a child process and reads the standard input. With them the compiler in Hype gets its last commands and is
+`hype`; the one in Rust loses `run` and `test`. Facts and measurements are in
+[`research/`](research/2026-12-22-child-processes.md).
+
+```
+use std.process.{Child, ChildRead, Command, Ended, Processes, Streams}
+
+let command = Command(program: "build/game", args: &["--fast"], folder: None, streams: Streams.Read)
+mut child = Child.start(&command)?
+loop {
+    match child.read(&mut room, until)? {
+        ChildRead.Output(count) => out.append(&room[0..count]),
+        ChildRead.Error(count) => err.append(&room[0..count]),
+        ChildRead.Late => until = None,
+        ChildRead.Ended => break,
+    }
+}
+let ended = child.wait()
+```
+
+`DESIGN.md` has settled that both are plain calls, not `async`. The user has settled the four decisions marked so.
+
+## Decisions: the child process
+
+- **A program is started as a `Child`** (settled), as in [Rust](https://doc.rust-lang.org/std/process/struct.Child.html), Go and Zig, so
+  one may serve in the background. Refused: one call that ends with the child, as Swift's `Subprocess.run`; events of
+  several children in one loop, beside the one `Tasks` is to have. Cost: several children at once are read by a thread each.
+- **`Child` is `@must_close`, ended by `wait` or `stop`**, so one that is forgotten does not compile, where Rust's runs on and
+  stays a zombie. `stop` kills it at once and waits; asking it to end waits for its first user. Cost: a program that panics
+  leaves its children running.
+- **`read` gives the next piece of either output**, so one thread reads both and no closure of `Threads` waits for another.
+  Refused: a file for each output, where reading one to its end leaves the other's pipe full.
+- **`wait` reads what is left and drops it**, so a child whose output nobody asked for ends too. Refused: Rust's, which waits for ever
+  for a child that waits for its reader.
+- **The outputs end when the child does** (settled), after all the child itself wrote. Refused: once each pipe is closed, as Go and Rust
+  do, where a program the child left behind [holds the reader for ever](https://go.dev/issue/23019). Cost: what such a program
+  writes later is not heard.
+- **`read` takes an `Instant` it returns by, `Late`**, so a loop need not work out what is left of the time. By it `test` names a slow
+  test. Refused: a `Duration`, which starts again with each piece.
+- **`Clock.now` takes `&Self`**, as a thread's closure uses the shared effects alone, and a worker of `test` asks the time. Cost: a clock
+  made for a test counts in an `Atomic`.
+- **`Streams` is `Shared` or `Read`**: this program's three streams, or an empty input and both outputs read. Refused: each stream chosen
+  by itself, and writing to a child's input, until a program needs one.
+- **The effect `Processes` names a child by plain numbers, and `Child` is a struct over them**, as `File` is over `Fs`. A wrong number is an
+  error and nothing `unsafe`. Its operations take `&Self`, so threads share it.
+- **`program` is a path, from this program's folder**, whatever `folder` the child gets. Refused: a bare name looked for in `PATH`
+  by the same field, which Windows looks for in the current folder first. A function that finds one comes with `git`, as Go's
+  [`LookPath`](https://pkg.go.dev/os/exec#LookPath).
+- **`Ended` is `Exited(status)`, a `u32`, or `Killed(signal)`**, which Windows never gives: a crash there is a status. `start` gives an
+  `IoError` where nothing ran.
+- **A `.bat` or `.cmd` is an `InvalidPath`**: `cmd.exe` splits arguments by
+  [rules no quoting meets](https://blog.rust-lang.org/2024/04/09/cve-2024-24576/). Refused: quoting that is right most of the time.
+- **The child gets the files it is told and no other**, on each system, whatever other threads open meanwhile.
+- **Linux lends the child its memory until its program starts**, on a stack of its own, as musl does: 0.3 ms whatever the parent holds,
+  where a copy takes 4.6 ms at 400 MB. It takes an intrinsic in both compilers, `clone_child`, beside `clone`. Refused:
+  `clone` with a stack shared by both, which an optimizing backend may break; the thread's entry, which then carries the
+  child's code into every program with threads.
+- **macOS is asked by `posix_spawn` and `kqueue`, Windows by `CreateProcessW` and named pipes read asynchronously**, all in
+  `kernel32.dll`. A `read` on Windows waits by a read of no bytes, which takes nothing where it is called off, so no state lives
+  between two calls. Refused: `NtCreateNamedPipeFile`, by which Rust needs no name, of a second library.
+- **`hype interpret` starts no child**, and says so. Refused: answers for three systems' calls, in a compiler that is to stay
+  small. The tests are the library's `@test`s, which start their own executable, and the driver's.
+
+## Decisions: the standard input
+
+- **It is an effect of its own, `In`** (settled), of one operation, `read`, as `Fs.read`; `read_text(heap)` over it reads to the end. Refused: file 0
+  of `Fs`, by which a function that asks a person reads as one that opens files; a part of `Out`, whose every implementation
+  would answer it. A line at a time waits for its first user, as it takes a buffer kept between calls.
+- **A `read` is given 4 bytes or more**, and less is a panic on each system. A Windows console gives characters, not bytes, and what
+  did not fit would have to be kept with no owner. Refused: the console's bytes in its code page, which lose characters.
+
+## Decisions: the commands
+
+- **`run` and `test` do what they do in the compiler in Rust**, texts and statuses alike, but for these:
+  - **`--jobs` says at most how many tests run at once, and never more than the machine has processors**, as a test takes one
+    of `Threads`' threads. Cost: tests that mostly wait gain nothing from a larger number.
+  - **What ended a test is told in the library's words**, `signal 11`.
+  - **An argument that is not UTF-8 is an error**, as `Env.args` has it, where the one in Rust hands it on.
+- **`run` waits for its program.** Refused: becoming it, as Cargo does on Linux and macOS, which Windows has nothing for.
+- **`fmt --stdin` writes the text in the one style to the standard output**, as [gofmt](https://pkg.go.dev/cmd/gofmt). A text with an error
+  writes nothing there, its errors name `<stdin>`, and the status is 1. It goes with no folder and no `--check`.
+- **It tells a manifest from a module by what parses.** A text of comments alone is both, and is written alike. Where neither
+  parses, the errors are of the one that got further, a module's where they are even. Refused: an option for it, or a file's
+  name, which an editor would have to pass.
+
+## Decisions: which one is `hype`
+
+- **`executable = "hype"` in a manifest names the package's executable** (settled), as
+  [Cargo's `[[bin]]`](https://doc.rust-lang.org/cargo/reference/cargo-targets.html#the-name-field) has a `name`; without it, it is the package's part of
+  `name`, as now. The package stays `hype.compiler`. Refused: `hype.hype`, a name that says little.
+- **Its value is written as a part of a package's name is**, so it holds no `.` and no path, and never meets the executable of the
+  tests, which stays `<package>.test`.
+- **In a package with no `fn main` it is an error**, as it names nothing. Refused: no word of it, where `main.hype` is misspelled.
+- **The one in Rust builds `bootstrap`**, so no two programs are called `hype`: `cargo run --bin bootstrap -- build
+  compiler/hype/driver`.
+- **`run` and `test` leave it with `RunError`, their options and the report**, about 700 lines. What an executable of tests starts
+  at stays in its check: `check --dump mir` prints it, and holds the one in Hype to it.
+- **The gate runs the repository's tests by the compiler in Hype**, in `gate-self`, and an executable of a case by itself, not
+  through `run`. The tests of `run` and `test` themselves move to `gate-self`. Cost: some 12 s for 3, beside tests that take
+  23 s.
+
+## Plan
+
+- [ ] **1. The standard input**: `In` for three systems, a console on Windows among them, and in the interpreter; a case of
+  `tests/run/` with an empty one, a test of the driver with a text, run both ways. Then `fmt --stdin`: a module, a manifest,
+  comments alone, an error of each, and with a folder. About 350 lines.
+- [ ] **2. A child on Linux**: `Clock.now` by `&Self`, `clone_child` in both compilers, `std.process`, and its tests: each stream, each way
+  to end, more than a pipe holds on both outputs and with nobody reading, `Late`, `stop`, a program that is not there, a folder, a
+  relative program, a child that leaves one behind, 64 at once. A case where a `Child` is forgotten. About 700 lines.
+- [ ] **3. A child on macOS and on Windows**, with the same tests, and on Windows the quoting of arguments, held to how the
+  library splits them, and a `.bat`. About 500 lines.
+- [ ] **4. `run` and `test`** in the driver: the report and its unit tests, then the tests of the command line, asked of both
+  compilers while both have them. About 700 lines.
+- [ ] **5. `executable` in the manifest**, in both compilers, with a case of each error. About 200 lines.
+- [ ] **6. It is `hype`**: the two names, the gate's use of them, `README.md`, each `AGENTS.md`, `ARCHITECTURE.md` and the documents of the
+  repository.
+- [ ] **7. `run` and `test` leave the compiler in Rust**, and their tests go over to the other. The time of `gate-self` is measured
+  before and after; past what it takes now, the tests run a member at a time, side by side.
+- [ ] **8. The documents**: `DESIGN.md` gets the rules of the child, of the input and of `executable`, less its open point, `--jobs` and
+  the examples of `Clock`; `library/AGENTS.md` how each system is asked. This proposal is deleted.
+
+Done when `hype test`, built by `bootstrap`, passes this repository's tests on the four systems of CI, and
+`bootstrap run` is no command.
+
+## Risks
+
+- **The code for macOS and Windows runs in CI alone**, unless a machine of each is lent for steps 1 to 3.
+- **That a read of no bytes waits on a Windows pipe is not in Microsoft's documents.**
+  [libdispatch](https://github.com/swiftlang/swift-corelibs-libdispatch/pull/501) rests on it. It is the first thing step 3 tries; else a
+  `Child` keeps its reads in memory of its own.
+- **A thread that starts a child stops until the child's program has begun**, on Linux. The other threads go on.

@@ -4,9 +4,9 @@ The order the work is taken in. What each item decides is in `DESIGN.md` and [`u
 an item gets a proposal when it is next, and leaves this list when it lands.
 
 1. **`run`, `test` and `fmt --stdin` in the compiler in Hype**, with the child process and the standard input the library
-   needs for them ([what is left open](../DESIGN.md#not-decided-yet)). It is `hype` from then on.
+   needs for them ([proposal](proposal-run-and-test.md)). It is `hype` from then on.
 2. **`run` and `test` leave the compiler in Rust**, the last of what does not build the one in Hype
-   ([what goes](unbuilt.md#the-compiler-in-rust-cut-down)).
+   (the same proposal).
 3. **The optimizing backend, in Hype**. The compiler in Hype builds itself in 9 seconds, 4 times as long as the one in
    Rust ([measured](research/2026-12-22-compiler-in-hype-measured.md)).
 4. **Windows on aarch64**, at any time from here on: the calling convention and the runtime of its own, and the arm64

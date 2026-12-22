@@ -38,11 +38,7 @@ A proposal takes its section over and deletes it here. The facts and sources are
 is the check, the borrow check and comptime, which the compiler in Hype needs to be built, so what is saved is mostly
 what is never written there.
 
-- **`test` and `run` go once the compiler in Hype has them**, with what only they use. What the gate runs by them it
-  runs by the compiler in Hype, which it builds first.
-- **`fmt --stdin`, which an editor formats by, comes to the compiler in Hype with the standard input**: it tells a manifest
-  from a module by what parses, as no text is both. Refused: an option for it, or a file's name, which an editor would
-  have to pass.
+- **`test` and `run` go next** ([proposal](proposal-run-and-test.md)).
 - **Every target stays**, so each system builds the compiler from source. Refused: one target, by which every other system
   is first built for from a machine of that one.
 - **The borrow check, the texts of the errors and `interpret` stay while it is the reference.** `interpret` is what a
