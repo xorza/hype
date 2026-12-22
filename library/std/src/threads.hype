@@ -1,12 +1,17 @@
 //! Work done by several threads at once.
 
+use alloc.Heap
+use box.Box
 use marker.Send
 use marker.Sync
 use mem.align_of
 use mem.size_of
+use panic.assert_eq
 use panic.panic
 use platform.system
 use sync.Atomic
+use sync.Mutex
+use vec.Vec
 
 /// What calls one closure several times at once. Its operation is `&Self`, so threads start threads.
 pub effect Threads {
@@ -48,7 +53,8 @@ impl[T] Half[T] {
 }
 
 /// Calls `job` with each of `items`, several at once where processors are free, in any order: no
-/// call may wait for another.
+/// call may wait for another. A thread takes some 20 µs to start, so what takes less than 200 µs in all is
+/// as quick in a loop.
 pub fn each[T: Send](items: &mut [T], job: &fn(&mut T) + Sync) uses impl Threads {
     let count = items.len()
     let start = Start(at: items.as_mut_ptr())
@@ -137,6 +143,59 @@ unsafe fn end_helper(helper: *mut Helper) -> Option[*mut Helper] {
 pub unsafe fn run_helper(argument: *mut u8) {
     let run: *mut Run = argument.cast()
     unsafe { (*run).work() }
+}
+
+// Many rounds, as an order missing between two threads shows seldom.
+@test
+fn no_change_is_lost_between_threads() uses impl Threads {
+    let calls = Atomic.new(0_u64)
+    let total = Mutex.new(0_u64)
+    for _ in 0..500_u64 {
+        mut items = [1_u64, 2, 3, 4, 5, 6, 7, 8]
+        each(&mut items, |item| {
+            calls.add(1).drop()
+            total.lock(|t| *t += *item)
+            *item = 0
+        })
+        for item in &items {
+            assert_eq(*item, 0)
+        }
+    }
+    assert_eq(calls.load(), 4000)
+    // 1 to 8 are 36.
+    assert_eq(total.into_value(), 18000)
+}
+
+@test
+fn a_block_is_freed_by_another_thread_than_asked_for_it(heap: Heap) uses impl Threads {
+    for _ in 0..4_u64 {
+        let made = join(|| blocks(heap, 0), || blocks(heap, BLOCKS))
+        let (left: a, right: b) = made.move()
+        mut left = a.move()
+        mut right = b.move()
+        let sums = join(|| emptied(&mut right), || emptied(&mut left))
+        // 0 to 249,999.
+        assert_eq(sums.left + sums.right, 31249875000)
+    }
+}
+
+comptime BLOCKS = 125000_u64
+
+fn blocks(heap: Heap, start: u64) -> Vec[Box[u64]] {
+    mut made: Vec[Box[u64]] = Vec.new(heap)
+    for n in start..start + BLOCKS {
+        made.push(Box.new(heap, n))
+    }
+    made.move()
+}
+
+fn emptied(blocks: &mut Vec[Box[u64]]) -> u64 {
+    mut total = 0_u64
+    for block in &*blocks {
+        total += **block
+    }
+    blocks.clear()
+    total
 }
 
 @intrinsic

@@ -82,3 +82,18 @@ On a high-end laptop CPU, Linux on x86-64, three runs each, a program of one thr
 | 3 lists of a million blocks, made and freed | 98 to 99 ms | 205 to 207 ms |
 
 So a call of `alloc` with its `free` went from 26 ns to 60 ns.
+
+## Threads, measured
+
+On a high-end laptop CPU of 32 threads, of cores of two speeds, Linux on x86-64, one run. macOS and Windows are not
+measured. `each` over 2 items of nothing, so one thread started and waited for, takes 18 µs.
+
+| `each` over 64 items of | in order | on all processors |
+|---|---|---|
+| 0.3 µs | 18 µs | 66 µs |
+| 3 µs | 197 µs | 144 µs |
+| 32 µs | 2.0 ms | 0.44 ms |
+| 300 µs | 19.2 ms | 2.1 ms |
+
+The parser in Hype over the repository's 391 files of 792 kB, five rounds: 106 to 113 ms on one thread, 14 to 21 ms on
+all, the first round the slowest.
