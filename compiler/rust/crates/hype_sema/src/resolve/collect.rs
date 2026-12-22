@@ -335,7 +335,7 @@ impl Collector<'_> {
             let attribute = self.nth(module, attributes, nth);
             let ast = &self.program.asts[file];
             let text = self.program.files[file].text();
-            let Some(traits) = derive_list(ast, text, attribute) else {
+            let Some(traits) = ast.derive_list(text, attribute) else {
                 continue;
             };
             for &named in ast.list(traits) {
@@ -406,18 +406,4 @@ fn is_default(ast: &Ast, text: &str, attribute: NodeId) -> bool {
         unreachable!("a marker's node is its attribute");
     };
     ast.node(value) == Node::Name && ast.tokens().text(text, ast.token_range(value).0) == "default"
-}
-
-/// The traits the marker `attribute` names where it is `@derive(…)`, one or more: `text` is
-/// the file's.
-pub(crate) fn derive_list(ast: &Ast, text: &str, attribute: NodeId) -> Option<NodeList> {
-    let Node::Attribute { value } = ast.node(attribute) else {
-        unreachable!("a marker's node is its attribute");
-    };
-    let Node::Call { callee, args } = ast.node(value) else {
-        return None;
-    };
-    let is_derive = ast.node(callee) == Node::Name
-        && ast.tokens().text(text, ast.token_range(callee).0) == "derive";
-    (is_derive && !args.is_empty()).then_some(args)
 }

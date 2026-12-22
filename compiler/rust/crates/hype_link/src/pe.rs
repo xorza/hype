@@ -21,7 +21,7 @@
 use alloc::format;
 use alloc::vec::Vec;
 
-use hype_collections::index;
+use hype_collections::{index, sha256};
 
 use crate::dwarf;
 use crate::error::LinkError;
@@ -29,7 +29,6 @@ use crate::file::{File, len};
 use crate::linked::Linked;
 use crate::object::{DatumId, DatumKind, ImportId, Object};
 use crate::pdb::{self, Pdb};
-use crate::sha256;
 
 /// Where the file's first byte is in memory if the loader leaves the image there, as
 /// Microsoft's linker places an executable.

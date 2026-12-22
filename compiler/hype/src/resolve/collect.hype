@@ -418,7 +418,7 @@ impl Collector {
             let attribute = self.nth(module, attributes, nth)
             let ast = &self.program.asts[file]
             let text = self.program.files[file].text()
-            let traits = derive_list(ast, text, attribute) else { continue }
+            let traits = ast.derive_list(text, attribute) else { continue }
             for named in ast.list(traits) {
                 self.program.impls
                     .push(
@@ -493,20 +493,4 @@ fn is_default(ast: &Ast, text: &Str, attribute: NodeId) -> bool {
     }
     ast.node(value) == Node.Name &&
         token_text(ast.tokens(), text, ast.first_token(value)) == "default"
-}
-
-/// The traits the marker `attribute` names where it is `@derive(…)`, one or more: `text` is
-/// the file's.
-pub fn derive_list(ast: &Ast, text: &Str, attribute: NodeId) -> Option[NodeList] {
-    let value = match ast.node(attribute) {
-        Node.Attribute(value) => value,
-        _ => { panic("a marker's node is its attribute") },
-    }
-    let (callee, args) = match ast.node(value) {
-        Node.Call(callee, args) => (callee: callee, args: args),
-        _ => { return None },
-    }
-    let is_derive = ast.node(callee) == Node.Name &&
-        token_text(ast.tokens(), text, ast.first_token(callee)) == "derive"
-    (is_derive && !args.is_empty()).then(|| args)
 }

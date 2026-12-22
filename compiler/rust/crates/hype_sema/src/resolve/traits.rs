@@ -25,7 +25,6 @@ use crate::program::trait_ref::{Bound, TraitRef};
 use crate::program::ty::{
     Arg, ArgsId, AssocTy, Closing, ClosureTy, DynTy, FnTy, Marks, Sizing, ThreadTrait, TyId, TyKind,
 };
-use crate::resolve::collect::derive_list;
 use crate::resolve::{Behind, Named, Resolver, SelfOf, Wanted};
 use crate::value::Value;
 
@@ -987,7 +986,7 @@ impl Resolver<'_> {
     pub(super) fn is_derive(&self, attribute: NodeId) -> bool {
         let file = self.program.modules[self.module].file;
         let (ast, text) = (&self.program.asts[file], self.program.files[file].text());
-        derive_list(ast, text, attribute).is_some()
+        ast.derive_list(text, attribute).is_some()
     }
 
     /// The associated type `name` of the type `base`, written at `node`: a parameter's, of

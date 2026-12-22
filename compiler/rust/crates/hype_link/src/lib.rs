@@ -19,7 +19,6 @@ mod pdb;
 mod pe;
 mod relocation;
 mod row;
-mod sha256;
 
 pub use crate::error::LinkError;
 pub use crate::linked::Linked;

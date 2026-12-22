@@ -1,7 +1,5 @@
-//! SHA-256, as [FIPS 180-4](https://csrc.nist.gov/pubs/fips/180-4/upd1/final) states it: the
-//! hash a Mach-O signature holds of each page of its file.
+//! SHA-256, as [FIPS 180-4](https://csrc.nist.gov/pubs/fips/180-4/upd1/final) states it.
 
-use link.file.File
 use std.alloc.Heap
 use std.panic.assert_eq
 use std.string.String
@@ -32,7 +30,7 @@ pub comptime DIGEST_LEN: usize = 32
 comptime BLOCK_LEN: usize = 64
 
 /// Appends the hash of `message` to `out`.
-pub fn digest(heap: Heap, message: &[u8], out: &mut File) {
+pub fn digest(heap: Heap, message: &[u8], out: &mut Vec[u8]) {
     mut state = INITIAL
     mut schedule = K
     mut at = 0_usize
@@ -44,17 +42,21 @@ pub fn digest(heap: Heap, message: &[u8], out: &mut File) {
     // fill the last block, or a block more where the rest leaves them no room.
     let rest = &message[at..message.len()]
     let tail_len = if rest.len() < BLOCK_LEN - 8 { BLOCK_LEN } else { 2 * BLOCK_LEN }
-    mut tail = File.new(heap)
-    tail.put_bytes(rest)
-    tail.put_u8(0x80)
-    tail.pad_to(tail_len - 8)
-    tail.put_u64_be(message.len() * 8)
+    mut tail = Vec.from_slice(heap, rest)
+    tail.push(0x80)
+    tail.resize(tail_len - 8, 0)
+    let bit_count = message.len() * 8
+    for nth in 0_usize..8 {
+        tail.push(u8.wrapping_from(bit_count >> 8 * (7 - nth)))
+    }
     for block in 0..tail_len / BLOCK_LEN {
         let start = block * BLOCK_LEN
-        compress(&mut state, &tail.bytes.as_slice()[start..start + BLOCK_LEN], &mut schedule)
+        compress(&mut state, &tail.as_slice()[start..start + BLOCK_LEN], &mut schedule)
     }
     for word in &state {
-        out.put_u32_be(usize.from(*word))
+        for nth in 0_u32..4 {
+            out.push(u8.wrapping_from(*word >> 8 * (3 - nth)))
+        }
     }
 }
 
@@ -112,10 +114,10 @@ fn compress(state: &mut Array[u32, 8], block: &[u8], schedule: &mut Array[u32, 6
 }
 
 fn hex(heap: Heap, message: &[u8]) -> String {
-    mut out = File.new(heap)
+    mut out = Vec.new(heap)
     digest(heap, message, &mut out)
     mut hex = String.new(heap)
-    for byte in &out.bytes {
+    for byte in &out {
         if *byte < 16 {
             hex.append("0")
         }

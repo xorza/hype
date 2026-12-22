@@ -24,13 +24,12 @@
 use alloc::format;
 use alloc::vec::Vec;
 
-use hype_collections::index;
+use hype_collections::{index, sha256};
 
 use crate::dwarf::{self, DebugSection};
 use crate::error::LinkError;
 use crate::file::{File, len};
 use crate::object::{DataLayout, DatumId, DatumKind, Import, ImportId, Object};
-use crate::sha256;
 
 /// The page of the loader on arm64, which a segment starts on.
 pub(crate) const PAGE_SIZE: u32 = 0x4000;

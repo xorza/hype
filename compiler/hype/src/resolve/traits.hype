@@ -25,7 +25,6 @@ use program.trait_ref.{Bound, TraitRef}
 use program.ty.{Arg, AssocTy, Closing, ClosureTy, DynTy, FnTy, Marks, Sizing, ThreadTrait, TyKind}
 use program.used_effect.{is_effect, is_shared_effect}
 use resolve.{Behind, Named, Resolver, SelfOf, Wanted, traits, types}
-use resolve.collect.derive_list
 use resolve.effect_uses.{effect_bounds, effect_default, read_uses}
 use resolve.signatures.signature
 use resolve.types.{held_to, self_ty, ty, ty_behind, value_arg}
@@ -1047,7 +1046,7 @@ pub fn is_derive(resolver: &Resolver, attribute: NodeId) -> bool {
     let file = resolver.program.modules[resolver.module].file
     let ast = &resolver.program.asts[file]
     let text = resolver.program.files[file].text()
-    derive_list(ast, text, attribute).is_some()
+    ast.derive_list(text, attribute).is_some()
 }
 
 /// The associated type `name` of the type `base`, written at `node`: a parameter's, of

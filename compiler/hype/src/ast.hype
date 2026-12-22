@@ -6,7 +6,7 @@ use parser.Parser
 use span.Span
 use std.alloc.Heap
 use std.cmp.Eq
-use std.panic.assert_le
+use std.panic.{assert_le, panic}
 use std.string.String
 use std.vec.Vec
 use token.{TokenId, TokenKind}
@@ -106,6 +106,22 @@ impl Ast {
 
     pub fn last_token(self: &Self, id: NodeId) -> TokenId {
         self.last_tokens[id.index()]
+    }
+
+    /// The traits the marker `attribute` names where it is `@derive(…)`, one or more: `text` is
+    /// the text this tree was parsed from.
+    pub fn derive_list(self: &Self, text: &Str, attribute: NodeId) -> Option[NodeList] {
+        let value = match self.node(attribute) {
+            Node.Attribute(value) => value,
+            _ => { panic("a marker's node is its attribute") },
+        }
+        let (callee, args) = match self.node(value) {
+            Node.Call(callee, args) => (callee: callee, args: args),
+            _ => { return None },
+        }
+        let is_derive = self.node(callee) == Node.Name &&
+            token_text(&self.tokens, text, self.first_token(callee)) == "derive"
+        (is_derive && !args.is_empty()).then(|| args)
     }
 
     /// Where a node is in `text`, the text this tree was parsed from.

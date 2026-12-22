@@ -118,6 +118,20 @@ impl Ast {
         (self.first_tokens[slot], self.last_tokens[slot])
     }
 
+    /// The traits the marker `attribute` names where it is `@derive(…)`, one or more: `text` is
+    /// the text this tree was parsed from.
+    pub fn derive_list(&self, text: &str, attribute: NodeId) -> Option<NodeList> {
+        let Node::Attribute { value } = self.node(attribute) else {
+            unreachable!("a marker's node is its attribute");
+        };
+        let Node::Call { callee, args } = self.node(value) else {
+            return None;
+        };
+        let is_derive = self.node(callee) == Node::Name
+            && self.tokens().text(text, self.token_range(callee).0) == "derive";
+        (is_derive && !args.is_empty()).then_some(args)
+    }
+
     /// Where a node is in `text`, the text this tree was parsed from.
     pub fn span(&self, text: &str, id: NodeId) -> Span {
         let (first, last) = self.token_range(id);

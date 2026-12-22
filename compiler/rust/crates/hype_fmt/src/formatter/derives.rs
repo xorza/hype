@@ -67,16 +67,9 @@ impl Formatter<'_> {
 
     /// The traits `attribute` names, where it is a `@derive(…)` of names alone.
     fn derived(&self, attribute: NodeId) -> Option<Vec<NodeId>> {
-        let Node::Attribute { value } = self.node(attribute) else {
-            unreachable!("a list of attributes holds nothing else");
-        };
-        let Node::Call { callee, args } = self.node(value) else {
-            return None;
-        };
-        let args = self.list(args);
-        let is_derive = self.node(callee) == Node::Name && self.path_text(callee) == "derive";
-        let is_of_names = args.iter().all(|&arg| is_path(self.ast, arg));
-        (is_derive && is_of_names && !args.is_empty()).then(|| args.to_vec())
+        let traits = self.list(self.ast.derive_list(self.text, attribute)?);
+        let is_of_names = traits.iter().all(|&one| is_path(self.ast, one));
+        is_of_names.then(|| traits.to_vec())
     }
 
     /// Neighbouring derives: those with no comment are one, where the first of them stands, and the

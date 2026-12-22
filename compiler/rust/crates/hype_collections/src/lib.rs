@@ -16,6 +16,7 @@ mod index_map;
 mod interner;
 mod list_pool;
 mod runs;
+pub mod sha256;
 mod side_table;
 mod slice_interner;
 mod str_interner;

@@ -90,9 +90,6 @@ The split's:
 
 Each batch ends green, in both compilers.
 
-- [ ] **4. Edges put right in place**, before anything moves: `derive_list` to `syntax`, in Rust as well, where the formatter
-  then drops its own; `number`, `scan`, `number_type` and `variant_index` as the research has them; SHA-256 to
-  `collections`, which fetching needs.
 - [ ] **5. The split**: a script moves the files and rewrites the `use` lines, `hype fmt` sorts them, and the ten manifests and
   the root's `workspace.hype` are written. `gate-self`, the corpus's list of folders and `width/table.py` name the new folders.
 - [ ] **6. The rest of the repository**: `library/std` and `examples/tour` are members. The gate checks and tests the root. The

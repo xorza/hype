@@ -25,7 +25,7 @@ use link.dwarf.{DebugSection, sections}
 use link.error.LinkError
 use link.file.{File, count_of, next_multiple, put_u32_at}
 use link.object.{Addresses, DataLayout, DatumKind, Object, SLOT_LEN}
-use link.sha256.{DIGEST_LEN, digest}
+use sha256.{DIGEST_LEN, digest}
 use std.alloc.Heap
 use std.cmp.min
 use std.marker.Copy
@@ -462,14 +462,14 @@ fn sign(heap: Heap, file: &mut File, text_segment_size: usize) {
     file.put_u64_be(1)
     file.put_text(SIGNATURE_IDENTIFIER)
 
-    mut hashes = File.new(heap)
+    mut hashes = Vec.new(heap)
     mut start = 0_usize
     while start < covered {
         let end = min(covered, start + SIGNATURE_PAGE)
         digest(heap, &file.bytes.as_slice()[start..end], &mut hashes)
         start = end
     }
-    file.put_bytes(hashes.bytes.as_slice())
+    file.put_bytes(hashes.as_slice())
     assert_eq(file.len(), covered + size)
 }
 
@@ -770,10 +770,10 @@ pub fn link(heap: Heap, object: &Object) -> Result[Vec[u8], LinkError] {
     // The UUID is of what the file holds, so two builds of one program are one image: the
     // start of a hash of it, marked as a UUID made of a hash, as LLVM's linker and Go's
     // mark theirs.
-    mut hash = File.new(heap)
+    mut hash = Vec.new(heap)
     digest(heap, file.bytes.as_slice(), &mut hash)
     for nth in 0..UUID_LEN {
-        let byte = hash.bytes[nth]
+        let byte = hash[nth]
         file.bytes[HEADER_LEN + commands.uuid_at + nth] = match nth {
             6 => byte & 0x0f | 0x30,
             8 => byte & 0x3f | 0x80,

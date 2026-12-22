@@ -3,7 +3,6 @@ use format.formatter.Formatter
 use format.formatter.item.attribute
 use format.layout.{GroupKind, Op}
 use node.{Node, NodeId, NodeList}
-use resolve.collect.derive_list
 use std.alloc.Heap
 use std.cmp.Ord
 use std.string.String
@@ -73,7 +72,7 @@ pub fn write_attributes(f: &mut Formatter, attributes: NodeList) {
 
 /// The traits `attribute` names, where it is a `@derive(…)` of names alone.
 fn derived(f: &Formatter, attribute: NodeId) -> Option[NodeList] {
-    let traits = derive_list(f.ast, f.text, attribute)?
+    let traits = f.ast.derive_list(f.text, attribute)?
     for one in f.ast.list(traits) {
         if !is_path(f.ast, *one) {
             return None

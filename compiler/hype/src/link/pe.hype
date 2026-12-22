@@ -25,7 +25,7 @@ use link.file.{File, next_multiple, put_u32_at}
 use link.linked.Linked
 use link.object.{ALIGN_MAX, Addresses, DatumKind, Function, Object, SLOT_LEN}
 use link.pdb.{AGE, ID_LEN, Pdb}
-use link.sha256.digest
+use sha256.digest
 use std.alloc.Heap
 use std.marker.Copy
 use std.panic.{assert, assert_eq}
@@ -468,10 +468,10 @@ pub fn link(heap: Heap, object: &Object, pdb_name: &Str) -> Result[Linked, LinkE
     for stream in &pdb.streams {
         file.put_bytes(stream.as_slice())
     }
-    mut hash = File.new(heap)
+    mut hash = Vec.new(heap)
     digest(heap, file.bytes.as_slice(), &mut hash)
     file.bytes.truncate(file_len)
-    let id = &hash.bytes.as_slice()[0..ID_LEN]
+    let id = &hash.as_slice()[0..ID_LEN]
     for nth in 0..ID_LEN {
         file.bytes[record_at + PDB_MARK.len() + nth] = id[nth]
     }

@@ -1,5 +1,4 @@
-//! SHA-256, as [FIPS 180-4](https://csrc.nist.gov/pubs/fips/180-4/upd1/final) states it: the
-//! hash a Mach-O signature holds of each page of its file.
+//! SHA-256, as [FIPS 180-4](https://csrc.nist.gov/pubs/fips/180-4/upd1/final) states it.
 
 /// The fractional parts of the cube roots of the first 64 primes.
 const K: [u32; 64] = [
@@ -81,11 +80,11 @@ const INITIAL: [u32; 8] = [
     0x5be0_cd19,
 ];
 
-pub(crate) const DIGEST_LEN: usize = 32;
+pub const DIGEST_LEN: usize = 32;
 const BLOCK_LEN: usize = 64;
 
 /// The hash of `message`.
-pub(crate) fn digest(message: &[u8]) -> [u8; DIGEST_LEN] {
+pub fn digest(message: &[u8]) -> [u8; DIGEST_LEN] {
     let mut state = INITIAL;
     let (blocks, rest) = message.as_chunks::<BLOCK_LEN>();
     for block in blocks {
