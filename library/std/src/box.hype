@@ -2,6 +2,9 @@
 
 use alloc.Alloc
 use alloc.Heap
+use cmp.Eq
+use fmt.Show
+use fmt.Writer
 use mem.align_of
 use mem.size_of
 use ops.Destroy
@@ -19,6 +22,14 @@ impl[T, A: Alloc] Box[T, A] {
         unsafe { pointer.write(value.move()) }
         Box(pointer: pointer, alloc: alloc.move())
     }
+}
+
+impl[@unsized T: Eq, A: Alloc] Eq for Box[T, A] {
+    fn eq(self: &Self, other: &Self) -> bool { (**self).eq(&**other) }
+}
+
+impl[@unsized T: Show, A: Alloc] Show for Box[T, A] {
+    fn show(self: &Self, out: &mut Writer) { (**self).show(out) }
 }
 
 impl[@unsized T, A: Alloc] Destroy for Box[T, A] {

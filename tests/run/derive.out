@@ -1,0 +1,24 @@
+true
+false
+true
+Tower(level: 1, pos: Vec2(x: 1.0, y: 2.0))
+Pair[&Str](a: x, b: y)
+true
+Unit()
+true
+true
+false
+true
+false
+false
+Player 6 80
+hp true false false false
+cache false true false false
+side true true false false
+name false false false false
+Kept[Player] has no label
+hp false false false true
+name false false false true
+(a: i32) has no label
+a false false false false
+--- status 0

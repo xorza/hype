@@ -2,6 +2,7 @@
 
 use alloc.Alloc
 use alloc.Heap
+use cmp.Eq
 use fmt.Show
 use fmt.Writer
 use vec.Vec
@@ -52,6 +53,10 @@ impl[A: Alloc] String[A] {
 
     /// Leaves no byte, and keeps the memory.
     pub fn clear(self: &mut Self) { self.bytes.clear() }
+}
+
+impl[A: Alloc] Eq for String[A] {
+    fn eq(self: &Self, other: &Self) -> bool { self.as_str().eq(other.as_str()) }
 }
 
 impl[A: Alloc] Show for String[A] {

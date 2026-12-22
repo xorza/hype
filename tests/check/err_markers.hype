@@ -1,0 +1,72 @@
+struct Range { min: i32, max: i32 }
+struct Skip { }
+struct Opaque { }
+struct Of[T] { value: T }
+enum Kind { Dot }
+
+@skip
+@Range(min: 1)
+@Missing
+struct Whole { a: i32 }
+
+struct Point {
+    @skip a: i32,
+    @derive(Same) b: i32,
+    @Skip @Range(min: 0, max: 1) @Skip c: i32,
+    @Range(min: 0, max: true) d: i32,
+    @Kind.Dot e: i32,
+    @Skip(a: 1) f: i32,
+    @Of(value: 1_i32) @Of(value: true) @Of(value: 2_i32) g: i32,
+    @range(min: 1) h: i32,
+}
+
+@Skip
+@Range(max: 1, min: broken())
+@inline
+fn marked() { }
+@Range(max: 1, min: divide(1, 0))
+fn computed() { }
+fn divide(a: i32, b: i32) -> i32 { a / b }
+
+enum Marked { @Skip A, B { @Skip a: i32 } }
+
+struct Fine { @Range(min: 0, max: 9) a: i32, b: i32 }
+
+fn asks[T]() {
+    comptime for f in T.fields {
+        comptime if f.has(Opaque) { }
+        comptime r = f.attr(Range)
+        let m = f.has(Nothing)
+        let n = f.has(1)
+        let o = f.has()
+        let p = f.other(Range)
+    }
+    comptime r = T.attr(Range)
+}
+fn ask() { asks[Fine]() }
+
+// A bound's own function is what `T.has` calls.
+trait Holds { fn has(n: i32) -> bool }
+impl Holds for Fine { fn has(n: i32) -> bool { n > 0 } }
+fn holds[T: Holds]() -> bool { T.has(1) }
+
+// A derive holds its type to what the default asks, called or not.
+trait Same { fn same(self: &Self, other: &Self) -> bool {
+    comptime for f in Self.fields {
+        if !self.get(f).same(&other.get(f)) { return false }
+    }
+    true
+} }
+impl Same for i32 { fn same(self: &i32, other: &i32) -> bool { *self == *other } }
+
+@derive(Same)
+struct Good { a: i32, b: Fine2 }
+@derive(Same)
+struct Fine2 { a: i32 }
+@derive(Same)
+struct Bad { a: i32, b: Opaque }
+@derive(Same)
+enum Choice { A, B }
+@derive(Same)
+struct Pair[T] { a: T, b: Opaque }
+fn uses_pair(p: &Pair[i32]) { let is_same = p.same(p) }

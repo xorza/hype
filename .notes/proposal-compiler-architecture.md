@@ -2052,10 +2052,6 @@ The batches follow what each stands on, and three things come before their first
 
 ## Batch 16: Reflection
 
-- [ ] `@derive` over defaults that reflect, `Eq` and `Show` in `std`; markers, `f.has(X)` and
-  `f.attr(X)`. Tests: `DESIGN.md`'s `Tower` and `Validate`, run.
-
-# Part 3: Execution
 
 ## Changed
 
@@ -3340,3 +3336,21 @@ Taken while the plan was carried out; each stays when its item is deleted.
 - **Batch 16, how generic code builds a derived struct is left open**: `DESIGN.md`'s
   `Columns[Player].new(heap)` needs a value whose fields are written by a loop, a form of its own. It
   stands under "Not decided yet"; a value of a known type is written by its fields' names.
+- **Batch 16, a default that reflects is checked for each impl that takes it, called or not**, where the
+  impl has no generic parameters: a derive says its type has the trait. As Rust checks the code its
+  [`derive`](https://doc.rust-lang.org/reference/attributes/derive.html) writes. Refused: Zig's way,
+  where a function is checked once something calls it, which leaves a wrong derive unseen.
+- **Batch 16, a derived `Show` writes `Vec2(x: 1.0, y: 2.0)`**, the form the value is written in, each
+  field by its own `Show`, so a text has no quotes. An enum derives neither `Eq` nor `Show`: a value's
+  fields are its variant's, and `T.variants` gives names alone.
+- **Batch 16, a marker is a `comptime` value of the module it is written in**, told by its type, and
+  computed whether it is read or not. As C#'s
+  [attributes](https://learn.microsoft.com/en-us/dotnet/csharp/advanced-topics/reflection-and-attributes/)
+  are values of a type a program declares. Two of one type on an item are an error, as `f.attr(X)` is
+  one value.
+- **Batch 16, a marker in lower case that the compiler does not know is an error** that says so, since
+  `DESIGN.md` keeps the lower case for its own. `@test` stays not checked yet.
+- **Batch 16, `T.has(X)` reads a type's markers, and gives way to a bound's `has`**, as a bound's
+  functions come first everywhere.
+- **Batch 16, `Eq` holds for the library's `String`, `Vec` and `Box` and for an array**, each where its
+  values have it, and `Show` for a `Box`, so a derive over them holds.

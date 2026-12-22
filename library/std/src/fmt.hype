@@ -3,12 +3,23 @@
 use float
 use marker.Copy
 
-/// A type whose values have a text for people to read.
+/// A type whose values have a text for people to read. A struct's is `Vec2(x: 1.0, y: 2.0)`, each
+/// field by its own, by `@derive(Show)`.
 @lang(show)
 @unsized
 pub trait Show {
     /// Writes the text of the value to `out`.
-    fn show(self: &Self, out: &mut Writer)
+    fn show(self: &Self, out: &mut Writer) {
+        out.put(Self.name)
+        out.put("(")
+        mut is_first = true
+        comptime for f in Self.fields {
+            if !is_first { out.put(", ") }
+            is_first = false
+            out.write("${f.name}: ${self.get(f)}")
+        }
+        out.put(")")
+    }
 }
 
 /// Where the text of a value goes, piece by piece.

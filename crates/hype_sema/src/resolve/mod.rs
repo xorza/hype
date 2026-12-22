@@ -30,6 +30,7 @@ mod derived;
 mod generics;
 mod imports;
 mod lang;
+mod markers;
 pub(crate) mod reflection;
 mod signatures;
 mod traits;

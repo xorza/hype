@@ -27,7 +27,7 @@ use crate::program::error::{DynWhy, SemaError};
 use crate::program::field::Field;
 use crate::program::generic_param::GenericParam;
 use crate::program::impl_block::{ImplBlock, ImplId, Owner};
-use crate::program::instance::{Caller, Instance, InstanceId};
+use crate::program::instance::{Caller, DefaultTaken, Instance, InstanceId};
 use crate::program::intrinsic::Intrinsic;
 use crate::program::lang::{LangItem, LangItems, LangTy};
 use crate::program::lazy::Lazy;
@@ -250,6 +250,11 @@ pub struct Program {
     /// are its shape's.
     pub(crate) derived: BitSet<Def>,
     pub(crate) shapes: IndexMap<TyId, Shape>,
+    /// The program's own markers, a comptime value each, those of one item together.
+    pub(crate) markers: Vec<DefId>,
+    /// The run of `markers` each field, type and function that has any has, by its node.
+    pub(crate) marker_runs: IndexMap<(FileId, NodeId), Range<u32>>,
+    pub(crate) defaults_taken: Vec<DefaultTaken>,
     /// The errors of each instance that has any, one inside another before it.
     pub(crate) instance_errors: Vec<InstanceErrors>,
     is_checked: bool,
@@ -361,6 +366,9 @@ impl Program {
             errors: Vec::new(),
             derived: BitSet::new(0),
             shapes: IndexMap::default(),
+            markers: Vec::new(),
+            marker_runs: IndexMap::default(),
+            defaults_taken: Vec::new(),
             instance_errors: Vec::new(),
             is_checked: false,
         }
@@ -529,6 +537,7 @@ impl Program {
             self.fill(ty);
         }
         Checker::new(Resolver::new(self, first)).run();
+        self.check_defaults();
         self.entries();
         let roots = self.mirs.keys().map(|&root| (root, 0)).collect();
         // Every body is checked, and one with an error reported, so what is not reached is
@@ -739,8 +748,8 @@ impl Program {
             message: format!("found in the instance `{name}{args}`"),
             location: caller.map(|caller| caller.at),
         });
-        if let Some(caller) = caller {
-            self.note_callers(caller.instance, notes);
+        if let Some(caller) = caller.and_then(|caller| caller.instance) {
+            self.note_callers(caller, notes);
         }
     }
 
@@ -751,7 +760,10 @@ impl Program {
         let mut at = instance;
         while let Some(caller) = self.callers.get(&at) {
             chain.push((caller.at, at));
-            at = caller.instance;
+            let Some(caller) = caller.instance else {
+                break;
+            };
+            at = caller;
         }
         chain.reverse();
         for (nth, &(call, made)) in chain.iter().enumerate() {

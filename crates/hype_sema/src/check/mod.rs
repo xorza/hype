@@ -48,6 +48,7 @@ mod format;
 mod infer;
 mod iteration;
 mod literal;
+mod marker;
 mod number;
 mod operator;
 mod overload;
@@ -430,6 +431,7 @@ impl<'p> Checker<'p> {
                 | DefKind::Closure => {}
             }
         }
+        self.markers();
     }
 
     /// Checks the body of the function `def` with a checker of its own, where a comptime

@@ -1,10 +1,16 @@
 //! Comparing values.
 
-/// Values that are equal or not: `==` and `!=`.
+/// Values that are equal or not: `==` and `!=`. A struct is equal to one whose every field is, by
+/// `@derive(Eq)`.
 @lang(eq)
 @unsized
 pub trait Eq {
-    fn eq(self: &Self, other: &Self) -> bool
+    fn eq(self: &Self, other: &Self) -> bool {
+        comptime for f in Self.fields {
+            if self.get(f) != other.get(f) { return false }
+        }
+        true
+    }
 
     fn ne(self: &Self, other: &Self) -> bool { !self.eq(other) }
 }
@@ -31,6 +37,10 @@ impl[T: Eq] Eq for [T] {
         }
         true
     }
+}
+
+impl[T: Eq, comptime N: usize] Eq for Array[T, N] {
+    fn eq(self: &Self, other: &Self) -> bool { self.as_slice().eq(other.as_slice()) }
 }
 
 /// Where one value stands beside another.

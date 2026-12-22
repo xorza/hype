@@ -139,10 +139,14 @@ impl Checker<'_> {
             }
             // The one after an `else` among a struct's members.
             Node::If { condition, .. } => (condition, Some(self.bool)),
+            Node::Attribute { value } => (value, None),
             node => unreachable!("{node:?} computes no comptime value"),
         };
         self.ret = stated.unwrap_or(self.unit);
-        let root = self.expr(value, stated.map_or(Expect::None, Expect::Type));
+        let root = match self.names.node(node) {
+            Node::Attribute { .. } => self.marker_value(value),
+            _ => self.expr(value, stated.map_or(Expect::None, Expect::Type)),
+        };
         self.settle_body();
         let ty = stated.unwrap_or(self.tys[root]);
         let program = &mut *self.names.program;

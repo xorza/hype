@@ -298,6 +298,9 @@ impl Checker<'_> {
     ) -> ExprId {
         let named = match self.names.node(callee) {
             Node::Field { base, name } => {
+                if let Some(read) = self.marker_read(base, name, args, node) {
+                    return read;
+                }
                 if let Some(module) = self.module_before_dot(base) {
                     self.names
                         .member(module, name)

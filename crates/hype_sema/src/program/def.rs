@@ -52,8 +52,8 @@ pub(crate) enum DefKind {
     /// `type Output`, of a trait, or `type Output = Tile`, of an impl of one.
     AssocType,
     Effect,
-    /// A `comptime` binding, of a module or of a body, or the condition of a `comptime if`,
-    /// which has no name: a value the program computes as it is compiled. One of a body is
+    /// A `comptime` binding, of a module or of a body, a marker of the program's own, or the
+    /// condition of a `comptime if`, which has no name: a value the program computes as it is compiled. One of a body is
     /// declared where the check meets it, as rustc gives an anonymous constant its own
     /// [`DefId`](https://rustc-dev-guide.rust-lang.org/hir.html#identifiers-in-the-hir).
     Comptime,
@@ -65,7 +65,7 @@ pub(crate) enum DefKind {
 
 impl Def {
     /// Where the item's name is written, in `ast`, the tree of its module's file: for the
-    /// condition of a `comptime if`, its `comptime`.
+    /// condition of a `comptime if`, its `comptime`, and for a marker its value.
     pub(crate) fn name_token(&self, ast: &Ast) -> TokenId {
         match ast.node(self.node) {
             Node::Comptime { .. } | Node::If { .. } | Node::Closure { .. } => {
@@ -78,6 +78,7 @@ impl Def {
             | Node::Effect { name, .. }
             | Node::ComptimeLet { name, .. }
             | Node::AssocType { name, .. } => name,
+            Node::Attribute { value } => ast.token_range(value).0,
             node => unreachable!("{node:?} declares no name"),
         }
     }

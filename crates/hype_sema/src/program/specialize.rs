@@ -58,8 +58,19 @@ impl Program {
         let mut open = Vec::from([body]);
         while let Some(node) = open.pop() {
             match ast.node(node) {
-                // `T.name()` calls a function the bounds of `T` give it.
-                Node::Call { callee, args } if let Node::Field { base, .. } = ast.node(callee) => {
+                // `T.name()` calls a function the bounds of `T` give it, but for the two that
+                // read its markers where no bound has one so named.
+                Node::Call { callee, args }
+                    if let Node::Field { base, name } = ast.node(callee) =>
+                {
+                    let name = ast.tokens().text(text, name);
+                    if ast.node(base) == Node::Name
+                        && is_param(ast.tokens().text(text, ast.token_range(base).0))
+                        && Reflected::MARKER_READS.contains(&name)
+                        && !self.is_bound_function(def, name)
+                    {
+                        return true;
+                    }
                     open.push(base);
                     open.extend_from_slice(ast.list(args));
                     continue;
@@ -84,6 +95,17 @@ impl Program {
             ast.children(node, &mut open);
         }
         false
+    }
+
+    /// Whether a trait among the bounds of the function `def` has a function `name`.
+    fn is_bound_function(&self, def: DefId, name: &str) -> bool {
+        let bounds = self.bounds[def].clone();
+        let bounds = &self.predicates[index::to_usize(bounds.start)..index::to_usize(bounds.end)];
+        self.symbols.get(name).is_some_and(|name| {
+            bounds
+                .iter()
+                .any(|bound| self.trait_items.contains_key(&(bound.trait_ref.def, name)))
+        })
     }
 
     /// The instance `def` is the body of, or a comptime value in it, where it is one of a

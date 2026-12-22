@@ -591,6 +591,25 @@ pub(crate) enum SemaError {
         at: Location,
         first: Location,
     },
+    /// A marker in lower case that the compiler does not know where it is written.
+    MarkerUnknown {
+        at: Location,
+    },
+    /// A marker that is no value of a struct. `at` is what it is.
+    MarkerForm {
+        at: Location,
+    },
+    /// Two markers of the type `ty` on one field, type or function.
+    MarkerTwice {
+        ty: TyId,
+        at: Location,
+        first: Location,
+    },
+    /// The marker of the type `ty` asked of a field or a type that has none.
+    NoMarker {
+        ty: TyId,
+        at: Location,
+    },
     /// The fields of an enum, `ty`, asked at `at`.
     FieldsOfEnum {
         ty: TyId,
@@ -2248,6 +2267,32 @@ impl SemaError {
                     at,
                 )
             }
+            Self::MarkerUnknown { at } => (
+                format!(
+                    "the compiler has no marker `{}` here, and one of the program's own is a \
+                     struct, named with a capital",
+                    text(at)
+                ),
+                at,
+            ),
+            Self::MarkerForm { at } => (
+                String::from("a marker is a value of a struct: `@Range(min: 0, max: 100)`"),
+                at,
+            ),
+            Self::MarkerTwice { ty, at, first } => {
+                notes = note("the first is here", first);
+                (
+                    format!("two markers of the type `{}`", program.ty_name(ty)),
+                    at,
+                )
+            }
+            Self::NoMarker { ty, at } => (
+                format!(
+                    "there is no marker of the type `{}` here: `has` asks whether there is",
+                    program.ty_name(ty)
+                ),
+                at,
+            ),
             Self::FieldsOfEnum { ty, at } => (
                 format!(
                     "`{}` is an enum: which fields a value of it has, its variant says",

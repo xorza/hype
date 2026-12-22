@@ -54,9 +54,7 @@ impl Resolver<'_> {
                 ty,
                 ..
             } => {
-                if !attributes.is_empty() {
-                    return Err(self.unsupported(self.nth(attributes, 0)));
-                }
+                self.field_markers(def, member, attributes)?;
                 let first = self.first_token(name);
                 match self.node(name) {
                     Node::Name => self.declarable(first)?,

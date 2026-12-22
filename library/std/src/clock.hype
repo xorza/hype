@@ -38,6 +38,7 @@ impl Add[Duration] for Instant {
 }
 
 /// A length of time in nanoseconds, below zero where it runs back: 292 years either way.
+@derive(Eq)
 pub struct Duration { pub ns: i64 }
 
 impl Copy for Duration { }
@@ -52,10 +53,6 @@ impl Sub[Duration] for Duration {
     type Output = Duration
 
     fn sub(self: Self, rhs: Duration) -> Duration { Duration(ns: self.ns - rhs.ns) }
-}
-
-impl Eq for Duration {
-    fn eq(self: &Self, other: &Self) -> bool { self.ns == other.ns }
 }
 
 impl Ord for Duration {

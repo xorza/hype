@@ -10,7 +10,7 @@ use crate::mir::{BlockId, Callee, Mir, Operand, Rvalue, Statement, Terminator};
 use crate::program::Program;
 use crate::program::def::{DefId, DefKind};
 use crate::program::error::SemaError;
-use crate::program::instance::{Caller, Instance, InstanceId};
+use crate::program::instance::{Caller, DefaultTaken, Instance, InstanceId};
 use crate::program::intrinsic::Intrinsic;
 use crate::program::lang::LangItem;
 use crate::program::lazy::Lazy;
@@ -297,6 +297,30 @@ impl Program {
         self.ty_lists.intern(&params)
     }
 
+    /// Checks each default that reflects for the type of each impl that takes it, called or not:
+    /// the impl states that the function holds for the type, as a derive of it does. One of an
+    /// impl with generic parameters is checked where an instance of it is reached.
+    pub(crate) fn check_defaults(&mut self) {
+        for nth in 0..self.defaults_taken.len() {
+            let DefaultTaken { item, args, at } = self.defaults_taken[nth];
+            // One with parameters of its own holds for no arguments but a call's.
+            if self.generics[item].len() != self.args[args].len()
+                || self.bodies[item] != Lazy::Done(Ok(()))
+                || !self.reflects(item)
+            {
+                continue;
+            }
+            let instance = self.instances.intern(Instance { def: item, args });
+            if self.callers.get(&instance).is_none() {
+                self.callers.insert(instance, Caller { instance: None, at });
+            }
+            if !self.specializations.contains_key(&instance) {
+                // What is wrong with it is reported.
+                let _made = self.instantiate(instance);
+            }
+        }
+    }
+
     /// The instance `called` is, which the body of `caller` calls at `node`: the first to call
     /// one of a generic function is kept, to say how it was reached.
     fn reached_by(&mut self, called: Instance, caller: InstanceId, node: NodeId) -> InstanceId {
@@ -307,7 +331,7 @@ impl Program {
             self.callers.insert(
                 instance,
                 Caller {
-                    instance: caller,
+                    instance: Some(caller),
                     at,
                 },
             );

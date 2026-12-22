@@ -35,4 +35,7 @@ impl Reflected {
     /// The names read of a type after its dot.
     pub(crate) const OF_TYPE: [&'static str; 5] =
         ["name", "fields", "variants", "is_copy", "is_number"];
+
+    /// The functions that read the markers of a type or a field.
+    pub(crate) const MARKER_READS: [&'static str; 2] = ["has", "attr"];
 }

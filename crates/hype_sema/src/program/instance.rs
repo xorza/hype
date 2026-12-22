@@ -14,10 +14,19 @@ pub struct Instance {
     pub args: ArgsId,
 }
 
-/// The call an instance of a generic function was first reached by: the instance it is
-/// written in, and where.
+/// A default of a trait that an impl with no generic parameters takes: the trait's function,
+/// the impl's arguments for the trait's parameters, and where the impl's header is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct DefaultTaken {
+    pub(crate) item: DefId,
+    pub(crate) args: ArgsId,
+    pub(crate) at: Location,
+}
+
+/// What an instance of a generic function was first reached by: a call, with the instance it is
+/// written in, or with none the header of an impl that takes the function as a default, `at`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Caller {
-    pub(crate) instance: InstanceId,
+    pub(crate) instance: Option<InstanceId>,
     pub(crate) at: Location,
 }

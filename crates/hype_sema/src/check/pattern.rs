@@ -44,7 +44,7 @@ pub(super) struct OrFrame {
 /// What a struct or a variant pattern names, with the generic arguments written after the
 /// type.
 #[derive(Debug, Clone, Copy)]
-enum Constructor {
+pub(super) enum Constructor {
     Struct {
         def: DefId,
         written: Written,
@@ -270,7 +270,7 @@ impl Checker<'_> {
     /// What the callee of a struct or a variant pattern names: `Point`, `geometry.Point`,
     /// `Shape.Circle` or `geometry.Shape.Circle`, with the generic arguments written after
     /// the type: `Point[i32]`, `Shape[f64].Circle`.
-    fn constructor(&mut self, callee: NodeId) -> Result<Constructor, Reported> {
+    pub(super) fn constructor(&mut self, callee: NodeId) -> Result<Constructor, Reported> {
         let (callee, written) = match self.names.node(callee) {
             Node::Bracket { base, args } => (base, Some(args)),
             _ => (callee, None),

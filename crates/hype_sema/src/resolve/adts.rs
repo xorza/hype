@@ -91,15 +91,12 @@ impl Resolver<'_> {
         variants
     }
 
-    /// Reads the markers of a struct or an enum: `@must_close`, and `@lang`, which the
-    /// collector reads.
+    /// Reads the markers of a struct or an enum: `@must_close`, those the collector reads, as
+    /// `@lang`, and the program's own.
     fn markers(&mut self, def: DefId, attributes: NodeList) -> Result<(), Reported> {
         let mut result = Ok(());
         for nth in 0..attributes.len() {
             let attribute = self.nth(attributes, nth);
-            let Node::Attribute { value } = self.node(attribute) else {
-                unreachable!("a marker's node is its attribute");
-            };
             // Read where items are declared.
             if self.is_lang(attribute) || self.is_derive(attribute) {
                 continue;
@@ -118,12 +115,11 @@ impl Resolver<'_> {
             };
             if let Some(error) = error {
                 result = Err(self.error(error));
-            } else if self.node(value) == Node::Name
-                && self.token_text(self.first_token(value)) == "must_close"
-            {
+            } else if self.is_marker(attribute, "must_close") {
                 self.program.must_close.insert(def, MustClose::Marked);
             } else {
-                result = Err(self.unsupported(attribute));
+                let of = self.program.defs[def].node;
+                result = self.own_marker(def, of, attribute).and(result);
             }
         }
         result
@@ -178,7 +174,7 @@ impl Resolver<'_> {
         Ok(start..index::from_usize(self.program.fields.len()))
     }
 
-    /// Reads each of a list of members by `read`, whatever is wrong with another.
+    /// Reads each of a list of members, or of the markers of one, by `read`, whatever is wrong with another.
     pub(super) fn each_member(
         &mut self,
         members: NodeList,
@@ -375,9 +371,7 @@ impl Resolver<'_> {
         else {
             return Err(self.unsupported(member));
         };
-        if !attributes.is_empty() {
-            return Err(self.unsupported(self.nth(attributes, 0)));
-        }
+        self.field_markers(owner, member, attributes)?;
         let Node::Name = self.node(name) else {
             return Err(self.unsupported(name));
         };
@@ -405,6 +399,18 @@ impl Resolver<'_> {
             ty,
             visibility,
             node: member,
+        })
+    }
+
+    /// Keeps the markers of the field `member` of `owner`, each of them the program's own.
+    pub(super) fn field_markers(
+        &mut self,
+        owner: DefId,
+        member: NodeId,
+        attributes: NodeList,
+    ) -> Result<(), Reported> {
+        self.each_member(attributes, |resolver, attribute| {
+            resolver.own_marker(owner, member, attribute)
         })
     }
 

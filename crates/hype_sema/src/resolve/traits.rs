@@ -15,6 +15,7 @@ use crate::program::destroys::Destroys;
 use crate::program::error::{Expected, SemaError};
 use crate::program::generic_param::GenericKind;
 use crate::program::impl_block::{ImplBlock, ImplId, ImplOf};
+use crate::program::instance::DefaultTaken;
 use crate::program::lang::LangItem;
 use crate::program::lazy::Lazy;
 use crate::program::reported::Reported;
@@ -720,6 +721,12 @@ impl Resolver<'_> {
                 let at = self.header_at(block);
                 let declared = item;
                 self.error(SemaError::ImplItemMissing { at, declared });
+            } else if self.program.impl_generics[block].is_empty() {
+                let at = self.header_at(block);
+                let args = header.args;
+                self.program
+                    .defaults_taken
+                    .push(DefaultTaken { item, args, at });
             }
         }
     }

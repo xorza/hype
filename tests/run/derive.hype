@@ -1,0 +1,110 @@
+//- package
+name = "corpus.derive"
+dependencies = (std: (path: "../library/std"))
+//- main
+use markers
+use markers.Range
+use std.alloc.Heap
+use std.box.Box
+use std.cmp.Eq
+use std.fmt.Show
+use std.marker.Copy
+use std.out.Out
+use std.out.print
+use std.string.String
+use std.vec.Vec
+
+@derive(Eq, Show, Copy)
+struct Vec2 { x: f32, y: f32 }
+
+@derive(Eq, Show)
+struct Tower { level: u8, pos: Vec2 }
+
+@derive(Eq, Show)
+struct Pair[T] { a: T, b: T }
+
+@derive(Eq, Show)
+struct Unit { }
+
+@derive(Eq)
+struct Bag { name: String, items: Vec[Tower], best: Box[Tower], sides: Array[i32, 2], tag: &Str }
+
+fn tower(level: u8) -> Tower { Tower(level: level, pos: Vec2(x: 1.0, y: 2.0)) }
+
+fn bag(heap: Heap, last: i32) -> Bag {
+    Bag(
+        name: String.from(heap, "bag"),
+        items: Vec.from(heap, [tower(1), tower(2)]),
+        best: Box.new(heap, tower(2)),
+        sides: [1, last],
+        tag: "t",
+    )
+}
+
+struct Skip { }
+struct Unread { }
+struct Label { len: usize, first: u8 }
+struct Cache { }
+
+// `DESIGN.md`'s own derive.
+trait Validate {
+    fn valid(self: &Self) -> bool {
+        comptime for f in Self.fields {
+            comptime if f.has(Range) {
+                comptime r = f.attr(Range)
+                let v = self.get(f)
+                if v < r.min || v > r.max { return false }
+            }
+        }
+        true
+    }
+}
+
+comptime MOST = 50_i32 + 50
+
+@derive(Validate)
+@Label(len: 6, first: 0x50)
+struct Player {
+    @Range(min: 0, max: MOST) hp: i32,
+    @Skip cache: Cache,
+    @markers.Range(min: -1, max: 1) @Skip side: i32,
+    name: &Str,
+}
+
+struct Kept[T] {
+    comptime for f in T.fields {
+        comptime if !f.has(Skip) { @Label(len: 1, first: 2) f.name: f.type }
+    }
+}
+
+fn fields[T]() uses impl Out {
+    comptime if T.has(Label) {
+        comptime label = T.attr(Label)
+        print("${T.name} ${label.len} ${label.first}")
+    } else { print("${T.name} has no label") }
+    comptime for f in T.fields {
+        print("${f.name} ${f.has(Range)} ${f.has(Skip)} ${f.has(Unread)} ${f.has(Label)}")
+    }
+}
+
+fn main(heap: Heap) uses impl Out {
+    let a = Tower(level: 1, pos: Vec2(x: 1.0, y: 2.0))
+    print(a == a)
+    print(a == Tower(level: 1, pos: Vec2(x: 1.0, y: 2.5)))
+    print(a != Tower(level: 2, pos: Vec2(x: 1.0, y: 2.0)))
+    print(&a)
+    print(Pair(a: "x", b: "y"))
+    print(Pair(a: 1_i32, b: 2) == Pair(a: 1_i32, b: 2))
+    print(Unit())
+    print(Unit() == Unit())
+    print(bag(heap, 2) == bag(heap, 2))
+    print(bag(heap, 2) == bag(heap, 3))
+    print(Player(hp: 100, cache: Cache(), side: -1, name: "in").valid())
+    print(Player(hp: 101, cache: Cache(), side: 0, name: "hp").valid())
+    print(Player(hp: 0, cache: Cache(), side: 2, name: "side").valid())
+    fields[Player]()
+    fields[Kept[Player]]()
+    fields[(a: i32)]()
+}
+//- markers
+pub struct Range { pub min: i32, pub max: i32 }

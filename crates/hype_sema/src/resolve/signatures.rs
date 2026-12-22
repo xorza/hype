@@ -78,8 +78,15 @@ impl Resolver<'_> {
                 is_intrinsic = true;
                 continue;
             }
-            unsupported = Err(self.unsupported(marker));
-            break;
+            // The one the compiler is to know, and does not run yet.
+            unsupported = if self.is_marker(marker, "test") {
+                Err(self.unsupported(marker))
+            } else {
+                self.own_marker(def, function.node, marker)
+            };
+            if unsupported.is_err() {
+                break;
+            }
         }
         unsupported?;
         let effects = self.program.uses.get(&def).copied();
