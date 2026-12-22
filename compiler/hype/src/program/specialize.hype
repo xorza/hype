@@ -205,18 +205,27 @@ pub fn sees_as_impl(
     Some((ty: ty, module: program.impls[block].module))
 }
 
-/// The signature of `def` with the arguments `args` put in.
-pub fn signature_with(program: &mut Program, def: Id[Def], args: Id[[Arg]]) -> Signature {
-    let signature = program.signature(def)
-    Signature(
-        params: subst_tys(program, signature.params, args),
-        ret: subst(program, signature.ret, args),
-        has_receiver: signature.has_receiver,
-        safety: signature.safety,
-        arity: signature.arity,
-        effects: signature.effects,
-        result_from: signature.result_from,
-        given: signature.given,
+/// The signature of `def` with the arguments `args` put in, or the error it is.
+pub fn signature_with(
+    program: &mut Program,
+    def: Id[Def],
+    args: Id[[Arg]],
+) -> Result[Signature, Reported] {
+    let signature = match program.signatures[def] {
+        Lazy.Done(value: signature) => signature?,
+        _ => { panic("the signatures are read before an instance is made") },
+    }
+    Ok(
+        Signature(
+            params: subst_tys(program, signature.params, args),
+            ret: subst(program, signature.ret, args),
+            has_receiver: signature.has_receiver,
+            safety: signature.safety,
+            arity: signature.arity,
+            effects: signature.effects,
+            result_from: signature.result_from,
+            given: signature.given,
+        ),
     )
 }
 
@@ -225,13 +234,13 @@ pub fn signature_with(program: &mut Program, def: Id[Def], args: Id[[Arg]]) -> S
 /// the instance.
 pub fn specialize(program: &mut Program, instance: Id[Instance]) -> Result[(), Reported] {
     let Instance(def, args) = program.instances[instance]
+    let signature = signature_with(program, def, args)?
     let start = program.errors.len()
     let specialized = program.push_def(program.defs[def])
     let row = program.generics.push(Run.new(0, 0))
     assert_eq(row, specialized)
     let row = program.bounds.push(Run.new(0, 0))
     assert_eq(row, specialized)
-    let signature = signature_with(program, def, args)
     program.signatures[specialized] = Lazy.Done(value: Ok(signature))
     program.specialized.insert(specialized, instance).drop()
     program.specializations.insert(instance, specialized).drop()

@@ -578,6 +578,18 @@ impl Resolver {
         Ok(named)
     }
 
+    /// [`name`](Self::name) where no variant stands, as for a type, a trait or a module:
+    /// `Some` stays the language's name, with its enum not read, as a field of that enum may be
+    /// what names it.
+    pub fn name_of_item(self: &mut Self, token: TokenId) -> Result[Named, Reported] {
+        match Builtin.from_name(self.token_text(token)) {
+            Some(Builtin.LangVariant(item)) => {
+                Ok(Named.Builtin(value: Builtin.LangVariant(item: item)))
+            },
+            _ => self.name(token),
+        }
+    }
+
     /// Tells that the item `def` is named at `at`, where it is deprecated.
     pub fn used(self: &mut Self, def: Id[Def], at: Location) {
         let Def(node, name, kind: _, module: _, visibility: _, parent: _) = self.program.defs[def]
@@ -675,7 +687,7 @@ impl Resolver {
             Node.Name => { },
             _ => { fail self.unsupported(node) },
         }
-        match self.name(self.first_token(node))? {
+        match self.name_of_item(self.first_token(node))? {
             Named.Module(module) => Ok(module),
             Named.Def(def: _) | Named.Variant(def: _, variant: _) | Named.Builtin(value: _) => {
                 Err(self.unsupported(node))

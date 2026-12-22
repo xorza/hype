@@ -1,14 +1,27 @@
 use a
 use b
+use c
 
 fn main() {
     let p: a.Point = b.origin()
     p.drop()
     let q: b.Point = b.origin()
     q.drop()
+    let r: &c.Id[a.Point] = b.id()
+    let s: (n: i32, of: &[a.Point]) = b.pair()
+    let t: fn(&a.Point) -> c.Id[b.Point] = b.numbered
+    let u: (of: &dyn c.Of[a.Point]) = b.shown()
 }
 //- a
 pub struct Point { }
 //- b
+use c
 pub struct Point { }
 pub fn origin() -> Point { Point() }
+pub fn id() -> &c.Id[Point] { loop { } }
+pub fn numbered(p: &Point) -> c.Id[Point] { loop { } }
+pub fn pair() -> (n: i32, of: &[Point]) { loop { } }
+pub fn shown() -> (of: &dyn c.Of[Point]) { loop { } }
+//- c
+pub struct Id[T] { n: i32, of: *T }
+pub trait Of[T] { fn of(self: &Self) -> i32 }

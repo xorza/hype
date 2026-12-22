@@ -6,6 +6,7 @@ use program.adt.{field_name, field_symbol, variant_fields, variant_name}
 use program.comptime_value.Global
 use program.def.Def
 use program.names.{args_text, def_path, item_name, ty_name, value_text}
+use program.subst.is_broken
 use program.ty.{Arg, TyKind}
 use std.cmp.Eq
 use std.convert.From
@@ -294,14 +295,20 @@ pub enum Pat {
 @derive(Copy, Eq, Show)
 pub enum LogicOp { And, Or }
 
+/// Whether `ty` is a type whose values a body may hold: neither an error nor one whose fields
+/// are.
+fn is_known(program: &Program, ty: Id[TyKind]) -> bool {
+    program.types[ty] != TyKind.Error && !is_broken(program, ty)
+}
+
 impl Hir {
     /// Whether nothing in the body stands where an error is reported, so every expression
     /// and binding has its type. `ret` is what the function returns.
     pub fn is_whole(self: &Self, program: &Program, ret: Id[TyKind]) -> bool {
-        program.types[ret] != TyKind.Error &&
-            self.tys.iter().all(|ty| program.types[*ty] != TyKind.Error) &&
-            self.pat_tys.iter().all(|ty| program.types[*ty] != TyKind.Error) &&
-            self.bindings.iter().all(|binding| program.types[binding.ty] != TyKind.Error) &&
+        is_known(program, ret) &&
+            self.tys.iter().all(|ty| is_known(program, *ty)) &&
+            self.pat_tys.iter().all(|ty| is_known(program, *ty)) &&
+            self.bindings.iter().all(|binding| is_known(program, binding.ty)) &&
             self.exprs.iter().all(|expr| *expr != Expr.Error)
     }
 

@@ -84,6 +84,7 @@ pub fn trait_name(program: &Program, trait_ref: TraitRef) -> String {
     let args = ArgsText(
         program: program,
         args: &program.args.get(trait_ref.args)[1..program.args.get(trait_ref.args).len()],
+        naming: Naming.Name,
     )
     String.from(program.heap, "`${name}${args}`")
 }
@@ -124,12 +125,18 @@ pub fn args_ty(program: &Program, args: Id[[Arg]], nth: usize) -> Id[TyKind] {
 
 /// The type as a program writes it.
 pub fn ty_name(program: &Program, ty: Id[TyKind]) -> TyName {
-    TyName(program: program, ty: ty)
+    TyName(program: program, ty: ty, naming: Naming.Name)
+}
+
+/// The type as [`ty_name`](ty_name) writes it, with the module's path before the name
+/// of each struct, enum and trait in it: `ids.Id[world.Tile]`.
+pub fn ty_path(program: &Program, ty: Id[TyKind]) -> TyName {
+    TyName(program: program, ty: ty, naming: Naming.Path)
 }
 
 /// Generic arguments as a program writes them, `[i32, 4]`: nothing for none.
 pub fn args_text(program: &Program, args: Id[[Arg]]) -> ArgsText {
-    ArgsText(program: program, args: program.args.get(args))
+    ArgsText(program: program, args: program.args.get(args), naming: Naming.Name)
 }
 
 /// A value a body names, as a program writes it.
@@ -282,9 +289,17 @@ impl Show for InstancePath {
     }
 }
 
+/// What a type's text calls the structs, the enums and the traits in it.
+@derive(Copy)
+enum Naming {
+    Name,
+    /// The module's path before the name.
+    Path,
+}
+
 /// Generic arguments, shown as a program writes them.
 @derive(Copy)
-pub struct ArgsText { pub program: &Program, pub args: &[Arg] }
+pub struct ArgsText { pub program: &Program, pub args: &[Arg], naming: Naming }
 
 impl Show for ArgsText {
     fn show(self: &Self, out: &mut Writer) {
@@ -293,7 +308,9 @@ impl Show for ArgsText {
             let arg = args[nth]
             out.put(if nth == 0 { "[" } else { ", " })
             match arg {
-                Arg.Ty(ty) => out.write("${ty_name(self.program, ty)}"),
+                Arg.Ty(ty) => {
+                    TyName(program: self.program, ty: ty, naming: self.naming).show(out)
+                },
                 Arg.Value(value) => out.write("${value_text(self.program, value)}"),
             }
         }
@@ -305,7 +322,26 @@ impl Show for ArgsText {
 }
 
 /// A type, shown as a program writes it.
-pub struct TyName { pub program: &Program, pub ty: Id[TyKind] }
+pub struct TyName { pub program: &Program, pub ty: Id[TyKind], naming: Naming }
+
+impl TyName {
+    /// A type in this one, named as this one is.
+    fn part(self: &Self, ty: Id[TyKind]) -> TyName {
+        TyName(program: self.program, ty: ty, naming: self.naming)
+    }
+
+    fn args(self: &Self, args: Id[[Arg]]) -> ArgsText {
+        ArgsText(program: self.program, args: self.program.args.get(args), naming: self.naming)
+    }
+
+    fn def(self: &Self, def: Id[Def], out: &mut Writer) {
+        let program = self.program
+        match self.naming {
+            Naming.Name => out.put(program.symbols.text(program.defs[def].name)),
+            Naming.Path => def_path(program, def).show(out),
+        }
+    }
+}
 
 impl Show for TyName {
     fn show(self: &Self, out: &mut Writer) {
@@ -319,20 +355,20 @@ impl Show for TyName {
             TyKind.StrTy => out.put("Str"),
             TyKind.ArrayTy(elem, len) => {
                 let program = self.program
-                out.write("Array[${ty_name(program, elem)}, ${value_text(program, len)}]")
+                out.write("Array[${self.part(elem)}, ${value_text(program, len)}]")
             },
-            TyKind.Slice(elem) => out.write("[${ty_name(self.program, elem)}]"),
+            TyKind.Slice(elem) => out.write("[${self.part(elem)}]"),
             TyKind.Ptr(mutability, pointee) => {
                 let word = match mutability {
                     Mutability.Shared => "",
                     Mutability.Mutable => "mut ",
                 }
-                out.write("*${word}${ty_name(self.program, pointee)}")
+                out.write("*${word}${self.part(pointee)}")
             },
             TyKind.Dyn(dyn_ty: DynTy(def, args, threads)) => {
-                let program = self.program
-                let name = program.symbols.text(program.defs[def].name)
-                out.write("dyn ${name}${args_text(program, args)}${threads}")
+                out.put("dyn ")
+                self.def(def, out)
+                out.write("${self.args(args)}${threads}")
             },
             TyKind.Fn(fn_ty: FnTy(params, ret, threads, given: _)) => {
                 let program = self.program
@@ -346,33 +382,32 @@ impl Show for TyName {
                     if nth > 0 {
                         out.put(", ")
                     }
-                    ty_name(program, param).show(out)
+                    self.part(param).show(out)
                 }
                 out.put(")")
                 if program.types[ret] != TyKind.Unit {
-                    out.write(" -> ${ty_name(program, ret)}")
+                    out.write(" -> ${self.part(ret)}")
                 }
                 for nth in 0..passed.len() {
                     let pair = passed[nth]
                     out.put(if nth == 0 { " uses " } else { ", " })
-                    ty_name(program, program.pointee(pair)).show(out)
+                    self.part(program.pointee(pair)).show(out)
                 }
                 threads.show(out)
             },
             TyKind.Closure(closure: ClosureTy(def, args)) => {
                 let program = self.program
-                out.write("${def_path(program, def)}${args_text(program, args)}")
+                out.write("${def_path(program, def)}${self.args(args)}")
             },
             TyKind.Adt(def, args) => {
-                let program = self.program
-                let name = program.symbols.text(program.defs[def].name)
-                out.write("${name}${args_text(program, args)}")
+                self.def(def, out)
+                self.args(args).show(out)
             },
             TyKind.Param(param) => out.put(self.program.symbols.text(param.name)),
             TyKind.Assoc(assoc) => {
                 let program = self.program
                 let item = program.symbols.text(program.defs[assoc.item].name)
-                out.write("${ty_name(program, args_ty(program, assoc.args, 0))}.${item}")
+                out.write("${self.part(args_ty(program, assoc.args, 0))}.${item}")
             },
             TyKind.Tuple(fields) => {
                 out.put("(")
@@ -382,7 +417,7 @@ impl Show for TyName {
                         out.put(", ")
                     }
                     let name = self.program.symbols.text(field.name)
-                    out.write("${name}: ${ty_name(self.program, field.ty)}")
+                    out.write("${name}: ${self.part(field.ty)}")
                 }
                 out.put(")")
             },
@@ -391,7 +426,7 @@ impl Show for TyName {
                     Mutability.Shared => "&",
                     Mutability.Mutable => "&mut ",
                 })
-                ty_name(self.program, pointee).show(out)
+                self.part(pointee).show(out)
             },
             TyKind.Infer(var) => {
                 out.put(match var.kind {
@@ -413,7 +448,7 @@ impl Show for TraitName {
     fn show(self: &Self, out: &mut Writer) {
         let program = self.program
         let args = program.args.get(self.of.args)
-        let args = ArgsText(program: program, args: &args[1..args.len()])
+        let args = ArgsText(program: program, args: &args[1..args.len()], naming: Naming.Name)
         out.write("${program.symbols.text(program.defs[self.of.def].name)}${args}")
     }
 }

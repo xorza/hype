@@ -130,7 +130,7 @@ pub fn ty_behind(
                     }
                 }
             }
-            resolver.name(token)
+            resolver.name_of_item(token)
         },
         Node.Field(base, name) => if is_type_name(resolver, base) {
             if written.is_some() {
@@ -184,7 +184,8 @@ pub fn ty_behind(
         Ok(Named.Builtin(value: Builtin.SelfType)) => {
             panic("`Self` is named as the struct it stands for")
         },
-        Ok(Named.Builtin(value: Builtin.Lang(item: _) | Builtin.LangVariant(item: _))) => {
+        Ok(Named.Builtin(value: Builtin.LangVariant(item: _))) => not_a_type(resolver, node),
+        Ok(Named.Builtin(value: Builtin.Lang(item: _))) => {
             panic("the library's items are named as they are")
         },
         Ok(Named.Builtin(value: Builtin.ArrayTy)) => panic("read above"),
@@ -627,7 +628,7 @@ pub fn value_arg(
                 } else {
                     Err(value_arg_error(resolver, node, ty))
                 },
-                None => match resolver.name(token)? {
+                None => match resolver.name_of_item(token)? {
                     Named.Def(def) => comptime_arg(resolver, def, node, ty),
                     Named.Module(module: _) |
                     Named.Variant(def: _, variant: _) |

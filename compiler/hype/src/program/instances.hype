@@ -17,7 +17,7 @@ use program.reported.Reported
 use program.signature.Signature
 use program.solve.{Called, builtin_operator, instance_of}
 use program.specialize.{reflects, signature_with, specialize}
-use program.subst.{fill, subst}
+use program.subst.{fill, is_broken, subst}
 use program.ty.{Arg, ClosureTy, FnTy, TyKind}
 use program.used_effect.written_count
 use program.vtable.{VTable, drop_in_place, dyn_slots, first_slot}
@@ -291,12 +291,23 @@ pub fn reach_instances(
 
 /// Makes the body of `instance`, of a generic function, and its signature: the function's
 /// with the arguments put in, that of the instance alone where the function reflects, or
-/// what the compiler supplies. An error where the function
+/// what the compiler supplies. An error where the function or a type among the arguments
 /// has one, which is reported.
 pub fn instantiate(program: &mut Program, instance: Id[Instance]) -> Result[(), Reported] {
     let called = program.instances[instance]
     let Instance(def, args) = called
-    mut signature = signature_with(program, def, args)
+    for nth in 0..program.args.get(args).len() {
+        match program.args.get(args)[nth] {
+            Arg.Ty(ty) => {
+                fill(program, ty)
+                if is_broken(program, ty) {
+                    fail Reported()
+                }
+            },
+            Arg.Value(value: _) => { },
+        }
+    }
+    mut signature = signature_with(program, def, args)?
     let at = program.defs[def].node
     let supplied = if drop_in_place(program) == Some(def) {
         let pointer = program.ty_lists.get(signature.params)[0]

@@ -173,7 +173,10 @@ pub fn fill(program: &mut Program, ty: Id[TyKind]) {
                 return
             }
             // One whose fields are an error holds what is reported.
-            let fields = held_fields(program, ty) else { return }
+            let fields = held_fields(program, ty) else {
+                program.broken_tys.insert(ty, ()).drop()
+                return
+            }
             let start = program.substituted.len()
             for field in fields {
                 let declared = program.fields[field].ty
@@ -183,7 +186,11 @@ pub fn fill(program: &mut Program, ty: Id[TyKind]) {
             let run = Run.new(start, program.substituted.len())
             program.field_tys.insert(ty, run).drop()
             for nth in run {
-                fill(program, program.substituted[nth])
+                let field = program.substituted[nth]
+                fill(program, field)
+                if is_broken(program, field) {
+                    program.broken_tys.insert(ty, ()).drop()
+                }
             }
             if is_concrete(program, ty) {
                 lay_out(program, ty)
@@ -200,5 +207,22 @@ pub fn fill(program: &mut Program, ty: Id[TyKind]) {
             fill(program, captures(program, ty))
         },
         _ => { },
+    }
+}
+
+/// Whether the fields of `ty`, a type [`fill`](Self::fill) has met, or of one it holds by
+/// value, are an error: nothing reads them, so no body that holds one runs.
+pub fn is_broken(program: &Program, ty: Id[TyKind]) -> bool {
+    if program.broken_tys.is_empty() {
+        return false
+    }
+    match program.types[ty] {
+        TyKind.Adt(def: _, args: _) => program.broken_tys.contains(&ty),
+        TyKind.Tuple(fields) => {
+            program.tuples.get(fields).iter().any(|field| is_broken(program, field.ty))
+        },
+        TyKind.ArrayTy(elem, len: _) | TyKind.Slice(elem) => is_broken(program, elem),
+        TyKind.Closure(closure: _) => is_broken(program, captures(program, ty)),
+        _ => false,
     }
 }

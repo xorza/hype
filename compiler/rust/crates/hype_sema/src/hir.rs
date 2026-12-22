@@ -359,7 +359,7 @@ impl Hir {
     /// Whether nothing in the body stands where an error is reported, so every expression
     /// and binding has its type. `ret` is what the function returns.
     pub(crate) fn is_whole(&self, program: &Program, ret: TyId) -> bool {
-        let is_known = |&ty: &TyId| program.types[ty] != TyKind::Error;
+        let is_known = |&ty: &TyId| program.types[ty] != TyKind::Error && !program.is_broken(ty);
         is_known(&ret)
             && self.tys.iter().all(is_known)
             && self.pat_tys.iter().all(is_known)

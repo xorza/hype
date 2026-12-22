@@ -164,6 +164,9 @@ pub struct Program {
     /// for its parameters, as a run of `substituted`, in the order of its fields' run: a type
     /// a body holds, and every one it holds by value.
     pub field_tys: Map[Id[TyKind], Run],
+    /// Each struct and enum [`fill`](Self::fill) met whose fields are an error, or that holds
+    /// one of those by value.
+    pub broken_tys: Map[Id[TyKind], ()],
     pub substituted: Vec[Id[TyKind]],
     /// The layout of each struct and enum of no parameter that has one. Any other type has
     /// its own by what it is: [`layout`](Self::layout) gives both.
@@ -352,6 +355,7 @@ impl Program {
             destroys: Map.new(heap),
             adt_regions: Map.new(heap),
             field_tys: Map.new(heap),
+            broken_tys: Map.new(heap),
             substituted: Vec.new(heap),
             layouts: Map.new(heap),
             offsets: Map.new(heap),

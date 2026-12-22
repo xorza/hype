@@ -144,14 +144,21 @@ impl Program {
         Some((ty, self.impls[block].module))
     }
 
-    /// The signature of `def` with the arguments `args` put in.
-    pub(crate) fn signature_with(&mut self, def: DefId, args: ArgsId) -> Signature {
-        let signature = self.signature(def);
-        Signature {
+    /// The signature of `def` with the arguments `args` put in, or the error it is.
+    pub(crate) fn signature_with(
+        &mut self,
+        def: DefId,
+        args: ArgsId,
+    ) -> Result<Signature, Reported> {
+        let Lazy::Done(signature) = self.signatures[def] else {
+            unreachable!("the signatures are read before an instance is made");
+        };
+        let signature = signature?;
+        Ok(Signature {
             params: self.subst_tys(signature.params, args),
             ret: self.subst(signature.ret, args),
             ..signature
-        }
+        })
     }
 
     /// Checks the body of `instance`, of a function that reflects, as that of a function with no
@@ -159,13 +166,14 @@ impl Program {
     /// the instance.
     pub(crate) fn specialize(&mut self, instance: InstanceId) -> Result<(), Reported> {
         let Instance { def, args } = self.instances[instance];
+        let signature = self.signature_with(def, args)?;
         let start = self.errors.len();
         let specialized = self.push_def(self.defs[def]);
         let row = self.generics.push(0..0);
         debug_assert_eq!(row, specialized);
         let row = self.bounds.push(0..0);
         debug_assert_eq!(row, specialized);
-        self.signatures[specialized] = Lazy::Done(Ok(self.signature_with(def, args)));
+        self.signatures[specialized] = Lazy::Done(Ok(signature));
         self.specialized.insert(specialized, instance);
         self.specializations.insert(instance, specialized);
         Checker::check_body(self, specialized);

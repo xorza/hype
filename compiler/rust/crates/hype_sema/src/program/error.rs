@@ -1976,15 +1976,10 @@ impl SemaError {
                 at,
             } => {
                 let mut phrases = [expected, found].map(|ty| program.ty_phrase(ty));
-                // Two types that read the same are structs of one name: their modules tell
+                // Two types that read the same name types of one name: their modules tell
                 // them apart.
                 if phrases[0] == phrases[1] {
-                    phrases = [expected, found].map(|ty| match program.types[ty] {
-                        TyKind::Adt { def, args } => {
-                            format!("`{}{}`", program.def_path(def), program.args_text(args))
-                        }
-                        _ => program.ty_phrase(ty),
-                    });
+                    phrases = [expected, found].map(|ty| format!("`{}`", program.ty_path(ty)));
                 }
                 let [expected, found] = phrases;
                 let text = if expected == found {

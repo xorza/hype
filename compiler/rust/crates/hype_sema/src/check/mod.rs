@@ -711,7 +711,12 @@ impl<'p> Checker<'p> {
         };
         // Only a body with nothing wrong goes on: one with an error says less than was
         // written.
-        let program = &*self.names.program;
+        let program = &mut *self.names.program;
+        program.fill(signature.ret);
+        for binding in &hir.bindings {
+            program.fill(binding.ty);
+        }
+        let program = &*program;
         if program.errors.len() != error_count || !hir.is_whole(program, signature.ret) {
             program.assert_reported();
             return None;

@@ -68,7 +68,7 @@ pub fn trait_written(
         _ => (path: node, written: None),
     }
     let named = match resolver.node(path) {
-        Node.Name => resolver.name(resolver.first_token(path))?,
+        Node.Name => resolver.name_of_item(resolver.first_token(path))?,
         Node.Field(base, name) => {
             let module = resolver.module_at(base)?
             Named.Def(def: resolver.member(module, name)?)

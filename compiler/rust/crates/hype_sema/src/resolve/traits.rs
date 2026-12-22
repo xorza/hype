@@ -60,7 +60,7 @@ impl Resolver<'_> {
             _ => (node, None),
         };
         let named = match self.node(path) {
-            Node::Name => self.name(self.first_token(path))?,
+            Node::Name => self.name_of_item(self.first_token(path))?,
             Node::Field { base, name } => {
                 let module = self.module_at(base)?;
                 Named::Def(self.member(module, name)?)

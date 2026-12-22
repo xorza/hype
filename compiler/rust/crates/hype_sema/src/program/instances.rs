@@ -255,12 +255,20 @@ impl Program {
 
     /// Makes the body of `instance`, of a generic function, and its signature: the function's
     /// with the arguments put in, that of the instance alone where the function reflects, or
-    /// what the compiler supplies. An error where the function
+    /// what the compiler supplies. An error where the function or a type among the arguments
     /// has one, which is reported.
     pub(crate) fn instantiate(&mut self, instance: InstanceId) -> Result<(), Reported> {
         let called = self.instances[instance];
         let Instance { def, args } = called;
-        let mut signature = self.signature_with(def, args);
+        for nth in 0..self.args[args].len() {
+            if let Arg::Ty(ty) = self.args[args][nth] {
+                self.fill(ty);
+                if self.is_broken(ty) {
+                    return Err(Reported(()));
+                }
+            }
+        }
+        let mut signature = self.signature_with(def, args)?;
         let at = self.defs[def].node;
         let supplied = if self.drop_in_place() == Some(def) {
             let pointer = self.ty_lists[signature.params][0];

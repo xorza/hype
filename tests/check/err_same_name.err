@@ -1,3 +1,15 @@
-src/main.hype:5:22: error: expected `a.Point`, found `b.Point`
+src/main.hype:6:22: error: expected `a.Point`, found `b.Point`
     let p: a.Point = b.origin()
                      ^^^^^^^^^^
+src/main.hype:10:29: error: expected `&c.Id[a.Point]`, found `&c.Id[b.Point]`
+    let r: &c.Id[a.Point] = b.id()
+                            ^^^^^^
+src/main.hype:11:39: error: expected `(n: i32, of: &[a.Point])`, found `(n: i32, of: &[b.Point])`
+    let s: (n: i32, of: &[a.Point]) = b.pair()
+                                      ^^^^^^^^
+src/main.hype:12:44: error: expected `fn(&a.Point) -> c.Id[b.Point]`, found `fn(&b.Point) -> c.Id[b.Point]`
+    let t: fn(&a.Point) -> c.Id[b.Point] = b.numbered
+                                           ^^^^^^^^^^
+src/main.hype:13:39: error: expected `(of: &dyn c.Of[a.Point])`, found `(of: &dyn c.Of[b.Point])`
+    let u: (of: &dyn c.Of[a.Point]) = b.shown()
+                                      ^^^^^^^^^

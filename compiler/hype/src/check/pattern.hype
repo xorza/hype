@@ -309,8 +309,8 @@ fn unit_variant_pattern(
 }
 
 /// The type a pattern that names its own, `named`, matches where a value of `ty` is
-/// matched: `named`, or the error type where the two differ. A pattern under one that is
-/// reported, or under a value that is never made, is held to nothing.
+/// matched: `named`, or the error type where the two differ or `ty` is the error. A pattern
+/// under a value that is never made is held to nothing.
 fn pattern_ty(
     checker: &mut Checker,
     named: Id[TyKind],
@@ -318,7 +318,8 @@ fn pattern_ty(
     node: NodeId,
 ) -> Id[TyKind] {
     match checker.kind(ty) {
-        TyKind.Error | TyKind.NeverTy => { return named },
+        TyKind.Error => { return checker.error },
+        TyKind.NeverTy => { return named },
         _ => { },
     }
     if is_same(checker, named, ty) {
@@ -357,11 +358,7 @@ fn pattern_adt(
     let named = checker.names.intern(TyKind.Adt(def: def, args: args))
     let matched = pattern_ty(checker, named, ty, node)
     // A value of no type known, or of another, states none of the arguments.
-    if (matched == checker.error ||
-        (match checker.kind(ty) {
-            TyKind.Error | TyKind.NeverTy => true,
-            _ => false,
-        })) {
+    if matched == checker.error || checker.kind(ty) == TyKind.NeverTy {
         forget_args(checker, args)
     }
     Ok((ty: named, written: matched))

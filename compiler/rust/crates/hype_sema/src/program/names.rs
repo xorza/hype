@@ -88,6 +88,7 @@ impl Program {
         let args = ArgsText {
             program: self,
             args: &self.args[trait_ref.args][1..],
+            naming: Naming::Name,
         };
         alloc::format!("`{name}{args}`")
     }
@@ -128,7 +129,21 @@ impl Program {
 
     /// The type as a program writes it.
     pub(crate) const fn ty_name(&self, ty: TyId) -> TyName<'_> {
-        TyName { program: self, ty }
+        TyName {
+            program: self,
+            ty,
+            naming: Naming::Name,
+        }
+    }
+
+    /// The type as [`ty_name`](Self::ty_name) writes it, with the module's path before the name
+    /// of each struct, enum and trait in it: `ids.Id[world.Tile]`.
+    pub(crate) const fn ty_path(&self, ty: TyId) -> TyName<'_> {
+        TyName {
+            program: self,
+            ty,
+            naming: Naming::Path,
+        }
     }
 
     /// Generic arguments as a program writes them, `[i32, 4]`: nothing for none.
@@ -136,6 +151,7 @@ impl Program {
         ArgsText {
             program: self,
             args: &self.args[args],
+            naming: Naming::Name,
         }
     }
 
@@ -301,11 +317,20 @@ impl fmt::Display for InstancePath<'_> {
     }
 }
 
+/// What a type's text calls the structs, the enums and the traits in it.
+#[derive(Debug, Clone, Copy)]
+enum Naming {
+    Name,
+    /// The module's path before the name.
+    Path,
+}
+
 /// Generic arguments, shown as a program writes them.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct ArgsText<'p> {
     program: &'p Program,
     args: &'p [Arg],
+    naming: Naming,
 }
 
 impl fmt::Display for ArgsText<'_> {
@@ -314,7 +339,15 @@ impl fmt::Display for ArgsText<'_> {
         for (nth, &arg) in args.iter().enumerate() {
             f.write_str(if nth == 0 { "[" } else { ", " })?;
             match arg {
-                Arg::Ty(ty) => write!(f, "{}", self.program.ty_name(ty))?,
+                Arg::Ty(ty) => {
+                    let (program, naming) = (self.program, self.naming);
+                    TyName {
+                        program,
+                        ty,
+                        naming,
+                    }
+                    .fmt(f)?;
+                }
                 Arg::Value(value) => write!(f, "{}", self.program.value_text(value))?,
             }
         }
@@ -341,6 +374,30 @@ impl fmt::Display for ThreadMarks {
 pub(crate) struct TyName<'p> {
     program: &'p Program,
     ty: TyId,
+    naming: Naming,
+}
+
+impl<'p> TyName<'p> {
+    /// A type in this one, named as this one is.
+    const fn part(&self, ty: TyId) -> Self {
+        Self { ty, ..*self }
+    }
+
+    const fn args(&self, args: &'p [Arg]) -> ArgsText<'p> {
+        ArgsText {
+            program: self.program,
+            args,
+            naming: self.naming,
+        }
+    }
+
+    fn def(&self, def: DefId, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let program = self.program;
+        match self.naming {
+            Naming::Name => f.write_str(&program.symbols[program.defs[def].name]),
+            Naming::Path => write!(f, "{}", program.def_path(def)),
+        }
+    }
 }
 
 impl fmt::Display for TyName<'_> {
@@ -355,14 +412,9 @@ impl fmt::Display for TyName<'_> {
             TyKind::Str => f.write_str("Str"),
             TyKind::Array { elem, len } => {
                 let program = self.program;
-                write!(
-                    f,
-                    "Array[{}, {}]",
-                    program.ty_name(elem),
-                    program.value_text(len)
-                )
+                write!(f, "Array[{}, {}]", self.part(elem), program.value_text(len))
             }
-            TyKind::Slice(elem) => write!(f, "[{}]", self.program.ty_name(elem)),
+            TyKind::Slice(elem) => write!(f, "[{}]", self.part(elem)),
             TyKind::Ptr {
                 mutability,
                 pointee,
@@ -371,12 +423,13 @@ impl fmt::Display for TyName<'_> {
                     Mutability::Shared => "",
                     Mutability::Mutable => "mut ",
                 };
-                write!(f, "*{word}{}", self.program.ty_name(pointee))
+                write!(f, "*{word}{}", self.part(pointee))
             }
             TyKind::Dyn(DynTy { def, args, threads }) => {
                 let program = self.program;
-                let name = &program.symbols[program.defs[def].name];
-                write!(f, "dyn {name}{}{threads}", program.args_text(args))
+                f.write_str("dyn ")?;
+                self.def(def, f)?;
+                write!(f, "{}{threads}", self.args(&program.args[args]))
             }
             TyKind::Fn(FnTy {
                 params,
@@ -392,36 +445,37 @@ impl fmt::Display for TyName<'_> {
                     if nth > 0 {
                         f.write_str(", ")?;
                     }
-                    program.ty_name(param).fmt(f)?;
+                    self.part(param).fmt(f)?;
                 }
                 f.write_str(")")?;
                 if program.types[ret] != TyKind::Unit {
-                    write!(f, " -> {}", program.ty_name(ret))?;
+                    write!(f, " -> {}", self.part(ret))?;
                 }
                 for (nth, &pair) in passed.iter().enumerate() {
                     f.write_str(if nth == 0 { " uses " } else { ", " })?;
-                    program.ty_name(program.pointee(pair)).fmt(f)?;
+                    self.part(program.pointee(pair)).fmt(f)?;
                 }
                 threads.fmt(f)
             }
             TyKind::Closure(ClosureTy { def, args }) => {
                 let program = self.program;
-                write!(f, "{}{}", program.def_path(def), program.args_text(args))
+                write!(
+                    f,
+                    "{}{}",
+                    program.def_path(def),
+                    self.args(&program.args[args])
+                )
             }
             TyKind::Adt { def, args } => {
                 let program = self.program;
-                let name = &program.symbols[program.defs[def].name];
-                write!(f, "{name}{}", program.args_text(args))
+                self.def(def, f)?;
+                self.args(&program.args[args]).fmt(f)
             }
             TyKind::Param(param) => f.write_str(&self.program.symbols[param.name]),
             TyKind::Assoc(assoc) => {
                 let program = self.program;
                 let item = &program.symbols[program.defs[assoc.item].name];
-                write!(
-                    f,
-                    "{}.{item}",
-                    program.ty_name(program.args_ty(assoc.args, 0))
-                )
+                write!(f, "{}.{item}", self.part(program.args_ty(assoc.args, 0)))
             }
             TyKind::Tuple(fields) => {
                 f.write_str("(")?;
@@ -430,7 +484,7 @@ impl fmt::Display for TyName<'_> {
                         f.write_str(", ")?;
                     }
                     let name = &self.program.symbols[field.name];
-                    write!(f, "{name}: {}", self.program.ty_name(field.ty))?;
+                    write!(f, "{name}: {}", self.part(field.ty))?;
                 }
                 f.write_str(")")
             }
@@ -442,7 +496,7 @@ impl fmt::Display for TyName<'_> {
                     Mutability::Shared => "&",
                     Mutability::Mutable => "&mut ",
                 })?;
-                self.program.ty_name(pointee).fmt(f)
+                self.part(pointee).fmt(f)
             }
             TyKind::Infer(var) => f.write_str(match var.kind {
                 VarKind::Int => "{integer}",

@@ -181,6 +181,7 @@ impl Program {
                 }
                 // One whose fields are an error holds what is reported.
                 let Some(fields) = self.held_fields(ty) else {
+                    self.broken_tys.insert(ty, ());
                     return;
                 };
                 let start = index::from_usize(self.substituted.len());
@@ -192,7 +193,11 @@ impl Program {
                 let run = start..index::from_usize(self.substituted.len());
                 self.field_tys.insert(ty, run.clone());
                 for nth in run {
-                    self.fill(self.substituted[index::to_usize(nth)]);
+                    let field = self.substituted[index::to_usize(nth)];
+                    self.fill(field);
+                    if self.is_broken(field) {
+                        self.broken_tys.insert(ty, ());
+                    }
                 }
                 if self.is_concrete(ty) {
                     self.lay_out(ty);
@@ -209,6 +214,23 @@ impl Program {
                 self.fill(self.captures(ty));
             }
             _ => {}
+        }
+    }
+
+    /// Whether the fields of `ty`, a type [`fill`](Self::fill) has met, or of one it holds by
+    /// value, are an error: nothing reads them, so no body that holds one runs.
+    pub(crate) fn is_broken(&self, ty: TyId) -> bool {
+        if self.broken_tys.is_empty() {
+            return false;
+        }
+        match self.types[ty] {
+            TyKind::Adt { .. } => self.broken_tys.contains_key(&ty),
+            TyKind::Tuple(fields) => self.tuples[fields]
+                .iter()
+                .any(|field| self.is_broken(field.ty)),
+            TyKind::Array { elem, .. } | TyKind::Slice(elem) => self.is_broken(elem),
+            TyKind::Closure(_) => self.is_broken(self.captures(ty)),
+            _ => false,
         }
     }
 }

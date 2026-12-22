@@ -1,0 +1,75 @@
+// A type whose fields are an error, held by a body with nothing else wrong: what is wrong with
+// the type is told, and nothing of the body.
+@lang(copy)
+pub trait Copy { }
+@lang(destroy)
+pub trait Destroy { fn destroy(self: &mut Self) }
+@lang
+impl[T] *mut T {
+    @intrinsic
+    pub unsafe fn drop_in_place(self: Self)
+    @intrinsic
+    pub unsafe fn read(self: Self) -> T
+}
+
+struct Twice { a: i32, a: i32 }
+impl Destroy for Twice { fn destroy(self: &mut Self) { } }
+fn twice(t: Twice) { }
+
+enum Same { A, A }
+impl Destroy for Same { fn destroy(self: &mut Self) { } }
+fn same(s: Same) { }
+
+enum Seen { A { pub n: i32 }, B }
+impl Destroy for Seen { fn destroy(self: &mut Self) { } }
+fn seen(s: Seen) { }
+
+// Held by value, in each type that holds one.
+struct Holder { t: Twice, n: i32 }
+struct Pair[T] { of: T, n: i32 }
+fn holder(h: Holder) { }
+fn pair(p: Pair[Twice]) { }
+fn tuple(t: (a: Same, b: i32)) { }
+fn array(t: Array[Seen, 2]) { }
+fn gives() -> Twice { loop { } }
+fn runs(f: fn()) { f() }
+fn closes(t: Twice) { runs(move || t.drop()) }
+
+// Behind a pointer, where the end of its owner ends it.
+struct Own[T] { pointer: *mut T }
+impl[T] Destroy for Own[T] { fn destroy(self: &mut Self) { unsafe { self.pointer.drop_in_place() } } }
+fn own(o: Own[Twice]) { }
+fn own_pair(o: Own[Pair[Same]]) { }
+
+// Given to a function of any type.
+fn ends[T](t: T) { }
+fn given(t: *mut Twice) { unsafe { ends(t.read()) } }
+
+// A pattern under a field whose type is an error.
+struct Point { x: i32, y: i32 }
+enum Side { Left { n: i32 }, Right }
+enum Message { Move { to: y }, Turn { side: y }, Stop }
+fn moved(m: &mut Message) {
+    match m {
+        Message.Move(to: Point(x, y: 0 | 1)) => { },
+        Message.Turn(side: Side.Left(n: 0)) => { },
+        Message.Turn(side: Side.Right) => { },
+        _ => { },
+    }
+}
+fn under(m: &Message) { match m { Message.Move(to: Point(x: true, z)) => { }, _ => { } } }
+
+// A function of an impl whose signature is an error, called through its trait.
+trait Named { fn id(self: &Self) -> i32 }
+impl Named for i32 { fn id(self: &Self) -> i32 { 1 } }
+impl[T: Named] Named for &T { fn id(self: &usize) -> i32 { 1 } }
+fn id_of[T: Named](t: &T) -> i32 { t.id() }
+
+fn main() {
+    let n = 1_i32
+    let of = &n
+    id_of(&of).drop()
+}
+//- package
+name = "corpus.err_broken_types"
+unsafe = true

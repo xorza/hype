@@ -294,11 +294,13 @@ impl Checker<'_> {
     }
 
     /// The type a pattern that names its own, `named`, matches where a value of `ty` is
-    /// matched: `named`, or the error type where the two differ. A pattern under one that is
-    /// reported, or under a value that is never made, is held to nothing.
+    /// matched: `named`, or the error type where the two differ or `ty` is the error. A pattern
+    /// under a value that is never made is held to nothing.
     fn pattern_ty(&mut self, named: TyId, ty: TyId, node: NodeId) -> TyId {
-        if let TyKind::Error | TyKind::Never = self.kind(ty) {
-            return named;
+        match self.kind(ty) {
+            TyKind::Error => return self.error,
+            TyKind::Never => return named,
+            _ => {}
         }
         if self.is_same(named, ty) {
             return named;
@@ -333,7 +335,7 @@ impl Checker<'_> {
         let named = self.names.intern(TyKind::Adt { def, args });
         let matched = self.pattern_ty(named, ty, node);
         // A value of no type known, or of another, states none of the arguments.
-        if matched == self.error || matches!(self.kind(ty), TyKind::Error | TyKind::Never) {
+        if matched == self.error || self.kind(ty) == TyKind::Never {
             self.forget_args(args);
         }
         Ok((named, matched))

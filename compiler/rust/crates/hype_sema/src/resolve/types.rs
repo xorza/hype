@@ -143,7 +143,7 @@ impl Resolver<'_> {
                         (Err(Reported(())), _) => self.intern(TyKind::Error),
                     };
                 }
-                self.name(token)
+                self.name_of_item(token)
             }
             Node::Field { base: inner, name } if self.is_type_name(inner) => {
                 if written.is_some() {
@@ -187,7 +187,8 @@ impl Resolver<'_> {
             Ok(Named::Builtin(Builtin::SelfType)) => {
                 unreachable!("`Self` is named as the struct it stands for")
             }
-            Ok(Named::Builtin(Builtin::Lang(_) | Builtin::LangVariant(_))) => {
+            Ok(Named::Builtin(Builtin::LangVariant(_))) => self.not_a_type(node),
+            Ok(Named::Builtin(Builtin::Lang(_))) => {
                 unreachable!("the library's items are named as they are")
             }
             Ok(Named::Builtin(Builtin::Array)) => unreachable!("read above"),
@@ -609,7 +610,7 @@ impl Resolver<'_> {
                         Err(Reported(()))
                     }
                     Some(_) => Err(self.value_arg_error(node, ty)),
-                    None => match self.name(token)? {
+                    None => match self.name_of_item(token)? {
                         Named::Def(def) => self.comptime_arg(def, node, ty),
                         Named::Module(_) | Named::Variant { .. } | Named::Builtin(_) => {
                             Err(self.value_arg_error(node, ty))

@@ -192,6 +192,9 @@ pub struct Program {
     /// for its parameters, as a run of `substituted`, in the order of its fields' run: a type
     /// a body holds, and every one it holds by value.
     pub(crate) field_tys: IndexMap<TyId, Range<u32>>,
+    /// Each struct and enum [`fill`](Self::fill) met whose fields are an error, or that holds
+    /// one of those by value.
+    pub(crate) broken_tys: IndexMap<TyId, ()>,
     pub(crate) substituted: Vec<TyId>,
     /// The layout of each struct and enum of no parameter that has one. Any other type has
     /// its own by what it is: [`layout`](Self::layout) gives both.
@@ -355,6 +358,7 @@ impl Program {
             destroys: IndexMap::default(),
             adt_regions: IndexMap::default(),
             field_tys: IndexMap::default(),
+            broken_tys: IndexMap::default(),
             substituted: Vec::new(),
             layouts: IndexMap::default(),
             offsets: IndexMap::default(),

@@ -12,7 +12,9 @@ use program.instance.Instance
 use program.intrinsic.Intrinsic
 use program.lang.LangItem
 use program.module.{FOLDER, Module}
-use program.names.{args_text, def_path, item_name, step_note, trait_name, ty_name, ty_phrase}
+use program.names.{
+    args_text, def_path, item_name, step_note, trait_name, ty_name, ty_path, ty_phrase,
+}
 use program.reflected.FieldsIn
 use program.solve.{SOLVE_DEPTH_MAX, UnmetWhy, self_arg}
 use program.trait_ref.TraitRef
@@ -1382,7 +1384,7 @@ impl SemaError {
                 (message: String.from(program.heap, "expected ${what}"), location: at)
             },
             SemaError.Mismatch(expected, found, at) => {
-                // Two types that read the same are structs of one name: their modules tell
+                // Two types that read the same name types of one name: their modules tell
                 // them apart.
                 let is_same = ty_phrase(program, expected) == ty_phrase(program, found)
                 let expected = mismatched(program, expected, is_same)
@@ -2762,16 +2764,13 @@ fn lent_as(lent: Lent) -> &Str {
     }
 }
 
-/// What a mismatch calls one of its types: a struct or an enum by its module's path too where
-/// `is_same`, as the other's name reads the same.
+/// What a mismatch calls one of its types: with each name in it by its module's path where
+/// `is_same`, as the other type reads the same.
 fn mismatched(program: &Program, ty: Id[TyKind], is_same: bool) -> String {
-    match program.types[ty] {
-        TyKind.Adt(def, args) => if is_same {
-            String.from(program.heap, "`${def_path(program, def)}${args_text(program, args)}`")
-        } else {
-            ty_phrase(program, ty)
-        },
-        _ => ty_phrase(program, ty),
+    if is_same {
+        String.from(program.heap, "`${ty_path(program, ty)}`")
+    } else {
+        ty_phrase(program, ty)
     }
 }
 

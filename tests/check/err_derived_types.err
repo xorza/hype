@@ -1,3 +1,7 @@
+src/main.hype:8:59: error: `Open` is must-close, and `T` of `Slot` takes no must-close type: a parameter marked `@must_close` does
+struct Soa[T] { comptime for f in T.fields { f.name: Slot[f.type] } }
+                                                          ^^^^^^
+note: found in the instance `Soa[(a: Open)]`
 src/main.hype:10:50: error: `Slotted` is an enum: which fields a value of it has, its variant says
 struct Net[T] { dirty: bool, comptime for f in T.fields { f.name: f.type } }
                                                  ^^^^^^
