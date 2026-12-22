@@ -76,7 +76,7 @@
     },
     "expression": {
       "comment": "`value: Binding n: u32`: a label, a kind and its text, and a type.",
-      "begin": "^ +(?:([A-Za-z_][A-Za-z0-9_]*)(: ))?(?:(?:(Literal) (?:(-?(?:[0-9]+\\.[0-9]+(?:e-?[0-9]+)?|[0-9]+e-?[0-9]+|inf|NaN))|(-?[0-9]+)|(true|false)|(\\(\\))|(\"(?:[^\"\\\\]|\\\\.)*\")|([A-Za-z_][A-Za-z0-9_]*)))(?=: )|(Comptime)(?= [A-Za-z_])|(?:(Binding) (?:(mut) )?((?:[A-Za-z_][A-Za-z0-9_]*|\\?)(?:#[0-9]+)?))(?=: )|(?:(Let)(?: (?:(mut) )?((?:[A-Za-z_][A-Za-z0-9_]*|\\?)(?:#[0-9]+)?))?)(?=: )|(Call) (?:(?:(\\*)(?:(mut) )?)?([A-Za-z_][A-Za-z0-9_]*)(\\.))?([A-Za-z_][A-Za-z0-9_]*)(?=\\[|: )|(Convert) ([A-Za-z_][A-Za-z0-9_]*) (to)(?= )|(?:(Field) ([A-Za-z_][A-Za-z0-9_]*))(?=: )|(?:(Variant) ([A-Za-z_][A-Za-z0-9_]*))(?=: )|(?:(Assign)(?: ([A-Za-z_][A-Za-z0-9_]*))?)(?=: )|(?:(Ref)(?: (mut))?)(?=: )|(?:(Mul|Div|Rem|Add|Sub|Shl|Shr|BitAnd|BitXor|BitOr|Eq|Ne|Lt|Le|Gt|Ge|AddWrapping|SubWrapping|MulWrapping|Neg|Not|And|Or))(?=: )|(?:([A-Za-z_][A-Za-z0-9_]*))(?=: ))",
+      "begin": "^ +(?:([A-Za-z_][A-Za-z0-9_]*)(: ))?(?:(?:(Literal) (?:(-?(?:[0-9]+\\.[0-9]+(?:e-?[0-9]+)?|[0-9]+e-?[0-9]+|inf|NaN))|(-?[0-9]+)|(true|false)|(\\(\\))|(\"(?:[^\"\\\\]|\\\\.)*\")|('(?:[^'\\\\]|\\\\u\\{[0-9a-f]+\\}|\\\\.)')|([A-Za-z_][A-Za-z0-9_]*)))(?=: )|(Comptime)(?= [A-Za-z_])|(?:(Binding) (?:(mut) )?((?:[A-Za-z_][A-Za-z0-9_]*|\\?)(?:#[0-9]+)?))(?=: )|(?:(Let)(?: (?:(mut) )?((?:[A-Za-z_][A-Za-z0-9_]*|\\?)(?:#[0-9]+)?))?)(?=: )|(Call) (?:(?:(\\*)(?:(mut) )?)?([A-Za-z_][A-Za-z0-9_]*)(\\.))?([A-Za-z_][A-Za-z0-9_]*)(?=\\[|: )|(Convert) ([A-Za-z_][A-Za-z0-9_]*) (to)(?= )|(?:(Field) ([A-Za-z_][A-Za-z0-9_]*))(?=: )|(?:(Variant) ([A-Za-z_][A-Za-z0-9_]*))(?=: )|(?:(Assign)(?: ([A-Za-z_][A-Za-z0-9_]*))?)(?=: )|(?:(Ref)(?: (mut))?)(?=: )|(?:(Mul|Div|Rem|Add|Sub|Shl|Shr|BitAnd|BitXor|BitOr|Eq|Ne|Lt|Le|Gt|Ge|AddWrapping|SubWrapping|MulWrapping|Neg|Not|And|Or))(?=: )|(?:([A-Za-z_][A-Za-z0-9_]*))(?=: ))",
       "beginCaptures": {
         "1": {
           "name": "variable.other.property.hype-hir"
@@ -103,84 +103,87 @@
           "name": "string.quoted.double.hype-hir"
         },
         "9": {
-          "name": "entity.name.type.hype-hir"
+          "name": "string.quoted.single.hype-hir"
         },
         "10": {
-          "name": "keyword.other.hype-hir"
+          "name": "entity.name.type.hype-hir"
         },
         "11": {
           "name": "keyword.other.hype-hir"
         },
         "12": {
-          "name": "storage.modifier.hype-hir"
+          "name": "keyword.other.hype-hir"
         },
         "13": {
-          "name": "variable.other.hype-hir"
+          "name": "storage.modifier.hype-hir"
         },
         "14": {
-          "name": "keyword.other.hype-hir"
+          "name": "variable.other.hype-hir"
         },
         "15": {
-          "name": "storage.modifier.hype-hir"
+          "name": "keyword.other.hype-hir"
         },
         "16": {
-          "name": "entity.name.variable.hype-hir"
-        },
-        "17": {
-          "name": "keyword.other.hype-hir"
-        },
-        "18": {
-          "name": "keyword.operator.hype-hir"
-        },
-        "19": {
           "name": "storage.modifier.hype-hir"
         },
-        "20": {
-          "name": "entity.name.type.hype-hir"
+        "17": {
+          "name": "entity.name.variable.hype-hir"
         },
-        "21": {
-          "name": "punctuation.accessor.hype-hir"
-        },
-        "22": {
-          "name": "entity.name.function.hype-hir"
-        },
-        "23": {
+        "18": {
           "name": "keyword.other.hype-hir"
         },
-        "24": {
+        "19": {
           "name": "keyword.operator.hype-hir"
         },
-        "25": {
+        "20": {
+          "name": "storage.modifier.hype-hir"
+        },
+        "21": {
+          "name": "entity.name.type.hype-hir"
+        },
+        "22": {
+          "name": "punctuation.accessor.hype-hir"
+        },
+        "23": {
+          "name": "entity.name.function.hype-hir"
+        },
+        "24": {
           "name": "keyword.other.hype-hir"
+        },
+        "25": {
+          "name": "keyword.operator.hype-hir"
         },
         "26": {
           "name": "keyword.other.hype-hir"
         },
         "27": {
-          "name": "variable.other.property.hype-hir"
+          "name": "keyword.other.hype-hir"
         },
         "28": {
-          "name": "keyword.other.hype-hir"
+          "name": "variable.other.property.hype-hir"
         },
         "29": {
-          "name": "variable.other.enummember.hype-hir"
+          "name": "keyword.other.hype-hir"
         },
         "30": {
-          "name": "keyword.other.hype-hir"
+          "name": "variable.other.enummember.hype-hir"
         },
         "31": {
-          "name": "keyword.operator.hype-hir"
-        },
-        "32": {
           "name": "keyword.other.hype-hir"
         },
-        "33": {
-          "name": "storage.modifier.hype-hir"
-        },
-        "34": {
+        "32": {
           "name": "keyword.operator.hype-hir"
         },
+        "33": {
+          "name": "keyword.other.hype-hir"
+        },
+        "34": {
+          "name": "storage.modifier.hype-hir"
+        },
         "35": {
+          "name": "keyword.operator.hype-hir"
+        },
+        "36": {
           "name": "keyword.other.hype-hir"
         }
       },
@@ -296,6 +299,10 @@
           "name": "string.quoted.double.hype-hir"
         },
         {
+          "match": "'(?:[^'\\\\]|\\\\u\\{[0-9a-f]+\\}|\\\\.)'",
+          "name": "string.quoted.single.hype-hir"
+        },
+        {
           "match": "->",
           "name": "keyword.operator.arrow.hype-hir"
         },
@@ -327,7 +334,7 @@
           ]
         },
         {
-          "match": "(?<![A-Za-z0-9_])(?:[iu](?:[1-9]|[1-5][0-9]|6[0-4])|[iu]size|f32|f64|bool|Str|Never)(?![A-Za-z0-9_])|(?<![A-Za-z0-9_])\\(\\)|\\{(?:integer|float|error)\\}",
+          "match": "(?<![A-Za-z0-9_])(?:[iu](?:[1-9]|[1-5][0-9]|6[0-4])|[iu]size|f32|f64|bool|char|Str|Never)(?![A-Za-z0-9_])|(?<![A-Za-z0-9_])\\(\\)|\\{(?:integer|float|error)\\}",
           "name": "support.type.hype-hir"
         },
         {

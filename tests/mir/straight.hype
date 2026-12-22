@@ -11,5 +11,7 @@ fn constants() -> f32 {
     let on = !true
     let small = -(5_i8)
     let unit = ()
+    let quote = '\''
+    let is_letter = quote >= 'a'
     -1.5
 }

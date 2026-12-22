@@ -21,6 +21,7 @@ impl Program {
     pub fn repr(&self, ty: TyId) -> Repr {
         match self.types[ty] {
             TyKind::Bool => Repr::Scalar(Scalar::Bool),
+            TyKind::Char => Repr::Scalar(Scalar::Char),
             TyKind::Int(ty) => Repr::Scalar(Scalar::Int(ty)),
             TyKind::Float(ty) => Repr::Scalar(Scalar::Float(ty)),
             TyKind::Unit | TyKind::Never => Repr::Scalar(Scalar::Unit),
@@ -134,6 +135,7 @@ impl Program {
     pub fn layout(&self, ty: TyId) -> Option<Layout> {
         match self.types[ty] {
             TyKind::Bool => Some(Layout::BOOL),
+            TyKind::Char => Some(Layout::CHAR),
             TyKind::Int(ty) => Some(Layout::int(ty)),
             TyKind::Float(ty) => Some(Layout::float(ty)),
             TyKind::Unit | TyKind::Never => Some(Layout::EMPTY),

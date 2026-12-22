@@ -90,6 +90,7 @@ impl Program {
                 self.types.intern(TyKind::Dyn(DynTy { def, args }))
             }
             TyKind::Bool
+            | TyKind::Char
             | TyKind::Int(_)
             | TyKind::Float(_)
             | TyKind::Unit
@@ -158,6 +159,7 @@ impl Program {
                 .iter()
                 .all(|field| self.is_concrete(field.ty)),
             TyKind::Bool
+            | TyKind::Char
             | TyKind::Int(_)
             | TyKind::Float(_)
             | TyKind::Unit

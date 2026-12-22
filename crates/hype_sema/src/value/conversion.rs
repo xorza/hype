@@ -1,10 +1,58 @@
+use core::fmt;
+
 use hype_syntax::{FloatType, IntType, NumberType};
 
 use crate::value::Value;
 use crate::value::int;
 use crate::value::panic_kind::PanicKind;
+use crate::value::scalar::Scalar;
 
-/// What a number becomes of another number type, as `DESIGN.md`'s Numbers section says.
+/// A type a [`Conversion`] is from or to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ConvertTy {
+    Number(NumberType),
+    /// To one from any integer, and from one to a `u32` alone.
+    Char,
+}
+
+impl ConvertTy {
+    pub const fn of(scalar: Scalar) -> Option<Self> {
+        match scalar {
+            Scalar::Int(ty) => Some(Self::Number(NumberType::Int(ty))),
+            Scalar::Float(ty) => Some(Self::Number(NumberType::Float(ty))),
+            Scalar::Char => Some(Self::Char),
+            Scalar::Bool | Scalar::Pointer | Scalar::Unit => None,
+        }
+    }
+
+    pub const fn scalar(self) -> Scalar {
+        match self {
+            Self::Number(NumberType::Int(ty)) => Scalar::Int(ty),
+            Self::Number(NumberType::Float(ty)) => Scalar::Float(ty),
+            Self::Char => Scalar::Char,
+        }
+    }
+
+    /// The type of the number it is held as.
+    pub const fn number(self) -> NumberType {
+        match self {
+            Self::Number(ty) => ty,
+            Self::Char => NumberType::Int(Scalar::CHAR_NUMBER),
+        }
+    }
+}
+
+impl fmt::Display for ConvertTy {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Number(ty) => ty.fmt(f),
+            Self::Char => f.write_str("char"),
+        }
+    }
+}
+
+/// What a number becomes of another number type, as `DESIGN.md`'s Numbers section says, and a
+/// `char` and its number of each other.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Conversion {
     /// `T.from(x)`: the same number, a float's fraction dropped toward zero and a number
@@ -19,12 +67,18 @@ pub enum Conversion {
 impl Conversion {
     /// The conversion of the number of the type `from` whose bits are `bits` to the type
     /// `to`: the result's bits, a `bool`'s where it asks whether the number fits.
-    pub(crate) fn eval(
-        self,
-        from: NumberType,
-        to: NumberType,
-        bits: u64,
-    ) -> Result<u64, PanicKind> {
+    pub(crate) fn eval(self, from: ConvertTy, to: ConvertTy, bits: u64) -> Result<u64, PanicKind> {
+        let from = from.number();
+        let ConvertTy::Number(to) = to else {
+            // A number below zero is held as one past every character's.
+            let is_char = Scalar::char(bits).is_some();
+            return match self {
+                Self::Exact if is_char => Ok(bits),
+                Self::Exact => Err(PanicKind::NotChar),
+                Self::Fits => Ok(u64::from(is_char)),
+                Self::Wrapping => unreachable!("a `char` has no `wrapping_from`"),
+            };
+        };
         match self {
             Self::Exact => exact(from, to, bits),
             Self::Fits => Ok(u64::from(exact(from, to, bits).is_ok())),
@@ -109,6 +163,13 @@ mod tests {
         f64::from_bits((1023 + exponent) << 52)
     }
 
+    fn ty(name: &str) -> ConvertTy {
+        match name {
+            "char" => ConvertTy::Char,
+            _ => ConvertTy::Number(number(name)),
+        }
+    }
+
     fn number(name: &str) -> NumberType {
         NumberType::from_name(name).expect("a number type")
     }
@@ -126,7 +187,7 @@ mod tests {
     }
 
     fn convert(conversion: Conversion, from: &str, value: f64, to: &str) -> Result<u64, PanicKind> {
-        conversion.eval(number(from), number(to), bits_of(from, value))
+        conversion.eval(ty(from), ty(to), bits_of(from, value))
     }
 
     #[test]
@@ -209,7 +270,7 @@ mod tests {
         );
         // 2^64 - 1 rounds up to 2^64.
         assert_eq!(
-            Conversion::Exact.eval(number("u64"), number("f64"), u64::MAX),
+            Conversion::Exact.eval(ty("u64"), ty("f64"), u64::MAX),
             Ok(pow2(64).to_bits())
         );
         assert_eq!(
@@ -234,11 +295,9 @@ mod tests {
     #[test]
     fn a_wrapping_conversion_keeps_the_low_bits() {
         let wrap = |from: &str, value: i128, to: &str| {
-            let (from, to) = (int::named(from), int::named(to));
-            let bits = int::bits(from, value).expect("the type holds it");
-            let wrapped =
-                Conversion::Wrapping.eval(NumberType::Int(from), NumberType::Int(to), bits);
-            wrapped.map(|bits| int::value(to, bits))
+            let bits = int::bits(int::named(from), value).expect("the type holds it");
+            let wrapped = Conversion::Wrapping.eval(ty(from), ty(to), bits);
+            wrapped.map(|bits| int::value(int::named(to), bits))
         };
         // 200 is 0b1100_1000, which an `i8` reads as -56.
         assert_eq!(wrap("u8", 200, "i8"), Ok(-56));
@@ -249,5 +308,42 @@ mod tests {
         assert_eq!(wrap("u8", 13, "u3"), Ok(5));
         assert_eq!(wrap("u8", 13, "i3"), Ok(-3));
         assert_eq!(wrap("i3", -3, "i64"), Ok(-3));
+    }
+
+    #[test]
+    fn a_character_is_made_of_its_number_alone() {
+        // (the type, the number, whether it is a character's)
+        let cases = [
+            ("u32", 0, true),
+            ("u8", 0x61, true),
+            // The surrogates are 0xD800 to 0xDFFF.
+            ("u32", 0xD7FF, true),
+            ("u32", 0xD800, false),
+            ("u32", 0xDFFF, false),
+            ("u32", 0xE000, true),
+            ("u32", 0x10_FFFF, true),
+            ("u32", 0x11_0000, false),
+            ("i8", -1, false),
+            ("i64", i128::from(i64::MIN), false),
+            // Its low 32 bits are 0x61.
+            ("u64", 0x1_0000_0061, false),
+        ];
+        for (from, value, is_char) in cases {
+            let bits = int::bits(int::named(from), value).expect("the type holds it");
+            let made = if is_char {
+                Ok(bits)
+            } else {
+                Err(PanicKind::NotChar)
+            };
+            assert_eq!(
+                Conversion::Exact.eval(ty(from), ty("char"), bits),
+                made,
+                "{value}"
+            );
+            let fits = Conversion::Fits.eval(ty(from), ty("char"), bits);
+            assert_eq!(fits, Ok(u64::from(is_char)), "{value}");
+        }
+        let number = Conversion::Exact.eval(ty("char"), ty("u32"), 0x10_FFFF);
+        assert_eq!(number, Ok(0x10_FFFF));
     }
 }

@@ -1,0 +1,47 @@
+struct char { }
+
+@layout(c)
+struct Key { c: char }
+
+unsafe extern fn key(c: char) -> char
+
+fn beside(c: char, n: u32) {
+    let a = c == n
+    let b = c == 97_u32
+    let d = c + c
+    let e = -c
+    let f = !c
+    let g = c & c
+    let mut h = c
+    h += c
+}
+
+fn converted(c: char, x: f64) {
+    let a = u32.from(c)
+    let b = u64.from(c)
+    let d = i32.from(c)
+    let e = f64.from(c)
+    let f = u32.wrapping_from(c)
+    let g = u32.checked_from(c)
+    let h = char.from(x)
+    let i = char.from(c)
+    let j = char.from(true)
+    let k = char.checked_from(x)
+    let l = char.wrapping_from(97_u32)
+    let m = char.from(97)
+    let n = char.from()
+}
+
+fn matched(c: char, n: u32) -> i32 {
+    let d = match c { 97_u32 => 1_i32, _ => 2_i32 }
+    let e = match n { 'a' => 1_i32, _ => 2_i32 }
+    let f: u32 = 'a'
+    let g: char = 97
+    let h: &Str = 'a'
+    0
+}
+
+fn cases(c: char) {
+    let a = match c { 'a' => 1_i32, 'b' => 2_i32 }
+    let b = match c { 'a' | 'a' => 1_i32, _ => 2_i32 }
+}

@@ -18,6 +18,8 @@ pub type ArgsId = Id<[Arg]>;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TyKind {
     Bool,
+    /// A character, one of Unicode's scalar values.
+    Char,
     Int(IntType),
     Float(FloatType),
     /// `()`

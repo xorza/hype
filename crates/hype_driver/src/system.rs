@@ -3,6 +3,7 @@
 
 use std::fs::{File, OpenOptions};
 use std::io::{self, ErrorKind, Read, Write};
+use std::path::Path;
 use std::time::Instant;
 
 use hype_sema::{
@@ -356,12 +357,21 @@ impl<'w, W: Write> System<'w, W> {
         if slot == Self::FILES_MAX {
             return Err(Errno::TooManyFiles.into());
         }
-        let file = flags.read(given)?.open(path).map_err(Errno::from)?;
+        let file = flags.read(given)?.open(path);
+        let file = file.map_err(|error| match Errno::from(error) {
+            // A path below a file is no folder's to both targets, and is not found to Windows.
+            Errno::NotFound if Self::is_below_file(Path::new(path)) => Errno::NotAFolder,
+            errno => errno,
+        })?;
         if slot == self.files.len() {
             self.files.push(None);
         }
         self.files[slot] = Some(file);
         Ok(Self::FILES_START + u64::try_from(slot).expect("a `usize` is 64 bits at most"))
+    }
+
+    fn is_below_file(path: &Path) -> bool {
+        path.ancestors().skip(1).any(Path::is_file)
     }
 
     /// Where the file of a number is among those open.

@@ -1,0 +1,40 @@
+main.number(c: char) -> u32
+  Block: u32
+    value: Convert Exact to u32: u32
+      Binding c: char
+main.made(n: u8) -> char
+  Block: char
+    value: Convert Exact to char: char
+      Binding n: u8
+main.is_quote(c: char) -> bool
+  Block: bool
+    value: Or: bool
+      Eq: bool
+        Binding c: char
+        Literal '\'': char
+      Eq: bool
+        Binding c: char
+        Literal '"': char
+main.is_lower(c: char) -> bool
+  Block: bool
+    value: And: bool
+      Le: bool
+        Literal 'a': char
+        Binding c: char
+      Le: bool
+        Binding c: char
+        Literal 'z': char
+main.kind(key: Key) -> i32
+  Block: i32
+    value: Match: i32
+      Arm: i32
+        Struct: Key
+          c: Or: char
+            Literal '\n': char
+            Literal '\u{301}': char
+        Literal 1: i32
+      Arm: i32
+        Struct: Key
+          c: Binding c: char
+        Literal 0: i32
+      Binding key: Key

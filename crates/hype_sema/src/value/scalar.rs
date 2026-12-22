@@ -1,4 +1,4 @@
-use hype_syntax::{FloatType, IntType};
+use hype_syntax::{BitWidth, FloatType, IntType, Signedness};
 
 use crate::value::Value;
 use crate::value::layout::Layout;
@@ -8,6 +8,8 @@ use crate::value::layout::Layout;
 pub enum Scalar {
     /// One byte, 0 or 1.
     Bool,
+    /// Four bytes, its number.
+    Char,
     /// Held extended to 64 bits as its type says, and stored in the low bytes of them.
     Int(IntType),
     /// Its bits, an `f32`'s in the low half.
@@ -35,10 +37,25 @@ impl Repr {
 }
 
 impl Scalar {
+    /// The type of a character's number.
+    pub const CHAR_NUMBER: IntType = IntType::Bits {
+        signedness: Signedness::Unsigned,
+        width: BitWidth::new(32).unwrap(),
+    };
+
+    /// The character whose number the bits are, or `None` where there is none.
+    pub(crate) const fn char(bits: u64) -> Option<char> {
+        if bits > char::MAX as u64 {
+            return None;
+        }
+        char::from_u32(bits as u32)
+    }
+
     /// How many bytes it is stored in.
     pub const fn size(self) -> u64 {
         match self {
             Self::Bool => Layout::BOOL.size,
+            Self::Char => Layout::CHAR.size,
             Self::Int(ty) => Layout::int(ty).size,
             Self::Float(ty) => Layout::float(ty).size,
             Self::Pointer => Layout::POINTER.size,
@@ -50,6 +67,7 @@ impl Scalar {
     pub const fn value(self, bits: u64) -> Value {
         match self {
             Self::Bool => Value::Bool(bits != 0),
+            Self::Char => Value::Char(Self::char(bits).expect("a `char` holds a character")),
             Self::Int(ty) => Value::Int { ty, bits },
             Self::Float(ty) => Value::Float { ty, bits },
             Self::Unit => Value::Unit,
@@ -65,6 +83,7 @@ impl Value {
             Self::Int { ty, .. } => Scalar::Int(ty),
             Self::Float { ty, .. } => Scalar::Float(ty),
             Self::Bool(_) => Scalar::Bool,
+            Self::Char(_) => Scalar::Char,
             Self::Unit => Scalar::Unit,
             Self::Str(_) => panic!("a text is no scalar"),
             Self::Param { .. } | Self::Infer { .. } => {
@@ -78,6 +97,7 @@ impl Value {
         match self {
             Self::Int { bits, .. } | Self::Float { bits, .. } => bits,
             Self::Bool(value) => value as u64,
+            Self::Char(value) => value as u64,
             Self::Unit => 0,
             Self::Str(_) => panic!("a text is no scalar"),
             Self::Param { .. } | Self::Infer { .. } => {

@@ -590,7 +590,7 @@ print("\${name}")                       // the text ${name}
 
 - Text of several lines is a block between two `"""`: the opening one ends its line, the closing one stands first on its own line, and the white space before the closing one is removed from every line. The text has the line ends between its lines, one byte each whichever the file has, and none at its end. A line that starts with other white space is an error, unless it holds nothing. A block is raw: it has no escapes. `${name}` substitutes, as in a string. A text that holds `"""` takes four quotes or more.
 - A string closes on the line it opens on. Its escapes are Rust's, `\n`, `\r`, `\t`, `\\`, `\"`, `\'`, `\0`, `\xNN` and `\u{...}`, and `\$`, which keeps a `${` text.
-- A character is written `'a'`, with the same escapes. Its type is `char`: one Unicode scalar value, stored in four bytes, compared as its number is, and turned into a `u32` only by `u32.from(c)`. `char.from(n)` panics on a number that is no character, where `char.checked_from(n)` is `None`.
+- A character is written `'a'`, with the same escapes. Its type is `char`: one Unicode scalar value, stored in four bytes, compared as its number is, and turned into a `u32` only by `u32.from(c)`. `char.from(n)` takes any integer and panics on one that is no character's number, where `char.checked_from(n)` is `None`.
 - Substitutions are checked at compile time.
 - A value is turned into text by the `Show` trait, which can be derived.
 - Substitutions are evaluated at once, left to right. Their effects belong to the function the literal is written in.

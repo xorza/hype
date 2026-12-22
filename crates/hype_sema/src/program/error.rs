@@ -478,6 +478,15 @@ pub(crate) enum SemaError {
         ty: TyId,
         at: Location,
     },
+    /// What `char`'s function is given, of `ty`, which is no integer.
+    CharNotOfInteger {
+        ty: TyId,
+        at: Location,
+    },
+    /// A `char` given to a function of a number type that is not `u32.from`.
+    ConvertedChar {
+        at: Location,
+    },
     /// `wrapping_from` from or to `ty`, a float, which has no low bits to keep.
     WrappingFloat {
         ty: TyId,
@@ -1140,7 +1149,7 @@ pub(crate) enum LangUse {
     Box,
 }
 
-/// A function of a number type that converts a number, as `DESIGN.md`'s Numbers section
+/// A function of a number type or of `char` that converts a number, as `DESIGN.md`'s Numbers section
 /// names them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum NumberFunction {
@@ -1150,6 +1159,18 @@ pub(crate) enum NumberFunction {
 }
 
 impl NumberFunction {
+    /// The function of a type of the kind `of` that `name` names, where it names one.
+    pub(crate) fn of(of: TyKind, name: &str) -> Option<Self> {
+        match (of, name) {
+            (TyKind::Int(_) | TyKind::Float(_) | TyKind::Char, "from") => Some(Self::From),
+            (TyKind::Int(_) | TyKind::Float(_) | TyKind::Char, "checked_from") => {
+                Some(Self::CheckedFrom)
+            }
+            (TyKind::Int(_) | TyKind::Float(_), "wrapping_from") => Some(Self::WrappingFrom),
+            _ => None,
+        }
+    }
+
     const fn text(self) -> &'static str {
         match self {
             Self::From => "`from`",
@@ -1870,6 +1891,17 @@ impl SemaError {
                     function.text(),
                     program.ty_phrase(ty)
                 ),
+                at,
+            ),
+            Self::CharNotOfInteger { ty, at } => (
+                format!(
+                    "a `char` is made of its number, an integer, and this is {}",
+                    program.ty_phrase(ty)
+                ),
+                at,
+            ),
+            Self::ConvertedChar { at } => (
+                String::from("a `char` becomes a number by `u32.from` alone"),
                 at,
             ),
             Self::WrappingFloat { ty, at } => (

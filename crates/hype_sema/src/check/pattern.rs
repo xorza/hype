@@ -106,6 +106,10 @@ impl Checker<'_> {
                 let literal = self.constant(value, self.bool, node);
                 self.literal_against(literal, ty, node)
             }
+            Node::Char => {
+                let literal = self.char(node);
+                self.literal_against(literal, ty, node)
+            }
             Node::Unit => {
                 let ty = self.pattern_ty(self.unit, ty, node);
                 self.push_pat(Pat::Fields(IdList::default()), ty, node)

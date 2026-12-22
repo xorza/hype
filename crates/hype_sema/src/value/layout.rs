@@ -18,6 +18,7 @@ impl Layout {
     /// Of a type with no bytes: `()`, `Never`, a struct with no field.
     pub(crate) const EMPTY: Self = Self { size: 0, align: 1 };
     pub(crate) const BOOL: Self = Self::scalar(1);
+    pub(crate) const CHAR: Self = Self::scalar(4);
     /// Of a reference: an address, which is 64 bits on every target there is.
     pub(crate) const POINTER: Self = Self::scalar(8);
     /// Of a reference to a `Str`: its address, then its length in bytes, a `usize`.
@@ -112,6 +113,7 @@ mod tests {
         assert_eq!(Layout::float(FloatType::F32), Layout { size: 4, align: 4 });
         assert_eq!(Layout::float(FloatType::F64), Layout { size: 8, align: 8 });
         assert_eq!(Layout::BOOL, Layout { size: 1, align: 1 });
+        assert_eq!(Layout::CHAR, Layout { size: 4, align: 4 });
     }
 
     #[test]

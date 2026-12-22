@@ -36,21 +36,17 @@ pub(crate) enum Operands {
     /// Integers and floats.
     Numbers,
     Integers,
-    /// Numbers and `bool`.
+    /// Numbers and `char`.
+    Ordered,
+    /// Numbers, `char` and `bool`.
     Equal,
 }
 
 impl BinOp {
     pub(crate) const fn operands(self) -> Operands {
         match self {
-            Self::Mul
-            | Self::Div
-            | Self::Add
-            | Self::Sub
-            | Self::Lt
-            | Self::Le
-            | Self::Gt
-            | Self::Ge => Operands::Numbers,
+            Self::Mul | Self::Div | Self::Add | Self::Sub => Operands::Numbers,
+            Self::Lt | Self::Le | Self::Gt | Self::Ge => Operands::Ordered,
             // A float has no `%`: its exact remainder is a loop, which is a library's.
             Self::Rem
             | Self::Shl

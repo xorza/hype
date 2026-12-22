@@ -1,6 +1,6 @@
 //! The numbers' own functions, which `DESIGN.md`'s Numbers section names and no library
-//! declares: `T.from(x)`, `T.wrapping_from(x)` and `T.checked_from(x)`, and
-//! `x.wrapping_add(y)`, `x.wrapping_sub(y)` and `x.wrapping_mul(y)`.
+//! declares: `T.from(x)`, `T.wrapping_from(x)` and `T.checked_from(x)`, two of which `char` has
+//! as well, and `x.wrapping_add(y)`, `x.wrapping_sub(y)` and `x.wrapping_mul(y)`.
 
 use hype_syntax::{Mutability, Node, NodeId, NodeList, NumberType, TokenId};
 
@@ -12,7 +12,7 @@ use crate::program::error::{LangUse, NumberFunction, SemaError};
 use crate::program::lang::LangItem;
 use crate::program::ty::{Arg, TyId, TyKind, VarKind};
 use crate::value::bin_op::BinOp;
-use crate::value::conversion::Conversion;
+use crate::value::conversion::{Conversion, ConvertTy};
 
 /// The operator of `x.name(y)` that wraps, where `name` names one.
 pub(super) fn wrapping_op(name: &str) -> Option<BinOp> {
@@ -25,12 +25,13 @@ pub(super) fn wrapping_op(name: &str) -> Option<BinOp> {
 }
 
 impl Checker<'_> {
-    /// The number type `ty` is, where it is one.
-    fn number_type(&self, ty: TyId) -> Option<NumberType> {
+    /// The type a conversion is to, whose function was named.
+    fn convert_ty(&self, ty: TyId) -> ConvertTy {
         match self.kind(ty) {
-            TyKind::Int(ty) => Some(NumberType::Int(ty)),
-            TyKind::Float(ty) => Some(NumberType::Float(ty)),
-            _ => None,
+            TyKind::Int(ty) => ConvertTy::Number(NumberType::Int(ty)),
+            TyKind::Float(ty) => ConvertTy::Number(NumberType::Float(ty)),
+            TyKind::Char => ConvertTy::Char,
+            _ => unreachable!("a number type or `char` is named before the dot"),
         }
     }
 
@@ -44,7 +45,7 @@ impl Checker<'_> {
         }
     }
 
-    /// `T.function(value)` of the number type `to`, written at `owner`, the function named
+    /// `T.function(value)` of the type `to`, written at `owner`, the function named
     /// at `name`, with `args` written: the conversion, and for `checked_from` the `Option` of
     /// it, `None` where it does not fit.
     pub(super) fn conversion(
@@ -56,9 +57,7 @@ impl Checker<'_> {
         args: NodeList,
         node: NodeId,
     ) -> ExprId {
-        let target = self
-            .number_type(to)
-            .expect("a number type is named before the dot");
+        let target = self.convert_ty(to);
         let Some(value) = self.one_arg(args, Expect::None, node) else {
             return self.error_expr(node);
         };
@@ -69,13 +68,23 @@ impl Checker<'_> {
             TyKind::Infer(var) => var.kind == VarKind::Float,
             _ => false,
         };
-        if !self.is_integer(from) && !is_float(self, from) {
-            if !matches!(self.kind(from), TyKind::Error | TyKind::Never) {
-                let at = self.names.at(self.node(value));
-                let ty = from;
-                self.names
-                    .error(SemaError::ConvertedNotNumber { function, ty, at });
-            }
+        let is_integer = self.is_integer(from);
+        let to_number = target == ConvertTy::Number(ConvertTy::Char.number());
+        let is_taken = match (target, self.kind(from)) {
+            (ConvertTy::Char, _) => is_integer,
+            (_, TyKind::Char) => to_number && function == NumberFunction::From,
+            _ => is_integer || is_float(self, from),
+        };
+        if !is_taken {
+            let ty = from;
+            let at = self.names.at(self.node(value));
+            let error = match (target, self.kind(from)) {
+                (_, TyKind::Error | TyKind::Never) => return self.error_expr(node),
+                (ConvertTy::Char, _) => SemaError::CharNotOfInteger { ty, at },
+                (_, TyKind::Char) => SemaError::ConvertedChar { at },
+                _ => SemaError::ConvertedNotNumber { function, ty, at },
+            };
+            self.names.error(error);
             return self.error_expr(node);
         }
         let conversion = match function {
@@ -111,7 +120,7 @@ impl Checker<'_> {
         name: TokenId,
         node: NodeId,
     ) -> ExprId {
-        let target = self.number_type(to).expect("checked by the caller");
+        let target = self.convert_ty(to);
         let at = self.names.at(node);
         let option = self.names.lang_def(LangItem::Option, LangUse::Checked, at);
         let option = option.ok().and_then(|def| {
@@ -195,14 +204,4 @@ impl Checker<'_> {
         };
         Some(self.expr(arg, expect))
     }
-}
-
-/// The function of a number type that `name` names, where it names one.
-pub(super) fn number_function(name: &str) -> Option<NumberFunction> {
-    Some(match name {
-        "from" => NumberFunction::From,
-        "wrapping_from" => NumberFunction::WrappingFrom,
-        "checked_from" => NumberFunction::CheckedFrom,
-        _ => return None,
-    })
 }

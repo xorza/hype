@@ -273,6 +273,7 @@ impl fmt::Display for TyName<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self.program.types[self.ty] {
             TyKind::Bool => f.write_str("bool"),
+            TyKind::Char => f.write_str("char"),
             TyKind::Int(ty) => ty.fmt(f),
             TyKind::Float(ty) => ty.fmt(f),
             TyKind::Unit => f.write_str("()"),

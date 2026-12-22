@@ -1,0 +1,96 @@
+//- package
+name = "corpus.chars"
+unsafe = true
+dependencies = (std: (path: "../library/std"))
+//- main
+unsafe extern fn debug_i64(x: i64)
+
+fn say(x: i64) { unsafe { debug_i64(x) } }
+
+fn say_char(c: char) { say(i64.from(u32.from(c))) }
+
+fn say_bool(x: bool) { say(if x { 1 } else { 0 }) }
+
+// The number of a character checked, or -1 where there is none.
+fn say_checked(c: Option[char]) {
+    say(match c {
+        Some(c) => i64.from(u32.from(c)),
+        None => -1,
+    })
+}
+
+fn code(n: u32) -> u32 { n }
+
+fn long(n: i64) -> i64 { n }
+
+fn kind(c: char) -> i64 {
+    match c {
+        'a' | 'e' => 1,
+        '\n' => 2,
+        '😀' => 3,
+        _ => 0,
+    }
+}
+
+// Each escape: 10, 13, 9, 0, 92, 39, 34, 36, 65, 233, 1114111; then a character of each
+// length in UTF-8, 97, 233, 8364, 128512.
+fn literals() {
+    say_char('\n')
+    say_char('\r')
+    say_char('\t')
+    say_char('\0')
+    say_char('\\')
+    say_char('\'')
+    say_char('"')
+    say_char('\$')
+    say_char('\x41')
+    say_char('\u{e9}')
+    say_char('\u{10ffff}')
+    say_char('a')
+    say_char('é')
+    say_char('€')
+    say_char('😀')
+}
+
+// `<`, `<=`, `>`, `>=`, `==`, `!=`: 1 1 0 0 0 1 for each two, and 0 1 0 1 1 0 for one twice.
+fn compare(a: char, b: char) {
+    say_bool(a < b)
+    say_bool(a <= b)
+    say_bool(a > b)
+    say_bool(a >= b)
+    say_bool(a == b)
+    say_bool(a != b)
+}
+
+fn conversions() {
+    say_char(char.from(code(0x61)))
+    say_char(char.from(code(0xd7ff)))
+    say_char(char.from(code(0xe000)))
+    say_checked(char.checked_from(code(0xd7ff)))
+    say_checked(char.checked_from(code(0xd800)))
+    say_checked(char.checked_from(code(0xdfff)))
+    say_checked(char.checked_from(code(0xe000)))
+    say_checked(char.checked_from(code(0x10ffff)))
+    say_checked(char.checked_from(code(0x110000)))
+    say_checked(char.checked_from(long(-1)))
+    say_checked(char.checked_from(long(0x1_0000_0061)))
+    say_checked(char.checked_from(long(0x61)))
+}
+
+struct Key { shifted: bool, c: char }
+
+fn main() {
+    literals()
+    compare('a', 'b')
+    compare('😀', '😀')
+    // 1 1 2 3 0.
+    say(kind('a'))
+    say(kind('e'))
+    say(kind('\n'))
+    say(kind('😀'))
+    say(kind('b'))
+    conversions()
+    let mut key = Key(shifted: true, c: 'x')
+    key.c = '€'
+    say_char(key.c)
+}

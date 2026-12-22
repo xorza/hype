@@ -4,7 +4,7 @@ use core::fmt::Write;
 use core::ops::Range;
 
 use hype_collections::{Id, SliceInterner, Table, index};
-use hype_syntax::{NodeId, NumberType};
+use hype_syntax::NodeId;
 
 use crate::hir::Borrow;
 use crate::program::Program;
@@ -15,7 +15,7 @@ use crate::program::package::Symbol;
 use crate::program::ty::{ArgsId, FnTy, TyId, TyKind, TysId};
 use crate::value::ValueId;
 use crate::value::bin_op::BinOp;
-use crate::value::conversion::Conversion;
+use crate::value::conversion::{Conversion, ConvertTy};
 use crate::value::int;
 use crate::value::panic_kind::PanicKind;
 use crate::value::un_op::UnOp;
@@ -242,7 +242,7 @@ pub enum Rvalue {
     Convert {
         conversion: Conversion,
         operand: Operand,
-        to: NumberType,
+        to: ConvertTy,
     },
     /// A reference to the place.
     Ref {

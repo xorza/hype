@@ -52,6 +52,10 @@
           "named": true
         },
         {
+          "type": "char",
+          "named": true
+        },
+        {
           "type": "dyn",
           "named": true
         },
@@ -119,6 +123,10 @@
       "required": false,
       "types": [
         {
+          "type": "char",
+          "named": true
+        },
+        {
           "type": "const",
           "named": true
         },
@@ -169,6 +177,10 @@
         "multiple": false,
         "required": true,
         "types": [
+          {
+            "type": "char",
+            "named": true
+          },
           {
             "type": "const",
             "named": true
@@ -257,6 +269,10 @@
           },
           {
             "type": "array",
+            "named": true
+          },
+          {
+            "type": "char",
             "named": true
           },
           {
@@ -439,6 +455,10 @@
           "named": true
         },
         {
+          "type": "char",
+          "named": true
+        },
+        {
           "type": "const",
           "named": true
         },
@@ -613,6 +633,10 @@
         "multiple": false,
         "required": true,
         "types": [
+          {
+            "type": "char",
+            "named": true
+          },
           {
             "type": "const",
             "named": true
@@ -1140,6 +1164,10 @@
         "required": true,
         "types": [
           {
+            "type": "char",
+            "named": true
+          },
+          {
             "type": "const",
             "named": true
           },
@@ -1664,6 +1692,10 @@
         "required": true,
         "types": [
           {
+            "type": "char",
+            "named": true
+          },
+          {
             "type": "const",
             "named": true
           },
@@ -1869,6 +1901,10 @@
   },
   {
     "type": "case_value",
+    "named": true
+  },
+  {
+    "type": "char",
     "named": true
   },
   {

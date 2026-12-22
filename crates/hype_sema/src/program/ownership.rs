@@ -50,6 +50,7 @@ impl Program {
         match self.types[ty] {
             // A literal with no type yet is a number, and an error is reported once.
             TyKind::Bool
+            | TyKind::Char
             | TyKind::Int(_)
             | TyKind::Float(_)
             | TyKind::Unit
@@ -124,6 +125,7 @@ impl Program {
             TyKind::Dyn(_) => true,
             TyKind::Param(_) | TyKind::Assoc(_) => params == Params::AsMarked,
             TyKind::Bool
+            | TyKind::Char
             | TyKind::Int(_)
             | TyKind::Float(_)
             | TyKind::Unit

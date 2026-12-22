@@ -84,10 +84,10 @@ module.exports = (word) => ({
 
   package: (_) => /[A-Za-z0-9_-]+\//,
 
-  // `Value`'s plain form: a number with no type after it, a quoted text, or the name of a
+  // `Value`'s plain form: a number with no type after it, a character, a quoted text, or the name of a
   // parameter that is a value.
   _plain_value: ($) =>
-    choice(alias($._plain_int, $.int), alias($._plain_float, $.float), $.true, $.false, $.string),
+    choice(alias($._plain_int, $.int), alias($._plain_float, $.float), $.true, $.false, $.char, $.string),
 
   _plain_int: (_) => /-?[0-9]+/,
 
@@ -103,6 +103,8 @@ module.exports = (word) => ({
   // A string literal's text, quoted: each character Rust's `escape_debug` escapes as it does,
   // and a `$` before a `{` as `\$`.
   string: (_) => /"([^"\\]|\\.)*"/,
+
+  char: (_) => /'([^'\\]|\\u\{[0-9a-f]+\}|\\.)'/,
 });
 
 module.exports.commas = commas;

@@ -1095,6 +1095,7 @@ impl<'p> Checker<'p> {
             Node::Int | Node::Float => self.literal(node, node, false, expect),
             Node::True => self.constant(Value::Bool(true), self.bool, node),
             Node::False => self.constant(Value::Bool(false), self.bool, node),
+            Node::Char => self.char(node),
             Node::Unit => self.constant(Value::Unit, self.unit, node),
             Node::Str { pieces } => self.string(pieces, node),
             Node::Name => self.name(node, expect),

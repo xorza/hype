@@ -574,14 +574,14 @@ impl<'p> Resolver<'p> {
                 (_, TyKind::Error) => Err(Reported(())),
                 (ImplMark::Own, _) => self.own_target(ty, &scope, module, at),
                 // A block's parameters would be the type's, and these have none.
-                (ImplMark::Lang, TyKind::Bool | TyKind::Int(_) | TyKind::Float(_))
-                    if !scope.is_empty() =>
-                {
-                    Err(self.error(SemaError::Unsupported { at }))
-                }
-                (ImplMark::Lang, TyKind::Bool | TyKind::Int(_) | TyKind::Float(_)) => {
-                    Ok(Owner::Builtin(ty))
-                }
+                (
+                    ImplMark::Lang,
+                    TyKind::Bool | TyKind::Char | TyKind::Int(_) | TyKind::Float(_),
+                ) if !scope.is_empty() => Err(self.error(SemaError::Unsupported { at })),
+                (
+                    ImplMark::Lang,
+                    TyKind::Bool | TyKind::Char | TyKind::Int(_) | TyKind::Float(_),
+                ) => Ok(Owner::Builtin(ty)),
                 (ImplMark::Lang, TyKind::Adt { .. }) => {
                     Err(self.error(SemaError::LangImplOfType { at }))
                 }
@@ -680,6 +680,7 @@ impl<'p> Resolver<'p> {
             TyKind::Adt { .. } if !is_whole => Err(self.error(SemaError::Unsupported { at })),
             TyKind::Adt { def, .. } => Ok(Owner::Adt(def)),
             TyKind::Bool
+            | TyKind::Char
             | TyKind::Int(_)
             | TyKind::Float(_)
             | TyKind::Unit

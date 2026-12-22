@@ -2052,11 +2052,6 @@ The batches follow what each stands on, and three things come before their first
 
 ## Batch 15: Text
 
-- [ ] `char`: the name, `TyKind::Char` in four bytes, a character literal checked and matched,
-  its comparisons, `u32.from(c)`, `char.from(n)` and `char.checked_from(n)`. Tests: the layout;
-  each escape to its exact number; `'a' < 'b'` and a `match` on one, on both engines; a `char`
-  beside a `u32` under `==`, refused; `char.from(0xD800_u32)` panics, and its `checked_from` is
-  `None`.
 - [ ] `Fmt`: a literal with substitutions is a `Fmt` of its pieces and its borrowed arguments,
   evaluated left to right where it is written, in a string and in a block, and a literal with none is one where a `Fmt` is
   expected; `:.2`, `:x` and `:5` checked against the argument's type. `Show` and `Writer` in
@@ -3262,3 +3257,10 @@ Taken while the plan was carried out; each stays when its item is deleted.
   checked out with others means the same program.
 - **Batch 15, a line's white space must be the closing line's, byte for byte**, as C# asks: a tab for
   spaces is an error, not a guess.
+- **Batch 15, `char.from(n)` takes any integer**, as `u8.from(n)` does, where Rust's
+  [`char::from_u32`](https://doc.rust-lang.org/std/primitive.char.html#method.from_u32) takes a `u32`
+  alone: every conversion here checks what it is given. Its panic has a text of its own.
+- **Batch 15, a `char` has `Eq` and `Ord`, and crosses no `extern` and no `@layout(c)`**: C has no
+  type whose every value is a character, as rustc's
+  [`improper_ctypes`](https://doc.rust-lang.org/rustc/lints/listing/warn-by-default.html#improper-ctypes)
+  says of it.

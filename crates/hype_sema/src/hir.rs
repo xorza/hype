@@ -4,7 +4,7 @@ use core::fmt::{self, Write};
 use core::ops::Range;
 
 use hype_collections::{Id, IdList, ListPool, SideTable, Table, index};
-use hype_syntax::{Mutability, NodeId, NumberType};
+use hype_syntax::{Mutability, NodeId};
 
 use crate::program::Program;
 use crate::program::comptime::GlobalId;
@@ -13,7 +13,7 @@ use crate::program::package::Symbol;
 use crate::program::ty::{ArgsId, TyId, TyKind};
 use crate::value::ValueId;
 use crate::value::bin_op::BinOp;
-use crate::value::conversion::Conversion;
+use crate::value::conversion::{Conversion, ConvertTy};
 use crate::value::un_op::UnOp;
 
 pub(crate) type ExprId = Id<Expr>;
@@ -242,7 +242,7 @@ pub(crate) enum Expr {
     Convert {
         conversion: Conversion,
         value: ExprId,
-        to: NumberType,
+        to: ConvertTy,
     },
     Binary {
         op: BinOp,

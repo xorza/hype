@@ -151,6 +151,7 @@ impl Resolver<'_> {
             Ok(Named::Builtin(Builtin::Number(NumberType::Int(ty)))) => TyKind::Int(ty),
             Ok(Named::Builtin(Builtin::Number(NumberType::Float(ty)))) => TyKind::Float(ty),
             Ok(Named::Builtin(Builtin::Bool)) => TyKind::Bool,
+            Ok(Named::Builtin(Builtin::Char)) => TyKind::Char,
             Ok(Named::Builtin(Builtin::Never)) => TyKind::Never,
             Ok(Named::Builtin(Builtin::Str)) => {
                 let ty = self.intern(TyKind::Str);

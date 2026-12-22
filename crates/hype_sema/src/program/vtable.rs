@@ -192,6 +192,7 @@ impl Program {
                 .iter()
                 .any(|field| self.names_self(field.ty)),
             TyKind::Bool
+            | TyKind::Char
             | TyKind::Int(_)
             | TyKind::Float(_)
             | TyKind::Unit

@@ -125,6 +125,10 @@
           "name": "string.quoted.double.hype-mir"
         },
         {
+          "match": "'(?:[^'\\\\]|\\\\u\\{[0-9a-f]+\\}|\\\\.)'",
+          "name": "string.quoted.single.hype-mir"
+        },
+        {
           "comment": "`call slot 0 of _1(…)` and `call _4(…)`: the function of a `fn` or a `dyn`.",
           "match": "\\b(call) (?:(slot) ([0-9]+) (of)(?= )|(?=(?:move )?[(*]*_[0-9]))",
           "captures": {
@@ -396,6 +400,10 @@
           "name": "string.quoted.double.hype-mir"
         },
         {
+          "match": "'(?:[^'\\\\]|\\\\u\\{[0-9a-f]+\\}|\\\\.)'",
+          "name": "string.quoted.single.hype-mir"
+        },
+        {
           "match": "->",
           "name": "keyword.operator.arrow.hype-mir"
         },
@@ -427,7 +435,7 @@
           ]
         },
         {
-          "match": "(?<![A-Za-z0-9_])(?:[iu](?:[1-9]|[1-5][0-9]|6[0-4])|[iu]size|f32|f64|bool|Str|Never)(?![A-Za-z0-9_])|(?<![A-Za-z0-9_])\\(\\)|\\{(?:integer|float|error)\\}",
+          "match": "(?<![A-Za-z0-9_])(?:[iu](?:[1-9]|[1-5][0-9]|6[0-4])|[iu]size|f32|f64|bool|char|Str|Never)(?![A-Za-z0-9_])|(?<![A-Za-z0-9_])\\(\\)|\\{(?:integer|float|error)\\}",
           "name": "support.type.hype-mir"
         },
         {

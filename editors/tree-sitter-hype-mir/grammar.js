@@ -217,6 +217,7 @@ module.exports = grammar({
         $.true,
         $.false,
         $.unit,
+        $.char,
         $.string,
         alias($.name, $.type),
         $.const,

@@ -47,7 +47,7 @@ pub use crate::program::ty::{
 };
 pub use crate::program::vtable::{VTable, VTableId};
 pub use crate::value::bin_op::BinOp;
-pub use crate::value::conversion::Conversion;
+pub use crate::value::conversion::{Conversion, ConvertTy};
 pub use crate::value::layout::Layout;
 pub use crate::value::panic_kind::PanicKind;
 pub use crate::value::scalar::{Repr, Scalar};

@@ -1,0 +1,13 @@
+//- package
+name = "corpus.panic_from_surrogate"
+unsafe = true
+//- main
+unsafe extern fn debug_i64(x: i64)
+
+fn code(n: u32) -> u32 { n }
+
+fn main() {
+    unsafe { debug_i64(i64.from(u32.from(char.from(code(0xd7ff))))) }
+    char.from(code(0xd800)).drop()
+    unsafe { debug_i64(2) }
+}

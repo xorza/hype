@@ -16,9 +16,6 @@ fn types(b: *u8, c: [u8], e: fn(i32) -> i32, f: Str) { }
 src/main.hype:6:49: error: `Str` has no size of its own, so it is held behind a reference or a pointer
 fn types(b: *u8, c: [u8], e: fn(i32) -> i32, f: Str) { }
                                                 ^^^
-src/main.hype:9:13: error: the compiler does not check this yet
-    let a = 'a'
-            ^^^
 src/main.hype:10:13: error: the compiler does not check this yet
     let b = *"text"
             ^^^^^^^

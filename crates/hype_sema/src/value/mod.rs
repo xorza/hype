@@ -28,6 +28,7 @@ pub enum Value {
         bits: u64,
     },
     Bool(bool),
+    Char(char),
     Unit,
     /// The text of a string literal, in the program's interner of names and text. Its value
     /// is a `&Str` to the text, which the program holds as long as it runs.
@@ -119,6 +120,13 @@ impl fmt::Display for ValueText<'_> {
                 ty
             }
             Value::Bool(value) => return write!(f, "{value}"),
+            &Value::Char(value) => {
+                return match value {
+                    // It takes an escape in a string alone.
+                    '"' => f.write_str("'\"'"),
+                    _ => write!(f, "'{}'", value.escape_debug()),
+                };
+            }
             Value::Unit => return f.write_str("()"),
             &Value::Str(text) => return Self::quoted(&self.texts[text], f),
             &Value::Param { name, .. } => return f.write_str(&self.texts[name]),
@@ -283,6 +291,16 @@ mod tests {
     fn the_other_values_print_as_written() {
         assert_eq!(format!("{}", shown(Value::Bool(true))), "true");
         assert_eq!(format!("{}", shown(Value::Bool(false))), "false");
+        for (value, written) in [
+            ('a', "'a'"),
+            ('"', "'\"'"),
+            ('\'', r"'\''"),
+            ('\n', r"'\n'"),
+            ('\0', r"'\0'"),
+            ('\u{301}', r"'\u{301}'"),
+        ] {
+            assert_eq!(format!("{}", shown(Value::Char(value))), written);
+        }
         assert_eq!(format!("{}", shown(Value::Unit)), "()");
         // A text as a literal of it, with `{:#}` or without: `\$` before a `{` alone, and no
         // escape for a `'`.

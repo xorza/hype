@@ -103,7 +103,7 @@ impl LangOperator {
 
     fn takes(self, ty: TyKind) -> bool {
         match (self, ty) {
-            (Self::Cmp, _) => matches!(ty, TyKind::Int(_)),
+            (Self::Cmp, _) => matches!(ty, TyKind::Int(_) | TyKind::Char),
             (Self::Neg, TyKind::Int(int)) => int.signedness() == Signedness::Signed,
             (Self::Neg, _) => matches!(ty, TyKind::Float(_)),
             (Self::Binary(op), TyKind::Float(_)) if self.is_of(LangItem::Ord) => {
@@ -113,9 +113,13 @@ impl LangOperator {
             (Self::Binary(op) | Self::Assign(op), _) => match op.operands() {
                 Operands::Numbers => matches!(ty, TyKind::Int(_) | TyKind::Float(_)),
                 Operands::Integers => matches!(ty, TyKind::Int(_)),
-                Operands::Equal => {
-                    matches!(ty, TyKind::Int(_) | TyKind::Float(_) | TyKind::Bool)
+                Operands::Ordered => {
+                    matches!(ty, TyKind::Int(_) | TyKind::Float(_) | TyKind::Char)
                 }
+                Operands::Equal => matches!(
+                    ty,
+                    TyKind::Int(_) | TyKind::Float(_) | TyKind::Char | TyKind::Bool
+                ),
             },
         }
     }
@@ -134,26 +138,27 @@ mod tests {
             TyKind::Int(IntType::Isize),
             TyKind::Float(FloatType::F32),
             TyKind::Bool,
+            TyKind::Char,
             TyKind::Unit,
         ];
-        let numbers = [true, true, true, false, false];
-        let integers = [true, true, false, false, false];
+        let numbers = [true, true, true, false, false, false];
+        let integers = [true, true, false, false, false, false];
         let cases = [
-            (LangItem::Eq, [true, true, true, true, false]),
-            (LangItem::Ord, integers),
+            (LangItem::Eq, [true, true, true, true, true, false]),
+            (LangItem::Ord, [true, true, false, false, true, false]),
             (LangItem::Add, numbers),
             (LangItem::Sub, numbers),
             (LangItem::Mul, numbers),
             (LangItem::Div, numbers),
             (LangItem::Rem, integers),
-            (LangItem::Neg, [false, true, true, false, false]),
+            (LangItem::Neg, [false, true, true, false, false, false]),
             (LangItem::AddAssign, numbers),
             (LangItem::SubAssign, numbers),
             (LangItem::MulAssign, numbers),
             (LangItem::DivAssign, numbers),
             (LangItem::RemAssign, integers),
-            (LangItem::Copy, [false; 5]),
-            (LangItem::Index, [false; 5]),
+            (LangItem::Copy, [false; 6]),
+            (LangItem::Index, [false; 6]),
         ];
         for (item, expected) in cases {
             let found = kinds.map(|kind| LangOperator::is_builtin(item, kind));

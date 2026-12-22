@@ -23,13 +23,21 @@ main.constants
     _1: bool on
     _2: i8 small
     _3: () unit
+    _4: char quote
+    _5: bool is_letter
 bb0:
     StorageLive(_1)
     _1 = Not(true)
     StorageLive(_2)
     _2 = Neg(5_i8)
     StorageLive(_3)
+    StorageLive(_4)
+    _4 = '\''
+    StorageLive(_5)
+    _5 = Ge(_4, 'a')
     _0 = -1.5_f32
+    StorageDead(_5)
+    StorageDead(_4)
     StorageDead(_3)
     StorageDead(_2)
     StorageDead(_1)

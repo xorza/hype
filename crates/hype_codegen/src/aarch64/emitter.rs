@@ -3,9 +3,9 @@ use alloc::vec::Vec;
 use hype_collections::index;
 use hype_link::{FunctionId, ImportId, SymbolRef};
 use hype_sema::{
-    BinOp, BlockId, Callee, Conversion, InstanceId, Intrinsic, LocalId, Measure, Mir, Operand,
-    PanicKind, Place, Program, Projection, Repr, Rvalue, Scalar, SecondWord, Statement, Step,
-    Terminator, TyId, UnOp, Value,
+    BinOp, BlockId, Callee, Conversion, ConvertTy, InstanceId, Intrinsic, LocalId, Measure, Mir,
+    Operand, PanicKind, Place, Program, Projection, Repr, Rvalue, Scalar, SecondWord, Statement,
+    Step, Terminator, TyId, UnOp, Value,
 };
 use hype_syntax::{FloatType, IntType, NodeId, NumberType, Signedness};
 
@@ -437,7 +437,7 @@ impl Emitter<'_> {
         let extension = match scalar {
             Scalar::Unit => return,
             Scalar::Int(ty) => Self::extension(ty),
-            Scalar::Bool | Scalar::Float(_) | Scalar::Pointer => Extension::Zero,
+            Scalar::Bool | Scalar::Char | Scalar::Float(_) | Scalar::Pointer => Extension::Zero,
         };
         self.load(LoadKind::of(scalar.size(), extension), rt, mem);
     }
@@ -660,13 +660,8 @@ impl Emitter<'_> {
                 operand,
                 to,
             } => {
-                let from = match self.operand(operand, Self::LHS) {
-                    Scalar::Int(ty) => NumberType::Int(ty),
-                    Scalar::Float(ty) => NumberType::Float(ty),
-                    scalar @ (Scalar::Bool | Scalar::Pointer | Scalar::Unit) => {
-                        unreachable!("a conversion takes no {scalar:?}")
-                    }
-                };
+                let from = ConvertTy::of(self.operand(operand, Self::LHS));
+                let from = from.expect("a conversion takes a number or a `char`, as it is checked");
                 self.convert(conversion, from, to, node)
             }
             Rvalue::Ref { place: lent, .. } => {
@@ -894,16 +889,18 @@ impl Emitter<'_> {
         self.check(Cond::Ne, PanicKind::Overflow, node);
     }
 
-    /// `x9 = x9` of the number type `from` as one of `to`, or whether it fits, as
+    /// `x9 = x9` of the type `from` as one of `to`, or whether it fits, as
     /// `conversion` says: the result as it is held.
     fn convert(
         &mut self,
         conversion: Conversion,
-        from: NumberType,
-        to: NumberType,
+        from: ConvertTy,
+        to: ConvertTy,
         node: NodeId,
     ) -> Scalar {
-        let is_checked = match (from, to) {
+        let from = from.number();
+        let is_checked = match (from, to.number()) {
+            _ if to == ConvertTy::Char => true,
             (NumberType::Int(from), NumberType::Int(to)) => !Self::holds(to, from),
             (NumberType::Float(_), NumberType::Int(_)) => true,
             (_, NumberType::Float(_)) => false,
@@ -923,13 +920,25 @@ impl Emitter<'_> {
                 self.asm.mov_imm(Self::LHS, 1);
                 return Scalar::Bool;
             }
-            Conversion::Exact if is_checked => self.fits(from, to, Unfit::Panic(node)),
+            Conversion::Exact if is_checked => {
+                let kind = match to {
+                    ConvertTy::Char => PanicKind::NotChar,
+                    ConvertTy::Number(_) => PanicKind::Overflow,
+                };
+                self.fits(from, to, Unfit::Panic(kind, node));
+            }
             Conversion::Exact => {}
             Conversion::Wrapping => debug_assert!(
-                matches!((from, to), (NumberType::Int(_), NumberType::Int(_))),
+                matches!(
+                    (from, to.number()),
+                    (NumberType::Int(_), NumberType::Int(_))
+                ),
                 "`wrapping_from` takes integers alone, as it is checked"
             ),
         }
+        let ConvertTy::Number(to) = to else {
+            return Scalar::Char;
+        };
         let value = Self::LHS;
         match (from, to) {
             (NumberType::Int(_), NumberType::Int(to)) => {
@@ -1002,9 +1011,21 @@ impl Emitter<'_> {
     }
 
     /// Goes where `unfit` says unless `x9`, a number of `from`, is one of `to`: an integer
-    /// that `to` holds, or a float that is no NaN whose whole part `to` holds.
-    fn fits(&mut self, from: NumberType, to: NumberType, unfit: Unfit) {
+    /// that `to` holds, a float that is no NaN whose whole part `to` holds, or a
+    /// character's.
+    fn fits(&mut self, from: NumberType, to: ConvertTy, unfit: Unfit) {
         let (value, temp) = (Self::LHS, Self::TEMP);
+        let ConvertTy::Number(to) = to else {
+            // Past the last character, as a number below zero is too when read unsigned.
+            self.asm.mov_imm(temp, u64::from(char::MAX));
+            self.asm.push(Inst::cmp(value, temp));
+            self.unfit_if(Cond::Hi, unfit);
+            // The surrogates: 0x800 numbers from 0xD800.
+            self.asm.offset(ImmOp::Sub, temp, value, 0xD800);
+            self.asm.push(Inst::cmp_imm(temp, 0x800));
+            self.unfit_if(Cond::Lo, unfit);
+            return;
+        };
         match (from, to) {
             (NumberType::Int(from), NumberType::Int(to)) => {
                 let is_wide_unsigned =
@@ -1083,7 +1104,7 @@ impl Emitter<'_> {
     /// Goes where `unfit` says where `cond` holds.
     fn unfit_if(&mut self, cond: Cond, unfit: Unfit) {
         match unfit {
-            Unfit::Panic(node) => self.check(cond, PanicKind::Overflow, node),
+            Unfit::Panic(kind, node) => self.check(cond, kind, node),
             Unfit::Branch(label) => self.asm.branch_if(cond, label),
         }
     }
@@ -1104,6 +1125,7 @@ impl Emitter<'_> {
     fn binary(&mut self, op: BinOp, scalar: Scalar, node: NodeId) {
         match scalar {
             Scalar::Int(ty) => self.binary_int(op, ty, node),
+            Scalar::Char => self.binary_int(op, Scalar::CHAR_NUMBER, node),
             Scalar::Float(ty) => self.binary_float(op, ty),
             Scalar::Bool => {
                 let cond = match op {
@@ -1371,7 +1393,7 @@ impl Emitter<'_> {
             }
             (UnOp::Neg, Scalar::Bool)
             | (UnOp::Not, Scalar::Float(_))
-            | (_, Scalar::Pointer | Scalar::Unit) => {
+            | (_, Scalar::Char | Scalar::Pointer | Scalar::Unit) => {
                 unreachable!("{op:?} takes no {scalar:?}")
             }
         }
@@ -1658,7 +1680,7 @@ impl Emitter<'_> {
                     .push(Inst::extend(extension, Reg::X0, Reg::X0, ty.bits()));
                 Reg::X0
             }
-            Scalar::Int(_) | Scalar::Bool | Scalar::Pointer => Reg::X0,
+            Scalar::Int(_) | Scalar::Bool | Scalar::Char | Scalar::Pointer => Reg::X0,
         };
         let (to, _) = self.place(dest, Self::TO);
         self.store_scalar(scalar, value, to);
@@ -1670,7 +1692,7 @@ impl Emitter<'_> {
 #[derive(Debug, Clone, Copy)]
 enum Unfit {
     /// To the panic of the operation at the node.
-    Panic(NodeId),
+    Panic(PanicKind, NodeId),
     /// To the label, as `checked_from` asks whether it fits.
     Branch(Label),
 }

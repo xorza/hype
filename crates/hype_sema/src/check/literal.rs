@@ -34,6 +34,16 @@ impl Checker<'_> {
         self.constant(Value::Str(text), self.text_ref, node)
     }
 
+    pub(super) fn char(&mut self, node: NodeId) -> ExprId {
+        self.text.clear();
+        let token = self.names.first_token(node);
+        self.names.push_text(token, &mut self.text);
+        let value = self.text.chars().next();
+        let value = Value::Char(value.expect("a tree with no error holds whole literals"));
+        let ty = self.names.intern(TyKind::Char);
+        self.constant(value, ty, node)
+    }
+
     /// A number literal, written at `literal`, with `-` before it where `is_negative`: its
     /// type now, and its value when the statement ends.
     pub(super) fn literal(

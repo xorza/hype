@@ -7,6 +7,7 @@ use crate::program::lang::LangItem;
 pub(crate) enum Builtin {
     Number(NumberType),
     Bool,
+    Char,
     Never,
     Str,
     /// `Array[T, N]`
@@ -26,6 +27,7 @@ impl Builtin {
     pub(crate) fn from_name(name: &str) -> Option<Self> {
         Some(match name {
             "bool" => Self::Bool,
+            "char" => Self::Char,
             "Never" => Self::Never,
             "Str" => Self::Str,
             "Array" => Self::Array,
@@ -34,7 +36,7 @@ impl Builtin {
             "Result" => Self::Lang(LangItem::Result),
             "Some" | "None" => Self::LangVariant(LangItem::Option),
             "Ok" | "Err" => Self::LangVariant(LangItem::Result),
-            "char" | "Fmt" | "Type" => Self::Unchecked,
+            "Fmt" | "Type" => Self::Unchecked,
             _ => Self::Number(NumberType::from_name(name)?),
         })
     }
@@ -49,6 +51,7 @@ mod tests {
     #[test]
     fn the_language_declares_exactly_its_names() {
         assert_eq!(Builtin::from_name("bool"), Some(Builtin::Bool));
+        assert_eq!(Builtin::from_name("char"), Some(Builtin::Char));
         assert_eq!(Builtin::from_name("Never"), Some(Builtin::Never));
         assert_eq!(Builtin::from_name("Self"), Some(Builtin::SelfType));
         assert_eq!(Builtin::from_name("Str"), Some(Builtin::Str));
@@ -70,7 +73,7 @@ mod tests {
                 "{name}"
             );
         }
-        for name in ["char", "Fmt", "Type"] {
+        for name in ["Fmt", "Type"] {
             assert_eq!(Builtin::from_name(name), Some(Builtin::Unchecked), "{name}");
         }
         assert_eq!(

@@ -2171,6 +2171,10 @@
         },
         {
           "type": "SYMBOL",
+          "name": "char"
+        },
+        {
+          "type": "SYMBOL",
           "name": "string"
         }
       ]
@@ -2198,6 +2202,10 @@
     "string": {
       "type": "PATTERN",
       "value": "\"([^\"\\\\]|\\\\.)*\""
+    },
+    "char": {
+      "type": "PATTERN",
+      "value": "'([^'\\\\]|\\\\u\\{[0-9a-f]+\\}|\\\\.)'"
     },
     "_name": {
       "type": "PATTERN",

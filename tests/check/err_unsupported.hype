@@ -6,7 +6,7 @@ fn marks(a: &fn(&mut i32) + Sync, b: &dyn Shape + Send) { }
 fn types(b: *u8, c: [u8], e: fn(i32) -> i32, f: Str) { }
 
 fn main() {
-    let a = 'a'
+    let a = 1_i32
     let b = *"text"
     let e = *mut a
     let f = dyn a

@@ -3,7 +3,7 @@ use alloc::vec::Vec;
 
 use hype_collections::{Id, IndexMap, index};
 use hype_source::Location;
-use hype_syntax::{IntType, NodeId, NumberType};
+use hype_syntax::{IntType, NodeId};
 
 use crate::machine::memory::{AllocationId, Full, Memory, Pointer};
 use crate::mir::{
@@ -19,7 +19,7 @@ use crate::program::ty::{TyId, TyKind};
 use crate::program::vtable::VTableId;
 use crate::value::Value;
 use crate::value::bin_op::BinOp;
-use crate::value::conversion::Conversion;
+use crate::value::conversion::{Conversion, ConvertTy};
 use crate::value::int;
 use crate::value::layout::Layout;
 use crate::value::panic_kind::PanicKind;
@@ -796,7 +796,10 @@ impl Machine {
                 // Held extended to its bytes, which a narrower read cuts off.
                 Scalar::Int(ty) => int::extend(ty, raw),
                 Scalar::Bool if raw > 1 => return Err(Undefined::Invalid),
-                Scalar::Bool | Scalar::Float(_) | Scalar::Pointer | Scalar::Unit => raw,
+                Scalar::Char if Scalar::char(raw).is_none() => return Err(Undefined::Invalid),
+                Scalar::Bool | Scalar::Char | Scalar::Float(_) | Scalar::Pointer | Scalar::Unit => {
+                    raw
+                }
             },
         ))
     }
@@ -994,6 +997,7 @@ impl Machine {
                 let ((scalar, lhs), (_, rhs)) = (lhs?, rhs?);
                 let bits = match scalar {
                     Scalar::Int(ty) => op.eval_int(ty, lhs, rhs)?,
+                    Scalar::Char => op.eval_int(Scalar::CHAR_NUMBER, lhs, rhs)?,
                     Scalar::Float(ty) => op.eval_float(ty, lhs, rhs),
                     Scalar::Bool => u64::from(op.eval_bool(lhs != 0, rhs != 0)),
                     Scalar::Pointer | Scalar::Unit => unreachable!("no operator takes {scalar:?}"),
@@ -1014,7 +1018,9 @@ impl Machine {
                         debug_assert_eq!(op, UnOp::Not);
                         operand ^ 1
                     }
-                    Scalar::Pointer | Scalar::Unit => unreachable!("no operator takes {scalar:?}"),
+                    Scalar::Char | Scalar::Pointer | Scalar::Unit => {
+                        unreachable!("no operator takes {scalar:?}")
+                    }
                 };
                 self.memory.write(to, scalar.size(), bits)?;
             }
@@ -1024,18 +1030,12 @@ impl Machine {
                 to: target,
             } => {
                 let (scalar, operand) = self.scalar(program, mir, locals, operand)?;
-                let from = match scalar {
-                    Scalar::Int(ty) => NumberType::Int(ty),
-                    Scalar::Float(ty) => NumberType::Float(ty),
-                    Scalar::Bool | Scalar::Pointer | Scalar::Unit => {
-                        unreachable!("a conversion takes a number, as it is checked")
-                    }
-                };
+                let from = ConvertTy::of(scalar);
+                let from = from.expect("a conversion takes a number or a `char`, as it is checked");
                 let bits = conversion.eval(from, target, operand)?;
-                let result = match (conversion, target) {
-                    (Conversion::Fits, _) => Scalar::Bool,
-                    (_, NumberType::Int(ty)) => Scalar::Int(ty),
-                    (_, NumberType::Float(ty)) => Scalar::Float(ty),
+                let result = match conversion {
+                    Conversion::Fits => Scalar::Bool,
+                    Conversion::Exact | Conversion::Wrapping => target.scalar(),
                 };
                 self.memory.write(to, result.size(), bits)?;
             }

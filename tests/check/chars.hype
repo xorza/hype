@@ -1,0 +1,16 @@
+struct Key { c: char }
+
+fn number(c: char) -> u32 { u32.from(c) }
+
+fn made(n: u8) -> char { char.from(n) }
+
+fn is_quote(c: char) -> bool { c == '\'' || c == '"' }
+
+fn is_lower(c: char) -> bool { 'a' <= c && c <= 'z' }
+
+fn kind(key: Key) -> i32 {
+    match key {
+        Key(c: '\n' | '\u{301}') => 1,
+        Key(c) => 0,
+    }
+}

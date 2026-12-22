@@ -14,7 +14,7 @@ use crate::hir::{Borrow, Expr, ExprId};
 use crate::program::Program;
 use crate::program::builtin::Builtin;
 use crate::program::def::{Def, DefId, DefKind};
-use crate::program::error::{ArgOf, Expected, FieldsOwner, SemaError};
+use crate::program::error::{ArgOf, Expected, FieldsOwner, NumberFunction, SemaError};
 use crate::program::generic_param::GenericKind;
 use crate::program::impl_block::Owner;
 use crate::program::reported::Reported;
@@ -65,7 +65,9 @@ impl Checker<'_> {
             TyKind::Bool | TyKind::Int(_) | TyKind::Float(_) | TyKind::Error => true,
             // One to a value of no size its type states is two words.
             TyKind::Ptr { pointee, .. } => !self.names.program.is_unsized(pointee),
-            TyKind::Unit
+            // C has no type whose every value is a character.
+            TyKind::Char
+            | TyKind::Unit
             | TyKind::Never
             | TyKind::Str
             | TyKind::Adt { .. }
@@ -382,8 +384,7 @@ impl Checker<'_> {
         expect: Expect,
     ) -> ExprId {
         if let Ok((BeforeDot::Type(Owner::Builtin(ty)), _)) = before
-            && matches!(self.kind(ty), TyKind::Int(_) | TyKind::Float(_))
-            && let Some(function) = number::number_function(self.names.token_text(name))
+            && let Some(function) = NumberFunction::of(self.kind(ty), self.names.token_text(name))
         {
             return self.conversion(function, ty, base, name, args, node);
         }
@@ -513,6 +514,7 @@ impl Checker<'_> {
                     TyKind::Float(ty)
                 }
                 Named::Builtin(Builtin::Bool) if written.is_none() => TyKind::Bool,
+                Named::Builtin(Builtin::Char) if written.is_none() => TyKind::Char,
                 Named::Builtin(Builtin::Str) if written.is_none() => {
                     return Ok((BeforeDot::Type(Owner::Str), None));
                 }
@@ -650,7 +652,7 @@ impl Checker<'_> {
     ) -> Option<Result<(DefId, ArgsId), Reported>> {
         let (owner, args, of) = match self.kind(ty) {
             TyKind::Adt { def, args } => (Owner::Adt(def), args, FieldsOwner::Def(def)),
-            TyKind::Bool | TyKind::Int(_) | TyKind::Float(_) => {
+            TyKind::Bool | TyKind::Char | TyKind::Int(_) | TyKind::Float(_) => {
                 (Owner::Builtin(ty), Program::NO_ARGS, FieldsOwner::Ty(ty))
             }
             TyKind::Array { elem, len } => {

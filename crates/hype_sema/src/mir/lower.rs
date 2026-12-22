@@ -1669,6 +1669,7 @@ impl<'a> Lowerer<'a> {
                 let bits = match self.program.values[value] {
                     Value::Unit => return,
                     Value::Bool(value) => u64::from(value),
+                    Value::Char(value) => u64::from(value),
                     Value::Int { bits, .. } => bits,
                     // Compared as `==` does, so `-0.0` matches `0.0`.
                     Value::Float { .. } => {

@@ -73,12 +73,13 @@ impl Tokens {
         Span::new(start, Lexer::token_end(text, kind, start))
     }
 
-    /// Appends the text the token of a `StrText` or a `LineEnd` node stands for to `out`. The tree has no
-    /// error, so every escape is whole.
+    /// Appends the text the token of a `StrText`, a `LineEnd` or a `Char` node stands for to
+    /// `out`. The tree has no error, so every escape is whole.
     pub fn push_text(&self, text: &str, id: TokenId, out: &mut String) {
         let written = self.text(text, id);
         match self.get(id).kind {
             TokenKind::StrText => escape::unescape(written, out),
+            TokenKind::Char => escape::unescape(&written[1..written.len() - 1], out),
             TokenKind::BlockText => out.push_str(written),
             TokenKind::BlockLine => out.push('\n'),
             kind => unreachable!("{kind:?} is no text of a string"),

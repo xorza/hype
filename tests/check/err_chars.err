@@ -1,0 +1,96 @@
+src/main.hype:1:8: error: `char` is the language's name, and a program cannot declare it
+struct char { }
+       ^^^^
+src/main.hype:4:17: error: a field of a `@layout(c)` struct is a number, `bool`, a raw pointer, an array of them or a `@layout(c)` struct
+struct Key { c: char }
+                ^^^^
+src/main.hype:6:18: error: this package does not allow unsafe code: its manifest has no `unsafe = true`
+unsafe extern fn key(c: char) -> char
+                 ^^^
+src/main.hype:6:25: error: an `extern` function takes and returns only numbers, `bool` and raw pointers
+unsafe extern fn key(c: char) -> char
+                        ^^^^
+src/main.hype:6:34: error: an `extern` function takes and returns only numbers, `bool` and raw pointers
+unsafe extern fn key(c: char) -> char
+                                 ^^^^
+src/main.hype:9:18: error: expected `char`, found `u32`
+    let a = c == n
+                 ^
+src/main.hype:10:18: error: expected `char`, found `u32`
+    let b = c == 97_u32
+                 ^^^^^^
+src/main.hype:11:13: error: this operator does not take `char`
+    let d = c + c
+            ^
+src/main.hype:12:14: error: this operator does not take `char`
+    let e = -c
+             ^
+src/main.hype:13:14: error: this operator does not take `char`
+    let f = !c
+             ^
+src/main.hype:14:13: error: this operator does not take `char`
+    let g = c & c
+            ^
+src/main.hype:16:5: error: this operator does not take `char`
+    h += c
+    ^
+src/main.hype:21:22: error: a `char` becomes a number by `u32.from` alone
+    let b = u64.from(c)
+                     ^
+src/main.hype:22:22: error: a `char` becomes a number by `u32.from` alone
+    let d = i32.from(c)
+                     ^
+src/main.hype:23:22: error: a `char` becomes a number by `u32.from` alone
+    let e = f64.from(c)
+                     ^
+src/main.hype:24:31: error: a `char` becomes a number by `u32.from` alone
+    let f = u32.wrapping_from(c)
+                              ^
+src/main.hype:25:30: error: a `char` becomes a number by `u32.from` alone
+    let g = u32.checked_from(c)
+                             ^
+src/main.hype:26:23: error: a `char` is made of its number, an integer, and this is `f64`
+    let h = char.from(x)
+                      ^
+src/main.hype:27:23: error: a `char` is made of its number, an integer, and this is `char`
+    let i = char.from(c)
+                      ^
+src/main.hype:28:23: error: a `char` is made of its number, an integer, and this is `bool`
+    let j = char.from(true)
+                      ^^^^
+src/main.hype:29:31: error: a `char` is made of its number, an integer, and this is `f64`
+    let k = char.checked_from(x)
+                              ^
+src/main.hype:30:18: error: `char` has no method `wrapping_from`
+    let l = char.wrapping_from(97_u32)
+                 ^^^^^^^^^^^^^
+src/main.hype:31:23: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    let m = char.from(97)
+                      ^^
+src/main.hype:32:13: error: expected 1 argument, found 0
+    let n = char.from()
+            ^^^^^^^^^^^
+src/main.hype:36:23: error: expected `char`, found `u32`
+    let d = match c { 97_u32 => 1_i32, _ => 2_i32 }
+                      ^^^^^^
+src/main.hype:37:23: error: expected `u32`, found `char`
+    let e = match n { 'a' => 1_i32, _ => 2_i32 }
+                      ^^^
+src/main.hype:38:18: error: expected `u32`, found `char`
+    let f: u32 = 'a'
+                 ^^^
+src/main.hype:39:19: error: expected `char`, found an integer
+    let g: char = 97
+                  ^^
+src/main.hype:40:19: error: expected `&Str`, found `char`
+    let h: &Str = 'a'
+                  ^^^
+src/main.hype:45:19: error: this `match` does not cover `_`
+    let a = match c { 'a' => 1_i32, 'b' => 2_i32 }
+                  ^
+src/main.hype:46:29: error: no value reaches this pattern
+    let b = match c { 'a' | 'a' => 1_i32, _ => 2_i32 }
+                            ^^^
+src/main.hype:46:23: note: every value it matches is matched here
+    let b = match c { 'a' | 'a' => 1_i32, _ => 2_i32 }
+                      ^^^

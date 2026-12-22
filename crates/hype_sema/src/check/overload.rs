@@ -1,5 +1,5 @@
 //! Operators on a type of the program: each the call of the function of the library's trait
-//! that the operator stands for, its lang item. A number's and a `bool`'s stay the compiler's.
+//! that the operator stands for, its lang item. A number's, a `char`'s and a `bool`'s stay the compiler's.
 
 use hype_syntax::{Mutability, NodeId};
 
@@ -15,13 +15,16 @@ use crate::program::ty::{Arg, TyId, TyKind, VarKind};
 use crate::value::bin_op::BinOp;
 
 impl Checker<'_> {
-    /// Whether an operator on a value of the type is the compiler's: a number's, a `bool`'s,
+    /// Whether an operator on a value of the type is the compiler's: a number's, a `char`'s, a `bool`'s,
     /// a number literal's whose type is not known yet, and one reported or never reached.
     pub(super) fn is_builtin_operand(&self, ty: TyId) -> bool {
         match self.kind(ty) {
-            TyKind::Int(_) | TyKind::Float(_) | TyKind::Bool | TyKind::Never | TyKind::Error => {
-                true
-            }
+            TyKind::Int(_)
+            | TyKind::Float(_)
+            | TyKind::Bool
+            | TyKind::Char
+            | TyKind::Never
+            | TyKind::Error => true,
             TyKind::Infer(var) => var.kind != VarKind::Any,
             _ => false,
         }

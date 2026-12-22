@@ -72,6 +72,7 @@ enum Ctor {
     Bool(bool),
     /// An integer by its bits, as a value holds them.
     Int(u64),
+    Char(char),
     /// A float by its bits, `-0.0` as `0.0` is, as `==` finds them equal.
     Float(u64),
 }
@@ -270,6 +271,7 @@ impl Run<'_, '_> {
                     Value::Int { bits, .. } => Ctor::Int(bits),
                     Value::Float { ty, bits } => Ctor::Float(Self::canonical(ty, bits)),
                     Value::Bool(value) => Ctor::Bool(value),
+                    Value::Char(value) => Ctor::Char(value),
                     Value::Unit => Ctor::Single,
                     Value::Str(_) | Value::Param { .. } | Value::Infer { .. } => {
                         unreachable!("a pattern is a literal, and no text yet")
@@ -502,7 +504,9 @@ impl Run<'_, '_> {
                 write!(out, "{}", int::value(int, *bits)).expect(written);
                 return;
             }
-            (Ctor::Float(_), _) => unreachable!("a float column is never complete"),
+            (Ctor::Float(_) | Ctor::Char(_), _) => {
+                unreachable!("no witness names a float or a `char`")
+            }
             (Ctor::Single, TyKind::Unit) => {
                 out.push_str("()");
                 return;

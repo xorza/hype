@@ -563,6 +563,7 @@ impl Resolver<'_> {
                 .iter()
                 .any(|field| self.ty_holds_param(field.ty, nth)),
             TyKind::Bool
+            | TyKind::Char
             | TyKind::Int(_)
             | TyKind::Float(_)
             | TyKind::Unit

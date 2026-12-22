@@ -176,7 +176,11 @@ impl Checker<'_> {
     fn operand(&mut self, op: BinOp, ty: TyId, operand: NodeId) -> TyId {
         let is_taken = match (op.operands(), self.kind(ty)) {
             (_, TyKind::Never | TyKind::Error | TyKind::Int(_))
-            | (Operands::Numbers | Operands::Equal, TyKind::Float(_) | TyKind::Infer(_))
+            | (
+                Operands::Numbers | Operands::Ordered | Operands::Equal,
+                TyKind::Float(_) | TyKind::Infer(_),
+            )
+            | (Operands::Ordered | Operands::Equal, TyKind::Char)
             | (Operands::Equal, TyKind::Bool) => true,
             (Operands::Integers, TyKind::Infer(var)) => var.kind == VarKind::Int,
             _ => false,
