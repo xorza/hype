@@ -108,6 +108,7 @@ pub(crate) enum VarKind {
 pub struct DynTy {
     pub(crate) def: DefId,
     pub(crate) args: ArgsId,
+    pub(crate) threads: ThreadMarks,
 }
 
 /// What a `fn` type takes and returns.
@@ -116,6 +117,43 @@ pub struct FnTy {
     pub(crate) params: TysId,
     pub(crate) ret: TyId,
     pub(crate) given: GivenId,
+    pub(crate) threads: ThreadMarks,
+}
+
+/// What a type that hides the value behind it says of threads at its end: `+ Send`, `+ Sync`.
+/// Each value taken as one of the type is so.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct ThreadMarks {
+    pub(crate) is_send: bool,
+    pub(crate) is_sync: bool,
+}
+
+impl ThreadMarks {
+    pub(crate) const NONE: Self = Self {
+        is_send: false,
+        is_sync: false,
+    };
+
+    pub(crate) const fn has(self, which: ThreadTrait) -> bool {
+        match which {
+            ThreadTrait::Send => self.is_send,
+            ThreadTrait::Sync => self.is_sync,
+        }
+    }
+
+    /// Whether these are all that `others` are.
+    pub(crate) const fn cover(self, others: Self) -> bool {
+        (self.is_send || !others.is_send) && (self.is_sync || !others.is_sync)
+    }
+}
+
+/// The two traits of the library that a type implements by what it holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum ThreadTrait {
+    /// A value moves to another thread.
+    Send,
+    /// Two threads share a `&` to a value.
+    Sync,
 }
 
 /// A closure, `def`, in an instance of the function it is written in, whose arguments are

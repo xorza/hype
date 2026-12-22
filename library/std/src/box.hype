@@ -5,6 +5,8 @@ use alloc.Heap
 use cmp.Eq
 use fmt.Show
 use fmt.Writer
+use marker.Send
+use marker.Sync
 use mem.align_of
 use mem.size_of
 use ops.Destroy
@@ -23,6 +25,10 @@ impl[T, A: Alloc] Box[T, A] {
         Box(pointer: pointer, alloc: alloc.move())
     }
 }
+
+// A `Box` owns its value and its allocator alone, as a struct that holds both.
+unsafe impl[@unsized T: Send, A: Send] Send for Box[T, A] { }
+unsafe impl[@unsized T: Sync, A: Sync] Sync for Box[T, A] { }
 
 impl[@unsized T: Eq, A: Alloc] Eq for Box[T, A] {
     fn eq(self: &Self, other: &Self) -> bool {

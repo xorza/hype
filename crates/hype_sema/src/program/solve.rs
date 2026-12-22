@@ -9,12 +9,15 @@ use crate::program::instance::Instance;
 use crate::program::lang::LangItem;
 use crate::program::lang_operator::LangOperator;
 use crate::program::ownership::CopyRule;
+use crate::program::package::Symbol;
 use crate::program::reported::Reported;
 use crate::program::trait_ref::TraitRef;
-use crate::program::ty::{Arg, ArgsId, AssocTy, ClosureTy, DynTy, FnTy, Sizing, TyId, TyKind};
+use crate::program::ty::{
+    Arg, ArgsId, AssocTy, ClosureTy, DynTy, FnTy, Sizing, ThreadTrait, TyId, TyKind,
+};
 use crate::value::{Value, ValueId};
-use hype_collections::index;
-use hype_syntax::IntType;
+use hype_collections::{IndexMap, index};
+use hype_syntax::{IntType, Mutability};
 
 /// What gives a type a trait: an impl with its arguments, a bound of the body being read,
 /// the language, as `Copy` or `Ord` of a number, or a `dyn`, which implements its trait and
@@ -38,13 +41,69 @@ pub(crate) enum Called {
     },
 }
 
-/// A trait a type does not have: `goal`, which the impls of `chain` asked for in turn, the
-/// outermost first; or a search past the depth bound.
+/// A trait a type does not have: `goal`, which the steps of `chain` asked for in turn, the
+/// outermost first.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Unmet {
     pub(crate) goal: TraitRef,
-    pub(crate) chain: Vec<ImplId>,
-    pub(crate) is_too_deep: bool,
+    pub(crate) chain: Vec<Step>,
+    pub(crate) why: UnmetWhy,
+}
+
+/// What asked for a trait on the way from the goal of a search.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Step {
+    /// An impl, by its bounds.
+    Impl(ImplId),
+    /// A field of the struct or the enum `owner`, at `field` of `Program::fields`, which is
+    /// `Send` or `Sync` as its fields are.
+    Field { owner: DefId, field: u32 },
+    /// What the closure `closure` captures as `name`.
+    Captured { closure: DefId, name: Symbol },
+    /// An effect made for sharing, whose implementation is `Sync`.
+    Shared(DefId),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum UnmetWhy {
+    /// Nothing gives the type the trait.
+    Absent,
+    /// The search went past its depth bound.
+    TooDeep,
+    /// The type is a closure that uses the effect, which is not made for sharing.
+    Uses(DefId),
+}
+
+/// One search for what gives a type a trait.
+struct Search {
+    env: Range<u32>,
+    chain: Vec<Step>,
+    /// Each goal of `Send` and `Sync` asked for so far. One asked for again holds: a type that
+    /// holds itself is so unless something else in it is not, as rustc's
+    /// [auto traits](https://rustc-dev-guide.rust-lang.org/traits/resolution.html) are, and a
+    /// goal that does not hold ends the search.
+    asked: IndexMap<TraitRef, ()>,
+}
+
+impl Search {
+    /// How many steps of a search past its depth bound are told: they go round.
+    const TOLD_MAX: usize = 8;
+
+    fn unmet(&self, goal: TraitRef, why: UnmetWhy) -> Unmet {
+        let mut chain = self.chain.clone();
+        if why == UnmetWhy::TooDeep {
+            chain.truncate(Self::TOLD_MAX);
+        }
+        Unmet { goal, chain, why }
+    }
+}
+
+/// What a type that is `Send` or `Sync` by what it holds asks: `which` of a type `ty`, by the
+/// step `step` where an error tells of one.
+struct Part {
+    step: Option<Step>,
+    which: ThreadTrait,
+    ty: TyId,
 }
 
 /// Which of two impls' headers a parameter of a unification is of.
@@ -89,8 +148,12 @@ impl Program {
         if let Some(found) = self.solutions.get(&key) {
             return found.clone();
         }
-        let mut chain = Vec::new();
-        let found = self.solve_at(goal, &env, 0, &mut chain);
+        let mut search = Search {
+            env,
+            chain: Vec::new(),
+            asked: IndexMap::new(),
+        };
+        let found = self.solve_at(goal, 0, &mut search);
         // What a variable stands for changes as its body is checked.
         if !self.args_hold_infer(goal.args) {
             self.solutions.insert(key, found.clone());
@@ -143,20 +206,18 @@ impl Program {
     fn solve_at(
         &mut self,
         goal: TraitRef,
-        env: &Range<u32>,
         depth: u32,
-        chain: &mut Vec<ImplId>,
+        search: &mut Search,
     ) -> Result<Source, Unmet> {
-        let unmet = |chain: &Vec<ImplId>, is_too_deep| Unmet {
-            goal,
-            chain: chain.clone(),
-            is_too_deep,
-        };
         if depth > Self::SOLVE_DEPTH_MAX {
-            return Err(unmet(chain, true));
+            return Err(search.unmet(goal, UnmetWhy::TooDeep));
         }
-        if self.lang.get(LangItem::Copy) == Some(goal.def)
-            && let Some(found) = self.builtin_copy(goal, env, depth, chain)
+        let item = self.lang.item_of(goal.def);
+        if let Some(which) = item.and_then(LangItem::thread_trait) {
+            return self.solve_thread(goal, which, depth, search);
+        }
+        if item == Some(LangItem::Copy)
+            && let Some(found) = self.builtin_copy(goal, depth, search)
         {
             return found;
         }
@@ -168,7 +229,7 @@ impl Program {
                     def: bound.def,
                     args: self.subst_args(bound.args, goal.args),
                 };
-                self.solve_at(sub, env, depth + 1, chain)?;
+                self.solve_at(sub, depth + 1, search)?;
             }
             return Ok(Source::Builtin);
         }
@@ -177,27 +238,179 @@ impl Program {
         {
             return Ok(Source::Dyn(dyn_ty));
         }
-        if self.env_holds(goal, env) {
+        if self.env_holds(goal, &search.env) {
             return Ok(Source::Bound);
         }
+        self.solve_impl(goal, depth, search)
+    }
+
+    /// The impl that gives `goal`, whose every bound is met.
+    fn solve_impl(
+        &mut self,
+        goal: TraitRef,
+        depth: u32,
+        search: &mut Search,
+    ) -> Result<Source, Unmet> {
         let Some((block, args)) = self.impl_of(goal) else {
-            return Err(unmet(chain, false));
+            return Err(search.unmet(goal, UnmetWhy::Absent));
         };
         let bounds = self.impl_bounds[block].clone();
-        chain.push(block);
+        search.chain.push(Step::Impl(block));
         for nth in bounds {
             let bound = self.predicates[index::to_usize(nth)].trait_ref;
             let sub = TraitRef {
                 def: bound.def,
                 args: self.subst_args(bound.args, args),
             };
-            if let Err(unmet) = self.solve_at(sub, env, depth + 1, chain) {
-                chain.pop();
-                return Err(unmet);
+            self.solve_at(sub, depth + 1, search)?;
+        }
+        search.chain.pop();
+        Ok(Source::Impl { block, args })
+    }
+
+    /// Whether a type is `Send` or `Sync`, `which` of them `goal` asks: as an impl of its
+    /// struct or its enum says where there is one, as its bounds say of a type parameter, as a
+    /// type that hides what it holds says of itself, and else as everything it holds is.
+    fn solve_thread(
+        &mut self,
+        goal: TraitRef,
+        which: ThreadTrait,
+        depth: u32,
+        search: &mut Search,
+    ) -> Result<Source, Unmet> {
+        if search.asked.insert(goal, ()).is_some() {
+            return Ok(Source::Builtin);
+        }
+        let part = |ty| Part {
+            step: None,
+            which,
+            ty,
+        };
+        let ty = self.self_arg(goal);
+        let kind = self.types[ty];
+        let parts = match kind {
+            TyKind::Bool
+            | TyKind::Char
+            | TyKind::Int(_)
+            | TyKind::Float(_)
+            | TyKind::Unit
+            | TyKind::Never
+            | TyKind::Str
+            | TyKind::Infer(_)
+            | TyKind::Error => Vec::new(),
+            TyKind::Ref {
+                mutability: Mutability::Shared,
+                pointee,
+            } => vec![Part {
+                which: ThreadTrait::Sync,
+                ..part(pointee)
+            }],
+            TyKind::Ref {
+                mutability: Mutability::Mutable,
+                pointee: held,
+            }
+            | TyKind::Array { elem: held, .. }
+            | TyKind::Slice(held) => vec![part(held)],
+            TyKind::Tuple(fields) => self.tuples[fields]
+                .iter()
+                .map(|field| part(field.ty))
+                .collect(),
+            TyKind::Adt { def, args } => {
+                if self.has_impl_for(goal.def, def) {
+                    return self.solve_impl(goal, depth, search);
+                }
+                // The fields of one with an error are reported.
+                let mut parts = Vec::new();
+                for field in self.adt_fields(def).unwrap_or(0..0) {
+                    let ty = self.fields[index::to_usize(field)].ty;
+                    let ty = self.subst(ty, args);
+                    let step = Some(Step::Field { owner: def, field });
+                    parts.push(Part { step, which, ty });
+                }
+                parts
+            }
+            TyKind::Closure(ClosureTy { def: closure, .. }) => {
+                self.fill_closure(ty);
+                let effects = self.closure_effects.get(&closure);
+                let effects = effects.expect("a closure's captures are settled");
+                if let Some(&(_, effect)) = effects
+                    .iter()
+                    .find(|&&(_, effect)| !self.is_shared_effect(effect))
+                {
+                    return Err(search.unmet(goal, UnmetWhy::Uses(effect)));
+                }
+                // What is passed for an effect made for sharing is so, whatever its type.
+                match self.types[self.captures(ty)] {
+                    TyKind::Tuple(fields) => self.tuples[fields]
+                        .iter()
+                        .filter(|field| effects.iter().all(|&(name, _)| name != field.name))
+                        .map(|field| Part {
+                            step: Some(Step::Captured {
+                                closure,
+                                name: field.name,
+                            }),
+                            ..part(field.ty)
+                        })
+                        .collect(),
+                    _ => Vec::new(),
+                }
+            }
+            TyKind::Fn(FnTy { threads, .. }) if threads.has(which) => Vec::new(),
+            TyKind::Dyn(dyn_ty)
+                if dyn_ty.threads.has(which) || self.dyn_traits(dyn_ty).contains(&goal) =>
+            {
+                return Ok(Source::Dyn(dyn_ty));
+            }
+            TyKind::Param(_) | TyKind::Assoc(_) if self.env_holds(goal, &search.env) => {
+                return Ok(Source::Bound);
+            }
+            TyKind::Ptr { .. }
+            | TyKind::Fn(_)
+            | TyKind::Dyn(_)
+            | TyKind::Param(_)
+            | TyKind::Assoc(_) => return Err(search.unmet(goal, UnmetWhy::Absent)),
+        };
+        for Part { step, which, ty } in parts {
+            // A library that has one of the two traits alone says nothing of the other.
+            let Some(sub) = self.thread_goal(which, ty) else {
+                continue;
+            };
+            search.chain.extend(step);
+            self.solve_at(sub, depth + 1, search)?;
+            if step.is_some() {
+                search.chain.pop();
             }
         }
-        chain.pop();
-        Ok(Source::Impl { block, args })
+        Ok(Source::Builtin)
+    }
+
+    /// That `ty` is `Send` or `Sync`, where the library declares the trait.
+    pub(crate) fn thread_goal(&mut self, which: ThreadTrait, ty: TyId) -> Option<TraitRef> {
+        let def = self.lang.get(match which {
+            ThreadTrait::Send => LangItem::Send,
+            ThreadTrait::Sync => LangItem::Sync,
+        })?;
+        let args = self.args.intern(&[Arg::Ty(ty)]);
+        Some(TraitRef { def, args })
+    }
+
+    /// Whether an impl of the trait `trait_def` is of the struct or the enum `def`, with any
+    /// arguments.
+    fn has_impl_for(&self, trait_def: DefId, def: DefId) -> bool {
+        self.impls_of(trait_def).any(|(_, header)| {
+            matches!(self.types[self.self_arg(header)], TyKind::Adt { def: of, .. } if of == def)
+        })
+    }
+
+    /// The impls of the trait `trait_def`, each with its header.
+    fn impls_of(&self, trait_def: DefId) -> impl Iterator<Item = (ImplId, TraitRef)> + '_ {
+        let first = self
+            .trait_impls
+            .partition_point(|&(def, _)| def < trait_def);
+        self.trait_impls[first..]
+            .iter()
+            .take_while(move |&&(def, _)| def == trait_def)
+            .filter_map(|&(_, block)| Some((block, self.impls[block].header()?)))
     }
 
     /// The impl whose header is `goal`, with the arguments of its parameters: one or none,
@@ -214,16 +427,7 @@ impl Program {
         trait_def: DefId,
         target: &[Arg],
     ) -> Option<(ImplId, Vec<Arg>)> {
-        let first = self
-            .trait_impls
-            .partition_point(|&(def, _)| def < trait_def);
-        for &(def, block) in &self.trait_impls[first..] {
-            if def != trait_def {
-                break;
-            }
-            let Some(header) = self.impls[block].header() else {
-                continue;
-            };
+        for (block, header) in self.impls_of(trait_def) {
             let row = self.impl_generics[block].clone();
             let mut bindings = vec![None; index::to_usize(row.end - row.start)];
             if self.match_args(&self.args[header.args], target, &mut bindings) {
@@ -288,18 +492,12 @@ impl Program {
     fn builtin_copy(
         &mut self,
         goal: TraitRef,
-        env: &Range<u32>,
         depth: u32,
-        chain: &mut Vec<ImplId>,
+        search: &mut Search,
     ) -> Option<Result<Source, Unmet>> {
-        let unmet = |chain: &Vec<ImplId>| Unmet {
-            goal,
-            chain: chain.clone(),
-            is_too_deep: false,
-        };
         let parts = match self.copy_rule(self.self_arg(goal)) {
             CopyRule::Copied => return Some(Ok(Source::Builtin)),
-            CopyRule::Moved => return Some(Err(unmet(chain))),
+            CopyRule::Moved => return Some(Err(search.unmet(goal, UnmetWhy::Absent))),
             CopyRule::Parts(parts) => parts,
             CopyRule::Impl => return None,
         };
@@ -309,7 +507,7 @@ impl Program {
                 def: goal.def,
                 args,
             };
-            if let Err(unmet) = self.solve_at(sub, env, depth + 1, chain) {
+            if let Err(unmet) = self.solve_at(sub, depth + 1, search) {
                 return Some(Err(unmet));
             }
         }
@@ -478,33 +676,34 @@ impl Program {
                 },
             )
             | (
-                TyKind::Dyn(DynTy { def, args }),
-                TyKind::Dyn(DynTy {
-                    def: to,
-                    args: to_args,
-                }),
-            )
-            | (
                 TyKind::Closure(ClosureTy { def, args }),
                 TyKind::Closure(ClosureTy {
                     def: to,
                     args: to_args,
                 }),
             ) => def == to && self.match_args(&self.args[args], &self.args[to_args], bindings),
+            (TyKind::Dyn(dyn_ty), TyKind::Dyn(to)) => {
+                dyn_ty.def == to.def
+                    && dyn_ty.threads == to.threads
+                    && self.match_args(&self.args[dyn_ty.args], &self.args[to.args], bindings)
+            }
             (
                 TyKind::Fn(FnTy {
                     params,
                     ret,
                     given: declared,
+                    threads,
                 }),
                 TyKind::Fn(FnTy {
                     params: to,
                     ret: to_ret,
                     given,
+                    threads: to_threads,
                 }),
             ) => {
                 let count = self.ty_lists[params].len();
-                count == self.ty_lists[to].len()
+                threads == to_threads
+                    && count == self.ty_lists[to].len()
                     && (0..count).all(|nth| {
                         let (param, to) = (self.ty_lists[params][nth], self.ty_lists[to][nth]);
                         self.match_ty(param, to, bindings)
@@ -615,13 +814,6 @@ impl Program {
                 },
             )
             | (
-                TyKind::Dyn(DynTy { def, args }),
-                TyKind::Dyn(DynTy {
-                    def: other,
-                    args: other_args,
-                }),
-            )
-            | (
                 TyKind::Closure(ClosureTy { def, args }),
                 TyKind::Closure(ClosureTy {
                     def: other,
@@ -632,6 +824,17 @@ impl Program {
                     && self.args[args]
                         .iter()
                         .zip(&self.args[other_args])
+                        .all(|(&x, &y)| {
+                            let (x, y) = pair(x, y);
+                            self.unify(x, y, holes, depth + 1)
+                        })
+            }
+            (TyKind::Dyn(dyn_ty), TyKind::Dyn(other)) => {
+                dyn_ty.def == other.def
+                    && dyn_ty.threads == other.threads
+                    && self.args[dyn_ty.args]
+                        .iter()
+                        .zip(&self.args[other.args])
                         .all(|(&x, &y)| {
                             let (x, y) = pair(x, y);
                             self.unify(x, y, holes, depth + 1)
@@ -687,15 +890,22 @@ impl Program {
                 self.unify(x, y, holes, depth + 1)
             }
             (
-                TyKind::Fn(FnTy { params, ret, .. }),
+                TyKind::Fn(FnTy {
+                    params,
+                    ret,
+                    threads,
+                    ..
+                }),
                 TyKind::Fn(FnTy {
                     params: other,
                     ret: other_ret,
+                    threads: other_threads,
                     ..
                 }),
             ) => {
                 let count = self.ty_lists[params].len();
-                count == self.ty_lists[other].len()
+                threads == other_threads
+                    && count == self.ty_lists[other].len()
                     && (0..count).all(|nth| {
                         let (param, other) =
                             (self.ty_lists[params][nth], self.ty_lists[other][nth]);

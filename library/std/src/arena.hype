@@ -2,6 +2,7 @@
 
 use alloc.Alloc
 use alloc.Heap
+use marker.Send
 use mem.align_of
 use mem.size_of
 use ops.Destroy
@@ -34,6 +35,9 @@ impl[A: Alloc] Arena[A] {
         Arena(cursor: cursor, alloc: alloc.move())
     }
 }
+
+// Its runs go where it goes. Two threads that share it would cut from one run at once.
+unsafe impl[A: Send] Send for Arena[A] { }
 
 impl[A: Alloc] Alloc for Arena[A] {
     fn alloc(self: &Self, size: usize, align: usize) -> *mut u8 {

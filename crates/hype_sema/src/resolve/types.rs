@@ -15,10 +15,13 @@ use crate::program::def::{DefId, DefKind};
 use crate::program::error::{ArgOf, Expected, SemaError};
 use crate::program::generic_param::{GenericKind, GenericParam, TyDefault};
 use crate::program::impl_block::Owner;
+use crate::program::lang::LangItem;
 use crate::program::lazy::Lazy;
 use crate::program::reflected::Reflected;
 use crate::program::reported::Reported;
-use crate::program::ty::{Arg, DynTy, FnTy, Marks, ParamTy, TupleField, TyId, TyKind};
+use crate::program::ty::{
+    Arg, DynTy, FnTy, Marks, ParamTy, ThreadMarks, ThreadTrait, TupleField, TyId, TyKind,
+};
 use crate::resolve::uses::UsesOf;
 use crate::resolve::{Behind, Local, MarkedArg, Named, Resolver, SelfOf, Wanted};
 use crate::value::{Value, ValueId};
@@ -80,12 +83,12 @@ impl Resolver<'_> {
                 uses,
                 marks,
             } => {
-                // An `async fn` and a mark after a `fn` are not checked yet.
-                if asyncness == Asyncness::Async || !marks.is_empty() {
+                // An `async fn` is not checked yet.
+                if asyncness == Asyncness::Async {
                     self.unsupported(node);
                     return self.intern(TyKind::Error);
                 }
-                return self.fn_ty(params, ret, uses, visibility);
+                return self.fn_ty(params, ret, uses, marks, visibility);
             }
             Node::Bracket { base, args } => (base, Some(args)),
             // `[u8]`: a slice.
@@ -226,18 +229,45 @@ impl Resolver<'_> {
         behind: Behind,
         node: NodeId,
     ) -> TyId {
-        // `Send` and `Sync` wait for threads.
-        if !marks.is_empty() {
-            self.unsupported(node);
-            return self.intern(TyKind::Error);
-        }
+        let threads = self.thread_marks(marks, visibility);
         let mut args = Vec::new();
         let Ok(def) = self.trait_written(trait_node, visibility, Wanted::Trait, &mut args) else {
             return self.intern(TyKind::Error);
         };
+        let Ok(threads) = threads else {
+            return self.intern(TyKind::Error);
+        };
         let args = self.program.args.intern(&args);
-        let ty = self.intern(TyKind::Dyn(DynTy { def, args }));
+        let ty = self.intern(TyKind::Dyn(DynTy { def, args, threads }));
         self.stands(ty, behind, node)
+    }
+
+    /// `+ Send + Sync`: the names `marks` at the end of a `fn` or a `dyn` type.
+    fn thread_marks(
+        &mut self,
+        marks: NodeList,
+        visibility: Visibility,
+    ) -> Result<ThreadMarks, Reported> {
+        let mut threads = ThreadMarks::NONE;
+        let mut result = Ok(());
+        for nth in 0..marks.len() {
+            let mark = self.nth(marks, nth);
+            let named = self.trait_written(mark, visibility, Wanted::Trait, &mut Vec::new());
+            let which = named.map(|def| {
+                let item = self.program.lang.item_of(def);
+                item.and_then(LangItem::thread_trait)
+            });
+            match which {
+                Ok(Some(ThreadTrait::Send)) => threads.is_send = true,
+                Ok(Some(ThreadTrait::Sync)) => threads.is_sync = true,
+                Ok(None) => {
+                    let at = self.at(mark);
+                    result = Err(self.error(SemaError::NoThreadMark { at }));
+                }
+                Err(reported) => result = Err(reported),
+            }
+        }
+        result.map(|()| threads)
     }
 
     /// `Array[T, N]` written at `node`, with the arguments `written`: the type of its values,
@@ -684,12 +714,14 @@ impl Resolver<'_> {
     }
 
     /// `fn(A, B) -> R uses dyn E`, of the parameters `params`, the result `ret`, `()` where
-    /// none is written, and the effects `uses`, each the pair its caller passes after them.
+    /// none is written, the effects `uses`, each the pair its caller passes after them, and the
+    /// marks `marks` at its end.
     fn fn_ty(
         &mut self,
         params: NodeList,
         ret: Option<NodeId>,
         uses: NodeList,
+        marks: NodeList,
         visibility: Visibility,
     ) -> TyId {
         let mut tys = Vec::with_capacity(index::to_usize(params.len()));
@@ -704,8 +736,10 @@ impl Resolver<'_> {
             None => self.intern(TyKind::Unit),
         };
         let effects = self.used_effects(uses, UsesOf::FnTy, visibility);
-        let (Ok(effects), true) = (
+        let threads = self.thread_marks(marks, visibility);
+        let (Ok(effects), Ok(threads), true) = (
             effects,
+            threads,
             is_known && self.program.types[ret] != TyKind::Error,
         ) else {
             return self.intern(TyKind::Error);
@@ -718,6 +752,7 @@ impl Resolver<'_> {
             params,
             ret,
             given: Program::NO_GIVEN,
+            threads,
         }))
     }
 

@@ -5,6 +5,8 @@ use alloc.Heap
 use cmp.Eq
 use iter.IntoIterator
 use iter.Iterator
+use marker.Send
+use marker.Sync
 use mem.align_of
 use mem.size_of
 use ops.Destroy
@@ -28,6 +30,10 @@ pub struct Vec[T, A = Heap] {
     room: usize,
     alloc: A,
 }
+
+// A list owns its values and its allocator alone, as a struct that holds them.
+unsafe impl[T: Send, A: Send] Send for Vec[T, A] { }
+unsafe impl[T: Sync, A: Sync] Sync for Vec[T, A] { }
 
 impl[T, A: Alloc] Vec[T, A] {
     /// A list of no value, which holds no memory yet.

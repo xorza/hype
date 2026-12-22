@@ -28,20 +28,20 @@ use crate::program::entry::Tests;
 use crate::program::error::{DynWhy, SemaError};
 use crate::program::field::Field;
 use crate::program::generic_param::GenericParam;
-use crate::program::impl_block::{ImplBlock, ImplId, Owner};
+use crate::program::impl_block::{ImplBlock, ImplId, ImplOf, Owner};
 use crate::program::instance::{Caller, DefaultTaken, Instance, InstanceId};
 use crate::program::instances::RunBy;
 use crate::program::intrinsic::Intrinsic;
 use crate::program::lang::{LangItem, LangItems, LangTy};
 use crate::program::lazy::Lazy;
-use crate::program::manifest::Manifest;
+use crate::program::manifest::{Manifest, UnsafeCode};
 use crate::program::module::{Module, ModuleId};
 use crate::program::must_close::MustClose;
 use crate::program::package::{Package, PackageId, Symbol};
 use crate::program::reported::Reported;
 use crate::program::shape::Shape;
 use crate::program::signature::{Arity, ImplResult, ResultSource, Signature};
-use crate::program::solve::{Source, Unmet};
+use crate::program::solve::{Source, Step, Unmet};
 use crate::program::specialize::InstanceErrors;
 use crate::program::trait_ref::{Bound, TraitRef};
 use crate::program::ty::{
@@ -133,8 +133,8 @@ pub struct Program {
     pub(crate) bounds: SideTable<Def, Range<u32>>,
     /// Each `impl` block's run of `predicates`.
     pub(crate) impl_bounds: SideTable<ImplBlock, Range<u32>>,
-    /// Where each impl that asked in turn for a trait not met is written, each error's a run.
-    pub(crate) unmet_chains: Vec<Location>,
+    /// What asked in turn for a trait not met, each error's a run.
+    pub(crate) unmet_chains: Vec<Step>,
     /// What [`solve`](Self::solve) found of each goal that holds nothing being inferred, by
     /// the goal and the run of `predicates` that held: found once every impl is listed.
     pub(crate) solutions: IndexMap<(TraitRef, u32, u32), Result<Source, Unmet>>,
@@ -230,6 +230,8 @@ pub struct Program {
     /// the body: `&T`, `&mut T` or `T`, in the types of the body's own parameters. `()`
     /// where it captures nothing.
     pub(crate) closure_captures: IndexMap<DefId, TyId>,
+    /// The effects each closure holds what is passed for, each by the name of the field.
+    pub(crate) closure_effects: IndexMap<DefId, Vec<(Symbol, DefId)>>,
     /// The function the compiler supplies that each function marked `@intrinsic` is, where
     /// it supplies one of its name.
     pub(crate) intrinsics: IndexMap<DefId, Result<Intrinsic, Reported>>,
@@ -370,6 +372,7 @@ impl Program {
             dyn_refusals: IndexMap::default(),
             impl_results: IndexMap::default(),
             closure_captures: IndexMap::default(),
+            closure_effects: IndexMap::default(),
             intrinsics: IndexMap::default(),
             closure_tuples: IndexMap::default(),
             bodies: SideTable::default(),
@@ -1049,7 +1052,7 @@ impl Program {
                         if self.is_lang_ty(item, of, *value) && self.is_lang_ty(item, or, *error))
             }
             (LangTy::Item(named), TyKind::Adt { def, args })
-            | (LangTy::Dyn(named), TyKind::Dyn(DynTy { def, args })) => {
+            | (LangTy::Dyn(named), TyKind::Dyn(DynTy { def, args, .. })) => {
                 self.lang.get(named) == Some(def) && args == Self::NO_ARGS
             }
             (LangTy::Int(stated), TyKind::Int(ty)) => stated == ty,
@@ -1079,6 +1082,32 @@ impl Program {
     pub fn def_location(&self, def: DefId) -> Location {
         let file = self.def_file(def);
         self.token_location(file, self.defs[def].name_token(&self.asts[file]))
+    }
+
+    /// Where the header of an impl of a trait is shown: the trait a derive names, or the
+    /// written impl's trait.
+    pub(crate) fn header_location(&self, block: ImplId) -> Location {
+        let ImplBlock { module, node, of } = self.impls[block];
+        let file = self.modules[module].file;
+        let shown = match of {
+            ImplOf::Trait { derived: None, .. } => match self.asts[file].node(node) {
+                Node::Impl {
+                    implemented: Some(implemented),
+                    ..
+                } => implemented,
+                _ => node,
+            },
+            _ => node,
+        };
+        self.node_location(file, shown)
+    }
+
+    /// Whether the package of `module` does not allow unsafe code.
+    pub(crate) fn is_unsafe_refused(&self, module: ModuleId) -> bool {
+        // A manifest that is wrong states nothing, so nothing is refused by it.
+        self.packages[self.modules[module].package]
+            .manifest()
+            .is_ok_and(|manifest| manifest.unsafe_code() == UnsafeCode::Refused)
     }
 
     /// Where a field's name is written. `owner` is its struct.

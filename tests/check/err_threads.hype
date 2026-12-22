@@ -1,0 +1,233 @@
+//- package
+name = "corpus.err_threads"
+unsafe = true
+//- main
+// What is `Send` and what is `Sync`, asked of a type of each kind by a bound and by the marks at the
+// end of a `fn` and a `dyn`: only those that are not are errors, each told by what is in the way.
+use lib.Arena
+use lib.Box
+use lib.Heap
+use lib.Send
+use lib.Sync
+use lib.Vec
+
+fn send[@must_close @unsized T: Send]() { }
+fn sync[@must_close @unsized T: Sync]() { }
+
+struct Plain { x: i32, y: (a: bool, b: Array[f32, 2]) }
+
+struct Pointed { at: *mut u8 }
+
+struct Handle { at: *mut u8 }
+
+unsafe impl Send for Handle { }
+
+struct Held { name: &Str, handle: Handle }
+
+// It holds itself, and so is what the rest of it is.
+struct Node { value: i64, next: Option[Box[Node]] }
+
+struct Looped { at: *u8, next: Option[Box[Looped]] }
+
+enum Shape { Dot, Line { to: Pointed } }
+
+struct Pair[A, B] { a: A, b: B }
+
+@must_close
+struct File { fd: i32 }
+
+trait Named { fn name(self: &Self) -> &Str }
+
+trait Crossing: Send { fn go(self: &Self) }
+
+fn plain() {
+    send[i32]()
+    sync[i32]()
+    send[&Str]()
+    sync[&Str]()
+    send[Plain]()
+    sync[Plain]()
+    send[&mut [Plain]]()
+    sync[&mut [Plain]]()
+    send[Array[Node, 3]]()
+    sync[Array[Node, 3]]()
+    send[File]()
+    sync[File]()
+    send[Vec[&Str]]()
+    sync[Vec[&Str]]()
+    send[Pair[i32, Box[Node]]]()
+    sync[dyn Named + Sync]()
+    send[&(dyn Named + Sync)]()
+    send[fn(i32) + Send]()
+    send[Box[fn() + Send + Sync]]()
+    sync[Box[fn() + Send + Sync]]()
+    send[dyn Crossing]()
+    send[Arena[Heap]]()
+    send[Handle]()
+    send[&mut Handle]()
+    send[Held]()
+}
+
+fn refused() {
+    send[*u8]()
+    sync[*mut i32]()
+    send[Pointed]()
+    sync[Handle]()
+    send[&Handle]()
+    sync[&mut Handle]()
+    send[Looped]()
+    send[Shape]()
+    send[Pair[i32, Vec[Pointed]]]()
+    sync[Arena[Heap]]()
+    send[Vec[i32, &Arena[Heap]]]()
+    send[dyn Named]()
+    send[dyn Named + Sync]()
+    sync[&(dyn Named + Send)]()
+    sync[dyn Crossing]()
+    send[Box[fn()]]()
+    sync[fn(i32) -> i32 + Send]()
+}
+
+// A type parameter is either by its bound alone.
+fn bounds[A: Send, B: Sync, C]() {
+    send[A]()
+    sync[&B]()
+    send[&B]()
+    send[(a: A, b: B)]()
+    sync[A]()
+    send[C]()
+}
+
+struct Deep[T] { next: Option[Box[Deep[Vec[T]]]] }
+
+fn endless() {
+    send[Deep[i32]]()
+}
+
+effect Clock { fn now(self: &mut Self) -> i64 }
+
+effect Log { fn put(self: &Self, x: i64) }
+
+fn lend(f: &fn() + Sync) { f() }
+
+fn change(f: &mut fn() + Send) { f() }
+
+fn own(f: fn() + Send) { f() }
+
+fn keep(heap: Heap, f: Box[fn() -> i64 + Send + Sync]) { }
+
+fn tick() uses impl Clock { let at = Clock.now() }
+
+fn closures(heap: Heap, pointer: *mut u8, other: &fn()) uses impl Clock, dyn Log {
+    mut total = 1_i64
+    let arena = Arena.new(heap)
+    lend(|| Log.put(total))
+    change(|| total += 1)
+    own(move || Log.put(total))
+    keep(heap, Box.new(heap, move || total))
+    lend(|| {
+        let block = arena.next()
+    })
+    change(|| {
+        let block = arena.next()
+    })
+    lend(|| Log.put(Clock.now()))
+    change(tick)
+    own(move || { let at = pointer })
+    own(|| other())
+    lend(|| lend(|| { let at = pointer }))
+    keep(heap, Box.new(heap, move || {
+        let at = pointer
+        1_i64
+    }))
+}
+
+struct Alone { at: *mut i64 }
+
+// Threads share what implements `Log`.
+impl Log for Alone {
+    fn put(self: &Self, x: i64) { }
+}
+
+impl Clock for Alone {
+    fn now(self: &mut Self) -> i64 { 1 }
+}
+
+fn taken(named: &dyn Named, sent: &dyn Named + Send, f: &fn() + Send, both: Box[dyn Named + Send + Sync]) {
+    let fewer: &dyn Named = sent
+    let boxed: Box[dyn Named + Sync] = both.move()
+    let bare: &fn() = f
+    let more: &dyn Named + Send = named
+    let other: &dyn Named + Sync = sent
+    let sync: &fn() + Sync = f
+}
+
+fn made(value: &Name) {
+    let sent: &dyn Named + Send = value
+    let both: &dyn Named + Send + Sync = value
+}
+
+struct Name { at: *mut u8 }
+
+unsafe impl Sync for Name { }
+
+impl Named for Name { fn name(self: &Self) -> &Str { "" } }
+
+// It must be `Send` to implement it.
+impl Crossing for Name { fn go(self: &Self) { } }
+
+impl Send for Alone { }
+
+unsafe impl Named for Handle { fn name(self: &Self) -> &Str { "" } }
+
+unsafe impl Handle { }
+
+unsafe impl[T] Send for &Pair[T, i32] { }
+
+fn marked(a: &fn() + Named, b: &dyn Named + Missing) { }
+//- lib
+@lang(send)
+@must_close
+@unsized
+pub trait Send { }
+
+@lang(sync)
+@must_close
+@unsized
+pub trait Sync { }
+
+@lang(option)
+pub enum Option[T] { Some { value: T }, None }
+
+@derive(Copy)
+pub struct Heap { private: () }
+
+@lang(copy)
+pub trait Copy { }
+
+@lang(box)
+pub struct Box[@unsized T, A = Heap] { pointer: *mut T, alloc: A }
+
+unsafe impl[@unsized T: Send, A: Send] Send for Box[T, A] { }
+
+unsafe impl[@unsized T: Sync, A: Sync] Sync for Box[T, A] { }
+
+impl[T, A] Box[T, A] {
+    pub fn new(alloc: A, value: T) -> Box[T, A] { Box.new(alloc.move(), value.move()) }
+}
+
+pub struct Vec[T, A = Heap] { start: *mut T, alloc: A }
+
+unsafe impl[T: Send, A: Send] Send for Vec[T, A] { }
+
+unsafe impl[T: Sync, A: Sync] Sync for Vec[T, A] { }
+
+pub struct Arena[A = Heap] { cursor: *mut u8, alloc: A }
+
+unsafe impl[A: Send] Send for Arena[A] { }
+
+impl[A] Arena[A] {
+    pub fn new(alloc: A) -> Arena[A] { Arena.new(alloc.move()) }
+
+    pub fn next(self: &Self) -> *mut u8 { self.cursor }
+}

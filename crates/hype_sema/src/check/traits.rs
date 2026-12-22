@@ -6,7 +6,7 @@ use alloc::vec::Vec;
 use hype_collections::index;
 use hype_syntax::{NodeId, NodeList, TokenId};
 
-use crate::check::{Checker, Inference, Obligation};
+use crate::check::{Checker, Crossing, Inference, Obligation};
 use crate::program::Program;
 use crate::program::def::{DefId, DefKind, Parent};
 use crate::program::error::{FieldsOwner, SemaError};
@@ -16,7 +16,7 @@ use crate::program::package::Symbol;
 use crate::program::reported::Reported;
 use crate::program::solve::Source;
 use crate::program::trait_ref::TraitRef;
-use crate::program::ty::{Arg, ArgsId, TyId, TyKind};
+use crate::program::ty::{Arg, ArgsId, ThreadMarks, ThreadTrait, TyId, TyKind};
 
 /// A trait that gives a method of the name looked up, with its arguments where a bound
 /// states them.
@@ -298,5 +298,34 @@ impl Checker<'_> {
         }
         self.obligations = obligations;
         self.obligations.clear();
+    }
+
+    /// Notes that a value of `ty` is taken at `node` as one of a type that says `threads`.
+    pub(super) fn crosses(&mut self, ty: TyId, threads: ThreadMarks, node: NodeId) {
+        if threads != ThreadMarks::NONE {
+            self.crossings.push(Crossing { ty, threads, node });
+        }
+    }
+
+    /// Holds each value taken as one of a type that says `Send` or `Sync` to be so.
+    pub(super) fn settle_crossings(&mut self) {
+        let env = self.names.env();
+        for nth in 0..self.crossings.len() {
+            let Crossing { ty, threads, node } = self.crossings[nth];
+            let ty = self.resolved(ty);
+            for which in [ThreadTrait::Send, ThreadTrait::Sync] {
+                let program = &mut *self.names.program;
+                if threads.has(which)
+                    && let Some(goal) = program.thread_goal(which, ty)
+                    && let Err(unmet) = program.solve(goal, env.clone())
+                {
+                    let at = self.names.at(node);
+                    self.names.unmet(unmet, at, None);
+                    // What is in the way of one is most often in the way of the other.
+                    break;
+                }
+            }
+        }
+        self.crossings.clear();
     }
 }

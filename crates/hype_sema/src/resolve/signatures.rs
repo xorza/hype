@@ -16,7 +16,7 @@ use crate::program::lang::{LangItem, LangTy};
 use crate::program::lazy::Lazy;
 use crate::program::reported::Reported;
 use crate::program::signature::{Arity, ResultSource, Signature};
-use crate::program::ty::{FnTy, ParamTy, TyId, TyKind, TysId};
+use crate::program::ty::{FnTy, ParamTy, ThreadMarks, TyId, TyKind, TysId};
 use crate::resolve::{Resolver, SelfOf};
 
 impl Resolver<'_> {
@@ -162,6 +162,7 @@ impl Resolver<'_> {
                 params: others,
                 ret,
                 given: Program::NO_GIVEN,
+                threads: ThreadMarks::NONE,
             };
             self.program.function_result_from(others, 1)
         } else {
@@ -516,6 +517,7 @@ impl Resolver<'_> {
                 params,
                 ret,
                 given: Program::NO_GIVEN,
+                threads: ThreadMarks::NONE,
             };
             return self.program.function_result_from(fn_ty, 0);
         };

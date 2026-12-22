@@ -1,6 +1,6 @@
 // A `dyn` of a trait a table cannot hold every function of; one of a type that does not
 // implement the trait; and what the check does not take yet: a `dyn` held by value, one of
-// `Send`, one of arguments with a reference, one taken as a `dyn` of a trait it builds on.
+// arguments with a reference, one taken as a `dyn` of a trait it builds on.
 trait Shape {
     fn area(self: &Self) -> i64
     fn consume(self: Self) -> i64
@@ -65,7 +65,7 @@ fn unmet(value: &i64, square: &Square) {
     let mutable: &mut dyn Shape = square
 }
 
-fn unsupported(shape: dyn Shape, sent: &dyn Shape + Send) { }
+fn unsupported(shape: dyn Shape) { }
 
 trait Area: Shape { }
 

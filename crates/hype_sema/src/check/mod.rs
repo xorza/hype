@@ -28,12 +28,13 @@ use crate::program::generic_param::GenericKind;
 use crate::program::impl_block::Owner;
 use crate::program::instance::Instance;
 use crate::program::lazy::Lazy;
-use crate::program::manifest::UnsafeCode;
 use crate::program::module::ModuleId;
 use crate::program::package::Symbol;
 use crate::program::reported::Reported;
 use crate::program::signature::Signature;
-use crate::program::ty::{Arg, ArgsId, AssocTy, DynTy, FnTy, TupleField, TyId, TyKind};
+use crate::program::ty::{
+    Arg, ArgsId, AssocTy, DynTy, FnTy, ThreadMarks, TupleField, TyId, TyKind,
+};
 use crate::resolve::{Local, MarkedArg, Named, Resolver};
 use crate::value::Value;
 
@@ -114,6 +115,8 @@ pub(crate) struct Checker<'p> {
     asked: Vec<Asked>,
     /// The bounds of the body's calls.
     obligations: Vec<Obligation>,
+    /// The values taken as ones that go to another thread.
+    crossings: Vec<Crossing>,
     /// The arguments of the types being resolved, the innermost last.
     arg_stack: Vec<Arg>,
     /// The operands of `-` in the statement being checked whose type is not stated yet.
@@ -353,6 +356,15 @@ struct Obligation {
     node: NodeId,
 }
 
+/// A value of the type `ty` taken at `node` as one of a `fn` or a `dyn` that says `threads`,
+/// which it is held to once the body's types are known.
+#[derive(Debug, Clone, Copy)]
+struct Crossing {
+    ty: TyId,
+    threads: ThreadMarks,
+    node: NodeId,
+}
+
 /// What stands before the dot of a call, where a type or a trait does.
 #[derive(Debug, Clone, Copy)]
 enum BeforeDot {
@@ -408,6 +420,7 @@ impl<'p> Checker<'p> {
             held: Vec::new(),
             asked: Vec::new(),
             obligations: Vec::new(),
+            crossings: Vec::new(),
             arg_stack: Vec::new(),
             negations: Vec::new(),
             loops: Vec::new(),
@@ -535,7 +548,9 @@ impl<'p> Checker<'p> {
             }
             _ => {}
         }
-        if (kind == DefKind::ExternFn || safety == Safety::Unsafe) && self.is_unsafe_refused() {
+        if (kind == DefKind::ExternFn || safety == Safety::Unsafe)
+            && self.names.program.is_unsafe_refused(self.names.module())
+        {
             let at = self.names.at_token(name);
             self.names.error(SemaError::UnsafeRefused { at });
         }
@@ -665,6 +680,7 @@ impl<'p> Checker<'p> {
         }
         self.check_matched();
         self.settle_obligations();
+        self.settle_crossings();
     }
 
     /// The body checked, as its `Mir`, where nothing is wrong with it, nor with its moves and
@@ -796,6 +812,7 @@ impl<'p> Checker<'p> {
         self.pat_lists = ListPool::new();
         self.matched.clear();
         self.obligations.clear();
+        self.crossings.clear();
         self.infer.clear();
         debug_assert!(self.literals.is_empty());
         debug_assert!(self.inferred.is_empty());
@@ -907,15 +924,6 @@ impl<'p> Checker<'p> {
         }
     }
 
-    fn is_unsafe_refused(&self) -> bool {
-        let program = &*self.names.program;
-        let package = program.modules[self.names.module()].package;
-        // A manifest that is wrong states nothing, so nothing is refused by it.
-        program.packages[package]
-            .manifest()
-            .is_ok_and(|manifest| manifest.unsafe_code() == UnsafeCode::Refused)
-    }
-
     fn push(&mut self, expr: Expr, ty: TyId, node: NodeId) -> ExprId {
         let id = self.exprs.push(expr);
         let ty_row = self.tys.push(ty);
@@ -1008,12 +1016,17 @@ impl<'p> Checker<'p> {
                 // A type with an argument that is an error is the error.
                 Err(Reported(())) => self.error,
             },
-            TyKind::Dyn(DynTy { def, args }) => match self.resolved_args(args) {
-                Ok(resolved) if resolved == args => ty,
-                Ok(args) => self.names.intern(TyKind::Dyn(DynTy { def, args })),
+            TyKind::Dyn(dyn_ty) => match self.resolved_args(dyn_ty.args) {
+                Ok(resolved) if resolved == dyn_ty.args => ty,
+                Ok(args) => self.names.intern(TyKind::Dyn(DynTy { args, ..dyn_ty })),
                 Err(Reported(())) => self.error,
             },
-            TyKind::Fn(FnTy { params, ret, given }) => {
+            TyKind::Fn(FnTy {
+                params,
+                ret,
+                given,
+                threads,
+            }) => {
                 let count = self.names.program.ty_lists[params].len();
                 let mut resolved = Vec::with_capacity(count);
                 for nth in 0..count {
@@ -1026,7 +1039,12 @@ impl<'p> Checker<'p> {
                     return self.error;
                 }
                 let params = self.names.program.ty_lists.intern(&resolved);
-                self.names.intern(TyKind::Fn(FnTy { params, ret, given }))
+                self.names.intern(TyKind::Fn(FnTy {
+                    params,
+                    ret,
+                    given,
+                    threads,
+                }))
             }
             TyKind::Array { elem, len } => {
                 let resolved = self.resolved(elem);

@@ -230,6 +230,9 @@ pub(crate) enum Expr {
     /// implements. Or a `&` or a `&mut` to a closure taken where its place states a `&fn`
     /// or a `&mut fn`.
     Unsize(ExprId),
+    /// A `fn`, a reference or a `Box`, whose type says at its end what the one its place states
+    /// does not, `+ Send` or `+ Sync`: the value itself.
+    Unmark(ExprId),
     /// What an operation takes as its `self`, a `&` or a `&mut`, of what the body has for the
     /// effect: an implementation is reached by one operation at a time, so it lends nothing.
     Implementation(ExprId),
@@ -534,6 +537,10 @@ impl Hir {
             Expr::Unsize(reference) => {
                 children[0] = ("", Some(reference));
                 out.write_str("Unsize")
+            }
+            Expr::Unmark(value) => {
+                children[0] = ("", Some(value));
+                out.write_str("Unmark")
             }
             Expr::Implementation(effect) => {
                 children[0] = ("", Some(effect));

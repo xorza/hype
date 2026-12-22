@@ -89,21 +89,24 @@ impl Collector<'_> {
                     [] => (ImplMark::Own, None),
                     [first, ..] => (ImplMark::Own, Some(first)),
                 };
-                // What its functions mean is not known under another marker or under
-                // `unsafe`, so none of them is declared.
+                // What its functions mean is not known under another marker, so none of them is
+                // declared.
                 if let Some(marker) = other {
                     return self.refuse_marker(module, marker);
                 }
-                if safety == Safety::Unsafe {
-                    return self.unsupported(module, item);
-                }
                 let of = match (implemented, mark) {
+                    (None, _) if safety == Safety::Unsafe => {
+                        let at = self.program.node_location(file, item);
+                        self.program.errors.push(SemaError::ImplUnsafe { at });
+                        return;
+                    }
                     (None, _) => ImplOf::Type {
                         mark,
                         target: Lazy::Pending,
                     },
                     (Some(_), ImplMark::Own) => ImplOf::Trait {
                         derived: None,
+                        safety,
                         header: Lazy::Pending,
                     },
                     (Some(_), ImplMark::Lang) => {
@@ -341,6 +344,7 @@ impl Collector<'_> {
                     node: named,
                     of: ImplOf::Trait {
                         derived: Some(def),
+                        safety: Safety::Safe,
                         header: Lazy::Pending,
                     },
                 });

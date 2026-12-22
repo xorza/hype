@@ -7,11 +7,15 @@ dependencies = (std: (path: "../library/std"))
 // it, and how much of a long one is written at once.
 use std.alloc.Heap
 use std.io_error.IoError
+use std.marker.Sync
 use std.out.Out
 use std.out.print
 use std.string.String
 
 struct Written { count: *mut usize, longest: *mut usize }
+
+// This program has one thread.
+unsafe impl Sync for Written { }
 
 impl Out for Written {
     fn write(self: &Self, text: &Str) -> Result[(), IoError] {

@@ -7,7 +7,7 @@ use super::*;
 use crate::mir::{Callee, Terminator};
 use crate::program::adt_region::Variance;
 use crate::program::error::{ManifestError, ManifestValue};
-use crate::program::manifest::{Dependency, UnsafeCode};
+use crate::program::manifest::Dependency;
 use crate::value::int;
 use crate::value::panic_kind::PanicKind;
 use crate::value::scalar::{Repr, Scalar};

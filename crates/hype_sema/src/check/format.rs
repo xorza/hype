@@ -14,7 +14,7 @@ use crate::program::Program;
 use crate::program::error::{FormatPart, LangUse, SemaError};
 use crate::program::lang::{LangItem, PieceKind};
 use crate::program::reported::Reported;
-use crate::program::ty::{DynTy, TyId, TyKind};
+use crate::program::ty::{DynTy, ThreadMarks, TyId, TyKind};
 use crate::value::Value;
 use crate::value::conversion::{Conversion, ConvertTy};
 
@@ -188,6 +188,7 @@ impl Checker<'_> {
             let shown = self.names.intern(TyKind::Dyn(DynTy {
                 def: def.expect("a `Piece` holds a `&dyn Show`"),
                 args: Program::NO_ARGS,
+                threads: ThreadMarks::NONE,
             }));
             let shown = self.names.reference(Mutability::Shared, shown);
             let lent = self.held_to(lent, Expect::Type(shown));

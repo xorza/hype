@@ -10,6 +10,7 @@ use std.fs.File
 use std.fs.Fs
 use std.fs.OpenMode
 use std.io_error.IoError
+use std.marker.Sync
 use std.out.Out
 use std.out.print
 use std.string.String
@@ -47,6 +48,9 @@ fn show(heap: Heap, path: &Str) uses impl Fs, impl Out {
 
 // One file, `a`, which gives its text three bytes at a time.
 struct Memory { text: &Str, at: *mut usize, closed: *mut i64 }
+
+// This program has one thread.
+unsafe impl Sync for Memory { }
 
 impl Fs for Memory {
     fn open(self: &Self, path: &Str, mode: OpenMode) -> Result[i32, IoError] {

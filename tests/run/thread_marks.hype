@@ -1,0 +1,104 @@
+//- package
+name = "corpus.thread_marks"
+dependencies = (std: (path: "../library/std"))
+//- main
+// A `fn` and a `dyn` that end with `+ Send` and `+ Sync`: made of what is so, called, and taken where
+// one with fewer marks is.
+use std.alloc.Heap
+use std.box.Box
+use std.marker.Send
+use std.marker.Sync
+use std.ops.Destroy
+use std.out.Out
+use std.out.print
+use std.vec.Vec
+
+trait Shape {
+    fn area(self: &Self) -> i64
+}
+
+struct Square { side: i64 }
+
+impl Shape for Square {
+    fn area(self: &Self) -> i64 {
+        self.side * self.side
+    }
+}
+
+struct Loud { id: i64, ended: &mut i64 }
+
+impl Destroy for Loud {
+    fn destroy(self: &mut Self) {
+        *self.ended += self.id
+    }
+}
+
+fn call(f: &fn(i64) -> i64) -> i64 {
+    f(1)
+}
+
+fn change(f: &mut fn(i64)) {
+    f(10)
+}
+
+fn once(f: fn() -> i64) -> i64 {
+    f()
+}
+
+fn shared(f: &fn(i64) -> i64 + Send + Sync) -> i64 {
+    f(100) + call(f)
+}
+
+fn sent(f: &mut fn(i64) + Send) {
+    f(1)
+    change(f)
+}
+
+fn given(f: fn() -> i64 + Send) -> i64 {
+    once(f.move())
+}
+
+fn area(shape: &dyn Shape) -> i64 {
+    shape.area()
+}
+
+fn both(shape: &dyn Shape + Send + Sync) -> i64 {
+    let fewer: &dyn Shape + Sync = shape
+    area(shape) + area(fewer)
+}
+
+fn boxed(shape: Box[dyn Shape + Send + Sync]) -> i64 {
+    let fewer: Box[dyn Shape] = shape.move()
+    fewer.area()
+}
+
+fn kept(f: Box[fn(i64) -> i64 + Send]) -> i64 {
+    let fewer: Box[fn(i64) -> i64] = f.move()
+    fewer(3)
+}
+
+fn twice(value: i64) -> i64 {
+    value * 2
+}
+
+fn send[@unsized T: Send](value: &T) -> usize {
+    1
+}
+
+fn main(heap: Heap) uses impl Out {
+    let base = 5_i64
+    print(shared(|x| x + base))
+    print(shared(twice))
+    mut total = 0_i64
+    sent(|x| total += x)
+    print(total)
+    mut ended = 0_i64
+    let loud = Loud(id: 7, ended: &mut ended)
+    print(given(move || loud.id))
+    print(ended)
+    print(both(&Square(side: 3)))
+    print(boxed(Box.new(heap, Square(side: 4))))
+    print(kept(Box.new(heap, move |x| x * base)))
+    let list = Vec.from(heap, [Box.new(heap, 1_i64)])
+    print(send(&list) + send("text"))
+}

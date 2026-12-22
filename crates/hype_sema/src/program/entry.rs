@@ -20,7 +20,7 @@ use crate::program::lazy::Lazy;
 use crate::program::package::Symbol;
 use crate::program::signature::Signature;
 use crate::program::trait_ref::TraitRef;
-use crate::program::ty::{Arg, ArgsId, DynTy, TyId, TyKind};
+use crate::program::ty::{Arg, ArgsId, DynTy, ThreadMarks, TyId, TyKind};
 use crate::value::Value;
 
 /// What a run starts at.
@@ -251,6 +251,7 @@ impl Program {
             let shown = self.types.intern(TyKind::Dyn(DynTy {
                 def: show.expect("an error is shown by it"),
                 args: Self::NO_ARGS,
+                threads: ThreadMarks::NONE,
             }));
             let [error, shown] = [error, shown].map(|pointee| {
                 self.types.intern(TyKind::Ref {

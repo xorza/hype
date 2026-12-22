@@ -225,7 +225,7 @@ impl Resolver<'_> {
             return;
         }
         if let Some(&first) = self.program.effect_defaults.get(&header.def) {
-            let first = self.header_at(first);
+            let first = self.program.header_location(first);
             self.error(SemaError::DefaultTwice { at, first });
             return;
         }

@@ -200,6 +200,9 @@ impl Checker<'_> {
                 if self.is_unsized_to(found, expected, at) {
                     return self.push(Expr::Unsize(expr), expected, at);
                 }
+                if self.is_unmarked_to(found, expected) {
+                    return self.push(Expr::Unmark(expr), expected, at);
+                }
                 if self.is_pointer_to(found, expected) {
                     return self.push(Expr::Pointer(expr), expected, at);
                 }
@@ -271,18 +274,25 @@ impl Checker<'_> {
                 self.is_same(found, expected)
             }
             (TyKind::Closure(ClosureTy { def, .. }), TyKind::Fn(fn_ty)) => {
+                self.crosses(pointee, fn_ty.threads, at);
                 self.is_closure_of(def, fn_ty)
             }
             // A value of no size the type states has no table of it; one being inferred is
             // not known to implement the trait.
             (TyKind::Str | TyKind::Slice(_) | TyKind::Infer(_), TyKind::Dyn(_)) => false,
-            // A `dyn` taken as one of a trait it builds on is not checked yet.
+            // One that differs in its marks alone is no other `dyn`, and what fewer marks do not
+            // tell is that it lacks one. One taken as a `dyn` of a trait it builds on is not
+            // checked yet.
+            (TyKind::Dyn(from), TyKind::Dyn(to)) if (from.def, from.args) == (to.def, to.args) => {
+                false
+            }
             (TyKind::Dyn(_), TyKind::Dyn(_)) => {
                 let at = self.names.at(at);
                 self.names.error(SemaError::Unsupported { at });
                 true
             }
             (_, TyKind::Dyn(dyn_ty)) => {
+                self.crosses(pointee, dyn_ty.threads, at);
                 let at = self.names.at(at);
                 self.dyn_made(dyn_ty, at);
                 let goal = self.names.program.dyn_trait_ref(pointee, dyn_ty);
@@ -294,6 +304,63 @@ impl Checker<'_> {
             }
             _ => false,
         }
+    }
+
+    /// Whether `found` is `expected` but for more marks of threads at the end of the `fn` or the
+    /// `dyn` that it refers to, or a `Box` of it holds, or, a `fn`, it is.
+    fn is_unmarked_to(&mut self, found: TyId, expected: TyId) -> bool {
+        let (from, to) = match (self.kind(found), self.kind(expected)) {
+            (
+                TyKind::Ref {
+                    mutability: from,
+                    pointee: found,
+                },
+                TyKind::Ref {
+                    mutability: to,
+                    pointee: expected,
+                },
+            ) if from == to => (found, expected),
+            (TyKind::Fn(_), TyKind::Fn(_)) => (found, expected),
+            (
+                TyKind::Adt {
+                    args: found_args, ..
+                },
+                TyKind::Adt { args, .. },
+            ) => {
+                let (Some(from), Some(to)) = (self.boxed(found), self.boxed(expected)) else {
+                    return false;
+                };
+                let program = &*self.names.program;
+                let allocs = (program.args[found_args][1], program.args[args][1]);
+                let (Arg::Ty(found), Arg::Ty(expected)) = allocs else {
+                    unreachable!("a `Box`'s allocator is a type");
+                };
+                if !self.is_same(found, expected) {
+                    return false;
+                }
+                (from, to)
+            }
+            _ => return false,
+        };
+        let (from, to) = (self.resolved(from), self.resolved(to));
+        // `from` with the marks of `to` is `to`.
+        let from = match (self.kind(from), self.kind(to)) {
+            (TyKind::Fn(from), TyKind::Fn(to)) if from.threads.cover(to.threads) => {
+                TyKind::Fn(FnTy {
+                    threads: to.threads,
+                    ..from
+                })
+            }
+            (TyKind::Dyn(from), TyKind::Dyn(to)) if from.threads.cover(to.threads) => {
+                TyKind::Dyn(DynTy {
+                    threads: to.threads,
+                    ..from
+                })
+            }
+            _ => return false,
+        };
+        let from = self.names.intern(from);
+        self.is_same(from, to)
     }
 
     /// Whether a reference or a pointer, `found`, is taken where a pointer to what it refers
@@ -433,10 +500,13 @@ impl Checker<'_> {
                 },
             ) => found_def == expected_def && self.is_same_args(found, expected),
             (TyKind::Dyn(found), TyKind::Dyn(expected)) => {
-                found.def == expected.def && self.is_same_args(found.args, expected.args)
+                found.def == expected.def
+                    && found.threads == expected.threads
+                    && self.is_same_args(found.args, expected.args)
             }
             (TyKind::Fn(found), TyKind::Fn(expected)) => {
-                self.takes_and_returns(found, expected)
+                found.threads == expected.threads
+                    && self.takes_and_returns(found, expected)
                     && self.settled_given(found.ret, found.given)
                         == self.settled_given(expected.ret, expected.given)
             }

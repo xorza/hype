@@ -52,6 +52,7 @@ impl Program {
             params: self.subst_tys(fn_ty.params, args),
             ret,
             given: self.given_through(fn_ty.ret, fn_ty.given, ret),
+            threads: fn_ty.threads,
         }
     }
 

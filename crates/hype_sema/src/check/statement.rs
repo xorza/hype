@@ -258,7 +258,7 @@ impl Checker<'_> {
     }
 
     pub(super) fn unsafe_block(&mut self, body: NodeId, node: NodeId, expect: Expect) -> ExprId {
-        if self.is_unsafe_refused() {
+        if self.names.program.is_unsafe_refused(self.names.module()) {
             let at = self.names.at_token(self.names.first_token(node));
             self.names.error(SemaError::UnsafeRefused { at });
         }

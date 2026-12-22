@@ -21,7 +21,7 @@ use crate::program::error::{CaptureWhy, ClosureExit, EffectCallee, Expected, Sem
 use crate::program::lazy::Lazy;
 use crate::program::reported::Reported;
 use crate::program::signature::{Arity, Signature};
-use crate::program::ty::{ArgsId, ClosureTy, FnTy, TupleField, TyId, TyKind};
+use crate::program::ty::{ArgsId, ClosureTy, FnTy, ThreadMarks, TupleField, TyId, TyKind};
 
 /// A closure whose body is being checked.
 #[derive(Debug)]
@@ -156,6 +156,7 @@ impl Checker<'_> {
             params: signature.params,
             ret: signature.ret,
             given: signature.given,
+            threads: taken.fn_ty.threads,
         };
         let found = self.written_fn(found, count);
         let expected_count = self.names.program.fn_written_count(taken.fn_ty.params);
@@ -372,6 +373,10 @@ impl Checker<'_> {
             Err(Reported(())) => self.error,
         };
         let value = self.push(Expr::Struct { inits }, closure_ty, node);
+        // One a `Box` is made of is held to what the `Box` is taken as.
+        if taken.ty.is_some() {
+            self.crosses(closure_ty, taken.fn_ty.threads, node);
+        }
         let value = match (taken.ty, taken.env) {
             (None, _) => value,
             (Some(taken_ty), Env::Shared | Env::Mutable) => {
@@ -638,11 +643,15 @@ impl Checker<'_> {
             self.closures[nth].ret = ret;
             self.closures[nth].given = given;
             fields.clear();
+            let mut held = Vec::new();
             for nth in index::to_usize(first)..index::to_usize(last) {
                 let Capture {
                     binding, by, name, ..
                 } = self.captures[nth];
-                let ty = self.bindings[binding].ty;
+                let Binding { ty, role, .. } = self.bindings[binding];
+                if let Role::Effect(effect) = role {
+                    held.push((name, effect));
+                }
                 let ty = match by {
                     CaptureBy::Ref => self.names.reference(Mutability::Shared, ty),
                     CaptureBy::Mut => self.names.reference(Mutability::Mutable, ty),
@@ -672,11 +681,13 @@ impl Checker<'_> {
                 program.tuple(&mut fields)
             };
             program.closure_captures.insert(def, captures);
+            program.closure_effects.insert(def, held);
             let own = program.ty_lists.intern(&tys);
             let fn_ty = FnTy {
                 params: own,
                 ret,
                 given,
+                threads: ThreadMarks::NONE,
             };
             let result_from = program.function_result_from(fn_ty, 1);
             tys.insert(0, env_ty);

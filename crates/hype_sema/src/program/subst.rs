@@ -85,9 +85,9 @@ impl Program {
                 }
                 self.types.intern(TyKind::Slice(elem))
             }
-            TyKind::Dyn(DynTy { def, args: inner }) => {
-                let args = self.subst_args(inner, args);
-                self.types.intern(TyKind::Dyn(DynTy { def, args }))
+            TyKind::Dyn(dyn_ty) => {
+                let args = self.subst_args(dyn_ty.args, args);
+                self.types.intern(TyKind::Dyn(DynTy { args, ..dyn_ty }))
             }
             TyKind::Bool
             | TyKind::Char

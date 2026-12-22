@@ -18,6 +18,7 @@ use crate::program::lang::LangItem;
 use crate::program::module::{Module, ModuleId};
 use crate::program::package::Symbol;
 use crate::program::reflected::FieldsIn;
+use crate::program::solve::UnmetWhy;
 use crate::program::trait_ref::TraitRef;
 use crate::program::ty::{TyId, TyKind};
 use crate::value::undefined::Undefined;
@@ -211,15 +212,34 @@ pub(crate) enum SemaError {
         at: Location,
     },
     /// A trait a type does not have, `goal`, at `at`: what a bound written at `bound_at` asks
-    /// for, where one does, through the impls at `unmet_chains[chain_start..chain_end]`, the
-    /// outermost first. One past the search's depth bound is `is_too_deep`.
+    /// for, where one does, through the steps at `unmet_chains[chain_start..chain_end]`, the
+    /// outermost first.
     Unmet {
         goal: TraitRef,
         at: Location,
         bound_at: Option<Location>,
         chain_start: u32,
         chain_end: u32,
-        is_too_deep: bool,
+        why: UnmetWhy,
+    },
+    /// An `unsafe impl` that states neither `Send` nor `Sync`. `at` is its trait, or the block of
+    /// one of none.
+    ImplUnsafe {
+        at: Location,
+    },
+    /// An impl of `Send` or `Sync`, `trait_def`, that is no `unsafe impl`. `at` is its trait.
+    ThreadImplSafe {
+        trait_def: DefId,
+        at: Location,
+    },
+    /// An `unsafe impl` of `Send` or `Sync` for a type, `ty`, that is no struct and no enum.
+    ThreadImplOfBuiltin {
+        ty: TyId,
+        at: Location,
+    },
+    /// A trait after a `+` at the end of a `fn` or a `dyn` type that is neither `Send` nor `Sync`.
+    NoThreadMark {
+        at: Location,
     },
     /// A dependency named as the first part of the path of a module of its package, `module`,
     /// so a `use` path that starts with the name could lead to either. `at` is the name in the
@@ -1800,15 +1820,12 @@ impl SemaError {
                 bound_at,
                 chain_start,
                 chain_end,
-                is_too_deep,
+                why,
             } => {
-                for &shown in
+                for &step in
                     &program.unmet_chains[index::to_usize(chain_start)..index::to_usize(chain_end)]
                 {
-                    notes.push(Note {
-                        message: String::from("required by this impl"),
-                        location: Some(shown),
-                    });
+                    notes.push(program.step_note(step));
                 }
                 if let Some(bound_at) = bound_at {
                     notes.insert(
@@ -1819,18 +1836,57 @@ impl SemaError {
                         },
                     );
                 }
-                let ty = program.ty_phrase(program.self_arg(goal));
-                let message = if is_too_deep {
-                    format!(
-                        "finding whether {ty} implements {} follows more than {} impls",
-                        program.trait_name(goal),
+                let self_ty = program.self_arg(goal);
+                let ty = program.ty_phrase(self_ty);
+                let of = program.trait_name(goal);
+                let message = match why {
+                    UnmetWhy::TooDeep => format!(
+                        "finding whether {ty} implements {of} follows more than {} impls",
                         Program::SOLVE_DEPTH_MAX
-                    )
-                } else {
-                    format!("{ty} does not implement {}", program.trait_name(goal))
+                    ),
+                    UnmetWhy::Uses(effect) => format!(
+                        "a closure that uses `{}` does not implement {of}: an operation of the \
+                         effect changes what implements it",
+                        program.name(effect)
+                    ),
+                    UnmetWhy::Absent => {
+                        let is_thread = program.lang.item_of(goal.def);
+                        let is_thread = is_thread.and_then(LangItem::thread_trait).is_some();
+                        // What such a type hides, it says itself.
+                        let says = match program.types[self_ty] {
+                            TyKind::Fn(_) | TyKind::Dyn(_) if is_thread => {
+                                format!(", as it does not end with `+ {}`", program.name(goal.def))
+                            }
+                            _ => String::new(),
+                        };
+                        format!("{ty} does not implement {of}{says}")
+                    }
                 };
                 (message, at)
             }
+            Self::ImplUnsafe { at } => (
+                String::from("an `unsafe impl` is of `Send` or `Sync` alone"),
+                at,
+            ),
+            Self::ThreadImplSafe { trait_def, at } => (
+                format!(
+                    "`{}` is implemented by an `unsafe impl`: no check finds that it holds",
+                    program.name(trait_def)
+                ),
+                at,
+            ),
+            Self::ThreadImplOfBuiltin { ty, at } => (
+                format!(
+                    "`Send` and `Sync` are implemented for a struct or an enum: what {} holds \
+                     says whether it is so",
+                    program.ty_phrase(ty)
+                ),
+                at,
+            ),
+            Self::NoThreadMark { at } => (
+                String::from("a `fn` or a `dyn` type ends with `+ Send` and `+ Sync` alone"),
+                at,
+            ),
             Self::DependencyNamesModule { at, module } => {
                 let file = program.files()[program.module(module).file()].name();
                 let message = format!(

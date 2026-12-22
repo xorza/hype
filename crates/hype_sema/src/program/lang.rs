@@ -9,7 +9,7 @@ use hype_syntax::{
 
 use crate::program::def::{DefId, DefKind};
 use crate::program::lang_operator::LangOperator;
-use crate::program::ty::TyKind;
+use crate::program::ty::{ThreadTrait, TyKind};
 
 /// A library item the compiler must find, which a marker `@lang(option)` names: a closed
 /// list, as rustc's lang items are.
@@ -18,6 +18,8 @@ pub(crate) enum LangItem {
     Option,
     Result,
     Copy,
+    Send,
+    Sync,
     Destroy,
     Add,
     Sub,
@@ -261,6 +263,8 @@ const SPECS: [LangSpec; LangItem::ALL.len()] = [
         ],
     ),
     LangSpec::traits("copy", "Copy", &[], &[]),
+    LangSpec::traits("send", "Send", &[], &[]),
+    LangSpec::traits("sync", "Sync", &[], &[]),
     LangSpec::traits(
         "destroy",
         "Destroy",
@@ -654,10 +658,12 @@ const PIECES: [LangVariant; 10] = [
 ];
 
 impl LangItem {
-    const ALL: [Self; 47] = [
+    const ALL: [Self; 49] = [
         Self::Option,
         Self::Result,
         Self::Copy,
+        Self::Send,
+        Self::Sync,
         Self::Destroy,
         Self::Add,
         Self::Sub,
@@ -716,6 +722,15 @@ impl LangItem {
     /// The item a marker names by `name`, as `option` in `@lang(option)`.
     pub(crate) fn from_marker(name: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|item| item.marker() == name)
+    }
+
+    /// Which of the two traits of threads it is.
+    pub(crate) const fn thread_trait(self) -> Option<ThreadTrait> {
+        match self {
+            Self::Send => Some(ThreadTrait::Send),
+            Self::Sync => Some(ThreadTrait::Sync),
+            _ => None,
+        }
     }
 
     const fn spec(self) -> &'static LangSpec {

@@ -31,6 +31,13 @@ is in `src/lib.rs`, the language in `DESIGN.md`.
 - **Two impls overlap where their headers unify**, a bound never telling them apart, so solving finds one
   impl or none. It is why `for` asks for `Iterator` and then `IntoIterator`, and `?` calls `From` only
   where the two errors differ: Rust's blanket impls behind both would overlap every other impl.
+- **`Send` and `Sync` are found by the solver from what a type holds**, a type that holds itself taken
+  as so until something in it is not, as rustc's
+  [auto traits](https://rustc-dev-guide.rust-lang.org/traits/resolution.html). An impl for a struct says all there is
+  for it. An error names the type in the way and each field that leads to it. Refused: a mark kept on
+  each struct, which a type parameter and a closure would still need the search for.
+- **What a closure holds for an effect is judged by the effect**, not by the type of what implements it:
+  a type may be `Sync` and its operations still take `&mut Self`.
 - **What a derived struct may hold is told from its declaration**, every branch counted, so it is known
   before any condition is computed. It may say more than one type holds, never less. The type stays
   `Columns[Player]`: refused, a new type for each as Zig's

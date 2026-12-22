@@ -4,7 +4,7 @@ use alloc::string::String;
 use core::fmt;
 
 use hype_collections::index;
-use hype_source::{FileId, LineCol, Location};
+use hype_source::{FileId, LineCol, Location, Note};
 use hype_syntax::Mutability;
 
 use crate::program::Program;
@@ -13,8 +13,9 @@ use crate::program::impl_block::{ImplOf, Owner};
 use crate::program::instance::{Instance, InstanceId};
 use crate::program::lazy::Lazy;
 use crate::program::module::{Module, ModuleId};
+use crate::program::solve::Step;
 use crate::program::trait_ref::TraitRef;
-use crate::program::ty::{Arg, ArgsId, ClosureTy, DynTy, FnTy, TyId, TyKind, VarKind};
+use crate::program::ty::{Arg, ArgsId, ClosureTy, DynTy, FnTy, ThreadMarks, TyId, TyKind, VarKind};
 use crate::value::panic_kind::PanicKind;
 use crate::value::{ValueId, ValueText};
 
@@ -89,6 +90,32 @@ impl Program {
             args: &self.args[trait_ref.args][1..],
         };
         alloc::format!("`{name}{args}`")
+    }
+
+    /// What an error says of a step on the way to a trait not met.
+    pub(crate) fn step_note(&self, step: Step) -> Note {
+        let (message, location) = match step {
+            Step::Impl(block) => (
+                String::from("required by this impl"),
+                self.header_location(block),
+            ),
+            Step::Field { owner, field } => (
+                String::from("held by this field"),
+                self.field_location(owner, &self.fields[index::to_usize(field)]),
+            ),
+            Step::Captured { closure, name } => (
+                alloc::format!("this closure captures `{}`", &self.symbols[name]),
+                self.def_location(closure),
+            ),
+            Step::Shared(effect) => (
+                String::from("threads share what implements this effect"),
+                self.def_location(effect),
+            ),
+        };
+        Note {
+            message,
+            location: Some(location),
+        }
     }
 
     /// The type of the argument `nth` of `args`, which is a type's.
@@ -298,6 +325,18 @@ impl fmt::Display for ArgsText<'_> {
     }
 }
 
+impl fmt::Display for ThreadMarks {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.is_send {
+            f.write_str(" + Send")?;
+        }
+        if self.is_sync {
+            f.write_str(" + Sync")?;
+        }
+        Ok(())
+    }
+}
+
 /// A type, shown as a program writes it.
 pub(crate) struct TyName<'p> {
     program: &'p Program,
@@ -334,12 +373,17 @@ impl fmt::Display for TyName<'_> {
                 };
                 write!(f, "*{word}{}", self.program.ty_name(pointee))
             }
-            TyKind::Dyn(DynTy { def, args }) => {
+            TyKind::Dyn(DynTy { def, args, threads }) => {
                 let program = self.program;
                 let name = &program.symbols[program.defs[def].name];
-                write!(f, "dyn {name}{}", program.args_text(args))
+                write!(f, "dyn {name}{}{threads}", program.args_text(args))
             }
-            TyKind::Fn(FnTy { params, ret, .. }) => {
+            TyKind::Fn(FnTy {
+                params,
+                ret,
+                threads,
+                ..
+            }) => {
                 let program = self.program;
                 let written = index::to_usize(program.fn_written_count(params));
                 let (params, passed) = program.ty_lists[params].split_at(written);
@@ -358,7 +402,7 @@ impl fmt::Display for TyName<'_> {
                     f.write_str(if nth == 0 { " uses " } else { ", " })?;
                     program.ty_name(program.pointee(pair)).fmt(f)?;
                 }
-                Ok(())
+                threads.fmt(f)
             }
             TyKind::Closure(ClosureTy { def, args }) => {
                 let program = self.program;

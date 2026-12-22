@@ -1,5 +1,5 @@
 use hype_collections::Id;
-use hype_syntax::{Mutability, NodeId};
+use hype_syntax::{Mutability, NodeId, Safety};
 
 use crate::program::def::DefId;
 use crate::program::lazy::Lazy;
@@ -32,6 +32,8 @@ pub(crate) enum ImplOf {
     /// `derived` stands for.
     Trait {
         derived: Option<DefId>,
+        /// Whether it is an `unsafe impl`.
+        safety: Safety,
         /// The trait and its arguments, the type first, read once every module's names are
         /// known.
         header: Lazy<TraitRef>,

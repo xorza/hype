@@ -62,9 +62,6 @@ The compiler's own:
 - **`Atomic.add` panics where the sum does not fit**, as `+` does, and leaves the number as it was. Refused: wrapping, as
   Rust, the one place where an overflow would pass unseen. Cost: a loop over compare-and-swap in place of one
   instruction.
-- **A type is `Send` or `Sync` by its fields, found by the solver**, a recursive type assumed so until a field says
-  not, as rustc's auto traits. A type parameter is either only by its bound. The error names the field in the way.
-- **`Vec`, `Box` and `String` state both for `T` and the allocator being so, `Arena` states `Send` alone.**
 - **One intrinsic starts a thread, and may say that there is none to have.** The library then runs the closure where
   it is, a path every program has. The interpreter always says so and needs no second stack of frames. Refused: threads
   in the interpreter in an order from a seed, as Miri. Cost: it finds no data race in `unsafe` code.
@@ -91,9 +88,6 @@ The compiler's own:
 Each batch ends green, its lines of `DESIGN.md` and of the `AGENTS.md` files with it. About 1,600 lines of Rust and 800
 of Hype, tests aside.
 
-- [ ] **2. `Send` and `Sync`**: the two traits, the solver's answer for each kind of type, the flags of `fn` and `dyn`,
-  `unsafe impl`, and that an implementation of a shared effect is `Sync`. Tests: a table of types with both answers; an
-  error for each way to be neither; a recursive type.
 - [ ] **3. Atomics and the lock**: the three operations on both architectures and in the interpreter, `Atomic[T]`, `lock`
   and `unlock` on each system, `Mutex[T]`. Tests: the bytes of the instructions; each operation at the ends of each type; a lock inside a lock of another; the same one twice, in `interpret/`.
 - [ ] **4. The heap for several threads**, and the lock a panic takes. Before any thread starts, so none meets the
@@ -113,4 +107,3 @@ one.
 - **A missing order between two threads shows seldom.** Every atomic operation is in sequential order, and the tests
   that share memory run many rounds. No tool that finds races reads our executables.
 - **Runs aligned to 64 KiB** take a larger mapping on Linux and macOS, whose edges go back. Batch 4 measures it.
-- **The error for a type that is not `Send`** is the one people meet most. Its text is settled on the cases of batch 2.

@@ -6,8 +6,9 @@ use hype_syntax::{Mutability, Passing};
 use crate::program::Program;
 use crate::program::def::{DefId, DefKind, Parent};
 use crate::program::generic_param::ParamOrigin;
+use crate::program::lazy::Lazy;
 use crate::program::signature::Signature;
-use crate::program::ty::{DynTy, TyId, TyKind, TysId};
+use crate::program::ty::{DynTy, ThreadMarks, TyId, TyKind, TysId};
 
 /// The effects of a `uses` list, interned in the order of the effects' ids, each once.
 pub(crate) type EffectsId = Id<[UsedEffect]>;
@@ -39,14 +40,20 @@ impl Program {
     pub(crate) fn is_shared_effect(&self, effect: DefId) -> bool {
         let mut operations = self.trait_items.iter().filter(|((of, _), _)| *of == effect);
         operations.all(|(_, &def)| {
-            let this = self.ty_lists[self.signature(def).params][0];
-            matches!(
-                self.types[this],
-                TyKind::Ref {
-                    mutability: Mutability::Shared,
-                    ..
-                }
-            )
+            // One with an error is reported.
+            let Lazy::Done(Ok(signature)) = self.signatures[def] else {
+                return true;
+            };
+            let this = self.ty_lists[signature.params].first();
+            this.is_some_and(|&this| {
+                matches!(
+                    self.types[this],
+                    TyKind::Ref {
+                        mutability: Mutability::Shared,
+                        ..
+                    }
+                )
+            })
         })
     }
 
@@ -54,7 +61,11 @@ impl Program {
     /// so a parameter of it is one for the effect. What is passed is copied, as a `&` is.
     pub(crate) fn effect_pair(&mut self, effect: DefId) -> TyId {
         let args = Self::NO_ARGS;
-        let pointee = self.types.intern(TyKind::Dyn(DynTy { def: effect, args }));
+        let pointee = self.types.intern(TyKind::Dyn(DynTy {
+            def: effect,
+            args,
+            threads: ThreadMarks::NONE,
+        }));
         self.types.intern(TyKind::Ref {
             mutability: Mutability::Shared,
             pointee,

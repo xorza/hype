@@ -144,10 +144,11 @@ impl Checker<'_> {
                 },
             )
             | (
-                TyKind::Dyn(DynTy { def, args }),
+                TyKind::Dyn(DynTy { def, args, .. }),
                 TyKind::Dyn(DynTy {
                     def: other,
                     args: other_args,
+                    ..
                 }),
             ) => {
                 def == other

@@ -913,6 +913,11 @@ impl<'a> Lowerer<'a> {
                     self.push(place, value, node);
                 }
             }
+            Expr::Unmark(value) => {
+                let value = self.operand(value);
+                let place = self.place_of(dest, expr);
+                self.push(place, Rvalue::Use(value), node);
+            }
             Expr::Implementation(passed) => {
                 let passed = self.operand(passed);
                 let place = self.place_of(dest, expr);

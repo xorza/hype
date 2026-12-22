@@ -7,7 +7,7 @@ use core::ops::Range;
 
 use hype_collections::{IndexMap, index};
 use hype_source::Location;
-use hype_syntax::{BinaryOp, Node, NodeId, NodeList, TokenId, Visibility};
+use hype_syntax::{BinaryOp, Node, NodeId, NodeList, Safety, TokenId, Visibility};
 
 use crate::program::Program;
 use crate::program::def::{Def, DefId, DefKind, Parent};
@@ -20,10 +20,10 @@ use crate::program::lang::LangItem;
 use crate::program::lazy::Lazy;
 use crate::program::reported::Reported;
 use crate::program::signature::{ImplResult, ResultSource, Signature};
-use crate::program::solve::Unmet;
+use crate::program::solve::{Step, Unmet};
 use crate::program::trait_ref::{Bound, TraitRef};
 use crate::program::ty::{
-    Arg, ArgsId, AssocTy, Closing, ClosureTy, DynTy, FnTy, Marks, Sizing, TyId, TyKind,
+    Arg, ArgsId, AssocTy, Closing, ClosureTy, DynTy, FnTy, Marks, Sizing, ThreadTrait, TyId, TyKind,
 };
 use crate::resolve::collect::derive_list;
 use crate::resolve::{Behind, Named, Resolver, SelfOf, Wanted};
@@ -138,7 +138,10 @@ impl Resolver<'_> {
     /// for, `Eq[Pair[T]]` for `@derive(Eq) struct Pair[T]`.
     pub(super) fn trait_header(&mut self, block: ImplId) {
         let ImplBlock { module, node, of } = self.program.impls[block];
-        let ImplOf::Trait { derived, .. } = of else {
+        let ImplOf::Trait {
+            derived, safety, ..
+        } = of
+        else {
             unreachable!("the block is an impl of a trait");
         };
         self.enter(module);
@@ -169,6 +172,7 @@ impl Resolver<'_> {
         };
         self.program.impls[block].of = ImplOf::Trait {
             derived,
+            safety,
             header: Lazy::Done(header),
         };
     }
@@ -234,6 +238,7 @@ impl Resolver<'_> {
             ImplOf::Trait {
                 derived: Some(_),
                 header,
+                ..
             } => {
                 let Lazy::Done(Ok(header)) = header else {
                     return;
@@ -420,7 +425,7 @@ impl Resolver<'_> {
             let ImplBlock { module, .. } = self.program.impls[block];
             self.enter(module);
             if !self.is_placed(header, block) {
-                let at = self.header_at(block);
+                let at = self.program.header_location(block);
                 let trait_at = self.program.def_location(header.def);
                 self.error(SemaError::ImplOrphan { at, trait_at });
                 continue;
@@ -440,7 +445,7 @@ impl Resolver<'_> {
                     .program
                     .overlaps_builtin(header, index::from_usize(row.len()))
             {
-                let at = self.header_at(block);
+                let at = self.program.header_location(block);
                 self.error(SemaError::ImplOfBuiltin { at });
                 continue;
             }
@@ -472,7 +477,10 @@ impl Resolver<'_> {
                         .program
                         .overlaps(header_a.args, count(a), header_b.args, count(b))
                     {
-                        let (at, first_at) = (self.header_at(b), self.header_at(a));
+                        let (at, first_at) = (
+                            self.program.header_location(b),
+                            self.program.header_location(a),
+                        );
                         self.error(SemaError::ImplOverlap {
                             at,
                             first: first_at,
@@ -486,24 +494,6 @@ impl Resolver<'_> {
         self.program.trait_impls = found;
         // A search before this one saw no impl.
         self.program.solutions = IndexMap::default();
-    }
-
-    /// Where the header of an impl of a trait is shown: the trait a derive names, or the
-    /// written impl's trait.
-    pub(super) fn header_at(&self, block: ImplId) -> Location {
-        let ImplBlock { module, node, of } = self.program.impls[block];
-        let file = self.program.modules[module].file;
-        let shown = match of {
-            ImplOf::Trait { derived: None, .. } => match self.program.asts[file].node(node) {
-                Node::Impl {
-                    implemented: Some(implemented),
-                    ..
-                } => implemented,
-                _ => node,
-            },
-            _ => node,
-        };
-        self.program.node_location(file, shown)
     }
 
     /// Whether an impl of a trait is written where `DESIGN.md` places it: in the module of
@@ -607,14 +597,20 @@ impl Resolver<'_> {
                     args: self.program.subst_args(bound.trait_ref.args, header.args),
                 };
                 if let Err(unmet) = self.program.solve(goal, env.clone()) {
-                    let at = self.header_at(block);
+                    let at = self.program.header_location(block);
                     let bound_at = self.program.location(header.def, bound.node);
                     self.unmet(unmet, at, Some(bound_at));
                 }
             }
             self.unsized_impl(block, header);
+            self.shared_effect_impl(block, header);
             // `Copy` refuses a must-close type itself, and `Destroy` one with no destructor.
             let lang = self.program.lang.item_of(header.def);
+            self.impl_safety(
+                block,
+                header,
+                lang.and_then(LangItem::thread_trait).is_some(),
+            );
             match lang {
                 Some(LangItem::Copy) => self.copy_impl(block, header, env),
                 Some(LangItem::Destroy) => self.destroy_impl(block, header),
@@ -635,7 +631,7 @@ impl Resolver<'_> {
                 && let TyKind::Adt { def, .. } = self.program.types[self_ty]
                 && self.program.has_destructor(def)
             {
-                let at = self.header_at(block);
+                let at = self.program.header_location(block);
                 self.error(SemaError::CopyOfDestroyed { ty: self_ty, at });
             }
         }
@@ -646,7 +642,7 @@ impl Resolver<'_> {
     /// bounds fit them.
     fn destroy_impl(&mut self, block: ImplId, header: TraitRef) {
         let self_ty = self.program.self_arg(header);
-        let at = self.header_at(block);
+        let at = self.program.header_location(block);
         let TyKind::Adt { def, .. } = self.program.types[self_ty] else {
             self.error(SemaError::DestroyOfBuiltin { ty: self_ty, at });
             return;
@@ -658,8 +654,8 @@ impl Resolver<'_> {
         self.program.destroys.insert(def, Destroys::Own);
     }
 
-    /// Reports a trait not met, at `at`, with the chain of impls that asked for it and the
-    /// bound that did first, `bound_at`, where one did.
+    /// Reports a trait not met, at `at`, with the chain of what asked for it and the bound
+    /// that did first, `bound_at`, where one did.
     pub(crate) fn unmet(
         &mut self,
         unmet: Unmet,
@@ -667,17 +663,14 @@ impl Resolver<'_> {
         bound_at: Option<Location>,
     ) -> Reported {
         let start = index::from_usize(self.program.unmet_chains.len());
-        for block in unmet.chain {
-            let shown = self.header_at(block);
-            self.program.unmet_chains.push(shown);
-        }
+        self.program.unmet_chains.extend(unmet.chain);
         self.error(SemaError::Unmet {
             goal: unmet.goal,
             at,
             bound_at,
             chain_start: start,
             chain_end: index::from_usize(self.program.unmet_chains.len()),
-            is_too_deep: unmet.is_too_deep,
+            why: unmet.why,
         })
     }
 
@@ -718,11 +711,11 @@ impl Resolver<'_> {
                 continue;
             }
             if !self.program.has_default(item) {
-                let at = self.header_at(block);
+                let at = self.program.header_location(block);
                 let declared = item;
                 self.error(SemaError::ImplItemMissing { at, declared });
             } else if self.program.impl_generics[block].is_empty() {
-                let at = self.header_at(block);
+                let at = self.program.header_location(block);
                 let args = header.args;
                 self.program
                     .defaults_taken
@@ -858,9 +851,68 @@ impl Resolver<'_> {
     fn unsized_impl(&mut self, block: ImplId, header: TraitRef) {
         let ty = self.program.self_arg(header);
         if self.self_marks(header.def).sizing == Sizing::Sized && self.program.is_unsized(ty) {
-            let at = self.header_at(block);
+            let at = self.program.header_location(block);
             let trait_at = self.program.def_location(header.def);
             self.error(SemaError::ImplUnsized { ty, at, trait_at });
+        }
+    }
+
+    /// Holds an impl of `Send` or `Sync`, `is_thread`, to be an `unsafe impl` of a struct or an
+    /// enum, in a package that allows unsafe code: what holds a pointer promises what no check
+    /// finds. Any other impl is no `unsafe` one.
+    fn impl_safety(&mut self, block: ImplId, header: TraitRef, is_thread: bool) {
+        let ImplBlock { module, of, .. } = self.program.impls[block];
+        let ImplOf::Trait { safety, .. } = of else {
+            unreachable!("the block is an impl of a trait");
+        };
+        let at = self.program.header_location(block);
+        let ty = self.program.self_arg(header);
+        let error = match (is_thread, safety) {
+            (false, Safety::Safe) => return,
+            (false, Safety::Unsafe) => SemaError::ImplUnsafe { at },
+            (true, Safety::Safe) => SemaError::ThreadImplSafe {
+                trait_def: header.def,
+                at,
+            },
+            (true, Safety::Unsafe) => {
+                if !matches!(self.program.types[ty], TyKind::Adt { .. }) {
+                    SemaError::ThreadImplOfBuiltin { ty, at }
+                } else if self.program.is_unsafe_refused(module) {
+                    SemaError::UnsafeRefused { at }
+                } else {
+                    return;
+                }
+            }
+        };
+        self.error(error);
+    }
+
+    /// Holds an impl of an effect made for sharing between threads to be of a type that is
+    /// `Sync`.
+    fn shared_effect_impl(&mut self, block: ImplId, header: TraitRef) {
+        let effect = header.def;
+        if !self.program.is_effect(effect) {
+            return;
+        }
+        let operations = self.program.trait_items.iter();
+        let operations: Vec<DefId> = operations
+            .filter(|&(&(owner, _), _)| owner == effect)
+            .map(|(_, &def)| def)
+            .collect();
+        for def in operations {
+            if self.signature(def).is_err() {
+                return;
+            }
+        }
+        let ty = self.program.self_arg(header);
+        let env = self.program.impl_bounds[block].clone();
+        if self.program.is_shared_effect(effect)
+            && let Some(goal) = self.program.thread_goal(ThreadTrait::Sync, ty)
+            && let Err(mut unmet) = self.program.solve(goal, env)
+        {
+            unmet.chain.insert(0, Step::Shared(effect));
+            let at = self.program.header_location(block);
+            self.unmet(unmet, at, None);
         }
     }
 
@@ -872,7 +924,7 @@ impl Resolver<'_> {
         if self.self_marks(header.def).closing == Closing::Dropped
             && self.program.is_must_close(self_ty)
         {
-            let at = self.header_at(block);
+            let at = self.program.header_location(block);
             let trait_at = self.program.def_location(header.def);
             self.error(SemaError::ImplMustClose {
                 ty: self_ty,
@@ -902,7 +954,7 @@ impl Resolver<'_> {
     /// impl's bounds `env` hold.
     fn copy_impl(&mut self, block: ImplId, header: TraitRef, env: Range<u32>) {
         let self_ty = self.program.self_arg(header);
-        let at = self.header_at(block);
+        let at = self.program.header_location(block);
         let TyKind::Adt { def, .. } = self.program.types[self_ty] else {
             self.error(SemaError::CopyOfBuiltin { ty: self_ty, at });
             return;

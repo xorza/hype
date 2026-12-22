@@ -1,0 +1,10 @@
+//- package
+name = "corpus.err_threads_safe"
+//- main
+// A package that allows no unsafe code states neither.
+@lang(send)
+trait Send { }
+
+struct Handle { at: *mut u8 }
+
+unsafe impl Send for Handle { }

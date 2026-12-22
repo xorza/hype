@@ -7,6 +7,7 @@ dependencies = (std: (path: "../library/std"))
 // text is printed once it is whole.
 use std.alloc.Heap
 use std.io_error.IoError
+use std.marker.Sync
 use std.out.Out
 use std.string.String
 
@@ -22,6 +23,9 @@ fn warn() uses dyn Out {
 }
 
 struct Buffer { text: *mut String }
+
+// This program has one thread.
+unsafe impl Sync for Buffer { }
 
 impl Out for Buffer {
     fn write(self: &Self, text: &Str) -> Result[(), IoError] {
