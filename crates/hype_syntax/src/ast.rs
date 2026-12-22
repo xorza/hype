@@ -103,6 +103,15 @@ impl Ast {
         &self.lists[list]
     }
 
+    /// Appends the nodes `id` holds itself, in the order its fields are declared.
+    pub fn children(&self, id: NodeId, out: &mut Vec<NodeId>) {
+        self.node(id).fields(|_, shown| match shown {
+            Shown::Node(child) => out.extend(child),
+            Shown::List(list) => out.extend_from_slice(self.list(list)),
+            Shown::Token(_) | Shown::Tag(_) => {}
+        });
+    }
+
     /// The first and the last token of a node.
     pub fn token_range(&self, id: NodeId) -> (TokenId, TokenId) {
         let slot = index::to_usize(id.index());

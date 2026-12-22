@@ -25,11 +25,6 @@ fn itself() -> i32 {
     AGAIN
 }
 
-fn generic[T](value: T) -> T {
-    comptime N = 1_i32
-    value.move()
-}
-
 fn locals() {
     let x = 1_i32
     comptime Y = x + 1

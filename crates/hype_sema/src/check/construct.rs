@@ -5,7 +5,7 @@ use core::mem;
 use hype_collections::{IdList, index};
 use hype_syntax::{IntType, Node, NodeId, NodeList, TokenId, Visibility};
 
-use crate::check::{Checker, Expect, FieldsOf, Written};
+use crate::check::{Checker, Expect, FieldName, FieldsOf, Written};
 use crate::hir::{Expr, ExprId};
 use crate::program::def::DefId;
 use crate::program::error::{ArgOf, FieldsOwner, SemaError};
@@ -253,8 +253,12 @@ impl Checker<'_> {
     }
 
     /// The position of the field named at `name` in a struct, a variant or a tuple.
-    pub(super) fn field_position(&mut self, of: FieldsOf, name: TokenId) -> Result<u32, Reported> {
-        let symbol = self.names.symbol(name);
+    pub(super) fn field_position(
+        &mut self,
+        of: FieldsOf,
+        name: FieldName,
+    ) -> Result<u32, Reported> {
+        let FieldName { symbol, at } = name;
         let (found, owner) = match of {
             FieldsOf::Struct { def, .. } => return self.field_index(def, name),
             FieldsOf::Variant { ty, variant } => {
@@ -282,8 +286,11 @@ impl Checker<'_> {
         if let Some(found) = found {
             return Ok(index::from_usize(found));
         }
-        let (of, at) = (owner, self.names.at_token(name));
-        Err(self.names.error(SemaError::NoField { of, at }))
+        Err(self.names.error(SemaError::NoField {
+            of: owner,
+            name: symbol,
+            at,
+        }))
     }
 
     /// The type of the field at a position of a struct, a variant or a tuple, which the
@@ -293,7 +300,7 @@ impl Checker<'_> {
         &mut self,
         of: FieldsOf,
         field: u32,
-        name: TokenId,
+        name: FieldName,
     ) -> Result<TyId, Reported> {
         match of {
             FieldsOf::Struct { def, args } => self.field_ty(def, args, field, name),
@@ -310,15 +317,18 @@ impl Checker<'_> {
     }
 
     /// The position in a struct of the field named at `name`.
-    pub(super) fn field_index(&mut self, owner: DefId, name: TokenId) -> Result<u32, Reported> {
+    fn field_index(&mut self, owner: DefId, name: FieldName) -> Result<u32, Reported> {
         self.names.struct_fields(owner)?;
-        let symbol = self.names.symbol(name);
+        let FieldName { symbol, at } = name;
         if let Some(&field) = self.names.program.field_indices.get(&(owner, symbol)) {
             return Ok(field);
         }
         let of = FieldsOwner::Def(owner);
-        let at = self.names.at_token(name);
-        Err(self.names.error(SemaError::NoField { of, at }))
+        Err(self.names.error(SemaError::NoField {
+            of,
+            name: symbol,
+            at,
+        }))
     }
 
     /// The type of a field of the struct `owner` with the arguments `args`, which the module
@@ -328,7 +338,7 @@ impl Checker<'_> {
         owner: DefId,
         args: ArgsId,
         field: u32,
-        name: TokenId,
+        name: FieldName,
     ) -> Result<TyId, Reported> {
         let fields = self.names.struct_fields(owner)?;
         let program = &*self.names.program;
@@ -337,7 +347,7 @@ impl Checker<'_> {
             && program.defs[owner].module != self.names.module()
         {
             let declared = program.field_location(owner, &field);
-            let at = self.names.at_token(name);
+            let at = name.at;
             return Err(self.names.error(SemaError::Private { at, declared }));
         }
         Ok(self.declared(field.ty, args))
@@ -436,6 +446,7 @@ impl Checker<'_> {
                 is_labeled = false;
                 continue;
             };
+            let name = self.field_name(name);
             let Ok(field) = self.field_position(of, name) else {
                 self.expr(value, Expect::Type(self.error));
                 continue;
@@ -446,7 +457,7 @@ impl Checker<'_> {
                 &mut self.set_fields[set_mark + index::to_usize(field)],
                 true,
             ) {
-                let at = self.names.at_token(name);
+                let at = name.at;
                 self.names.error(SemaError::SetTwice { at });
                 continue;
             }

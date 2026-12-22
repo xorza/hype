@@ -4,7 +4,7 @@ use alloc::vec::Vec;
 
 use hype_syntax::{Mutability, Node, NodeId, NodeList, Visibility};
 
-use crate::check::{Checker, Expect, Matched};
+use crate::check::{Checker, Expect, LoopFrame, Matched};
 use crate::hir::{Expr, ExprId, Pat, PatId};
 use crate::program::error::{ClosureExit, SemaError};
 use crate::program::ty::{TyId, TyKind};
@@ -227,20 +227,27 @@ impl Checker<'_> {
 
     /// The body of a loop, and whether a `break` leaves the loop.
     pub(super) fn loop_body(&mut self, body: NodeId) -> (ExprId, bool) {
-        self.loops.push(false);
+        self.loops.push(LoopFrame::Runs { has_break: false });
         let body = self.expr(body, Expect::Discard);
-        let has_break = self.loops.pop().expect("pushed above");
+        let Some(LoopFrame::Runs { has_break }) = self.loops.pop() else {
+            unreachable!("pushed above");
+        };
         (body, has_break)
     }
 
     /// A `break` or a `continue`.
     pub(super) fn jump(&mut self, jump: Expr, node: NodeId) -> ExprId {
         self.jump_from_defer(1, node);
-        if let Some(has_break) = self.loops.last_mut() {
-            *has_break |= jump == Expr::Break;
-        } else {
-            let at = self.names.at(node);
-            self.names.error(SemaError::OutsideLoop { at });
+        match self.loops.last_mut() {
+            Some(LoopFrame::Runs { has_break }) => *has_break |= jump == Expr::Break,
+            Some(LoopFrame::Unrolled) => {
+                let at = self.names.at(node);
+                self.names.error(SemaError::LeaveUnrolled { at });
+            }
+            None => {
+                let at = self.names.at(node);
+                self.names.error(SemaError::OutsideLoop { at });
+            }
         }
         self.push(jump, self.never, node)
     }

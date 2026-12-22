@@ -1,0 +1,120 @@
+struct Vec2 { x: f32, y: f32 }
+enum Shape { Dot, Circle { r: f32 } }
+
+fn total[T](x: &T) -> i32 {
+    mut sum = 0_i32
+    comptime for f in T.fields { sum += x.get(f) }
+    sum
+}
+fn outer[T](x: &T) -> i32 { total(x) }
+
+fn jumps[T]() {
+    loop {
+        comptime for f in T.fields { break }
+        comptime for v in T.variants { continue }
+        comptime for f in T.fields {
+            loop { break }
+            continue
+        }
+    }
+}
+
+fn forms[T](x: &T) {
+    comptime for f in T.nothing { }
+    comptime for f in x { }
+    comptime for f in T { }
+    comptime for Some in T.fields { }
+    comptime for (a, b) in T.fields { }
+    comptime Of = T.fields
+    comptime of = Of.len
+    comptime for f in Of {
+        comptime for g in f.type.fields { }
+        let a = f.what
+        let b = f
+        let c: f.name = 3
+        let d: f.type[i32] = 3
+        let e = x.field(x)
+        let g = x.field("none")
+        let h = x.field(f.name)
+        comptime name = f.name
+        let i = x.field(name)
+        let name = "x"
+        let j = x.field(name)
+        let k = x.get(T)
+    }
+}
+fn of_enum[E]() {
+    comptime for v in E.variants { let a = v.type }
+    comptime for f in E.fields { }
+}
+fn mix[T, U](a: &T, b: &U) {
+    comptime for f in T.fields { let a = b.get(f) }
+}
+
+// What a result or a parameter holds of a type parameter comes from values of that type.
+fn pick[T, U](a: T, b: U) -> T {
+    comptime if T.is_number { a } else { b }
+}
+fn keep[T](to: &mut T, from: T) {
+    comptime if T.is_number { } else { *to = from }
+}
+fn keep_other[T, U](to: &mut T, from: U) {
+    comptime if T.is_number { } else { *to = from }
+}
+fn given[T](f: &fn() -> T) -> T {
+    comptime if T.is_number { f() } else { f() }
+}
+
+// Never called, so never checked.
+fn unused[T](x: T) -> i32 { T.name }
+
+fn circle[T]() -> i32 {
+    comptime N = circle[T]()
+    N
+}
+
+// Nothing is read of a type that is no parameter, nor of a value.
+fn concrete(x: &Vec2) {
+    comptime for f in Vec2.fields { }
+    comptime for f in x.fields { }
+}
+
+fn main() {
+    let v = Vec2(x: 1.0, y: 2.0)
+    outer(&v).drop()
+    outer(&(a: 1_i32, b: 2_i32)).drop()
+    total(&v).drop()
+    jumps[Vec2]()
+    forms(&v)
+    of_enum[Shape]()
+    mix(&v, &(a: 1_i32))
+    pick("a", "b").drop()
+    mut t = "x"
+    keep(&mut t, "a")
+    keep_other(&mut t, "a")
+    given(|| "a").drop()
+    given(|| 1_i32).drop()
+    circle[i32]().drop()
+}
+//- shapes
+pub struct Shut { pub open: i32, own: i32, held: Held }
+pub struct Held { pub n: i32 }
+pub fn shut() -> Shut { Shut(open: 1, own: 2, held: Held(n: 3)) }
+//- private
+use shapes.shut
+
+fn set[T](x: &mut T, y: T) {
+    comptime for f in T.fields { x.get(f) = y.get(f).move() }
+}
+fn by_name[T](x: &T) {
+    comptime for f in T.fields { let a = x.field(f.name) }
+}
+fn read[T](x: &T) {
+    comptime for f in T.fields { let a = &x.get(f) }
+}
+fn all() {
+    mut a = shut()
+    set(&mut a, shut())
+    by_name(&a)
+    read(&a)
+}

@@ -1,5 +1,5 @@
 use alloc::format;
-use alloc::string::{String, ToString};
+use alloc::string::String;
 use alloc::vec;
 use alloc::vec::Vec;
 
@@ -469,6 +469,7 @@ pub(crate) enum SemaError {
     /// `at` is the field's name.
     NoField {
         of: FieldsOwner,
+        name: Symbol,
         at: Location,
     },
     /// A struct, tuple or variant value or pattern that leaves a field out. `at` is the
@@ -546,6 +547,40 @@ pub(crate) enum SemaError {
         at: Location,
     },
     UnusedResult {
+        at: Location,
+    },
+    /// A `break` or a `continue` in a `comptime for`, and in no loop inside it.
+    LeaveUnrolled {
+        at: Location,
+    },
+    /// A `comptime for` over something else than the fields or the variants of a type.
+    ComptimeFor {
+        at: Location,
+    },
+    /// A `comptime for` whose turns are more, with those of the body's loops before it, than
+    /// a body is unrolled to.
+    TooManyTurns {
+        max: u32,
+        at: Location,
+    },
+    /// The fields of an enum, `ty`, asked at `at`.
+    FieldsOfEnum {
+        ty: TyId,
+        at: Location,
+    },
+    /// The name at `at`, read of a `what`, which has nothing of the name.
+    NoReflection {
+        what: Reflecting,
+        at: Location,
+    },
+    /// `x.get(f)`, at `at`, where `f` is a field of `of`, and `x` a `found`.
+    GetOfOther {
+        of: TyId,
+        found: TyId,
+        at: Location,
+    },
+    /// `x.field(name)` with a name known only as the program runs.
+    FieldNameUnknown {
         at: Location,
     },
     /// A `break` or a `continue` outside every loop.
@@ -1061,6 +1096,8 @@ pub(crate) enum ResultRule {
     /// What an impl gives for the associated type its trait's function gives, which a caller
     /// that knows the trait alone sees no reference in: what `self` refers to.
     Assoc,
+    /// A part of a type parameter's type, in one instance: the values given of the type.
+    Param,
     /// An operation's of an effect: its other reference parameters.
     Operation,
     /// One with nothing to depend on: the program's constant data.
@@ -1249,6 +1286,14 @@ impl FallibleForm {
             Self::IfLet => "`if let`",
         }
     }
+}
+
+/// What a program reads something of as it is compiled.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Reflecting {
+    Type,
+    Field,
+    Variant,
 }
 
 /// A kind of thing a place takes.
@@ -1946,8 +1991,8 @@ impl SemaError {
                 let message = format!("`{}` was moved, and holds no value here", text(moved));
                 (message, at)
             }
-            Self::NoField { of, at } => (
-                format!("{} has no field `{}`", of.phrase(program), text(at)),
+            Self::NoField { of, name, at } => (
+                format!("{} has no field `{}`", of.phrase(program), symbol(name)),
                 at,
             ),
             Self::MissingField { name, at } => {
@@ -2123,6 +2168,65 @@ impl SemaError {
                 String::from("this value is not used: `.drop()` discards it"),
                 at,
             ),
+            Self::LeaveUnrolled { at } => (
+                format!(
+                    "`{}` does not leave a `comptime for`, which is unrolled as the program is \
+                     compiled",
+                    text(at)
+                ),
+                at,
+            ),
+            Self::ComptimeFor { at } => (
+                String::from(
+                    "a `comptime for` goes through the `fields` or the `variants` of a type",
+                ),
+                at,
+            ),
+            Self::TooManyTurns { max, at } => (
+                format!("the `comptime for` loops of one body take more than {max} turns"),
+                at,
+            ),
+            Self::FieldsOfEnum { ty, at } => (
+                format!(
+                    "`{}` is an enum: which fields a value of it has, its variant says",
+                    program.ty_name(ty)
+                ),
+                at,
+            ),
+            Self::NoReflection { what, at } => (
+                format!(
+                    "{} has no `{}`: {}",
+                    match what {
+                        Reflecting::Type => "a type",
+                        Reflecting::Field => "a field of a type",
+                        Reflecting::Variant => "a variant of a type",
+                    },
+                    text(at),
+                    match what {
+                        Reflecting::Type => {
+                            "`name`, `fields`, `variants`, `is_copy` and `is_number` are read of one"
+                        }
+                        Reflecting::Field => "`name` and `type` are read of one",
+                        Reflecting::Variant => "`name` is read of one",
+                    }
+                ),
+                at,
+            ),
+            Self::GetOfOther { of, found, at } => (
+                format!(
+                    "this reads a field of `{}`, and the value is {}: `field` reads one by its \
+                     name",
+                    program.ty_name(of),
+                    program.ty_phrase(found)
+                ),
+                at,
+            ),
+            Self::FieldNameUnknown { at } => (
+                String::from(
+                    "`field` takes a name known as the program is compiled, as a field's `name`",
+                ),
+                at,
+            ),
             Self::OutsideLoop { at } => (format!("`{}` is outside a loop", text(at)), at),
             Self::UnsafeRefused { at } => (
                 String::from(
@@ -2280,6 +2384,10 @@ impl SemaError {
                     ResultRule::Assoc => {
                         "a trait's associated type depends on what `self` \
                          refers to"
+                    }
+                    ResultRule::Param => {
+                        "what a result holds of a type parameter comes from the values given of \
+                         that type"
                     }
                     ResultRule::Operation => {
                         "an operation's result depends on its other reference parameters"
@@ -2539,33 +2647,13 @@ impl SemaError {
             }
             Self::GenericMain { at } => (String::from("`main` takes no generic parameters"), at),
             Self::InstanceTooDeep { instance } => {
-                let made = |instance: InstanceId| {
-                    program
-                        .item_name(program.instances[instance].def)
-                        .to_string()
-                };
-                // The calls on the way to it from where the first instance is made, each
-                // once: a function that makes a new instance of itself calls from one place.
-                let mut chain = Vec::new();
-                let mut at = instance;
-                while let Some(caller) = program.callers.get(&at) {
-                    chain.push((caller.at, made(at)));
-                    at = caller.instance;
-                }
-                let at = chain[0].0;
-                chain.reverse();
-                for (nth, (call, callee)) in chain.iter().enumerate() {
-                    if chain[..nth].iter().all(|(seen, _)| seen != call) {
-                        notes.push(Note {
-                            message: format!("an instance of `{callee}` is made here"),
-                            location: Some(*call),
-                        });
-                    }
-                }
+                program.note_callers(instance, &mut notes);
+                let caller = program.callers.get(&instance);
+                let at = caller.expect("an instance too deep is called").at;
                 let message = format!(
                     "this call makes an instance of `{}` deeper than the {} instances a program \
                      may make inside one another",
-                    made(instance),
+                    program.item_name(program.instances[instance].def),
                     Program::INSTANCE_DEPTH_MAX,
                 );
                 (message, at)

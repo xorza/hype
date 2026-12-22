@@ -154,7 +154,11 @@ impl Program {
     }
 
     pub(crate) fn variant_name(&self, ty: TyId, variant: u32) -> &str {
-        &self.symbols[self.variants_of(ty)[index::to_usize(variant)].name]
+        &self.symbols[self.variant_symbol(ty, variant)]
+    }
+
+    pub(crate) fn variant_symbol(&self, ty: TyId, variant: u32) -> Symbol {
+        self.variants_of(ty)[index::to_usize(variant)].name
     }
 
     /// Whether a type is an enum.

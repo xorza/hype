@@ -33,6 +33,7 @@ use crate::program::ty::{Arg, ArgsId, FnTy, TyId, TyKind};
 
 mod assoc_regions;
 mod effects;
+mod instance;
 mod regions;
 
 type LoanId = Id<Loan>;
@@ -562,7 +563,7 @@ impl<'a> Borrowck<'a> {
                 // nor than the closure.
                 let mut params = mem::take(&mut self.params);
                 params.clear();
-                Self::params_given(program, declared, &mut params);
+                program.params_given(declared, &mut |param| params.push(param));
                 for &param in &params {
                     let group = &self.groups[index::to_usize(param)].regions;
                     for nth in 0..regions.len() {
@@ -652,15 +653,6 @@ impl<'a> Borrowck<'a> {
         self.variances = variances;
     }
 
-    /// The position of each generic parameter in the result of a `fn` a type is, or refers to.
-    fn params_given(program: &Program, ty: TyId, params: &mut Vec<u32>) {
-        match program.types[ty] {
-            TyKind::Fn(FnTy { ret, .. }) => program.params_in(ret, &mut |param| params.push(param)),
-            TyKind::Ref { pointee, .. } => Self::params_given(program, pointee, params),
-            _ => {}
-        }
-    }
-
     /// The regions of a parameter of the type `ty`, whose regions are `regions`, that a
     /// result depends on as `source` says.
     fn source_regions(
@@ -697,8 +689,12 @@ impl<'a> Borrowck<'a> {
                 known[slot].insert(self.regions.nth(regions, outer));
             });
         }
+        self.known_by_params(&mut known);
         let sources = &program.result_sources[self.signature.result_from];
         for (nth, region) in (0..).zip(self.regions.iter(self.regions.of_local(Mir::RESULT))) {
+            if self.is_of_param(nth) {
+                continue;
+            }
             let sources = self.hidden_sources(nth).unwrap_or(sources);
             for &source in sources {
                 let param = Mir::param(source.param());
@@ -802,7 +798,11 @@ impl<'a> Borrowck<'a> {
     /// impl whose trait's own signature does not write it: it is of what the impl gives for an
     /// associated type or a parameter.
     fn hidden_sources(&self, position: u32) -> Option<&'a [ResultSource]> {
-        let &ImplResult { declared, from } = self.program.impl_results.get(&self.def)?;
+        let def = self
+            .program
+            .specialized(self.def)
+            .map_or(self.def, |instance| instance.def);
+        let &ImplResult { declared, from } = self.program.impl_results.get(&def)?;
         let mut next = 0;
         let mut is_hidden = false;
         let ret = self.signature.ret;
@@ -822,6 +822,9 @@ impl<'a> Borrowck<'a> {
         let results = self.regions.of_local(Mir::RESULT);
         let position = (0..results.len()).find(|&nth| self.regions.nth(results, nth) == short);
         let position = position.expect("a region of the result");
+        if self.is_of_param(position) {
+            return ResultRule::Param;
+        }
         if self.hidden_sources(position).is_some() {
             return ResultRule::Assoc;
         }

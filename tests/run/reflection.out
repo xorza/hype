@@ -1,0 +1,38 @@
+Player
+hp
+i32
+pos
+Vec2
+x
+f32
+y
+f32
+name
+&Str
+a number
+5
+100
+false
+Sums sums
+its own
+the bound's
+Dot
+Circle
+true
+false
+true
+false
+Tower
+Tower
+a: u8
+b: &Str
+u8
+&Str 1
+true
+a: &Str
+b: u8
+&Str
+u8 1
+true
+1
+--- status 0

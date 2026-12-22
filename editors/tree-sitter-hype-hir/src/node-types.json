@@ -585,6 +585,10 @@
       "required": false,
       "types": [
         {
+          "type": "args",
+          "named": true
+        },
+        {
           "type": "captures",
           "named": true
         },

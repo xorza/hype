@@ -2052,12 +2052,6 @@ The batches follow what each stands on, and three things come before their first
 
 ## Batch 16: Reflection
 
-- [ ] `comptime for`: the loop is unrolled, to a bound on its turns set with this item. Tests:
-  the `Hir` of a loop over three fields; a loop past the bound.
-- [ ] Reflection: `Type` values, `T.name`, `T.fields`, `T.variants`, `T.is_copy`,
-  `T.is_number`, `x.get(f)`, `x.field(name)`. Such a function is checked for each instance,
-  through `BodyKey::Instance`, and its error names the instance. Tests: `DESIGN.md`'s `debug`
-  and `show` on a struct and on a number; a field's type that fails inside the loop.
 - [ ] Derived types: `comptime for` and `comptime if` in a struct's body, a field's name an
   expression. Tests: the exact fields and layout of `Columns[Player]` and `Networked[Player]`.
 - [ ] `@derive` over defaults that reflect, `Eq` and `Show` in `std`; markers, `f.has(X)` and
@@ -3313,3 +3307,24 @@ Taken while the plan was carried out; each stays when its item is deleted.
   destructor declares no effect, and the case shows the order the values end in.
 - **Batch 15, a corpus runs its cases side by side**, a thread for each core, since each case now
   compiles the library with it: `hype_corpus`'s `side_by_side`, which the mutants' test shares.
+- **Batch 16, the body of a function that reflects is checked for each instance**, as a definition of
+  its own with no generic parameters, and its signature where it is declared: what a branch or a
+  turn holds is known only with the type. As Zig checks a
+  [generic function](https://ziglang.org/documentation/master/#Generic-Data-Structures). It is one
+  whose body names a parameter in a reflection or a `comptime`; a `comptime` that names none leaves
+  the body checked once. Its error names the instance and the calls on the way, and is told once.
+- **Batch 16, the loops of a body are unrolled to at most 10 000 turns**, counted across them, as Zig
+  bounds compile-time loops by
+  [`@setEvalBranchQuota`](https://ziglang.org/documentation/master/#setEvalBranchQuota). `break` and
+  `continue` do not leave a `comptime for`: which turns there are would hang on a value of the run.
+- **Batch 16, a bound's method comes before the type's own in an instance**, so asking `T.is_copy`
+  in a body does not change what `x.show()` calls there.
+- **Batch 16, `x.get(f)` of a field private to another module is behind a `&`**: `DESIGN.md`'s `debug`
+  shows any value, and no reflection breaks what a module holds of its fields. Refused: the field
+  in full, which passes the module by, as Zig has no private field; and an error, with which nothing
+  shows a type of another package.
+- **Batch 16, a reflecting function whose `fn` parameter gives a `T` takes no reference for it yet**:
+  what the closure gives says nothing of how long it lives, where the body sees the reference.
+- **Batch 16, `Eq` holds for a text, a slice and a reference to what has it**, compared by what they
+  refer to, as Rust's [`PartialEq`](https://doc.rust-lang.org/std/cmp/trait.PartialEq.html) has it: a
+  field's `name` is compared as the program is compiled, and a derived `Eq` meets each.

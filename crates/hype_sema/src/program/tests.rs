@@ -722,6 +722,33 @@ comptime ONE = 1_i32
     );
 }
 
+#[test]
+fn a_comptime_for_is_unrolled_within_its_turns() {
+    // Two fields, and inside each turn the two again: 2 + 2 * 2 turns.
+    let main = "struct Pair { a: i32, b: i32 }
+fn both[T]() {
+    comptime for f in T.fields {
+        comptime for g in T.fields { }
+    }
+}
+fn main() { both[Pair]() }";
+    let turns = |turn_count_max| Limits {
+        turn_count_max,
+        ..Limits::RUN
+    };
+    assert_eq!(checked_within(main, turns(6)).diagnostics(), []);
+    assert_eq!(
+        rendered(&checked_within(main, turns(5))),
+        "src/main.hype:4:27: error: the `comptime for` loops of one body take more than 5 turns
+        comptime for g in T.fields { }
+                          ^^^^^^^^
+src/main.hype:7:13: note: found in the instance `both[Pair]`
+fn main() { both[Pair]() }
+            ^^^^^^^^^^^^
+"
+    );
+}
+
 const PAIRS: &str = "struct Pair[A, B] { first: A, second: B }
 fn pair[A, B](first: A, second: B) -> Pair[A, B] {
     Pair(first: first.move(), second: second.move())

@@ -11,7 +11,7 @@ use hype_syntax::{
     Asyncness, Capture as Written, Mutability, Node, NodeId, NodeList, Passing, Safety, Visibility,
 };
 
-use crate::check::{Checker, Expect, Question, Reach};
+use crate::check::{Checker, Expect, LoopFrame, Question, Reach};
 use crate::hir::{
     Binding, BindingId, Borrow, Capture, CaptureBy, ClosureBody, Env, Expr, ExprId, Role,
 };
@@ -664,6 +664,6 @@ impl Checker<'_> {
 /// What the body around a closure holds that its own body starts over.
 #[derive(Debug)]
 pub(super) struct Saved {
-    loops: Vec<bool>,
+    loops: Vec<LoopFrame>,
     defer_loops: Option<usize>,
 }

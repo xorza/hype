@@ -437,6 +437,7 @@ impl Checker<'_> {
                 is_labeled = false;
                 continue;
             };
+            let name = self.field_name(name);
             let Ok(position) = self.field_position(of, name) else {
                 self.pattern(pattern, self.error);
                 is_whole = false;
@@ -450,7 +451,7 @@ impl Checker<'_> {
             let pat = self.pattern(pattern, field_ty.unwrap_or(self.error));
             let slot = &mut self.pat_slots[slots + index::to_usize(position)];
             if slot.replace(pat).is_some() {
-                let at = self.names.at_token(name);
+                let at = name.at;
                 self.names.error(SemaError::SetTwice { at });
                 is_whole = false;
             }

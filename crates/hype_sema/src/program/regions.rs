@@ -185,6 +185,15 @@ impl Program {
         self.params_at(ty, false, &mut |param, _| each(param));
     }
 
+    /// Each generic parameter in the result of a `fn` a type is, or refers to, by its position.
+    pub(crate) fn params_given(&self, ty: TyId, each: &mut impl FnMut(u32)) {
+        match self.types[ty] {
+            TyKind::Fn(FnTy { ret, .. }) => self.params_in(ret, each),
+            TyKind::Ref { pointee, .. } => self.params_given(pointee, each),
+            _ => {}
+        }
+    }
+
     /// Each generic parameter a type holds, and whether it stands behind a `&`: in the type, or
     /// as the whole type does, `is_lent`.
     fn params_at(&self, ty: TyId, is_lent: bool, each: &mut impl FnMut(u32, bool)) {

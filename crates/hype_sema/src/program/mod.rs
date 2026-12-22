@@ -1,3 +1,4 @@
+use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 use core::fmt;
@@ -7,7 +8,7 @@ use core::ops::Range;
 use hype_collections::{
     Id, IndexMap, Interner, SideTable, SliceInterner, StrInterner, Table, index,
 };
-use hype_source::{Diagnostic, FileId, Location, Place, SourceFile};
+use hype_source::{Diagnostic, FileId, Location, Note, Place, SourceFile};
 use hype_syntax::{Ast, BitWidth, IntType, Mutability, Node, NodeId, Signedness, TokenId};
 use hype_target::Target;
 
@@ -35,6 +36,7 @@ use crate::program::package::{Package, PackageId, Symbol};
 use crate::program::reported::Reported;
 use crate::program::signature::{Arity, ImplResult, ResultSource, Signature};
 use crate::program::solve::{Source, Unmet};
+use crate::program::specialize::InstanceErrors;
 use crate::program::trait_ref::{Bound, TraitRef};
 use crate::program::ty::{Arg, ArgsId, AssocTy, DynTy, FnTy, TupleField, TyId, TyKind, TysId};
 use crate::program::variant::Variant;
@@ -72,11 +74,13 @@ pub(crate) mod names;
 pub(crate) mod ownership;
 pub(crate) mod package;
 pub(crate) mod package_name;
+pub(crate) mod reflected;
 mod regions;
 pub(crate) mod reported;
 pub(crate) mod second_word;
 pub(crate) mod signature;
 pub(crate) mod solve;
+mod specialize;
 mod subst;
 pub(crate) mod trait_ref;
 pub(crate) mod ty;
@@ -194,6 +198,11 @@ pub struct Program {
     pub(crate) generic_mirs: IndexMap<DefId, Mir>,
     /// What each instance of a generic function with a body states, its arguments put in.
     pub(crate) instance_signatures: IndexMap<InstanceId, Signature>,
+    /// The definition whose body is each instance's of a function that reflects, made as the
+    /// instance is checked.
+    pub(crate) specializations: IndexMap<InstanceId, DefId>,
+    /// The instance each of those definitions, and each comptime value in one, is of.
+    pub(crate) specialized: IndexMap<DefId, InstanceId>,
     /// The table of each type a body that runs makes a `dyn` of, each one's instances a run
     /// of `vtable_slots`, in the order of `vtable_runs`.
     pub(crate) vtables: Interner<VTable>,
@@ -231,6 +240,8 @@ pub struct Program {
     pub(crate) hir_dump: Option<String>,
     /// What is wrong with the program beyond its syntax, which each tree holds.
     pub(crate) errors: Vec<SemaError>,
+    /// The errors of each instance that has any, one inside another before it.
+    pub(crate) instance_errors: Vec<InstanceErrors>,
     is_checked: bool,
 }
 
@@ -241,6 +252,8 @@ pub(crate) struct Limits {
     pub(crate) instance_count_max: usize,
     /// How many steps of the interpreter one comptime value takes at most.
     pub(crate) fuel: u64,
+    /// How many turns the `comptime for` loops of one body are unrolled to at most.
+    pub(crate) turn_count_max: u32,
 }
 
 impl Limits {
@@ -249,6 +262,7 @@ impl Limits {
     pub(crate) const RUN: Self = Self {
         instance_count_max: Program::INSTANCE_COUNT_MAX,
         fuel: 100_000_000,
+        turn_count_max: 10_000,
     };
 }
 
@@ -316,6 +330,8 @@ impl Program {
             mirs: IndexMap::default(),
             generic_mirs: IndexMap::default(),
             instance_signatures: IndexMap::default(),
+            specializations: IndexMap::default(),
+            specialized: IndexMap::default(),
             vtables: Interner::default(),
             vtable_runs: Vec::new(),
             vtable_slots: Vec::new(),
@@ -333,6 +349,7 @@ impl Program {
             limits: Limits::default(),
             hir_dump: None,
             errors: Vec::new(),
+            instance_errors: Vec::new(),
             is_checked: false,
         }
     }
@@ -636,14 +653,69 @@ impl Program {
         for (file, ast) in self.files.ids().zip(&self.asts) {
             diagnostics.extend(ast.errors().iter().map(|error| error.diagnostic(file)));
         }
-        diagnostics.extend(self.errors.iter().map(|error| error.diagnostic(self)));
+        diagnostics.extend(self.errors.iter().enumerate().map(|(nth, error)| {
+            let mut diagnostic = error.diagnostic(self);
+            for of in &self.instance_errors {
+                if of.errors.contains(&nth) {
+                    self.note_instance(of.instance, &mut diagnostic.notes);
+                }
+            }
+            diagnostic
+        }));
         // Stable, so what is equal stays in the order above.
         // What is about a file itself comes before what is in it.
         diagnostics.sort_by_key(|diagnostic| match diagnostic.place {
             Place::File(file) => (file, None),
             Place::Span(Location { file, span }) => (file, Some((span.start(), span.end()))),
         });
-        diagnostics
+        // One body checked for several instances, or a loop's for several turns, is wrong in the
+        // same way in each: it is told once.
+        let mut shown: Vec<Diagnostic> = Vec::with_capacity(diagnostics.len());
+        for diagnostic in diagnostics {
+            let mut same_place = shown
+                .iter()
+                .rev()
+                .take_while(|other| other.place == diagnostic.place);
+            if !same_place.any(|other| other.message == diagnostic.message) {
+                shown.push(diagnostic);
+            }
+        }
+        shown
+    }
+
+    /// Says that what is wrong is so in `instance` alone, and how the program comes to it.
+    fn note_instance(&self, instance: InstanceId, notes: &mut Vec<Note>) {
+        let Instance { def, args } = self.instances[instance];
+        let (name, args) = (self.item_name(def), self.args_text(args));
+        let caller = self.callers.get(&instance);
+        notes.push(Note {
+            message: format!("found in the instance `{name}{args}`"),
+            location: caller.map(|caller| caller.at),
+        });
+        if let Some(caller) = caller {
+            self.note_callers(caller.instance, notes);
+        }
+    }
+
+    /// Adds the calls on the way to an instance, from the one that makes the first instance,
+    /// each place once: a function that makes a new instance of itself calls from one place.
+    pub(crate) fn note_callers(&self, instance: InstanceId, notes: &mut Vec<Note>) {
+        let mut chain = Vec::new();
+        let mut at = instance;
+        while let Some(caller) = self.callers.get(&at) {
+            chain.push((caller.at, at));
+            at = caller.instance;
+        }
+        chain.reverse();
+        for (nth, &(call, made)) in chain.iter().enumerate() {
+            if chain[..nth].iter().all(|&(seen, _)| seen != call) {
+                let name = self.item_name(self.instances[made].def);
+                notes.push(Note {
+                    message: format!("an instance of `{name}` is made here"),
+                    location: Some(call),
+                });
+            }
+        }
     }
 
     /// Appends the body of every function that has one, in the order declared, as the

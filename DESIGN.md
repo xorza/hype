@@ -737,9 +737,12 @@ fn show[T](x: &T) uses impl Out {
 }
 ```
 
-- `comptime for` is unrolled per type, and each iteration is checked with its own field type.
+- `comptime for` goes through the `fields` or the `variants` of a type alone. It is unrolled per type, and each iteration is checked with its own field type. No `break` or `continue` leaves it: which turns there are is settled before the program runs. The loops of one body take at most 10 000 turns, those of a loop inside another counted each time.
+- `T.fields` holds the fields of a struct or a tuple, and none for a type with no fields; asked of an enum it is an error, as its variant says which fields a value has. `T.variants` holds none for a type that is no enum. Each reads the same in the body of a type with `Self`: `Self.fields`.
+- `comptime F = f.type` names a type, and a type is written so wherever one is: `let y: F`, `F.default()`.
+- `x.get(f)` is the field itself, as `x.hp` is, and is lent, set or moved as one. A field private to another module is read through it and no more: what `x.get(f)` gives there stands behind a `&`. `x.field(name)` sees what `x.name` would.
 - The branch that `comptime if` does not choose is not compiled at all.
-- A function that uses reflection is checked when a type is substituted, not where it is declared. Ordinary generics with bounds are still checked at the declaration.
+- A function that uses reflection is checked when a type is substituted, not where it is declared. Ordinary generics with bounds are still checked at the declaration. It is one whose body asks something of a type parameter or computes something of one with `comptime`; its signature is checked where it is declared, as any function's. An error in its body names the types it was found with. A value of a parameter's type has the methods its bounds give before any of the type's own.
 
 ### Derived types
 

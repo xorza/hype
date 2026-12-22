@@ -53,6 +53,7 @@ mod operator;
 mod overload;
 mod pattern;
 mod place;
+mod reflection;
 mod statement;
 mod traits;
 mod usefulness;
@@ -114,8 +115,10 @@ pub(crate) struct Checker<'p> {
     arg_stack: Vec<Arg>,
     /// The operands of `-` in the statement being checked whose type is not stated yet.
     negations: Vec<ExprId>,
-    /// One per loop around the place being checked: whether a `break` leaves it.
-    loops: Vec<bool>,
+    /// The loops around the place being checked, the innermost last.
+    loops: Vec<LoopFrame>,
+    /// How many turns the `comptime for` loops of the body are unrolled to so far.
+    turn_count: u32,
     /// How many `unsafe` blocks are around the place being checked.
     unsafe_depth: u32,
     /// The effects that may be used at the place being checked, the innermost last.
@@ -155,6 +158,15 @@ pub(crate) struct Checker<'p> {
     /// `&Str`, a string literal's.
     text_ref: TyId,
     error: TyId,
+}
+
+/// A loop around the place being checked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LoopFrame {
+    /// One that runs, and whether a `break` leaves it.
+    Runs { has_break: bool },
+    /// A `comptime for`, which is no loop as the program runs.
+    Unrolled,
 }
 
 /// What patterns are held to what they match.
@@ -223,6 +235,13 @@ enum FieldsOf {
     },
     /// A tuple, its type.
     Tuple(TyId),
+}
+
+/// A field's name, and where it is written, or what gives it.
+#[derive(Debug, Clone, Copy)]
+struct FieldName {
+    symbol: Symbol,
+    at: Location,
 }
 
 /// How a place is changed.
@@ -367,6 +386,7 @@ impl<'p> Checker<'p> {
             arg_stack: Vec::new(),
             negations: Vec::new(),
             loops: Vec::new(),
+            turn_count: 0,
             unsafe_depth: 0,
             in_force: Vec::new(),
             function: None,
@@ -530,6 +550,10 @@ impl<'p> Checker<'p> {
             let at = self.names.at(written);
             self.names.error(SemaError::ExternType { at });
         }
+        // The body of one that asks what its parameters are is each instance's own.
+        if self.names.program.reflects(def) {
+            return;
+        }
         if let (DefKind::Fn, Some(body)) = (kind, body) {
             let expect = if signature.ret == self.unit {
                 Expect::Discard
@@ -556,13 +580,16 @@ impl<'p> Checker<'p> {
     }
 
     /// Keeps the `Mir` of `def`, a function or a closure of one: of its one instance where
-    /// it has no generic parameters.
+    /// it has no generic parameters, or of the instance whose body it is.
     fn keep_mir(&mut self, def: DefId, mir: Mir) {
         let program = &mut *self.names.program;
         if program.generics[def].is_empty() {
-            let instance = program.instances.intern(Instance {
-                def,
-                args: Program::NO_ARGS,
+            let instance = program.specialized.get(&def).copied();
+            let instance = instance.unwrap_or_else(|| {
+                program.instances.intern(Instance {
+                    def,
+                    args: Program::NO_ARGS,
+                })
             });
             program.keep_mir(instance, mir);
         } else {
@@ -765,6 +792,7 @@ impl<'p> Checker<'p> {
         debug_assert!(self.closure.is_none());
         self.closures.clear();
         self.captures.clear();
+        self.turn_count = 0;
     }
 
     /// Holds the patterns of each `let` and `match` of the body to the values they match:
@@ -1040,7 +1068,7 @@ impl<'p> Checker<'p> {
     fn binding_named(&self, name: Symbol) -> Option<BindingId> {
         match self.names.local(name)? {
             Local::Binding(binding) => Some(binding),
-            Local::Comptime(_) | Local::Outer => None,
+            Local::Comptime(_) | Local::Outer | Local::Reflected(_) => None,
         }
     }
 
@@ -1115,7 +1143,14 @@ impl<'p> Checker<'p> {
                 then,
                 otherwise,
             } => self.if_else(condition, then, otherwise, node, expect),
-            Node::Comptime { inner } => self.comptime_if(inner, node, expect),
+            Node::Comptime { inner } => match self.names.node(inner) {
+                Node::For {
+                    pattern,
+                    iterable,
+                    body,
+                } => self.comptime_for(pattern, iterable, body, node),
+                _ => self.comptime_if(inner, node, expect),
+            },
             Node::While { condition, body } => {
                 let cond = self.expr(condition, Expect::Type(self.bool));
                 let (body, _) = self.loop_body(body);
@@ -1168,14 +1203,13 @@ impl<'p> Checker<'p> {
                 self.names.error(SemaError::NotComptime { at });
                 return self.error_expr(node);
             }
+            Some(Local::Reflected(reflected)) => return self.reflected_value(reflected, node),
             None => {}
         }
         if let Some((nth, param)) = self.names.generic_named(name) {
             return match param.kind {
                 GenericKind::Value(Ok(ty)) => {
-                    let Ok(Arg::Value(value)) = self.names.param_arg(nth) else {
-                        unreachable!("a value parameter of a type is a value");
-                    };
+                    let value = self.names.param_value(nth);
                     let ty = self.names.intern(TyKind::Int(ty));
                     self.push(Expr::Literal(value), ty, node)
                 }
@@ -1213,6 +1247,14 @@ impl<'p> Checker<'p> {
     fn expected(&mut self, what: Expected, node: NodeId) {
         let at = self.names.at(node);
         self.names.error(SemaError::Expected { what, at });
+    }
+
+    /// The field's name written at `token`.
+    fn field_name(&mut self, token: TokenId) -> FieldName {
+        FieldName {
+            symbol: self.names.symbol(token),
+            at: self.names.at_token(token),
+        }
     }
 
     /// The module a name before a dot stands for, where no binding has the name.

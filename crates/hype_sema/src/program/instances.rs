@@ -216,7 +216,14 @@ impl Program {
                         self.errors.push(SemaError::TooManyInstances { at, max });
                         return Err(Reported(()));
                     }
-                    if let Err(error) = self.instantiate(instance) {
+                    let made = match self.specializations.get(&instance) {
+                        // One being checked, or with an error, which is reported.
+                        Some(&specialized) => {
+                            self.body(specialized, node, caller).and(Err(Reported(())))
+                        }
+                        None => self.instantiate(instance),
+                    };
+                    if let Err(error) = made {
                         reached = Err(error);
                         continue;
                     }
@@ -234,32 +241,41 @@ impl Program {
     }
 
     /// Makes the body of `instance`, of a generic function, and its signature: the function's
-    /// with the arguments put in, or what the compiler supplies. An error where the function
+    /// with the arguments put in, that of the instance alone where the function reflects, or
+    /// what the compiler supplies. An error where the function
     /// has one, which is reported.
     pub(crate) fn instantiate(&mut self, instance: InstanceId) -> Result<(), Reported> {
         let called = self.instances[instance];
         let Instance { def, args } = called;
-        let signature = self.signature(def);
-        let mut signature = Signature {
-            params: self.subst_tys(signature.params, args),
-            ret: self.subst(signature.ret, args),
-            ..signature
-        };
+        let mut signature = self.signature_with(def, args);
         let at = self.defs[def].node;
-        let mut mir = if self.drop_in_place() == Some(def) {
+        let supplied = if self.drop_in_place() == Some(def) {
             let pointer = self.ty_lists[signature.params][0];
-            Mir::of_drop(pointer, signature.ret, at)
+            Some(Mir::of_drop(pointer, signature.ret, at))
         } else if self.builtin_operator(called).is_some() {
             let params = &self.ty_lists[signature.params];
-            Mir::of_operator(called, params, signature.ret, at)
+            Some(Mir::of_operator(called, params, signature.ret, at))
         } else {
-            let mut mir = self.generic_mirs.get(&def).ok_or(Reported(()))?.clone();
-            mir.substitute(self, args);
-            mir
+            None
         };
-        self.prepare(&mir, def);
-        mir.keep_erased(self);
-        self.keep_mir(instance, mir);
+        // A body checked with nothing wrong and not kept is each instance's own.
+        let reflects = supplied.is_none()
+            && self.bodies[def] == Lazy::Done(Ok(()))
+            && !self.generic_mirs.contains_key(&def);
+        if reflects {
+            self.specialize(instance)?;
+        } else {
+            let mut mir = if let Some(mir) = supplied {
+                mir
+            } else {
+                let mut mir = self.generic_mirs.get(&def).ok_or(Reported(()))?.clone();
+                mir.substitute(self, args);
+                mir
+            };
+            self.prepare(&mir, def);
+            mir.keep_erased(self);
+            self.keep_mir(instance, mir);
+        }
         signature.params = self.passed_params(signature);
         self.instance_signatures.insert(instance, signature);
         Ok(())

@@ -8,7 +8,7 @@ use hype_source::{LineCol, Location};
 use hype_syntax::Mutability;
 
 use crate::program::Program;
-use crate::program::def::{DefId, Parent};
+use crate::program::def::{DefId, DefKind, Parent};
 use crate::program::impl_block::{ImplOf, Owner};
 use crate::program::instance::{Instance, InstanceId};
 use crate::program::lazy::Lazy;
@@ -233,7 +233,14 @@ impl fmt::Display for ItemName<'_> {
                 (None, None) => unreachable!("a block's function has its type"),
             },
         }
-        f.write_str(&symbols[program.defs[self.def].name])
+        f.write_str(&symbols[program.defs[self.def].name])?;
+        // The body of one instance alone.
+        if program.defs[self.def].kind == DefKind::Fn
+            && let Some(Instance { args, .. }) = program.specialized(self.def)
+        {
+            program.args_text(args).fmt(f)?;
+        }
+        Ok(())
     }
 }
 

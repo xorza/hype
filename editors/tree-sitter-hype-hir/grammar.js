@@ -39,10 +39,12 @@ module.exports = grammar({
   rules: {
     file: ($) => repeat($.function),
 
-    // `main.log(mut level: u8) -> ()`.
+    // `main.log(mut level: u8) -> ()`, and `main.show[i32](x: &i32) -> ()`: the body of one
+    // instance.
     function: ($) =>
       seq(
         field("path", $.path),
+        optional($.args),
         "(",
         optional(commas($.param)),
         ")",

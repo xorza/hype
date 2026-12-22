@@ -12,6 +12,7 @@ use crate::program::def::{DefId, DefKind, Parent};
 use crate::program::error::{FieldsOwner, SemaError};
 use crate::program::lang_operator::LangOperator;
 use crate::program::module::Entity;
+use crate::program::package::Symbol;
 use crate::program::reported::Reported;
 use crate::program::solve::Source;
 use crate::program::trait_ref::TraitRef;
@@ -38,8 +39,10 @@ impl Checker<'_> {
         node: NodeId,
     ) -> Option<Result<(DefId, ArgsId), Reported>> {
         let symbol = self.names.symbol(name);
-        let (env, module_id) = (self.names.env(), self.names.module());
+        let module_id = self.names.module();
         let mut found: Vec<Candidate> = Vec::new();
+        let is_bound = self.has_bound_method(ty, symbol);
+        let bounds = self.bounds_on(ty);
         let program = &mut *self.names.program;
         let has_method = |program: &Program, def: DefId| {
             program
@@ -50,14 +53,9 @@ impl Checker<'_> {
         // A parameter has the functions of its bounds, and a `dyn` those of its trait, and
         // of every trait each builds on.
         let held = match program.types[ty] {
-            TyKind::Param(_) | TyKind::Assoc(_) => Some(
-                program.predicates[index::to_usize(env.start)..index::to_usize(env.end)]
-                    .iter()
-                    .map(|bound| bound.trait_ref)
-                    .filter(|&trait_ref| program.self_arg(trait_ref) == ty)
-                    .collect(),
-            ),
+            TyKind::Param(_) | TyKind::Assoc(_) => Some(bounds),
             TyKind::Dyn(dyn_ty) => Some(Vec::from([program.dyn_trait_ref(ty, dyn_ty)])),
+            _ if is_bound => Some(bounds),
             _ => None,
         };
         if let Some(mut open) = held {
@@ -131,6 +129,7 @@ impl Checker<'_> {
         let trait_params = self.names.program.generics[first.def].clone();
         let mark = self.arg_stack.len();
         let inference = if let Some(args) = first.args {
+            let args = self.names.args_in_instance(args);
             let args = self.names.program.args[args].to_vec();
             self.arg_stack.extend(args);
             Ok(Inference::None)
@@ -143,6 +142,45 @@ impl Checker<'_> {
             self.own_args(def, mark, inference, node)
                 .map(|args| (def, args)),
         )
+    }
+
+    /// Whether the body of one instance is being checked, and a bound its function states of `ty`
+    /// gives a method `name`: the function means that one, whatever others the argument has.
+    pub(super) fn has_bound_method(&mut self, ty: TyId, name: Symbol) -> bool {
+        if !self.names.is_in_instance() {
+            return false;
+        }
+        let mut open = self.bounds_on(ty);
+        let program = &mut *self.names.program;
+        for _ in 0..Program::SOLVE_DEPTH_MAX {
+            let Some(next) = open.pop() else {
+                return false;
+            };
+            if let Some(&item) = program.trait_items.get(&(next.def, name))
+                && program.defs[item].kind == DefKind::Fn
+            {
+                return true;
+            }
+            program.supertraits(next, &mut open);
+        }
+        false
+    }
+
+    /// The bounds the function being checked states of `ty`, as a generic function sees them:
+    /// in the body of one instance, those of each parameter that stands for `ty`.
+    fn bounds_on(&mut self, ty: TyId) -> Vec<TraitRef> {
+        let env = self.names.env();
+        let mut bounds = Vec::new();
+        for nth in env {
+            let mut bound = self.names.program.predicates[index::to_usize(nth)].trait_ref;
+            if self.names.program.self_arg(bound) != ty {
+                bound.args = self.names.args_in_instance(bound.args);
+            }
+            if self.names.program.self_arg(bound) == ty {
+                bounds.push(bound);
+            }
+        }
+        bounds
     }
 
     /// `Eq.eq(a, b)`: the function named at `name` of the trait `def`, with the trait's

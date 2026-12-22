@@ -1,0 +1,146 @@
+//- package
+name = "corpus.reflection"
+dependencies = (std: (path: "../library/std"))
+//- main
+use members
+use std.out.Out
+use std.out.print
+use std.fmt.Show
+use std.fmt.Writer
+
+struct Vec2 { x: f32, y: f32 }
+struct Player { hp: i32, pos: Vec2, name: &Str }
+
+// `DESIGN.md`'s two.
+fn debug[T](x: &T) uses impl Out {
+    print(T.name)
+    comptime for f in T.fields {
+        print(f.name)
+        debug(&x.get(f))
+    }
+}
+fn show[T](x: &T) uses impl Out {
+    comptime if T.is_number { print("a number") } else { debug(x) }
+}
+
+fn largest[T: Show](x: &T) -> i64 {
+    mut largest = 0_i64
+    comptime for f in T.fields {
+        comptime if f.type.name == "i64" {
+            let value = x.get(f)
+            if value > largest { largest = value }
+        }
+        if largest > 100 { return 100 }
+    }
+    largest
+}
+
+// The bound's `show`, and not the type's own.
+fn text[T: Show](x: &T) uses impl Out {
+    print("${T.name} ${x}")
+}
+
+fn copy_same[A, B](to: &mut A, from: &B) {
+    comptime for f in B.fields { to.field(f.name) = from.get(f) }
+}
+
+struct Sums { a: i64, mid: bool, b: i64 }
+impl Show for Sums { fn show(self: &Sums, out: &mut Writer) { out.write("sums") } }
+
+// What a bound gives a parameter comes before what the argument has of the same name.
+trait Label { fn label(self: &Self) -> &Str }
+impl Label for Sums { fn label(self: &Sums) -> &Str { "the bound's" } }
+impl Sums { fn label(self: &Sums) -> &Str { "its own" } }
+fn label_of[T: Label](x: &T) uses impl Out {
+    comptime if T.is_copy { print("copied") } else { print(x.label()) }
+}
+
+enum Shape { Dot, Circle { r: f32 } }
+fn variants[E]() uses impl Out {
+    comptime for v in E.variants { print(v.name) }
+}
+
+fn is_named[T](name: &Str) -> bool {
+    comptime NAME = T.name
+    NAME == name
+}
+comptime IS_I32 = is_named[i32]("i32")
+
+fn main() uses impl Out {
+    let p = Player(hp: 3, pos: Vec2(x: 1.0, y: 2.0), name: "ann")
+    show(&p)
+    show(&5_i64)
+    mut s = Sums(a: 4, mid: true, b: 5)
+    print(largest(&s))
+    copy_same(&mut s, &(b: 101_i64, mid: false))
+    print(largest(&s))
+    print(s.mid)
+    text(&s)
+    print(s.label())
+    label_of(&s)
+    variants[Shape]()
+    print(IS_I32)
+    print(is_named[Vec2]("i32"))
+    members.all()
+}
+//- members
+use std.out.Out
+use std.out.print
+use std.box.Box
+use std.cmp.Eq
+
+trait Same { fn same(self: &Self, other: &Self) -> bool {
+    comptime for f in Self.fields {
+        if self.get(f) != other.get(f) { return false }
+    }
+    true
+} 
+}
+trait Told {
+  fn describe(self: &Self) uses dyn Out { print(Self.name) }
+}
+struct Vec2 { x: f32, y: f32 }
+impl Eq for Vec2 { fn eq(self: &Vec2, other: &Vec2) -> bool { self.same(other) } }
+struct Tower { level: u8, pos: Vec2 }
+impl Same for Tower { }
+impl Same for Vec2 { }
+impl Told for Tower { }
+
+struct Pair[A, B] { a: A, b: B }
+impl[A, B] Pair[A, B] {
+    fn sizes(self: &Self) uses impl Out {
+        comptime for f in Self.fields { print("${f.name}: ${f.type.name}") }
+        print(A.name)
+        each(|n| { print("${B.name} ${n}")
+            print(B.is_copy) })
+    }
+    fn swap(self: Self) -> Pair[B, A] {
+        comptime BOTH = A.is_copy && B.is_copy
+        let Pair(a, b) = self
+        if BOTH { Pair(a: b.move(), b: a.move()) } else { Pair(b: a.move(), a: b.move()) }
+    }
+}
+fn each(f: &fn(i32) uses dyn Out) uses dyn Out { f(1) }
+
+fn by_box(b: &Box[Tower]) -> u8 {
+    level_of[Tower](&**b)
+}
+fn level_of[T](b: &T) -> u8 {
+    comptime for f in T.fields { comptime if f.name == "level" { return b.get(f) } }
+    0
+}
+
+pub fn all() uses impl Out {
+    let a = Tower(level: 1, pos: Vec2(x: 1.0, y: 2.0))
+    let b = Tower(level: 1, pos: Vec2(x: 1.0, y: 3.0))
+    print(a.same(&a))
+    print(a.same(&b))
+    a.describe()
+    let d: &dyn Told = &a
+    d.describe()
+    let p = Pair(a: 1_u8, b: "x")
+    p.sizes()
+    let q = p.move().swap()
+    q.sizes()
+    print(level_of(&a))
+}

@@ -15,6 +15,7 @@ use crate::program::error::{ArgOf, Expected, SemaError};
 use crate::program::generic_param::{GenericKind, GenericParam, TyDefault};
 use crate::program::impl_block::Owner;
 use crate::program::lazy::Lazy;
+use crate::program::reflected::Reflected;
 use crate::program::reported::Reported;
 use crate::program::ty::{Arg, DynTy, FnTy, Marks, ParamTy, TupleField, TyId, TyKind};
 use crate::resolve::uses::UsesOf;
@@ -27,7 +28,8 @@ impl Resolver<'_> {
     /// else, as a body, which names any. A private type named for a `pub` item is reported
     /// and is the type all the same.
     pub(crate) fn ty(&mut self, node: NodeId, visibility: Visibility) -> TyId {
-        self.ty_behind(node, visibility, Behind::Nothing)
+        let ty = self.ty_behind(node, visibility, Behind::Nothing);
+        self.in_instance(ty)
     }
 
     /// The type written at `node`, whose value stands as `behind` says.
@@ -103,6 +105,13 @@ impl Resolver<'_> {
             }
             _ => (node, None),
         };
+        if let Some(reflected) = self.reflected_ty(base) {
+            return match reflected {
+                Ok(_) if written.is_some() => self.not_generic(node),
+                Ok(ty) => self.stands(ty, behind, node),
+                Err(Reported(())) => self.intern(TyKind::Error),
+            };
+        }
         let named = match self.node(base) {
             Node::Name => {
                 let token = self.first_token(base);
@@ -370,9 +379,11 @@ impl Resolver<'_> {
         }
         let token = self.first_token(node);
         let symbol = self.symbol(token);
-        // A binding of the body hides it.
-        if self.local(symbol).is_some() {
-            return None;
+        // A binding of the body hides it, but one of a type.
+        match self.local(symbol) {
+            Some(Local::Reflected(Reflected::Type(ty))) => return Some(ty),
+            Some(_) => return None,
+            None => {}
         }
         if let Some((nth, param)) = self.generic_named(symbol)
             && let GenericKind::Ty { .. } = param.kind
@@ -502,6 +513,7 @@ impl Resolver<'_> {
                     return Err(Reported(()));
                 }
                 let ty = self.ty_behind(node, visibility, Behind::Mark);
+                let ty = self.in_instance(ty);
                 if self.program.types[ty] == TyKind::Error {
                     return Err(Reported(()));
                 }
@@ -539,6 +551,7 @@ impl Resolver<'_> {
                         let at = self.at(node);
                         return Err(self.error(SemaError::NotComptime { at }));
                     }
+                    Some(Local::Reflected(_)) => return Err(self.value_arg_error(node, ty)),
                     None => {}
                 }
                 return match self.generic_named(symbol) {
@@ -750,7 +763,7 @@ impl Resolver<'_> {
         }
     }
 
-    fn not_a_type(&mut self, node: NodeId) -> TyKind {
+    pub(super) fn not_a_type(&mut self, node: NodeId) -> TyKind {
         let at = self.at(node);
         self.error(SemaError::Expected {
             what: Expected::Type,

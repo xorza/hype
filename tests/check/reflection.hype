@@ -1,0 +1,59 @@
+struct Point { x: i32, y: f32, tag: &Str }
+
+enum Shape { Dot, Circle { r: f32 } }
+
+fn take(name: &Str) { }
+
+trait Zero { fn zero() -> Self }
+impl Zero for i32 { fn zero() -> i32 { 0 } }
+impl Zero for f32 { fn zero() -> f32 { 0.0 } }
+
+fn names[T]() {
+    comptime for f in T.fields { take(f.name) }
+}
+
+fn numbers[T](x: &T) -> i32 {
+    mut sum = 0_i32
+    comptime for f in T.fields {
+        comptime if f.type.is_number {
+            let value: f.type = x.get(f)
+            sum += 1
+        }
+    }
+    sum
+}
+
+fn variants[T]() {
+    comptime for v in T.variants { take(v.name) }
+}
+
+// `Self` in a function with no generic parameter is known where it is declared.
+impl Point {
+    fn own(self: &Point) {
+        comptime for f in Self.fields { take(f.name) }
+    }
+}
+
+// A `comptime` that names no parameter leaves the function checked where it is declared.
+fn plain[T](x: T) -> T {
+    comptime WIDE = 4_u8 > 3
+    comptime if WIDE { x } else { x }
+}
+
+fn first[T, U: Zero](x: &T) -> U {
+    comptime Same = U
+    let zero: Same = Same.zero()
+    comptime if T.is_copy { zero } else { U.zero() }
+}
+
+fn main() {
+    let p = Point(x: 1, y: 2.0, tag: "p")
+    names[Point]()
+    names[(b: bool, a: u8)]()
+    names[i32]()
+    numbers(&p).drop()
+    variants[Shape]()
+    p.own()
+    plain(3_u8).drop()
+    let zero: f32 = first(&p)
+}

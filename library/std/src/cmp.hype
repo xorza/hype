@@ -2,10 +2,35 @@
 
 /// Values that are equal or not: `==` and `!=`.
 @lang(eq)
+@unsized
 pub trait Eq {
     fn eq(self: &Self, other: &Self) -> bool
 
     fn ne(self: &Self, other: &Self) -> bool { !self.eq(other) }
+}
+
+/// References are equal where what they refer to is.
+impl[@unsized T: Eq] Eq for &T {
+    fn eq(self: &Self, other: &Self) -> bool { (*self).eq(*other) }
+}
+
+impl[@unsized T: Eq] Eq for &mut T {
+    fn eq(self: &Self, other: &Self) -> bool { (*self).eq(*other) }
+}
+
+impl Eq for Str {
+    fn eq(self: &Self, other: &Self) -> bool { self.as_bytes().eq(other.as_bytes()) }
+}
+
+/// As many values, each equal to the one at its place.
+impl[T: Eq] Eq for [T] {
+    fn eq(self: &Self, other: &Self) -> bool {
+        if self.len() != other.len() { return false }
+        for at in 0..self.len() {
+            if self[at] != other[at] { return false }
+        }
+        true
+    }
 }
 
 /// Where one value stands beside another.

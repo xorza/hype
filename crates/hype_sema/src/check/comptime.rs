@@ -14,6 +14,7 @@ use crate::program::def::{Def, DefId, DefKind};
 use crate::program::error::SemaError;
 use crate::program::instance::Instance;
 use crate::program::package::Symbol;
+use crate::program::reflected::Reflected;
 use crate::program::reported::Reported;
 use crate::program::signature::{Arity, Signature};
 use crate::program::ty::TyId;
@@ -126,10 +127,6 @@ impl Checker<'_> {
         self.function = Some(def);
         self.names.enter_function(def);
         let error_count = self.names.program.errors.len();
-        // One of a generic function is computed once an instance, with reflection.
-        if !self.names.program.generics[def].is_empty() {
-            return Err(self.names.unsupported(node));
-        }
         let (value, stated) = match self.names.node(node) {
             Node::ComptimeLet { ty, value, .. } => {
                 (value, ty.map(|ty| self.names.ty(ty, visibility)))
@@ -181,10 +178,26 @@ impl Checker<'_> {
     /// `comptime NAME = value` in a body, at `node`: computed where it stands, whether or not
     /// it is named, and visible from the next statement on, as a binding is.
     pub(super) fn comptime_let(&mut self, node: NodeId) -> ExprId {
-        let Node::ComptimeLet { name, .. } = self.names.node(node) else {
+        let Node::ComptimeLet {
+            name, ty, value, ..
+        } = self.names.node(node)
+        else {
             unreachable!("a `comptime` binding's node");
         };
         let symbol = self.names.symbol(name);
+        // A type, or a field of one, is no value: the name stands for it.
+        if ty.is_none() {
+            match self.names.reflected(value) {
+                Some(Ok(Reflected::Text(_) | Reflected::Bool(_))) | None => {}
+                Some(reflected) => {
+                    if let (Ok(()), Ok(reflected)) = (self.names.declarable(name), reflected) {
+                        self.names
+                            .declare_local(symbol, Local::Reflected(reflected));
+                    }
+                    return self.constant(Value::Unit, self.unit, node);
+                }
+            }
+        }
         let def = self.inner_comptime(symbol, node);
         let at = self.names.at_token(name);
         self.names.outer_scope(&mut self.scope);
@@ -205,8 +218,7 @@ impl Checker<'_> {
             otherwise,
         } = self.names.node(inner)
         else {
-            // `comptime for` comes with reflection.
-            return self.unsupported(node);
+            unreachable!("a `comptime` in a body is before an `if` or a `for`");
         };
         if let Node::LetCondition { .. } = self.names.node(condition) {
             return self.unsupported(condition);
@@ -246,8 +258,9 @@ impl Checker<'_> {
     }
 
     /// Declares a `comptime` binding of the body being checked, or a `comptime if`'s
-    /// condition, at `node`, under `name`: in the scope of the body's function, its generic
-    /// parameters included.
+    /// condition, at `node`, under `name`: in the scope of the body's function. It names a
+    /// generic parameter in the body of one instance alone, where each stands for its argument,
+    /// so it has none.
     fn inner_comptime(&mut self, name: Symbol, node: NodeId) -> DefId {
         let owner = self.function.expect("a body is being checked");
         let program = &mut *self.names.program;
@@ -260,14 +273,13 @@ impl Checker<'_> {
             visibility: Visibility::Private,
             parent,
         });
-        // What the function is passed for an effect is nothing a comptime value names.
-        let start = program.generics[owner].start;
-        let generics = start..start + program.written_generic_count(owner);
-        let row = program.generics.push(generics);
+        let row = program.generics.push(0..0);
         debug_assert_eq!(row, def);
-        let bounds = program.bounds[owner].clone();
-        let row = program.bounds.push(bounds);
+        let row = program.bounds.push(0..0);
         debug_assert_eq!(row, def);
+        if let Some(&instance) = program.specialized.get(&owner) {
+            program.specialized.insert(def, instance);
+        }
         def
     }
 }

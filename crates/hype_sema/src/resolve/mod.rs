@@ -14,19 +14,22 @@ use crate::program::error::{ArgOf, LangUse, SemaError};
 use crate::program::field::Field;
 use crate::program::generic_param::{GenericKind, GenericParam};
 use crate::program::impl_block::{ImplBlock, ImplId, ImplMark, ImplOf, Owner};
+use crate::program::instance::Instance;
 use crate::program::lazy::Lazy;
 use crate::program::module::{Entity, ModuleId};
 use crate::program::package::Symbol;
+use crate::program::reflected::Reflected;
 use crate::program::reported::Reported;
-use crate::program::ty::{Arg, Closing, Marks, ParamTy, Sizing, TupleField, TyId, TyKind};
+use crate::program::ty::{Arg, ArgsId, Closing, Marks, ParamTy, Sizing, TupleField, TyId, TyKind};
 use crate::program::variant::Variant;
-use crate::value::Value;
+use crate::value::{Value, ValueId};
 
 mod adts;
 pub(crate) mod collect;
 mod generics;
 mod imports;
 mod lang;
+mod reflection;
 mod signatures;
 mod traits;
 mod types;
@@ -60,6 +63,9 @@ pub(crate) struct Resolver<'p> {
     /// The generic parameters whose names a type written here may name: a run of the
     /// program's.
     generic_scope: Range<u32>,
+    /// What those parameters stand for in the body of one instance, where one is being read: a
+    /// type written there is read by its parameters, and then has these put in.
+    instance_args: Option<ArgsId>,
     /// The arguments of the types being read, the innermost last.
     args: Vec<Arg>,
     /// The parameters whose default is being read, the innermost last: one that is again is
@@ -85,6 +91,9 @@ pub(crate) enum Local {
     /// A binding of the body around a comptime value, which the value cannot read: it is
     /// computed before the body runs.
     Outer,
+    /// The name of a `comptime for`, or a `comptime` binding of a type, a field or another
+    /// thing a type is asked of.
+    Reflected(Reflected),
 }
 
 /// A type argument, `ty`, of what `of` says, held to `marks`: with no `@must_close` it is no
@@ -204,6 +213,7 @@ impl<'p> Resolver<'p> {
             variants: Vec::new(),
             tuple_fields: Vec::new(),
             generic_scope: 0..0,
+            instance_args: None,
             args: Vec::new(),
             defaults_open: Vec::new(),
             marked_args: (!program_structs_read).then(Vec::new),
@@ -235,7 +245,7 @@ impl<'p> Resolver<'p> {
             let local = self.local(name).expect("a name declared is visible");
             let local = match local {
                 Local::Binding(_) | Local::Outer => Local::Outer,
-                Local::Comptime(def) => Local::Comptime(def),
+                Local::Comptime(_) | Local::Reflected(_) => local,
             };
             (name, local)
         }));
@@ -263,6 +273,7 @@ impl<'p> Resolver<'p> {
         self.item = None;
         self.env = 0..0;
         self.generic_scope = 0..0;
+        self.instance_args = None;
     }
 
     /// Moves to an item: its module, and the `impl` block or the trait it is in.
@@ -276,8 +287,38 @@ impl<'p> Resolver<'p> {
             Parent::Body(_) => unreachable!("a closure is checked with its body"),
         };
         self.item = Some(def);
-        self.env = self.program.bounds[def].clone();
-        self.generic_scope = self.program.generics[def].clone();
+        // The body of one instance names the parameters of its function.
+        let declared = match self.program.specialized(def) {
+            Some(Instance { def, args }) => {
+                self.instance_args = Some(args);
+                def
+            }
+            None => def,
+        };
+        self.env = self.program.bounds[declared].clone();
+        self.generic_scope = self.program.generics[declared].clone();
+    }
+
+    /// `ty`, written in the parameters of the scope, with what each stands for in the instance
+    /// being read put in, where one is.
+    pub(crate) fn in_instance(&mut self, ty: TyId) -> TyId {
+        match self.instance_args {
+            Some(args) => self.program.subst(ty, args),
+            None => ty,
+        }
+    }
+
+    /// Generic arguments, as [`in_instance`](Self::in_instance) gives a type.
+    pub(crate) fn args_in_instance(&mut self, inner: ArgsId) -> ArgsId {
+        match self.instance_args {
+            Some(args) => self.program.subst_args(inner, args),
+            None => inner,
+        }
+    }
+
+    /// Whether the body of one instance is being read.
+    pub(crate) const fn is_in_instance(&self) -> bool {
+        self.instance_args.is_some()
     }
 
     /// The bounds that hold where the item is being read, a run of the program's
@@ -329,12 +370,13 @@ impl<'p> Resolver<'p> {
 
     /// Reads something declared elsewhere, by `read`, which moves there, and comes back.
     fn away<T>(&mut self, read: impl FnOnce(&mut Self) -> T) -> T {
-        let (module, self_of, item, env, scope) = (
+        let (module, self_of, item, env, scope, instance_args) = (
             self.module,
             self.self_of,
             self.item,
             self.env.clone(),
             self.generic_scope.clone(),
+            self.instance_args,
         );
         let result = read(self);
         self.enter(module);
@@ -342,6 +384,7 @@ impl<'p> Resolver<'p> {
         self.item = item;
         self.env = env;
         self.generic_scope = scope;
+        self.instance_args = instance_args;
         result
     }
 
@@ -374,6 +417,17 @@ impl<'p> Resolver<'p> {
                 Arg::Value(self.program.values.intern(value))
             }
         })
+    }
+
+    /// The value parameter at the position `nth` of the scope here, as a body names it.
+    pub(crate) fn param_value(&mut self, nth: u32) -> ValueId {
+        let Ok(Arg::Value(value)) = self.param_arg(nth) else {
+            unreachable!("a value parameter of a type is a value");
+        };
+        match self.instance_args {
+            Some(args) => self.program.subst_value(value, args),
+            None => value,
+        }
     }
 
     pub(crate) const fn module(&self) -> ModuleId {

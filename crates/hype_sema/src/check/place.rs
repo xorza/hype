@@ -3,7 +3,7 @@
 use hype_collections::index;
 use hype_syntax::{BinaryOp, IntType, Mutability, Node, NodeId, NodeList, TokenId};
 
-use crate::check::{Change, Checker, Expect, FieldsOf, Reach};
+use crate::check::{Change, Checker, Expect, FieldName, FieldsOf, Reach};
 use crate::hir::{Binding, Borrow, Expr, ExprId};
 use crate::program::def::DefKind;
 use crate::program::error::{FieldsOwner, SemaError, Through};
@@ -193,8 +193,8 @@ impl Checker<'_> {
         let TyKind::Adt { def, args } = self.kind(ty) else {
             return None;
         };
-        let symbol = self.names.symbol(name);
-        let field = *self.names.program.field_indices.get(&(def, symbol))?;
+        let name = self.field_name(name);
+        let field = *self.names.program.field_indices.get(&(def, name.symbol))?;
         let fields = self.names.program.adt_fields(def)?;
         let declared = self.names.program.fields(fields)[index::to_usize(field)].ty;
         let mut ty = self.declared(declared, args);
@@ -276,6 +276,11 @@ impl Checker<'_> {
         node: NodeId,
         expect: Expect,
     ) -> ExprId {
+        match self.names.reflected(node) {
+            Some(Ok(reflected)) => return self.reflected_value(reflected, node),
+            Some(Err(Reported(()))) => return self.error_expr(node),
+            None => {}
+        }
         if let Some(module) = self.module_before_dot(base) {
             return match self.names.member(module, name) {
                 Ok(def) => self.named_value(Named::Def(def), node, expect),
@@ -299,33 +304,38 @@ impl Checker<'_> {
             };
         }
         let base = self.place(base, Expect::None);
+        let name = self.field_name(name);
         self.field_of(base, name, node)
     }
 
     /// The field `name` of `base`, through every reference and every `Box` whose module this
     /// is not, as a place.
-    fn field_of(&mut self, mut base: ExprId, name: TokenId, node: NodeId) -> ExprId {
+    pub(super) fn field_of(&mut self, mut base: ExprId, name: FieldName, node: NodeId) -> ExprId {
         while let Some(value) = self.value_of_box(base) {
             base = value;
         }
         let base = self.through_references(base);
         let ty = self.known(self.tys[base], self.node(base));
-        let field = match self.kind(ty) {
+        let fields = match self.kind(ty) {
             TyKind::Adt { def, args } if self.names.program.defs[def].kind == DefKind::Struct => {
-                self.field_index(def, name)
-                    .and_then(|field| Ok((field, self.field_ty(def, args, field, name)?)))
+                Some(FieldsOf::Struct { def, args })
             }
-            TyKind::Tuple(_) => {
-                let of = FieldsOf::Tuple(ty);
-                self.field_position(of, name)
-                    .map(|field| (field, self.names.program.field_ty(ty, field)))
-            }
-            TyKind::Error => Err(Reported(())),
+            TyKind::Tuple(_) => Some(FieldsOf::Tuple(ty)),
+            TyKind::Error => None,
             _ => {
-                let (of, at) = (FieldsOwner::Ty(ty), self.names.at_token(name));
-                Err(self.names.error(SemaError::NoField { of, at }))
+                let (of, FieldName { symbol, at }) = (FieldsOwner::Ty(ty), name);
+                self.names.error(SemaError::NoField {
+                    of,
+                    name: symbol,
+                    at,
+                });
+                None
             }
         };
+        let field = fields.ok_or(Reported(())).and_then(|of| {
+            let field = self.field_position(of, name)?;
+            Ok((field, self.field_visible_ty(of, field, name)?))
+        });
         match field {
             Ok((field, ty)) => self.push(Expr::Field { base, field }, ty, node),
             Err(Reported(())) => self.error_expr(node),

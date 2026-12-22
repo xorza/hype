@@ -40,42 +40,39 @@ src/main.hype:20:22: error: `AGAIN` needs its own value
 src/main.hype:20:14: note: declared here
     comptime AGAIN = itself()
              ^^^^^
-src/main.hype:25:5: error: the compiler does not check this yet
-    comptime N = 1_i32
-    ^^^^^^^^^^^^^^^^^^
-src/main.hype:31:18: error: `x` is no comptime value: it is known only as the program runs
+src/main.hype:26:18: error: `x` is no comptime value: it is known only as the program runs
     comptime Y = x + 1
                  ^
-src/main.hype:32:17: error: `x` is no comptime value: it is known only as the program runs
+src/main.hype:27:17: error: `x` is no comptime value: it is known only as the program runs
     comptime if x > 0 { }
                 ^
-src/main.hype:33:17: error: expected `bool`, found `i32`
+src/main.hype:28:17: error: expected `bool`, found `i32`
     comptime if 1_i32 { }
                 ^^^^^
-src/main.hype:34:17: error: the compiler does not check this yet
+src/main.hype:29:17: error: the compiler does not check this yet
     comptime if let a = 1_i32 { }
                 ^^^^^^^^^^^^^
-src/main.hype:35:5: error: the compiler does not check this yet
+src/main.hype:30:23: error: a `comptime for` goes through the `fields` or the `variants` of a type
     comptime for i in 0..2 { }
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:41:33: error: the compiler does not check this yet
+                      ^^^^
+src/main.hype:36:33: error: the compiler does not check this yet
 struct Sized { cells: Array[u8, WIDE] }
                                 ^^^^
-src/main.hype:45:22: error: `n` is no comptime value: it is known only as the program runs
+src/main.hype:40:22: error: `n` is no comptime value: it is known only as the program runs
     let a: Array[u8, n] = [1, 2]
                      ^
-src/main.hype:46:22: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
+src/main.hype:41:22: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
     let b: Array[u8, WIDE] = [1, 2, 3, 4]
                      ^^^^
-src/main.hype:47:22: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
+src/main.hype:42:22: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
     let c: Array[u8, TEXT] = [1]
                      ^^^^
-src/main.hype:48:22: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
+src/main.hype:43:22: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
     let d: Array[u8, divide] = [1]
                      ^^^^^^
-src/main.hype:51:10: error: computing `DEEP` makes more than 10000 calls inside one another, or more than 8 MiB of their locals
+src/main.hype:46:10: error: computing `DEEP` makes more than 10000 calls inside one another, or more than 8 MiB of their locals
 comptime DEEP = forever(1)
          ^^^^
-src/main.hype:53:29: note: called here
+src/main.hype:48:29: note: called here
 fn forever(n: i32) -> i32 { forever(n) }
                             ^^^^^^^^^^

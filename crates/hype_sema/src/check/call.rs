@@ -551,6 +551,9 @@ impl Checker<'_> {
     /// `base.name(args)` where `base` is a value: a call of a method of its type, through
     /// every reference, which lends the value or takes it as the method's `self` says.
     fn method_call(&mut self, base: NodeId, name: TokenId, args: NodeList, node: NodeId) -> ExprId {
+        if let Some(read) = self.get(base, name, args, node) {
+            return read;
+        }
         let mut receiver = self.place(base, Expect::None);
         // Each `Box` on the way is of a value whose type is the smaller, so this ends.
         let found = loop {
@@ -578,6 +581,9 @@ impl Checker<'_> {
             }
             if let Some(callee) = self.fn_field(receiver, name) {
                 return self.call_fn(callee, base, args, node);
+            }
+            if self.names.token_text(name) == "field" && args.len() == 1 {
+                return self.field_by_name(receiver, self.names.nth(args, 0), node);
             }
             let of = match self.kind(ty) {
                 TyKind::Adt { def, .. } => FieldsOwner::Def(def),
@@ -668,7 +674,9 @@ impl Checker<'_> {
             _ => return self.trait_method(ty, name, node),
         };
         let symbol = self.names.symbol(name);
-        if !self.names.program.methods.contains_key(&(owner, symbol)) {
+        if !self.names.program.methods.contains_key(&(owner, symbol))
+            || self.has_bound_method(ty, symbol)
+        {
             return self.trait_method(ty, name, node);
         }
         let found = self.method_named(owner, of, name);
