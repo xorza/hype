@@ -32,31 +32,6 @@ A proposal takes its section over and deletes it here. The facts and sources are
 - **To settle**: whether an `await` written after an operator, which covers the rest of its expression, is
   an error.
 
-## Packages
-
-- **A package is the name it declares**, as Zig's. Refused: the repository's address, as Go's, where a
-  repository moved is a package renamed. Cost: two packages may declare one name, and a build that meets
-  both fails.
-- **A part of a name is lowercase letters, digits and `_`.** Refused: capitals, two packages in one folder
-  where a file system does not tell the cases apart; `-`, by which `my-game` and `my_game` read as one.
-- **A manifest names minimums and there is no lock file**, as
-  [Go's minimal version selection](https://go.dev/ref/mod#minimal-version-selection). Refused: `latest` in a
-  manifest beside a lock file, two files that state the dependencies; the newest at or above the minimum,
-  where nobody builds what a manifest claims.
-- **A commit is a minimum by history.** Its date is refused, as a commit states it for itself. Cost: it needs
-  the repository's history, so it is of a git source alone.
-- **Pins count only in the package being built**, as Go's
-  [`replace`](https://go.dev/ref/mod#go-mod-file-replace). Refused: an exact version in any manifest, by
-  which a library holds its users from a fix.
-- **A command that compiles fetches what is missing, through the machine's `git`.** Refused: fetching
-  written in Hype, whose TLS is a dependency or cryptography of its own; the network for `add` and
-  `update` alone, by which a fresh checkout takes two commands.
-- **`version` stands in the manifest and must match the tag.** Refused: the tag alone, unknown to a bare
-  folder; a minimum compiler beside it, a guess until the language holds still.
-- **As built**: two folders that declare one name are two packages, each loaded once by where it is; a `git`
-  source and `pins` are reported as not checked yet, and a `version` is only held to be a string. A crate of its own, `hype_package`,
-  is where fetching goes.
-
 ## The optimizing backend
 
 - **It is written in Hype, in `compiler/hype/`, once that compiler builds programs**, as `DESIGN.md` has it.
@@ -74,10 +49,3 @@ A proposal takes its section over and deletes it here. The facts and sources are
 - **A 32-bit target brings the target to `layout`**, which takes none today.
 - **An external function on Linux waits for dynamic linking**, and one of a library other than the system's
   on macOS likewise. A position-independent executable comes with the first.
-
-## The language server
-
-- **It is a command of the one executable**, as [Gleam's](https://gleam.run/documentation/language-server-reference/)
-  and [Deno's](https://docs.deno.com/runtime/reference/lsp_integration/) are.
-- **`hype lsp` checks trees with a part missing**, which `hype check` does not, and gives editors the
-  exact colors a TextMate grammar cannot.
