@@ -16,10 +16,8 @@ pub enum LinkError {
 impl Show for LinkError {
     fn show(self: &Self, out: &mut Writer) {
         match *self {
-            LinkError.Unsupported(target) => out.write(
-                "no executable is written for `${target}` yet",
-            ),
-            LinkError.TooLarge => out.put("the program is too large for one executable"),
+            .Unsupported(target) => out.write("no executable is written for `${target}` yet"),
+            .TooLarge => out.put("the program is too large for one executable"),
         }
     }
 }

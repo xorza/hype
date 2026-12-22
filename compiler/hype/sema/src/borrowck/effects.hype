@@ -8,13 +8,13 @@ use borrowck.Borrowck
 use borrowck.regions.{PlaceRegions, Region}
 use collections.bit_set.BitSet
 use collections.id.Id
-use mir.{Callee, Operand, Point, Rvalue, Statement, Terminator}
-use mir.lower.{Given, GivenAs, Implementation}
+use mir.Point
+use mir.lower.{Given, Implementation}
 use program.{Program, adt}
 use program.adt.adt_fields
 use program.def.Def
 use program.error.{EffectHeld, SemaError}
-use program.ty.{Arg, TyKind}
+use program.ty.TyKind
 use program.used_effect.{is_shared_effect, operation_of, written_generic_count}
 use std.alloc.Heap
 use std.iter.Iterator
@@ -49,13 +49,13 @@ pub fn check_effects(borrowck: &mut Borrowck, heap: Heap, errors: &mut Vec[SemaE
     mut operations = Vec.new(heap)
     for block in mir.blocks.ids() {
         match mir.blocks[block].terminator {
-            Terminator.Call(callee: Callee.Item(def:, ..), args:, ..) => {
+            .Call(callee: .Item(def:, ..), args:, ..) => {
                 if operation_of(program, def) is Some(effect_def) {
                     let run = &mir.blocks[block].statements
                     let at = Point(block:, statement: run.end() - run.start())
                     for arg in &mir.operands(args)[1..mir.operands(args).len()] {
                         match *arg {
-                            Operand.Copy(place) | Operand.Move(place) => {
+                            .Copy(place) | .Move(place) => {
                                 if may_hold_closure(program, mir.place_ty(program, place)) &&
                                         !is_shared_effect(program, effect_def) {
                                     operations.push((effect_def:, place:, at:))
@@ -114,8 +114,8 @@ fn origins(borrowck: &mut Borrowck, heap: Heap) -> Vec[Origin] {
     for Given(place:, given:) in &lowered.given {
         let (ty:, regions:) = borrowck.place(*place)
         let held = match *given {
-            GivenAs.Effect(effect_def) => OriginOf.Effect(effect_def),
-            GivenAs.Value(name) => {
+            .Effect(effect_def) => OriginOf.Effect(effect_def),
+            .Value(name) => {
                 if !may_hold_closure(program, ty) {
                     continue
                 }
@@ -127,11 +127,11 @@ fn origins(borrowck: &mut Borrowck, heap: Heap) -> Vec[Origin] {
     for block in mir.blocks.ids() {
         for statement in mir.statements(block) {
             let (place:, erased:) = match *statement {
-                Statement.Assign(
+                .Assign(place:, value: .Erase(operand: .Copy(from) | .Move(from), ..)) => (
                     place:,
-                    value: Rvalue.Erase(operand: Operand.Copy(from) | Operand.Move(from), ..),
-                ) => (place:, erased: program.pointee(mir.place_ty(program, from))),
-                Statement.Assign(place:, value: Rvalue.Own(place: from, ..)) => {
+                    erased: program.pointee(mir.place_ty(program, from)),
+                ),
+                .Assign(place:, value: .Own(place: from, ..)) => {
                     (place:, erased: mir.place_ty(program, from))
                 },
                 _ => continue,
@@ -159,16 +159,16 @@ pub fn held(
     mut found = None
     for origin in origins {
         let held = match origin.held {
-            OriginOf.Effect(effect_def) => match refused {
-                Refused.One(one) => {
+            .Effect(effect_def) => match refused {
+                .One(one) => {
                     if effect_def != one {
                         continue
                     }
                     EffectHeld.Used
                 },
-                Refused.Any => EffectHeld.Used,
+                .Any => EffectHeld.Used,
             },
-            OriginOf.Unknown(held) => held,
+            .Unknown(held) => held,
         }
         // The one that is known says the most.
         if found.is_some() && held != EffectHeld.Used {
@@ -208,12 +208,7 @@ fn reaches(borrowck: &Borrowck, heap: Heap, from: PlaceRegions, to: PlaceRegions
 /// what they are.
 fn may_hold_closure(program: &Program, ty: Id[TyKind]) -> bool {
     any_held(program, ty, true, &mut Vec.new(program.heap), |kind| {
-        kind is
-            TyKind.Fn(..) |
-                TyKind.Dyn(..) |
-                TyKind.Closure(..) |
-                TyKind.Param(..) |
-                TyKind.Assoc(..)
+        kind is .Fn(..) | .Dyn(..) | .Closure(..) | .Param(..) | .Assoc(..)
     })
 }
 
@@ -223,8 +218,8 @@ fn may_hold_closure(program: &Program, ty: Id[TyKind]) -> bool {
 fn holds_param(program: &Program, ty: Id[TyKind], def: Id[Def]) -> bool {
     let written = written_generic_count(program, def)
     any_held(program, ty, true, &mut Vec.new(program.heap), |kind| match kind {
-        TyKind.Param(param) => param.index < written,
-        TyKind.Assoc(..) => true,
+        .Param(param) => param.index < written,
+        .Assoc(..) => true,
         _ => false,
     })
 }
@@ -241,18 +236,18 @@ fn any_held(
 ) -> bool {
     let kind = program.types[ty]
     match kind {
-        TyKind.Param(..) => if !is_arg { return false },
+        .Param(..) => if !is_arg { return false },
         _ => { },
     }
     if is_one(kind) {
         return true
     }
     match kind {
-        TyKind.Ref(pointee: inner, ..) |
-        TyKind.Ptr(pointee: inner, ..) |
-        TyKind.ArrayTy(elem: inner, ..) |
-        TyKind.Slice(inner) => any_held(program, inner, is_arg, seen, is_one),
-        TyKind.Tuple(fields) => {
+        .Ref(pointee: inner, ..) |
+        .Ptr(pointee: inner, ..) |
+        .ArrayTy(elem: inner, ..) |
+        .Slice(inner) => any_held(program, inner, is_arg, seen, is_one),
+        .Tuple(fields) => {
             for field in program.tuples.get(fields) {
                 if any_held(program, field.ty, is_arg, seen, is_one) {
                     return true
@@ -261,16 +256,16 @@ fn any_held(
             false
         },
         // In the types of its function's parameters, as the closure has them.
-        TyKind.Closure(closure) => {
+        .Closure(closure) => {
             let captures = program.closure_captures.get(&closure.def)
             let captures = *(captures else { panic("a closure's captures are settled") })
             any_held(program, captures, is_arg, seen, is_one)
         },
-        TyKind.Adt(def:, args:) => {
+        .Adt(def:, args:) => {
             for arg in program.args.get(args) {
                 match *arg {
-                    Arg.Ty(arg) => if any_held(program, arg, is_arg, seen, is_one) { return true },
-                    Arg.Value(..) => { },
+                    .Ty(arg) => if any_held(program, arg, is_arg, seen, is_one) { return true },
+                    .Value(..) => { },
                 }
             }
             if seen.contains(&def) {

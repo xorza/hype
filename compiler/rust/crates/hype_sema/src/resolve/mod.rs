@@ -3,7 +3,7 @@ use alloc::vec::Vec;
 use core::ops::Range;
 
 use hype_collections::index;
-use hype_source::{FileId, Location};
+use hype_source::{FileId, Location, Span};
 use hype_syntax::{Node, NodeId, NodeList, TokenId, TokenKind, Visibility};
 
 use crate::hir::BindingId;
@@ -512,6 +512,15 @@ impl<'p> Resolver<'p> {
 
     pub(crate) fn at(&self, node: NodeId) -> Location {
         self.program.node_location(self.file, node)
+    }
+
+    /// Where a list written with no brackets stands: from its first node to its last.
+    pub(crate) fn at_run(&self, first: NodeId, last: NodeId) -> Location {
+        let (first, last) = (self.at(first), self.at(last));
+        Location {
+            file: first.file,
+            span: Span::new(first.span.start(), last.span.end()),
+        }
     }
 
     pub(crate) fn at_token(&self, token: TokenId) -> Location {

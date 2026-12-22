@@ -8,7 +8,7 @@ use borrowck.regions.Region
 use collections.bit_set.BitSet
 use collections.id.{Id, Run}
 use mir.{Local, RESULT}
-use program.adt_region.{DeclaredRegion, Variance}
+use program.adt_region.Variance
 use program.instance.Instance
 use program.lazy.Lazy
 use program.regions.{declared_regions, handed_params, region_count, region_variances}
@@ -45,7 +45,7 @@ pub fn is_of_param(borrowck: &Borrowck, position: usize) -> bool {
     mut is_of_param = false
     declared_regions(borrowck.program, signature.ret, borrowck.signature.ret, |region, count| {
         if Run.new(next, next + count).contains(position) {
-            is_of_param = !(region is DeclaredRegion.Written(..))
+            is_of_param = !(region is .Written(..))
         }
         next += count
     })
@@ -64,8 +64,8 @@ pub fn known_by_params(borrowck: &Borrowck, heap: Heap, known: &mut [BitSet[Regi
     for arg in program.args.get(args) {
         groups.push({
             let count = match *arg {
-                Arg.Ty(ty) => region_count(program, ty),
-                Arg.Value(..) => 0,
+                .Ty(ty) => region_count(program, ty),
+                .Value(..) => 0,
             }
             mut regions = Vec.new(heap)
             for each in next..next + count {
@@ -92,13 +92,13 @@ pub fn known_by_params(borrowck: &Borrowck, heap: Heap, known: &mut [BitSet[Regi
         mut position = 0_usize
         declared_regions(program, declared, ty, |region, count| {
             match region {
-                DeclaredRegion.Param(param) => {
+                .Param(param) => {
                     let own = &groups[param].regions
                     for nth in 0..min(count, own.len()) {
                         found.push(OfRegion(position: position + nth, region: own[nth]))
                     }
                 },
-                DeclaredRegion.Assoc(declared:, ty:) => {
+                .Assoc(declared:, ty:) => {
                     assoc_regions.regions(
                         declared,
                         program,
@@ -108,8 +108,8 @@ pub fn known_by_params(borrowck: &Borrowck, heap: Heap, known: &mut [BitSet[Regi
                         &mut found,
                     )
                 },
-                DeclaredRegion.Inferred => panic("a signature is declared"),
-                DeclaredRegion.Written(hides) => {
+                .Inferred => panic("a signature is declared"),
+                .Written(hides) => {
                     for position in position..position + count {
                         let variance = variances[position]
                         if (!hides || !is_result && variance != Variance.Invariant) {

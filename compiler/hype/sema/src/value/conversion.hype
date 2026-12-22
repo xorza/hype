@@ -22,26 +22,26 @@ pub enum ConvertTy {
 impl ConvertTy {
     pub fn of(scalar: Scalar) -> Option[Self] {
         match scalar {
-            Scalar.Int(ty) => Some(ConvertTy.Number(NumberType.Int(ty))),
-            Scalar.Float(ty) => Some(ConvertTy.Number(NumberType.Float(ty))),
-            Scalar.Char => Some(ConvertTy.Char),
-            Scalar.Bool | Scalar.Pointer | Scalar.Unit => None,
+            .Int(ty) => Some(ConvertTy.Number(NumberType.Int(ty))),
+            .Float(ty) => Some(ConvertTy.Number(NumberType.Float(ty))),
+            .Char => Some(ConvertTy.Char),
+            .Bool | .Pointer | .Unit => None,
         }
     }
 
     pub fn scalar(self: Self) -> Scalar {
         match self {
-            ConvertTy.Number(NumberType.Int(ty)) => Scalar.Int(ty),
-            ConvertTy.Number(NumberType.Float(ty)) => Scalar.Float(ty),
-            ConvertTy.Char => Scalar.Char,
+            .Number(.Int(ty)) => Scalar.Int(ty),
+            .Number(.Float(ty)) => Scalar.Float(ty),
+            .Char => Scalar.Char,
         }
     }
 
     /// The type of the number it is held as.
     pub fn number(self: Self) -> NumberType {
         match self {
-            ConvertTy.Number(ty) => ty,
-            ConvertTy.Char => NumberType.Int(CHAR_NUMBER),
+            .Number(ty) => ty,
+            .Char => NumberType.Int(CHAR_NUMBER),
         }
     }
 }
@@ -49,8 +49,8 @@ impl ConvertTy {
 impl Show for ConvertTy {
     fn show(self: &Self, out: &mut Writer) {
         match self {
-            ConvertTy.Number(ty) => ty.show(out),
-            ConvertTy.Char => out.put("char"),
+            .Number(ty) => ty.show(out),
+            .Char => out.put("char"),
         }
     }
 }
@@ -74,44 +74,37 @@ impl Conversion {
     pub fn eval(self: Self, from: ConvertTy, to: ConvertTy, bits: u64) -> Result[u64, PanicKind] {
         let from = from.number()
         let to = match to {
-            ConvertTy.Number(to) => to,
+            .Number(to) => to,
             _ => {
                 // A number below zero is held as one past every character's.
                 let is_char = char_of(bits).is_some()
                 return match self {
-                    Conversion.Exact => if is_char { Ok(bits) } else { Err(PanicKind.NotChar) },
-                    Conversion.Fits => Ok(bit(is_char)),
-                    Conversion.Wrapping => panic("a `char` has no `wrapping_from`"),
+                    .Exact => if is_char { Ok(bits) } else { Err(PanicKind.NotChar) },
+                    .Fits => Ok(bit(is_char)),
+                    .Wrapping => panic("a `char` has no `wrapping_from`"),
                 }
             },
         }
         match self {
-            Conversion.Exact => exact(from, to, bits),
-            Conversion.Fits => Ok(bit(exact(from, to, bits).is_ok())),
-            Conversion.Wrapping => match (from:, to:) {
+            .Exact => exact(from, to, bits),
+            .Fits => Ok(bit(exact(from, to, bits).is_ok())),
+            .Wrapping => match from, to {
                 // The bits are extended as `from` says, so its low bits are the number's.
-                (from: NumberType.Int(..), to: NumberType.Int(to)) => Ok(int.extend(to, bits)),
-                _ => panic("`wrapping_from` takes integers alone, as it is checked"),
+                .Int(..), .Int(to) => Ok(int.extend(to, bits)),
+                _, _ => panic("`wrapping_from` takes integers alone, as it is checked"),
             },
         }
     }
 }
 
 fn exact(from: NumberType, to: NumberType, bits: u64) -> Result[u64, PanicKind] {
-    match (from:, to:) {
-        (from: NumberType.Int(from), to: NumberType.Int(to)) => {
+    match from, to {
+        .Int(from), .Int(to) => {
             int.bits(to, int.value(from, bits)) else { fail PanicKind.Overflow }
         },
-        (from: NumberType.Int(from), to: NumberType.Float(to)) => {
-            Ok(int_to_float(int.value(from, bits), to))
-        },
-        (from: NumberType.Float(from), to: NumberType.Int(to)) => float_to_int(
-            float_value(from, bits),
-            to,
-        ),
-        (from: NumberType.Float(from), to: NumberType.Float(to)) => {
-            Ok(float_to_float(float_value(from, bits), to))
-        },
+        .Int(from), .Float(to) => { Ok(int_to_float(int.value(from, bits), to)) },
+        .Float(from), .Int(to) => float_to_int(float_value(from, bits), to),
+        .Float(from), .Float(to) => { Ok(float_to_float(float_value(from, bits), to)) },
     }
 }
 
@@ -119,19 +112,19 @@ fn exact(from: NumberType, to: NumberType, bits: u64) -> Result[u64, PanicKind] 
 /// `f32` exactly.
 fn float_value(from: FloatType, bits: u64) -> f64 {
     match from {
-        FloatType.F32 => f64.from(f32_of(bits)),
-        FloatType.F64 => f64_of(bits),
+        .F32 => f64.from(f32_of(bits)),
+        .F64 => f64_of(bits),
     }
 }
 
 /// The float nearest the number.
 fn int_to_float(value: Number, to: FloatType) -> u64 {
     match to {
-        FloatType.F32 => {
+        .F32 => {
             let size = f32.from(value.size())
             u64.from(f32_bits(if value.is_negative() { -size } else { size }))
         },
-        FloatType.F64 => {
+        .F64 => {
             let size = f64.from(value.size())
             f64_bits(if value.is_negative() { -size } else { size })
         },
@@ -141,8 +134,8 @@ fn int_to_float(value: Number, to: FloatType) -> u64 {
 /// An `f64` becomes the `f32` nearest it.
 fn float_to_float(value: f64, to: FloatType) -> u64 {
     match to {
-        FloatType.F32 => u64.from(f32_bits(f32.from(value))),
-        FloatType.F64 => f64_bits(value),
+        .F32 => u64.from(f32_bits(f32.from(value))),
+        .F64 => f64_bits(value),
     }
 }
 

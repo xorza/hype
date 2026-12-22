@@ -47,25 +47,9 @@ fn get(map: &Map, key: &Str) -> &Value from map
   exception, and a derived `Show` of an `Option` is `Some(3)`. A `comptime for` in a variant's value names the fields still,
   as how many there are is not known where it is written. Refused: structs too, which are read by their fields' names;
   both forms, as Blood has. Cost: a variant that gains a field is written another way.
-- **A `pub enum` may be marked as one that grows, and a `match` in another package then needs a `_`**, as Rust's
-  [`#[non_exhaustive]`](https://doc.rust-lang.org/reference/attributes/type_system.html#the-non_exhaustive-attribute). Its own
-  package covers every variant. Such a `_` is no arm that nothing reaches. Refused: every `pub enum` so, where callers
-  lose the check on most; a new package for each variant, where `std` never adds an `IoError`. Cost: an author has to think of
-  it before the first release.
-
 - **A variant is declared in parentheses, `Circle(r: f32)`**, as it is built and matched, and as Swift declares a case. A struct
   keeps its braces, as an item with members. Refused: `struct Vec2(x: f32, y: f32)`, where a long struct with `pub`, text and
   attributes a field reads worse; braces for both, two shapes for each variant.
-- **`match a, b { x, y => … }` matches several values, a pattern for each**, as Gleam's
-  [multiple subjects](https://tour.gleam.run/flow-control/multiple-subjects/). Refused: a tuple made to be matched, whose
-  names nobody reads, 81 times. Cost: a comma parts patterns in an arm, and arms.
-- **A pattern may name a variant by `.Circle`**, as what is matched says the type. Refused: in an expression too, as Swift, where
-  a line that starts with `.` continues the one before; the type always. Cost: a search for `Shape.Circle` misses these.
-- **A `match` arm may have a guard, `Some(n) if n > 0 => …`, and then does not count toward covering**, as in Rust and
-  [Kotlin](https://kotlinlang.org/docs/control-flow.html#guard-conditions-in-when-expressions), which meets the reason
-  `DESIGN.md` gives against guards. A guard reads what the pattern binds and takes nothing. Refused: `is` with `&&` alone,
-  where a `match` with one arm under a condition writes its fallback twice.
-
 - **`else` takes an `Option` alone, and a `Result` takes `catch e { … }`**, or `catch _ { … }`, which drops the error where one
   sees it, as [Zig](https://ziglang.org/documentation/master/) has `orelse` and `catch`. Refused: `else` for both, where a
   file with a mistake in it reads as a file that is not there. Cost: a default for a `Result` is longer.
@@ -103,12 +87,11 @@ fn get(map: &Map, key: &Str) -> &Value from map
 - **How `from` reads**: `from` is a method's name, `i32.from(x)`, so it is a word only after a result's type. A `fn` type's
   parameters have no names for it to name. Whether it lets a function store one parameter in another is a further question.
 - **How several names after `from` are written**, as a comma ends a parameter where the type is a `fn`.
-- **Whether `hype fmt` writes each pattern's variant short**, `.Circle`, so there is one form again.
-- **The word that marks an enum that grows, and the key of the list of `unsafe` packages.**
+- **The key of the list of `unsafe` packages.**
 
 ## What it takes back in `DESIGN.md`
 
-No guards; an `assert` that looks into its comparison; a bare `uses Net` as an error; `else` for a `Result`; no text in a
+An `assert` that looks into its comparison; a bare `uses Net` as an error; `else` for a `Result`; no text in a
 substitution; "there is no lifetime syntax", which `from` narrows to no lifetime names.
 
 ## Plan
@@ -117,12 +100,10 @@ The compiler in Hype is to use these forms, so the one in Rust learns them too, 
 compilers take the new form beside the old, a rewrite over the tree changes the library, the compiler, the examples and the
 cases of `tests/`, and the old form goes, with its error naming the new one. The grammars in `editors/` follow in the same step.
 
-- [ ] **3. `match`**: several values, `.Circle`, guards, enums that grow. The check that every case is covered changes once.
 - [ ] **4. Errors**: `else` and `catch` parted, `unwrap_or` and `return Err(…)` gone.
 - [ ] **5. `uses Out`**, and **6. one `assert`**.
 - [ ] **7. Ranges**, and **8. a text in a substitution**.
 - [ ] **9. `from`**, in signatures and the borrow check.
 - [ ] **10. The list of `unsafe` packages**, before a package can be fetched.
 
-Steps 3 and 10 come before [packages](proposal-packages.md): an enum published without its mark cannot be given one later, as
-that breaks who matches on it.
+Step 10 comes before [packages](proposal-packages.md).

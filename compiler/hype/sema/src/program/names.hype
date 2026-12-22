@@ -2,15 +2,14 @@
 
 use collections.id.Id
 use program.Program
-use program.def.{Def, DefKind, Parent}
-use program.impl_block.{ImplOf, Owner}
+use program.def.Def
+use program.impl_block.Owner
 use program.instance.Instance
-use program.lazy.Lazy
 use program.module.{EXTENSION, FOLDER, Module}
 use program.solve.{Step, self_arg}
 use program.specialize.specialized
 use program.trait_ref.TraitRef
-use program.ty.{Arg, ClosureTy, DynTy, FnTy, ThreadMarks, TyKind, VarKind}
+use program.ty.{Arg, ClosureTy, DynTy, FnTy, TyKind}
 use program.used_effect.fn_written_count
 use source.diagnostic.Note
 use source.source_file.{LineCol, SourceFile}
@@ -20,7 +19,6 @@ use std.fmt.{Show, Writer}
 use std.marker.Copy
 use std.panic.panic
 use std.string.String
-use syntax.node.Mutability
 use value.{Value, ValueText}
 use value.panic_kind.PanicKind
 
@@ -77,9 +75,9 @@ pub fn item_name(program: &Program, def: Id[Def]) -> ItemName {
 pub fn owner(program: &Program, def: Id[Def]) -> Option[Owner] {
     let block = program.defs[def].parent.block()?
     match program.impls[block].of {
-        ImplOf.Ty(target: Lazy.Done(Ok(owner)), ..) => Some(owner),
-        ImplOf.Trait(..) => None,
-        ImplOf.Ty(..) => panic("a function of a block for no type is not checked"),
+        .Ty(target: .Done(Ok(owner)), ..) => Some(owner),
+        .Trait(..) => None,
+        .Ty(..) => panic("a function of a block for no type is not checked"),
     }
 }
 
@@ -92,22 +90,22 @@ pub fn trait_name(program: &Program, trait_ref: TraitRef) -> String {
 /// What an error says of a step on the way to a trait not met.
 pub fn step_note(program: &Program, step: Step) -> Note {
     let (message:, location:) = match step {
-        Step.Impl(block) => (
+        .Impl(block) => (
             message: String.from(program.heap, "required by this impl"),
             location: program.header_location(block),
         ),
-        Step.Field(owner:, field:) => (
+        .Field(owner:, field:) => (
             message: String.from(program.heap, "held by this field"),
             location: program.field_location(owner, &program.fields[field]),
         ),
-        Step.Captured(closure:, name:) => (
+        .Captured(closure:, name:) => (
             message: String.from(
                 program.heap,
                 "this closure captures `${program.symbols.text(name)}`",
             ),
             location: program.def_location(closure),
         ),
-        Step.Shared(effect_def) => (
+        .Shared(effect_def) => (
             message: String.from(program.heap, "threads share what implements this effect"),
             location: program.def_location(effect_def),
         ),
@@ -118,8 +116,8 @@ pub fn step_note(program: &Program, step: Step) -> Note {
 /// The type of the argument `nth` of `args`, which is a type's.
 pub fn args_ty(program: &Program, args: Id[[Arg]], nth: usize) -> Id[TyKind] {
     match program.args.get(args)[nth] {
-        Arg.Ty(ty) => ty,
-        Arg.Value(..) => panic("the argument is a type parameter's"),
+        .Ty(ty) => ty,
+        .Value(..) => panic("the argument is a type parameter's"),
     }
 }
 
@@ -153,11 +151,11 @@ pub fn value_text(program: &Program, value: Id[Value]) -> ValueText {
 /// what the literal is.
 pub fn ty_phrase(program: &Program, ty: Id[TyKind]) -> String {
     match program.types[ty] {
-        TyKind.Infer(var) => {
+        .Infer(var) => {
             String.from(program.heap, match var.kind {
-                VarKind.Int => "an integer",
-                VarKind.Float => "a float",
-                VarKind.Any => "a type not known yet",
+                .Int => "an integer",
+                .Float => "a float",
+                .Any => "a type not known yet",
             })
         },
         _ => String.from(program.heap, "`${ty_name(program, ty)}`"),
@@ -172,7 +170,7 @@ impl Show for PanicLine {
     fn show(self: &Self, out: &mut Writer) {
         match self {
             // The library wrote it.
-            PanicLine(kind: PanicKind.Message, ..) => { },
+            PanicLine(kind: .Message, ..) => { },
             PanicLine(place:, kind:) => out.write("${place}: panic: ${kind}"),
         }
     }
@@ -242,37 +240,32 @@ impl Show for ItemName {
         let ItemName(program:, naming:, ..) = *self
         let symbols = &program.symbols
         match program.defs[self.def].parent {
-            Parent.Module => { },
-            Parent.Body(owner) => out.write("${ItemName(program:, def: owner, naming:)}."),
-            Parent.Trait(owner) => out.write("${symbols.text(program.defs[owner].name)}."),
+            .Module => { },
+            .Body(owner) => out.write("${ItemName(program:, def: owner, naming:)}."),
+            .Trait(owner) => out.write("${symbols.text(program.defs[owner].name)}."),
             // As rustc writes a function of an impl of a trait: `<Point as Eq>`.
-            Parent.Impl(block) => match (
-                left: program.impls[block].header(),
-                owner: owner(program, self.def),
-            ) {
-                (left: Some(header), ..) => {
+            .Impl(block) => match program.impls[block].header(), owner(program, self.def) {
+                Some(header), _ => {
                     let ty = self_arg(program, header)
                     let ty = TyName(program:, ty:, naming:)
                     let of = TraitName(program:, of: header, naming:)
                     out.write("<${ty} as ${of}>.")
                 },
-                (left: None, owner: Some(Owner.Adt(owner))) => {
+                None, Some(.Adt(owner)) => {
                     out.write("${symbols.text(program.defs[owner].name)}.")
                 },
-                (left: None, owner: Some(Owner.Builtin(ty))) => out.write(
-                    "${TyName(program:, ty:, naming:)}.",
-                ),
-                (left: None, owner: Some(Owner.StrTy)) => out.put("Str."),
-                (left: None, owner: Some(Owner.Slice)) => out.put("[T]."),
-                (left: None, owner: Some(Owner.ArrayTy)) => out.put("Array."),
-                (left: None, owner: Some(Owner.Ptr(Mutability.Shared))) => out.put("*T."),
-                (left: None, owner: Some(Owner.Ptr(Mutability.Mutable))) => out.put("*mut T."),
-                (left: None, owner: None) => panic("a block's function has its type"),
+                None, Some(.Builtin(ty)) => out.write("${TyName(program:, ty:, naming:)}."),
+                None, Some(.StrTy) => out.put("Str."),
+                None, Some(.Slice) => out.put("[T]."),
+                None, Some(.ArrayTy) => out.put("Array."),
+                None, Some(.Ptr(.Shared)) => out.put("*T."),
+                None, Some(.Ptr(.Mutable)) => out.put("*mut T."),
+                None, None => panic("a block's function has its type"),
             },
         }
         out.put(symbols.text(program.defs[self.def].name))
         // The body of one instance alone, and the fields of one type.
-        if program.defs[self.def].kind is DefKind.Fn | DefKind.Struct {
+        if program.defs[self.def].kind is .Fn | .Struct {
             if specialized(program, self.def) is Some(Instance(args:, ..)) {
                 ArgsText(program:, args: program.args.get(args), naming:).show(out)
             }
@@ -304,8 +297,8 @@ impl Naming {
     /// Writes what this calls `def`, a struct, an enum or a trait.
     fn def(self: Self, program: &Program, def: Id[Def], out: &mut Writer) {
         match self {
-            Naming.Name => out.put(program.symbols.text(program.defs[def].name)),
-            Naming.Path => DefPath(program:, def:, naming: self).show(out),
+            .Name => out.put(program.symbols.text(program.defs[def].name)),
+            .Path => DefPath(program:, def:, naming: self).show(out),
         }
     }
 }
@@ -321,8 +314,8 @@ impl Show for ArgsText {
             let arg = args[nth]
             out.put(if nth == 0 { "[" } else { ", " })
             match arg {
-                Arg.Ty(ty) => { TyName(program: self.program, ty:, naming: self.naming).show(out) },
-                Arg.Value(value) => out.write("${value_text(self.program, value)}"),
+                .Ty(ty) => { TyName(program: self.program, ty:, naming: self.naming).show(out) },
+                .Value(value) => out.write("${value_text(self.program, value)}"),
             }
         }
         if args.is_empty() {
@@ -353,31 +346,31 @@ impl TyName {
 impl Show for TyName {
     fn show(self: &Self, out: &mut Writer) {
         match self.program.types[self.ty] {
-            TyKind.Bool => out.put("bool"),
-            TyKind.Char => out.put("char"),
-            TyKind.Int(ty) => ty.show(out),
-            TyKind.Float(ty) => ty.show(out),
-            TyKind.Unit => out.put("()"),
-            TyKind.NeverTy => out.put("Never"),
-            TyKind.StrTy => out.put("Str"),
-            TyKind.ArrayTy(elem:, len:) => {
+            .Bool => out.put("bool"),
+            .Char => out.put("char"),
+            .Int(ty) => ty.show(out),
+            .Float(ty) => ty.show(out),
+            .Unit => out.put("()"),
+            .NeverTy => out.put("Never"),
+            .StrTy => out.put("Str"),
+            .ArrayTy(elem:, len:) => {
                 let program = self.program
                 out.write("Array[${self.part(elem)}, ${value_text(program, len)}]")
             },
-            TyKind.Slice(elem) => out.write("[${self.part(elem)}]"),
-            TyKind.Ptr(mutability:, pointee:) => {
+            .Slice(elem) => out.write("[${self.part(elem)}]"),
+            .Ptr(mutability:, pointee:) => {
                 let word = match mutability {
-                    Mutability.Shared => "",
-                    Mutability.Mutable => "mut ",
+                    .Shared => "",
+                    .Mutable => "mut ",
                 }
                 out.write("*${word}${self.part(pointee)}")
             },
-            TyKind.Dyn(DynTy(def:, args:, threads:)) => {
+            .Dyn(DynTy(def:, args:, threads:)) => {
                 out.put("dyn ")
                 self.def(def, out)
                 out.write("${self.args(args)}${threads}")
             },
-            TyKind.Fn(FnTy(params:, ret:, threads:, ..)) => {
+            .Fn(FnTy(params:, ret:, threads:, ..)) => {
                 let program = self.program
                 let written = fn_written_count(program, params)
                 let all = program.ty_lists.get(params)
@@ -402,21 +395,21 @@ impl Show for TyName {
                 }
                 threads.show(out)
             },
-            TyKind.Closure(ClosureTy(def:, args:)) => {
+            .Closure(ClosureTy(def:, args:)) => {
                 let path = DefPath(program: self.program, def:, naming: self.naming)
                 out.write("${path}${self.args(args)}")
             },
-            TyKind.Adt(def:, args:) => {
+            .Adt(def:, args:) => {
                 self.def(def, out)
                 self.args(args).show(out)
             },
-            TyKind.Param(param) => out.put(self.program.symbols.text(param.name)),
-            TyKind.Assoc(assoc) => {
+            .Param(param) => out.put(self.program.symbols.text(param.name)),
+            .Assoc(assoc) => {
                 let program = self.program
                 let item = program.symbols.text(program.defs[assoc.item].name)
                 out.write("${self.part(args_ty(program, assoc.args, 0))}.${item}")
             },
-            TyKind.Tuple(fields) => {
+            .Tuple(fields) => {
                 out.put("(")
                 for nth in 0..self.program.tuples.get(fields).len() {
                     let field = &self.program.tuples.get(fields)[nth]
@@ -428,21 +421,21 @@ impl Show for TyName {
                 }
                 out.put(")")
             },
-            TyKind.Ref(mutability:, pointee:) => {
+            .Ref(mutability:, pointee:) => {
                 out.put(match mutability {
-                    Mutability.Shared => "&",
-                    Mutability.Mutable => "&mut ",
+                    .Shared => "&",
+                    .Mutable => "&mut ",
                 })
                 self.part(pointee).show(out)
             },
-            TyKind.Infer(var) => {
+            .Infer(var) => {
                 out.put(match var.kind {
-                    VarKind.Int => "{integer}",
-                    VarKind.Float => "{float}",
-                    VarKind.Any => "_",
+                    .Int => "{integer}",
+                    .Float => "{float}",
+                    .Any => "_",
                 })
             },
-            TyKind.Error => out.put("{error}"),
+            .Error => out.put("{error}"),
         }
     }
 }

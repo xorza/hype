@@ -25,7 +25,7 @@ use collections.sha256.{DIGEST_LEN, digest}
 use dwarf.{DebugSection, sections}
 use error.LinkError
 use file.{File, count_of, next_multiple, put_u32_at}
-use object.{Addresses, DataLayout, DatumKind, Object, SLOT_LEN}
+use object.{Addresses, DataLayout, Object, SLOT_LEN}
 use std.alloc.Heap
 use std.cmp.min
 use std.marker.Copy

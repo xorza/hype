@@ -1,0 +1,12 @@
+// `match` of several values, guards, and variants named by a dot alone.
+fn f() {
+    match a, b.c { x, y => 1, _, _ => 2 }
+    match a { .Circle(r) if r > 0 => r, .Rect(w:, ..) | .Empty => 0, _ => 1 }
+    match a, b {
+        Some(.Circle(r)), None if g(r) is Some(n) &&
+            n > 0 => { n },
+        _, .Empty => 0,
+    }
+    if a is .Circle(_) | .Empty { }
+    while a is .Some(n) && n is .Circle { }
+}

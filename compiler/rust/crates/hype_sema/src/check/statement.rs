@@ -14,8 +14,8 @@ use crate::program::ty::{TyId, TyKind};
 
 /// The arms of a `match`, as they are checked one after another.
 struct Arms {
-    /// The type of what each matches.
-    scrutinee: TyId,
+    /// The types of what each matches.
+    scrutinees: Vec<TyId>,
     /// What the place of the `match` takes, or else the first arm's type that has one.
     expect: Expect,
     /// The type of the first arm that has one.
@@ -76,10 +76,8 @@ impl Checker<'_> {
             _ => {
                 let value = self.place(value, expect);
                 let ty = stated.unwrap_or(self.tys[value]);
-                let bound = self.pat_bound.len();
                 let pat = self.pattern_top(pattern, Part::given(ty));
-                let value = self.scrutinee(value, &[pat], bound);
-                self.pat_bound.truncate(bound);
+                let value = self.scrutinee(value, &[pat]);
                 let expr = self.push(Expr::Let { pat, value }, self.unit, node);
                 self.matched.push(Matched::Let(expr));
                 return expr;
@@ -119,49 +117,77 @@ impl Checker<'_> {
         }
     }
 
-    /// `match scrutinee { arms }`: the first arm whose pattern matches gives the value. The
-    /// arms' type is the first's that has one, as `if`'s.
+    /// `match a, b { arms }`: the first arm whose patterns match and whose guard holds gives the
+    /// value. The arms' type is the first's that has one, as `if`'s.
     pub(super) fn match_(
         &mut self,
-        scrutinee: NodeId,
+        scrutinees: NodeList,
         arms: NodeList,
         node: NodeId,
         expect: Expect,
     ) -> ExprId {
-        let scrutinee = self.place(scrutinee, Expect::None);
-        let scrutinee_ty = self.ty(scrutinee);
-        let bound = self.pat_bound.len();
+        let mut values = Vec::new();
+        for nth in 0..scrutinees.len() {
+            let scrutinee = self.names.nth(scrutinees, nth);
+            values.push(self.place(scrutinee, Expect::None));
+        }
         let mark = self.stack.len();
         let mut run = Arms {
-            scrutinee: scrutinee_ty,
+            scrutinees: values.iter().map(|&value| self.ty(value)).collect(),
             expect,
             ty: None,
             looped: None,
         };
         let is_known = self.arm_list(&mut run, arms).is_ok();
         let Arms { ty, looped, .. } = run;
-        let pats: Vec<PatId> = self.stack[mark..]
-            .iter()
-            .map(|&arm| match self.exprs[arm] {
-                Expr::Arm { pat, .. } => pat,
+        let mut pats = Vec::new();
+        for (nth, value) in values.iter_mut().enumerate() {
+            pats.clear();
+            pats.extend(self.stack[mark..].iter().map(|&arm| match self.exprs[arm] {
+                Expr::Arm { pats, .. } => self.pat_lists[pats][nth],
                 _ => unreachable!("pushed as arms"),
-            })
-            .collect();
-        let scrutinee = self.scrutinee(scrutinee, &pats, bound);
-        self.pat_bound.truncate(bound);
-        let reached = looped.unwrap_or(self.stack.len()) - mark;
+            }));
+            *value = self.scrutinee(*value, &pats);
+        }
+        let looped = looped.map(|looped| looped - mark);
         let arms = self.take_list(mark);
+        let scrutinees = self.lists.push(&values);
         if !is_known {
-            return self.push(Expr::Match { scrutinee, arms }, self.error, node);
+            return self.push(Expr::Match { scrutinees, arms }, self.error, node);
         }
         let ty = match ty {
             Some(ty) => self.resolved(ty),
             // No arm gives a value: each leaves, or there is none.
             None => self.never,
         };
-        let expr = self.push(Expr::Match { scrutinee, arms }, ty, node);
-        self.matched.push(Matched::Match { expr, reached });
+        let expr = self.push(Expr::Match { scrutinees, arms }, ty, node);
+        self.matched.push(Matched::Match { expr, looped });
         expr
+    }
+
+    /// An arm of a `match` that the compiler writes: `pat => value`.
+    pub(super) fn arm_of(&mut self, pat: PatId, value: ExprId, node: NodeId) -> ExprId {
+        let pats = self.pat_lists.push(&[pat]);
+        let ty = self.ty(value);
+        let arm = Expr::Arm {
+            pats,
+            guard: None,
+            value,
+        };
+        self.push(arm, ty, node)
+    }
+
+    /// A `match` that the compiler writes, of the type `ty`: `match scrutinee { arms }`.
+    pub(super) fn match_of(
+        &mut self,
+        scrutinee: ExprId,
+        arms: &[ExprId],
+        ty: TyId,
+        node: NodeId,
+    ) -> ExprId {
+        let scrutinees = self.lists.push(&[scrutinee]);
+        let arms = self.lists.push(arms);
+        self.push(Expr::Match { scrutinees, arms }, ty, node)
     }
 
     /// Pushes each arm written in `list`, a `comptime` block's as it is unrolled: an error where
@@ -177,8 +203,8 @@ impl Checker<'_> {
 
     fn arm_node(&mut self, run: &mut Arms, node: NodeId) -> Result<(), Reported> {
         match self.names.node(node) {
-            Node::Arm { pattern, value } => {
-                self.arm(run, pattern, value, node);
+            Node::Arm { .. } => {
+                self.arm(run, node);
                 Ok(())
             }
             Node::Arms { arms } => self.arm_list(run, arms),
@@ -227,19 +253,59 @@ impl Checker<'_> {
         let value_ty = self.ty(value);
         let pat = self.push_pat(Pat::Binding(binding), value_ty, node);
         let ty = self.ty(body);
-        let arm = self.push(Expr::Arm { pat, value: body }, ty, node);
-        let mark = self.stack.len();
-        self.stack.push(arm);
-        let arms = self.take_list(mark);
-        let scrutinee = value;
-        self.push(Expr::Match { scrutinee, arms }, ty, node)
+        let arm = self.arm_of(pat, body, node);
+        self.match_of(value, &[arm], ty, node)
     }
 
-    fn arm(&mut self, run: &mut Arms, pattern: NodeId, value: NodeId, node: NodeId) {
+    fn arm(&mut self, run: &mut Arms, node: NodeId) {
+        let Node::Arm {
+            patterns,
+            guard,
+            value,
+        } = self.names.node(node)
+        else {
+            unreachable!("read as an arm");
+        };
         let scope = self.names.locals_mark();
         let variants = self.loop_variants;
-        let pat = self.pattern_top(pattern, Part::given(run.scrutinee));
+        let expected = index::from_usize(run.scrutinees.len());
+        if patterns.len() != expected {
+            let found = patterns.len();
+            let (first, last) = (0, found - 1);
+            let at = self.names.at_run(
+                self.names.nth(patterns, first),
+                self.names.nth(patterns, last),
+            );
+            self.names.error(SemaError::ArmPatterns {
+                expected,
+                found,
+                at,
+            });
+        }
+        let (names, bindings) = (self.pat_names.len(), self.bindings.len());
+        let mark = self.pat_stack.len();
+        for nth in 0..patterns.len().max(expected) {
+            let ty = match run.scrutinees.get(index::to_usize(nth)) {
+                Some(&ty) if patterns.len() == expected => ty,
+                _ => self.error,
+            };
+            let pat = if nth < patterns.len() {
+                self.pattern_beside(self.names.nth(patterns, nth), Part::given(ty))
+            } else {
+                self.push_pat(Pat::Wild, ty, node)
+            };
+            self.pat_stack.push(pat);
+        }
+        self.pat_names.truncate(names);
+        let pats = self.pat_lists.push(&self.pat_stack[mark..]);
+        self.pat_stack.truncate(mark);
         let is_of_loop = self.loop_variants > variants;
+        let guard = guard.map(|guard| {
+            self.guards.push(bindings..self.bindings.len());
+            let guard = self.condition(guard, Names::Read);
+            self.guards.pop();
+            guard
+        });
         let value = self.expr(value, run.expect);
         self.names.leave(scope);
         let value_ty = self.ty(value);
@@ -251,7 +317,7 @@ impl Checker<'_> {
                 run.expect = Expect::Type(value_ty);
             }
         }
-        let arm = self.push(Expr::Arm { pat, value }, value_ty, node);
+        let arm = self.push(Expr::Arm { pats, guard, value }, value_ty, node);
         self.stack.push(arm);
         if is_of_loop {
             run.looped.get_or_insert(self.stack.len());
@@ -335,19 +401,19 @@ impl Checker<'_> {
     fn is(&mut self, value: NodeId, pattern: NodeId, names: Names, node: NodeId) -> ExprId {
         let scrutinee = self.place(value, Expect::None);
         let scrutinee_ty = self.ty(scrutinee);
-        let bound = self.pat_bound.len();
         let variants = self.loop_variants;
         let pat = self.pattern_top(pattern, Part::given(scrutinee_ty));
         let is_of_loop = self.loop_variants > variants;
-        if names == Names::Unread
-            && let Some(&Bound { binding, .. }) = self.pat_bound.get(bound)
-        {
+        let mut bound = Vec::new();
+        if names == Names::Unread {
+            self.bound_by(pat, &mut bound);
+        }
+        if let Some(&Bound { binding, .. }) = bound.first() {
             let token = self.binding_tokens[index::to_usize(binding.index())];
             let at = self.names.at_token(token);
             self.names.error(SemaError::BoundUnread { at });
         }
-        let scrutinee = self.scrutinee(scrutinee, &[pat], bound);
-        self.pat_bound.truncate(bound);
+        let scrutinee = self.scrutinee(scrutinee, &[pat]);
         let rest = self.rest_of(pat, node);
         let is = Expr::Is {
             scrutinee,

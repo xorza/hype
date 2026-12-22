@@ -16,7 +16,8 @@ use hype_syntax::{FloatType, IntType};
 
 use crate::hir::{Expr, Pat, PatId};
 use crate::program::Program;
-use crate::program::def::DefKind;
+use crate::program::def::{DefId, DefKind};
+use crate::program::package::PackageId;
 use crate::program::ty::{TyId, TyKind};
 use crate::value::{Value, ValueId, int};
 
@@ -31,18 +32,36 @@ const STEPS_MAX: u32 = 1 << 16;
 /// What the check finds.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Finding {
-    /// A value no pattern matches, as a pattern is written.
-    Missing(String),
-    /// An arm's pattern, or a side of `|`, that no value reaches past `covered`, the
-    /// pattern after which none does.
-    Unreachable { pat: PatId, covered: PatId },
+    /// A value no arm matches, as a pattern is written, and the enum it is of where that is one
+    /// that may gain it.
+    Missing { value: String, grows: Option<DefId> },
+    /// An arm, or a side of `|`, that no value reaches past `covered`, after which none does.
+    Unreachable { side: Side, covered: Side },
     /// The patterns have more cases than are checked.
     TooComplex,
+}
+
+/// What values reach.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Side {
+    /// The arm at a position.
+    Arm(usize),
+    /// A side of an `|`.
+    Pat(PatId),
+}
+
+/// An arm of a `match`: a pattern for each value matched. One with a guard covers none.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Arm<'a> {
+    pub(super) pats: &'a [PatId],
+    pub(super) is_guarded: bool,
 }
 
 /// The patterns of one body, read for the check of each of its `match`es and `let`s.
 pub(super) struct Usefulness<'a> {
     pub(super) program: &'a Program,
+    /// The one the body is of, which knows every variant of its own enums.
+    pub(super) package: PackageId,
     pub(super) pats: &'a Table<Pat>,
     pub(super) tys: &'a SideTable<Pat, TyId>,
     pub(super) lists: &'a ListPool<Pat>,
@@ -79,10 +98,11 @@ enum Ctor {
     Float(u64),
 }
 
-/// One case of a pattern: a choice of a side of each `|` in it.
+/// One case of patterns side by side: a choice of a side of each `|` in them.
 #[derive(Debug, Clone)]
 struct Alternative {
-    flat: usize,
+    /// What is left of each pattern.
+    flats: Vec<usize>,
     /// The sides chosen, each `|`'s inside the one before.
     sides: Vec<PatId>,
 }
@@ -91,6 +111,8 @@ struct Alternative {
 #[derive(Debug, Clone)]
 enum Witness {
     Wild,
+    /// A variant that this enum may gain.
+    Later(DefId),
     Ctor {
         ctor: Ctor,
         ty: TyId,
@@ -104,6 +126,8 @@ enum Split {
     Complete(Vec<Ctor>),
     /// Some value is missing: one with this constructor, or any where `None`.
     Incomplete(Option<Ctor>),
+    /// They are every one there is yet of this enum.
+    Growing(DefId),
 }
 
 /// The check of one `match` or `let`, which the steps bound.
@@ -112,20 +136,23 @@ struct Run<'u, 'a> {
     flats: Vec<Flat>,
     fields: Vec<usize>,
     steps: u32,
+    /// Whether an enum may have variants not known here.
+    is_growing: bool,
 }
 
 /// The step bound was reached.
 struct TooComplex;
 
 impl Usefulness<'_> {
-    /// Checks the patterns of a `match`'s arms, in their order, or of a `let`, against a
-    /// value of `ty`: each of the first `reached` arms and each side of `|` in them no value
-    /// reaches, then a value none of all the arms matches.
+    /// Checks a `match`'s arms, in their order, or the pattern of a `let`, against values of
+    /// `tys`: each arm and each side of `|` in it no value reaches, then values none of the arms
+    /// matches. The arms from `looped` on may be reached by none, and a loop's variants are those
+    /// an enum gains, too.
     pub(super) fn check(
         &self,
-        arms: &[PatId],
-        reached: usize,
-        ty: TyId,
+        arms: &[Arm<'_>],
+        looped: Option<usize>,
+        tys: &[TyId],
         findings: &mut Vec<Finding>,
     ) {
         let mut run = Run {
@@ -133,8 +160,10 @@ impl Usefulness<'_> {
             flats: Vec::new(),
             fields: Vec::new(),
             steps: 0,
+            is_growing: looped.is_none(),
         };
-        if run.check(arms, reached, ty, findings).is_err() {
+        let reached = looped.unwrap_or(arms.len());
+        if run.check(arms, reached, tys, findings).is_err() {
             findings.clear();
             findings.push(Finding::TooComplex);
         }
@@ -144,31 +173,39 @@ impl Usefulness<'_> {
 impl Run<'_, '_> {
     fn check(
         &mut self,
-        arms: &[PatId],
+        arms: &[Arm<'_>],
         reached: usize,
-        ty: TyId,
+        tys: &[TyId],
         findings: &mut Vec<Finding>,
     ) -> Result<(), TooComplex> {
         // Every arm's cases, a run of `alternatives` each.
         let mut alternatives = Vec::new();
         let mut runs = Vec::with_capacity(arms.len());
-        for &arm in arms {
+        for arm in arms {
             let start = alternatives.len();
-            alternatives.extend(self.expand(arm)?);
+            alternatives.extend(self.expand_all(arm.pats)?);
             runs.push(start..alternatives.len());
         }
-        let rows: Vec<Vec<usize>> = alternatives.iter().map(|alt| vec![alt.flat]).collect();
-        // How many rows each case is useful after none of: the case it is in, and every
-        // case before it.
+        // Whether each case is useful after those before it that keep values from it.
         let mut is_useful = Vec::with_capacity(alternatives.len());
-        for (nth, alt) in alternatives.iter().enumerate() {
-            is_useful.push(self.useful(&rows[..nth], &[alt.flat])?.is_some());
+        let mut rows: Vec<Vec<usize>> = Vec::with_capacity(alternatives.len());
+        for (arm, run) in arms.iter().zip(&runs) {
+            let before = rows.len();
+            for alt in &alternatives[run.clone()] {
+                is_useful.push(self.useful(&rows, &alt.flats)?.is_some());
+                rows.push(alt.flats.clone());
+            }
+            // What its guard refuses is left to the arms after it.
+            if arm.is_guarded {
+                rows.truncate(before);
+            }
         }
-        for (arm, run) in arms[..reached].iter().zip(&runs) {
+        for (arm, run) in runs[..reached].iter().enumerate() {
             if !is_useful[run.clone()].iter().any(|&useful| useful) {
                 let cases: Vec<usize> = run.clone().collect();
-                let covered = self.covered_cases(&alternatives, &runs, arms, &rows, &cases)?;
-                findings.push(Finding::Unreachable { pat: *arm, covered });
+                let covered = self.covered_cases(&alternatives, &runs, arms, arm, &cases)?;
+                let side = Side::Arm(arm);
+                findings.push(Finding::Unreachable { side, covered });
                 continue;
             }
             // A side no case of which is useful, where the side around it, or the arm, has
@@ -194,57 +231,92 @@ impl Run<'_, '_> {
                     };
                     if is_outer_useful {
                         let covered =
-                            self.covered_cases(&alternatives, &runs, arms, &rows, &with_side)?;
-                        findings.push(Finding::Unreachable { pat: side, covered });
+                            self.covered_cases(&alternatives, &runs, arms, arm, &with_side)?;
+                        let side = Side::Pat(side);
+                        findings.push(Finding::Unreachable { side, covered });
                     }
                 }
             }
         }
-        let wild = self.flat(ty, FlatKind::Wild);
-        if let Some(witness) = self.useful(&rows, &[wild])? {
-            let mut text = String::new();
-            self.write(&witness[0], &mut text);
-            findings.push(Finding::Missing(text));
+        let wilds: Vec<usize> = tys
+            .iter()
+            .map(|&ty| self.flat(ty, FlatKind::Wild))
+            .collect();
+        if let Some(witness) = self.useful(&rows, &wilds)? {
+            let (mut value, mut grows) = (String::new(), None);
+            for (nth, witness) in witness.iter().enumerate() {
+                if nth > 0 {
+                    value.push_str(", ");
+                }
+                self.write(witness, &mut value, &mut grows);
+            }
+            findings.push(Finding::Missing { value, grows });
         }
         Ok(())
     }
 
-    /// The pattern after which none of `cases` is useful: the case the last of them stops
-    /// being useful at, named as its arm where it is of another arm, else as its side.
+    /// What none of `cases`, of the arm at `own`, is useful after: the case the last of them
+    /// stops being useful at, named as its arm where it is of another arm, else as its side.
     fn covered_cases(
         &mut self,
         alternatives: &[Alternative],
         runs: &[Range<usize>],
-        arms: &[PatId],
-        rows: &[Vec<usize>],
+        arms: &[Arm<'_>],
+        own: usize,
         cases: &[usize],
-    ) -> Result<PatId, TooComplex> {
+    ) -> Result<Side, TooComplex> {
+        let covers = |&before: &usize| {
+            (runs.iter().zip(arms).enumerate())
+                .any(|(nth, (run, arm))| run.contains(&before) && (nth == own || !arm.is_guarded))
+        };
         let mut last = 0;
         for &case in cases {
-            let flat = alternatives[case].flat;
             // Useful after no rows, and after all before it not.
-            let mut count = 1;
-            while self.useful(&rows[..count], &[flat])?.is_some() {
-                count += 1;
-                debug_assert!(count <= case, "a case useful after every row before it is");
+            let mut rows = Vec::new();
+            for before in (0..case).filter(covers) {
+                rows.push(alternatives[before].flats.clone());
+                if self.useful(&rows, &alternatives[case].flats)?.is_none() {
+                    last = last.max(before);
+                    break;
+                }
             }
-            last = last.max(count - 1);
         }
-        let arm_of = |case: usize| {
-            runs.iter()
-                .position(|run| run.contains(&case))
-                .expect("every case is of an arm")
-        };
-        let (covering, own) = (arm_of(last), arm_of(cases[0]));
+        let covering = runs.iter().position(|run| run.contains(&last));
+        let covering = covering.expect("every case is of an arm");
         Ok(match alternatives[last].sides.last() {
-            Some(&side) if covering == own => side,
-            _ => arms[covering],
+            Some(&side) if covering == own => Side::Pat(side),
+            _ => Side::Arm(covering),
         })
     }
 
     fn flat(&mut self, ty: TyId, kind: FlatKind) -> usize {
         self.flats.push(Flat { ty, kind });
         self.flats.len() - 1
+    }
+
+    /// The cases of patterns side by side: each one's, crossed with every other's.
+    fn expand_all(&mut self, pats: &[PatId]) -> Result<Vec<Alternative>, TooComplex> {
+        let mut partial = vec![Alternative {
+            flats: Vec::new(),
+            sides: Vec::new(),
+        }];
+        for &pat in pats {
+            let cases = self.expand(pat)?;
+            if partial.len() * cases.len() > ALTERNATIVES_MAX {
+                return Err(TooComplex);
+            }
+            let mut crossed = Vec::with_capacity(partial.len() * cases.len());
+            for before in &partial {
+                for case in &cases {
+                    let mut both = before.clone();
+                    both.flats.extend_from_slice(&case.flats);
+                    both.sides.extend_from_slice(&case.sides);
+                    crossed.push(both);
+                }
+            }
+            partial = crossed;
+        }
+        Ok(partial)
     }
 
     /// The cases of a pattern, `|` by `|`.
@@ -255,7 +327,7 @@ impl Run<'_, '_> {
             Pat::Wild | Pat::Binding(_) | Pat::Lent { .. } => {
                 let flat = self.flat(ty, FlatKind::Wild);
                 return Ok(vec![Alternative {
-                    flat,
+                    flats: vec![flat],
                     sides: Vec::new(),
                 }]);
             }
@@ -288,7 +360,7 @@ impl Run<'_, '_> {
                 };
                 let flat = self.flat(ty, FlatKind::Ctor { ctor, fields: 0..0 });
                 return Ok(vec![Alternative {
-                    flat,
+                    flats: vec![flat],
                     sides: Vec::new(),
                 }]);
             }
@@ -296,7 +368,7 @@ impl Run<'_, '_> {
                 let ctor = Ctor::Text(text);
                 let flat = self.flat(ty, FlatKind::Ctor { ctor, fields: 0..0 });
                 return Ok(vec![Alternative {
-                    flat,
+                    flats: vec![flat],
                     sides: Vec::new(),
                 }]);
             }
@@ -305,35 +377,15 @@ impl Run<'_, '_> {
             Pat::Deref(ref pat) => (Ctor::Single, slice::from_ref(pat)),
         };
         let (ctor, fields) = ctor;
-        // Each field's cases, crossed with every other's.
-        let mut partial: Vec<(Vec<usize>, Vec<PatId>)> = vec![(Vec::new(), Vec::new())];
-        for &field in fields {
-            let cases = self.expand(field)?;
-            if partial.len() * cases.len() > ALTERNATIVES_MAX {
-                return Err(TooComplex);
-            }
-            let mut crossed = Vec::with_capacity(partial.len() * cases.len());
-            for (flats, sides) in &partial {
-                for case in &cases {
-                    let mut flats = flats.clone();
-                    flats.push(case.flat);
-                    let mut sides = sides.clone();
-                    sides.extend_from_slice(&case.sides);
-                    crossed.push((flats, sides));
-                }
-            }
-            partial = crossed;
+        let mut cases = self.expand_all(fields)?;
+        for case in &mut cases {
+            let start = self.fields.len();
+            self.fields.append(&mut case.flats);
+            let fields = start..self.fields.len();
+            case.flats
+                .push(self.flat(ty, FlatKind::Ctor { ctor, fields }));
         }
-        Ok(partial
-            .into_iter()
-            .map(|(flats, sides)| {
-                let start = self.fields.len();
-                self.fields.extend(flats);
-                let fields = start..self.fields.len();
-                let flat = self.flat(ty, FlatKind::Ctor { ctor, fields });
-                Alternative { flat, sides }
-            })
-            .collect())
+        Ok(cases)
     }
 
     /// The bits of a float, `-0.0`'s as `0.0`'s: the two are one where values are compared.
@@ -405,7 +457,7 @@ impl Run<'_, '_> {
                 }
                 Ok(None)
             }
-            Split::Incomplete(missing) => {
+            split @ (Split::Incomplete(_) | Split::Growing(_)) => {
                 let default: Vec<Vec<usize>> = rows
                     .iter()
                     .filter(|row| matches!(self.flats[row[0]].kind, FlatKind::Wild))
@@ -414,13 +466,14 @@ impl Run<'_, '_> {
                 let Some(mut witness) = self.useful(&default, rest)? else {
                     return Ok(None);
                 };
-                let head = match missing {
-                    Some(ctor) => Witness::Ctor {
+                let head = match split {
+                    Split::Growing(def) => Witness::Later(def),
+                    Split::Incomplete(Some(ctor)) => Witness::Ctor {
                         ctor,
                         ty,
                         fields: vec![Witness::Wild; self.field_tys(ty, ctor).len()],
                     },
-                    None => Witness::Wild,
+                    _ => Witness::Wild,
                 };
                 witness.insert(0, head);
                 Ok(Some(witness))
@@ -484,10 +537,21 @@ impl Run<'_, '_> {
             _ => return Split::Incomplete(None),
         };
         match all.iter().find(|ctor| !seen.contains(ctor)) {
-            None => Split::Complete(all),
+            None => match program.types[ty] {
+                TyKind::Adt { def, .. } if self.may_grow(def) => Split::Growing(def),
+                _ => Split::Complete(all),
+            },
             Some(_) if seen.is_empty() => Split::Incomplete(None),
             Some(&missing) => Split::Incomplete(Some(missing)),
         }
+    }
+
+    /// Whether the enum `def` may gain variants that the package of the body does not know.
+    fn may_grow(&self, def: DefId) -> bool {
+        let program = self.of.program;
+        self.is_growing
+            && program.non_exhaustive.contains(def)
+            && program.modules[program.defs[def].module].package != self.of.package
     }
 
     /// An integer column is complete where it lists every value of its type; else the value
@@ -511,13 +575,17 @@ impl Run<'_, '_> {
         unreachable!("fewer values are listed than the first of them past the list");
     }
 
-    /// A witness as a pattern is written.
-    fn write(&self, witness: &Witness, out: &mut String) {
+    /// A witness as a pattern is written, and the first enum in it that may gain a variant.
+    fn write(&self, witness: &Witness, out: &mut String, grows: &mut Option<DefId>) {
         let written = "a `String` takes every write";
         let program = self.of.program;
-        let Witness::Ctor { ctor, ty, fields } = witness else {
-            out.push('_');
-            return;
+        let (ctor, ty, fields) = match witness {
+            Witness::Wild => return out.push('_'),
+            Witness::Later(def) => {
+                grows.get_or_insert(*def);
+                return out.push('_');
+            }
+            Witness::Ctor { ctor, ty, fields } => (ctor, ty, fields),
         };
         let ty = *ty;
         let names: Vec<String> = match (ctor, program.types[ty]) {
@@ -537,7 +605,7 @@ impl Run<'_, '_> {
                 return;
             }
             // It is matched by what it refers to.
-            (Ctor::Single, TyKind::Ref { .. }) => return self.write(&fields[0], out),
+            (Ctor::Single, TyKind::Ref { .. }) => return self.write(&fields[0], out, grows),
             (Ctor::Variant(variant), TyKind::Adt { def, .. }) => {
                 let enum_name = &program.symbols[program.defs[def].name];
                 write!(out, "{enum_name}.{}", program.variant_name(ty, *variant)).expect(written);
@@ -563,13 +631,13 @@ impl Run<'_, '_> {
         };
         out.push('(');
         if let (Ctor::Variant(_), [field]) = (ctor, &**fields) {
-            self.write(field, out);
+            self.write(field, out, grows);
         } else {
             let mut separator = "";
             for (name, field) in names.iter().zip(fields) {
                 if !matches!(field, Witness::Wild) {
                     write!(out, "{separator}{name}: ").expect(written);
-                    self.write(field, out);
+                    self.write(field, out, grows);
                     separator = ", ";
                 }
             }

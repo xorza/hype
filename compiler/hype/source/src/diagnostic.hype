@@ -28,8 +28,8 @@ pub enum Severity { Error, Warning }
 impl Severity {
     fn label(self: Self) -> &Str {
         match self {
-            Severity.Error => "error",
-            Severity.Warning => "warning",
+            .Error => "error",
+            .Warning => "warning",
         }
     }
 }
@@ -46,17 +46,11 @@ pub enum Place {
 /// that by place.
 impl Ord for Place {
     fn cmp(self: &Self, other: &Self) -> Ordering {
-        match (left: *self, other: *other) {
-            (left: Place.File(file), other: Place.File(to)) => file.cmp(&to),
-            (left: Place.File(file), other: Place.Span(at)) => first_of(
-                file.cmp(&at.file),
-                Ordering.Less,
-            ),
-            (left: Place.Span(at), other: Place.File(file)) => first_of(
-                at.file.cmp(&file),
-                Ordering.Greater,
-            ),
-            (left: Place.Span(at), other: Place.Span(to)) => first_of(
+        match *self, *other {
+            .File(file), .File(to) => file.cmp(&to),
+            .File(file), .Span(at) => first_of(file.cmp(&at.file), Ordering.Less),
+            .Span(at), .File(file) => first_of(at.file.cmp(&file), Ordering.Greater),
+            .Span(at), .Span(to) => first_of(
                 at.file.cmp(&to.file),
                 first_of(at.span.start.cmp(&to.span.start), at.span.end.cmp(&to.span.end)),
             ),
@@ -102,11 +96,11 @@ impl Diagnostic {
     pub fn render(self: &Self, files: &Table[SourceFile], out: &mut String) {
         let label = self.severity.label()
         match self.place {
-            Place.File(file) => {
+            .File(file) => {
                 out.append("${files[file].name()}: ${label}: ")
                 push_line(self.message.as_str(), out)
             },
-            Place.Span(at) => {
+            .Span(at) => {
                 render_place(&files[at.file], at.span, label, self.message.as_str(), out)
             },
         }

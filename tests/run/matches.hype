@@ -1,0 +1,106 @@
+//- package
+name = "corpus.matches"
+unsafe = true
+dependencies = (std: (path: "../library/std"))
+//- main
+// `match` of several values and guards: the arm taken, how often a guard is asked, and what
+// ends when.
+use std.ops.Destroy
+use std.out.{Out, print}
+use std.platform.system
+use std.text_buffer.show_buffered
+
+struct Loud { n: i64 }
+
+impl Destroy for Loud {
+    fn destroy(self: &mut Self) {
+        show_buffered("end ${self.n}\n", |text| system.write(1, text.as_bytes()) else ())
+    }
+}
+
+enum Shape { Circle(r: i64), Rect(w: i64, h: i64), Empty }
+
+fn area(a: &Shape, b: &Shape) -> i64 {
+    match a, b {
+        .Circle(r), .Circle(s) if r == s => 1,
+        .Circle(_), .Circle(_) => 2,
+        .Rect(w: 2, h: w) | .Rect(w:, ..), .Empty if *w > 4 => *w * 10,
+        .Rect(w:, ..), .Empty => *w,
+        _, .Rect(w: 1, h: n) | .Rect(w: n, h: 1) => 100 + *n,
+        _, _ => 0,
+    }
+}
+
+fn asked(n: i64) -> bool
+        uses impl Out {
+    print("asked ${n}")
+    n > 5
+}
+
+fn add(n: &mut i64) -> i64 {
+    *n += 1
+    *n
+}
+
+fn pick(loud: Option[Loud], least: i64) -> i64
+        uses impl Out {
+    match loud.move() {
+        Some(l) if l.n > least => {
+            print("kept ${l.n}")
+            l.n
+        },
+        Some(l) if l.n == least => 0,
+        Some(_) => {
+            print("left")
+            -1
+        },
+        None => -2,
+    }
+}
+
+fn early(n: i64) -> i64 {
+    let loud = Loud(n:)
+    match loud.move(), n {
+        l, 7 if { return l.n * 2 } => 0,
+        l, m if Some(l.n + 1) is Some(k) && k > m => k,
+        _, _ => -1,
+    }
+}
+
+fn main()
+        uses impl Out {
+    print(area(&Shape.Circle(3), &Shape.Circle(3)))
+    print(area(&Shape.Circle(3), &Shape.Circle(4)))
+    print(area(&Shape.Rect(w: 5, h: 2), &Shape.Empty))
+    print(area(&Shape.Rect(w: 2, h: 5), &Shape.Empty))
+    print(area(&Shape.Empty, &Shape.Rect(w: 1, h: 8)))
+    print(area(&Shape.Empty, &Shape.Rect(w: 9, h: 1)))
+    print(area(&Shape.Empty, &Shape.Empty))
+    // A guard is asked once, of the first side that matches, and the next arm's after it.
+    let pair = Shape.Rect(w: 4, h: 6)
+    match &pair, 6_i64 {
+        .Rect(w: 4 | 5, h: _) | .Rect(..), n if asked(n - 2) => print("first"),
+        _, n if asked(n) => print("second ${n}"),
+        _, _ => print("none"),
+    }
+    // What is matched is evaluated in the order written.
+    mut n = 0_i64
+    match add(&mut n), add(&mut n) {
+        a, b => print("${a} ${b}"),
+    }
+    // What a guard refuses is whole for the arms after it, and ends once.
+    print(pick(Some(Loud(n: 1)), 0))
+    print(pick(Some(Loud(n: 2)), 2))
+    print(pick(Some(Loud(n: 3)), 4))
+    print(pick(None, 4))
+    print(early(7))
+    print(early(8))
+    // A guard reads through what it is lent, and the arm changes it.
+    mut shape = Shape.Rect(w: 3, h: 4)
+    match &mut shape {
+        .Rect(w:, h:) if *w > *h => { *w = 0 },
+        .Rect(w:, h:) if *w < *h => { *h = *w },
+        _ => { },
+    }
+    print(area(&shape, &Shape.Empty))
+}

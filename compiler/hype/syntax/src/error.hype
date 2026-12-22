@@ -116,15 +116,15 @@ pub enum Expected {
 impl Expected {
     fn describe(self: Self, out: &mut Writer) {
         let text = match self {
-            Expected.Token(kind) => kind.describe(),
-            Expected.CommaOr(close) => {
+            .Token(kind) => kind.describe(),
+            .CommaOr(close) => {
                 out.put("`,` or ")
                 close.describe()
             },
-            Expected.Item => "an item",
-            Expected.Expression => "an expression",
-            Expected.Key => "a key",
-            Expected.LineEnd => "the end of the line",
+            .Item => "an item",
+            .Expression => "an expression",
+            .Key => "a key",
+            .LineEnd => "the end of the line",
         }
         out.put(text)
     }
@@ -140,55 +140,46 @@ impl SyntaxErrorKind {
 
     fn write_message(self: Self, out: &mut Writer) {
         let text = match self {
-            SyntaxErrorKind.InvalidCharacter => "no token starts with this character",
-            SyntaxErrorKind.UnterminatedString => "the string is not closed on its line",
-            SyntaxErrorKind.UnterminatedBlock =>
+            .InvalidCharacter => "no token starts with this character",
+            .UnterminatedString => "the string is not closed on its line",
+            .UnterminatedBlock =>
                 "the block is not closed: its closing quotes stand first on a line of their own",
-            SyntaxErrorKind.TextAfterBlockStart =>
-                "the text of a block starts on the line below its quotes",
-            SyntaxErrorKind.QuotesInBlock =>
-                "a block that holds this many quotes takes more of them around it",
-            SyntaxErrorKind.BlockIndent =>
+            .TextAfterBlockStart => "the text of a block starts on the line below its quotes",
+            .QuotesInBlock => "a block that holds this many quotes takes more of them around it",
+            .BlockIndent =>
                 "a line of a block starts with the white space that stands before its closing quotes",
-            SyntaxErrorKind.UnterminatedSubst => "the substitution is not closed on its line",
-            SyntaxErrorKind.StrInSubst => "a substitution holds no string",
-            SyntaxErrorKind.StrayDoc =>
+            .UnterminatedSubst => "the substitution is not closed on its line",
+            .StrInSubst => "a substitution holds no string",
+            .StrayDoc =>
                 "`///` stands right before an item, a field or a variant, above its attributes",
-            SyntaxErrorKind.DocAfterCode => "documentation stands on a line of its own",
-            SyntaxErrorKind.ModuleDocBelow =>
-                "`//!` stands at the top of a file, above everything else",
-            SyntaxErrorKind.UnterminatedChar => "the character literal is not closed on its line",
-            SyntaxErrorKind.NotOneChar => "a character literal holds exactly one character",
-            SyntaxErrorKind.UnknownEscape => "no escape has this name",
-            SyntaxErrorKind.InvalidEscape => "the escape is cut short or names no character",
-            SyntaxErrorKind.NoDigits => "the number has no digit",
-            SyntaxErrorKind.InvalidDigit => "the number's base has no such digit",
-            SyntaxErrorKind.MisplacedUnderscore =>
+            .DocAfterCode => "documentation stands on a line of its own",
+            .ModuleDocBelow => "`//!` stands at the top of a file, above everything else",
+            .UnterminatedChar => "the character literal is not closed on its line",
+            .NotOneChar => "a character literal holds exactly one character",
+            .UnknownEscape => "no escape has this name",
+            .InvalidEscape => "the escape is cut short or names no character",
+            .NoDigits => "the number has no digit",
+            .InvalidDigit => "the number's base has no such digit",
+            .MisplacedUnderscore =>
                 "an underscore in a number stands between two digits or before the suffix",
-            SyntaxErrorKind.SuffixWithoutUnderscore =>
-                "a number's suffix follows an underscore, as `5_u8`",
-            SyntaxErrorKind.UnknownSuffix => "the suffix names no number type",
-            SyntaxErrorKind.IntSuffixOnFloat =>
+            .SuffixWithoutUnderscore => "a number's suffix follows an underscore, as `5_u8`",
+            .UnknownSuffix => "the suffix names no number type",
+            .IntSuffixOnFloat =>
                 "an integer type cannot follow a number with a point or an exponent",
-            SyntaxErrorKind.FloatSuffixOnPrefixed =>
-                "a float type cannot follow a number with a base prefix",
-            SyntaxErrorKind.Unmarkable => "an attribute or `pub` cannot stand before this",
-            SyntaxErrorKind.VariadicNotLast => "`...` is the last parameter",
-            SyntaxErrorKind.WordOrder =>
-                "the words before `fn` stand in one order: `pub async unsafe extern fn`",
-            SyntaxErrorKind.ItemInBody => "an item cannot stand inside a body",
-            SyntaxErrorKind.VariantInBraces =>
-                "the fields of a variant stand in parentheses, as `Circle(r: f32)`",
-            SyntaxErrorKind.LetCondition =>
-                "a condition tests a pattern by `is`, as `if find(id) is Some(p)`",
-            SyntaxErrorKind.ChainedComparison =>
-                "comparisons do not chain: put one of them in parentheses",
-            SyntaxErrorKind.TooDeep => {
+            .FloatSuffixOnPrefixed => "a float type cannot follow a number with a base prefix",
+            .Unmarkable => "an attribute or `pub` cannot stand before this",
+            .VariadicNotLast => "`...` is the last parameter",
+            .WordOrder => "the words before `fn` stand in one order: `pub async unsafe extern fn`",
+            .ItemInBody => "an item cannot stand inside a body",
+            .VariantInBraces => "the fields of a variant stand in parentheses, as `Circle(r: f32)`",
+            .LetCondition => "a condition tests a pattern by `is`, as `if find(id) is Some(p)`",
+            .ChainedComparison => "comparisons do not chain: put one of them in parentheses",
+            .TooDeep => {
                 return out.write(
                     "nested deeper than ${DEPTH_MAX} levels, a chain of operators counted by its length",
                 )
             },
-            SyntaxErrorKind.Expected(expected:, found:) => {
+            .Expected(expected:, found:) => {
                 out.put("expected ")
                 expected.describe(out)
                 out.put(", found ")

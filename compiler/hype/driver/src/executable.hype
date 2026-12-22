@@ -4,8 +4,6 @@ use codegen.compile.compile
 use codegen.error.CodegenError
 use collections.id.Id
 use link.error.LinkError
-use link.linked.Linked
-use load_error.LoadError
 use package_files.folder_of
 use sema.program.Program
 use sema.program.instance.Instance
@@ -18,7 +16,7 @@ use std.io_error.IoError
 use std.marker.Copy
 use std.panic.{assert_eq, panic}
 use std.path
-use std.process.{Child, Command, Ended, Processes, Streams}
+use std.process.{Child, Command, Processes, Streams}
 use std.string.String
 use std.threads.Threads
 use target.platform.{Os, Target}
@@ -52,9 +50,9 @@ pub fn write(
         uses impl Fs, impl Threads {
     match written(heap, program, entry, output, debug_info) {
         Ok(_) => Ok(()),
-        Err(BuildError.Codegen(cause)) => Err(described(heap, program, cause)),
-        Err(BuildError.Link(cause)) => Err(String.from(heap, "error: ${cause}")),
-        Err(BuildError.Output(cause)) => Err(String.from(heap, "${output}: error: ${cause}")),
+        Err(.Codegen(cause)) => Err(described(heap, program, cause)),
+        Err(.Link(cause)) => Err(String.from(heap, "error: ${cause}")),
+        Err(.Output(cause)) => Err(String.from(heap, "${output}: error: ${cause}")),
     }
 }
 
@@ -89,7 +87,7 @@ fn written(
     // A new file, as a linker writes one: an old one keeps its mode, and cannot be written while it
     // runs.
     match Fs.remove(output) {
-        Ok(_) | Err(IoError.NotFound) => { },
+        Ok(_) | Err(.NotFound) => { },
         Err(cause) => fail BuildError.Output(cause.move()),
     }
     output_of(write_file(output, linked.executable.as_slice(), OpenMode.WriteProgram))
@@ -109,8 +107,8 @@ pub fn run(heap: Heap, program: &Str, args: &[&Str]) -> Result[u8, String]
         Ok(ended) => {
             match ended {
                 // A `main` gives no greater status, and the system does where a program crashes.
-                Ended.Exited(status) => if status <= 0xff { return Ok(u8.from(status)) },
-                Ended.Killed(..) => (),
+                .Exited(status) => if status <= 0xff { return Ok(u8.from(status)) },
+                .Killed(..) => (),
             }
             Err(String.from(heap, "error: the program was ended: ${ended}"))
         },
@@ -138,11 +136,11 @@ fn write_file(at: &Str, bytes: &[u8], mode: OpenMode) -> Result[(), IoError]
 /// Why there is no code, as it prints, with no line end.
 fn described(heap: Heap, program: &Program, error: CodegenError) -> String {
     match error {
-        CodegenError.Unsupported(target) => String.from(
+        .Unsupported(target) => String.from(
             heap,
             "error: no code is generated for `${target}` yet",
         ),
-        CodegenError.NoSyscall(caller) => {
+        .NoSyscall(caller) => {
             let system = if program.target.os == Os.Macos { "macOS" } else { "Windows" }
             let caller = instance_name(program, program.instances[caller])
             String.from(
@@ -150,26 +148,26 @@ fn described(heap: Heap, program: &Program, error: CodegenError) -> String {
                 "error: `${caller}` makes a system call, which an executable for ${system} asks through its library",
             )
         },
-        CodegenError.NoThreadEntry(caller) => {
+        .NoThreadEntry(caller) => {
             let caller = instance_name(program, program.instances[caller])
             String.from(
                 heap,
                 "error: `${caller}` asks for `thread_entry`, and Linux starts a thread by a system call that takes no function",
             )
         },
-        CodegenError.NoRuntime(callee) => String.from(
+        .NoRuntime(callee) => String.from(
             heap,
             "error: an executable's `${program.name(callee)}` calls a function of the standard library, which no package declares",
         ),
-        CodegenError.NoExtern(callee) => String.from(
+        .NoExtern(callee) => String.from(
             heap,
             "error: an executable for Linux links no library, so it has no external function `${program.name(callee)}`",
         ),
-        CodegenError.FrameTooLarge(instance) => {
+        .FrameTooLarge(instance) => {
             let instance = instance_name(program, program.instances[instance])
             String.from(heap, "error: `${instance}` holds 16 MiB of locals or more")
         },
-        CodegenError.FunctionTooLarge(instance) => {
+        .FunctionTooLarge(instance) => {
             let instance = instance_name(program, program.instances[instance])
             String.from(heap, "error: `${instance}` is more than 1 MiB of code")
         },

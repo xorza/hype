@@ -3,7 +3,6 @@
 
 use collections.id.Id
 use load_error.LoadError
-use manifest.dependency.PathBase
 use manifest.workspace.ROOT
 use package_files
 use package_files.{folder_of, nearest_workspace, of_path}
@@ -140,8 +139,8 @@ impl PackageLoader {
         }
         let dependency = manifest.dependencies().get(open.next)?
         let base = match dependency.base {
-            PathBase.Package => open.shown.as_str(),
-            PathBase.Workspace => match &open.workspace {
+            .Package => open.shown.as_str(),
+            .Workspace => match &open.workspace {
                 Some(workspace) => workspace.as_str(),
                 None => { panic("a member's manifest alone is read with a workspace") },
             },

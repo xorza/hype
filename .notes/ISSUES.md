@@ -1,6 +1,6 @@
 # Open issues
 
-- `editors/check_grammars.py` fails 7 files: the grammars of a `.hir` and a `.mir` do not read a function's full name,
+- `editors/check_grammars.py` fails 8 files: the grammars of a `.hir` and a `.mir` do not read a function's full name,
   `corpus.lib/main.f` or `main.<main.Loud as main.Destroy>.destroy`, as in `tests/check/tests.hir` and `tests/mir/effects.mir`.
 - `hype_driver`'s `run` and `run_native` tests take about 1.5 seconds each, over the second a test may take: each
   is 400 runs of the compiler, which checks the whole library in every one.

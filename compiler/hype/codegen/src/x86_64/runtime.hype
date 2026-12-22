@@ -31,9 +31,9 @@ impl Runtime {
     /// The bytes a function here needs of the stack to ask the system.
     fn frame_size(self: &Self) -> u64 {
         match self.system {
-            System.Linux => 0,
-            System.Macos => panic("no code is written for macOS on x86-64"),
-            System.Windows => windows.FRAME_SIZE,
+            .Linux => 0,
+            .Macos => panic("no code is written for macOS on x86-64"),
+            .Windows => windows.FRAME_SIZE,
         }
     }
 
@@ -42,15 +42,15 @@ impl Runtime {
     pub fn start(self: &mut Self, start: Start) {
         let Start(words:, runtime:, main:, status:) = start
         match self.system {
-            System.Linux => {
+            .Linux => {
                 linux.started(self.asm)
                 self.asm.address_of(RBX, words)
                 self.asm.store(Width.X, RAX, Mem(base: RBX, offset: 0))
                 self.asm.store(Width.X, RCX, Mem(base: RBX, offset: 8))
                 self.asm.store(Width.X, RDX, Mem(base: RBX, offset: 16))
             },
-            System.Macos => { panic("no code is written for macOS on x86-64") },
-            System.Windows => self.asm.enter(windows.FRAME_SIZE),
+            .Macos => { panic("no code is written for macOS on x86-64") },
+            .Windows => self.asm.enter(windows.FRAME_SIZE),
         }
         if runtime is Some(runtime) {
             self.asm.call(runtime)
@@ -100,9 +100,9 @@ impl Runtime {
         let done = self.asm.code.label()
         self.asm.code.bind(more)
         match self.system {
-            System.Linux => linux.write(self.asm, STDERR, BYTES, LEN),
-            System.Macos => { panic("no code is written for macOS on x86-64") },
-            System.Windows => windows.write_error(self.asm, self.names, BYTES, LEN),
+            .Linux => linux.write(self.asm, STDERR, BYTES, LEN),
+            .Macos => { panic("no code is written for macOS on x86-64") },
+            .Windows => windows.write_error(self.asm, self.names, BYTES, LEN),
         }
         // A failure is a number below zero, and no byte written would be asked for ever.
         self.asm.arith_imm(BinaryOp.Cmp, RAX, 0)
@@ -116,9 +116,9 @@ impl Runtime {
     /// Ends the program with the status in `rax`, where a function returned it.
     fn exit(self: &mut Self) {
         match self.system {
-            System.Linux => linux.exit(self.asm),
-            System.Macos => { panic("no code is written for macOS on x86-64") },
-            System.Windows => windows.exit(self.asm, self.names),
+            .Linux => linux.exit(self.asm),
+            .Macos => { panic("no code is written for macOS on x86-64") },
+            .Windows => windows.exit(self.asm, self.names),
         }
     }
 }

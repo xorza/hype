@@ -7,7 +7,7 @@ use core::ops::Range;
 use hype_collections::{BitSet, index};
 use hype_syntax::{Node, NodeId, NodeList, Visibility};
 
-use crate::program::def::{DefId, DefKind};
+use crate::program::def::{Def, DefId, DefKind};
 use crate::program::error::SemaError;
 use crate::program::field::Field;
 use crate::program::generic_param::GenericKind;
@@ -27,6 +27,7 @@ impl Resolver<'_> {
     /// structs and the enums of no parameters whose fields are read, each after those it holds.
     pub(crate) fn structs(&mut self) -> Vec<DefId> {
         self.program.derived = BitSet::new(self.program.defs.len());
+        self.program.non_exhaustive = BitSet::new(self.program.defs.len());
         for def in self.program.defs.ids() {
             match self.program.defs[def].kind {
                 DefKind::Struct => {
@@ -118,6 +119,16 @@ impl Resolver<'_> {
                 result = Err(self.error(error));
             } else if self.is_marker(attribute, "must_close") {
                 self.program.must_close.insert(def, MustClose::Marked);
+            } else if self.is_marker(attribute, "non_exhaustive") {
+                let Def {
+                    kind, visibility, ..
+                } = self.program.defs[def];
+                if kind == DefKind::Enum && visibility == Visibility::Public {
+                    self.program.non_exhaustive.insert(def);
+                } else {
+                    let at = self.at(attribute);
+                    result = Err(self.error(SemaError::NonExhaustiveMarker { at }));
+                }
             } else {
                 let of = self.program.defs[def].node;
                 result = self.own_marker(def, of, attribute).and(result);

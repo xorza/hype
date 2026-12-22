@@ -4,7 +4,7 @@ use check.{Checker, Expect, LoopFrame, Question, Reach, StatedArgs}
 use check.call.{arguments_alone, item_args}
 use check.effects.{capture_name, enter_effect, pass_effects, pass_pair}
 use check.fit.{ask, fits, given, is_same, known, settled_given, taken, takes_and_returns}
-use check.place.box_get
+use check.place.{box_get, reach, taken_in_guard}
 use check.traits.crosses
 use collections.id.{Id, Run}
 use hir.{Binding, Borrow, CaptureBy, Captured, ClosureBody, Env, Expr, Role}
@@ -28,12 +28,9 @@ use std.iter.Iterator
 use std.marker.Copy
 use std.mem.replace
 use std.panic.{assert, assert_eq, panic}
-use std.range.Range
 use std.string.String
 use std.vec.Vec
-use syntax.node.{
-    Asyncness, Capture, Mutability, Node, NodeId, NodeList, Passing, Safety, Visibility,
-}
+use syntax.node.{Asyncness, Capture, Mutability, NodeId, NodeList, Passing, Safety, Visibility}
 
 /// A closure whose body is being checked.
 pub struct ClosureFrame {
@@ -93,7 +90,7 @@ pub fn closure(
     let scope = checker.names.locals_mark()
     for nth in 0..params.len() {
         let (pattern:, ty:) = match checker.names.node(checker.names.nth(params, nth)) {
-            Node.ClosureParam(pattern:, ty:) => (pattern:, ty:),
+            .ClosureParam(pattern:, ty:) => (pattern:, ty:),
             _ => { panic("a closure's parameters are its own") },
         }
         let declared = checker.names.program.ty_lists.get(taken.fn_ty.params)[nth]
@@ -107,7 +104,7 @@ pub fn closure(
             }
         }
         // A pattern of more than a name or a `_`, which no name can say, is not checked yet.
-        if !(checker.names.node(pattern) is Node.Name | Node.Wildcard) {
+        if !(checker.names.node(pattern) is .Name | .Wildcard) {
             checker.names.unsupported(pattern).drop()
         }
         let token = checker.names.first_token(pattern)
@@ -243,11 +240,7 @@ fn written_fn(checker: &mut Checker, fn_ty: FnTy, count: usize) -> FnTy {
 /// an error says nothing more.
 fn not_taken(checker: &mut Checker, expect: Expect, node: NodeId) -> Id[Expr] {
     match expect.ty() {
-        Some(ty) => if checker.resolved(ty) == checker.error {
-            checker.error_expr(node)
-        } else {
-            checker.unsupported(node)
-        },
+        Some(ty) if checker.resolved(ty) == checker.error => { checker.error_expr(node) },
         _ => checker.unsupported(node),
     }
 }
@@ -265,24 +258,24 @@ fn closures_allowed(checker: &Checker) -> bool {
 fn fn_taken(checker: &mut Checker, expect: Expect) -> Option[Taken] {
     // A `Box[fn]` is called as a `&fn` is, any number of times.
     match expect {
-        Expect.Boxed(fn_ty:, ..) => { return Some(Taken(env: Env.Shared, fn_ty:, ty: None)) },
+        .Boxed(fn_ty:, ..) => { return Some(Taken(env: Env.Shared, fn_ty:, ty: None)) },
         _ => { },
     }
     let ty = checker.resolved(expect.ty()?)
     let (env:, fn_ty:) = match checker.kind(ty) {
-        TyKind.Ref(mutability:, pointee:) => match checker.kind(pointee) {
-            TyKind.Fn(fn_ty) => {
+        .Ref(mutability:, pointee:) => match checker.kind(pointee) {
+            .Fn(fn_ty) => {
                 (
                     env: match mutability {
-                        Mutability.Shared => Env.Shared,
-                        Mutability.Mutable => Env.Mutable,
+                        .Shared => Env.Shared,
+                        .Mutable => Env.Mutable,
                     },
                     fn_ty:,
                 )
             },
             _ => return None,
         },
-        TyKind.Fn(fn_ty) => (env: Env.Owned, fn_ty:),
+        .Fn(fn_ty) => (env: Env.Owned, fn_ty:),
         _ => return None,
     }
     Some(Taken(env:, fn_ty:, ty: Some(ty)))
@@ -328,36 +321,35 @@ fn closure_value(
         let ty = checker.resolved(checker.bindings[*binding].ty)
         let place = checker.push(Expr.Binding(*binding), ty, *node)
         let value = match *by {
-            CaptureBy.Ref | CaptureBy.Mut => {
+            .Ref | .Mut => {
                 let (mutability:, borrow:) = match *by {
-                    CaptureBy.Ref => (mutability: Mutability.Shared, borrow: Borrow.Shared),
+                    .Ref => (mutability: Mutability.Shared, borrow: Borrow.Shared),
                     _ => (mutability: Mutability.Mutable, borrow: Borrow.Mutable),
                 }
                 let ty = reference(&mut checker.names, mutability, ty)
                 checker.push(Expr.Ref(borrow:, place:), ty, *node)
             },
             // What must be closed is not held by a closure yet.
-            CaptureBy.Value => if is_must_close(checker.names.program, ty) {
+            .Value => if is_must_close(checker.names.program, ty) {
                 checker.unsupported(*node)
             } else {
-                ask(checker, ty, checker.names.at(*node), Question.Captured)
+                let at = checker.names.at(*node)
+                ask(checker, ty, at, Question.Captured)
+                // The closure or the arm around this one has it, and may not give it away.
+                let refused = match reach(checker, place) {
+                    Some(.Captured(binding:, value: why)) => {
+                        Some(out_of_capture(checker, binding, why, at))
+                    },
+                    Some(.Guarded(binding)) => Some(taken_in_guard(checker, binding, at)),
+                    _ => None,
+                }
                 if is_copy(checker.names.program, ty, checker.names.env()) {
                     place
+                } else if refused is Some(error) {
+                    checker.names.error(error).drop()
+                    checker.error_expr(*node)
                 } else {
-                    match captured_reach(checker, *binding) {
-                        Some(Reach.Captured(binding:, value: why)) => {
-                            // The closure around this one has it, and may not give it away.
-                            let error = out_of_capture(
-                                checker,
-                                binding,
-                                why,
-                                checker.names.at(*node),
-                            )
-                            checker.names.error(error).drop()
-                            checker.error_expr(*node)
-                        },
-                        _ => { checker.push(Expr.Move(place), ty, *node) },
-                    }
+                    checker.push(Expr.Move(place), ty, *node)
                 }
             },
         }
@@ -374,18 +366,18 @@ fn closure_value(
     if taken.ty.is_some() {
         crosses(checker, closure_ty, taken.fn_ty.threads, node)
     }
-    let value = match (ty: taken.ty, env: taken.env) {
-        (ty: None, ..) => value,
-        (ty: Some(taken_ty), env: Env.Shared | Env.Mutable) => {
+    let value = match taken.ty, taken.env {
+        None, _ => value,
+        Some(taken_ty), .Shared | .Mutable => {
             let (mutability:, borrow:) = match taken.env {
-                Env.Shared => (mutability: Mutability.Shared, borrow: Borrow.Shared),
+                .Shared => (mutability: Mutability.Shared, borrow: Borrow.Shared),
                 _ => (mutability: Mutability.Mutable, borrow: Borrow.Mutable),
             }
             let ty = reference(&mut checker.names, mutability, closure_ty)
             let reference = checker.push(Expr.Ref(borrow:, place: value), ty, node)
             checker.push(Expr.Unsize(reference), taken_ty, node)
         },
-        (ty: Some(taken_ty), env: Env.Owned) => checker.push(Expr.Own(value), taken_ty, node),
+        Some(taken_ty), .Owned => checker.push(Expr.Own(value), taken_ty, node),
     }
     let start = checker.captures.len()
     checker.captures.push_all(frame.captures.as_slice())
@@ -486,9 +478,9 @@ pub fn capture(checker: &mut Checker, binding: Id[Binding], node: NodeId) {
             return
         }
         // What is passed for an effect is copied, whatever a `move` says.
-        let by = match (written: frame.written, role: checker.bindings[binding].role) {
-            (written: Capture.ByRef, role: Role.Named) => CaptureBy.Ref,
-            _ => CaptureBy.Value,
+        let by = match frame.written, checker.bindings[binding].role {
+            .ByRef, .Named => CaptureBy.Ref,
+            _, _ => CaptureBy.Value,
         }
         let name = capture_name(checker, binding)
         checker.closure_frames[nth].captures.push(Captured(binding:, by:, node:, name:))
@@ -500,12 +492,10 @@ pub fn capture(checker: &mut Checker, binding: Id[Binding], node: NodeId) {
 pub fn captured_reach(checker: &Checker, binding: Id[Binding]) -> Option[Reach] {
     let frame = checker.closure_frames.last()?
     let nth = frame.captured(binding)?
-    match (by: frame.captures[nth].by, env: frame.env) {
-        (by: CaptureBy.Value, env: Env.Owned) => None,
-        (by: CaptureBy.Value, ..) => Some(Reach.Captured(binding:, value: CaptureWhy.CalledAgain)),
-        (by: CaptureBy.Ref | CaptureBy.Mut, ..) => {
-            Some(Reach.Captured(binding:, value: CaptureWhy.ByReference))
-        },
+    match frame.captures[nth].by, frame.env {
+        .Value, .Owned => None,
+        .Value, _ => Some(Reach.Captured(binding:, value: CaptureWhy.CalledAgain)),
+        .Ref | .Mut, _ => { Some(Reach.Captured(binding:, value: CaptureWhy.ByReference)) },
     }
 }
 
@@ -522,9 +512,9 @@ pub fn capture_changed(checker: &mut Checker, binding: Id[Binding], at: Location
             return
         }
         match checker.closure_frames[at_frame].captures[nth].by {
-            CaptureBy.Ref => { checker.closure_frames[at_frame].captures[nth].by = CaptureBy.Mut },
-            CaptureBy.Mut => { },
-            CaptureBy.Value => return,
+            .Ref => { checker.closure_frames[at_frame].captures[nth].by = CaptureBy.Mut },
+            .Mut => { },
+            .Value => return,
         }
     }
 }
@@ -555,11 +545,11 @@ pub fn call_fn(
     }
     let ty = known(checker, checker.tys[place], callee)
     let fn_ty = match checker.kind(ty) {
-        TyKind.Ref(pointee:, ..) => match checker.kind(pointee) {
-            TyKind.Fn(fn_ty) => Some(fn_ty),
+        .Ref(pointee:, ..) => match checker.kind(pointee) {
+            .Fn(fn_ty) => Some(fn_ty),
             _ => None,
         },
-        TyKind.Fn(fn_ty) => Some(fn_ty),
+        .Fn(fn_ty) => Some(fn_ty),
         _ => None,
     }
     let fn_ty = fn_ty else {
@@ -571,7 +561,7 @@ pub fn call_fn(
     }
     // A `&fn` is copied and a `&mut fn` lent on; a `fn` is called once, and given away.
     let callee = match checker.kind(ty) {
-        TyKind.Fn(..) => taken(checker, place),
+        .Fn(..) => taken(checker, place),
         _ => given(checker, place, Expect.Ty(ty), Borrow.TwoPhase),
     }
     let count = fn_written_count(checker.names.program, fn_ty.params)
@@ -586,7 +576,7 @@ pub fn call_fn(
         mut arg = checker.names.nth(args, nth)
         mut param = Some(checker.names.program.ty_lists.get(fn_ty.params)[nth])
         match checker.names.node(arg) {
-            Node.Labeled(value:, ..) => {
+            .Labeled(value:, ..) => {
                 let at = checker.names.at(arg)
                 checker.names.error(SemaError.LabeledArgument(at)).drop()
                 arg = value
@@ -630,20 +620,20 @@ pub fn settle_closures(checker: &mut Checker) {
             let Captured(binding:, by:, name:, ..) = checker.captures[nth]
             let Binding(ty:, role:, ..) = checker.bindings[binding]
             match role {
-                Role.Effect(effect_def) => { held.push((field: name, effect_def:)) },
+                .Effect(effect_def) => { held.push((field: name, effect_def:)) },
                 _ => { },
             }
             let ty = match by {
-                CaptureBy.Ref => reference(&mut checker.names, Mutability.Shared, ty),
-                CaptureBy.Mut => reference(&mut checker.names, Mutability.Mutable, ty),
-                CaptureBy.Value => ty,
+                .Ref => reference(&mut checker.names, Mutability.Shared, ty),
+                .Mut => reference(&mut checker.names, Mutability.Mutable, ty),
+                .Value => ty,
             }
             fields.push(TupleField(name:, ty:))
         }
         let env_ty = match env {
-            Env.Shared => reference(&mut checker.names, Mutability.Shared, ty),
-            Env.Mutable => reference(&mut checker.names, Mutability.Mutable, ty),
-            Env.Owned => ty,
+            .Shared => reference(&mut checker.names, Mutability.Shared, ty),
+            .Mutable => reference(&mut checker.names, Mutability.Mutable, ty),
+            .Owned => ty,
         }
         // What it is called with: where its captures are, then its own parameters.
         tys.clear()

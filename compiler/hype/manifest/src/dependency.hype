@@ -49,9 +49,9 @@ impl Dependency {
         let text = reader.text
         mut dependencies: Vec[Dependency] = Vec.new(reader.heap)
         let fields = match ast.node(value) {
-            Node.Tuple(fields) => ast.list(fields),
+            .Tuple(fields) => ast.list(fields),
             // No dependency.
-            Node.Unit => return dependencies,
+            .Unit => return dependencies,
             _ => {
                 reader.expected(Form.Dependencies, value)
                 return dependencies
@@ -59,7 +59,7 @@ impl Dependency {
         }
         for field in fields {
             let (name:, value:) = match ast.node(*field) {
-                Node.Labeled(name:, value:) => (name:, value:),
+                .Labeled(name:, value:) => (name:, value:),
                 _ => {
                     reader.expected(Form.Dependencies, *field)
                     break
@@ -93,7 +93,7 @@ impl Dependency {
     ) -> Option[Dependency] {
         let value_at = reader.ast.span(reader.text, value)
         let shared = match standing {
-            Some(Standing.Member(Some(workspace))) => {
+            Some(.Member(Some(workspace))) => {
                 let all = workspace.dependencies()
                 match all.iter().position(|dependency| dependency.name == name) {
                     Some(nth) => Some(&all[nth]),
@@ -105,12 +105,12 @@ impl Dependency {
         let is_shared = reader.ast.node(value) == Node.Name &&
             &reader.text[value_at.start..value_at.end] == SHARED
         match if is_shared { standing } else { None } {
-            Some(Standing.Alone) => reader.error(ManifestError.NoWorkspace(value_at)),
-            Some(Standing.Member(Some(_))) => if shared.is_none() {
+            Some(.Alone) => reader.error(ManifestError.NoWorkspace(value_at)),
+            Some(.Member(Some(_))) => if shared.is_none() {
                 reader.error(ManifestError.NotShared(at))
             },
             // What the workspace shares is not known, as its file has errors.
-            Some(Standing.Member(None)) => { },
+            Some(.Member(None)) => { },
             None => {
                 if shared.is_some() {
                     reader.error(ManifestError.Restated(value_at))
@@ -132,7 +132,7 @@ impl Dependency {
         let text = reader.text
         mut source = Node.Unit
         match ast.node(value) {
-            Node.Tuple(fields) => {
+            .Tuple(fields) => {
                 let fields = ast.list(fields)
                 if fields.len() == 1 {
                     source = ast.node(fields[0])
@@ -141,7 +141,7 @@ impl Dependency {
             _ => { },
         }
         match source {
-            Node.Labeled(name:, value: path) => match token_text(ast.tokens(), text, name) {
+            .Labeled(name:, value: path) => match token_text(ast.tokens(), text, name) {
                 "path" => match string(ast, text, path) {
                     Some(written) => { return Some(String.from(reader.heap, written)) },
                     None => reader.expected(Form.Text, path),

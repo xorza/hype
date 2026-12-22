@@ -3,16 +3,14 @@
 
 use collections.id.{Id, Run}
 use program.adt.variant_field_index
-use program.adt_region.DeclaredRegion
 use program.def.Def
 use program.error.SemaError
 use program.field.Field
 use program.member_key.MemberKey
-use program.reflected.{FieldsIn, Reflected}
 use program.regions.{arg_regions, declared_regions, field_regions, region_count}
 use program.reported.Reported
 use program.shape.ShapeRegions
-use program.ty.{Arg, TyKind}
+use program.ty.TyKind
 use resolve.{Local, Resolver, types}
 use resolve.adts.{each_member, member_markers, stored_ty}
 use resolve.reflection.{Turns, field_type, holds, reflected, turns}
@@ -45,12 +43,12 @@ pub fn declared_members(
 
 fn declared_member(resolver: &mut Resolver, def: Id[Def], member: NodeId) -> Result[(), Reported] {
     match resolver.node(member) {
-        Node.FieldDecl(attributes:, visibility:, name:, ty:, ..) => {
+        .FieldDecl(attributes:, visibility:, name:, ty:, ..) => {
             member_markers(resolver, def, member, attributes)?
             let first = resolver.first_token(name)
             match resolver.node(name) {
-                Node.Name => resolver.declarable(first)?,
-                Node.Field(..) => { },
+                .Name => resolver.declarable(first)?,
+                .Field(..) => { },
                 _ => {
                     let at = resolver.at(name)
                     fail resolver.error(SemaError.DerivedName(at))
@@ -62,9 +60,9 @@ fn declared_member(resolver: &mut Resolver, def: Id[Def], member: NodeId) -> Res
             resolver.fields.push(Field(name:, ty:, visibility:, node: member))
             Ok(())
         },
-        Node.Members(members) => declared_members(resolver, def, members),
-        Node.Comptime(inner) => declared_member(resolver, def, inner),
-        Node.If(then:, otherwise:, ..) => {
+        .Members(members) => declared_members(resolver, def, members),
+        .Comptime(inner) => declared_member(resolver, def, inner),
+        .If(then:, otherwise:, ..) => {
             let then = declared_member(resolver, def, then)
             let otherwise = match otherwise {
                 Some(node) => declared_member(resolver, def, node),
@@ -75,7 +73,7 @@ fn declared_member(resolver: &mut Resolver, def: Id[Def], member: NodeId) -> Res
                 Err(reported) => Err(reported),
             }
         },
-        Node.For(pattern:, iterable:, body:) => {
+        .For(pattern:, iterable:, body:) => {
             let Turns(name:, first:, ..) = turns(resolver, pattern, iterable, &mut 0)?
             let scope = resolver.locals_mark()
             resolver.declare_local(name, Local.Reflected(first))
@@ -95,13 +93,13 @@ pub fn shape(
     shape: Id[Def],
 ) -> Result[(fields: Run, regions: ShapeRegions), Reported] {
     let (def:, args:) = match resolver.program.types[ty] {
-        TyKind.Adt(def:, args:) => (def:, args:),
+        .Adt(def:, args:) => (def:, args:),
         _ => { panic("a derived struct is a struct") },
     }
     resolver.enter_adt(def)
     resolver.instance_args = Some(args)
     let members = match resolver.node(resolver.program.defs[def].node) {
-        Node.Struct(members:, ..) => members,
+        .Struct(members:, ..) => members,
         _ => { panic("a struct's node is its declaration") },
     }
     mut reading = Reading(
@@ -127,31 +125,31 @@ fn read_member(
     member: NodeId,
 ) -> Result[(), Reported] {
     match resolver.node(member) {
-        Node.FieldDecl(..) => derived_field(resolver, reading, member),
-        Node.Members(members) => {
+        .FieldDecl(..) => derived_field(resolver, reading, member),
+        .Members(members) => {
             each_member(resolver, members, |resolver, member| {
                 read_member(resolver, reading, member)
             })
         },
-        Node.Comptime(inner) => match resolver.node(inner) {
-            Node.If(..) => member_if(resolver, reading, inner, member),
+        .Comptime(inner) => match resolver.node(inner) {
+            .If(..) => member_if(resolver, reading, inner, member),
             _ => read_member(resolver, reading, inner),
         },
         // After an `else`.
-        Node.If(..) => member_if(resolver, reading, member, member),
-        Node.For(pattern:, iterable:, body:) => {
+        .If(..) => member_if(resolver, reading, member, member),
+        .For(pattern:, iterable:, body:) => {
             let turns = turns(resolver, pattern, iterable, &mut reading.turn_count)?
             let Turns(name:, first:, count:) = turns
             mut result = Ok(())
             for turn in 0..count {
                 let reflected = first.at_turn(turn)
                 let regions = match reflected {
-                    Reflected.Field(of:, nth:) => {
+                    .Field(of:, nth:) => {
                         let whole = regions_of(resolver, reading, iterable)
                         let part = field_type(resolver, of, nth)
                         let (ty:, position:) = match of {
-                            FieldsIn.Ty(ty) => (ty:, position: nth),
-                            FieldsIn.Variant(of:, nth: variant) => {
+                            .Ty(ty) => (ty:, position: nth),
+                            .Variant(of:, nth: variant) => {
                                 (
                                     ty: of,
                                     position: variant_field_index(
@@ -197,7 +195,7 @@ fn member_if(
     node: NodeId,
 ) -> Result[(), Reported] {
     let (condition:, then:, otherwise:) = match resolver.node(branches) {
-        Node.If(condition:, then:, otherwise:) => (condition:, then:, otherwise:),
+        .If(condition:, then:, otherwise:) => (condition:, then:, otherwise:),
         _ => { panic("matched by both callers") },
     }
     let keyword = resolver.symbol(resolver.first_token(node))
@@ -221,7 +219,7 @@ fn derived_field(
     member: NodeId,
 ) -> Result[(), Reported] {
     let (visibility:, name:, written:) = match resolver.node(member) {
-        Node.FieldDecl(visibility:, name:, ty: written, ..) => (visibility:, name:, written:),
+        .FieldDecl(visibility:, name:, ty: written, ..) => (visibility:, name:, written:),
         _ => { panic("matched by the caller") },
     }
     let at = resolver.at(name)
@@ -253,7 +251,7 @@ pub fn written_name(resolver: &mut Resolver, node: NodeId) -> Result[Id[Str], Re
         return resolver.symbol(resolver.first_token(node))
     }
     match reflected(resolver, node) {
-        Some(Ok(Reflected.Text(text))) => Ok(text),
+        Some(Ok(.Text(text))) => Ok(text),
         Some(Err(reported)) => Err(reported),
         Some(Ok(_)) | None => {
             let at = resolver.at(node)
@@ -282,12 +280,12 @@ fn member_regions(resolver: &mut Resolver, reading: &mut Reading, node: NodeId, 
     mut positions = replace(&mut reading.regions.positions, Vec.new(resolver.program.heap))
     let program = &*resolver.program
     declared_regions(program, declared, ty, |region, count| match region {
-        DeclaredRegion.Written(..) => {
+        .Written(..) => {
             for _ in 0..count {
                 positions.push(0)
             }
         },
-        DeclaredRegion.Param(param) => {
+        .Param(param) => {
             if param >= own {
                 assert_eq(given[param - own].len(), count)
                 positions.push_all(given[param - own].as_slice())
@@ -298,7 +296,7 @@ fn member_regions(resolver: &mut Resolver, reading: &mut Reading, node: NodeId, 
                 }
             }
         },
-        DeclaredRegion.Assoc(..) | DeclaredRegion.Inferred => {
+        .Assoc(..) | .Inferred => {
             panic("a struct's parameter has no bound, so no associated type")
         },
     })
@@ -311,7 +309,7 @@ fn regions_of(resolver: &mut Resolver, reading: &Reading, node: NodeId) -> Vec[u
     mut root = node
     loop {
         match resolver.node(root) {
-            Node.Field(base: inner, ..) | Node.Paren(inner) => { root = inner },
+            .Field(base: inner, ..) | .Paren(inner) => { root = inner },
             _ => break,
         }
     }
@@ -326,12 +324,12 @@ fn regions_of(resolver: &mut Resolver, reading: &Reading, node: NodeId) -> Vec[u
         panic("what is reflected starts at a parameter or a loop's name")
     }
     let args = match resolver.program.types[reading.ty] {
-        TyKind.Adt(args:, ..) => args,
+        .Adt(args:, ..) => args,
         _ => { panic("a derived struct is a struct") },
     }
     let count = match resolver.program.args.get(args)[nth] {
-        Arg.Ty(arg) => region_count(resolver.program, arg),
-        Arg.Value(..) => 0,
+        .Ty(arg) => region_count(resolver.program, arg),
+        .Value(..) => 0,
     }
     let start = arg_regions(resolver.program, reading.ty, nth)
     mut found = Vec.new(resolver.program.heap)

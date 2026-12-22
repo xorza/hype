@@ -432,8 +432,13 @@ nodes! {
     If { condition: NodeId, then: NodeId, otherwise: Option<NodeId> },
     /// `value is pattern`
     Is { value: NodeId, pattern: NodeId },
-    Match { scrutinee: NodeId, arms: NodeList },
-    Arm { pattern: NodeId, value: NodeId },
+    /// `match a, b { … }`: what is matched, and the arms.
+    Match { scrutinees: NodeList, arms: NodeList },
+    /// `Some(a), None if a > 0 => a`: a pattern for each value matched, and the condition after
+    /// `if`.
+    Arm { patterns: NodeList, guard: Option<NodeId>, value: NodeId },
+    /// `.Circle` in a pattern: a variant of the type of what is matched.
+    VariantName { name: TokenId },
     While { condition: NodeId, body: NodeId },
     Loop { body: NodeId },
     For { pattern: NodeId, iterable: NodeId, body: NodeId },

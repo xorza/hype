@@ -3,8 +3,7 @@
 use ast.Ast
 use error.{DEPTH_MAX, Expected, SyntaxError, SyntaxErrorKind}
 use node.{
-    Asyncness, Linkage, Mutability, NO_NODES, Node, NodeId, NodeList, Passing, Safety, Shown,
-    Visibility,
+    Asyncness, Linkage, Mutability, NO_NODES, Node, NodeId, NodeList, Passing, Safety, Visibility,
 }
 use parser.expression
 use std.alloc.Heap
@@ -251,13 +250,13 @@ impl Parser {
     fn height_below(self: &Self, node: &Node) -> usize {
         mut below = 0_u16
         node.fields(|_, shown| match shown {
-            Shown.Node(Some(child)) => below = largest(below, self.heights[child.index()]),
-            Shown.List(list) => {
+            .Node(Some(child)) => below = largest(below, self.heights[child.index()]),
+            .List(list) => {
                 for child in self.ast.list(list) {
                     below = largest(below, self.heights[child.index()])
                 }
             },
-            Shown.Token(..) | Shown.Node(None) | Shown.Tag(..) => { },
+            .Token(..) | .Node(None) | .Tag(..) => { },
         })
         usize.from(below)
     }
@@ -331,8 +330,8 @@ impl Parser {
                 return
             }
             match kind {
-                TokenKind.LParen | TokenKind.LBracket | TokenKind.LBrace => depth += 1,
-                TokenKind.RParen | TokenKind.RBracket | TokenKind.RBrace => {
+                .LParen | .LBracket | .LBrace => depth += 1,
+                .RParen | .RBracket | .RBrace => {
                     if depth == 0 {
                         return
                     }
@@ -349,24 +348,24 @@ impl Parser {
     /// statement or an item, which is read as the next one.
     pub fn end_line(self: &mut Self) {
         match self.kind() {
-            TokenKind.Newline | TokenKind.RBrace | TokenKind.Eof => return,
+            .Newline | .RBrace | .Eof => return,
             _ => { },
         }
         self.expected(Expected.LineEnd)
         self.skip_until(
             |kind| kind is
-                TokenKind.KwLet |
-                    TokenKind.KwDefer |
-                    TokenKind.KwFn |
-                    TokenKind.KwStruct |
-                    TokenKind.KwEnum |
-                    TokenKind.KwTrait |
-                    TokenKind.KwEffect |
-                    TokenKind.KwImpl |
-                    TokenKind.KwUse |
-                    TokenKind.KwPub |
-                    TokenKind.KwExtern |
-                    TokenKind.At,
+                .KwLet |
+                    .KwDefer |
+                    .KwFn |
+                    .KwStruct |
+                    .KwEnum |
+                    .KwTrait |
+                    .KwEffect |
+                    .KwImpl |
+                    .KwUse |
+                    .KwPub |
+                    .KwExtern |
+                    .At,
         )
     }
 
@@ -447,10 +446,10 @@ impl Parser {
     /// Whether an item starts here, and no statement.
     pub fn at_item(self: &Self) -> bool {
         match self.kind() {
-            TokenKind.KwUnsafe => self.nth(1) == TokenKind.KwImpl || self.at_function(),
-            TokenKind.KwFn | TokenKind.KwAsync | TokenKind.KwExtern => self.at_function(),
-            TokenKind.KwStruct | TokenKind.KwEnum | TokenKind.KwTrait | TokenKind.KwEffect => true,
-            TokenKind.KwImpl | TokenKind.KwUse | TokenKind.KwPub | TokenKind.At => true,
+            .KwUnsafe => self.nth(1) == TokenKind.KwImpl || self.at_function(),
+            .KwFn | .KwAsync | .KwExtern => self.at_function(),
+            .KwStruct | .KwEnum | .KwTrait | .KwEffect => true,
+            .KwImpl | .KwUse | .KwPub | .At => true,
             _ => self.at_type_item(),
         }
     }
@@ -472,9 +471,9 @@ impl Parser {
         // It ends at `Eof`, which is none of the words.
         loop {
             match self.nth(n) {
-                TokenKind.KwAsync | TokenKind.KwPub => { },
-                TokenKind.KwUnsafe => is_unsafe = true,
-                TokenKind.KwExtern => return true,
+                .KwAsync | .KwPub => { },
+                .KwUnsafe => is_unsafe = true,
+                .KwExtern => return true,
                 _ => break,
             }
             n += 1
@@ -498,19 +497,19 @@ impl Parser {
         mut place_before = 0_usize
         loop {
             let place = match self.kind() {
-                TokenKind.KwPub => {
+                .KwPub => {
                     words.visibility = Visibility.Public
                     0_usize
                 },
-                TokenKind.KwAsync => {
+                .KwAsync => {
                     words.asyncness = Asyncness.Async
                     1
                 },
-                TokenKind.KwUnsafe => {
+                .KwUnsafe => {
                     words.safety = Safety.Unsafe
                     2
                 },
-                TokenKind.KwExtern => {
+                .KwExtern => {
                     words.linkage = Linkage.Extern
                     3
                 },
@@ -570,22 +569,22 @@ impl Parser {
             return self.assoc_type(start, docs)
         }
         match self.kind() {
-            TokenKind.KwStruct | TokenKind.KwEnum | TokenKind.KwTrait | TokenKind.KwEffect => {
+            .KwStruct | .KwEnum | .KwTrait | .KwEffect => {
                 self.type_item(start, marks, visibility)
             },
-            TokenKind.KwImpl => {
+            .KwImpl => {
                 self.implementation(
                     start,
                     marks,
                     if is_unsafe_impl { Safety.Unsafe } else { Safety.Safe },
                 )
             },
-            TokenKind.KwUse => {
+            .KwUse => {
                 self.skip()
                 self.use_path(start)
             },
-            TokenKind.KwLet | TokenKind.KwMut => expression.statement(self),
-            TokenKind.KwComptime => {
+            .KwLet | .KwMut => expression.statement(self),
+            .KwComptime => {
                 if self.nth(1) != TokenKind.KwIf && self.nth(1) != TokenKind.KwFor {
                     return self.comptime_let(start, marks, visibility)
                 }
@@ -750,8 +749,8 @@ impl Parser {
             let used = self.used_effect()
             self.scratch.push(used)
             let is_ours = match of {
-                UsesOf.Function => true,
-                UsesOf.FnType => self.nth(1) == TokenKind.KwImpl || self.nth(1) == TokenKind.KwDyn,
+                .Function => true,
+                .FnType => self.nth(1) == TokenKind.KwImpl || self.nth(1) == TokenKind.KwDyn,
             }
             if !self.at(TokenKind.Comma) || !is_ours {
                 break
@@ -799,20 +798,20 @@ impl Parser {
         let docs = marks.docs
         let attributes = marks.attributes
         let node = match keyword {
-            TokenKind.KwStruct => {
+            .KwStruct => {
                 let members = self.brace_list(|parser| parser.member())
                 Node.Struct(docs:, attributes:, visibility:, name:, generics:, members:)
             },
-            TokenKind.KwEnum => {
+            .KwEnum => {
                 let variants = self.brace_list(|parser| parser.variant())
                 Node.Enum(docs:, attributes:, visibility:, name:, generics:, variants:)
             },
-            TokenKind.KwTrait => {
+            .KwTrait => {
                 let bounds = self.ty_after(TokenKind.Colon)
                 let items = self.item_body()
                 Node.Trait(docs:, attributes:, visibility:, name:, generics:, bounds:, items:)
             },
-            TokenKind.KwEffect => {
+            .KwEffect => {
                 let items = self.item_body()
                 Node.Effect(docs:, attributes:, visibility:, name:, generics:, items:)
             },
@@ -888,7 +887,7 @@ impl Parser {
         let name = expression.postfix(self)
         let is_short = self.node(name) == Node.Name &&
             self.at(TokenKind.Colon) &&
-            self.nth(1) is TokenKind.Comma | TokenKind.RBrace | TokenKind.Newline
+            self.nth(1) is .Comma | .RBrace | .Newline
         let value = if is_short {
             let value = self.finish(start, Node.Name)
             self.skip()
@@ -1003,15 +1002,15 @@ impl Parser {
             return false
         }
         let inner = match self.node(self.scratch[self.scratch.len() - 1]) {
-            Node.Comptime(inner) => self.node(inner),
+            .Comptime(inner) => self.node(inner),
             _ => return false,
         }
         let body = match inner {
-            Node.If(then:, ..) => then,
-            Node.For(body:, ..) => body,
+            .If(then:, ..) => then,
+            .For(body:, ..) => body,
             _ => return false,
         }
-        self.node(body) is Node.Members(..) | Node.Fields(..) | Node.Arms(..)
+        self.node(body) is .Members(..) | .Fields(..) | .Arms(..)
     }
 
     /// Items between commas in braces, each on lines of its own or not. A `comptime` block

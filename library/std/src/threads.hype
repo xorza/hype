@@ -36,9 +36,9 @@ pub fn join[A: Send, B: Send](
             _ => (),
         }
     })
-    match (left: a.move(), right: b.move()) {
-        (left: Some(a), right: Some(b)) => (left: a.move(), right: b.move()),
-        _ => panic("${MISSED}"),
+    match a.move(), b.move() {
+        Some(a), Some(b) => (left: a.move(), right: b.move()),
+        _, _ => panic("${MISSED}"),
     }
 }
 

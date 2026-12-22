@@ -431,6 +431,16 @@ pub(crate) enum SemaError {
     MoveOutOfIndex {
         at: Location,
     },
+    /// A name of an arm, `name`, whose value the arm's guard takes.
+    GuardTakes {
+        name: Symbol,
+        at: Location,
+    },
+    /// A name of an arm, `name`, that the arm's guard changes, or changes something through.
+    GuardChanges {
+        name: Symbol,
+        at: Location,
+    },
     /// A value of an array or a slice ended by `.move()` or `.drop()`, whatever its type.
     EndOfIndex {
         at: Location,
@@ -1067,12 +1077,35 @@ pub(crate) enum SemaError {
     /// A `match` that leaves values out: `missing` is one, as a pattern is written.
     NonExhaustive {
         missing: Symbol,
+        /// The enum it is of, where that is one whose variants may grow.
+        grows: Option<Location>,
+        at: Location,
+    },
+    /// An arm of `found` patterns, where `expected` values are matched.
+    ArmPatterns {
+        expected: u32,
+        found: u32,
+        at: Location,
+    },
+    /// `.Circle`, matched against a value of `ty`, which is no enum.
+    VariantOfNoEnum {
+        ty: TyId,
+        at: Location,
+    },
+    /// `.Circle` where no pattern stands.
+    VariantOutOfPattern {
+        at: Location,
+    },
+    /// `@non_exhaustive` on what is no `pub enum`.
+    NonExhaustiveMarker {
         at: Location,
     },
     /// A pattern of `let` or `for` that may not match: `missing` is a value it
     /// does not.
     Refutable {
         missing: Symbol,
+        /// The enum it is of, where that is one whose variants may grow.
+        grows: Option<Location>,
         at: Location,
     },
     /// The pattern of an `is` that every value matches.
@@ -1476,6 +1509,16 @@ impl SemaError {
                 Node::Comptime { .. } | Node::If { .. } => String::from("this condition"),
                 _ => format!("`{}`", program.item_name(def)),
             }
+        };
+        // The enum whose variants may grow, which is what a `match` leaves out.
+        let grown = |grows: Option<Location>| {
+            grows.map_or_else(Vec::new, |at| {
+                note(
+                    "this enum is `@non_exhaustive`: another package covers the variants it may gain \
+                     by `_`",
+                    at,
+                )
+            })
         };
         let mut notes = Vec::new();
         let (message, location) = match *self {
@@ -2014,6 +2057,21 @@ impl SemaError {
                 String::from(
                     "this is a value of an array, and what is not copyable is not moved out of \
                      one",
+                ),
+                at,
+            ),
+            Self::GuardTakes { name, at } => (
+                format!(
+                    "a guard reads what its arm binds, and `{0}` is taken here: it is the arm's once \
+                     the guard holds",
+                    symbol(name)
+                ),
+                at,
+            ),
+            Self::GuardChanges { name, at } => (
+                format!(
+                    "a guard reads what its arm binds, and `{}` is changed here",
+                    symbol(name)
                 ),
                 at,
             ),
@@ -2771,14 +2829,50 @@ impl SemaError {
                 ),
                 at,
             ),
-            Self::NonExhaustive { missing, at } => (
-                format!("this `match` does not cover `{}`", symbol(missing)),
-                at,
-            ),
-            Self::Refutable { missing, at } => (
-                format!(
+            Self::NonExhaustive { missing, grows, at } => {
+                notes = grown(grows);
+                (
+                    format!("this `match` does not cover `{}`", symbol(missing)),
+                    at,
+                )
+            }
+            Self::Refutable { missing, grows, at } => {
+                notes = grown(grows);
+                let message = format!(
                     "a pattern of `let` or `for` matches every value, and this one does not match `{}`",
                     symbol(missing)
+                );
+                (message, at)
+            }
+            Self::ArmPatterns {
+                expected,
+                found,
+                at,
+            } => (
+                format!(
+                    "an arm has a pattern for each value matched: {expected}, and this one has \
+                     {found}"
+                ),
+                at,
+            ),
+            Self::VariantOfNoEnum { ty, at } => (
+                format!(
+                    "this names a variant of what is matched, which is {}, and no enum",
+                    program.ty_phrase(ty)
+                ),
+                at,
+            ),
+            Self::VariantOutOfPattern { at } => (
+                format!(
+                    "`{}` leaves out the enum, as a pattern alone may: a value is written with it, as \
+                     `Shape.Circle`",
+                    text(at)
+                ),
+                at,
+            ),
+            Self::NonExhaustiveMarker { at } => (
+                String::from(
+                    "`@non_exhaustive` marks a `pub enum`, whose variants other packages match",
                 ),
                 at,
             ),

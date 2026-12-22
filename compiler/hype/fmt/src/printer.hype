@@ -81,10 +81,10 @@ pub fn print(heap: Heap, text: &Str, layout: &Layout) -> String {
 impl Pending {
     fn rank(self: Self) -> u8 {
         match self {
-            Pending.Nothing => 0,
-            Pending.Space => 1,
-            Pending.LineEnd => 2,
-            Pending.BlankLine => 3,
+            .Nothing => 0,
+            .Space => 1,
+            .LineEnd => 2,
+            .BlankLine => 3,
         }
     }
 }
@@ -92,53 +92,53 @@ impl Pending {
 impl Printer {
     fn op(self: &mut Self, at: usize) {
         match self.ops[at] {
-            Op.Text(span) => self.write(source(self.text, span)),
-            Op.Token(kind) => self.write(spelled(kind)),
-            Op.Derive => self.write(DERIVE),
-            Op.Space => self.pend(Pending.Space),
-            Op.Line(is_spaced:, is_blank:) => {
+            .Text(span) => self.write(source(self.text, span)),
+            .Token(kind) => self.write(spelled(kind)),
+            .Derive => self.write(DERIVE),
+            .Space => self.pend(Pending.Space),
+            .Line(is_spaced:, is_blank:) => {
                 if self.is_broken() {
                     self.line_end(is_blank)
                 } else if is_spaced {
                     self.pend(Pending.Space)
                 }
             },
-            Op.Fill => {
+            .Fill => {
                 let is_taken = self.is_broken() && !self.next_fits(at)
                 self.pend(if is_taken { Pending.LineEnd } else { Pending.Space })
             },
-            Op.Hard(is_blank) => self.line_end(is_blank),
-            Op.TextLine => {
+            .Hard(is_blank) => self.line_end(is_blank),
+            .TextLine => {
                 assert(self.pending == Pending.Nothing)
                 self.out.append("\n")
                 self.column = 0
             },
-            Op.Comment(span) => {
+            .Comment(span) => {
                 self.pend(Pending.LineEnd)
                 self.write(source(self.text, span))
                 self.pend(Pending.LineEnd)
             },
-            Op.Trailing(span) => {
+            .Trailing(span) => {
                 self.pend(Pending.Space)
                 self.write(source(self.text, span))
                 self.pend(Pending.LineEnd)
             },
-            Op.CommaIfBroken => {
+            .CommaIfBroken => {
                 if self.is_broken() {
                     self.write(",")
                 }
             },
-            Op.Open(group) => {
+            .Open(group) => {
                 let mode = self.choose(at, group)
                 self.modes.push(mode)
             },
-            Op.Close => self.modes.pop().drop(),
-            Op.Indent(levels) => {
+            .Close => self.modes.pop().drop(),
+            .Indent(levels) => {
                 if self.is_broken() {
                     self.indent += levels
                 }
             },
-            Op.Dedent(levels) => {
+            .Dedent(levels) => {
                 if self.is_broken() {
                     self.indent -= levels
                 }
@@ -170,16 +170,16 @@ impl Printer {
         self.pending = Pending.Nothing
         if !self.out.is_empty() {
             match pending {
-                Pending.Nothing => { },
-                Pending.Space => {
+                .Nothing => { },
+                .Space => {
                     self.out.append(" ")
                     self.column += 1
                 },
-                Pending.LineEnd => {
+                .LineEnd => {
                     self.out.append("\n")
                     self.column = 0
                 },
-                Pending.BlankLine => {
+                .BlankLine => {
                     self.out.append("\n\n")
                     self.column = 0
                 },
@@ -198,15 +198,15 @@ impl Printer {
     /// How the group that opens at `at` is written, by the group around it and what fits.
     fn choose(self: &Self, at: usize, group: Group) -> Mode {
         match self.mode() {
-            Mode.Flat => return Mode.Flat,
-            Mode.UpTo(tail) => return if at == tail {
+            .Flat => return Mode.Flat,
+            .UpTo(tail) => return if at == tail {
                 Mode.Broken
             } else if at < tail && tail < at + group.len {
                 Mode.UpTo(tail)
             } else {
                 Mode.Flat
             },
-            Mode.Head | Mode.Broken => { },
+            .Head | .Broken => { },
         }
         if group.kind == GroupKind.Head {
             let fits = group.fit != Fit.Broken && self.fits(at, Until.First)
@@ -227,11 +227,11 @@ impl Printer {
         mut column = self.column + 1
         for next in at + 1..self.ops.len() {
             match self.ops[next] {
-                Op.Text(span) => { column += cells_of(source(self.text, span)) },
-                Op.Token(kind) => { column += cells_of(spelled(kind)) },
-                Op.Derive => { column += DERIVE.len() },
-                Op.CommaIfBroken => { column += 1 },
-                Op.Space => { column += 1 },
+                .Text(span) => { column += cells_of(source(self.text, span)) },
+                .Token(kind) => { column += cells_of(spelled(kind)) },
+                .Derive => { column += DERIVE.len() },
+                .CommaIfBroken => { column += 1 },
+                .Space => { column += 1 },
                 _ => break,
             }
         }
@@ -242,9 +242,9 @@ impl Printer {
     /// line end taken before. It stops where the line is full, so its cost has a bound.
     fn fits(self: &Self, at: usize, until: Until) -> bool {
         mut column = match self.pending {
-            Pending.Nothing => if self.column > 0 { self.column } else { self.indent * LEVEL },
-            Pending.Space => self.column + 1,
-            Pending.LineEnd | Pending.BlankLine => self.indent * LEVEL,
+            .Nothing => if self.column > 0 { self.column } else { self.indent * LEVEL },
+            .Space => self.column + 1,
+            .LineEnd | .BlankLine => self.indent * LEVEL,
         }
         // The groups open of those from `at` on, the group itself the first, and once it is
         // closed how many are open around it.
@@ -255,19 +255,19 @@ impl Printer {
         for next in at + 1..self.ops.len() {
             let op = self.ops[next]
             match op {
-                Op.Text(span) => { column += cells_of(source(self.text, span)) },
-                Op.Token(kind) => { column += cells_of(spelled(kind)) },
-                Op.Derive => { column += DERIVE.len() },
-                Op.Space => { column += 1 },
-                Op.Line(..) | Op.Fill => {
+                .Text(span) => { column += cells_of(source(self.text, span)) },
+                .Token(kind) => { column += cells_of(spelled(kind)) },
+                .Derive => { column += DERIVE.len() },
+                .Space => { column += 1 },
+                .Line(..) | .Fill => {
                     let is_taken = if is_after {
                         // One of a group not chosen yet may be.
                         depth > 0 || around == 0 || self.modes[around - 1] == Mode.Broken
                     } else {
                         match until {
-                            Until.End => false,
-                            Until.Tail(tail) => next > tail,
-                            Until.First => {
+                            .End => false,
+                            .Tail(tail) => next > tail,
+                            .First => {
                                 let is_own = is_first
                                 is_first = false
                                 !is_own
@@ -278,16 +278,16 @@ impl Printer {
                         return true
                     }
                     let is_tight = match op {
-                        Op.Line(is_spaced:, ..) => !is_spaced,
+                        .Line(is_spaced:, ..) => !is_spaced,
                         _ => false,
                     }
                     if !is_tight {
                         column += 1
                     }
                 },
-                Op.Hard(..) | Op.TextLine | Op.Comment(..) | Op.Trailing(..) => { return true },
-                Op.Open(..) => { depth += 1 },
-                Op.Close => {
+                .Hard(..) | .TextLine | .Comment(..) | .Trailing(..) => { return true },
+                .Open(..) => { depth += 1 },
+                .Close => {
                     if depth > 0 {
                         depth -= 1
                         is_after = is_after || depth == 0
@@ -295,12 +295,12 @@ impl Printer {
                         around -= 1
                     }
                 },
-                Op.CommaIfBroken => {
+                .CommaIfBroken => {
                     if is_after && depth == 0 && self.modes[around - 1] == Mode.Broken {
                         column += 1
                     }
                 },
-                Op.Indent(..) | Op.Dedent(..) => { },
+                .Indent(..) | .Dedent(..) => { },
             }
             if column > COLUMNS {
                 return false

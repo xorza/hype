@@ -4,7 +4,6 @@ use check.literal.marks
 use collections.id.{Id, Run}
 use program.NO_GIVEN
 use program.builtin.Builtin
-use program.comptime_value.ComptimeValue
 use program.def.{Def, DefKind}
 use program.error.{ArgOf, Expected, SemaError}
 use program.generic_param.{GenericKind, GenericParam, TyDefault}
@@ -12,22 +11,19 @@ use program.impl_block.Owner
 use program.lang.LangItem
 use program.lazy.Lazy
 use program.ownership.is_unsized
-use program.reflected.Reflected
 use program.regions.gives_param
 use program.reported.Reported
 use program.subst.subst
-use program.ty.{
-    Arg, DynTy, FnTy, NO_MARKS, NO_THREADS, ParamTy, ThreadMarks, ThreadTrait, TupleField, TyKind,
-}
+use program.ty.{Arg, DynTy, FnTy, NO_MARKS, NO_THREADS, ParamTy, ThreadMarks, TupleField, TyKind}
 use program.used_effect.effect_pair
-use resolve.{Behind, Local, MarkedArg, Named, Resolver, SelfOf, Wanted, effect_uses, types}
+use resolve.{Behind, MarkedArg, Named, Resolver, SelfOf, Wanted, effect_uses, types}
 use resolve.effect_uses.{UsesOf, used_effects}
 use resolve.reflection.reflected_ty
 use resolve.traits.{assoc_ty, trait_written}
 use std.iter.Iterator
 use std.panic.{assert, assert_ge, panic}
 use std.vec.Vec
-use syntax.node.{Asyncness, Mutability, Node, NodeId, NodeList, UnaryOp, Visibility}
+use syntax.node.{Asyncness, Mutability, Node, NodeId, NodeList, Visibility}
 use syntax.number_literal.NumberLiteral
 use syntax.number_type.{IntType, NumberType}
 use value.{Value, int_value}
@@ -49,25 +45,25 @@ pub fn ty_behind(
     behind: Behind,
 ) -> Id[TyKind] {
     let (base:, written:) = match resolver.node(node) {
-        Node.Unit => return resolver.intern(TyKind.Unit),
-        Node.Paren(inner) => return ty_behind(resolver, inner, visibility, behind),
-        Node.Tuple(fields) => return tuple_ty(resolver, fields, visibility),
-        Node.Unary(op: UnaryOp.Ref, operand:) => {
+        .Unit => return resolver.intern(TyKind.Unit),
+        .Paren(inner) => return ty_behind(resolver, inner, visibility, behind),
+        .Tuple(fields) => return tuple_ty(resolver, fields, visibility),
+        .Unary(op: .Ref, operand:) => {
             let pointee = ty_behind(resolver, operand, visibility, Behind.Address)
             return reference(resolver, Mutability.Shared, pointee)
         },
-        Node.Unary(op: UnaryOp.RefMut, operand:) => {
+        .Unary(op: .RefMut, operand:) => {
             let pointee = ty_behind(resolver, operand, visibility, Behind.Address)
             return reference(resolver, Mutability.Mutable, pointee)
         },
-        Node.Unary(op: UnaryOp.Deref, operand:) => {
+        .Unary(op: .Deref, operand:) => {
             return pointer(resolver, Mutability.Shared, operand, visibility)
         },
-        Node.Unary(op: UnaryOp.DerefMut, operand:) => {
+        .Unary(op: .DerefMut, operand:) => {
             return pointer(resolver, Mutability.Mutable, operand, visibility)
         },
-        Node.Dyn(ty:, marks:) => return dyn_ty(resolver, ty, marks, visibility, behind, node),
-        Node.FnType(asyncness:, params:, ret:, used_effects:, marks:) => {
+        .Dyn(ty:, marks:) => return dyn_ty(resolver, ty, marks, visibility, behind, node),
+        .FnType(asyncness:, params:, ret:, used_effects:, marks:) => {
             // An `async fn` is not checked yet.
             if asyncness == Asyncness.Async {
                 resolver.unsupported(node).drop()
@@ -75,9 +71,9 @@ pub fn ty_behind(
             }
             return fn_ty(resolver, params, ret, used_effects, marks, visibility)
         },
-        Node.Bracket(base:, args:) => (base:, written: Some(args)),
+        .Bracket(base:, args:) => (base:, written: Some(args)),
         // `[u8]`: a slice.
-        Node.ArrayLiteral(items) => if items.len() == 1 {
+        .ArrayLiteral(items) if items.len() == 1 => {
             let elem = ty(resolver, resolver.nth(items, 0), visibility)
             if resolver.program.types[elem] == TyKind.Error {
                 return elem
@@ -86,8 +82,6 @@ pub fn ty_behind(
             marked_arg(resolver, MarkedArg(ty: elem, of: ArgOf.Element, marks: NO_MARKS, at:))
             let ty = resolver.intern(TyKind.Slice(elem))
             return stands(resolver, ty, behind, node)
-        } else {
-            (base: node, written: None)
         },
         _ => (base: node, written: None),
     }
@@ -109,7 +103,7 @@ pub fn ty_behind(
         }
     }
     let named = match resolver.node(base) {
-        Node.Name => {
+        .Name => {
             let token = resolver.first_token(base)
             let symbol = resolver.symbol(token)
             if resolver.generic_named(symbol) is Some((nth:, param:)) {
@@ -118,18 +112,18 @@ pub fn ty_behind(
             }
             if resolver.self_of is Some(owner) &&
                     Builtin.from_name(resolver.token_text(token)) == Some(Builtin.SelfType) {
-                return match (owner:, written:) {
-                    (owner: Ok(of), written: None) => {
+                return match owner, written {
+                    Ok(of), None => {
                         let ty = resolver.self_of_ty(of)
                         stands(resolver, ty, behind, node)
                     },
-                    (owner: Ok(_), written: Some(_)) => not_generic(resolver, node),
-                    (owner: Err(_), ..) => resolver.intern(TyKind.Error),
+                    Ok(_), Some(_) => not_generic(resolver, node),
+                    Err(_), _ => resolver.intern(TyKind.Error),
                 }
             }
             resolver.name_of_item(token)
         },
-        Node.Field(base:, name:) => if is_type_name(resolver, base) {
+        .Field(base:, name:) => if is_type_name(resolver, base) {
             if written.is_some() {
                 return not_generic(resolver, node)
             }
@@ -147,8 +141,8 @@ pub fn ty_behind(
         _ => Err(resolver.unsupported(base)),
     }
     match named {
-        Ok(Named.Def(def)) => {
-            if resolver.program.defs[def].kind is DefKind.Struct | DefKind.Enum {
+        Ok(.Def(def)) => {
+            if resolver.program.defs[def].kind is .Struct | .Enum {
                 held_to(resolver, visibility, def, base)
                 return adt_ty(resolver, def, written, visibility, node)
             }
@@ -162,35 +156,30 @@ pub fn ty_behind(
         return not_generic(resolver, node)
     }
     let ty = match named {
-        Ok(Named.Builtin(Builtin.Number(NumberType.Int(ty)))) => TyKind.Int(ty),
-        Ok(Named.Builtin(Builtin.Number(NumberType.Float(ty)))) => TyKind.Float(ty),
-        Ok(Named.Builtin(Builtin.Bool)) => TyKind.Bool,
-        Ok(Named.Builtin(Builtin.Char)) => TyKind.Char,
-        Ok(Named.Builtin(Builtin.NeverTy)) => TyKind.NeverTy,
-        Ok(Named.Builtin(Builtin.StrTy)) => {
+        Ok(.Builtin(.Number(.Int(ty)))) => TyKind.Int(ty),
+        Ok(.Builtin(.Number(.Float(ty)))) => TyKind.Float(ty),
+        Ok(.Builtin(.Bool)) => TyKind.Bool,
+        Ok(.Builtin(.Char)) => TyKind.Char,
+        Ok(.Builtin(.NeverTy)) => TyKind.NeverTy,
+        Ok(.Builtin(.StrTy)) => {
             let ty = resolver.intern(TyKind.StrTy)
             return stands(resolver, ty, behind, node)
         },
-        Ok(Named.Builtin(Builtin.Unchecked)) => {
+        Ok(.Builtin(.Unchecked)) => {
             resolver.unsupported(node).drop()
             TyKind.Error
         },
-        Ok(Named.Builtin(Builtin.SelfType)) => {
-            panic("`Self` is named as the struct it stands for")
+        Ok(.Builtin(.SelfType)) => { panic("`Self` is named as the struct it stands for") },
+        Ok(.Builtin(.LangVariant(..))) => not_a_type(resolver, node),
+        Ok(.Builtin(.Lang(..))) => { panic("the library's items are named as they are") },
+        Ok(.Builtin(.ArrayTy)) => panic("read above"),
+        Ok(.Def(def)) => match resolver.program.defs[def].kind {
+            .Fn | .ExternFn | .Trait | .Effect | .Comptime => not_a_type(resolver, node),
+            .Struct | .Enum => panic("read above"),
+            .Closure => panic("a closure has no name a program writes"),
+            .AssocType => panic("an associated type is named after its type"),
         },
-        Ok(Named.Builtin(Builtin.LangVariant(..))) => not_a_type(resolver, node),
-        Ok(Named.Builtin(Builtin.Lang(..))) => {
-            panic("the library's items are named as they are")
-        },
-        Ok(Named.Builtin(Builtin.ArrayTy)) => panic("read above"),
-        Ok(Named.Def(def)) => match resolver.program.defs[def].kind {
-            DefKind.Fn | DefKind.ExternFn | DefKind.Trait | DefKind.Effect | DefKind.Comptime =>
-                not_a_type(resolver, node),
-            DefKind.Struct | DefKind.Enum => panic("read above"),
-            DefKind.Closure => panic("a closure has no name a program writes"),
-            DefKind.AssocType => panic("an associated type is named after its type"),
-        },
-        Ok(Named.Module(..) | Named.Variant(..)) => not_a_type(resolver, node),
+        Ok(.Module(..) | .Variant(..)) => not_a_type(resolver, node),
         Err(_) => TyKind.Error,
     }
     resolver.intern(ty)
@@ -257,8 +246,8 @@ fn thread_marks(
             Err(reported) => Err(reported),
         }
         match which {
-            Ok(Some(ThreadTrait.Send)) => threads.is_send = true,
-            Ok(Some(ThreadTrait.Sync)) => threads.is_sync = true,
+            Ok(Some(.Send)) => threads.is_send = true,
+            Ok(Some(.Sync)) => threads.is_sync = true,
             Ok(None) => {
                 let at = resolver.at(mark)
                 result = Err(resolver.error(SemaError.NoThreadMark(at)))
@@ -284,9 +273,9 @@ fn array_ty(
         Some(each) => each.len(),
         None => 0,
     }
-    let written = match (written:, found:) {
-        (written: Some(written), found: 2) => written,
-        _ => {
+    let written = match written, found {
+        Some(written), 2 => written,
+        _, _ => {
             let at = resolver.at(node)
             resolver.error(SemaError.ArrayArgs(found:, at:)).drop()
             return resolver.intern(TyKind.Error)
@@ -320,10 +309,10 @@ fn param_ty(
         return not_generic(resolver, node)
     }
     match param.kind {
-        GenericKind.Ty(marks:, ..) => resolver.intern(
+        .Ty(marks:, ..) => resolver.intern(
             TyKind.Param(ParamTy(index: nth, name: param.name, marks:)),
         ),
-        GenericKind.Value(..) => {
+        .Value(..) => {
             let kind = not_a_type(resolver, node)
             resolver.intern(kind)
         },
@@ -336,29 +325,27 @@ fn param_ty(
 /// as `Self` stands for it: an array's are `T` and `N`, in this order.
 pub fn owner_ty(resolver: &mut Resolver, owner: Owner) -> Id[TyKind] {
     match owner {
-        Owner.Adt(def) => self_ty(resolver, def),
-        Owner.Builtin(ty) => ty,
-        Owner.StrTy => resolver.intern(TyKind.StrTy),
-        Owner.Slice => {
+        .Adt(def) => self_ty(resolver, def),
+        .Builtin(ty) => ty,
+        .StrTy => resolver.intern(TyKind.StrTy),
+        .Slice => {
             assert(!resolver.generic_scope.is_empty())
             match resolver.param_arg(0) {
-                Ok(Arg.Ty(elem)) => resolver.intern(TyKind.Slice(elem)),
+                Ok(.Ty(elem)) => resolver.intern(TyKind.Slice(elem)),
                 _ => resolver.intern(TyKind.Error),
             }
         },
-        Owner.ArrayTy => {
+        .ArrayTy => {
             assert_ge(resolver.generic_scope.len(), 2)
-            match (left: resolver.param_arg(0), param_arg: resolver.param_arg(1)) {
-                (left: Ok(Arg.Ty(elem)), param_arg: Ok(Arg.Value(len))) => {
-                    resolver.intern(TyKind.ArrayTy(elem:, len:))
-                },
-                _ => resolver.intern(TyKind.Error),
+            match resolver.param_arg(0), resolver.param_arg(1) {
+                Ok(.Ty(elem)), Ok(.Value(len)) => { resolver.intern(TyKind.ArrayTy(elem:, len:)) },
+                _, _ => resolver.intern(TyKind.Error),
             }
         },
-        Owner.Ptr(mutability) => {
+        .Ptr(mutability) => {
             assert(!resolver.generic_scope.is_empty())
             match resolver.param_arg(0) {
-                Ok(Arg.Ty(pointee)) => resolver.intern(TyKind.Ptr(mutability:, pointee:)),
+                Ok(.Ty(pointee)) => resolver.intern(TyKind.Ptr(mutability:, pointee:)),
                 _ => resolver.intern(TyKind.Error),
             }
         },
@@ -411,15 +398,15 @@ pub fn param_before_dot(resolver: &mut Resolver, node: NodeId) -> Option[Id[TyKi
     let symbol = resolver.symbol(token)
     // A binding of the body hides it, but one of a type.
     match resolver.local(symbol) {
-        Some(Local.Reflected(Reflected.Ty(ty))) => return Some(ty),
+        Some(.Reflected(.Ty(ty))) => return Some(ty),
         Some(_) => return None,
         None => { },
     }
     if resolver.generic_named(symbol) is Some((nth:, param:)) {
         match param.kind {
-            GenericKind.Ty(..) => {
+            .Ty(..) => {
                 return match resolver.param_arg(nth) {
-                    Ok(Arg.Ty(ty)) => Some(ty),
+                    Ok(.Ty(ty)) => Some(ty),
                     _ => panic("a type parameter's argument is a type"),
                 }
             },
@@ -471,9 +458,9 @@ fn adt_ty(
             Some(written) => (nth < found).then(|| resolver.nth(written, nth)),
             None => None,
         }
-        let arg: Result[Arg, Reported] = match (given:, kind: param.kind) {
-            (given: Some(given), ..) => types.arg(resolver, def, param, given, visibility),
-            (kind: GenericKind.Ty(default: Some(_), marks:), ..) => {
+        let arg: Result[Arg, Reported] = match given, param.kind {
+            Some(given), _ => types.arg(resolver, def, param, given, visibility),
+            _, .Ty(default: Some(_), marks:) => {
                 let default = default_ty(resolver, def, nth)
                 // Which regions of what a `fn` gives its argument brings is not known while
                 // the fields that hold them are read.
@@ -491,10 +478,10 @@ fn adt_ty(
                 )
                 Ok(Arg.Ty(ty))
             },
-            _ => Err(resolver.error(SemaError.GenericArgCount(def:, found:, at:))),
+            _, _ => Err(resolver.error(SemaError.GenericArgCount(def:, found:, at:))),
         }
         match arg {
-            Ok(Arg.Ty(ty)) => if resolver.program.types[ty] == TyKind.Error {
+            Ok(.Ty(ty)) => if resolver.program.types[ty] == TyKind.Error {
                 result = Err(Reported())
             } else {
                 resolver.args.push(Arg.Ty(ty))
@@ -538,9 +525,8 @@ pub fn arg(
     visibility: Visibility,
 ) -> Result[Arg, Reported] {
     match param.kind {
-        GenericKind.Ty(marks:, ..) => {
-            if resolver.node(node) is
-                    Node.Int | Node.Float | Node.Unary(op: UnaryOp.Neg | UnaryOp.Not, ..) {
+        .Ty(marks:, ..) => {
+            if resolver.node(node) is .Int | .Float | .Unary(op: .Neg | .Not, ..) {
                 let kind = not_a_type(resolver, node)
                 assert(kind == TyKind.Error)
                 fail Reported()
@@ -557,7 +543,7 @@ pub fn arg(
             )
             Ok(Arg.Ty(ty))
         },
-        GenericKind.Value(ty) => match value_arg(resolver, node, ty?) {
+        .Value(ty) => match value_arg(resolver, node, ty?) {
             Ok(each) => Ok(Arg.Value(each)),
             Err(reported) => Err(reported),
         },
@@ -572,29 +558,27 @@ pub fn value_arg(
     ty: IntType,
 ) -> Result[Id[Value], Reported] {
     let (literal:, is_negative:) = match resolver.node(node) {
-        Node.Int => (literal: node, is_negative: false),
-        Node.Unary(op: UnaryOp.Neg, operand:) => if resolver.node(operand) == Node.Int {
+        .Int => (literal: node, is_negative: false),
+        .Unary(op: .Neg, operand:) if resolver.node(operand) == Node.Int => {
             (literal: operand, is_negative: true)
-        } else {
-            fail value_arg_error(resolver, node, ty)
         },
-        Node.Name => {
+        .Name => {
             let token = resolver.first_token(node)
             let symbol = resolver.symbol(token)
             match resolver.local(symbol) {
-                Some(Local.Comptime(def)) => return comptime_arg(resolver, def, node, ty),
-                Some(Local.Binding(..) | Local.Payload(..) | Local.Outer) => {
+                Some(.Comptime(def)) => return comptime_arg(resolver, def, node, ty),
+                Some(.Binding(..) | .Payload(..) | .Outer) => {
                     let at = resolver.at(node)
                     fail resolver.error(SemaError.NotComptime(at))
                 },
-                Some(Local.Reflected(..)) => fail value_arg_error(resolver, node, ty),
+                Some(.Reflected(..)) => fail value_arg_error(resolver, node, ty),
                 None => { },
             }
             return match resolver.generic_named(symbol) {
                 Some((nth:, param:)) => if param.kind == GenericKind.Value(Ok(ty)) {
                     match resolver.param_arg(nth)? {
-                        Arg.Value(value) => Ok(value),
-                        Arg.Ty(..) => panic("a value parameter is a value"),
+                        .Value(value) => Ok(value),
+                        .Ty(..) => panic("a value parameter is a value"),
                     }
                 } else if param.kind == GenericKind.Value(Err(Reported())) {
                     Err(Reported())
@@ -602,14 +586,14 @@ pub fn value_arg(
                     Err(value_arg_error(resolver, node, ty))
                 },
                 None => match resolver.name_of_item(token)? {
-                    Named.Def(def) => comptime_arg(resolver, def, node, ty),
-                    Named.Module(..) | Named.Variant(..) | Named.Builtin(..) => {
+                    .Def(def) => comptime_arg(resolver, def, node, ty),
+                    .Module(..) | .Variant(..) | .Builtin(..) => {
                         Err(value_arg_error(resolver, node, ty))
                     },
                 },
             }
         },
-        Node.Field(base:, name:) => {
+        .Field(base:, name:) => {
             let module = resolver.module_at(base)?
             let def = resolver.member(module, name)?
             return comptime_arg(resolver, def, node, ty)
@@ -657,12 +641,12 @@ fn comptime_arg(
     // One of a body was computed where it is declared, so it sees no name of its own.
     let computed = resolver.program.comptime_value(def, at, &[])?
     match computed.value {
-        ComptimeValue.Value(value) => if resolver.program.types[computed.ty] == TyKind.Int(ty) {
+        .Value(value) => if resolver.program.types[computed.ty] == TyKind.Int(ty) {
             Ok(value)
         } else {
             Err(value_arg_error(resolver, node, ty))
         },
-        ComptimeValue.Global(..) => { Err(value_arg_error(resolver, node, ty)) },
+        .Global(..) => { Err(value_arg_error(resolver, node, ty)) },
     }
 }
 
@@ -677,11 +661,11 @@ fn value_arg_error(resolver: &mut Resolver, node: NodeId, ty: IntType) -> Report
 pub fn default_ty(resolver: &mut Resolver, def: Id[Def], nth: usize) -> Id[TyKind] {
     let slot = resolver.program.generics[def].start() + nth
     let (node:, ty:) = match resolver.program.generic_params[slot].kind {
-        GenericKind.Ty(default: Some(TyDefault(node:, ty:)), ..) => (node:, ty:),
+        .Ty(default: Some(TyDefault(node:, ty:)), ..) => (node:, ty:),
         _ => { panic("a parameter with a default is read") },
     }
     match ty {
-        Lazy.Done(ty) => { return ty else resolver.intern(TyKind.Error) },
+        .Done(ty) => { return ty else resolver.intern(TyKind.Error) },
         _ => { },
     }
     if resolver.defaults_open.iter().any(|open| open.def == def && open.nth == nth) {
@@ -699,7 +683,7 @@ pub fn default_ty(resolver: &mut Resolver, def: Id[Def], nth: usize) -> Id[TyKin
     })
     resolver.defaults_open.pop().drop()
     let default = match &mut resolver.program.generic_params[slot].kind {
-        GenericKind.Ty(default: Some(default), ..) => default,
+        .Ty(default: Some(default), ..) => default,
         _ => { panic("read above") },
     }
     // A circle reported inside reads it as the error already.
@@ -736,16 +720,11 @@ fn fn_ty(
     }
     let effects = effect_uses.used_effects(resolver, used_effects, UsesOf.FnTy, visibility)
     let threads = thread_marks(resolver, marks, visibility)
-    let (effects:, threads:) = match (
-        effects: effects.move(),
-        threads:,
-        third: is_known && resolver.program.types[ret] != TyKind.Error,
-    ) {
-        (effects: Ok(effects), threads: Ok(threads), third: true) => (
-            effects: effects.move(),
-            threads:,
-        ),
-        _ => { return resolver.intern(TyKind.Error) },
+    let (effects:, threads:) = match effects.move(),
+            threads,
+            is_known && resolver.program.types[ret] != TyKind.Error {
+        Ok(effects), Ok(threads), true => (effects: effects.move(), threads:),
+        _, _, _ => { return resolver.intern(TyKind.Error) },
     }
     mut defs: Vec[Id[Def]] = Vec.new(resolver.program.heap)
     for used in &effects {
@@ -767,7 +746,7 @@ fn tuple_ty(resolver: &mut Resolver, fields: NodeList, visibility: Visibility) -
     for nth in 0..fields.len() {
         let field = resolver.nth(fields, nth)
         let (name:, value:) = match resolver.node(field) {
-            Node.Labeled(name:, value:) => (name:, value:),
+            .Labeled(name:, value:) => (name:, value:),
             _ => {
                 let at = resolver.at(field)
                 result = Err(resolver.error(SemaError.UnlabeledField(at)))

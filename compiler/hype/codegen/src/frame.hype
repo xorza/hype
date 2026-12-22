@@ -1,7 +1,7 @@
 use arguments.{Arguments, saturating_add, saturating_multiple}
 use collections.id.Id
 use macro_assembler.Parts
-use sema.mir.{Callee, Local, Mir, RESULT, Terminator}
+use sema.mir.{Local, Mir, RESULT}
 use sema.program.Program
 use sema.program.layouts.{layout, repr}
 use sema.value.scalar.Repr
@@ -84,12 +84,12 @@ impl Frame {
         mut copies_size = 0_u64
         for block in &mir.blocks {
             let (callee:, args:) = match block.terminator {
-                Terminator.Call(callee:, args:, ..) => (callee:, args:),
+                .Call(callee:, args:, ..) => (callee:, args:),
                 _ => continue,
             }
             mut convention = &parts.hype
             let params = match callee {
-                Callee.Instance(callee) => {
+                .Instance(callee) => {
                     if program.is_extern(callee) {
                         // Where nothing is linked, the call is refused as it is written.
                         if parts.external.as_ref() is Some(external) {
@@ -98,10 +98,8 @@ impl Frame {
                     }
                     program.signature_types(callee).params
                 },
-                Callee.Virtual(params:, ..) => program.ty_list(params),
-                Callee.Item(..) | Callee.Fn(..) => {
-                    panic("a call of a body that runs is of its instance")
-                },
+                .Virtual(params:, ..) => program.ty_list(params),
+                .Item(..) | .Fn(..) => { panic("a call of a body that runs is of its instance") },
             }
             let variadic = mir.operands(args).len() - params.len()
             arguments.assign(program, params, convention, variadic)

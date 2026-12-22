@@ -9,7 +9,7 @@ use check.pattern.push_pat
 use check.statement.held
 use collections.id.Id
 use hir.{Binding, Borrow, Expr, Pat, Role}
-use program.def.{Def, DefKind}
+use program.def.Def
 use program.error.{EffectCallee, EffectUser, FieldsOwner, SemaError}
 use program.member_key.MemberKey
 use program.names.def_path
@@ -22,7 +22,7 @@ use resolve.types.reference
 use std.marker.Copy
 use std.panic.{assert, panic}
 use std.string.String
-use syntax.node.{Mutability, NodeId, NodeList, Passing, Visibility}
+use syntax.node.{Mutability, NodeId, NodeList, Visibility}
 use syntax.token.TokenId
 
 /// An effect the code being checked may use, and the binding that holds what it passes for it:
@@ -68,13 +68,13 @@ fn hidden(
 pub fn capture_name(checker: &mut Checker, binding: Id[Binding]) -> Id[Str] {
     let Binding(name:, role:, ..) = checker.bindings[binding]
     match role {
-        Role.Named => name,
-        Role.Effect(effect_def) => {
+        .Named => name,
+        .Effect(effect_def) => {
             let program = &mut *checker.names.program
             let path = String.from(checker.heap, def_path(program, effect_def))
             program.symbols.intern(path.as_str())
         },
-        Role.Implementation(..) => panic("a closure holds what is passed for it"),
+        .Implementation(..) => panic("a closure holds what is passed for it"),
     }
 }
 
@@ -88,7 +88,7 @@ pub fn in_force(
 ) -> Result[Id[Binding], Reported] {
     let function = checker.function else { panic("a body is being checked") }
     let user = match checker.names.program.defs[function].kind {
-        DefKind.Comptime => EffectUser.Comptime,
+        .Comptime => EffectUser.Comptime,
         _ => EffectUser.Function(function),
     }
     let found = {
@@ -102,9 +102,9 @@ pub fn in_force(
         }
         found
     }
-    match (user:, found:) {
-        (user: EffectUser.Function(..), found: Some(in_force)) => { return in_force.binding },
-        _ => { },
+    match user, found {
+        .Function(..), Some(in_force) => { return in_force.binding },
+        _, _ => { },
     }
     let at = checker.names.at(node)
     Err(checker.names.error(SemaError.EffectUndeclared(effect_def:, callee:, user:, at:)))
@@ -156,7 +156,7 @@ pub fn pass_effects(
     for nth in 0..checker.names.program.effects.get(effects).len() {
         let used = checker.names.program.effects.get(effects)[nth]
         let result = match used.passing {
-            Passing.Bare => {
+            .Bare => {
                 // What is not passed is not captured either.
                 let found = in_force(checker, used.def, callee, node)
                 if found.is_ok() {
@@ -167,8 +167,8 @@ pub fn pass_effects(
                     Err(reported) => Err(reported),
                 }
             },
-            Passing.Dyn => pass_pair(checker, used.def, callee, node),
-            Passing.Impl => match effect_value(checker, used.def, callee, node) {
+            .Dyn => pass_pair(checker, used.def, callee, node),
+            .Impl => match effect_value(checker, used.def, callee, node) {
                 Ok(passed) => Ok({
                     let signature = checker.names.program.signature(def)
                     let declared = checker.names.program.ty_lists.get(signature.params)[param]
@@ -250,7 +250,7 @@ fn operation_receiver(
     let this = checker.names.program.ty_lists.get(signature.params)[0]
     let this = declared(checker, this, instance)
     let receiver = match checker.kind(this) {
-        TyKind.Ref(..) => if checker.ty(passed) == this {
+        .Ref(..) => if checker.ty(passed) == this {
             passed
         } else {
             checker.push(Expr.Implementation(passed), this, node)
@@ -278,9 +278,9 @@ pub fn with_(
     let value = checker.expr(value, Expect.Anything)
     let ty = known(checker, checker.tys[value], value_node)
     // A block that has no implementation would say so at each call in it.
-    let effect_def = match (effect_def:, error: ty != checker.error) {
-        (effect_def: Ok(effect_def), error: true) => effect_def,
-        _ => { return checker.error_expr(node) },
+    let effect_def = match effect_def, ty != checker.error {
+        Ok(effect_def), true => effect_def,
+        _, _ => { return checker.error_expr(node) },
     }
     let args = checker.names.program.args.intern(&[Arg.Ty(ty)])
     let bound = checker.names.program.effect_bounds.get(&effect_def)

@@ -20,10 +20,8 @@ impl UnOp {
     /// number whose negative the type does not hold, the smallest.
     pub fn eval_int(self: Self, ty: IntType, operand: u64) -> Result[u64, PanicKind] {
         match self {
-            UnOp.Neg => int.bits(ty, int.value(ty, operand).negated()) else {
-                fail PanicKind.Overflow
-            },
-            UnOp.Not => Ok(int.extend(ty, !operand)),
+            .Neg => int.bits(ty, int.value(ty, operand).negated()) else { fail PanicKind.Overflow },
+            .Not => Ok(int.extend(ty, !operand)),
         }
     }
 
@@ -31,8 +29,8 @@ impl UnOp {
     pub fn eval_float(self: Self, ty: FloatType, operand: u64) -> u64 {
         assert_eq(self, UnOp.Neg)
         match ty {
-            FloatType.F32 => u64.from(f32_bits(-f32_of(operand))),
-            FloatType.F64 => f64_bits(-f64_of(operand)),
+            .F32 => u64.from(f32_bits(-f32_of(operand))),
+            .F64 => f64_bits(-f64_of(operand)),
         }
     }
 }

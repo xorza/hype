@@ -19,7 +19,7 @@ use program.entry.{Tests, entries}
 use program.error.{DynWhy, SemaError}
 use program.field.Field
 use program.generic_param.GenericParam
-use program.impl_block.{ImplBlock, ImplOf, Owner}
+use program.impl_block.ImplBlock
 use program.instance.{Caller, DefaultTaken, Instance}
 use program.instances.{RunBy, check_defaults, reach_instances}
 use program.intrinsic.Intrinsic
@@ -37,7 +37,7 @@ use program.signature.{Arity, ImplResult, ResultSource, Signature}
 use program.solve.{Goal, Source, Step, Unmet}
 use program.specialize.InstanceErrors
 use program.subst.fill
-use program.trait_ref.{Bound, TraitRef}
+use program.trait_ref.Bound
 use program.ty.{Arg, AssocTy, DynTy, FnTy, TupleField, TyKind}
 use program.used_effect.UsedEffect
 use program.variant.Variant
@@ -49,7 +49,7 @@ use resolve.generics.generics
 use resolve.imports.imports
 use resolve.lang.{drop_in_place, lang_shapes}
 use resolve.traits.{assoc_values, bounds, coherence, trait_impls}
-use source.diagnostic.{Diagnostic, Note, Place}
+use source.diagnostic.{Diagnostic, Note}
 use source.source_file.SourceFile
 use source.span.Location
 use std.alloc.Heap
@@ -64,7 +64,7 @@ use std.string.String
 use std.vec.Vec
 use syntax.ast.Ast
 use syntax.name.is_name
-use syntax.node.{Mutability, Node, NodeId, Visibility}
+use syntax.node.{NodeId, Visibility}
 use syntax.number_type.{BitWidth, IntType, Signedness}
 use syntax.token.TokenId
 use target.platform.Target
@@ -159,6 +159,9 @@ pub struct Program {
     pub variant_indices: Map[MemberKey, usize],
     /// Each struct and enum that is must-close, found once every one's fields are read.
     pub must_close: Map[Id[Def], MustClose],
+    /// The enums marked `@non_exhaustive`: outside their package a `match` covers the variants
+    /// they may gain.
+    pub non_exhaustive: BitSet[Def],
     /// The structs and enums whose value may run a destructor where it ends, for some
     /// arguments at the least.
     pub destroys: Map[Id[Def], Destroys],
@@ -358,6 +361,7 @@ impl Program {
             enum_variants: SideTable.new(heap),
             variant_indices: Map.new(heap),
             must_close: Map.new(heap),
+            non_exhaustive: BitSet.new(heap, 0),
             destroys: Map.new(heap),
             adt_regions: Map.new(heap),
             field_tys: Map.new(heap),
@@ -691,12 +695,12 @@ impl Program {
     ) -> Result[Comptime, Reported] {
         assert(self.are_structs_read)
         match self.comptimes[def] {
-            Lazy.Done(done) => return done,
-            Lazy.Running => {
+            .Done(done) => return done,
+            .Running => {
                 self.errors.push(SemaError.ComptimeCycle(def:, at:))
                 fail Reported()
             },
-            Lazy.Pending => { },
+            .Pending => { },
         }
         if self.comptime_chain.len() == COMPTIME_DEPTH_MAX {
             self.errors.push(SemaError.ComptimeTooDeep(max: COMPTIME_DEPTH_MAX, at:))
@@ -1014,7 +1018,7 @@ impl Program {
     /// What a reference, of the type `ty`, refers to.
     pub fn pointee(self: &Self, ty: Id[TyKind]) -> Id[TyKind] {
         let pointee = match self.types[ty] {
-            TyKind.Ref(pointee:, ..) | TyKind.Ptr(pointee:, ..) => pointee,
+            .Ref(pointee:, ..) | .Ptr(pointee:, ..) => pointee,
             _ => { panic("only a reference and a pointer are read through") },
         }
         pointee
@@ -1032,7 +1036,7 @@ impl Program {
         let file = self.def_file(def)
         let ast = &self.asts[file]
         match ast.node(node) {
-            Node.Block(..) => self.token_location(file, ast.last_token(node)),
+            .Block(..) => self.token_location(file, ast.last_token(node)),
             _ => self.node_location(file, node),
         }
     }
@@ -1057,7 +1061,7 @@ impl Program {
     /// What a function of a program with nothing wrong declares of its types.
     pub fn signature(self: &Self, def: Id[Def]) -> Signature {
         let signature = match self.signatures[def] {
-            Lazy.Done(Ok(signature)) => signature,
+            .Done(Ok(signature)) => signature,
             _ => { panic("a function of a program with no error has its signature") },
         }
         signature
@@ -1065,7 +1069,7 @@ impl Program {
 
     /// Whether an item of a trait, `def`, is a function with a body.
     pub fn has_default(self: &Self, def: Id[Def]) -> bool {
-        self.asts[self.def_file(def)].node(self.defs[def].node) is Node.Fn(body: Some(_), ..)
+        self.asts[self.def_file(def)].node(self.defs[def].node) is .Fn(body: Some(_), ..)
     }
 
     /// The file a definition is declared in.
@@ -1084,60 +1088,58 @@ impl Program {
     /// Whether `ty`, of a signature or a field of the lang item `item`, is the one `shape`
     /// states.
     pub fn is_lang_ty(self: &Self, item: LangItem, ty: Id[TyKind], shape: LangTy) -> bool {
-        match (shape:, ty: self.types[ty]) {
-            (shape: LangTy.SelfTy, ty: TyKind.Param(param)) => param.index == 0,
+        match shape, self.types[ty] {
+            .SelfTy, .Param(param) => param.index == 0,
             // A trait's first parameter is its `Self`.
-            (shape: LangTy.Param(nth), ty: TyKind.Param(param)) => {
+            .Param(nth), .Param(param) => {
                 let own = if self.lang_shapes.kind(item) == DefKind.Trait { 1_usize } else { 0 }
                 param.index == nth + own
             },
-            (shape: LangTy.Assoc(name), ty: TyKind.Assoc(AssocTy(item:, args:))) => {
+            .Assoc(name), .Assoc(AssocTy(item:, args:)) => {
                 self.symbols.text(self.defs[item].name) == self.lang_shapes.text(name) &&
                     (match self.args.get(args)[0] {
-                        Arg.Ty(of) => self.is_lang_ty(LangItem.Copy, of, LangTy.SelfTy),
-                        Arg.Value(..) => false,
+                        .Ty(of) => self.is_lang_ty(LangItem.Copy, of, LangTy.SelfTy),
+                        .Value(..) => false,
                     })
             },
-            (
-                shape: LangTy.Ref(mutability: shared, pointee: inner),
-                ty: TyKind.Ref(mutability:, pointee:),
-            ) => mutability == shared && self.is_lang_id(item, pointee, inner),
-            (
-                shape: LangTy.Pointer(inner),
-                ty: TyKind.Ptr(mutability: Mutability.Mutable, pointee:),
-            ) => self.is_lang_id(item, pointee, inner),
-            (shape: LangTy.Slice(inner), ty: TyKind.Slice(elem)) => self.is_lang_id(
+            .Ref(mutability: shared, pointee: inner), .Ref(mutability:, pointee:) => mutability ==
+                shared &&
+                self.is_lang_id(item, pointee, inner),
+            .Pointer(inner), .Ptr(mutability: .Mutable, pointee:) => self.is_lang_id(
                 item,
-                elem,
+                pointee,
                 inner,
             ),
-            (shape: LangTy.Fn(inner), ty: TyKind.Fn(FnTy(params:, ret:, ..))) => {
+            .Slice(inner), .Slice(elem) => self.is_lang_id(item, elem, inner),
+            .Fn(inner), .Fn(FnTy(params:, ret:, ..)) => {
                 let params = self.ty_lists.get(params)
                 self.types[ret] == TyKind.Unit &&
                     params.len() == 1 &&
                     self.is_lang_id(item, params[0], inner)
             },
-            (shape: LangTy.OptionTy(inner), ty: TyKind.Adt(def:, args:)) => {
+            .OptionTy(inner), .Adt(def:, args:) => {
                 self.lang.get(LangItem.OptionTy) == Some(def) &&
                     self.is_lang_arg(item, args, 0, inner)
             },
-            (shape: LangTy.ResultTy(value:, error:), ty: TyKind.Adt(def:, args:)) => {
+            .ResultTy(value:, error:), .Adt(def:, args:) => {
                 self.lang.get(LangItem.ResultTy) == Some(def) &&
                     self.is_lang_arg(item, args, 0, value) &&
                     self.is_lang_arg(item, args, 1, error)
             },
-            (shape: LangTy.Item(named), ty: TyKind.Adt(def:, args:)) |
-            (shape: LangTy.Dyn(named), ty: TyKind.Dyn(DynTy(def:, args:, ..))) => {
+            .Item(named), .Adt(def:, args:) => {
                 self.lang.get(named) == Some(def) && args == NO_ARGS
             },
-            (shape: LangTy.Int(stated), ty: TyKind.Int(ty)) => stated == ty,
-            (shape: LangTy.Float(stated), ty: TyKind.Float(ty)) => stated == ty,
-            (shape: LangTy.Bool, ty: TyKind.Bool) |
-            (shape: LangTy.Char, ty: TyKind.Char) |
-            (shape: LangTy.StrTy, ty: TyKind.StrTy) |
-            (shape: LangTy.NeverTy, ty: TyKind.NeverTy) |
-            (shape: LangTy.Unit, ty: TyKind.Unit) => true,
-            _ => false,
+            .Dyn(named), .Dyn(DynTy(def:, args:, ..)) => {
+                self.lang.get(named) == Some(def) && args == NO_ARGS
+            },
+            .Int(stated), .Int(ty) => stated == ty,
+            .Float(stated), .Float(ty) => stated == ty,
+            .Bool, .Bool => true,
+            .Char, .Char => true,
+            .StrTy, .StrTy => true,
+            .NeverTy, .NeverTy => true,
+            .Unit, .Unit => true,
+            _, _ => false,
         }
     }
 
@@ -1154,8 +1156,8 @@ impl Program {
         shape: Id[LangTy],
     ) -> bool {
         match self.args.get(args)[nth] {
-            Arg.Ty(ty) => self.is_lang_id(item, ty, shape),
-            Arg.Value(..) => false,
+            .Ty(ty) => self.is_lang_id(item, ty, shape),
+            .Value(..) => false,
         }
     }
 
@@ -1181,8 +1183,8 @@ impl Program {
         let ImplBlock(module:, node:, of:) = self.impls[block]
         let file = self.modules[module].file
         let shown = match of {
-            ImplOf.Trait(derived: None, ..) => match self.asts[file].node(node) {
-                Node.Impl(implemented: Some(implemented), ..) => implemented,
+            .Trait(derived: None, ..) => match self.asts[file].node(node) {
+                .Impl(implemented: Some(implemented), ..) => implemented,
                 _ => node,
             },
             _ => node,
@@ -1203,7 +1205,7 @@ impl Program {
     pub fn field_location(self: &Self, owner: Id[Def], field: &Field) -> Location {
         let file = self.modules[self.defs[owner].module].file
         let name = match self.asts[file].node(field.node) {
-            Node.FieldDecl(name:, ..) => name,
+            .FieldDecl(name:, ..) => name,
             _ => { panic("a field's node is its declaration") },
         }
         self.node_location(file, name)

@@ -44,8 +44,8 @@ impl Variance {
     /// The one that holds of both: each region that has to be one of two is one.
     pub fn or(self: Self, other: Self) -> Self {
         match self {
-            Variance.Covariant => other,
-            Variance.Invariant => Variance.Invariant,
+            .Covariant => other,
+            .Invariant => Variance.Invariant,
         }
     }
 }

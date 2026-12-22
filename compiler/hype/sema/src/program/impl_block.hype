@@ -71,7 +71,7 @@ impl ImplBlock {
     /// The header of an impl of a trait, read and without an error.
     pub fn header(self: &Self) -> Option[TraitRef] {
         match self.of {
-            ImplOf.Trait(header: Lazy.Done(Ok(header)), ..) => Some(header),
+            .Trait(header: .Done(Ok(header)), ..) => Some(header),
             _ => None,
         }
     }

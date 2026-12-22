@@ -86,9 +86,9 @@ impl Runtime {
         self.asm.push(mov(X1, BYTES))
         self.asm.push(mov(X2, LEN))
         match self.system {
-            System.Linux => linux.write(self.asm, STDERR),
-            System.Macos => macos.write(self.asm, self.names, STDERR),
-            System.Windows => { panic("no code is written for Windows on aarch64") },
+            .Linux => linux.write(self.asm, STDERR),
+            .Macos => macos.write(self.asm, self.names, STDERR),
+            .Windows => { panic("no code is written for Windows on aarch64") },
         }
         // A failure is a number below zero, and no byte written would be asked for ever.
         self.asm.push(cmp_imm(X0, 0))
@@ -102,9 +102,9 @@ impl Runtime {
     /// Ends the program with the status in `x0`, where a function returned it.
     fn exit(self: &mut Self) {
         match self.system {
-            System.Linux => linux.exit(self.asm),
-            System.Macos => macos.exit(self.asm, self.names),
-            System.Windows => { panic("no code is written for Windows on aarch64") },
+            .Linux => linux.exit(self.asm),
+            .Macos => macos.exit(self.asm, self.names),
+            .Windows => { panic("no code is written for Windows on aarch64") },
         }
     }
 }

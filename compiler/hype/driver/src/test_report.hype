@@ -131,7 +131,7 @@ impl TestReport {
         let name = &self.names[at]
         mut text = String.new(self.heap)
         match end.move() {
-            TestEnd.Ran(ended:, output:, error:) => if ended == Ended.Exited(0) {
+            .Ran(ended:, output:, error:) => if ended == Ended.Exited(0) {
                 text.append("test ${*name} ... ok\n")
             } else {
                 self.failed += 1
@@ -142,7 +142,7 @@ impl TestReport {
                     text.append("    ended by ${ended}\n")
                 }
             },
-            TestEnd.NotRun(cause) => {
+            .NotRun(cause) => {
                 self.failed += 1
                 text.append("test ${*name} ... failed\n    not run: ${cause}\n")
             },

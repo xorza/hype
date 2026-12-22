@@ -5,7 +5,7 @@ use hype_source::Location;
 use hype_syntax::{BinaryOp, IntType, Mutability, Node, NodeId, NodeList, TokenId};
 
 use crate::check::{Change, Checker, Expect, FieldName, FieldsOf, Reach};
-use crate::hir::{Binding, Borrow, Expr, ExprId};
+use crate::hir::{Binding, BindingId, Borrow, Expr, ExprId};
 use crate::program::def::DefKind;
 use crate::program::error::{FieldsOwner, SemaError, Through};
 use crate::program::lang::LangItem;
@@ -28,7 +28,13 @@ impl Checker<'_> {
         loop {
             match self.exprs[expr] {
                 Expr::Binding(binding) => {
-                    return Some(self.captured_reach(binding).unwrap_or(Reach::Owned));
+                    let reach = self.captured_reach(binding);
+                    let is_guarded = self.is_guarded(binding);
+                    return Some(reach.unwrap_or(if is_guarded {
+                        Reach::Guarded(binding)
+                    } else {
+                        Reach::Owned
+                    }));
                 }
                 Expr::Deref(through) => {
                     let ty = self.ty(through);
@@ -42,6 +48,18 @@ impl Checker<'_> {
                 _ => return is_field.then_some(Reach::Owned),
             }
         }
+    }
+
+    /// Whether the guard being checked, or one around it, is of the arm that binds `binding`.
+    fn is_guarded(&self, binding: BindingId) -> bool {
+        let mut guards = self.guards.iter();
+        guards.any(|guard| guard.contains(&binding.index()))
+    }
+
+    /// The error of a binding of an arm that its guard takes, at `at`.
+    pub(super) fn taken_in_guard(&self, binding: BindingId, at: Location) -> SemaError {
+        let name = self.bindings[binding].name;
+        SemaError::GuardTakes { name, at }
     }
 
     /// `&operand` or `&mut operand`
@@ -271,6 +289,11 @@ impl Checker<'_> {
                         return;
                     }
                     (is_through_mut, expr) = (true, reference);
+                }
+                Expr::Binding(binding) if self.is_guarded(binding) => {
+                    let name = self.bindings[binding].name;
+                    self.names.error(SemaError::GuardChanges { name, at });
+                    return;
                 }
                 Expr::Binding(binding) if !is_through_mut => break binding,
                 // What a `&mut` a closure captures refers to is changed through it.

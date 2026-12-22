@@ -2,12 +2,9 @@ use collections.id.Id
 use program.Program
 use program.def.Def
 use program.error.SemaError
-use program.impl_block.{ImplOf, Owner}
-use program.lazy.Lazy
 use program.member_key.NodeKey
 use program.package.Role
 use program.solve.self_arg
-use program.ty.TyKind
 use source.diagnostic.{Diagnostic, Place, Severity}
 use source.source_file.SourceFile
 use source.span.Location
@@ -32,11 +29,11 @@ pub struct Deprecated {
 pub fn is_deprecated(program: &Program, file: Id[SourceFile], attribute: NodeId) -> bool {
     let ast = &program.asts[file]
     let value = match ast.node(attribute) {
-        Node.Attribute(value) => value,
+        .Attribute(value) => value,
         _ => { panic("a marker's node is its attribute") },
     }
     let named = match ast.node(value) {
-        Node.Call(callee:, ..) => callee,
+        .Call(callee:, ..) => callee,
         _ => value,
     }
     let text = program.files[file].text()
@@ -78,11 +75,11 @@ pub fn read_deprecated(
 fn deprecated_text(program: &Program, file: Id[SourceFile], attribute: NodeId) -> Option[String] {
     let ast = &program.asts[file]
     let value = match ast.node(attribute) {
-        Node.Attribute(value) => value,
+        .Attribute(value) => value,
         _ => { panic("a marker's node is its attribute") },
     }
     let args = match ast.node(value) {
-        Node.Call(args:, ..) => args,
+        .Call(args:, ..) => args,
         _ => { return None },
     }
     let items = ast.list(args)
@@ -91,13 +88,13 @@ fn deprecated_text(program: &Program, file: Id[SourceFile], attribute: NodeId) -
     }
     let arg = items[0]
     let pieces = match ast.node(arg) {
-        Node.StrLiteral(pieces) => pieces,
+        .StrLiteral(pieces) => pieces,
         _ => { return None },
     }
     mut text = String.new(program.heap)
     for piece in ast.list(pieces) {
         match ast.node(*piece) {
-            Node.Subst(..) => { return None },
+            .Subst(..) => { return None },
             _ => { },
         }
         let token = ast.first_token(*piece)
@@ -157,14 +154,14 @@ fn deprecated_blocks(program: &Program) -> Vec[Location] {
     mut blocks = Vec.new(program.heap)
     for block in &program.impls {
         let target = match block.of {
-            ImplOf.Ty(target: Lazy.Done(Ok(Owner.Adt(def))), ..) => def,
-            ImplOf.Trait(header: Lazy.Done(Ok(header)), ..) => match program.types[
+            .Ty(target: .Done(Ok(.Adt(def))), ..) => def,
+            .Trait(header: .Done(Ok(header)), ..) => match program.types[
                 self_arg(program, header),
             ] {
-                TyKind.Adt(def:, ..) => def,
+                .Adt(def:, ..) => def,
                 _ => continue,
             },
-            ImplOf.Ty(..) | ImplOf.Trait(..) => continue,
+            .Ty(..) | .Trait(..) => continue,
         }
         let of = NodeKey(file: program.def_file(target), node: program.defs[target].node)
         if program.deprecated.contains(&of) {

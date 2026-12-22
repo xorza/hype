@@ -6,7 +6,7 @@ use std.fmt.Show
 use std.marker.Copy
 use std.panic.panic
 use syntax.ast.Ast
-use syntax.node.{Node, NodeId, Visibility}
+use syntax.node.{NodeId, Visibility}
 use syntax.token.TokenId
 
 /// An item a module declares under a name, or an item of a trait or of an `impl` block.
@@ -38,8 +38,8 @@ impl Parent {
     /// The `impl` block it is, where it is one.
     pub fn block(self: Self) -> Option[Id[ImplBlock]] {
         match self {
-            Parent.Impl(block) => Some(block),
-            Parent.Module | Parent.Trait(..) | Parent.Body(..) => None,
+            .Impl(block) => Some(block),
+            .Module | .Trait(..) | .Body(..) => None,
         }
     }
 }
@@ -74,15 +74,15 @@ impl Def {
             return ast.first_token(self.node)
         }
         match ast.node(self.node) {
-            Node.Comptime(..) | Node.If(..) => ast.first_token(self.node),
-            Node.Fn(name:, ..) |
-            Node.Struct(name:, ..) |
-            Node.Enum(name:, ..) |
-            Node.Trait(name:, ..) |
-            Node.Effect(name:, ..) |
-            Node.ComptimeLet(name:, ..) |
-            Node.AssocType(name:, ..) => name,
-            Node.Attribute(value) => ast.first_token(value),
+            .Comptime(..) | .If(..) => ast.first_token(self.node),
+            .Fn(name:, ..) |
+            .Struct(name:, ..) |
+            .Enum(name:, ..) |
+            .Trait(name:, ..) |
+            .Effect(name:, ..) |
+            .ComptimeLet(name:, ..) |
+            .AssocType(name:, ..) => name,
+            .Attribute(value) => ast.first_token(value),
             node => panic("${node.name()} declares no name"),
         }
     }

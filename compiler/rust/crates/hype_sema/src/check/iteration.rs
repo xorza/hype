@@ -168,10 +168,8 @@ impl Checker<'_> {
     /// `let pattern = value`, of a pattern that matches every value of `ty`.
     fn loop_let(&mut self, pattern: NodeId, value: ExprId, node: NodeId) -> ExprId {
         let ty = self.ty(value);
-        let bound = self.pat_bound.len();
         let pat = self.pattern_top(pattern, Part::given(ty));
-        let value = self.scrutinee(value, &[pat], bound);
-        self.pat_bound.truncate(bound);
+        let value = self.scrutinee(value, &[pat]);
         let expr = self.push(Expr::Let { pat, value }, self.unit, node);
         self.matched.push(Matched::Let(expr));
         expr
@@ -307,9 +305,7 @@ impl Checker<'_> {
     /// A loop whose value it goes through no way, which is reported: its pattern and its
     /// body are checked for what else is wrong.
     fn unlooped(&mut self, pattern: NodeId, body: NodeId, node: NodeId) -> ExprId {
-        let bound = self.pat_bound.len();
         self.pattern_top(pattern, Part::given(self.error));
-        self.pat_bound.truncate(bound);
         self.loop_body(body);
         self.error_expr(node)
     }
@@ -339,36 +335,17 @@ impl Checker<'_> {
             return self.unlooped(pattern, body, node);
         };
         let scope = self.names.locals_mark();
-        let bound_mark = self.pat_bound.len();
         let held = self.pattern_top(pattern, Part::given(option.value));
         self.matched.push(Matched::Pat(held));
         let present = self.variant_pat(option, PRESENT, Some(held), node);
         let (body, _) = self.loop_body(body);
         self.names.leave(scope);
         let absent = self.variant_pat(option, ABSENT, None, node);
-        let scrutinee = self.scrutinee(call, &[present, absent], bound_mark);
-        self.pat_bound.truncate(bound_mark);
-        let present = self.push(
-            Expr::Arm {
-                pat: present,
-                value: body,
-            },
-            self.unit,
-            node,
-        );
+        let scrutinee = self.scrutinee(call, &[present, absent]);
+        let present = self.arm_of(present, body, node);
         let stop = self.push(Expr::Break, self.never, node);
-        let absent = self.push(
-            Expr::Arm {
-                pat: absent,
-                value: stop,
-            },
-            self.never,
-            node,
-        );
-        let mark = self.stack.len();
-        self.stack.extend([present, absent]);
-        let arms = self.take_list(mark);
-        let each = self.push(Expr::Match { scrutinee, arms }, self.unit, node);
+        let absent = self.arm_of(absent, stop, node);
+        let each = self.match_of(scrutinee, &[present, absent], self.unit, node);
         let each = self.push(Expr::Loop { body: each }, self.unit, node);
         self.held(value, iterator, each, node)
     }

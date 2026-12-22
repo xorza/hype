@@ -11,14 +11,14 @@ use check.iteration.for_
 use check.literal.{character, constant, literal, settle, settle_inferred, string}
 use check.marker.markers
 use check.operator.{binary, unary}
-use check.pattern.{Bound, OrFrame, OrName, PatName}
+use check.pattern.{OrFrame, OrName, PatName}
 use check.place.{field, index}
 use check.reflection.{comptime_for, holds_fields, reflected_value}
 use check.statement.{
     block, condition_alone, condition_of, if_else, jump, loop_body, match_, return_, unsafe_block,
 }
 use check.traits.{settle_crossings, settle_obligations}
-use check.usefulness.{Finding, Usefulness}
+use check.usefulness.{Arm, Finding, Side, Usefulness}
 use collections.bit_set.BitSet
 use collections.id.{Id, Run}
 use collections.list_pool.{IdList, ListPool}
@@ -30,10 +30,8 @@ use mir.elaborate.Elaborator
 use mir.lower.{Lowerer, Root}
 use mir.move_paths.MovePaths
 use program.{NO_ARGS, Program}
-use program.builtin.Builtin
-use program.def.{Def, DefKind, Parent}
+use program.def.{Def, DefKind}
 use program.error.{CaptureWhy, Expected, FallibleForm, SemaError, Through}
-use program.generic_param.GenericKind
 use program.impl_block.Owner
 use program.instance.Instance
 use program.layouts.prepare
@@ -61,7 +59,7 @@ use std.mem.replace
 use std.panic.{assert, assert_eq, panic}
 use std.string.String
 use std.vec.Vec
-use syntax.node.{Mutability, Node, NodeId, NodeList, Passing, Safety}
+use syntax.node.{Mutability, NodeId, NodeList, Passing, Safety}
 use syntax.token.{TokenId, TokenKind}
 use value.Value
 
@@ -91,9 +89,6 @@ pub struct Checker {
     pub pat_slots: Vec[Option[Id[Pat]]],
     /// The names the pattern being checked binds.
     pub pat_names: Vec[PatName],
-    /// The bindings the patterns of the `let`s and `match`es being checked bind, the
-    /// innermost last.
-    pub pat_bound: Vec[Bound],
     /// How many patterns of a loop's variant, `v(a)`, the body has so far.
     pub loop_variants: usize,
     /// The `A | B` patterns being checked, the innermost last.
@@ -128,6 +123,9 @@ pub struct Checker {
     pub arg_stack: Vec[Arg],
     /// The operands of `-` in the statement being checked whose type is not stated yet.
     pub negations: Vec[Id[Expr]],
+    /// The bindings of the arm whose guard is being checked, by position, for each guard around
+    /// the place being checked: a guard reads them alone.
+    pub guards: Vec[Run],
     /// The loops around the place being checked, the innermost last.
     pub loops: Vec[LoopFrame],
     /// How many turns the `comptime for` loops of the body are unrolled to so far.
@@ -187,9 +185,9 @@ pub enum LoopFrame {
 pub enum Matched {
     /// A `let`, whose pattern matches every value.
     Let(value: Id[Expr]),
-    /// A `match`, whose arms cover every value. The first `reached` of them are each matched by
-    /// some value: one after an arm of a loop's variant may be left with none, by the type.
-    Match(expr: Id[Expr], reached: usize),
+    /// A `match`, whose arms cover every value. Those from `looped` on, after an arm of a loop's
+    /// variant, may each be left with none, by the type.
+    Match(expr: Id[Expr], looped: Option[usize]),
     /// An `is`, whose pattern leaves some value out, but for one of a loop's variant, which may
     /// be the only one of its type.
     Is(expr: Id[Expr], is_of_loop: bool),
@@ -225,8 +223,8 @@ impl Expect {
     /// The type the place states, where it states one.
     pub fn ty(self: Self) -> Option[Id[TyKind]] {
         match self {
-            Expect.Ty(ty) | Expect.Returned(ty) | Expect.Boxed(ty:, ..) => Some(ty),
-            Expect.Anything | Expect.Discard => None,
+            .Ty(ty) | .Returned(ty) | .Boxed(ty:, ..) => Some(ty),
+            .Anything | .Discard => None,
         }
     }
 }
@@ -244,6 +242,8 @@ pub enum Reach {
     /// A binding the closure being checked captures, or a part of one, which the closure
     /// does not own, as `why` says.
     Captured(binding: Id[Binding], value: CaptureWhy),
+    /// A binding of an arm, or a part of one, in the arm's guard.
+    Guarded(value: Id[Binding]),
 }
 
 /// What a value with fields is of, whose fields are set or matched by name.
@@ -324,8 +324,8 @@ impl StatedArgs {
     /// Those in `[]`, where any are.
     pub fn first(self: Self) -> Option[NodeList] {
         match self {
-            StatedArgs.First(args) => Some(args),
-            StatedArgs.Unstated | StatedArgs.Own(..) => None,
+            .First(args) => Some(args),
+            .Unstated | .Own(..) => None,
         }
     }
 }
@@ -337,9 +337,9 @@ pub enum Inference { NothingLeft, SomeLeft }
 impl Inference {
     /// Whether any of two runs of arguments is left to infer.
     pub fn or(self: Self, other: Self) -> Self {
-        match (left: self, other:) {
-            (left: Inference.NothingLeft, other: Inference.NothingLeft) => Inference.NothingLeft,
-            _ => Inference.SomeLeft,
+        match self, other {
+            .NothingLeft, .NothingLeft => Inference.NothingLeft,
+            _, _ => Inference.SomeLeft,
         }
     }
 }
@@ -400,7 +400,6 @@ impl Checker {
             pat_stack: Vec.new(heap),
             pat_slots: Vec.new(heap),
             pat_names: Vec.new(heap),
-            pat_bound: Vec.new(heap),
             loop_variants: 0,
             or_frames: Vec.new(heap),
             or_names: Vec.new(heap),
@@ -417,6 +416,7 @@ impl Checker {
             crossings: Vec.new(heap),
             arg_stack: Vec.new(heap),
             negations: Vec.new(heap),
+            guards: Vec.new(heap),
             loops: Vec.new(heap),
             turn_count: 0,
             unsafe_depth: 0,
@@ -448,18 +448,13 @@ impl Checker {
     pub fn run(mut self: Self) {
         for def in self.names.program.defs.ids() {
             match self.names.program.defs[def].kind {
-                DefKind.Fn | DefKind.ExternFn => self.function(def),
-                DefKind.Comptime => {
+                .Fn | .ExternFn => self.function(def),
+                .Comptime => {
                     let at = self.names.program.def_location(def)
                     // What is wrong with it is reported.
                     let _value = self.names.program.comptime_value(def, at, &[])
                 },
-                DefKind.Struct |
-                DefKind.Enum |
-                DefKind.Trait |
-                DefKind.Effect |
-                DefKind.AssocType |
-                DefKind.Closure => { },
+                .Struct | .Enum | .Trait | .Effect | .AssocType | .Closure => { },
             }
         }
         markers(&mut self)
@@ -501,7 +496,7 @@ impl Checker {
 
     fn body(self: &mut Self, def: Id[Def], kind: DefKind, node: NodeId, error_count: usize) {
         let (safety:, name:, params:, variadic:, ret:, body:) = match self.names.node(node) {
-            Node.Fn(safety:, name:, params:, variadic:, ret:, body:, ..) => (
+            .Fn(safety:, name:, params:, variadic:, ret:, body:, ..) => (
                 safety:,
                 name:,
                 params:,
@@ -516,33 +511,33 @@ impl Checker {
             let at = self.names.at_token(word)
             self.names.error(SemaError.SafeExtern(at)).drop()
         }
-        match (kind:, variadic:) {
-            (kind: DefKind.Fn, variadic: Some(variadic)) => {
+        match kind, variadic {
+            .Fn, Some(variadic) => {
                 let at = self.names.at_token(variadic)
                 self.names.error(SemaError.VariadicOwn(at)).drop()
             },
-            _ => { },
+            _, _ => { },
         }
-        let is_required = self.names.program.defs[def].parent is Parent.Trait(..)
+        let is_required = self.names.program.defs[def].parent is .Trait(..)
         // Read first: it finds whether the compiler supplies the function.
         let signature = signature(&mut self.names, def)
         let is_intrinsic = self.names.program.intrinsics.contains(&def)
-        match (kind:, body:) {
+        match kind, body {
             // A trait's function with no body is one each impl writes, and the compiler
             // supplies an intrinsic's.
-            (kind: DefKind.Fn, body: None) => if is_required || is_intrinsic { } else {
+            .Fn, None => if is_required || is_intrinsic { } else {
                 let at = self.names.at_token(name)
                 self.names.error(SemaError.MissingBody(at)).drop()
             },
-            (kind: DefKind.Fn, body: Some(body)) => if is_intrinsic {
+            .Fn, Some(body) => if is_intrinsic {
                 let at = self.names.at(body)
                 self.names.error(SemaError.IntrinsicBody(at)).drop()
             } else { },
-            (kind: DefKind.ExternFn, body: Some(body)) => {
+            .ExternFn, Some(body) => {
                 let at = self.names.at(body)
                 self.names.error(SemaError.ExternBody(at)).drop()
             },
-            _ => { },
+            _, _ => { },
         }
         if ((kind == DefKind.ExternFn || safety == Safety.Unsafe)) &&
                 self.names.program.is_unsafe_refused(self.names.module()) {
@@ -558,7 +553,7 @@ impl Checker {
             let (mutability:, name:, written:) = match self.names.node(
                 self.names.nth(params, nth),
             ) {
-                Node.Param(mutability:, name:, ty: written) => (mutability:, name:, written:),
+                .Param(mutability:, name:, ty: written) => (mutability:, name:, written:),
                 _ => { panic("a tree with no error holds whole parameters") },
             }
             let ty = self.names.program.ty_lists.get(signature.params)[nth]
@@ -578,22 +573,22 @@ impl Checker {
             }
         }
         // A result may also be none at all.
-        match (kind:, ret:) {
-            (kind: DefKind.ExternFn, ret: Some(written)) => {
+        match kind, ret {
+            .ExternFn, Some(written) => {
                 if !is_passed_in_a_register(self, signature.ret) &&
-                        !(self.kind(signature.ret) is TyKind.Unit | TyKind.NeverTy) {
+                        !(self.kind(signature.ret) is .Unit | .NeverTy) {
                     let at = self.names.at(written)
                     self.names.error(SemaError.ExternType(at)).drop()
                 }
             },
-            _ => { },
+            _, _ => { },
         }
         // The body of one that asks what its parameters are is each instance's own.
         if reflects(self.names.program, def) {
             return
         }
-        match (kind:, body:) {
-            (kind: DefKind.Fn, body: Some(body)) => {
+        match kind, body {
+            .Fn, Some(body) => {
                 let expect = if signature.ret == self.unit {
                     Expect.Discard
                 } else {
@@ -623,7 +618,7 @@ impl Checker {
                     self.keep_mir(def, mir.move())
                 }
             },
-            _ => { },
+            _, _ => { },
         }
     }
 
@@ -655,13 +650,13 @@ impl Checker {
         for expr in self.exprs.ids() {
             let ty = self.resolved(self.tys[expr])
             self.tys[expr] = ty
-            assert(!(self.kind(self.tys[expr]) is TyKind.Infer(..)))
+            assert(!(self.kind(self.tys[expr]) is .Infer(..)))
             match self.exprs[expr] {
-                Expr.Call(generics:, ..) => {
+                .Call(generics:, ..) => {
                     match self.resolved_args(generics) {
                         Ok(resolved) => {
                             let generics = match &mut self.exprs[expr] {
-                                Expr.Call(generics:, ..) => generics,
+                                .Call(generics:, ..) => generics,
                                 _ => { panic("matched above") },
                             }
                             *generics = resolved
@@ -804,7 +799,7 @@ impl Checker {
             let Unclosed(name:, ended:) = self.unclosed[nth]
             // A scope ends at its last token, `}`.
             let at = match self.names.node(ended) {
-                Node.Block(..) => {
+                .Block(..) => {
                     let file = self.names.program.def_file(def)
                     self.names.at_token(self.names.program.asts[file].last_token(ended))
                 },
@@ -844,7 +839,7 @@ impl Checker {
         assert(self.pat_stack.is_empty())
         assert(self.pat_slots.is_empty())
         assert(self.pat_names.is_empty())
-        assert(self.pat_bound.is_empty())
+        assert(self.guards.is_empty())
         assert(self.side_nodes.is_empty())
         assert(self.tuple_fields.is_empty())
         assert_eq(self.defer_loops, None)
@@ -866,96 +861,109 @@ impl Checker {
         if is_reported {
             return
         }
-        mut findings = Vec.new(self.heap)
-        mut arms = Vec.new(self.heap)
+        mut findings: Vec[Finding] = Vec.new(self.heap)
+        // The one pattern of what is no `match`.
+        mut alone: Vec[Id[Pat]] = Vec.new(self.heap)
         for nth in 0..self.matched.len() {
-            arms.clear()
             let held = self.matched[nth]
-            let (ty:, at:, reached:) = match held {
-                Matched.Pat(pat) => {
-                    arms.push(pat)
-                    (ty: self.pat_tys[pat], at: self.pat_nodes[pat], reached: None)
+            alone.clear()
+            match held {
+                .Pat(pat) => alone.push(pat),
+                .Let(expr) => match self.exprs[expr] {
+                    .Let(pat:, ..) => alone.push(pat),
+                    _ => panic("pushed as a `let`"),
                 },
-                Matched.Let(expr) => {
-                    let pat = match self.exprs[expr] {
-                        Expr.Let(pat:, ..) => pat,
-                        _ => { panic("pushed as a `let`") },
+                .Is(expr:, ..) => match self.exprs[expr] {
+                    .Is(pat:, ..) => alone.push(pat),
+                    _ => panic("pushed as an `is`"),
+                },
+                .Match(..) => { },
+            }
+            mut tys: Vec[Id[TyKind]] = Vec.new(self.heap)
+            mut arms: Vec[Arm] = Vec.new(self.heap)
+            let (at:, looped:) = match held {
+                .Match(expr:, looped:) => {
+                    let (scrutinees:, list:) = match self.exprs[expr] {
+                        .Match(scrutinees:, arms: list) => (scrutinees:, list:),
+                        _ => panic("pushed as a `match`"),
                     }
-                    arms.push(pat)
-                    (ty: self.pat_tys[pat], at: self.pat_nodes[pat], reached: None)
-                },
-                Matched.Is(expr:, ..) => {
-                    let pat = match self.exprs[expr] {
-                        Expr.Is(pat:, ..) => pat,
-                        _ => { panic("pushed as an `is`") },
-                    }
-                    arms.push(pat)
-                    (ty: self.pat_tys[pat], at: self.pat_nodes[pat], reached: None)
-                },
-                Matched.Match(expr:, reached:) => {
-                    let (scrutinee:, list:) = match self.exprs[expr] {
-                        Expr.Match(scrutinee:, arms: list) => (scrutinee:, list:),
-                        _ => { panic("pushed as a `match`") },
+                    let scrutinees = self.lists.get(scrutinees)
+                    for scrutinee in scrutinees {
+                        tys.push(self.tys[*scrutinee])
                     }
                     for arm in self.lists.get(list) {
-                        let pat = match self.exprs[*arm] {
-                            Expr.Arm(pat:, ..) => pat,
-                            _ => { panic("a match's arms are arms") },
+                        let (pats:, is_guarded:) = match self.exprs[*arm] {
+                            .Arm(pats:, guard:, ..) => (pats:, is_guarded: guard.is_some()),
+                            _ => panic("a match's arms are arms"),
                         }
-                        arms.push(pat)
+                        arms.push(Arm(pats: self.pat_lists.get(pats), is_guarded:))
                     }
-                    (ty: self.tys[scrutinee], at: self.node(scrutinee), reached: Some(reached))
+                    let first = self.nodes[scrutinees[0]]
+                    let last = self.nodes[scrutinees[scrutinees.len() - 1]]
+                    (at: self.names.at_run(first, last), looped:)
+                },
+                _ => {
+                    tys.push(self.pat_tys[alone[0]])
+                    arms.push(Arm(pats: alone.as_slice(), is_guarded: false))
+                    (at: self.names.at(self.pat_nodes[alone[0]]), looped: None)
                 },
             }
             // No value of `Never` is made.
-            if self.kind(ty) is TyKind.Error | TyKind.NeverTy {
+            if tys.iter().any(|ty| self.kind(*ty) is .Error | .NeverTy) {
                 continue
             }
             let usefulness = Usefulness(
                 program: self.names.program,
+                package: self.names.program.modules[self.names.module()].package,
                 pats: &self.pats,
                 tys: &self.pat_tys,
                 lists: &self.pat_lists,
                 exprs: &self.exprs,
             )
-            usefulness.check(
-                self.heap,
-                arms.as_slice(),
-                reached.unwrap_or(arms.len()),
-                ty,
-                &mut findings,
-            )
-            if held is Matched.Is(is_of_loop:, ..) {
-                let is_total = !findings
-                    .iter()
-                    .any(|finding| finding is Finding.Missing(_) | Finding.TooComplex)
+            usefulness.check(self.heap, arms.as_slice(), looped, tys.as_slice(), &mut findings)
+            if held is .Is(is_of_loop:, ..) {
+                let is_total = !findings.iter().any(|finding| finding is .Missing(..) | .TooComplex)
                 if is_total && !is_of_loop {
-                    let at = self.names.at(at)
                     self.names.error(SemaError.AlwaysMatches(at)).drop()
                 }
             }
             for finding in replace(&mut findings, Vec.new(self.heap)) {
-                if held is Matched.Is(..) && &finding is Finding.Missing(_) {
+                if held is .Is(..) && &finding is .Missing(..) {
                     continue
                 }
                 let error = match finding.move() {
-                    Finding.Missing(missing) => {
-                        let missing = self.names.program.symbols.intern(missing.as_str())
-                        let at = self.names.at(at)
-                        if reached.is_some() {
-                            SemaError.NonExhaustive(missing:, at:)
+                    .Missing(value:, grows:) => {
+                        let missing = self.names.program.symbols.intern(value.as_str())
+                        let grows = match grows {
+                            Some(def) => Some(self.names.program.def_location(def)),
+                            None => None,
+                        }
+                        if alone.is_empty() {
+                            SemaError.NonExhaustive(missing:, grows:, at:)
                         } else {
-                            SemaError.Refutable(missing:, at:)
+                            SemaError.Refutable(missing:, grows:, at:)
                         }
                     },
-                    Finding.Unreachable(pat:, covered:) => SemaError.Unreachable(
-                        at: self.names.at(self.pat_nodes[pat]),
-                        covered: self.names.at(self.pat_nodes[covered]),
+                    .Unreachable(side:, covered:) => SemaError.Unreachable(
+                        at: self.at_side(arms.as_slice(), side),
+                        covered: self.at_side(arms.as_slice(), covered),
                     ),
-                    Finding.TooComplex => SemaError.PatternTooComplex(self.names.at(at)),
+                    .TooComplex => SemaError.PatternTooComplex(at),
                 }
                 self.names.error(error).drop()
             }
+        }
+    }
+
+    /// Where a side of the patterns of `arms` is written.
+    fn at_side(self: &Self, arms: &[Arm], side: Side) -> Location {
+        match side {
+            .Pat(pat) => self.names.at(self.pat_nodes[pat]),
+            .Arm(nth) => {
+                let pats = arms[nth].pats
+                let last = pats[pats.len() - 1]
+                self.names.at_run(self.pat_nodes[pats[0]], self.pat_nodes[last])
+            },
         }
     }
 
@@ -994,11 +1002,11 @@ impl Checker {
     pub fn resolved(self: &mut Self, ty: Id[TyKind]) -> Id[TyKind] {
         let ty = self.infer.resolve(&self.names.program.types, ty)
         match self.kind(ty) {
-            TyKind.Ref(mutability:, pointee:) => {
+            .Ref(mutability:, pointee:) => {
                 let inner = self.resolved(pointee)
                 if inner == pointee { ty } else { reference(&mut self.names, mutability, inner) }
             },
-            TyKind.Ptr(mutability:, pointee:) => {
+            .Ptr(mutability:, pointee:) => {
                 // One to an error is the error, as a reference's is.
                 let inner = self.resolved(pointee)
                 if inner == pointee {
@@ -1009,7 +1017,7 @@ impl Checker {
                     self.names.intern(TyKind.Ptr(mutability:, pointee: inner))
                 }
             },
-            TyKind.Tuple(fields) => {
+            .Tuple(fields) => {
                 let mark = self.tuple_fields.len()
                 mut is_changed = false
                 for nth in 0..self.names.program.tuples.get(fields).len() {
@@ -1030,7 +1038,7 @@ impl Checker {
                 self.tuple_fields.truncate(mark)
                 ty
             },
-            TyKind.Adt(def:, args:) => match self.resolved_args(args) {
+            .Adt(def:, args:) => match self.resolved_args(args) {
                 Ok(resolved) => if resolved == args {
                     ty
                 } else {
@@ -1039,7 +1047,7 @@ impl Checker {
                 // A type with an argument that is an error is the error.
                 Err(_) => self.error,
             },
-            TyKind.Dyn(dyn_ty) => match self.resolved_args(dyn_ty.args) {
+            .Dyn(dyn_ty) => match self.resolved_args(dyn_ty.args) {
                 Ok(resolved) => if resolved == dyn_ty.args {
                     ty
                 } else {
@@ -1048,7 +1056,7 @@ impl Checker {
                 },
                 Err(_) => self.error,
             },
-            TyKind.Fn(FnTy(params:, ret:, given:, threads:)) => {
+            .Fn(FnTy(params:, ret:, given:, threads:)) => {
                 let count = self.names.program.ty_lists.get(params).len()
                 mut resolved = Vec.new(self.heap)
                 for nth in 0..count {
@@ -1063,7 +1071,7 @@ impl Checker {
                 let params = self.names.program.ty_lists.intern(resolved.as_slice())
                 self.names.intern(TyKind.Fn(FnTy(params:, ret:, given:, threads:)))
             },
-            TyKind.ArrayTy(elem:, len:) => {
+            .ArrayTy(elem:, len:) => {
                 let resolved = self.resolved(elem)
                 let values = &self.names.program.values
                 match self.infer.resolve_value(values, len) {
@@ -1077,7 +1085,7 @@ impl Checker {
                     Err(_) => self.error,
                 }
             },
-            TyKind.Slice(elem) => match self.resolved(elem) {
+            .Slice(elem) => match self.resolved(elem) {
                 resolved => if resolved == elem {
                     ty
                 } else if resolved == self.error {
@@ -1087,7 +1095,7 @@ impl Checker {
                 },
             },
             // What its arguments are known as may name the impl that states it.
-            TyKind.Assoc(AssocTy(item:, args:)) => match self.resolved_args(args) {
+            .Assoc(AssocTy(item:, args:)) => match self.resolved_args(args) {
                 Ok(resolved) => if resolved == args {
                     ty
                 } else {
@@ -1105,14 +1113,14 @@ impl Checker {
         mut result = Ok(())
         for nth in 0..self.names.program.args.get(args).len() {
             let arg = match self.names.program.args.get(args)[nth] {
-                Arg.Ty(ty) => {
+                .Ty(ty) => {
                     let ty = self.resolved(ty)
                     if ty == self.error {
                         result = Err(Reported())
                     }
                     Arg.Ty(ty)
                 },
-                Arg.Value(value) => {
+                .Value(value) => {
                     match self.infer.resolve_value(&self.names.program.values, value) {
                         Ok(value) => Arg.Value(value),
                         Err(reported) => {
@@ -1148,8 +1156,8 @@ impl Checker {
     /// The binding a name stands for, where a binding has it.
     fn binding_named(self: &Self, name: Id[Str]) -> Option[Id[Binding]] {
         match self.names.local(name)? {
-            Local.Binding(binding) => Some(binding),
-            Local.Payload(..) | Local.Comptime(..) | Local.Outer | Local.Reflected(..) => None,
+            .Binding(binding) => Some(binding),
+            .Payload(..) | .Comptime(..) | .Outer | .Reflected(..) => None,
         }
     }
 
@@ -1209,15 +1217,15 @@ impl Checker {
     pub fn infer_expr(self: &mut Self, node: NodeId, expect: Expect) -> Id[Expr] {
         match self.names.node(node) {
             // What the parentheses stand in decides what is done with what they hold.
-            Node.Paren(inner) => self.infer_expr(inner, expect),
-            Node.Int | Node.Float => literal(self, node, node, false, expect),
-            Node.True => constant(self, Value.Bool(true), self.bool_ty, node),
-            Node.False => constant(self, Value.Bool(false), self.bool_ty, node),
-            Node.Char => character(self, node),
-            Node.Unit => constant(self, Value.Unit, self.unit, node),
-            Node.StrLiteral(pieces) => string(self, pieces, node, expect),
-            Node.Name => self.name(node, expect),
-            Node.Closure(asyncness:, capture:, params:, body:) => closure(
+            .Paren(inner) => self.infer_expr(inner, expect),
+            .Int | .Float => literal(self, node, node, false, expect),
+            .True => constant(self, Value.Bool(true), self.bool_ty, node),
+            .False => constant(self, Value.Bool(false), self.bool_ty, node),
+            .Char => character(self, node),
+            .Unit => constant(self, Value.Unit, self.unit, node),
+            .StrLiteral(pieces) => string(self, pieces, node, expect),
+            .Name => self.name(node, expect),
+            .Closure(asyncness:, capture:, params:, body:) => closure(
                 self,
                 node,
                 asyncness,
@@ -1226,9 +1234,9 @@ impl Checker {
                 body,
                 expect,
             ),
-            Node.Block(statements) => block(self, statements, node, expect),
-            Node.Unsafe(body) => unsafe_block(self, body, node, expect),
-            Node.With(effect_path: effect_def, value:, body:) => with_(
+            .Block(statements) => block(self, statements, node, expect),
+            .Unsafe(body) => unsafe_block(self, body, node, expect),
+            .With(effect_path: effect_def, value:, body:) => with_(
                 self,
                 effect_def,
                 value,
@@ -1236,7 +1244,7 @@ impl Checker {
                 node,
                 expect,
             ),
-            Node.If(condition:, then:, otherwise:) => if_else(
+            .If(condition:, then:, otherwise:) => if_else(
                 self,
                 condition,
                 then,
@@ -1244,13 +1252,13 @@ impl Checker {
                 node,
                 expect,
             ),
-            Node.Comptime(inner) => if holds_fields(self, inner) {
+            .Comptime(inner) => if holds_fields(self, inner) {
                 let at = self.names.at(node)
                 self.names.error(SemaError.ComptimeFields(at)).drop()
                 self.error_expr(node)
             } else {
                 match self.names.node(inner) {
-                    Node.For(pattern:, iterable:, body:) => comptime_for(
+                    .For(pattern:, iterable:, body:) => comptime_for(
                         self,
                         pattern,
                         iterable,
@@ -1260,36 +1268,41 @@ impl Checker {
                     _ => comptime_if(self, inner, node, expect),
                 }
             },
-            Node.Is(..) => condition_alone(self, node),
-            Node.While(condition:, body:) => {
+            .Is(..) => condition_alone(self, node),
+            .VariantName(_) => {
+                let at = self.names.at(node)
+                self.names.error(SemaError.VariantOutOfPattern(at)).drop()
+                self.error_expr(node)
+            },
+            .While(condition:, body:) => {
                 let scope = self.names.locals_mark()
                 let cond = condition_of(self, condition, Names.Read)
                 let (expr: body, ..) = loop_body(self, body)
                 self.names.leave(scope)
                 self.push(Expr.While(cond:, body:), self.unit, node)
             },
-            Node.For(pattern:, iterable:, body:) => for_(self, pattern, iterable, body, node),
-            Node.Loop(body) => {
+            .For(pattern:, iterable:, body:) => for_(self, pattern, iterable, body, node),
+            .Loop(body) => {
                 let (expr: body, is_left: has_break) = loop_body(self, body)
                 let ty = if has_break { self.unit } else { self.never }
                 self.push(Expr.Loop(body), ty, node)
             },
-            Node.Break => jump(self, Expr.Break, node),
-            Node.Continue => jump(self, Expr.Continue, node),
-            Node.Return(value) => return_(self, value, node),
-            Node.Unary(op:, operand:) => unary(self, op, operand, node, expect),
-            Node.Binary(op:, lhs:, rhs:) => binary(self, op, lhs, rhs, node, expect),
-            Node.Call(callee:, args:) => call(self, callee, args, node, expect),
-            Node.Field(base:, name:) => field(self, base, name, node, expect),
-            Node.Tuple(fields) => tuple_value(self, fields, node, expect),
-            Node.ArrayLiteral(items) => array_value(self, items, node, expect),
-            Node.Bracket(base:, args:) => index(self, base, args, node),
-            Node.Match(scrutinee:, arms:) => match_(self, scrutinee, arms, node, expect),
-            Node.Fail(value) => fail_(self, value, node),
-            Node.Try(value) => try_(self, value, node),
-            Node.Else(value:, otherwise:) => else_(self, value, otherwise, node),
-            Node.Catch(value:, name:, handler:) => catch_(self, value, name, handler, node),
-            Node.Rest => {
+            .Break => jump(self, Expr.Break, node),
+            .Continue => jump(self, Expr.Continue, node),
+            .Return(value) => return_(self, value, node),
+            .Unary(op:, operand:) => unary(self, op, operand, node, expect),
+            .Binary(op:, lhs:, rhs:) => binary(self, op, lhs, rhs, node, expect),
+            .Call(callee:, args:) => call(self, callee, args, node, expect),
+            .Field(base:, name:) => field(self, base, name, node, expect),
+            .Tuple(fields) => tuple_value(self, fields, node, expect),
+            .ArrayLiteral(items) => array_value(self, items, node, expect),
+            .Bracket(base:, args:) => index(self, base, args, node),
+            .Match(scrutinees:, arms:) => match_(self, scrutinees, arms, node, expect),
+            .Fail(value) => fail_(self, value, node),
+            .Try(value) => try_(self, value, node),
+            .Else(value:, otherwise:) => else_(self, value, otherwise, node),
+            .Catch(value:, name:, handler:) => catch_(self, value, name, handler, node),
+            .Rest => {
                 let at = self.names.at(node)
                 self.names.error(SemaError.RestOutsidePattern(at)).drop()
                 self.error_expr(node)
@@ -1302,33 +1315,33 @@ impl Checker {
         let token = self.names.first_token(node)
         let name = self.names.symbol(token)
         match self.names.local(name) {
-            Some(Local.Binding(binding)) => {
+            Some(.Binding(binding)) => {
                 capture(self, binding, node)
                 return self.push(Expr.Binding(binding), self.bindings[binding].ty, node)
             },
-            Some(Local.Payload(..)) => {
+            Some(.Payload(..)) => {
                 let at = self.names.at(node)
                 self.names.error(SemaError.PayloadAlone(at)).drop()
                 return self.error_expr(node)
             },
-            Some(Local.Comptime(def)) => return comptime_value(self, def, node),
-            Some(Local.Outer) => {
+            Some(.Comptime(def)) => return comptime_value(self, def, node),
+            Some(.Outer) => {
                 let at = self.names.at(node)
                 self.names.error(SemaError.NotComptime(at)).drop()
                 return self.error_expr(node)
             },
-            Some(Local.Reflected(reflected)) => return reflected_value(self, reflected, node),
+            Some(.Reflected(reflected)) => return reflected_value(self, reflected, node),
             None => { },
         }
         if self.names.generic_named(name) is Some((nth:, param:)) {
             return match param.kind {
-                GenericKind.Value(Ok(ty)) => {
+                .Value(Ok(ty)) => {
                     let value = self.names.param_value(nth)
                     let ty = self.names.intern(TyKind.Int(ty))
                     self.push(Expr.Literal(value), ty, node)
                 },
-                GenericKind.Value(Err(_)) => self.error_expr(node),
-                GenericKind.Ty(..) => {
+                .Value(Err(_)) => self.error_expr(node),
+                .Ty(..) => {
                     self.expected(Expected.Value, node)
                     self.error_expr(node)
                 },
@@ -1343,18 +1356,18 @@ impl Checker {
     /// A name that is no binding, written at `node` where a value is, which `expect` takes.
     pub fn named_value(self: &mut Self, named: Named, node: NodeId, expect: Expect) -> Id[Expr] {
         match named {
-            Named.Def(def) => match self.names.program.defs[def].kind {
-                DefKind.Fn | DefKind.ExternFn => return function_value(self, def, node, expect),
-                DefKind.Struct | DefKind.Enum | DefKind.Trait | DefKind.Effect => { },
-                DefKind.Comptime => return comptime_value(self, def, node),
-                DefKind.AssocType => panic("an associated type is named after its type"),
-                DefKind.Closure => panic("a closure has no name a program writes"),
+            .Def(def) => match self.names.program.defs[def].kind {
+                .Fn | .ExternFn => return function_value(self, def, node, expect),
+                .Struct | .Enum | .Trait | .Effect => { },
+                .Comptime => return comptime_value(self, def, node),
+                .AssocType => panic("an associated type is named after its type"),
+                .Closure => panic("a closure has no name a program writes"),
             },
-            Named.Variant(def:, variant:) => {
+            .Variant(def:, variant:) => {
                 return unit_variant(self, def, StatedArgs.Unstated, variant, node)
             },
-            Named.Builtin(Builtin.Unchecked) => return self.unsupported(node),
-            Named.Module(..) | Named.Builtin(..) => { },
+            .Builtin(.Unchecked) => return self.unsupported(node),
+            .Module(..) | .Builtin(..) => { },
         }
         self.expected(Expected.Value, node)
         self.error_expr(node)
@@ -1377,7 +1390,7 @@ impl Checker {
     /// The module a name before a dot stands for, where no binding has the name.
     pub fn module_before_dot(self: &mut Self, base: NodeId) -> Option[Id[Module]] {
         match self.names.node(base) {
-            Node.Name => { },
+            .Name => { },
             _ => { return None },
         }
         let name = self.names.symbol(self.names.first_token(base))
@@ -1395,7 +1408,7 @@ impl Checker {
         node: NodeId,
     ) -> Option[(named: Result[Named, Reported], stated: StatedArgs)] {
         match self.names.node(node) {
-            Node.Name => {
+            .Name => {
                 let token = self.names.first_token(node)
                 let name = self.names.symbol(token)
                 // `None` is a value, and `Some` a variant called.
@@ -1405,7 +1418,7 @@ impl Checker {
                 let named = self.names.name(token)
                 (!self.is_comptime(named)).then(|| (named:, stated: self.args_of_self(token)))
             },
-            Node.Field(base:, name:) => {
+            .Field(base:, name:) => {
                 let module = self.module_before_dot(base)?
                 let named = match self.names.member(module, name) {
                     Ok(each) => Ok(Named.Def(each)),
@@ -1413,12 +1426,12 @@ impl Checker {
                 }
                 (!self.is_comptime(named)).then(|| (named:, stated: StatedArgs.Unstated))
             },
-            Node.Bracket(base:, args:) => {
+            .Bracket(base:, args:) => {
                 let (named:, stated: written) = self.named_before_dot(base)?
                 let named = match written {
-                    StatedArgs.Unstated => named,
-                    StatedArgs.First(..) => Err(self.names.unsupported(base)),
-                    StatedArgs.Own(..) => {
+                    .Unstated => named,
+                    .First(..) => Err(self.names.unsupported(base)),
+                    .Own(..) => {
                         let at = self.names.at(node)
                         Err(self.names.error(SemaError.NotGeneric(at)))
                     },
@@ -1440,7 +1453,7 @@ impl Checker {
     /// Whether a name stands for a `comptime` binding, which is a value.
     fn is_comptime(self: &Self, named: Result[Named, Reported]) -> bool {
         match named {
-            Ok(Named.Def(def)) => self.names.program.defs[def].kind == DefKind.Comptime,
+            Ok(.Def(def)) => self.names.program.defs[def].kind == DefKind.Comptime,
             _ => false,
         }
     }

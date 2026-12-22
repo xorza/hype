@@ -162,13 +162,13 @@ impl WidePath {
 
 pub fn open(path: &Str, mode: OpenMode) -> Result[i32, IoError] {
     let access = match mode {
-        OpenMode.Read => GENERIC_READ,
-        OpenMode.Append => APPEND,
+        .Read => GENERIC_READ,
+        .Append => APPEND,
         _ => GENERIC_WRITE,
     }
     let disposition = match mode {
-        OpenMode.Read => OPEN_EXISTING,
-        OpenMode.Append => OPEN_ALWAYS,
+        .Read => OPEN_EXISTING,
+        .Append => OPEN_ALWAYS,
         _ => CREATE_ALWAYS,
     }
     open_by(path, access, disposition, FILE_ATTRIBUTE_NORMAL)

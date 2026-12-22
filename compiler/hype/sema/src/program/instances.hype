@@ -2,7 +2,7 @@
 
 use check.Checker
 use collections.id.{Id, Run}
-use mir.{Block, Callee, Operand, Rvalue, Statement, Terminator}
+use mir.{Block, Callee}
 use mir.operators.{of_drop, of_operator}
 use program.{INSTANCE_DEPTH_MAX, NO_ARGS, Program}
 use program.closure.subst_tys
@@ -14,7 +14,7 @@ use program.lazy.Lazy
 use program.ownership.is_unsized
 use program.reported.Reported
 use program.signature.Signature
-use program.solve.{Called, builtin_operator, instance_of}
+use program.solve.{builtin_operator, instance_of}
 use program.specialize.{reflects, signature_with, specialize}
 use program.subst.{fill, is_broken, subst}
 use program.ty.{Arg, ClosureTy, FnTy, TyKind}
@@ -83,20 +83,20 @@ pub fn reach_instances(
         for block in mir.blocks.ids() {
             let node = mir.blocks[block].node
             match mir.blocks[block].terminator {
-                Terminator.Call(callee:, ..) => { calls.push((block:, callee:, node:)) },
+                .Call(callee:, ..) => { calls.push((block:, callee:, node:)) },
                 _ => { },
             }
             for statement in mir.statements(block) {
                 match *statement {
-                    Statement.Assign(value: Rvalue.Erase(operand:, ty:), ..) => {
+                    .Assign(value: .Erase(operand:, ty:), ..) => {
                         let place = match operand {
-                            Operand.Copy(place) | Operand.Move(place) => place,
+                            .Copy(place) | .Move(place) => place,
                             _ => { panic("a reference erased is no constant") },
                         }
                         let reference = mir.place_ty(program, place)
                         tables.push((ty: program.pointee(reference), of: ty, node:))
                     },
-                    Statement.Assign(value: Rvalue.Own(place:, ty:), ..) => {
+                    .Assign(value: .Own(place:, ty:), ..) => {
                         tables.push((ty: mir.place_ty(program, place), of: ty, node:))
                     },
                     _ => { },
@@ -105,18 +105,18 @@ pub fn reach_instances(
         }
         for (block:, callee:, node:) in &calls {
             match callee {
-                Callee.Item(def:, args:) => {
+                .Item(def:, args:) => {
                     let called = instance_of(program, *def, *args) else {
                         reached = Err(Reported())
                         continue
                     }
                     let written = match called {
-                        Called.Instance(called) => {
+                        .Instance(called) => {
                             let instance = reached_by(program, called, caller, *node)
                             reaches.push((instance:, node: *node))
                             Callee.Instance(instance)
                         },
-                        Called.Virtual(slot) => {
+                        .Virtual(slot) => {
                             let signature = program.signature(*def)
                             // What it takes after `self`, which the table's function
                             // takes as the first word of the reference to the `dyn`.
@@ -134,13 +134,13 @@ pub fn reach_instances(
                     }
                     rewrite_callee(program, caller, *block, written)
                 },
-                Callee.Fn(FnTy(params:, ret:, ..)) => {
+                .Fn(FnTy(params:, ret:, ..)) => {
                     let slot = first_slot(program)
                     let written = virtual_callee(program, *params, *ret, slot)
                     rewrite_callee(program, caller, *block, written)
                 },
-                Callee.Instance(instance) => reaches.push((instance: *instance, node: *node)),
-                Callee.Virtual(..) => { },
+                .Instance(instance) => reaches.push((instance: *instance, node: *node)),
+                .Virtual(..) => { },
             }
         }
         // A table calls each instance it holds wherever it is made.
@@ -156,10 +156,10 @@ pub fn reach_instances(
                 reaches.push((instance:, node: *node))
             }
             let dyn_ty = match program.types[*of] {
-                TyKind.Dyn(dyn_ty) => dyn_ty,
-                TyKind.Fn(..) => {
+                .Dyn(dyn_ty) => dyn_ty,
+                .Fn(..) => {
                     let (def:, args:) = match program.types[*ty] {
-                        TyKind.Closure(ClosureTy(def:, args:)) => (def:, args:),
+                        .Closure(ClosureTy(def:, args:)) => (def:, args:),
                         _ => { panic("a `fn` is made of a closure") },
                     }
                     let instance = reached_by(program, Instance(def:, args:), caller, *node)
@@ -176,8 +176,8 @@ pub fn reach_instances(
                 args[0] = Arg.Ty(*ty)
                 let args = program.args.intern(args.as_slice())
                 let called = match instance_of(program, def, args) {
-                    Ok(Called.Instance(called)) => called,
-                    Ok(Called.Virtual(..)) => {
+                    Ok(.Instance(called)) => called,
+                    Ok(.Virtual(..)) => {
                         panic("a `dyn` is made of a type with a table of its own")
                     },
                     // The impl that would give it is reported.
@@ -205,8 +205,8 @@ pub fn reach_instances(
             let intrinsic = program.intrinsic_of(instance)
             if intrinsic is Some(intrinsic) {
                 let runtime = match run_by {
-                    RunBy.Compiler => None,
-                    RunBy.Executable => intrinsic.runtime(),
+                    .Compiler => None,
+                    .Executable => intrinsic.runtime(),
                 }
                 let runtime = match runtime {
                     Some(item) => program.lang.get(item),
@@ -289,13 +289,13 @@ pub fn instantiate(program: &mut Program, instance: Id[Instance]) -> Result[(), 
     let Instance(def:, args:) = called
     for nth in 0..program.args.get(args).len() {
         match program.args.get(args)[nth] {
-            Arg.Ty(ty) => {
+            .Ty(ty) => {
                 fill(program, ty)
                 if is_broken(program, ty) {
                     fail Reported()
                 }
             },
-            Arg.Value(..) => { },
+            .Value(..) => { },
         }
     }
     mut signature = signature_with(program, def, args)?
@@ -412,7 +412,7 @@ pub fn virtual_callee(
 fn rewrite_callee(program: &mut Program, caller: Id[Instance], block: Id[Block], written: Callee) {
     let mir = program.mirs.get_mut(&caller) else { panic("walked as it has a body") }
     let callee = match &mut mir.blocks[block].terminator {
-        Terminator.Call(callee:, ..) => callee,
+        .Call(callee:, ..) => callee,
         _ => { panic("found as a call") },
     }
     *callee = written
@@ -428,11 +428,11 @@ fn body(
     caller: Id[Instance],
 ) -> Result[(), Reported] {
     match program.bodies[def] {
-        Lazy.Pending => {
+        .Pending => {
             Checker.check_body(program, def)
             Ok(())
         },
-        Lazy.Running => {
+        .Running => {
             let at = program.location(program.instances[caller].def, node)
             let computed = *(program.comptime_chain.last() else {
                 panic("a body is run by a comptime value")
@@ -440,6 +440,6 @@ fn body(
             program.errors.push(SemaError.ComptimeCycle(def: computed, at:))
             Err(Reported())
         },
-        Lazy.Done(..) => Ok(()),
+        .Done(..) => Ok(()),
     }
 }

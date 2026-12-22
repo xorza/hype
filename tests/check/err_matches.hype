@@ -1,0 +1,99 @@
+//- package
+name = "corpus.err_matches"
+dependencies = (shapes: (path: "shapes"))
+//- shapes/package
+name = "corpus.shapes"
+//- shapes/main
+@non_exhaustive
+pub enum Shape { Circle(r: i32), Empty }
+@non_exhaustive
+pub enum Unit { One }
+//- main
+use shapes.main.{Shape, Unit}
+
+@non_exhaustive
+enum Own { A, B }
+@non_exhaustive
+pub struct Held { a: i32 }
+
+enum Sign { Below, Zero, Above }
+struct Name { text: i32 }
+
+// As many patterns as values.
+fn counted(a: i32, b: i32) {
+    match a, b { x => { }, _, _ => { } }
+    match a { 1, 2 => { }, _ => { } }
+}
+
+// What no arm covers, and what no value reaches, over several values.
+fn covered(a: Sign, b: Sign) {
+    match a, b { .Below, _ => { }, _, .Zero => { } }
+    match a, b { .Below, _ => { }, .Below, .Zero => { }, _, _ => { } }
+    match a, b { _, .Zero | .Zero => { }, _, _ => { } }
+}
+
+// A guard covers nothing, and an arm with one may still be reached by nothing.
+fn guarded(a: Sign, n: i32) {
+    match a { .Below => { }, .Zero if n > 0 => { }, .Above => { } }
+    match a { _ if n > 0 => { }, _ if n < 0 => { } }
+    match a { .Below => { }, .Below if n > 0 => { }, _ => { } }
+    match a { .Below if n > 0 => { }, .Below => { }, _ => { } }
+    match a { .Below if n => { }, _ => { } }
+}
+
+// Another package covers what an enum may gain.
+fn grows(shape: &Shape, unit: Unit) {
+    match shape { .Circle(_) => { }, .Empty => { } }
+    match shape { .Circle(1) => { }, .Empty => { }, _ => { } }
+    match shape { .Circle(_) => { } }
+    let .One = unit
+}
+
+// A variant with no enum before it is a pattern's, of a value of an enum.
+fn short(a: Sign, n: i32) {
+    match n { .Zero => { }, _ => { } }
+    match a { .Nothing => { }, .Below(x) => { }, _ => { } }
+    let b = f(.Zero)
+}
+fn f(a: Sign) -> Sign { a }
+
+// A name is bound once in an arm.
+fn twice(a: i32, b: i32) {
+    match a, b { x, x => { } }
+}
+
+// A guard takes nothing its arm binds, and changes nothing.
+fn takes(a: Maybe, b: Name) {
+    match a.move() {
+        .Full(n) if give(n.move()) => { },
+        .Full(n) if give(n) => { },
+        .Full(mut n) if change(&mut n) => { },
+        .Full(n) if call(move || n.text) => { },
+        _ => { },
+    }
+    mut held = b.move()
+    match &mut held { Name(text:) if set(text) => { }, _ => { } }
+}
+
+// Nor does it change what is matched, which the arms after it read again.
+fn changes(b: Name) {
+    mut held = b.move()
+    match held { Name(text: 1) if set(&mut held.text) => { }, _ => { } }
+    match &mut held { Name(text:) if set(&mut held.text) => { *text = 0 }, _ => { } }
+    match held.move() { n if held.text > n.text => { }, _ => { } }
+}
+enum Maybe { Full(n: Name), Bare }
+fn give(n: Name) -> bool { true }
+fn change(n: &mut Name) -> bool { true }
+fn set(n: &mut i32) -> bool { true }
+fn call(f: fn() -> i32) -> bool { true }
+
+// What is matched is not changed by what is matched after it.
+fn later(n: i32) {
+    mut m = n
+    match m, add(&mut m) { a, b => { } }
+}
+fn add(n: &mut i32) -> i32 {
+    *n += 1
+    0
+}

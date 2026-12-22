@@ -70,10 +70,10 @@ impl Tokens {
     pub fn push_text(self: &Self, text: &Str, id: TokenId, out: &mut String) {
         let written = token_text(self, text, id)
         match self.get(id).kind {
-            TokenKind.StrText => unescape(written, out),
-            TokenKind.Char => unescape(&written[1..written.len() - 1], out),
-            TokenKind.BlockText => out.append(written),
-            TokenKind.BlockLine => out.append('\n'),
+            .StrText => unescape(written, out),
+            .Char => unescape(&written[1..written.len() - 1], out),
+            .BlockText => out.append(written),
+            .BlockLine => out.append('\n'),
             kind => panic("${kind} is no text of a string"),
         }
     }

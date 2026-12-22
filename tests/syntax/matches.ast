@@ -6,116 +6,135 @@ File
           Let
             pattern: Name area
             value: Match
-              scrutinee: Name shape
+              scrutinees:
+                Name shape
               arms:
                 Arm
-                  pattern: Call
-                    callee: Field name=Circle
-                      base: Name Shape
-                    args:
-                      Name r
+                  patterns:
+                    Call
+                      callee: Field name=Circle
+                        base: Name Shape
+                      args:
+                        Name r
                   value: Binary op=Mul
                     lhs: Binary op=Mul
                       lhs: Float 3.14
                       rhs: Name r
                     rhs: Name r
                 Arm
-                  pattern: Call
-                    callee: Field name=Rect
-                      base: Name Shape
-                    args:
-                      Labeled name=w
-                        value: Name w
-                      Labeled name=h
-                        value: Name h
-                  value: Binary op=Mul
-                    lhs: Name w
-                    rhs: Name h
-                Arm
-                  pattern: Field name=Empty
-                    base: Name Shape
-                  value: Float 0.0
-                Arm
-                  pattern: Binary op=BitOr
-                    lhs: Call
-                      callee: Field name=Rect
-                        base: Name Shape
-                      args:
-                        Rest ..
-                    rhs: Call
+                  patterns:
+                    Call
                       callee: Field name=Rect
                         base: Name Shape
                       args:
                         Labeled name=w
-                          value: Int 1
-                        Rest ..
+                          value: Name w
+                        Labeled name=h
+                          value: Name h
+                  value: Binary op=Mul
+                    lhs: Name w
+                    rhs: Name h
+                Arm
+                  patterns:
+                    Field name=Empty
+                      base: Name Shape
+                  value: Float 0.0
+                Arm
+                  patterns:
+                    Binary op=BitOr
+                      lhs: Call
+                        callee: Field name=Rect
+                          base: Name Shape
+                        args:
+                          Rest ..
+                      rhs: Call
+                        callee: Field name=Rect
+                          base: Name Shape
+                        args:
+                          Labeled name=w
+                            value: Int 1
+                          Rest ..
                   value: Int 1
                 Arm
-                  pattern: Tuple
-                    fields:
-                      Rest ..
+                  patterns:
+                    Tuple
+                      fields:
+                        Rest ..
                   value: Int 2
                 Arm
-                  pattern: Tuple
-                    fields:
-                      Labeled name=a
-                        value: Name a
-                      Rest ..
+                  patterns:
+                    Tuple
+                      fields:
+                        Labeled name=a
+                          value: Name a
+                        Rest ..
                   value: Int 3
           Match
-            scrutinee: Name x
+            scrutinees:
+              Name x
             arms:
               Arm
-                pattern: Binary op=BitOr
-                  lhs: Int 0
-                  rhs: Int 1
+                patterns:
+                  Binary op=BitOr
+                    lhs: Int 0
+                    rhs: Int 1
                 value: Str
                   pieces:
                     StrText low
               Arm
-                pattern: Wildcard _
+                patterns:
+                  Wildcard _
                 value: Str
                   pieces:
                     StrText high
           Match
-            scrutinee: Name pair
+            scrutinees:
+              Name pair
             arms:
               Arm
-                pattern: Tuple
-                  fields:
-                    Labeled name=a
-                      value: Name a
-                    Labeled name=b
-                      value: MutBind name=b
+                patterns:
+                  Tuple
+                    fields:
+                      Labeled name=a
+                        value: Name a
+                      Labeled name=b
+                        value: MutBind name=b
                 value: Name a
               Arm
-                pattern: Call
-                  callee: Name Some
-                  args:
-                    Call
-                      callee: Field name=Circle
-                        base: Name Shape
-                      args:
-                        Name r
+                patterns:
+                  Call
+                    callee: Name Some
+                    args:
+                      Call
+                        callee: Field name=Circle
+                          base: Name Shape
+                        args:
+                          Name r
                 value: Name r
               Arm
-                pattern: Char 'c'
+                patterns:
+                  Char 'c'
                 value: Int 1
               Arm
-                pattern: Str
-                  pieces:
-                    StrText s
+                patterns:
+                  Str
+                    pieces:
+                      StrText s
                 value: Int 2
               Arm
-                pattern: True true
+                patterns:
+                  True true
                 value: Int 3
           Match
-            scrutinee: Name x
+            scrutinees:
+              Name x
           Match
-            scrutinee: Name x
+            scrutinees:
+              Name x
             arms:
               Arm
-                pattern: Int 1
+                patterns:
+                  Int 1
                 value: Name a
               Comptime
                 inner: For
@@ -125,16 +144,18 @@ File
                   body: Arms
                     arms:
                       Arm
-                        pattern: Call
-                          callee: Name v
-                          args:
-                            Name a
+                        patterns:
+                          Call
+                            callee: Name v
+                            args:
+                              Name a
                         value: Int 1
                       Arm
-                        pattern: Call
-                          callee: Name v
-                          args:
-                            Name b
+                        patterns:
+                          Call
+                            callee: Name v
+                            args:
+                              Name b
                         value: Int 2
               Comptime
                 inner: If
@@ -142,7 +163,8 @@ File
                   then: Arms
                     arms:
                       Arm
-                        pattern: Wildcard _
+                        patterns:
+                          Wildcard _
                         value: Int 1
                   otherwise: If
                     condition: Name B
@@ -155,5 +177,6 @@ File
                             body: Arms
                     otherwise: Arms
               Arm
-                pattern: Wildcard _
+                patterns:
+                  Wildcard _
                 value: Int 2

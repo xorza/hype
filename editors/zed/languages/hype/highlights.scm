@@ -61,6 +61,9 @@
 (variant
   name: (name) @variant)
 
+(variant_name
+  name: (name) @variant)
+
 (trait
   name: (name) @type.interface)
 

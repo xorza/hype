@@ -52,7 +52,7 @@ pub enum ResultSource {
 impl ResultSource {
     pub fn param(self: Self) -> usize {
         match self {
-            ResultSource.Borrow(nth) | ResultSource.Inner(nth) | ResultSource.Whole(nth) => nth,
+            .Borrow(nth) | .Inner(nth) | .Whole(nth) => nth,
         }
     }
 }

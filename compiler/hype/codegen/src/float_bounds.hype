@@ -26,7 +26,7 @@ impl FloatBounds {
     pub fn new(from: FloatType, to: IntType) -> Self {
         let width = to.bits()
         match to.signedness() {
-            Signedness.Signed => {
+            .Signed => {
                 let end = pow2(from, width - 1)
                 let least = -power(width - 1)
                 // One below the least integer, where a float holds it: a float between the two
@@ -41,7 +41,7 @@ impl FloatBounds {
                     end:,
                 )
             },
-            Signedness.Unsigned => FloatBounds(
+            .Unsigned => FloatBounds(
                 least: Least.Excluded(bits(from, -1.0)),
                 end: pow2(from, width),
             ),
@@ -64,20 +64,20 @@ fn power(exponent: u64) -> f64 {
 /// whole numbers it holds all of.
 fn precision(ty: FloatType) -> u64 {
     match ty {
-        FloatType.F32 => 24,
-        FloatType.F64 => 53,
+        .F32 => 24,
+        .F64 => 53,
     }
 }
 
 /// The bits of `value` as a float of the type `ty` holds them, which holds it exactly.
 fn bits(ty: FloatType, value: f64) -> u64 {
     match ty {
-        FloatType.F32 => {
+        .F32 => {
             let narrow = f32.from(value)
             assert_eq(f64.from(narrow), value)
             u64.from(f32_bits(narrow))
         },
-        FloatType.F64 => f64_bits(value),
+        .F64 => f64_bits(value),
     }
 }
 

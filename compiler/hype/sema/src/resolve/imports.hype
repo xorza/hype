@@ -3,19 +3,18 @@
 use collections.id.Id
 use program.error.SemaError
 use program.module.{Entity, Import, Module}
-use program.package.Package
 use program.reported.Reported
 use resolve.Resolver
 use source.span.Location
 use std.panic.panic
 use std.vec.Vec
-use syntax.node.{Node, NodeId, NodeList}
+use syntax.node.{NodeId, NodeList}
 
 /// The module a `use` brought in under `name`.
 pub fn imported_module(resolver: &Resolver, name: Id[Str]) -> Option[Id[Module]] {
     match resolver.program.modules[resolver.module].imports.get(&name)?.target {
-        Ok(Entity.Module(module)) => Some(module),
-        Ok(Entity.Def(..)) | Err(_) => None,
+        Ok(.Module(module)) => Some(module),
+        Ok(.Def(..)) | Err(_) => None,
     }
 }
 
@@ -43,12 +42,12 @@ pub fn imports(resolver: &mut Resolver) {
         resolver.enter(module)
         shared_name(resolver)
         let items = match resolver.node(resolver.program.asts[resolver.file].root()) {
-            Node.File(items:, ..) => items,
+            .File(items:, ..) => items,
             _ => { panic("a module's tree is `Ast::parse`'s") },
         }
         for nth in 0..items.len() {
             match resolver.node(resolver.nth(items, nth)) {
-                Node.Use(path:, names:) => { import(resolver, path, names) },
+                .Use(path:, names:) => { import(resolver, path, names) },
                 _ => { },
             }
         }
@@ -77,7 +76,7 @@ fn import(resolver: &mut Resolver, path: NodeId, names: NodeList) {
     mut node = path
     loop {
         match resolver.node(node) {
-            Node.Field(base:, name:) => {
+            .Field(base:, name:) => {
                 resolver.path_tokens.push(name)
                 node = base
             },
@@ -114,11 +113,7 @@ fn import_one(resolver: &mut Resolver, at: Location) {
     let package = resolver.program.modules[resolver.module].package
     let dependency = resolver.program.packages[package].dependencies.get(&resolver.path[0])
     let (package:, start:) = match dependency {
-        Some(dependency) => if resolver.path.len() > 1 {
-            (package: *dependency, start: 1_usize)
-        } else {
-            (package:, start: 0)
-        },
+        Some(dependency) if resolver.path.len() > 1 => { (package: *dependency, start: 1_usize) },
         _ => (package:, start: 0),
     }
     let modules = &resolver.program.packages[package].modules

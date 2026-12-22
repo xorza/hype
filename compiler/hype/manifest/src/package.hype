@@ -128,8 +128,8 @@ impl Manifest {
         mut unsafe_code = UnsafeCode.Refused
         if find(entries, Key.Unsafe) is Some(entry) {
             match ast.node(entry.value) {
-                Node.True => { unsafe_code = UnsafeCode.Allowed },
-                Node.False => { },
+                .True => { unsafe_code = UnsafeCode.Allowed },
+                .False => { },
                 _ => reader.expected(Form.Bool, entry.value),
             }
         }
@@ -140,8 +140,8 @@ impl Manifest {
         if find(entries, Key.Pins) is Some(entry) {
             let at = entry.key_at
             reader.error(match standing {
-                Standing.Alone => ManifestError.Unsupported(at),
-                Standing.Member(..) => ManifestError.MemberPins(at),
+                .Alone => ManifestError.Unsupported(at),
+                .Member(..) => ManifestError.MemberPins(at),
             })
         }
         if reader.is_wrong {

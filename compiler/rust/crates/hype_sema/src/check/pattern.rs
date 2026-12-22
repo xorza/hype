@@ -92,16 +92,23 @@ impl Checker<'_> {
         id
     }
 
-    /// Checks the whole pattern of a `let` or of an arm against `part`, the value it matches. What it binds is visible from here on, until the block it is in ends.
+    /// Checks the whole pattern of a `let` against `part`, the value it matches. What it binds is
+    /// visible from here on, until the block it is in ends.
     pub(super) fn pattern_top(&mut self, node: NodeId, part: Part) -> PatId {
         let mark = self.pat_names.len();
+        let pat = self.pattern_beside(node, part);
+        self.pat_names.truncate(mark);
+        pat
+    }
+
+    /// Checks a pattern of an arm, which binds no name the ones before it do.
+    pub(super) fn pattern_beside(&mut self, node: NodeId, part: Part) -> PatId {
         debug_assert!(self.or_frames.is_empty());
         let part = Part {
             ty: self.resolved(part.ty),
             ..part
         };
         let pat = self.pattern(node, part);
-        self.pat_names.truncate(mark);
         debug_assert!(self.or_frames.is_empty());
         debug_assert!(self.or_names.is_empty());
         pat
@@ -209,7 +216,7 @@ impl Checker<'_> {
             {
                 self.payload_pattern(of, variant, args, part, node)
             }
-            Node::Call { callee, args } => match self.constructor(callee) {
+            Node::Call { callee, args } => match self.pattern_constructor(callee, ty) {
                 Ok(Constructor::Struct { def, written }) => {
                     let Ok((named, ty)) = self.pattern_adt(def, written, ty, node) else {
                         self.patterns_alone(args);
@@ -248,21 +255,23 @@ impl Checker<'_> {
                     self.push_pat(Pat::Wild, self.error, node)
                 }
             },
-            Node::Field { .. } => match self.constructor(node) {
-                Ok(Constructor::Variant {
-                    def,
-                    variant,
-                    written,
-                }) => self.unit_variant_pattern(def, written, variant, ty, node),
-                // A struct's value names its fields.
-                Ok(Constructor::Struct { def, .. }) => {
-                    let at = self.names.at(node);
-                    let of = FieldsOwner::Def(def);
-                    self.names.error(SemaError::VariantForm { of, at });
-                    self.push_pat(Pat::Wild, self.error, node)
+            Node::Field { .. } | Node::VariantName { .. } => {
+                match self.pattern_constructor(node, ty) {
+                    Ok(Constructor::Variant {
+                        def,
+                        variant,
+                        written,
+                    }) => self.unit_variant_pattern(def, written, variant, ty, node),
+                    // A struct's value names its fields.
+                    Ok(Constructor::Struct { def, .. }) => {
+                        let at = self.names.at(node);
+                        let of = FieldsOwner::Def(def);
+                        self.names.error(SemaError::VariantForm { of, at });
+                        self.push_pat(Pat::Wild, self.error, node)
+                    }
+                    Err(Reported(())) => self.push_pat(Pat::Wild, self.error, node),
                 }
-                Err(Reported(())) => self.push_pat(Pat::Wild, self.error, node),
-            },
+            }
             _ => {
                 self.names.unsupported(node);
                 self.push_pat(Pat::Wild, self.error, node)
@@ -351,6 +360,30 @@ impl Checker<'_> {
                 _ => arg,
             };
             self.pattern(arg, Part::given(self.error));
+        }
+    }
+
+    /// What the callee of a pattern of a value of `ty` names: `.Circle`, a variant of `ty`, or a
+    /// path.
+    fn pattern_constructor(&mut self, callee: NodeId, ty: TyId) -> Result<Constructor, Reported> {
+        let Node::VariantName { name } = self.names.node(callee) else {
+            return self.constructor(callee);
+        };
+        let ty = self.known(ty, callee);
+        match self.kind(ty) {
+            TyKind::Error => Err(Reported(())),
+            TyKind::Adt { def, .. } if self.names.program.defs[def].kind == DefKind::Enum => {
+                let variant = self.variant_named(def, name)?;
+                Ok(Constructor::Variant {
+                    def,
+                    variant,
+                    written: StatedArgs::None,
+                })
+            }
+            _ => {
+                let at = self.names.at(callee);
+                Err(self.names.error(SemaError::VariantOfNoEnum { ty, at }))
+            }
         }
     }
 
@@ -761,10 +794,6 @@ impl Checker<'_> {
 
     /// The pattern that binds `part` as `bound` says.
     fn push_bound(&mut self, bound: Bound, part: Part, node: NodeId) -> PatId {
-        // The sides of an `|` may bind a name each in its own way.
-        if !self.pat_bound.contains(&bound) {
-            self.pat_bound.push(bound);
-        }
         let Bound { binding, lent } = bound;
         let pat = match lent {
             Some(mutability) => Pat::Lent {
@@ -1013,12 +1042,45 @@ impl Checker<'_> {
         }
     }
 
-    /// What the scrutinee of a `let` or a `match`, `scrutinee`, is to its patterns, which bound
-    /// `pat_bound[bound..]`: a place the body owns of a must-close type that a pattern takes
-    /// apart ends with it, as written `.move()`; any other place is read, so what a pattern
-    /// binds of it is copied, or lent where a reference leads to it.
-    pub(super) fn scrutinee(&mut self, scrutinee: ExprId, pats: &[PatId], bound: usize) -> ExprId {
-        let lent_mut = self.pat_bound[bound..]
+    /// The names a pattern binds, after those in `bound`. The sides of an `|` may bind a name each
+    /// in its own way.
+    pub(super) fn bound_by(&self, pat: PatId, bound: &mut Vec<Bound>) {
+        let found = match self.pats[pat] {
+            Pat::Wild | Pat::Literal(_) | Pat::Text { .. } => return,
+            Pat::Deref(pat) => return self.bound_by(pat, bound),
+            Pat::Fields(parts) | Pat::Variant { fields: parts, .. } | Pat::Or(parts) => {
+                for &part in &self.pat_lists[parts] {
+                    self.bound_by(part, bound);
+                }
+                return;
+            }
+            Pat::Binding(binding) => Bound {
+                binding,
+                lent: None,
+            },
+            Pat::Lent {
+                binding,
+                mutability,
+            } => Bound {
+                binding,
+                lent: Some(mutability),
+            },
+        };
+        if !bound.contains(&found) {
+            bound.push(found);
+        }
+    }
+
+    /// What a scrutinee of a `let` or a `match`, `scrutinee`, is to its patterns: a place the body
+    /// owns of a must-close type that a pattern takes apart ends with it, as written `.move()`;
+    /// any other place is read, so what a pattern binds of it is copied, or lent where a reference
+    /// leads to it.
+    pub(super) fn scrutinee(&mut self, scrutinee: ExprId, pats: &[PatId]) -> ExprId {
+        let mut bound = Vec::new();
+        for &pat in pats {
+            self.bound_by(pat, &mut bound);
+        }
+        let lent_mut = bound
             .iter()
             .find(|bound| bound.lent == Some(Mutability::Mutable));
         if let Some(&Bound { binding, .. }) = lent_mut {
@@ -1035,8 +1097,7 @@ impl Checker<'_> {
         {
             return self.push(Expr::Move(scrutinee), ty, self.node(scrutinee));
         }
-        for nth in bound..self.pat_bound.len() {
-            let Bound { binding, lent } = self.pat_bound[nth];
+        for Bound { binding, lent } in bound {
             if lent.is_some() {
                 continue;
             }
@@ -1061,6 +1122,7 @@ impl Checker<'_> {
             Reach::Borrowed(through) => SemaError::MoveOutOfReference { through, at },
             Reach::Indexed => SemaError::MoveOutOfIndex { at },
             Reach::Captured(binding, why) => self.out_of_capture(binding, why, at),
+            Reach::Guarded(binding) => self.taken_in_guard(binding, at),
         }
     }
 }

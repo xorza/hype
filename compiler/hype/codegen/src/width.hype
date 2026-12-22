@@ -20,10 +20,10 @@ impl Width {
 
     pub fn bytes(self: Self) -> u64 {
         match self {
-            Width.B => 1,
-            Width.H => 2,
-            Width.W => 4,
-            Width.X => 8,
+            .B => 1,
+            .H => 2,
+            .W => 4,
+            .X => 8,
         }
     }
 }

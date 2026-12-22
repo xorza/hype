@@ -4,7 +4,6 @@ use program.impl_block.Owner
 use program.lang.LangItem
 use std.cmp.Eq
 use std.marker.Copy
-use syntax.node.Mutability
 
 /// A function the compiler supplies: the library declares it, with no body, and a call of it
 /// is lowered to what it does.
@@ -139,57 +138,54 @@ impl Intrinsic {
     /// The intrinsic of the name `name` declared in a module, `owner` `None`, or in the
     /// `@lang` block of `owner`.
     pub fn find(owner: Option[Owner], name: &Str) -> Option[Self] {
-        Some(match (owner:, name:) {
-            (owner: None, name: "target") => Intrinsic.Target,
-            (owner: None, name: "size_of") => Intrinsic.SizeOf,
-            (owner: None, name: "align_of") => Intrinsic.AlignOf,
-            (owner: None, name: "syscall") => Intrinsic.Syscall,
-            (owner: None, name: "atomic_load") => Intrinsic.AtomicLoad,
-            (owner: None, name: "atomic_store") => Intrinsic.AtomicStore,
-            (owner: None, name: "atomic_compare_swap") => Intrinsic.AtomicCompareSwap,
-            (owner: None, name: "lock") => Intrinsic.Lock,
-            (owner: None, name: "unlock") => Intrinsic.Unlock,
-            (owner: None, name: "start_thread") => Intrinsic.StartThread,
-            (owner: None, name: "clone") => Intrinsic.Clone,
-            (owner: None, name: "clone_child") => Intrinsic.CloneChild,
-            (owner: None, name: "thread_entry") => Intrinsic.ThreadEntry,
-            (owner: None, name: "heap_alloc") => Intrinsic.HeapAlloc,
-            (owner: None, name: "heap_free") => Intrinsic.HeapFree,
-            (owner: None, name: "start_data") => Intrinsic.StartData,
-            (owner: None, name: "out_of_memory") => Intrinsic.OutOfMemory,
-            (owner: None, name: "panic") => Intrinsic.Panic,
-            (owner: None, name: "assert") => Intrinsic.Assert,
-            (owner: None, name: "assert_eq") => Intrinsic.AssertEq,
-            (owner: None, name: "assert_ne") => Intrinsic.AssertNe,
-            (owner: None, name: "assert_lt") => Intrinsic.AssertLt,
-            (owner: None, name: "assert_le") => Intrinsic.AssertLe,
-            (owner: None, name: "assert_gt") => Intrinsic.AssertGt,
-            (owner: None, name: "assert_ge") => Intrinsic.AssertGe,
-            (owner: None, name: "panic_text") => Intrinsic.PanicText,
-            (owner: None, name: "panic_end") => Intrinsic.PanicEnd,
-            (owner: None, name: "from_address") => Intrinsic.FromAddress,
-            (owner: None, name: "from_parts") => Intrinsic.FromParts,
-            (owner: None, name: "from_parts_mut") => Intrinsic.FromPartsMut,
-            (owner: Some(Owner.Slice | Owner.StrTy), name: "len") => Intrinsic.Len,
-            (owner: Some(Owner.Slice), name: "as_ptr") => Intrinsic.AsPtr,
-            (owner: Some(Owner.Slice), name: "as_mut_ptr") => Intrinsic.AsMutPtr,
-            (owner: Some(Owner.StrTy), name: "as_bytes") => Intrinsic.AsBytes,
-            (owner: Some(Owner.StrTy), name: "from_bytes_unchecked") => Intrinsic.FromBytes,
-            (owner: Some(Owner.Ptr(..)), name: "read") => Intrinsic.Read,
-            (owner: Some(Owner.Ptr(Mutability.Mutable)), name: "write") => Intrinsic.Write,
-            (owner: Some(Owner.Ptr(Mutability.Mutable)), name: "drop_in_place") =>
-                Intrinsic.DropInPlace,
-            (owner: Some(Owner.Ptr(Mutability.Mutable)), name: "size_of_value") =>
-                Intrinsic.SizeOfValue,
-            (owner: Some(Owner.Ptr(Mutability.Mutable)), name: "align_of_value") =>
-                Intrinsic.AlignOfValue,
-            (owner: Some(Owner.Ptr(..)), name: "add") => Intrinsic.Add,
-            (owner: Some(Owner.Ptr(..)), name: "sub") => Intrinsic.Sub,
-            (owner: Some(Owner.Ptr(..)), name: "cast") => Intrinsic.Cast,
-            (owner: Some(Owner.Ptr(Mutability.Shared)), name: "cast_mut") => Intrinsic.CastMut,
-            (owner: Some(Owner.Ptr(..)), name: "offset_from") => Intrinsic.OffsetFrom,
-            (owner: Some(Owner.Ptr(..)), name: "address") => Intrinsic.Address,
-            _ => return None,
+        Some(match owner, name {
+            None, "target" => Intrinsic.Target,
+            None, "size_of" => Intrinsic.SizeOf,
+            None, "align_of" => Intrinsic.AlignOf,
+            None, "syscall" => Intrinsic.Syscall,
+            None, "atomic_load" => Intrinsic.AtomicLoad,
+            None, "atomic_store" => Intrinsic.AtomicStore,
+            None, "atomic_compare_swap" => Intrinsic.AtomicCompareSwap,
+            None, "lock" => Intrinsic.Lock,
+            None, "unlock" => Intrinsic.Unlock,
+            None, "start_thread" => Intrinsic.StartThread,
+            None, "clone" => Intrinsic.Clone,
+            None, "clone_child" => Intrinsic.CloneChild,
+            None, "thread_entry" => Intrinsic.ThreadEntry,
+            None, "heap_alloc" => Intrinsic.HeapAlloc,
+            None, "heap_free" => Intrinsic.HeapFree,
+            None, "start_data" => Intrinsic.StartData,
+            None, "out_of_memory" => Intrinsic.OutOfMemory,
+            None, "panic" => Intrinsic.Panic,
+            None, "assert" => Intrinsic.Assert,
+            None, "assert_eq" => Intrinsic.AssertEq,
+            None, "assert_ne" => Intrinsic.AssertNe,
+            None, "assert_lt" => Intrinsic.AssertLt,
+            None, "assert_le" => Intrinsic.AssertLe,
+            None, "assert_gt" => Intrinsic.AssertGt,
+            None, "assert_ge" => Intrinsic.AssertGe,
+            None, "panic_text" => Intrinsic.PanicText,
+            None, "panic_end" => Intrinsic.PanicEnd,
+            None, "from_address" => Intrinsic.FromAddress,
+            None, "from_parts" => Intrinsic.FromParts,
+            None, "from_parts_mut" => Intrinsic.FromPartsMut,
+            Some(.Slice | .StrTy), "len" => Intrinsic.Len,
+            Some(.Slice), "as_ptr" => Intrinsic.AsPtr,
+            Some(.Slice), "as_mut_ptr" => Intrinsic.AsMutPtr,
+            Some(.StrTy), "as_bytes" => Intrinsic.AsBytes,
+            Some(.StrTy), "from_bytes_unchecked" => Intrinsic.FromBytes,
+            Some(.Ptr(..)), "read" => Intrinsic.Read,
+            Some(.Ptr(.Mutable)), "write" => Intrinsic.Write,
+            Some(.Ptr(.Mutable)), "drop_in_place" => Intrinsic.DropInPlace,
+            Some(.Ptr(.Mutable)), "size_of_value" => Intrinsic.SizeOfValue,
+            Some(.Ptr(.Mutable)), "align_of_value" => Intrinsic.AlignOfValue,
+            Some(.Ptr(..)), "add" => Intrinsic.Add,
+            Some(.Ptr(..)), "sub" => Intrinsic.Sub,
+            Some(.Ptr(..)), "cast" => Intrinsic.Cast,
+            Some(.Ptr(.Shared)), "cast_mut" => Intrinsic.CastMut,
+            Some(.Ptr(..)), "offset_from" => Intrinsic.OffsetFrom,
+            Some(.Ptr(..)), "address" => Intrinsic.Address,
+            _, _ => return None,
         })
     }
 
@@ -197,66 +193,64 @@ impl Intrinsic {
     /// those of `*T`, which `*mut T` declares with `*mut` for `*`.
     pub fn form(self: Self) -> &Str {
         match self {
-            Intrinsic.Target => "fn target() -> Target",
-            Intrinsic.SizeOf => "fn size_of[T]() -> usize",
-            Intrinsic.AlignOf => "fn align_of[T]() -> usize",
-            Intrinsic.Add => "unsafe fn add(self: Self, count: usize) -> *T",
-            Intrinsic.Sub => "unsafe fn sub(self: Self, count: usize) -> *T",
-            Intrinsic.Cast => "fn cast[U](self: Self) -> *U",
-            Intrinsic.CastMut => "fn cast_mut(self: Self) -> *mut T",
-            Intrinsic.OffsetFrom => "unsafe fn offset_from(self: Self, origin: Self) -> isize",
-            Intrinsic.Address => "fn address(self: Self) -> usize",
-            Intrinsic.Read => "unsafe fn read(self: Self) -> T",
-            Intrinsic.Write => "unsafe fn write(self: Self, value: T)",
-            Intrinsic.DropInPlace => "unsafe fn drop_in_place(self: Self)",
-            Intrinsic.SizeOfValue => "unsafe fn size_of_value(self: Self) -> usize",
-            Intrinsic.AlignOfValue => "unsafe fn align_of_value(self: Self) -> usize",
-            Intrinsic.Len => "fn len(self: &Self) -> usize",
-            Intrinsic.AsPtr => "fn as_ptr(self: &Self) -> *T",
-            Intrinsic.AsMutPtr => "fn as_mut_ptr(self: &mut Self) -> *mut T",
-            Intrinsic.AsBytes => "fn as_bytes(self: &Self) -> &[u8]",
-            Intrinsic.FromBytes => "unsafe fn from_bytes_unchecked(bytes: &[u8]) -> &Str",
-            Intrinsic.FromParts => "unsafe fn from_parts[T](pointer: *T, len: usize) -> &[T]",
-            Intrinsic.FromPartsMut => {
+            .Target => "fn target() -> Target",
+            .SizeOf => "fn size_of[T]() -> usize",
+            .AlignOf => "fn align_of[T]() -> usize",
+            .Add => "unsafe fn add(self: Self, count: usize) -> *T",
+            .Sub => "unsafe fn sub(self: Self, count: usize) -> *T",
+            .Cast => "fn cast[U](self: Self) -> *U",
+            .CastMut => "fn cast_mut(self: Self) -> *mut T",
+            .OffsetFrom => "unsafe fn offset_from(self: Self, origin: Self) -> isize",
+            .Address => "fn address(self: Self) -> usize",
+            .Read => "unsafe fn read(self: Self) -> T",
+            .Write => "unsafe fn write(self: Self, value: T)",
+            .DropInPlace => "unsafe fn drop_in_place(self: Self)",
+            .SizeOfValue => "unsafe fn size_of_value(self: Self) -> usize",
+            .AlignOfValue => "unsafe fn align_of_value(self: Self) -> usize",
+            .Len => "fn len(self: &Self) -> usize",
+            .AsPtr => "fn as_ptr(self: &Self) -> *T",
+            .AsMutPtr => "fn as_mut_ptr(self: &mut Self) -> *mut T",
+            .AsBytes => "fn as_bytes(self: &Self) -> &[u8]",
+            .FromBytes => "unsafe fn from_bytes_unchecked(bytes: &[u8]) -> &Str",
+            .FromParts => "unsafe fn from_parts[T](pointer: *T, len: usize) -> &[T]",
+            .FromPartsMut => {
                 "unsafe fn from_parts_mut[T](pointer: *mut T, len: usize) -> &mut [T]"
             },
-            Intrinsic.FromAddress => "fn from_address[T](address: usize) -> *mut T",
-            Intrinsic.Syscall => {
+            .FromAddress => "fn from_address[T](address: usize) -> *mut T",
+            .Syscall => {
                 "unsafe fn syscall(number: usize, a: usize, b: usize, c: usize, d: usize, e: usize, f: usize) -> isize"
             },
-            Intrinsic.AtomicLoad => "unsafe fn atomic_load(from: *mut u64) -> u64",
-            Intrinsic.AtomicStore => "unsafe fn atomic_store(to: *mut u64, value: u64)",
-            Intrinsic.AtomicCompareSwap => {
+            .AtomicLoad => "unsafe fn atomic_load(from: *mut u64) -> u64",
+            .AtomicStore => "unsafe fn atomic_store(to: *mut u64, value: u64)",
+            .AtomicCompareSwap => {
                 "unsafe fn atomic_compare_swap(at: *mut u64, expected: u64, new: u64) -> u64"
             },
-            Intrinsic.Lock => "unsafe fn lock(word: *mut u64)",
-            Intrinsic.Unlock => "unsafe fn unlock(word: *mut u64)",
-            Intrinsic.StartThread => {
+            .Lock => "unsafe fn lock(word: *mut u64)",
+            .Unlock => "unsafe fn unlock(word: *mut u64)",
+            .StartThread => {
                 "unsafe fn start_thread(thread: *mut u64, argument: *mut u8) -> bool"
             },
-            Intrinsic.Clone => {
+            .Clone => {
                 "unsafe fn clone(number: usize, a: usize, b: usize, c: usize, d: usize, e: usize, f: usize) -> isize"
             },
-            Intrinsic.CloneChild => {
+            .CloneChild => {
                 "unsafe fn clone_child(number: usize, a: usize, b: usize, c: usize, d: usize, e: usize, f: usize) -> isize"
             },
-            Intrinsic.ThreadEntry => "fn thread_entry() -> usize",
-            Intrinsic.HeapAlloc =>
-                "unsafe fn heap_alloc(size: usize, align: usize) -> Option[*mut u8]",
-            Intrinsic.HeapFree =>
-                "unsafe fn heap_free(pointer: *mut u8, size: usize, align: usize)",
-            Intrinsic.StartData => "unsafe fn start_data() -> *mut usize",
-            Intrinsic.OutOfMemory => "fn out_of_memory() -> Never",
-            Intrinsic.Panic => "fn panic(message: Fmt) -> Never",
-            Intrinsic.Assert => "fn assert(holds: bool)",
-            Intrinsic.AssertEq => "fn assert_eq[T: Eq + Show](left: T, right: T)",
-            Intrinsic.AssertNe => "fn assert_ne[T: Eq + Show](left: T, right: T)",
-            Intrinsic.AssertLt => "fn assert_lt[T: Ord + Show](left: T, right: T)",
-            Intrinsic.AssertLe => "fn assert_le[T: Ord + Show](left: T, right: T)",
-            Intrinsic.AssertGt => "fn assert_gt[T: Ord + Show](left: T, right: T)",
-            Intrinsic.AssertGe => "fn assert_ge[T: Ord + Show](left: T, right: T)",
-            Intrinsic.PanicText => "fn panic_text(text: &Str)",
-            Intrinsic.PanicEnd => "fn panic_end() -> Never",
+            .ThreadEntry => "fn thread_entry() -> usize",
+            .HeapAlloc => "unsafe fn heap_alloc(size: usize, align: usize) -> Option[*mut u8]",
+            .HeapFree => "unsafe fn heap_free(pointer: *mut u8, size: usize, align: usize)",
+            .StartData => "unsafe fn start_data() -> *mut usize",
+            .OutOfMemory => "fn out_of_memory() -> Never",
+            .Panic => "fn panic(message: Fmt) -> Never",
+            .Assert => "fn assert(holds: bool)",
+            .AssertEq => "fn assert_eq[T: Eq + Show](left: T, right: T)",
+            .AssertNe => "fn assert_ne[T: Eq + Show](left: T, right: T)",
+            .AssertLt => "fn assert_lt[T: Ord + Show](left: T, right: T)",
+            .AssertLe => "fn assert_le[T: Ord + Show](left: T, right: T)",
+            .AssertGt => "fn assert_gt[T: Ord + Show](left: T, right: T)",
+            .AssertGe => "fn assert_ge[T: Ord + Show](left: T, right: T)",
+            .PanicText => "fn panic_text(text: &Str)",
+            .PanicEnd => "fn panic_end() -> Never",
         }
     }
 
@@ -264,12 +258,12 @@ impl Intrinsic {
     /// place of the call before them.
     pub fn compared_by(self: Self) -> Option[LangItem] {
         match self {
-            Intrinsic.AssertEq => Some(LangItem.AssertEqAt),
-            Intrinsic.AssertNe => Some(LangItem.AssertNeAt),
-            Intrinsic.AssertLt => Some(LangItem.AssertLtAt),
-            Intrinsic.AssertLe => Some(LangItem.AssertLeAt),
-            Intrinsic.AssertGt => Some(LangItem.AssertGtAt),
-            Intrinsic.AssertGe => Some(LangItem.AssertGeAt),
+            .AssertEq => Some(LangItem.AssertEqAt),
+            .AssertNe => Some(LangItem.AssertNeAt),
+            .AssertLt => Some(LangItem.AssertLtAt),
+            .AssertLe => Some(LangItem.AssertLeAt),
+            .AssertGt => Some(LangItem.AssertGtAt),
+            .AssertGe => Some(LangItem.AssertGeAt),
             _ => None,
         }
     }
@@ -278,14 +272,14 @@ impl Intrinsic {
     /// `clone`, `clone_child` and `thread_entry`, in what starts.
     pub fn runtime(self: Self) -> Option[LangItem] {
         match self {
-            Intrinsic.StartThread => Some(LangItem.RuntimeStartThread),
-            Intrinsic.Clone | Intrinsic.ThreadEntry => Some(LangItem.RuntimeThread),
-            Intrinsic.CloneChild => Some(LangItem.RuntimeChild),
-            Intrinsic.Lock => Some(LangItem.RuntimeLock),
-            Intrinsic.Unlock => Some(LangItem.RuntimeUnlock),
-            Intrinsic.HeapAlloc => Some(LangItem.RuntimeAlloc),
-            Intrinsic.HeapFree => Some(LangItem.RuntimeFree),
-            Intrinsic.PanicText => Some(LangItem.RuntimePanic),
+            .StartThread => Some(LangItem.RuntimeStartThread),
+            .Clone | .ThreadEntry => Some(LangItem.RuntimeThread),
+            .CloneChild => Some(LangItem.RuntimeChild),
+            .Lock => Some(LangItem.RuntimeLock),
+            .Unlock => Some(LangItem.RuntimeUnlock),
+            .HeapAlloc => Some(LangItem.RuntimeAlloc),
+            .HeapFree => Some(LangItem.RuntimeFree),
+            .PanicText => Some(LangItem.RuntimePanic),
             _ => None,
         }
     }
@@ -294,25 +288,25 @@ impl Intrinsic {
     /// interpreter and the backend each answer in their own way. The others are lowered to what they compute where they are called.
     pub fn is_call(self: Self) -> bool {
         self is
-            Intrinsic.Syscall |
-                Intrinsic.AtomicLoad |
-                Intrinsic.AtomicStore |
-                Intrinsic.AtomicCompareSwap |
-                Intrinsic.Lock |
-                Intrinsic.Unlock |
-                Intrinsic.StartThread |
-                Intrinsic.Clone |
-                Intrinsic.CloneChild |
-                Intrinsic.ThreadEntry |
-                Intrinsic.HeapAlloc |
-                Intrinsic.HeapFree |
-                Intrinsic.StartData |
-                Intrinsic.AssertEq |
-                Intrinsic.AssertNe |
-                Intrinsic.AssertLt |
-                Intrinsic.AssertLe |
-                Intrinsic.AssertGt |
-                Intrinsic.AssertGe |
-                Intrinsic.PanicText
+            .Syscall |
+                .AtomicLoad |
+                .AtomicStore |
+                .AtomicCompareSwap |
+                .Lock |
+                .Unlock |
+                .StartThread |
+                .Clone |
+                .CloneChild |
+                .ThreadEntry |
+                .HeapAlloc |
+                .HeapFree |
+                .StartData |
+                .AssertEq |
+                .AssertNe |
+                .AssertLt |
+                .AssertLe |
+                .AssertGt |
+                .AssertGe |
+                .PanicText
     }
 }

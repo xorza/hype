@@ -55,16 +55,12 @@ impl Destroyer {
         for each in 0..block_count {
             let block = Id[Block].new(each)
             let (place:, next:, node:) = match destroyer.mir.blocks[block] {
-                Block(terminator: Terminator.Drop(place:, next:), node:, ..) => (
-                    place:,
-                    next:,
-                    node:,
-                ),
+                Block(terminator: .Drop(place:, next:), node:, ..) => (place:, next:, node:),
                 _ => { continue },
             }
             let ty = destroyer.mir.place_ty(destroyer.program, place)
             // A closure a `fn` held by value lends ends where it is written.
-            let is_erased = destroyer.program.types[ty] is TyKind.Dyn(..) | TyKind.Fn(..) &&
+            let is_erased = destroyer.program.types[ty] is .Dyn(..) | .Fn(..) &&
                 destroyer.mir.is_behind(place)
             if is_erased {
                 let first = destroyer.erased(heap, place, next, node)
@@ -89,7 +85,7 @@ impl Destroyer {
         // The parts, the last first, so the first runs first.
         mut next = next
         match self.program.types[ty] {
-            TyKind.Adt(def:, ..) => if self.program.defs[def].kind == DefKind.Enum {
+            .Adt(def:, ..) => if self.program.defs[def].kind == DefKind.Enum {
                 next = self.variants(heap, place, ty, next, node)
             } else {
                 for back in 0..field_count(self.program, ty) {
@@ -101,7 +97,7 @@ impl Destroyer {
                     }
                 }
             },
-            TyKind.Tuple(..) | TyKind.Closure(..) => {
+            .Tuple(..) | .Closure(..) => {
                 for back in 0..field_count(self.program, ty) {
                     let field = field_count(self.program, ty) - 1 - back
                     let part = field_ty(self.program, ty, field)
@@ -111,9 +107,9 @@ impl Destroyer {
                     }
                 }
             },
-            TyKind.ArrayTy(elem:, len:) => {
+            .ArrayTy(elem:, len:) => {
                 let len = match self.program.values[len] {
-                    Value.Int(bits: len, ..) => len,
+                    .Int(bits: len, ..) => len,
                     _ => { panic("an array of a body that runs has a number of values") },
                 }
                 if len > 0 {
@@ -122,7 +118,7 @@ impl Destroyer {
                 }
             },
             // As many as the pointer it is behind says.
-            TyKind.Slice(elem) => {
+            .Slice(elem) => {
                 let usize_ty = self.program.types.intern(TyKind.Int(IntType.Usize))
                 let len = self.mir.push_local(usize_ty)
                 let first = self.values(heap, place, elem, Operand.Copy(len), next, node)
@@ -132,7 +128,7 @@ impl Destroyer {
             _ => panic("a type that may run a destructor holds values"),
         }
         let def = match self.program.types[ty] {
-            TyKind.Adt(def:, ..) => def,
+            .Adt(def:, ..) => def,
             _ => { return next },
         }
         if !has_destructor(self.program, def) {

@@ -20,20 +20,16 @@ use resolve.Local
 use resolve.reflection.{Turns, field_type, reflected, turns}
 use resolve.types.reference
 use std.panic.panic
-use syntax.node.{Mutability, Node, NodeId, NodeList, Visibility}
+use syntax.node.{Mutability, NodeId, NodeList, Visibility}
 use syntax.token.TokenId
 use value.Value
 
 /// What is read of a type, written at `node` where a value is.
 pub fn reflected_value(checker: &mut Checker, reflected: Reflected, node: NodeId) -> Id[Expr] {
     match reflected {
-        Reflected.Text(text) => constant(checker, Value.Text(text), checker.text_ref, node),
-        Reflected.Bool(holds) => constant(checker, Value.Bool(holds), checker.bool_ty, node),
-        Reflected.Ty(..) |
-        Reflected.Fields(..) |
-        Reflected.Field(..) |
-        Reflected.Variants(..) |
-        Reflected.Variant(..) => {
+        .Text(text) => constant(checker, Value.Text(text), checker.text_ref, node),
+        .Bool(holds) => constant(checker, Value.Bool(holds), checker.bool_ty, node),
+        .Ty(..) | .Fields(..) | .Field(..) | .Variants(..) | .Variant(..) => {
             checker.expected(Expected.Value, node)
             checker.error_expr(node)
         },
@@ -86,9 +82,7 @@ pub fn each_turn(
 /// Whether `inner`, after a `comptime`, holds the fields of a value: no expression.
 pub fn holds_fields(checker: &Checker, inner: NodeId) -> bool {
     match checker.names.node(inner) {
-        Node.If(then: body, ..) | Node.For(body:, ..) => {
-            checker.names.node(body) is Node.Fields(..)
-        },
+        .If(then: body, ..) | .For(body:, ..) => { checker.names.node(body) is .Fields(..) },
         _ => false,
     }
 }
@@ -108,7 +102,7 @@ pub fn get(
     }
     let named = checker.names.nth(args, 0)
     let (fields:, nth:) = match reflected(&mut checker.names, named)? {
-        Ok(Reflected.Field(of:, nth:)) => (fields: of, nth:),
+        Ok(.Field(of:, nth:)) => (fields: of, nth:),
         Ok(_) => return None,
         Err(_) => {
             place(checker, base, Expect.Anything).drop()
@@ -163,7 +157,7 @@ pub fn variant_of_name(
     node: NodeId,
 ) -> Option[(ty: Id[TyKind], nth: usize)] {
     match local_at(checker, node)? {
-        Local.Reflected(Reflected.Variant(of:, nth:)) => Some((ty: of, nth:)),
+        .Reflected(.Variant(of:, nth:)) => Some((ty: of, nth:)),
         _ => None,
     }
 }
@@ -172,14 +166,14 @@ pub fn variant_of_name(
 /// bindings.
 fn payload(checker: &mut Checker, node: NodeId) -> Option[(fields: FieldsIn, first: Id[Binding])] {
     match local_at(checker, node)? {
-        Local.Payload(of:, first:) => Some((fields: of, first:)),
+        .Payload(of:, first:) => Some((fields: of, first:)),
         _ => None,
     }
 }
 
 fn local_at(checker: &mut Checker, node: NodeId) -> Option[Local] {
     match checker.names.node(node) {
-        Node.Name => { },
+        .Name => { },
         _ => { return None },
     }
     let name = checker.names.symbol(checker.names.first_token(node))
@@ -220,7 +214,7 @@ pub fn payload_field(
     }
     let (fields: of, first:) = payload(checker, base)?
     let (ty:, nth:) = match of {
-        FieldsIn.Variant(of: ty, nth:) => (ty:, nth:),
+        .Variant(of: ty, nth:) => (ty:, nth:),
         _ => { panic("a pattern binds all that a variant holds") },
     }
     let fields = FieldsOf.Variant(ty:, variant: nth)
@@ -239,7 +233,7 @@ pub fn payload_field(
 fn sees_field(checker: &Checker, of: Id[TyKind], nth: usize) -> bool {
     let program = &*checker.names.program
     match checker.kind(of) {
-        TyKind.Adt(def:, ..) => {
+        .Adt(def:, ..) => {
             field(program, of, nth).visibility == Visibility.Public ||
                 sees_private(checker, def, |ty| ty == of)
         },
@@ -254,11 +248,7 @@ pub fn sees_private(checker: &Checker, def: Id[Def], is_of: fn(Id[TyKind]) -> bo
     let declared = program.defs[def].module
     let body = checker.function else { panic("a body is being checked") }
     match sees_as_impl(program, body) {
-        Some((ty:, module:)) => if is_of(ty) {
-            module == declared
-        } else {
-            checker.names.module() == declared
-        },
+        Some((ty:, module:)) if is_of(ty) => { module == declared },
         _ => checker.names.module() == declared,
     }
 }
@@ -285,9 +275,9 @@ fn known_field_name(checker: &mut Checker, name: NodeId) -> Result[FieldName, Re
     }
     let at = checker.names.at(name)
     match checker.exprs[value] {
-        Expr.Literal(value) => {
+        .Literal(value) => {
             match checker.names.program.values[value] {
-                Value.Text(symbol) => { return FieldName(symbol:, at:, is_written: false) },
+                .Text(symbol) => { return FieldName(symbol:, at:, is_written: false) },
                 _ => { },
             }
         },

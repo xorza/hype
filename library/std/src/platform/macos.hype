@@ -46,10 +46,10 @@ pub unsafe fn unmap(pointer: *mut u8, size: usize) {
 
 pub fn open(path: &Str, mode: OpenMode) -> Result[i32, IoError] {
     match mode {
-        OpenMode.Read => open_by(path, 0, MODE),
-        OpenMode.Write => open_by(path, O_WRONLY | O_CREAT | O_TRUNC, MODE),
-        OpenMode.Append => open_by(path, O_WRONLY | O_CREAT | O_APPEND, MODE),
-        OpenMode.WriteProgram => open_by(path, O_WRONLY | O_CREAT | O_TRUNC, MODE_RUN),
+        .Read => open_by(path, 0, MODE),
+        .Write => open_by(path, O_WRONLY | O_CREAT | O_TRUNC, MODE),
+        .Append => open_by(path, O_WRONLY | O_CREAT | O_APPEND, MODE),
+        .WriteProgram => open_by(path, O_WRONLY | O_CREAT | O_TRUNC, MODE_RUN),
     }
 }
 

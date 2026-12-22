@@ -2,13 +2,13 @@ use collections.id.{Id, Run}
 use program.{NO_ARGS, Program}
 use program.adt.adt_fields
 use program.closure.{captures, fill_closure, given_in}
-use program.def.{Def, Parent}
+use program.def.Def
 use program.impl_block.ImplBlock
 use program.instance.Instance
 use program.lang.LangItem
 use program.lang_operator.LangOperator
 use program.member_key.ImplItemKey
-use program.ownership.{CopyRule, copy_rule, is_unsized}
+use program.ownership.{copy_rule, is_unsized}
 use program.reported.Reported
 use program.subst.{subst, subst_args}
 use program.trait_ref.TraitRef
@@ -24,7 +24,6 @@ use std.marker.Copy
 use std.panic.{assert, panic}
 use std.path.name
 use std.vec.Vec
-use syntax.node.Mutability
 use syntax.number_type.IntType
 use value.Value
 
@@ -122,8 +121,8 @@ impl Holes {
 
     fn of(self: &mut Self, side: Side) -> &mut Vec[Option[Sided]] {
         match side {
-            Side.A => &mut self.a,
-            Side.B => &mut self.b,
+            .A => &mut self.a,
+            .B => &mut self.b,
         }
     }
 }
@@ -135,8 +134,8 @@ pub comptime SOLVE_DEPTH_MAX: usize = 128
 /// The type `Self` of a trait's arguments.
 pub fn self_arg(program: &Program, trait_ref: TraitRef) -> Id[TyKind] {
     match program.args.get(trait_ref.args)[0] {
-        Arg.Ty(ty) => ty,
-        Arg.Value(..) => panic("a trait's first parameter is its type, `Self`"),
+        .Ty(ty) => ty,
+        .Value(..) => panic("a trait's first parameter is its type, `Self`"),
     }
 }
 
@@ -171,41 +170,34 @@ fn kept(heap: Heap, found: &Result[Source, Unmet]) -> Result[Source, Unmet] {
 /// Whether arguments hold a type or a value being inferred, anywhere in them.
 fn args_hold_infer(program: &Program, args: Id[[Arg]]) -> bool {
     program.args.get(args).iter().any(|arg| match *arg {
-        Arg.Ty(ty) => holds_infer(program, ty),
-        Arg.Value(value) => program.values[value] is Value.Infer(..),
+        .Ty(ty) => holds_infer(program, ty),
+        .Value(value) => program.values[value] is .Infer(..),
     })
 }
 
 fn holds_infer(program: &Program, ty: Id[TyKind]) -> bool {
     match program.types[ty] {
-        TyKind.Infer(..) => true,
-        TyKind.Adt(args:, ..) |
-        TyKind.Assoc(AssocTy(args:, ..)) |
-        TyKind.Dyn(DynTy(args:, ..)) |
-        TyKind.Closure(ClosureTy(args:, ..)) => args_hold_infer(program, args),
-        TyKind.Ref(pointee:, ..) | TyKind.Ptr(pointee:, ..) | TyKind.Slice(pointee) => {
+        .Infer(..) => true,
+        .Adt(args:, ..) |
+        .Assoc(AssocTy(args:, ..)) |
+        .Dyn(DynTy(args:, ..)) |
+        .Closure(ClosureTy(args:, ..)) => args_hold_infer(program, args),
+        .Ref(pointee:, ..) | .Ptr(pointee:, ..) | .Slice(pointee) => {
             holds_infer(program, pointee)
         },
-        TyKind.Fn(FnTy(params:, ret:, ..)) => {
+        .Fn(FnTy(params:, ret:, ..)) => {
             program.ty_lists.get(params).iter().any(|param| holds_infer(program, *param)) ||
                 holds_infer(program, ret)
         },
-        TyKind.ArrayTy(elem:, len:) => {
-            holds_infer(program, elem) || program.values[len] is Value.Infer(..)
+        .ArrayTy(elem:, len:) => {
+            holds_infer(program, elem) || program.values[len] is .Infer(..)
         },
-        TyKind.Tuple(fields) => program.tuples
+        .Tuple(fields) => program.tuples
             .get(fields)
             .iter()
             .any(|field| holds_infer(program, field.ty)),
-        TyKind.Bool |
-        TyKind.Char |
-        TyKind.Int(..) |
-        TyKind.Float(..) |
-        TyKind.Unit |
-        TyKind.NeverTy |
-        TyKind.StrTy |
-        TyKind.Param(..) |
-        TyKind.Error => false,
+        .Bool | .Char | .Int(..) | .Float(..) | .Unit | .NeverTy | .StrTy | .Param(..) | .Error =>
+            false,
     }
 }
 
@@ -241,7 +233,7 @@ fn solve_at(
         return Source.Builtin
     }
     match program.types[self_arg(program, goal)] {
-        TyKind.Dyn(dyn_ty) => {
+        .Dyn(dyn_ty) => {
             if dyn_traits(program, dyn_ty).contains(&goal) {
                 return Source.Dyn(dyn_ty)
             }
@@ -291,30 +283,22 @@ fn solve_thread(
     let ty = self_arg(program, goal)
     let kind = program.types[ty]
     let parts = match kind {
-        TyKind.Bool |
-        TyKind.Char |
-        TyKind.Int(..) |
-        TyKind.Float(..) |
-        TyKind.Unit |
-        TyKind.NeverTy |
-        TyKind.StrTy |
-        TyKind.Infer(..) |
-        TyKind.Error => Vec.new(program.heap),
-        TyKind.Ref(mutability: Mutability.Shared, pointee:) => Vec.from(
+        .Bool | .Char | .Int(..) | .Float(..) | .Unit | .NeverTy | .StrTy | .Infer(..) | .Error =>
+            Vec.new(program.heap),
+        .Ref(mutability: .Shared, pointee:) => Vec.from(
             program.heap,
             [Part(step: None, which: ThreadTrait.Sync, ty: pointee)],
         ),
-        TyKind.Ref(mutability: Mutability.Mutable, pointee: held) |
-        TyKind.ArrayTy(elem: held, ..) |
-        TyKind.Slice(held) => Vec.from(program.heap, [Part(step: None, which:, ty: held)]),
-        TyKind.Tuple(fields) => {
+        .Ref(mutability: .Mutable, pointee: held) | .ArrayTy(elem: held, ..) | .Slice(held) =>
+            Vec.from(program.heap, [Part(step: None, which:, ty: held)]),
+        .Tuple(fields) => {
             mut found = Vec.new(program.heap)
             for field in program.tuples.get(fields) {
                 found.push(Part(step: None, which:, ty: field.ty))
             }
             found.move()
         },
-        TyKind.Adt(def:, args:) => {
+        .Adt(def:, args:) => {
             if has_impl_for(program, goal.def, def) {
                 return solve_impl(program, goal, depth, search)
             }
@@ -328,7 +312,7 @@ fn solve_thread(
             }
             parts.move()
         },
-        TyKind.Closure(ClosureTy(def: closure, ..)) => {
+        .Closure(ClosureTy(def: closure, ..)) => {
             fill_closure(program, ty)
             let effects = program.closure_effects.get(&closure)
             let effects = effects else { panic("a closure's captures are settled") }
@@ -348,7 +332,7 @@ fn solve_thread(
             }
             // What is passed for an effect made for sharing is so, whatever its type.
             match program.types[captures(program, ty)] {
-                TyKind.Tuple(fields) => {
+                .Tuple(fields) => {
                     mut found = Vec.new(program.heap)
                     for field in program.tuples.get(fields) {
                         if effects.iter().all(|used| used.field != field.name) {
@@ -366,23 +350,23 @@ fn solve_thread(
                 _ => Vec.new(program.heap),
             }
         },
-        TyKind.Fn(fn_ty) => if fn_ty.threads.has(which) {
+        .Fn(fn_ty) => if fn_ty.threads.has(which) {
             Vec.new(program.heap)
         } else {
             fail search.unmet(program.heap, goal, UnmetWhy.Absent)
         },
-        TyKind.Dyn(dyn_ty) => if dyn_ty.threads.has(which) ||
+        .Dyn(dyn_ty) => if dyn_ty.threads.has(which) ||
                 dyn_traits(program, dyn_ty).contains(&goal) {
             return Source.Dyn(dyn_ty)
         } else {
             fail search.unmet(program.heap, goal, UnmetWhy.Absent)
         },
-        TyKind.Param(..) | TyKind.Assoc(..) => if env_holds(program, goal, &search.env) {
+        .Param(..) | .Assoc(..) => if env_holds(program, goal, &search.env) {
             return Source.Bound
         } else {
             fail search.unmet(program.heap, goal, UnmetWhy.Absent)
         },
-        TyKind.Ptr(..) => fail search.unmet(program.heap, goal, UnmetWhy.Absent),
+        .Ptr(..) => fail search.unmet(program.heap, goal, UnmetWhy.Absent),
     }
     for Part(step:, which:, ty:) in parts.move() {
         // A library that has one of the two traits alone says nothing of the other.
@@ -401,8 +385,8 @@ fn solve_thread(
 /// That `ty` is `Send` or `Sync`, where the library declares the trait.
 pub fn thread_goal(program: &mut Program, which: ThreadTrait, ty: Id[TyKind]) -> Option[TraitRef] {
     let def = program.lang.get(match which {
-        ThreadTrait.Send => LangItem.Send,
-        ThreadTrait.Sync => LangItem.Sync,
+        .Send => LangItem.Send,
+        .Sync => LangItem.Sync,
     })?
     let args = program.args.intern(&[Arg.Ty(ty)])
     Some(TraitRef(def:, args:))
@@ -413,7 +397,7 @@ pub fn thread_goal(program: &mut Program, which: ThreadTrait, ty: Id[TyKind]) ->
 fn has_impl_for(program: &Program, trait_def: Id[Def], def: Id[Def]) -> bool {
     impls_of(program, trait_def).any(|found| {
         match program.types[self_arg(program, found.header)] {
-            TyKind.Adt(def: of, ..) => of == def,
+            .Adt(def: of, ..) => of == def,
             _ => false,
         }
     })
@@ -489,7 +473,7 @@ pub fn has_builtin(program: &Program, goal: TraitRef) -> bool {
 pub fn builtin_operator(program: &Program, called: Instance) -> Option[LangOperator] {
     let Instance(def:, args:) = called
     let trait_def = match program.defs[def].parent {
-        Parent.Trait(trait_def) => trait_def,
+        .Trait(trait_def) => trait_def,
         _ => { return None },
     }
     let item = program.lang.item_of(trait_def)?
@@ -505,11 +489,11 @@ pub fn overlaps_builtin(program: &mut Program, header: TraitRef, count: usize) -
     mut stated: Option[Id[TyKind]] = None
     for arg in program.args.get(header.args) {
         let ty = match *arg {
-            Arg.Ty(ty) => ty,
-            Arg.Value(..) => continue,
+            .Ty(ty) => ty,
+            .Value(..) => continue,
         }
         match program.types[ty] {
-            TyKind.Param(..) => { },
+            .Param(..) => { },
             _ => {
                 stated = Some(ty)
                 break
@@ -533,10 +517,10 @@ fn builtin_copy(
     search: &mut Search,
 ) -> Option[Result[Source, Unmet]] {
     let parts = match copy_rule(program, self_arg(program, goal)) {
-        CopyRule.Copied => return Some(Ok(Source.Builtin)),
-        CopyRule.Moved => return Some(Err(search.unmet(program.heap, goal, UnmetWhy.Absent))),
-        CopyRule.Parts(parts) => parts.move(),
-        CopyRule.Impl => return None,
+        .Copied => return Some(Ok(Source.Builtin)),
+        .Moved => return Some(Err(search.unmet(program.heap, goal, UnmetWhy.Absent))),
+        .Parts(parts) => parts.move(),
+        .Impl => return None,
     }
     for part in parts.move() {
         let args = program.args.intern(&[Arg.Ty(part)])
@@ -587,7 +571,7 @@ pub fn supertraits(program: &mut Program, held: TraitRef, out: &mut Vec[TraitRef
 /// Whether a type is a trait's `Self`, its first parameter.
 pub fn is_self(program: &Program, ty: Id[TyKind]) -> bool {
     match program.types[ty] {
-        TyKind.Param(param) => param.index == 0,
+        .Param(param) => param.index == 0,
         _ => false,
     }
 }
@@ -611,7 +595,7 @@ pub fn instance_of(
     args: Id[[Arg]],
 ) -> Result[Called, Reported] {
     let trait_def = match program.defs[def].parent {
-        Parent.Trait(trait_def) => trait_def,
+        .Trait(trait_def) => trait_def,
         _ => { return Called.Instance(Instance(def:, args:)) },
     }
     let count = program.generics[trait_def].len()
@@ -620,7 +604,7 @@ pub fn instance_of(
     let goal = TraitRef(def: trait_def, args: trait_args)
     let found = solve(program, goal, Run.new(0, 0))
     match found {
-        Ok(Source.Dyn(dyn_ty)) => {
+        Ok(.Dyn(dyn_ty)) => {
             let slot = dyn_slot(program, dyn_ty, def, trait_args)
             return Called.Virtual(slot)
         },
@@ -630,7 +614,7 @@ pub fn instance_of(
         return Called.Instance(Instance(def:, args:))
     }
     let (block:, impl_args:) = match found {
-        Ok(Source.Impl(block:, args: impl_args)) => (block:, impl_args:),
+        Ok(.Impl(block:, args: impl_args)) => (block:, impl_args:),
         _ => {
             // A call is checked to have its bounds: only an impl reported, as one whose supertrait is unmet, is not
             // there.
@@ -674,17 +658,10 @@ fn match_args(
 }
 
 fn match_arg(program: &Program, pattern: Arg, target: Arg, bindings: &mut [Option[Arg]]) -> bool {
-    match (pattern:, target:) {
-        (pattern: Arg.Ty(pattern), target: Arg.Ty(target)) => match_ty(
-            program,
-            pattern,
-            target,
-            bindings,
-        ),
-        (pattern: Arg.Value(pattern), target: Arg.Value(target)) => {
-            match_value(program, pattern, target, bindings)
-        },
-        _ => false,
+    match pattern, target {
+        .Ty(pattern), .Ty(target) => match_ty(program, pattern, target, bindings),
+        .Value(pattern), .Value(target) => { match_value(program, pattern, target, bindings) },
+        _, _ => false,
     }
 }
 
@@ -695,7 +672,7 @@ fn match_value(
     bindings: &mut [Option[Arg]],
 ) -> bool {
     match program.values[pattern] {
-        Value.Param(index:, ..) => {
+        .Param(index:, ..) => {
             let slot = &mut bindings[index]
             if *slot is Some(bound) {
                 bound == Arg.Value(target)
@@ -714,8 +691,8 @@ fn match_ty(
     target: Id[TyKind],
     bindings: &mut [Option[Arg]],
 ) -> bool {
-    match (pattern: program.types[pattern], target: program.types[target]) {
-        (pattern: TyKind.Param(param), ..) => {
+    match program.types[pattern], program.types[target] {
+        .Param(param), _ => {
             let slot = &mut bindings[param.index]
             if *slot is Some(bound) {
                 bound == Arg.Ty(target)
@@ -728,13 +705,12 @@ fn match_ty(
                 }
             }
         },
-        (pattern: TyKind.Adt(def:, args:), target: TyKind.Adt(def: to, args: to_args)) |
-        (
-            pattern: TyKind.Closure(ClosureTy(def:, args:)),
-            target: TyKind.Closure(ClosureTy(def: to, args: to_args)),
-        ) => def == to &&
+        .Adt(def:, args:), .Adt(def: to, args: to_args) => def == to &&
             match_args(program, program.args.get(args), program.args.get(to_args), bindings),
-        (pattern: TyKind.Dyn(dyn_ty), target: TyKind.Dyn(to)) => {
+        .Closure(ClosureTy(def:, args:)), .Closure(ClosureTy(def: to, args: to_args)) => def ==
+            to &&
+            match_args(program, program.args.get(args), program.args.get(to_args), bindings),
+        .Dyn(dyn_ty), .Dyn(to) => {
             dyn_ty.def == to.def &&
                 dyn_ty.threads == to.threads &&
                 match_args(
@@ -744,10 +720,8 @@ fn match_ty(
                     bindings,
                 )
         },
-        (
-            pattern: TyKind.Fn(FnTy(params:, ret:, given: declared, threads:)),
-            target: TyKind.Fn(FnTy(params: to, ret: to_ret, given:, threads: to_threads)),
-        ) => {
+        .Fn(FnTy(params:, ret:, given: declared, threads:)),
+        .Fn(FnTy(params: to, ret: to_ret, given:, threads: to_threads)) => {
             let count = program.ty_lists.get(params).len()
             threads == to_threads &&
                 count == program.ty_lists.get(to).len() &&
@@ -769,15 +743,13 @@ fn match_ty(
                 given_in(program, ret, declared, to_ret).as_slice() ==
                     program.given_regions.get(given)
         },
-        (
-            pattern: TyKind.Ref(mutability:, pointee:),
-            target: TyKind.Ref(mutability: to, pointee: to_pointee),
-        ) => mutability == to && match_ty(program, pointee, to_pointee, bindings),
-        (
-            pattern: TyKind.Ptr(mutability:, pointee:),
-            target: TyKind.Ptr(mutability: to, pointee: to_pointee),
-        ) => mutability == to && match_ty(program, pointee, to_pointee, bindings),
-        (pattern: TyKind.Tuple(fields), target: TyKind.Tuple(to)) => {
+        .Ref(mutability:, pointee:), .Ref(mutability: to, pointee: to_pointee) => mutability ==
+            to &&
+            match_ty(program, pointee, to_pointee, bindings),
+        .Ptr(mutability:, pointee:), .Ptr(mutability: to, pointee: to_pointee) => mutability ==
+            to &&
+            match_ty(program, pointee, to_pointee, bindings),
+        .Tuple(fields), .Tuple(to) => {
             let fields = program.tuples.get(fields)
             let to = program.tuples.get(to)
             fields.len() == to.len() && {
@@ -793,15 +765,15 @@ fn match_ty(
                 is_every
             }
         },
-        (pattern: TyKind.ArrayTy(elem:, len:), target: TyKind.ArrayTy(elem: to, len: to_len)) =>
-            match_ty(program, elem, to, bindings) && match_value(program, len, to_len, bindings),
-        (pattern: TyKind.Slice(elem), target: TyKind.Slice(to)) => match_ty(
+        .ArrayTy(elem:, len:), .ArrayTy(elem: to, len: to_len) => match_ty(
             program,
             elem,
             to,
             bindings,
-        ),
-        _ => pattern == target,
+        ) &&
+            match_value(program, len, to_len, bindings),
+        .Slice(elem), .Slice(to) => match_ty(program, elem, to, bindings),
+        _, _ => pattern == target,
     }
 }
 
@@ -878,30 +850,25 @@ impl Sides {
         if a.arg == b.arg {
             return true
         }
-        let (x:, y:) = match (left: a.arg, arg: b.arg) {
-            (left: Arg.Ty(x), arg: Arg.Ty(y)) => (x:, y:),
-            _ => return false,
+        let (x:, y:) = match a.arg, b.arg {
+            .Ty(x), .Ty(y) => (x:, y:),
+            _, _ => return false,
         }
         let of = Sides(program:, a: a.side, b: b.side)
         let inner = depth + 1
-        match (x: program.types[x], y: program.types[y]) {
-            (x: TyKind.Adt(def:, args:), y: TyKind.Adt(def: other, args: other_args)) |
-            (
-                x: TyKind.Closure(ClosureTy(def:, args:)),
-                y: TyKind.Closure(ClosureTy(def: other, args: other_args)),
-            ) => def == other && of.unify_args(args, other_args, holes, inner),
-            (x: TyKind.Dyn(dyn_ty), y: TyKind.Dyn(other)) => dyn_ty.def == other.def &&
+        match program.types[x], program.types[y] {
+            .Adt(def:, args:), .Adt(def: other, args: other_args) => def == other &&
+                of.unify_args(args, other_args, holes, inner),
+            .Closure(ClosureTy(def:, args:)), .Closure(ClosureTy(def: other, args: other_args)) =>
+                def == other && of.unify_args(args, other_args, holes, inner),
+            .Dyn(dyn_ty), .Dyn(other) => dyn_ty.def == other.def &&
                 dyn_ty.threads == other.threads &&
                 of.unify_args(dyn_ty.args, other.args, holes, inner),
-            (
-                x: TyKind.Ref(mutability:, pointee:),
-                y: TyKind.Ref(mutability: other, pointee: other_pointee),
-            ) |
-            (
-                x: TyKind.Ptr(mutability:, pointee:),
-                y: TyKind.Ptr(mutability: other, pointee: other_pointee),
-            ) => mutability == other && of.unify_tys(pointee, other_pointee, holes, inner),
-            (x: TyKind.Tuple(fields), y: TyKind.Tuple(other)) => {
+            .Ref(mutability:, pointee:), .Ref(mutability: other, pointee: other_pointee) =>
+                mutability == other && of.unify_tys(pointee, other_pointee, holes, inner),
+            .Ptr(mutability:, pointee:), .Ptr(mutability: other, pointee: other_pointee) =>
+                mutability == other && of.unify_tys(pointee, other_pointee, holes, inner),
+            .Tuple(fields), .Tuple(other) => {
                 let fields = program.tuples.get(fields)
                 let other = program.tuples.get(other)
                 if fields.len() != other.len() {
@@ -915,16 +882,15 @@ impl Sides {
                 }
                 true
             },
-            (x: TyKind.ArrayTy(elem:, len:), y: TyKind.ArrayTy(elem: other, len: other_len)) =>
-                of.unify_tys(elem, other, holes, inner) &&
-                    of.unify(Arg.Value(len), Arg.Value(other_len), holes, inner),
-            (x: TyKind.Slice(elem), y: TyKind.Slice(other)) => of.unify_tys(
+            .ArrayTy(elem:, len:), .ArrayTy(elem: other, len: other_len) => of.unify_tys(
                 elem,
                 other,
                 holes,
                 inner,
-            ),
-            (x: TyKind.Fn(fn_ty), y: TyKind.Fn(other)) => {
+            ) &&
+                of.unify(Arg.Value(len), Arg.Value(other_len), holes, inner),
+            .Slice(elem), .Slice(other) => of.unify_tys(elem, other, holes, inner),
+            .Fn(fn_ty), .Fn(other) => {
                 let params = program.ty_lists.get(fn_ty.params)
                 let other_params = program.ty_lists.get(other.params)
                 if fn_ty.threads != other.threads || params.len() != other_params.len() {
@@ -937,7 +903,7 @@ impl Sides {
                 }
                 of.unify_tys(fn_ty.ret, other.ret, holes, inner)
             },
-            _ => false,
+            _, _ => false,
         }
     }
 
@@ -967,12 +933,12 @@ impl Sides {
 /// The parameter an argument is, as a hole of a unification.
 fn hole(program: &Program, arg: Arg) -> Option[usize] {
     match arg {
-        Arg.Ty(ty) => match program.types[ty] {
-            TyKind.Param(param) => Some(param.index),
+        .Ty(ty) => match program.types[ty] {
+            .Param(param) => Some(param.index),
             _ => None,
         },
-        Arg.Value(value) => match program.values[value] {
-            Value.Param(index:, ..) => Some(index),
+        .Value(value) => match program.values[value] {
+            .Param(index:, ..) => Some(index),
             _ => None,
         },
     }
@@ -1014,20 +980,18 @@ fn holds_hole(
         return index == wanted.index && arg.side == wanted.side
     }
     let ty = match arg.arg {
-        Arg.Ty(ty) => ty,
+        .Ty(ty) => ty,
         _ => { return false },
     }
     let parts: Vec[Arg] = match program.types[ty] {
-        TyKind.Adt(args:, ..) |
-        TyKind.Dyn(DynTy(args:, ..)) |
-        TyKind.Closure(ClosureTy(args:, ..)) => Vec.from_slice(
+        .Adt(args:, ..) | .Dyn(DynTy(args:, ..)) | .Closure(ClosureTy(args:, ..)) => Vec.from_slice(
             program.heap,
             program.args.get(args),
         ),
-        TyKind.Ref(pointee:, ..) | TyKind.Ptr(pointee:, ..) | TyKind.Slice(pointee) => {
+        .Ref(pointee:, ..) | .Ptr(pointee:, ..) | .Slice(pointee) => {
             Vec.from(program.heap, [Arg.Ty(pointee)])
         },
-        TyKind.Fn(FnTy(params:, ret:, ..)) => {
+        .Fn(FnTy(params:, ret:, ..)) => {
             mut found = Vec.new(program.heap)
             for ty in program.ty_lists.get(params) {
                 found.push(Arg.Ty(*ty))
@@ -1035,14 +999,14 @@ fn holds_hole(
             found.push(Arg.Ty(ret))
             found.move()
         },
-        TyKind.Tuple(fields) => {
+        .Tuple(fields) => {
             mut found = Vec.new(program.heap)
             for field in program.tuples.get(fields) {
                 found.push(Arg.Ty(field.ty))
             }
             found.move()
         },
-        TyKind.ArrayTy(elem:, len:) => Vec.from(program.heap, [Arg.Ty(elem), Arg.Value(len)]),
+        .ArrayTy(elem:, len:) => Vec.from(program.heap, [Arg.Ty(elem), Arg.Value(len)]),
         _ => Vec.new(program.heap),
     }
     for part in parts.move() {
@@ -1057,7 +1021,7 @@ fn holds_hole(
 /// arguments put in. One whose arguments name none stays itself.
 pub fn normalize(program: &mut Program, assoc: AssocTy) -> Id[TyKind] {
     let trait_def = match program.defs[assoc.item].parent {
-        Parent.Trait(trait_def) => trait_def,
+        .Trait(trait_def) => trait_def,
         _ => { panic("an associated type is a trait's") },
     }
     let goal = TraitRef(def: trait_def, args: assoc.args)
@@ -1074,8 +1038,7 @@ pub fn normalize(program: &mut Program, assoc: AssocTy) -> Id[TyKind] {
         return self_arg(program, goal)
     }
     // What a parameter's is, its bounds or its argument say.
-    let is_open = program.types[self_arg(program, goal)] is
-        TyKind.Param(..) | TyKind.Assoc(..) | TyKind.Infer(..)
+    let is_open = program.types[self_arg(program, goal)] is .Param(..) | .Assoc(..) | .Infer(..)
     if !is_open {
         if impl_of(program, goal) is Some((block:, args:)) {
             let name = program.defs[assoc.item].name

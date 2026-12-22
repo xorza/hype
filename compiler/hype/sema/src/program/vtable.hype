@@ -4,7 +4,6 @@ use program.def.{Def, DefKind}
 use program.error.DynWhy
 use program.instance.Instance
 use program.intrinsic.Intrinsic
-use program.lazy.Lazy
 use program.signature.Signature
 use program.solve.{SOLVE_DEPTH_MAX, is_self, supertraits}
 use program.trait_ref.TraitRef
@@ -101,13 +100,13 @@ pub fn dyn_slots(program: &mut Program, dyn_ty: DynTy) -> Vec[(def: Id[Def], arg
                 continue
             }
             let signature = match program.signatures[*item] {
-                Lazy.Done(Ok(signature)) => signature,
+                .Done(Ok(signature)) => signature,
                 _ => { continue },
             }
             let is_own_generic = program.generics[*item].len() != program.generics[held.def].len()
             let takes_reference = signature.has_receiver &&
                 !is_own_generic &&
-                program.types[program.ty_lists.get(signature.params)[0]] is TyKind.Ref(..)
+                program.types[program.ty_lists.get(signature.params)[0]] is .Ref(..)
             if takes_reference {
                 slots.push((def: *item, args: held.args))
             }
@@ -136,7 +135,7 @@ fn find_dyn_refusal(program: &mut Program, dyn_ty: DynTy) -> Option[(def: Id[Def
             }
             // One whose signature has an error is reported.
             let signature = match program.signatures[*item] {
-                Lazy.Done(Ok(signature)) => signature,
+                .Done(Ok(signature)) => signature,
                 _ => { continue },
             }
             if dyn_why(program, key.def, *item, signature) is Some(why) {
@@ -176,37 +175,28 @@ pub fn dyn_why(
 /// Whether a type of a trait's declaration names its `Self`, the first parameter.
 fn names_self(program: &Program, ty: Id[TyKind]) -> bool {
     match program.types[ty] {
-        TyKind.Param(param) => param.index == 0,
-        TyKind.Adt(args:, ..) |
-        TyKind.Assoc(AssocTy(args:, ..)) |
-        TyKind.Dyn(DynTy(args:, ..)) |
-        TyKind.Closure(ClosureTy(args:, ..)) => {
+        .Param(param) => param.index == 0,
+        .Adt(args:, ..) |
+        .Assoc(AssocTy(args:, ..)) |
+        .Dyn(DynTy(args:, ..)) |
+        .Closure(ClosureTy(args:, ..)) => {
             program.args.get(args).iter().any(|arg| match *arg {
-                Arg.Ty(ty) => names_self(program, ty),
+                .Ty(ty) => names_self(program, ty),
                 _ => false,
             })
         },
-        TyKind.Fn(FnTy(params:, ret:, ..)) => {
+        .Fn(FnTy(params:, ret:, ..)) => {
             program.ty_lists.get(params).iter().any(|param| names_self(program, *param)) ||
                 names_self(program, ret)
         },
-        TyKind.Ref(pointee:, ..) |
-        TyKind.Ptr(pointee:, ..) |
-        TyKind.Slice(pointee) |
-        TyKind.ArrayTy(elem: pointee, ..) => names_self(program, pointee),
-        TyKind.Tuple(fields) => program.tuples
+        .Ref(pointee:, ..) | .Ptr(pointee:, ..) | .Slice(pointee) | .ArrayTy(elem: pointee, ..) =>
+            names_self(program, pointee),
+        .Tuple(fields) => program.tuples
             .get(fields)
             .iter()
             .any(|field| names_self(program, field.ty)),
-        TyKind.Bool |
-        TyKind.Char |
-        TyKind.Int(..) |
-        TyKind.Float(..) |
-        TyKind.Unit |
-        TyKind.NeverTy |
-        TyKind.StrTy |
-        TyKind.Infer(..) |
-        TyKind.Error => false,
+        .Bool | .Char | .Int(..) | .Float(..) | .Unit | .NeverTy | .StrTy | .Infer(..) | .Error =>
+            false,
     }
 }
 

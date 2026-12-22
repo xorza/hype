@@ -29,10 +29,10 @@ pub enum Base { Binary, Octal, Decimal, Hex }
 impl Base {
     pub fn radix(self: Self) -> u32 {
         match self {
-            Base.Binary => 2,
-            Base.Octal => 8,
-            Base.Decimal => 10,
-            Base.Hex => 16,
+            .Binary => 2,
+            .Octal => 8,
+            .Decimal => 10,
+            .Hex => 16,
         }
     }
 
@@ -146,13 +146,13 @@ fn check(
     } else {
         match NumberType.from_name(&text[rest.start..rest.end]) {
             None => SyntaxErrorKind.UnknownSuffix,
-            Some(NumberType.Int(..)) => {
+            Some(.Int(..)) => {
                 if kind == TokenKind.Int {
                     return None
                 }
                 SyntaxErrorKind.IntSuffixOnFloat
             },
-            Some(NumberType.Float(..)) => {
+            Some(.Float(..)) => {
                 if base == Base.Decimal {
                     return None
                 }

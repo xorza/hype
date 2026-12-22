@@ -13,7 +13,6 @@ use program.adt.{adt_fields, field_count, variant_fields, variants}
 use program.def.Def
 use program.deprecated.note_use
 use program.error.{ArgOf, FieldsOwner, SemaError}
-use program.lang.LangItem
 use program.member_key.MemberKey
 use program.reported.Reported
 use program.shape.{is_derived, is_shape_of, shape}
@@ -85,21 +84,21 @@ pub fn array_value(
         None => None,
     } {
         Some(ty) => match checker.kind(ty) {
-            TyKind.ArrayTy(elem:, ..) | TyKind.Slice(elem) => Some(elem),
+            .ArrayTy(elem:, ..) | .Slice(elem) => Some(elem),
             // What is reported states nothing of its values.
-            TyKind.Error => Some(ty),
+            .Error => Some(ty),
             _ => None,
         },
         None => None,
     }
-    let elem = match (stated:, items: items.len()) {
-        (stated: Some(elem), ..) => elem,
-        (stated: None, items: 0) => {
+    let elem = match stated, items.len() {
+        Some(elem), _ => elem,
+        None, 0 => {
             let at = checker.names.at(node)
             checker.names.error(SemaError.EmptyArray(at)).drop()
             return checker.error_expr(node)
         },
-        (stated: None, ..) => {
+        None, _ => {
             let types = &mut checker.names.program.types
             checker.infer.fresh(VarKind.Any, types)
         },
@@ -131,7 +130,7 @@ pub fn tuple_value(
         Some(ty) => Some(checker.resolved(ty)),
         None => None,
     } {
-        Some(ty) => if checker.kind(ty) is TyKind.Tuple(..) { Some(ty) } else { None },
+        Some(ty) if checker.kind(ty) is .Tuple(..) => { Some(ty) },
         _ => None,
     }
     let mark = checker.stack.len()
@@ -140,7 +139,7 @@ pub fn tuple_value(
     for nth in 0..fields.len() {
         let field = checker.names.nth(fields, nth)
         let (name:, value:) = match checker.names.node(field) {
-            Node.Labeled(name:, value:) => (name:, value:),
+            .Labeled(name:, value:) => (name:, value:),
             _ => {
                 unlabeled(checker, field).drop()
                 is_whole = false
@@ -151,7 +150,7 @@ pub fn tuple_value(
         let hint = match stated {
             Some(stated) => {
                 let fields = match checker.kind(stated) {
-                    TyKind.Tuple(fields) => fields,
+                    .Tuple(fields) => fields,
                     _ => { panic("matched above") },
                 }
                 let fields = checker.names.program.tuples.get(fields)
@@ -253,14 +252,12 @@ pub fn struct_fields(
 /// How many fields a struct, a variant or a tuple has: none where they are reported.
 pub fn fields_len(checker: &mut Checker, of: FieldsOf) -> Option[usize] {
     match of {
-        FieldsOf.Struct(def:, ..) => match adts.struct_fields(&mut checker.names, def) {
+        .Struct(def:, ..) => match adts.struct_fields(&mut checker.names, def) {
             Ok(fields) => Some(fields.len()),
             Err(_) => None,
         },
-        FieldsOf.Variant(ty:, variant:) => Some(
-            variant_fields(checker.names.program, ty, variant).len(),
-        ),
-        FieldsOf.Tuple(ty) => Some(field_count(checker.names.program, ty)),
+        .Variant(ty:, variant:) => Some(variant_fields(checker.names.program, ty, variant).len()),
+        .Tuple(ty) => Some(field_count(checker.names.program, ty)),
     }
 }
 
@@ -268,11 +265,11 @@ pub fn fields_len(checker: &mut Checker, of: FieldsOf) -> Option[usize] {
 /// name for it: `Circle(r)`. `None` for any other.
 pub fn positional_field(checker: &mut Checker, of: FieldsOf) -> Option[Id[TyKind]] {
     let (ty:, variant:) = match of {
-        FieldsOf.Variant(ty:, variant:) => (ty:, variant:),
+        .Variant(ty:, variant:) => (ty:, variant:),
         _ => { return None },
     }
     let args = match checker.kind(ty) {
-        TyKind.Adt(args:, ..) => args,
+        .Adt(args:, ..) => args,
         _ => { panic("a variant is an enum's") },
     }
     let items = variant_fields(checker.names.program, ty, variant)
@@ -294,7 +291,7 @@ pub fn positional_arg(checker: &mut Checker, args: NodeList, node: NodeId) -> Op
     }
     let arg = checker.names.nth(args, 0)
     match checker.names.node(arg) {
-        Node.Labeled(name:, ..) => {
+        .Labeled(name:, ..) => {
             let at = checker.names.at_token(name)
             checker.names.error(SemaError.LabeledVariant(at)).drop()
             return None
@@ -308,12 +305,12 @@ pub fn positional_arg(checker: &mut Checker, args: NodeList, node: NodeId) -> Op
 pub fn field_symbol(checker: &Checker, of: FieldsOf, field: usize) -> Id[Str] {
     let program = &*checker.names.program
     match of {
-        FieldsOf.Struct(def:, ..) => {
+        .Struct(def:, ..) => {
             let fields = adt_fields(program, def) else { panic("a struct with fields read") }
             adt.fields(program, fields)[field].name
         },
-        FieldsOf.Variant(ty:, variant:) => { variant_fields(program, ty, variant)[field].name },
-        FieldsOf.Tuple(ty) => adt.field_symbol(program, ty, field),
+        .Variant(ty:, variant:) => { variant_fields(program, ty, variant)[field].name },
+        .Tuple(ty) => adt.field_symbol(program, ty, field),
     }
 }
 
@@ -331,18 +328,18 @@ pub fn field_position(
     let nth = position
     let program = &mut *checker.names.program
     let (owner:, node:) = match of {
-        FieldsOf.Struct(def:, ..) => {
+        .Struct(def:, ..) => {
             let fields = adt_fields(program, def) else { panic("a struct with fields read") }
             (owner: def, node: adt.fields(program, fields)[nth].node)
         },
-        FieldsOf.Variant(ty:, variant:) => {
+        .Variant(ty:, variant:) => {
             let def = match program.types[ty] {
-                TyKind.Adt(def:, ..) => def,
+                .Adt(def:, ..) => def,
                 _ => { panic("a variant is an enum's") },
             }
             (owner: def, node: variant_fields(program, ty, variant)[nth].node)
         },
-        FieldsOf.Tuple(..) => return position,
+        .Tuple(..) => return position,
     }
     note_use(program, owner, node, name.symbol, name.at)
     Ok(position)
@@ -351,10 +348,10 @@ pub fn field_position(
 fn field_found(checker: &mut Checker, of: FieldsOf, name: FieldName) -> Result[usize, Reported] {
     let FieldName(symbol:, at:, ..) = name
     let (found:, owner:) = match of {
-        FieldsOf.Struct(def:, ..) => return field_index(checker, def, name),
-        FieldsOf.Variant(ty:, variant:) => {
+        .Struct(def:, ..) => return field_index(checker, def, name),
+        .Variant(ty:, variant:) => {
             let def = match checker.kind(ty) {
-                TyKind.Adt(def:, ..) => def,
+                .Adt(def:, ..) => def,
                 _ => { panic("a variant is an enum's") },
             }
             (
@@ -364,9 +361,9 @@ fn field_found(checker: &mut Checker, of: FieldsOf, name: FieldName) -> Result[u
                 owner: FieldsOwner.Variant(def:, variant:),
             )
         },
-        FieldsOf.Tuple(ty) => {
+        .Tuple(ty) => {
             let fields = match checker.kind(ty) {
-                TyKind.Tuple(fields) => fields,
+                .Tuple(fields) => fields,
                 _ => { panic("a tuple's fields are a tuple's") },
             }
             let fields = checker.names.program.tuples.get(fields)
@@ -390,16 +387,16 @@ pub fn field_visible_ty(
     name: FieldName,
 ) -> Result[Id[TyKind], Reported] {
     match of {
-        FieldsOf.Struct(def:, args:) => field_ty(checker, def, args, field, name),
-        FieldsOf.Variant(ty:, variant:) => {
+        .Struct(def:, args:) => field_ty(checker, def, args, field, name),
+        .Variant(ty:, variant:) => {
             let args = match checker.kind(ty) {
-                TyKind.Adt(args:, ..) => args,
+                .Adt(args:, ..) => args,
                 _ => { panic("a variant is an enum's") },
             }
             let declared = variant_fields(checker.names.program, ty, variant)[field].ty
             Ok(call.declared(checker, declared, args))
         },
-        FieldsOf.Tuple(ty) => Ok(adt.field_ty(checker.names.program, ty, field)),
+        .Tuple(ty) => Ok(adt.field_ty(checker.names.program, ty, field)),
     }
 }
 
@@ -528,7 +525,7 @@ fn inits(
     mut is_unrolled = false
     for nth in 0..args.len() {
         match checker.names.node(checker.names.nth(args, nth)) {
-            Node.Comptime(inner) => if holds_fields(checker, inner) { is_unrolled = true },
+            .Comptime(inner) => if holds_fields(checker, inner) { is_unrolled = true },
             _ => { },
         }
     }
@@ -602,8 +599,8 @@ fn init_node(
     node: NodeId,
 ) -> Result[(), Reported] {
     let (name:, value:) = match checker.names.node(node) {
-        Node.Labeled(name:, value:) => (name: checker.field_name(name), value:),
-        Node.FieldValue(name:, value:) => {
+        .Labeled(name:, value:) => (name: checker.field_name(name), value:),
+        .FieldValue(name:, value:) => {
             let at = checker.names.at(name)
             let is_written = checker.names.node(name) == Node.Name
             match written_name(&mut checker.names, name) {
@@ -617,22 +614,18 @@ fn init_node(
                 },
             }
         },
-        Node.Fields(fields) => return init_list(checker, of, set_mark, fields),
-        Node.Comptime(inner) => if holds_fields(checker, inner) {
+        .Fields(fields) => return init_list(checker, of, set_mark, fields),
+        .Comptime(inner) if holds_fields(checker, inner) => {
             return match checker.names.node(inner) {
-                Node.If(..) => init_if(checker, of, set_mark, inner, node),
+                .If(..) => init_if(checker, of, set_mark, inner, node),
                 _ => init_node(checker, of, set_mark, inner),
             }
-        } else {
-            fail unlabeled(checker, node)
         },
         // After an `else`.
-        Node.If(..) => if holds_fields(checker, node) {
+        .If(..) if holds_fields(checker, node) => {
             return init_if(checker, of, set_mark, node, node)
-        } else {
-            fail unlabeled(checker, node)
         },
-        Node.For(pattern:, iterable:, body:) => if holds_fields(checker, node) {
+        .For(pattern:, iterable:, body:) if holds_fields(checker, node) => {
             mut result = Ok(())
             each_turn(checker, pattern, iterable, |checker| {
                 result = match init_node(checker, of, set_mark, body) {
@@ -641,8 +634,6 @@ fn init_node(
                 }
             })?
             return result
-        } else {
-            fail unlabeled(checker, node)
         },
         _ => { fail unlabeled(checker, node) },
     }

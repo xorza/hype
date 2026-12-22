@@ -69,7 +69,7 @@ pub fn exists(heap: Heap, path: &Str) -> Result[bool, LoadError]
     match Fs.is_folder(path) {
         Ok(_) => Ok(true),
         // What is no folder holds no file.
-        Err(IoError.NotFound | IoError.NotAFolder) => Ok(false),
+        Err(.NotFound | .NotAFolder) => Ok(false),
         Err(cause) => Err(LoadError.Io(path: String.from(heap, path), cause:)),
     }
 }

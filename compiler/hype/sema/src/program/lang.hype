@@ -3,7 +3,7 @@
 use collections.id.Id
 use collections.variant_index.VariantIndex
 use program.def.Def
-use program.lang_shapes.{LangShapes, LangTy}
+use program.lang_shapes.LangShapes
 use program.ty.{ThreadTrait, TyKind}
 use std.alloc.Heap
 use std.cmp.Eq
@@ -14,7 +14,7 @@ use std.panic.{assert, assert_eq, panic}
 use std.vec.Vec
 use syntax.ast.Ast
 use syntax.node.{Node, NodeId}
-use syntax.number_type.{FloatType, IntType, NumberType, Signedness}
+use syntax.number_type.{FloatType, NumberType}
 use syntax.tokens.token_text
 
 /// A library item the compiler must find, which a marker `@lang(option)` names: a closed list, as
@@ -165,8 +165,8 @@ impl LangItem {
     /// Which of the two traits of threads it is.
     pub fn thread_trait(self: Self) -> Option[ThreadTrait] {
         match self {
-            LangItem.Send => Some(ThreadTrait.Send),
-            LangItem.Sync => Some(ThreadTrait.Sync),
+            .Send => Some(ThreadTrait.Send),
+            .Sync => Some(ThreadTrait.Sync),
             _ => None,
         }
     }
@@ -182,8 +182,8 @@ impl PieceKind {
     pub fn number(self: Self, shapes: &LangShapes) -> Option[NumberType] {
         let variant = shapes.variants(LangItem.Piece)[self.variant_index()]
         match shapes.ty(shapes.fields_at(variant.fields)[0].ty) {
-            LangTy.Int(ty) => Some(NumberType.Int(ty)),
-            LangTy.Float(ty) => Some(NumberType.Float(ty)),
+            .Int(ty) => Some(NumberType.Int(ty)),
+            .Float(ty) => Some(NumberType.Float(ty)),
             _ => None,
         }
     }
@@ -192,14 +192,14 @@ impl PieceKind {
     /// gives the type `Show`.
     pub fn of(ty: TyKind) -> Option[Self] {
         Some(match ty {
-            TyKind.Int(ty) => match ty.signedness() {
-                Signedness.Signed => PieceKind.Signed,
-                Signedness.Unsigned => PieceKind.Unsigned,
+            .Int(ty) => match ty.signedness() {
+                .Signed => PieceKind.Signed,
+                .Unsigned => PieceKind.Unsigned,
             },
-            TyKind.Float(FloatType.F32) => PieceKind.F32,
-            TyKind.Float(FloatType.F64) => PieceKind.F64,
-            TyKind.Bool => PieceKind.Bool,
-            TyKind.Char => PieceKind.Char,
+            .Float(.F32) => PieceKind.F32,
+            .Float(.F64) => PieceKind.F64,
+            .Bool => PieceKind.Bool,
+            .Char => PieceKind.Char,
             _ => return None,
         })
     }
@@ -252,16 +252,12 @@ impl LangMarker {
     /// What the marker `attribute`, an `Attribute` node of `ast`, is: `text` is the file's.
     pub fn read(ast: &Ast, text: &Str, attribute: NodeId) -> Self {
         let value = match ast.node(attribute) {
-            Node.Attribute(value) => value,
+            .Attribute(value) => value,
             _ => panic("a marker's node is its attribute"),
         }
         match ast.node(value) {
-            Node.Name => if is_name(ast, text, value, "lang") {
-                LangMarker.Bare
-            } else {
-                LangMarker.Other
-            },
-            Node.Call(callee:, args:) => {
+            .Name if is_name(ast, text, value, "lang") => { LangMarker.Bare },
+            .Call(callee:, args:) => {
                 let args = ast.list(args)
                 if !is_name(ast, text, callee, "lang") {
                     LangMarker.Other

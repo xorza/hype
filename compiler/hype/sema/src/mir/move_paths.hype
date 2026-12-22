@@ -1,6 +1,6 @@
 use collections.id.{Id, Run, items_of}
 use collections.table.{Ids, Table}
-use mir.{Local, Mir, Operand, Place, Point, Projection, Rvalue, Statement, Terminator}
+use mir.{Local, Mir, Operand, Place, Point, Projection}
 use std.alloc.Heap
 use std.cmp.{Eq, Ord, Ordering, min}
 use std.hash.Hash
@@ -74,7 +74,7 @@ impl MovePaths {
         }
         for at in mir.points() {
             MovePaths.effects(mir, at, |effect_def| match effect_def {
-                Effect.Move(place) | Effect.Deinit(place) => {
+                .Move(place) | .Deinit(place) => {
                     let start = steps.len()
                     for step in mir.projection(place) {
                         steps.push(*step)
@@ -142,7 +142,7 @@ impl MovePaths {
         mut has_ends = false
         for at in mir.points() {
             MovePaths.effects(mir, at, |effect_def| {
-                if effect_def is Effect.Move(..) | Effect.Drop(..) | Effect.Deinit(..) {
+                if effect_def is .Move(..) | .Drop(..) | .Deinit(..) {
                     has_ends = true
                 }
             })
@@ -186,8 +186,8 @@ impl MovePaths {
         mut path = self.of_local(place.local)
         for step in mir.projection(place) {
             let inner = match *step {
-                Projection.Field(..) | Projection.VariantField(..) => self.field(path, *step),
-                Projection.Deref | Projection.Index(..) | Projection.Range(..) => None,
+                .Field(..) | .VariantField(..) => self.field(path, *step),
+                .Deref | .Index(..) | .Range(..) => None,
             }
             let inner = inner else { return Found(path:, is_exact: false) }
             path = inner
@@ -203,61 +203,57 @@ impl MovePaths {
         let block = &mir.blocks[at.block]
         if at.statement == block.statements.len() {
             match block.terminator {
-                Terminator.Switch(value:, ..) | Terminator.Assert(cond: value, ..) => read(
-                    mir,
-                    value,
-                    each,
-                ),
-                Terminator.Call(args:, dest:, ..) => {
+                .Switch(value:, ..) | .Assert(cond: value, ..) => read(mir, value, each),
+                .Call(args:, dest:, ..) => {
                     for arg in mir.operands(args) {
                         read(mir, *arg, each)
                     }
                     give(mir, Effect.Write(dest), each)
                 },
-                Terminator.Drop(place:, ..) => give(mir, Effect.Drop(place), each),
-                Terminator.Goto(..) | Terminator.Return => { },
+                .Drop(place:, ..) => give(mir, Effect.Drop(place), each),
+                .Goto(..) | .Return => { },
             }
             return
         }
         let (place:, value:) = match mir.statements(at.block)[at.statement] {
-            Statement.Assign(place:, value:) => (place:, value:),
-            Statement.Deinit(place) => {
+            .Assign(place:, value:) => (place:, value:),
+            .Deinit(place) => {
                 give(mir, Effect.Deinit(place), each)
                 return
             },
-            Statement.StorageLive(..) | Statement.StorageDead(..) => return,
+            .StorageLive(..) | .StorageDead(..) => return,
         }
         match value {
-            Rvalue.Use(operand) |
-            Rvalue.Unary(operand:, ..) |
-            Rvalue.Convert(operand:, ..) |
-            Rvalue.Unsize(operand) |
-            Rvalue.Pointer(operand) |
-            Rvalue.Cast(operand) |
-            Rvalue.Address(operand) |
-            Rvalue.FromAddress(operand) |
-            Rvalue.MeasureOf(pointer: operand, ..) |
-            Rvalue.Erase(operand:, ..) => read(mir, operand, each),
-            Rvalue.Binary(lhs:, rhs:, ..) |
-            Rvalue.Offset(pointer: lhs, count: rhs, ..) |
-            Rvalue.Parts(pointer: lhs, len: rhs) |
-            Rvalue.Distance(pointer: lhs, origin: rhs) => {
+            .Use(operand) |
+            .Unary(operand:, ..) |
+            .Convert(operand:, ..) |
+            .Unsize(operand) |
+            .Pointer(operand) |
+            .Cast(operand) |
+            .Address(operand) |
+            .FromAddress(operand) |
+            .MeasureOf(pointer: operand, ..) |
+            .Erase(operand:, ..) => read(mir, operand, each),
+            .Binary(lhs:, rhs:, ..) |
+            .Offset(pointer: lhs, count: rhs, ..) |
+            .Parts(pointer: lhs, len: rhs) |
+            .Distance(pointer: lhs, origin: rhs) => {
                 read(mir, lhs, each)
                 read(mir, rhs, each)
             },
-            Rvalue.Measure(..) => { },
-            Rvalue.Aggregate(fields:, ..) | Rvalue.Variant(fields:, ..) => {
+            .Measure(..) => { },
+            .Aggregate(fields:, ..) | .Variant(fields:, ..) => {
                 for field in mir.operands(fields) {
                     read(mir, *field, each)
                 }
             },
-            Rvalue.Ref(place:, ..) | Rvalue.Discriminant(place) | Rvalue.Len(place) => give(
+            .Ref(place:, ..) | .Discriminant(place) | .Len(place) => give(
                 mir,
                 Effect.Read(place),
                 each,
             ),
             // The `fn` owns the closure from here, where it stays.
-            Rvalue.Own(place:, ..) => give(mir, Effect.Move(place), each),
+            .Own(place:, ..) => give(mir, Effect.Move(place), each),
         }
         give(mir, Effect.Write(place), each)
     }
@@ -289,8 +285,8 @@ fn order(steps: &[Projection], a: Key, b: Key) -> Ordering {
 /// What a step to a part is ordered by: a field stands before a variant's.
 fn step_order(step: Projection) -> (kind: usize, field: usize) {
     match step {
-        Projection.Field(field) => (kind: 0, field:),
-        Projection.VariantField(variant:, field:) => (kind: variant + 1, field:),
+        .Field(field) => (kind: 0, field:),
+        .VariantField(variant:, field:) => (kind: variant + 1, field:),
         _ => panic("nothing is moved out of what a reference refers to, or of an array"),
     }
 }
@@ -298,11 +294,7 @@ fn step_order(step: Projection) -> (kind: usize, field: usize) {
 /// Hands `each` what is done with a place, after the positions of the indexes it reads.
 fn give(mir: &Mir, effect_def: Effect, mut each: &mut fn(Effect)) {
     let place = match effect_def {
-        Effect.Read(place) |
-        Effect.Move(place) |
-        Effect.Write(place) |
-        Effect.Drop(place) |
-        Effect.Deinit(place) => place,
+        .Read(place) | .Move(place) | .Write(place) | .Drop(place) | .Deinit(place) => place,
     }
     for local in mir.index_locals(place) {
         each(Effect.Read(Place.whole(local)))
@@ -313,8 +305,8 @@ fn give(mir: &Mir, effect_def: Effect, mut each: &mut fn(Effect)) {
 /// Hands `each` what reading an operand does.
 fn read(mir: &Mir, operand: Operand, mut each: &mut fn(Effect)) {
     match operand {
-        Operand.Copy(place) => give(mir, Effect.Read(place), each),
-        Operand.Move(place) => give(mir, Effect.Move(place), each),
-        Operand.Const(..) | Operand.Global(..) => { },
+        .Copy(place) => give(mir, Effect.Read(place), each),
+        .Move(place) => give(mir, Effect.Move(place), each),
+        .Const(..) | .Global(..) => { },
     }
 }

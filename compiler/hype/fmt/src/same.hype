@@ -6,7 +6,7 @@ use std.panic.{assert, panic}
 use std.string.String
 use std.vec.Vec
 use syntax.ast.Ast
-use syntax.node.{NO_NODES, Node, NodeId}
+use syntax.node.{NO_NODES, NodeId}
 use syntax.token.TokenKind
 
 /// Holds `formatted` to say what `text` does, whose tree is `ast`.
@@ -19,7 +19,7 @@ pub fn assert_same(heap: Heap, ast: &Ast, text: &Str, formatted: &Str) {
 /// What `formatted` has that `text`, whose tree is `ast`, has not.
 fn difference(heap: Heap, ast: &Ast, text: &Str, formatted: &Str) -> Option[&Str] {
     let again = match ast.node(ast.root()) {
-        Node.Manifest(..) => Ast.parse_manifest(heap, formatted),
+        .Manifest(..) => Ast.parse_manifest(heap, formatted),
         _ => Ast.parse(heap, formatted),
     }
     if !again.errors().is_empty() {
@@ -40,8 +40,8 @@ fn difference(heap: Heap, ast: &Ast, text: &Str, formatted: &Str) -> Option[&Str
 /// paths they name, in one order, and one of derives is one.
 fn parts(heap: Heap, ast: &Ast, text: &Str) -> Vec[String] {
     let (docs:, items:) = match ast.node(ast.root()) {
-        Node.File(docs:, items:) => (docs:, items:),
-        Node.Manifest(entries) => (docs: NO_NODES, items: entries),
+        .File(docs:, items:) => (docs:, items:),
+        .Manifest(entries) => (docs: NO_NODES, items: entries),
         _ => { panic("a root is a file or a manifest") },
     }
     mut parts = Vec.new(heap)

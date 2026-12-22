@@ -215,9 +215,9 @@ fn measure(
     mut bytes = 0_usize
     loop {
         match child.read(room, None) {
-            Ok(ChildRead.Output(count)) => bytes += count,
-            Ok(ChildRead.Error(..) | ChildRead.Late) => (),
-            Ok(ChildRead.Ended) | Err(_) => break,
+            Ok(.Output(count)) => bytes += count,
+            Ok(.Error(..) | .Late) => (),
+            Ok(.Ended) | Err(_) => break,
         }
     }
     let ended = child.wait()?
@@ -594,9 +594,9 @@ enum Shape {
 let shape = Shape.Circle(2.0)
 
 let area = match shape {
-    Shape.Circle(r) => 3.14 * r * r,
-    Shape.Rect(w:, h:) => w * h,
-    Shape.Empty => 0.0,
+    .Circle(r) => 3.14 * r * r,
+    .Rect(w:, h:) => w * h,
+    .Empty => 0.0,
 }
 ```
 
@@ -604,7 +604,12 @@ let area = match shape {
 - A variant's fields are always named: there is no `Circle(f32)`.
 - A variant of one field is written without its name, `Shape.Circle(2.0)`, in a value and in a pattern, and in no other way, so `Some(x)`, `Ok(x)` and `Err(e)` are no exception. A `comptime for` in its value names the fields still, as how many there are is not known where it is written. Refused: structs too, which are read by their fields' names; both forms. Cost: a variant that gains a field is written another way.
 - `match` must cover every variant; otherwise it is a compile error. An arm that no value reaches is one too, as a `_` after every variant. Arms are separated by commas. The second is an error and no warning, as in Zig: a `_` that runs for no value would take a variant added later without a word.
-- A pattern binds fields by name, as a tuple's does: `w:` binds `w`, `w: wide` binds `wide`. It may also be `_`, which matches anything; a number, `bool`, character or string literal; a pattern inside a pattern, `Some(Shape.Circle(r))`; or `A | B`, whose sides bind the same names. There are no guards and no ranges. Refused: guards, under which an arm does not count toward covering every case.
+- A pattern binds fields by name, as a tuple's does: `w:` binds `w`, `w: wide` binds `wide`. It may also be `_`, which matches anything; a number, `bool`, character or string literal; a pattern inside a pattern, `Some(.Circle(r))`; or `A | B`, whose sides bind the same names. There are no ranges, until somebody needs them.
+- A pattern names a variant by `.Circle` where its type is what is matched, and by `Shape.Circle` too. `hype fmt` leaves either as written, as shortening one may leave a `use` that nothing reads. Refused: the short form in an expression, as in Swift, where a line that starts with `.` continues the one before; the type always. Cost: a search for `Shape.Circle` misses the short ones.
+- `match a, b { .Int(x), .Int(y) => x == y, _, _ => false }` matches several values, a pattern for each in every arm, as Gleam's [multiple subjects](https://tour.gleam.run/flow-control/multiple-subjects/). They are evaluated in order, and one written later may not change one before it. An `|` is of one value's pattern. Refused: a tuple made to be matched, whose names nobody reads; one `_` for all of them, which reads as a pattern left out; an `|` between whole rows, as Gleam's, where a comma binds tighter than in a pattern. Cost: a comma parts patterns in an arm, and arms.
+- An arm may have a guard, `Some(n) if n > 0 => ...`, after its patterns and on the line of the last. Such an arm does not count toward covering every case, as in Rust and [Kotlin](https://kotlinlang.org/docs/control-flow.html#guard-conditions-in-when-expressions). Refused: `is` with `&&` alone, where a `match` with one arm under a condition writes its fallback twice.
+- A guard reads what its arm binds and takes or changes none of it, and what is matched stays as it is until the guard is answered, as in [Rust](https://doc.rust-lang.org/reference/expressions/match-expr.html#match-guards). It is a condition as an `if`'s: what an `is` in it binds holds in the arm. It is asked once, of the first side of an `|` that matches, as [Python's](https://peps.python.org/pep-0634/#guards). Refused: asking again for each further side that matches, as Rust, by which an effect in a guard may happen twice.
+- `@non_exhaustive` marks a `pub enum` that may gain variants: a `match` or a `let` in another package covers those by `_`, which is no arm that nothing reaches, and its own package names every variant. As Rust's [attribute](https://doc.rust-lang.org/reference/attributes/type_system.html#the-non_exhaustive-attribute) and Swift's [`@nonexhaustive`](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0487-extensible-enums.md). A `comptime for` over the variants covers them all, as it is unrolled where the enum is known. Refused: every `pub enum` so, where callers lose the check on most; a new release that breaks for each variant, where `std` never adds an `IoError`; a struct marked so, until one needs it. Cost: an author has to think of it before the first release.
 - A pattern in `let` must match every value.
 - `x is pattern` is a `bool`, and what the pattern binds holds after an `&&` and in what an `if` or a `while` guards: `if world.find(id) is Some(p) && p.hp > 0 { ... }`. It binds as a comparison does, above `&&` and below `|`, so `x is A | B` is one test, and takes what it tests as a `match` does. Any pattern may stand there, but for one that every value matches. As C#'s [`is`](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/operators/is) and Rust's [let chains](https://doc.rust-lang.org/edition-guide/rust-2024/let-chains.html). Refused: `if let p = find(id)`, which tests for one variant and says nothing of it; a test that binds nothing, where most variants take a `match` to open; `!is`, as `!(x is None)` says it.
 - A name that `is` binds where nothing can read it, under `!` or `||` or last in a value, is an error, and `_` or `..` stands there. Refused: a name that holds after an `if` that returns, as C#'s, which a reader has to work out from the branches.
@@ -617,9 +622,9 @@ let area = match shape {
 ```
 fn grow(shape: &mut Shape) {
     match shape {
-        Shape.Circle(r) => { *r += 1.0 },
-        Shape.Rect(w:, h:) => { *w *= 2.0 },
-        Shape.Empty => {},
+        .Circle(r) => { *r += 1.0 },
+        .Rect(w:, h:) => { *w *= 2.0 },
+        .Empty => {},
     }
 }
 ```

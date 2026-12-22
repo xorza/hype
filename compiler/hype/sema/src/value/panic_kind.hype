@@ -29,15 +29,15 @@ pub enum PanicKind {
 impl Show for PanicKind {
     fn show(self: &Self, out: &mut Writer) {
         out.put(match self {
-            PanicKind.Overflow => "integer overflow",
-            PanicKind.DivisionByZero => "division by zero",
-            PanicKind.NotChar => "number is not a character",
-            PanicKind.IndexOutOfBounds => "index out of bounds",
-            PanicKind.RangeOutOfBounds => "slice bounds out of range",
-            PanicKind.InsideCharacter => "not at a character's edge",
-            PanicKind.OutOfMemory => "memory allocation failed",
-            PanicKind.Assertion => "assertion failed",
-            PanicKind.Message => "",
+            .Overflow => "integer overflow",
+            .DivisionByZero => "division by zero",
+            .NotChar => "number is not a character",
+            .IndexOutOfBounds => "index out of bounds",
+            .RangeOutOfBounds => "slice bounds out of range",
+            .InsideCharacter => "not at a character's edge",
+            .OutOfMemory => "memory allocation failed",
+            .Assertion => "assertion failed",
+            .Message => "",
         })
     }
 }

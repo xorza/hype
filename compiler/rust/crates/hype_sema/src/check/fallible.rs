@@ -7,7 +7,7 @@
 use hype_collections::IdList;
 use hype_syntax::{Mutability, NodeId, TokenId, TokenKind};
 
-use crate::check::pattern::{Bound, Part};
+use crate::check::pattern::Part;
 use crate::check::{Checker, Expect, FieldsOf, Question};
 use crate::hir::{BindingId, Borrow, Expr, ExprId, Pat, PatId};
 use crate::program::error::{ClosureExit, FallibleForm, LangUse, SemaError};
@@ -383,23 +383,15 @@ impl Checker<'_> {
         absent: Absent,
         node: NodeId,
     ) -> ExprId {
-        let bound = self.pat_bound.len();
         let scope = self.names.locals_mark();
         let (present, held) = self.bound_variant(fallible, PRESENT, token, fallible.value, node);
         let value = self.push(Expr::Binding(held), fallible.value, node);
         let value = self.given(value, Expect::Returned(fallible.value), Borrow::Mutable);
         self.names.leave(scope);
-        let present = self.push(
-            Expr::Arm {
-                pat: present,
-                value,
-            },
-            fallible.value,
-            node,
-        );
+        let present_arm = self.arm_of(present, value, node);
 
         let scope = self.names.locals_mark();
-        let (pat, value) = match absent {
+        let (absent, value) = match absent {
             Absent::Returned(ret) => {
                 let (pat, error) = match fallible.error {
                     Some(error) => {
@@ -425,19 +417,11 @@ impl Checker<'_> {
             }
         };
         self.names.leave(scope);
-        let value_ty = self.ty(value);
-        let absent = self.push(Expr::Arm { pat, value }, value_ty, node);
+        let absent_arm = self.arm_of(absent, value, node);
 
-        let pats = [present, absent].map(|arm| match self.exprs[arm] {
-            Expr::Arm { pat, .. } => pat,
-            _ => unreachable!("pushed as arms"),
-        });
-        let scrutinee = self.scrutinee(scrutinee, &pats, bound);
-        self.pat_bound.truncate(bound);
-        let mark = self.stack.len();
-        self.stack.extend([present, absent]);
-        let arms = self.take_list(mark);
-        self.push(Expr::Match { scrutinee, arms }, fallible.value, node)
+        let scrutinee = self.scrutinee(scrutinee, &[present, absent]);
+        let arms = [present_arm, absent_arm];
+        self.match_of(scrutinee, &arms, fallible.value, node)
     }
 
     /// The pattern of the variant at `variant` of `fallible` that binds what it holds, of the
@@ -451,10 +435,6 @@ impl Checker<'_> {
         node: NodeId,
     ) -> (PatId, BindingId) {
         let binding = self.declare(token, ty, Mutability::Shared);
-        self.pat_bound.push(Bound {
-            binding,
-            lent: None,
-        });
         let held = self.push_pat(Pat::Binding(binding), ty, node);
         (
             self.variant_pat(fallible, variant, Some(held), node),

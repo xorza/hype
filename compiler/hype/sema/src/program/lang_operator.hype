@@ -7,7 +7,7 @@ use std.iter.Iterator
 use std.marker.Copy
 use std.panic.{assert, assert_eq}
 use syntax.number_type.{FloatType, IntType, Signedness}
-use value.bin_op.{BinOp, Operands}
+use value.bin_op.BinOp
 
 /// A function of a library's trait that the compiler supplies for a number or a `bool`, which
 /// has the trait with no impl, as rustc gives a tuple `Clone`. An operator calls most of them,
@@ -61,52 +61,37 @@ impl LangOperator {
     /// The trait and the name of its function, where the operator has one.
     pub fn method(self: Self) -> Option[OperatorMethod] {
         Some(match self {
-            LangOperator.Binary(BinOp.Add) => OperatorMethod(item: LangItem.Add, name: "add"),
-            LangOperator.Binary(BinOp.Sub) => OperatorMethod(item: LangItem.Sub, name: "sub"),
-            LangOperator.Binary(BinOp.Mul) => OperatorMethod(item: LangItem.Mul, name: "mul"),
-            LangOperator.Binary(BinOp.Div) => OperatorMethod(item: LangItem.Div, name: "div"),
-            LangOperator.Binary(BinOp.Rem) => OperatorMethod(item: LangItem.Rem, name: "rem"),
-            LangOperator.Binary(BinOp.Eq) => OperatorMethod(item: LangItem.Eq, name: "eq"),
-            LangOperator.Binary(BinOp.Ne) => OperatorMethod(item: LangItem.Eq, name: "ne"),
-            LangOperator.Binary(BinOp.Lt) => OperatorMethod(item: LangItem.Ord, name: "lt"),
-            LangOperator.Binary(BinOp.Le) => OperatorMethod(item: LangItem.Ord, name: "le"),
-            LangOperator.Binary(BinOp.Gt) => OperatorMethod(item: LangItem.Ord, name: "gt"),
-            LangOperator.Binary(BinOp.Ge) => OperatorMethod(item: LangItem.Ord, name: "ge"),
-            LangOperator.Assign(BinOp.Add) => OperatorMethod(
-                item: LangItem.AddAssign,
-                name: "add_assign",
-            ),
-            LangOperator.Assign(BinOp.Sub) => OperatorMethod(
-                item: LangItem.SubAssign,
-                name: "sub_assign",
-            ),
-            LangOperator.Assign(BinOp.Mul) => OperatorMethod(
-                item: LangItem.MulAssign,
-                name: "mul_assign",
-            ),
-            LangOperator.Assign(BinOp.Div) => OperatorMethod(
-                item: LangItem.DivAssign,
-                name: "div_assign",
-            ),
-            LangOperator.Assign(BinOp.Rem) => OperatorMethod(
-                item: LangItem.RemAssign,
-                name: "rem_assign",
-            ),
-            LangOperator.Neg => OperatorMethod(item: LangItem.Neg, name: "neg"),
-            LangOperator.Cmp => OperatorMethod(item: LangItem.Ord, name: "cmp"),
-            LangOperator.Show => OperatorMethod(item: LangItem.Show, name: "show"),
-            LangOperator.Parse => OperatorMethod(item: LangItem.Parse, name: "parse"),
-            LangOperator.Binary(
-                BinOp.Shl |
-                    BinOp.Shr |
-                    BinOp.BitAnd |
-                    BinOp.BitXor |
-                    BinOp.BitOr |
-                    BinOp.AddWrapping |
-                    BinOp.SubWrapping |
-                    BinOp.MulWrapping,
+            .Binary(.Add) => OperatorMethod(item: LangItem.Add, name: "add"),
+            .Binary(.Sub) => OperatorMethod(item: LangItem.Sub, name: "sub"),
+            .Binary(.Mul) => OperatorMethod(item: LangItem.Mul, name: "mul"),
+            .Binary(.Div) => OperatorMethod(item: LangItem.Div, name: "div"),
+            .Binary(.Rem) => OperatorMethod(item: LangItem.Rem, name: "rem"),
+            .Binary(.Eq) => OperatorMethod(item: LangItem.Eq, name: "eq"),
+            .Binary(.Ne) => OperatorMethod(item: LangItem.Eq, name: "ne"),
+            .Binary(.Lt) => OperatorMethod(item: LangItem.Ord, name: "lt"),
+            .Binary(.Le) => OperatorMethod(item: LangItem.Ord, name: "le"),
+            .Binary(.Gt) => OperatorMethod(item: LangItem.Ord, name: "gt"),
+            .Binary(.Ge) => OperatorMethod(item: LangItem.Ord, name: "ge"),
+            .Assign(.Add) => OperatorMethod(item: LangItem.AddAssign, name: "add_assign"),
+            .Assign(.Sub) => OperatorMethod(item: LangItem.SubAssign, name: "sub_assign"),
+            .Assign(.Mul) => OperatorMethod(item: LangItem.MulAssign, name: "mul_assign"),
+            .Assign(.Div) => OperatorMethod(item: LangItem.DivAssign, name: "div_assign"),
+            .Assign(.Rem) => OperatorMethod(item: LangItem.RemAssign, name: "rem_assign"),
+            .Neg => OperatorMethod(item: LangItem.Neg, name: "neg"),
+            .Cmp => OperatorMethod(item: LangItem.Ord, name: "cmp"),
+            .Show => OperatorMethod(item: LangItem.Show, name: "show"),
+            .Parse => OperatorMethod(item: LangItem.Parse, name: "parse"),
+            .Binary(
+                .Shl |
+                    .Shr |
+                    .BitAnd |
+                    .BitXor |
+                    .BitOr |
+                    .AddWrapping |
+                    .SubWrapping |
+                    .MulWrapping,
             ) |
-            LangOperator.Assign(..) => return None,
+            .Assign(..) => return None,
         })
     }
 
@@ -142,22 +127,22 @@ impl LangOperator {
     }
 
     fn takes(self: Self, ty: TyKind) -> bool {
-        let is_int = ty is TyKind.Int(..)
-        let is_float = ty is TyKind.Float(..)
+        let is_int = ty is .Int(..)
+        let is_float = ty is .Float(..)
         match self {
-            LangOperator.Show => PieceKind.of(ty).is_some(),
-            LangOperator.Cmp => is_int || ty == TyKind.Char,
-            LangOperator.Parse => is_int || is_float,
-            LangOperator.Neg => match ty {
-                TyKind.Int(ty) => ty.signedness() == Signedness.Signed,
+            .Show => PieceKind.of(ty).is_some(),
+            .Cmp => is_int || ty == TyKind.Char,
+            .Parse => is_int || is_float,
+            .Neg => match ty {
+                .Int(ty) => ty.signedness() == Signedness.Signed,
                 _ => is_float,
             },
-            LangOperator.Binary(op) | LangOperator.Assign(op) => match op.operands() {
-                Operands.Numbers => is_int || is_float,
-                Operands.Integers => is_int,
+            .Binary(op) | .Assign(op) => match op.operands() {
+                .Numbers => is_int || is_float,
+                .Integers => is_int,
                 // A float has the comparison and not the trait.
-                Operands.Ordered => is_int || ty == TyKind.Char,
-                Operands.Equal => is_int || is_float || ty == TyKind.Char || ty == TyKind.Bool,
+                .Ordered => is_int || ty == TyKind.Char,
+                .Equal => is_int || is_float || ty == TyKind.Char || ty == TyKind.Bool,
             },
         }
     }

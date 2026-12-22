@@ -47,8 +47,8 @@ impl Layout {
 
     pub fn float(ty: FloatType) -> Layout {
         Layout.scalar(match ty {
-            FloatType.F32 => 4,
-            FloatType.F64 => 8,
+            .F32 => 4,
+            .F64 => 8,
         })
     }
 
@@ -103,7 +103,7 @@ fn an_integer_is_held_in_the_bytes_that_hold_its_bits() {
     ]
     for (name:, size:) in &cases {
         match NumberType.from_name(*name) {
-            Some(NumberType.Int(ty)) => assert(Layout.int(ty) == Layout(size: *size, align: *size)),
+            Some(.Int(ty)) => assert(Layout.int(ty) == Layout(size: *size, align: *size)),
             _ => assert(false),
         }
     }

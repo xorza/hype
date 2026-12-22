@@ -1,7 +1,7 @@
 //! The tree of a text.
 
 use error.SyntaxError
-use node.{Node, NodeId, NodeList, Shown}
+use node.{Node, NodeId, NodeList}
 use parser.Parser
 use source.span.Span
 use std.alloc.Heap
@@ -9,7 +9,7 @@ use std.cmp.Eq
 use std.panic.{assert_le, panic}
 use std.string.String
 use std.vec.Vec
-use token.{TokenId, TokenKind}
+use token.TokenId
 use tokens.{Tokens, token_text}
 
 /// The tree of one text, a column a field, with its tokens and everything wrong with it. The
@@ -112,11 +112,11 @@ impl Ast {
     /// the text this tree was parsed from.
     pub fn derive_list(self: &Self, text: &Str, attribute: NodeId) -> Option[NodeList] {
         let value = match self.node(attribute) {
-            Node.Attribute(value) => value,
+            .Attribute(value) => value,
             _ => { panic("a marker's node is its attribute") },
         }
         let (callee:, args:) = match self.node(value) {
-            Node.Call(callee:, args:) => (callee:, args:),
+            .Call(callee:, args:) => (callee:, args:),
             _ => { return None },
         }
         let is_derive = self.node(callee) == Node.Name &&
@@ -135,9 +135,9 @@ impl Ast {
     /// Appends the nodes `id` holds itself, in the order its fields are declared.
     pub fn children(self: &Self, id: NodeId, out: &mut Vec[NodeId]) {
         self.node(id).fields(|_, shown| match shown {
-            Shown.Node(id) => if id is Some(child) { out.push(child) },
-            Shown.List(list) => out.push_all(self.list(list)),
-            Shown.Token(..) | Shown.Tag(..) => { },
+            .Node(id) => if id is Some(child) { out.push(child) },
+            .List(list) => out.push_all(self.list(list)),
+            .Token(..) | .Tag(..) => { },
         })
     }
 
@@ -162,28 +162,27 @@ impl Ast {
         node.fields(|name, shown| {
             has_field = true
             match shown {
-                Shown.Token(Some(token)) => out.append(
+                .Token(Some(token)) => out.append(
                     " ${name}=${token_text(&self.tokens, text, token)}",
                 ),
-                Shown.Tag(tag) => out.append(" ${name}=${tag}"),
-                Shown.Token(None) | Shown.Node(..) | Shown.List(..) => { },
+                .Tag(tag) => out.append(" ${name}=${tag}"),
+                .Token(None) | .Node(..) | .List(..) => { },
             }
         })
         let first = self.first_token(id)
-        let is_shown = !(self.tokens.get(first).kind is
-            TokenKind.Newline | TokenKind.BlockLine | TokenKind.Eof)
+        let is_shown = !(self.tokens.get(first).kind is .Newline | .BlockLine | .Eof)
         if !has_field && first == self.last_token(id) && is_shown {
             out.append(" ${token_text(&self.tokens, text, first)}")
         }
         out.append("\n")
 
         node.fields(|name, shown| match shown {
-            Shown.Node(Some(child)) => {
+            .Node(Some(child)) => {
                 push_indent(indent + 1, out)
                 out.append("${name}: ")
                 self.dump_node(text, child, indent + 1, out)
             },
-            Shown.List(list) => {
+            .List(list) => {
                 if !list.is_empty() {
                     push_indent(indent + 1, out)
                     out.append("${name}:\n")
@@ -193,7 +192,7 @@ impl Ast {
                     }
                 }
             },
-            Shown.Token(..) | Shown.Tag(..) | Shown.Node(None) => { },
+            .Token(..) | .Tag(..) | .Node(None) => { },
         })
     }
 }

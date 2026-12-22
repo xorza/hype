@@ -5,7 +5,7 @@ use std.cmp.Ord
 use std.string.String
 use std.vec.Vec
 use syntax.ast.Ast
-use syntax.node.{Node, NodeId}
+use syntax.node.NodeId
 use syntax.token.{TokenId, TokenKind}
 use syntax.tokens.token_text
 
@@ -31,7 +31,7 @@ impl UseLine {
     fn is_commented(self: &Self) -> bool {
         for op in &self.ops {
             match *op {
-                Op.Comment(..) | Op.Trailing(..) => { return true },
+                .Comment(..) | .Trailing(..) => { return true },
                 _ => { },
             }
         }
@@ -42,7 +42,7 @@ impl UseLine {
 /// What `item` names, where it is a `use`.
 pub fn used_names(heap: Heap, ast: &Ast, item: NodeId) -> Option[UsedNames] {
     let (path:, list:) = match ast.node(item) {
-        Node.Use(path:, names:) => (path:, list: names),
+        .Use(path:, names:) => (path:, list: names),
         _ => { return None },
     }
     let tokens = ast.tokens()

@@ -8,10 +8,9 @@ use program.hint.misplaced_marker
 use program.member_key.NodeKey
 use program.reported.Reported
 use resolve.Resolver
-use source.source_file.SourceFile
 use std.iter.Iterator
 use std.panic.{assert_eq, panic}
-use syntax.node.{Node, NodeId}
+use syntax.node.NodeId
 
 /// Reports the marker `attribute` of what takes no marker of the program's own, and not this
 /// one of the compiler's.
@@ -34,20 +33,20 @@ pub fn own_marker(
     attribute: NodeId,
 ) -> Result[(), Reported] {
     let value = match resolver.node(attribute) {
-        Node.Attribute(value) => value,
+        .Attribute(value) => value,
         _ => { panic("a list of attributes holds attributes") },
     }
     let callee = match resolver.node(value) {
-        Node.Call(callee:, ..) => callee,
+        .Call(callee:, ..) => callee,
         _ => value,
     }
     let named = match resolver.node(callee) {
-        Node.Bracket(base:, ..) => base,
+        .Bracket(base:, ..) => base,
         _ => callee,
     }
     let name = resolver.last_token(named)
     let is_own = match resolver.node(named) {
-        Node.Name | Node.Field(..) => {
+        .Name | .Field(..) => {
             match resolver.token_text(name).chars().next() {
                 Some(first) => 'A' <= first && first <= 'Z',
                 None => false,

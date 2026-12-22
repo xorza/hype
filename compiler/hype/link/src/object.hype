@@ -6,7 +6,7 @@ use file.{next_multiple, put_u32_at, u32_at}
 use linked.Linked
 use macho
 use pe
-use relocation.{DataRelocation, Relocation, SymbolRef, distance}
+use relocation.{DataRelocation, Relocation, distance}
 use row.{Row, Source}
 use std.alloc.Heap
 use std.cmp.{Eq, max}
@@ -15,7 +15,7 @@ use std.marker.Copy
 use std.panic.{assert, assert_eq, assert_le, assert_lt, assert_ne, panic}
 use std.string.String
 use std.vec.Vec
-use target.platform.{Arch, Os, Target}
+use target.platform.{Arch, Target}
 
 /// What a backend made of a program: all its code in one buffer and all its data in another,
 /// a function or a datum a run of one, and the places the linker fills with an address.
@@ -72,15 +72,15 @@ pub struct DataLayout {
 impl DataLayout {
     pub fn data(self: &Self, kind: DatumKind) -> &Data {
         match kind {
-            DatumKind.ReadOnly => &self.read_only,
-            DatumKind.Writable => &self.writable,
+            .ReadOnly => &self.read_only,
+            .Writable => &self.writable,
         }
     }
 
     fn data_mut(self: &mut Self, kind: DatumKind) -> &mut Data {
         match kind {
-            DatumKind.ReadOnly => &mut self.read_only,
-            DatumKind.Writable => &mut self.writable,
+            .ReadOnly => &mut self.read_only,
+            .Writable => &mut self.writable,
         }
     }
 }
@@ -98,8 +98,8 @@ pub struct Addresses {
 impl Addresses {
     fn data(self: Self, kind: DatumKind) -> usize {
         match kind {
-            DatumKind.ReadOnly => self.read_only,
-            DatumKind.Writable => self.writable,
+            .ReadOnly => self.read_only,
+            .Writable => self.writable,
         }
     }
 }
@@ -248,17 +248,17 @@ impl Object {
     ) -> Result[Linked, LinkError] {
         assert_ne(self.functions.len(), 0)
         let executable = match target.os {
-            Os.Linux => {
+            .Linux => {
                 assert_eq(self.imports.len(), 0)
                 elf.link(heap, self, target.arch)?
             },
-            Os.Macos => {
+            .Macos => {
                 if target.arch != Arch.Aarch64 {
                     fail LinkError.Unsupported(target)
                 }
                 macho.link(heap, self)?
             },
-            Os.Windows => {
+            .Windows => {
                 if target.arch != Arch.X86_64 {
                     fail LinkError.Unsupported(target)
                 }
@@ -313,10 +313,9 @@ impl Object {
         mut code = Vec.from_slice(heap, self.code.as_slice())
         for relocation in &self.relocations {
             let target = match relocation.target {
-                SymbolRef.Function(id) => addrs.text + self.functions[id].code.start(),
-                SymbolRef.Datum(id) => addrs.data(self.datums[id].kind) +
-                    layout.offsets[id.index()],
-                SymbolRef.Import(id) => addrs.slots + SLOT_LEN * id.index(),
+                .Function(id) => addrs.text + self.functions[id].code.start(),
+                .Datum(id) => addrs.data(self.datums[id].kind) + layout.offsets[id.index()],
+                .Import(id) => addrs.slots + SLOT_LEN * id.index(),
             }
             let at = relocation.offset
             let instruction = u32_at(code.as_slice(), at)

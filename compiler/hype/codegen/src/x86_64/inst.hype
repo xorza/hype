@@ -158,12 +158,12 @@ impl BinaryOp {
     /// that tells one from another.
     fn number(self: Self) -> u8 {
         match self {
-            BinaryOp.Add => 0,
-            BinaryOp.Or => 1,
-            BinaryOp.And => 4,
-            BinaryOp.Sub => 5,
-            BinaryOp.Xor => 6,
-            BinaryOp.Cmp => 7,
+            .Add => 0,
+            .Or => 1,
+            .And => 4,
+            .Sub => 5,
+            .Xor => 6,
+            .Cmp => 7,
         }
     }
 }
@@ -172,11 +172,11 @@ impl UnaryOp {
     /// The number its instruction names it by.
     fn number(self: Self) -> u8 {
         match self {
-            UnaryOp.Not => 2,
-            UnaryOp.Neg => 3,
-            UnaryOp.Mul => 4,
-            UnaryOp.Div => 6,
-            UnaryOp.Idiv => 7,
+            .Not => 2,
+            .Neg => 3,
+            .Mul => 4,
+            .Div => 6,
+            .Idiv => 7,
         }
     }
 }
@@ -185,9 +185,9 @@ impl ShiftOp {
     /// The number its instruction names it by.
     fn number(self: Self) -> u8 {
         match self {
-            ShiftOp.Shl => 4,
-            ShiftOp.Shr => 5,
-            ShiftOp.Sar => 7,
+            .Shl => 4,
+            .Shr => 5,
+            .Sar => 7,
         }
     }
 }
@@ -196,19 +196,19 @@ impl Cond {
     /// The number an instruction holds it as.
     fn number(self: Self) -> u8 {
         match self {
-            Cond.O => 0,
-            Cond.B => 2,
-            Cond.Ae => 3,
-            Cond.E => 4,
-            Cond.Ne => 5,
-            Cond.Be => 6,
-            Cond.A => 7,
-            Cond.P => 10,
-            Cond.Np => 11,
-            Cond.L => 12,
-            Cond.Ge => 13,
-            Cond.Le => 14,
-            Cond.G => 15,
+            .O => 0,
+            .B => 2,
+            .Ae => 3,
+            .E => 4,
+            .Ne => 5,
+            .Be => 6,
+            .A => 7,
+            .P => 10,
+            .Np => 11,
+            .L => 12,
+            .Ge => 13,
+            .Le => 14,
+            .G => 15,
         }
     }
 }
@@ -216,10 +216,10 @@ impl Cond {
 impl FloatOp {
     fn opcode(self: Self) -> u8 {
         match self {
-            FloatOp.Add => 0x58,
-            FloatOp.Mul => 0x59,
-            FloatOp.Sub => 0x5c,
-            FloatOp.Div => 0x5e,
+            .Add => 0x58,
+            .Mul => 0x59,
+            .Sub => 0x5c,
+            .Div => 0x5e,
         }
     }
 }
@@ -227,16 +227,16 @@ impl FloatOp {
 impl FloatSize {
     pub fn of(ty: FloatType) -> Self {
         match ty {
-            FloatType.F32 => FloatSize.S,
-            FloatType.F64 => FloatSize.D,
+            .F32 => FloatSize.S,
+            .F64 => FloatSize.D,
         }
     }
 
     /// The prefix that tells the size of an instruction on one float.
     fn prefix(self: Self) -> u8 {
         match self {
-            FloatSize.S => 0xf3,
-            FloatSize.D => 0xf2,
+            .S => 0xf3,
+            .D => 0xf2,
         }
     }
 }
@@ -246,22 +246,10 @@ fn load_opcode(width: Width, extension: Extension) -> (is_wide: bool, is_second:
     let is_signed = extension == Extension.Sign
     match width {
         // A write of a register's low half makes the upper one zeros.
-        Width.B => (is_wide: is_signed, is_second: true, opcode: if is_signed {
-            0xbe
-        } else {
-            0xb6
-        }),
-        Width.H => (is_wide: is_signed, is_second: true, opcode: if is_signed {
-            0xbf
-        } else {
-            0xb7
-        }),
-        Width.W => (is_wide: is_signed, is_second: false, opcode: if is_signed {
-            0x63
-        } else {
-            0x8b
-        }),
-        Width.X => (is_wide: true, is_second: false, opcode: 0x8b),
+        .B => (is_wide: is_signed, is_second: true, opcode: if is_signed { 0xbe } else { 0xb6 }),
+        .H => (is_wide: is_signed, is_second: true, opcode: if is_signed { 0xbf } else { 0xb7 }),
+        .W => (is_wide: is_signed, is_second: false, opcode: if is_signed { 0x63 } else { 0x8b }),
+        .X => (is_wide: true, is_second: false, opcode: 0x8b),
     }
 }
 
@@ -271,7 +259,7 @@ impl Inst {
     pub fn encode(self: Self, bytes: &mut Vec[u8]) {
         mut out = Encoding.of(bytes)
         match self {
-            Inst.MovImm(rd:, imm:) => {
+            .MovImm(rd:, imm:) => {
                 if imm >> 32 == 0 {
                     // The upper half of the register is zeros.
                     out.rex(false, 0, rd.number, false)
@@ -286,8 +274,8 @@ impl Inst {
                     out.imm64(imm)
                 }
             },
-            Inst.Mov(rd:, rn:) => out.reg(true, 0x89, rn.number, rd.number),
-            Inst.Load(width:, extension:, rd:, from:) => {
+            .Mov(rd:, rn:) => out.reg(true, 0x89, rn.number, rd.number),
+            .Load(width:, extension:, rd:, from:) => {
                 let (is_wide:, is_second:, opcode:) = load_opcode(width, extension)
                 out.rex(is_wide, rd.number, from.base.number, false)
                 if is_second {
@@ -297,7 +285,7 @@ impl Inst {
                 }
                 out.indirect(rd.number, from)
             },
-            Inst.Extend(width:, extension:, rd:, rn:) => {
+            .Extend(width:, extension:, rd:, rn:) => {
                 let (is_wide:, is_second:, opcode:) = load_opcode(width, extension)
                 out.rex(is_wide, rd.number, rn.number, width == Width.B)
                 if is_second {
@@ -307,7 +295,7 @@ impl Inst {
                 }
                 out.direct(rd.number, rn.number)
             },
-            Inst.Store(width:, rn:, to:) => {
+            .Store(width:, rn:, to:) => {
                 if width == Width.H {
                     out.byte(0x66)
                 }
@@ -315,16 +303,16 @@ impl Inst {
                 out.byte(if width == Width.B { 0x88 } else { 0x89 })
                 out.indirect(rn.number, to)
             },
-            Inst.Lea(rd:, of:) => out.mem(true, 0x8d, rd.number, of),
-            Inst.LeaRip(rd) => {
+            .Lea(rd:, of:) => out.mem(true, 0x8d, rd.number, of),
+            .LeaRip(rd) => {
                 out.rex(true, rd.number, 0, false)
                 out.byte(0x8d)
                 // No base: the address of the next instruction, and four bytes.
                 out.byte((rd.number & 7) << 3 | 5)
                 out.imm32(0)
             },
-            Inst.Binary(op:, rd:, rn:) => out.reg(true, 8 * op.number() + 1, rn.number, rd.number),
-            Inst.Imm(op:, rd:, imm:) => {
+            .Binary(op:, rd:, rn:) => out.reg(true, 8 * op.number() + 1, rn.number, rd.number),
+            .Imm(op:, rd:, imm:) => {
                 if is_short(imm) {
                     out.reg(true, 0x83, op.number(), rd.number)
                     out.byte(u8.wrapping_from(imm))
@@ -334,90 +322,90 @@ impl Inst {
                     out.imm32(imm)
                 }
             },
-            Inst.Imul(rd:, rn:) => out.reg2(true, 0xaf, rd.number, rn.number),
-            Inst.Unary(op:, rd:) => out.reg(true, 0xf7, op.number(), rd.number),
-            Inst.Cqo => {
+            .Imul(rd:, rn:) => out.reg2(true, 0xaf, rd.number, rn.number),
+            .Unary(op:, rd:) => out.reg(true, 0xf7, op.number(), rd.number),
+            .Cqo => {
                 out.byte(0x48)
                 out.byte(0x99)
             },
-            Inst.Shift(op:, rd:) => out.reg(true, 0xd3, op.number(), rd.number),
-            Inst.ShiftImm(op:, rd:, by:) => {
+            .Shift(op:, rd:) => out.reg(true, 0xd3, op.number(), rd.number),
+            .ShiftImm(op:, rd:, by:) => {
                 assert_lt(by, 64)
                 out.reg(true, 0xc1, op.number(), rd.number)
                 out.byte(u8.from(by))
             },
-            Inst.Set(cond:, rd:) => {
+            .Set(cond:, rd:) => {
                 out.rex(false, 0, rd.number, true)
                 out.opcode2(0x90 + cond.number())
                 out.direct(0, rd.number)
             },
-            Inst.Push(rn) => {
+            .Push(rn) => {
                 out.rex(false, 0, rn.number, false)
                 out.byte(0x50 + (rn.number & 7))
             },
-            Inst.Pop(rd) => {
+            .Pop(rd) => {
                 out.rex(false, 0, rd.number, false)
                 out.byte(0x58 + (rd.number & 7))
             },
-            Inst.Jmp => {
+            .Jmp => {
                 out.byte(0xe9)
                 out.imm32(0)
             },
-            Inst.Jcc(cond) => {
+            .Jcc(cond) => {
                 out.opcode2(0x80 + cond.number())
                 out.imm32(0)
             },
-            Inst.Call => {
+            .Call => {
                 out.byte(0xe8)
                 out.imm32(0)
             },
-            Inst.CallReg(rn) => out.reg(false, 0xff, 2, rn.number),
-            Inst.CallRip => {
+            .CallReg(rn) => out.reg(false, 0xff, 2, rn.number),
+            .CallRip => {
                 out.byte(0xff)
                 out.byte(0x15)
                 out.imm32(0)
             },
-            Inst.Xchg(rn:, at:) => out.mem(true, 0x87, rn.number, at),
-            Inst.LockCmpxchg(rn:, at:) => {
+            .Xchg(rn:, at:) => out.mem(true, 0x87, rn.number, at),
+            .LockCmpxchg(rn:, at:) => {
                 out.byte(0xf0)
                 out.rex(true, rn.number, at.base.number, false)
                 out.opcode2(0xb1)
                 out.indirect(rn.number, at)
             },
-            Inst.Ret => out.byte(0xc3),
-            Inst.Int3 => out.byte(0xcc),
-            Inst.Syscall => out.opcode2(0x05),
-            Inst.MovToFp(size:, rd:, rn:) => {
+            .Ret => out.byte(0xc3),
+            .Int3 => out.byte(0xcc),
+            .Syscall => out.opcode2(0x05),
+            .MovToFp(size:, rd:, rn:) => {
                 out.byte(0x66)
                 out.reg2(size == FloatSize.D, 0x6e, rd.number, rn.number)
             },
-            Inst.MovFromFp(size:, rd:, rn:) => {
+            .MovFromFp(size:, rd:, rn:) => {
                 out.byte(0x66)
                 out.reg2(size == FloatSize.D, 0x7e, rn.number, rd.number)
             },
-            Inst.Float(op:, size:, rd:, rn:) => {
+            .Float(op:, size:, rd:, rn:) => {
                 out.byte(size.prefix())
                 out.reg2(false, op.opcode(), rd.number, rn.number)
             },
-            Inst.Ucomi(size:, rn:, rm:) => {
+            .Ucomi(size:, rn:, rm:) => {
                 if size == FloatSize.D {
                     out.byte(0x66)
                 }
                 out.reg2(false, 0x2e, rn.number, rm.number)
             },
-            Inst.IntToFloat(size:, rd:, rn:) => {
+            .IntToFloat(size:, rd:, rn:) => {
                 out.byte(size.prefix())
                 out.reg2(true, 0x2a, rd.number, rn.number)
             },
-            Inst.FloatToInt(size:, rd:, rn:) => {
+            .FloatToInt(size:, rd:, rn:) => {
                 out.byte(size.prefix())
                 out.reg2(true, 0x2c, rd.number, rn.number)
             },
-            Inst.FloatToFloat(to:, rd:, rn:) => {
+            .FloatToFloat(to:, rd:, rn:) => {
                 // The prefix is of the size it is converted from.
                 out.byte(match to {
-                    FloatSize.S => FloatSize.D.prefix(),
-                    FloatSize.D => FloatSize.S.prefix(),
+                    .S => FloatSize.D.prefix(),
+                    .D => FloatSize.S.prefix(),
                 })
                 out.reg2(false, 0x5a, rd.number, rn.number)
             },

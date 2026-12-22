@@ -12,7 +12,7 @@ use checks.Site
 use code.{Code, Label}
 use collections.id.Id
 use extension.Extension
-use float_bounds.{FloatBounds, Least}
+use float_bounds.FloatBounds
 use frame.RECORD_SIZE
 use link.file.put_u32_at
 use link.relocation.RelocationKind
@@ -90,8 +90,8 @@ fn float_argument(nth: usize) -> FpReg {
 /// What an integer type's sign picks.
 fn by_sign[T](ty: IntType, signed: T, unsigned: T) -> T {
     match ty.signedness() {
-        Signedness.Signed => signed,
-        Signedness.Unsigned => unsigned,
+        .Signed => signed,
+        .Unsigned => unsigned,
     }
 }
 
@@ -115,12 +115,12 @@ impl MacroAssembler for A64Assembler {
             fp: FP,
             hype: convention(heap, StackSlots.Words),
             external: match system {
-                System.Linux => None,
+                .Linux => None,
                 // Each argument on the stack at its own size, aligned to it, as [Apple's arm64
                 // rules](https://developer.apple.com/documentation/xcode/writing-arm64-code-for-apple-platforms#Pass-arguments-to-functions-correctly)
                 // pack them.
-                System.Macos => Some(convention(heap, StackSlots.Packed)),
-                System.Windows => panic("no code is written for Windows on aarch64"),
+                .Macos => Some(convention(heap, StackSlots.Packed)),
+                .Windows => panic("no code is written for Windows on aarch64"),
             },
             result: X0,
             result_second: X1,
@@ -278,8 +278,8 @@ impl MacroAssembler for A64Assembler {
     fn step(self: &mut Self, step: Step, address: Reg, count: Reg, stride: u64) {
         self.mov_imm(STRIDE, stride)
         let op = match step {
-            Step.Forward => MulAddOp.Madd,
-            Step.Back => MulAddOp.Msub,
+            .Forward => MulAddOp.Madd,
+            .Back => MulAddOp.Msub,
         }
         self.push(Inst.MulAdd(op:, rd: address, rn: count, rm: STRIDE, ra: address))
     }
@@ -298,25 +298,25 @@ impl MacroAssembler for A64Assembler {
 
     fn binary(self: &mut Self, op: BinOp, scalar: Scalar, site: Site) {
         match scalar {
-            Scalar.Int(ty) => self.binary_int(op, ty, site.move()),
-            Scalar.Char => self.binary_int(op, CHAR_NUMBER, site.move()),
-            Scalar.Float(ty) => self.binary_float(op, ty),
-            Scalar.Bool => {
+            .Int(ty) => self.binary_int(op, ty, site.move()),
+            .Char => self.binary_int(op, CHAR_NUMBER, site.move()),
+            .Float(ty) => self.binary_float(op, ty),
+            .Bool => {
                 let cond = match op {
-                    BinOp.Eq => Cond.Eq,
-                    BinOp.Ne => Cond.Ne,
+                    .Eq => Cond.Eq,
+                    .Ne => Cond.Ne,
                     _ => panic("no other operator takes a `bool`"),
                 }
                 self.push(cmp(LHS, RHS))
                 self.push(Inst.Cset(rd: LHS, cond:))
             },
-            Scalar.Pointer | Scalar.Unit => { panic("no operator takes an address or nothing") },
+            .Pointer | .Unit => { panic("no operator takes an address or nothing") },
         }
     }
 
     fn unary(self: &mut Self, op: UnOp, scalar: Scalar, mut site: Site) {
-        match (op:, scalar:) {
-            (op: UnOp.Neg, scalar: Scalar.Int(ty)) => {
+        match op, scalar {
+            .Neg, .Int(ty) => {
                 if ty.bits() == 64 {
                     self.arith(BinaryOp.Subs, LHS, ZR, LHS)
                     // As a difference from zero: a signed one overflows, an unsigned one
@@ -328,7 +328,7 @@ impl MacroAssembler for A64Assembler {
                     self.check_fits(ty, &mut site)
                 }
             },
-            (op: UnOp.Not, scalar: Scalar.Int(ty)) => {
+            .Not, .Int(ty) => {
                 self.arith(BinaryOp.Orn, LHS, ZR, LHS)
                 // The bits above an unsigned type's are zero again; a signed one's are still
                 // its sign.
@@ -336,17 +336,17 @@ impl MacroAssembler for A64Assembler {
                     self.push(extend(Extension.Zero, LHS, LHS, ty.bits()))
                 }
             },
-            (op: UnOp.Not, scalar: Scalar.Bool) => {
+            .Not, .Bool => {
                 self.push(cmp_imm(LHS, 0))
                 self.push(Inst.Cset(rd: LHS, cond: Cond.Eq))
             },
-            (op: UnOp.Neg, scalar: Scalar.Float(ty)) => {
+            .Neg, .Float(ty) => {
                 let size = FloatSize.of(ty)
                 self.push(Inst.FmovToFp(size:, rd: V0, rn: LHS))
                 self.push(Inst.Fneg(size:, rd: V0, rn: V0))
                 self.push(Inst.FmovFromFp(size:, rd: LHS, rn: V0))
             },
-            _ => { panic("the operator takes no such scalar") },
+            _, _ => { panic("the operator takes no such scalar") },
         }
     }
 
@@ -356,9 +356,9 @@ impl MacroAssembler for A64Assembler {
 
     fn fits(self: &mut Self, from: NumberType, to: ConvertTy, unfit: Label) {
         let to = match to {
-            ConvertTy.Number(NumberType.Int(ty)) => ty,
-            ConvertTy.Number(NumberType.Float(..)) => { panic("every number is a float's") },
-            ConvertTy.Char => {
+            .Number(.Int(ty)) => ty,
+            .Number(.Float(..)) => { panic("every number is a float's") },
+            .Char => {
                 // Past the last character, as a number below zero is too when read unsigned.
                 self.mov_imm(TEMP, 0x10_ffff)
                 self.push(cmp(LHS, TEMP))
@@ -371,7 +371,7 @@ impl MacroAssembler for A64Assembler {
             },
         }
         match from {
-            NumberType.Int(from) => {
+            .Int(from) => {
                 let is_wide_unsigned = from.bits() == 64 && from.signedness() == Signedness.Unsigned
                 if is_wide_unsigned && to.signedness() == Signedness.Signed {
                     // Past `i64`, which `to` extends like `from` alone below it.
@@ -388,7 +388,7 @@ impl MacroAssembler for A64Assembler {
                     self.branch_if(Cond.Lt, unfit)
                 }
             },
-            NumberType.Float(from) => {
+            .Float(from) => {
                 let size = FloatSize.of(from)
                 self.push(Inst.FmovToFp(size:, rd: V0, rn: LHS))
                 // A NaN is unordered with itself.
@@ -397,8 +397,8 @@ impl MacroAssembler for A64Assembler {
                 let bounds = FloatBounds.new(from, to)
                 self.branch_past(size, bounds.end, Cond.Ge, unfit)
                 match bounds.least {
-                    Least.Included(bits) => self.branch_past(size, bits, Cond.Mi, unfit),
-                    Least.Excluded(bits) => self.branch_past(size, bits, Cond.Ls, unfit),
+                    .Included(bits) => self.branch_past(size, bits, Cond.Mi, unfit),
+                    .Excluded(bits) => self.branch_past(size, bits, Cond.Ls, unfit),
                 }
             },
         }
@@ -669,7 +669,7 @@ impl A64Assembler {
         let is_signed = ty.signedness() == Signedness.Signed
         let is_full = ty.bits() == 64
         match op {
-            BinOp.Add => {
+            .Add => {
                 if is_full {
                     // The flags say whether 64 bits held the result: the overflow of a signed
                     // one, the carry of an unsigned sum and the borrow of an unsigned
@@ -682,7 +682,7 @@ impl A64Assembler {
                     self.check_fits(ty, &mut site)
                 }
             },
-            BinOp.Sub => {
+            .Sub => {
                 if is_full {
                     self.arith(BinaryOp.Subs, LHS, LHS, RHS)
                     let cond = by_sign(ty, Cond.Vs, Cond.Lo)
@@ -692,7 +692,7 @@ impl A64Assembler {
                     self.check_fits(ty, &mut site)
                 }
             },
-            BinOp.Mul => {
+            .Mul => {
                 // The product has 128 bits: the high half must be what extends the low one.
                 self.push(Inst.MulAdd(op: MulAddOp.Madd, rd: TEMP, rn: LHS, rm: RHS, ra: ZR))
                 if is_signed {
@@ -709,7 +709,7 @@ impl A64Assembler {
                     self.check_fits(ty, &mut site)
                 }
             },
-            BinOp.Div | BinOp.Rem => {
+            .Div | .Rem => {
                 self.push(cmp_imm(RHS, 0))
                 self.check(Cond.Eq, PanicKind.DivisionByZero, &mut site)
                 let divide = by_sign(ty, BinaryOp.Sdiv, BinaryOp.Udiv)
@@ -732,7 +732,7 @@ impl A64Assembler {
                     }
                 }
             },
-            BinOp.Shl | BinOp.Shr => {
+            .Shl | .Shr => {
                 // A count below zero is, read without its sign, past every width.
                 self.push(cmp_imm(RHS, ty.bits()))
                 self.check(Cond.Hs, PanicKind.Overflow, &mut site)
@@ -745,27 +745,27 @@ impl A64Assembler {
                 }
             },
             // The low 64 bits of the result are the 64 bits' own, then the type's.
-            BinOp.AddWrapping => {
+            .AddWrapping => {
                 self.arith(BinaryOp.Add, LHS, LHS, RHS)
                 self.narrow(ty)
             },
-            BinOp.SubWrapping => {
+            .SubWrapping => {
                 self.arith(BinaryOp.Sub, LHS, LHS, RHS)
                 self.narrow(ty)
             },
-            BinOp.MulWrapping => {
+            .MulWrapping => {
                 self.push(Inst.MulAdd(op: MulAddOp.Madd, rd: LHS, rn: LHS, rm: RHS, ra: ZR))
                 self.narrow(ty)
             },
-            BinOp.BitAnd => self.arith(BinaryOp.And, LHS, LHS, RHS),
-            BinOp.BitXor => self.arith(BinaryOp.Eor, LHS, LHS, RHS),
-            BinOp.BitOr => self.arith(BinaryOp.Orr, LHS, LHS, RHS),
-            BinOp.Eq => self.compare(Cond.Eq),
-            BinOp.Ne => self.compare(Cond.Ne),
-            BinOp.Lt => self.compare(by_sign(ty, Cond.Lt, Cond.Lo)),
-            BinOp.Le => self.compare(by_sign(ty, Cond.Le, Cond.Ls)),
-            BinOp.Gt => self.compare(by_sign(ty, Cond.Gt, Cond.Hi)),
-            BinOp.Ge => self.compare(by_sign(ty, Cond.Ge, Cond.Hs)),
+            .BitAnd => self.arith(BinaryOp.And, LHS, LHS, RHS),
+            .BitXor => self.arith(BinaryOp.Eor, LHS, LHS, RHS),
+            .BitOr => self.arith(BinaryOp.Orr, LHS, LHS, RHS),
+            .Eq => self.compare(Cond.Eq),
+            .Ne => self.compare(Cond.Ne),
+            .Lt => self.compare(by_sign(ty, Cond.Lt, Cond.Lo)),
+            .Le => self.compare(by_sign(ty, Cond.Le, Cond.Ls)),
+            .Gt => self.compare(by_sign(ty, Cond.Gt, Cond.Hi)),
+            .Ge => self.compare(by_sign(ty, Cond.Ge, Cond.Hs)),
         }
     }
 
@@ -775,19 +775,19 @@ impl A64Assembler {
         self.push(Inst.FmovToFp(size:, rd: V0, rn: LHS))
         self.push(Inst.FmovToFp(size:, rd: V1, rn: RHS))
         let op = match op {
-            BinOp.Add => FloatOp.Add,
-            BinOp.Sub => FloatOp.Sub,
-            BinOp.Mul => FloatOp.Mul,
-            BinOp.Div => FloatOp.Div,
+            .Add => FloatOp.Add,
+            .Sub => FloatOp.Sub,
+            .Mul => FloatOp.Mul,
+            .Div => FloatOp.Div,
             _ => {
                 // The conditions that are false of a comparison with a NaN, but `!=`.
                 let cond = match op {
-                    BinOp.Eq => Cond.Eq,
-                    BinOp.Ne => Cond.Ne,
-                    BinOp.Lt => Cond.Mi,
-                    BinOp.Le => Cond.Ls,
-                    BinOp.Gt => Cond.Gt,
-                    BinOp.Ge => Cond.Ge,
+                    .Eq => Cond.Eq,
+                    .Ne => Cond.Ne,
+                    .Lt => Cond.Mi,
+                    .Le => Cond.Ls,
+                    .Gt => Cond.Gt,
+                    .Ge => Cond.Ge,
                     _ => panic("no other operator takes a float"),
                 }
                 self.push(Inst.Fcmp(size:, rn: V0, rm: V1))

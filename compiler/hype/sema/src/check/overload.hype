@@ -1,7 +1,6 @@
 //! Operators on a type of the program: each the call of the function of the library's trait
 //! that the operator stands for, its lang item. A number's, a `char`'s and a `bool`'s stay the compiler's.
 
-use check
 use check.{Change, Checker, Expect}
 use check.call.declared
 use check.fit.{given, held_to}
@@ -9,7 +8,7 @@ use check.place.{changeable, place}
 use check.traits.oblige
 use collections.id.Id
 use hir.{Borrow, Expr}
-use program.def.{Def, Parent}
+use program.def.Def
 use program.error.{LangUse, SemaError}
 use program.lang.LangItem
 use program.lang_operator.{LangOperator, OperatorMethod}
@@ -32,13 +31,8 @@ use value.bin_op.BinOp
 /// a number literal's whose type is not known yet, and one reported or never reached.
 pub fn is_builtin_operand(checker: &Checker, ty: Id[TyKind]) -> bool {
     match checker.kind(ty) {
-        TyKind.Int(..) |
-        TyKind.Float(..) |
-        TyKind.Bool |
-        TyKind.Char |
-        TyKind.NeverTy |
-        TyKind.Error => true,
-        TyKind.Infer(var) => var.kind != VarKind.Any,
+        .Int(..) | .Float(..) | .Bool | .Char | .NeverTy | .Error => true,
+        .Infer(var) => var.kind != VarKind.Any,
         _ => false,
     }
 }
@@ -81,8 +75,8 @@ pub fn mixed_operator(
     let left = checker.resolved(left)
     let right = checker.resolved(right)
     if (is_builtin_operand(checker, right) ||
-        checker.kind(right) is TyKind.Infer(..) ||
-        !(checker.kind(left) is TyKind.Int(..) | TyKind.Float(..))) {
+        checker.kind(right) is .Infer(..) ||
+        !(checker.kind(left) is .Int(..) | .Float(..))) {
         return None
     }
     let OperatorMethod(item:, name: method) = operator.method()?
@@ -183,7 +177,7 @@ pub fn index_trait(checker: &mut Checker, base: Id[Expr], arg: NodeId, node: Nod
     let call = lang_call(checker, def, &args, &[lent, index], node)
     let ty = checker.ty(call)
     match checker.kind(ty) {
-        TyKind.Ref(pointee:, ..) => checker.push(Expr.Deref(call), pointee, node),
+        .Ref(pointee:, ..) => checker.push(Expr.Deref(call), pointee, node),
         // What is wrong with the library's `Index` is reported.
         _ => checker.error_expr(node),
     }
@@ -194,7 +188,7 @@ pub fn index_trait(checker: &mut Checker, base: Id[Expr], arg: NodeId, node: Nod
 /// `&mut`, and returns that place; `None` where `call` is no such call.
 pub fn lent_mut(checker: &mut Checker, call: Id[Expr]) -> Option[Id[Expr]] {
     let (callee:, generics:, args:) = match checker.exprs[call] {
-        Expr.Call(callee:, generics:, args:) => (callee:, generics:, args:),
+        .Call(callee:, generics:, args:) => (callee:, generics:, args:),
         _ => { return None },
     }
     let is_box = Some(callee) == checker.names.program.lang.get(LangItem.BoxGet)
@@ -202,7 +196,7 @@ pub fn lent_mut(checker: &mut Checker, call: Id[Expr]) -> Option[Id[Expr]] {
         return None
     }
     let base = match checker.exprs[checker.lists.get(args)[0]] {
-        Expr.Ref(place: base, ..) => base,
+        .Ref(place: base, ..) => base,
         _ => { panic("what is indexed, or the `Box`, is lent to the call") },
     }
     let lent = checker.lists.get(args)[0]
@@ -233,10 +227,10 @@ pub fn lent_mut(checker: &mut Checker, call: Id[Expr]) -> Option[Id[Expr]] {
 fn rhs_hint(checker: &Checker, method: Id[Def], ty: Id[TyKind]) -> Expect {
     let program = &*checker.names.program
     let trait_def = match program.defs[method].parent {
-        Parent.Trait(trait_def) => trait_def,
+        .Trait(trait_def) => trait_def,
         _ => { panic("an operator calls a trait's function") },
     }
-    if checker.kind(ty) is TyKind.Param(..) | TyKind.Assoc(..) {
+    if checker.kind(ty) is .Param(..) | .Assoc(..) {
         return Expect.Anything
     }
     mut stated: Option[TraitRef] = None
@@ -250,11 +244,7 @@ fn rhs_hint(checker: &Checker, method: Id[Def], ty: Id[TyKind]) -> Expect {
     }
     let header = stated else { return Expect.Anything }
     match program.args.get(header.args).get(1) {
-        Some(Arg.Ty(stated)) => if is_concrete(program, *stated) {
-            Expect.Ty(*stated)
-        } else {
-            Expect.Anything
-        },
+        Some(.Ty(stated)) if is_concrete(program, *stated) => { Expect.Ty(*stated) },
         _ => Expect.Anything,
     }
 }

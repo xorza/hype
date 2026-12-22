@@ -1,0 +1,9 @@
+fn a() { match { x => 1 } }
+fn b() { match a, { x => 1 } }
+fn c() { match a { x, => 1 } }
+fn d() { match a { x if => 1 } }
+fn e() { match a { x if let Some(y) = x => 1, z => 2 } }
+fn f() { match a { x if y { 1 } } }
+fn g() { match a { . => 1 } }
+fn h() { match a { if x => 1 } }
+fn i() { }

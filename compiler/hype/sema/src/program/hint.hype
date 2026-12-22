@@ -32,7 +32,7 @@ pub fn hint(program: &Program, file: Id[SourceFile], attribute: NodeId) -> Optio
 pub fn bare_marker(program: &Program, file: Id[SourceFile], attribute: NodeId) -> Option[&Str] {
     let ast = &program.asts[file]
     let value = match ast.node(attribute) {
-        Node.Attribute(value) => value,
+        .Attribute(value) => value,
         _ => { panic("a marker's node is its attribute") },
     }
     let text = program.files[file].text()

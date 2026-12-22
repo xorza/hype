@@ -7,7 +7,6 @@ use program.def.{Def, DefKind}
 use program.deprecated.{is_deprecated, read_deprecated}
 use program.error.SemaError
 use program.field.Field
-use program.generic_param.GenericKind
 use program.impl_block.Owner
 use program.lang.LangItem
 use program.layout_marker.LayoutMarker
@@ -18,7 +17,7 @@ use program.must_close.MustClose
 use program.ownership.find_must_close
 use program.regions.{find_adt_regions, find_held_params}
 use program.reported.Reported
-use program.ty.{Arg, TyKind}
+use program.ty.TyKind
 use program.variant.Variant
 use resolve.{Resolver, Visit}
 use resolve.derived.declared_members
@@ -31,19 +30,21 @@ use std.iter.Iterator
 use std.mem.replace
 use std.panic.panic
 use std.vec.Vec
-use syntax.node.{Node, NodeId, NodeList, Visibility}
+use syntax.node.{NodeId, NodeList, Visibility}
 
 /// Reads the fields of every struct and the variants of every enum, reports each that
 /// holds itself; then finds which are must-close and which hold a reference. Gives the
 /// structs and the enums of no parameters whose fields are read, each after those it holds.
 pub fn structs(resolver: &mut Resolver) -> Vec[Id[Def]] {
     resolver.program.derived = BitSet.new(resolver.program.heap, resolver.program.defs.len())
+    let count = resolver.program.defs.len()
+    resolver.program.non_exhaustive = BitSet.new(resolver.program.heap, count)
     for def in resolver.program.defs.ids() {
         match resolver.program.defs[def].kind {
-            DefKind.Struct => {
+            .Struct => {
                 let _fields = struct_fields(resolver, def)
             },
-            DefKind.Enum => {
+            .Enum => {
                 let _variants = enum_variants(resolver, def)
             },
             _ => { },
@@ -59,7 +60,7 @@ pub fn structs(resolver: &mut Resolver) -> Vec[Id[Def]] {
         for nth in 0..resolver.program.generics[def].len() {
             let param = resolver.program.generic_params[start + nth]
             match param.kind {
-                GenericKind.Ty(default: Some(_), ..) => { default_ty(resolver, def, nth).drop() },
+                .Ty(default: Some(_), ..) => { default_ty(resolver, def, nth).drop() },
                 _ => { },
             }
         }
@@ -76,7 +77,7 @@ pub fn structs(resolver: &mut Resolver) -> Vec[Id[Def]] {
 /// The fields of a struct, as a run of the program's, read once.
 pub fn struct_fields(resolver: &mut Resolver, def: Id[Def]) -> Result[Run, Reported] {
     match &resolver.program.struct_fields[def] {
-        Lazy.Done(fields) => { return *fields },
+        .Done(fields) => { return *fields },
         _ => { },
     }
     let fields = resolver.away(|resolver| {
@@ -90,7 +91,7 @@ pub fn struct_fields(resolver: &mut Resolver, def: Id[Def]) -> Result[Run, Repor
 /// The variants of an enum, as a run of the program's, read once.
 pub fn enum_variants(resolver: &mut Resolver, def: Id[Def]) -> Result[Run, Reported] {
     match &resolver.program.enum_variants[def] {
-        Lazy.Done(variants) => { return *variants },
+        .Done(variants) => { return *variants },
         _ => { },
     }
     let variants = resolver.away(|resolver| {
@@ -117,25 +118,31 @@ fn markers(resolver: &mut Resolver, def: Id[Def], attributes: NodeList) -> Resul
         let ast = &resolver.program.asts[file]
         let text = resolver.program.files[file].text()
         let error = match LayoutMarker.read(ast, text, attribute) {
-            LayoutMarker.C => if resolver.program.defs[def].kind == DefKind.Struct {
+            .C => if resolver.program.defs[def].kind == DefKind.Struct {
                 continue
             } else {
                 Some(SemaError.LayoutOfEnum(resolver.at(attribute)))
             },
-            LayoutMarker.Malformed => Some(SemaError.LayoutMarker(resolver.at(attribute))),
-            LayoutMarker.Other => None,
+            .Malformed => Some(SemaError.LayoutMarker(resolver.at(attribute))),
+            .Other => None,
         }
         if error is Some(error) {
             result = Err(resolver.error(error))
-        } else {
-            if is_marker(resolver, attribute, "must_close") {
-                resolver.program.must_close.insert(def, MustClose.Marked).drop()
+        } else if is_marker(resolver, attribute, "must_close") {
+            resolver.program.must_close.insert(def, MustClose.Marked).drop()
+        } else if is_marker(resolver, attribute, "non_exhaustive") {
+            let Def(kind:, visibility:, ..) = resolver.program.defs[def]
+            if kind == DefKind.Enum && visibility == Visibility.Public {
+                resolver.program.non_exhaustive.insert(def)
             } else {
-                let of = resolver.program.defs[def].node
-                result = match own_marker(resolver, def, of, attribute) {
-                    Ok(_) => result,
-                    Err(reported) => Err(reported),
-                }
+                let at = resolver.at(attribute)
+                result = Err(resolver.error(SemaError.NonExhaustiveMarker(at)))
+            }
+        } else {
+            let of = resolver.program.defs[def].node
+            result = match own_marker(resolver, def, of, attribute) {
+                Ok(_) => result,
+                Err(reported) => Err(reported),
             }
         }
     }
@@ -144,7 +151,7 @@ fn markers(resolver: &mut Resolver, def: Id[Def], attributes: NodeList) -> Resul
 
 fn read_fields(resolver: &mut Resolver, def: Id[Def]) -> Result[Run, Reported] {
     let (attributes:, members:) = match resolver.node(resolver.program.defs[def].node) {
-        Node.Struct(attributes:, members:, ..) => (attributes:, members:),
+        .Struct(attributes:, members:, ..) => (attributes:, members:),
         _ => { panic("a struct's node is its declaration") },
     }
     // What the fields mean is not known under another marker.
@@ -154,7 +161,7 @@ fn read_fields(resolver: &mut Resolver, def: Id[Def]) -> Result[Run, Reported] {
     for nth in 0..members.len() {
         is_derived = {
             let member = resolver.nth(members, nth)
-            if resolver.node(member) is Node.Comptime(..) { Some(member) } else { None }
+            if resolver.node(member) is .Comptime(..) { Some(member) } else { None }
         }
         if is_derived.is_some() {
             break
@@ -177,7 +184,7 @@ fn read_fields(resolver: &mut Resolver, def: Id[Def]) -> Result[Run, Reported] {
             let field = resolver.fields[nth]
             if !is_c_field(resolver, field.ty) {
                 let ty = match resolver.node(field.node) {
-                    Node.FieldDecl(ty:, ..) => ty,
+                    .FieldDecl(ty:, ..) => ty,
                     _ => { panic("a field's node is its declaration") },
                 }
                 let at = resolver.at(ty)
@@ -211,9 +218,9 @@ pub fn each_member(
 /// pointer, an array of them or a struct marked `@layout(c)`.
 fn is_c_field(resolver: &Resolver, ty: Id[TyKind]) -> bool {
     match resolver.program.types[ty] {
-        TyKind.Bool | TyKind.Int(..) | TyKind.Float(..) | TyKind.Ptr(..) | TyKind.Error => true,
-        TyKind.ArrayTy(elem:, ..) => is_c_field(resolver, elem),
-        TyKind.Adt(def:, ..) => has_c_layout(resolver.program, def),
+        .Bool | .Int(..) | .Float(..) | .Ptr(..) | .Error => true,
+        .ArrayTy(elem:, ..) => is_c_field(resolver, elem),
+        .Adt(def:, ..) => has_c_layout(resolver.program, def),
         _ => false,
     }
 }
@@ -221,7 +228,7 @@ fn is_c_field(resolver: &Resolver, ty: Id[TyKind]) -> bool {
 /// Reads an enum's variants and their fields, which are seen wherever the enum is.
 fn read_variants(resolver: &mut Resolver, def: Id[Def]) -> Result[Run, Reported] {
     let (attributes:, variants:) = match resolver.node(resolver.program.defs[def].node) {
-        Node.Enum(attributes:, variants:, ..) => (attributes:, variants:),
+        .Enum(attributes:, variants:, ..) => (attributes:, variants:),
         _ => { panic("an enum's node is its declaration") },
     }
     let markers = markers(resolver, def, attributes)
@@ -266,7 +273,7 @@ pub fn variant(
     visibility: Visibility,
 ) -> Result[Variant, Reported] {
     let (attributes:, name:, fields:) = match resolver.node(node) {
-        Node.Variant(attributes:, name:, fields:, ..) => (attributes:, name:, fields:),
+        .Variant(attributes:, name:, fields:, ..) => (attributes:, name:, fields:),
         _ => { panic("an enum's variants are variants") },
     }
     member_markers(resolver, owner, node, attributes)?
@@ -287,7 +294,7 @@ pub fn variant(
     if resolver.program.variant_indices.get(&MemberKey(def: owner, name: symbol)) is Some(first) {
         let first = resolver.variants[*first].node
         let first = match resolver.node(first) {
-            Node.Variant(name: first, ..) => first,
+            .Variant(name: first, ..) => first,
             _ => { panic("a variant's node is its declaration") },
         }
         let at = resolver.at_token(name)
@@ -306,7 +313,7 @@ pub fn variant(
     for nth in 0..fields.len() {
         let member = resolver.nth(fields, nth)
         let (attributes:, written:, field_name:, ty:) = match resolver.node(member) {
-            Node.FieldDecl(attributes:, visibility: written, name: field_name, ty:, ..) => (
+            .FieldDecl(attributes:, visibility: written, name: field_name, ty:, ..) => (
                 attributes:,
                 written:,
                 field_name:,
@@ -330,7 +337,7 @@ pub fn variant(
             continue
         }
         match resolver.node(field_name) {
-            Node.Name => { },
+            .Name => { },
             _ => {
                 result = Err(resolver.unsupported(field_name))
                 continue
@@ -360,7 +367,7 @@ pub fn variant(
         }
         if first is Some(first) {
             let first = match resolver.node(first) {
-                Node.FieldDecl(name: first, ..) => first,
+                .FieldDecl(name: first, ..) => first,
                 _ => { panic("a field's node is its declaration") },
             }
             let at = resolver.at_token(token)
@@ -385,7 +392,7 @@ pub fn variant(
 /// Reads one member of a struct, the next of `self.fields`.
 pub fn field(resolver: &mut Resolver, owner: Id[Def], member: NodeId) -> Result[Field, Reported] {
     let (attributes:, visibility:, name:, ty:) = match resolver.node(member) {
-        Node.FieldDecl(attributes:, visibility:, name:, ty:, ..) => (
+        .FieldDecl(attributes:, visibility:, name:, ty:, ..) => (
             attributes:,
             visibility:,
             name:,
@@ -395,7 +402,7 @@ pub fn field(resolver: &mut Resolver, owner: Id[Def], member: NodeId) -> Result[
     }
     member_markers(resolver, owner, member, attributes)?
     match resolver.node(name) {
-        Node.Name => { },
+        .Name => { },
         _ => { fail resolver.unsupported(name) },
     }
     let token = resolver.first_token(name)
@@ -406,7 +413,7 @@ pub fn field(resolver: &mut Resolver, owner: Id[Def], member: NodeId) -> Result[
     // field is looked up in a struct whose fields were read.
     if resolver.program.field_indices.get(&MemberKey(def: owner, name: symbol)) is Some(first) {
         let first = match resolver.node(resolver.fields[*first].node) {
-            Node.FieldDecl(name: first, ..) => first,
+            .FieldDecl(name: first, ..) => first,
             _ => { panic("a field's node is its declaration") },
         }
         let at = resolver.at_token(token)
@@ -464,16 +471,16 @@ pub fn stored_ty(
 fn names_fmt(resolver: &Resolver, ty: Id[TyKind]) -> bool {
     let program = &*resolver.program
     match program.types[ty] {
-        TyKind.Adt(def:, args:) => {
+        .Adt(def:, args:) => {
             program.lang.get(LangItem.FmtTy) == Some(def) ||
                 program.args.get(args).iter().any(|arg| match *arg {
-                    Arg.Ty(ty) => names_fmt(resolver, ty),
+                    .Ty(ty) => names_fmt(resolver, ty),
                     _ => false,
                 })
         },
-        TyKind.Ref(pointee:, ..) | TyKind.Ptr(pointee:, ..) => names_fmt(resolver, pointee),
-        TyKind.Slice(elem) | TyKind.ArrayTy(elem:, ..) => names_fmt(resolver, elem),
-        TyKind.Tuple(fields) => program.tuples
+        .Ref(pointee:, ..) | .Ptr(pointee:, ..) => names_fmt(resolver, pointee),
+        .Slice(elem) | .ArrayTy(elem:, ..) => names_fmt(resolver, elem),
+        .Tuple(fields) => program.tuples
             .get(fields)
             .iter()
             .any(|field| names_fmt(resolver, field.ty)),
@@ -516,19 +523,13 @@ fn nest(resolver: &mut Resolver) -> Vec[Id[Def]] {
             stack[top].edges = Run.new(rest.start() + 1, rest.end())
             let (field:, def: inner) = edges[rest.start()]
             match visits[inner.index()] {
-                Visit.Unseen => open(
-                    resolver,
-                    inner,
-                    visits.as_mut_slice(),
-                    &mut stack,
-                    &mut edges,
-                ),
+                .Unseen => open(resolver, inner, visits.as_mut_slice(), &mut stack, &mut edges),
                 // A field whose type already closed a circle holds nothing more.
-                Visit.Open => if resolver.program.types[resolver.program.fields[field].ty] !=
+                .Open => if resolver.program.types[resolver.program.fields[field].ty] !=
                         TyKind.Error {
                     resolver.enter(resolver.program.defs[def].module)
                     let ty = match resolver.node(resolver.program.fields[field].node) {
-                        Node.FieldDecl(ty:, ..) => ty,
+                        .FieldDecl(ty:, ..) => ty,
                         _ => { panic("a field's node is its declaration") },
                     }
                     let at = resolver.at(ty)
@@ -536,7 +537,7 @@ fn nest(resolver: &mut Resolver) -> Vec[Id[Def]] {
                     let error = resolver.intern(TyKind.Error)
                     resolver.program.fields[field].ty = error
                 } else { },
-                Visit.Done => { },
+                .Done => { },
             }
         }
     }
@@ -574,13 +575,13 @@ pub fn held(
     edges: &mut Vec[(field: usize, def: Id[Def])],
 ) {
     match resolver.program.types[ty] {
-        TyKind.Adt(def:, args:) => {
+        .Adt(def:, args:) => {
             edges.push((field:, def:))
             let start = resolver.program.generics[def].start()
             for nth in 0..resolver.program.args.get(args).len() {
                 let arg = resolver.program.args.get(args)[nth]
                 match arg {
-                    Arg.Ty(arg) => {
+                    .Ty(arg) => {
                         if resolver.program.generic_params[start + nth].held.by_value {
                             held(resolver, field, arg, edges)
                         }
@@ -589,12 +590,12 @@ pub fn held(
                 }
             }
         },
-        TyKind.Tuple(fields) => {
+        .Tuple(fields) => {
             for inner in resolver.program.tuples.get(fields) {
                 held(resolver, field, inner.ty, edges)
             }
         },
-        TyKind.ArrayTy(elem:, ..) => held(resolver, field, elem, edges),
+        .ArrayTy(elem:, ..) => held(resolver, field, elem, edges),
         _ => { },
     }
 }

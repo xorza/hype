@@ -114,8 +114,8 @@ impl Show for ThreadMarks {
 impl ThreadMarks {
     pub fn has(self: Self, which: ThreadTrait) -> bool {
         match which {
-            ThreadTrait.Send => self.is_send,
-            ThreadTrait.Sync => self.is_sync,
+            .Send => self.is_send,
+            .Sync => self.is_sync,
         }
     }
 

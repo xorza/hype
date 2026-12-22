@@ -51,16 +51,16 @@ impl IntType {
     /// The bits of a value: 64 for `isize` and `usize`, as every target is 64-bit.
     pub fn bits(self: Self) -> u64 {
         match self {
-            IntType.Bits(width:, ..) => width.bits(),
-            IntType.Isize | IntType.Usize => BITS_MAX,
+            .Bits(width:, ..) => width.bits(),
+            .Isize | .Usize => BITS_MAX,
         }
     }
 
     pub fn signedness(self: Self) -> Signedness {
         match self {
-            IntType.Bits(signedness:, ..) => signedness,
-            IntType.Isize => Signedness.Signed,
-            IntType.Usize => Signedness.Unsigned,
+            .Bits(signedness:, ..) => signedness,
+            .Isize => Signedness.Signed,
+            .Usize => Signedness.Unsigned,
         }
     }
 }
@@ -69,15 +69,15 @@ impl IntType {
 impl Show for IntType {
     fn show(self: &Self, out: &mut Writer) {
         match self {
-            IntType.Bits(signedness:, width:) => {
+            .Bits(signedness:, width:) => {
                 let letter = match signedness {
-                    Signedness.Signed => 'i',
-                    Signedness.Unsigned => 'u',
+                    .Signed => 'i',
+                    .Unsigned => 'u',
                 }
                 out.write("${letter}${width.bits()}")
             },
-            IntType.Isize => out.put("isize"),
-            IntType.Usize => out.put("usize"),
+            .Isize => out.put("isize"),
+            .Usize => out.put("usize"),
         }
     }
 }
@@ -85,8 +85,8 @@ impl Show for IntType {
 impl Show for FloatType {
     fn show(self: &Self, out: &mut Writer) {
         out.put(match self {
-            FloatType.F32 => "f32",
-            FloatType.F64 => "f64",
+            .F32 => "f32",
+            .F64 => "f64",
         })
     }
 }
@@ -94,8 +94,8 @@ impl Show for FloatType {
 impl Show for NumberType {
     fn show(self: &Self, out: &mut Writer) {
         match self {
-            NumberType.Int(ty) => ty.show(out),
-            NumberType.Float(ty) => ty.show(out),
+            .Int(ty) => ty.show(out),
+            .Float(ty) => ty.show(out),
         }
     }
 }

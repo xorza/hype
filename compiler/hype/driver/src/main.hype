@@ -5,7 +5,7 @@ use asked
 use collections.id.Id
 use collections.table.Table
 use command
-use command.{Command, Dump, USAGE}
+use command.{Dump, USAGE}
 use executable
 use executable.DebugInfo
 use format_run.{format_input, format_packages}
@@ -50,31 +50,31 @@ fn main(heap: Heap) -> u8
         },
     }
     match command.parse(&args[1..args.len()]) {
-        Ok(Command.Check(package:, target:, dump:)) => {
+        Ok(.Check(package:, target:, dump:)) => {
             check(heap, package, target.unwrap_or(host(heap)), dump)
         },
-        Ok(Command.Build(package:, target:, output:, debug_info:)) => {
+        Ok(.Build(package:, target:, output:, debug_info:)) => {
             build(heap, package, target.unwrap_or(host(heap)), output, debug_info)
         },
-        Ok(Command.Run(package:, args:)) => run(heap, package, args),
-        Ok(Command.Test(package:, only:, jobs:)) => test(heap, package, only, jobs),
-        Ok(Command.Format(package:, mode:)) => {
+        Ok(.Run(package:, args:)) => run(heap, package, args),
+        Ok(.Test(package:, only:, jobs:)) => test(heap, package, only, jobs),
+        Ok(.Format(package:, mode:)) => {
             match format_packages(heap, package, mode) {
                 Ok(is_well) => if is_well { 0 } else { FAILURE },
                 Err(error) => not_read(heap, &error),
             }
         },
-        Ok(Command.FormatInput) => {
+        Ok(.FormatInput) => {
             match format_input(heap) {
                 Ok(is_well) => if is_well { 0 } else { FAILURE },
                 Err(error) => not_read(heap, &error),
             }
         },
-        Ok(Command.Help) => {
+        Ok(.Help) => {
             print_all(USAGE)
             0
         },
-        Ok(Command.Syntax(files:, is_manifest:)) => syntax(heap, files, is_manifest),
+        Ok(.Syntax(files:, is_manifest:)) => syntax(heap, files, is_manifest),
         Err(error) => {
             tell(String.from(heap, "error: ${error}\n\n").as_str())
             tell(USAGE)

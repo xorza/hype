@@ -1,10 +1,10 @@
 use formatter.Formatter
 use formatter.expression.{argument, arm, field_value, value}
-use formatter.item.{generic_param, item, member, param, variant}
+use formatter.item.{generic_param, member, param, variant}
 use layout.{GroupKind, Mark, Op}
 use std.cmp.Eq
 use std.marker.Copy
-use syntax.node.{Node, NodeId, NodeList}
+use syntax.node.{NodeId, NodeList}
 use syntax.token.TokenKind
 
 /// How a list's items stand between its brackets.
@@ -36,17 +36,17 @@ pub struct List {
 /// Writes an item of a list, and gives its tail.
 fn one(f: &mut Formatter, of: Items, id: NodeId) -> Option[Mark] {
     match of {
-        Items.Argument => argument(f, id),
-        Items.Arm => arm(f, id),
-        Items.FieldValue => field_value(f, id),
-        Items.GenericParam => generic_param(f, id),
-        Items.Member => member(f, id),
-        Items.Param => param(f, id),
-        Items.UsedName => {
+        .Argument => argument(f, id),
+        .Arm => arm(f, id),
+        .FieldValue => field_value(f, id),
+        .GenericParam => generic_param(f, id),
+        .Member => member(f, id),
+        .Param => param(f, id),
+        .UsedName => {
             value(f, id)
             None
         },
-        Items.Variant => variant(f, id),
+        .Variant => variant(f, id),
     }
 }
 
@@ -84,7 +84,7 @@ pub fn comma_items(
     start_list(f, brackets)
     for nth in 0..items.len() {
         tail = one(f, of, items[nth])
-        is_comptime = f.node(items[nth]) is Node.Comptime(..)
+        is_comptime = f.node(items[nth]) is .Comptime(..)
         let is_last = nth + 1 == items.len()
         if is_last || is_comptime {
             if !is_comptime {
@@ -127,9 +127,9 @@ pub fn start_list(f: &mut Formatter, brackets: Brackets) {
 pub fn between(f: &mut Formatter, brackets: Brackets) {
     f.trailing()
     match brackets {
-        Brackets.Tight => f.line(true),
-        Brackets.Filled => f.layout.push(if f.is_in_subst { Op.Space } else { Op.Fill }),
-        Brackets.Braces | Brackets.Lines => list_line(f, brackets, f.gap.is_blank_next()),
+        .Tight => f.line(true),
+        .Filled => f.layout.push(if f.is_in_subst { Op.Space } else { Op.Fill }),
+        .Braces | .Lines => list_line(f, brackets, f.gap.is_blank_next()),
     }
 }
 

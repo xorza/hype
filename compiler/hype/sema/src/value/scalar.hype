@@ -49,24 +49,24 @@ impl Scalar {
     /// How many bytes it is stored in.
     pub fn size(self: Self) -> u64 {
         match self {
-            Scalar.Bool => BOOL.size,
-            Scalar.Char => CHAR.size,
-            Scalar.Int(ty) => Layout.int(ty).size,
-            Scalar.Float(ty) => Layout.float(ty).size,
-            Scalar.Pointer => POINTER.size,
-            Scalar.Unit => 0,
+            .Bool => BOOL.size,
+            .Char => CHAR.size,
+            .Int(ty) => Layout.int(ty).size,
+            .Float(ty) => Layout.float(ty).size,
+            .Pointer => POINTER.size,
+            .Unit => 0,
         }
     }
 
     /// The value the bits are. An address is no value: where it points is the machine's.
     pub fn value(self: Self, bits: u64) -> Value {
         match self {
-            Scalar.Bool => Value.Bool(bits != 0),
-            Scalar.Char => Value.Char(char_of(bits) else { panic("a `char` holds a character") }),
-            Scalar.Int(ty) => Value.Int(ty:, bits:),
-            Scalar.Float(ty) => Value.Float(ty:, bits:),
-            Scalar.Unit => Value.Unit,
-            Scalar.Pointer => panic("an address is no value"),
+            .Bool => Value.Bool(bits != 0),
+            .Char => Value.Char(char_of(bits) else { panic("a `char` holds a character") }),
+            .Int(ty) => Value.Int(ty:, bits:),
+            .Float(ty) => Value.Float(ty:, bits:),
+            .Unit => Value.Unit,
+            .Pointer => panic("an address is no value"),
         }
     }
 }
@@ -74,28 +74,24 @@ impl Scalar {
 /// What its bits stand for. A text is no scalar: it is where the program holds it.
 pub fn scalar_of(value: Value) -> Scalar {
     match value {
-        Value.Int(ty:, ..) => Scalar.Int(ty),
-        Value.Float(ty:, ..) => Scalar.Float(ty),
-        Value.Bool(..) => Scalar.Bool,
-        Value.Char(..) => Scalar.Char,
-        Value.Unit => Scalar.Unit,
-        Value.Text(..) => panic("a text is no scalar"),
-        Value.Param(..) | Value.Infer(..) => {
-            panic("a parameter is a value of an instance alone")
-        },
+        .Int(ty:, ..) => Scalar.Int(ty),
+        .Float(ty:, ..) => Scalar.Float(ty),
+        .Bool(..) => Scalar.Bool,
+        .Char(..) => Scalar.Char,
+        .Unit => Scalar.Unit,
+        .Text(..) => panic("a text is no scalar"),
+        .Param(..) | .Infer(..) => { panic("a parameter is a value of an instance alone") },
     }
 }
 
 /// Its bits, as a register holds them.
 pub fn bits_of(value: Value) -> u64 {
     match value {
-        Value.Int(bits:, ..) | Value.Float(bits:, ..) => bits,
-        Value.Bool(value) => bit(value),
-        Value.Char(value) => u64.from(u32.from(value)),
-        Value.Unit => 0,
-        Value.Text(..) => panic("a text is no scalar"),
-        Value.Param(..) | Value.Infer(..) => {
-            panic("a parameter is a value of an instance alone")
-        },
+        .Int(bits:, ..) | .Float(bits:, ..) => bits,
+        .Bool(value) => bit(value),
+        .Char(value) => u64.from(u32.from(value)),
+        .Unit => 0,
+        .Text(..) => panic("a text is no scalar"),
+        .Param(..) | .Infer(..) => { panic("a parameter is a value of an instance alone") },
     }
 }

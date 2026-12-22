@@ -6,7 +6,7 @@ use std.cmp.Ord
 use std.string.String
 use std.vec.Vec
 use syntax.ast.Ast
-use syntax.node.{Node, NodeId, NodeList}
+use syntax.node.{NodeId, NodeList}
 use syntax.token.{TokenId, TokenKind}
 use syntax.tokens.token_text
 
@@ -29,7 +29,7 @@ impl Derive {
     fn is_commented(self: &Self) -> bool {
         for op in &self.ops {
             match *op {
-                Op.Comment(..) | Op.Trailing(..) => { return true },
+                .Comment(..) | .Trailing(..) => { return true },
                 _ => { },
             }
         }
@@ -160,8 +160,8 @@ fn is_path(ast: &Ast, path: NodeId) -> bool {
     mut node = path
     loop {
         match ast.node(node) {
-            Node.Field(base:, ..) => { node = base },
-            Node.Name => { return true },
+            .Field(base:, ..) => { node = base },
+            .Name => { return true },
             _ => { return false },
         }
     }

@@ -4,7 +4,7 @@ use collections.id.{Id, Run}
 use program.{Params, Program, adt}
 use program.adt.adt_fields
 use program.closure.captures
-use program.def.{Def, Parent}
+use program.def.Def
 use program.destroys.Destroys
 use program.lang.LangItem
 use program.must_close.MustClose
@@ -15,7 +15,6 @@ use std.cmp.Eq
 use std.iter.Iterator
 use std.panic.panic
 use std.vec.Vec
-use syntax.node.Mutability
 
 /// Whether a value of the type is copied where a place that holds one is given away,
 /// where the bounds `env` of `predicates` hold: a number, a `bool`, `()`, a `&` and a
@@ -23,9 +22,9 @@ use syntax.node.Mutability
 /// other is given away with `.move()`, and a `&mut` is lent or moved.
 pub fn is_copy(program: &mut Program, ty: Id[TyKind], env: Run) -> bool {
     match copy_rule(program, ty) {
-        CopyRule.Copied => true,
-        CopyRule.Moved => false,
-        CopyRule.Parts(parts) => {
+        .Copied => true,
+        .Moved => false,
+        .Parts(parts) => {
             for part in parts.move() {
                 if !is_copy(program, part, env) {
                     return false
@@ -33,7 +32,7 @@ pub fn is_copy(program: &mut Program, ty: Id[TyKind], env: Run) -> bool {
             }
             true
         },
-        CopyRule.Impl => match program.lang.get(LangItem.Copy) {
+        .Impl => match program.lang.get(LangItem.Copy) {
             Some(copy) => {
                 let args = program.args.intern(&[Arg.Ty(ty)])
                 solve(program, TraitRef(def: copy, args:), env).is_ok()
@@ -48,8 +47,8 @@ pub fn is_copy(program: &mut Program, ty: Id[TyKind], env: Run) -> bool {
 /// may be one. A `fn` held by value is no such value: it is two words that lend one.
 pub fn is_unsized(program: &Program, ty: Id[TyKind]) -> bool {
     match program.types[ty] {
-        TyKind.StrTy | TyKind.Slice(..) | TyKind.Dyn(..) | TyKind.Fn(..) => true,
-        TyKind.Param(param) => param.marks.sizing == Sizing.Unsized,
+        .StrTy | .Slice(..) | .Dyn(..) | .Fn(..) => true,
+        .Param(param) => param.marks.sizing == Sizing.Unsized,
         _ => false,
     }
 }
@@ -58,23 +57,15 @@ pub fn is_unsized(program: &Program, ty: Id[TyKind]) -> bool {
 pub fn copy_rule(program: &Program, ty: Id[TyKind]) -> CopyRule {
     match program.types[ty] {
         // A literal with no type yet is a number, and an error is reported once.
-        TyKind.Bool |
-        TyKind.Char |
-        TyKind.Int(..) |
-        TyKind.Float(..) |
-        TyKind.Unit |
-        TyKind.NeverTy |
-        TyKind.Ptr(..) |
-        TyKind.Infer(..) |
-        TyKind.Error => CopyRule.Copied,
-        TyKind.Ref(mutability:, ..) => match mutability {
-            Mutability.Shared => CopyRule.Copied,
-            Mutability.Mutable => CopyRule.Moved,
+        .Bool | .Char | .Int(..) | .Float(..) | .Unit | .NeverTy | .Ptr(..) | .Infer(..) | .Error =>
+            CopyRule.Copied,
+        .Ref(mutability:, ..) => match mutability {
+            .Shared => CopyRule.Copied,
+            .Mutable => CopyRule.Moved,
         },
         // A closure is written where a `fn` is taken, and moved there.
-        TyKind.StrTy | TyKind.Slice(..) | TyKind.Dyn(..) | TyKind.Fn(..) | TyKind.Closure(..) =>
-            CopyRule.Moved,
-        TyKind.Tuple(fields) => {
+        .StrTy | .Slice(..) | .Dyn(..) | .Fn(..) | .Closure(..) => CopyRule.Moved,
+        .Tuple(fields) => {
             CopyRule.Parts({
                 mut found = Vec.new(program.heap)
                 for field in program.tuples.get(fields) {
@@ -83,8 +74,8 @@ pub fn copy_rule(program: &Program, ty: Id[TyKind]) -> CopyRule {
                 found.move()
             })
         },
-        TyKind.ArrayTy(elem:, ..) => CopyRule.Parts(Vec.from(program.heap, [elem])),
-        TyKind.Adt(..) | TyKind.Param(..) | TyKind.Assoc(..) => CopyRule.Impl,
+        .ArrayTy(elem:, ..) => CopyRule.Parts(Vec.from(program.heap, [elem])),
+        .Adt(..) | .Param(..) | .Assoc(..) => CopyRule.Impl,
     }
 }
 
@@ -93,13 +84,13 @@ pub fn copy_rule(program: &Program, ty: Id[TyKind]) -> CopyRule {
 /// and a `fn` held by value, which owns what its closure captured.
 pub fn needs_drop(program: &Program, ty: Id[TyKind]) -> bool {
     match program.types[ty] {
-        TyKind.Adt(..) | TyKind.Param(..) | TyKind.Fn(..) => true,
-        TyKind.Closure(..) => needs_drop(program, captures(program, ty)),
-        TyKind.Tuple(fields) => program.tuples
+        .Adt(..) | .Param(..) | .Fn(..) => true,
+        .Closure(..) => needs_drop(program, captures(program, ty)),
+        .Tuple(fields) => program.tuples
             .get(fields)
             .iter()
             .any(|field| needs_drop(program, field.ty)),
-        TyKind.ArrayTy(elem:, ..) => needs_drop(program, elem),
+        .ArrayTy(elem:, ..) => needs_drop(program, elem),
         _ => false,
     }
 }
@@ -121,14 +112,14 @@ pub fn may_destroy(program: &Program, ty: Id[TyKind]) -> bool {
 /// [`may_destroy`](Self::may_destroy), with each type parameter taken as `params` says.
 fn destroys_with(program: &Program, ty: Id[TyKind], params: Params) -> bool {
     match program.types[ty] {
-        TyKind.Adt(def:, args:) => {
+        .Adt(def:, args:) => {
             let start = program.generics[def].start()
             program.destroys.contains(&def) || {
                 mut is_found = false
                 for nth in 0..program.args.get(args).len() {
                     let arg = program.args.get(args)[nth]
                     if match arg {
-                        Arg.Ty(arg) => program.generic_params[start + nth].held.by_value &&
+                        .Ty(arg) => program.generic_params[start + nth].held.by_value &&
                             destroys_with(program, arg, params),
                         _ => false,
                     } {
@@ -139,27 +130,27 @@ fn destroys_with(program: &Program, ty: Id[TyKind], params: Params) -> bool {
                 is_found
             }
         },
-        TyKind.Tuple(fields) => program.tuples
+        .Tuple(fields) => program.tuples
             .get(fields)
             .iter()
             .any(|field| destroys_with(program, field.ty, params)),
-        TyKind.ArrayTy(elem:, ..) | TyKind.Slice(elem) => destroys_with(program, elem, params),
-        TyKind.Closure(..) => destroys_with(program, captures(program, ty), params),
+        .ArrayTy(elem:, ..) | .Slice(elem) => destroys_with(program, elem, params),
+        .Closure(..) => destroys_with(program, captures(program, ty), params),
         // Any type may stand behind it.
-        TyKind.Dyn(..) => true,
-        TyKind.Param(..) | TyKind.Assoc(..) => params == Params.AsMarked,
-        TyKind.Bool |
-        TyKind.Char |
-        TyKind.Int(..) |
-        TyKind.Float(..) |
-        TyKind.Unit |
-        TyKind.NeverTy |
-        TyKind.StrTy |
-        TyKind.Fn(..) |
-        TyKind.Ref(..) |
-        TyKind.Ptr(..) |
-        TyKind.Infer(..) |
-        TyKind.Error => false,
+        .Dyn(..) => true,
+        .Param(..) | .Assoc(..) => params == Params.AsMarked,
+        .Bool |
+        .Char |
+        .Int(..) |
+        .Float(..) |
+        .Unit |
+        .NeverTy |
+        .StrTy |
+        .Fn(..) |
+        .Ref(..) |
+        .Ptr(..) |
+        .Infer(..) |
+        .Error => false,
     }
 }
 
@@ -174,14 +165,14 @@ pub fn is_must_close(program: &Program, ty: Id[TyKind]) -> bool {
 /// says.
 fn closes(program: &Program, ty: Id[TyKind], params: Params) -> bool {
     match program.types[ty] {
-        TyKind.Adt(def:, args:) => {
+        .Adt(def:, args:) => {
             let start = program.generics[def].start()
             program.must_close.contains(&def) || {
                 mut is_found = false
                 for nth in 0..program.args.get(args).len() {
                     let arg = program.args.get(args)[nth]
                     if match arg {
-                        Arg.Ty(arg) => program.generic_params[start + nth].held.by_value &&
+                        .Ty(arg) => program.generic_params[start + nth].held.by_value &&
                             closes(program, arg, params),
                         _ => false,
                     } {
@@ -192,14 +183,12 @@ fn closes(program: &Program, ty: Id[TyKind], params: Params) -> bool {
                 is_found
             }
         },
-        TyKind.Tuple(fields) => program.tuples
+        .Tuple(fields) => program.tuples
             .get(fields)
             .iter()
             .any(|field| closes(program, field.ty, params)),
-        TyKind.ArrayTy(elem:, ..) => closes(program, elem, params),
-        TyKind.Param(param) => {
-            params == Params.AsMarked && param.marks.closing == Closing.MustClose
-        },
+        .ArrayTy(elem:, ..) => closes(program, elem, params),
+        .Param(param) => { params == Params.AsMarked && param.marks.closing == Closing.MustClose },
         // No closure captures one, whose captures are not known until its body's end.
         _ => false,
     }
@@ -261,12 +250,12 @@ pub fn find_destroys(program: &mut Program) {
 pub fn is_destructor(program: &Program, def: Id[Def]) -> bool {
     let destroy = program.lang.get(LangItem.Destroy) else { return false }
     match program.defs[def].parent {
-        Parent.Trait(owner) => owner == destroy,
-        Parent.Impl(block) => match program.impls[block].header() {
+        .Trait(owner) => owner == destroy,
+        .Impl(block) => match program.impls[block].header() {
             Some(header) => header.def == destroy,
             None => false,
         },
-        Parent.Module | Parent.Body(..) => false,
+        .Module | .Body(..) => false,
     }
 }
 

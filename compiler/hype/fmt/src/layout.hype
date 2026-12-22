@@ -43,7 +43,7 @@ pub enum Op {
 impl Op {
     /// Whether it ends the line, however the groups around it are written.
     fn is_hard(self: Self) -> bool {
-        self is Op.Hard(..) | Op.TextLine | Op.Comment(..) | Op.Trailing(..)
+        self is .Hard(..) | .TextLine | .Comment(..) | .Trailing(..)
     }
 }
 
@@ -53,12 +53,12 @@ pub comptime DERIVE: &Str = "@derive("
 /// How the token of an `Op.Token` is written.
 pub fn spelled(kind: TokenKind) -> &Str {
     match kind {
-        TokenKind.KwUse => "use",
-        TokenKind.Dot => ".",
-        TokenKind.Comma => ",",
-        TokenKind.LBrace => "{",
-        TokenKind.RBrace => "}",
-        TokenKind.RParen => ")",
+        .KwUse => "use",
+        .Dot => ".",
+        .Comma => ",",
+        .LBrace => "{",
+        .RBrace => "}",
+        .RParen => ")",
         _ => { panic("another token is the source text's") },
     }
 }
@@ -156,7 +156,7 @@ impl Layout {
 
     fn group(self: &Self, mark: Mark) -> Group {
         match self.ops[mark.at] {
-            Op.Open(group) => group,
+            .Open(group) => group,
             _ => { panic("a mark is a group's") },
         }
     }

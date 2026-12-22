@@ -7,12 +7,10 @@ use program.Program
 use program.instance.Instance
 use program.instances.instance
 use program.tests.{empty_program, file, rendered}
-use source.source_file.SourceFile
 use source.span.{Location, Span}
 use std.alloc.Heap
 use std.panic.{assert, assert_eq, panic}
 use std.string.String
-use target.platform.Target
 use value.panic_kind.PanicKind
 
 /// More steps than any run here takes.

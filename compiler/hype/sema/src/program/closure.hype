@@ -1,9 +1,8 @@
 //! What the program keeps of closures and `fn` types: the captures of each closure type, and
 //! what a call through a `fn` depends on.
 
-use collections.id.{Id, Run}
+use collections.id.Id
 use program.Program
-use program.adt_region.DeclaredRegion
 use program.regions.{declared_regions, region_count}
 use program.signature.ResultSource
 use program.subst.subst
@@ -27,7 +26,7 @@ pub fn fill_closure(program: &mut Program, closure: Id[TyKind]) {
         return
     }
     let (def:, args:) = match program.types[closure] {
-        TyKind.Closure(ClosureTy(def:, args:)) => (def:, args:),
+        .Closure(ClosureTy(def:, args:)) => (def:, args:),
         _ => { panic("a closure's captures are a closure type's") },
     }
     let declared = *(program.closure_captures.get(&def) else {
@@ -90,7 +89,7 @@ pub fn given_in(
     mut next = 0_usize
     declared_regions(program, declared, ret, |region, count| {
         match region {
-            DeclaredRegion.Written(..) => {
+            .Written(..) => {
                 for nth in 0..count {
                     if before.contains(&(declared_next + nth)) {
                         given.push(next + nth)
@@ -131,7 +130,7 @@ pub fn result_borrows(program: &Program, fn_ty: FnTy, first: usize, out: &mut Ve
     }
     let params = program.ty_lists.get(fn_ty.params)
     for nth in 0..params.len() {
-        let is_reference = program.types[params[nth]] is TyKind.Ref(..)
+        let is_reference = program.types[params[nth]] is .Ref(..)
         if is_reference && effect_of_pair(program, params[nth]).is_none() {
             out.push(ResultSource.Borrow(first + nth))
         }

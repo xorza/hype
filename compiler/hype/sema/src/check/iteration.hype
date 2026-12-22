@@ -11,8 +11,7 @@ use check.fit.known
 use check.literal.constant
 use check.overload.{lang_call, lang_method}
 use check.pattern.{Part, pattern_top, push_pat, scrutinee}
-use check.place.deref
-use check.statement.{held, loop_body}
+use check.statement.{arm_of, held, loop_body, match_of}
 use collections.id.Id
 use hir.{Binding, Borrow, Expr, Pat}
 use program.error.{LangUse, SemaError}
@@ -25,8 +24,8 @@ use std.marker.Copy
 use std.panic.panic
 use syntax.node.{Mutability, NodeId}
 use syntax.number_type.IntType
-use value.{Value, int_value}
 use value.bin_op.BinOp
+use value.int_value
 
 /// How a `for` loop goes through the value it is given.
 @derive(Copy)
@@ -56,11 +55,7 @@ pub fn range_value(
     // The bound of a range the place states.
     let hint = match expect.ty() {
         Some(ty) => match checker.kind(ty) {
-            TyKind.Adt(def:, args:) => if range == Ok(def) {
-                range_bound(checker, args)
-            } else {
-                None
-            },
+            .Adt(def:, args:) if range == Ok(def) => { range_bound(checker, args) },
             _ => None,
         },
         None => None,
@@ -99,12 +94,12 @@ pub fn for_(
     let ty = known(checker, checker.tys[value], iterable)
     let through = through(checker, ty, iterable)
     let expr = match through {
-        Some(Through.Range(int)) => count(checker, value, int, pattern, body, node),
-        Some(Through.Items(elem:, borrow:)) => {
+        Some(.Range(int)) => count(checker, value, int, pattern, body, node),
+        Some(.Items(elem:, borrow:)) => {
             positions(checker, value, elem, borrow, pattern, body, node)
         },
-        Some(Through.Iterator) => iterate(checker, value, pattern, body, node),
-        Some(Through.IntoIterator) => {
+        Some(.Iterator) => iterate(checker, value, pattern, body, node),
+        Some(.IntoIterator) => {
             let ty = checker.ty(value)
             match lang_method(checker, LangItem.IntoIterator, "into_iter", LangUse.Operator, node) {
                 Ok(into_iter) => {
@@ -124,24 +119,24 @@ pub fn for_(
 /// goes through none, which is reported.
 fn through(checker: &mut Checker, ty: Id[TyKind], iterable: NodeId) -> Option[Through] {
     match checker.kind(ty) {
-        TyKind.Error | TyKind.NeverTy => return None,
-        TyKind.Adt(def:, args:) => if checker.names.program.lang.get(LangItem.Range) == Some(def) {
+        .Error | .NeverTy => return None,
+        .Adt(def:, args:) if checker.names.program.lang.get(LangItem.Range) == Some(def) => {
             if range_bound(checker, args) is Some(bound) {
                 let bound = checker.resolved(bound)
                 match checker.kind(bound) {
-                    TyKind.Int(int) => return Some(Through.Range(int)),
+                    .Int(int) => return Some(Through.Range(int)),
                     // A literal with no type is reported, and so is an error.
-                    TyKind.Infer(..) | TyKind.Error | TyKind.NeverTy => return None,
+                    .Infer(..) | .Error | .NeverTy => return None,
                     _ => { },
                 }
             }
-        } else { },
-        TyKind.Ref(mutability:, pointee:) => {
+        },
+        .Ref(mutability:, pointee:) => {
             match checker.kind(pointee) {
-                TyKind.ArrayTy(elem:, ..) | TyKind.Slice(elem) => {
+                .ArrayTy(elem:, ..) | .Slice(elem) => {
                     let borrow = match mutability {
-                        Mutability.Shared => Borrow.Shared,
-                        Mutability.Mutable => Borrow.Mutable,
+                        .Shared => Borrow.Shared,
+                        .Mutable => Borrow.Mutable,
                     }
                     return Some(Through.Items(elem:, borrow:))
                 },
@@ -175,10 +170,8 @@ fn loop_binding(
 /// `let pattern = value`, of a pattern that matches every value of `ty`.
 fn loop_let(checker: &mut Checker, pattern: NodeId, value: Id[Expr], node: NodeId) -> Id[Expr] {
     let ty = checker.ty(value)
-    let bound = checker.pat_bound.len()
     let pat = pattern_top(checker, pattern, Part.given(ty))
-    let value = scrutinee(checker, value, &[pat], bound)
-    checker.pat_bound.truncate(bound)
+    let value = scrutinee(checker, value, &[pat])
     let expr = checker.push(Expr.Let(pat:, value:), checker.unit, node)
     checker.matched.push(Matched.Let(expr))
     expr
@@ -258,7 +251,7 @@ fn positions(
     let pat = push_pat(checker, Pat.Binding(position), usize_ty, node)
     let start = checker.push(Expr.Let(pat:, value: zero), checker.unit, node)
     let pointee = match checker.kind(reference_ty) {
-        TyKind.Ref(pointee:, ..) => pointee,
+        .Ref(pointee:, ..) => pointee,
         _ => { panic("a `for` takes a reference to an array or a slice by position") },
     }
     let at = checker.push(Expr.Binding(position), usize_ty, node)
@@ -273,8 +266,8 @@ fn positions(
     let index = checker.push(Expr.Binding(position), usize_ty, node)
     let place = checker.push(Expr.Index(base:, index:), elem, node)
     let mutability = match borrow {
-        Borrow.Shared => Mutability.Shared,
-        Borrow.Mutable | Borrow.TwoPhase => Mutability.Mutable,
+        .Shared => Mutability.Shared,
+        .Mutable | .TwoPhase => Mutability.Mutable,
     }
     let item_ty = checker.names.intern(TyKind.Ref(mutability:, pointee: elem))
     let item = checker.push(Expr.Ref(borrow:, place:), item_ty, node)
@@ -295,9 +288,7 @@ fn positions(
 /// A loop whose value it goes through no way, which is reported: its pattern and its
 /// body are checked for what else is wrong.
 fn unlooped(checker: &mut Checker, pattern: NodeId, body: NodeId, node: NodeId) -> Id[Expr] {
-    let bound = checker.pat_bound.len()
     pattern_top(checker, pattern, Part.given(checker.error)).drop()
-    checker.pat_bound.truncate(bound)
     loop_body(checker, body).drop()
     checker.error_expr(node)
 }
@@ -333,22 +324,17 @@ fn iterate(
         return unlooped(checker, pattern, body, node)
     }
     let scope = checker.names.locals_mark()
-    let bound_mark = checker.pat_bound.len()
     let held = pattern_top(checker, pattern, Part.given(option.value))
     checker.matched.push(Matched.Pat(held))
     let present = variant_pat(checker, option, PRESENT, Some(held), node)
     let (expr: body, ..) = loop_body(checker, body)
     checker.names.leave(scope)
     let absent = variant_pat(checker, option, ABSENT, None, node)
-    let scrutinee = scrutinee(checker, call, &[present, absent], bound_mark)
-    checker.pat_bound.truncate(bound_mark)
-    let present = checker.push(Expr.Arm(pat: present, value: body), checker.unit, node)
+    let scrutinee = scrutinee(checker, call, &[present, absent])
+    let present = arm_of(checker, present, body, node)
     let stop = checker.push(Expr.Break, checker.never, node)
-    let absent = checker.push(Expr.Arm(pat: absent, value: stop), checker.never, node)
-    let mark = checker.stack.len()
-    checker.stack.push_all(&[present, absent])
-    let arms = checker.take_list(mark)
-    let each = checker.push(Expr.Match(scrutinee:, arms:), checker.unit, node)
+    let absent = arm_of(checker, absent, stop, node)
+    let each = match_of(checker, scrutinee, &[present, absent], checker.unit, node)
     let each = checker.push(Expr.Loop(each), checker.unit, node)
     statement.held(checker, value, iterator, each, node)
 }
@@ -360,8 +346,8 @@ fn range_bound(checker: &Checker, args: Id[[Arg]]) -> Option[Id[TyKind]] {
         return None
     }
     match args[0] {
-        Arg.Ty(ty) => Some(ty),
-        Arg.Value(..) => None,
+        .Ty(ty) => Some(ty),
+        .Value(..) => None,
     }
 }
 

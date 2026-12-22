@@ -17,10 +17,9 @@ use resolve.types.reference
 use std.cmp.Eq
 use std.iter.Iterator
 use std.marker.Copy
-use std.mem.replace
 use std.panic.{assert, panic}
 use std.string.String
-use syntax.node.{Mutability, Node, NodeId, NodeList}
+use syntax.node.{Mutability, NodeId, NodeList}
 use syntax.number_type.{FloatType, IntType, NumberType, Signedness}
 use syntax.token.TokenId
 use value.Value
@@ -64,7 +63,7 @@ pub fn is_fmt_expected(checker: &mut Checker, expect: Expect) -> bool {
     let ty = checker.resolved(ty)
     let fmt = checker.names.program.lang.get(LangItem.FmtTy)
     match checker.kind(ty) {
-        TyKind.Adt(def:, ..) => Some(def) == fmt,
+        .Adt(def:, ..) => Some(def) == fmt,
         _ => false,
     }
 }
@@ -82,7 +81,7 @@ pub fn fmt(checker: &mut Checker, pieces: NodeList, node: NodeId) -> Id[Expr] {
     for nth in 0..pieces.len() {
         let piece = checker.names.nth(pieces, nth)
         let (value:, spec:) = match checker.names.node(piece) {
-            Node.Subst(value:, spec:) => (value:, spec:),
+            .Subst(value:, spec:) => (value:, spec:),
             _ => {
                 let token = checker.names.first_token(piece)
                 checker.names.push_text(token, &mut text)
@@ -161,30 +160,30 @@ fn substitution(
     mut shown = ty
     loop {
         match checker.kind(shown) {
-            TyKind.Ref(pointee:, ..) => { shown = pointee },
+            .Ref(pointee:, ..) => { shown = pointee },
             _ => break,
         }
     }
     let kind = match checker.kind(shown) {
-        TyKind.StrTy => PieceKind.Text,
+        .StrTy => PieceKind.Text,
         kind => PieceKind.of(kind).unwrap_or(PieceKind.Value),
     }
     let unfit = if format.width.is_some() && kind == PieceKind.Value {
         Some(FormatPart.Width)
-    } else if format.precision.is_some() && !(kind is PieceKind.F32 | PieceKind.F64) {
+    } else if format.precision.is_some() && !(kind is .F32 | .F64) {
         Some(FormatPart.Precision)
-    } else if format.is_hex && !(kind is PieceKind.Signed | PieceKind.Unsigned) {
+    } else if format.is_hex && !(kind is .Signed | .Unsigned) {
         Some(FormatPart.Hex)
     } else {
         None
     }
-    match (unfit:, spec:) {
-        (unfit: Some(part), spec: Some(token)) => {
+    match unfit, spec {
+        Some(part), Some(token) => {
             let at = checker.names.at_token(token)
             let error = SemaError.FormatOf(part:, ty:, at:)
             fail checker.names.error(error)
         },
-        _ => { },
+        _, _ => { },
     }
 
     if kind == PieceKind.Value {
@@ -208,13 +207,9 @@ fn substitution(
     mut of = ty
     loop {
         match checker.kind(of) {
-            TyKind.Ref(pointee:, ..) => {
-                if of != checker.text_ref {
-                    value = checker.push(Expr.Deref(value), pointee, node)
-                    of = pointee
-                } else {
-                    break
-                }
+            .Ref(pointee:, ..) if of != checker.text_ref => {
+                value = checker.push(Expr.Deref(value), pointee, node)
+                of = pointee
             },
             _ => { break },
         }
@@ -231,15 +226,12 @@ fn substitution(
     let kind = if format.is_hex { PieceKind.Hex } else { kind }
     if format.is_hex {
         match checker.kind(shown) {
-            TyKind.Int(int) => {
+            .Int(int) => {
                 if int.signedness() == Signedness.Signed {
                     // A number below zero is shown by the bits it has, not by those it is widened to.
                     let bits = match int {
-                        IntType.Bits(width:, ..) => IntType.Bits(
-                            signedness: Signedness.Unsigned,
-                            width:,
-                        ),
-                        IntType.Isize | IntType.Usize => IntType.Usize,
+                        .Bits(width:, ..) => IntType.Bits(signedness: Signedness.Unsigned, width:),
+                        .Isize | .Usize => IntType.Usize,
                     }
                     value = convert(checker, Conversion.Wrapping, value, NumberType.Int(bits), node)
                 }
@@ -262,8 +254,8 @@ fn convert(
     node: NodeId,
 ) -> Id[Expr] {
     let ty = checker.names.intern(match to {
-        NumberType.Int(ty) => TyKind.Int(ty),
-        NumberType.Float(ty) => TyKind.Float(ty),
+        .Int(ty) => TyKind.Int(ty),
+        .Float(ty) => TyKind.Float(ty),
     })
     if checker.ty(value) == ty {
         return value

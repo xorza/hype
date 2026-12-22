@@ -198,9 +198,10 @@ pub(crate) struct Lowerer<'a> {
     projection: Vec<Projection>,
     /// How many parameters the body has, a closure's captures among them.
     param_count: u32,
-    /// Where each binding of its function a closure being lowered captures is reached, from
-    /// its captures, which its first parameter holds or refers to.
-    captured: Vec<(BindingId, Place)>,
+    /// Where each binding is that is in no local of its own: one of its function that a closure
+    /// being lowered captures, in the captures its first parameter holds or refers to, and one of
+    /// an arm whose guard is being lowered, in the scrutinee.
+    elsewhere: Vec<(BindingId, Place)>,
     implementations: Vec<Implementation>,
 }
 
@@ -268,26 +269,25 @@ enum Taking {
     Apart,
 }
 
-/// How the cases of a pattern are lowered.
+/// What a pattern matches.
 #[derive(Debug, Clone, Copy)]
-struct Cases {
+struct Subject {
     taking: Taking,
-    /// What is matched.
     place: Place,
+    ty: TyId,
     /// Where the place is written.
     read_node: NodeId,
-    storage: Storage,
-    /// Where a case that matches goes.
-    matched: BlockId,
 }
 
-/// Where the bindings of a pattern have their storage begun.
+/// What a case that matches does with the bindings of its patterns.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Storage {
-    /// Before the value is made, as a `let`'s.
+enum Binds {
+    /// Writes them, in storage begun before the value was made, as a `let`'s.
     Begun,
-    /// On each way the pattern matches, as an arm's.
+    /// Begins their storage and writes them, as an arm's.
     PerCase,
+    /// Lends what they are to be to the arm's guard, and takes nothing.
+    Lent,
 }
 
 /// Where the value of an expression goes.
@@ -353,7 +353,7 @@ impl<'a> Lowerer<'a> {
             operand_stack: Vec::new(),
             projection: Vec::new(),
             param_count: 0,
-            captured: Vec::new(),
+            elsewhere: Vec::new(),
             implementations: Vec::new(),
         };
         let body = match root {
@@ -423,18 +423,14 @@ impl<'a> Lowerer<'a> {
                 local: env,
                 projection,
             };
-            self.captured.push((capture.binding, place));
+            self.elsewhere.push((capture.binding, place));
         }
         closure.root
     }
 
     /// Where a binding is: its local, or where a closure being lowered holds it.
     fn binding_place(&self, binding: BindingId) -> Place {
-        match self
-            .captured
-            .iter()
-            .find(|&&(captured, _)| captured == binding)
-        {
+        match self.elsewhere.iter().find(|&&(held, _)| held == binding) {
             Some(&(_, place)) => place,
             None => Place::whole(self.local(binding)),
         }
@@ -710,6 +706,16 @@ impl<'a> Lowerer<'a> {
         )
     }
 
+    /// Whether reading an expression runs nothing: a literal, or a binding and steps from it.
+    fn is_path(&self, expr: ExprId) -> bool {
+        match self.hir.exprs[expr] {
+            Expr::Binding(_) | Expr::Literal(_) => true,
+            Expr::Field { base, .. } => self.is_path(base),
+            Expr::Deref(of) | Expr::Move(of) => self.is_path(of),
+            _ => false,
+        }
+    }
+
     /// Lowers an expression, its value going to `dest`. A value with no bytes is written
     /// nowhere.
     fn lower(&mut self, expr: ExprId, dest: Dest) {
@@ -749,8 +755,8 @@ impl<'a> Lowerer<'a> {
                 unreachable!("a `let` and a `defer` are statements of a block")
             }
             Expr::Arm { .. } => unreachable!("an arm stands in a `match` alone"),
-            Expr::Match { scrutinee, arms } => {
-                self.lower_match(scrutinee, &hir.lists[arms], dest, node);
+            Expr::Match { scrutinees, arms } => {
+                self.lower_match(&hir.lists[scrutinees], &hir.lists[arms], dest, node);
             }
             Expr::Variant { inits, .. } => self.lower_struct(expr, &hir.lists[inits], dest),
             Expr::Call {
@@ -1203,25 +1209,16 @@ impl<'a> Lowerer<'a> {
                 pat,
                 rest,
             } => {
-                let (taking, place, read_node) = self.scrutinee(scrutinee);
-                let locals = self.declare_bindings(pat, scrutinee);
+                let subject = self.scrutinee(scrutinee);
+                let mut locals = Vec::new();
+                self.declare_bindings(pat, scrutinee, &mut locals);
                 let matched = self.block();
-                let cases = Cases {
-                    taking,
-                    place,
-                    read_node,
-                    storage: Storage::PerCase,
-                    matched,
-                };
-                let untested = self.lower_cases(pat, cases, false);
+                let binds = Binds::PerCase;
+                let untested = self.lower_cases(&[pat], &[subject], binds, matched, false);
                 self.enter(untested.expect("a case before the last arm's last is tested"));
-                if taking == Taking::Apart {
+                if subject.taking == Taking::Apart {
                     let ended = self.block();
-                    let cases = Cases {
-                        matched: ended,
-                        ..cases
-                    };
-                    self.lower_cases(rest, cases, true);
+                    self.lower_cases(&[rest], &[subject], binds, ended, true);
                     self.enter(ended);
                 }
                 self.end_above(mark, node);
@@ -1571,16 +1568,9 @@ impl<'a> Lowerer<'a> {
         }
         self.pat_bindings.clear();
         let mark = self.start_statement();
-        let (taking, place, read_node) = self.scrutinee(value);
+        let subject = self.scrutinee(value);
         let next = self.block();
-        let cases = Cases {
-            taking,
-            place,
-            read_node,
-            storage: Storage::Begun,
-            matched: next,
-        };
-        let untested = self.lower_cases(pat, cases, true);
+        let untested = self.lower_cases(&[pat], &[subject], Binds::Begun, next, true);
         debug_assert_eq!(untested, None, "a `let` matches every value");
         self.enter(next);
         self.exit(mark, node);
@@ -1589,40 +1579,120 @@ impl<'a> Lowerer<'a> {
     /// The place the patterns of a `let` or a `match` match, and what they do to it: a place
     /// is read, one written `.move()` and a value in a local of its own taken apart. Where
     /// the place is written, for what reads it.
-    fn scrutinee(&mut self, scrutinee: ExprId) -> (Taking, Place, NodeId) {
-        let node = self.hir.nodes[scrutinee];
-        match self.hir.exprs[scrutinee] {
-            Expr::Move(moved) => (Taking::Apart, self.place(moved), self.hir.nodes[moved]),
-            Expr::Binding(_) | Expr::Field { .. } | Expr::Deref(_) | Expr::Index { .. } => {
-                (Taking::Read, self.place(scrutinee), node)
-            }
-            _ => (Taking::Apart, self.place(scrutinee), node),
+    fn scrutinee(&mut self, scrutinee: ExprId) -> Subject {
+        let (taking, named) = match self.hir.exprs[scrutinee] {
+            Expr::Move(moved) => (Taking::Apart, moved),
+            _ if self.is_read(scrutinee) => (Taking::Read, scrutinee),
+            _ => (Taking::Apart, scrutinee),
+        };
+        Subject {
+            taking,
+            place: self.place(named),
+            ty: self.ty(named),
+            read_node: self.hir.nodes[named],
         }
     }
 
-    /// `match scrutinee { arms }`: each arm's cases tested in turn, the first that matches
-    /// binding its names for the arm's value, which goes to `dest`.
-    fn lower_match(&mut self, scrutinee: ExprId, arms: &[ExprId], dest: Dest, node: NodeId) {
-        let (taking, place, read_node) = self.scrutinee(scrutinee);
+    /// What a `match` matches: its scrutinees, each evaluated before the next. A place is read
+    /// where it is, so what comes after may not change it; one written `.move()` is moved out
+    /// first, where more than its patterns comes after: another scrutinee, or a guard.
+    fn subjects(&mut self, scrutinees: &[ExprId], has_guard: bool) -> Vec<Subject> {
+        let mut subjects = Vec::with_capacity(scrutinees.len());
+        let mut held = Vec::new();
+        for (nth, &scrutinee) in scrutinees.iter().enumerate() {
+            let mut subject = self.scrutinee(scrutinee);
+            let node = self.hir.nodes[scrutinee];
+            if let Expr::Move(_) = self.hir.exprs[scrutinee]
+                && (has_guard || scrutinees.len() > 1)
+            {
+                let moved = self.temp(subject.ty, node);
+                self.note_read(subject.place, subject.read_node);
+                self.push(moved, Rvalue::Use(Operand::Move(subject.place)), node);
+                subject.place = moved;
+            }
+            subjects.push(subject);
+            if scrutinees[nth + 1..]
+                .iter()
+                .any(|&next| !self.is_path(next))
+            {
+                held.extend(self.hold(&subjects[nth..]));
+            }
+        }
+        self.release(&held);
+        subjects
+    }
+
+    /// Lends the places among `subjects` that are read where they are, until what holds them is
+    /// released: nothing changes them in between.
+    fn hold(&mut self, subjects: &[Subject]) -> Vec<(Place, Subject)> {
+        let mut held = Vec::new();
+        for &subject in subjects {
+            if subject.taking == Taking::Read {
+                let lent = self.shared_ref(subject.ty);
+                let lent = self.flag_local(lent);
+                self.lend_to(lent, subject.place, subject.read_node, subject.read_node);
+                held.push((lent, subject));
+            }
+        }
+        held
+    }
+
+    fn release(&mut self, held: &[(Place, Subject)]) {
+        for &(lent, subject) in held {
+            let read = self.shared_ref(subject.ty);
+            let read = self.flag_local(read);
+            self.push(read, Rvalue::Use(Operand::Copy(lent)), subject.read_node);
+        }
+    }
+
+    fn shared_ref(&mut self, pointee: TyId) -> TyId {
+        self.program.types.intern(TyKind::Ref {
+            mutability: Mutability::Shared,
+            pointee,
+        })
+    }
+
+    /// Writes a shared reference to `place`, which is written at `read_node`, to `lent`.
+    fn lend_to(&mut self, lent: Place, place: Place, read_node: NodeId, node: NodeId) {
+        self.note_read(place, read_node);
+        let borrow = Borrow::Shared;
+        self.push(lent, Rvalue::Ref { borrow, place }, node);
+    }
+
+    /// `match a, b { arms }`: each arm's cases tested in turn, the first that matches and whose
+    /// guard holds binding its names for the arm's value, which goes to `dest`.
+    fn lower_match(&mut self, scrutinees: &[ExprId], arms: &[ExprId], dest: Dest, node: NodeId) {
+        let hir = self.hir;
+        let has_guard = |&arm: &ExprId| matches!(hir.exprs[arm], Expr::Arm { guard: Some(_), .. });
+        let subjects = self.subjects(scrutinees, arms.iter().any(has_guard));
         let join = self.block();
+        // The arms with no guard cover every value, so the last of them matches untested, and
+        // none after it is reached.
+        let last = arms.iter().rposition(|arm| !has_guard(arm));
         for (nth, &arm) in arms.iter().enumerate() {
-            let Expr::Arm { pat, value } = self.hir.exprs[arm] else {
+            if last.is_some_and(|last| nth > last) {
+                break;
+            }
+            let Expr::Arm { pats, guard, value } = hir.exprs[arm] else {
                 unreachable!("a match's arms are arms");
             };
-            let arm_node = self.hir.nodes[arm];
-            let locals = self.declare_bindings(pat, scrutinee);
+            let pats = &hir.pat_lists[pats];
+            let arm_node = hir.nodes[arm];
+            let mut locals = Vec::new();
+            for (&pat, &scrutinee) in pats.iter().zip(scrutinees) {
+                self.declare_bindings(pat, scrutinee, &mut locals);
+            }
             let body = self.block();
-            let is_last = nth + 1 == arms.len();
-            let cases = Cases {
-                taking,
-                place,
-                read_node,
-                storage: Storage::PerCase,
-                matched: body,
+            let untested = if let Some(guard) = guard {
+                self.open_scope();
+                Some(self.lower_guard(guard, pats, &subjects, body))
+            } else {
+                let is_last = last == Some(nth);
+                let untested = self.lower_cases(pats, &subjects, Binds::PerCase, body, is_last);
+                self.enter(body);
+                self.open_scope();
+                untested
             };
-            let untested = self.lower_cases(pat, cases, is_last);
-            self.enter(body);
-            self.open_scope();
             self.live.extend(&locals);
             let mark = self.start_statement();
             self.lower(value, dest);
@@ -1634,17 +1704,80 @@ impl<'a> Lowerer<'a> {
                 self.enter(untested);
             }
         }
-        // With no arm the scrutinee is never made, and what comes here is reached by nothing.
-        if arms.is_empty() {
+        // With no arm but guarded ones a scrutinee is never made, and what comes here is reached
+        // by nothing.
+        if last.is_none() {
             self.end(Terminator::Goto(join), node);
         }
         self.enter(join);
     }
 
-    /// The locals of what a pattern of `scrutinee` binds, whose storage begins where it matches.
-    fn declare_bindings(&mut self, pat: PatId, scrutinee: ExprId) -> Vec<LocalId> {
+    /// Goes on in `body` where the patterns of an arm match and its `guard` holds, with what the
+    /// guard's `is` bind among the live, and binds what they do. The block where they do not, or
+    /// it does not.
+    ///
+    /// The guard is asked once, of the first case that matches, of what the case lends it. The
+    /// scrutinees are lent until it is answered, so the same case matches after, and takes them
+    /// apart.
+    fn lower_guard(
+        &mut self,
+        guard: ExprId,
+        pats: &[PatId],
+        subjects: &[Subject],
+        body: BlockId,
+    ) -> BlockId {
+        let (asked, refused) = (self.block(), self.block());
+        let elsewhere = self.elsewhere.len();
+        for &pat in pats {
+            self.bindings_of(pat);
+        }
+        for nth in 0..self.pat_bindings.len() {
+            let binding = self.pat_bindings[nth];
+            let Binding { ty, .. } = self.hir.bindings[binding];
+            // A binding that is a reference is one to the part in the guard too.
+            let is_lent = pats.iter().any(|&pat| self.is_lent(pat, binding));
+            let place = if is_lent {
+                self.flag_local(ty)
+            } else {
+                let lent = self.shared_ref(ty);
+                let lent = self.flag_local(lent);
+                self.part(lent, Projection::Deref)
+            };
+            self.elsewhere.push((binding, place));
+        }
+        self.pat_bindings.clear();
+        let untested = self.lower_cases(pats, subjects, Binds::Lent, asked, false);
+        let untested = untested.expect("a case before the last arm's last is tested");
+        self.enter(asked);
+        let held = self.hold(subjects);
+        self.condition(guard, self.live.len(), refused);
+        self.elsewhere.truncate(elsewhere);
+        self.release(&held);
+        self.lower_cases(pats, subjects, Binds::PerCase, body, true);
+        self.enter(refused);
+        self.release(&held);
+        self.end(Terminator::Goto(untested), self.hir.nodes[guard]);
+        self.enter(body);
+        untested
+    }
+
+    /// Whether a pattern binds `binding` as a reference to what it matches.
+    fn is_lent(&self, pat: PatId, binding: BindingId) -> bool {
+        match self.hir.pats[pat] {
+            Pat::Lent { binding: lent, .. } => lent == binding,
+            Pat::Deref(pat) => self.is_lent(pat, binding),
+            Pat::Wild | Pat::Binding(_) | Pat::Literal(_) | Pat::Text { .. } => false,
+            Pat::Fields(parts) | Pat::Variant { fields: parts, .. } | Pat::Or(parts) => {
+                let mut parts = self.hir.pat_lists[parts].iter();
+                parts.any(|&part| self.is_lent(part, binding))
+            }
+        }
+    }
+
+    /// The locals of what a pattern of `scrutinee` binds, after those in `locals`: their storage
+    /// begins where it matches.
+    fn declare_bindings(&mut self, pat: PatId, scrutinee: ExprId, locals: &mut Vec<LocalId>) {
         self.bindings_of(pat);
-        let mut locals = Vec::with_capacity(self.pat_bindings.len());
         for nth in 0..self.pat_bindings.len() {
             let binding = self.pat_bindings[nth];
             let local = self.declare(binding);
@@ -1659,45 +1792,62 @@ impl<'a> Lowerer<'a> {
             }
         }
         self.pat_bindings.clear();
-        locals
     }
 
-    /// Lowers the cases of a pattern, `|` by `|`: each tested in turn, the first that matches
-    /// binding what it binds, ending what it leaves where it takes the place apart, and going
-    /// to `cases.matched`. The block where no case matches, which the next arm tests from;
-    /// none where this is the last arm, whose last case matches untested, as the patterns
-    /// cover every value.
-    fn lower_cases(&mut self, pat: PatId, cases: Cases, is_last_arm: bool) -> Option<BlockId> {
-        let Cases {
-            taking,
-            place,
-            read_node,
-            storage,
-            matched,
-        } = cases;
-        let count = Self::cases_of(self.hir, pat);
+    /// Lowers the cases of patterns, one for each of `subjects`, `|` by `|`: each tested in turn,
+    /// the first that matches doing what `binds` says, ending what it leaves where it takes a
+    /// place apart, and going to `matched`. The block where no case matches, which the next arm
+    /// tests from; none where this is the last arm, whose last case matches untested, as the
+    /// patterns cover every value.
+    fn lower_cases(
+        &mut self,
+        pats: &[PatId],
+        subjects: &[Subject],
+        binds: Binds,
+        matched: BlockId,
+        is_last_arm: bool,
+    ) -> Option<BlockId> {
+        let hir = self.hir;
+        let count = Self::cases_of_all(hir, pats);
         let mut untested = None;
         for case in 0..count {
-            self.choose(pat, case);
+            self.choose_all(pats, case);
             let is_tested = !(is_last_arm && case + 1 == count);
             let fail = is_tested.then(|| self.block());
             if let Some(fail) = fail {
-                self.test(pat, place, read_node, fail);
-            }
-            if storage == Storage::PerCase {
-                self.bindings_of(pat);
-                for nth in 0..self.pat_bindings.len() {
-                    let local = self.local(self.pat_bindings[nth]);
-                    self.statements.push(Statement::StorageLive(local));
-                    self.nodes.push(self.hir.pat_nodes[pat]);
+                for (&pat, subject) in pats.iter().zip(subjects) {
+                    self.test(pat, subject.place, subject.read_node, fail);
                 }
-                self.pat_bindings.clear();
             }
-            self.bind(pat, place, read_node, taking);
-            if taking == Taking::Apart {
-                self.end_taken(pat, place, read_node, true);
+            if binds == Binds::PerCase {
+                for &pat in pats {
+                    self.bindings_of(pat);
+                    for nth in 0..self.pat_bindings.len() {
+                        let local = self.local(self.pat_bindings[nth]);
+                        self.statements.push(Statement::StorageLive(local));
+                        self.nodes.push(hir.pat_nodes[pat]);
+                    }
+                    self.pat_bindings.clear();
+                }
             }
-            self.end(Terminator::Goto(matched), self.hir.pat_nodes[pat]);
+            for (&pat, subject) in pats.iter().zip(subjects) {
+                let Subject {
+                    taking,
+                    place,
+                    read_node,
+                    ..
+                } = *subject;
+                if binds == Binds::Lent {
+                    self.lend(pat, place, read_node);
+                    continue;
+                }
+                self.bind(pat, place, read_node, taking);
+                if taking == Taking::Apart {
+                    self.end_taken(pat, place, read_node, true);
+                }
+            }
+            let last = pats.last().expect("an arm has a pattern");
+            self.end(Terminator::Goto(matched), hir.pat_nodes[*last]);
             self.choices.clear();
             match fail {
                 Some(fail) if case + 1 < count => self.enter(fail),
@@ -1707,6 +1857,11 @@ impl<'a> Lowerer<'a> {
         untested
     }
 
+    /// How many cases patterns side by side have: a choice of a case of each.
+    fn cases_of_all(hir: &Hir, pats: &[PatId]) -> usize {
+        pats.iter().map(|&pat| Self::cases_of(hir, pat)).product()
+    }
+
     /// How many cases a pattern has: a choice of a side of each `|` in it.
     fn cases_of(hir: &Hir, pat: PatId) -> usize {
         match hir.pats[pat] {
@@ -1714,10 +1869,9 @@ impl<'a> Lowerer<'a> {
                 1
             }
             Pat::Deref(pat) => Self::cases_of(hir, pat),
-            Pat::Fields(fields) | Pat::Variant { fields, .. } => hir.pat_lists[fields]
-                .iter()
-                .map(|&field| Self::cases_of(hir, field))
-                .product(),
+            Pat::Fields(fields) | Pat::Variant { fields, .. } => {
+                Self::cases_of_all(hir, &hir.pat_lists[fields])
+            }
             Pat::Or(sides) => hir.pat_lists[sides]
                 .iter()
                 .map(|&side| Self::cases_of(hir, side))
@@ -1725,8 +1879,17 @@ impl<'a> Lowerer<'a> {
         }
     }
 
-    /// Chooses the sides of the `|`s of the case at a position of a pattern, into `choices`:
-    /// the first field's choices vary fastest, as the cases are counted.
+    /// Chooses the sides of the `|`s of the case at a position of patterns side by side, into
+    /// `choices`: the first one's vary fastest, as the cases are counted.
+    fn choose_all(&mut self, pats: &[PatId], mut case: usize) {
+        for &pat in pats {
+            let count = Self::cases_of(self.hir, pat);
+            self.choose(pat, case % count);
+            case /= count;
+        }
+    }
+
+    /// Chooses the sides of the `|`s of the case at a position of a pattern.
     fn choose(&mut self, pat: PatId, mut case: usize) {
         let hir = self.hir;
         match hir.pats[pat] {
@@ -1734,11 +1897,7 @@ impl<'a> Lowerer<'a> {
             }
             Pat::Deref(pat) => self.choose(pat, case),
             Pat::Fields(fields) | Pat::Variant { fields, .. } => {
-                for &field in &hir.pat_lists[fields] {
-                    let count = Self::cases_of(hir, field);
-                    self.choose(field, case % count);
-                    case /= count;
-                }
+                self.choose_all(&hir.pat_lists[fields], case);
             }
             Pat::Or(sides) => {
                 for &side in &hir.pat_lists[sides] {
@@ -1866,16 +2025,11 @@ impl<'a> Lowerer<'a> {
         read_node: NodeId,
         node: NodeId,
     ) -> Place {
-        let pointee = self.program.types.intern(TyKind::Str);
-        let reference = self.program.types.intern(TyKind::Ref {
-            mutability: Mutability::Shared,
-            pointee,
-        });
+        let text_ty = self.program.types.intern(TyKind::Str);
+        let reference = self.shared_ref(text_ty);
         let bool_ty = self.program.types.intern(TyKind::Bool);
         let lent = self.flag_local(reference);
-        let borrow = Borrow::Shared;
-        self.note_read(place, read_node);
-        self.push(lent, Rvalue::Ref { borrow, place }, node);
+        self.lend_to(lent, place, read_node, node);
         let is_equal = self.flag_local(bool_ty);
         let args = [Operand::Copy(lent), Operand::Const(text)];
         let args = self.operands.intern(&args);
@@ -1913,6 +2067,37 @@ impl<'a> Lowerer<'a> {
         };
         self.end(switch, node);
         self.enter(next);
+    }
+
+    /// Lends what the case chosen of a pattern binds of `place` to the guard of its arm.
+    fn lend(&mut self, pat: PatId, place: Place, read_node: NodeId) {
+        let hir = self.hir;
+        match hir.pats[pat] {
+            Pat::Wild | Pat::Literal(_) | Pat::Text { .. } => {}
+            Pat::Or(_) => self.lend(self.chosen(pat), place, read_node),
+            Pat::Deref(inner) => {
+                let place = self.part(place, Projection::Deref);
+                self.lend(inner, place, read_node);
+            }
+            Pat::Binding(binding) | Pat::Lent { binding, .. } => {
+                let bound = self.binding_place(binding);
+                let lent = Place::whole(bound.local);
+                // Another side of an `|` lends the part, and this one finds a reference in it.
+                let is_reference = bound == lent && matches!(hir.pats[pat], Pat::Binding(_));
+                let of = if is_reference {
+                    self.part(place, Projection::Deref)
+                } else {
+                    place
+                };
+                self.lend_to(lent, of, read_node, hir.pat_nodes[pat]);
+            }
+            Pat::Fields(fields) | Pat::Variant { fields, .. } => {
+                for (nth, &field) in hir.pat_lists[fields].iter().enumerate() {
+                    let part = self.field_place(pat, place, nth);
+                    self.lend(field, part, read_node);
+                }
+            }
+        }
     }
 
     /// Writes what the case chosen of a pattern binds of `place`: copied where it is read,
@@ -2442,7 +2627,7 @@ impl<'a> Lowerer<'a> {
             Some((binding, Place::whole(local)))
         });
         declared
-            .chain(self.captured.iter().copied())
+            .chain(self.elsewhere.iter().copied())
             .filter_map(|(binding, place)| {
                 let Binding { name, role, .. } = self.hir.bindings[binding];
                 let given = match role {

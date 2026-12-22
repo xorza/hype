@@ -19,6 +19,16 @@ enum TermIndent {
     Two,
 }
 
+impl TermIndent {
+    fn levels(self: Self) -> usize {
+        match self {
+            .Same => 0,
+            .One => 1,
+            .Two => 2,
+        }
+    }
+}
+
 /// A statement of a block, or an item in one.
 pub fn statement(f: &mut Formatter, id: NodeId, place: Place) {
     let node = f.node(id)
@@ -27,14 +37,14 @@ pub fn statement(f: &mut Formatter, id: NodeId, place: Place) {
         return
     }
     match node {
-        Node.Let(pattern:, ty:, value: inner) => {
+        .Let(pattern:, ty:, value: inner) => {
             f.eat_word(TokenKind.KwLet)
             value(f, pattern)
             annotation(f, ty)
             f.space()
             assigned(f, TokenKind.Eq, inner).drop()
         },
-        Node.Defer(inner) => {
+        .Defer(inner) => {
             f.word(TokenKind.KwDefer)
             value(f, inner)
         },
@@ -51,49 +61,49 @@ pub fn value(f: &mut Formatter, id: NodeId) {
 /// stands before the block may stay on its line.
 pub fn expression(f: &mut Formatter, id: NodeId, place: Place) -> Option[Mark] {
     match f.node(id) {
-        Node.StrLiteral(pieces) => return string(f, pieces),
-        Node.Paren(inner) => {
+        .StrLiteral(pieces) => return string(f, pieces),
+        .Paren(inner) => {
             f.take(TokenKind.LParen)
             value(f, inner)
             // `(a,)` is `a` in parentheses, and no tuple.
             f.skip_comma()
             f.take(TokenKind.RParen)
         },
-        Node.Tuple(fields) => {
+        .Tuple(fields) => {
             comma_list(f, TokenKind.LParen, fields, Brackets.Tight, Items.Argument).drop()
         },
-        Node.ArrayLiteral(items) => {
+        .ArrayLiteral(items) => {
             let brackets = if are_short(f, items) { Brackets.Filled } else { Brackets.Tight }
             comma_list(f, TokenKind.LBracket, items, brackets, Items.Argument).drop()
         },
-        Node.Block(..) => return Some(block(f, id, place)),
-        Node.Unsafe(body) => {
+        .Block(..) => return Some(block(f, id, place)),
+        .Unsafe(body) => {
             f.word(TokenKind.KwUnsafe)
             return Some(block(f, body, Place.Value))
         },
-        Node.If(..) => {
+        .If(..) => {
             let mark = f.open()
             conditional(f, id, place)
             f.close(mark, None)
             return Some(mark)
         },
-        Node.Match(scrutinee:, arms:) => {
+        .Match(scrutinees:, arms:) => {
             f.word(TokenKind.KwMatch)
-            head(f, scrutinee)
+            beside(f, scrutinees, TermIndent.Two, head)
             f.space()
             return comma_list(f, TokenKind.LBrace, arms, Brackets.Lines, Items.Arm).group
         },
-        Node.While(condition:, body:) => {
+        .While(condition:, body:) => {
             f.word(TokenKind.KwWhile)
             head(f, condition)
             f.space()
             return Some(block(f, body, Place.Statement))
         },
-        Node.Loop(body) => {
+        .Loop(body) => {
             f.word(TokenKind.KwLoop)
             return Some(block(f, body, Place.Statement))
         },
-        Node.For(pattern:, iterable:, body: inner) => {
+        .For(pattern:, iterable:, body: inner) => {
             f.word(TokenKind.KwFor)
             value(f, pattern)
             f.space()
@@ -105,11 +115,11 @@ pub fn expression(f: &mut Formatter, id: NodeId, place: Place) -> Option[Mark] {
             f.close(mark, None)
             return Some(mark)
         },
-        Node.Comptime(inner) => {
+        .Comptime(inner) => {
             f.word(TokenKind.KwComptime)
             return expression(f, inner, place)
         },
-        Node.With(effect_path:, value: given, body:) => {
+        .With(effect_path:, value: given, body:) => {
             f.word(TokenKind.KwWith)
             value(f, effect_path)
             f.space()
@@ -118,23 +128,23 @@ pub fn expression(f: &mut Formatter, id: NodeId, place: Place) -> Option[Mark] {
             f.space()
             return Some(block(f, body, place))
         },
-        Node.Closure(params:, body:, ..) => return closure(f, params, body),
-        Node.Return(given) => {
+        .Closure(params:, body:, ..) => return closure(f, params, body),
+        .Return(given) => {
             f.take(TokenKind.KwReturn)
             if given is Some(given) {
                 f.space()
                 value(f, given)
             }
         },
-        Node.Fail(given) => {
+        .Fail(given) => {
             f.word(TokenKind.KwFail)
             value(f, given)
         },
-        Node.Await(given) => {
+        .Await(given) => {
             f.word(TokenKind.KwAwait)
             value(f, given)
         },
-        Node.Unary(operand:, ..) => {
+        .Unary(operand:, ..) => {
             // `&&` is the token of two operators, the one in the other.
             if f.ast.first_token(operand) != f.ast.first_token(id) {
                 f.take_any()
@@ -142,27 +152,27 @@ pub fn expression(f: &mut Formatter, id: NodeId, place: Place) -> Option[Mark] {
             }
             return expression(f, operand, Place.Value)
         },
-        Node.Dyn(ty:, marks:) => {
+        .Dyn(ty:, marks:) => {
             f.word(TokenKind.KwDyn)
             value(f, ty)
             write_marks(f, marks)
         },
-        Node.Binary(op:, lhs:, rhs:) => return binary(f, id, op, lhs, rhs),
-        Node.Is(..) => return write_terms(f, id, TermIndent.One),
-        Node.Else(value: given, otherwise:) => {
+        .Binary(op:, lhs:, rhs:) => return binary(f, id, op, lhs, rhs),
+        .Is(..) => return write_terms(f, id, TermIndent.One),
+        .Else(value: given, otherwise:) => {
             value(f, given)
             f.space()
             return assigned(f, TokenKind.KwElse, otherwise)
         },
-        Node.Catch(value: given, handler:, ..) => {
+        .Catch(value: given, handler:, ..) => {
             value(f, given)
             f.space()
             f.word(TokenKind.KwCatch)
             f.word(TokenKind.Ident)
             return Some(block(f, handler, Place.Value))
         },
-        Node.Try(..) | Node.Call(..) | Node.Bracket(..) | Node.Field(..) => postfix(f, id),
-        Node.FnType(params:, ret:, used_effects:, marks:, ..) => {
+        .Try(..) | .Call(..) | .Bracket(..) | .Field(..) => postfix(f, id),
+        .FnType(params:, ret:, used_effects:, marks:, ..) => {
             f.eat_word(TokenKind.KwAsync)
             f.take(TokenKind.KwFn)
             comma_list(f, TokenKind.LParen, params, Brackets.Tight, Items.Argument).drop()
@@ -173,21 +183,17 @@ pub fn expression(f: &mut Formatter, id: NodeId, place: Place) -> Option[Mark] {
             }
             write_marks(f, marks)
         },
-        Node.MutBind(..) => {
+        .MutBind(..) => {
             f.word(TokenKind.KwMut)
             f.take(TokenKind.Ident)
         },
-        Node.Name |
-        Node.Int |
-        Node.Float |
-        Node.Char |
-        Node.True |
-        Node.False |
-        Node.Break |
-        Node.Continue |
-        Node.Wildcard |
-        Node.Rest => f.take_any(),
-        Node.Unit => {
+        .Name | .Int | .Float | .Char | .True | .False | .Break | .Continue | .Wildcard | .Rest =>
+            f.take_any(),
+        .VariantName(_) => {
+            f.take(TokenKind.Dot)
+            f.take_any()
+        },
+        .Unit => {
             f.take(TokenKind.LParen)
             f.take(TokenKind.RParen)
         },
@@ -203,8 +209,8 @@ fn are_short(f: &Formatter, items: NodeList) -> bool {
         mut id = *one
         loop {
             match f.node(id) {
-                Node.Unary(operand:, ..) => { id = operand },
-                Node.Int | Node.Float | Node.Char => break,
+                .Unary(operand:, ..) => { id = operand },
+                .Int | .Float | .Char => break,
                 _ => return false,
             }
         }
@@ -224,12 +230,12 @@ fn write_marks(f: &mut Formatter, marks: NodeList) {
 /// An argument, a field of a tuple or an item of an array.
 pub fn argument(f: &mut Formatter, id: NodeId) -> Option[Mark] {
     match f.node(id) {
-        Node.Labeled(name:, value: given) => {
+        .Labeled(name:, value: given) => {
             f.take(TokenKind.Ident)
             named_value(f, name, given)
         },
         // One that starts as a statement does is read as one, from a line of its own.
-        Node.If(..) | Node.For(..) | Node.While(..) | Node.Loop(..) | Node.With(..) => {
+        .If(..) | .For(..) | .While(..) | .Loop(..) | .With(..) => {
             value(f, id)
             None
         },
@@ -260,7 +266,7 @@ fn named_value(f: &mut Formatter, name: TokenId, value: NodeId) -> Option[Mark] 
 /// `f.name: value`, or a `comptime` block of more of them.
 pub fn field_value(f: &mut Formatter, field: NodeId) -> Option[Mark] {
     match f.node(field) {
-        Node.FieldValue(name:, value: given) => {
+        .FieldValue(name:, value: given) => {
             value(f, name)
             if f.node(name) == Node.Name {
                 named_value(f, f.ast.first_token(name), given)
@@ -272,25 +278,55 @@ pub fn field_value(f: &mut Formatter, field: NodeId) -> Option[Mark] {
     }
 }
 
-/// `pattern => value`, or a `comptime` block of more arms.
+/// `pattern, pattern if guard => value`, or a `comptime` block of more arms.
 pub fn arm(f: &mut Formatter, arm: NodeId) -> Option[Mark] {
-    let (pattern:, given:) = match f.node(arm) {
-        Node.Arm(pattern:, value: given) => (pattern:, given:),
+    let (patterns:, guard:, given:) = match f.node(arm) {
+        .Arm(patterns:, guard:, value: given) => (patterns:, guard:, given:),
         _ => return expression(f, arm, Place.Value),
     }
-    match f.node(pattern) {
-        Node.Binary(op: BinaryOp.BitOr, ..) => { write_terms(f, pattern, TermIndent.Same).drop() },
-        _ => value(f, pattern),
-    }
+    beside(f, patterns, TermIndent.Same, |f, pattern| {
+        if f.node(pattern) is .Binary(op: .BitOr, ..) {
+            write_terms(f, pattern, TermIndent.Same).drop()
+        } else {
+            value(f, pattern)
+        }
+    })
     f.space()
+    if guard is Some(guard) {
+        f.word(TokenKind.KwIf)
+        head(f, guard)
+        f.space()
+    }
     assigned(f, TokenKind.FatArrow, given)
+}
+
+/// A list with no brackets, a line end after each comma: all of them are taken or none is.
+fn beside(
+    f: &mut Formatter,
+    items: NodeList,
+    indent: TermIndent,
+    write: &fn(&mut Formatter, NodeId),
+) {
+    let mark = f.open()
+    for nth in 0..items.len() {
+        if nth > 0 {
+            f.layout.push(Op.Indent(indent.levels()))
+            f.take(TokenKind.Comma)
+            f.line(true)
+        }
+        write(f, f.ast.list(items)[nth])
+        if nth > 0 {
+            f.layout.push(Op.Dedent(indent.levels()))
+        }
+    }
+    f.close(mark, None)
 }
 
 /// The expression before the `{` of a construct.
 fn head(f: &mut Formatter, id: NodeId) {
     match f.node(id) {
-        Node.Is(..) => { write_terms(f, id, TermIndent.Two).drop() },
-        Node.Binary(op:, ..) => {
+        .Is(..) => { write_terms(f, id, TermIndent.Two).drop() },
+        .Binary(op:, ..) => {
             if level(op) == Level.Range {
                 value(f, id)
             } else {
@@ -307,7 +343,7 @@ fn conditional(f: &mut Formatter, id: NodeId, place: Place) {
     mut id = id
     loop {
         let (condition:, then:, otherwise:) = match f.node(id) {
-            Node.If(condition:, then:, otherwise:) => { (condition:, then:, otherwise:) },
+            .If(condition:, then:, otherwise:) => { (condition:, then:, otherwise:) },
             _ => break,
         }
         f.word(TokenKind.KwIf)
@@ -326,10 +362,10 @@ fn conditional(f: &mut Formatter, id: NodeId, place: Place) {
 /// a `comptime` one. Its line ends are the group's around it.
 fn write_body(f: &mut Formatter, body: NodeId, place: Place) {
     let (items:, brackets:, of:) = match f.node(body) {
-        Node.Members(members) => (items: members, brackets: Brackets.Braces, of: Items.Member),
-        Node.Fields(fields) => (items: fields, brackets: Brackets.Braces, of: Items.FieldValue),
-        Node.Arms(arms) => (items: arms, brackets: Brackets.Lines, of: Items.Arm),
-        Node.Block(statements) => return write_statements(f, statements, place),
+        .Members(members) => (items: members, brackets: Brackets.Braces, of: Items.Member),
+        .Fields(fields) => (items: fields, brackets: Brackets.Braces, of: Items.FieldValue),
+        .Arms(arms) => (items: arms, brackets: Brackets.Lines, of: Items.Arm),
+        .Block(statements) => return write_statements(f, statements, place),
         _ => { panic("a body is a block or a list in braces") },
     }
     f.take(TokenKind.LBrace)
@@ -344,7 +380,7 @@ fn write_body(f: &mut Formatter, body: NodeId, place: Place) {
 /// A block as a group of its own.
 pub fn block(f: &mut Formatter, block: NodeId, place: Place) -> Mark {
     let statements = match f.node(block) {
-        Node.Block(statements) => statements,
+        .Block(statements) => statements,
         _ => { panic("the grammar has a block here") },
     }
     let mark = f.open()
@@ -365,7 +401,7 @@ fn write_statements(f: &mut Formatter, statements: NodeList, place: Place) {
     let before = statements.len() - 1
     let last = statements[before]
     let node = f.node(last)
-    let is_expression = !is_item(node) && !(node is Node.Let(..) | Node.Defer(..))
+    let is_expression = !is_item(node) && !(node is .Let(..) | .Defer(..))
     let is_value = before == 0 && is_expression && place == Place.Value
     let brackets = if is_value { Brackets.Braces } else { Brackets.Lines }
     start_list(f, brackets)
@@ -382,11 +418,11 @@ fn write_statements(f: &mut Formatter, statements: NodeList, place: Place) {
 /// `else` has none.
 fn last_place(f: &Formatter, last: NodeId) -> Place {
     let inner = match f.node(last) {
-        Node.Comptime(inner) => f.node(inner),
+        .Comptime(inner) => f.node(inner),
         node => node,
     }
     match inner {
-        Node.If(otherwise: None, ..) => Place.Statement,
+        .If(otherwise: None, ..) => Place.Statement,
         _ => Place.Value,
     }
 }
@@ -402,7 +438,7 @@ fn closure(f: &mut Formatter, params: NodeList, body: NodeId) -> Option[Mark] {
                 f.word(TokenKind.Comma)
             }
             match f.node(params[nth]) {
-                Node.ClosureParam(pattern:, ty:) => {
+                .ClosureParam(pattern:, ty:) => {
                     value(f, pattern)
                     annotation(f, ty)
                 },
@@ -418,12 +454,12 @@ fn closure(f: &mut Formatter, params: NodeList, body: NodeId) -> Option[Mark] {
 
 fn binary(f: &mut Formatter, id: NodeId, op: BinaryOp, lhs: NodeId, rhs: NodeId) -> Option[Mark] {
     match level(op) {
-        Level.Assignment => {
+        .Assignment => {
             value(f, lhs)
             f.space()
             assigned(f, f.kind(), rhs)
         },
-        Level.Range => {
+        .Range => {
             value(f, lhs)
             f.take_any()
             expression(f, rhs, Place.Value)
@@ -436,11 +472,7 @@ fn binary(f: &mut Formatter, id: NodeId, op: BinaryOp, lhs: NodeId, rhs: NodeId)
 /// them are taken or none is.
 fn write_terms(f: &mut Formatter, id: NodeId, indent: TermIndent) -> Option[Mark] {
     let of = level_of(f, id) else { panic("the caller saw an operator") }
-    let levels: usize = match indent {
-        TermIndent.Same => 0,
-        TermIndent.One => 1,
-        TermIndent.Two => 2,
-    }
+    let levels = indent.levels()
     let mark = f.open()
     let tail = terms_from(f, id, of, levels)
     f.layout.push(Op.Dedent(levels))
@@ -453,8 +485,8 @@ fn terms_from(f: &mut Formatter, id: NodeId, of: Level, levels: usize) -> Option
         return expression(f, id, Place.Value)
     }
     let (lhs:, rhs:) = match f.node(id) {
-        Node.Binary(lhs:, rhs:, ..) => (lhs:, rhs:),
-        Node.Is(value: given, pattern:) => (lhs: given, rhs: pattern),
+        .Binary(lhs:, rhs:, ..) => (lhs:, rhs:),
+        .Is(value: given, pattern:) => (lhs: given, rhs: pattern),
         _ => { panic("an operator has a level") },
     }
     terms_from(f, lhs, of, levels).drop()
@@ -470,8 +502,8 @@ fn terms_from(f: &mut Formatter, id: NodeId, of: Level, levels: usize) -> Option
 /// The level of an operator's node, where it is one.
 fn level_of(f: &Formatter, id: NodeId) -> Option[Level] {
     match f.node(id) {
-        Node.Binary(op:, ..) => Some(level(op)),
-        Node.Is(..) => Some(Level.Comparison),
+        .Binary(op:, ..) => Some(level(op)),
+        .Is(..) => Some(Level.Comparison),
         _ => None,
     }
 }
@@ -483,10 +515,10 @@ fn postfix(f: &mut Formatter, id: NodeId) {
     mut base = id
     loop {
         let inner = match f.node(base) {
-            Node.Call(callee: inner, ..) => inner,
-            Node.Bracket(base: inner, ..) => inner,
-            Node.Field(base: inner, ..) => inner,
-            Node.Try(inner) => inner,
+            .Call(callee: inner, ..) => inner,
+            .Bracket(base: inner, ..) => inner,
+            .Field(base: inner, ..) => inner,
+            .Try(inner) => inner,
             _ => break,
         }
         f.links.push(base)
@@ -504,15 +536,15 @@ fn postfix(f: &mut Formatter, id: NodeId) {
             f.indent()
         }
         match f.node(f.links[at]) {
-            Node.Call(args:, ..) => {
+            .Call(args:, ..) => {
                 let list = comma_list(f, TokenKind.LParen, args, Brackets.Tight, Items.Argument)
                 tail = list.tail
             },
-            Node.Bracket(args:, ..) => {
+            .Bracket(args:, ..) => {
                 comma_list(f, TokenKind.LBracket, args, Brackets.Tight, Items.Argument).drop()
                 tail = None
             },
-            Node.Field(..) => {
+            .Field(..) => {
                 if first_dot.is_some() && first_dot.unwrap_or(0) <= at {
                     f.line(false)
                 }
@@ -520,7 +552,7 @@ fn postfix(f: &mut Formatter, id: NodeId) {
                 f.take_any()
                 tail = None
             },
-            Node.Try(..) => f.take(TokenKind.Question),
+            .Try(..) => f.take(TokenKind.Question),
             _ => { panic("only what follows an expression is a link") },
         }
     }
@@ -572,13 +604,13 @@ fn first_dot(f: &Formatter, start: usize, base: NodeId) -> Option[usize] {
 /// The name of a link that is a field.
 fn dot_name(f: &Formatter, at: usize) -> Option[TokenId] {
     match f.node(*f.links.as_slice().get(at)?) {
-        Node.Field(name:, ..) => Some(name),
+        .Field(name:, ..) => Some(name),
         _ => None,
     }
 }
 
 fn is_call(f: &Formatter, at: usize) -> bool {
-    at < f.links.len() && f.node(f.links[at]) is Node.Call(..)
+    at < f.links.len() && f.node(f.links[at]) is .Call(..)
 }
 
 /// Whether a name starts with a capital: a name is ASCII.
@@ -616,12 +648,12 @@ fn string(f: &mut Formatter, pieces: NodeList) -> Option[Mark] {
 
 fn piece(f: &mut Formatter, piece: NodeId) {
     match f.node(piece) {
-        Node.StrText => f.take_any(),
-        Node.LineEnd => {
+        .StrText => f.take_any(),
+        .LineEnd => {
             f.layout.push(Op.TextLine)
             f.pass()
         },
-        Node.Subst(value: given, spec:) => {
+        .Subst(value: given, spec:) => {
             f.take(TokenKind.SubstOpen)
             let is_in_subst = f.is_in_subst
             f.is_in_subst = true
@@ -642,17 +674,16 @@ enum Level { Product, Sum, Shift, BitAnd, BitXor, BitOr, Comparison, And, Or, Ra
 
 fn level(op: BinaryOp) -> Level {
     match op {
-        BinaryOp.Mul | BinaryOp.Div | BinaryOp.Rem => Level.Product,
-        BinaryOp.Add | BinaryOp.Sub => Level.Sum,
-        BinaryOp.Shl | BinaryOp.Shr => Level.Shift,
-        BinaryOp.BitAnd => Level.BitAnd,
-        BinaryOp.BitXor => Level.BitXor,
-        BinaryOp.BitOr => Level.BitOr,
-        BinaryOp.Eq | BinaryOp.Ne | BinaryOp.Lt | BinaryOp.Le | BinaryOp.Gt | BinaryOp.Ge =>
-            Level.Comparison,
-        BinaryOp.And => Level.And,
-        BinaryOp.Or => Level.Or,
-        BinaryOp.Range | BinaryOp.RangeInclusive => Level.Range,
+        .Mul | .Div | .Rem => Level.Product,
+        .Add | .Sub => Level.Sum,
+        .Shl | .Shr => Level.Shift,
+        .BitAnd => Level.BitAnd,
+        .BitXor => Level.BitXor,
+        .BitOr => Level.BitOr,
+        .Eq | .Ne | .Lt | .Le | .Gt | .Ge => Level.Comparison,
+        .And => Level.And,
+        .Or => Level.Or,
+        .Range | .RangeInclusive => Level.Range,
         _ => Level.Assignment,
     }
 }

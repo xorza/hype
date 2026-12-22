@@ -893,11 +893,12 @@ impl Checker<'_> {
         let (ty, node) = (self.ty(place), self.node(place));
         match reach {
             Reach::Owned => self.push(Expr::Move(place), ty, node),
-            Reach::Borrowed(_) | Reach::Indexed | Reach::Captured(..) => {
+            Reach::Borrowed(_) | Reach::Indexed | Reach::Captured(..) | Reach::Guarded(_) => {
                 let at = self.names.at(node);
                 self.names.error(match reach {
                     Reach::Indexed => SemaError::EndOfIndex { at },
                     Reach::Captured(binding, why) => self.out_of_capture(binding, why, at),
+                    Reach::Guarded(binding) => self.taken_in_guard(binding, at),
                     Reach::Borrowed(through) => SemaError::EndBehindReference { through, at },
                     Reach::Owned => unreachable!("matched above"),
                 });

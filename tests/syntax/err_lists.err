@@ -69,22 +69,28 @@ File
       body: Block
         statements:
           Match
-            scrutinee: Name x
+            scrutinees:
+              Name x
             arms:
               Arm
-                pattern: Int 1
+                patterns:
+                  Int 1
                 value: Name a
               Arm
-                pattern: Int 2
+                patterns:
+                  Int 2
                 value: Name b
               Arm
-                pattern: Int 3
+                patterns:
+                  Int 3
                 value: Error
           Match
-            scrutinee: Name x
+            scrutinees:
+              Name x
             arms:
               Arm
-                pattern: Int 1
+                patterns:
+                  Int 1
                 value: Name a
     Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=g
       body: Block

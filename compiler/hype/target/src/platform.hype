@@ -41,13 +41,13 @@ impl Target {
 impl Show for Target {
     fn show(self: &Self, out: &mut Writer) {
         out.put(match self.arch {
-            Arch.Aarch64 => "aarch64-",
-            Arch.X86_64 => "x86_64-",
+            .Aarch64 => "aarch64-",
+            .X86_64 => "x86_64-",
         })
         out.put(match self.os {
-            Os.Linux => "linux",
-            Os.Macos => "macos",
-            Os.Windows => "windows",
+            .Linux => "linux",
+            .Macos => "macos",
+            .Windows => "windows",
         })
     }
 }

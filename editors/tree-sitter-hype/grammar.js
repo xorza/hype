@@ -102,6 +102,11 @@ function commaList(rule) {
   return optional(seq(rule, repeat(seq(",", rule)), optional(",")));
 }
 
+// `Parser::commas`: one item or more, with no brackets.
+function beside(rule) {
+  return seq(rule, repeat(seq(",", rule)));
+}
+
 // `Parser::brace_list`: items between commas, and blocks that need none after them.
 function braceList(name, item, block) {
   const separated = seq(field(name, item), ",");
@@ -428,6 +433,7 @@ module.exports = grammar({
     _primary: ($) =>
       choice(
         $.name,
+        $.variant_name,
         $.wildcard,
         $.int,
         $.float,
@@ -618,7 +624,7 @@ module.exports = grammar({
     match: ($) =>
       seq(
         "match",
-        field("scrutinee", $._operand),
+        beside(field("scrutinees", $._operand)),
         braceList("arms", $.arm, alias($._arm_comptime, $.comptime)),
       ),
 
@@ -648,7 +654,13 @@ module.exports = grammar({
         field("body", $.arms),
       ),
 
-    arm: ($) => seq(field("pattern", $._operand), "=>", field("value", $._expression)),
+    arm: ($) =>
+      seq(
+        beside(field("patterns", $._operand)),
+        optional(seq("if", field("guard", $._operand))),
+        "=>",
+        field("value", $._expression),
+      ),
 
     while: ($) => seq("while", field("condition", $._operand), field("body", $.block)),
 
@@ -791,6 +803,9 @@ module.exports = grammar({
     true: (_) => "true",
 
     false: (_) => "false",
+
+    // `.Circle` in a pattern.
+    variant_name: ($) => seq(".", field("name", $.name)),
 
     wildcard: (_) => "_",
 

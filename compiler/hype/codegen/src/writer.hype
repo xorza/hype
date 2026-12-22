@@ -112,7 +112,7 @@ impl[M: MacroAssembler] Writer[M] {
             self.code.push_all(code.bytes.as_slice())
             self.links.push_all(code.links.as_slice())
             let file = match items[nth] {
-                Item.Instance(value) => {
+                .Instance(value) => {
                     let program = job.program
                     let file = program.def_location(program.instances[value].def).file
                     for row in &code.rows.list {
@@ -146,7 +146,7 @@ impl[M: MacroAssembler] Writer[M] {
         let system = job.system
         self.asm.clear()
         match item {
-            Item.Start => {
+            .Start => {
                 let main = self.names.function(Item.Instance(job.entry))
                 let words = self.names.name(Name.StartData)
                 let ret = program.signature_types(job.entry).ret
@@ -162,24 +162,24 @@ impl[M: MacroAssembler] Writer[M] {
                 let start = Start(words:, runtime:, main:, status:)
                 self.asm.write_start(&mut self.names, system, start)
             },
-            Item.Panic => {
+            .Panic => {
                 let lock = match program.panic_lock() {
                     Some(lock) => Some(self.names.function(Item.Instance(lock))),
                     None => None,
                 }
                 self.asm.write_panic(&mut self.names, system, lock)
             },
-            Item.ThreadEntry(runtime) => {
+            .ThreadEntry(runtime) => {
                 let run = self.names.function(Item.Instance(runtime))
                 self.asm.write_thread_entry(&mut self.names, system, run)
             },
-            Item.Heap(runtime) => {
+            .Heap(runtime) => {
                 let state = self.names.name(Name.HeapState(runtime))
                 let target = self.names.function(Item.Instance(runtime))
                 let arg_count = program.signature_types(runtime).params.len() - 1
                 self.asm.write_heap(state, target, arg_count)
             },
-            Item.Instance(instance) => {
+            .Instance(instance) => {
                 let mir = program.mir(instance)
                 if !self.frame.lay_out(program, mir, &mut self.buffers.arguments, job.parts) {
                     fail CodegenError.FrameTooLarge(instance)
@@ -200,7 +200,7 @@ impl[M: MacroAssembler] Writer[M] {
         }
         if !self.asm.finish() {
             match item {
-                Item.Instance(value) => fail CodegenError.FunctionTooLarge(value),
+                .Instance(value) => fail CodegenError.FunctionTooLarge(value),
                 _ => { panic("the runtime is a few instructions") },
             }
         }
@@ -211,13 +211,13 @@ impl[M: MacroAssembler] Writer[M] {
 /// Appends the name a function has in the executable's symbols.
 fn push_symbol(out: &mut String, program: &Program, item: Item) {
     match item {
-        Item.Start => out.append("_start"),
-        Item.Panic => out.append("panic"),
-        Item.ThreadEntry(..) => out.append("thread"),
-        Item.Heap(runtime) => {
+        .Start => out.append("_start"),
+        .Panic => out.append("panic"),
+        .ThreadEntry(..) => out.append("thread"),
+        .Heap(runtime) => {
             out.append("heap.")
             out.append(instance_path(program, program.instances[runtime]))
         },
-        Item.Instance(value) => out.append(instance_path(program, program.instances[value])),
+        .Instance(value) => out.append(instance_path(program, program.instances[value])),
     }
 }

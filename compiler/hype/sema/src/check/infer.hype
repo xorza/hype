@@ -47,9 +47,7 @@ impl InferTable {
         // Each step is to a variable bound later than the one before, so it ends.
         loop {
             match values[end] {
-                Value.Infer(index:, ..) => {
-                    if self.values[index] is Some(next) { end = next? } else { break }
-                },
+                .Infer(index:, ..) if self.values[index] is Some(next) => { end = next? },
                 _ => { break },
             }
         }
@@ -77,16 +75,14 @@ impl InferTable {
         mut end = ty
         loop {
             match types[end] {
-                TyKind.Infer(var) => {
-                    if self.vars[var.index] is Some(next) { end = next } else { break }
-                },
+                .Infer(var) if self.vars[var.index] is Some(next) => { end = next },
                 _ => { break },
             }
         }
         mut at = ty
         while at != end {
             let var = match types[at] {
-                TyKind.Infer(var) => var,
+                .Infer(var) => var,
                 _ => { panic("only a variable is bound") },
             }
             at = replace(&mut self.vars[var.index], Some(end)) else {

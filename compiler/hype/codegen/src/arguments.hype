@@ -4,7 +4,7 @@ use sema.machine.tests.Checked
 use sema.program.Program
 use sema.program.layouts.{layout, repr}
 use sema.program.ty.TyKind
-use sema.value.scalar.{Repr, Scalar}
+use sema.value.scalar.Scalar
 use std.alloc.Heap
 use std.cmp.{Eq, max}
 use std.marker.Copy
@@ -140,14 +140,14 @@ impl Arguments {
         self.float_next = 0
         for param in params {
             let passed = match repr(program, *param) {
-                Repr.Pair(first:, second:) => {
+                .Pair(first:, second:) => {
                     let pair = self.pair(convention, first, second)
                     self.args.push(pair)
                     continue
                 },
-                Repr.Scalar(Scalar.Unit) => Passed.Nowhere,
-                Repr.Scalar(scalar) => Passed.Scalar(scalar:, loc: self.loc(convention, scalar)),
-                Repr.Aggregate => {
+                .Scalar(.Unit) => Passed.Nowhere,
+                .Scalar(scalar) => Passed.Scalar(scalar:, loc: self.loc(convention, scalar)),
+                .Aggregate => {
                     let pointer = self.loc(convention, Scalar.Pointer)
                     let layout = layout(program, *param) else {
                         panic("a type of a checked body has its layout")
@@ -204,7 +204,7 @@ impl Arguments {
     /// Where the next argument travels that is a scalar.
     fn loc(self: &mut Self, convention: &Convention, scalar: Scalar) -> ArgLoc {
         match scalar {
-            Scalar.Float(ty) => {
+            .Float(ty) => {
                 if self.float_next < convention.float_count {
                     self.float_next += 1
                     return ArgLoc.Float(nth: self.float_next - 1, ty:)
@@ -218,8 +218,8 @@ impl Arguments {
             },
         }
         self.on_stack(match convention.stack {
-            StackSlots.Words => STACK_SLOT,
-            StackSlots.Packed => scalar.size(),
+            .Words => STACK_SLOT,
+            .Packed => scalar.size(),
         })
     }
 
@@ -232,7 +232,7 @@ impl Arguments {
 }
 
 fn is_float(scalar: Scalar) -> bool {
-    scalar is Scalar.Float(..)
+    scalar is .Float(..)
 }
 
 /// A program, and the arguments of one of its functions as they are assigned.
@@ -257,9 +257,9 @@ impl Assigned {
         assert_eq(args.len(), expected.len())
         for nth in 0..args.len() {
             let loc = match args[nth] {
-                Passed.Scalar(loc:, ..) => loc,
-                Passed.Copied(pointer:, ..) => pointer,
-                Passed.Variadic(loc) => loc,
+                .Scalar(loc:, ..) => loc,
+                .Copied(pointer:, ..) => pointer,
+                .Variadic(loc) => loc,
                 _ => panic("it is one value"),
             }
             assert(loc == expected[nth])
@@ -337,7 +337,7 @@ fn each_kind_fills_its_registers_then_the_stack(heap: Heap) {
     // after it: the last register is passed over.
     of.assign("split", &words, 0)
     match of.arguments.args[7] {
-        Passed.Pair(first_loc:, second_loc:, ..) => {
+        .Pair(first_loc:, second_loc:, ..) => {
             assert(first_loc == stack(0))
             assert(second_loc == stack(8))
         },

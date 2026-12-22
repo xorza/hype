@@ -6,8 +6,7 @@ use program.adt.{adt_fields, declared_field_ty}
 use program.adt_region.{AdtRegion, DeclaredRegion, Variance}
 use program.closure.captures
 use program.generic_param.{BY_VALUE, Held}
-use program.ty.{Arg, AssocTy, ClosureTy, DynTy, FnTy, ParamTy, TyKind}
-use std.cmp.max
+use program.ty.{AssocTy, ClosureTy, DynTy, FnTy, ParamTy, TyKind}
 use std.iter.Iterator
 use std.panic.panic
 use std.vec.Vec
@@ -76,15 +75,15 @@ pub fn find_held_params(program: &mut Program) {
 /// as `held` says the field holds the type: whether anything changed.
 fn hold_params(program: &mut Program, start: usize, ty: Id[TyKind], held: Held) -> bool {
     match program.types[ty] {
-        TyKind.Param(ParamTy(index:, ..)) => {
+        .Param(ParamTy(index:, ..)) => {
             let param = &mut program.generic_params[start + index].held
             let joined = param.join(held)
             let is_changed = *param != joined
             *param = joined
             is_changed
         },
-        TyKind.Ref(mutability:, pointee:) | TyKind.Ptr(mutability:, pointee:) => {
-            let is_reference = program.types[ty] is TyKind.Ref(..)
+        .Ref(mutability:, pointee:) | .Ptr(mutability:, pointee:) => {
+            let is_reference = program.types[ty] is .Ref(..)
             let held = Held(
                 by_value: false,
                 lent: held.lent || is_reference,
@@ -92,7 +91,7 @@ fn hold_params(program: &mut Program, start: usize, ty: Id[TyKind], held: Held) 
             )
             hold_params(program, start, pointee, held)
         },
-        TyKind.Tuple(fields) => {
+        .Tuple(fields) => {
             mut is_changed = false
             for nth in 0..program.tuples.get(fields).len() {
                 if hold_params(program, start, program.tuples.get(fields)[nth].ty, held) {
@@ -101,12 +100,12 @@ fn hold_params(program: &mut Program, start: usize, ty: Id[TyKind], held: Held) 
             }
             is_changed
         },
-        TyKind.ArrayTy(elem:, ..) | TyKind.Slice(elem) => hold_params(program, start, elem, held),
-        TyKind.Adt(def:, args:) => {
+        .ArrayTy(elem:, ..) | .Slice(elem) => hold_params(program, start, elem, held),
+        .Adt(def:, args:) => {
             mut is_changed = false
             for nth in 0..program.args.get(args).len() {
                 let arg = match program.args.get(args)[nth] {
-                    Arg.Ty(arg) => arg,
+                    .Ty(arg) => arg,
                     _ => { continue },
                 }
                 let inner = program.generic_params[program.generics[def].start() + nth].held
@@ -122,7 +121,7 @@ fn hold_params(program: &mut Program, start: usize, ty: Id[TyKind], held: Held) 
             is_changed
         },
         // The regions of what a `fn` gives are the type's beside the `fn`'s own.
-        TyKind.Fn(FnTy(ret:, ..)) => {
+        .Fn(FnTy(ret:, ..)) => {
             let held = Held(by_value: false, invariant: held.invariant, lent: held.lent)
             hold_params(program, start, ret, held)
         },
@@ -152,28 +151,25 @@ fn field_region(program: &Program, ty: Id[TyKind]) -> Option[AdtRegion] {
 /// Whether a value of the type holds a `&mut`, not behind a `&`.
 fn holds_mut(program: &Program, ty: Id[TyKind]) -> bool {
     match program.types[ty] {
-        TyKind.Ref(mutability:, ..) => mutability == Mutability.Mutable,
+        .Ref(mutability:, ..) => mutability == Mutability.Mutable,
         // It owns what its closure captured, or the value, and changes it as it is called.
-        TyKind.Fn(..) | TyKind.Dyn(..) => true,
-        TyKind.Closure(..) => holds_mut(program, captures(program, ty)),
-        TyKind.Adt(def:, args:) => {
+        .Fn(..) | .Dyn(..) => true,
+        .Closure(..) => holds_mut(program, captures(program, ty)),
+        .Adt(def:, args:) => {
             (match program.adt_regions.get(&def) {
                 Some(region) => region.holds_mut,
                 None => false,
             }) ||
                 program.args.get(args).iter().any(|arg| match *arg {
-                    Arg.Ty(arg) => holds_mut(program, arg),
+                    .Ty(arg) => holds_mut(program, arg),
                     _ => false,
                 })
         },
-        TyKind.Tuple(fields) => program.tuples
+        .Tuple(fields) => program.tuples
             .get(fields)
             .iter()
             .any(|field| holds_mut(program, field.ty)),
-        TyKind.ArrayTy(elem:, ..) | TyKind.Slice(elem) | TyKind.Ptr(pointee: elem, ..) => holds_mut(
-            program,
-            elem,
-        ),
+        .ArrayTy(elem:, ..) | .Slice(elem) | .Ptr(pointee: elem, ..) => holds_mut(program, elem),
         _ => false,
     }
 }
@@ -200,25 +196,25 @@ pub fn params_in(program: &Program, ty: Id[TyKind], each: &mut fn(usize)) {
 /// Whether a `fn` whose result holds a generic parameter stands anywhere in the type.
 pub fn gives_param(program: &Program, ty: Id[TyKind]) -> bool {
     match program.types[ty] {
-        TyKind.Fn(FnTy(params:, ret:, ..)) => {
+        .Fn(FnTy(params:, ret:, ..)) => {
             mut is_found = false
             params_in(program, ret, |_| is_found = true)
             is_found ||
                 gives_param(program, ret) ||
                 program.ty_lists.get(params).iter().any(|ty| gives_param(program, *ty))
         },
-        TyKind.Ref(pointee: inner, ..) |
-        TyKind.Ptr(pointee: inner, ..) |
-        TyKind.ArrayTy(elem: inner, ..) |
-        TyKind.Slice(inner) => gives_param(program, inner),
-        TyKind.Adt(args:, ..) | TyKind.Dyn(DynTy(args:, ..)) => program.args
+        .Ref(pointee: inner, ..) |
+        .Ptr(pointee: inner, ..) |
+        .ArrayTy(elem: inner, ..) |
+        .Slice(inner) => gives_param(program, inner),
+        .Adt(args:, ..) | .Dyn(DynTy(args:, ..)) => program.args
             .get(args)
             .iter()
             .any(|arg| match *arg {
-                Arg.Ty(ty) => gives_param(program, ty),
+                .Ty(ty) => gives_param(program, ty),
                 _ => false,
             }),
-        TyKind.Tuple(fields) => program.tuples
+        .Tuple(fields) => program.tuples
             .get(fields)
             .iter()
             .any(|field| gives_param(program, field.ty)),
@@ -230,34 +226,29 @@ pub fn gives_param(program: &Program, ty: Id[TyKind]) -> bool {
 /// as the whole type does, `is_lent`.
 fn params_at(program: &Program, ty: Id[TyKind], is_lent: bool, each: &mut fn(usize, bool)) {
     match program.types[ty] {
-        TyKind.Param(param) => each(param.index, is_lent),
-        TyKind.Ref(mutability: Mutability.Shared, pointee:) => params_at(
-            program,
-            pointee,
-            true,
-            each,
-        ),
-        TyKind.Ref(pointee: inner, ..) |
-        TyKind.Ptr(pointee: inner, ..) |
-        TyKind.ArrayTy(elem: inner, ..) |
-        TyKind.Slice(inner) => params_at(program, inner, is_lent, each),
-        TyKind.Adt(args:, ..) |
-        TyKind.Assoc(AssocTy(args:, ..)) |
-        TyKind.Dyn(DynTy(args:, ..)) |
-        TyKind.Closure(ClosureTy(args:, ..)) => {
+        .Param(param) => each(param.index, is_lent),
+        .Ref(mutability: .Shared, pointee:) => params_at(program, pointee, true, each),
+        .Ref(pointee: inner, ..) |
+        .Ptr(pointee: inner, ..) |
+        .ArrayTy(elem: inner, ..) |
+        .Slice(inner) => params_at(program, inner, is_lent, each),
+        .Adt(args:, ..) |
+        .Assoc(AssocTy(args:, ..)) |
+        .Dyn(DynTy(args:, ..)) |
+        .Closure(ClosureTy(args:, ..)) => {
             for arg in program.args.get(args) {
                 match *arg {
-                    Arg.Ty(arg) => { params_at(program, arg, is_lent, each) },
+                    .Ty(arg) => { params_at(program, arg, is_lent, each) },
                     _ => { },
                 }
             }
         },
-        TyKind.Tuple(fields) => {
+        .Tuple(fields) => {
             for field in program.tuples.get(fields) {
                 params_at(program, field.ty, is_lent, each)
             }
         },
-        TyKind.Fn(FnTy(ret:, ..)) => params_at(program, ret, is_lent, each),
+        .Fn(FnTy(ret:, ..)) => params_at(program, ret, is_lent, each),
         _ => { },
     }
 }
@@ -266,26 +257,23 @@ fn params_at(program: &Program, ty: Id[TyKind], is_lent: bool, each: &mut fn(usi
 /// type.
 fn hides(program: &Program, ty: Id[TyKind]) -> bool {
     match program.types[ty] {
-        TyKind.Fn(..) | TyKind.Dyn(..) => true,
-        TyKind.Closure(..) => hides(program, captures(program, ty)),
-        TyKind.Adt(def:, args:) => {
+        .Fn(..) | .Dyn(..) => true,
+        .Closure(..) => hides(program, captures(program, ty)),
+        .Adt(def:, args:) => {
             (match program.adt_regions.get(&def) {
                 Some(region) => region.hides,
                 None => false,
             }) ||
                 program.args.get(args).iter().any(|arg| match *arg {
-                    Arg.Ty(arg) => hides(program, arg),
+                    .Ty(arg) => hides(program, arg),
                     _ => false,
                 })
         },
-        TyKind.Tuple(fields) => program.tuples
-            .get(fields)
-            .iter()
-            .any(|field| hides(program, field.ty)),
-        TyKind.ArrayTy(elem: inner, ..) |
-        TyKind.Slice(inner) |
-        TyKind.Ptr(pointee: inner, ..) |
-        TyKind.Ref(pointee: inner, ..) => hides(program, inner),
+        .Tuple(fields) => program.tuples.get(fields).iter().any(|field| hides(program, field.ty)),
+        .ArrayTy(elem: inner, ..) |
+        .Slice(inner) |
+        .Ptr(pointee: inner, ..) |
+        .Ref(pointee: inner, ..) => hides(program, inner),
         _ => false,
     }
 }
@@ -304,20 +292,20 @@ pub fn region_variances(
     each: &mut fn(Variance),
 ) {
     match program.types[ty] {
-        TyKind.Ref(mutability:, pointee:) => {
+        .Ref(mutability:, pointee:) => {
             each(outer)
             // Nothing replaces the value behind a `&mut dyn` or a `&mut fn`, whose size is
             // not known, so what it holds may be taken to live shorter, as Rust's unsized
             // coercion takes a `&mut (dyn Trait + 'a)`.
             let variance = match program.types[pointee] {
-                TyKind.Fn(..) | TyKind.Dyn(..) => outer,
+                .Fn(..) | .Dyn(..) => outer,
                 _ => behind(mutability, outer),
             }
             region_variances(program, pointee, variance, each)
         },
         // No loan: the regions of what it points to, as Rust's `*const T` is covariant in
         // `T` and `*mut T` invariant.
-        TyKind.Ptr(mutability:, pointee:) => region_variances(
+        .Ptr(mutability:, pointee:) => region_variances(
             program,
             pointee,
             behind(mutability, outer),
@@ -325,16 +313,16 @@ pub fn region_variances(
         ),
         // How long what its closure captured, or what the value holds, lives: `dyn Trait + 'a`
         // to Rust.
-        TyKind.Dyn(..) => each(outer),
-        TyKind.Fn(fn_ty) => {
+        .Dyn(..) => each(outer),
+        .Fn(fn_ty) => {
             each(outer)
             let given = given_variances(program, fn_ty)
             for inner in given.move() {
                 each(outer.or(inner))
             }
         },
-        TyKind.Closure(..) => region_variances(program, captures(program, ty), outer, each),
-        TyKind.Adt(def:, args:) => {
+        .Closure(..) => region_variances(program, captures(program, ty), outer, each),
+        .Adt(def:, args:) => {
             if program.adt_regions.get(&def) is Some(region) {
                 each(outer.or(region.variance))
             }
@@ -342,7 +330,7 @@ pub fn region_variances(
             for nth in 0..program.args.get(args).len() {
                 let arg = program.args.get(args)[nth]
                 match arg {
-                    Arg.Ty(arg) => {
+                    .Ty(arg) => {
                         let variance = if program.generic_params[start + nth].held.invariant {
                             Variance.Invariant
                         } else {
@@ -354,22 +342,20 @@ pub fn region_variances(
                 }
             }
         },
-        TyKind.Tuple(fields) => {
+        .Tuple(fields) => {
             for field in program.tuples.get(fields) {
                 region_variances(program, field.ty, outer, each)
             }
         },
-        TyKind.ArrayTy(elem:, ..) | TyKind.Slice(elem) => {
-            region_variances(program, elem, outer, each)
-        },
+        .ArrayTy(elem:, ..) | .Slice(elem) => { region_variances(program, elem, outer, each) },
         _ => { },
     }
 }
 
 fn behind(mutability: Mutability, outer: Variance) -> Variance {
     match mutability {
-        Mutability.Mutable => Variance.Invariant,
-        Mutability.Shared => outer,
+        .Mutable => Variance.Invariant,
+        .Shared => outer,
     }
 }
 
@@ -405,55 +391,50 @@ pub fn declared_regions(
     ty: Id[TyKind],
     each: &mut fn(DeclaredRegion, usize),
 ) {
-    match (declared: program.types[declared], ty: program.types[ty]) {
-        (declared: TyKind.Param(param), ..) => {
-            each(DeclaredRegion.Param(param.index), region_count(program, ty))
-        },
-        (declared: TyKind.Assoc(declared), ..) => {
+    match program.types[declared], program.types[ty] {
+        .Param(param), _ => { each(DeclaredRegion.Param(param.index), region_count(program, ty)) },
+        .Assoc(declared), _ => {
             each(DeclaredRegion.Assoc(declared:, ty:), region_count(program, ty))
         },
-        (declared: TyKind.Infer(..), ..) => each(
-            DeclaredRegion.Inferred,
-            region_count(program, ty),
-        ),
-        (declared: TyKind.Fn(declared), ty: TyKind.Fn(fn_ty)) => {
+        .Infer(..), _ => each(DeclaredRegion.Inferred, region_count(program, ty)),
+        .Fn(declared), .Fn(fn_ty) => {
             each(DeclaredRegion.Written(true), 1)
             for (region:, nth: count) in declared_given(program, declared, fn_ty) {
                 each(region, count)
             }
         },
-        (declared: TyKind.Ref(pointee: outer, ..), ty: TyKind.Ref(pointee:, ..)) => {
+        .Ref(pointee: outer, ..), .Ref(pointee:, ..) => {
             each(DeclaredRegion.Written(false), 1)
             declared_regions(program, outer, pointee, each)
         },
-        (declared: TyKind.Ptr(pointee: outer, ..), ty: TyKind.Ptr(pointee: inner, ..)) |
-        (declared: TyKind.ArrayTy(elem: outer, ..), ty: TyKind.ArrayTy(elem: inner, ..)) |
-        (declared: TyKind.Slice(outer), ty: TyKind.Slice(inner)) => {
+        .Ptr(pointee: outer, ..), .Ptr(pointee: inner, ..) => {
             declared_regions(program, outer, inner, each)
         },
-        (declared: TyKind.Adt(def:, args: outer), ty: TyKind.Adt(args:, ..)) => {
+        .ArrayTy(elem: outer, ..), .ArrayTy(elem: inner, ..) => {
+            declared_regions(program, outer, inner, each)
+        },
+        .Slice(outer), .Slice(inner) => { declared_regions(program, outer, inner, each) },
+        .Adt(def:, args: outer), .Adt(args:, ..) => {
             if program.adt_regions.get(&def) is Some(region) {
                 each(DeclaredRegion.Written(region.hides), 1)
             }
             for nth in 0..program.args.get(outer).len() {
                 let outer = program.args.get(outer)[nth]
                 let arg = program.args.get(args)[nth]
-                match (outer:, arg:) {
-                    (outer: Arg.Ty(outer), arg: Arg.Ty(arg)) => {
-                        declared_regions(program, outer, arg, each)
-                    },
-                    _ => { },
+                match outer, arg {
+                    .Ty(outer), .Ty(arg) => { declared_regions(program, outer, arg, each) },
+                    _, _ => { },
                 }
             }
         },
-        (declared: TyKind.Tuple(outer), ty: TyKind.Tuple(fields)) => {
+        .Tuple(outer), .Tuple(fields) => {
             for nth in 0..program.tuples.get(outer).len() {
                 let outer = &program.tuples.get(outer)[nth]
                 let field = &program.tuples.get(fields)[nth]
                 declared_regions(program, outer.ty, field.ty, each)
             }
         },
-        _ => {
+        _, _ => {
             let hides = hides(program, ty)
             each(DeclaredRegion.Written(hides), region_count(program, ty))
         },
@@ -472,7 +453,7 @@ fn declared_given(
     mut next = 0_usize
     declared_regions(program, declared.ret, fn_ty.ret, |region, count| {
         match region {
-            DeclaredRegion.Written(..) => {
+            .Written(..) => {
                 for position in next..next + count {
                     if before.contains(&position) {
                         found.push((region:, nth: 1))
@@ -496,7 +477,7 @@ pub fn field_regions(
     each: &mut fn(usize),
 ) {
     match program.types[ty] {
-        TyKind.Tuple(fields) => {
+        .Tuple(fields) => {
             let before = &program.tuples.get(fields)[0..field]
             mut start = 0_usize
             for field in before {
@@ -517,18 +498,18 @@ pub fn field_regions(
     }
     let declared = declared_field_ty(program, ty, field)
     declared_regions(program, declared, part, |region, count| match region {
-        DeclaredRegion.Written(..) => {
+        .Written(..) => {
             for _ in Run.new(0, count) {
                 each(0)
             }
         },
-        DeclaredRegion.Param(param) => {
+        .Param(param) => {
             let start = arg_regions(program, ty, param)
             for at in Run.new(start, start + count) {
                 each(at)
             }
         },
-        DeclaredRegion.Assoc(..) | DeclaredRegion.Inferred => {
+        .Assoc(..) | .Inferred => {
             panic("a struct's parameter has no bound, so no associated type")
         },
     })
@@ -538,7 +519,7 @@ pub fn field_regions(
 /// its own.
 pub fn arg_regions(program: &Program, ty: Id[TyKind], param: usize) -> usize {
     let (def:, args:) = match program.types[ty] {
-        TyKind.Adt(def:, args:) => (def:, args:),
+        .Adt(def:, args:) => (def:, args:),
         _ => { panic("only a struct or an enum has arguments") },
     }
     let before = &program.args.get(args)[0..param]
@@ -546,8 +527,8 @@ pub fn arg_regions(program: &Program, ty: Id[TyKind], param: usize) -> usize {
         mut sum = 0_usize
         for arg in before {
             sum += match *arg {
-                Arg.Ty(arg) => region_count(program, arg),
-                Arg.Value(..) => 0,
+                .Ty(arg) => region_count(program, arg),
+                .Value(..) => 0,
             }
         }
         sum
@@ -566,22 +547,22 @@ pub fn nested_regions(
     each: &mut fn(usize, usize),
 ) -> usize {
     match program.types[ty] {
-        TyKind.Ref(pointee:, ..) => {
+        .Ref(pointee:, ..) => {
             let end = nested_regions(program, pointee, first + 1, each)
             for inner in Run.new(first + 1, end) {
                 each(first, inner)
             }
             end
         },
-        TyKind.Closure(..) => nested_regions(program, captures(program, ty), first, each),
-        TyKind.Adt(def:, args:) => {
+        .Closure(..) => nested_regions(program, captures(program, ty), first, each),
+        .Adt(def:, args:) => {
             let has_own = program.adt_regions.contains(&def)
             let start = program.generics[def].start()
             mut next = first + (if has_own { 1 } else { 0 })
             for nth in 0..program.args.get(args).len() {
                 let arg = program.args.get(args)[nth]
                 let arg = match arg {
-                    Arg.Ty(arg) => arg,
+                    .Ty(arg) => arg,
                     _ => { continue },
                 }
                 let end = nested_regions(program, arg, next, each)
@@ -594,15 +575,19 @@ pub fn nested_regions(
             }
             next
         },
-        TyKind.Tuple(fields) => {
+        .Tuple(fields) => {
             mut next = first
             for field in program.tuples.get(fields) {
                 next = nested_regions(program, field.ty, next, each)
             }
             next
         },
-        TyKind.Ptr(pointee: inner, ..) | TyKind.ArrayTy(elem: inner, ..) | TyKind.Slice(inner) =>
-            nested_regions(program, inner, first, each),
+        .Ptr(pointee: inner, ..) | .ArrayTy(elem: inner, ..) | .Slice(inner) => nested_regions(
+            program,
+            inner,
+            first,
+            each,
+        ),
         _ => first + region_count(program, ty),
     }
 }

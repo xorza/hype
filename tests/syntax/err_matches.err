@@ -1,0 +1,133 @@
+err_matches.hype:1:20: error: expected the end of the line, found `=>`
+fn a() { match { x => 1 } }
+                   ^^
+err_matches.hype:1:27: error: expected `{`, found `}`
+fn a() { match { x => 1 } }
+                          ^
+err_matches.hype:2:23: error: expected the end of the line, found `=>`
+fn b() { match a, { x => 1 } }
+                      ^^
+err_matches.hype:2:30: error: expected `{`, found `}`
+fn b() { match a, { x => 1 } }
+                             ^
+err_matches.hype:3:23: error: expected an expression, found `=>`
+fn c() { match a { x, => 1 } }
+                      ^^
+err_matches.hype:4:25: error: expected an expression, found `=>`
+fn d() { match a { x if => 1 } }
+                        ^^
+err_matches.hype:5:25: error: a condition tests a pattern by `is`, as `if find(id) is Some(p)`
+fn e() { match a { x if let Some(y) = x => 1, z => 2 } }
+                        ^^^
+err_matches.hype:6:27: error: expected `=>`, found `{`
+fn f() { match a { x if y { 1 } } }
+                          ^
+err_matches.hype:7:20: error: expected an expression, found `.`
+fn g() { match a { . => 1 } }
+                   ^
+err_matches.hype:7:22: error: expected a name, found `=>`
+fn g() { match a { . => 1 } }
+                     ^^
+err_matches.hype:8:25: error: expected `{`, found `=>`
+fn h() { match a { if x => 1 } }
+                        ^^
+
+File
+  items:
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=a
+      body: Block
+        statements:
+          Match
+            scrutinees:
+              Block
+                statements:
+                  Name x
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=b
+      body: Block
+        statements:
+          Match
+            scrutinees:
+              Name a
+              Block
+                statements:
+                  Name x
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=c
+      body: Block
+        statements:
+          Match
+            scrutinees:
+              Name a
+            arms:
+              Arm
+                patterns:
+                  Name x
+                  Error =>
+                value: Int 1
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=d
+      body: Block
+        statements:
+          Match
+            scrutinees:
+              Name a
+            arms:
+              Arm
+                patterns:
+                  Name x
+                guard: Error =>
+                value: Int 1
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=e
+      body: Block
+        statements:
+          Match
+            scrutinees:
+              Name a
+            arms:
+              Arm
+                patterns:
+                  Name x
+                guard: Error
+                value: Int 1
+              Arm
+                patterns:
+                  Name z
+                value: Int 2
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=f
+      body: Block
+        statements:
+          Match
+            scrutinees:
+              Name a
+            arms:
+              Arm
+                patterns:
+                  Name x
+                guard: Name y
+                value: Block
+                  statements:
+                    Int 1
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=g
+      body: Block
+        statements:
+          Match
+            scrutinees:
+              Name a
+            arms:
+              Arm
+                patterns:
+                  Error .
+                value: Int 1
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=h
+      body: Block
+        statements:
+          Match
+            scrutinees:
+              Name a
+            arms:
+              Arm
+                patterns:
+                  If
+                    condition: Name x
+                    then: Error =>
+                value: Int 1
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=i
+      body: Block

@@ -74,7 +74,12 @@ impl Checker<'_> {
                 self.ask(ty, self.names.at(node), Question::Moved(moved));
                 moved
             }
-            Some(reach @ (Reach::Borrowed(_) | Reach::Indexed | Reach::Captured(..))) => {
+            Some(
+                reach @ (Reach::Borrowed(_)
+                | Reach::Indexed
+                | Reach::Captured(..)
+                | Reach::Guarded(_)),
+            ) => {
                 if is_copy {
                     self.ask(ty, self.names.at(node), Question::Copied(reach));
                 } else {
@@ -97,6 +102,7 @@ impl Checker<'_> {
             Reach::Borrowed(through) => SemaError::MoveOutOfReference { through, at },
             Reach::Indexed => SemaError::MoveOutOfIndex { at },
             Reach::Captured(binding, why) => self.out_of_capture(binding, why, at),
+            Reach::Guarded(binding) => self.taken_in_guard(binding, at),
             Reach::Owned => SemaError::NotCopyable { ty, at },
         }
     }

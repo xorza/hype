@@ -307,12 +307,14 @@ pub(crate) enum Expr {
     /// read it, and copy what they bind; anything else, a value or a place given with
     /// `.move()`, an arm takes apart.
     Match {
-        scrutinee: ExprId,
+        scrutinees: IdList<Self>,
         arms: IdList<Self>,
     },
-    /// An arm of a `match`: `value` is what the match is where the pattern matches.
+    /// An arm of a `match`: `value` is what the match is where the patterns, one for each
+    /// scrutinee, match and `guard` holds. The guard reads what they bind, and takes nothing.
     Arm {
-        pat: PatId,
+        pats: IdList<Pat>,
+        guard: Option<ExprId>,
         value: ExprId,
     },
     /// `defer call`: the call is made where the block it is in exits, but by a panic.
@@ -450,8 +452,11 @@ impl Hir {
         // What the expression holds, in the order it is evaluated.
         let mut children: [(&str, Option<ExprId>); 3] = [("", None); 3];
         let mut list = IdList::default();
-        // A pattern written under the line, before the children.
+        // What is written after the list.
+        let mut after = IdList::default();
+        // A pattern written under the line, before the children, and an arm's.
         let mut pat_line = None;
+        let mut pat_lines = IdList::default();
         // The variant whose fields `list` sets.
         let mut variant_of = None;
         match self.exprs[expr] {
@@ -507,14 +512,15 @@ impl Hir {
                 let ty = self.tys[expr];
                 write!(out, "Variant {}", program.variant_name(ty, variant))
             }
-            Expr::Match { scrutinee, arms } => {
-                children[0] = ("", Some(scrutinee));
+            Expr::Match { scrutinees, arms } => {
                 list = arms;
+                after = scrutinees;
                 out.write_str("Match")
             }
-            Expr::Arm { pat, value } => {
-                pat_line = Some(pat);
-                children[0] = ("", Some(value));
+            Expr::Arm { pats, guard, value } => {
+                pat_lines = pats;
+                children[0] = ("guard: ", guard);
+                children[1] = ("", Some(value));
                 out.write_str("Arm")
             }
             Expr::Defer(call) => {
@@ -655,7 +661,7 @@ impl Hir {
             _ => self.tys[expr],
         };
         writeln!(out, ": {}", program.ty_name(ty)).expect(written);
-        if let Some(pat) = pat_line {
+        for &pat in pat_line.iter().chain(&self.pat_lists[pat_lines]) {
             self.dump_pat(program, pat, "", depth + 1, out);
         }
         for &item in &self.lists[list] {
@@ -671,6 +677,9 @@ impl Hir {
             } else {
                 self.dump_expr(program, item, "", depth + 1, out);
             }
+        }
+        for &item in &self.lists[after] {
+            self.dump_expr(program, item, "", depth + 1, out);
         }
         for (label, child) in children {
             if let Some(child) = child {

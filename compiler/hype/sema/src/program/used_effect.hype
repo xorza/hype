@@ -2,9 +2,8 @@
 
 use collections.id.Id
 use program.{NO_ARGS, Program}
-use program.def.{Def, DefKind, Parent}
+use program.def.{Def, DefKind}
 use program.generic_param.ParamOrigin
-use program.lazy.Lazy
 use program.signature.Signature
 use program.ty.{DynTy, NO_THREADS, TyKind}
 use std.cmp.Eq
@@ -24,9 +23,9 @@ pub fn is_effect(program: &Program, def: Id[Def]) -> bool {
 /// The effect a function is an operation of, as the effect declares it or an impl gives it.
 pub fn operation_of(program: &Program, def: Id[Def]) -> Option[Id[Def]] {
     let owner = match program.defs[def].parent {
-        Parent.Trait(owner) => owner,
-        Parent.Impl(block) => program.impls[block].header()?.def,
-        Parent.Module | Parent.Body(..) => return None,
+        .Trait(owner) => owner,
+        .Impl(block) => program.impls[block].header()?.def,
+        .Module | .Body(..) => return None,
     }
     is_effect(program, owner).then(|| owner)
 }
@@ -40,12 +39,12 @@ pub fn is_shared_effect(program: &Program, effect_def: Id[Def]) -> bool {
         }
         // One with an error is reported.
         let signature = match program.signatures[*def] {
-            Lazy.Done(Ok(signature)) => signature,
+            .Done(Ok(signature)) => signature,
             _ => continue,
         }
         let this = program.ty_lists.get(signature.params).first() else { return false }
         match program.types[*this] {
-            TyKind.Ref(mutability: Mutability.Shared, ..) => { },
+            .Ref(mutability: .Shared, ..) => { },
             _ => return false,
         }
     }
@@ -65,11 +64,11 @@ pub fn effect_pair(program: &mut Program, effect_def: Id[Def]) -> Id[TyKind] {
 /// The effect a parameter of the type `ty` is passed the pair of, where it is one for it.
 pub fn effect_of_pair(program: &Program, ty: Id[TyKind]) -> Option[Id[Def]] {
     let pointee = match program.types[ty] {
-        TyKind.Ref(pointee:, ..) => pointee,
+        .Ref(pointee:, ..) => pointee,
         _ => { return None },
     }
     match program.types[pointee] {
-        TyKind.Dyn(DynTy(def:, ..)) => is_effect(program, def).then(|| def),
+        .Dyn(DynTy(def:, ..)) => is_effect(program, def).then(|| def),
         _ => None,
     }
 }

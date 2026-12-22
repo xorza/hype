@@ -1,0 +1,185 @@
+main.File.close(self: File) -> ()
+  Block: ()
+    Let: File
+      Struct: File
+        fd: Binding fd: i32
+      Move: File
+        Binding self: File
+main.both(a: Sign, b: Sign) -> i32
+  Block: i32
+    value: Match: i32
+      Arm: i32
+        Variant Below: Sign
+        Or: Sign
+          Variant Below: Sign
+          Variant Zero: Sign
+          Variant Above: Sign
+        Literal 0: i32
+      Arm: i32
+        Variant Zero: Sign
+        Wild: Sign
+        If: i32
+          cond: Is: bool
+            Variant Zero: Sign
+            Binding b: Sign
+          then: Block: i32
+            value: Literal 1: i32
+          else: Block: i32
+            value: Literal 2: i32
+      Arm: i32
+        Variant Above: Sign
+        Wild: Sign
+        Literal 3: i32
+      Binding a: Sign
+      Binding b: Sign
+main.sized(shape: Shape, least: i32) -> i32
+  Block: i32
+    value: Match: i32
+      Arm: i32
+        Variant Circle: Shape
+          r: Binding r: i32
+        guard: Gt: bool
+          Binding r: i32
+          Binding least: i32
+        Binding r: i32
+      Arm: i32
+        Variant Rect: Shape
+          w: Binding w: i32
+          h: Binding h: i32
+        guard: And: bool
+          Gt: bool
+            Binding w: i32
+            Binding least: i32
+          Is: bool
+            Or: i32
+              Literal 1: i32
+              Literal 2: i32
+            Binding h: i32
+        Binding w: i32
+      Arm: i32
+        Or: Shape
+          Variant Circle: Shape
+            r: Binding r#1: i32
+          Variant Rect: Shape
+            w: Binding r#1: i32
+            h: Wild: i32
+        Binding r#1: i32
+      Arm: i32
+        Wild: Shape
+        Literal 0: i32
+      Binding shape: Shape
+main.found(a: i32, of: &fn(i32) -> Slot) -> i32
+  Block: i32
+    value: Match: i32
+      Arm: i32
+        Binding n: i32
+        guard: Is: bool
+          Variant Open: Slot
+            file: Binding file: File
+          CallFn: Slot
+            Binding n: i32
+            Binding of: &fn(i32) -> Slot
+        Block: i32
+          Call File.close: ()
+            Move: File
+              Binding file: File
+          value: Binding n: i32
+      Arm: i32
+        Binding n#1: i32
+        Add: i32
+          Binding n#1: i32
+          Literal 1: i32
+      Binding a: i32
+main.taken(slot: Slot, name: Name) -> i32
+  Block: i32
+    value: Match: i32
+      Arm: i32
+        Variant Open: Slot
+          file: Binding file: File
+        Binding n: Name
+        guard: Gt: bool
+          Field text: i32
+            Binding n: Name
+          Field fd: i32
+            Binding file: File
+        Block: i32
+          Call File.close: ()
+            Move: File
+              Binding file: File
+          value: Field text: i32
+            Binding n: Name
+      Arm: i32
+        Variant Open: Slot
+          file: Binding file#1: File
+        Wild: Name
+        Block: i32
+          Call File.close: ()
+            Move: File
+              Binding file#1: File
+          value: Literal 0: i32
+      Arm: i32
+        Variant Shut: Slot
+        Binding n#1: Name
+        Field text: i32
+          Binding n#1: Name
+      Move: Slot
+        Binding slot: Slot
+      Move: Name
+        Binding name: Name
+main.grown(name: &mut Name, sign: &Sign) -> ()
+  Block: ()
+    value: Match: ()
+      Arm: ()
+        Deref: &mut Name
+          Struct: Name
+            text: Binding &mut text: i32
+        Deref: &Sign
+          Variant Above: Sign
+        guard: Gt: bool
+          Deref: i32
+            Binding text: &mut i32
+          Literal 0: i32
+        Block: ()
+          value: Assign Add: ()
+            Deref: i32
+              Binding text: &mut i32
+            Literal 1: i32
+      Arm: ()
+        Wild: &mut Name
+        Wild: &Sign
+        Block: ()
+          value: Assign: ()
+            Field text: i32
+              Deref: Name
+                Binding name: &mut Name
+            Literal 0: i32
+      Binding name: &mut Name
+      Binding sign: &Sign
+main.named(shape: &Shape) -> bool
+  Block: bool
+    value: Is: bool
+      Or: &Shape
+        Deref: &Shape
+          Variant Circle: Shape
+            r: Literal 3: i32
+        Deref: &Shape
+          Variant Empty: Shape
+      Binding shape: &Shape
+corpus.shapes/main.is_round(shape: &Shape) -> bool
+  Block: bool
+    value: Match: bool
+      Arm: bool
+        Deref: &Shape
+          Variant Circle: Shape
+            r: Wild: i32
+        Literal true: bool
+      Arm: bool
+        Or: &Shape
+          Deref: &Shape
+            Variant Rect: Shape
+              w: Wild: i32
+              h: Wild: i32
+          Deref: &Shape
+            Variant Empty: Shape
+        Literal false: bool
+      Binding shape: &Shape

@@ -339,6 +339,11 @@ impl Parser<'_> {
         let node = match self.kind() {
             T::Ident => Node::Name,
             T::Underscore => Node::Wildcard,
+            T::Dot if self.nth(1) == T::Ident => {
+                self.bump();
+                let name = self.name().expect("a name follows the dot");
+                return self.finish(start, Node::VariantName { name });
+            }
             T::Int => Node::Int,
             T::Float => Node::Float,
             T::Char => Node::Char,
@@ -603,7 +608,7 @@ impl Parser<'_> {
         self.finish(start, node)
     }
 
-    /// The head of an `if` or a `while`.
+    /// The head of an `if` or a `while`, or the guard of an arm.
     fn condition(&mut self) -> NodeId {
         if !self.at(T::KwLet) {
             return self.head();
@@ -635,9 +640,9 @@ impl Parser<'_> {
     fn match_expression(&mut self) -> NodeId {
         let start = self.pos;
         self.bump();
-        let scrutinee = self.head();
+        let scrutinees = self.commas(Self::head);
         let arms = self.brace_list(Self::arm);
-        self.finish(start, Node::Match { scrutinee, arms })
+        self.finish(start, Node::Match { scrutinees, arms })
     }
 
     /// An arm, or a `comptime if` or `comptime for` over more of them.
@@ -646,10 +651,28 @@ impl Parser<'_> {
             return self.comptime(Body::Arms);
         }
         let start = self.pos;
-        let pattern = self.pattern();
+        let patterns = self.commas(Self::pattern);
+        let guard = self.eat(T::KwIf).then(|| self.condition());
         self.expect(T::FatArrow);
         let value = self.expression();
-        self.finish(start, Node::Arm { pattern, value })
+        let arm = Node::Arm {
+            patterns,
+            guard,
+            value,
+        };
+        self.finish(start, arm)
+    }
+
+    /// One item or more, a comma between them.
+    fn commas(&mut self, item: fn(&mut Self) -> NodeId) -> NodeList {
+        let mark = self.scratch.len();
+        loop {
+            let node = item(self);
+            self.scratch.push(node);
+            if !self.eat(T::Comma) {
+                return self.list_finish(mark);
+            }
+        }
     }
 
     fn arms_block(&mut self) -> NodeId {

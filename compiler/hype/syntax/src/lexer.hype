@@ -54,24 +54,24 @@ impl Lexer {
         // Every turn but the one that cuts a string off takes a byte or ends the loop.
         loop {
             match lexer.mode {
-                Mode.Text(Quoted.Line(open)) => {
+                .Text(.Line(open)) => {
                     if lexer.is_at_line_end() {
                         lexer.end_open_string(open, lexer.pos)
                         is_string_cut = true
                         continue
                     }
                 },
-                Mode.Text(..) => { },
-                Mode.Code | Mode.Subst(..) => {
+                .Text(..) => { },
+                .Code | .Subst(..) => {
                     let passed = lexer.skip_trivia()
                     if passed.is_some() || lexer.is_at_end() {
                         let line_end = passed else text.len()
                         match lexer.mode {
-                            Mode.Subst(of: Quoted.Line(open), ..) => {
+                            .Subst(of: .Line(open), ..) => {
                                 lexer.end_open_string(open, line_end)
                                 is_string_cut = true
                             },
-                            Mode.Subst(of: Quoted.Block(block), ..) => {
+                            .Subst(of: .Block(block), ..) => {
                                 lexer.cut_subst(block, &tokens, line_end)
                                 continue
                             },
@@ -104,26 +104,21 @@ impl Lexer {
     pub fn token_end(text: &Str, token: Token) -> usize {
         let start = token.start
         let mode = match token.kind {
-            TokenKind.Eof => return start,
-            TokenKind.Newline | TokenKind.StrStart | TokenKind.StrEnd | TokenKind.SubstClose =>
-                return start + 1,
-            TokenKind.SubstOpen => return start + 2,
-            TokenKind.BlockStart | TokenKind.BlockEnd => return block.quotes_end(text, start),
-            TokenKind.BlockText => return block.text_end(text, start),
-            TokenKind.BlockLine => return if scan.is_at(text, start, '\r') {
-                start + 2
-            } else {
-                start + 1
-            },
-            TokenKind.Invalid => {
+            .Eof => return start,
+            .Newline | .StrStart | .StrEnd | .SubstClose => return start + 1,
+            .SubstOpen => return start + 2,
+            .BlockStart | .BlockEnd => return block.quotes_end(text, start),
+            .BlockText => return block.text_end(text, start),
+            .BlockLine => return if scan.is_at(text, start, '\r') { start + 2 } else { start + 1 },
+            .Invalid => {
                 // A string in a substitution of a block.
                 if scan.is_at(text, start, '"') {
                     return block.str_end(text, start)
                 }
                 Mode.Code
             },
-            TokenKind.StrText => Mode.Text(Quoted.Line(0)),
-            TokenKind.FmtSpec => Mode.Subst(of: Quoted.Line(0), depth: 0),
+            .StrText => Mode.Text(Quoted.Line(0)),
+            .FmtSpec => Mode.Subst(of: Quoted.Line(0), depth: 0),
             _ => Mode.Code,
         }
         mut lexer = Lexer(text:, pos: start, mode:, errors: None)
@@ -187,7 +182,7 @@ impl Lexer {
     /// something else on its line, or a `//!` below anything else.
     fn is_misplaced_doc(self: &mut Self, tokens: &Tokens) -> bool {
         match self.mode {
-            Mode.Text(..) => return false,
+            .Text(..) => return false,
             _ => { },
         }
         let kind = self.doc_kind() else { return false }
@@ -252,7 +247,7 @@ impl Lexer {
     /// Takes the token at `pos`, which is its first byte, and moves the mode with it.
     fn token(self: &mut Self) -> TokenKind {
         match self.mode {
-            Mode.Code => {
+            .Code => {
                 if !self.is_at(0, '"') {
                     self.code()
                 } else if block.quotes_end(self.text, self.pos) - self.pos >= block.QUOTES_MIN {
@@ -263,9 +258,9 @@ impl Lexer {
                     TokenKind.StrStart
                 }
             },
-            Mode.Text(Quoted.Line(open)) => self.string_piece(open),
-            Mode.Text(Quoted.Block(block)) => self.block_piece(block),
-            Mode.Subst(of:, depth:) => self.subst(of, depth),
+            .Text(.Line(open)) => self.string_piece(open),
+            .Text(.Block(block)) => self.block_piece(block),
+            .Subst(of:, depth:) => self.subst(of, depth),
         }
     }
 
@@ -390,8 +385,8 @@ impl Lexer {
                     self.pos += 1
                     self.mode = Mode.Text(of)
                     match of {
-                        Quoted.Block(within) => self.pos = within.settled(self.text, self.pos),
-                        Quoted.Line(..) => { },
+                        .Block(within) => self.pos = within.settled(self.text, self.pos),
+                        .Line(..) => { },
                     }
                     return TokenKind.SubstClose
                 }
@@ -420,13 +415,13 @@ impl Lexer {
     /// it opens a string there, where none stands.
     fn quote_in_subst(self: &mut Self, of: Quoted) -> TokenKind {
         match of {
-            Quoted.Block(..) => {
+            .Block(..) => {
                 let start = self.pos
                 self.pos = block.str_end(self.text, start)
                 self.error(SyntaxErrorKind.StrInSubst, start, self.pos)
                 TokenKind.Invalid
             },
-            Quoted.Line(..) => {
+            .Line(..) => {
                 // The parser reports the `}` that is missing.
                 self.pos += 1
                 self.mode = Mode.Code

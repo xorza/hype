@@ -14,7 +14,7 @@ use std.marker.Copy
 use std.number.Parse
 use std.panic.{assert, assert_eq, panic}
 use std.string.String
-use syntax.number_type.{FloatType, IntType, Signedness}
+use syntax.number_type.{FloatType, IntType}
 use value.int
 use value.int.{Number, named}
 
@@ -65,11 +65,11 @@ pub fn int_value(ty: IntType, magnitude: u64, is_negative: bool) -> Option[Value
 /// `None` where it is past the largest the type holds.
 pub fn float_value(ty: FloatType, decimal: &Str, is_negative: bool) -> Option[Value] {
     let bits = match ty {
-        FloatType.F32 => {
+        .F32 => {
             let value = f32.parse(decimal) else { return None }
             u64.from(f32_bits(if is_negative { -value } else { value }))
         },
-        FloatType.F64 => {
+        .F64 => {
             let value = f64.parse(decimal) else { return None }
             f64_bits(if is_negative { -value } else { value })
         },
@@ -80,26 +80,26 @@ pub fn float_value(ty: FloatType, decimal: &Str, is_negative: bool) -> Option[Va
 impl Show for ValueText {
     fn show(self: &Self, out: &mut Writer) {
         match self.value {
-            Value.Int(ty:, bits:) => {
+            .Int(ty:, bits:) => {
                 match ty.signedness() {
-                    Signedness.Signed => i64.wrapping_from(bits).show(out),
-                    Signedness.Unsigned => bits.show(out),
+                    .Signed => i64.wrapping_from(bits).show(out),
+                    .Unsigned => bits.show(out),
                 }
                 if self.is_typed {
                     out.write("_${ty}")
                 }
             },
-            Value.Float(ty:, bits:) => {
+            .Float(ty:, bits:) => {
                 match ty {
-                    FloatType.F32 => f32_of(bits).show(out),
-                    FloatType.F64 => f64_of(bits).show(out),
+                    .F32 => f32_of(bits).show(out),
+                    .F64 => f64_of(bits).show(out),
                 }
                 if self.is_typed {
                     out.write("_${ty}")
                 }
             },
-            Value.Bool(value) => value.show(out),
-            Value.Char(value) => {
+            .Bool(value) => value.show(out),
+            .Char(value) => {
                 out.put("'")
                 // It takes an escape in a string alone.
                 if value == '"' {
@@ -109,10 +109,10 @@ impl Show for ValueText {
                 }
                 out.put("'")
             },
-            Value.Unit => out.put("()"),
-            Value.Text(value) => quote(self.texts.text(value), out),
-            Value.Param(name:, ..) => out.put(self.texts.text(name)),
-            Value.Infer(..) => out.put("_"),
+            .Unit => out.put("()"),
+            .Text(value) => quote(self.texts.text(value), out),
+            .Param(name:, ..) => out.put(self.texts.text(name)),
+            .Infer(..) => out.put("_"),
         }
     }
 }

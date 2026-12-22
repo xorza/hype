@@ -1,5 +1,4 @@
 use collections.id.Id
-use error.CodegenError
 use link.file.File
 use link.object.{Datum, DatumKind, Function, Import, Object}
 use link.relocation.{DataRelocation, SymbolRef}
@@ -8,13 +7,11 @@ use names.{Item, LineKey, Name, Names, SLOT_SIZE, TABLE_SLOTS}
 use sema.program.Program
 use sema.program.comptime_value.Global
 use sema.program.instance.Instance
-use sema.program.intrinsic.{Intrinsic, START_WORDS}
+use sema.program.intrinsic.START_WORDS
 use sema.program.layouts.layout
-use sema.program.names.{instance_path, panic_line, run_file}
+use sema.program.names.run_file
 use sema.program.vtable.{VTable, vtable_instances, vtable_ty}
-use sema.value.panic_kind.PanicKind
 use source.source_file.SourceFile
-use source.span.Location
 use std.alloc.Heap
 use std.cmp.Eq
 use std.hash.Hash
@@ -23,7 +20,6 @@ use std.marker.Copy
 use std.panic.{assert, assert_eq, panic}
 use std.string.String
 use std.vec.Vec
-use system.System
 use writer.CodeLine
 
 /// What the program's code names: its functions, each with the id the object gives it, in
@@ -108,14 +104,14 @@ impl Symbols {
     /// What a name of a function's code is in the object.
     pub fn resolve(self: &mut Self, program: &Program, names: &Names, name: Name) -> SymbolRef {
         match name {
-            Name.Function(item) => SymbolRef.Function(self.function(item)),
-            Name.Import(name) => SymbolRef.Import(self.import(names.text_of(name))),
-            Name.Line(key:, line:) => SymbolRef.Datum(self.line(key, names.text_of(line))),
-            Name.Text(id) => SymbolRef.Datum(self.text(program, id)),
-            Name.Global(id) => SymbolRef.Datum(self.global(program, id)),
-            Name.Table(id) => SymbolRef.Datum(self.table(program, id)),
-            Name.HeapState(runtime) => SymbolRef.Datum(self.heap_state(program, runtime)),
-            Name.StartData => SymbolRef.Datum(self.start_data()),
+            .Function(item) => SymbolRef.Function(self.function(item)),
+            .Import(name) => SymbolRef.Import(self.import(names.text_of(name))),
+            .Line(key:, line:) => SymbolRef.Datum(self.line(key, names.text_of(line))),
+            .Text(id) => SymbolRef.Datum(self.text(program, id)),
+            .Global(id) => SymbolRef.Datum(self.global(program, id)),
+            .Table(id) => SymbolRef.Datum(self.table(program, id)),
+            .HeapState(runtime) => SymbolRef.Datum(self.heap_state(program, runtime)),
+            .StartData => SymbolRef.Datum(self.start_data()),
         }
     }
 

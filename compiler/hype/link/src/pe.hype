@@ -24,7 +24,7 @@ use dwarf
 use error.LinkError
 use file.{File, next_multiple, put_u32_at}
 use linked.Linked
-use object.{ALIGN_MAX, Addresses, DatumKind, Function, Object, SLOT_LEN}
+use object.{ALIGN_MAX, Addresses, Function, Object, SLOT_LEN}
 use pdb
 use pdb.{AGE, ID_LEN, Pdb}
 use std.alloc.Heap

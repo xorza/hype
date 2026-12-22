@@ -1,0 +1,20 @@
+//- package
+name = "corpus.matches"
+//- main
+// How `match` of several values and a guard are lowered.
+enum Slot { Full(n: i32), Half(n: i32), Empty }
+
+fn both(a: Slot, b: bool) -> i32 {
+    match a, b {
+        .Full(n) | .Half(n), true if n > 1 => n,
+        .Empty, _ => 0,
+        _, c if c => 1,
+        _, _ => 2,
+    }
+}
+
+fn next(n: &mut i32) -> i32 { *n }
+
+fn after(n: i32, m: &mut i32) -> i32 {
+    match n, next(m) { 0, b => b, a, _ => a }
+}

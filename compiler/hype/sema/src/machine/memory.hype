@@ -1,4 +1,4 @@
-use collections.id.{Id, Run, items_of}
+use collections.id.{Id, Run}
 use collections.table.Table
 use mir.{Local, Step}
 use program.Program
@@ -320,7 +320,7 @@ impl Memory {
     pub fn heap_free(self: &mut Self, at: Pointer, layout: Layout) -> Result[(), Undefined] {
         self.range(at, 0)?.drop()
         let id = match at.base {
-            Base.Heap(id) => id,
+            .Heap(id) => id,
             _ => { fail Undefined.FreeMismatch },
         }
         let block = &self.heap[id.index()]
@@ -342,17 +342,17 @@ impl Memory {
     /// The allocation `base` names, live or not.
     fn allocation(self: &Self, base: Base) -> &Allocation {
         match base {
-            Base.Stack(id) => &self.allocations[id.index()],
-            Base.Heap(id) => &self.heap[id.index()],
-            Base.Number => &self.nowhere,
+            .Stack(id) => &self.allocations[id.index()],
+            .Heap(id) => &self.heap[id.index()],
+            .Number => &self.nowhere,
         }
     }
 
     fn allocation_mut(self: &mut Self, base: Base) -> &mut Allocation {
         match base {
-            Base.Stack(id) => &mut self.allocations[id.index()],
-            Base.Heap(id) => &mut self.heap[id.index()],
-            Base.Number => &mut self.nowhere,
+            .Stack(id) => &mut self.allocations[id.index()],
+            .Heap(id) => &mut self.heap[id.index()],
+            .Number => &mut self.nowhere,
         }
     }
 
@@ -374,13 +374,9 @@ impl Memory {
     fn range(self: &Self, at: Pointer, size: u64) -> Result[Run, Undefined] {
         // A stack's allocation past the live ones keeps the life it ended in.
         let is_live = match at.base {
-            Base.Stack(id) => id.index() < self.live_count,
-            Base.Heap(..) => true,
-            Base.Number => if size == 0 {
-                return Ok(Run.new(0, 0))
-            } else {
-                fail Undefined.NoPointer
-            },
+            .Stack(id) => id.index() < self.live_count,
+            .Heap(..) => true,
+            .Number => if size == 0 { return Ok(Run.new(0, 0)) } else { fail Undefined.NoPointer },
         }
         if !is_live || self.allocation(at.base).life != at.life {
             fail Undefined.Dead
@@ -444,15 +440,15 @@ impl Memory {
         }
         let bytes = bytes else { fail Undefined.OutOfBounds }
         let room = match step {
-            Step.Forward => self.allocation(at.base).size() - at.offset,
-            Step.Back => at.offset,
+            .Forward => self.allocation(at.base).size() - at.offset,
+            .Back => at.offset,
         }
         if bytes > room {
             fail Undefined.OutOfBounds
         }
         let offset = match step {
-            Step.Forward => at.offset + bytes,
-            Step.Back => at.offset - bytes,
+            .Forward => at.offset + bytes,
+            .Back => at.offset - bytes,
         }
         Ok(Pointer(offset:, base: at.base, life: at.life))
     }

@@ -135,36 +135,36 @@ impl[@unsized T: Show] Show for &mut T {
 @lang(show_piece)
 fn show_piece(piece: &Piece, out: &mut Writer) {
     match *piece {
-        Piece.Text(value:, width:) => {
+        .Text(value:, width:) => {
             out.put(value)
             if width > 0 {
                 out.pad(width, count_chars(value))
             }
         },
-        Piece.Signed(value:, width:) => {
+        .Signed(value:, width:) => {
             let bits = u64.wrapping_from(value)
             let is_negative = value < 0
             let magnitude = if is_negative { 0_u64.wrapping_sub(bits) } else { bits }
             show_integer(magnitude, is_negative, 10, width, out)
         },
-        Piece.Unsigned(value:, width:) => show_integer(value, false, 10, width, out),
-        Piece.Hex(value:, width:) => show_integer(value, false, 16, width, out),
-        Piece.F32(value:, width:) => float.show_shortest(float.of_f32(value), width, out),
-        Piece.F64(value:, width:) => float.show_shortest(float.of_f64(value), width, out),
-        Piece.Fixed(value:, width:, precision:) => {
+        .Unsigned(value:, width:) => show_integer(value, false, 10, width, out),
+        .Hex(value:, width:) => show_integer(value, false, 16, width, out),
+        .F32(value:, width:) => float.show_shortest(float.of_f32(value), width, out),
+        .F64(value:, width:) => float.show_shortest(float.of_f64(value), width, out),
+        .Fixed(value:, width:, precision:) => {
             float.show_fixed(float.of_f64(value), precision, width, out)
         },
-        Piece.Bool(value:, width:) => {
+        .Bool(value:, width:) => {
             let text = if value { "true" } else { "false" }
             out.put(text)
             out.pad(width, text.len())
         },
-        Piece.Char(value:, width:) => {
+        .Char(value:, width:) => {
             mut bytes = [0_u8, 0, 0, 0]
             out.put(encode(value, &mut bytes))
             out.pad(width, 1)
         },
-        Piece.Value(value) => value.show(out),
+        .Value(value) => value.show(out),
     }
 }
 

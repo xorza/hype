@@ -181,6 +181,9 @@ pub struct Program {
     pub(crate) variant_indices: IndexMap<(DefId, Symbol), u32>,
     /// Each struct and enum that is must-close, found once every one's fields are read.
     pub(crate) must_close: IndexMap<DefId, MustClose>,
+    /// The enums marked `@non_exhaustive`: outside their package a `match` covers the variants
+    /// they may gain.
+    pub(crate) non_exhaustive: BitSet<Def>,
     /// The structs and enums whose value may run a destructor where it ends, for some
     /// arguments at the least.
     pub(crate) destroys: IndexMap<DefId, Destroys>,
@@ -355,6 +358,7 @@ impl Program {
             enum_variants: SideTable::default(),
             variant_indices: IndexMap::default(),
             must_close: IndexMap::default(),
+            non_exhaustive: BitSet::new(0),
             destroys: IndexMap::default(),
             adt_regions: IndexMap::default(),
             field_tys: IndexMap::default(),

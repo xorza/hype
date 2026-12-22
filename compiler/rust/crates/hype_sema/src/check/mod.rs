@@ -1,6 +1,8 @@
 use alloc::string::String;
 use alloc::vec::Vec;
 use core::mem;
+use core::ops::Range;
+use core::slice;
 
 use hype_collections::{BitSet, IdList, ListPool, SideTable, Table, index};
 use hype_source::Location;
@@ -10,8 +12,8 @@ use crate::borrowck::Borrowck;
 use crate::check::closure::ClosureFrame;
 use crate::check::effects::InForce;
 use crate::check::infer::InferTable;
-use crate::check::pattern::{Bound, OrFrame, OrName, PatName};
-use crate::check::usefulness::{Finding, Usefulness};
+use crate::check::pattern::{OrFrame, OrName, PatName};
+use crate::check::usefulness::{Arm, Finding, Side, Usefulness};
 use crate::hir::{
     Binding, BindingId, Borrow, Capture, ClosureBody, Expr, ExprId, Hir, Pat, PatId, Role,
 };
@@ -84,9 +86,6 @@ pub(crate) struct Checker<'p> {
     pat_slots: Vec<Option<PatId>>,
     /// The names the pattern being checked binds.
     pat_names: Vec<PatName>,
-    /// The bindings the patterns of the `let`s and `match`es being checked bind, the
-    /// innermost last.
-    pat_bound: Vec<Bound>,
     /// How many patterns of a loop's variant, `v(a)`, the body has so far.
     loop_variants: u32,
     /// The `A | B` patterns being checked, the innermost last.
@@ -121,6 +120,9 @@ pub(crate) struct Checker<'p> {
     arg_stack: Vec<Arg>,
     /// The operands of `-` in the statement being checked whose type is not stated yet.
     negations: Vec<ExprId>,
+    /// The bindings of the arm whose guard is being checked, by position, for each guard around
+    /// the place being checked: a guard reads them alone.
+    guards: Vec<Range<u32>>,
     /// The loops around the place being checked, the innermost last.
     loops: Vec<LoopFrame>,
     /// How many turns the `comptime for` loops of the body are unrolled to so far.
@@ -180,9 +182,9 @@ enum LoopFrame {
 enum Matched {
     /// A `let`, whose pattern matches every value.
     Let(ExprId),
-    /// A `match`, whose arms cover every value. The first `reached` of them are each matched by
-    /// some value: one after an arm of a loop's variant may be left with none, by the type.
-    Match { expr: ExprId, reached: usize },
+    /// A `match`, whose arms cover every value. Those from `looped` on, after an arm of a loop's
+    /// variant, may each be left with none, by the type.
+    Match { expr: ExprId, looped: Option<usize> },
     /// An `is`, whose pattern leaves some value out, but for one of a loop's variant, which may
     /// be the only one of its type.
     Is { expr: ExprId, is_of_loop: bool },
@@ -240,6 +242,8 @@ enum Reach {
     /// A binding the closure being checked captures, or a part of one, which the closure
     /// does not own, as `why` says.
     Captured(BindingId, CaptureWhy),
+    /// A binding of an arm, or a part of one, in the arm's guard.
+    Guarded(BindingId),
 }
 
 /// What a value with fields is of, whose fields are set or matched by name.
@@ -417,7 +421,6 @@ impl<'p> Checker<'p> {
             pat_stack: Vec::new(),
             pat_slots: Vec::new(),
             pat_names: Vec::new(),
-            pat_bound: Vec::new(),
             loop_variants: 0,
             or_frames: Vec::new(),
             or_names: Vec::new(),
@@ -434,6 +437,7 @@ impl<'p> Checker<'p> {
             crossings: Vec::new(),
             arg_stack: Vec::new(),
             negations: Vec::new(),
+            guards: Vec::new(),
             loops: Vec::new(),
             turn_count: 0,
             unsafe_depth: 0,
@@ -842,7 +846,7 @@ impl<'p> Checker<'p> {
         debug_assert!(self.pat_stack.is_empty());
         debug_assert!(self.pat_slots.is_empty());
         debug_assert!(self.pat_names.is_empty());
-        debug_assert!(self.pat_bound.is_empty());
+        debug_assert!(self.guards.is_empty());
         debug_assert!(self.side_nodes.is_empty());
         debug_assert!(self.tuple_fields.is_empty());
         debug_assert_eq!(self.defer_loops, None);
@@ -868,67 +872,76 @@ impl<'p> Checker<'p> {
             return;
         }
         let mut findings = Vec::new();
-        let mut arms = Vec::new();
+        let mut tys = Vec::new();
         for nth in 0..self.matched.len() {
-            arms.clear();
+            tys.clear();
             let held = self.matched[nth];
-            let (ty, at, reached) = match held {
-                Matched::Pat(pat) => {
-                    arms.push(pat);
-                    (self.pat_tys[pat], self.pat_nodes[pat], None)
-                }
-                Matched::Let(expr) => {
-                    let Expr::Let { pat, .. } = self.exprs[expr] else {
-                        unreachable!("pushed as a `let`");
+            let alone = match held {
+                Matched::Pat(pat) => Some(pat),
+                Matched::Let(expr) => match self.exprs[expr] {
+                    Expr::Let { pat, .. } => Some(pat),
+                    _ => unreachable!("pushed as a `let`"),
+                },
+                Matched::Is { expr, .. } => match self.exprs[expr] {
+                    Expr::Is { pat, .. } => Some(pat),
+                    _ => unreachable!("pushed as an `is`"),
+                },
+                Matched::Match { .. } => None,
+            };
+            let mut arms = Vec::new();
+            let (at, looped) = if let Matched::Match { expr, looped } = held {
+                let Expr::Match {
+                    scrutinees,
+                    arms: list,
+                } = self.exprs[expr]
+                else {
+                    unreachable!("pushed as a `match`");
+                };
+                let scrutinees = &self.lists[scrutinees];
+                tys.extend(scrutinees.iter().map(|&of| self.tys[of]));
+                for &arm in &self.lists[list] {
+                    let Expr::Arm { pats, guard, .. } = self.exprs[arm] else {
+                        unreachable!("a match's arms are arms");
                     };
-                    arms.push(pat);
-                    (self.pat_tys[pat], self.pat_nodes[pat], None)
+                    arms.push(Arm {
+                        pats: &self.pat_lists[pats],
+                        is_guarded: guard.is_some(),
+                    });
                 }
-                Matched::Is { expr, .. } => {
-                    let Expr::Is { pat, .. } = self.exprs[expr] else {
-                        unreachable!("pushed as an `is`");
-                    };
-                    arms.push(pat);
-                    (self.pat_tys[pat], self.pat_nodes[pat], None)
-                }
-                Matched::Match { expr, reached } => {
-                    let Expr::Match {
-                        scrutinee,
-                        arms: list,
-                    } = self.exprs[expr]
-                    else {
-                        unreachable!("pushed as a `match`");
-                    };
-                    for &arm in &self.lists[list] {
-                        let Expr::Arm { pat, .. } = self.exprs[arm] else {
-                            unreachable!("a match's arms are arms");
-                        };
-                        arms.push(pat);
-                    }
-                    (self.tys[scrutinee], self.node(scrutinee), Some(reached))
-                }
+                let (first, last) = (scrutinees[0], scrutinees[scrutinees.len() - 1]);
+                let at = self.names.at_run(self.nodes[first], self.nodes[last]);
+                (at, looped)
+            } else {
+                let pat = alone.as_ref().expect("all but a `match` have one pattern");
+                tys.push(self.pat_tys[*pat]);
+                arms.push(Arm {
+                    pats: slice::from_ref(pat),
+                    is_guarded: false,
+                });
+                (self.names.at(self.pat_nodes[*pat]), None)
             };
             // No value of `Never` is made.
-            if matches!(self.kind(ty), TyKind::Error | TyKind::Never) {
+            let is_held = |&ty: &TyId| !matches!(self.kind(ty), TyKind::Error | TyKind::Never);
+            if !tys.iter().all(is_held) {
                 continue;
             }
             let usefulness = Usefulness {
                 program: self.names.program,
+                package: self.names.program.modules[self.names.module()].package,
                 pats: &self.pats,
                 tys: &self.pat_tys,
                 lists: &self.pat_lists,
                 exprs: &self.exprs,
             };
-            usefulness.check(&arms, reached.unwrap_or(arms.len()), ty, &mut findings);
+            usefulness.check(&arms, looped, &tys, &mut findings);
             if let Matched::Is { is_of_loop, .. } = held {
-                let is_total = !findings
-                    .iter()
-                    .any(|finding| matches!(finding, Finding::Missing(_) | Finding::TooComplex));
+                let is_total = !findings.iter().any(|finding| {
+                    matches!(finding, Finding::Missing { .. } | Finding::TooComplex)
+                });
                 if is_total && !is_of_loop {
-                    let at = self.names.at(at);
                     self.names.error(SemaError::AlwaysMatches { at });
                 }
-                findings.retain(|finding| !matches!(finding, Finding::Missing(_)));
+                findings.retain(|finding| !matches!(finding, Finding::Missing { .. }));
             }
             #[expect(
                 clippy::iter_with_drain,
@@ -936,22 +949,31 @@ impl<'p> Checker<'p> {
             )]
             for finding in findings.drain(..) {
                 let error = match finding {
-                    Finding::Missing(missing) => {
-                        let missing = self.names.program.symbols.intern(&missing);
-                        let at = self.names.at(at);
-                        if reached.is_some() {
-                            SemaError::NonExhaustive { missing, at }
+                    Finding::Missing { value, grows } => {
+                        let missing = self.names.program.symbols.intern(&value);
+                        let grows = grows.map(|def| self.names.program.def_location(def));
+                        if alone.is_none() {
+                            SemaError::NonExhaustive { missing, grows, at }
                         } else {
-                            SemaError::Refutable { missing, at }
+                            SemaError::Refutable { missing, grows, at }
                         }
                     }
-                    Finding::Unreachable { pat, covered } => SemaError::Unreachable {
-                        at: self.names.at(self.pat_nodes[pat]),
-                        covered: self.names.at(self.pat_nodes[covered]),
-                    },
-                    Finding::TooComplex => SemaError::PatternTooComplex {
-                        at: self.names.at(at),
-                    },
+                    Finding::Unreachable { side, covered } => {
+                        let at_of = |side: Side| match side {
+                            Side::Pat(pat) => self.names.at(self.pat_nodes[pat]),
+                            Side::Arm(nth) => {
+                                let pats = arms[nth].pats;
+                                let (first, last) = (pats[0], pats[pats.len() - 1]);
+                                self.names
+                                    .at_run(self.pat_nodes[first], self.pat_nodes[last])
+                            }
+                        };
+                        SemaError::Unreachable {
+                            at: at_of(side),
+                            covered: at_of(covered),
+                        }
+                    }
+                    Finding::TooComplex => SemaError::PatternTooComplex { at },
                 };
                 self.names.error(error);
             }
@@ -1246,6 +1268,11 @@ impl<'p> Checker<'p> {
                 _ => self.comptime_if(inner, node, expect),
             },
             Node::Is { .. } => self.condition_alone(node),
+            Node::VariantName { .. } => {
+                let at = self.names.at(node);
+                self.names.error(SemaError::VariantOutOfPattern { at });
+                self.error_expr(node)
+            }
             Node::While { condition, body } => {
                 let scope = self.names.locals_mark();
                 let cond = self.condition(condition, Names::Read);
@@ -1273,7 +1300,7 @@ impl<'p> Checker<'p> {
             Node::Tuple { fields } => self.tuple_value(fields, node, expect),
             Node::Array { items } => self.array_value(items, node, expect),
             Node::Bracket { base, args } => self.index(base, args, node),
-            Node::Match { scrutinee, arms } => self.match_(scrutinee, arms, node, expect),
+            Node::Match { scrutinees, arms } => self.match_(scrutinees, arms, node, expect),
             Node::Fail { value } => self.fail(value, node),
             Node::Try { value } => self.try_(value, node),
             Node::Else { value, otherwise } => self.else_(value, otherwise, node),

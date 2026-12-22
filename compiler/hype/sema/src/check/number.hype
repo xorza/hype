@@ -14,7 +14,7 @@ use program.lang.LangItem
 use program.ty.{Arg, TyKind, VarKind}
 use resolve.lang.lang_def
 use std.panic.panic
-use syntax.node.{Mutability, Node, NodeId, NodeList}
+use syntax.node.{Mutability, NodeId, NodeList}
 use syntax.number_type.NumberType
 use syntax.token.TokenId
 use value.bin_op.BinOp
@@ -33,9 +33,9 @@ pub fn wrapping_op(name: &Str) -> Option[BinOp] {
 /// The type a conversion is to, whose function was named.
 fn convert_ty(checker: &Checker, ty: Id[TyKind]) -> ConvertTy {
     match checker.kind(ty) {
-        TyKind.Int(ty) => ConvertTy.Number(NumberType.Int(ty)),
-        TyKind.Float(ty) => ConvertTy.Number(NumberType.Float(ty)),
-        TyKind.Char => ConvertTy.Char,
+        .Int(ty) => ConvertTy.Number(NumberType.Int(ty)),
+        .Float(ty) => ConvertTy.Number(NumberType.Float(ty)),
+        .Char => ConvertTy.Char,
         _ => panic("a number type or `char` is named before the dot"),
     }
 }
@@ -44,8 +44,8 @@ fn convert_ty(checker: &Checker, ty: Id[TyKind]) -> ConvertTy {
 /// point whose type is not known yet.
 pub fn is_integer(checker: &Checker, ty: Id[TyKind]) -> bool {
     match checker.kind(ty) {
-        TyKind.Int(..) => true,
-        TyKind.Infer(var) => var.kind == VarKind.Int,
+        .Int(..) => true,
+        .Infer(var) => var.kind == VarKind.Int,
         _ => false,
     }
 }
@@ -70,26 +70,26 @@ pub fn conversion(
     let from = checker.resolved(from)
     let is_integer = is_integer(checker, from)
     let to_number = target == ConvertTy.Number(ConvertTy.Char.number())
-    let is_taken = match (target:, kind: checker.kind(from)) {
-        (target: ConvertTy.Char, ..) => is_integer,
-        (kind: TyKind.Char, ..) => to_number && function == NumberFunction.From,
-        _ => is_integer || is_float(checker, from),
+    let is_taken = match target, checker.kind(from) {
+        .Char, _ => is_integer,
+        _, .Char => to_number && function == NumberFunction.From,
+        _, _ => is_integer || is_float(checker, from),
     }
     if !is_taken {
         let ty = from
         let at = checker.names.at(checker.node(value))
-        let error = match (target:, kind: checker.kind(from)) {
-            (kind: TyKind.Error | TyKind.NeverTy, ..) => return checker.error_expr(node),
-            (target: ConvertTy.Char, ..) => SemaError.CharNotOfInteger(ty:, at:),
-            (kind: TyKind.Char, ..) => SemaError.ConvertedChar(at),
-            _ => SemaError.ConvertedNotNumber(function:, ty:, at:),
+        let error = match target, checker.kind(from) {
+            _, .Error | .NeverTy => return checker.error_expr(node),
+            .Char, _ => SemaError.CharNotOfInteger(ty:, at:),
+            _, .Char => SemaError.ConvertedChar(at),
+            _, _ => SemaError.ConvertedNotNumber(function:, ty:, at:),
         }
         checker.names.error(error).drop()
         return checker.error_expr(node)
     }
     let conversion = match function {
-        NumberFunction.From => Conversion.Exact,
-        NumberFunction.WrappingFrom => {
+        .From => Conversion.Exact,
+        .WrappingFrom => {
             if is_float(checker, to) || is_float(checker, from) {
                 let (ty:, node_of:) = if is_float(checker, to) {
                     (ty: to, node_of: owner)
@@ -102,7 +102,7 @@ pub fn conversion(
             }
             Conversion.Wrapping
         },
-        NumberFunction.CheckedFrom => return checked(checker, value, from, to, name, node),
+        .CheckedFrom => return checked(checker, value, from, to, name, node),
     }
     let expr = Expr.Convert(conversion:, value:, to: target)
     checker.push(expr, to, node)
@@ -189,7 +189,7 @@ fn one_arg(
     }
     let arg = checker.names.nth(args, 0)
     let arg = match checker.names.node(arg) {
-        Node.Labeled(value:, ..) => {
+        .Labeled(value:, ..) => {
             let at = checker.names.at(arg)
             checker.names.error(SemaError.LabeledArgument(at)).drop()
             value
@@ -201,8 +201,8 @@ fn one_arg(
 
 fn is_float(checker: &Checker, ty: Id[TyKind]) -> bool {
     match checker.kind(ty) {
-        TyKind.Float(..) => true,
-        TyKind.Infer(var) => var.kind == VarKind.Float,
+        .Float(..) => true,
+        .Infer(var) => var.kind == VarKind.Float,
         _ => false,
     }
 }

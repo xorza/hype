@@ -44,8 +44,8 @@ pub enum Entry {
 impl Show for Entry {
     fn show(self: &Self, out: &mut Writer) {
         out.put(match self {
-            Entry.Main => "`main`",
-            Entry.Test => "a test",
+            .Main => "`main`",
+            .Test => "a test",
         })
     }
 }
@@ -95,7 +95,7 @@ pub fn entries(program: &mut Program) {
         let (instance:, result: ends) = entry_instance(program, Entry.Main, def) else { continue }
         program.packages[package].entry = Some(instance)
         match ends {
-            Some(EntryResult.Fallible(error)) => {
+            Some(.Fallible(error)) => {
                 if program.errors.is_empty() {
                     let started = start(program, Entry.Main, instance, Some(error))
                     program.packages[package].entry = Some(started)
@@ -115,8 +115,8 @@ pub fn entries(program: &mut Program) {
             Some((instance:, result: Some(ends))) => {
                 if program.errors.is_empty() && program.packages[package].role == Role.Built {
                     let error = match ends {
-                        EntryResult.Status => None,
-                        EntryResult.Fallible(error) => Some(error),
+                        .Status => None,
+                        .Fallible(error) => Some(error),
                     }
                     let start = start(program, Entry.Test, instance, error)
                     runs.push((package:, run: TestRun(def:, start:)))
@@ -171,7 +171,7 @@ fn entry_instance(
     let at = program.def_location(def)
     // One that could not be read is reported as that.
     let signature = match program.signatures[def] {
-        Lazy.Done(Ok(signature)) => signature,
+        .Done(Ok(signature)) => signature,
         _ => { return None },
     }
     let heap = program.lang.get(LangItem.Heap)
@@ -179,7 +179,7 @@ fn entry_instance(
     let params = &program.ty_lists.get(signature.params)[0..written]
     let is_taken = params.len() <= 1 &&
         params.iter().all(|param| match program.types[*param] {
-            TyKind.Adt(def:, ..) => Some(def) == heap,
+            .Adt(def:, ..) => Some(def) == heap,
             _ => false,
         })
     let ends = entry_result(program, entry, signature.ret)
@@ -187,7 +187,7 @@ fn entry_instance(
         program.errors.push(SemaError.EntrySignature(entry:, at:))
     }
     match ends {
-        Some(EntryResult.Fallible(error)) => { entry_error(program, entry, error, at) },
+        Some(.Fallible(error)) => { entry_error(program, entry, error, at) },
         _ => { },
     }
     let args = default_implementations(program, entry, signature, at)?
@@ -235,7 +235,7 @@ fn entry_result(program: &mut Program, entry: Entry, ret: Id[TyKind]) -> Option[
         return Some(EntryResult.Status)
     }
     let (def:, args:) = match program.types[ret] {
-        TyKind.Adt(def:, args:) => (def:, args:),
+        .Adt(def:, args:) => (def:, args:),
         _ => { return None },
     }
     if program.lang.get(LangItem.ResultTy) != Some(def) {
@@ -300,8 +300,8 @@ pub fn start(
     let at = program.instances[called].def
     let mir = of_start(program, called, error, program.defs[at].node)
     let name = match entry {
-        Entry.Main => program.symbols.intern("start"),
-        Entry.Test => {
+        .Main => program.symbols.intern("start"),
+        .Test => {
             let name = String.from(program.heap, "${program.name(at)}.start")
             program.symbols.intern(name.as_str())
         },

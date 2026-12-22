@@ -1,6 +1,5 @@
 //! The patterns of `let` and of `match`, checked against the type of the value they match.
 
-use check
 use check.{Checker, Expect, FieldName, FieldsOf, Question, Reach, StatedArgs}
 use check.call.{forget_args, item_args}
 use check.closure.out_of_capture
@@ -11,10 +10,10 @@ use check.construct.{
 use check.fit.{ask, fits, is_same, known}
 use check.literal.{character, constant, literal, string}
 use check.overload.lang_method
-use check.place.{changeable_through, reach}
+use check.place.{changeable_through, reach, taken_in_guard}
 use check.reflection.variant_of_name
 use check.traits.oblige
-use collections.id.{Id, Run}
+use collections.id.Id
 use collections.list_pool.no_ids
 use hir.{Binding, Expr, Pat}
 use program.adt.{variant_fields, variants_of}
@@ -40,7 +39,7 @@ use std.mem.replace
 use std.panic.{assert, assert_eq, panic}
 use std.path.name
 use std.vec.Vec
-use syntax.node.{BinaryOp, Mutability, Node, NodeId, NodeList, UnaryOp}
+use syntax.node.{Mutability, Node, NodeId, NodeList}
 use syntax.token.TokenId
 use value.Value
 
@@ -104,13 +103,20 @@ pub fn push_pat(checker: &mut Checker, pat: Pat, ty: Id[TyKind], node: NodeId) -
     id
 }
 
-/// Checks the whole pattern of a `let` or of an arm against `part`, the value it matches. What it binds is visible from here on, until the block it is in ends.
+/// Checks the whole pattern of a `let` against `part`, the value it matches. What it binds is
+/// visible from here on, until the block it is in ends.
 pub fn pattern_top(checker: &mut Checker, node: NodeId, part: Part) -> Id[Pat] {
     let mark = checker.pat_names.len()
+    let pat = pattern_beside(checker, node, part)
+    checker.pat_names.truncate(mark)
+    pat
+}
+
+/// Checks a pattern of an arm, which binds no name the ones before it do.
+pub fn pattern_beside(checker: &mut Checker, node: NodeId, part: Part) -> Id[Pat] {
     assert(checker.or_frames.is_empty())
     let part = Part(ty: checker.resolved(part.ty), lent: part.lent)
     let pat = pattern(checker, node, part)
-    checker.pat_names.truncate(mark)
     assert(checker.or_frames.is_empty())
     assert(checker.or_names.is_empty())
     pat
@@ -119,17 +125,13 @@ pub fn pattern_top(checker: &mut Checker, node: NodeId, part: Part) -> Id[Pat] {
 fn pattern(checker: &mut Checker, node: NodeId, part: Part) -> Id[Pat] {
     let Part(ty:, ..) = part
     match checker.names.node(node) {
-        Node.Paren(inner) => pattern(checker, inner, part),
-        Node.Wildcard => push_pat(checker, Pat.Wild, ty, node),
-        Node.Name => if !is_lang_variant(&checker.names, checker.names.first_token(node)) {
+        .Paren(inner) => pattern(checker, inner, part),
+        .Wildcard => push_pat(checker, Pat.Wild, ty, node),
+        .Name if !is_lang_variant(&checker.names, checker.names.first_token(node)) => {
             bind(checker, checker.names.first_token(node), Mutability.Shared, part, node)
-        } else {
-            let (part:, passed: layers) = behind_references(checker, part)
-            let pat = pattern_of_value(checker, node, part)
-            through_layers(checker, pat, layers.as_slice(), node)
         },
-        Node.MutBind(name) => bind(checker, name, Mutability.Mutable, part, node),
-        Node.Binary(op: BinaryOp.BitOr, ..) => or_pattern(checker, node, part),
+        .MutBind(name) => bind(checker, name, Mutability.Mutable, part, node),
+        .Binary(op: .BitOr, ..) => or_pattern(checker, node, part),
         _ => {
             let (part:, passed: layers) = behind_references(checker, part)
             let pat = pattern_of_value(checker, node, part)
@@ -148,7 +150,7 @@ pub fn behind_references(
     loop {
         part.ty = checker.resolved(part.ty)
         let (mutability:, pointee:) = match checker.kind(part.ty) {
-            TyKind.Ref(mutability:, pointee:) => (mutability:, pointee:),
+            .Ref(mutability:, pointee:) => (mutability:, pointee:),
             _ => { return (part:, passed: layers.move()) },
         }
         layers.push(part.ty)
@@ -156,8 +158,8 @@ pub fn behind_references(
             ty: pointee,
             // Past a `&` nothing is changed, whatever is on the way.
             lent: Some(match part.lent {
-                Some(Mutability.Shared) => Mutability.Shared,
-                Some(Mutability.Mutable) | None => mutability,
+                Some(.Shared) => Mutability.Shared,
+                Some(.Mutable) | None => mutability,
             }),
         )
     }
@@ -186,48 +188,44 @@ pub fn through_layers(
 fn pattern_of_value(checker: &mut Checker, node: NodeId, part: Part) -> Id[Pat] {
     let Part(ty:, lent:) = part
     match checker.names.node(node) {
-        Node.Name => match checker.names.name(checker.names.first_token(node)) {
-            Ok(Named.Variant(def:, variant:)) => {
+        .Name => match checker.names.name(checker.names.first_token(node)) {
+            Ok(.Variant(def:, variant:)) => {
                 unit_variant_pattern(checker, def, StatedArgs.Unstated, variant, ty, node)
             },
             Ok(_) => panic("`Some` names a variant"),
             Err(_) => push_pat(checker, Pat.Wild, checker.error, node),
         },
-        Node.Int | Node.Float => literal_pattern(checker, node, node, false, ty),
-        Node.Unary(op: UnaryOp.Neg, operand:) => if checker.names.node(operand) is
-                Node.Int | Node.Float {
+        .Int | .Float => literal_pattern(checker, node, node, false, ty),
+        .Unary(op: .Neg, operand:) if checker.names.node(operand) is .Int | .Float => {
             literal_pattern(checker, node, operand, true, ty)
-        } else {
-            checker.names.unsupported(node).drop()
-            push_pat(checker, Pat.Wild, checker.error, node)
         },
-        Node.True | Node.False => {
+        .True | .False => {
             let value = Value.Bool(checker.names.node(node) == Node.True)
             let literal = constant(checker, value, checker.bool_ty, node)
             literal_against(checker, literal, ty, node)
         },
-        Node.Char => {
+        .Char => {
             let literal = character(checker, node)
             literal_against(checker, literal, ty, node)
         },
-        Node.StrLiteral(pieces) => text_pattern(checker, pieces, ty, node),
-        Node.Unit => {
+        .StrLiteral(pieces) => text_pattern(checker, pieces, ty, node),
+        .Unit => {
             let ty = pattern_ty(checker, checker.unit, ty, node)
             push_pat(checker, Pat.Fields(no_ids()), ty, node)
         },
-        Node.Tuple(fields) => tuple_pattern(checker, fields, part, node),
-        Node.Call(callee:, args:) => if variant_of_name(checker, callee) is Some(of) {
+        .Tuple(fields) => tuple_pattern(checker, fields, part, node),
+        .Call(callee:, args:) => if variant_of_name(checker, callee) is Some(of) {
             payload_pattern(checker, of.ty, of.nth, args, part, node)
         } else {
-            match constructor(checker, callee) {
-                Ok(Constructor.Struct(def:, written:)) => {
+            match pattern_constructor(checker, callee, ty) {
+                Ok(.Struct(def:, written:)) => {
                     let (ty: named, written: ty) = pattern_adt(checker, def, written, ty, node) else
                         {
                             patterns_alone(checker, args)
                             return push_pat(checker, Pat.Wild, checker.error, node)
                         }
                     let adt_args = match checker.kind(named) {
-                        TyKind.Adt(args: adt_args, ..) => adt_args,
+                        .Adt(args: adt_args, ..) => adt_args,
                         _ => { panic("a struct pattern names a struct") },
                     }
                     let of = struct_fields(checker, def, adt_args, node) else {
@@ -236,7 +234,7 @@ fn pattern_of_value(checker: &mut Checker, node: NodeId, part: Part) -> Id[Pat] 
                     }
                     fields_pattern(checker, of, args, Part(ty:, lent:), node)
                 },
-                Ok(Constructor.Variant(def:, variant:, written:)) => {
+                Ok(.Variant(def:, variant:, written:)) => {
                     let (ty: named, written: ty) = pattern_adt(checker, def, written, ty, node) else
                         {
                             patterns_alone(checker, args)
@@ -258,8 +256,8 @@ fn pattern_of_value(checker: &mut Checker, node: NodeId, part: Part) -> Id[Pat] 
                 },
             }
         },
-        Node.Field(..) => match constructor(checker, node) {
-            Ok(Constructor.Variant(def:, variant:, written:)) => unit_variant_pattern(
+        .Field(..) | .VariantName(..) => match pattern_constructor(checker, node, ty) {
+            Ok(.Variant(def:, variant:, written:)) => unit_variant_pattern(
                 checker,
                 def,
                 written,
@@ -268,7 +266,7 @@ fn pattern_of_value(checker: &mut Checker, node: NodeId, part: Part) -> Id[Pat] 
                 node,
             ),
             // A struct's value names its fields.
-            Ok(Constructor.Struct(def:, ..)) => {
+            Ok(.Struct(def:, ..)) => {
                 let at = checker.names.at(node)
                 let of = FieldsOwner.Def(def)
                 checker.names.error(SemaError.VariantForm(of:, at:)).drop()
@@ -316,8 +314,8 @@ fn pattern_ty(
     node: NodeId,
 ) -> Id[TyKind] {
     match checker.kind(ty) {
-        TyKind.Error => { return checker.error },
-        TyKind.NeverTy => { return named },
+        .Error => { return checker.error },
+        .NeverTy => { return named },
         _ => { },
     }
     if is_same(checker, named, ty) {
@@ -339,9 +337,9 @@ fn pattern_adt(
     ty: Id[TyKind],
     node: NodeId,
 ) -> Result[(ty: Id[TyKind], written: Id[TyKind]), Reported] {
-    if written is StatedArgs.Unstated {
+    if written is .Unstated {
         match checker.kind(ty) {
-            TyKind.Adt(def: of, ..) => {
+            .Adt(def: of, ..) => {
                 if of == def {
                     return (ty:, written: ty)
                 }
@@ -364,12 +362,38 @@ fn patterns_alone(checker: &mut Checker, args: NodeList) {
     for nth in 0..args.len() {
         let arg = checker.names.nth(args, nth)
         let arg = match checker.names.node(arg) {
-            Node.Labeled(value:, ..) => value,
-            Node.Rest => continue,
+            .Labeled(value:, ..) => value,
+            .Rest => continue,
             _ => arg,
         }
         pattern(checker, arg, Part.given(checker.error)).drop()
     }
+}
+
+/// What the callee of a pattern of a value of `ty` names: `.Circle`, a variant of `ty`, or a
+/// path.
+fn pattern_constructor(
+    checker: &mut Checker,
+    callee: NodeId,
+    ty: Id[TyKind],
+) -> Result[Constructor, Reported] {
+    let name = match checker.names.node(callee) {
+        .VariantName(name) => name,
+        _ => return constructor(checker, callee),
+    }
+    let ty = known(checker, ty, callee)
+    match checker.kind(ty) {
+        .Error => return Err(Reported()),
+        .Adt(def:, ..) => {
+            if checker.names.program.defs[def].kind == DefKind.Enum {
+                let variant = variant_named(checker, def, name)?
+                return Ok(Constructor.Variant(def:, variant:, written: StatedArgs.Unstated))
+            }
+        },
+        _ => { },
+    }
+    let at = checker.names.at(callee)
+    Err(checker.names.error(SemaError.VariantOfNoEnum(ty:, at:)))
 }
 
 /// What the callee of a struct or a variant pattern names: `Point`, `geometry.Point`,
@@ -377,17 +401,17 @@ fn patterns_alone(checker: &mut Checker, args: NodeList) {
 /// the type: `Point[i32]`, `Shape[f64].Circle`.
 pub fn constructor(checker: &mut Checker, callee: NodeId) -> Result[Constructor, Reported] {
     let (callee:, written:) = match checker.names.node(callee) {
-        Node.Bracket(base:, args:) => (callee: base, written: Some(args)),
+        .Bracket(base:, args:) => (callee: base, written: Some(args)),
         _ => (callee:, written: None),
     }
     mut own = StatedArgs.Unstated
     let named = match checker.names.node(callee) {
-        Node.Name => {
+        .Name => {
             let token = checker.names.first_token(callee)
             own = checker.args_of_self(token)
             checker.names.name(token)?
         },
-        Node.Field(base:, name:) => {
+        .Field(base:, name:) => {
             if checker.module_before_dot(base) is Some(module) {
                 Named.Def(checker.names.member(module, name)?)
             } else {
@@ -400,12 +424,9 @@ pub fn constructor(checker: &mut Checker, callee: NodeId) -> Result[Constructor,
                     fail checker.names.unsupported(callee)
                 }
                 return match owner? {
-                    Named.Def(def) => if checker.names.program.defs[def].kind == DefKind.Enum {
+                    .Def(def) if checker.names.program.defs[def].kind == DefKind.Enum => {
                         let variant = variant_named(checker, def, name)?
                         Ok(Constructor.Variant(def:, variant:, written: owner_written))
-                    } else {
-                        checker.expected(Expected.Ty, base)
-                        Err(Reported())
                     },
                     _ => {
                         checker.expected(Expected.Ty, base)
@@ -417,22 +438,19 @@ pub fn constructor(checker: &mut Checker, callee: NodeId) -> Result[Constructor,
         _ => fail checker.names.unsupported(callee),
     }
     match named {
-        Named.Def(def) => if checker.names.program.defs[def].kind == DefKind.Struct {
-            let written = match (written:, own:) {
-                (written: None, own:) => own,
-                (written: Some(args), own: StatedArgs.Unstated) => StatedArgs.First(args),
-                (written: Some(_), ..) => {
+        .Def(def) if checker.names.program.defs[def].kind == DefKind.Struct => {
+            let written = match written, own {
+                None, own => own,
+                Some(args), .Unstated => StatedArgs.First(args),
+                Some(_), _ => {
                     let at = checker.names.at(callee)
                     fail checker.names.error(SemaError.NotGeneric(at))
                 },
             }
             Ok(Constructor.Struct(def:, written:))
-        } else {
-            checker.expected(Expected.Ty, callee)
-            Err(Reported())
         },
         // A variant takes no arguments of its own.
-        Named.Variant(def:, variant:) => if written.is_some() {
+        .Variant(def:, variant:) => if written.is_some() {
             Err(checker.names.unsupported(callee))
         } else {
             Ok(Constructor.Variant(def:, variant:, written: StatedArgs.Unstated))
@@ -488,8 +506,8 @@ fn text_pattern(checker: &mut Checker, pieces: NodeList, ty: Id[TyKind], node: N
     }
     mut layers: Vec[Id[TyKind]] = Vec.new(checker.heap)
     let is_taken = match kind {
-        TyKind.StrTy => found == checker.text_ref,
-        TyKind.Infer(..) => {
+        .StrTy => found == checker.text_ref,
+        .Infer(..) => {
             layers.push(ty)
             is_same(checker, found, ty)
         },
@@ -505,7 +523,7 @@ fn text_pattern(checker: &mut Checker, pieces: NodeList, ty: Id[TyKind], node: N
     }
     // A literal with a substitution is a `Fmt`, which is no type a value is matched as.
     let text = match checker.exprs[literal] {
-        Expr.Literal(text) => text,
+        .Literal(text) => text,
         _ => { panic("a `&Str` is a literal's here") },
     }
     let str_ty = checker.names.intern(TyKind.StrTy)
@@ -527,7 +545,7 @@ fn literal_against(
 ) -> Id[Pat] {
     let found = checker.ty(literal)
     let ty = match checker.kind(ty) {
-        TyKind.Error | TyKind.NeverTy => {
+        .Error | .NeverTy => {
             fits(checker, found, checker.error).drop()
             checker.error
         },
@@ -548,7 +566,7 @@ fn literal_against(
 fn tuple_pattern(checker: &mut Checker, fields: NodeList, part: Part, node: NodeId) -> Id[Pat] {
     let ty = known(checker, part.ty, node)
     match checker.kind(ty) {
-        TyKind.Tuple(..) => {
+        .Tuple(..) => {
             return fields_pattern(
                 checker,
                 FieldsOf.Tuple(ty),
@@ -558,7 +576,7 @@ fn tuple_pattern(checker: &mut Checker, fields: NodeList, part: Part, node: Node
             )
         },
         // What the fields are is not known: each is matched as the value is.
-        TyKind.Error | TyKind.NeverTy => { },
+        .Error | .NeverTy => { },
         _ => {
             let at = checker.names.at(node)
             checker.names.error(SemaError.TuplePattern(ty:, at:)).drop()
@@ -580,7 +598,7 @@ fn fields_pattern(
     let Part(ty:, lent:) = part
     if positional_field(checker, of) is Some(field_ty) {
         let variant = match of {
-            FieldsOf.Variant(variant:, ..) => variant,
+            .Variant(variant:, ..) => variant,
             _ => { panic("a value with no name is a variant's") },
         }
         let field = positional_arg(checker, fields, node) else {
@@ -605,8 +623,8 @@ fn fields_pattern(
     for nth in 0..fields.len() {
         let field = checker.names.nth(fields, nth)
         let (inner:, name:) = match checker.names.node(field) {
-            Node.Labeled(name:, value: inner) => (inner:, name:),
-            Node.Rest => {
+            .Labeled(name:, value: inner) => (inner:, name:),
+            .Rest => {
                 rest = Some(field)
                 if nth + 1 < fields.len() {
                     let at = checker.names.at(field)
@@ -681,8 +699,8 @@ fn fields_pattern(
         return push_pat(checker, Pat.Wild, checker.error, node)
     }
     let pat = match of {
-        FieldsOf.Variant(variant:, ..) => Pat.Variant(variant:, fields: list),
-        FieldsOf.Struct(..) | FieldsOf.Tuple(..) => Pat.Fields(list),
+        .Variant(variant:, ..) => Pat.Variant(variant:, fields: list),
+        .Struct(..) | .Tuple(..) => Pat.Fields(list),
     }
     push_pat(checker, pat, ty, node)
 }
@@ -704,8 +722,8 @@ fn payload_pattern(
         Some(arg) => Some((at: arg, node: checker.names.node(arg))),
         None => None,
     } {
-        Some((node: Node.Wildcard, ..)) => None,
-        Some((at: arg, node: Node.Name)) => if !is_lang_variant(
+        Some((node: .Wildcard, ..)) => None,
+        Some((at: arg, node: .Name)) => if !is_lang_variant(
             &checker.names,
             checker.names.first_token(arg),
         ) {
@@ -716,7 +734,7 @@ fn payload_pattern(
             patterns_alone(checker, args)
             return push_pat(checker, Pat.Wild, checker.error, node)
         },
-        Some((node: Node.MutBind(name), ..)) => Some((token: name, mutability: Mutability.Mutable)),
+        Some((node: .MutBind(name), ..)) => Some((token: name, mutability: Mutability.Mutable)),
         _ => {
             let at = checker.names.at(node)
             checker.names.error(SemaError.PayloadForm(at)).drop()
@@ -780,12 +798,12 @@ fn bound_ty(
         Some(lent) => reference(&mut checker.names, lent, part.ty),
         None => part.ty,
     }
-    match (lent:, mutability:) {
-        (lent: Some(_), mutability: Mutability.Mutable) => {
+    match lent, mutability {
+        Some(_), .Mutable => {
             let at = checker.names.at_token(token)
             checker.names.error(SemaError.MutOfReference(ty:, at:)).drop()
         },
-        _ => { },
+        _, _ => { },
     }
     (lent:, ty:)
 }
@@ -808,10 +826,6 @@ fn is_redeclared(checker: &mut Checker, name: Id[Str], token: TokenId) -> bool {
 
 /// The pattern that binds `part` as `bound` says.
 fn push_bound(checker: &mut Checker, bound: Bound, part: Part, node: NodeId) -> Id[Pat] {
-    // The sides of an `|` may bind a name each in its own way.
-    if !checker.pat_bound.contains(&bound) {
-        checker.pat_bound.push(bound)
-    }
     let Bound(binding:, lent:) = bound
     let pat = match lent {
         Some(mutability) => Pat.Lent(binding:, mutability:),
@@ -828,7 +842,7 @@ fn or_pattern(checker: &mut Checker, node: NodeId, part: Part) -> Id[Pat] {
     mut sides = 0_usize
     loop {
         match checker.names.node(side) {
-            Node.Binary(op: BinaryOp.BitOr, lhs:, rhs:) => {
+            .Binary(op: .BitOr, lhs:, rhs:) => {
                 checker.side_nodes.push(rhs)
                 sides += 1
                 side = lhs
@@ -966,17 +980,9 @@ fn bind(
 /// every side of an `|` or some.
 pub fn destructures(checker: &Checker, pat: Id[Pat]) -> bool {
     match checker.pats[pat] {
-        Pat.Fields(..) | Pat.Variant(..) => true,
-        Pat.Or(sides) => checker.pat_lists
-            .get(sides)
-            .iter()
-            .any(|side| destructures(checker, *side)),
-        Pat.Wild |
-        Pat.Binding(..) |
-        Pat.Lent(..) |
-        Pat.Deref(..) |
-        Pat.Literal(..) |
-        Pat.Text(..) => false,
+        .Fields(..) | .Variant(..) => true,
+        .Or(sides) => checker.pat_lists.get(sides).iter().any(|side| destructures(checker, *side)),
+        .Wild | .Binding(..) | .Lent(..) | .Deref(..) | .Literal(..) | .Text(..) => false,
     }
 }
 
@@ -987,7 +993,7 @@ pub fn rest_of(checker: &mut Checker, pat: Id[Pat], node: NodeId) -> Id[Pat] {
     let ty = checker.pat_tys[pat]
     mut named = Vec.new(checker.heap)
     let is_split = is_must_close(checker.names.program, ty) &&
-        checker.kind(ty) is TyKind.Adt(..) &&
+        checker.kind(ty) is .Adt(..) &&
         names_whole(checker, pat, &mut named)
     if !is_split {
         return push_pat(checker, Pat.Wild, ty, node)
@@ -1028,11 +1034,11 @@ pub fn rest_of(checker: &mut Checker, pat: Id[Pat], node: NodeId) -> Id[Pat] {
 /// Whether a pattern matches some variants and every value of each, which `named` gets.
 fn names_whole(checker: &Checker, pat: Id[Pat], named: &mut Vec[usize]) -> bool {
     match checker.pats[pat] {
-        Pat.Variant(variant:, fields:) => {
+        .Variant(variant:, fields:) => {
             named.push(variant)
             checker.pat_lists.get(fields).iter().all(|field| is_total(checker, *field))
         },
-        Pat.Or(sides) => {
+        .Or(sides) => {
             for side in checker.pat_lists.get(sides) {
                 if !names_whole(checker, *side, named) {
                     return false
@@ -1047,28 +1053,47 @@ fn names_whole(checker: &Checker, pat: Id[Pat], named: &mut Vec[usize]) -> bool 
 /// Whether a pattern matches every value by its form: no literal, variant or `|` is in it.
 fn is_total(checker: &Checker, pat: Id[Pat]) -> bool {
     match checker.pats[pat] {
-        Pat.Wild | Pat.Binding(..) | Pat.Lent(..) => true,
-        Pat.Deref(inner) => is_total(checker, inner),
-        Pat.Fields(fields) => checker.pat_lists
+        .Wild | .Binding(..) | .Lent(..) => true,
+        .Deref(inner) => is_total(checker, inner),
+        .Fields(fields) => checker.pat_lists
             .get(fields)
             .iter()
             .all(|field| is_total(checker, *field)),
-        Pat.Variant(..) | Pat.Or(..) | Pat.Literal(..) | Pat.Text(..) => false,
+        .Variant(..) | .Or(..) | .Literal(..) | .Text(..) => false,
     }
 }
 
-/// What the scrutinee of a `let` or a `match`, `scrutinee`, is to its patterns, which bound
-/// `pat_bound[bound..]`: a place the body owns of a must-close type that a pattern takes
-/// apart ends with it, as written `.move()`; any other place is read, so what a pattern
-/// binds of it is copied, or lent where a reference leads to it.
-pub fn scrutinee(
-    checker: &mut Checker,
-    scrutinee: Id[Expr],
-    pats: &[Id[Pat]],
-    bound: usize,
-) -> Id[Expr] {
+/// The names a pattern binds, after those in `bound`. The sides of an `|` may bind a name each
+/// in its own way.
+pub fn bound_by(checker: &Checker, pat: Id[Pat], bound: &mut Vec[Bound]) {
+    let found = match checker.pats[pat] {
+        .Wild | .Literal(..) | .Text(..) => return,
+        .Deref(pat) => return bound_by(checker, pat, bound),
+        .Fields(parts) | .Variant(fields: parts, ..) | .Or(parts) => {
+            for part in checker.pat_lists.get(parts) {
+                bound_by(checker, *part, bound)
+            }
+            return
+        },
+        .Binding(binding) => Bound(binding:, lent: None),
+        .Lent(binding:, mutability:) => Bound(binding:, lent: Some(mutability)),
+    }
+    if !bound.contains(&found) {
+        bound.push(found)
+    }
+}
+
+/// What a scrutinee of a `let` or a `match`, `scrutinee`, is to its patterns: a place the body
+/// owns of a must-close type that a pattern takes apart ends with it, as written `.move()`;
+/// any other place is read, so what a pattern binds of it is copied, or lent where a reference
+/// leads to it.
+pub fn scrutinee(checker: &mut Checker, scrutinee: Id[Expr], pats: &[Id[Pat]]) -> Id[Expr] {
+    mut names: Vec[Bound] = Vec.new(checker.heap)
+    for pat in pats {
+        bound_by(checker, *pat, &mut names)
+    }
     mut lent_mut = None
-    for bound in &checker.pat_bound.as_slice()[bound..checker.pat_bound.len()] {
+    for bound in &names {
         if bound.lent == Some(Mutability.Mutable) {
             lent_mut = Some(bound)
             break
@@ -1085,8 +1110,7 @@ pub fn scrutinee(
             pats.iter().any(|pat| destructures(checker, *pat)) {
         return checker.push(Expr.Move(scrutinee), ty, checker.node(scrutinee))
     }
-    for nth in bound..checker.pat_bound.len() {
-        let Bound(binding:, lent:) = checker.pat_bound[nth]
+    for Bound(binding:, lent:) in names.move() {
         if lent.is_some() {
             continue
         }
@@ -1107,9 +1131,10 @@ pub fn scrutinee(
 /// `at` out of the place reached as `reach` says.
 pub fn not_bound(checker: &Checker, ty: Id[TyKind], reach: Reach, at: Location) -> SemaError {
     match reach {
-        Reach.Owned => SemaError.MoveInPattern(ty:, at:),
-        Reach.Borrowed(through) => SemaError.MoveOutOfReference(through:, at:),
-        Reach.Indexed => SemaError.MoveOutOfIndex(at),
-        Reach.Captured(binding:, value: why) => out_of_capture(checker, binding, why, at),
+        .Owned => SemaError.MoveInPattern(ty:, at:),
+        .Borrowed(through) => SemaError.MoveOutOfReference(through:, at:),
+        .Indexed => SemaError.MoveOutOfIndex(at),
+        .Captured(binding:, value: why) => out_of_capture(checker, binding, why, at),
+        .Guarded(binding) => taken_in_guard(checker, binding, at),
     }
 }

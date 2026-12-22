@@ -8,7 +8,6 @@ use fmt.Show
 use iter.Iterator
 use marker.Copy
 use panic.{assert, assert_eq}
-use range.Range
 use string.String
 
 /// A value read from the whole of a text. Every number has it, given by the language.
@@ -27,6 +26,7 @@ pub trait Parse {
 /// Why a text is no number of the type asked for.
 @lang(parse_error)
 @derive(Copy, Eq, Show)
+@non_exhaustive
 pub enum ParseError {
     Empty,
     /// The first byte that cannot stand where it does, or the text's end where more is missing.

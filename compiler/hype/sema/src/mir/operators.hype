@@ -23,7 +23,7 @@ use std.marker.Copy
 use std.panic.{assert, assert_eq, panic}
 use std.vec.Vec
 use syntax.node.{Mutability, NodeId}
-use syntax.number_type.{IntType, NumberType, U8}
+use syntax.number_type.{IntType, U8}
 use value.Value
 use value.bin_op.BinOp
 use value.conversion.{Conversion, ConvertTy}
@@ -47,7 +47,7 @@ impl Operators {
             let block = Id[Block].new(each)
             let written = &operators.mir.blocks[block]
             let (def:, generics:, args:, dest:, next:) = match written.terminator {
-                Terminator.Call(callee: Callee.Item(def:, args: generics), args:, dest:, next:) => (
+                .Call(callee: .Item(def:, args: generics), args:, dest:, next:) => (
                     def:,
                     generics:,
                     args:,
@@ -103,25 +103,23 @@ impl Operators {
         written: Written,
     ) -> Id[Block] {
         match operator {
-            LangOperator.Binary(op) => {
+            .Binary(op) => {
                 let is_lent = op.is_comparison()
                 let lhs = if is_lent { Operand.Copy(self.lent(heap, lhs)) } else { lhs }
                 let rhs = if is_lent { Operand.Copy(self.lent(heap, rhs)) } else { rhs }
                 self.assign(written.dest, Rvalue.Binary(op:, lhs:, rhs:), written)
             },
-            LangOperator.Assign(op) => {
+            .Assign(op) => {
                 let place = self.lent(heap, lhs)
                 let lhs = Operand.Copy(place)
                 self.assign(place, Rvalue.Binary(op:, lhs:, rhs:), written)
             },
-            LangOperator.Cmp => {
+            .Cmp => {
                 let lhs = Operand.Copy(self.lent(heap, lhs))
                 let rhs = Operand.Copy(self.lent(heap, rhs))
                 self.cmp(lhs, rhs, written)
             },
-            LangOperator.Neg | LangOperator.Show | LangOperator.Parse => {
-                panic("it is no binary operator")
-            },
+            .Neg | .Show | .Parse => { panic("it is no binary operator") },
         }
     }
 
@@ -147,8 +145,8 @@ impl Operators {
         let value = match kind.number(&self.program.lang_shapes) {
             Some(to) => {
                 let widened = self.program.types.intern(match to {
-                    NumberType.Int(ty) => TyKind.Int(ty),
-                    NumberType.Float(ty) => TyKind.Float(ty),
+                    .Int(ty) => TyKind.Int(ty),
+                    .Float(ty) => TyKind.Float(ty),
                 })
                 if widened == shown {
                     Operand.Copy(place)
@@ -235,7 +233,7 @@ impl Operators {
     /// The place a reference to a number, `operand`, refers to.
     fn lent(self: &mut Self, heap: Heap, operand: Operand) -> Place {
         let reference = match operand {
-            Operand.Copy(reference) | Operand.Move(reference) => reference,
+            .Copy(reference) | .Move(reference) => reference,
             _ => { panic("a reference to a number is no constant") },
         }
         self.mir.project(heap, reference, Projection.Deref)
@@ -307,7 +305,7 @@ pub fn of_start(
         let ty = called_mir.locals[local].ty
         let arg = mir.push_local(ty)
         match program.types[ty] {
-            TyKind.Ref(pointee:, ..) => {
+            .Ref(pointee:, ..) => {
                 let implementation = mir.push_local(pointee)
                 given.push(
                     Statement.Assign(

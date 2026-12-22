@@ -1,4 +1,3 @@
-use reg.Reg
 use std.vec.Vec
 use x86_64.inst.Address
 

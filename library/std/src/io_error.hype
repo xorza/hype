@@ -5,6 +5,7 @@ use fmt.{Show, Writer}
 use marker.Copy
 
 @derive(Eq)
+@non_exhaustive
 pub enum IoError {
     NotFound,
     /// The program may not do it.
@@ -34,18 +35,18 @@ impl Copy for IoError { }
 impl Show for IoError {
     fn show(self: &Self, out: &mut Writer) {
         match *self {
-            IoError.NotFound => out.put("no such file or folder"),
-            IoError.NoPermission => out.put("permission denied"),
-            IoError.AlreadyExists => out.put("the file exists already"),
-            IoError.NotAFolder => out.put("not a folder"),
-            IoError.IsAFolder => out.put("is a folder"),
-            IoError.NoSpace => out.put("no space left"),
-            IoError.BrokenPipe => out.put("the pipe is closed"),
-            IoError.InvalidPath => out.put("not a valid path"),
-            IoError.InvalidArgument => out.put("not a valid argument"),
-            IoError.NotUtf8 => out.put("not UTF-8"),
-            IoError.NoProgress => out.put("nothing was written"),
-            IoError.Other(code) => out.write("system error ${code}"),
+            .NotFound => out.put("no such file or folder"),
+            .NoPermission => out.put("permission denied"),
+            .AlreadyExists => out.put("the file exists already"),
+            .NotAFolder => out.put("not a folder"),
+            .IsAFolder => out.put("is a folder"),
+            .NoSpace => out.put("no space left"),
+            .BrokenPipe => out.put("the pipe is closed"),
+            .InvalidPath => out.put("not a valid path"),
+            .InvalidArgument => out.put("not a valid argument"),
+            .NotUtf8 => out.put("not UTF-8"),
+            .NoProgress => out.put("nothing was written"),
+            .Other(code) => out.write("system error ${code}"),
         }
     }
 }

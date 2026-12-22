@@ -1,14 +1,14 @@
 //! Where each value lies in memory: the size of a type, and where its parts start.
 
 use collections.id.{Id, Run}
-use mir.{Mir, Place, Projection, Rvalue, Slot, Statement}
+use mir.{Mir, Place, Slot}
 use program.Program
 use program.adt.{
     adt_field_ty, adt_fields, field_count, field_ty, variant_field_index, variant_field_ty,
     variants_of,
 }
 use program.closure.captures
-use program.def.{Def, DefKind}
+use program.def.Def
 use program.error.SemaError
 use program.layout_marker.LayoutMarker
 use program.ownership.is_unsized
@@ -19,40 +19,36 @@ use std.cmp.max
 use std.iter.Iterator
 use std.marker.Copy
 use std.panic.panic
-use syntax.node.Node
 use syntax.number_type.{BitWidth, IntType, Signedness, U8}
-use value.Value
 use value.layout.{BOOL, CHAR, EMPTY, Layout, POINTER, WIDE_POINTER}
 use value.scalar.{Repr, Scalar}
 
 /// How a value of a type in a checked body is held.
 pub fn repr(program: &Program, ty: Id[TyKind]) -> Repr {
     match program.types[ty] {
-        TyKind.Bool => Repr.Scalar(Scalar.Bool),
-        TyKind.Char => Repr.Scalar(Scalar.Char),
-        TyKind.Int(ty) => Repr.Scalar(Scalar.Int(ty)),
-        TyKind.Float(ty) => Repr.Scalar(Scalar.Float(ty)),
-        TyKind.Unit | TyKind.NeverTy => Repr.Scalar(Scalar.Unit),
+        .Bool => Repr.Scalar(Scalar.Bool),
+        .Char => Repr.Scalar(Scalar.Char),
+        .Int(ty) => Repr.Scalar(Scalar.Int(ty)),
+        .Float(ty) => Repr.Scalar(Scalar.Float(ty)),
+        .Unit | .NeverTy => Repr.Scalar(Scalar.Unit),
         // A closure's value is held in memory however small, so a function called
         // through a table is given where it is.
-        TyKind.Adt(..) | TyKind.Tuple(..) | TyKind.ArrayTy(..) | TyKind.Closure(..) => {
-            Repr.Aggregate
-        },
+        .Adt(..) | .Tuple(..) | .ArrayTy(..) | .Closure(..) => { Repr.Aggregate },
         // The second word of an address of a `dyn` or a `fn`, and of a `fn` held by
         // value, is its table: in the interpreter the table's id, and its address in an
         // executable.
-        TyKind.Ref(pointee:, ..) | TyKind.Ptr(pointee:, ..) => {
+        .Ref(pointee:, ..) | .Ptr(pointee:, ..) => {
             if is_unsized(program, pointee) {
                 Repr.Pair(first: Scalar.Pointer, second: Scalar.Int(IntType.Usize))
             } else {
                 Repr.Scalar(Scalar.Pointer)
             }
         },
-        TyKind.Fn(..) => Repr.Pair(first: Scalar.Pointer, second: Scalar.Int(IntType.Usize)),
-        TyKind.StrTy | TyKind.Slice(..) | TyKind.Dyn(..) => {
+        .Fn(..) => Repr.Pair(first: Scalar.Pointer, second: Scalar.Int(IntType.Usize)),
+        .StrTy | .Slice(..) | .Dyn(..) => {
             panic("a `Str`, a slice and a `dyn` are reached through an address alone")
         },
-        TyKind.Param(..) | TyKind.Assoc(..) | TyKind.Infer(..) | TyKind.Error => {
+        .Param(..) | .Assoc(..) | .Infer(..) | .Error => {
             panic("a type not known is the type of nothing in a body that runs")
         },
     }
@@ -62,9 +58,9 @@ pub fn repr(program: &Program, ty: Id[TyKind]) -> Repr {
 /// type: an array's at the position is its element there.
 pub fn field_slot(program: &Program, ty: Id[TyKind], field: usize) -> Slot {
     let fields = match program.types[ty] {
-        TyKind.Tuple(fields) => fields,
-        TyKind.Closure(..) => return field_slot(program, captures(program, ty), field),
-        TyKind.ArrayTy(elem:, ..) => {
+        .Tuple(fields) => fields,
+        .Closure(..) => return field_slot(program, captures(program, ty), field),
+        .ArrayTy(elem:, ..) => {
             return Slot(offset: u64.from(field) * stride(program, elem), ty: elem)
         },
         _ => {
@@ -120,17 +116,17 @@ pub fn tag(program: &Program, ty: Id[TyKind]) -> IntType {
 /// one.
 pub fn layout(program: &Program, ty: Id[TyKind]) -> Option[Layout] {
     match program.types[ty] {
-        TyKind.Bool => Some(BOOL),
-        TyKind.Char => Some(CHAR),
-        TyKind.Int(ty) => Some(Layout.int(ty)),
-        TyKind.Float(ty) => Some(Layout.float(ty)),
-        TyKind.Unit | TyKind.NeverTy => Some(EMPTY),
-        TyKind.Adt(..) => match program.layouts.get(&ty) {
+        .Bool => Some(BOOL),
+        .Char => Some(CHAR),
+        .Int(ty) => Some(Layout.int(ty)),
+        .Float(ty) => Some(Layout.float(ty)),
+        .Unit | .NeverTy => Some(EMPTY),
+        .Adt(..) => match program.layouts.get(&ty) {
             Some(found) => Some(*found),
             None => None,
         },
-        TyKind.Param(..) | TyKind.Assoc(..) => None,
-        TyKind.Tuple(fields) => {
+        .Param(..) | .Assoc(..) => None,
+        .Tuple(fields) => {
             mut whole = EMPTY
             for field in program.tuples.get(fields) {
                 let (layout: extended, ..) = whole.extend(layout(program, field.ty)?)?
@@ -138,19 +134,19 @@ pub fn layout(program: &Program, ty: Id[TyKind]) -> Option[Layout] {
             }
             whole.pad_to_align()
         },
-        TyKind.ArrayTy(elem:, len:) => match program.values[len] {
-            Value.Int(bits:, ..) => layout(program, elem)?.repeat(bits),
+        .ArrayTy(elem:, len:) => match program.values[len] {
+            .Int(bits:, ..) => layout(program, elem)?.repeat(bits),
             _ => None,
         },
-        TyKind.Ref(pointee:, ..) | TyKind.Ptr(pointee:, ..) => {
+        .Ref(pointee:, ..) | .Ptr(pointee:, ..) => {
             Some(if is_unsized(program, pointee) { WIDE_POINTER } else { POINTER })
         },
-        TyKind.Fn(..) => Some(WIDE_POINTER),
-        TyKind.Closure(..) => layout(program, captures(program, ty)),
-        TyKind.StrTy | TyKind.Slice(..) | TyKind.Dyn(..) => {
+        .Fn(..) => Some(WIDE_POINTER),
+        .Closure(..) => layout(program, captures(program, ty)),
+        .StrTy | .Slice(..) | .Dyn(..) => {
             panic("a `Str`, a slice and a `dyn` are reached through an address alone")
         },
-        TyKind.Infer(..) | TyKind.Error => None,
+        .Infer(..) | .Error => None,
     }
 }
 
@@ -164,14 +160,14 @@ pub fn stride(program: &Program, ty: Id[TyKind]) -> u64 {
 /// array's, and none for a slice or the bytes of a `Str`, whose number its reference holds.
 pub fn array_len(program: &Program, ty: Id[TyKind]) -> Option[u64] {
     match program.types[ty] {
-        TyKind.ArrayTy(len:, ..) => {
+        .ArrayTy(len:, ..) => {
             let bits = match program.values[len] {
-                Value.Int(bits:, ..) => bits,
+                .Int(bits:, ..) => bits,
                 _ => { panic("an array of a body that runs has a number of values") },
             }
             Some(bits)
         },
-        TyKind.Slice(..) | TyKind.StrTy => None,
+        .Slice(..) | .StrTy => None,
         _ => panic("only an array, a slice or a `Str` has a number of values"),
     }
 }
@@ -187,9 +183,7 @@ pub fn prepare(program: &mut Program, mir: &Mir, def: Id[Def]) {
     }
     for statement in &mir.statements {
         match *statement {
-            Statement.Assign(value: Rvalue.Measure(ty:, ..), ..) => {
-                prepare_ty(program, ty, def, errors)
-            },
+            .Assign(value: .Measure(ty:, ..), ..) => { prepare_ty(program, ty, def, errors) },
             _ => { },
         }
     }
@@ -205,7 +199,7 @@ fn prepare_ty(program: &mut Program, ty: Id[TyKind], def: Id[Def], errors: usize
     }
     let said = &program.errors.as_slice()[errors..program.errors.len()]
     let is_said = said.iter().any(|error| match *error {
-        SemaError.ValueTooLarge(ty: found, ..) => found == ty,
+        .ValueTooLarge(ty: found, ..) => found == ty,
         _ => false,
     })
     if !is_said {
@@ -219,20 +213,15 @@ fn prepare_place(program: &mut Program, mir: &Mir, place: Place) {
     mut ty = mir.locals[place.local].ty
     for step in mir.projection(place) {
         ty = match *step {
-            Projection.Deref => {
+            .Deref => {
                 let pointee = program.pointee(ty)
                 fill(program, pointee)
                 pointee
             },
-            Projection.Field(field) => field_ty(program, ty, field),
-            Projection.VariantField(variant:, field:) => variant_field_ty(
-                program,
-                ty,
-                variant,
-                field,
-            ),
-            Projection.Index(..) => elem(program, ty),
-            Projection.Range(..) => {
+            .Field(field) => field_ty(program, ty, field),
+            .VariantField(variant:, field:) => variant_field_ty(program, ty, variant, field),
+            .Index(..) => elem(program, ty),
+            .Range(..) => {
                 if program.types[ty] != TyKind.StrTy {
                     let elem = elem(program, ty)
                     program.types.intern(TyKind.Slice(elem)).drop()
@@ -242,7 +231,7 @@ fn prepare_place(program: &mut Program, mir: &Mir, place: Place) {
         }
     }
     match program.types[ty] {
-        TyKind.Ptr(pointee:, ..) => fill(program, pointee),
+        .Ptr(pointee:, ..) => fill(program, pointee),
         _ => { },
     }
 }
@@ -250,14 +239,14 @@ fn prepare_place(program: &mut Program, mir: &Mir, place: Place) {
 /// What the second word of a pointer to a value of `ty`, a type that states no size, is.
 pub fn second_word(program: &Program, ty: Id[TyKind]) -> SecondWord {
     match program.types[ty] {
-        TyKind.StrTy => SecondWord.Count(Layout(size: 1, align: 1)),
-        TyKind.Slice(elem) => {
+        .StrTy => SecondWord.Count(Layout(size: 1, align: 1)),
+        .Slice(elem) => {
             let layout = layout(program, elem)
             SecondWord.Count(layout else {
                 panic("a value of a slice of a body that runs is laid out")
             })
         },
-        TyKind.Dyn(..) | TyKind.Fn(..) => SecondWord.Table,
+        .Dyn(..) | .Fn(..) => SecondWord.Table,
         _ => panic("a pointer to a value of a size is one word"),
     }
 }
@@ -265,9 +254,9 @@ pub fn second_word(program: &Program, ty: Id[TyKind]) -> SecondWord {
 /// The type of the values of an array or a slice.
 pub fn elem(program: &Program, ty: Id[TyKind]) -> Id[TyKind] {
     match program.types[ty] {
-        TyKind.ArrayTy(elem:, ..) | TyKind.Slice(elem) => elem,
+        .ArrayTy(elem:, ..) | .Slice(elem) => elem,
         // The body of a range of a text reads a byte of it.
-        TyKind.StrTy => {
+        .StrTy => {
             let byte = program.types.get(&TyKind.Int(U8))
             byte else { panic("the check of a program interns it first") }
         },
@@ -292,12 +281,12 @@ pub fn range_ty(program: &Program, ty: Id[TyKind]) -> Id[TyKind] {
 /// has none either.
 pub fn lay_out(program: &mut Program, ty: Id[TyKind]) {
     let def = match program.types[ty] {
-        TyKind.Adt(def:, ..) => def,
+        .Adt(def:, ..) => def,
         _ => { panic("a struct or an enum is laid out") },
     }
     let start = program.field_offsets.len()
     let layout = match program.defs[def].kind {
-        DefKind.Struct => lay_out_fields(program, ty, Run.new(0, field_count(program, ty)), 0),
+        .Struct => lay_out_fields(program, ty, Run.new(0, field_count(program, ty)), 0),
         _ => lay_out_enum(program, ty),
     }
     let padded = match layout {
@@ -313,12 +302,12 @@ pub fn lay_out(program: &mut Program, ty: Id[TyKind]) {
             let end = program.field_offsets.len()
             program.offsets.insert(ty, Run.new(start, end)).drop()
         },
-        Err(Unlaid.TooLarge) => {
+        Err(.TooLarge) => {
             program.field_offsets.truncate(start)
             let at = program.def_location(def)
             program.errors.push(SemaError.TooLarge(at))
         },
-        Err(Unlaid.Reported) => {
+        Err(.Reported) => {
             program.assert_reported()
             program.field_offsets.truncate(start)
         },
@@ -352,12 +341,12 @@ fn lay_out_fields(
 /// do, or as it is too large.
 fn has_reported(program: &Program, ty: Id[TyKind]) -> bool {
     match program.types[ty] {
-        TyKind.Error | TyKind.Adt(..) => true,
-        TyKind.Tuple(fields) => program.tuples
+        .Error | .Adt(..) => true,
+        .Tuple(fields) => program.tuples
             .get(fields)
             .iter()
             .any(|field| layout(program, field.ty).is_none() && has_reported(program, field.ty)),
-        TyKind.ArrayTy(elem:, ..) => layout(program, elem).is_none() && has_reported(program, elem),
+        .ArrayTy(elem:, ..) => layout(program, elem).is_none() && has_reported(program, elem),
         _ => false,
     }
 }
@@ -391,7 +380,7 @@ pub fn has_c_layout(program: &Program, def: Id[Def]) -> bool {
     let ast = &program.asts[file]
     let text = program.files[file].text()
     let attributes = match ast.node(program.defs[def].node) {
-        Node.Struct(attributes:, ..) => attributes,
+        .Struct(attributes:, ..) => attributes,
         _ => { return false },
     }
     let attributes = ast.list(attributes)
@@ -410,7 +399,7 @@ enum Unlaid {
 /// The fields of the variant `nth` of the enum `ty`, by their positions among all of its fields.
 fn own_fields(program: &Program, ty: Id[TyKind], nth: usize) -> Run {
     let def = match program.types[ty] {
-        TyKind.Adt(def:, ..) => def,
+        .Adt(def:, ..) => def,
         _ => panic("an enum is laid out"),
     }
     let all = adt_fields(program, def) else { panic("an enum whose variants are read") }

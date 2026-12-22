@@ -41,15 +41,15 @@ impl FieldsIn {
     /// The type that has them: a variant's enum.
     pub fn ty(self: Self) -> Id[TyKind] {
         match self {
-            FieldsIn.Ty(ty) | FieldsIn.Variant(of: ty, ..) => ty,
+            .Ty(ty) | .Variant(of: ty, ..) => ty,
         }
     }
 
     /// What has the fields as a message names it: `Shape.Circle` for a variant.
     pub fn name(self: Self, program: &Program) -> String {
         match self {
-            FieldsIn.Ty(ty) => String.from(program.heap, ty_name(program, ty)),
-            FieldsIn.Variant(of:, nth:) => {
+            .Ty(ty) => String.from(program.heap, ty_name(program, ty)),
+            .Variant(of:, nth:) => {
                 String.from(
                     program.heap,
                     "${ty_name(program, of)}.${variant_name(program, of, nth)}",
@@ -62,8 +62,8 @@ impl FieldsIn {
 /// The name of the field at the position `nth` of `of`, whose fields are read.
 pub fn reflected_symbol(program: &Program, of: FieldsIn, nth: usize) -> Id[Str] {
     match of {
-        FieldsIn.Ty(ty) => field_symbol(program, ty, nth),
-        FieldsIn.Variant(of:, nth: variant) => { variant_fields(program, of, variant)[nth].name },
+        .Ty(ty) => field_symbol(program, ty, nth),
+        .Variant(of:, nth: variant) => { variant_fields(program, of, variant)[nth].name },
     }
 }
 
@@ -82,8 +82,8 @@ impl Reflected {
     /// what the name of a `comptime for` stands for at a turn.
     pub fn at_turn(self: Self, turn: usize) -> Self {
         match self {
-            Reflected.Field(of:, ..) => Reflected.Field(of:, nth: turn),
-            Reflected.Variant(of:, ..) => Reflected.Variant(of:, nth: turn),
+            .Field(of:, ..) => Reflected.Field(of:, nth: turn),
+            .Variant(of:, ..) => Reflected.Variant(of:, nth: turn),
             _ => panic("a `comptime for` goes through fields or variants"),
         }
     }

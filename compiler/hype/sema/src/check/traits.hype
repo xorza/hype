@@ -6,16 +6,14 @@ use check.call.{push_args, take_args}
 use check.fit.dyn_made
 use collections.id.{Id, Run}
 use program.Program
-use program.def.{Def, DefKind, Parent}
+use program.def.{Def, DefKind}
 use program.error.{FieldsOwner, SemaError}
 use program.lang.LANG_ITEMS
 use program.lang_operator.LangOperator
 use program.member_key.MemberKey
-use program.module.{Entity, Module}
+use program.module.Module
 use program.reported.Reported
-use program.solve.{
-    SOLVE_DEPTH_MAX, Source, fits_impl_self, self_arg, solve, supertraits, thread_goal,
-}
+use program.solve.{SOLVE_DEPTH_MAX, fits_impl_self, self_arg, solve, supertraits, thread_goal}
 use program.subst.subst_args
 use program.trait_ref.TraitRef
 use program.ty.{Arg, NO_THREADS, ThreadMarks, ThreadTrait, TyKind}
@@ -56,8 +54,8 @@ pub fn trait_method(
     // A parameter has the functions of its bounds, and a `dyn` those of its trait, and
     // of every trait each builds on.
     let held = match program.types[ty] {
-        TyKind.Param(..) | TyKind.Assoc(..) => Some(bounds.move()),
-        TyKind.Dyn(dyn_ty) => Some(Vec.from(checker.heap, [dyn_trait_ref(program, ty, dyn_ty)])),
+        .Param(..) | .Assoc(..) => Some(bounds.move()),
+        .Dyn(dyn_ty) => Some(Vec.from(checker.heap, [dyn_trait_ref(program, ty, dyn_ty)])),
         _ => if is_bound { Some(bounds.move()) } else { None },
     }
     if held.move() is Some(held) {
@@ -286,12 +284,12 @@ pub fn settle_obligations(checker: &mut Checker) {
             args: subst_args(program, bound.trait_ref.args, args),
         )
         // A trait's function is bound by its trait first, which the goal names.
-        let is_own_trait = program.defs[obligation.callee].parent is Parent.Trait(..) &&
+        let is_own_trait = program.defs[obligation.callee].parent is .Trait(..) &&
             program.bounds[obligation.callee].start() == obligation.bound
         let found = solve(program, goal, env)
         if is_own_trait {
             match found {
-                Ok(Source.Dyn(dyn_ty)) => {
+                Ok(.Dyn(dyn_ty)) => {
                     let at = checker.names.at(obligation.node)
                     dyn_made(checker, dyn_ty, at)
                 },
@@ -363,7 +361,7 @@ fn is_in_scope(program: &Program, module: Id[Module], def: Id[Def]) -> bool {
     }
     for (value: import, ..) in &program.modules[module].imports {
         match import.target {
-            Ok(Entity.Def(found)) => if found == def { return true },
+            Ok(.Def(found)) => if found == def { return true },
             _ => { },
         }
     }

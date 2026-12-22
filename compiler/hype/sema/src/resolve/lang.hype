@@ -1,13 +1,11 @@
 //! The items the compiler finds in a library, held to the shape it needs of each.
 
-use check.place.place
 use collections.id.{Id, items_of}
 use program.{NO_ARGS, Program, adt}
 use program.adt.{adt_fields, fields, is_option_of, variants}
 use program.builtin.Builtin
 use program.def.{Def, DefKind}
 use program.error.{LangUse, SemaError}
-use program.generic_param.GenericKind
 use program.impl_block.Owner
 use program.lang.{LANG_ITEMS, LangItem, LangMarker}
 use program.lang_operator.LangOperator
@@ -69,15 +67,15 @@ fn has_ty_params(program: &Program, def: Id[Def], count: usize) -> bool {
     let params = items_of(program.generic_params.as_slice(), program.generics[def])
     params.len() == count &&
         params.iter().all(|param| match param.kind {
-            GenericKind.Ty(..) => true,
-            GenericKind.Value(..) => false,
+            .Ty(..) => true,
+            .Value(..) => false,
         })
 }
 
 /// Whether the name at `token`, which no binding has, is `Some`, `None`, `Ok` or `Err`:
 /// a pattern that writes one matches the variant, as no binding is named so.
 pub fn is_lang_variant(resolver: &Resolver, token: TokenId) -> bool {
-    Builtin.from_name(resolver.token_text(token)) is Some(Builtin.LangVariant(..))
+    Builtin.from_name(resolver.token_text(token)) is Some(.LangVariant(..))
 }
 
 /// Reads the declaration of the library's `drop_in_place`, where it has one: whether it has
@@ -103,53 +101,51 @@ pub fn lang_shapes(resolver: &mut Resolver) -> Result[(), Reported] {
         let item = *item
         let def = resolver.program.lang.get(item) else { continue }
         let is_shape = match resolver.program.lang_shapes.kind(item) {
-            DefKind.Trait => is_lang_trait(resolver, item, def),
-            DefKind.Fn => match signatures.signature(resolver, def) {
+            .Trait => is_lang_trait(resolver, item, def),
+            .Fn => match signatures.signature(resolver, def) {
                 Ok(signature) => Ok(match item {
-                    LangItem.BoxGet => is_box_get(resolver, Mutability.Shared, def, signature),
-                    LangItem.BoxGetMut => is_box_get(resolver, Mutability.Mutable, def, signature),
-                    LangItem.ShowPiece => {
+                    .BoxGet => is_box_get(resolver, Mutability.Shared, def, signature),
+                    .BoxGetMut => is_box_get(resolver, Mutability.Mutable, def, signature),
+                    .ShowPiece => {
                         let params = [known.piece, known.writer]
                         is_plain_fn(resolver, def, signature, &params, LangTy.Unit)
                     },
-                    LangItem.PanicAt => {
+                    .PanicAt => {
                         let params = [text, LangTy.Item(LangItem.FmtTy)]
                         is_plain_fn(resolver, def, signature, &params, LangTy.NeverTy)
                     },
-                    LangItem.MainFailed => {
+                    .MainFailed => {
                         is_plain_fn(resolver, def, signature, &[known.shown], LangTy.Unit)
                     },
-                    LangItem.AssertEqAt |
-                    LangItem.AssertNeAt |
-                    LangItem.AssertLtAt |
-                    LangItem.AssertLeAt |
-                    LangItem.AssertGtAt |
-                    LangItem.AssertGeAt => is_assert_at(resolver, item, def, signature),
-                    LangItem.IsTest => {
-                        is_plain_fn(resolver, def, signature, &[text], LangTy.Bool)
-                    },
-                    LangItem.ParseNumber => is_parse_number(resolver, def, signature),
-                    LangItem.NoTest => is_plain_fn(resolver, def, signature, &[], LangTy.Unit),
-                    LangItem.RuntimePanic => {
+                    .AssertEqAt |
+                    .AssertNeAt |
+                    .AssertLtAt |
+                    .AssertLeAt |
+                    .AssertGtAt |
+                    .AssertGeAt => is_assert_at(resolver, item, def, signature),
+                    .IsTest => { is_plain_fn(resolver, def, signature, &[text], LangTy.Bool) },
+                    .ParseNumber => is_parse_number(resolver, def, signature),
+                    .NoTest => is_plain_fn(resolver, def, signature, &[], LangTy.Unit),
+                    .RuntimePanic => {
                         is_plain_fn(resolver, def, signature, &[text], LangTy.Unit)
                     },
-                    LangItem.RuntimeLock | LangItem.RuntimeUnlock => {
+                    .RuntimeLock | .RuntimeUnlock => {
                         is_plain_fn(resolver, def, signature, &[word], LangTy.Unit)
                     },
-                    LangItem.RuntimeStartThread => {
+                    .RuntimeStartThread => {
                         is_plain_fn(resolver, def, signature, &[word, bytes], LangTy.Bool)
                     },
-                    LangItem.RuntimeThread | LangItem.RuntimeChild => {
+                    .RuntimeThread | .RuntimeChild => {
                         is_plain_fn(resolver, def, signature, &[bytes], LangTy.Unit)
                     },
-                    LangItem.RuntimePanicLock | LangItem.RuntimeStart => {
+                    .RuntimePanicLock | .RuntimeStart => {
                         is_plain_fn(resolver, def, signature, &[], LangTy.Unit)
                     },
                     _ => is_runtime_typed(resolver, item, def, signature),
                 }),
                 Err(reported) => Err(reported),
             },
-            DefKind.Struct => match adt_fields(resolver.program, def) {
+            .Struct => match adt_fields(resolver.program, def) {
                 Some(_) => Ok(is_lang_struct(resolver, item, def)),
                 None => Err(Reported()),
             },
@@ -265,17 +261,17 @@ fn is_runtime_typed(
     let state = params[0]
     let rest = &params[1..params.len()]
     let is_state = match program.types[state] {
-        TyKind.Ptr(mutability: Mutability.Mutable, pointee:) => match program.types[pointee] {
-            TyKind.Adt(def:, args:) => program.defs[def].kind == DefKind.Struct && args == NO_ARGS,
+        .Ptr(mutability: .Mutable, pointee:) => match program.types[pointee] {
+            .Adt(def:, args:) => program.defs[def].kind == DefKind.Struct && args == NO_ARGS,
             _ => false,
         },
         _ => false,
     }
     let is_ret = match item {
-        LangItem.RuntimeAlloc => {
+        .RuntimeAlloc => {
             rest == &[usize_ty, usize_ty] && is_option_of(program, signature.ret, bytes)
         },
-        LangItem.RuntimeFree => {
+        .RuntimeFree => {
             rest == &[bytes, usize_ty, usize_ty] && program.types[signature.ret] == TyKind.Unit
         },
         _ => panic("the runtime's functions are these two"),
@@ -314,7 +310,7 @@ fn is_box_get(
     let param = items[0]
     let is_of_box = match lent_as(program, param, mutability) {
         Some(ty) => match program.types[ty] {
-            TyKind.Adt(def:, args:) => {
+            .Adt(def:, args:) => {
                 let args = program.args.get(args)
                 def == boxed &&
                     args.len() == 2 &&
@@ -352,7 +348,7 @@ fn is_assert_at(resolver: &Resolver, item: LangItem, def: Id[Def], signature: Si
 /// What `ty` refers to, where it is a reference of `mutability`.
 fn lent_as(program: &Program, ty: Id[TyKind], mutability: Mutability) -> Option[Id[TyKind]] {
     match program.types[ty] {
-        TyKind.Ref(mutability: found, pointee:) => (found == mutability).then(|| pointee),
+        .Ref(mutability: found, pointee:) => (found == mutability).then(|| pointee),
         _ => None,
     }
 }
@@ -360,11 +356,11 @@ fn lent_as(program: &Program, ty: Id[TyKind], mutability: Mutability) -> Option[
 /// Whether `arg` is the type parameter at `nth`.
 fn is_param_arg(program: &Program, arg: Arg, nth: usize) -> bool {
     match arg {
-        Arg.Ty(ty) => match program.types[ty] {
-            TyKind.Param(param) => param.index == nth,
+        .Ty(ty) => match program.types[ty] {
+            .Param(param) => param.index == nth,
             _ => false,
         },
-        Arg.Value(..) => false,
+        .Value(..) => false,
     }
 }
 

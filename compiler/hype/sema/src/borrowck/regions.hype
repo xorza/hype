@@ -1,8 +1,6 @@
 use collections.bit_set.BitSet
-use collections.id.{Id, Run}
-use mir.{
-    Block, Local, Mir, Operand, Place, Point, Projection, RESULT, Rvalue, Statement, Terminator,
-}
+use collections.id.Id
+use mir.{Block, Local, Mir, Operand, Place, Point, Projection, RESULT, Statement}
 use program.Program
 use program.adt.variant_field_index
 use program.adt_region.Variance
@@ -184,24 +182,20 @@ impl Regions {
         step: Projection,
     ) -> (ty: Id[TyKind], regions: PlaceRegions) {
         // A value an array is made of, at its position.
-        match (ty: program.types[ty], step:) {
-            (ty: TyKind.ArrayTy(elem:, ..), step: Projection.Field(..)) => {
-                return (ty: elem, regions:)
-            },
-            _ => { },
+        match program.types[ty], step {
+            .ArrayTy(elem:, ..), .Field(..) => { return (ty: elem, regions:) },
+            _, _ => { },
         }
         let part = Projection.ty_of(program, ty, &[step])
         let position = match step {
-            Projection.Field(field) => field,
-            Projection.VariantField(variant:, field:) => {
-                variant_field_index(program, ty, variant, field)
-            },
+            .Field(field) => field,
+            .VariantField(variant:, field:) => { variant_field_index(program, ty, variant, field) },
             // A value of an array, and a slice of it, has the array's.
-            Projection.Index(..) | Projection.Range(..) => return (ty: part, regions:),
-            Projection.Deref => panic("what a reference refers to is no part of it"),
+            .Index(..) | .Range(..) => return (ty: part, regions:),
+            .Deref => panic("what a reference refers to is no part of it"),
         }
         let captured = match program.types[ty] {
-            TyKind.Closure(..) => captures(program, ty),
+            .Closure(..) => captures(program, ty),
             _ => ty,
         }
         let start = self.lists.len()
@@ -234,16 +228,13 @@ impl Regions {
         mut regions = self.of_local(place.local)
         for step in mir.projection(place) {
             match *step {
-                Projection.Field(..) |
-                Projection.VariantField(..) |
-                Projection.Index(..) |
-                Projection.Range(..) => {
+                .Field(..) | .VariantField(..) | .Index(..) | .Range(..) => {
                     let given = self.part(program, ty, regions, *step)
                     ty = given.ty
                     regions = given.regions
                 },
-                Projection.Deref => match program.types[ty] {
-                    TyKind.Ref(mutability:, pointee:) => {
+                .Deref => match program.types[ty] {
+                    .Ref(mutability:, pointee:) => {
                         derefs.push((region: self.nth(regions, 0), mutability:))
                         regions = regions.inner()
                         ty = pointee
@@ -252,7 +243,7 @@ impl Regions {
                     // lent for as long as the code that does so says: no reference before
                     // it bounds the loan, as rustc's supporting prefixes end at a raw
                     // pointer's deref.
-                    TyKind.Ptr(pointee:, ..) => {
+                    .Ptr(pointee:, ..) => {
                         derefs.clear()
                         ty = pointee
                     },
@@ -438,60 +429,57 @@ impl Regions {
             return
         }
         match mir.blocks[at.block].terminator {
-            Terminator.Switch(value:, ..) | Terminator.Assert(cond: value, ..) => read(
-                mir,
-                value,
-                state,
-            ),
-            Terminator.Call(args:, dest:, ..) => {
+            .Switch(value:, ..) | .Assert(cond: value, ..) => read(mir, value, state),
+            .Call(args:, dest:, ..) => {
                 write(mir, dest, state)
                 for operand in mir.operands(args) {
                     read(mir, *operand, state)
                 }
             },
-            Terminator.Return => state.insert(RESULT),
-            Terminator.Drop(place:, ..) => if destroying.contains(at.block) {
+            .Return => state.insert(RESULT),
+            .Drop(place:, ..) => if destroying.contains(at.block) {
                 state.insert(place.local)
             } else { },
-            Terminator.Goto(..) => { },
+            .Goto(..) => { },
         }
     }
 
     fn transfer_statement(mir: &Mir, statement: Statement, state: &mut BitSet[Local]) {
         let (place:, value:) = match statement {
-            Statement.Assign(place:, value:) => (place:, value:),
-            Statement.StorageLive(local) | Statement.StorageDead(local) => {
+            .Assign(place:, value:) => (place:, value:),
+            .StorageLive(local) | .StorageDead(local) => {
                 state.remove(local)
                 return
             },
             // Ends what the local holds, as a drop does, and reads nothing.
-            Statement.Deinit(..) => return,
+            .Deinit(..) => return,
         }
         write(mir, place, state)
         match value {
-            Rvalue.Use(operand) |
-            Rvalue.Unary(operand:, ..) |
-            Rvalue.Convert(operand:, ..) |
-            Rvalue.Unsize(operand) |
-            Rvalue.Pointer(operand) |
-            Rvalue.Cast(operand) |
-            Rvalue.Address(operand) |
-            Rvalue.FromAddress(operand) |
-            Rvalue.MeasureOf(pointer: operand, ..) |
-            Rvalue.Erase(operand:, ..) => read(mir, operand, state),
-            Rvalue.Binary(lhs:, rhs:, ..) |
-            Rvalue.Offset(pointer: lhs, count: rhs, ..) |
-            Rvalue.Parts(pointer: lhs, len: rhs) |
-            Rvalue.Distance(pointer: lhs, origin: rhs) => {
+            .Use(operand) |
+            .Unary(operand:, ..) |
+            .Convert(operand:, ..) |
+            .Unsize(operand) |
+            .Pointer(operand) |
+            .Cast(operand) |
+            .Address(operand) |
+            .FromAddress(operand) |
+            .MeasureOf(pointer: operand, ..) |
+            .Erase(operand:, ..) => read(mir, operand, state),
+            .Binary(lhs:, rhs:, ..) |
+            .Offset(pointer: lhs, count: rhs, ..) |
+            .Parts(pointer: lhs, len: rhs) |
+            .Distance(pointer: lhs, origin: rhs) => {
                 read(mir, lhs, state)
                 read(mir, rhs, state)
             },
-            Rvalue.Measure(..) => { },
-            Rvalue.Ref(place:, ..) |
-            Rvalue.Own(place:, ..) |
-            Rvalue.Discriminant(place) |
-            Rvalue.Len(place) => use_place(mir, place, state),
-            Rvalue.Aggregate(fields:, ..) | Rvalue.Variant(fields:, ..) => {
+            .Measure(..) => { },
+            .Ref(place:, ..) | .Own(place:, ..) | .Discriminant(place) | .Len(place) => use_place(
+                mir,
+                place,
+                state,
+            ),
+            .Aggregate(fields:, ..) | .Variant(fields:, ..) => {
                 for operand in mir.operands(fields) {
                     read(mir, *operand, state)
                 }
@@ -524,7 +512,7 @@ fn use_place(mir: &Mir, place: Place, state: &mut BitSet[Local]) {
 
 fn read(mir: &Mir, operand: Operand, state: &mut BitSet[Local]) {
     match operand {
-        Operand.Copy(place) | Operand.Move(place) => use_place(mir, place, state),
-        Operand.Const(..) | Operand.Global(..) => { },
+        .Copy(place) | .Move(place) => use_place(mir, place, state),
+        .Const(..) | .Global(..) => { },
     }
 }

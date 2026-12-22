@@ -4,7 +4,7 @@ use std.fmt.Show
 use std.hash.Hash
 use std.marker.Copy
 use std.panic.{assert, assert_eq, panic}
-use syntax.number_type.{FloatType, IntType, Signedness}
+use syntax.number_type.{FloatType, IntType}
 use value.{f32_of, int}
 use value.panic_kind.PanicKind
 
@@ -49,25 +49,25 @@ pub enum Operands {
 impl BinOp {
     pub fn operands(self: Self) -> Operands {
         match self {
-            BinOp.Mul | BinOp.Div | BinOp.Add | BinOp.Sub => Operands.Numbers,
-            BinOp.Lt | BinOp.Le | BinOp.Gt | BinOp.Ge => Operands.Ordered,
+            .Mul | .Div | .Add | .Sub => Operands.Numbers,
+            .Lt | .Le | .Gt | .Ge => Operands.Ordered,
             // A float has no `%`: its exact remainder is a loop, which is a library's.
-            BinOp.Rem |
-            BinOp.Shl |
-            BinOp.Shr |
-            BinOp.BitAnd |
-            BinOp.BitXor |
-            BinOp.BitOr |
-            BinOp.AddWrapping |
-            BinOp.SubWrapping |
-            BinOp.MulWrapping => Operands.Integers,
-            BinOp.Eq | BinOp.Ne => Operands.Equal,
+            .Rem |
+            .Shl |
+            .Shr |
+            .BitAnd |
+            .BitXor |
+            .BitOr |
+            .AddWrapping |
+            .SubWrapping |
+            .MulWrapping => Operands.Integers,
+            .Eq | .Ne => Operands.Equal,
         }
     }
 
     /// Whether the result is a `bool` and not of the operands' type.
     pub fn is_comparison(self: Self) -> bool {
-        self is BinOp.Eq | BinOp.Ne | BinOp.Lt | BinOp.Le | BinOp.Gt | BinOp.Ge
+        self is .Eq | .Ne | .Lt | .Le | .Gt | .Ge
     }
 
     /// The operator on two integers of the type `ty`, each as its 64 bits: the result's bits,
@@ -81,32 +81,32 @@ impl BinOp {
         let a = int.value(ty, lhs)
         let b = int.value(ty, rhs)
         let value = match self {
-            BinOp.Add => a.plus(b),
-            BinOp.Sub => a.plus(b.negated()),
-            BinOp.Mul => a.times(b),
-            BinOp.Div | BinOp.Rem => if b.size() == 0 {
+            .Add => a.plus(b),
+            .Sub => a.plus(b.negated()),
+            .Mul => a.times(b),
+            .Div | .Rem => if b.size() == 0 {
                 fail PanicKind.DivisionByZero
             } else if self == BinOp.Div {
                 Some(a.over(b))
             } else {
                 Some(a.left_over(b))
             },
-            BinOp.Shl => return Ok(int.extend(ty, lhs << shift_count(ty, b)?)),
-            BinOp.Shr => return Ok(shifted_right(ty, lhs, shift_count(ty, b)?)),
+            .Shl => return Ok(int.extend(ty, lhs << shift_count(ty, b)?)),
+            .Shr => return Ok(shifted_right(ty, lhs, shift_count(ty, b)?)),
             // The low 64 bits of a sum, a difference and a product are those of the 64 bits.
-            BinOp.AddWrapping => return Ok(int.extend(ty, lhs.wrapping_add(rhs))),
-            BinOp.SubWrapping => return Ok(int.extend(ty, lhs.wrapping_sub(rhs))),
-            BinOp.MulWrapping => return Ok(int.extend(ty, lhs.wrapping_mul(rhs))),
+            .AddWrapping => return Ok(int.extend(ty, lhs.wrapping_add(rhs))),
+            .SubWrapping => return Ok(int.extend(ty, lhs.wrapping_sub(rhs))),
+            .MulWrapping => return Ok(int.extend(ty, lhs.wrapping_mul(rhs))),
             // Bits extended alike stay so.
-            BinOp.BitAnd => return Ok(lhs & rhs),
-            BinOp.BitXor => return Ok(lhs ^ rhs),
-            BinOp.BitOr => return Ok(lhs | rhs),
-            BinOp.Eq => return Ok(bit(a == b)),
-            BinOp.Ne => return Ok(bit(a != b)),
-            BinOp.Lt => return Ok(bit(a < b)),
-            BinOp.Le => return Ok(bit(a <= b)),
-            BinOp.Gt => return Ok(bit(a > b)),
-            BinOp.Ge => return Ok(bit(a >= b)),
+            .BitAnd => return Ok(lhs & rhs),
+            .BitXor => return Ok(lhs ^ rhs),
+            .BitOr => return Ok(lhs | rhs),
+            .Eq => return Ok(bit(a == b)),
+            .Ne => return Ok(bit(a != b)),
+            .Lt => return Ok(bit(a < b)),
+            .Le => return Ok(bit(a <= b)),
+            .Gt => return Ok(bit(a > b)),
+            .Ge => return Ok(bit(a >= b)),
         }
         let fitting = value else { fail PanicKind.Overflow }
         int.bits(ty, fitting) else { fail PanicKind.Overflow }
@@ -116,27 +116,27 @@ impl BinOp {
     /// panics, and a comparison with a NaN is false but `!=`.
     pub fn eval_float(self: Self, ty: FloatType, lhs: u64, rhs: u64) -> u64 {
         match ty {
-            FloatType.F32 => {
+            .F32 => {
                 let a = f32_of(lhs)
                 let b = f32_of(rhs)
                 let number = match self {
-                    BinOp.Add => a + b,
-                    BinOp.Sub => a - b,
-                    BinOp.Mul => a * b,
-                    BinOp.Div => a / b,
+                    .Add => a + b,
+                    .Sub => a - b,
+                    .Mul => a * b,
+                    .Div => a / b,
                     // An `f64` holds every `f32` exactly, so the two compare alike.
                     _ => return bit(self.compare_floats(f64.from(a), f64.from(b))),
                 }
                 u64.from(f32_bits(number))
             },
-            FloatType.F64 => {
+            .F64 => {
                 let a = f64_of(lhs)
                 let b = f64_of(rhs)
                 let number = match self {
-                    BinOp.Add => a + b,
-                    BinOp.Sub => a - b,
-                    BinOp.Mul => a * b,
-                    BinOp.Div => a / b,
+                    .Add => a + b,
+                    .Sub => a - b,
+                    .Mul => a * b,
+                    .Div => a / b,
                     _ => return bit(self.compare_floats(a, b)),
                 }
                 f64_bits(number)
@@ -146,12 +146,12 @@ impl BinOp {
 
     fn compare_floats(self: Self, a: f64, b: f64) -> bool {
         match self {
-            BinOp.Eq => a == b,
-            BinOp.Ne => a != b,
-            BinOp.Lt => a < b,
-            BinOp.Le => a <= b,
-            BinOp.Gt => a > b,
-            BinOp.Ge => a >= b,
+            .Eq => a == b,
+            .Ne => a != b,
+            .Lt => a < b,
+            .Le => a <= b,
+            .Gt => a > b,
+            .Ge => a >= b,
             _ => panic("the operator takes no float"),
         }
     }
@@ -159,8 +159,8 @@ impl BinOp {
     /// `==` or `!=` on two `bool`s.
     pub fn eval_bool(self: Self, lhs: bool, rhs: bool) -> bool {
         match self {
-            BinOp.Eq => lhs == rhs,
-            BinOp.Ne => lhs != rhs,
+            .Eq => lhs == rhs,
+            .Ne => lhs != rhs,
             _ => panic("the operator takes no `bool`"),
         }
     }
@@ -180,8 +180,8 @@ fn shift_count(ty: IntType, by: int.Number) -> Result[u64, PanicKind] {
 
 fn shifted_right(ty: IntType, bits: u64, count: u64) -> u64 {
     match ty.signedness() {
-        Signedness.Signed => u64.wrapping_from(i64.wrapping_from(bits) >> i64.from(count)),
-        Signedness.Unsigned => bits >> count,
+        .Signed => u64.wrapping_from(i64.wrapping_from(bits) >> i64.from(count)),
+        .Unsigned => bits >> count,
     }
 }
 

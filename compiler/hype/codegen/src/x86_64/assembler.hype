@@ -3,7 +3,7 @@ use checks.Site
 use code.{Code, Label}
 use collections.id.Id
 use extension.Extension
-use float_bounds.{FloatBounds, Least, pow2}
+use float_bounds.{FloatBounds, pow2}
 use frame.RECORD_SIZE
 use link.file.put_u32_at
 use link.relocation.RelocationKind
@@ -114,10 +114,10 @@ impl MacroAssembler for X64Assembler {
                 shadow_size: 0,
             ),
             external: match system {
-                System.Linux => None,
-                System.Macos => panic("no code is written for macOS on x86-64"),
+                .Linux => None,
+                .Macos => panic("no code is written for macOS on x86-64"),
                 // [Microsoft's](https://learn.microsoft.com/en-us/cpp/build/x64-calling-convention).
-                System.Windows => Some(
+                .Windows => Some(
                     Convention(
                         integers: Vec.from(heap, [RCX, RDX, R8, R9]),
                         float_count: 4,
@@ -269,8 +269,8 @@ impl MacroAssembler for X64Assembler {
     fn step(self: &mut Self, step: Step, address: Reg, count: Reg, stride: u64) {
         self.product(count, stride)
         let op = match step {
-            Step.Forward => BinaryOp.Add,
-            Step.Back => BinaryOp.Sub,
+            .Forward => BinaryOp.Add,
+            .Back => BinaryOp.Sub,
         }
         self.arith(op, address, TEMP)
     }
@@ -289,35 +289,35 @@ impl MacroAssembler for X64Assembler {
 
     fn binary(self: &mut Self, op: BinOp, scalar: Scalar, site: Site) {
         match scalar {
-            Scalar.Int(ty) => self.binary_int(op, ty, site.move()),
-            Scalar.Char => self.binary_int(op, CHAR_NUMBER, site.move()),
-            Scalar.Float(ty) => self.binary_float(op, ty),
-            Scalar.Bool => self.compare(match op {
-                BinOp.Eq => Cond.E,
-                BinOp.Ne => Cond.Ne,
+            .Int(ty) => self.binary_int(op, ty, site.move()),
+            .Char => self.binary_int(op, CHAR_NUMBER, site.move()),
+            .Float(ty) => self.binary_float(op, ty),
+            .Bool => self.compare(match op {
+                .Eq => Cond.E,
+                .Ne => Cond.Ne,
                 _ => panic("no other operator takes a `bool`"),
             }),
-            Scalar.Pointer | Scalar.Unit => { panic("no operator takes an address or nothing") },
+            .Pointer | .Unit => { panic("no operator takes an address or nothing") },
         }
     }
 
     fn unary(self: &mut Self, op: UnOp, scalar: Scalar, mut site: Site) {
-        match (op:, scalar:) {
-            (op: UnOp.Neg, scalar: Scalar.Int(ty)) => {
+        match op, scalar {
+            .Neg, .Int(ty) => {
                 self.push(Inst.Unary(op: UnaryOp.Neg, rd: LHS))
                 if ty.bits() == 64 {
                     // As a difference from zero: a signed one overflows, an unsigned one
                     // borrows.
                     let cond = match ty.signedness() {
-                        Signedness.Signed => Cond.O,
-                        Signedness.Unsigned => Cond.B,
+                        .Signed => Cond.O,
+                        .Unsigned => Cond.B,
                     }
                     self.check(cond, PanicKind.Overflow, &mut site)
                 } else {
                     self.check_fits(ty, &mut site)
                 }
             },
-            (op: UnOp.Not, scalar: Scalar.Int(ty)) => {
+            .Not, .Int(ty) => {
                 self.push(Inst.Unary(op: UnaryOp.Not, rd: LHS))
                 // The bits above an unsigned type's are zero again; a signed one's are still
                 // its sign.
@@ -326,15 +326,15 @@ impl MacroAssembler for X64Assembler {
                 }
             },
             // A `bool` is 0 or 1.
-            (op: UnOp.Not, scalar: Scalar.Bool) => self.arith_imm(BinaryOp.Xor, LHS, 1),
-            (op: UnOp.Neg, scalar: Scalar.Float(ty)) => {
+            .Not, .Bool => self.arith_imm(BinaryOp.Xor, LHS, 1),
+            .Neg, .Float(ty) => {
                 self.mov_imm(TEMP, match ty {
-                    FloatType.F32 => 1 << 31,
-                    FloatType.F64 => SIGN,
+                    .F32 => 1 << 31,
+                    .F64 => SIGN,
                 })
                 self.arith(BinaryOp.Xor, LHS, TEMP)
             },
-            _ => { panic("the operator takes no such scalar") },
+            _, _ => { panic("the operator takes no such scalar") },
         }
     }
 
@@ -344,9 +344,9 @@ impl MacroAssembler for X64Assembler {
 
     fn fits(self: &mut Self, from: NumberType, to: ConvertTy, unfit: Label) {
         let to = match to {
-            ConvertTy.Number(NumberType.Int(ty)) => ty,
-            ConvertTy.Number(NumberType.Float(..)) => { panic("every number is a float's") },
-            ConvertTy.Char => {
+            .Number(.Int(ty)) => ty,
+            .Number(.Float(..)) => { panic("every number is a float's") },
+            .Char => {
                 // Past the last character, as a number below zero is too when read unsigned.
                 self.arith_imm(BinaryOp.Cmp, LHS, 0x10_ffff)
                 self.branch_if(Cond.A, unfit)
@@ -359,7 +359,7 @@ impl MacroAssembler for X64Assembler {
             },
         }
         match from {
-            NumberType.Int(from) => {
+            .Int(from) => {
                 let is_wide_unsigned = from.bits() == 64 && from.signedness() == Signedness.Unsigned
                 if is_wide_unsigned && to.signedness() == Signedness.Signed {
                     // Past `i64`, which `to` extends like `from` alone below it.
@@ -376,7 +376,7 @@ impl MacroAssembler for X64Assembler {
                     self.branch_if(Cond.L, unfit)
                 }
             },
-            NumberType.Float(from) => {
+            .Float(from) => {
                 let size = FloatSize.of(from)
                 self.push(Inst.MovToFp(size:, rd: XMM0, rn: LHS))
                 // A NaN is unordered with itself.
@@ -385,8 +385,8 @@ impl MacroAssembler for X64Assembler {
                 let bounds = FloatBounds.new(from, to)
                 self.branch_past(size, bounds.end, Cond.Ae, unfit)
                 match bounds.least {
-                    Least.Included(bits) => self.branch_past(size, bits, Cond.B, unfit),
-                    Least.Excluded(bits) => self.branch_past(size, bits, Cond.Be, unfit),
+                    .Included(bits) => self.branch_past(size, bits, Cond.B, unfit),
+                    .Excluded(bits) => self.branch_past(size, bits, Cond.Be, unfit),
                 }
             },
         }
@@ -663,8 +663,8 @@ impl X64Assembler {
                     self.mov(rd, rn)
                 }
                 let back = match extension {
-                    Extension.Zero => ShiftOp.Shr,
-                    Extension.Sign => ShiftOp.Sar,
+                    .Zero => ShiftOp.Shr,
+                    .Sign => ShiftOp.Sar,
                 }
                 let by = 64 - ty.bits()
                 self.push(Inst.ShiftImm(op: ShiftOp.Shl, rd:, by:))
@@ -705,8 +705,8 @@ impl X64Assembler {
         // The overflow of a signed one, and of an unsigned one the carry of a sum and the
         // borrow of a difference.
         let cond = match ty.signedness() {
-            Signedness.Signed => Cond.O,
-            Signedness.Unsigned => Cond.B,
+            .Signed => Cond.O,
+            .Unsigned => Cond.B,
         }
         self.check(cond, PanicKind.Overflow, site)
     }
@@ -716,15 +716,15 @@ impl X64Assembler {
     fn binary_int(self: &mut Self, op: BinOp, ty: IntType, mut site: Site) {
         let is_signed = ty.signedness() == Signedness.Signed
         match op {
-            BinOp.Add => {
+            .Add => {
                 self.arith(BinaryOp.Add, LHS, RHS)
                 self.check_sum(ty, &mut site)
             },
-            BinOp.Sub => {
+            .Sub => {
                 self.arith(BinaryOp.Sub, LHS, RHS)
                 self.check_sum(ty, &mut site)
             },
-            BinOp.Mul => {
+            .Mul => {
                 if is_signed {
                     self.push(Inst.Imul(rd: LHS, rn: RHS))
                     self.check(Cond.O, PanicKind.Overflow, &mut site)
@@ -736,9 +736,9 @@ impl X64Assembler {
                     self.check_fits(ty, &mut site)
                 }
             },
-            BinOp.Div => self.divide(false, ty, &mut site),
-            BinOp.Rem => self.divide(true, ty, &mut site),
-            BinOp.Shl | BinOp.Shr => {
+            .Div => self.divide(false, ty, &mut site),
+            .Rem => self.divide(true, ty, &mut site),
+            .Shl | .Shr => {
                 // A count below zero is, read without its sign, past every width.
                 self.arith_imm(BinaryOp.Cmp, RHS, i64.from(ty.bits()))
                 self.check(Cond.Ae, PanicKind.Overflow, &mut site)
@@ -753,27 +753,27 @@ impl X64Assembler {
                 }
             },
             // The low 64 bits of the result are the 64 bits' own, then the type's.
-            BinOp.AddWrapping => {
+            .AddWrapping => {
                 self.arith(BinaryOp.Add, LHS, RHS)
                 self.narrow(ty)
             },
-            BinOp.SubWrapping => {
+            .SubWrapping => {
                 self.arith(BinaryOp.Sub, LHS, RHS)
                 self.narrow(ty)
             },
-            BinOp.MulWrapping => {
+            .MulWrapping => {
                 self.push(Inst.Imul(rd: LHS, rn: RHS))
                 self.narrow(ty)
             },
-            BinOp.BitAnd => self.arith(BinaryOp.And, LHS, RHS),
-            BinOp.BitXor => self.arith(BinaryOp.Xor, LHS, RHS),
-            BinOp.BitOr => self.arith(BinaryOp.Or, LHS, RHS),
-            BinOp.Eq => self.compare(Cond.E),
-            BinOp.Ne => self.compare(Cond.Ne),
-            BinOp.Lt => self.compare(if is_signed { Cond.L } else { Cond.B }),
-            BinOp.Le => self.compare(if is_signed { Cond.Le } else { Cond.Be }),
-            BinOp.Gt => self.compare(if is_signed { Cond.G } else { Cond.A }),
-            BinOp.Ge => self.compare(if is_signed { Cond.Ge } else { Cond.Ae }),
+            .BitAnd => self.arith(BinaryOp.And, LHS, RHS),
+            .BitXor => self.arith(BinaryOp.Xor, LHS, RHS),
+            .BitOr => self.arith(BinaryOp.Or, LHS, RHS),
+            .Eq => self.compare(Cond.E),
+            .Ne => self.compare(Cond.Ne),
+            .Lt => self.compare(if is_signed { Cond.L } else { Cond.B }),
+            .Le => self.compare(if is_signed { Cond.Le } else { Cond.Be }),
+            .Gt => self.compare(if is_signed { Cond.G } else { Cond.A }),
+            .Ge => self.compare(if is_signed { Cond.Ge } else { Cond.Ae }),
         }
     }
 
@@ -832,18 +832,18 @@ impl X64Assembler {
         self.push(Inst.MovToFp(size:, rd: XMM0, rn: LHS))
         self.push(Inst.MovToFp(size:, rd: XMM1, rn: RHS))
         let op = match op {
-            BinOp.Add => FloatOp.Add,
-            BinOp.Sub => FloatOp.Sub,
-            BinOp.Mul => FloatOp.Mul,
-            BinOp.Div => FloatOp.Div,
-            BinOp.Eq => return self.float_equal(size, Cond.E, Cond.Np, BinaryOp.And),
-            BinOp.Ne => return self.float_equal(size, Cond.Ne, Cond.P, BinaryOp.Or),
+            .Add => FloatOp.Add,
+            .Sub => FloatOp.Sub,
+            .Mul => FloatOp.Mul,
+            .Div => FloatOp.Div,
+            .Eq => return self.float_equal(size, Cond.E, Cond.Np, BinaryOp.And),
+            .Ne => return self.float_equal(size, Cond.Ne, Cond.P, BinaryOp.Or),
             // Above, and above or equal, are false of a comparison with a NaN, where below
             // is true: so a float below another is asked as the other above it.
-            BinOp.Lt => return self.float_above(size, XMM1, XMM0, Cond.A),
-            BinOp.Le => return self.float_above(size, XMM1, XMM0, Cond.Ae),
-            BinOp.Gt => return self.float_above(size, XMM0, XMM1, Cond.A),
-            BinOp.Ge => return self.float_above(size, XMM0, XMM1, Cond.Ae),
+            .Lt => return self.float_above(size, XMM1, XMM0, Cond.A),
+            .Le => return self.float_above(size, XMM1, XMM0, Cond.Ae),
+            .Gt => return self.float_above(size, XMM0, XMM1, Cond.A),
+            .Ge => return self.float_above(size, XMM0, XMM1, Cond.Ae),
             _ => { panic("no other operator takes a float") },
         }
         self.push(Inst.Float(op:, size:, rd: XMM0, rn: XMM1))

@@ -14,7 +14,7 @@ use file.{File, count_of, next_multiple}
 use object.{Addresses, DatumKind, Function, Object}
 use std.alloc.Heap
 use std.marker.Copy
-use std.panic.{assert_eq, panic}
+use std.panic.assert_eq
 use std.vec.Vec
 use target.platform.Arch
 
@@ -150,8 +150,8 @@ impl Part {
 fn machine(arch: Arch) -> usize {
     match arch {
         // EM_AARCH64 and EM_X86_64.
-        Arch.Aarch64 => 183,
-        Arch.X86_64 => 62,
+        .Aarch64 => 183,
+        .X86_64 => 62,
     }
 }
 

@@ -4,9 +4,9 @@
 use collections.id.{Id, Run}
 use program.adt.adt_fields
 use program.def.{Def, DefKind}
-use program.error.{DynWhy, OperationWhy, PassingWhy, SemaError}
+use program.error.{OperationWhy, PassingWhy, SemaError}
 use program.generic_param.GenericParam
-use program.impl_block.{ImplBlock, ImplOf}
+use program.impl_block.ImplBlock
 use program.reported.Reported
 use program.signature.Signature
 use program.solve.{is_self, self_arg}
@@ -22,7 +22,7 @@ use std.iter.Iterator
 use std.marker.Copy
 use std.panic.panic
 use std.vec.Vec
-use syntax.node.{Mutability, Node, NodeId, NodeList, Passing, Visibility}
+use syntax.node.{Mutability, NodeId, NodeList, Passing, Visibility}
 
 /// What a `uses` list is written on, which says how its effects may be passed.
 @derive(Copy, Eq)
@@ -50,16 +50,16 @@ pub fn used_effects(
     for nth in 0..used_effects.len() {
         let node = resolver.nth(used_effects, nth)
         let (passing:, effect_def:) = match resolver.node(node) {
-            Node.UsedEffect(passing:, effect_path: effect_def) => (passing:, effect_def:),
+            .UsedEffect(passing:, effect_path: effect_def) => (passing:, effect_def:),
             _ => { panic("a list of effects holds effects") },
         }
-        let why = match (of:, passing:) {
-            (of: UsesOf.Fn, passing: Passing.Impl | Passing.Dyn) |
-            (of: UsesOf.ExternFn, passing: Passing.Bare) |
-            (of: UsesOf.FnTy, passing: Passing.Dyn) => None,
-            (of: UsesOf.Fn, passing: Passing.Bare) => Some(PassingWhy.Unsaid),
-            (of: UsesOf.ExternFn, passing: Passing.Impl | Passing.Dyn) => Some(PassingWhy.Extern),
-            (of: UsesOf.FnTy, passing: Passing.Bare | Passing.Impl) => Some(PassingWhy.FnTy),
+        let why = match of, passing {
+            .Fn, .Impl | .Dyn => None,
+            .Fn, .Bare => Some(PassingWhy.Unsaid),
+            .ExternFn, .Bare => None,
+            .ExternFn, .Impl | .Dyn => Some(PassingWhy.Extern),
+            .FnTy, .Dyn => None,
+            .FnTy, .Bare | .Impl => Some(PassingWhy.FnTy),
         }
         let at = resolver.at(node)
         if why is Some(why) {
@@ -94,7 +94,7 @@ pub fn read_uses(
         return
     }
     let of = match resolver.program.defs[def].kind {
-        DefKind.ExternFn => UsesOf.ExternFn,
+        .ExternFn => UsesOf.ExternFn,
         _ => UsesOf.Fn,
     }
     let effects = effect_uses.used_effects(resolver, used_effects, of, visibility)
@@ -142,7 +142,7 @@ fn push_effect_bound(resolver: &mut Resolver, effect_def: Id[Def], nth: usize, n
 /// The generic parameter `nth` of the scope, one that stands for an implementation.
 fn effect_param(resolver: &mut Resolver, nth: usize) -> Id[TyKind] {
     match resolver.param_arg(nth) {
-        Ok(Arg.Ty(ty)) => ty,
+        Ok(.Ty(ty)) => ty,
         _ => panic("an implementation is a type"),
     }
 }
@@ -173,13 +173,13 @@ pub fn effect_params_of(
     for slot in 0..resolver.program.effects.get(effects).len() {
         let UsedEffect(def:, passing:) = resolver.program.effects.get(effects)[slot]
         tys.push(match passing {
-            Passing.Bare => continue,
-            Passing.Impl => {
+            .Bare => continue,
+            .Impl => {
                 let implementation = effect_param(resolver, nth)
                 nth += 1
                 reference(resolver, Mutability.Shared, implementation)
             },
-            Passing.Dyn => effect_pair(resolver.program, def),
+            .Dyn => effect_pair(resolver.program, def),
         })
     }
 }
@@ -199,11 +199,11 @@ pub fn operation_form(resolver: &mut Resolver, def: Id[Def], signature: Signatur
         // One a table cannot hold is refused under `impl` too: either kind of function
         // calls the other.
         match dyn_why(program, effect_def, def, signature) {
-            Some(DynWhy.Generic) => Some(OperationWhy.Generic),
-            Some(DynWhy.NoSelf) => Some(OperationWhy.NoSelf),
-            Some(DynWhy.SelfType) => Some(OperationWhy.SelfType),
+            Some(.Generic) => Some(OperationWhy.Generic),
+            Some(.NoSelf) => Some(OperationWhy.NoSelf),
+            Some(.SelfType) => Some(OperationWhy.SelfType),
             // One that declares an effect is reported for that.
-            Some(DynWhy.Effect) | None => None,
+            Some(.Effect) | None => None,
         }
     }
     if why is Some(why) {
@@ -216,11 +216,11 @@ pub fn operation_form(resolver: &mut Resolver, def: Id[Def], signature: Signatur
 pub fn effect_default(resolver: &mut Resolver, block: Id[ImplBlock], header: TraitRef) {
     let node = resolver.program.impls[block].node
     match resolver.program.impls[block].of {
-        ImplOf.Trait(derived: None, ..) => { },
+        .Trait(derived: None, ..) => { },
         _ => { return },
     }
     let attributes = match resolver.node(node) {
-        Node.Impl(attributes:, ..) => attributes,
+        .Impl(attributes:, ..) => attributes,
         _ => { panic("a written block's node is its `impl`") },
     }
     if attributes.is_empty() {
@@ -229,7 +229,7 @@ pub fn effect_default(resolver: &mut Resolver, block: Id[ImplBlock], header: Tra
     let at = resolver.at(resolver.nth(attributes, 0))
     let self_ty = self_arg(resolver.program, header)
     let has_no_field = match resolver.program.types[self_ty] {
-        TyKind.Adt(def:, ..) => {
+        .Adt(def:, ..) => {
             resolver.program.defs[def].kind == DefKind.Struct &&
                 resolver.program.generics[def].is_empty() &&
                 (match adt_fields(resolver.program, def) {

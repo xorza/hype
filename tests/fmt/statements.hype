@@ -69,6 +69,12 @@ fn more() -> i32 {
         comptime for v in Self.variants { v(_) => v.name },
         _ => a_function_with_a_long_name(with_an_argument, and_another_argument, and_a_third_of_them_x)
     }
+    match a ,b . c { . Circle( r ) , None if r>0=>r, Shape.Dot|.Box(w:,..) , _   =>0, _,_ if a is .Dot && b=>{ 1 } }
+    match a_function_with_a_long_name(with_an_argument), another_function_of_a_long_name(and_another_argument) { _, _ => 1 }
+    match shape { .FirstOfThem(a_long_name_of_what_it_holds) | .SecondOfThem(a_long_name_of_what_it_holds), .Third => 1,
+        .FirstOfThem(a_long_name_of_what_it_holds), Some(.SecondOfThem(a_long_name_of_what_it_has)) => 2,
+        .Circle(radius) if a_long_condition_of_the_first(radius, b) && a_long_condition_of_the_second(c, d) => 3,
+        _, _ => 4 }
     if a { 1 } else { 2 }
 }
 fn last() -> i32 { if a { return 1 }

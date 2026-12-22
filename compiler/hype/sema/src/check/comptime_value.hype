@@ -3,7 +3,7 @@ use check.literal.constant
 use check.marker.marker_value
 use collections.id.{Id, Run}
 use hir.Expr
-use machine.{ExternCall, Machine, Outcome, Returned}
+use machine.Machine
 use mir.Mir
 use program.{COMPTIME_CALLS_MAX, NO_ARGS, NO_EFFECTS, NO_GIVEN, Program}
 use program.comptime_value.{Comptime, ComptimeValue, Global}
@@ -12,20 +12,18 @@ use program.error.SemaError
 use program.instance.Instance
 use program.instances.{RunBy, reach_instances}
 use program.names.run_place
-use program.reflected.Reflected
 use program.reported.Reported
 use program.signature.{Arity, Signature}
 use program.ty.TyKind
-use resolve.{Local, Resolver, types}
+use resolve.{Local, types}
 use resolve.reflection.{holds, reflected}
 use std.alloc.Heap
 use std.cmp.min
 use std.panic.panic
 use std.string.String
 use std.vec.Vec
-use syntax.node.{Node, NodeId, Safety}
+use syntax.node.{NodeId, Safety}
 use value.Value
-use value.panic_kind.PanicKind
 
 /// Computes what the `comptime` binding or condition `def` holds: its expression checked
 /// as a body of its own, where the names of `scope` are declared, then run, with every
@@ -50,14 +48,14 @@ pub fn evaluate(
     reach_instances(program, Vec.from(program.heap, [(instance:, depth: 0)]), RunBy.Compiler)?
     mut machine = Machine.new(program.heap, program.limits.fuel, COMPTIME_CALLS_MAX)
     let error = match machine.call(program, instance) {
-        Outcome.Returned => {
+        .Returned => {
             mut bytes = Vec.new(program.heap)
             match machine.result(program, ty, &mut bytes) {
-                Ok(Returned.Value(value)) => {
+                Ok(.Value(value)) => {
                     let value = ComptimeValue.Value(program.values.intern(value))
                     return Comptime(ty:, value:)
                 },
-                Ok(Returned.Bytes) => {
+                Ok(.Bytes) => {
                     let start = program.global_bytes.len()
                     program.global_bytes.push_all(bytes.as_slice())
                     let end = program.global_bytes.len()
@@ -67,7 +65,7 @@ pub fn evaluate(
                 },
                 // Data that refers to other data waits for the linker's relocations of
                 // it.
-                Ok(Returned.Reference) => SemaError.Unsupported(program.def_location(def)),
+                Ok(.Reference) => SemaError.Unsupported(program.def_location(def)),
                 Err(what) => SemaError.ComptimeUndefined(
                     def:,
                     what:,
@@ -75,13 +73,13 @@ pub fn evaluate(
                 ),
             }
         },
-        Outcome.Panicked(kind:, at:) => {
+        .Panicked(kind:, at:) => {
             let written = readable(program.heap, machine.panic_text())
             let place = run_place(program, at).panicked(program.heap)
             let what = match kind {
                 // After the place it starts with. A panic that wrote the start of its
                 // message before this one, which showing a value of it met, wrote more.
-                PanicKind.Message => {
+                .Message => {
                     let written = written.as_str()
                     let start = match written.rfind(place.as_str()) {
                         Some(at) => at + place.len(),
@@ -107,11 +105,11 @@ pub fn evaluate(
                 panicked: at,
             )
         },
-        Outcome.Undefined(what:, at:) => SemaError.ComptimeUndefined(def:, what:, inside: at),
-        Outcome.Extern(ExternCall.Function(callee)) => { SemaError.ComptimeExtern(def:, callee:) },
-        Outcome.Extern(ExternCall.Syscall) => SemaError.ComptimeSyscall(def),
-        Outcome.OutOfFuel => SemaError.ComptimeOutOfFuel(def:, fuel: program.limits.fuel),
-        Outcome.TooDeep(at) => SemaError.ComptimeTooDeepCalls(def:, at:),
+        .Undefined(what:, at:) => SemaError.ComptimeUndefined(def:, what:, inside: at),
+        .Extern(.Function(callee)) => { SemaError.ComptimeExtern(def:, callee:) },
+        .Extern(.Syscall) => SemaError.ComptimeSyscall(def),
+        .OutOfFuel => SemaError.ComptimeOutOfFuel(def:, fuel: program.limits.fuel),
+        .TooDeep(at) => SemaError.ComptimeTooDeepCalls(def:, at:),
     }
     program.errors.push(error)
     Err(Reported())
@@ -129,27 +127,27 @@ fn comptime_body(
     checker.names.enter_function(def)
     let error_count = checker.names.program.errors.len()
     let (value:, stated:) = match checker.names.node(node) {
-        Node.ComptimeLet(ty:, value:, ..) => {
+        .ComptimeLet(ty:, value:, ..) => {
             (value:, stated: match ty {
                 Some(ty) => Some(types.ty(&mut checker.names, ty, visibility)),
                 None => None,
             })
         },
-        Node.Comptime(inner) => {
+        .Comptime(inner) => {
             let condition = match checker.names.node(inner) {
-                Node.If(condition:, ..) => condition,
+                .If(condition:, ..) => condition,
                 _ => { panic("a condition is an `if`'s") },
             }
             (value: condition, stated: Some(checker.bool_ty))
         },
         // The one after an `else` among a struct's members.
-        Node.If(condition:, ..) => (value: condition, stated: Some(checker.bool_ty)),
-        Node.Attribute(value) => (value:, stated: None),
+        .If(condition:, ..) => (value: condition, stated: Some(checker.bool_ty)),
+        .Attribute(value) => (value:, stated: None),
         _ => panic("it computes no comptime value"),
     }
     checker.ret = stated.unwrap_or(checker.unit)
     let root = match checker.names.node(node) {
-        Node.Attribute(..) => marker_value(checker, value),
+        .Attribute(..) => marker_value(checker, value),
         _ => checker.expr(value, match stated {
             Some(each) => Expect.Ty(each),
             None => Expect.Anything,
@@ -178,16 +176,8 @@ pub fn comptime_value(checker: &mut Checker, def: Id[Def], node: NodeId) -> Id[E
     // Computed where it is declared, a body's, or else of a module, which sees no name a
     // body declares.
     match checker.names.program.comptime_value(def, at, &[]) {
-        Ok(Comptime(ty:, value: ComptimeValue.Value(value))) => checker.push(
-            Expr.Literal(value),
-            ty,
-            node,
-        ),
-        Ok(Comptime(ty:, value: ComptimeValue.Global(global))) => checker.push(
-            Expr.Global(global),
-            ty,
-            node,
-        ),
+        Ok(Comptime(ty:, value: .Value(value))) => checker.push(Expr.Literal(value), ty, node),
+        Ok(Comptime(ty:, value: .Global(global))) => checker.push(Expr.Global(global), ty, node),
         Err(_) => checker.error_expr(node),
     }
 }
@@ -196,20 +186,20 @@ pub fn comptime_value(checker: &mut Checker, def: Id[Def], node: NodeId) -> Id[E
 /// it is named, and visible from the next statement on, as a binding is.
 pub fn comptime_let(checker: &mut Checker, node: NodeId) -> Id[Expr] {
     let (name:, ty:, value:) = match checker.names.node(node) {
-        Node.ComptimeLet(name:, ty:, value:, ..) => (name:, ty:, value:),
+        .ComptimeLet(name:, ty:, value:, ..) => (name:, ty:, value:),
         _ => { panic("a `comptime` binding's node") },
     }
     let symbol = checker.names.symbol(name)
     // A type, or a field of one, is no value: the name stands for it.
     if ty.is_none() {
         match reflected(&mut checker.names, value) {
-            Some(Ok(Reflected.Text(..) | Reflected.Bool(..))) | None => { },
+            Some(Ok(.Text(..) | .Bool(..))) | None => { },
             Some(reflected) => {
-                match (declarable: checker.names.declarable(name), reflected:) {
-                    (declarable: Ok(()), reflected: Ok(reflected)) => {
+                match checker.names.declarable(name), reflected {
+                    Ok(()), Ok(reflected) => {
                         checker.names.declare_local(symbol, Local.Reflected(reflected))
                     },
-                    _ => { },
+                    _, _ => { },
                 }
                 return constant(checker, Value.Unit, checker.unit, node)
             },
@@ -232,26 +222,26 @@ pub fn comptime_let(checker: &mut Checker, node: NodeId) -> Id[Expr] {
 /// `else` is picked by the same way, and is declared as itself.
 pub fn comptime_if(checker: &mut Checker, inner: NodeId, node: NodeId, expect: Expect) -> Id[Expr] {
     let (condition:, then:, otherwise:) = match checker.names.node(inner) {
-        Node.If(condition:, then:, otherwise:) => (condition:, then:, otherwise:),
+        .If(condition:, then:, otherwise:) => (condition:, then:, otherwise:),
         _ => { panic("a `comptime` in a body is before an `if` or a `for`") },
     }
     let picked = picks(checker, condition, node) else { return checker.error_expr(node) }
-    match (picked:, otherwise:) {
-        (picked: true, otherwise: Some(_)) => checker.infer_expr(then, expect),
-        (picked: false, otherwise: Some(otherwise)) => match checker.names.node(otherwise) {
-            Node.If(..) => comptime_if(checker, otherwise, otherwise, expect),
+    match picked, otherwise {
+        true, Some(_) => checker.infer_expr(then, expect),
+        false, Some(otherwise) => match checker.names.node(otherwise) {
+            .If(..) => comptime_if(checker, otherwise, otherwise, expect),
             _ => checker.infer_expr(otherwise, expect),
         },
         // With no `else` there is no value where the condition does not hold, so the
         // branch's is dropped, as an `if`'s is.
-        (picked: true, otherwise: None) => {
+        true, None => {
             let mark = checker.stack.len()
             let then = checker.expr(then, Expect.Discard)
             checker.stack.push(then)
             let stmts = checker.take_list(mark)
             checker.push(Expr.Block(stmts:, tail: None), checker.unit, node)
         },
-        (picked: false, otherwise: None) => constant(checker, Value.Unit, checker.unit, node),
+        false, None => constant(checker, Value.Unit, checker.unit, node),
     }
 }
 
@@ -264,7 +254,7 @@ pub fn picked(
     node: NodeId,
 ) -> Result[Option[NodeId], Reported] {
     let (condition:, then:, otherwise:) = match checker.names.node(branches) {
-        Node.If(condition:, then:, otherwise:) => (condition:, then:, otherwise:),
+        .If(condition:, then:, otherwise:) => (condition:, then:, otherwise:),
         _ => { panic("a `comptime` here is before an `if`") },
     }
     Ok(if picks(checker, condition, node)? { Some(then) } else { otherwise })

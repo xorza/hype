@@ -1,0 +1,108 @@
+File
+  items:
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=f
+      body: Block
+        statements:
+          Match
+            scrutinees:
+              Name a
+              Field name=c
+                base: Name b
+            arms:
+              Arm
+                patterns:
+                  Name x
+                  Name y
+                value: Int 1
+              Arm
+                patterns:
+                  Wildcard _
+                  Wildcard _
+                value: Int 2
+          Match
+            scrutinees:
+              Name a
+            arms:
+              Arm
+                patterns:
+                  Call
+                    callee: VariantName name=Circle
+                    args:
+                      Name r
+                guard: Binary op=Gt
+                  lhs: Name r
+                  rhs: Int 0
+                value: Name r
+              Arm
+                patterns:
+                  Binary op=BitOr
+                    lhs: Call
+                      callee: VariantName name=Rect
+                      args:
+                        Labeled name=w
+                          value: Name w
+                        Rest ..
+                    rhs: VariantName name=Empty
+                value: Int 0
+              Arm
+                patterns:
+                  Wildcard _
+                value: Int 1
+          Match
+            scrutinees:
+              Name a
+              Name b
+            arms:
+              Arm
+                patterns:
+                  Call
+                    callee: Name Some
+                    args:
+                      Call
+                        callee: VariantName name=Circle
+                        args:
+                          Name r
+                  Name None
+                guard: Binary op=And
+                  lhs: Is
+                    value: Call
+                      callee: Name g
+                      args:
+                        Name r
+                    pattern: Call
+                      callee: Name Some
+                      args:
+                        Name n
+                  rhs: Binary op=Gt
+                    lhs: Name n
+                    rhs: Int 0
+                value: Block
+                  statements:
+                    Name n
+              Arm
+                patterns:
+                  Wildcard _
+                  VariantName name=Empty
+                value: Int 0
+          If
+            condition: Is
+              value: Name a
+              pattern: Binary op=BitOr
+                lhs: Call
+                  callee: VariantName name=Circle
+                  args:
+                    Wildcard _
+                rhs: VariantName name=Empty
+            then: Block
+          While
+            condition: Binary op=And
+              lhs: Is
+                value: Name a
+                pattern: Call
+                  callee: VariantName name=Some
+                  args:
+                    Name n
+              rhs: Is
+                value: Name n
+                pattern: VariantName name=Circle
+            body: Block

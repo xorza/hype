@@ -256,8 +256,8 @@ pub fn show_fixed(of: Parts, precision: usize, width: usize, out: &mut Writer) {
     mut split = Split.new(&of)
     let rounding = split.rounding(precision)
     match rounding {
-        Rounding.Whole => split.whole.add(&wide(1)),
-        Rounding.Down | Rounding.Digit(..) => { },
+        .Whole => split.whole.add(&wide(1)),
+        .Down | .Digit(..) => { },
     }
 
     // Nine digits each, the lowest first.
@@ -287,9 +287,9 @@ pub fn show_fixed(of: Parts, precision: usize, width: usize, out: &mut Writer) {
     for nth in 0..precision {
         let digit = split.next_digit()
         let shown = match rounding {
-            Rounding.Down => digit,
-            Rounding.Digit(at) => if nth < at { digit } else if nth == at { digit + 1 } else { 0 },
-            Rounding.Whole => 0,
+            .Down => digit,
+            .Digit(at) => if nth < at { digit } else if nth == at { digit + 1 } else { 0 },
+            .Whole => 0,
         }
         put_group(u32.from(shown), 1, out)
     }
@@ -363,19 +363,19 @@ impl Split {
 impl Parts {
     fn is_number(self: &Self) -> bool {
         match self.kind {
-            Kind.Number => true,
-            Kind.Infinite | Kind.NotANumber => false,
+            .Number => true,
+            .Infinite | .NotANumber => false,
         }
     }
 
     /// Writes `inf`, `-inf` or `NaN`, whose sign says nothing.
     fn show_name(self: &Self, width: usize, out: &mut Writer) {
         match self.kind {
-            Kind.NotANumber => {
+            .NotANumber => {
                 out.pad(width, 3)
                 out.put("NaN")
             },
-            Kind.Infinite | Kind.Number => {
+            .Infinite | .Number => {
                 self.show_sign(width, 3, out)
                 out.put("inf")
             },

@@ -57,16 +57,16 @@ pub fn is_shape_of(program: &Program, def: Id[Def], ty: Id[TyKind]) -> bool {
 pub fn shape(program: &mut Program, ty: Id[TyKind]) -> Result[Id[Def], Reported] {
     assert(is_concrete(program, ty))
     let (def:, args:) = match program.types[ty] {
-        TyKind.Adt(def:, args:) => (def:, args:),
+        .Adt(def:, args:) => (def:, args:),
         _ => { panic("a derived struct is a struct") },
     }
     if program.shapes.get(&ty) is Some(Shape(def: shape, ..)) {
         return match &program.struct_fields[*shape] {
-            Lazy.Done(fields) => match fields {
+            .Done(fields) => match fields {
                 Ok(_) => Ok(*shape),
                 Err(reported) => Err(*reported),
             },
-            Lazy.Running | Lazy.Pending => {
+            .Running | .Pending => {
                 let at = program.def_location(def)
                 Err(program.report(SemaError.ShapeCycle(ty:, at:)))
             },
@@ -115,7 +115,7 @@ pub fn shape(program: &mut Program, ty: Id[TyKind]) -> Result[Id[Def], Reported]
 /// not known.
 pub fn held_fields(program: &mut Program, ty: Id[TyKind]) -> Option[Run] {
     let def = match program.types[ty] {
-        TyKind.Adt(def:, ..) => def,
+        .Adt(def:, ..) => def,
         _ => { panic("a field is a struct's or an enum's") },
     }
     if !is_derived(program, def) {

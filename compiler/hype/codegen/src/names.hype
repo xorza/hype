@@ -146,7 +146,7 @@ impl Names {
             let runtime = runtime(program, callee, intrinsic)?
             // The heap's functions are given the runtime's block too.
             let item = match intrinsic {
-                Intrinsic.HeapAlloc | Intrinsic.HeapFree => Item.Heap(runtime),
+                .HeapAlloc | .HeapFree => Item.Heap(runtime),
                 _ => Item.Instance(runtime),
             }
             return Ok(NamedCallee(name: self.function(item), is_import: false))
@@ -157,10 +157,10 @@ impl Names {
         }
         let callee = program.instances[callee].def
         match system {
-            System.Macos | System.Windows => Ok(
+            .Macos | .Windows => Ok(
                 NamedCallee(name: self.import(program.name(callee)), is_import: true),
             ),
-            System.Linux => Err(CodegenError.NoExtern(callee)),
+            .Linux => Err(CodegenError.NoExtern(callee)),
         }
     }
 

@@ -624,51 +624,51 @@ impl LangShapes {
     /// Writes a type as `item` declares it.
     fn write_ty(self: &Self, ty: Id[LangTy], item: LangItem, out: &mut Writer) {
         match self.tys[ty] {
-            LangTy.SelfTy => out.put("Self"),
-            LangTy.Param(nth) => out.put(self.names.text(self.params(item)[nth])),
-            LangTy.Assoc(name) => out.write("Self.${self.names.text(name)}"),
-            LangTy.Ref(mutability:, pointee:) => {
+            .SelfTy => out.put("Self"),
+            .Param(nth) => out.put(self.names.text(self.params(item)[nth])),
+            .Assoc(name) => out.write("Self.${self.names.text(name)}"),
+            .Ref(mutability:, pointee:) => {
                 out.put(match mutability {
-                    Mutability.Shared => "&",
-                    Mutability.Mutable => "&mut ",
+                    .Shared => "&",
+                    .Mutable => "&mut ",
                 })
                 self.write_ty(pointee, item, out)
             },
-            LangTy.OptionTy(value) => {
+            .OptionTy(value) => {
                 out.put("Option[")
                 self.write_ty(value, item, out)
                 out.put("]")
             },
-            LangTy.ResultTy(value:, error:) => {
+            .ResultTy(value:, error:) => {
                 out.put("Result[")
                 self.write_ty(value, item, out)
                 out.put(", ")
                 self.write_ty(error, item, out)
                 out.put("]")
             },
-            LangTy.Item(item) => out.put(self.name(item)),
-            LangTy.Pointer(pointee) => {
+            .Item(item) => out.put(self.name(item)),
+            .Pointer(pointee) => {
                 out.put("*mut ")
                 self.write_ty(pointee, item, out)
             },
-            LangTy.Slice(elem) => {
+            .Slice(elem) => {
                 out.put("[")
                 self.write_ty(elem, item, out)
                 out.put("]")
             },
-            LangTy.Dyn(of) => out.write("dyn ${self.name(of)}"),
-            LangTy.Fn(param) => {
+            .Dyn(of) => out.write("dyn ${self.name(of)}"),
+            .Fn(param) => {
                 out.put("fn(")
                 self.write_ty(param, item, out)
                 out.put(")")
             },
-            LangTy.Int(ty) => out.write("${ty}"),
-            LangTy.Float(ty) => out.write("${ty}"),
-            LangTy.Char => out.put("char"),
-            LangTy.StrTy => out.put("Str"),
-            LangTy.NeverTy => out.put("Never"),
-            LangTy.Bool => out.put("bool"),
-            LangTy.Unit => out.put("()"),
+            .Int(ty) => out.write("${ty}"),
+            .Float(ty) => out.write("${ty}"),
+            .Char => out.put("char"),
+            .StrTy => out.put("Str"),
+            .NeverTy => out.put("Never"),
+            .Bool => out.put("bool"),
+            .Unit => out.put("()"),
         }
     }
 
@@ -764,11 +764,11 @@ impl Show for LangShape {
         }
         out.put(if params.is_empty() { "`" } else { "]`" })
         match shapes.kind(item) {
-            DefKind.Trait => {
+            .Trait => {
                 out.put(" is a trait with ")
                 shapes.write_trait(item, out)
             },
-            DefKind.Struct => {
+            .Struct => {
                 out.put(" is a struct with the fields ")
                 shapes.write_fields(shapes.fields(item), item, out)
             },

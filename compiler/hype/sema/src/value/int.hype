@@ -100,11 +100,11 @@ pub fn value(ty: IntType, bits: u64) -> Number {
 pub fn range(ty: IntType) -> (min: Number, max: Number) {
     let width = ty.bits()
     match ty.signedness() {
-        Signedness.Signed => {
+        .Signed => {
             let end = 1_u64 << (width - 1)
             (min: Number.new(true, end), max: Number.new(false, end - 1))
         },
-        Signedness.Unsigned => {
+        .Unsigned => {
             (min: Number.new(false, 0), max: Number.new(false, U64_MAX >> (64 - width)))
         },
     }
@@ -124,10 +124,8 @@ pub fn bits(ty: IntType, value: Number) -> Option[u64] {
 pub fn extend(ty: IntType, raw: u64) -> u64 {
     let unused = 64 - ty.bits()
     match ty.signedness() {
-        Signedness.Signed => u64.wrapping_from(
-            i64.wrapping_from(raw << unused) >> i64.from(unused),
-        ),
-        Signedness.Unsigned => (raw << unused) >> unused,
+        .Signed => u64.wrapping_from(i64.wrapping_from(raw << unused) >> i64.from(unused)),
+        .Unsigned => (raw << unused) >> unused,
     }
 }
 
@@ -207,7 +205,7 @@ fn a_number_past_every_type_is_none() {
 /// The integer type of a name, as `i7`, for a test.
 pub fn named(name: &Str) -> IntType {
     match NumberType.from_name(name) {
-        Some(NumberType.Int(ty)) => ty,
+        Some(.Int(ty)) => ty,
         _ => panic("no integer type has the name"),
     }
 }

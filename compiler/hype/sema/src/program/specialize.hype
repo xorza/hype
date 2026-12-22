@@ -44,7 +44,7 @@ pub fn reflects(program: &Program, def: Id[Def]) -> bool {
     let ast = &program.asts[file]
     let text = program.files[file].text()
     let body = match ast.node(program.defs[def].node) {
-        Node.Fn(body: Some(body), ..) => body,
+        .Fn(body: Some(body), ..) => body,
         _ => { return false },
     }
     let params = program.generics[def]
@@ -57,8 +57,8 @@ pub fn reflects(program: &Program, def: Id[Def]) -> bool {
         match ast.node(node) {
             // `T.name()` calls a function the bounds of `T` give it, but for the two that
             // read its markers where no bound has one so named.
-            Node.Call(callee:, args:) => match ast.node(callee) {
-                Node.Field(base:, name:) => {
+            .Call(callee:, args:) => match ast.node(callee) {
+                .Field(base:, name:) => {
                     let name = token_text(ast.tokens(), text, name)
                     if ast.node(base) == Node.Name &&
                             named.is_param(token_text(ast.tokens(), text, ast.first_token(base))) &&
@@ -72,7 +72,7 @@ pub fn reflects(program: &Program, def: Id[Def]) -> bool {
                 },
                 _ => { },
             },
-            Node.Field(base:, name:) => {
+            .Field(base:, name:) => {
                 let of = ast.first_token(base)
                 if ast.node(base) == Node.Name &&
                         named.is_param(token_text(ast.tokens(), text, of)) &&
@@ -80,10 +80,10 @@ pub fn reflects(program: &Program, def: Id[Def]) -> bool {
                     return true
                 }
             },
-            Node.ComptimeLet(..) => if named.has_any(node) { return true } else { },
-            Node.Comptime(inner) => {
+            .ComptimeLet(..) if named.has_any(node) => { return true },
+            .Comptime(inner) => {
                 match ast.node(inner) {
-                    Node.For(iterable:, ..) => {
+                    .For(iterable:, ..) => {
                         if named.has_any(iterable) {
                             return true
                         }
@@ -93,7 +93,7 @@ pub fn reflects(program: &Program, def: Id[Def]) -> bool {
                 mut branches = inner
                 loop {
                     match ast.node(branches) {
-                        Node.If(condition:, otherwise:, ..) => {
+                        .If(condition:, otherwise:, ..) => {
                             if named.has_any(condition) {
                                 return true
                             }
@@ -172,12 +172,12 @@ pub fn sees_as_impl(
 ) -> Option[(ty: Id[TyKind], module: Id[Module])] {
     let Instance(def:, args:) = specialized(program, def)?
     let trait_def = match program.defs[def].parent {
-        Parent.Trait(trait_def) => trait_def,
+        .Trait(trait_def) => trait_def,
         _ => { return None },
     }
     let header = &program.args.get(args)[0..program.generics[trait_def].len()]
     let ty = match header[0] {
-        Arg.Ty(ty) => ty,
+        .Ty(ty) => ty,
         _ => { panic("a trait's first parameter is its type, `Self`") },
     }
     let (block:, ..) = match_impl(program, trait_def, header)?
@@ -191,7 +191,7 @@ pub fn signature_with(
     args: Id[[Arg]],
 ) -> Result[Signature, Reported] {
     let signature = match program.signatures[def] {
-        Lazy.Done(signature) => signature?,
+        .Done(signature) => signature?,
         _ => { panic("the signatures are read before an instance is made") },
     }
     Ok(

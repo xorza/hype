@@ -103,7 +103,7 @@ impl Member {
         let text = reader.text
         mut members: Vec[Member] = Vec.new(reader.heap)
         let items = match ast.node(value) {
-            Node.ArrayLiteral(items) => ast.list(items),
+            .ArrayLiteral(items) => ast.list(items),
             _ => {
                 reader.expected(Form.Members, value)
                 return members

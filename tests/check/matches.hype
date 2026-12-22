@@ -1,0 +1,80 @@
+//- package
+name = "corpus.matches"
+dependencies = (shapes: (path: "shapes"))
+//- shapes/package
+name = "corpus.shapes"
+//- shapes/main
+@non_exhaustive
+pub enum Shape { Circle(r: i32), Rect(w: i32, h: i32), Empty }
+
+// The enum's own package knows every variant.
+pub fn is_round(shape: &Shape) -> bool {
+    match shape { .Circle(_) => true, .Rect(..) | .Empty => false }
+}
+//- main
+use shapes.main.Shape
+
+enum Sign { Below, Zero, Above }
+
+@must_close
+struct File { fd: i32 }
+impl File { fn close(self: Self) { let File(fd:) = self } }
+
+enum Slot { Open(file: File), Shut }
+
+struct Name { text: i32 }
+
+// A pattern for each value, and a variant of what is matched.
+fn both(a: Sign, b: Sign) -> i32 {
+    match a, b {
+        .Below, .Below | .Zero | .Above => 0,
+        .Zero, _ => if b is .Zero { 1 } else { 2 },
+        .Above, _ => 3,
+    }
+}
+
+// An arm with a guard covers nothing, so the ones after it cover it.
+fn sized(shape: Shape, least: i32) -> i32 {
+    match shape {
+        .Circle(r) if r > least => r,
+        .Rect(w:, h:) if w > least && h is 1 | 2 => w,
+        .Circle(r) | .Rect(w: r, ..) => r,
+        _ => 0,
+    }
+}
+
+// What an `is` of a guard binds holds in the arm.
+fn found(a: i32, of: &fn(i32) -> Slot) -> i32 {
+    match a {
+        n if of(n) is .Open(file) => {
+            file.close()
+            n
+        },
+        n => n + 1,
+    }
+}
+
+// A guard reads what is taken once it holds.
+fn taken(slot: Slot, name: Name) -> i32 {
+    match slot, name.move() {
+        .Open(file), n if n.text > file.fd => {
+            file.close()
+            n.text
+        },
+        .Open(file), _ => {
+            file.close()
+            0
+        },
+        .Shut, n => n.text,
+    }
+}
+
+// Through a reference that changes what it leads to.
+fn grown(name: &mut Name, sign: &Sign) {
+    match name, sign {
+        Name(text:), .Above if *text > 0 => { *text += 1 },
+        _, _ => { name.text = 0 },
+    }
+}
+
+fn named(shape: &Shape) -> bool { shape is .Circle(3) | .Empty }

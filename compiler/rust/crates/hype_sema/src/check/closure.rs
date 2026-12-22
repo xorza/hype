@@ -350,17 +350,23 @@ impl Checker<'_> {
                 // What must be closed is not held by a closure yet.
                 CaptureBy::Value if self.names.program.is_must_close(ty) => self.unsupported(node),
                 CaptureBy::Value => {
-                    self.ask(ty, self.names.at(node), Question::Captured);
-                    if self.names.program.is_copy(ty, self.names.env()) {
-                        place
-                    } else if let Some(Reach::Captured(binding, why)) = self.captured_reach(binding)
-                    {
-                        // The closure around this one has it, and may not give it away.
-                        let error = self.out_of_capture(binding, why, self.names.at(node));
-                        self.names.error(error);
-                        self.error_expr(node)
-                    } else {
-                        self.push(Expr::Move(place), ty, node)
+                    let at = self.names.at(node);
+                    self.ask(ty, at, Question::Captured);
+                    // The closure or the arm around this one has it, and may not give it away.
+                    let refused = match self.reach(place) {
+                        Some(Reach::Captured(binding, why)) => {
+                            Some(self.out_of_capture(binding, why, at))
+                        }
+                        Some(Reach::Guarded(binding)) => Some(self.taken_in_guard(binding, at)),
+                        _ => None,
+                    };
+                    match refused {
+                        _ if self.names.program.is_copy(ty, self.names.env()) => place,
+                        Some(error) => {
+                            self.names.error(error);
+                            self.error_expr(node)
+                        }
+                        None => self.push(Expr::Move(place), ty, node),
                     }
                 }
             };

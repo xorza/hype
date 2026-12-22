@@ -4,9 +4,6 @@
 use borrowck.regions.Region
 use collections.id.Id
 use program.Program
-use program.adt_region.DeclaredRegion
-use program.def.Parent
-use program.impl_block.ImplBlock
 use program.member_key.ImplItemKey
 use program.regions.{declared_regions, region_count}
 use program.solve.match_impl
@@ -16,7 +13,6 @@ use std.iter.Iterator
 use std.marker.Copy
 use std.panic.panic
 use std.vec.Vec
-use value.Value
 
 /// A generic argument with the regions of the type it is.
 @derive(Eq)
@@ -69,13 +65,13 @@ fn regions_at(
             mut next = first
             declared_regions(program, value, ty, |region, count| {
                 match region {
-                    DeclaredRegion.Param(param) => {
+                    .Param(param) => {
                         let regions = &args[param].regions
                         for nth in 0..min(count, regions.len()) {
                             found.push(OfRegion(position: next + nth, region: regions[nth]))
                         }
                     },
-                    DeclaredRegion.Written(..) => {
+                    .Written(..) => {
                         for position in next..next + count {
                             for region in &written {
                                 let item = OfRegion(position:, region: *region)
@@ -83,10 +79,10 @@ fn regions_at(
                             }
                         }
                     },
-                    DeclaredRegion.Assoc(declared:, ty:) => {
+                    .Assoc(declared:, ty:) => {
                         regions_at(declared, program, ty, args.as_slice(), next, depth + 1, found)
                     },
-                    DeclaredRegion.Inferred => panic("an impl's type is declared"),
+                    .Inferred => panic("an impl's type is declared"),
                 }
                 next += count
             })
@@ -111,18 +107,18 @@ fn through_impl(
     env: &[ArgRegions],
 ) -> Option[(ty: Id[TyKind], args: Vec[ArgRegions], regions: Vec[Id[Region]])] {
     let trait_def = match program.defs[assocty.item].parent {
-        Parent.Trait(trait_def) => trait_def,
+        .Trait(trait_def) => trait_def,
         _ => { panic("an associated type is a trait's") },
     }
     mut given: Vec[&ArgRegions] = Vec.new(program.heap)
     for arg in program.args.get(assocty.args) {
         let param = match *arg {
-            Arg.Ty(ty) => match program.types[ty] {
-                TyKind.Param(param) => param.index,
+            .Ty(ty) => match program.types[ty] {
+                .Param(param) => param.index,
                 _ => return None,
             },
-            Arg.Value(value) => match program.values[value] {
-                Value.Param(index:, ..) => index,
+            .Value(value) => match program.values[value] {
+                .Param(index:, ..) => index,
                 _ => return None,
             },
         }
@@ -148,24 +144,22 @@ fn through_impl(
     for nth in 0..program.args.get(header.args).len() {
         let declared = program.args.get(header.args)[nth]
         let given = &given[nth]
-        let (declared:, ty:) = match (declared:, arg: given.arg) {
-            (declared: Arg.Ty(declared), arg: Arg.Ty(ty)) => (declared:, ty:),
-            _ => { continue },
+        let (declared:, ty:) = match declared, given.arg {
+            .Ty(declared), .Ty(ty) => (declared:, ty:),
+            _, _ => { continue },
         }
         mut next = 0_usize
         declared_regions(program, declared, ty, |region, count| {
             let end = next + count
             let run = &given.regions.as_slice()[next..end]
             match region {
-                DeclaredRegion.Param(param) => {
+                .Param(param) => {
                     let slot = &mut args[param].regions
                     slot.clear()
                     slot.push_all(run)
                 },
-                DeclaredRegion.Written(..) => written.push_all(run),
-                DeclaredRegion.Assoc(..) | DeclaredRegion.Inferred => {
-                    panic("an impl's header holds no associated type")
-                },
+                .Written(..) => written.push_all(run),
+                .Assoc(..) | .Inferred => { panic("an impl's header holds no associated type") },
             }
             next = end
         })

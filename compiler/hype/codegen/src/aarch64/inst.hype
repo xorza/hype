@@ -208,8 +208,8 @@ fn moved(rt: Reg, base: Reg) -> u64 {
 
 fn unsigned_bit(extension: Extension) -> u64 {
     match extension {
-        Extension.Sign => 0,
-        Extension.Zero => 1 << 16,
+        .Sign => 0,
+        .Zero => 1 << 16,
     }
 }
 
@@ -218,18 +218,18 @@ impl Cond {
     /// condition that holds exactly where this one does not.
     fn number(self: Self) -> u64 {
         match self {
-            Cond.Eq => 0,
-            Cond.Ne => 1,
-            Cond.Hs => 2,
-            Cond.Lo => 3,
-            Cond.Mi => 4,
-            Cond.Vs => 6,
-            Cond.Hi => 8,
-            Cond.Ls => 9,
-            Cond.Ge => 10,
-            Cond.Lt => 11,
-            Cond.Gt => 12,
-            Cond.Le => 13,
+            .Eq => 0,
+            .Ne => 1,
+            .Hs => 2,
+            .Lo => 3,
+            .Mi => 4,
+            .Vs => 6,
+            .Hi => 8,
+            .Ls => 9,
+            .Ge => 10,
+            .Lt => 11,
+            .Gt => 12,
+            .Le => 13,
         }
     }
 }
@@ -237,16 +237,16 @@ impl Cond {
 impl FloatSize {
     pub fn of(ty: FloatType) -> Self {
         match ty {
-            FloatType.F32 => FloatSize.S,
-            FloatType.F64 => FloatSize.D,
+            .F32 => FloatSize.S,
+            .F64 => FloatSize.D,
         }
     }
 
     /// The bit that tells an `f64` operation from an `f32` one.
     fn field(self: Self) -> u64 {
         match self {
-            FloatSize.S => 0,
-            FloatSize.D => 1 << 22,
+            .S => 0,
+            .D => 1 << 22,
         }
     }
 }
@@ -259,14 +259,14 @@ impl Inst {
 
     fn fields(self: Self) -> u64 {
         match self {
-            Inst.MovZ(rd:, imm:, word:) => 0xd280_0000 | word_of(imm, word) | or_zr(rd),
-            Inst.MovK(rd:, imm:, word:) => 0xf280_0000 | word_of(imm, word) | or_zr(rd),
-            Inst.Imm(op:, rd:, rn:, imm:) => {
+            .MovZ(rd:, imm:, word:) => 0xd280_0000 | word_of(imm, word) | or_zr(rd),
+            .MovK(rd:, imm:, word:) => 0xf280_0000 | word_of(imm, word) | or_zr(rd),
+            .Imm(op:, rd:, rn:, imm:) => {
                 let word = match op {
-                    ImmOp.Add => 0x9100_0000 | or_sp(rd),
-                    ImmOp.Adds => 0xb100_0000 | or_zr(rd),
-                    ImmOp.Sub => 0xd100_0000 | or_sp(rd),
-                    ImmOp.Subs => 0xf100_0000 | or_zr(rd),
+                    .Add => 0x9100_0000 | or_sp(rd),
+                    .Adds => 0xb100_0000 | or_zr(rd),
+                    .Sub => 0xd100_0000 | or_sp(rd),
+                    .Subs => 0xf100_0000 | or_zr(rd),
                 }
                 // The number as it is, or its upper 12 bits with the bit that shifts them.
                 let imm = if imm < 1 << 12 {
@@ -278,128 +278,128 @@ impl Inst {
                 }
                 word | imm | or_sp(rn) << 5
             },
-            Inst.Binary(op:, rd:, rn:, rm:) => {
+            .Binary(op:, rd:, rn:, rm:) => {
                 let word: u64 = match op {
-                    BinaryOp.Add => 0x8b00_0000,
-                    BinaryOp.Adds => 0xab00_0000,
-                    BinaryOp.Sub => 0xcb00_0000,
-                    BinaryOp.Subs => 0xeb00_0000,
-                    BinaryOp.And => 0x8a00_0000,
-                    BinaryOp.Orr => 0xaa00_0000,
-                    BinaryOp.Eor => 0xca00_0000,
-                    BinaryOp.Orn => 0xaa20_0000,
-                    BinaryOp.Udiv => 0x9ac0_0800,
-                    BinaryOp.Sdiv => 0x9ac0_0c00,
-                    BinaryOp.Lsl => 0x9ac0_2000,
-                    BinaryOp.Lsr => 0x9ac0_2400,
-                    BinaryOp.Asr => 0x9ac0_2800,
-                    BinaryOp.Smulh => 0x9b40_7c00,
-                    BinaryOp.Umulh => 0x9bc0_7c00,
+                    .Add => 0x8b00_0000,
+                    .Adds => 0xab00_0000,
+                    .Sub => 0xcb00_0000,
+                    .Subs => 0xeb00_0000,
+                    .And => 0x8a00_0000,
+                    .Orr => 0xaa00_0000,
+                    .Eor => 0xca00_0000,
+                    .Orn => 0xaa20_0000,
+                    .Udiv => 0x9ac0_0800,
+                    .Sdiv => 0x9ac0_0c00,
+                    .Lsl => 0x9ac0_2000,
+                    .Lsr => 0x9ac0_2400,
+                    .Asr => 0x9ac0_2800,
+                    .Smulh => 0x9b40_7c00,
+                    .Umulh => 0x9bc0_7c00,
                 }
                 word | or_zr(rm) << 16 | or_zr(rn) << 5 | or_zr(rd)
             },
-            Inst.MulAdd(op:, rd:, rn:, rm:, ra:) => {
+            .MulAdd(op:, rd:, rn:, rm:, ra:) => {
                 let word: u64 = match op {
-                    MulAddOp.Madd => 0x9b00_0000,
-                    MulAddOp.Msub => 0x9b00_8000,
+                    .Madd => 0x9b00_0000,
+                    .Msub => 0x9b00_8000,
                 }
                 word | or_zr(rm) << 16 | or_zr(ra) << 10 | or_zr(rn) << 5 | or_zr(rd)
             },
-            Inst.Bitfield(extension:, rd:, rn:, immr:, imms:) => {
+            .Bitfield(extension:, rd:, rn:, immr:, imms:) => {
                 assert_lt(immr, 64)
                 assert_lt(imms, 64)
                 let word: u64 = match extension {
-                    Extension.Sign => 0x9340_0000,
-                    Extension.Zero => 0xd340_0000,
+                    .Sign => 0x9340_0000,
+                    .Zero => 0xd340_0000,
                 }
                 word | immr << 16 | imms << 10 | or_zr(rn) << 5 | or_zr(rd)
             },
             // `csinc rd, xzr, xzr, cond` is 1 where its condition does not hold.
-            Inst.Cset(rd:, cond:) => 0x9a9f_07e0 | (cond.number() ^ 1) << 12 | or_zr(rd),
-            Inst.Ccmp(rn:, imm:, nzcv:, cond:) => {
+            .Cset(rd:, cond:) => 0x9a9f_07e0 | (cond.number() ^ 1) << 12 | or_zr(rd),
+            .Ccmp(rn:, imm:, nzcv:, cond:) => {
                 assert_lt(imm, 32)
                 assert_lt(nzcv, 16)
                 0xfa40_0800 | imm << 16 | cond.number() << 12 | or_zr(rn) << 5 | nzcv
             },
-            Inst.Load(width:, extension:, rt:, base:, offset:) => {
+            .Load(width:, extension:, rt:, base:, offset:) => {
                 let is_signed = extension == Extension.Sign
                 let word: u64 = match width {
-                    Width.B => if is_signed { 0x3980_0000 } else { 0x3940_0000 },
-                    Width.H => if is_signed { 0x7980_0000 } else { 0x7940_0000 },
-                    Width.W => if is_signed { 0xb980_0000 } else { 0xb940_0000 },
-                    Width.X => 0xf940_0000,
+                    .B => if is_signed { 0x3980_0000 } else { 0x3940_0000 },
+                    .H => if is_signed { 0x7980_0000 } else { 0x7940_0000 },
+                    .W => if is_signed { 0xb980_0000 } else { 0xb940_0000 },
+                    .X => 0xf940_0000,
                 }
                 word | scaled(offset, width) << 10 | moved(rt, base)
             },
-            Inst.Store(width:, rt:, base:, offset:) => {
+            .Store(width:, rt:, base:, offset:) => {
                 let word: u64 = match width {
-                    Width.B => 0x3900_0000,
-                    Width.H => 0x7900_0000,
-                    Width.W => 0xb900_0000,
-                    Width.X => 0xf900_0000,
+                    .B => 0x3900_0000,
+                    .H => 0x7900_0000,
+                    .W => 0xb900_0000,
+                    .X => 0xf900_0000,
                 }
                 word | scaled(offset, width) << 10 | moved(rt, base)
             },
-            Inst.Ldar(rt:, base:) => 0xc8df_fc00 | moved(rt, base),
-            Inst.Stlr(rt:, base:) => 0xc89f_fc00 | moved(rt, base),
-            Inst.Ldaxr(rt:, base:) => 0xc85f_fc00 | moved(rt, base),
-            Inst.Stlxr(status:, rt:, base:) => {
+            .Ldar(rt:, base:) => 0xc8df_fc00 | moved(rt, base),
+            .Stlr(rt:, base:) => 0xc89f_fc00 | moved(rt, base),
+            .Ldaxr(rt:, base:) => 0xc85f_fc00 | moved(rt, base),
+            .Stlxr(status:, rt:, base:) => {
                 assert(status != rt)
                 assert(status != base)
                 0xc800_fc00 | or_zr(status) << 16 | moved(rt, base)
             },
-            Inst.StpPre(rt:, rt2:, base:, offset:) => 0xa980_0000 |
+            .StpPre(rt:, rt2:, base:, offset:) => 0xa980_0000 |
                 pair_of(rt2, offset) |
                 moved(rt, base),
-            Inst.LdpPost(rt:, rt2:, base:, offset:) => 0xa8c0_0000 |
+            .LdpPost(rt:, rt2:, base:, offset:) => 0xa8c0_0000 |
                 pair_of(rt2, offset) |
                 moved(rt, base),
-            Inst.B(offset) => 0x1400_0000 | signed(offset, 26),
-            Inst.Bl(offset) => 0x9400_0000 | signed(offset, 26),
-            Inst.BCond(cond:, offset:) => 0x5400_0000 | signed(offset, 19) << 5 | cond.number(),
-            Inst.Blr(rn) => 0xd63f_0000 | or_zr(rn) << 5,
-            Inst.Ret => 0xd65f_0000 | or_zr(LR) << 5,
-            Inst.Adrp(rd) => 0x9000_0000 | or_zr(rd),
-            Inst.Svc => 0xd400_0001,
-            Inst.FmovToFp(size:, rd:, rn:) => {
+            .B(offset) => 0x1400_0000 | signed(offset, 26),
+            .Bl(offset) => 0x9400_0000 | signed(offset, 26),
+            .BCond(cond:, offset:) => 0x5400_0000 | signed(offset, 19) << 5 | cond.number(),
+            .Blr(rn) => 0xd63f_0000 | or_zr(rn) << 5,
+            .Ret => 0xd65f_0000 | or_zr(LR) << 5,
+            .Adrp(rd) => 0x9000_0000 | or_zr(rd),
+            .Svc => 0xd400_0001,
+            .FmovToFp(size:, rd:, rn:) => {
                 let word: u64 = match size {
-                    FloatSize.S => 0x1e27_0000,
-                    FloatSize.D => 0x9e67_0000,
+                    .S => 0x1e27_0000,
+                    .D => 0x9e67_0000,
                 }
                 word | or_zr(rn) << 5 | fp(rd)
             },
-            Inst.FmovFromFp(size:, rd:, rn:) => {
+            .FmovFromFp(size:, rd:, rn:) => {
                 let word: u64 = match size {
-                    FloatSize.S => 0x1e26_0000,
-                    FloatSize.D => 0x9e66_0000,
+                    .S => 0x1e26_0000,
+                    .D => 0x9e66_0000,
                 }
                 word | fp(rn) << 5 | or_zr(rd)
             },
-            Inst.Float(op:, size:, rd:, rn:, rm:) => {
+            .Float(op:, size:, rd:, rn:, rm:) => {
                 let word: u64 = match op {
-                    FloatOp.Mul => 0x1e20_0800,
-                    FloatOp.Div => 0x1e20_1800,
-                    FloatOp.Add => 0x1e20_2800,
-                    FloatOp.Sub => 0x1e20_3800,
+                    .Mul => 0x1e20_0800,
+                    .Div => 0x1e20_1800,
+                    .Add => 0x1e20_2800,
+                    .Sub => 0x1e20_3800,
                 }
                 word | size.field() | fp(rm) << 16 | fp(rn) << 5 | fp(rd)
             },
-            Inst.Fneg(size:, rd:, rn:) => 0x1e21_4000 | size.field() | fp(rn) << 5 | fp(rd),
-            Inst.Fcmp(size:, rn:, rm:) => 0x1e20_2000 | size.field() | fp(rm) << 16 | fp(rn) << 5,
-            Inst.IntToFloat(extension:, size:, rd:, rn:) => 0x9e22_0000 |
+            .Fneg(size:, rd:, rn:) => 0x1e21_4000 | size.field() | fp(rn) << 5 | fp(rd),
+            .Fcmp(size:, rn:, rm:) => 0x1e20_2000 | size.field() | fp(rm) << 16 | fp(rn) << 5,
+            .IntToFloat(extension:, size:, rd:, rn:) => 0x9e22_0000 |
                 unsigned_bit(extension) |
                 size.field() |
                 or_zr(rn) << 5 |
                 fp(rd),
-            Inst.FloatToInt(extension:, size:, rd:, rn:) => 0x9e38_0000 |
+            .FloatToInt(extension:, size:, rd:, rn:) => 0x9e38_0000 |
                 unsigned_bit(extension) |
                 size.field() |
                 fp(rn) << 5 |
                 or_zr(rd),
-            Inst.Fcvt(to:, rd:, rn:) => {
+            .Fcvt(to:, rd:, rn:) => {
                 let word: u64 = match to {
-                    FloatSize.D => 0x1e22_c000,
-                    FloatSize.S => 0x1e62_4000,
+                    .D => 0x1e22_c000,
+                    .S => 0x1e62_4000,
                 }
                 word | fp(rn) << 5 | fp(rd)
             },

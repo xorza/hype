@@ -42,8 +42,8 @@ pub enum Ended {
 impl Show for Ended {
     fn show(self: &Self, out: &mut Writer) {
         match *self {
-            Ended.Exited(status) => out.write("status ${status}"),
-            Ended.Killed(signal) => out.write("signal ${signal}"),
+            .Exited(status) => out.write("status ${status}"),
+            .Killed(signal) => out.write("signal ${signal}"),
         }
     }
 }
@@ -136,7 +136,7 @@ impl Child {
         loop {
             match Processes.read(&mut files, piece.as_mut_slice(), None) {
                 // What cannot be read is closed next, so the child does not wait for a reader.
-                Ok(ChildRead.Ended) | Err(_) => break,
+                Ok(.Ended) | Err(_) => break,
                 Ok(_) => (),
             }
         }
