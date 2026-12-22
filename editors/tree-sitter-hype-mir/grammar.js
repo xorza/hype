@@ -1,4 +1,4 @@
-// The bodies `Program::dump_mir` of `compiler/rust/crates/hype_sema` writes, as `Mir::dump` writes each: the
+// The bodies `Program::dump_mir` of `compiler/rust/crates/sema` writes, as `Mir::dump` writes each: the
 // function's path, its locals, then its blocks.
 
 const rules = require("../dump_rules.js");

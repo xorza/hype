@@ -11,22 +11,22 @@ behind that shape. Every `cargo` command runs from this folder.
 The workspace is a virtual manifest over the flat folder `crates/`, a crate where data crosses in
 one direction, each after the crates it uses:
 
-- **`hype_collections`** — typed ids, and the flat tables, maps and interners they index.
-- **`hype_source`** — source files, positions in them, and the `Diagnostic` a reader sees.
-- **`hype_syntax`** — source text to tokens and to a tree: the lexer and the parser.
-- **`hype_manifest`** — what a `package.hype` and a `workspace.hype` state, read from their trees.
-- **`hype_sema`** — the program being compiled: its packages, modules and trees, what each
+- **`collections`** — typed ids, and the flat tables, maps and interners they index.
+- **`source`** — source files, positions in them, and the `Diagnostic` a reader sees.
+- **`syntax`** — source text to tokens and to a tree: the lexer and the parser.
+- **`manifest`** — what a `package.hype` and a `workspace.hype` state, read from their trees.
+- **`sema`** — the program being compiled: its packages, modules and trees, what each
   name in them stands for, each function's body with its types and as the blocks it runs in,
   what is wrong with them, and the interpreter that runs a program with nothing wrong.
-- **`hype_target`** — what an executable runs on: an architecture and a system.
-- **`hype_link`** — machine code and data, with the places an address goes, to the bytes of
+- **`target`** — what an executable runs on: an architecture and a system.
+- **`link`** — machine code and data, with the places an address goes, to the bytes of
   an executable: one file a format. It knows no `Mir` and no type.
-- **`hype_codegen`** — a checked program's blocks to machine code for the linker, and the
+- **`codegen`** — a checked program's blocks to machine code for the linker, and the
   few functions no source file holds: where a program starts, what a panic runs. One folder an
   architecture, and in it one file a system for what those functions ask of it.
-- **`hype_driver`** — the `bootstrap` binary: the command line, every file read and written, the
+- **`driver`** — the `bootstrap` binary: the command line, every file read and written, the
   order the stages run in, and the one module that asks what machine it is on.
-- **`hype_corpus`** — test support, a dev-dependency: the suites of `tests/`, a folder of cases
+- **`corpus`** — test support, a dev-dependency: the suites of `tests/`, a folder of cases
   with the expected output beside each, a case split into packages, the mutations of a case
   that a stage must survive, and a reader of the executables written, apart from their writer.
 
@@ -36,33 +36,39 @@ Decisions:
   [Large Rust Workspaces](https://matklad.github.io/2021/08/22/large-rust-workspaces.html)
   lays them out and rust-analyzer and ruff do. Refused: a tree of folders, whose grouping drifts
   from the dependency graph it cannot state.
-- **Every crate is `hype_<stage>`**, as ruff, oxc and rustc prefix theirs, so no name meets a
-  crates.io crate's. The binary is named `bootstrap`, through its `[[bin]]` target, so no two programs are called `hype`.
+- **A crate is named for its stage alone, `sema`**, as its package in [`compiler/hype`](../hype) is and as rust-analyzer
+  names [its crates](https://github.com/rust-lang/rust-analyzer/tree/master/crates). Refused: the prefix of ruff's and
+  rustc's, `hype_sema`, which keeps a name from meeting a crates.io crate's: none is used here. The binary is named
+  `bootstrap`, through its `[[bin]]` target, so no two programs are called `hype`.
+- **The folder `crates/` stays, though the packages in Hype have none like it.** Refused: the crates beside `Cargo.toml`,
+  where `target` would be the folder cargo builds in; a `packages/` in `compiler/hype`, a level that parts nothing.
+- **A module has the name of its twin in Hype**, so `comptime_value`, `used_effect` and `effect_uses`, as `comptime`, `effect`
+  and `uses` are keywords there.
 - **A stage gets its crate with its first code.** Refused: a crate for each planned stage up front,
   empty code the gate cannot hold to anything.
 - **Crates take each other by path through `[workspace.dependencies]`**, and every crate inherits
   `[workspace.package]` and `[lints] workspace = true`.
-- **The edges between crates are stated in a test**, `hype_driver`'s
+- **The edges between crates are stated in a test**, `driver`'s
   `each_crate_takes_the_crates_stated`, as rustc's
   [`tidy`](https://github.com/rust-lang/rust/blob/master/src/tools/tidy/src/deps.rs) lists what
   each of its crates may take: Cargo refuses a cycle and nothing else, so a new edge is written
-  down before it builds. Inside `hype_sema`, whose passes are one crate, `lib.rs` states the
+  down before it builds. Inside `sema`, whose passes are one crate, `lib.rs` states the
   order of its modules and `a_module_uses_only_the_modules_before_it` holds it.
 - **The target is a crate below every stage**, as rustc's
   [`rustc_target`](https://doc.rust-lang.org/nightly/nightly-rustc/rustc_target/index.html)
   stands apart from its backends: a stage that needs the target takes it without the linker.
-  Refused: `Target` in `hype_link`, where the driver and the backend asked the linker what a
+  Refused: `Target` in `link`, where the driver and the backend asked the linker what a
   target is.
 - **What reads the two manifests is a crate below the check**, as the driver finds the packages of a
   workspace by one and checks nothing, and so does what fetches packages in the compiler in Hype.
-  Refused: `hype_sema`, whose program each would take.
+  Refused: `sema`, whose program each would take.
 - **It has no `run`, no `test` and no formatter, and writes no debug info**: the compiler in Hype has them, and is
   built without. Cost: a program this one builds, the compiler in Hype among them, is debugged by its functions'
   names alone.
 - **`build` over a workspace checks each program apart**, so an executable's bytes do not depend on the packages
   beside it. Refused: one program for all, where a type's number does. Cost: a package they share is checked once for
   each.
-- **A stage does no I/O: every crate but `hype_driver` and the tests' `hype_corpus` is
+- **A stage does no I/O: every crate but `driver` and the tests' `corpus` is
   `#![no_std]` over `alloc`**, with `extern crate std` in its tests alone, so a file read, a
   clock or a thread in a stage fails to compile. The driver reads each file and hands over its text, as
   [sans-I/O](https://sans-io.readthedocs.io/) libraries are built, and a stage runs the same in a
@@ -77,10 +83,10 @@ Decisions:
   which ship with the toolchain. No dependency from crates.io, a git repository or a path outside
   `crates/`, dev and build dependencies included: DESIGN.md asks for an all-in-one compiler whose
   port to Hype is mechanical, and a port carries no foreign code. As the Zig compiler and TCC
-  hold none. `hype_driver`'s `lockfile_holds_only_workspace_crates` holds `Cargo.lock` to the
+  hold none. `driver`'s `lockfile_holds_only_workspace_crates` holds `Cargo.lock` to the
   folders of `crates/`, and CI's `--locked` keeps the lockfile current.
 - **Data the compiler needs from a standard is a table in this repository**, written by a script
-  beside it and committed, as the grammars' parsers are: `hype_source`'s `width/table.rs` holds
+  beside it and committed, as the grammars' parsers are: `source`'s `width/table.rs` holds
   the cells of each character, which `width/table.py` writes from the files of the Unicode
   Character Database it is handed, under the repository's `LICENSE-UNICODE`. The script runs by hand, when the
   table moves to a new Unicode version. Refused: reading the files at build time, a build script
@@ -107,7 +113,7 @@ it fast.
 - **A corpus test compares each case of a folder with the file beside it** and lists every one
   that differs. `HYPE_BLESS=1 cargo gate-test <name>` writes those files anew, to be read in the
   diff, as rustc's UI tests are blessed. The folders are the suites of [`tests/`](../../tests), whose
-  [`AGENTS.md`](../../tests/AGENTS.md) says what each holds; `hype_corpus`'s `Suite` names them.
+  [`AGENTS.md`](../../tests/AGENTS.md) says what each holds; `corpus`'s `Suite` names them.
 - **A `tests/run/` case runs twice, and the two must agree**: in the interpreter, and as the
   executable `build` writes, started by the test itself. Every machine builds each case for every target,
   `aarch64-linux`, `aarch64-macos`, `x86_64-linux` and `x86_64-windows`, and holds each file to
@@ -117,7 +123,7 @@ it fast.
 - **`gate-doctest` is a lane of its own**: `cargo test --tests` leaves doc examples out, and
   `--doc` runs nothing else.
 - **`gate-self` holds the compiler in Hype to this one**, and what that one alone has, its formatter and its
-  debug info, to the suites and to readers of `hype_corpus`. It is a lane of its own, as it builds that
+  debug info, to the suites and to readers of `corpus`. It is a lane of its own, as it builds that
   compiler. Its tests are ignored ones, so a
   filter goes after its name too: `HYPE_BLESS=1 cargo gate-self formatter` writes `tests/fmt/` and the
   repository's own code anew.
@@ -139,5 +145,5 @@ it fast.
   version-sorted in each section, `[package]`'s `name` and `version` first and `description` last,
   sections in the [Cargo reference](https://doc.rust-lang.org/cargo/reference/manifest.html)'s
   order.
-- **A crate gets an `AGENTS.md` as it gathers decisions of its own**: `hype_syntax`,
-  `hype_sema` and `hype_codegen` have one.
+- **A crate gets an `AGENTS.md` as it gathers decisions of its own**: `syntax`,
+  `sema` and `codegen` have one.

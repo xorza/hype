@@ -1,0 +1,409 @@
+use collections::index;
+use syntax::{Ast, Asyncness, Linkage, Node, NodeId, NodeList, Safety, TokenId, Visibility};
+
+use crate::program::Program;
+use crate::program::builtin::Builtin;
+use crate::program::def::{Def, DefId, DefKind, Parent};
+use crate::program::error::SemaError;
+use crate::program::impl_block::{ImplBlock, ImplMark, ImplOf};
+use crate::program::lang::{LangItem, LangMarker};
+use crate::program::lazy::Lazy;
+use crate::program::module::ModuleId;
+use crate::program::reported::Reported;
+
+/// The first pass: every module's items become definitions, each under its name, and the
+/// functions of its `impl` blocks with them.
+pub(crate) struct Collector<'p> {
+    pub(crate) program: &'p mut Program,
+}
+
+impl Collector<'_> {
+    pub(crate) fn run(&mut self) {
+        for module in self.program.modules.ids() {
+            let file = self.program.modules[module].file;
+            let Node::File { items, .. } =
+                self.program.asts[file].node(self.program.asts[file].root())
+            else {
+                unreachable!("a module's tree is `Ast::parse`'s");
+            };
+            for nth in 0..items.len() {
+                let item = self.nth(module, items, nth);
+                self.item(module, item);
+            }
+        }
+    }
+
+    fn nth(&self, module: ModuleId, list: NodeList, nth: u32) -> NodeId {
+        let file = self.program.modules[module].file;
+        self.program.asts[file].list(list)[index::to_usize(nth)]
+    }
+
+    fn unsupported(&mut self, module: ModuleId, node: NodeId) {
+        let file = self.program.modules[module].file;
+        let at = self.program.node_location(file, node);
+        self.program.errors.push(SemaError::Unsupported { at });
+    }
+
+    /// Reports the marker `attribute` of an `impl` block or a `comptime` binding, which takes none
+    /// such.
+    fn refuse_marker(&mut self, module: ModuleId, attribute: NodeId) {
+        let file = self.program.modules[module].file;
+        match self.program.misplaced_marker(file, attribute) {
+            Some(error) => self.program.errors.push(error),
+            None => self.unsupported(module, attribute),
+        }
+    }
+
+    fn item(&mut self, module: ModuleId, item: NodeId) {
+        let file = self.program.modules[module].file;
+        match self.program.asts[file].node(item) {
+            Node::Impl {
+                attributes,
+                safety,
+                implemented,
+                items,
+                ..
+            } => {
+                // `@lang` alone marks a block of a built-in type's functions.
+                let ast = &self.program.asts[file];
+                let text = self.program.files[file].text();
+                let markers = ast.list(attributes);
+                if let Some(&named) = markers.iter().find(|&&marker| {
+                    matches!(
+                        LangMarker::read(ast, text, marker),
+                        LangMarker::Named(_) | LangMarker::Malformed
+                    )
+                }) {
+                    let at = self.program.node_location(file, named);
+                    self.program.errors.push(SemaError::LangForm { at });
+                    return;
+                }
+                let (mark, other) = match *markers {
+                    [marker] if LangMarker::read(ast, text, marker) == LangMarker::Bare => {
+                        (ImplMark::Lang, None)
+                    }
+                    // Of an effect, which its header tells.
+                    [marker] if implemented.is_some() && is_default(ast, text, marker) => {
+                        (ImplMark::Own, None)
+                    }
+                    [] => (ImplMark::Own, None),
+                    [first, ..] => (ImplMark::Own, Some(first)),
+                };
+                // What its functions mean is not known under another marker, so none of them is
+                // declared.
+                if let Some(marker) = other {
+                    return self.refuse_marker(module, marker);
+                }
+                let of = match (implemented, mark) {
+                    (None, _) if safety == Safety::Unsafe => {
+                        let at = self.program.node_location(file, item);
+                        self.program.errors.push(SemaError::ImplUnsafe { at });
+                        return;
+                    }
+                    (None, _) => ImplOf::Type {
+                        mark,
+                        target: Lazy::Pending,
+                    },
+                    (Some(_), ImplMark::Own) => ImplOf::Trait {
+                        derived: None,
+                        safety,
+                        header: Lazy::Pending,
+                    },
+                    (Some(_), ImplMark::Lang) => {
+                        let at = self.program.node_location(file, markers[0]);
+                        self.program.errors.push(SemaError::LangForm { at });
+                        return;
+                    }
+                };
+                let block = self.program.impls.push(ImplBlock {
+                    module,
+                    node: item,
+                    of,
+                });
+                for nth in 0..items.len() {
+                    let member = self.nth(module, items, nth);
+                    match (self.program.asts[file].node(member), of) {
+                        (Node::Fn { .. }, _) | (Node::AssocType { .. }, ImplOf::Trait { .. }) => {
+                            self.declare(module, member, Parent::Impl(block));
+                        }
+                        _ => self.unsupported(module, member),
+                    }
+                }
+            }
+            Node::Let { .. } => {
+                let at = self.program.node_location(file, item);
+                self.program.errors.push(SemaError::GlobalBinding { at });
+            }
+            // Resolved once every module's items are known.
+            Node::Use { .. } => {}
+            // An associated type stands in a trait or in an impl of one.
+            Node::AssocType { .. } => self.unsupported(module, item),
+            _ => self.declare(module, item, Parent::Module),
+        }
+    }
+
+    /// Declares an item that has a name: one of a module, under the name; a function of a
+    /// type's `impl` block, which is found by its type once the block's is known; or an item of
+    /// a trait or of an impl of one, under its name there. A trait's items, and the impls a
+    /// struct's or an enum's `@derive` stands for, are declared with it.
+    fn declare(&mut self, module: ModuleId, item: NodeId, parent: Parent) {
+        let file = self.program.modules[module].file;
+        let ast = &self.program.asts[file];
+        let (kind, name, visibility, attributes) = match ast.node(item) {
+            Node::Fn {
+                attributes,
+                visibility,
+                asyncness,
+                linkage,
+                name,
+                ..
+            } => {
+                let kind = match linkage {
+                    Linkage::Own => DefKind::Fn,
+                    Linkage::Extern => DefKind::ExternFn,
+                };
+                let at = self.program.token_location(file, name);
+                if parent != Parent::Module && linkage == Linkage::Extern {
+                    self.program.errors.push(SemaError::ExternInImpl { at });
+                    return;
+                }
+                // A function that waits is not checked yet.
+                if asyncness == Asyncness::Async {
+                    self.program.errors.push(SemaError::Unsupported { at });
+                }
+                (kind, name, visibility, Some(attributes))
+            }
+            Node::Struct {
+                attributes,
+                visibility,
+                name,
+                ..
+            } => (DefKind::Struct, name, visibility, Some(attributes)),
+            Node::Enum {
+                attributes,
+                visibility,
+                name,
+                ..
+            } => (DefKind::Enum, name, visibility, Some(attributes)),
+            Node::Trait {
+                attributes,
+                visibility,
+                name,
+                ..
+            } => (DefKind::Trait, name, visibility, Some(attributes)),
+            Node::Effect {
+                attributes,
+                visibility,
+                name,
+                ..
+            } => (DefKind::Effect, name, visibility, Some(attributes)),
+            Node::ComptimeLet {
+                attributes,
+                visibility,
+                name,
+                ..
+            } => (DefKind::Comptime, name, visibility, Some(attributes)),
+            Node::AssocType { name, .. } => (DefKind::AssocType, name, Visibility::Private, None),
+            node => unreachable!("{node:?} is no item of a file that parses"),
+        };
+        // A trait's items are seen where it is.
+        let visibility = match parent {
+            Parent::Trait(def) => self.program.defs[def].visibility,
+            Parent::Module | Parent::Impl(_) => visibility,
+            Parent::Body(_) => unreachable!("a closure is declared where its body is checked"),
+        };
+        let at = self.program.token_location(file, name);
+        let lang = attributes.map_or(Ok(None), |attributes| {
+            self.lang(module, kind, name, attributes)
+        });
+        let ast = &self.program.asts[file];
+        let text = self.program.files[file].text();
+        let name_text = ast.tokens().text(text, name);
+        // `value.drop()` is the language's on every type, so no type declares it; a lang item
+        // alone declares the name it stands for, and one whose marker is wrong is reported.
+        if lang == Ok(None)
+            && (Builtin::from_name(name_text).is_some()
+                || (parent != Parent::Module && name_text == "drop"))
+        {
+            self.program.errors.push(SemaError::ReservedName { at });
+            return;
+        }
+        // The second of a lang item is not declared, as the first holds its name.
+        if let Ok(Some(item)) = lang
+            && let Some(first) = self.program.lang.get(item)
+        {
+            let first = self.program.def_location(first);
+            let error = SemaError::LangTwice { item, at, first };
+            self.program.errors.push(error);
+            return;
+        }
+        let symbol = self.program.symbols.intern(name_text);
+        let first = match parent {
+            Parent::Module => self.program.modules[module].items.get(&symbol),
+            Parent::Trait(def) => self.program.trait_items.get(&(def, symbol)),
+            Parent::Impl(block) => self.program.impl_items.get(&(block, symbol)),
+            Parent::Body(_) => unreachable!("a closure is declared where its body is checked"),
+        };
+        if let Some(&first) = first {
+            let first = self.program.def_location(first);
+            self.program
+                .errors
+                .push(SemaError::Redeclared { at, first });
+            return;
+        }
+        if let Some(attributes) = attributes {
+            self.deprecated(module, item, parent, attributes);
+        }
+        let def = self.program.push_def(Def {
+            kind,
+            name: symbol,
+            module,
+            node: item,
+            visibility,
+            parent,
+        });
+        match parent {
+            Parent::Module => {
+                self.program.modules[module].items.insert(symbol, def);
+            }
+            Parent::Trait(owner) => {
+                self.program.trait_items.insert((owner, symbol), def);
+            }
+            // A type's functions are found by the type, once it is read.
+            Parent::Impl(block) => {
+                if matches!(self.program.impls[block].of, ImplOf::Trait { .. }) {
+                    self.program.impl_items.insert((block, symbol), def);
+                }
+            }
+            Parent::Body(_) => unreachable!("a closure is declared where its body is checked"),
+        }
+        if let Ok(Some(item)) = lang {
+            self.program.lang.set(item, def);
+        }
+        match self.program.asts[file].node(item) {
+            Node::Trait { items, .. } | Node::Effect { items, .. } => {
+                for nth in 0..items.len() {
+                    let member = self.nth(module, items, nth);
+                    match (self.program.asts[file].node(member), kind) {
+                        (Node::Fn { .. }, _) | (Node::AssocType { .. }, DefKind::Trait) => {
+                            self.declare(module, member, Parent::Trait(def));
+                        }
+                        _ => self.unsupported(module, member),
+                    }
+                }
+            }
+            Node::Struct { attributes, .. } | Node::Enum { attributes, .. } => {
+                self.derives(module, def, attributes);
+            }
+            _ => {}
+        }
+    }
+
+    /// Reads the `@deprecated` of `item`, and refuses any other marker of a `comptime` binding but
+    /// the `@lang` read before. A function of a trait's impl has the name the trait gives it, and
+    /// is deprecated there.
+    fn deprecated(&mut self, module: ModuleId, item: NodeId, parent: Parent, attributes: NodeList) {
+        let file = self.program.modules[module].file;
+        let is_of_trait = matches!(
+            parent,
+            Parent::Impl(block) if matches!(self.program.impls[block].of, ImplOf::Trait { .. })
+        );
+        if !is_of_trait {
+            self.program.read_deprecated(file, item, attributes);
+        }
+        let is_comptime = matches!(self.program.asts[file].node(item), Node::ComptimeLet { .. });
+        for nth in 0..attributes.len() {
+            let attribute = self.nth(module, attributes, nth);
+            let ast = &self.program.asts[file];
+            let is_refused = if self.program.is_deprecated(file, attribute) {
+                is_of_trait
+            } else {
+                let text = self.program.files[file].text();
+                is_comptime && LangMarker::read(ast, text, attribute) == LangMarker::Other
+            };
+            if is_refused {
+                self.refuse_marker(module, attribute);
+            }
+        }
+    }
+
+    /// Declares the impl each trait `@derive(…)` names stands for, on the struct or the enum
+    /// `def`: its header and its bounds are read with every other impl's.
+    fn derives(&mut self, module: ModuleId, def: DefId, attributes: NodeList) {
+        let file = self.program.modules[module].file;
+        for nth in 0..attributes.len() {
+            let attribute = self.nth(module, attributes, nth);
+            let ast = &self.program.asts[file];
+            let text = self.program.files[file].text();
+            let Some(traits) = ast.derive_list(text, attribute) else {
+                continue;
+            };
+            for &named in ast.list(traits) {
+                self.program.impls.push(ImplBlock {
+                    module,
+                    node: named,
+                    of: ImplOf::Trait {
+                        derived: Some(def),
+                        safety: Safety::Safe,
+                        header: Lazy::Pending,
+                    },
+                });
+            }
+        }
+    }
+
+    /// The lang item the markers of an item of the kind `kind`, named at `name`, say it is,
+    /// where one does and it is that item: of its kind, with its name. A marker that says
+    /// anything else is reported.
+    fn lang(
+        &mut self,
+        module: ModuleId,
+        kind: DefKind,
+        name: TokenId,
+        attributes: NodeList,
+    ) -> Result<Option<LangItem>, Reported> {
+        let file = self.program.modules[module].file;
+        let mut found = Ok(None);
+        for nth in 0..attributes.len() {
+            let attribute = self.nth(module, attributes, nth);
+            let ast = &self.program.asts[file];
+            let text = self.program.files[file].text();
+            let error = match LangMarker::read(ast, text, attribute) {
+                LangMarker::Other => continue,
+                LangMarker::Bare | LangMarker::Malformed => SemaError::LangForm {
+                    at: self.program.node_location(file, attribute),
+                },
+                LangMarker::Named(named) => {
+                    let at = self.program.node_location(file, named);
+                    let marker = ast.tokens().text(text, ast.token_range(named).0);
+                    match LangItem::from_marker(marker) {
+                        None => SemaError::LangUnknown { at },
+                        Some(item) if item.kind() != kind => SemaError::LangKind { item, at },
+                        Some(item) if ast.tokens().text(text, name) != item.name() => {
+                            let at = self.program.token_location(file, name);
+                            SemaError::LangName { item, at }
+                        }
+                        Some(item) if found == Ok(None) => {
+                            found = Ok(Some(item));
+                            continue;
+                        }
+                        Some(_) => SemaError::LangForm {
+                            at: self.program.node_location(file, attribute),
+                        },
+                    }
+                }
+            };
+            self.program.errors.push(error);
+            found = Err(Reported(()));
+        }
+        found
+    }
+}
+
+/// Whether the marker `attribute` is `@default`, of an impl of an effect: `text` is the file's.
+fn is_default(ast: &Ast, text: &str, attribute: NodeId) -> bool {
+    let Node::Attribute { value } = ast.node(attribute) else {
+        unreachable!("a marker's node is its attribute");
+    };
+    ast.node(value) == Node::Name && ast.tokens().text(text, ast.token_range(value).0) == "default"
+}

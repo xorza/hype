@@ -3,9 +3,9 @@
 From the text of a package to every error in it, to its executable and to its text in the one style:
 `check` reports what the reference's does, `build` writes what its `build` does with debug info beside it, and `run`,
 `test` and `fmt` are here alone. What a program may write is
-`DESIGN.md`'s, how it is parsed is [`hype_syntax`](../rust/crates/hype_syntax/AGENTS.md)'s, how it is checked
-[`hype_sema`](../rust/crates/hype_sema/AGENTS.md)'s, and how its code is written
-[`hype_codegen`](../rust/crates/hype_codegen/AGENTS.md)'s.
+`DESIGN.md`'s, how it is parsed is [`syntax`](../rust/crates/syntax/AGENTS.md)'s, how it is checked
+[`sema`](../rust/crates/sema/AGENTS.md)'s, and how its code is written
+[`codegen`](../rust/crates/codegen/AGENTS.md)'s.
 
 - **The design is the Rust compiler's**: the same modules, the same flat columns, the same names, so a change
   is carried from one to the other by reading. Refused: a design of its own, where a different result has two

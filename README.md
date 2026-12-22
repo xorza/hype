@@ -71,5 +71,5 @@ Licensed under either of
 
 at your option.
 
-The widths of characters in `compiler/rust/crates/hype_source/src/width/table.rs` are derived from the Unicode
+The widths of characters in `compiler/rust/crates/source/src/width/table.rs` are derived from the Unicode
 Character Database, under the [Unicode License v3](LICENSE-UNICODE).

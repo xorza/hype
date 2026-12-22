@@ -9,15 +9,15 @@ publish = false
 version = "0.1.0"
 
 [workspace.dependencies]
-hype_codegen = { path = "crates/hype_codegen" }
-hype_collections = { path = "crates/hype_collections" }
-hype_corpus = { path = "crates/hype_corpus" }
-hype_link = { path = "crates/hype_link" }
-hype_manifest = { path = "crates/hype_manifest" }
-hype_sema = { path = "crates/hype_sema" }
-hype_source = { path = "crates/hype_source" }
-hype_syntax = { path = "crates/hype_syntax" }
-hype_target = { path = "crates/hype_target" }
+codegen = { path = "crates/codegen" }
+collections = { path = "crates/collections" }
+corpus = { path = "crates/corpus" }
+link = { path = "crates/link" }
+manifest = { path = "crates/manifest" }
+sema = { path = "crates/sema" }
+source = { path = "crates/source" }
+syntax = { path = "crates/syntax" }
+target = { path = "crates/target" }
 
 # Warn, not deny: the gate runs clippy with `-D warnings`. `unsafe_code` alone is forbidden, which
 # no `allow` inside a crate lifts: the compiler has no unsafe code.

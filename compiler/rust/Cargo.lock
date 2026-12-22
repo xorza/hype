@@ -3,85 +3,85 @@
 version = 4
 
 [[package]]
-name = "hype_codegen"
+name = "codegen"
 version = "0.1.0"
 dependencies = [
- "hype_collections",
- "hype_link",
- "hype_sema",
- "hype_source",
- "hype_syntax",
- "hype_target",
+ "collections",
+ "link",
+ "sema",
+ "source",
+ "syntax",
+ "target",
 ]
 
 [[package]]
-name = "hype_collections"
+name = "collections"
 version = "0.1.0"
 
 [[package]]
-name = "hype_corpus"
+name = "corpus"
 version = "0.1.0"
 
 [[package]]
-name = "hype_driver"
+name = "driver"
 version = "0.1.0"
 dependencies = [
- "hype_codegen",
- "hype_collections",
- "hype_corpus",
- "hype_link",
- "hype_manifest",
- "hype_sema",
- "hype_source",
- "hype_syntax",
- "hype_target",
+ "codegen",
+ "collections",
+ "corpus",
+ "link",
+ "manifest",
+ "sema",
+ "source",
+ "syntax",
+ "target",
 ]
 
 [[package]]
-name = "hype_link"
+name = "link"
 version = "0.1.0"
 dependencies = [
- "hype_collections",
- "hype_target",
+ "collections",
+ "target",
 ]
 
 [[package]]
-name = "hype_manifest"
+name = "manifest"
 version = "0.1.0"
 dependencies = [
- "hype_collections",
- "hype_source",
- "hype_syntax",
+ "collections",
+ "source",
+ "syntax",
 ]
 
 [[package]]
-name = "hype_sema"
+name = "sema"
 version = "0.1.0"
 dependencies = [
- "hype_collections",
- "hype_corpus",
- "hype_manifest",
- "hype_source",
- "hype_syntax",
- "hype_target",
+ "collections",
+ "corpus",
+ "manifest",
+ "source",
+ "syntax",
+ "target",
 ]
 
 [[package]]
-name = "hype_source"
+name = "source"
 version = "0.1.0"
 dependencies = [
- "hype_collections",
+ "collections",
 ]
 
 [[package]]
-name = "hype_syntax"
+name = "syntax"
 version = "0.1.0"
 dependencies = [
- "hype_collections",
- "hype_corpus",
- "hype_source",
+ "collections",
+ "corpus",
+ "source",
 ]
 
 [[package]]
-name = "hype_target"
+name = "target"
 version = "0.1.0"

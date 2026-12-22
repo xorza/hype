@@ -27,9 +27,9 @@ As rustc's AST, THIR and MIR
 ## Who owns what
 
 ```text
-main                                       hype_driver
+main                                       driver
 └─ Session: one run of `bootstrap`
-   └─ Program                              hype_sema
+   └─ Program                              sema
       ├─ files, their trees, packages, modules, definitions
       ├─ interners: names, types, values, instances
       ├─ what is found on demand: signatures, bodies, layouts, comptime values
@@ -55,12 +55,12 @@ check            Session::load      reads each package asked for, its workspace'
                  Session::report    every error, by file and position
 interpret        … with no error: Machine runs `main`; at each external call it returns, the driver
                  answers and resumes it
-build            … with no error: hype_codegen::compile, Object::link, one write
+build            … with no error: codegen::compile, Object::link, one write
 ```
 
 After `check`, nothing changes the program: the interpreter and the backend read it through a
 `&Program`. A comptime value turns the order into a recursion: checking a type may run a function,
-which is checked, lowered and interpreted first. That is why `hype_sema` is one crate.
+which is checked, lowered and interpreted first. That is why `sema` is one crate.
 
 ## Decisions
 
@@ -69,7 +69,7 @@ which is checked, lowered and interpreted first. That is why `hype_sema` is one 
   reference needs a lifetime. Refused: a tree of boxes, `Rc`, and an arena with its lifetimes.
 - **Both engines read one `Mir`**, so the order of drops and of `defer` is decided once. Refused: an
   interpreter over `Hir`, a second implementation of those rules beside the lowering.
-- **The compiler in Rust stays the simple one**: its backend is the one pass of `hype_codegen`, and what makes
+- **The compiler in Rust stays the simple one**: its backend is the one pass of `codegen`, and what makes
   the compiler itself faster is taken where it is basic and leaves the code as plain to read and to port. SSA, a
   register allocator and inlining are the compiler in Hype's alone, a stage after `Mir` that this one lacks.
   Refused: optimizing here first, work that is thrown away or kept twice.

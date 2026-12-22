@@ -1,0 +1,17 @@
+[package]
+name = "syntax"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Tokens and the syntax tree: the lexer and the parser of Hype source text"
+
+[dependencies]
+collections.workspace = true
+source.workspace = true
+
+[dev-dependencies]
+corpus.workspace = true
+
+[lints]
+workspace = true

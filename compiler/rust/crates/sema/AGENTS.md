@@ -1,0 +1,87 @@
+# sema
+
+Decisions of the checker, the lowering, the borrow checker and the interpreter. The order of the modules
+is in `src/lib.rs`, the language in `DESIGN.md`.
+
+## The crate
+
+- **One crate, as its parts call each other**: checking a type may evaluate a comptime value, which
+  lowers and interprets a function, which checks its types. As rust-analyzer's
+  [`hir-ty`](https://github.com/rust-lang/rust-analyzer/tree/master/crates/hir-ty). Refused: a crate a
+  pass with the calls turned round through a trait or a table of functions, dynamic dispatch to split
+  what is one recursion.
+- **`Program::check` finds every instance, not the backend**: a function that reflects is checked for
+  each, so making one can fail, and `check` must say so.
+
+## Checking
+
+- **A program with a syntax error is checked no further**, as Go's compiler does: an error in a recovered
+  tree may be the recovery's alone. Refused: checking such trees, which an editor needs and a compiler
+  run from a terminal does not. Cost: that round shows no other error.
+- **One mistake, one error**: what does not fit has the error type from then on, which fits everywhere.
+- **What the compiler does not check yet is an error at the place**, `SemaError::Unsupported`. Refused:
+  taking it unchecked, which turns into errors later in code that was called correct.
+- **`?`, `else`, `catch`, `fail` and `for` are made of other `Hir`**, so no later stage knows
+  them. Refused: a node for each, which every later stage would learn.
+- **Whether a returned value is wrapped is asked before it is held to the return type**, by a check that
+  binds nothing. Refused: holding it first, whose failure has already bound a literal to the wrong
+  level.
+- **An answer about a type not known yet is asked again at the body's end**: that it is copied, that it
+  is not must-close. So none rests on a guess.
+- **Two impls overlap where their headers unify**, a bound never telling them apart, so solving finds one
+  impl or none. It is why `for` asks for `Iterator` and then `IntoIterator`, and `?` calls `From` only
+  where the two errors differ: Rust's blanket impls behind both would overlap every other impl.
+- **`Send` and `Sync` are found by the solver from what a type holds**, a type that holds itself taken
+  as so until something in it is not, as rustc's
+  [auto traits](https://rustc-dev-guide.rust-lang.org/traits/resolution.html). An impl for a struct says all there is
+  for it. An error names the type in the way and each field that leads to it. Refused: a mark kept on
+  each struct, which a type parameter and a closure would still need the search for.
+- **What a closure holds for an effect is judged by the effect**, not by the type of what implements it:
+  a type may be `Sync` and its operations still take `&mut Self`.
+- **What a derived struct may hold is told from its declaration**, every branch counted, so it is known
+  before any condition is computed. It may say more than one type holds, never less. The type stays
+  `Columns[Player]`: refused, a new type for each as Zig's
+  [`@Type`](https://ziglang.org/documentation/0.14.1/#Type) makes, which no impl of the generic one fits.
+
+## Mir
+
+- **A check that can panic is part of its operation**, an index's aside: no edge leaves for the panic, as
+  nothing runs after one. Refused: a branch after every operation, as rustc's `Assert`, there for the
+  cleanup of an unwinding panic. An index is a block's end, as the place it reaches is read by many.
+- **A body's moves, drops and borrows are checked before it is done**, so comptime runs no body with
+  anything wrong. Refused: borrows in a crate that runs after `Program::check`, where comptime would run
+  a body before they are checked.
+- **Borrows are checked by RFC 2094**, on the `Mir` as lowered, before its drops are decided. Refused:
+  [Polonius](https://github.com/rust-lang/polonius), more precise and more to build than "as in Rust"
+  asks.
+- **A drop is written out as calls once the types are known.** Refused: a drop that the interpreter and
+  the backend each walk, two engines for one order.
+- **An instance has a `Mir` of its own, its arguments put in once.** Refused: a generic one that each
+  reader substitutes as it reads, a place to forget it.
+- **What is passed for an effect is copied freely and is no loan**, held as long as a `&` would be, so a
+  closure and the function it is passed to may use one effect. `borrowck/effects.rs` holds what makes
+  that sound.
+- **A `match` is lowered one arm after another.** Cost: a tag is read again for each arm that tests it,
+  where rustc's decision tree reads it once.
+- **A text in a pattern is found equal by a call of `Eq.eq`**, as `==` finds it and as rustc lowers it.
+  Refused: its bytes compared one by one in the blocks, a second meaning of equal. Cost: a `match` on a text
+  needs a library.
+
+## The interpreter
+
+- **It reads the program and never changes it, and returns where it needs the outside**:
+  `Outcome::Extern`, which the caller answers and resumes. Refused: a trait of the host it calls, a
+  generic over all of it or a `dyn` in its loop, for what a return value does.
+- **A comptime value checks and makes all it will run before it runs**, so no run stops to ask for a body.
+- **A pointer is an allocation, its life and an offset, and has no address**, so a run's answer does not
+  hang on where a value lands. Refused: an address for each allocation, as Miri's
+  [exposed provenance](https://doc.rust-lang.org/std/ptr/index.html#exposed-provenance), which a program
+  would see.
+- **Each allocation is its own buffer**, and the heap's calls make one each, so a use after a free, a
+  second free and a read past an end are caught where they happen.
+- **A run has one thread: `start_thread` always says that there is none to have**, so the library runs each closure where
+  it is. Refused: threads in an order from a seed, as Miri runs them. Cost: no race in `unsafe` code is found.
+- **A lock taken inside itself is reported where it is**, though it breaks no rule of
+  `unsafe` code: the run would never end.
+- **`interpret` recurses as deep as 8 MiB of locals hold, comptime 10 000 calls**: the first is about
+  what an executable's stack takes, so a program runs in both. The two part at the edge.

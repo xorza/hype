@@ -30,7 +30,7 @@ file it shows.
 - **The errors are those of `hype check`**, all of them, once typing stops for the length of a check. Refused: fewer checks
   in an editor, by which it says a program is right and the compiler does not.
 - **A file with a syntax error is checked, here alone**: what holds the error reports the syntax error and no other, and still
-  gives its types; every other item is checked in full. `hype check` goes on to stop there, as `hype_sema` has it.
+  gives its types; every other item is checked in full. `hype check` goes on to stop there, as `sema` has it.
   Refused: the last text that parsed, whose places are no longer the file's.
 - **What a body found is written down as it is checked**, for open files: the type at each node, and what each name stands
   for. `Hir` ends with its body, and stays so. Hover, definitions and colors read this record.

@@ -1,0 +1,147 @@
+//! What the signature of a function that reflects states of the regions of one instance: each
+//! of a type parameter's is of the argument, as a call of the function holds it, though the body
+//! sees the argument's references.
+
+use alloc::vec::Vec;
+
+use collections::{BitSet, index};
+
+use crate::borrowck::Borrowck;
+use crate::borrowck::assoc_regions::{ArgRegions, OfRegion};
+use crate::borrowck::regions::{Region, RegionId};
+use crate::mir::{LocalId, Mir};
+use crate::program::adt_region::{DeclaredRegion, Variance};
+use crate::program::instance::Instance;
+use crate::program::lazy::Lazy;
+use crate::program::signature::Signature;
+use crate::program::ty::{Arg, ArgsId};
+
+/// A region of the signature, and the one of a parameter's argument it is held to: the
+/// argument's are counted from 0, one parameter's after another's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Held {
+    region: RegionId,
+    of: RegionId,
+}
+
+impl Borrowck<'_> {
+    /// The signature the body's function declares, and what its generic parameters stand for,
+    /// where the body is of one instance alone. A closure's own signature, and a comptime
+    /// value's, declares no parameter.
+    fn declared(&self) -> Option<(Signature, ArgsId)> {
+        let program = self.program;
+        let Instance { def, args } = program.specialized(self.def)?;
+        let is_function = program.signatures[self.def] == Lazy::Done(Ok(self.signature));
+        is_function.then(|| (program.signature(def), args))
+    }
+
+    /// Whether the region at a position of the result's is a parameter's argument's, which the
+    /// signature states no parameter for.
+    pub(super) fn is_of_param(&self, position: u32) -> bool {
+        let Some((signature, _)) = self.declared() else {
+            return false;
+        };
+        let mut next = 0;
+        let mut is_of_param = false;
+        let each = &mut |region, count| {
+            if (next..next + count).contains(&position) {
+                is_of_param = !matches!(region, DeclaredRegion::Written { .. });
+            }
+            next += count;
+        };
+        self.program
+            .declared_regions(signature.ret, self.signature.ret, each);
+        is_of_param
+    }
+
+    /// Adds that each region of a parameter that is of a type parameter's argument outlives
+    /// every other one of the same: a call holds the first to outlive the argument's, and the
+    /// argument's to outlive the second, as [`relate_declared`](Self::relate_declared) does.
+    pub(super) fn known_by_params(&self, known: &mut [BitSet<Region>]) {
+        let Some((signature, args)) = self.declared() else {
+            return;
+        };
+        let (program, mir) = (self.program, self.mir);
+        let mut next = 0;
+        let groups: Vec<ArgRegions> = program.args[args]
+            .iter()
+            .map(|&arg| {
+                let count = match arg {
+                    Arg::Ty(ty) => program.region_count(ty),
+                    Arg::Value(_) => 0,
+                };
+                let regions = (next..next + count).map(RegionId::new).collect();
+                next += count;
+                ArgRegions {
+                    arg,
+                    regions,
+                    lent: Vec::new(),
+                }
+            })
+            .collect();
+        let mut handed = Vec::new();
+        program.handed_params(signature.params, &mut handed);
+        let (mut longs, mut shorts) = (Vec::new(), Vec::new());
+        let params = program.ty_lists[signature.params].iter();
+        let locals = (0..=mir.param_count).map(LocalId::new);
+        for (local, &declared) in locals.zip([&signature.ret].into_iter().chain(params)) {
+            let is_result = local == Mir::RESULT;
+            let (ty, regions) = (mir.locals[local].ty, self.regions.of_local(local));
+            let mut variances = Vec::new();
+            program.region_variances(ty, Variance::Covariant, &mut |variance| {
+                variances.push(variance);
+            });
+            let mut found: Vec<OfRegion> = Vec::new();
+            let mut position = 0;
+            program.declared_regions(declared, ty, &mut |region, count| {
+                match region {
+                    DeclaredRegion::Param(param) => {
+                        let own = &groups[index::to_usize(param)].regions;
+                        let each = (position..position + count).zip(own);
+                        found.extend(each.map(|(position, &region)| OfRegion { position, region }));
+                    }
+                    DeclaredRegion::Assoc { declared, ty } => {
+                        declared.regions(program, ty, &groups, position, &mut found);
+                    }
+                    DeclaredRegion::Inferred => unreachable!("a signature is declared"),
+                    DeclaredRegion::Written { hides } => {
+                        for position in position..position + count {
+                            let variance = variances[index::to_usize(position)];
+                            if !hides || !is_result && variance != Variance::Invariant {
+                                continue;
+                            }
+                            for (param, group) in (0..).zip(&groups) {
+                                if is_result || handed.contains(&param) {
+                                    shorts.extend(group.regions.iter().map(|&of| Held {
+                                        region: self.regions.nth(regions, position),
+                                        of,
+                                    }));
+                                }
+                            }
+                        }
+                    }
+                }
+                position += count;
+            });
+            for OfRegion { position, region } in found {
+                let held = Held {
+                    region: self.regions.nth(regions, position),
+                    of: region,
+                };
+                if is_result {
+                    shorts.push(held);
+                } else {
+                    longs.push(held);
+                    if variances[index::to_usize(position)] == Variance::Invariant {
+                        shorts.push(held);
+                    }
+                }
+            }
+        }
+        for long in &longs {
+            for short in shorts.iter().filter(|short| short.of == long.of) {
+                known[index::to_usize(long.region.index())].insert(short.region);
+            }
+        }
+    }
+}

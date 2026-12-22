@@ -1,7 +1,7 @@
 # Editors
 
 Editor support for `.hype` files, for the `.ast` and `.err` expectations of the parser corpus,
-and for the `.hir`, `.mir` and `.err` ones of `hype_sema`: four tree-sitter grammars and the
+and for the `.hir`, `.mir` and `.err` ones of `sema`: four tree-sitter grammars and the
 Zed extension that colors with them, and a VS Code extension of TextMate grammars.
 
 - **`tree-sitter-hype`** — the grammar of a `.hype` file, a source file or a manifest.

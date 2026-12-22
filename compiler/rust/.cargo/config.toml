@@ -11,6 +11,6 @@ gate-test = "test --workspace --tests --no-fail-fast --all-features"
 gate-doctest = "test --workspace --doc --no-fail-fast --all-features"
 # The compiler in Hype, built and held to this one, and alone in what this one has not: apart, as
 # each case checks the library.
-gate-self = "test --package hype_driver --test hype --all-features -- --ignored --skip debugger::"
+gate-self = "test --package driver --test hype --all-features -- --ignored --skip debugger::"
 # What the gate leaves out, and CI runs: the tests that start the system's debugger.
-gate-debug = "test --package hype_driver --test hype --all-features -- --ignored debugger::"
+gate-debug = "test --package driver --test hype --all-features -- --ignored debugger::"

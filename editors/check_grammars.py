@@ -4,7 +4,7 @@
   compiles the committed one.
 - The word lists that copy the compiler's are its lists: the keywords of `token.rs` in
   `grammar.js`, the kinds of `node.rs` with no field in the tree grammar, and the operators of
-  `hype_sema` in the HIR queries.
+  `sema` in the HIR queries.
 - Each `<case>.hype` of `tests` with a `<case>.ast` beside it is parsed by
   `tree-sitter-hype`, its tree printed as `Ast::dump` prints one, and compared with the
   `.ast` file byte for byte. The kinds and the order of their fields are read from `node.rs`.
@@ -650,8 +650,8 @@ class Corpus:
 
     def __init__(self, root: Path):
         self.root = root
-        self.syntax = root / "compiler/rust/crates/hype_syntax"
-        self.sema = root / "compiler/rust/crates/hype_sema"
+        self.syntax = root / "compiler/rust/crates/syntax"
+        self.sema = root / "compiler/rust/crates/sema"
         self.tests = root / "tests"
         cases = self.tests.glob("*/*.hype")
         self.cases = sorted(p for p in cases if p.with_suffix(".ast").exists())

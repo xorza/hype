@@ -1,7 +1,7 @@
 # link
 
 Decisions of the debug info, which this compiler alone writes. How an executable is written otherwise is
-[`hype_codegen`](../../rust/crates/hype_codegen/AGENTS.md)'s.
+[`codegen`](../../rust/crates/codegen/AGENTS.md)'s.
 
 - **The backend gives rows with no format in them**, an offset, a file, a line and a column, and `link`
   writes each format's debug info from them. Refused: DWARF from the backend, which would know the file
