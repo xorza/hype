@@ -1,6 +1,9 @@
-//! Where a package's program starts: its `main`, and what its result ends the program with.
+//! Where a package's program starts: its `main` or one of its tests, and what the result ends the
+//! program with.
 
+use alloc::string::ToString;
 use alloc::vec::Vec;
+use core::fmt;
 
 use hype_collections::index;
 use hype_source::Location;
@@ -8,28 +11,73 @@ use hype_syntax::{IntType, Mutability, Passing, Visibility};
 
 use crate::mir::Mir;
 use crate::program::Program;
-use crate::program::def::{Def, DefKind, Parent};
+use crate::program::def::{Def, DefId, DefKind, Parent};
 use crate::program::effect::UsedEffect;
 use crate::program::error::{LangUse, SemaError};
 use crate::program::instance::{Instance, InstanceId};
 use crate::program::lang::LangItem;
 use crate::program::lazy::Lazy;
+use crate::program::package::Symbol;
 use crate::program::signature::Signature;
 use crate::program::trait_ref::TraitRef;
 use crate::program::ty::{Arg, ArgsId, DynTy, TyId, TyKind};
+use crate::value::Value;
 
-/// What a `main` returns.
+/// What a run starts at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Entry {
+    /// The `fn main` of the module `main`.
+    Main,
+    /// A function marked `@test`.
+    Test,
+}
+
+impl fmt::Display for Entry {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Main => "`main`",
+            Self::Test => "a test",
+        })
+    }
+}
+
+/// The tests of a package.
+#[derive(Debug, Clone)]
+pub struct Tests {
+    /// The functions, in the order they are declared.
+    pub defs: Vec<DefId>,
+    /// What an executable of them starts at: it runs the one named by its argument.
+    pub entry: InstanceId,
+}
+
+/// What a `main` or a test returns.
 #[derive(Debug, Clone, Copy)]
-enum MainResult {
-    /// Nothing, or a `u8`.
+enum EntryResult {
+    /// Nothing, or a `u8` of a `main`.
     Status,
     /// A `Result` of either, whose `Err` is of the type `error`.
     Fallible { error: TyId },
 }
 
+/// The error a `main` or a test returns, by a reference to it, `error`, and as a `&dyn Show`,
+/// `shown`.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct StartError {
+    pub(crate) error: TyId,
+    pub(crate) shown: TyId,
+}
+
+/// A test, and what runs it.
+#[derive(Debug, Clone, Copy)]
+struct TestRun {
+    def: DefId,
+    start: InstanceId,
+}
+
 impl Program {
     /// Finds each package's `fn main`, in its module `main`, and makes the instance of it its
-    /// run starts at, or reports why there is none.
+    /// run starts at, or reports why there is none. Then as much for the tests: those of a
+    /// dependency are held to their shape and never run.
     pub(super) fn entries(&mut self) {
         let main = self.symbols.intern("main");
         let path = self.paths.intern(&[main]);
@@ -39,50 +87,96 @@ impl Program {
             let Some(&def) = def.filter(|&&def| self.defs[def].kind == DefKind::Fn) else {
                 continue;
             };
-            let at = self.def_location(def);
             if self.written_generic_count(def) != 0 {
+                let at = self.def_location(def);
                 self.errors.push(SemaError::GenericMain { at });
                 continue;
             }
-            // One that could not be read is reported as that.
-            let Lazy::Done(Ok(signature)) = self.signatures[def] else {
+            let Some((instance, ends)) = self.entry_instance(Entry::Main, def) else {
                 continue;
             };
-            let heap = self.lang.get(LangItem::Heap);
-            let is_heap =
-                |ty: TyId| matches!(self.types[ty], TyKind::Adt { def, .. } if Some(def) == heap);
-            let written = index::to_usize(self.written_count(signature));
-            let params = &self.ty_lists[signature.params][..written];
-            let is_taken = params.len() <= 1 && params.iter().all(|&param| is_heap(param));
-            let ends = self.main_result(signature.ret);
-            if !is_taken || ends.is_none() {
-                self.errors.push(SemaError::MainSignature { at });
-            }
-            if let Some(MainResult::Fallible { error }) = ends {
-                self.main_error(error, at);
-            }
-            let Some(args) = self.default_implementations(signature, at) else {
-                continue;
-            };
-            let instance = self.instances.intern(Instance { def, args });
             self.packages[package].entry = Some(instance);
-            // One with an error has no body, and is reported.
-            if args != Self::NO_ARGS && self.generic_mirs.contains_key(&def) {
-                let made = self.instantiate(instance);
-                made.expect("its generic body is kept");
-            }
-            if let Some(MainResult::Fallible { error }) = ends
+            if let Some(EntryResult::Fallible { error }) = ends
                 && self.errors.is_empty()
             {
-                let started = self.start(instance, error);
+                let started = self.start(Entry::Main, instance, Some(error));
                 self.packages[package].entry = Some(started);
+            }
+        }
+        // The signatures were read in the order they were asked for.
+        self.tests.sort_unstable();
+        let mut runs = Vec::new();
+        for nth in 0..self.tests.len() {
+            let def = self.tests[nth];
+            let package = self.modules[self.defs[def].module].package;
+            let made = self.entry_instance(Entry::Test, def);
+            if let Some((instance, Some(ends))) = made
+                && self.errors.is_empty()
+                && !self.packages[package].is_dependency
+            {
+                let error = match ends {
+                    EntryResult::Status => None,
+                    EntryResult::Fallible { error } => Some(error),
+                };
+                let start = self.start(Entry::Test, instance, error);
+                runs.push((package, TestRun { def, start }));
+            }
+        }
+        for package in self.packages.ids() {
+            let runs = runs.iter().filter(|&&(of, _)| of == package);
+            let runs: Vec<TestRun> = runs.map(|&(_, run)| run).collect();
+            if !runs.is_empty() {
+                self.packages[package].tests = self.start_tests(&runs);
             }
         }
     }
 
-    /// The type of the default implementation of each effect `main` uses, of `signature`, as the
+    /// The instance of `def`, an `entry` of its package, with the default implementation of each
+    /// effect it uses, and what it returns, where a run ends with that. An error is reported.
+    fn entry_instance(
+        &mut self,
+        entry: Entry,
+        def: DefId,
+    ) -> Option<(InstanceId, Option<EntryResult>)> {
+        let at = self.def_location(def);
+        // One that could not be read is reported as that.
+        let Lazy::Done(Ok(signature)) = self.signatures[def] else {
+            return None;
+        };
+        let heap = self.lang.get(LangItem::Heap);
+        let is_heap =
+            |ty: TyId| matches!(self.types[ty], TyKind::Adt { def, .. } if Some(def) == heap);
+        let written = index::to_usize(self.written_count(signature));
+        let params = &self.ty_lists[signature.params][..written];
+        let is_taken = params.len() <= 1 && params.iter().all(|&param| is_heap(param));
+        let ends = self.entry_result(entry, signature.ret);
+        if !is_taken || ends.is_none() {
+            self.errors.push(SemaError::EntrySignature { entry, at });
+        }
+        if let Some(EntryResult::Fallible { error }) = ends {
+            self.entry_error(entry, error, at);
+        }
+        let args = self.default_implementations(entry, signature, at)?;
+        let instance = self.instances.intern(Instance { def, args });
+        // One with an error has no body, and is reported.
+        if args != Self::NO_ARGS
+            && self.generic_mirs.contains_key(&def)
+            && !self.mirs.contains_key(&instance)
+        {
+            let made = self.instantiate(instance);
+            made.expect("its generic body is kept");
+        }
+        Some((instance, ends))
+    }
+
+    /// The type of the default implementation of each effect `entry` uses, of `signature`, as the
     /// arguments of its instance: `None` where one has none, which is reported at `at`.
-    fn default_implementations(&mut self, signature: Signature, at: Location) -> Option<ArgsId> {
+    fn default_implementations(
+        &mut self,
+        entry: Entry,
+        signature: Signature,
+        at: Location,
+    ) -> Option<ArgsId> {
         let mut args = Vec::new();
         let mut is_whole = true;
         for nth in 0..self.effects[signature.effects].len() {
@@ -91,7 +185,7 @@ impl Program {
                 passing,
             } = self.effects[signature.effects][nth];
             if passing == Passing::Dyn {
-                self.errors.push(SemaError::MainDyn { effect, at });
+                self.errors.push(SemaError::EntryDyn { entry, effect, at });
                 is_whole = false;
                 continue;
             }
@@ -100,19 +194,21 @@ impl Program {
                 let header = header.expect("a default's header was read");
                 args.push(Arg::Ty(self.self_arg(header)));
             } else {
-                self.errors.push(SemaError::MainEffect { effect, at });
+                self.errors
+                    .push(SemaError::EntryEffect { entry, effect, at });
                 is_whole = false;
             }
         }
         is_whole.then(|| self.args.intern(&args))
     }
 
-    /// What `ret` is as the type a `main` returns: `None` where no program ends with one.
-    fn main_result(&mut self, ret: TyId) -> Option<MainResult> {
+    /// What `ret` is as the type `entry` returns: `None` where no run ends with one.
+    fn entry_result(&mut self, entry: Entry, ret: TyId) -> Option<EntryResult> {
         let u8_ty = self.types.intern(TyKind::Int(IntType::U8));
-        let is_status = |ty: TyId| ty == u8_ty || self.types[ty] == TyKind::Unit;
+        let is_status =
+            |ty: TyId| self.types[ty] == TyKind::Unit || entry == Entry::Main && ty == u8_ty;
         if is_status(ret) {
-            return Some(MainResult::Status);
+            return Some(EntryResult::Status);
         }
         let TyKind::Adt { def, args } = self.types[ret] else {
             return None;
@@ -121,35 +217,91 @@ impl Program {
             return None;
         }
         let error = self.args_ty(args, 1);
-        is_status(self.args_ty(args, 0)).then_some(MainResult::Fallible { error })
+        is_status(self.args_ty(args, 0)).then_some(EntryResult::Fallible { error })
     }
 
-    /// Holds the type of a `main`'s error to what ends the program with one: it is shown, and
+    /// Holds the type of the error of an `entry` to what ends a run with one: it is shown, and
     /// then dropped. An error is reported at `at`.
-    fn main_error(&mut self, ty: TyId, at: Location) {
+    fn entry_error(&mut self, entry: Entry, ty: TyId, at: Location) {
         for item in [LangItem::Show, LangItem::MainFailed] {
             if self.lang.get(item).is_none() {
-                let by = LangUse::MainError;
+                let by = LangUse::EntryError(entry);
                 self.errors.push(SemaError::LangMissing { item, by, at });
                 return;
             }
         }
         if self.is_must_close(ty) {
-            self.errors.push(SemaError::MainErrorKept { ty, at });
+            self.errors
+                .push(SemaError::EntryErrorKept { entry, ty, at });
             return;
         }
         let def = self.lang.get(LangItem::Show).expect("found above");
         let args = self.args.intern(&[Arg::Ty(ty)]);
         if self.solve(TraitRef { def, args }, 0..0).is_err() {
-            self.errors.push(SemaError::MainErrorHidden { ty, at });
+            self.errors
+                .push(SemaError::EntryErrorHidden { entry, ty, at });
         }
     }
 
-    /// The function a program starts at whose `main`, `main`, returns a `Result` with an
-    /// `error`: it calls `main`, and returns the status. Its body is the compiler's, written where `main` is.
-    fn start(&mut self, main: InstanceId, error: TyId) -> InstanceId {
-        let Def { module, node, .. } = self.defs[self.instances[main].def];
-        let name = self.symbols.intern("start");
+    /// The function a run starts at that ends as `called`, an `entry`, does: it takes nothing,
+    /// calls it, and returns the status. An error of the type `error` is shown first.
+    fn start(&mut self, entry: Entry, called: InstanceId, error: Option<TyId>) -> InstanceId {
+        let error = error.map(|error| {
+            let show = self.lang.get(LangItem::Show);
+            let shown = self.types.intern(TyKind::Dyn(DynTy {
+                def: show.expect("an error is shown by it"),
+                args: Self::NO_ARGS,
+            }));
+            let [error, shown] = [error, shown].map(|pointee| {
+                self.types.intern(TyKind::Ref {
+                    mutability: Mutability::Shared,
+                    pointee,
+                })
+            });
+            StartError { error, shown }
+        });
+        let at = self.instances[called].def;
+        let mir = Mir::of_start(self, called, error, self.defs[at].node);
+        let name = match entry {
+            Entry::Main => self.symbols.intern("start"),
+            Entry::Test => {
+                let name = alloc::format!("{}.start", self.name(at));
+                self.symbols.intern(&name)
+            }
+        };
+        self.push_start(name, at, mir)
+    }
+
+    /// The tests `runs` of a package, with what an executable of them starts at: `None` where
+    /// the library has nothing that says which to run, which is reported.
+    fn start_tests(&mut self, runs: &[TestRun]) -> Option<Tests> {
+        let at = runs[0].def;
+        for item in [LangItem::IsTest, LangItem::NoTest] {
+            if self.lang.get(item).is_none() {
+                let (by, at) = (LangUse::Test, self.def_location(at));
+                self.errors.push(SemaError::LangMissing { item, by, at });
+                return None;
+            }
+        }
+        let tests: Vec<_> = runs
+            .iter()
+            .map(|&TestRun { def, start }| {
+                let name = self.def_path(def).to_string();
+                let name = Value::Str(self.symbols.intern(&name));
+                (self.values.intern(name), start)
+            })
+            .collect();
+        let mir = Mir::of_tests(self, &tests, self.defs[at].node);
+        let name = self.symbols.intern("tests.start");
+        let entry = self.push_start(name, at, mir);
+        let defs = runs.iter().map(|run| run.def).collect();
+        Some(Tests { defs, entry })
+    }
+
+    /// Declares the function `name` of the compiler's own, written where `at` is, that takes
+    /// nothing, returns a status and has the body `mir`.
+    fn push_start(&mut self, name: Symbol, at: DefId, mir: Mir) -> InstanceId {
+        let Def { module, node, .. } = self.defs[at];
         let def = self.push_def(Def {
             kind: DefKind::Fn,
             name,
@@ -163,7 +315,7 @@ impl Program {
         let row = self.bounds.push(0..0);
         debug_assert_eq!(row, def);
         let ret = self.types.intern(TyKind::Int(IntType::U8));
-        let signature = self.signature(self.instances[main].def);
+        let signature = self.signature(at);
         self.signatures[def] = Lazy::Done(Ok(Signature {
             params: self.ty_lists.intern(&[]),
             ret,
@@ -171,20 +323,6 @@ impl Program {
             ..signature
         }));
         self.bodies[def] = Lazy::Done(Ok(()));
-        let show = self.lang.get(LangItem::Show);
-        let shown = self.types.intern(TyKind::Dyn(DynTy {
-            def: show.expect("an error is shown by it"),
-            args: Self::NO_ARGS,
-        }));
-        let error = self.types.intern(TyKind::Ref {
-            mutability: Mutability::Shared,
-            pointee: error,
-        });
-        let shown = self.types.intern(TyKind::Ref {
-            mutability: Mutability::Shared,
-            pointee: shown,
-        });
-        let mir = Mir::of_start(self, main, error, shown, node);
         self.prepare(&mir, def);
         let instance = self.instances.intern(Instance {
             def,

@@ -1,0 +1,54 @@
+//! The characters of a text.
+
+use iter.Iterator
+
+/// The characters of a text that are not given yet, from either end.
+pub struct Chars { rest: &Str }
+
+impl Chars {
+    pub fn new(text: &Str) -> Chars { Chars(rest: text) }
+
+    /// The text of those not given yet.
+    pub fn as_str(self: &Self) -> &Str { self.rest }
+
+    /// The last of them.
+    pub fn next_back(self: &mut Self) -> Option[char] {
+        let bytes = self.rest.as_bytes()
+        if bytes.is_empty() {
+            return None
+        }
+        mut start = bytes.len() - 1
+        while bytes[start] & 0xc0 == 0x80 {
+            start -= 1
+        }
+        self.rest = &self.rest[0..start]
+        Some(decode(&bytes[start..bytes.len()]))
+    }
+}
+
+impl Iterator for Chars {
+    type Item = char
+
+    fn next(self: &mut Self) -> Option[char] {
+        let bytes = self.rest.as_bytes()
+        if bytes.is_empty() {
+            return None
+        }
+        let first = bytes[0]
+        let len = if first < 0x80 { 1_usize } else if first < 0xe0 { 2 } else if first < 0xf0 { 3 } else { 4 }
+        self.rest = &self.rest[len..bytes.len()]
+        Some(decode(&bytes[0..len]))
+    }
+}
+
+/// The character whose UTF-8 is `bytes`.
+fn decode(bytes: &[u8]) -> char {
+    let first = u32.from(bytes[0])
+    // What the first byte holds of the character: all but the bits that say how many follow.
+    let masks = [0x7f_u32, 0x1f, 0xf, 0x7]
+    mut number = first & masks[bytes.len() - 1]
+    for at in 1..bytes.len() {
+        number = number << 6 | u32.from(bytes[at] & 0x3f)
+    }
+    char.from(number)
+}

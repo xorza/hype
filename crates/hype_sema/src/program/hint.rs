@@ -17,21 +17,21 @@ pub(crate) enum Hint {
 impl Program {
     /// The hint the marker `attribute` of `file` is, where it is one.
     pub(crate) fn hint(&self, file: FileId, attribute: NodeId) -> Option<Hint> {
-        let ast = &self.asts[file];
-        let Node::Attribute { value } = ast.node(attribute) else {
-            unreachable!("a marker's node is its attribute");
-        };
-        if ast.node(value) != Node::Name {
-            return None;
-        }
-        match ast
-            .tokens()
-            .text(self.files[file].text(), ast.token_range(value).0)
-        {
+        match self.bare_marker(file, attribute)? {
             "inline" => Some(Hint::Inline),
             "cold" => Some(Hint::Cold),
             _ => None,
         }
+    }
+
+    /// The name the marker `attribute` of `file` is, where it is a name alone.
+    pub(crate) fn bare_marker(&self, file: FileId, attribute: NodeId) -> Option<&str> {
+        let ast = &self.asts[file];
+        let Node::Attribute { value } = ast.node(attribute) else {
+            unreachable!("a marker's node is its attribute");
+        };
+        let text = self.files[file].text();
+        (ast.node(value) == Node::Name).then(|| ast.tokens().text(text, ast.token_range(value).0))
     }
 
     /// The error of the marker `attribute` of `file`, one of the compiler's, on what never takes
@@ -41,7 +41,10 @@ impl Program {
         if self.is_deprecated(file, attribute) {
             return Some(SemaError::DeprecatedPlace { at });
         }
-        self.hint(file, attribute)
-            .map(|_| SemaError::HintPlace { at })
+        match self.bare_marker(file, attribute)? {
+            "test" => Some(SemaError::TestPlace { at }),
+            "inline" | "cold" => Some(SemaError::HintPlace { at }),
+            _ => None,
+        }
     }
 }

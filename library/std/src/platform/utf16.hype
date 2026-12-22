@@ -2,6 +2,8 @@
 //! lets stand alone in a text, is the three bytes UTF-8 would have for it if it had any: so no
 //! text is lost, and who asks whether the bytes are UTF-8 is told that they are not.
 
+use panic.assert
+use panic.assert_eq
 use iter.Iterator
 
 /// The units of a text, in turn.
@@ -104,4 +106,40 @@ impl Utf8Writer {
             self.next = self.next.add(1)
         }
     }
+}
+
+/// The units of a text are its characters', and written they are the text again.
+@test
+fn a_text_goes_to_units_and_back() {
+    // One byte, two, three, and four, which are two units.
+    let text = "aé€😀"
+    let expected = [0x61_u16, 0xe9, 0x20ac, 0xd83d, 0xde00]
+    mut bytes = [0_u8, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    mut writer = unsafe { Utf8Writer.new(bytes.as_mut_slice().as_mut_ptr()) }
+    mut units = Units.new(text.as_bytes())
+    for unit in &expected {
+        assert(units.next() == Some(*unit))
+        assert_eq(units.is_inside_character(), *unit == 0xd83d)
+        writer.put(*unit)
+    }
+    assert(units.next().is_none())
+    writer.end()
+    assert(&bytes[0..10] == text.as_bytes())
+}
+
+@test
+fn half_a_pair_is_three_bytes() {
+    mut bytes = [0_u8, 0, 0, 0, 0, 0]
+    mut writer = unsafe { Utf8Writer.new(bytes.as_mut_slice().as_mut_ptr()) }
+    // A second with no first, then a first with no second.
+    writer.put(0xde00)
+    writer.put(0xd83d)
+    writer.end()
+    let expected = [0xed_u8, 0xb8, 0x80, 0xed, 0xa0, 0xbd]
+    assert(bytes == expected)
+    // They are read as they were written.
+    mut units = Units.new(&bytes)
+    assert(units.next() == Some(0xde00))
+    assert(units.next() == Some(0xd83d))
+    assert(units.next().is_none())
 }

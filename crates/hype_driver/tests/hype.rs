@@ -51,6 +51,7 @@ Commands:
   interpret    Run a package's program in the compiler
   build        Compile a package's program to an executable
   run          Build a package's program for this machine and run it
+  test         Run a package's tests on this machine
   help         Print this text
 
 Options of check, interpret and build:
@@ -60,6 +61,12 @@ Options of check, interpret and build:
 Options of build:
   --output <path>         Where the executable is written: build/<target>/<package> in the
                           package where none is named
+
+Options of test:
+  --only <text>           The tests to run: those whose name, as world.map.reads_a_row, holds
+                          the text
+  --jobs <count>          How many run at once: as many as this machine has processors where
+                          no count is given
 
 What follows `--` goes to the program that interpret or run starts.
 
@@ -88,7 +95,7 @@ const TARGETS: [(&str, &[u8]); 4] = [
 
 /// The file of an executable for `target` in its folder, where no other name is given.
 fn executable_name(name: &str, target: &str) -> String {
-    if target.ends_with("-windows") {
+    if target.ends_with("windows") {
         format!("{name}.exe")
     } else {
         String::from(name)
@@ -241,6 +248,12 @@ fn a_command_line_that_is_no_command_prints_the_usage() {
         ),
         (&["build", "clean", "--target"], "`--target` names nothing"),
         (&["build", "--target", "linux"], "no target `linux`"),
+        (&["test", "clean", "--target", "a"], "no option `--target`"),
+        (&["run", "--only", "a"], "no option `--only`"),
+        (
+            &["test", "--jobs", "0"],
+            "`--jobs` takes a number from 1 on, not `0`",
+        ),
         (
             &["build", "--output", "a", "--output", "b"],
             "`--output` is given twice",
@@ -920,4 +933,216 @@ fn packages_that_depend_on_each_other_are_not_loaded() {
             ),
         }
     );
+}
+
+/// Tests that end in each way there is, the first of them the slowest.
+const TESTED: &str = r#"//- package
+name = "mona.tested"
+unsafe = true
+dependencies = (std: (path: "../library/std"), lib: (path: "../lib"))
+//- main
+use lib.number.one
+use std.panic.assert_eq
+
+@test
+fn counts() {
+    mut n = 0_u64
+    while n < 20000000 { n += 1 }
+    assert_eq(n, 20000000)
+}
+
+@test
+fn is_not_equal() { assert_eq(one() + 1, 3) }
+
+@test
+fn overflows() {
+    mut n = 255_u8
+    n += u8.from(one())
+}
+//- world.map
+use std.fs.File
+use std.fs.Fs
+use std.fs.OpenMode
+use std.io_error.IoError
+use std.out.Out
+use std.out.print
+
+@test
+fn fails() -> Result[(), i64] { fail 7 }
+
+@test
+fn finds_the_file_of_its_package() -> Result[(), IoError] uses impl Fs {
+    let mark = File.open("mark", OpenMode.Read)?
+    mark.close()
+}
+
+@test
+fn prints() uses impl Out { print("a line\nand the start of one") }
+
+@test
+fn prints_and_fails() -> Result[(), &Str] uses impl Out {
+    print("a line\nand the start of one")
+    fail "no more"
+}
+"#;
+
+/// Writes the package of [`TESTED`] as `case` under `group`, beside the library.
+fn tested(group: &str, case: &str) -> PathBuf {
+    let (name, above) = package(group, &format!("{case}.hype"), TESTED);
+    library_beside(group);
+    SCRATCH.folder(
+        &format!("{group}/lib"),
+        &[
+            ("package.hype", b"name = \"mona.lib\""),
+            (
+                "src/number.hype",
+                b"pub fn one() -> i32 { 1 }\n@test\nfn is_not_run() { let _x = 1_i32 / (one() - 1) }\n",
+            ),
+        ],
+    );
+    let folder = above.join(name);
+    fs::write(folder.join("mark"), "").unwrap();
+    folder
+}
+
+#[test]
+fn the_tests_of_a_package_are_run_and_reported_in_their_order() {
+    let folder = tested("tests-all", "tested");
+    let expected = "\
+test main.counts ... ok
+test main.is_not_equal ... failed
+    src/main.hype:12:21: panic: not equal
+      left:  2
+      right: 3
+test main.overflows ... failed
+    src/main.hype:17:5: panic: integer overflow
+test world.map.fails ... failed
+    error: 7
+test world.map.finds_the_file_of_its_package ... ok
+test world.map.prints ... ok
+test world.map.prints_and_fails ... failed
+    a line
+    and the start of one
+    error: no more
+
+4 of 7 tests failed
+";
+    let failed = |stdout: &str| Run {
+        status: Some(1),
+        stdout: String::from(stdout),
+        stderr: String::new(),
+    };
+    // From above the package: a test runs in the package's folder all the same.
+    let above = folder.parent().unwrap();
+    assert_eq!(hype(above, &["test", "tested"]), failed(expected));
+    assert_eq!(hype(&folder, &["test", "--jobs", "1"]), failed(expected));
+
+    let program = format!(
+        "build/{ARCH}-{OS}/tested.test{}",
+        std::env::consts::EXE_SUFFIX
+    );
+    let program = folder.join(program);
+    let one = ended(Command::new(&program).arg("main.is_not_equal"), &folder);
+    assert_eq!(
+        one,
+        Run {
+            status: Some(101),
+            stdout: String::new(),
+            stderr: String::from("src/main.hype:12:21: panic: not equal\n  left:  2\n  right: 3\n"),
+        }
+    );
+    let several = "error: an executable of tests takes one argument, the name of a test\n";
+    for (args, error) in [
+        (&["main.is_not"][..], "error: no test `main.is_not`\n"),
+        (&[], several),
+        (&["main.counts", "main.counts"], several),
+    ] {
+        assert_eq!(
+            ended(Command::new(&program).args(args), &folder),
+            Run {
+                status: Some(1),
+                stdout: String::new(),
+                stderr: String::from(error),
+            },
+            "{args:?}"
+        );
+    }
+}
+
+#[test]
+fn the_tests_whose_name_holds_a_text_are_run() {
+    let folder = tested("tests-only", "tested");
+    let run = |status, stdout: &str, stderr: &str| Run {
+        status: Some(status),
+        stdout: String::from(stdout),
+        stderr: String::from(stderr),
+    };
+    assert_eq!(
+        hype(&folder, &["test", "--only", "map.prints"]),
+        run(
+            1,
+            "test world.map.prints ... ok\ntest world.map.prints_and_fails ... failed\n    \
+             a line\n    and the start of one\n    error: no more\n\n1 of 2 tests failed, 5 not run\n",
+            ""
+        )
+    );
+    assert_eq!(
+        hype(&folder, &["test", "--only", "counts"]),
+        run(
+            0,
+            "test main.counts ... ok\n\n1 test passed, 6 not run\n",
+            ""
+        )
+    );
+    // A dependency's is none of them.
+    assert_eq!(
+        hype(&folder, &["test", "--only", "is_not_run"]),
+        run(1, "", "error: no test's name holds `is_not_run`\n")
+    );
+}
+
+#[test]
+fn a_package_with_no_tests_passes() {
+    let passed = Run {
+        status: Some(0),
+        stdout: String::from("0 tests passed\n"),
+        stderr: String::new(),
+    };
+    // It has no `main` either.
+    let folder = SCRATCH.folder(
+        "no-tests/lib",
+        &[
+            ("package.hype", b"name = \"mona.lib\""),
+            ("src/lib.hype", b"pub fn one() -> i32 { 1 }\n"),
+        ],
+    );
+    assert_eq!(hype(&folder, &["test"]), passed);
+    assert!(!folder.join("build").exists());
+}
+
+/// A program holds none of its package's tests.
+#[test]
+fn a_program_is_the_same_with_a_test_and_without() {
+    let build = |case: &str, text: &str| {
+        let (name, above) = package("tests-left-out", case, text);
+        assert_eq!(hype(&above, &["build", &name]).stderr, "");
+        let program = format!("build/{ARCH}-{OS}/{}", executable_name(&name, OS));
+        fs::metadata(above.join(&name).join(program)).unwrap().len()
+    };
+    library_beside("tests-left-out");
+    let head = "//- package\nname = \"corpus.CASE\"\nunsafe = true\n\
+                dependencies = (std: (path: \"../library/std\"))\n//- main\nuse std.panic.assert_eq\nfn main() { assert_eq(1_i32, 1) }\n";
+    let test = "@test\nfn a_test() { assert_eq(\"one\", \"two\") }\n";
+    let without = build("none.hype", &head.replace("CASE", "none"));
+    let with = build("some.hype", &(head.replace("CASE", "some") + test));
+    assert_eq!(without, with);
+}
+
+/// What `tests/run` cannot reach of the library, its private parts.
+#[test]
+fn the_library_passes_its_tests() {
+    library_beside("library-tests");
+    let folder = SCRATCH.folder("library-tests/none", &[]);
+    let run = hype(folder.parent().unwrap(), &["test", "library/std"]);
+    assert_eq!(run.status, Some(0), "{}{}", run.stdout, run.stderr);
 }

@@ -429,8 +429,8 @@ fn design_md_examples_parse_clean() {
     let design = include_str!("../../../../DESIGN.md");
     let mut blocks = 0;
     for (nth, block) in design.split("```").enumerate() {
-        // The odd pieces are inside a fence.
-        if nth % 2 == 0 {
+        // The odd pieces are inside a fence, and one marked `text` is what a command prints.
+        if nth % 2 == 0 || block.starts_with("text\n") {
             continue;
         }
         // An example leaves a body out as `{ ... }`.

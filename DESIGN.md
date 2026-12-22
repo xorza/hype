@@ -21,7 +21,7 @@ File extension: `.hype`. Library type and function names in the examples are pla
 - Written in Rust: a strict compiler catches errors by itself, and porting to Hype later is almost mechanical.
 - No compatibility with Rust libraries.
 - The standard library is not built into the compiler. It is fetched from a repository like any other package.
-- Each command takes a package folder, the current one by default: `hype check` reports errors, `hype interpret` runs the program in the compiler's interpreter, `hype build` writes an executable, `hype run` builds and runs it. To come: `hype test` runs a package's tests, `hype fmt` writes its files in the one style, which no option changes: four spaces a level, and a list on one line where it fits in 100 columns, else an item a line with a comma after the last, so a program has one formatted text; `hype add` and `hype update` change its dependencies; and `hype lsp` is the language server an editor runs.
+- Each command takes a package folder, the current one by default: `hype check` reports errors, `hype interpret` runs the program in the compiler's interpreter, `hype build` writes an executable, `hype run` builds and runs it, `hype test` runs a package's tests. To come: `hype fmt` writes its files in the one style, which no option changes: four spaces a level, and a list on one line where it fits in 100 columns, else an item a line with a comma after the last, so a program has one formatted text; `hype add` and `hype update` change its dependencies; and `hype lsp` is the language server an editor runs.
 - The native targets are Linux on aarch64 and on x86-64, as a static executable that links nothing and aarch64 macOS and x86-64 Windows, as an executable that loads the system's library: neither keeps a system call the same from one version to the next. Every target is 64-bit and little-endian.
 - The target to come is Windows on aarch64.
 - An executable names its functions in its symbol table, and every function keeps a frame record, so a debugger names the functions on the stack. To come: the line table a debugger steps by source line with, and `hype build --strip`, which leaves the debug info out; then parameters, locals and their types, in plain DWARF, which a debugger prints with no script of its own.
@@ -539,7 +539,7 @@ As in Rust, without the complex parts.
 - Not included: specialization, generic associated types, `impl Trait` in arguments.
 - An impl of a trait is written in the module that declares the trait, or the type it is for, or a type given to the trait: `impl Mul[Vec2] for f32` stands in `Vec2`'s module. Such a type is written itself, with no bare type parameter before it, and a `&T` stands for its `T`. An effect's impl is placed the same way. No two impls of one trait fit one type. Refused: anywhere in either package, [Rust's own width](https://doc.rust-lang.org/reference/items/implementations.html#orphan-rules), where an impl is found by a search of two packages.
 - An operator on a type of the program is the method of a trait. A comparison borrows both operands, so `a == b` leaves them. Any other operator takes its operands as arguments: `a.move() + b.move()`, or `&a + &b` where the operator is implemented for `&Matrix`. `a += b` is a trait of its own, whose method takes `a` by `&mut`: a type with `+` alone has no `+=`. Refused: every operator borrowing, where none can hand its buffer to the result; `a += b` made of `+`, which takes `a` out of a place behind a `&mut`, a move no program can write.
-- A number and a `bool` have the trait of each operator they take, given by the language and not by an impl, so `largest[T: Ord]` takes any integer: `Eq` for a number and a `bool`, `Ord` for an integer, `Neg` for a float and an integer with a sign, `Rem` for an integer, and the other arithmetic traits and their assign forms for every number, of two operands of one type. An impl that fits one of these is an error. A float has no `Ord`, as in Rust: a NaN stands nowhere in an order, and a sort that took one would be wrong with no error.
+- A number and a `bool` have the trait of each operator they take, given by the language and not by an impl, so `largest[T: Ord]` takes any integer: `Eq` for a number and a `bool`, `Ord` for an integer, `Neg` for a float and an integer with a sign, `Rem` for an integer, and the other arithmetic traits and their assign forms for every number, of two operands of one type. It gives `Show` and `Parse` the same way. An impl that fits one of these is an error. A float has no `Ord`, as in Rust: a NaN stands nowhere in an order, and a sort that took one would be wrong with no error.
 - A type gives `a[i]` by two traits: `Index`, whose method takes `&Self` and returns a `&`, where the place is read or borrowed, and `IndexMut`, over `&mut`, where it is assigned or borrowed to change. A type that is only read implements the first. Refused: one trait with both, where a view that is only read has no `a[i]`; values through `get` and `set`, which leave `&v[0]` nothing to borrow.
 - A parameter takes several traits joined by `+`, `T: Eq + Show`, and a trait bounds `Self` the same way: `trait Ord: Eq` is implemented only for a type that implements `Eq`, and may use what `Eq` declares.
 - A `&dyn Shape` or a `&mut dyn Shape` is taken from a reference to any type that implements `Shape`, of the same mutability, and calls `Shape`'s methods, and those of the traits it builds on, through a table of them. As in Rust, a trait has a `dyn` only if each of its functions takes `self` and has no parameters of its own, and names `Self` nowhere past its `self`; one that takes `self` by value is no obstacle, and is not called through the `dyn`.
@@ -567,6 +567,7 @@ let c = i64.from(n)             // conversion only explicitly
 - A literal's type is settled inside its own statement, never from a later one: `mut n = 0` is an error whatever is assigned to `n` below it.
 - A `-` written before a number is part of the literal, so `-128_i8` fits its type.
 - `T.from(x)` converts between any two number types and panics if the value does not fit, as an operator does. `T.wrapping_from(x)` keeps the low bits of an integer as an integer's, and `T.checked_from(x)` gives an `Option[T]`. These are the numbers' own and no impl of the `From` trait, which holds the conversions that cannot fail, so `?` never narrows a number. A float to an integer drops its fraction, toward zero, and panics on a NaN; a number to a float rounds to the nearest. As Swift's [integers](https://developer.apple.com/documentation/swift/binaryinteger). Refused: `from` only where every value fits, as Rust, an `else` at each narrowing in a program whose `+` panics with none.
+- `i32.parse(text)` reads a number, of the library's trait `Parse`, which every number has and a type of a program implements with an `Error` of its own. The whole text is the number, with no white space and no `_`: for an integer a sign, `+` too, and digits, and an unsigned type takes no `-`. A float takes a point with a digit on both its sides and an exponent, or neither, and `inf` and `NaN`, as `Show` writes them. It is the nearest float there is, of two as near the even one, so what `Show` writes reads back as itself; one past the largest is `OutOfRange`, and one nearer to zero than the smallest is zero. The error is `Empty`, `NotANumber` with the byte that cannot stand where it does, or `OutOfRange`. Refused: a function with no trait, which generic code cannot call; one that gives an `i64`, which each caller narrows; `5.` and `.5`, which no literal is.
 - `/` rounds toward zero, and `%` has the sign of its left side. Dividing by zero is a panic, with either. The smallest number of a signed type divided by `-1` does not fit and is a panic; its remainder is `0`. Refused: Rust's panic on that remainder, an overflow of a division nobody wrote.
 - A shift by a count below zero, or not below the width of its type, is a panic. `<<` drops the bits it moves out, and `>>` keeps the sign.
 - A float follows IEEE 754: no operation on one panics, and a comparison with a NaN is false, `!=` aside.
@@ -604,6 +605,7 @@ print("\${name}")                       // the text ${name}
 
 - Text of several lines is a block between two `"""`: the opening one ends its line, the closing one stands first on its own line, and the white space before the closing one is removed from every line. The text has the line ends between its lines, one byte each whichever the file has, and none at its end. A line that starts with other white space is an error, unless it holds nothing. A block is raw: it has no escapes. `${name}` substitutes, as in a string. A text that holds `"""` takes four quotes or more. As [C#'s](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/tokens/raw-string). Refused: a mark at the start of each line, as Zig's `\\`, by which no text is pasted as it is.
 - A string closes on the line it opens on. Its escapes are Rust's, `\n`, `\r`, `\t`, `\\`, `\"`, `\'`, `\0`, `\xNN` and `\u{...}`, and `\$`, which keeps a `${` text. Refused: one across lines, as Rust's, where a missing quote takes the rest of the file.
+- `&text[a..b]` is a part of a text, by its bytes, as a slice's is by its values. A place inside a character is a panic, as in Rust, so a `Str` is UTF-8 always. A single byte is `text.as_bytes()[i]`. Refused: a method, a second spelling; a position of a type of its own, as Swift's [`String.Index`](https://developer.apple.com/documentation/swift/string/index), where a lexer keeps numbers.
 - A character is written `'a'`, with the same escapes. Its type is `char`: one Unicode scalar value, stored in four bytes, compared as its number is, and turned into a `u32` only by `u32.from(c)`. `char.from(n)` takes any integer and panics on one that is no character's number, where `char.checked_from(n)` is `None`.
 - Substitutions are checked at compile time. After a `:` stands how the value is written: the fewest characters it takes, `.` and the digits after a float's point, or `x` for an integer in base 16, as `${price:8.2}` and `${id:4x}`, each number at most 65535. A number stands at the right of its width, anything else at the left. A width is for the language's own types; a type of the program is written by its `Show` alone.
 - A value is turned into text by the `Show` trait, which can be derived. The numbers, `bool`, `char` and `Str` have it, and a reference shows what it refers to. A float is written by the fewest digits that read back as it, always with a point, `2.0`, or with an exponent where it is below `1e-5` or from `1e16` on; `.2` rounds what the float is exactly, and a half to the even digit. An integer in base 16 below zero is written by its bits.
@@ -688,7 +690,7 @@ let dmg = world.find(id)?.weapon()?.damage
 impl From[ParseError] for Error {
     fn from(e: ParseError) -> Error { Error.Parse(cause: e.move()) }
 }
-let n = parse_int(text)?         // ParseError becomes Error
+let n = i32.parse(text)?         // ParseError becomes Error
 ```
 
 `else` after an expression gives a default value or an exit, for an `Option` and for a `Result`, whose error it drops. `catch` does the same for `Result` and gives the error a name. Both take a whole expression to their right and bind loosest, above assignment alone. `if let` binds a value if it is present: what an `Option` or a `Result` holds, by a name or by a pattern that matches every such value, and an `else` branch may follow. Refused: `if let` with any pattern that can fail, as Rust's, under which `if let p = world.find(id)` binds the `Option` itself.
@@ -773,7 +775,7 @@ trait Clone {
 - `v(a)` binds as the pattern that names every field does: what is copied, moved or lent by one is by the other. `a` alone is no value, and `a.get(f)` is the field itself, through the reference where the pattern binds one; `a.field(name)` names it. `v(_)` matches the variant whatever it holds. Arms are made for each variant as by Zig's [`inline else`](https://ziglang.org/documentation/0.14.1/#Inline-Switch-Prongs). Refused: `Eq` and `Show` of an enum written by the compiler, an exception to a derive being an ordinary trait; `a` as a tuple of the fields, which would copy or move them all where one is read, and is no value where the enum is behind a reference.
 - After an arm of a loop's variant, or a whole loop, an arm no value reaches is no error: `_ => false` after `v(b) => ...` has nothing left in an enum of one variant and is needed in every other. In a `match` written out it stays one. Refused: an error for the instance, by which a derive works for no enum of one variant.
 - `T.is_enum` lets one body hold both forms, `comptime if Self.is_enum { match ... } else { ... }`, which asks for the `fields` of no enum. Refused: `variants` telling an enum by how many it has, which an enum of none and a number share.
-- A function that uses reflection is checked when a type is substituted, not where it is declared. Ordinary generics with bounds are still checked at the declaration. It is one whose body asks something of a type parameter or computes something of one with `comptime`; its signature is checked where it is declared, as any function's. An error in its body names the types it was found with. A value of a parameter's type has the methods its bounds give before any of the type's own.
+- A function that uses reflection is checked when a type is substituted, not where it is declared. Ordinary generics with bounds are still checked at the declaration. It is one whose body asks something of a type parameter or computes something of one with `comptime`; its signature is checked where it is declared, as any function's. An error in its body names the types it was found with. A value of a parameter's type has the methods its bounds give before any of the type's own, and `T.checked_from(x)` is the number's where `T` is one.
 
 ### Derived types
 
@@ -870,7 +872,7 @@ A marker the compiler knows is written in lower case, any other with a capital, 
 - Each use in the package being built prints ``warning: `append` is deprecated: use `push` `` in an error's form, and the command goes on and ends as it would. It is the only warning there is. Refused: an error, by which a version that marks an item breaks its callers, where a version only adds.
 - No use in a dependency is told, as Cargo caps the lints of what [is not its own](https://rust-lang.github.io/rfcs/1193-cap-lints.html); nor one inside what is deprecated itself, an `impl` block of a deprecated type among it; nor the path of a `use`, which each use after it repeats; nor a field that reflection reaches, which no one names.
 
-A test is a function marked `@test`, in any module, beside the code it tests. It has `main`'s shape: it may take `heap: Heap`, use effects that have a `@default`, and return nothing or a `Result`. Every command checks it; `hype test` alone compiles the package's tests into one executable, runs each and reports it. A test fails by a panic or an error, and the tests after it still run.
+A test is a function marked `@test`, in any module, beside the code it tests. It has `main`'s shape: it may take `heap: Heap`, use effects that have a `@default`, and return nothing or a `Result` of nothing. It has no generic parameters and is no `unsafe fn`. Every command checks it, `hype test` alone runs it, and no program holds it. A test fails by a panic or an error, and the tests after it still run.
 
 ```
 @test
@@ -890,6 +892,27 @@ fn update(w: &mut World) uses impl Clock, impl Out {
     })
 }
 ```
+
+`hype test` compiles the tests of the package it names into one executable, for the machine it runs on, and prints a line a test:
+
+```text
+test main.adds_numbers ... ok
+test world.map.reads_a_row ... failed
+    src/world/map.hype:31:5: panic: not equal
+      left:  4
+      right: 5
+
+1 of 2 tests failed
+```
+
+- What a test writes is hidden, and printed under its name where it fails, as Cargo does. Refused: all of it shown as it comes, where the one failure is lost among what passed.
+- As many tests run at once as the machine has processors, or as `--jobs <count>` says, and are reported in the order they are declared: 1 is for tests that share a file or a port. Refused: one at a time, as Go's default within a package, where the slowest tests add up. Cost: two tests that write one file fail now and then.
+- `--only <text>` runs the tests whose name, the module's path and the function's, holds the text. A text no name holds is an error, as a misspelled one would pass; a package with no tests is none. Refused: a regular expression, an engine for what a part of a name does.
+- Each runs in a process of its own, as [nextest](https://nexte.st/docs/design/why-process-per-test/)'s, in the package's folder, so its output, its status and its crash are its own. Refused: one process started again after a panic, whose tests' outputs a protocol must part. Cost: 3 ms a test on Windows.
+- The status is 0 where every test passed and 1 where one failed.
+- No test is stopped for its time; one that runs for 60 s is named, once. Refused: a limit, which a slow machine passes with nothing wrong.
+- The executable is `build/<target>/<package>.test`, and its one argument is the name of the test to run, so a debugger is given the same. No package's name holds a `.`, so no program is written over. Cost: a test that reads `Env.args()` finds the name there.
+- `assert_eq(a, b)` panics where two values are not equal and prints both, which have `Eq` and `Show`. Refused: `assert` that looks into the comparison written in it, which says less with no word of it where a type has no `Show`. Cost: two texts that differ by a space at the end look alike.
 
 ## Not decided yet
 

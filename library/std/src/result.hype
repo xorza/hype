@@ -1,11 +1,15 @@
 //! A value, or the error that stood in its way.
 
 use cmp.Eq
+use fmt.Show
 
 /// `Ok(x)` or `Err(e)`, which a file names with no `use`. Either may be must-close, and its
 /// methods are in two blocks, as `Option`'s are.
 @lang(result)
 pub enum Result[@must_close T, @must_close E] { Ok { value: T }, Err { error: E } }
+
+/// `Ok(value: 3)` or `Err(error: "why")`, as a derived `Show` writes an enum.
+impl[T: Show, E: Show] Show for Result[T, E] { }
 
 /// Two are equal where both are `Ok`, or both `Err`, of equal values.
 impl[T: Eq, E: Eq] Eq for Result[T, E] { }

@@ -1,0 +1,87 @@
+//! The parts of a text, each found as it is asked for.
+
+use iter.Iterator
+use pattern.Pattern
+use pattern.text_of
+
+/// What stands before, between and after the separators in a text: one part more than there are
+/// separators.
+pub struct Split[P] { rest: Option[&Str], separator: P }
+
+impl[P: Pattern] Split[P] {
+    /// `separator` is of one character at least.
+    pub fn new(text: &Str, separator: P) -> Split[P] {
+        Split(rest: Some(text), separator: separator.move())
+    }
+}
+
+impl[P: Pattern] Iterator for Split[P] {
+    type Item = &Str
+
+    fn next(self: &mut Self) -> Option[&Str] {
+        let rest = match self.rest {
+            Some(rest) => rest,
+            None => return None,
+        }
+        mut room = [0_u8, 0, 0, 0]
+        match rest.split_once(text_of(&self.separator.wanted(), &mut room)) {
+            Some((before, after)) => {
+                self.rest = Some(after)
+                Some(before)
+            },
+            None => {
+                self.rest = None
+                Some(rest)
+            },
+        }
+    }
+}
+
+/// What stands between white space in a text, none of them empty.
+pub struct Words { rest: &Str }
+
+impl Words {
+    pub fn new(text: &Str) -> Words { Words(rest: text.trim_start()) }
+}
+
+impl Iterator for Words {
+    type Item = &Str
+
+    fn next(self: &mut Self) -> Option[&Str] {
+        if self.rest.is_empty() {
+            return None
+        }
+        let end = self.rest.find_where(|c| c.is_whitespace()) else self.rest.len()
+        let word = &self.rest[0..end]
+        self.rest = self.rest[end..self.rest.len()].trim_start()
+        Some(word)
+    }
+}
+
+/// The lines of a text without their ends.
+pub struct Lines { rest: &Str }
+
+impl Lines {
+    pub fn new(text: &Str) -> Lines { Lines(rest: text) }
+}
+
+impl Iterator for Lines {
+    type Item = &Str
+
+    fn next(self: &mut Self) -> Option[&Str] {
+        if self.rest.is_empty() {
+            return None
+        }
+        match self.rest.split_once('\n') {
+            Some((before, after)) => {
+                self.rest = after
+                Some(before.strip_suffix('\r') else before)
+            },
+            None => {
+                let line = self.rest
+                self.rest = &line[line.len()..line.len()]
+                Some(line)
+            },
+        }
+    }
+}

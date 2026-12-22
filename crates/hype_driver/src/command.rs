@@ -1,4 +1,5 @@
 use std::ffi::OsString;
+use std::num::NonZero;
 use std::path::PathBuf;
 
 use hype_target::Target;
@@ -37,6 +38,14 @@ pub(crate) enum Command {
         /// The program's own arguments, after its name.
         args: Vec<OsString>,
     },
+    /// Run a package's tests on this machine.
+    Test {
+        package: PathBuf,
+        /// What the name of each test to run holds: every test where nothing is given.
+        only: Option<String>,
+        /// How many run at once: as many as the machine has processors where none is given.
+        jobs: Option<NonZero<usize>>,
+    },
     Help,
 }
 
@@ -46,6 +55,8 @@ struct Arguments {
     package: Option<PathBuf>,
     target: Option<Target>,
     output: Option<PathBuf>,
+    only: Option<String>,
+    jobs: Option<NonZero<usize>>,
     /// What follows `--`.
     args: Vec<OsString>,
 }
@@ -59,6 +70,7 @@ Commands:
   interpret    Run a package's program in the compiler
   build        Compile a package's program to an executable
   run          Build a package's program for this machine and run it
+  test         Run a package's tests on this machine
   help         Print this text
 
 Options of check, interpret and build:
@@ -68,6 +80,12 @@ Options of check, interpret and build:
 Options of build:
   --output <path>         Where the executable is written: build/<target>/<package> in the
                           package where none is named
+
+Options of test:
+  --only <text>           The tests to run: those whose name, as world.map.reads_a_row, holds
+                          the text
+  --jobs <count>          How many run at once: as many as this machine has processors where
+                          no count is given
 
 What follows `--` goes to the program that interpret or run starts.
 
@@ -82,10 +100,20 @@ A package is a folder with a `package.hype` and a `src`: the current folder wher
             .iter()
             .any(|command| name == *command);
         let takes_output = name == "build";
+        let is_test = name == "test";
         let takes_args = name == "interpret" || name == "run";
-        let is_command = ["check", "interpret", "build", "run", "help", "--help", "-h"]
-            .iter()
-            .any(|command| name == *command);
+        let is_command = [
+            "check",
+            "interpret",
+            "build",
+            "run",
+            "test",
+            "help",
+            "--help",
+            "-h",
+        ]
+        .iter()
+        .any(|command| name == *command);
         if !is_command {
             return Err(UsageError::UnknownCommand(name));
         }
@@ -107,15 +135,28 @@ A package is a folder with a `package.hype` and a `src`: the current folder wher
             let option = match argument.to_str() {
                 Some("--target") if takes_target => "--target",
                 Some("--output") if takes_output => "--output",
+                Some("--only") if is_test => "--only",
+                Some("--jobs") if is_test => "--jobs",
                 _ => return Err(UsageError::UnknownOption(argument)),
             };
             let value = args.next().ok_or(UsageError::NoValue { option })?;
-            let is_repeated = if option == "--target" {
-                let target = value.to_str().and_then(Target::from_name);
-                let target = target.ok_or(UsageError::UnknownTarget(value))?;
-                arguments.target.replace(target).is_some()
-            } else {
-                arguments.output.replace(PathBuf::from(value)).is_some()
+            let is_repeated = match option {
+                "--target" => {
+                    let target = value.to_str().and_then(Target::from_name);
+                    let target = target.ok_or(UsageError::UnknownTarget(value))?;
+                    arguments.target.replace(target).is_some()
+                }
+                "--output" => arguments.output.replace(PathBuf::from(value)).is_some(),
+                "--only" => {
+                    // A test's name is UTF-8, so no other text is in one.
+                    let text = value.into_string().map_err(UsageError::NoSuchTest)?;
+                    arguments.only.replace(text).is_some()
+                }
+                _ => {
+                    let count = value.to_str().and_then(|count| count.parse().ok());
+                    let count = count.ok_or(UsageError::NoCount(value))?;
+                    arguments.jobs.replace(count).is_some()
+                }
             };
             if is_repeated {
                 return Err(UsageError::RepeatedOption { option });
@@ -126,6 +167,8 @@ A package is a folder with a `package.hype` and a `src`: the current folder wher
             package,
             target,
             output,
+            only,
+            jobs,
             args,
         } = arguments;
         let package = package.unwrap_or_else(|| PathBuf::from("."));
@@ -142,6 +185,11 @@ A package is a folder with a `package.hype` and a `src`: the current folder wher
                 output,
             },
             Some("run") => Self::Run { package, args },
+            Some("test") => Self::Test {
+                package,
+                only,
+                jobs,
+            },
             _ => Self::Help,
         })
     }
@@ -244,6 +292,45 @@ mod tests {
         }
         for help in ["help", "--help", "-h"] {
             assert_eq!(parse(&[help]), Ok(Command::Help));
+        }
+    }
+
+    #[test]
+    fn a_run_of_tests_names_them_and_how_many_at_once() {
+        let test = |package: &str, only: Option<&str>, jobs| {
+            Ok(Command::Test {
+                package: PathBuf::from(package),
+                only: only.map(String::from),
+                jobs: NonZero::new(jobs),
+            })
+        };
+        assert_eq!(parse(&["test"]), test(".", None, 0));
+        assert_eq!(
+            parse(&["test", "--only", "map.", "pong", "--jobs", "1"]),
+            test("pong", Some("map."), 1)
+        );
+        assert_eq!(parse(&["test", "--only", ""]), test(".", Some(""), 0));
+        for count in ["0", "-1", "two", ""] {
+            assert_eq!(
+                parse(&["test", "--jobs", count]),
+                Err(UsageError::NoCount(OsString::from(count)))
+            );
+        }
+        for option in ["--only", "--jobs"] {
+            assert_eq!(
+                parse(&["run", option, "1"]),
+                Err(UsageError::UnknownOption(OsString::from(option)))
+            );
+            assert_eq!(
+                parse(&["test", option, "1", option, "2"]),
+                Err(UsageError::RepeatedOption { option })
+            );
+        }
+        for option in ["--target", "--output", "--"] {
+            assert_eq!(
+                parse(&["test", option, "a"]),
+                Err(UsageError::UnknownOption(OsString::from(option)))
+            );
         }
     }
 

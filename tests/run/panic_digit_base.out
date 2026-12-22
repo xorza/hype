@@ -1,0 +1,3 @@
+--- stderr
+std/src/character.hype:39:9: panic: assertion failed
+--- status 101

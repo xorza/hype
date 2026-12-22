@@ -10,8 +10,10 @@ pub enum PanicKind {
     NotChar,
     /// An index of an array or a slice past its last value.
     IndexOutOfBounds,
-    /// A range of an array or a slice that ends past its last value, or before it starts.
+    /// A range of an array, a slice or a text that ends past its last value, or before it starts.
     RangeOutOfBounds,
+    /// A range of a text that starts or ends inside a character.
+    InsideCharacter,
     /// The heap had no more memory to give.
     OutOfMemory,
     /// A call of the library's `assert` with `false`.
@@ -29,6 +31,7 @@ impl fmt::Display for PanicKind {
             Self::NotChar => "number is not a character",
             Self::IndexOutOfBounds => "index out of bounds",
             Self::RangeOutOfBounds => "slice bounds out of range",
+            Self::InsideCharacter => "not at a character's edge",
             Self::OutOfMemory => "memory allocation failed",
             Self::Assertion => "assertion failed",
             Self::Message => "",

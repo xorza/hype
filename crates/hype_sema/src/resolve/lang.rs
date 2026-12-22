@@ -11,6 +11,7 @@ use crate::program::builtin::Builtin;
 use crate::program::def::{DefId, DefKind};
 use crate::program::error::{LangUse, SemaError};
 use crate::program::generic_param::GenericKind;
+use crate::program::impl_block::Owner;
 use crate::program::lang::{LangItem, LangMarker, LangTy};
 use crate::program::lang_operator::LangOperator;
 use crate::program::reported::Reported;
@@ -64,6 +65,18 @@ impl Resolver<'_> {
         )
     }
 
+    /// Reads the declaration of the library's `drop_in_place`, where it has one: whether it has
+    /// decides where a table's functions stand, so it is known before the first body, which a
+    /// `comptime` value may run while others are read.
+    pub(crate) fn drop_in_place(&mut self) {
+        let name = self.program.symbols.intern("drop_in_place");
+        let owner = Owner::Ptr(Mutability::Mutable);
+        if let Some(&def) = self.program.methods.get(&(owner, name)) {
+            // An error in it is reported.
+            let _reported = self.signature(def);
+        }
+    }
+
     /// Reports each lang item of another shape than the compiler's, once its variants are
     /// read. An error where one is, or is read with an error of its own: the compiler calls
     /// and builds each as it states it, so no body means anything beside such a library.
@@ -97,6 +110,13 @@ impl Resolver<'_> {
                         let params = [LangTy::Ref(Mutability::Shared, &SHOWN)];
                         self.is_plain_fn(def, signature, &params, LangTy::Unit)
                     }
+                    LangItem::AssertEqAt => self.is_assert_eq_at(def, signature),
+                    LangItem::IsTest => {
+                        let params = [LangTy::Ref(Mutability::Shared, &LangTy::Str)];
+                        self.is_plain_fn(def, signature, &params, LangTy::Bool)
+                    }
+                    LangItem::ParseNumber => self.is_parse_number(def, signature),
+                    LangItem::NoTest => self.is_plain_fn(def, signature, &[], LangTy::Unit),
                     LangItem::RuntimePanic => {
                         let params = [LangTy::Ref(Mutability::Shared, &LangTy::Str)];
                         self.is_plain_fn(def, signature, &params, LangTy::Unit)
@@ -121,11 +141,17 @@ impl Resolver<'_> {
                 Err(reported) => shapes = Err(reported),
             }
         }
-        // What a number is shown by, which has the trait with no impl.
-        if let Some(show) = self.program.lang.get(LangItem::Show) {
-            let at = self.program.def_location(show);
-            if let Err(reported) = self.lang_def(LangItem::ShowPiece, LangUse::Show, at) {
-                shapes = Err(reported);
+        // What a number is shown and read by, which has the traits with no impl.
+        for (given, needed, by) in [
+            (LangItem::Show, LangItem::ShowPiece, LangUse::Show),
+            (LangItem::Parse, LangItem::ParseError, LangUse::Parse),
+            (LangItem::Parse, LangItem::ParseNumber, LangUse::Parse),
+        ] {
+            if let Some(given) = self.program.lang.get(given) {
+                let at = self.program.def_location(given);
+                if let Err(reported) = self.lang_def(needed, by, at) {
+                    shapes = Err(reported);
+                }
             }
         }
         shapes
@@ -263,6 +289,33 @@ impl Resolver<'_> {
             && signature.safety == Safety::Safe
             && is_of_box
             && lent(signature.ret).is_some_and(|ty| is_param(ty, 0) && program.is_unsized(ty))
+    }
+
+    /// Whether `def`, of `signature`, is a safe function of one type that takes a text and two
+    /// values of the type, and returns nothing. What it asks of the type is asked of whoever
+    /// calls `assert_eq`, whose declaration is held to that.
+    fn is_assert_eq_at(&self, def: DefId, signature: Signature) -> bool {
+        let program = &*self.program;
+        let is = |ty, shape| program.is_lang_ty(LangItem::AssertEqAt, ty, shape);
+        let text = LangTy::Ref(Mutability::Shared, &LangTy::Str);
+        program.generics[def].len() == 1
+            && signature.safety == Safety::Safe
+            && matches!(program.ty_lists[signature.params], [place, left, right]
+                if is(place, text) && is(left, LangTy::Param(0)) && right == left)
+            && is(signature.ret, LangTy::Unit)
+    }
+
+    /// Whether `def`, of `signature`, is a safe function of one type that takes a text and
+    /// gives a value of the type or a `ParseError`.
+    fn is_parse_number(&self, def: DefId, signature: Signature) -> bool {
+        const ERROR: LangTy = LangTy::Item(LangItem::ParseError);
+        let program = &*self.program;
+        let is = |ty, shape| program.is_lang_ty(LangItem::ParseNumber, ty, shape);
+        program.generics[def].len() == 1
+            && signature.safety == Safety::Safe
+            && matches!(program.ty_lists[signature.params], [text]
+                if is(text, LangTy::Ref(Mutability::Shared, &LangTy::Str)))
+            && is(signature.ret, LangTy::Result(&LangTy::Param(0), &ERROR))
     }
 
     /// Whether `def`, of `signature`, is a safe function of no generic parameter that takes

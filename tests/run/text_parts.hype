@@ -1,0 +1,34 @@
+//- package
+name = "corpus.text_parts"
+unsafe = true
+dependencies = (std: (path: "../library/std"))
+//- main
+// Parts of a text, by its bytes: from and to each place where a character starts, and the end.
+use std.out.Out
+use std.out.print
+
+struct Token { text: &Str }
+
+fn middle(text: &Str) -> &Str { &text[1..text.len() - 1] }
+
+comptime NAME_LEN = middle("[name]").len()
+
+fn shown(text: &Str) uses impl Out { print("[${text}] ${text.len()}") }
+
+fn main() uses impl Out {
+    // Characters of one byte, two, three and four: they start at 0, 1, 3 and 6, and end at 10.
+    let text = "aé€😀"
+    let edges = [0_usize, 1, 3, 6, 10]
+    for from in 0..edges.len() {
+        for to in from..edges.len() {
+            shown(&text[edges[from]..edges[to]])
+        }
+    }
+    shown(&""[0..0])
+    // A part of a part, and of a text a field refers to.
+    let token = Token(text: middle("(call)"))
+    shown(token.text)
+    shown(&token.text[1..3])
+    shown(&(&token.text[1..4])[1..3])
+    print(NAME_LEN)
+}

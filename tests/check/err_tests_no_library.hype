@@ -1,0 +1,6 @@
+// A test with no library that says which test is run.
+@test
+fn works() { }
+
+@test
+fn works_too() { }

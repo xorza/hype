@@ -84,6 +84,9 @@ pub enum Intrinsic {
     Panic,
     /// `fn assert(holds: bool)`: panics where it is called and `holds` is false.
     Assert,
+    /// `fn assert_eq[T: Eq + Show](left: T, right: T)`: panics where it is called and the two
+    /// are not equal. The library's `@lang(assert_eq_at)`, given the place, compares them.
+    AssertEq,
     /// `fn panic_text(text: &Str)`: a part of what a panic prints, on the standard error.
     PanicText,
     /// `fn panic_end() -> Never`: ends the line `panic_text` wrote, and the program.
@@ -108,6 +111,7 @@ impl Intrinsic {
             (None, "out_of_memory") => Self::OutOfMemory,
             (None, "panic") => Self::Panic,
             (None, "assert") => Self::Assert,
+            (None, "assert_eq") => Self::AssertEq,
             (None, "panic_text") => Self::PanicText,
             (None, "panic_end") => Self::PanicEnd,
             (None, "from_address") => Self::FromAddress,
@@ -169,6 +173,7 @@ impl Intrinsic {
             Self::OutOfMemory => "fn out_of_memory() -> Never",
             Self::Panic => "fn panic(message: Fmt) -> Never",
             Self::Assert => "fn assert(holds: bool)",
+            Self::AssertEq => "fn assert_eq[T: Eq + Show](left: T, right: T)",
             Self::PanicText => "fn panic_text(text: &Str)",
             Self::PanicEnd => "fn panic_end() -> Never",
         }
@@ -184,12 +189,17 @@ impl Intrinsic {
         }
     }
 
-    /// Whether a call of it stays a call, which the interpreter and the backend each answer
-    /// in their own way: the others are lowered to what they compute where they are called.
+    /// Whether a call of it stays a call: of `assert_eq_at` for `assert_eq`, and else one the
+    /// interpreter and the backend each answer in their own way. The others are lowered to what they compute where they are called.
     pub(crate) const fn is_call(self) -> bool {
         matches!(
             self,
-            Self::Syscall | Self::HeapAlloc | Self::HeapFree | Self::StartData | Self::PanicText
+            Self::Syscall
+                | Self::HeapAlloc
+                | Self::HeapFree
+                | Self::StartData
+                | Self::AssertEq
+                | Self::PanicText
         )
     }
 }
@@ -260,6 +270,7 @@ mod tests {
         for (name, intrinsic) in [
             ("panic", Intrinsic::Panic),
             ("assert", Intrinsic::Assert),
+            ("assert_eq", Intrinsic::AssertEq),
             ("panic_text", Intrinsic::PanicText),
             ("panic_end", Intrinsic::PanicEnd),
         ] {

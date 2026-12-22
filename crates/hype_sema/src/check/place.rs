@@ -367,7 +367,7 @@ impl Checker<'_> {
     }
 
     /// `base[index]` or `base[start..end]`, where `base` is a value: a value of an array or
-    /// a slice, through every reference, or a slice of it, and on a type of the program what
+    /// a slice, through every reference, or a slice of it, a part of a `Str`, and on a type of the program what
     /// its `Index` gives. Where `base` names an item, the brackets are its generic
     /// arguments, which only a call or a dot takes yet.
     pub(super) fn index(&mut self, base: NodeId, args: NodeList, node: NodeId) -> ExprId {
@@ -396,7 +396,13 @@ impl Checker<'_> {
         );
         let elem = match self.kind(ty) {
             TyKind::Array { elem, .. } | TyKind::Slice(elem) => elem,
+            // A part of a text is one.
+            TyKind::Str if is_range => ty,
             TyKind::Error => return self.error_expr(node),
+            TyKind::Str => {
+                self.names.error(SemaError::NotIndexable { ty, at });
+                return self.error_expr(node);
+            }
             // A range is no value yet.
             _ if !self.is_builtin_operand(ty) && is_range => return self.unsupported(node),
             _ if !self.is_builtin_operand(ty) => return self.index_trait(base, arg, node),
@@ -413,7 +419,11 @@ impl Checker<'_> {
         {
             let start = self.expr(lhs, Expect::Type(usize));
             let end = self.expr(rhs, Expect::Type(usize));
-            let slice = self.names.intern(TyKind::Slice(elem));
+            let slice = if elem == ty {
+                ty
+            } else {
+                self.names.intern(TyKind::Slice(elem))
+            };
             return self.push(Expr::Slice { base, start, end }, slice, node);
         }
         let index = self.expr(arg, Expect::Type(usize));

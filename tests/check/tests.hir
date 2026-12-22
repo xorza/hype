@@ -1,0 +1,23 @@
+main.<SystemClock as Clock>.now(self: &mut SystemClock) -> i64
+  Block: i64
+    value: Literal 1: i64
+main.returns_nothing() -> ()
+  Block: ()
+main.has_other_markers() -> ()
+  Block: ()
+main.uses_an_effect(Clock: &impl Clock) -> ()
+  Block: ()
+    Let _now: i64
+      Call Clock.now[impl Clock]: i64
+        Implementation: &mut impl Clock
+          Binding Clock: &impl Clock
+main.calls_one() -> ()
+  Block: ()
+    value: Call returns_nothing: ()
+fmt.is_test(name: &Str) -> bool
+  Block: bool
+    value: Literal true: bool
+fmt.no_test() -> ()
+  Block: ()
+lib/main.of_a_dependency() -> ()
+  Block: ()

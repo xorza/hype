@@ -1,36 +1,45 @@
-src/main.hype:41:6: error: this impl of `Eq` fits a number or a `bool`, which has the trait of each operator it takes from the language
+src/main.hype:55:6: error: this impl of `Eq` fits a number or a `bool`, which has the trait from the language
 impl Eq for u7 { fn eq(self: &Self, other: &Self) -> bool { true } }
      ^^
-src/main.hype:42:9: error: this impl of `Mul[T]` fits a number or a `bool`, which has the trait of each operator it takes from the language
+src/main.hype:56:9: error: this impl of `Mul[T]` fits a number or a `bool`, which has the trait from the language
 impl[T] Mul[T] for T {
         ^^^^^^
-src/main.hype:68:5: error: `f32` does not implement `Ord`
+src/main.hype:60:6: error: this impl of `Parse` fits a number or a `bool`, which has the trait from the language
+impl Parse for f64 {
+     ^^^^^
+src/main.hype:90:5: error: `f32` does not implement `Ord`
     ordered(1.0_f32)
     ^^^^^^^^^^^^^^^^
-src/main.hype:61:15: note: required by this bound
+src/main.hype:83:15: note: required by this bound
 fn ordered[T: Ord](x: T) { }
               ^^^
-src/main.hype:69:5: error: `bool` does not implement `Ord`
+src/main.hype:91:5: error: `bool` does not implement `Ord`
     ordered(true)
     ^^^^^^^^^^^^^
-src/main.hype:61:15: note: required by this bound
+src/main.hype:83:15: note: required by this bound
 fn ordered[T: Ord](x: T) { }
               ^^^
-src/main.hype:71:5: error: `u32` does not implement `Neg`
+src/main.hype:93:5: error: `u32` does not implement `Neg`
     negated(1_u32)
     ^^^^^^^^^^^^^^
-src/main.hype:62:15: note: required by this bound
+src/main.hype:84:15: note: required by this bound
 fn negated[T: Neg](x: T) { }
               ^^^
-src/main.hype:74:5: error: `i32` does not implement `Mul[i64]`
+src/main.hype:96:5: error: `i32` does not implement `Mul[i64]`
     multiplied(2_i32, 3_i64)
     ^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:63:18: note: required by this bound
+src/main.hype:85:18: note: required by this bound
 fn multiplied[T: Mul[U], U](x: T, y: U) { }
                  ^^^^^^
-src/main.hype:78:5: error: `f32` does not implement `Rem[f32]`
+src/main.hype:100:5: error: `f32` does not implement `Rem[f32]`
     divided(1.0_f32)
     ^^^^^^^^^^^^^^^^
-src/main.hype:64:15: note: required by this bound
+src/main.hype:86:15: note: required by this bound
 fn divided[T: Rem[T]](x: T) { }
               ^^^^^^
+src/main.hype:101:35: error: expected `Result[i32, Vec2]`, found `Result[i32, ParseError]`
+    let read: Result[i32, Vec2] = i32.parse("1")
+                                  ^^^^^^^^^^^^^^
+src/main.hype:103:23: error: `char` has no method `parse`
+    let letter = char.parse("a")
+                      ^^^^^

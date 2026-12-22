@@ -52,3 +52,15 @@ struct Itself { cells: Array[Itself, 2] }
 src/main.hype:44:28: error: the compiler does not check this yet
     let a: Array[u8, 64] = Array.filled(0)
                            ^^^^^^^^^^^^
+src/main.hype:48:16: error: `Str` is no array or slice, and has no values to index
+    let byte = text[0]
+               ^^^^^^^
+src/main.hype:49:16: error: this is a value of an array, and what is not copyable is not moved out of one
+    let part = text[0..1]
+               ^^^^^^^^^^
+src/main.hype:50:24: error: this is behind a `&`, and only a `&mut` changes what it refers to
+    let changed = &mut text[0..1]
+                       ^^^^^^^^^^
+src/main.hype:51:41: error: expected `usize`, found `i32`
+    let at_a_number_with_a_sign = &text[0_i32..1]
+                                        ^^^^^

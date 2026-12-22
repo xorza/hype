@@ -800,6 +800,15 @@ impl Program {
             args: assoc.args,
         };
         if self.has_builtin(goal) {
+            if self.lang.get(LangItem::Parse) == Some(trait_def) {
+                let def = self.lang.get(LangItem::ParseError);
+                return self
+                    .types
+                    .intern(def.map_or(TyKind::Error, |def| TyKind::Adt {
+                        def,
+                        args: Self::NO_ARGS,
+                    }));
+            }
             // The one associated type of an operator's trait is what it gives, of the type of
             // its operands.
             return self.self_arg(goal);

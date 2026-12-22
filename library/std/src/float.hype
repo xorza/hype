@@ -2,7 +2,10 @@
 //! asked. By whole numbers of any size, as Steele and White's and Dragon4 do
 //! ([How to Print Floating-Point Numbers Accurately](https://dl.acm.org/doi/10.1145/93542.93559)).
 
+use big.Big
 use fmt.Writer
+use panic.assert
+use panic.assert_eq
 use marker.Copy
 
 /// A float taken apart: `mantissa * 2^exponent`, or no number.
@@ -27,6 +30,18 @@ pub fn of_f64(value: f64) -> Parts {
     let at: *f64 = &value
     let bits: *u64 = at.cast()
     parts(unsafe { bits.read() }, 52, 11)
+}
+
+pub fn f32_of(bits: u32) -> f32 {
+    let at: *u32 = &bits
+    let value: *f32 = at.cast()
+    unsafe { value.read() }
+}
+
+pub fn f64_of(bits: u64) -> f64 {
+    let at: *u64 = &bits
+    let value: *f64 = at.cast()
+    unsafe { value.read() }
 }
 
 /// The float whose bits are its sign, `exponent_bits` and `fraction_bits`, the first highest.
@@ -57,150 +72,25 @@ comptime ZERO_WORDS = [
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 ]
 
-/// A whole number below `2^1280`, which every product here is: the largest float is below
+/// A whole number of the 1280 bits every product here is below: the largest float is below
 /// `2^1024`, and the smallest is `2^-1074`, each times a digit and a mantissa at most.
-struct Big { words: Array[u32, 40], len: usize }
-
-impl Copy for Big { }
-
-impl Big {
-    fn new(value: u64) -> Big {
-        mut big = Big(words: ZERO_WORDS, len: 2)
-        big.words[0] = u32.wrapping_from(value)
-        big.words[1] = u32.from(value >> 32)
-        big.trim()
-        big
-    }
-
-    /// Leaves no zero above its highest word.
-    fn trim(self: &mut Self) {
-        while self.len > 0 && self.words[self.len - 1] == 0 {
-            self.len -= 1
-        }
-    }
-
-    fn is_zero(self: &Self) -> bool { self.len == 0 }
-
-    fn multiply(self: &mut Self, by: u32) {
-        mut carry = 0_u64
-        for at in 0..self.len {
-            carry += u64.from(self.words[at]) * u64.from(by)
-            self.words[at] = u32.wrapping_from(carry)
-            carry = carry >> 32
-        }
-        if carry > 0 {
-            self.words[self.len] = u32.from(carry)
-            self.len += 1
-        }
-    }
-
-    fn multiply_pow10(self: &mut Self, power: i64) {
-        mut rest = power
-        while rest >= 9 {
-            self.multiply(1_000_000_000)
-            rest -= 9
-        }
-        while rest > 0 {
-            self.multiply(10)
-            rest -= 1
-        }
-    }
-
-    fn multiply_pow2(self: &mut Self, power: i64) {
-        let words = usize.from(power / 32)
-        if words > 0 && self.len > 0 {
-            mut at = self.len
-            while at > 0 {
-                at -= 1
-                self.words[at + words] = self.words[at]
-            }
-            for low in 0..words {
-                self.words[low] = 0
-            }
-            self.len += words
-        }
-        self.multiply(1_u32 << u32.from(power % 32))
-    }
-
-    /// Divides by `by`, and gives the remainder.
-    fn divide(self: &mut Self, by: u32) -> u32 {
-        mut rest = 0_u64
-        mut at = self.len
-        while at > 0 {
-            at -= 1
-            let part = rest << 32 | u64.from(self.words[at])
-            self.words[at] = u32.from(part / u64.from(by))
-            rest = part % u64.from(by)
-        }
-        self.trim()
-        u32.from(rest)
-    }
-
-    fn add(self: &mut Self, other: &Big) {
-        mut carry = 0_u64
-        mut at = 0_usize
-        while at < self.len || at < other.len || carry > 0 {
-            // A word past a number's highest is zero.
-            carry += u64.from(self.words[at]) + u64.from(other.words[at])
-            self.words[at] = u32.wrapping_from(carry)
-            carry = carry >> 32
-            at += 1
-        }
-        if at > self.len { self.len = at }
-    }
-
-    /// Takes away `other`, which is no larger.
-    fn subtract(self: &mut Self, other: &Big) {
-        mut borrow = 0_i64
-        for at in 0..self.len {
-            borrow += i64.from(self.words[at]) - i64.from(other.words[at])
-            self.words[at] = u32.wrapping_from(borrow)
-            borrow = borrow >> 32
-        }
-        self.trim()
-    }
-
-    /// Below zero where it is less than `other`, zero where they are equal, and else above.
-    fn compare(self: &Self, other: &Big) -> i32 {
-        if self.len != other.len {
-            return if self.len < other.len { -1 } else { 1 }
-        }
-        mut at = self.len
-        while at > 0 {
-            at -= 1
-            if self.words[at] != other.words[at] {
-                return if self.words[at] < other.words[at] { -1 } else { 1 }
-            }
-        }
-        0
-    }
-
-    /// Takes away as many of `other` as it holds, 9 at most, and gives their number.
-    fn take_digit(self: &mut Self, other: &Big) -> u8 {
-        mut digit = 0_u8
-        while self.compare(other) >= 0 {
-            self.subtract(other)
-            digit += 1
-        }
-        digit
-    }
-}
+fn wide(value: u64) -> Big[40] { Big.new(ZERO_WORDS, value) }
 
 /// The digits of a number, `0.d1d2d3 * 10^point`.
 struct Digits { bytes: Array[u8, 20], len: usize, point: i64 }
 
 impl Digits {
     /// The fewest digits that read back as `of`, which is above zero, the nearest to it of
-    /// those, and of two as near the one whose last digit is even: every number nearer to it than to the floats beside it reads as it, and one
-    /// halfway where its mantissa is even.
+    /// those, and of two as near the one whose last digit is even: every number nearer to it than
+    /// to the floats beside it reads as it, and one halfway where its mantissa is even.
     fn shortest(of: &Parts) -> Digits {
         // In quarters, the half ways to the floats beside it are whole.
         let exponent = of.exponent - 2
         let is_even = of.mantissa & 1 == 0
-        mut value = Big.new(of.mantissa * 4)
-        mut below = Big.new(if of.is_near_below { 1 } else { 2 })
-        mut above = Big.new(2)
-        mut unit = Big.new(1)
+        mut value = wide(of.mantissa * 4)
+        mut below = wide(if of.is_near_below { 1 } else { 2 })
+        mut above = wide(2)
+        mut unit = wide(1)
 
         mut point = estimate(of.mantissa * 4 + 2, exponent)
         if exponent < 0 {
@@ -269,7 +159,7 @@ impl Digits {
 }
 
 /// Whether `value + above` is past `unit`, or is it where `is_even`.
-fn reaches(value: &Big, above: &Big, unit: &Big, is_even: bool) -> bool {
+fn reaches(value: &Big[40], above: &Big[40], unit: &Big[40], is_even: bool) -> bool {
     mut sum = *value
     sum.add(above)
     let order = sum.compare(unit)
@@ -287,7 +177,6 @@ fn estimate(mantissa: u64, exponent: i64) -> i64 {
     // `2^32 * log10(2)`, rounded down.
     (bits + exponent) * 1_292_913_986 >> 32
 }
-
 
 /// Writes the fewest digits that read back as `of`, at the right of `width`: with a point, or
 /// with an exponent where it is below `1e-5` or from `1e16` on.
@@ -350,7 +239,7 @@ pub fn show_fixed(of: Parts, precision: usize, width: usize, out: &mut Writer) {
     mut split = Split.new(&of)
     let rounding = split.rounding(precision)
     match rounding {
-        Rounding.Whole => split.whole.add(&Big.new(1)),
+        Rounding.Whole => split.whole.add(&wide(1)),
         Rounding.Down | Rounding.Digit(at: _) => {},
     }
 
@@ -395,13 +284,13 @@ enum Rounding {
 }
 
 /// A number as its whole part and `rest / unit`, which is below one.
-struct Split { whole: Big, rest: Big, unit: Big }
+struct Split { whole: Big[40], rest: Big[40], unit: Big[40] }
 
 impl Split {
     fn new(of: &Parts) -> Split {
-        mut whole = Big.new(of.mantissa)
-        mut rest = Big.new(0)
-        mut unit = Big.new(1)
+        mut whole = wide(of.mantissa)
+        mut rest = wide(0)
+        mut unit = wide(1)
         if of.exponent >= 0 {
             whole.multiply_pow2(of.exponent)
         } else {
@@ -409,8 +298,8 @@ impl Split {
             // The mantissa has 53 bits at most.
             let high = if shift < 64 { of.mantissa >> u64.from(shift) } else { 0 }
             let low = if shift < 64 { of.mantissa - (high << u64.from(shift)) } else { of.mantissa }
-            whole = Big.new(high)
-            rest = Big.new(low)
+            whole = wide(high)
+            rest = wide(low)
             unit.multiply_pow2(shift)
         }
         Split(whole: whole, rest: rest, unit: unit)
@@ -426,7 +315,7 @@ impl Split {
         mut left = Split(whole: self.whole, rest: self.rest, unit: self.unit)
         mut raised: Option[usize] = None
         // The whole part's last bit says of its last digit what this digit's would.
-        mut is_odd = self.whole.len > 0 && self.whole.words[0] & 1 == 1
+        mut is_odd = self.whole.is_odd()
         for nth in 0..precision {
             // No digit after it is but zero.
             if left.rest.is_zero() { return Rounding.Down }
@@ -507,4 +396,35 @@ fn put_zeros(count: usize, out: &mut Writer) {
     for _ in 0..count {
         out.put("0")
     }
+}
+
+@test
+fn a_float_is_taken_apart() {
+    // 1.5 is 1.1 in twos: its 23 and its 52 bits after the point.
+    let single = of_f32(1.5)
+    assert_eq(single.mantissa, 0xc00000)
+    assert_eq(single.exponent, -23)
+    assert(!single.is_near_below)
+    let double = of_f64(-1.5)
+    assert_eq(double.mantissa, 0x18000000000000)
+    assert_eq(double.exponent, -52)
+    assert(double.is_negative)
+    // A power of two has the float below at half the distance, but for the smallest that has
+    // its first bit, which those with none follow at the same.
+    assert(of_f64(1.0).is_near_below)
+    assert(!of_f64(2.2250738585072014e-308).is_near_below)
+    // The smallest of all.
+    let least = of_f64(5e-324)
+    assert_eq(least.mantissa, 1)
+    assert_eq(least.exponent, -1074)
+}
+
+@test
+fn an_estimate_is_the_power_of_ten_or_the_one_below() {
+    // 10^2 is past 99 and 10^3 past 100. 100 is taken for 2^7 = 128, whose power is 2.1.
+    assert_eq(estimate(1, 0), 0)
+    assert_eq(estimate(99, 0), 2)
+    assert_eq(estimate(100, 0), 2)
+    assert_eq(estimate(1000, 0), 3)
+    assert_eq(estimate(1, -1074), -324)
 }

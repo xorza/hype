@@ -1,0 +1,76 @@
+//- package
+name = "corpus.text_search"
+unsafe = true
+dependencies = (std: (path: "../library/std"))
+//- main
+// Where a text or a character is in a text, and what stands around it.
+use std.panic.assert
+use std.panic.assert_eq
+
+fn main() {
+    let text = "naïve, né 😀 né"
+    // n a ï v e , _ n é _ 😀 _ n é: at 0 1 2 4 5 6 7 8 9 11 12 16 17 18, and the end at 20.
+    assert_eq(text.len(), 20)
+    assert_eq(text.find('n'), Some(0))
+    assert_eq(text.rfind('n'), Some(17))
+    assert_eq(text.find('é'), Some(9))
+    assert_eq(text.rfind('é'), Some(18))
+    assert_eq(text.find('😀'), Some(12))
+    assert_eq(text.find('x'), None)
+    assert_eq(text.rfind('x'), None)
+    assert_eq(text.find("né"), Some(8))
+    assert_eq(text.rfind("né"), Some(17))
+    assert_eq(text.find("né "), Some(8))
+    assert_eq(text.rfind("né "), Some(8))
+    assert_eq(text.find("né!"), None)
+    assert_eq(text.find(text), Some(0))
+    assert_eq("ab".find("abc"), None)
+    assert_eq("".find('a'), None)
+    // Nothing is found at once, from either end.
+    assert_eq("ab".find(""), Some(0))
+    assert_eq("ab".rfind(""), Some(2))
+    assert_eq("".find(""), Some(0))
+
+    assert_eq(text.find_where(|c| c.is_whitespace()), Some(7))
+    assert_eq(text.find_where(|c| u32.from(c) > 0xffff), Some(12))
+    assert_eq(text.find_where(|c| c == 'x'), None)
+    let first = 'v'
+    assert_eq(text.find_where(|c| c == first), Some(4))
+
+    assert(text.contains("ïve"))
+    assert(text.contains('ï'))
+    assert(!text.contains("ive"))
+    assert(text.starts_with("naï"))
+    assert(text.starts_with('n'))
+    assert(!text.starts_with('a'))
+    assert(text.starts_with(""))
+    assert(text.ends_with("né"))
+    assert(text.ends_with('é'))
+    assert(!text.ends_with('n'))
+    assert(text.ends_with(""))
+    assert(!"é".ends_with("éé"))
+
+    assert_eq("--only".strip_prefix("--"), Some("only"))
+    assert_eq("--only".strip_prefix('-'), Some("-only"))
+    assert_eq("--only".strip_prefix("only"), None)
+    assert_eq("--only".strip_prefix("--only"), Some(""))
+    assert_eq("main.hype".strip_suffix(".hype"), Some("main"))
+    assert_eq("main.hype".strip_suffix('e'), Some("main.hyp"))
+    assert_eq("main.hype".strip_suffix("main"), None)
+    assert_eq("é".strip_suffix(""), Some("é"))
+
+    let bytes = "abc".as_bytes()
+    assert(bytes.get(0).is_some())
+    match bytes.get(2) {
+        Some(byte) => assert_eq(*byte, 0x63),
+        None => assert(false),
+    }
+    assert(bytes.get(3).is_none())
+    let numbers = [1_i32, 2, 3]
+    assert(numbers.as_slice().starts_with(&[1, 2]))
+    assert(!numbers.as_slice().starts_with(&[2]))
+    assert(!numbers.as_slice().starts_with(&[1, 2, 3, 4]))
+    assert(numbers.as_slice().ends_with(&[2, 3]))
+    assert(!numbers.as_slice().ends_with(&[2]))
+    assert(numbers.as_slice().ends_with(&numbers))
+}

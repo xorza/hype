@@ -1,0 +1,36 @@
+//- package
+name = "corpus.tests"
+dependencies = (lib: (path: "lib"))
+//- main
+// Every shape a test may have. Those of a dependency are checked as any function is.
+effect Clock { fn now(self: &mut Self) -> i64 }
+
+struct SystemClock {}
+
+@default
+impl Clock for SystemClock { fn now(self: &mut Self) -> i64 { 1 } }
+
+@test
+fn returns_nothing() { }
+
+@inline
+@test
+@cold
+pub fn has_other_markers() { }
+
+@test
+fn uses_an_effect() uses impl Clock { let _now = Clock.now() }
+
+// It is a function as any other.
+fn calls_one() { returns_nothing() }
+//- fmt
+@lang(is_test)
+fn is_test(name: &Str) -> bool { true }
+
+@lang(no_test)
+fn no_test() { }
+//- lib/package
+name = "corpus.lib"
+//- lib/main
+@test
+fn of_a_dependency() { }

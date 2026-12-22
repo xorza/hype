@@ -26,6 +26,10 @@ pub(crate) enum UsageError {
     },
     /// What follows `--target` and is no `<arch>-<os>` the compiler names.
     UnknownTarget(OsString),
+    /// What follows `--only` and is not UTF-8, as every test's name is.
+    NoSuchTest(OsString),
+    /// What follows `--jobs` and is no number from 1 on.
+    NoCount(OsString),
 }
 
 impl fmt::Display for UsageError {
@@ -40,6 +44,14 @@ impl fmt::Display for UsageError {
             Self::NoValue { option } => write!(f, "`{option}` names nothing"),
             Self::RepeatedOption { option } => write!(f, "`{option}` is given twice"),
             Self::UnknownTarget(target) => write!(f, "no target `{}`", target.display()),
+            Self::NoSuchTest(text) => write!(f, "no test's name holds `{}`", text.display()),
+            Self::NoCount(count) => {
+                write!(
+                    f,
+                    "`--jobs` takes a number from 1 on, not `{}`",
+                    count.display()
+                )
+            }
         }
     }
 }

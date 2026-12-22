@@ -1,0 +1,5 @@
+--- stderr
+src/main.hype:18:5: panic: not equal
+  left:  one
+  right: two
+--- status 101

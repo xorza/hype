@@ -3,13 +3,15 @@ name = "corpus.panic_comptime"
 unsafe = true
 dependencies = (std: (path: "../library/std"))
 //- main
-// The library's `panic` and `assert` while a value is computed: each is an error, with what
-// it says.
+// The library's `panic`, `assert` and `assert_eq` while a value is computed: each is an error,
+// with what it says.
 use std.panic.assert
+use std.panic.assert_eq
 use std.panic.panic
 
 comptime SIZE = size(3)
 comptime HELD = held(false)
+comptime SAME = same("one")
 
 fn size(n: usize) -> usize {
     if n > 2 { panic("no size ${n}") }
@@ -18,6 +20,11 @@ fn size(n: usize) -> usize {
 
 fn held(is_held: bool) -> usize {
     assert(is_held)
+    1
+}
+
+fn same(text: &Str) -> usize {
+    assert_eq(text, "two")
     1
 }
 

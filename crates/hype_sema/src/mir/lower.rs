@@ -831,13 +831,20 @@ impl<'a> Lowerer<'a> {
                     let dest = self.place_of(dest, expr);
                     self.push(dest, value, node);
                 } else {
+                    let mut def = callee;
+                    if intrinsic == Some(Intrinsic::AssertEq) {
+                        let at = self.program.lang.get(LangItem::AssertEqAt);
+                        def = at.expect("a library's `assert_eq` is declared with it");
+                        let place = self.panic_place(expr);
+                        self.operand_stack.insert(mark, place);
+                    }
                     let args = self.operands.intern(&self.operand_stack[mark..]);
                     self.operand_stack.truncate(mark);
                     let dest = self.place_of(dest, expr);
                     let next = self.block();
                     let call = Terminator::Call {
                         callee: Callee::Item {
-                            def: callee,
+                            def,
                             args: generics,
                         },
                         args,
@@ -1267,15 +1274,22 @@ impl<'a> Lowerer<'a> {
         self.enter(join);
     }
 
-    /// Ends the block with the panic that `call` is, with the `Fmt` `message`: a call of the
-    /// library's `panic_at`, which does not go on to `next`.
-    fn panic(&mut self, message: Operand, call: ExprId, next: BlockId) {
+    /// Where `call` is, as a line a panic there prints starts with it.
+    fn panic_place(&mut self, call: ExprId) -> Operand {
         let node = self.hir.nodes[call];
         let program = &mut *self.program;
         let place = program.node_location(self.file, node);
         let place = program.run_place(place).panicked();
         let place = Value::Str(program.symbols.intern(&place));
-        let place = Operand::Const(program.values.intern(place));
+        Operand::Const(program.values.intern(place))
+    }
+
+    /// Ends the block with the panic that `call` is, with the `Fmt` `message`: a call of the
+    /// library's `panic_at`, which does not go on to `next`.
+    fn panic(&mut self, message: Operand, call: ExprId, next: BlockId) {
+        let node = self.hir.nodes[call];
+        let place = self.panic_place(call);
+        let program = &mut *self.program;
         let panic_at = program.lang.get(LangItem::PanicAt);
         let never = program.types.intern(TyKind::Never);
         let args = self.operands.intern(&[place, message]);
@@ -1378,6 +1392,7 @@ impl<'a> Lowerer<'a> {
             | Intrinsic::HeapAlloc
             | Intrinsic::HeapFree
             | Intrinsic::StartData
+            | Intrinsic::AssertEq
             | Intrinsic::PanicText => {
                 unreachable!("a call stays one")
             }
@@ -2018,11 +2033,75 @@ impl<'a> Lowerer<'a> {
             Projection::Range { start, end } => {
                 self.check(BinOp::Le, start, end, PanicKind::RangeOutOfBounds, node);
                 self.check(BinOp::Le, end, len.local, PanicKind::RangeOutOfBounds, node);
+                if self.is_text(of) {
+                    for position in [start, end] {
+                        self.check_edge(of, position, len.local, node);
+                    }
+                }
             }
             Projection::Field(_) | Projection::VariantField { .. } | Projection::Deref => {
                 unreachable!("only an index or a range is checked")
             }
         }
+    }
+
+    fn is_text(&self, place: Place) -> bool {
+        let projection = &self.projections[place.projection];
+        let ty = Projection::ty_of(self.program, self.locals[place.local].ty, projection);
+        self.program.types[ty] == TyKind::Str
+    }
+
+    /// Checks that `position` of the text `of`, at most its length `len`, is where a character
+    /// starts or the text ends.
+    fn check_edge(&mut self, of: Place, position: LocalId, len: LocalId, node: NodeId) {
+        let [bool, byte_ty] =
+            [TyKind::Bool, TyKind::Int(IntType::U8)].map(|kind| self.interned(kind));
+        let [position_place, len] = [position, len].map(|local| Operand::Copy(Place::whole(local)));
+        // Each starts before the paths part, as each ends where they are one again.
+        let [is_end, high, cond] = [bool, byte_ty, bool].map(|ty| self.temp(ty, node));
+        let value = Rvalue::Binary {
+            op: BinOp::Eq,
+            lhs: position_place,
+            rhs: len,
+        };
+        self.push(is_end, value, node);
+        let (inside, next) = (self.block(), self.block());
+        let cases = self.cases.intern(&[Case {
+            value: 1,
+            target: next,
+        }]);
+        let switch = Terminator::Switch {
+            value: Operand::Copy(is_end),
+            cases,
+            otherwise: inside,
+        };
+        self.end(switch, node);
+
+        // Each byte of a character but the first is `10xxxxxx`.
+        self.enter(inside);
+        let [mask, more] = [0xc0, 0x80].map(|bits| {
+            let ty = IntType::U8;
+            Operand::Const(self.program.values.intern(Value::Int { ty, bits }))
+        });
+        let value = Rvalue::Binary {
+            op: BinOp::BitAnd,
+            lhs: Operand::Copy(self.part(of, Projection::Index(position))),
+            rhs: mask,
+        };
+        self.push(high, value, node);
+        let value = Rvalue::Binary {
+            op: BinOp::Ne,
+            lhs: Operand::Copy(high),
+            rhs: more,
+        };
+        self.push(cond, value, node);
+        let assert = Terminator::Assert {
+            cond: Operand::Copy(cond),
+            kind: PanicKind::InsideCharacter,
+            next,
+        };
+        self.end(assert, node);
+        self.enter(next);
     }
 
     /// Checks each index and range of a slice in `place` again, written at `node`: where code
@@ -2035,7 +2114,7 @@ impl<'a> Lowerer<'a> {
             let step = self.projections[place.projection][nth];
             let of = ty;
             ty = Projection::ty_of(self.program, of, &[step]);
-            let is_of_slice = matches!(self.program.types[of], TyKind::Slice(_));
+            let is_of_slice = matches!(self.program.types[of], TyKind::Slice(_) | TyKind::Str);
             if !is_of_slice || !matches!(step, Projection::Index(_) | Projection::Range { .. }) {
                 continue;
             }

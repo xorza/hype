@@ -55,6 +55,19 @@ fn label_of[T: Label](x: &T) uses impl Out {
     comptime if T.is_copy { print("copied") } else { print(x.label()) }
 }
 
+// A number's own functions through a parameter, but the one a bound names.
+trait Made { fn from(x: u8) -> Self }
+impl Made for u16 { fn from(x: u8) -> u16 { 7 } }
+fn made[T: Made](x: u8) uses impl Out {
+    comptime if T.is_number {
+        print(T.from(x))
+        print(T.wrapping_from(65_537_i32))
+    }
+}
+fn narrowed[T](x: i32) uses impl Out {
+    comptime if T.is_number { print(T.checked_from(x)) }
+}
+
 enum Shape { Dot, Circle { r: f32 } }
 fn variants[E]() uses impl Out {
     comptime for v in E.variants { print(v.name) }
@@ -81,6 +94,10 @@ fn main() uses impl Out {
     variants[Shape]()
     print(IS_I32)
     print(is_named[Vec2]("i32"))
+    made[u16](3)
+    narrowed[i8](127)
+    narrowed[i8](128)
+    narrowed[f32](2)
     members.all()
 }
 //- members
