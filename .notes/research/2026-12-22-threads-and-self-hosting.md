@@ -71,3 +71,14 @@ Tried with small programs, in the compiler as it is.
   been measured.
 - **Rust forms with no counterpart in Hype**, by count in the crates to port: about 800 iterator chains, 190 guards of
   a `match` arm, 170 `matches!`, 40 `while let`, and 128-bit integers in `hype_sema`'s `value`.
+
+## The heap of 64 pools
+
+On a high-end laptop CPU, Linux on x86-64, three runs each, a program of one thread with blocks of 24 bytes:
+
+| | one pool, no lock | 64 pools, a lock each |
+|---|---|---|
+| a block asked for and freed, 3 million times | 78 to 80 ms | 179 to 193 ms |
+| 3 lists of a million blocks, made and freed | 98 to 99 ms | 205 to 207 ms |
+
+So a call of `alloc` with its `free` went from 26 ns to 60 ns.

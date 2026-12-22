@@ -1,0 +1,118 @@
+//! The heap of a program with several threads: pools with a lock each, so that two threads seldom
+//! wait for one.
+
+use marker.Copy
+use mem.size_of
+use panic.assert
+use panic.assert_eq
+use panic.panic
+use platform.system
+use pool.PAGE
+use pool.Pages
+use pool.Pool
+use pool.RUN
+use pool.is_large
+
+/// How many pools there are, a power of two.
+pub comptime COUNT = 64_usize
+
+/// Every byte is zero where no pool has given a block yet.
+pub struct Pools[P] { slots: Array[Slot[P], 64] }
+
+/// A pool, once a call has made one, for whoever holds the lock.
+struct Slot[P] { lock: u64, is_started: bool, pool: Pool[P] }
+
+/// What `Pool.alloc` gives, of the pool `nth`, one that maps its pages with `pages` as all do.
+pub unsafe fn alloc[P: Pages + Copy](
+    pools: *mut Pools[P],
+    nth: usize,
+    pages: P,
+    size: usize,
+    align: usize,
+) -> Option[*mut u8] {
+    unsafe {
+        let slot = locked(pools, nth, pages)
+        let block = (*slot).pool.alloc(size, align)
+        system.unlock(&mut (*slot).lock)
+        block
+    }
+}
+
+/// Gives back what `alloc` gave, of the size and the alignment it was asked, to the pool it came
+/// from. Pages of their own came from none, and go through the pool `nth`.
+pub unsafe fn free[P: Pages + Copy](
+    pools: *mut Pools[P],
+    nth: usize,
+    pages: P,
+    pointer: *mut u8,
+    size: usize,
+    align: usize,
+) {
+    unsafe {
+        let owner = if is_large(size, align) { nth } else { mark_of(pointer) }
+        let slot = locked(pools, owner, pages)
+        (*slot).pool.free(pointer, size, align)
+        system.unlock(&mut (*slot).lock)
+    }
+}
+
+/// The slot `nth` once its lock is held, with a pool in it.
+unsafe fn locked[P: Pages + Copy](pools: *mut Pools[P], nth: usize, pages: P) -> *mut Slot[P] {
+    unsafe {
+        let slot: *mut Slot[P] = &mut (*pools).slots[nth]
+        system.lock(&mut (*slot).lock)
+        if !(*slot).is_started {
+            let pool: *mut Pool[P] = &mut (*slot).pool
+            pool.write(Pool.new(pages, nth))
+            (*slot).is_started = true
+        }
+        slot
+    }
+}
+
+/// The mark of the run a block is in, which starts at a multiple of `RUN`.
+unsafe fn mark_of(block: *mut u8) -> usize {
+    let head: *mut usize = unsafe { block.sub(block.address() & (RUN - 1)) }.cast()
+    unsafe { head.read() }
+}
+
+/// The system's pages.
+@derive(Copy)
+struct Mapped { }
+
+impl Pages for Mapped {
+    unsafe fn map(self: &mut Self, size: usize, align: usize) -> Option[*mut u8] {
+        unsafe { system.map(size, align) }
+    }
+
+    unsafe fn unmap(self: &mut Self, pointer: *mut u8, size: usize) {
+        unsafe { system.unmap(pointer, size) }
+    }
+}
+
+/// What `alloc` gives, where there is memory.
+unsafe fn given(pools: *mut Pools[Mapped], nth: usize, size: usize, align: usize) -> *mut u8 {
+    unsafe { alloc(pools, nth, Mapped(), size, align) } else panic("no memory")
+}
+
+@test
+fn a_block_goes_back_to_the_pool_it_came_from() {
+    unsafe {
+        let pages = system.map(65536, PAGE) else panic("no memory")
+        let pools: *mut Pools[Mapped] = pages.cast()
+        assert(size_of[Pools[Mapped]]() <= 65536)
+        let first = given(pools, 3, 24, 8)
+        let other = given(pools, 63, 24, 8)
+        assert_eq(mark_of(first), 3)
+        assert_eq(mark_of(other), 63)
+        // Given back by another than the one that asked, it is the next of its own pool.
+        free(pools, 63, Mapped(), first, 24, 8)
+        assert_eq(given(pools, 63, 24, 8).address(), other.address() + 32)
+        assert_eq(given(pools, 3, 24, 8).address(), first.address())
+        // Pages of its own go through a pool that has given nothing.
+        let large = given(pools, 3, 1, 4096)
+        free(pools, 7, Mapped(), large, 1, 4096)
+        assert(alloc(pools, 7, Mapped(), 1, 3).is_none())
+        system.unmap(pages, 65536)
+    }
+}

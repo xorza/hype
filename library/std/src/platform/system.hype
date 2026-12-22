@@ -3,6 +3,8 @@
 
 use fs.OpenMode
 use io_error.IoError
+use panic.assert_eq
+use panic.panic
 use platform.linux
 use platform.macos
 use platform.windows
@@ -13,8 +15,39 @@ use target.target
 /// The most bytes of a path, with a zero that ends it.
 comptime PATH_MAX = 4096_usize
 
-/// `size` bytes of new pages, readable and writable, or `None` where the system has none.
-pub unsafe fn map(size: usize) -> Option[*mut u8] {
+/// `size` bytes of new pages, zeros, readable and writable, or `None` where the system has none. They
+/// start at a multiple of `align`, a power of two from a page's 4096 to 65536.
+pub unsafe fn map(size: usize, align: usize) -> Option[*mut u8] {
+    unsafe {
+        let pages = match map_pages(size) {
+            Some(pages) => pages,
+            None => return None,
+        }
+        if pages.address() % align == 0 {
+            return Some(pages)
+        }
+        // More than is asked for, less what is before the first such start and after the end. The
+        // next to be mapped is most often below it, so aligned as it is.
+        unmap(pages, size)
+        let slack = align - 4096
+        let pages = match map_pages(size + slack) {
+            Some(pages) => pages,
+            None => return None,
+        }
+        let past = pages.address() % align
+        let before = if past == 0 { 0 } else { align - past }
+        if before > 0 {
+            unmap(pages, before)
+        }
+        if before < slack {
+            unmap(pages.add(before + size), slack - before)
+        }
+        Some(pages.add(before))
+    }
+}
+
+/// Pages at a multiple of 4096, and on Windows of 65536.
+unsafe fn map_pages(size: usize) -> Option[*mut u8] {
     comptime if target().os == Os.Windows {
         unsafe { windows.map(size) }
     } else if target().os == Os.Macos {
@@ -193,3 +226,22 @@ pub unsafe fn unlock(word: *mut u64) {
 /// The words, each zero but those the system wrote as it started the program.
 @intrinsic
 unsafe fn start_data() -> *mut usize
+
+@test
+fn pages_start_where_they_are_asked_to() {
+    unsafe {
+        // Two in a row with a page between, so one of them has to be moved.
+        let first = map(65536, 65536) else panic("no memory")
+        let between = map(4096, 4096) else panic("no memory")
+        let second = map(65536, 65536) else panic("no memory")
+        assert_eq(first.address() % 65536, 0)
+        assert_eq(second.address() % 65536, 0)
+        // Every byte is there, and zero.
+        assert_eq(second.read(), 0)
+        second.add(65535).write(7)
+        assert_eq(second.add(65535).read(), 7)
+        unmap(first, 65536)
+        unmap(between, 4096)
+        unmap(second, 65536)
+    }
+}

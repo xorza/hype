@@ -59,11 +59,6 @@ The compiler's own:
 - **Linux: `clone` in a few instructions of the backend's, an 8 MiB stack from `mmap` with a guard page, and the end
   told by `CLONE_CHILD_CLEARTID`**, as Zig does. macOS: `pthread_create`. Windows: `CreateThread`. The last two are given
   the address of an entry the backend writes by the system's calling convention.
-- **The heap becomes 64 pools, each with a lock of its own**, chosen by the address of the caller's stack, so threads
-  seldom meet. A block goes back to the pool it came from, which the head of its 64 KiB run names: runs are aligned to
-  their size. Refused: one lock over one pool, where every thread waits; a pool a thread with none, which needs what is a
-  thread's own and leaves a block with whoever frees it, so a producer and a consumer grow for ever. Cost: two atomic
-  operations a call, in programs of one thread too.
 - **A panic in any thread ends the program, and only the first one prints**, as `DESIGN.md` says a panic does.
 - **No pool of waiting threads.** Starting one takes about 15 µs in Rust on Linux. It is measured on each system in the
   last batch.
@@ -73,12 +68,9 @@ The compiler's own:
 Each batch ends green, its lines of `DESIGN.md` and of the `AGENTS.md` files with it. About 1,600 lines of Rust and 800
 of Hype, tests aside.
 
-- [ ] **4. The heap for several threads**, and the lock a panic takes. Before any thread starts, so none meets the
-  old heap. Tests: the pools over a test's own pages; a block back in the pool it came from. The time of `alloc` and
-  `free` before and after.
 - [ ] **5. Threads**: the start on each system, `Threads.run`, `join` and `each`. Tests: every case of `run/` agrees
   between the engines, as now; `join` nested ten deep; more items than processors; a million blocks freed by another
-  thread than the one that asked for them; a panic in a thread prints once, with status 101.
+  thread than the one that asked for them; a panic in a thread prints once, with status 101, which the lock a panic takes sees to.
 - [ ] **6. Measure and settle**: starting a thread on each system, `each` over work of 1 µs to 1 ms, the parser over the
   repository's files on one thread and on all.
 
@@ -94,4 +86,3 @@ one.
 
 - **A missing order between two threads shows seldom.** Every atomic operation is in sequential order, and the tests
   that share memory run many rounds. No tool that finds races reads our executables.
-- **Runs aligned to 64 KiB** take a larger mapping on Linux and macOS, whose edges go back. Batch 4 measures it.

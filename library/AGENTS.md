@@ -11,6 +11,11 @@ it, as Rust and Zig keep theirs. It moves out when packages are fetched.
   pages of its own for what is larger, as [mimalloc](https://github.com/microsoft/mimalloc) keeps small
   sizes. Its pages come from a trait, so it is tested in the interpreter as any code. Refused: one that
   joins freed neighbours, until a program measures a need.
+- **The heap is 64 such pools, each with a lock**, and a thread takes the one its stack's address says, so two
+  seldom meet. A block goes back to the pool it came from, which the start of its run names, so a thread that frees what
+  another asked for leaves nothing behind. Refused: one lock over one pool, where every thread waits; a pool a
+  thread, with no lock, which needs what is a thread's own and grows for ever between one that asks and one that
+  frees. Cost: two atomic operations a call, in a program of one thread too, and a block's room in each run.
 - **An `Arena` keeps where it is behind a pointer**, as it allocates through `&`.
 - **A lock is the system's: a futex, `os_unfair_lock`, an `SRWLOCK`**, each in 8 bytes that are zero where nobody
   holds it. Refused: `WaitOnAddress` on Windows, of another library than `kernel32.dll`; one lock of our own over

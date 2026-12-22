@@ -16,11 +16,12 @@ fn say(x: i64) uses impl Out {
     print(x)
 }
 
-// Pages of an allocator, the bytes of them mapped counted.
+// Pages of an allocator, the bytes of them mapped counted. A run is aligned to a page alone, the
+// most an allocator gives: no block's run is looked for.
 struct Counted[A] { alloc: A, mapped: usize }
 
 impl[A: Alloc] Pages for Counted[A] {
-    unsafe fn map(self: &mut Self, size: usize) -> Option[*mut u8] {
+    unsafe fn map(self: &mut Self, size: usize, align: usize) -> Option[*mut u8] {
         self.mapped += size
         Some(self.alloc.alloc(size, 4096))
     }
@@ -58,7 +59,7 @@ fn main(heap: Heap) uses impl Out {
 // Each size by the block it takes: 16 bytes at least, then each power of two to 2048, and
 // larger its own pages, as each alignment to 4096.
 fn pool(heap: &Heap) uses impl Out {
-    mut pool = Pool.new(Counted(alloc: heap, mapped: 0))
+    mut pool = Pool.new(Counted(alloc: heap, mapped: 0), 0)
     say(apart(&mut pool, 0, 1))
     say(apart(&mut pool, 16, 1))
     say(apart(&mut pool, 17, 1))

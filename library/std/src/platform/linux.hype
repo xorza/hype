@@ -4,6 +4,7 @@
 use fs.OpenMode
 use io_error.IoError
 use platform.atomic.atomic_compare_swap
+use platform.atomic.atomic_store
 use platform.atomic.atomic_swap
 use platform.posix
 use ptr.from_address
@@ -117,7 +118,8 @@ pub unsafe fn lock(word: *mut u64) {
 
 pub unsafe fn unlock(word: *mut u64) {
     unsafe {
-        if atomic_swap(word, 0) == 2 {
+        if atomic_compare_swap(word, 1, 0) != 1 {
+            atomic_store(word, 0)
             syscall(FUTEX, word.address(), FUTEX_WAKE, 1, 0, 0, 0).drop()
         }
     }

@@ -6,9 +6,9 @@ use panic.assert_eq
 
 /// What maps pages and unmaps them: a system, or a test.
 pub trait Pages {
-    /// `size` bytes, a multiple of 4096, at a multiple of 4096, or `None` where there are
-    /// no more.
-    unsafe fn map(self: &mut Self, size: usize) -> Option[*mut u8]
+    /// `size` bytes, a multiple of 4096, at a multiple of `align`, `PAGE` or `RUN`, or `None` where
+    /// there are no more.
+    unsafe fn map(self: &mut Self, size: usize, align: usize) -> Option[*mut u8]
 
     /// Gives back the pages `map` gave, of the size it was asked.
     unsafe fn unmap(self: &mut Self, pointer: *mut u8, size: usize)
@@ -17,8 +17,10 @@ pub trait Pages {
 /// The size of a page, and what the pool aligns to at most.
 pub comptime PAGE = 4096_usize
 
-/// The bytes of a run, which the blocks of one size are cut from.
-comptime RUN = 65536_usize
+/// The bytes of a run, which the blocks of one size are cut from, and what it is aligned to. Its
+/// first block is none: the pool's mark stands there, so whose a block is can be told by its
+/// address.
+pub comptime RUN = 65536_usize
 
 /// The smallest block, which holds the link to the next free one.
 comptime BLOCK_MIN = 16_usize
@@ -28,12 +30,16 @@ comptime BLOCK_MAX = 2048_usize
 
 /// The blocks of each size, `BLOCK_MIN` doubled `class` times, that are free: each holds the
 /// next, the last `None`.
-pub struct Pool[P] { pages: P, free: Array[Option[*mut u8], 8] }
+pub struct Pool[P] { pages: P, mark: usize, free: Array[Option[*mut u8], 8] }
 
 impl[P: Pages] Pool[P] {
-    /// A pool that holds no page yet.
-    pub fn new(pages: P) -> Pool[P] {
-        Pool(pages: pages.move(), free: [None, None, None, None, None, None, None, None])
+    /// A pool that holds no page yet, and writes `mark` at the start of each run.
+    pub fn new(pages: P, mark: usize) -> Pool[P] {
+        Pool(
+            pages: pages.move(),
+            mark: mark,
+            free: [None, None, None, None, None, None, None, None],
+        )
     }
 
     /// `size` bytes at a multiple of `align`, or `None` where the pages have no more or
@@ -44,20 +50,22 @@ impl[P: Pages] Pool[P] {
         }
         let wanted = if size > align { size } else { align }
         if wanted > BLOCK_MAX {
-            return unsafe { self.pages.map(pages_of(wanted)) }
+            return unsafe { self.pages.map(pages_of(wanted), PAGE) }
         }
         let class = class_of(wanted)
         if self.free[class].is_none() {
             // A run of blocks pushed last to first, so the first of them is given first.
             let block = block_of(class)
-            let run = match unsafe { self.pages.map(RUN) } {
+            let run = match unsafe { self.pages.map(RUN, RUN) } {
                 Some(run) => run,
                 None => return None,
             }
-            mut at = RUN
+            let head: *mut usize = run.cast()
+            unsafe { head.write(self.mark) }
+            mut at = RUN - block
             while at > 0 {
-                at -= block
                 unsafe { self.push(class, run.add(at)) }
+                at -= block
             }
         }
         match self.free[class] {
@@ -93,6 +101,11 @@ impl[P: Pages] Pool[P] {
     }
 }
 
+/// Whether what is asked for is pages of its own, in no run.
+pub fn is_large(size: usize, align: usize) -> bool {
+    size > BLOCK_MAX || align > BLOCK_MAX
+}
+
 /// The class of the smallest block that holds `wanted` bytes, `BLOCK_MAX` at most.
 fn class_of(wanted: usize) -> usize {
     mut class = 0_usize
@@ -108,7 +121,7 @@ fn block_of(class: usize) -> usize {
 }
 
 /// The bytes of the whole pages `wanted` bytes take.
-fn pages_of(wanted: usize) -> usize {
+pub fn pages_of(wanted: usize) -> usize {
     (wanted + PAGE - 1) / PAGE * PAGE
 }
 
