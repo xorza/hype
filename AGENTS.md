@@ -133,7 +133,7 @@ it fast.
   one as it gathers its own. Language decisions live in `DESIGN.md`, a refused option beside its rule.
 - **`.notes/` holds what is not a lasting decision**: `ISSUES.md` the open issues, `research/` the
   dated facts and measurements a decision cites, `unbuilt.md` the reasons for what is decided and has
-  no proposal yet, and a `proposal-*.md` one piece of work: its
+  no proposal yet, `roadmap.md` the order the work is taken in, and a `proposal-*.md` one piece of work: its
   plan and the reasons for what it decides. As the work lands, a language rule goes to
   `DESIGN.md` and a rule of the compiler here or to a doc comment; the proposal is deleted with
   its last item.

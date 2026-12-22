@@ -110,9 +110,9 @@ A proposal takes its section over and deletes it here. The facts and sources are
 
 ## More targets
 
-- **x86-64 Linux is next**: a set of instructions and nothing else, which shows that the backend is not
-  shaped by aarch64. Windows follows on both. Refused: Windows on aarch64 first, with the second set of
-  instructions tried last; WebAssembly, where a raw pointer and `syscall` mean nothing.
+- **Windows on aarch64 follows x86-64**, whose [proposal](proposal-x86-64.md) brings both Windows and the
+  second set of instructions. Refused: Windows on aarch64 first, with the second set of instructions tried
+  last; WebAssembly, where a raw pointer and `syscall` mean nothing.
 - **A 32-bit target brings the target to `layout`**, which takes none today.
 - **An external function on Linux waits for dynamic linking**, and one of a library other than the system's
   on macOS likewise. A position-independent executable comes with the first.
