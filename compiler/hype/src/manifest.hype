@@ -1,0 +1,144 @@
+//! The two files that say what is built: a package's `package.hype` and a workspace's
+//! `workspace.hype`, each read from its tree once.
+
+use ast.Ast
+use interner.StrInterner
+use manifest.dependency.Dependency
+use manifest.entries.{Reader, find, string}
+use manifest.error.{Form, ManifestError, ManifestFile}
+use manifest.package_name.PackageName
+use manifest.workspace.Workspace
+use node.Node
+use std.alloc.Heap
+use std.cmp.Eq
+use std.marker.Copy
+use std.vec.Vec
+
+/// The name of a package's manifest.
+pub comptime MANIFEST_FILE: &Str = "package.hype"
+
+/// What a `package.hype` states.
+@derive(Eq)
+pub struct Manifest { name: PackageName, unsafe_code: UnsafeCode, dependencies: Vec[Dependency] }
+
+/// Whether a package may hold `unsafe` blocks and `extern` functions.
+@derive(Copy, Eq)
+pub enum UnsafeCode {
+    /// What a manifest without the `unsafe` key states.
+    Refused,
+    Allowed,
+}
+
+/// Whether a workspace lists a package.
+@derive(Copy)
+pub enum Standing {
+    Alone,
+    /// It does: `None` where the workspace's own file has errors, so what it shares is not known.
+    Member { workspace: Option[&Workspace] },
+}
+
+/// A key of a package's manifest.
+@derive(Copy, Eq)
+enum Key { Name, Version, Unsafe, Dependencies, Pins }
+
+impl Key {
+    fn from_name(name: &Str) -> Option[Self] {
+        Some(match name {
+            "name" => Key.Name,
+            "version" => Key.Version,
+            "unsafe" => Key.Unsafe,
+            "dependencies" => Key.Dependencies,
+            "pins" => Key.Pins,
+            _ => return None,
+        })
+    }
+}
+
+impl Manifest {
+    /// Reads the tree of a manifest, `text` the text it was parsed from, of a package that
+    /// stands as `standing`. Everything wrong is appended to `errors`, and a manifest with an
+    /// error, one of syntax among them, is none.
+    pub fn read(
+        heap: Heap,
+        ast: &Ast,
+        text: &Str,
+        standing: Standing,
+        symbols: &mut StrInterner,
+        errors: &mut Vec[ManifestError],
+    ) -> Option[Self] {
+        mut reader = Reader(
+            heap: heap,
+            ast: ast,
+            text: text,
+            symbols: symbols,
+            errors: errors,
+            is_wrong: !ast.errors().is_empty(),
+        )
+        let entries = reader.entries(ManifestFile.Package, |name| Key.from_name(name))
+        let entries = entries.as_slice()
+        mut name = None
+        match find(entries, Key.Name) {
+            Some(entry) => match string(ast, text, entry.value) {
+                Some(written) => {
+                    name = PackageName.new(heap, written)
+                    if name.is_none() {
+                        let at = ast.span(text, entry.value)
+                        reader.error(ManifestError.NameForm(at: at))
+                    }
+                },
+                None => reader.expected(Form.Text, entry.value),
+            },
+            // With a syntax error, a line that is no entry may be the one that names the package.
+            None => if ast.errors().is_empty() { reader.error(ManifestError.NoName) },
+        }
+        // What a version is is read where a package is fetched at one.
+        if let entry = find(entries, Key.Version) {
+            if string(ast, text, entry.value).is_none() {
+                reader.expected(Form.Text, entry.value)
+            }
+        }
+        mut unsafe_code = UnsafeCode.Refused
+        if let entry = find(entries, Key.Unsafe) {
+            match ast.node(entry.value) {
+                Node.True => { unsafe_code = UnsafeCode.Allowed },
+                Node.False => { },
+                _ => reader.expected(Form.Bool, entry.value),
+            }
+        }
+        let dependencies = match find(entries, Key.Dependencies) {
+            Some(entry) => Dependency.read_all(&mut reader, entry.value, Some(standing)),
+            None => Vec.new(heap),
+        }
+        if let entry = find(entries, Key.Pins) {
+            let at = entry.key_at
+            reader.error(match standing {
+                Standing.Alone => ManifestError.Unsupported(at: at),
+                Standing.Member(workspace: _) => ManifestError.MemberPins(at: at),
+            })
+        }
+        if reader.is_wrong {
+            return None
+        }
+        let name = name.move()?
+        Some(
+            Manifest(
+                name: name.move(),
+                unsafe_code: unsafe_code,
+                dependencies: dependencies.move(),
+            ),
+        )
+    }
+
+    pub fn name(self: &Self) -> &PackageName {
+        &self.name
+    }
+
+    pub fn unsafe_code(self: &Self) -> UnsafeCode {
+        self.unsafe_code
+    }
+
+    /// The packages it depends on, in the order written.
+    pub fn dependencies(self: &Self) -> &[Dependency] {
+        self.dependencies.as_slice()
+    }
+}

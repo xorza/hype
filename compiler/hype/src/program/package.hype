@@ -1,11 +1,13 @@
 use id.Id
+use manifest.Manifest
 use program.entry.Tests
 use program.instance.Instance
-use program.manifest.Manifest
 use program.module.Module
 use program.reported.Reported
 use source_file.SourceFile
+use std.cmp.Eq
 use std.map.Map
+use std.marker.Copy
 use std.string.String
 
 /// A folder with a manifest and the modules under its `src/`.
@@ -13,19 +15,37 @@ pub struct Package {
     pub manifest: Result[Manifest, Reported],
     /// The file of its manifest.
     pub manifest_file: Id[SourceFile],
-    /// The name of its folder, which a panic in it names its file under where it is a
-    /// dependency: `std/src/vec.hype`.
+    /// The name of its folder, which a panic in it names its file under, but where it is the one
+    /// package being built: `std/src/vec.hype`.
     pub folder: String,
     pub modules: Map[Id[[Id[Str]]], Id[Module]],
     /// The packages its manifest depends on, by the names its `use` paths start with.
     pub dependencies: Map[Id[Str], Id[Package]],
-    /// Whether another package depends on it, so it is not the one being built.
-    pub is_dependency: bool,
+    pub role: Role,
     /// The `fn main` of its module `main`, with the default implementation of each effect it
     /// uses, found by the check.
     pub entry: Option[Id[Instance]],
-    /// Its tests, where it is the package being built and has one, found by the check.
+    /// Its tests, where it is being built and has one, found by the check.
     pub tests: Option[Tests],
+}
+
+/// Where a package lies, and why it is in the program: what its files do not say.
+@derive(Copy)
+pub struct PackagePlace {
+    /// The name of its folder.
+    pub folder: &Str,
+    /// The file of the workspace that lists it, where one does.
+    pub workspace: Option[Id[SourceFile]],
+    pub role: Role,
+}
+
+/// Why a package is in the program.
+@derive(Copy, Eq)
+pub enum Role {
+    /// It is what is asked for: its tests may run, and it is told what of it is deprecated.
+    Built,
+    /// Another needs it.
+    Dependency,
 }
 
 impl Package {

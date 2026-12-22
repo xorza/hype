@@ -8,9 +8,10 @@ use core::ops::Range;
 use hype_collections::{
     BitSet, Id, IndexMap, Interner, SideTable, SliceInterner, StrInterner, Table, index,
 };
-use hype_source::{Diagnostic, FileId, Location, Note, Place, SourceFile};
+use hype_manifest::{Manifest, ManifestError, Standing, UnsafeCode, Workspace};
+use hype_source::{Diagnostic, FileId, Location, Note, SourceFile};
 use hype_syntax::{
-    Ast, BitWidth, IntType, Mutability, Node, NodeId, Signedness, TokenId, Visibility,
+    Ast, BitWidth, IntType, Mutability, Node, NodeId, Signedness, TokenId, Visibility, is_name,
 };
 use hype_target::Target;
 
@@ -34,10 +35,9 @@ use crate::program::instances::RunBy;
 use crate::program::intrinsic::Intrinsic;
 use crate::program::lang::{LangItem, LangItems, LangTy};
 use crate::program::lazy::Lazy;
-use crate::program::manifest::{Manifest, UnsafeCode};
 use crate::program::module::{Module, ModuleId};
 use crate::program::must_close::MustClose;
-use crate::program::package::{Package, PackageId, Symbol};
+use crate::program::package::{Package, PackageId, PackagePlace, Role, Symbol};
 use crate::program::reported::Reported;
 use crate::program::shape::Shape;
 use crate::program::signature::{Arity, ImplResult, ResultSource, Signature};
@@ -77,13 +77,11 @@ pub(crate) mod lang_operator;
 pub(crate) mod layout_marker;
 mod layouts;
 pub(crate) mod lazy;
-pub(crate) mod manifest;
 pub(crate) mod module;
 pub(crate) mod must_close;
 pub(crate) mod names;
 pub(crate) mod ownership;
 pub(crate) mod package;
-pub(crate) mod package_name;
 pub(crate) mod reflected;
 mod regions;
 pub(crate) mod reported;
@@ -113,6 +111,8 @@ pub struct Program {
     pub(crate) symbols: StrInterner,
     pub(crate) paths: SliceInterner<Symbol>,
     pub(crate) packages: Table<Package>,
+    /// The workspaces its packages are members of, by their files.
+    workspaces: IndexMap<FileId, Result<Workspace, Reported>>,
     pub(crate) modules: Table<Module>,
     pub(crate) defs: Table<Def>,
     pub(crate) impls: Table<ImplBlock>,
@@ -319,6 +319,7 @@ impl Program {
             symbols: StrInterner::default(),
             paths: SliceInterner::default(),
             packages: Table::default(),
+            workspaces: IndexMap::default(),
             modules: Table::default(),
             defs: Table::default(),
             impls: Table::default(),
@@ -406,22 +407,50 @@ impl Program {
         self.target
     }
 
-    /// Adds a package by its manifest, which is parsed and read here, and the name of the
-    /// folder it is in.
-    pub fn add_package(&mut self, manifest: SourceFile, folder: &str) -> PackageId {
+    /// Adds a workspace by its file, which is parsed and read here.
+    pub fn add_workspace(&mut self, file: SourceFile) -> FileId {
+        assert!(!self.is_checked, "a checked program takes no workspace");
+        let ast = Ast::parse_manifest(file.text());
+        let file = self.files.push(file);
+        let text = self.files[file].text();
+        let mut errors = Vec::new();
+        let workspace = Workspace::read(&ast, text, &mut self.symbols, &mut errors);
+        self.add_manifest_errors(file, errors);
+        self.add_ast(file, ast, None);
+        self.workspaces.insert(file, workspace.ok_or(Reported(())));
+        file
+    }
+
+    fn add_manifest_errors(&mut self, file: FileId, errors: Vec<ManifestError>) {
+        let errors = errors.into_iter();
+        self.errors
+            .extend(errors.map(|error| SemaError::Manifest { file, error }));
+    }
+
+    /// Adds a package by its manifest, which is parsed and read here, and where it lies.
+    pub fn add_package(&mut self, manifest: SourceFile, place: PackagePlace<'_>) -> PackageId {
         assert!(!self.is_checked, "a checked program takes no package");
         let ast = Ast::parse_manifest(manifest.text());
         let file = self.files.push(manifest);
         let text = self.files[file].text();
-        let manifest = Manifest::read(&ast, text, file, &mut self.symbols, &mut self.errors);
+        let standing = match place.workspace {
+            None => Standing::Alone,
+            Some(workspace) => {
+                let workspace = self.workspaces.get(&workspace);
+                Standing::Member(workspace.expect("the file of a workspace").as_ref().ok())
+            }
+        };
+        let mut errors = Vec::new();
+        let manifest = Manifest::read(&ast, text, standing, &mut self.symbols, &mut errors);
+        self.add_manifest_errors(file, errors);
         self.add_ast(file, ast, None);
         self.packages.push(Package {
-            manifest,
+            manifest: manifest.ok_or(Reported(())),
             manifest_file: file,
-            folder: String::from(folder),
+            folder: String::from(place.folder),
             modules: IndexMap::new(),
             dependencies: IndexMap::new(),
-            is_dependency: false,
+            role: place.role,
             entry: None,
             tests: None,
         })
@@ -434,7 +463,6 @@ impl Program {
         assert_ne!(from, to, "a package depends on another");
         let previous = self.packages[from].dependencies.insert(name, to);
         assert!(previous.is_none(), "a package names each dependency once");
-        self.packages[to].is_dependency = true;
     }
 
     /// Adds a module to a package, parsing its file. `path` is the module's path in the
@@ -458,7 +486,7 @@ impl Program {
         });
         self.add_ast(file, ast, Some(module));
         for (&part, name) in symbols.iter().zip(names) {
-            if !Module::is_name(name) {
+            if !is_name(name) {
                 self.errors.push(SemaError::ModuleName { module, part });
             }
         }
@@ -731,22 +759,25 @@ impl Program {
         &self.asts[file]
     }
 
+    /// What a workspace's file states, by the file.
+    pub fn workspace(&self, file: FileId) -> Result<&Workspace, Reported> {
+        let workspace = self.workspaces.get(&file).expect("the file of a workspace");
+        workspace.as_ref().map_err(|&reported| reported)
+    }
+
     pub fn package(&self, package: PackageId) -> &Package {
         &self.packages[package]
     }
 
-    /// Writes what a path in `package` starts with: nothing in the package being built, and
-    /// its folder's name in a dependency, as `std/`.
+    /// Writes what a path in `package` starts with: its folder's name, as `std/`, and nothing
+    /// where it is the one package being built.
     fn package_folder(&self, package: PackageId, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let Package {
-            ref folder,
-            is_dependency,
-            ..
-        } = self.packages[package];
-        if is_dependency {
-            write!(f, "{folder}/")?;
+        let ids = self.packages.ids();
+        let mut built = ids.filter(|&id| self.packages[id].role == Role::Built);
+        if built.next() == Some(package) && built.next().is_none() {
+            return Ok(());
         }
-        Ok(())
+        write!(f, "{}/", self.packages[package].folder)
     }
 
     pub fn module(&self, module: ModuleId) -> &Module {
@@ -772,11 +803,7 @@ impl Program {
         }));
         diagnostics.extend(self.warning_diagnostics());
         // Stable, so what is equal stays in the order above.
-        // What is about a file itself comes before what is in it.
-        diagnostics.sort_by_key(|diagnostic| match diagnostic.place {
-            Place::File(file) => (file, None),
-            Place::Span(Location { file, span }) => (file, Some((span.start(), span.end()))),
-        });
+        diagnostics.sort_by_key(|diagnostic| diagnostic.place);
         // One body checked for several instances, or a loop's for several turns, is wrong in the
         // same way in each: it is told once.
         let mut shown: Vec<Diagnostic> = Vec::with_capacity(diagnostics.len());

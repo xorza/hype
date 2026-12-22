@@ -1,0 +1,143 @@
+use ast.Ast
+use interner.StrInterner
+use manifest.dependency.Dependency
+use manifest.entries.{Reader, find, string}
+use manifest.error.{Form, ManifestError, ManifestFile}
+use node.{Node, NodeId}
+use span.Span
+use std.alloc.Heap
+use std.cmp.Eq
+use std.iter.Iterator
+use std.marker.Copy
+use std.string.String
+use std.vec.Vec
+
+/// The name of a workspace's file.
+pub comptime WORKSPACE_FILE: &Str = "workspace.hype"
+
+/// The member that lies in the workspace's own folder.
+pub comptime ROOT: &Str = "."
+
+/// What a `workspace.hype` states.
+@derive(Eq)
+pub struct Workspace { members: Vec[Member], dependencies: Vec[Dependency] }
+
+/// A package of a workspace.
+@derive(Eq)
+pub struct Member {
+    /// Its folder from the workspace's, with a `/` between names, or `ROOT`.
+    pub path: String,
+    pub at: Span,
+}
+
+/// A key of a workspace's file.
+@derive(Copy, Eq)
+enum Key { Members, Dependencies, Pins }
+
+impl Key {
+    fn from_name(name: &Str) -> Option[Self] {
+        Some(match name {
+            "members" => Key.Members,
+            "dependencies" => Key.Dependencies,
+            "pins" => Key.Pins,
+            _ => return None,
+        })
+    }
+}
+
+impl Workspace {
+    /// Reads the tree of a workspace's file, `text` the text it was parsed from. Everything
+    /// wrong is appended to `errors`, and a file with an error, one of syntax among them, is no
+    /// workspace's.
+    pub fn read(
+        heap: Heap,
+        ast: &Ast,
+        text: &Str,
+        symbols: &mut StrInterner,
+        errors: &mut Vec[ManifestError],
+    ) -> Option[Self] {
+        mut reader = Reader(
+            heap: heap,
+            ast: ast,
+            text: text,
+            symbols: symbols,
+            errors: errors,
+            is_wrong: !ast.errors().is_empty(),
+        )
+        let entries = reader.entries(ManifestFile.Workspace, |name| Key.from_name(name))
+        let entries = entries.as_slice()
+        mut members = Vec.new(heap)
+        match find(entries, Key.Members) {
+            Some(entry) => { members = Member.read_all(&mut reader, entry.value) },
+            // With a syntax error, a line that is no entry may be the one that lists them.
+            None => if ast.errors().is_empty() { reader.error(ManifestError.NoMembers) },
+        }
+        let dependencies = match find(entries, Key.Dependencies) {
+            Some(entry) => Dependency.read_all(&mut reader, entry.value, None),
+            None => Vec.new(heap),
+        }
+        if let entry = find(entries, Key.Pins) {
+            reader.error(ManifestError.Unsupported(at: entry.key_at))
+        }
+        if reader.is_wrong {
+            return None
+        }
+        Some(Workspace(members: members.move(), dependencies: dependencies.move()))
+    }
+
+    /// Its packages, in the order written.
+    pub fn members(self: &Self) -> &[Member] {
+        self.members.as_slice()
+    }
+
+    /// What its members may take by `workspace`, in the order written.
+    pub fn dependencies(self: &Self) -> &[Dependency] {
+        self.dependencies.as_slice()
+    }
+}
+
+impl Member {
+    /// Reads `members`, `value`: an array of folders, each once. Each that is wrong is reported.
+    fn read_all(reader: &mut Reader, value: NodeId) -> Vec[Member] {
+        let ast = reader.ast
+        let text = reader.text
+        mut members: Vec[Member] = Vec.new(reader.heap)
+        let items = match ast.node(value) {
+            Node.ArrayLiteral(items) => ast.list(items),
+            _ => {
+                reader.expected(Form.Members, value)
+                return members
+            },
+        }
+        for item in items {
+            let path = string(ast, text, *item) else {
+                reader.expected(Form.Text, *item)
+                continue
+            }
+            let at = ast.span(text, *item)
+            if !Member.is_path(path) {
+                reader.error(ManifestError.MemberForm(at: at))
+            } else if members.iter().any(|member| member.path.as_str() == path) {
+                reader.error(ManifestError.DuplicateMember(at: at))
+            } else {
+                members.push(Member(path: String.from(reader.heap, path), at: at))
+            }
+        }
+        members
+    }
+
+    /// Whether `path` is written as a member is: names with a `/` between them, or `ROOT`. So a
+    /// folder is written one way, and the same on every system.
+    fn is_path(path: &Str) -> bool {
+        path == ROOT ||
+            path
+                .split('/')
+                .all(
+                    |name| name != "" &&
+                        name != "." &&
+                        name != ".." &&
+                        !name.contains('\\') &&
+                        !name.contains(':'),
+                )
+    }
+}

@@ -16,6 +16,7 @@ use program.layouts.prepare
 use program.lazy.Lazy
 use program.names.{args_ty, def_path}
 use program.ownership.is_must_close
+use program.package.Role
 use program.signature.Signature
 use program.solve.{self_arg, solve}
 use program.trait_ref.TraitRef
@@ -114,7 +115,7 @@ pub fn entries(program: &mut Program) {
         let made = entry_instance(program, Entry.Test, def)
         match made {
             Some((instance: instance, result: Some(ends))) => {
-                if program.errors.is_empty() && !program.packages[package].is_dependency {
+                if program.errors.is_empty() && program.packages[package].role == Role.Built {
                     let error = match ends {
                         EntryResult.Status => None,
                         EntryResult.Fallible(error) => Some(error),

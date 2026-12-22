@@ -8,6 +8,7 @@ use hype_syntax::FloatType;
 use hype_target::Target;
 
 use super::*;
+use crate::program::package::PackagePlace;
 
 /// How many calls a test's machine runs inside one another, where the test gives no bound
 /// of its own.
@@ -36,7 +37,7 @@ impl Checked {
                 "package.hype",
                 String::from("name = \"test.program\"\nunsafe = true"),
             ),
-            "program",
+            PackagePlace::built("program"),
         );
         let main = format!("unsafe extern fn tell(x: i64)\n{main}");
         program.add_module(package, &["main"], file("src/main.hype", main));
@@ -536,7 +537,10 @@ fn a_run_that_ended_has_no_arguments() {
 fn a_program_with_an_error_is_not_run() {
     let file = |name: &str, text: &str| SourceFile::new(name.into(), text.into()).unwrap();
     let mut program = Program::new(Target::from_name("aarch64-linux").unwrap());
-    let package = program.add_package(file("package.hype", "name = \"test.program\""), "program");
+    let package = program.add_package(
+        file("package.hype", "name = \"test.program\""),
+        PackagePlace::built("program"),
+    );
     program.add_module(
         package,
         &["main"],

@@ -135,6 +135,8 @@ Options of fmt:
 What follows `--` goes to the program that interpret or run starts.
 
 A package is a folder with a `package.hype` and a `src`: the current folder where none is named.
+In the folder of a `workspace.hype`, a command takes each package it lists; interpret and run take
+the one that has a program.
 ";
 
     /// `args` is the command line after the program's name.

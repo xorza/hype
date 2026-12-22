@@ -1,0 +1,162 @@
+use id.Id
+use manifest.Standing
+use manifest.entries.{Reader, string}
+use manifest.error.{Form, ManifestError}
+use name.is_name
+use node.{Node, NodeId}
+use span.Span
+use std.cmp.Eq
+use std.iter.Iterator
+use std.marker.Copy
+use std.string.String
+use std.vec.Vec
+use tokens.token_text
+
+/// A package another depends on, as `dependencies` names it: `std: (path: "../std")`.
+@derive(Eq)
+pub struct Dependency {
+    /// What `use` paths into it start with.
+    pub name: Id[Str],
+    /// Its folder, as written: from `base`, where it is not absolute. The driver finds it.
+    pub path: String,
+    pub base: PathBase,
+    /// Where its name is written.
+    pub at: Span,
+}
+
+/// The folder a dependency's path starts at.
+@derive(Copy, Eq)
+pub enum PathBase {
+    /// The package's own, whose manifest states the path.
+    Package,
+    /// That of the workspace the package is a member of, which states the path.
+    Workspace,
+}
+
+/// What a member writes for a dependency its workspace states.
+comptime SHARED: &Str = "workspace"
+
+impl Dependency {
+    /// Reads `dependencies`, `value`, of a package that stands as `standing`, or of a workspace,
+    /// where there is none: a named tuple, a field a dependency, each name once. The first that
+    /// is wrong is what is reported.
+    pub fn read_all(
+        reader: &mut Reader,
+        value: NodeId,
+        standing: Option[Standing],
+    ) -> Vec[Dependency] {
+        let ast = reader.ast
+        let text = reader.text
+        mut dependencies: Vec[Dependency] = Vec.new(reader.heap)
+        let fields = match ast.node(value) {
+            Node.Tuple(fields) => ast.list(fields),
+            // No dependency.
+            Node.Unit => return dependencies,
+            _ => {
+                reader.expected(Form.Dependencies, value)
+                return dependencies
+            },
+        }
+        for field in fields {
+            let (name, value) = match ast.node(*field) {
+                Node.Labeled(name, value) => (name: name, value: value),
+                _ => {
+                    reader.expected(Form.Dependencies, *field)
+                    break
+                },
+            }
+            let at = ast.tokens().span(text, name)
+            let written = token_text(ast.tokens(), text, name)
+            if !is_name(reader.heap, written) {
+                reader.error(ManifestError.DependencyName(at: at))
+                break
+            }
+            let name = reader.symbols.intern(written)
+            if dependencies.iter().any(|dependency| dependency.name == name) {
+                reader.error(ManifestError.DuplicateDependency(at: at))
+                break
+            }
+            let dependency = Dependency.read(reader, name, at, value, standing) else { break }
+            dependencies.push(dependency.move())
+        }
+        dependencies
+    }
+
+    /// Reads where the dependency `name`, written at `at`, is: `value`. `None` where that is
+    /// wrong, which is reported, or where the workspace that states it is.
+    fn read(
+        reader: &mut Reader,
+        name: Id[Str],
+        at: Span,
+        value: NodeId,
+        standing: Option[Standing],
+    ) -> Option[Dependency] {
+        let value_at = reader.ast.span(reader.text, value)
+        let shared = match standing {
+            Some(Standing.Member(workspace: Some(workspace))) => {
+                let all = workspace.dependencies()
+                match all.iter().position(|dependency| dependency.name == name) {
+                    Some(nth) => Some(&all[nth]),
+                    None => None,
+                }
+            },
+            _ => None,
+        }
+        let is_shared = reader.ast.node(value) == Node.Name &&
+            &reader.text[value_at.start..value_at.end] == SHARED
+        match if is_shared { standing } else { None } {
+            Some(Standing.Alone) => reader.error(ManifestError.NoWorkspace(at: value_at)),
+            Some(Standing.Member(workspace: Some(_))) => if shared.is_none() {
+                reader.error(ManifestError.NotShared(at: at))
+            },
+            // What the workspace shares is not known, as its file has errors.
+            Some(Standing.Member(workspace: None)) => { },
+            None => {
+                if shared.is_some() {
+                    reader.error(ManifestError.Restated(at: value_at))
+                    return None
+                }
+                let path = Dependency.source(reader, value)?
+                return Some(
+                    Dependency(name: name, path: path.move(), base: PathBase.Package, at: at),
+                )
+            },
+        }
+        let shared = shared?
+        let path = String.from(reader.heap, shared.path.as_str())
+        Some(Dependency(name: name, path: path.move(), base: PathBase.Workspace, at: at))
+    }
+
+    /// Where a dependency is, `value`: `(path: "…")`, the one source read yet. What is wrong with
+    /// it is reported.
+    fn source(reader: &mut Reader, value: NodeId) -> Option[String] {
+        let ast = reader.ast
+        let text = reader.text
+        mut source = Node.Unit
+        match ast.node(value) {
+            Node.Tuple(fields) => {
+                let fields = ast.list(fields)
+                if fields.len() == 1 {
+                    source = ast.node(fields[0])
+                }
+            },
+            _ => { },
+        }
+        match source {
+            Node.Labeled(name, value: path) => match token_text(ast.tokens(), text, name) {
+                "path" => match string(ast, text, path) {
+                    Some(written) => { return Some(String.from(reader.heap, written)) },
+                    None => reader.expected(Form.Text, path),
+                },
+                // A package fetched comes with fetching.
+                "git" => {
+                    let at = ast.span(text, value)
+                    reader.error(ManifestError.Unsupported(at: at))
+                },
+                _ => reader.expected(Form.Source, value),
+            },
+            _ => reader.expected(Form.Source, value),
+        }
+        None
+    }
+}

@@ -2,6 +2,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use hype_manifest::{Manifest, Member, Workspace};
 use hype_sema::Module;
 use hype_source::SourceFile;
 
@@ -21,7 +22,40 @@ pub(crate) struct ModuleFile {
 
 /// Where the manifest of the package in the folder `package` lies.
 pub(crate) fn manifest(package: &Path) -> PathBuf {
-    package.join("package.hype")
+    package.join(Manifest::FILE)
+}
+
+/// Where the file of the workspace in the folder `workspace` lies.
+pub(crate) fn workspace(workspace: &Path) -> PathBuf {
+    let workspace = workspace.strip_prefix(".").unwrap_or(workspace);
+    workspace.join(Workspace::FILE)
+}
+
+/// The nearest folder with a workspace's file: `folder`, a path with no link in it, or one above.
+pub(crate) fn nearest_workspace(folder: &Path) -> Result<Option<&Path>, LoadError> {
+    for above in folder.ancestors() {
+        if exists(&workspace(above))? {
+            return Ok(Some(above));
+        }
+    }
+    Ok(None)
+}
+
+/// Whether the folder at `inner`, a path from the workspace's folder, is the member `member`.
+pub(crate) fn is_member(member: &Member, inner: &Path) -> bool {
+    if member.path == Workspace::ROOT {
+        return inner.as_os_str().is_empty();
+    }
+    member.path.split('/').eq(inner.iter())
+}
+
+/// Whether there is a file at `path`.
+pub(crate) fn exists(path: &Path) -> Result<bool, LoadError> {
+    match path.try_exists() {
+        // What is no folder holds no file.
+        Err(error) if error.kind() == io::ErrorKind::NotADirectory => Ok(false),
+        exists => io_at(path, exists),
+    }
 }
 
 /// Finds every source file under the `src` of the package in the folder `package`, and reads

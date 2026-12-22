@@ -7,6 +7,7 @@ use program.error.SemaError
 use program.impl_block.{ImplOf, Owner}
 use program.lazy.Lazy
 use program.member_key.NodeKey
+use program.package.Role
 use program.solve.self_arg
 use program.ty.TyKind
 use source_file.SourceFile
@@ -112,7 +113,7 @@ pub fn note_use(program: &mut Program, owner: Id[Def], of: NodeId, name: Id[Str]
         return
     }
     let module = program.file_modules[at.file] else { panic("a name is used in a module") }
-    if !program.packages[program.modules[module].package].is_dependency {
+    if program.packages[program.modules[module].package].role == Role.Built {
         program.warnings.push(Deprecated(name: name, text: *text, at: at))
     }
 }

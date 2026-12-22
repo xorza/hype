@@ -1,12 +1,14 @@
 //! The files of a package, as they lie on the disk.
 
 use load_error.LoadError
+use manifest.MANIFEST_FILE
+use manifest.workspace.{ROOT, WORKSPACE_FILE}
 use program.module.{EXTENSION, FOLDER}
 use source_file.SourceFile
 use std.alloc.Heap
 use std.fs.{File, Fs, OpenMode}
 use std.io_error.IoError
-use std.path.{extension, join, name, stem}
+use std.path.{extension, join, name, parent, stem}
 use std.string.String
 use std.vec.Vec
 
@@ -27,7 +29,49 @@ pub fn folder_of(package: &Str) -> &Str {
 
 /// Where the manifest of the package in the folder `package` lies.
 pub fn manifest(heap: Heap, package: &Str) -> String {
-    join(heap, package, "package.hype")
+    join(heap, package, MANIFEST_FILE)
+}
+
+/// Where the file of the workspace in the folder `workspace` lies.
+pub fn workspace(heap: Heap, workspace: &Str) -> String {
+    join(heap, folder_of(workspace), WORKSPACE_FILE)
+}
+
+/// A folder with a workspace's file at or above another, and the way down to that one: its names
+/// with a `/` between them, or a workspace's `ROOT` where they are the same.
+pub struct Nearest { pub folder: &Str, pub inner: String }
+
+/// The nearest folder with a workspace's file: `folder`, a path with no link in it, or one above.
+pub fn nearest_workspace(heap: Heap, folder: &Str) -> Result[Option[Nearest], LoadError]
+        uses impl Fs {
+    mut above = folder
+    mut inner = String.new(heap)
+    loop {
+        if exists(heap, workspace(heap, above).as_str())? {
+            if inner.is_empty() {
+                inner.append(ROOT)
+            }
+            return Ok(Some(Nearest(folder: above, inner: inner.move())))
+        }
+        let last = name(above) else { return Ok(None) }
+        inner = if inner.is_empty() {
+            String.from(heap, last)
+        } else {
+            join(heap, last, inner.as_str())
+        }
+        above = parent(above) else { return Ok(None) }
+    }
+}
+
+/// Whether there is a file at `path`.
+pub fn exists(heap: Heap, path: &Str) -> Result[bool, LoadError]
+        uses impl Fs {
+    match Fs.is_folder(path) {
+        Ok(_) => Ok(true),
+        // What is no folder holds no file.
+        Err(IoError.NotFound | IoError.NotAFolder) => Ok(false),
+        Err(cause) => Err(LoadError.Io(path: String.from(heap, path), cause: cause)),
+    }
 }
 
 /// Finds every source file under the `src` of the package in the folder `package`, and reads

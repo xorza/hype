@@ -71,7 +71,7 @@ enum State {
 
 #[derive(Debug)]
 pub(crate) struct TestReport<'a> {
-    names: &'a [String],
+    names: &'a [&'a str],
     /// How many tests the package has beside these.
     left_out: usize,
     states: Vec<State>,
@@ -90,7 +90,7 @@ impl<'a> TestReport<'a> {
     /// and an error.
     const TOLD: [i32; 2] = [101, 1];
 
-    pub(crate) fn new(names: &'a [String], left_out: usize) -> Self {
+    pub(crate) fn new(names: &'a [&'a str], left_out: usize) -> Self {
         let count = names.len();
         Self {
             names,
@@ -213,13 +213,9 @@ mod tests {
         }
     }
 
-    fn named(names: &[&str]) -> Vec<String> {
-        names.iter().map(|&name| String::from(name)).collect()
-    }
-
     #[test]
     fn a_test_is_printed_once_those_before_it_are() {
-        let names = named(&["a", "b", "c", "d"]);
+        let names = ["a", "b", "c", "d"];
         let mut report = TestReport::new(&names, 0);
         assert_eq!(report.ended(1, passed()), "");
         assert_eq!(report.ended(2, not_run("gone")), "");
@@ -239,8 +235,7 @@ mod tests {
             (&["a"], 0, "\n1 test passed\n"),
             (&["a", "b"], 3, "\n2 tests passed, 3 not run\n"),
         ] {
-            let names = named(names);
-            let mut report = TestReport::new(&names, left_out);
+            let mut report = TestReport::new(names, left_out);
             for at in 0..names.len() {
                 report.ended(at, passed());
             }
@@ -253,7 +248,7 @@ mod tests {
     fn a_test_that_takes_long_is_named_once() {
         let start = Instant::now();
         let at = |seconds| start + Duration::from_secs(seconds);
-        let names = named(&["a", "b", "c"]);
+        let names = ["a", "b", "c"];
         let mut report = TestReport::new(&names, 0);
         assert_eq!(report.next_slow(), None);
         report.started(0, at(0));

@@ -5,9 +5,13 @@ use check.comptime_value.evaluate
 use diagnostic.{Diagnostic, Note, Place}
 use id.{Id, Run}
 use interner.{Interner, SliceInterner, StrInterner}
+use manifest.{Manifest, Standing, UnsafeCode}
+use manifest.error.ManifestError
+use manifest.workspace.Workspace
 use mir.Mir
 use mir.destroy.Destroyer
 use mir.operators.Operators
+use name.is_name
 use node.{Mutability, Node, NodeId, Visibility}
 use number_type.{BitWidth, IntType, Signedness}
 use program.adt_region.AdtRegion
@@ -26,12 +30,11 @@ use program.intrinsic.Intrinsic
 use program.lang.{LangItem, LangItems}
 use program.lang_shapes.{LangShapes, LangTy}
 use program.lazy.Lazy
-use program.manifest.{Manifest, UnsafeCode}
 use program.member_key.{ImplItemKey, MemberKey, NodeKey, OwnedName}
 use program.module.Module
 use program.must_close.MustClose
 use program.names.{args_text, def_path, instance_path, item_name}
-use program.package.Package
+use program.package.{Package, PackagePlace, Role}
 use program.reported.Reported
 use program.shape.Shape
 use program.signature.{Arity, ImplResult, ResultSource, Signature}
@@ -84,6 +87,8 @@ pub struct Program {
     pub symbols: StrInterner,
     pub paths: SliceInterner[Id[Str]],
     pub packages: Table[Package],
+    /// The workspaces its packages are members of, by their files.
+    workspaces: Map[Id[SourceFile], Result[Workspace, Reported]],
     pub modules: Table[Module],
     pub defs: Table[Def],
     pub impls: Table[ImplBlock],
@@ -315,6 +320,7 @@ impl Program {
             symbols: StrInterner.new(heap),
             paths: SliceInterner.new(heap),
             packages: Table.new(heap),
+            workspaces: Map.new(heap),
             modules: Table.new(heap),
             defs: Table.new(heap),
             impls: Table.new(heap),
@@ -403,30 +409,67 @@ impl Program {
         self.target
     }
 
-    /// Adds a package by its manifest, which is parsed and read here, and the name of the
-    /// folder it is in.
-    pub fn add_package(self: &mut Self, manifest: SourceFile, folder: &Str) -> Id[Package] {
+    /// Adds a workspace by its file, which is parsed and read here.
+    pub fn add_workspace(self: &mut Self, file: SourceFile) -> Id[SourceFile] {
+        assert(!self.is_checked)
+        let ast = Ast.parse_manifest(self.heap, file.text())
+        let file = self.files.push(file.move())
+        let text = self.files[file].text()
+        mut errors = Vec.new(self.heap)
+        let workspace = Workspace.read(self.heap, &ast, text, &mut self.symbols, &mut errors)
+        self.add_manifest_errors(file, errors.as_slice())
+        self.add_ast(file, ast.move(), None)
+        let stated = match workspace.move() {
+            Some(workspace) => Ok(workspace.move()),
+            None => Err(Reported()),
+        }
+        self.workspaces.insert(file, stated.move()).drop()
+        file
+    }
+
+    fn add_manifest_errors(self: &mut Self, file: Id[SourceFile], errors: &[ManifestError]) {
+        for error in errors {
+            self.errors.push(SemaError.Manifest(file: file, error: *error))
+        }
+    }
+
+    /// Adds a package by its manifest, which is parsed and read here, and where it lies.
+    pub fn add_package(self: &mut Self, manifest: SourceFile, place: PackagePlace) -> Id[Package] {
         assert(!self.is_checked)
         let ast = Ast.parse_manifest(self.heap, manifest.text())
         let file = self.files.push(manifest.move())
         let text = self.files[file].text()
+        let standing = match place.workspace {
+            None => Standing.Alone,
+            Some(workspace) => match self.workspaces.get(&workspace) {
+                Some(Ok(workspace)) => Standing.Member(workspace: Some(workspace)),
+                Some(Err(_)) => Standing.Member(workspace: None),
+                None => { panic("the file of a workspace") },
+            },
+        }
+        mut errors = Vec.new(self.heap)
         let manifest = Manifest.read(
             self.heap,
             &ast,
             text,
-            file,
+            standing,
             &mut self.symbols,
-            &mut self.errors,
+            &mut errors,
         )
+        self.add_manifest_errors(file, errors.as_slice())
+        let manifest = match manifest.move() {
+            Some(manifest) => Ok(manifest.move()),
+            None => Err(Reported()),
+        }
         self.add_ast(file, ast.move(), None)
         self.packages.push(
             Package(
                 manifest: manifest.move(),
                 manifest_file: file,
-                folder: String.from(self.heap, folder),
+                folder: String.from(self.heap, place.folder),
                 modules: Map.new(self.heap),
                 dependencies: Map.new(self.heap),
-                is_dependency: false,
+                role: place.role,
                 entry: None,
                 tests: None,
             ),
@@ -440,7 +483,6 @@ impl Program {
         assert_ne(from, to)
         let previous = self.packages[from].dependencies.insert(name, to)
         assert(previous.is_none())
-        self.packages[to].is_dependency = true
     }
 
     /// Adds a module to a package, parsing its file. `path` is the module's path in the
@@ -476,7 +518,7 @@ impl Program {
         for nth in 0..symbols.len() {
             let part = symbols[nth]
             let name = &names[nth]
-            if !Module.is_name(self.heap, *name) {
+            if !is_name(self.heap, *name) {
                 self.errors.push(SemaError.ModuleName(module: module, part: part))
             }
         }
@@ -708,16 +750,27 @@ impl Program {
         &self.asts[file]
     }
 
+    /// What a workspace's file states, by the file.
+    pub fn workspace(self: &Self, file: Id[SourceFile]) -> Result[&Workspace, Reported] {
+        match self.workspaces.get(&file) {
+            Some(Ok(workspace)) => Ok(workspace),
+            Some(Err(reported)) => Err(*reported),
+            None => { panic("the file of a workspace") },
+        }
+    }
+
     pub fn package(self: &Self, package: Id[Package]) -> &Package {
         &self.packages[package]
     }
 
-    /// Writes what a path in `package` starts with: nothing in the package being built, and
-    /// its folder's name in a dependency, as `std/`.
+    /// Writes what a path in `package` starts with: its folder's name, as `std/`, and nothing
+    /// where it is the one package being built.
     pub fn package_folder(self: &Self, package: Id[Package], out: &mut Writer) {
-        let package = &self.packages[package]
-        if package.is_dependency {
-            out.write("${package.folder}/")
+        let is_the_one = self.packages
+            .ids()
+            .all(|id| (id == package) == (self.packages[id].role == Role.Built))
+        if !is_the_one {
+            out.write("${self.packages[package].folder}/")
         }
     }
 

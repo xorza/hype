@@ -8,7 +8,7 @@ use hype_syntax::Ast;
 
 use crate::error::LoadError;
 use crate::package_files::{self, io_at};
-use crate::print;
+use crate::{asked, print};
 
 /// What `hype fmt` does with a file that is not in the one style. Either way it is named.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -33,17 +33,23 @@ impl FileKind {
     }
 }
 
-/// Formats the files of the package in the folder `package`, and gives whether all is well: no
-/// file has an error, and none is to be changed that is not. A file with an error stays as it
-/// is, and the others are formatted. Every file is read before one is written.
-pub(crate) fn format_package(package: &Path, mode: FmtMode) -> Result<bool, LoadError> {
-    let package = package.strip_prefix(".").unwrap_or(package);
-    let mut files = vec![(
-        FileKind::Manifest,
-        package_files::read(package_files::manifest(package))?,
-    )];
-    for module in package_files::modules(package)? {
-        files.push((FileKind::Module, package_files::read(module.path)?));
+/// Formats the files of the packages of `folder`, and gives whether all is well: no file has an
+/// error, and none is to be changed that is not. A file with an error stays as it is, and the
+/// others are formatted. Every file is read before one is written.
+pub(crate) fn format_packages(folder: &Path, mode: FmtMode) -> Result<bool, LoadError> {
+    let mut files = Vec::new();
+    let packages = asked::packages(folder)?;
+    let workspace = package_files::workspace(folder);
+    if package_files::exists(&workspace)? {
+        files.push((FileKind::Manifest, package_files::read(workspace)?));
+    }
+    for package in packages {
+        let package = package.strip_prefix(".").unwrap_or(&package);
+        let manifest = package_files::read(package_files::manifest(package))?;
+        files.push((FileKind::Manifest, manifest));
+        for module in package_files::modules(package)? {
+            files.push((FileKind::Module, package_files::read(module.path)?));
+        }
     }
 
     let mut report = String::new();

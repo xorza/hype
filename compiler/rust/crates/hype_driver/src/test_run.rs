@@ -2,7 +2,7 @@
 
 use std::io::{self, Read, Write};
 use std::num::NonZero;
-use std::path::Path;
+use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
@@ -11,14 +11,14 @@ use std::time::Instant;
 
 use crate::test_report::{Ended, Tail, TestReport};
 
-/// How the tests of an executable are run.
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct TestRun<'a> {
+/// The tests of a package that are to run.
+#[derive(Debug)]
+pub(crate) struct PackageTests {
+    pub(crate) names: Vec<String>,
     /// Runs the test its one argument names.
-    pub(crate) executable: &'a Path,
+    pub(crate) executable: PathBuf,
     /// Where each test runs: the package's folder.
-    pub(crate) folder: &'a Path,
-    pub(crate) jobs: NonZero<usize>,
+    pub(crate) folder: PathBuf,
 }
 
 /// What a worker tells of the test at a position.
@@ -27,59 +27,67 @@ enum Event {
     Ended(usize, Ended),
 }
 
-impl TestRun<'_> {
-    /// Runs the tests `names` and reports each to `out`, and one that takes long to `err`.
-    /// `left_out` is how many the package has beside them. Returns whether every one passed.
-    pub(crate) fn run(
-        &self,
-        names: &[String],
-        left_out: usize,
-        out: &mut impl Write,
-        err: &mut impl Write,
-    ) -> bool {
-        let next = AtomicUsize::new(0);
-        let (sender, events) = mpsc::channel();
-        let workers = self.jobs.get().min(names.len());
-        let mut report = TestReport::new(names, left_out);
-        thread::scope(|scope| {
-            for _ in 0..workers {
-                let (sender, next) = (sender.clone(), &next);
-                scope.spawn(move || {
-                    loop {
-                        let at = next.fetch_add(1, Ordering::Relaxed);
-                        let Some(name) = names.get(at) else {
-                            return;
-                        };
-                        let told = "the report outlives the workers";
-                        sender.send(Event::Started(at)).expect(told);
-                        sender.send(Event::Ended(at, self.test(name))).expect(told);
-                    }
-                });
-            }
-            drop(sender);
-            loop {
-                let event = match report.next_slow() {
-                    Some(at) => events.recv_timeout(at.saturating_duration_since(Instant::now())),
-                    None => events.recv().map_err(RecvTimeoutError::from),
-                };
-                match event {
-                    Ok(Event::Started(at)) => report.started(at, Instant::now()),
-                    Ok(Event::Ended(at, ended)) => tell(out, &report.ended(at, ended)),
-                    Err(RecvTimeoutError::Timeout) => tell(err, &report.slow(Instant::now())),
-                    Err(RecvTimeoutError::Disconnected) => break,
+/// Runs the tests of `packages`, `jobs` at once, and reports each to `out`, and one that takes long
+/// to `err`. `left_out` is how many the packages have beside them. Returns whether every one
+/// passed.
+pub(crate) fn run(
+    packages: &[PackageTests],
+    left_out: usize,
+    jobs: NonZero<usize>,
+    out: &mut impl Write,
+    err: &mut impl Write,
+) -> bool {
+    let tests: Vec<(&PackageTests, &String)> = packages
+        .iter()
+        .flat_map(|package| package.names.iter().map(move |name| (package, name)))
+        .collect();
+    let names: Vec<&str> = tests.iter().map(|(_, name)| name.as_str()).collect();
+    let next = AtomicUsize::new(0);
+    let (sender, events) = mpsc::channel();
+    let workers = jobs.get().min(tests.len());
+    let mut report = TestReport::new(&names, left_out);
+    thread::scope(|scope| {
+        for _ in 0..workers {
+            let (sender, next, tests) = (sender.clone(), &next, &tests);
+            scope.spawn(move || {
+                loop {
+                    let at = next.fetch_add(1, Ordering::Relaxed);
+                    let Some((package, name)) = tests.get(at) else {
+                        return;
+                    };
+                    let told = "the report outlives the workers";
+                    sender.send(Event::Started(at)).expect(told);
+                    sender
+                        .send(Event::Ended(at, package.run(name)))
+                        .expect(told);
                 }
+            });
+        }
+        drop(sender);
+        loop {
+            let event = match report.next_slow() {
+                Some(at) => events.recv_timeout(at.saturating_duration_since(Instant::now())),
+                None => events.recv().map_err(RecvTimeoutError::from),
+            };
+            match event {
+                Ok(Event::Started(at)) => report.started(at, Instant::now()),
+                Ok(Event::Ended(at, ended)) => tell(out, &report.ended(at, ended)),
+                Err(RecvTimeoutError::Timeout) => tell(err, &report.slow(Instant::now())),
+                Err(RecvTimeoutError::Disconnected) => break,
             }
-        });
-        tell(out, &report.summary());
-        report.is_passed()
-    }
+        }
+    });
+    tell(out, &report.summary());
+    report.is_passed()
+}
 
+impl PackageTests {
     /// Runs one test to its end.
-    fn test(&self, name: &str) -> Ended {
+    fn run(&self, name: &str) -> Ended {
         let run = || -> io::Result<Ended> {
-            let mut child = Command::new(std::path::absolute(self.executable)?)
+            let mut child = Command::new(std::path::absolute(&self.executable)?)
                 .arg(name)
-                .current_dir(self.folder)
+                .current_dir(&self.folder)
                 .stdin(Stdio::null())
                 .stdout(Stdio::piped())
                 .stderr(Stdio::piped())

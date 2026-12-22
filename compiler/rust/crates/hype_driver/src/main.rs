@@ -20,13 +20,15 @@ use crate::command::{Command, DebugInfo, Dump, FmtOf};
 use crate::error::{BuildError, LoadError, NoTarget, RunError};
 use crate::fmt_run::FmtMode;
 use crate::session::Session;
-use crate::test_run::TestRun;
+use crate::test_run::PackageTests;
 
+mod asked;
 mod command;
 mod error;
 mod fmt_run;
 mod host;
 mod package_files;
+mod package_loader;
 mod session;
 mod system;
 mod test_report;
@@ -80,8 +82,8 @@ fn run(command: Command) -> Result<ExitCode, ExitCode> {
         }
         Command::Fmt(of) => {
             let well = match of {
-                FmtOf::Write { package } => fmt_run::format_package(&package, FmtMode::Write),
-                FmtOf::Check { package } => fmt_run::format_package(&package, FmtMode::Check),
+                FmtOf::Write { package } => fmt_run::format_packages(&package, FmtMode::Write),
+                FmtOf::Check { package } => fmt_run::format_packages(&package, FmtMode::Check),
                 FmtOf::Stdin => {
                     fmt_run::format_stream(&mut io::stdin(), &mut io::stdout(), &mut io::stderr())
                 }
@@ -100,7 +102,9 @@ fn run(command: Command) -> Result<ExitCode, ExitCode> {
         } => {
             let mut hir = String::new();
             let is_hir = dump == Some(Dump::Hir);
-            let (session, _) = checked(&package, target_of(target)?, is_hir.then_some(&mut hir))?;
+            let target = target_of(target)?;
+            let packages = asked::packages(&package).map_err(|error| not_read(&error))?;
+            let (session, _) = checked(&packages, target, is_hir.then_some(&mut hir))?;
             print(io::stdout(), &hir);
             if dump == Some(Dump::Mir) {
                 print(io::stdout(), &session.mir());
@@ -112,7 +116,9 @@ fn run(command: Command) -> Result<ExitCode, ExitCode> {
             target,
             args,
         } => {
-            let (session, _, entry) = program(&package, target_of(target)?)?;
+            let target = target_of(target)?;
+            let package = asked::program(&package).map_err(|error| not_read(&error))?;
+            let (session, _, entry) = program(&package, target)?;
             let mut report = String::new();
             let args = iter::once(package.into_os_string()).chain(args);
             let status = session.interpret(entry, args, &mut io::stdout().lock(), &mut report);
@@ -126,10 +132,20 @@ fn run(command: Command) -> Result<ExitCode, ExitCode> {
             debug_info,
         } => {
             let target = target_of(target)?;
-            let (session, id, entry) = program(&package, target)?;
-            let output = output
-                .unwrap_or_else(|| default_output(&package, session.package_name(id), target));
-            write_executable(&session, entry, output, debug_info)?;
+            let packages = if output.is_some() {
+                asked::program(&package).map(|package| vec![package])
+            } else {
+                asked::programs(&package)
+            };
+            // Each is a program of its own, so an executable is the same bytes whether its package
+            // is built alone or with the others.
+            for package in packages.map_err(|error| not_read(&error))? {
+                let (session, id, entry) = program(&package, target)?;
+                let output = output
+                    .clone()
+                    .unwrap_or_else(|| default_output(&package, session.package_name(id), target));
+                write_executable(&session, entry, output, debug_info)?;
+            }
             Ok(ExitCode::SUCCESS)
         }
         Command::Test {
@@ -139,6 +155,7 @@ fn run(command: Command) -> Result<ExitCode, ExitCode> {
         } => test(&package, only.as_deref(), jobs),
         Command::Run { package, args } => {
             let target = target_of(None)?;
+            let package = asked::program(&package).map_err(|error| not_read(&error))?;
             let (session, id, entry) = program(&package, target)?;
             let output = default_output(&package, session.package_name(id), target);
             let executable = write_executable(&session, entry, output, DebugInfo::Keep)?;
@@ -159,15 +176,16 @@ fn target_of(named: Option<Target>) -> Result<Target, ExitCode> {
     })
 }
 
-/// Reads a package and checks it for `target`, and prints what there is to tell. Its bodies are
-/// appended to `hir`, where one is given. With anything wrong, the status is a failure.
+/// Reads the packages in the folders `packages` and checks them for `target` as one program, and
+/// prints what there is to tell. Its bodies are appended to `hir`, where one is given. With
+/// anything wrong, the status is a failure.
 fn checked(
-    package: &Path,
+    packages: &[PathBuf],
     target: Target,
     hir: Option<&mut String>,
-) -> Result<(Session, PackageId), ExitCode> {
+) -> Result<(Session, Vec<PackageId>), ExitCode> {
     let mut session = Session::new(target);
-    let id = session.load(package).map_err(|error| not_read(&error))?;
+    let ids = session.load(packages).map_err(|error| not_read(&error))?;
     session.check(hir);
     let mut report = String::new();
     let errors = session.report(&mut report);
@@ -175,7 +193,7 @@ fn checked(
     if errors > 0 {
         return Err(ExitCode::FAILURE);
     }
-    Ok((session, id))
+    Ok((session, ids))
 }
 
 /// Prints why a file could not be read or written.
@@ -187,7 +205,8 @@ fn not_read(error: &LoadError) -> ExitCode {
 /// Reads and checks a package whose program is to run, and finds where it starts. With
 /// anything wrong or no `fn main`, that is printed and the status is a failure.
 fn program(package: &Path, target: Target) -> Result<(Session, PackageId, InstanceId), ExitCode> {
-    let (session, id) = checked(package, target, None)?;
+    let (session, ids) = checked(&[PathBuf::from(package)], target, None)?;
+    let id = ids[0];
     let Some(entry) = session.entry(id) else {
         let main = package.join(Module::FOLDER).join("main");
         let main = main.with_extension(Module::EXTENSION);
@@ -231,31 +250,39 @@ fn write_executable(
     Ok(path)
 }
 
-/// Runs the tests of a package whose name holds `only`, `jobs` at once. The status is a failure
-/// where one fails, or where none has such a name.
+/// Runs the tests of the packages of `folder` whose name holds `only`, `jobs` at once. The status
+/// is a failure where one fails, or where none has such a name.
 fn test(
-    package: &Path,
+    folder: &Path,
     only: Option<&str>,
     jobs: Option<NonZero<usize>>,
 ) -> Result<ExitCode, ExitCode> {
     let target = target_of(None)?;
-    let (session, id) = checked(package, target, None)?;
-    let tests = session.tests(id);
-    let count = tests.as_ref().map_or(0, |(names, _)| names.len());
-    let mut names = Vec::new();
-    let mut executable = PathBuf::new();
-    if let Some((every, entry)) = tests {
-        names = every;
+    let folders = asked::packages(folder).map_err(|error| not_read(&error))?;
+    let (session, ids) = checked(&folders, target, None)?;
+    let mut packages = Vec::new();
+    let mut left_out = 0;
+    for (folder, id) in folders.into_iter().zip(ids) {
+        let Some((mut names, entry)) = session.tests(id) else {
+            continue;
+        };
+        let count = names.len();
         names.retain(|name| only.is_none_or(|only| name.contains(only)));
-        if !names.is_empty() {
-            // No package's name holds a `.`, so no program is written over.
-            let name = format!("{}.test", session.package_name(id));
-            let output = default_output(package, &name, target);
-            executable = write_executable(&session, entry, output, DebugInfo::Keep)?;
+        left_out += count - names.len();
+        if names.is_empty() {
+            continue;
         }
+        // No package's name holds a `.`, so no program is written over.
+        let name = format!("{}.test", session.package_name(id));
+        let output = default_output(&folder, &name, target);
+        packages.push(PackageTests {
+            names,
+            executable: write_executable(&session, entry, output, DebugInfo::Keep)?,
+            folder,
+        });
     }
     if let Some(only) = only
-        && names.is_empty()
+        && packages.is_empty()
     {
         print(
             io::stderr(),
@@ -264,14 +291,9 @@ fn test(
         return Err(ExitCode::FAILURE);
     }
     let jobs = jobs.or_else(|| thread::available_parallelism().ok());
-    let run = TestRun {
-        executable: &executable,
-        folder: package,
-        jobs: jobs.unwrap_or(NonZero::<usize>::MIN),
-    };
-    let left_out = count - names.len();
-    let is_passed = run.run(&names, left_out, &mut io::stdout(), &mut io::stderr());
-    Ok(if is_passed {
+    let jobs = jobs.unwrap_or(NonZero::<usize>::MIN);
+    let (out, err) = (&mut io::stdout(), &mut io::stderr());
+    Ok(if test_run::run(&packages, left_out, jobs, out, err) {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE

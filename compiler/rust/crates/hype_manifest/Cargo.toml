@@ -1,0 +1,15 @@
+[package]
+name = "hype_manifest"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "What a `package.hype` and a `workspace.hype` state, and what is wrong with them"
+
+[dependencies]
+hype_collections.workspace = true
+hype_source.workspace = true
+hype_syntax.workspace = true
+
+[lints]
+workspace = true

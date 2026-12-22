@@ -11,6 +11,7 @@ mod ast;
 mod error;
 mod escape;
 mod lexer;
+mod name;
 mod node;
 mod number;
 mod number_literal;
@@ -21,6 +22,7 @@ mod tokens;
 
 pub use crate::ast::Ast;
 pub use crate::error::{Expected, SyntaxError, SyntaxErrorKind};
+pub use crate::name::is_name;
 pub use crate::node::{
     Asyncness, BinaryOp, Capture, Linkage, Mutability, Node, NodeId, NodeList, Passing, Safety,
     UnaryOp, Visibility,

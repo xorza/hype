@@ -102,6 +102,7 @@ pub comptime USAGE: &Str = """
       --check                 Write nothing, and fail where a file would change
 
     A package is a folder with a `package.hype` and a `src`: the current folder where none is named.
+    In the folder of a `workspace.hype`, a command takes each package it lists.
 
     """
 

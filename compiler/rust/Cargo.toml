@@ -14,6 +14,7 @@ hype_collections = { path = "crates/hype_collections" }
 hype_corpus = { path = "crates/hype_corpus" }
 hype_fmt = { path = "crates/hype_fmt" }
 hype_link = { path = "crates/hype_link" }
+hype_manifest = { path = "crates/hype_manifest" }
 hype_sema = { path = "crates/hype_sema" }
 hype_source = { path = "crates/hype_source" }
 hype_syntax = { path = "crates/hype_syntax" }
@@ -129,8 +130,7 @@ wildcard_dependencies = "warn"
 [workspace.lints.rustdoc]
 unescaped_backticks = "warn"
 
-# No `[profile.dev.package."*"]`: the workspace has no dependency for it to match. No
-# `[profile.bench]` before the first bench target.
+
 [profile.dev]
 opt-level = 1
 debug = "line-tables-only"

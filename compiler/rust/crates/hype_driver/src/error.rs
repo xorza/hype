@@ -9,6 +9,8 @@ use hype_link::LinkError;
 use hype_sema::{DefId, PanicKind, Undefined};
 use hype_source::{Location, SourceError};
 
+use crate::package_files;
+
 /// A command line that is no command.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum UsageError {
@@ -87,6 +89,24 @@ pub(crate) enum LoadError {
     Cycle {
         folders: Vec<PathBuf>,
     },
+    /// A workspace whose file has errors: `report` is them, as they print.
+    Workspace {
+        report: String,
+    },
+    /// A member that a link leads to, or that lies in a workspace nearer to it.
+    StrayMember {
+        workspace: PathBuf,
+        member: String,
+    },
+    /// A workspace with no program to build or run.
+    NoProgram {
+        workspace: PathBuf,
+    },
+    /// A workspace with more than one, where one is asked for.
+    SeveralPrograms {
+        workspace: PathBuf,
+        programs: Vec<PathBuf>,
+    },
 }
 
 impl fmt::Display for LoadError {
@@ -102,7 +122,7 @@ impl fmt::Display for LoadError {
                     }
                 };
                 let (first, rest) = folders.split_first().expect("a cycle holds a package");
-                let manifest = first.join("package.hype");
+                let manifest = package_files::manifest(first);
                 write!(
                     f,
                     "{}: error: the package depends on itself: ",
@@ -113,6 +133,27 @@ impl fmt::Display for LoadError {
                     write!(f, " -> {}", shown(folder).display())?;
                 }
                 return Ok(());
+            }
+            Self::Workspace { report } => return f.write_str(report.trim_end()),
+            Self::StrayMember { workspace, member } => {
+                return write!(
+                    f,
+                    "{}: error: the member `{member}` is behind a link, or in a workspace of its own",
+                    workspace.display()
+                );
+            }
+            Self::NoProgram { workspace } => (workspace, &"no member has a `src/main.hype`"),
+            Self::SeveralPrograms {
+                workspace,
+                programs,
+            } => {
+                let workspace = workspace.display();
+                write!(f, "{workspace}: error: several members have a program:")?;
+                for (nth, program) in programs.iter().enumerate() {
+                    let comma = if nth == 0 { "" } else { "," };
+                    write!(f, "{comma} `{}`", program.display())?;
+                }
+                return f.write_str(": the command takes the folder of one");
             }
             Self::Io { path, source } => (path, source),
             Self::NotUtf8 { path } => (path, &"the text is not UTF-8"),

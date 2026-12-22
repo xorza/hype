@@ -15,6 +15,7 @@ hype_codegen.workspace = true
 hype_collections.workspace = true
 hype_fmt.workspace = true
 hype_link.workspace = true
+hype_manifest.workspace = true
 hype_sema.workspace = true
 hype_source.workspace = true
 hype_syntax.workspace = true

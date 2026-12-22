@@ -285,6 +285,7 @@ mod tests {
 
     use super::*;
     use crate::program::Program;
+    use crate::program::package::PackagePlace;
 
     #[test]
     fn a_path_is_a_local_or_a_field_that_is_moved_and_each_field_on_the_way() {
@@ -304,8 +305,10 @@ fn still(n: u32) -> u32 { n + 1 }";
             SourceFile::new(String::from(name), String::from(text)).unwrap()
         };
         let mut program = Program::new(Target::from_name("aarch64-linux").unwrap());
-        let package =
-            program.add_package(file("package.hype", "name = \"test.program\""), "program");
+        let package = program.add_package(
+            file("package.hype", "name = \"test.program\""),
+            PackagePlace::built("program"),
+        );
         program.add_module(package, &["main"], file("src/main.hype", main));
         program.check();
         assert_eq!(program.diagnostics(), []);

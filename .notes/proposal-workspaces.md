@@ -44,7 +44,8 @@ The language's, which go to `DESIGN.md`:
   those of `tests/packages/`; members found through paths, as Cargo's, where half of the list is written and half is not.
 - **A package finds its workspace upwards**: the nearest `workspace.hype` in the folders above, or its own, governs it if
   it lists it. A package not listed stands alone, and `workspace` in its manifest is an error. A workspace lists no folder
-  outside its own, and none lies within another.
+  outside its own, nor one that lies in a workspace nearer to it or behind a link, as the package itself would find
+  another.
 - **A folder may hold both files**, as a library with its examples has: the package is then the member `"."`.
 - **Pins of a workspace are the workspace's**: `pins` in a member is an error. In a package that stands alone they stay in
   its manifest.
@@ -57,6 +58,11 @@ The compiler's:
   checked once. `fmt` and `test` go through them in order, and `build` through those with a `main`. `run` and
   `interpret` take the one member with a `main`, and name them where there are several. In a folder with both files a
   command takes the workspace.
+- **`build` makes each executable from a program of its own**, so its bytes are the same whether its package is built alone
+  or with the others. Cost: a package they share is checked once for each. Refused: one program for all, where a type's
+  number depends on the packages beside it.
+- **The tests of a workspace are one run**: each is named with its package's folder, as `syntax/lexer.reads_a_row`, and one
+  summary counts them all.
 - **An executable stays in its package's `build`.** Refused: one folder for the workspace, as Cargo's `target`: nothing is
   shared between builds yet.
 - **A file is named by its path from the workspace's folder**, joined to the folder as the command names it, however many
@@ -75,17 +81,15 @@ The split's:
 - **The edges need no test**: each manifest states them, and a package that names another without it does not check.
   Cost: an edge added to a manifest is seen by review alone, where Rust's is stated twice.
 
+## Changed
+
+- **2, the suite `packages/`**: the workspaces are written by the tests that run in them, not kept there, as each test
+  changes its own.
+
 ## Plan
 
 Each batch ends green, in both compilers.
 
-- [ ] **1. The file read**, in both: `workspace.hype` parsed as a manifest, its keys, the word `workspace`, and each error above
-  with a case. The reader of both files moves out of `hype_sema` to a crate of its own, `hype_manifest`, after `hype_syntax`
-  and with no I/O. In Hype it is the folder `manifest` until batch 5 makes it a package, as it needs `syntax`, which is
-  none before. About 700 lines of Rust.
-- [ ] **2. The workspace loaded**: the search upwards, a program with several packages asked for, names of files from the
-  workspace's folder. The suite `packages/` gets workspaces. About 400 lines.
-- [ ] **3. The commands** over a workspace: `check`, `fmt`, `build` in both, `test`, `run`, `interpret` in Rust.
 - [ ] **4. Edges put right in place**, before anything moves: `derive_list` to `syntax`, in Rust as well, where the formatter
   then drops its own; `number`, `scan`, `number_type` and `variant_index` as the research has them; SHA-256 to
   `collections`, which fetching needs.

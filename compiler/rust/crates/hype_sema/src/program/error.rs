@@ -4,7 +4,8 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 use hype_collections::index;
-use hype_source::{Diagnostic, FileId, Location, Note, Place, Severity, Span};
+use hype_manifest::ManifestError;
+use hype_source::{Diagnostic, FileId, Location, Note, Place, Severity};
 use hype_syntax::{Mutability, Node, NumberType, Safety};
 
 use crate::machine::Machine;
@@ -1140,36 +1141,6 @@ pub(crate) enum OrDiffers {
     Mutability,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ManifestError {
-    /// A manifest with no `name`. It is about the file itself.
-    NoName,
-    /// A `name` that is no owner and package. `at` is the value.
-    NameForm { at: Span },
-    /// A key no manifest has. `at` is the key.
-    UnknownKey { at: Span },
-    /// A key set a second time. `at` is the second.
-    DuplicateKey { at: Span },
-    /// A value of another form than its key takes. `at` is the value.
-    Expected { value: ManifestValue, at: Span },
-    /// A dependency's name that is no name a `use` path starts with. `at` is the name.
-    DependencyName { at: Span },
-    /// A dependency named a second time. `at` is the second.
-    DuplicateDependency { at: Span },
-}
-
-/// The form of a manifest key's value.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ManifestValue {
-    Bool,
-    /// A string of text alone, with no substitution.
-    Str,
-    /// A named tuple, a field a dependency.
-    Dependencies,
-    /// Where a dependency is: `(path: "…")`.
-    Source,
-}
-
 /// What a body does to a place that a loan forbids.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Access {
@@ -1479,54 +1450,7 @@ impl SemaError {
         };
         let mut notes = Vec::new();
         let (message, location) = match *self {
-            Self::Manifest { file, error } => {
-                let (message, span) = match error {
-                    ManifestError::NoName => {
-                        return Diagnostic {
-                            severity: Severity::Error,
-                            message: String::from(
-                                "a manifest states its package's name, as `name = \"mona.game\"`",
-                            ),
-                            place: Place::File(file),
-                            notes,
-                        };
-                    }
-                    ManifestError::NameForm { at } => (
-                        "a package's name is an owner and a package, as `\"mona.game\"`: each \
-                         a lowercase letter, then lowercase letters, digits and `_`, 32 at most",
-                        at,
-                    ),
-                    ManifestError::UnknownKey { at } => ("a manifest has no key of this name", at),
-                    ManifestError::DuplicateKey { at } => ("this key is set twice", at),
-                    ManifestError::Expected {
-                        value: ManifestValue::Bool,
-                        at,
-                    } => ("expected `true` or `false`", at),
-                    ManifestError::Expected {
-                        value: ManifestValue::Str,
-                        at,
-                    } => ("expected a string with no substitution", at),
-                    ManifestError::Expected {
-                        value: ManifestValue::Dependencies,
-                        at,
-                    } => (
-                        "expected a named tuple of dependencies, as `(std: (path: \"../std\"))`",
-                        at,
-                    ),
-                    ManifestError::Expected {
-                        value: ManifestValue::Source,
-                        at,
-                    } => ("expected where the package is, as `(path: \"../std\")`", at),
-                    ManifestError::DependencyName { at } => (
-                        "a dependency is named as a name is written, and no keyword",
-                        at,
-                    ),
-                    ManifestError::DuplicateDependency { at } => {
-                        ("this dependency is named twice", at)
-                    }
-                };
-                (String::from(message), Location { file, span })
-            }
+            Self::Manifest { file, error } => return error.diagnostic(file),
             Self::Unsupported { at } => (String::from("the compiler does not check this yet"), at),
             Self::GlobalBinding { at } => (
                 String::from(

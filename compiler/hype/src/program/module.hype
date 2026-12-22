@@ -1,18 +1,12 @@
-use error.SyntaxError
 use id.Id
 use program.def.Def
 use program.package.Package
 use program.reported.Reported
 use source_file.SourceFile
-use std.alloc.Heap
 use std.cmp.Eq
-use std.iter.Iterator
 use std.map.Map
 use std.marker.Copy
-use std.panic.{assert, panic}
-use std.vec.Vec
-use token.{TokenId, TokenKind}
-use tokens.{Tokens, token_text}
+use token.TokenId
 
 /// One source file of a package.
 pub struct Module {
@@ -45,44 +39,7 @@ pub comptime FOLDER: &Str = "src"
 pub comptime EXTENSION: &Str = "hype"
 
 impl Module {
-    /// Whether `text` is written as a name is: what a `use` writes for a part of a module's
-    /// path. A keyword and `_` are none.
-    pub fn is_name(heap: Heap, text: &Str) -> bool {
-        mut errors: Vec[SyntaxError] = Vec.new(heap)
-        let tokens = Tokens.lex(heap, text, &mut errors)
-        let first = tokens.ids().next() else { panic("the closing `Eof`") }
-        tokens.get(first).kind == TokenKind.Ident && token_text(&tokens, text, first) == text
-    }
-
     pub fn file(self: &Self) -> Id[SourceFile] {
         self.file
-    }
-}
-
-@test
-fn a_name_is_one_word_and_no_keyword(heap: Heap) {
-    let names = ["a", "_private", "__", "Map", "world2", "a_b9", "Self"]
-    for name in &names {
-        assert(Module.is_name(heap, *name))
-    }
-    // Nothing, `_` and keywords; a digit first; what is more than a word, before it, in it or
-    // after it; a letter no name is written with.
-    let none = [
-        "",
-        "_",
-        "fn",
-        "uses",
-        "true",
-        "2d",
-        "my-file",
-        "a b",
-        " a",
-        "a ",
-        "a\n",
-        "a.b",
-        "é",
-    ]
-    for name in &none {
-        assert(!Module.is_name(heap, *name))
     }
 }

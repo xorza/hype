@@ -31,6 +31,7 @@ dependencies = [
  "hype_corpus",
  "hype_fmt",
  "hype_link",
+ "hype_manifest",
  "hype_sema",
  "hype_source",
  "hype_syntax",
@@ -57,11 +58,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "hype_manifest"
+version = "0.1.0"
+dependencies = [
+ "hype_collections",
+ "hype_source",
+ "hype_syntax",
+]
+
+[[package]]
 name = "hype_sema"
 version = "0.1.0"
 dependencies = [
  "hype_collections",
  "hype_corpus",
+ "hype_manifest",
  "hype_source",
  "hype_syntax",
  "hype_target",

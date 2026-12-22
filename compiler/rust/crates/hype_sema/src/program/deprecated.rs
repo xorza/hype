@@ -11,7 +11,7 @@ use crate::program::def::DefId;
 use crate::program::error::SemaError;
 use crate::program::impl_block::{ImplOf, Owner};
 use crate::program::lazy::Lazy;
-use crate::program::package::Symbol;
+use crate::program::package::{Role, Symbol};
 use crate::program::ty::TyKind;
 
 /// A use of what is marked `@deprecated`: told, and no error.
@@ -92,13 +92,13 @@ impl Program {
     }
 
     /// Keeps that `of`, the item `owner` or a field or a variant of it, is named `name` at `at`,
-    /// where it is deprecated and a module of the package being built names it.
+    /// where it is deprecated and a module of a package being built names it.
     pub(crate) fn note_use(&mut self, owner: DefId, of: NodeId, name: Symbol, at: Location) {
         let Some(&text) = self.deprecated.get(&(self.def_file(owner), of)) else {
             return;
         };
         let module = self.file_modules[at.file].expect("a name is used in a module");
-        if !self.packages[self.modules[module].package].is_dependency {
+        if self.packages[self.modules[module].package].role == Role::Built {
             self.warnings.push(Deprecated { name, text, at });
         }
     }

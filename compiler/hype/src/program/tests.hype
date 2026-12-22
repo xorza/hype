@@ -2,7 +2,7 @@
 
 use id.Id
 use program.{Limits, Program, RUN}
-use program.package.Package
+use program.package.{Package, PackagePlace, Role}
 use source_file.SourceFile
 use std.alloc.Heap
 use std.panic.{assert_eq, panic}
@@ -21,7 +21,8 @@ pub fn empty_program(heap: Heap) -> (program: Program, package: Id[Package]) {
     let target = Target.from_name("aarch64-linux") else { panic("it is a target") }
     mut program = Program.new(heap, target)
     let manifest = file(heap, "package.hype", "name = \"test.program\"")
-    let package = program.add_package(manifest.move(), "program")
+    let place = PackagePlace(folder: "program", workspace: None, role: Role.Built)
+    let package = program.add_package(manifest.move(), place)
     (program: program.move(), package: package)
 }
 

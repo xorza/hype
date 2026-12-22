@@ -1,13 +1,15 @@
 //! `fmt`: the files of a package in the one style.
 
+use asked
 use ast.Ast
 use format.format
 use load_error.LoadError
-use package_files.{folder_of, manifest, modules, read}
+use package_files.{exists, folder_of, manifest, modules, read, workspace}
 use std.alloc.Heap
 use std.cmp.Eq
 use std.fs.{File, Fs, OpenMode}
 use std.io_error.IoError
+use std.iter.Iterator
 use std.marker.Copy
 use std.out.Out
 use std.string.String
@@ -23,27 +25,37 @@ pub enum FormatMode { Write, Check }
 /// A file that is not in the one style, and its text in it.
 struct Changed { path: String, text: String }
 
-/// Formats the files of the package in the folder `package`, and gives whether all is well: no
-/// file has an error, and none is to be changed that is not. A file with an error stays as it
-/// is, and the others are formatted. Every file is read before one is written.
-pub fn format_package(heap: Heap, package: &Str, mode: FormatMode) -> Result[bool, LoadError]
+/// Formats the files of the packages of `folder`, and gives whether all is well: no file has an
+/// error, and none is to be changed that is not. A file with an error stays as it is, and the
+/// others are formatted. Every file is read before one is written.
+pub fn format_packages(heap: Heap, folder: &Str, mode: FormatMode) -> Result[bool, LoadError]
         uses impl Fs, impl Out {
-    let folder = folder_of(package)
     mut files = Table.new(heap)
-    let manifest = files.push(read(heap, manifest(heap, folder))?)
-    for module in modules(heap, folder)? {
-        files.push(read(heap, module.path.move())?).drop()
+    // Whether each is a manifest: a row a file.
+    mut is_manifest: Vec[bool] = Vec.new(heap)
+    let packages = asked.packages(heap, folder)?
+    let workspace = workspace(heap, folder)
+    if exists(heap, workspace.as_str())? {
+        files.push(read(heap, workspace.move())?).drop()
+        is_manifest.push(true)
+    }
+    for package in &packages {
+        let package = folder_of(package.as_str())
+        files.push(read(heap, manifest(heap, package))?).drop()
+        is_manifest.push(true)
+        for module in modules(heap, package)? {
+            files.push(read(heap, module.path.move())?).drop()
+            is_manifest.push(false)
+        }
     }
 
     mut report = String.new(heap)
     mut changed: Vec[Changed] = Vec.new(heap)
+    mut kinds = is_manifest.iter()
     for id in files.ids() {
+        let is_manifest = kinds.next() else { break }
         let text = files[id].text()
-        let ast = if id == manifest {
-            Ast.parse_manifest(heap, text)
-        } else {
-            Ast.parse(heap, text)
-        }
+        let ast = if *is_manifest { Ast.parse_manifest(heap, text) } else { Ast.parse(heap, text) }
         if !ast.errors().is_empty() {
             render_errors(heap, &ast, &files, id, &mut report)
             continue

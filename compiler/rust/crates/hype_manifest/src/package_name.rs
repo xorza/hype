@@ -14,7 +14,7 @@ impl PackageName {
     const PART_BYTES_MAX: usize = 32;
 
     /// The name written as `text`, which is one where it is two parts with a dot between.
-    pub(crate) fn new(text: &str) -> Option<Self> {
+    pub fn new(text: &str) -> Option<Self> {
         let (owner, package) = text.split_once('.')?;
         (Self::is_part(owner) && Self::is_part(package)).then(|| Self {
             text: String::from(text),

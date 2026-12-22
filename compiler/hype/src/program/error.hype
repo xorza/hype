@@ -1,6 +1,7 @@
 use diagnostic.{Diagnostic, Note, Place, Severity}
 use id.Id
 use machine.STACK_BYTES_MAX
+use manifest.error.ManifestError
 use node.{Mutability, Node, Safety}
 use number_type.NumberType
 use program.{COMPTIME_CALLS_MAX, INSTANCE_DEPTH_MAX, Program}
@@ -579,36 +580,6 @@ pub enum OrDiffers {
     Mutability,
 }
 
-@derive(Copy, Eq)
-pub enum ManifestError {
-    /// A manifest with no `name`. It is about the file itself.
-    NoName,
-    /// A `name` that is no owner and package. `at` is the value.
-    NameForm { at: Span },
-    /// A key no manifest has. `at` is the key.
-    UnknownKey { at: Span },
-    /// A key set a second time. `at` is the second.
-    DuplicateKey { at: Span },
-    /// A value of another form than its key takes. `at` is the value.
-    Expected { value: ManifestValue, at: Span },
-    /// A dependency's name that is no name a `use` path starts with. `at` is the name.
-    DependencyName { at: Span },
-    /// A dependency named a second time. `at` is the second.
-    DuplicateDependency { at: Span },
-}
-
-/// The form of a manifest key's value.
-@derive(Copy, Eq)
-pub enum ManifestValue {
-    Bool,
-    /// A string of text alone, with no substitution.
-    Text,
-    /// A named tuple, a field a dependency.
-    Dependencies,
-    /// Where a dependency is: `(path: "…")`.
-    Source,
-}
-
 /// What a body does to a place that a loan forbids.
 @derive(Copy, Eq)
 pub enum Access { Read, Assign, Lend, LendMut, Move }
@@ -851,59 +822,7 @@ impl SemaError {
     pub fn diagnostic(self: &Self, program: &Program) -> Diagnostic {
         mut notes = Vec.new(program.heap)
         let (message, location) = match *self {
-            SemaError.Manifest(file, error) => {
-                let (message, span) = match error {
-                    ManifestError.NoName => {
-                        return Diagnostic(
-                            severity: Severity.Error,
-                            message: String.from(
-                                program.heap,
-                                "a manifest states its package's name, as `name = \"mona.game\"`",
-                            ),
-                            place: Place.File(file: file),
-                            notes: notes.move(),
-                        )
-                    },
-                    ManifestError.NameForm(at) => (
-                        message:
-                            "a package's name is an owner and a package, as `\"mona.game\"`: each a lowercase letter, then lowercase letters, digits and `_`, 32 at most",
-                        span: at,
-                    ),
-                    ManifestError.UnknownKey(at) => (
-                        message: "a manifest has no key of this name",
-                        span: at,
-                    ),
-                    ManifestError.DuplicateKey(at) => (message: "this key is set twice", span: at),
-                    ManifestError.Expected(value: ManifestValue.Bool, at) => (
-                        message: "expected `true` or `false`",
-                        span: at,
-                    ),
-                    ManifestError.Expected(value: ManifestValue.Text, at) => (
-                        message: "expected a string with no substitution",
-                        span: at,
-                    ),
-                    ManifestError.Expected(value: ManifestValue.Dependencies, at) => (
-                        message:
-                            "expected a named tuple of dependencies, as `(std: (path: \"../std\"))`",
-                        span: at,
-                    ),
-                    ManifestError.Expected(value: ManifestValue.Source, at) => (
-                        message: "expected where the package is, as `(path: \"../std\")`",
-                        span: at,
-                    ),
-                    ManifestError.DependencyName(at) => (
-                        message: "a dependency is named as a name is written, and no keyword",
-                        span: at,
-                    ),
-                    ManifestError.DuplicateDependency(at) => {
-                        (message: "this dependency is named twice", span: at)
-                    },
-                }
-                (
-                    message: String.from(program.heap, message),
-                    location: Location(file: file, span: span),
-                )
-            },
+            SemaError.Manifest(file, error) => return error.diagnostic(program.heap, file),
             SemaError.Unsupported(at) => (
                 message: String.from(program.heap, "the compiler does not check this yet"),
                 location: at,

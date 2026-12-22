@@ -17,7 +17,7 @@ use crate::program::error::{LangUse, SemaError};
 use crate::program::instance::{Instance, InstanceId};
 use crate::program::lang::LangItem;
 use crate::program::lazy::Lazy;
-use crate::program::package::Symbol;
+use crate::program::package::{Role, Symbol};
 use crate::program::signature::Signature;
 use crate::program::trait_ref::TraitRef;
 use crate::program::ty::{Arg, ArgsId, DynTy, ThreadMarks, TyId, TyKind};
@@ -112,7 +112,7 @@ impl Program {
             let made = self.entry_instance(Entry::Test, def);
             if let Some((instance, Some(ends))) = made
                 && self.errors.is_empty()
-                && !self.packages[package].is_dependency
+                && self.packages[package].role == Role::Built
             {
                 let error = match ends {
                     EntryResult::Status => None,

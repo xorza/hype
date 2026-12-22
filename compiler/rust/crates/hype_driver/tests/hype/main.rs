@@ -84,6 +84,8 @@ Options of fmt:
 What follows `--` goes to the program that interpret or run starts.
 
 A package is a folder with a `package.hype` and a `src`: the current folder where none is named.
+In the folder of a `workspace.hype`, a command takes each package it lists; interpret and run take
+the one that has a program.
 ";
 
 /// The target whose executable has a PDB beside it.
@@ -995,6 +997,16 @@ fn a_package_that_cannot_be_read_says_which_file() {
     let no_manifest = SCRATCH.folder("no_manifest", &[("src/main.hype", b"")]);
     assert_not_loaded(&no_manifest, "package.hype: error: ");
 
+    assert_not_loaded(&no_manifest.join("src"), "package.hype: error: ");
+    let no_folder = hype(&no_manifest, &["check", "src/main.hype"]);
+    assert_eq!(no_folder.status, Some(1));
+    assert!(
+        no_folder
+            .stderr
+            .starts_with("src/main.hype/package.hype: error: "),
+        "{no_folder:?}"
+    );
+
     let no_src = SCRATCH.folder("no_src", &[("package.hype", b"name = \"mona.game\"")]);
     assert_not_loaded(&no_src, "src: error: ");
 
@@ -1075,7 +1087,7 @@ fn a_package_reached_by_two_paths_is_loaded_once() {
             status: Some(1),
             stdout: String::new(),
             stderr: String::from(
-                "../json/../app/../text/src/words.hype:1:14: error: this value is not used: \
+                "../text/src/words.hype:1:14: error: this value is not used: \
                  `.drop()` discards it
 pub fn f() { 1_i32 }
              ^^^^^
@@ -1083,6 +1095,42 @@ pub fn f() { 1_i32 }
             ),
         }
     );
+}
+
+/// `a/..` is not left out where `a` is a link, as what is above it lies elsewhere.
+#[cfg(unix)]
+#[test]
+fn a_path_through_a_link_is_shown_as_it_is_written() {
+    let wrong: &[u8] = b"fn f() { a b }";
+    let root = SCRATCH.folder(
+        "links",
+        &[
+            ("workspace.hype", b"members = [\"app\", \"link\"]"),
+            (
+                "app/package.hype",
+                b"name = \"mona.app\"\ndependencies = (text: (path: \"../link/../text\"))",
+            ),
+            ("app/src/main.hype", b"fn main() { }"),
+            ("text/package.hype", b"name = \"mona.other\""),
+            ("text/src/words.hype", b""),
+            ("far/lib/package.hype", b"name = \"mona.lib\""),
+            ("far/text/package.hype", b"name = \"mona.text\""),
+            ("far/text/src/words.hype", wrong),
+        ],
+    );
+    let link = root.join("link");
+    std::os::unix::fs::symlink("far/lib", &link).unwrap();
+    let run = hype(&root, &["check", "app"]);
+    let stray = hype(&root, &["check"]);
+    fs::remove_file(link).unwrap();
+    assert!(
+        run.stderr
+            .starts_with("app/../link/../text/src/words.hype:1:12: error: "),
+        "{run:?}"
+    );
+    let error = "workspace.hype: error: the member `link` is behind a link, or in a workspace of \
+                 its own\n";
+    assert_eq!(stray, gave(1, "", error));
 }
 
 #[test]
@@ -1106,10 +1154,253 @@ fn packages_that_depend_on_each_other_are_not_loaded() {
             status: Some(1),
             stdout: String::new(),
             stderr: String::from(
-                "package.hype: error: the package depends on itself: . -> ../b -> ../b/../a\n"
+                "package.hype: error: the package depends on itself: . -> ../b -> .\n"
             ),
         }
     );
+}
+
+/// Writes a workspace at `group/workspace`, with the library beside it: `app` and `tool` have a program, `lib` is what they share, and
+/// `alone` is not listed.
+fn workspace(group: &str) -> PathBuf {
+    library_beside(group);
+    SCRATCH.folder(
+        &format!("{group}/workspace"),
+        &[
+            (
+                "workspace.hype",
+                b"members = [\"app\", \"libs/lib\", \"tool\"]\n\
+                  dependencies = (std: (path: \"../library/std\"), lib: (path: \"libs/lib\"))\n",
+            ),
+            (
+                "app/package.hype",
+                b"name = \"mona.app\"\ndependencies = (std: workspace, lib: workspace)\n",
+            ),
+            (
+                "app/src/main.hype",
+                b"use lib.number.one\n\nfn main() -> u8 {\n    one()\n}\n\n@test\nfn runs() { }\n",
+            ),
+            (
+                "libs/lib/package.hype",
+                b"name = \"mona.lib\"\ndependencies = (std: workspace)\n",
+            ),
+            (
+                "libs/lib/src/number.hype",
+                b"pub fn one() -> u8 {\n    1\n}\n\n@test\nfn counts() { }\n",
+            ),
+            (
+                "tool/package.hype",
+                b"name = \"mona.tool\"\ndependencies = (lib: workspace)\n",
+            ),
+            (
+                "tool/src/main.hype",
+                b"use lib.number.one\n\nfn main() -> u8 {\n    one() + 1\n}\n",
+            ),
+            ("alone/package.hype", b"name = \"mona.alone\"\n"),
+            ("alone/src/main.hype", b"fn main() { }\n"),
+        ],
+    )
+}
+
+fn gave(status: i32, stdout: &str, stderr: &str) -> Run {
+    Run {
+        status: Some(status),
+        stdout: String::from(stdout),
+        stderr: String::from(stderr),
+    }
+}
+
+#[test]
+fn a_command_in_a_workspace_takes_its_members() {
+    let root = workspace("members");
+    let above = root.parent().unwrap();
+    let host = format!("{ARCH}-{OS}");
+    for (folder, args) in [
+        (&*root, &["check"][..]),
+        (&root, &["check", "."]),
+        (above, &["check", "workspace"]),
+        (&root, &["check", "app"]),
+        (&root.join("app"), &["check"]),
+        (&root.join("libs/lib/src"), &["check", "../../../app"]),
+        (&root, &["check", "alone"]),
+        (&root, &["fmt", "--check"]),
+    ] {
+        assert_eq!(hype(folder, args), gave(0, "", ""), "{args:?}");
+    }
+
+    // The tests of one package are named as they are alone; of several, by the folder too.
+    assert_eq!(
+        hype(&root, &["test", "app"]),
+        gave(0, "test main.runs ... ok\n\n1 test passed\n", "")
+    );
+    assert_eq!(
+        hype(&root, &["test"]),
+        gave(
+            0,
+            "test app/main.runs ... ok\ntest lib/number.counts ... ok\n\n2 tests passed\n",
+            ""
+        )
+    );
+    assert_eq!(
+        hype(&root, &["test", "--only", "lib/"]),
+        gave(
+            0,
+            "test lib/number.counts ... ok\n\n1 test passed, 1 not run\n",
+            ""
+        )
+    );
+
+    // Each program is what it is where its package is built alone.
+    let program = |package: &str| {
+        let folder = root.join(package).join("build").join(&host);
+        let program = folder.join(executable_name(package, &host));
+        let bytes = fs::read(&program).unwrap();
+        fs::remove_file(program).unwrap();
+        bytes
+    };
+    assert_eq!(hype(&root, &["build"]), gave(0, "", ""));
+    let together = ["app", "tool"].map(program);
+    for package in ["app", "tool"] {
+        assert_eq!(hype(&root, &["build", package]), gave(0, "", ""));
+    }
+    assert_eq!(together, ["app", "tool"].map(program));
+
+    // Two programs: a command that takes one is told which.
+    let several = "workspace.hype: error: several members have a program: `app`, `tool`: the \
+                   command takes the folder of one\n";
+    for args in [
+        &["run"][..],
+        &["interpret"],
+        &["build", "--output", "program"],
+    ] {
+        assert_eq!(hype(&root, args), gave(1, "", several), "{args:?}");
+    }
+    assert_eq!(hype(&root, &["run", "tool"]), gave(2, "", ""));
+}
+
+#[test]
+fn a_program_is_found_among_the_members() {
+    let root = workspace("one_program");
+    let list = |members: &str| {
+        let shared = "(std: (path: \"../library/std\"), lib: (path: \"libs/lib\"))";
+        let text = format!("members = [{members}]\ndependencies = {shared}\n");
+        fs::write(root.join("workspace.hype"), text).unwrap();
+    };
+    list("\"libs/lib\", \"tool\"");
+    assert_eq!(hype(&root, &["run"]), gave(2, "", ""));
+    assert_eq!(hype(&root, &["interpret"]), gave(2, "", ""));
+    list("\"libs/lib\"");
+    for command in ["run", "interpret", "build"] {
+        assert_eq!(
+            hype(&root, &[command]),
+            gave(
+                1,
+                "",
+                "workspace.hype: error: no member has a `src/main.hype`\n"
+            )
+        );
+    }
+
+    // A package in the workspace's own folder comes before the others.
+    fs::create_dir_all(root.join("src")).unwrap();
+    fs::write(root.join("package.hype"), "name = \"mona.root\"\n").unwrap();
+    fs::write(root.join("src/main.hype"), "fn main() -> u8 { 7 }\n").unwrap();
+    list("\"tool\", \".\", \"libs/lib\"");
+    assert_eq!(hype(&root, &["run"]), gave(7, "", ""));
+    assert_eq!(hype(&root, &["run", "tool"]), gave(2, "", ""));
+    assert_eq!(hype(&root, &["check"]), gave(0, "", ""));
+}
+
+#[test]
+fn what_is_wrong_in_a_workspace_is_told_once_and_by_the_shortest_path() {
+    let root = workspace("wrong_workspace");
+    let write = |file: &str, text: &str| fs::write(root.join(file), text).unwrap();
+    write("libs/lib/src/number.hype", "pub fn one() -> u8 { true }\n");
+    let wrong = |file: &str| {
+        gave(
+            1,
+            "",
+            &format!(
+                "{file}:1:22: error: expected `u8`, found `bool`\n\
+                 pub fn one() -> u8 {{ true }}\n                     ^^^^\n"
+            ),
+        )
+    };
+    assert_eq!(hype(&root, &["check"]), wrong("libs/lib/src/number.hype"));
+    assert_eq!(
+        hype(&root, &["check", "app"]),
+        wrong("libs/lib/src/number.hype")
+    );
+    assert_eq!(
+        hype(&root.join("app"), &["check"]),
+        wrong("../libs/lib/src/number.hype")
+    );
+
+    // A package that no workspace lists takes nothing from one, though it lies in its folder.
+    write(
+        "alone/package.hype",
+        "name = \"mona.alone\"\ndependencies = (lib: workspace)\n",
+    );
+    assert_eq!(
+        hype(&root, &["check", "alone"]),
+        gave(
+            1,
+            "",
+            "alone/package.hype:2:22: error: no workspace lists this package, so it has no \
+             dependency to take from one\n\
+             dependencies = (lib: workspace)\n                     ^^^^^^^^^\n"
+        )
+    );
+
+    // The members of a workspace whose file is wrong are not known, so it alone is told of.
+    write("workspace.hype", "members = [\"app\", 1]\ntitle = 1\n");
+    let of_the_workspace = |file: &str| {
+        gave(
+            1,
+            "",
+            &format!(
+                "{file}:1:19: error: expected a string with no substitution\n\
+                 members = [\"app\", 1]\n                  ^\n\
+                 {file}:2:1: error: a workspace has no key of this name\n\
+                 title = 1\n^^^^^\n"
+            ),
+        )
+    };
+    for args in [
+        &["check"][..],
+        &["fmt"],
+        &["build"],
+        &["run"],
+        &["test"],
+        &["check", "tool"],
+    ] {
+        let run = hype(&root, args);
+        let Run { stderr, .. } = of_the_workspace("workspace.hype");
+        assert!(run.stderr.starts_with(&stderr), "{args:?}: {}", run.stderr);
+        assert_eq!(run.status, Some(1), "{args:?}");
+    }
+}
+
+#[test]
+fn a_member_lies_in_its_workspace() {
+    let root = SCRATCH.folder(
+        "stray",
+        &[
+            ("workspace.hype", b"members = [\"inner/lib\"]"),
+            ("inner/workspace.hype", b"members = [\"lib\"]"),
+            ("inner/lib/package.hype", b"name = \"mona.lib\""),
+            ("inner/lib/src/lib.hype", b""),
+        ],
+    );
+    let stray = "workspace.hype: error: the member `inner/lib` is behind a link, or in a \
+                 workspace of its own\n";
+    assert_eq!(hype(&root, &["check"]), gave(1, "", stray));
+    // The nearest workspace is the one that counts.
+    assert_eq!(hype(&root, &["check", "inner"]), gave(0, "", ""));
+    assert_eq!(hype(&root, &["check", "inner/lib"]), gave(0, "", ""));
+
+    fs::write(root.join("workspace.hype"), "members = [\"gone\"]").unwrap();
+    assert_not_loaded(&root, "gone: error: ");
 }
 
 /// Tests that end in each way there is, the first of them the slowest.

@@ -13,6 +13,7 @@ one direction, each after the crates it uses:
 - **`hype_collections`** — typed ids, and the flat tables, maps and interners they index.
 - **`hype_source`** — source files, positions in them, and the `Diagnostic` a reader sees.
 - **`hype_syntax`** — source text to tokens and to a tree: the lexer and the parser.
+- **`hype_manifest`** — what a `package.hype` and a `workspace.hype` state, read from their trees.
 - **`hype_fmt`** — a tree back to source text in the one style, for `hype fmt`.
 - **`hype_sema`** — the program being compiled: its packages, modules and trees, what each
   name in them stands for, each function's body with its types and as the blocks it runs in,
@@ -52,6 +53,9 @@ Decisions:
   stands apart from its backends: a stage that needs the target takes it without the linker.
   Refused: `Target` in `hype_link`, where the driver and the backend asked the linker what a
   target is.
+- **What reads the two manifests is a crate below the check**, as the formatter, `hype add` and
+  whatever fetches packages read them and check nothing. Refused: `hype_sema`, whose program they
+  would each take.
 - **A stage does no I/O: every crate but `hype_driver` and the tests' `hype_corpus` is
   `#![no_std]` over `alloc`**, with `extern crate std` in its tests alone, so a file read, a
   clock or a thread in a stage fails to compile. The driver reads each file and hands over its text, as

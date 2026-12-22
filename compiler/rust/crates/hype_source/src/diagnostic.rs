@@ -1,5 +1,6 @@
 use alloc::string::String;
 use alloc::vec::Vec;
+use core::cmp::Ordering;
 use core::fmt::Write;
 use core::iter;
 
@@ -40,6 +41,24 @@ pub enum Place {
     /// A file itself, as its name: no line of it is shown.
     File(FileId),
     Span(Location),
+}
+
+/// The order errors print in: file by file, what is about a file itself before what is in it, and
+/// that by place.
+impl Ord for Place {
+    fn cmp(&self, other: &Self) -> Ordering {
+        let key = |place: &Self| match *place {
+            Self::File(file) => (file, None),
+            Self::Span(Location { file, span }) => (file, Some((span.start(), span.end()))),
+        };
+        key(self).cmp(&key(other))
+    }
+}
+
+impl PartialOrd for Place {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
 }
 
 /// A related place, or a remark with none.

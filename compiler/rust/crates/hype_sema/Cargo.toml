@@ -8,6 +8,7 @@ description = "The program being compiled: its packages, modules and trees, and 
 
 [dependencies]
 hype_collections.workspace = true
+hype_manifest.workspace = true
 hype_source.workspace = true
 hype_syntax.workspace = true
 hype_target.workspace = true

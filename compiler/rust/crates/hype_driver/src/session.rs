@@ -1,10 +1,8 @@
-use std::collections::HashMap;
 use std::env;
 use std::ffi::OsString;
 use std::fmt::Write as _;
-use std::fs;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::ExitCode;
 
 use hype_codegen::CodegenError;
@@ -15,11 +13,11 @@ use hype_target::{Os, Target};
 
 use crate::command::DebugInfo;
 use crate::error::{BuildError, InterpretError, LoadError};
-use crate::package_files::{self, io_at};
+use crate::package_loader::PackageLoader;
 use crate::system::System;
 use crate::system::windows::Windows;
 
-/// One run of `hype`: the program, and every read of a file.
+/// One run of `hype` over a program.
 #[derive(Debug)]
 pub(crate) struct Session {
     program: Program,
@@ -36,70 +34,9 @@ impl Session {
         }
     }
 
-    /// Reads a package and every package it depends on, depth first in the order its
-    /// manifest names them: each folder once, however many paths lead to it, so a build holds
-    /// one copy of each. A package that depends on itself, through others or not, is an error.
-    pub(crate) fn load(&mut self, root: &Path) -> Result<PackageId, LoadError> {
-        let canonical = io_at(root, fs::canonicalize(root))?;
-        // A path that starts at the current folder is shown without the `./`.
-        let root = root.strip_prefix(".").unwrap_or(root);
-        let id = self.load_package(root, &canonical)?;
-        let mut loaded = HashMap::from([(canonical, id)]);
-        // The packages whose dependencies are being loaded, the one being built first, each
-        // with its folder and its next dependency: at most one a folder, each loaded once.
-        let mut stack = vec![(id, PathBuf::from(root), 0)];
-        while let Some((from, folder, next)) = stack.last_mut() {
-            let Ok(manifest) = self.program.package(*from).manifest() else {
-                // What is wrong with it is reported by the check.
-                stack.pop();
-                continue;
-            };
-            let Some(dependency) = manifest.dependencies().get(*next) else {
-                stack.pop();
-                continue;
-            };
-            *next += 1;
-            let (from, name) = (*from, dependency.name);
-            let folder = folder.join(&dependency.path);
-            let canonical = io_at(&folder, fs::canonicalize(&folder))?;
-            let to = if let Some(&to) = loaded.get(&canonical) {
-                if let Some(first) = stack.iter().position(|&(id, ..)| id == to) {
-                    let mut folders: Vec<PathBuf> = stack[first..]
-                        .iter()
-                        .map(|(_, folder, _)| folder.clone())
-                        .collect();
-                    folders.push(folder);
-                    return Err(LoadError::Cycle { folders });
-                }
-                to
-            } else {
-                let to = self.load_package(&folder, &canonical)?;
-                loaded.insert(canonical, to);
-                stack.push((to, folder, 0));
-                to
-            };
-            self.program.add_dependency(from, name, to);
-        }
-        Ok(id)
-    }
-
-    /// Reads one package, at `package`, which is the folder `canonical`.
-    fn load_package(&mut self, package: &Path, canonical: &Path) -> Result<PackageId, LoadError> {
-        let folder = canonical.file_name().and_then(|name| name.to_str());
-        let Some(folder) = folder else {
-            return Err(LoadError::NameNotUtf8 {
-                path: PathBuf::from(canonical),
-            });
-        };
-        // The manifest first: a folder that is no package has none.
-        let manifest = package_files::read(package_files::manifest(package))?;
-        let id = self.program.add_package(manifest, folder);
-        for module in package_files::modules(package)? {
-            let file = package_files::read(module.path)?;
-            let names: Vec<&str> = module.names.iter().map(String::as_str).collect();
-            self.program.add_module(id, &names, file);
-        }
-        Ok(id)
+    /// Reads the packages in the folders `built`, and every package they depend on.
+    pub(crate) fn load(&mut self, built: &[PathBuf]) -> Result<Vec<PackageId>, LoadError> {
+        PackageLoader::new(&mut self.program, built)?.load()
     }
 
     /// Checks what was loaded, and appends each body with nothing wrong to `hir`, where one is

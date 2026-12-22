@@ -17,7 +17,7 @@ use hype_syntax::Ast;
 
 use crate::{
     Run, SCRATCH, TARGETS, compiler_beside, copy_tree, ended, executable_name, fixture, hype,
-    library_beside, package, printed, transcript,
+    library_beside, package, printed, transcript, workspace,
 };
 
 /// Where the compiler in Hype lies in the repository, and in a copy of it.
@@ -57,15 +57,7 @@ impl Check {
         let args = ["check", "--dump", dump, "--target", target, package];
         let mut expected = hype(folder, &args);
         let mut run = ended(Command::new(&*COMPILER).args(args), folder);
-        // What the system refuses is told in the words of each language's library.
-        if expected.stderr.contains(" (os error ") {
-            for told in [&mut run.stderr, &mut expected.stderr] {
-                let path = told
-                    .split_once(": error: ")
-                    .map_or(0, |(path, _)| path.len());
-                told.truncate(path);
-            }
-        }
+        drop_system_words(&mut run, &mut expected);
         if run == expected {
             return String::new();
         }
@@ -75,6 +67,19 @@ impl Check {
             place.display(),
             first_difference(run, expected)
         )
+    }
+}
+
+/// Leaves the path alone of what the system refused: each language's library tells it in its own
+/// words.
+fn drop_system_words(run: &mut Run, expected: &mut Run) {
+    if expected.stderr.contains(" (os error ") {
+        for told in [&mut run.stderr, &mut expected.stderr] {
+            let path = told
+                .split_once(": error: ")
+                .map_or(0, |(path, _)| path.len());
+            told.truncate(path);
+        }
     }
 }
 
@@ -572,6 +577,138 @@ fn a_manifest_is_read_as_the_one_in_rust_reads_it() {
         })
         .collect();
     hold(&checks);
+}
+
+/// What a workspace's file gets wrong, and what a member of it does.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_workspace_is_read_as_the_one_in_rust_reads_it() {
+    const SHARED: &str = "members = [\"a\"]\ndependencies = (b: (path: \"b\"))\n";
+    let files = [
+        "",
+        "members = []",
+        "members = [\"a\"]",
+        "members = [\"a\", \"b\"]",
+        "members = \"a\"",
+        "members = [1, \"a\", \"a\"]",
+        "members = [\"\", \"/a\", \"a/\", \"./a\", \"../a\", \"a/../b\", \"a//b\", \"C:/a\", \"a\\\\b\"]",
+        "members = [\"${a}\"]",
+        "members [\"a\"]",
+        "members = [\"a\"]\nmembers = []",
+        "members = [\"a\"]\nname = \"mona.a\"",
+        "members = [\"a\"]\npins = ()",
+        "members = [\"a\"]\ndependencies = (b: workspace)",
+        "members = [\"a\"]\ndependencies = 1",
+        "title = 1\ndependencies = (fn: (path: \"b\"), b: 1)",
+        "members = [\"gone\"]",
+    ]
+    .map(|file| (file, "dependencies = ()"));
+    let members = [
+        "dependencies = (b: workspace)",
+        "dependencies = (b: (path: \"../b\"))",
+        "dependencies = (b: elsewhere)",
+        "dependencies = (c: workspace)",
+        "dependencies = (c: (path: \"../b\"), b: workspace)",
+        "pins = ()",
+    ]
+    .map(|member| (SHARED, member));
+    let alone = [("members = []", "dependencies = (b: workspace)")];
+    let wrong = [("title = 1", "dependencies = (b: workspace)")];
+    let cases: Vec<(&str, &str)> = [&files[..], &members, &alone, &wrong].concat();
+    let mut checks = Vec::new();
+    for (nth, (workspace, member)) in cases.iter().enumerate() {
+        let member = format!("{member}\nname = \"mona.a\"\n");
+        let folder = SCRATCH.folder(
+            &format!("self/workspaces/{nth}"),
+            &[
+                ("workspace.hype", workspace.as_bytes()),
+                ("a/package.hype", member.as_bytes()),
+                ("a/src/main.hype", b"fn main() { 1 }\n"),
+                ("b/package.hype", b"name = \"mona.b\"\n"),
+                ("b/src/lib.hype", b"pub fn f() { 2 }\n"),
+            ],
+        );
+        for package in [".", "a"] {
+            checks.push(Check {
+                folder: folder.clone(),
+                package: String::from(package),
+                dump: "hir",
+                target: TARGETS[0].0,
+            });
+        }
+    }
+    hold(&checks);
+}
+
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_command_in_a_workspace_does_what_the_one_in_rust_does() {
+    let root = workspace("self/commands");
+    let host = format!("{ARCH}-{OS}");
+    let programs = || {
+        ["app", "tool"].map(|name| {
+            let folder = root.join(name).join("build").join(&host);
+            let program = folder.join(executable_name(name, &host));
+            let bytes = fs::read(&program).ok();
+            if bytes.is_some() {
+                fs::remove_file(program).unwrap();
+            }
+            bytes
+        })
+    };
+    let same = |folder: &Path, args: &[&str]| {
+        let mut expected = (hype(folder, args), programs());
+        let run = ended(Command::new(&*COMPILER).args(args), folder);
+        let mut given = (run, programs());
+        drop_system_words(&mut given.0, &mut expected.0);
+        // The bytes are not printed: there are many.
+        assert_eq!(given.0, expected.0, "{args:?}");
+        assert!(given.1 == expected.1, "{args:?}: the executables differ");
+        expected.1.iter().flatten().count()
+    };
+    let above = root.parent().unwrap();
+    assert_eq!(same(&root, &["build"]), 2);
+    assert_eq!(same(above, &["build", "./workspace"]), 2);
+    assert_eq!(same(&root, &["build", "app"]), 1);
+    assert_eq!(same(&root.join("app"), &["build"]), 1);
+    for args in [
+        &["build", "--output", "program"][..],
+        &["build", "libs/lib"],
+        &["build", "workspace.hype"],
+        &["check"],
+        &["check", "alone"],
+        &["check", "--dump", "mir", "app"],
+        &["fmt", "--check"],
+    ] {
+        assert_eq!(same(&root, args), 0, "{args:?}");
+    }
+
+    let write = |file: &str, text: &str| fs::write(root.join(file), text).unwrap();
+    write("app/src/main.hype", "fn main() { 1 }\n");
+    write("libs/lib/src/number.hype", "pub fn one() -> u8 { true }\n");
+    for args in [
+        &["check"][..],
+        &["build"],
+        &["check", "app"],
+        &["fmt", "--check"],
+    ] {
+        same(&root, args);
+    }
+    write("workspace.hype", "members = [\"libs/lib\"]\n");
+    same(&root, &["build"]);
+    write("workspace.hype", "members = [1, 2]\ntitle = 1\n= 3\n");
+    for args in [
+        &["check"][..],
+        &["build"],
+        &["check", "app"],
+        &["fmt", "--check"],
+    ] {
+        same(&root, args);
+    }
+    write("workspace.hype", "members = [\"libs/lib\"]\n");
+    write("libs/workspace.hype", "members = [\"lib\"]\n");
+    same(&root, &["check"]);
+    same(&root.join("libs"), &["check"]);
 }
 
 /// Changed copies of the cases that name no library, as a program is wrong in more ways than the

@@ -5,7 +5,7 @@ use std::path::Path;
 use std::thread;
 
 use hype_corpus::{Fixture, Mode, Mutator, Outcome, Suite, side_by_side};
-use hype_sema::{Machine, PackageId, Program};
+use hype_sema::{Machine, PackageId, PackagePlace, Program, Role};
 use hype_source::SourceFile;
 use hype_syntax::Ast;
 use hype_target::Target;
@@ -33,9 +33,13 @@ fn checked_fixture(fixture: &Fixture<'_>) -> Checked {
         let id = program.add_package(
             file(package.manifest_path(), &package.manifest),
             if package.folder.is_empty() {
-                "case"
+                PackagePlace::built("case")
             } else {
-                package.folder
+                PackagePlace {
+                    folder: package.folder,
+                    workspace: None,
+                    role: Role::Dependency,
+                }
             },
         );
         for module in &package.modules {
@@ -320,7 +324,10 @@ fn a_second_check_is_refused() {
 fn a_module_after_the_check_is_refused() {
     let mut program = Program::new(Target::from_name("aarch64-linux").unwrap());
     let file = |name: &str, text: &str| SourceFile::new(name.into(), text.into()).unwrap();
-    let package = program.add_package(file("package.hype", "name = \"corpus.case\""), "case");
+    let package = program.add_package(
+        file("package.hype", "name = \"corpus.case\""),
+        PackagePlace::built("case"),
+    );
     program.check();
     program.add_module(package, &["main"], file("src/main.hype", ""));
 }

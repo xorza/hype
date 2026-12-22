@@ -69,7 +69,7 @@ pub(crate) mod fixture {
     use alloc::string::String;
     use core::fmt::Write;
 
-    use hype_sema::{InstanceId, Program};
+    use hype_sema::{InstanceId, PackagePlace, Program};
     use hype_source::SourceFile;
     use hype_target::{Arch, Os, Target};
 
@@ -105,7 +105,7 @@ pub(crate) mod fixture {
         let mut program = Program::new(target);
         let package = program.add_package(
             file("package.hype", "name = \"test.program\"\nunsafe = true"),
-            "program",
+            PackagePlace::built("program"),
         );
         // Read under a name no panic line may hold: a line is built from the module's path.
         program.add_module(package, &["main"], file("read/as/this.hype", source));
