@@ -1,0 +1,19 @@
+{
+  "$schema": "https://zed.dev/schema/icon_themes/v0.3.0.json",
+  "name": "Hype Icons",
+  "author": "xorza",
+  "themes": [
+    {
+      "name": "Hype Icons Dark",
+      "appearance": "dark",
+      "file_suffixes": { "hype": "hype" },
+      "file_icons": { "hype": { "path": "./icons/hype-dark.svg" } }
+    },
+    {
+      "name": "Hype Icons Light",
+      "appearance": "light",
+      "file_suffixes": { "hype": "hype" },
+      "file_icons": { "hype": { "path": "./icons/hype-light.svg" } }
+    }
+  ]
+}

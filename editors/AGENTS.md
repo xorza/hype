@@ -15,6 +15,8 @@ Zed extension that colors with them, and a VS Code extension of TextMate grammar
 - **`dump_rules.js`** — what the last two grammars share: a type and a path, which both dumps
   write alike.
 - **`zed`** — the extension: the four languages, and their queries.
+- **`zed-icons`** — a second Zed extension: an icon theme that adds the icon of `.hype` files to
+  Zed's default icons.
 - **`vscode`** — the same four languages for VS Code: a manifest, a TextMate grammar each, and
   the brackets and comments of `.hype` files, and their icon.
 - **`check_grammars.py`** — every grammar here against the compiler's test files, with
@@ -60,6 +62,9 @@ Decisions:
   shown under a file icon theme that has none of its own for it. A package holds its own files, so it is
   a copy, and on a light theme a darker green, as the logo's fades on white; `check_grammars.py` holds
   both to `assets/logo.svg`.
-- **Zed gives a language's extension no place for an icon**: its own table or the icon theme a person
-  picks maps a suffix to one. Refused: an icon theme in the extension, as what a theme does not map has
-  the plain file's icon, so picking it for `.hype` loses every other.
+- **Zed gives a language's extension no place for an icon**, so `zed-icons` is an extension of its
+  own: only an icon theme maps a suffix to one, and the registry takes an icon theme extension that
+  provides [nothing else](https://zed.dev/docs/extensions/publishing/prerequisites). What the theme
+  does not map keeps Zed's default icon. It is a dark theme and a light one, in the colors of the
+  VS Code icons, and `check_grammars.py` holds both to `assets/logo.svg`. Refused: an icon for
+  `.err`, a suffix other projects use too.

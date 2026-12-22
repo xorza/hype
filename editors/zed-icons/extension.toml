@@ -1,0 +1,7 @@
+id = "hype-icon-theme"
+name = "Hype Icons"
+version = "0.1.0"
+schema_version = 1
+authors = ["xorza"]
+description = "Zed's default file icons, with one for the files of the Hype programming language"
+repository = "https://github.com/xorza/hype"

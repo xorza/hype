@@ -616,16 +616,21 @@ def check_textmate(config: Path, editors: Path, corpus: "Corpus", registry_type)
 
 
 def check_icons(editors: Path, root: Path) -> int:
-    """The VS Code extension's icons against the logo: the same shape, darker for a light theme."""
+    """The editors' icons against the logo: the same shape, darker for a light theme."""
     logo = (root / "assets/logo.svg").read_text()
     assert logo.count("#D9FC15") == 1, "the logo has not its one color"
-    wanted = {"dark": logo, "light": logo.replace("#D9FC15", "#6B7F00")}
+    canvas = 'viewBox="-100 -100 200 200" width="512" height="512"'
+    assert logo.count(canvas) == 1, "the logo has not its one canvas"
+    # Zed's own file icons keep a margin.
+    zed = logo.replace(canvas, 'viewBox="-116 -116 232 232" width="32" height="32"')
     failed = 0
-    for theme, text in wanted.items():
-        path = editors / f"vscode/icons/hype-{theme}.svg"
-        if path.read_text() != text:
-            print(f"{path.relative_to(root)}: is not the logo")
-            failed += 1
+    for folder, dark in {"vscode": logo, "zed-icons": zed}.items():
+        wanted = {"dark": dark, "light": dark.replace("#D9FC15", "#6B7F00")}
+        for theme, text in wanted.items():
+            path = editors / f"{folder}/icons/hype-{theme}.svg"
+            if path.read_text() != text:
+                print(f"{path.relative_to(root)}: is not the logo")
+                failed += 1
     return failed
 
 
