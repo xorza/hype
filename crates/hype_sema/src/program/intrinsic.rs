@@ -1,5 +1,7 @@
 //! The functions the compiler supplies, which the library declares with `@intrinsic`.
 
+use hype_syntax::Mutability;
+
 use crate::program::impl_block::Owner;
 
 /// A function the compiler supplies: the library declares it, with no body, and a call of it
@@ -26,6 +28,29 @@ pub enum Intrinsic {
     /// `fn address(self: Self) -> usize` of `*T` and of `*mut T`: the number a system takes
     /// for the pointer. A run of the interpreter has none to give.
     Address,
+    /// `unsafe fn read(self: Self) -> T` of `*T` and of `*mut T`: the bytes of the value it
+    /// points to as a value, which the place keeps too: the caller ends one of the two.
+    Read,
+    /// `unsafe fn write(self: Self, value: T)` of `*mut T`: `value` goes to where it points,
+    /// and what was there does not end.
+    Write,
+    /// `fn len(self: &Self) -> usize` of `[T]`, its values, and of `Str`, its bytes.
+    Len,
+    /// `fn as_ptr(self: &Self) -> *T` of `[T]`: where its first value is.
+    AsPtr,
+    /// `fn as_mut_ptr(self: &mut Self) -> *mut T` of `[T]`, as `as_ptr`.
+    AsMutPtr,
+    /// `fn as_bytes(self: &Self) -> &[u8]` of `Str`.
+    AsBytes,
+    /// `unsafe fn from_bytes_unchecked(bytes: &[u8]) -> &Str` of `Str`: bytes that are UTF-8
+    /// as their text.
+    FromBytes,
+    /// `unsafe fn from_parts[T](pointer: *T, len: usize) -> &[T]`: the `len` values from
+    /// `pointer` on.
+    FromParts,
+    /// `unsafe fn from_parts_mut[T](pointer: *mut T, len: usize) -> &mut [T]`, as
+    /// `from_parts`.
+    FromPartsMut,
     /// `fn from_address[T](address: usize) -> *mut T`: the pointer a system gave as a
     /// number, which reaches nothing in the interpreter.
     FromAddress,
@@ -56,6 +81,15 @@ impl Intrinsic {
             (None, "heap_free") => Self::HeapFree,
             (None, "out_of_memory") => Self::OutOfMemory,
             (None, "from_address") => Self::FromAddress,
+            (None, "from_parts") => Self::FromParts,
+            (None, "from_parts_mut") => Self::FromPartsMut,
+            (Some(Owner::Slice | Owner::Str), "len") => Self::Len,
+            (Some(Owner::Slice), "as_ptr") => Self::AsPtr,
+            (Some(Owner::Slice), "as_mut_ptr") => Self::AsMutPtr,
+            (Some(Owner::Str), "as_bytes") => Self::AsBytes,
+            (Some(Owner::Str), "from_bytes_unchecked") => Self::FromBytes,
+            (Some(Owner::Ptr(_)), "read") => Self::Read,
+            (Some(Owner::Ptr(Mutability::Mutable)), "write") => Self::Write,
             (Some(Owner::Ptr(_)), "add") => Self::Add,
             (Some(Owner::Ptr(_)), "sub") => Self::Sub,
             (Some(Owner::Ptr(_)), "cast") => Self::Cast,
@@ -77,6 +111,17 @@ impl Intrinsic {
             Self::Cast => "fn cast[U](self: Self) -> *U",
             Self::OffsetFrom => "unsafe fn offset_from(self: Self, origin: Self) -> isize",
             Self::Address => "fn address(self: Self) -> usize",
+            Self::Read => "unsafe fn read(self: Self) -> T",
+            Self::Write => "unsafe fn write(self: Self, value: T)",
+            Self::Len => "fn len(self: &Self) -> usize",
+            Self::AsPtr => "fn as_ptr(self: &Self) -> *T",
+            Self::AsMutPtr => "fn as_mut_ptr(self: &mut Self) -> *mut T",
+            Self::AsBytes => "fn as_bytes(self: &Self) -> &[u8]",
+            Self::FromBytes => "unsafe fn from_bytes_unchecked(bytes: &[u8]) -> &Str",
+            Self::FromParts => "unsafe fn from_parts[T](pointer: *T, len: usize) -> &[T]",
+            Self::FromPartsMut => {
+                "unsafe fn from_parts_mut[T](pointer: *mut T, len: usize) -> &mut [T]"
+            }
             Self::FromAddress => "fn from_address[T](address: usize) -> *mut T",
             Self::Syscall => {
                 "unsafe fn syscall(number: usize, a: usize, b: usize, c: usize, d: usize, \
@@ -97,8 +142,6 @@ impl Intrinsic {
 
 #[cfg(test)]
 mod tests {
-    use hype_syntax::Mutability;
-
     use super::*;
 
     #[test]
@@ -126,6 +169,15 @@ mod tests {
         );
         assert_eq!(Intrinsic::find(mutable, "from_address"), None);
         assert_eq!(Intrinsic::find(None, "syscall"), Some(Intrinsic::Syscall));
+        // A `*T` is not written through, and a text's length is its own as a slice's is.
+        assert_eq!(Intrinsic::find(pointer, "read"), Some(Intrinsic::Read));
+        assert_eq!(Intrinsic::find(mutable, "write"), Some(Intrinsic::Write));
+        assert_eq!(Intrinsic::find(pointer, "write"), None);
+        let (slice, text) = (Some(Owner::Slice), Some(Owner::Str));
+        assert_eq!(Intrinsic::find(slice, "len"), Some(Intrinsic::Len));
+        assert_eq!(Intrinsic::find(text, "len"), Some(Intrinsic::Len));
+        assert_eq!(Intrinsic::find(slice, "as_bytes"), None);
+        assert_eq!(Intrinsic::find(text, "as_ptr"), None);
         assert_eq!(
             Intrinsic::find(None, "heap_alloc"),
             Some(Intrinsic::HeapAlloc)

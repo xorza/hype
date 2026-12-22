@@ -79,8 +79,7 @@ impl Checker<'_> {
     ) -> ExprId {
         let scope = self.names.locals_mark();
         let value = self.expr(iterable, Expect::None);
-        let ty = self.ty(value);
-        let ty = self.resolved(ty);
+        let ty = self.known(self.tys[value], iterable);
         let through = self.through(ty, iterable);
         let expr = match through {
             Some(Through::Range(int)) => self.count(value, int, pattern, body, node),

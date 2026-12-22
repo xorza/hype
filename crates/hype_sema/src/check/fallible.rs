@@ -7,7 +7,7 @@
 use hype_collections::IdList;
 use hype_syntax::{Mutability, NodeId, TokenId, TokenKind};
 
-use crate::check::{Checker, Expect, FieldsOf, Matched};
+use crate::check::{Checker, Expect, FieldsOf, Matched, Question};
 use crate::hir::{BindingId, Borrow, Expr, ExprId, Pat, PatId};
 use crate::program::error::{ClosureExit, FallibleForm, SemaError};
 use crate::program::lang::LangItem;
@@ -331,7 +331,7 @@ impl Checker<'_> {
         node: NodeId,
     ) -> Option<(ExprId, Fallible)> {
         let scrutinee = self.place(value, Expect::None);
-        let ty = self.ty(scrutinee);
+        let ty = self.known(self.tys[scrutinee], value);
         // `Never` is no `Option` or `Result` either, as Rust's `!` implements no `Try`.
         let Some(fallible) = self.fallible(ty) else {
             if self.kind(ty) != TyKind::Error {
@@ -340,16 +340,17 @@ impl Checker<'_> {
             }
             return None;
         };
-        if let (FallibleForm::Else | FallibleForm::IfLet, Some(error)) = (form, fallible.error)
-            && self.names.program.is_must_close(error)
-        {
+        if let (FallibleForm::Else | FallibleForm::IfLet, Some(error)) = (form, fallible.error) {
             let at = self.names.at(node);
-            self.names.error(SemaError::ErrorDropped {
-                form,
-                ty: error,
-                at,
-            });
-            return None;
+            if self.names.program.is_must_close(error) {
+                self.names.error(SemaError::ErrorDropped {
+                    form,
+                    ty: error,
+                    at,
+                });
+                return None;
+            }
+            self.ask(error, at, Question::ErrorDropped(form));
         }
         Some((scrutinee, fallible))
     }

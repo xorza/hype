@@ -41,7 +41,9 @@ impl Resolver<'_> {
             }
             // A built-in type is seen everywhere, and a trait's items where it is.
             Some(
-                SelfOf::Type(Owner::Builtin(_) | Owner::Array | Owner::Ptr(_))
+                SelfOf::Type(
+                    Owner::Builtin(_) | Owner::Str | Owner::Slice | Owner::Array | Owner::Ptr(_),
+                )
                 | SelfOf::Impl(_)
                 | SelfOf::Trait,
             )
@@ -155,6 +157,15 @@ impl Resolver<'_> {
         let usize_ty = self.intern(TyKind::Int(IntType::Usize));
         let isize_ty = self.intern(TyKind::Int(IntType::Isize));
         let bytes = self.bytes_ptr();
+        let byte = self.program.pointee(bytes);
+        let byte_slice = self.intern(TyKind::Slice(byte));
+        let byte_slice = self.reference(Mutability::Shared, byte_slice);
+        let text = self.intern(TyKind::Str);
+        let text = self.reference(Mutability::Shared, text);
+        let lent = self_ty.map(|ty| {
+            [Mutability::Shared, Mutability::Mutable]
+                .map(|mutability| self.reference(mutability, ty))
+        });
         let program = &*self.program;
         let generics = program.generics[def].clone();
         let generics =
@@ -217,6 +228,86 @@ impl Resolver<'_> {
                     && *params == [self_ty]
                     && is_cast
                     && safety == Safety::Safe
+            }
+            (Intrinsic::Read, Some(self_ty)) => {
+                generics.len() == 1
+                    && has_receiver
+                    && *params == [self_ty]
+                    && ret == program.pointee(self_ty)
+                    && safety == Safety::Unsafe
+            }
+            (Intrinsic::Write, Some(self_ty)) => {
+                generics.len() == 1
+                    && has_receiver
+                    && *params == [self_ty, program.pointee(self_ty)]
+                    && program.types[ret] == TyKind::Unit
+                    && safety == Safety::Unsafe
+            }
+            // Of `[T]`, whose block has its `T` alone, or of `Str`, whose block has none.
+            (Intrinsic::Len, Some(self_ty)) => {
+                generics.len() == usize::from(program.types[self_ty] != TyKind::Str)
+                    && has_receiver
+                    && lent.is_some_and(|[shared, _]| *params == [shared])
+                    && ret == usize_ty
+                    && safety == Safety::Safe
+            }
+            (Intrinsic::AsPtr | Intrinsic::AsMutPtr, Some(self_ty)) => {
+                let mutability = match intrinsic {
+                    Intrinsic::AsPtr => Mutability::Shared,
+                    _ => Mutability::Mutable,
+                };
+                let elem = program.elem(self_ty);
+                generics.len() == 1
+                    && has_receiver
+                    && lent.is_some_and(|[shared, mutable]| {
+                        let this = match mutability {
+                            Mutability::Shared => shared,
+                            Mutability::Mutable => mutable,
+                        };
+                        *params == [this]
+                    })
+                    && program.types[ret]
+                        == TyKind::Ptr {
+                            mutability,
+                            pointee: elem,
+                        }
+                    && safety == Safety::Safe
+            }
+            (Intrinsic::AsBytes, Some(_)) => {
+                generics.is_empty()
+                    && has_receiver
+                    && *params == [text]
+                    && ret == byte_slice
+                    && safety == Safety::Safe
+            }
+            (Intrinsic::FromBytes, Some(_)) => {
+                generics.is_empty()
+                    && *params == [byte_slice]
+                    && ret == text
+                    && safety == Safety::Unsafe
+            }
+            // A pointer to the function's own parameter, and a reference of its mutability to
+            // a slice of it.
+            (Intrinsic::FromParts | Intrinsic::FromPartsMut, None) => {
+                let expected = match intrinsic {
+                    Intrinsic::FromParts => Mutability::Shared,
+                    _ => Mutability::Mutable,
+                };
+                let is_slice_of = |elem: TyId| match program.types[ret] {
+                    TyKind::Ref {
+                        mutability,
+                        pointee,
+                    } => mutability == expected && program.types[pointee] == TyKind::Slice(elem),
+                    _ => false,
+                };
+                generics.len() == 1
+                    && is_ty(0)
+                    && matches!(*params, [pointer, len] if len == usize_ty
+                        && matches!(program.types[pointer], TyKind::Ptr { mutability, pointee }
+                            if mutability == expected
+                                && matches!(program.types[pointee], TyKind::Param(_))
+                                && is_slice_of(pointee)))
+                    && safety == Safety::Unsafe
             }
             (Intrinsic::OffsetFrom, Some(self_ty)) => {
                 generics.len() == 1
@@ -306,7 +397,9 @@ impl Resolver<'_> {
             let is_reference = |ty: TyId| matches!(program.types[ty], TyKind::Ref { .. });
             let region = match owner {
                 SelfOf::Type(Owner::Adt(def)) => program.adt_regions.get(&def),
-                SelfOf::Type(Owner::Builtin(_) | Owner::Array | Owner::Ptr(_)) => None,
+                SelfOf::Type(
+                    Owner::Builtin(_) | Owner::Str | Owner::Slice | Owner::Array | Owner::Ptr(_),
+                ) => None,
                 SelfOf::Impl(_) | SelfOf::Trait => {
                     sources.push(if is_reference(params[0]) {
                         ResultSource::Borrow(0)

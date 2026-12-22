@@ -3,7 +3,7 @@ use hype_syntax::{IntType, NodeId};
 use crate::program::lazy::Lazy;
 use crate::program::package::Symbol;
 use crate::program::reported::Reported;
-use crate::program::ty::{Closing, TyId};
+use crate::program::ty::{Marks, TyId};
 
 /// A generic parameter of a function, a struct, an enum or an `impl` block.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -22,7 +22,7 @@ pub(crate) enum GenericKind {
     /// parameter has one: `A = Heap`.
     Ty {
         default: Option<TyDefault>,
-        closing: Closing,
+        marks: Marks,
     },
     /// A `comptime` parameter, a value of an integer type: none where the type written is
     /// another, which is reported.

@@ -1,0 +1,41 @@
+// A text that owns its bytes and grows.
+
+use alloc.Alloc
+use alloc.Heap
+use vec.Vec
+
+// UTF-8 in memory of an allocator, as `Vec` holds its values.
+pub struct String[A = Heap] { bytes: Vec[u8, A] }
+
+impl[A: Alloc] String[A] {
+    // A text of no byte, which holds no memory yet.
+    pub fn new(alloc: A) -> String[A] { String(bytes: Vec.new(alloc.move())) }
+
+    // The text of `text`: `String.from(heap, "hello")`.
+    pub fn from(alloc: A, text: &Str) -> String[A] {
+        mut string = String.new(alloc.move())
+        string.append(text)
+        string.move()
+    }
+
+    pub fn as_str(self: &Self) -> &Str {
+        // Each byte came of a `Str`.
+        unsafe { Str.from_bytes_unchecked(self.bytes.as_slice()) }
+    }
+
+    // How many bytes it has.
+    pub fn len(self: &Self) -> usize { self.bytes.len() }
+
+    pub fn is_empty(self: &Self) -> bool { self.bytes.is_empty() }
+
+    // Puts `text` after its end.
+    pub fn append(self: &mut Self, text: &Str) {
+        self.bytes.reserve(text.len())
+        for byte in text.as_bytes() {
+            self.bytes.push(*byte)
+        }
+    }
+
+    // Leaves no byte, and keeps the memory.
+    pub fn clear(self: &mut Self) { self.bytes.clear() }
+}

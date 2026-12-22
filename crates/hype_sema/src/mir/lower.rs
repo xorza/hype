@@ -4,7 +4,7 @@ use core::mem;
 use core::ops::Range;
 
 use hype_collections::{SliceInterner, Table, index};
-use hype_syntax::{IntType, NodeId};
+use hype_syntax::{IntType, Mutability, NodeId};
 use hype_target::{Arch, Os, Target};
 
 use crate::hir::{
@@ -753,6 +753,13 @@ impl<'a> Lowerer<'a> {
                     let kind = PanicKind::OutOfMemory;
                     self.end(Terminator::Assert { cond, kind, next }, node);
                     self.enter(next);
+                } else if intrinsic == Some(Intrinsic::Write) {
+                    let &[pointer, value] = &self.operand_stack[mark..] else {
+                        unreachable!("`write` takes a pointer and a value");
+                    };
+                    self.operand_stack.truncate(mark);
+                    let to = self.behind(pointer, node);
+                    self.push(to, Rvalue::Use(value), node);
                 } else if let Some(intrinsic) = intrinsic.filter(|found| !found.is_call()) {
                     let value = self.intrinsic(intrinsic, generics, mark, expr);
                     self.operand_stack.truncate(mark);
@@ -1163,6 +1170,16 @@ impl<'a> Lowerer<'a> {
         if intrinsic == Intrinsic::Target {
             return self.target(self.ty(call), self.hir.nodes[call]);
         }
+        // The bytes at the place, whatever its type: `Operand::Copy`, as rustc lowers
+        // `ptr::read`.
+        if intrinsic == Intrinsic::Read {
+            let from = self.behind(self.operand_stack[mark], self.hir.nodes[call]);
+            return Rvalue::Use(Operand::Copy(from));
+        }
+        if intrinsic == Intrinsic::Len {
+            let of = self.behind(self.operand_stack[mark], self.hir.nodes[call]);
+            return Rvalue::Len(of);
+        }
         let args = &self.operand_stack[mark..];
         let measure = |measure| {
             let Arg::Ty(ty) = self.program.args[generics][0] else {
@@ -1182,18 +1199,56 @@ impl<'a> Lowerer<'a> {
                 count: args[1],
             },
             Intrinsic::Cast => Rvalue::Cast(args[0]),
+            Intrinsic::AsPtr | Intrinsic::AsMutPtr | Intrinsic::AsBytes | Intrinsic::FromBytes => {
+                let reference = args[0];
+                let reference = self.in_place(reference, self.hir.nodes[call]);
+                Rvalue::Cast(Operand::Copy(reference))
+            }
+            Intrinsic::FromParts | Intrinsic::FromPartsMut => Rvalue::Parts {
+                pointer: args[0],
+                len: args[1],
+            },
             Intrinsic::OffsetFrom => Rvalue::Distance {
                 pointer: args[0],
                 origin: args[1],
             },
             Intrinsic::Address => Rvalue::Address(args[0]),
             Intrinsic::FromAddress => Rvalue::FromAddress(args[0]),
-            Intrinsic::Target => unreachable!("made above"),
+            Intrinsic::Target | Intrinsic::Read | Intrinsic::Write | Intrinsic::Len => {
+                unreachable!("made above")
+            }
             Intrinsic::OutOfMemory => unreachable!("a panic ends its block"),
             Intrinsic::Syscall | Intrinsic::HeapAlloc | Intrinsic::HeapFree => {
                 unreachable!("a call stays one")
             }
         }
+    }
+
+    /// The place an operand reads: a local of its own holds a constant, a literal's `&Str`.
+    fn in_place(&mut self, operand: Operand, node: NodeId) -> Place {
+        match operand {
+            Operand::Copy(place) | Operand::Move(place) => place,
+            Operand::Const(value) => {
+                let Value::Str(_) = self.program.values[value] else {
+                    unreachable!("the one constant that is a reference is a text's");
+                };
+                let pointee = self.program.types.intern(TyKind::Str);
+                let ty = self.program.types.intern(TyKind::Ref {
+                    mutability: Mutability::Shared,
+                    pointee,
+                });
+                let place = self.temp(ty, node);
+                self.push(place, Rvalue::Use(operand), node);
+                place
+            }
+            Operand::Global(_) => unreachable!("a comptime value of bytes is no reference"),
+        }
+    }
+
+    /// The place the reference or the pointer an operand reads refers to.
+    fn behind(&mut self, operand: Operand, node: NodeId) -> Place {
+        let reference = self.in_place(operand, node);
+        self.part(reference, Projection::Deref)
     }
 
     /// The library's `Target`, `ty`, of what the program is compiled for, at `node`: each

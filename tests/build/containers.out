@@ -1,0 +1,53 @@
+--- stderr
+containers/src/main.hype:11:29: error: `File` is must-close, and `T` of `Vec` takes no must-close type: a parameter marked `@must_close` does
+pub struct Files { all: Vec[File] }
+                            ^^^^
+containers/src/main.hype:14:42: error: `Arena.new(heap)` ends while a reference to it is still used
+    mut kept: Vec[i64, &Arena] = Vec.new(&Arena.new(heap))
+                                         ^^^^^^^^^^^^^^^^
+containers/src/main.hype:14:5: note: a value in no place ends with its statement
+    mut kept: Vec[i64, &Arena] = Vec.new(&Arena.new(heap))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+containers/src/main.hype:17:25: error: `arena` ends while a reference to it is still used
+        mut v = Vec.new(&arena)
+                        ^^^^^^
+containers/src/main.hype:20:5: note: it ends here
+    }
+    ^
+containers/src/main.hype:26:14: error: the result refers to `arena`, which ends with the call
+    Vec.from(&arena, [1_i64])
+             ^^^^^^
+containers/src/main.hype:27:1: note: it ends here
+}
+^
+containers/src/main.hype:32:5: error: `v` is lent, and the loan is still used: this lends it as `&mut`
+    v.push(3)
+    ^
+containers/src/main.hype:31:18: note: lent here
+    let first = &v[0]
+                 ^
+containers/src/main.hype:38:17: error: this is behind a reference, and what is not copyable is not moved out of one
+    let first = v[0]
+                ^^^^
+containers/src/main.hype:42:13: error: `File` is must-close, and `T` of `Vec` takes no must-close type: a parameter marked `@must_close` does
+    mut v = Vec.new(heap)
+            ^^^
+containers/src/main.hype:50:5: error: nothing before this states its type: write it where the value is made
+    v[0].len()
+    ^^^^
+containers/src/main.hype:55:13: error: nothing here states the argument of `T`: write it in `[]`
+    let v = Vec.new(heap)
+            ^^^
+containers/src/main.hype:60:17: error: this is behind a reference, and what is not copyable is not moved out of one
+    let first = v[0]
+                ^^^^
+containers/src/main.hype:64:29: error: `Str` has no size of its own, and `T` of `Vec` takes no such type: a parameter marked `@unsized` does
+pub struct Texts { all: Vec[Str] }
+                            ^^^
+containers/src/main.hype:69:5: error: `Str` has no size of its own, and `T` of `whole` takes no such type: a parameter marked `@unsized` does
+    whole(text).drop()
+    ^^^^^
+containers/src/main.hype:70:5: error: `[i64]` has no size of its own, and `T` of `whole` takes no such type: a parameter marked `@unsized` does
+    whole(values).drop()
+    ^^^^^
+--- status 1

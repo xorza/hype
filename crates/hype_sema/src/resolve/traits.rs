@@ -781,12 +781,12 @@ impl Resolver<'_> {
     fn must_close_impl(&mut self, block: ImplId, header: TraitRef) {
         let self_ty = self.program.self_arg(header);
         let first = self.program.generics[header.def].start;
-        let GenericKind::Ty { closing, .. } =
+        let GenericKind::Ty { marks, .. } =
             self.program.generic_params[index::to_usize(first)].kind
         else {
             unreachable!("a trait's first parameter is its type, `Self`");
         };
-        if closing == Closing::Dropped && self.program.is_must_close(self_ty) {
+        if marks.closing == Closing::Dropped && self.program.is_must_close(self_ty) {
             let at = self.header_at(block);
             let trait_at = self.program.def_location(header.def);
             self.error(SemaError::ImplMustClose {

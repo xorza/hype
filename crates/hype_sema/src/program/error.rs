@@ -664,6 +664,18 @@ pub(crate) enum SemaError {
         of: ArgOf,
         at: Location,
     },
+    /// An argument, `ty`, of a type parameter with no `@unsized` or of an array's values,
+    /// whose values have no size the type states.
+    UnsizedArg {
+        ty: TyId,
+        of: ArgOf,
+        at: Location,
+    },
+    /// A value of no size its type, `ty`, states, held where the type is written at `at`.
+    UnsizedValue {
+        ty: TyId,
+        at: Location,
+    },
     /// `Array` with other than a type and a length, at `at`: `found` arguments.
     ArrayArgs {
         found: u32,
@@ -739,6 +751,11 @@ pub(crate) enum SemaError {
     /// the parameter's `name`.
     CannotInfer {
         name: Symbol,
+        at: Location,
+    },
+    /// A value read by what its type is, a method called on it or a field named, before
+    /// anything in the body states that type.
+    TypeNotKnown {
         at: Location,
     },
     /// A field of a variant written `pub`: a variant's fields are seen where its enum is.
@@ -2165,6 +2182,39 @@ impl SemaError {
                 ),
                 at,
             ),
+            Self::UnsizedArg {
+                ty,
+                of: ArgOf::Param { def, name },
+                at,
+            } => (
+                format!(
+                    "{} has no size of its own, and `{}` of `{}` takes no such type: a \
+                     parameter marked `@unsized` does",
+                    program.ty_phrase(ty),
+                    symbol(name),
+                    program.item_name(def),
+                ),
+                at,
+            ),
+            Self::UnsizedArg {
+                ty,
+                of: ArgOf::Element,
+                at,
+            } => (
+                format!(
+                    "{} has no size of its own, and an array's values each have one: it holds \
+                     references to such values",
+                    program.ty_phrase(ty),
+                ),
+                at,
+            ),
+            Self::UnsizedValue { ty, at } => (
+                format!(
+                    "{} has no size of its own, so it is held behind a reference or a pointer",
+                    program.ty_phrase(ty),
+                ),
+                at,
+            ),
             Self::ArrayArgs { found, at } => (
                 format!(
                     "`Array` takes the type of its values and their number, as `Array[u8, 64]`, \
@@ -2296,6 +2346,12 @@ impl SemaError {
                 format!(
                     "nothing here states the argument of `{}`: write it in `[]`",
                     symbol(name)
+                ),
+                at,
+            ),
+            Self::TypeNotKnown { at } => (
+                String::from(
+                    "nothing before this states its type: write it where the value is made",
                 ),
                 at,
             ),

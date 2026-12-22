@@ -98,7 +98,7 @@ impl Checker<'_> {
     /// `*operand`
     pub(super) fn deref(&mut self, operand: NodeId, node: NodeId) -> ExprId {
         let reference = self.place(operand, Expect::None);
-        let ty = self.ty(reference);
+        let ty = self.known(self.tys[reference], operand);
         match self.kind(ty) {
             // Where the length of a place of `Str` is, a value of no size its type states, is
             // not decided.
@@ -164,6 +164,10 @@ impl Checker<'_> {
                         self.names.error(SemaError::BehindShared { through, at });
                         return;
                     }
+                    // A `*mut` is copied out of whatever holds it, a `&` too.
+                    if through == Through::Pointer {
+                        return;
+                    }
                     (is_through_mut, expr) = (true, reference);
                 }
                 Expr::Binding(binding) if !is_through_mut => break binding,
@@ -221,7 +225,7 @@ impl Checker<'_> {
         }
         let base = self.place(base, Expect::None);
         let base = self.through_references(base);
-        let ty = self.ty(base);
+        let ty = self.known(self.tys[base], self.node(base));
         let field = match self.kind(ty) {
             TyKind::Adt { def, args } if self.names.program.defs[def].kind == DefKind::Struct => {
                 self.field_index(def, name)
@@ -254,7 +258,7 @@ impl Checker<'_> {
         }
         let base = self.place(base, Expect::None);
         let base = self.through_references(base);
-        let ty = self.ty(base);
+        let ty = self.known(self.tys[base], self.node(base));
         let usize = self.names.intern(TyKind::Int(IntType::Usize));
         let at = self.names.at(node);
         if args.len() != 1 {

@@ -1,9 +1,10 @@
 //! The patterns of `let` and of `match`, checked against the type of the value they match.
 
 use hype_collections::{IdList, index};
+use hype_source::Location;
 use hype_syntax::{BinaryOp, Mutability, Node, NodeId, NodeList, TokenId, UnaryOp};
 
-use crate::check::{Checker, Expect, FieldsOf, Reach, Written};
+use crate::check::{Checker, Expect, FieldsOf, Question, Reach, Written};
 use crate::hir::{BindingId, Expr, ExprId, Pat, PatId};
 use crate::program::def::{DefId, DefKind};
 use crate::program::error::{Expected, FieldsOwner, OrDiffers, SemaError};
@@ -225,7 +226,7 @@ impl Checker<'_> {
 
     /// The type a pattern that names the struct or enum `def`, with the generic arguments
     /// `written`, matches where a value of `ty` is matched, as [`pattern_ty`](Self::pattern_ty)
-    /// says, after the type it names, whose arguments are known by the end of the statement:
+    /// says, after the type it names, whose arguments are known by the end of the body:
     /// those not written are `ty`'s where that is of `def`.
     fn pattern_adt(
         &mut self,
@@ -372,6 +373,7 @@ impl Checker<'_> {
 
     /// `(min, max: hi)`: a tuple's every field, each by its name, in any order.
     fn tuple_pattern(&mut self, fields: NodeList, ty: TyId, node: NodeId) -> PatId {
+        let ty = self.known(ty, node);
         match self.kind(ty) {
             TyKind::Tuple(_) => return self.fields_pattern(FieldsOf::Tuple(ty), fields, ty, node),
             // What the fields are is not known: each is matched as the value is.
@@ -661,22 +663,26 @@ impl Checker<'_> {
         for nth in bound..self.pat_bound.len() {
             let binding = self.pat_bound[nth];
             let ty = self.resolved(self.bindings[binding].ty);
-            let is_copy = match self.kind(ty) {
-                TyKind::Error | TyKind::Infer(_) => true,
-                _ => self.names.program.is_copy(ty, self.names.env()),
-            };
-            if is_copy {
-                continue;
-            }
             let token = self.binding_tokens[index::to_usize(binding.index())];
             let at = self.names.at_token(token);
-            self.names.error(match reach {
-                Reach::Owned => SemaError::MoveInPattern { ty, at },
-                Reach::Borrowed(through) => SemaError::MoveOutOfReference { through, at },
-                Reach::Indexed => SemaError::MoveOutOfIndex { at },
-                Reach::Captured(binding, why) => self.out_of_capture(binding, why, at),
-            });
+            if self.names.program.is_copy(ty, self.names.env()) {
+                self.ask(ty, at, Question::Bound(reach));
+                continue;
+            }
+            let error = self.not_bound(ty, reach, at);
+            self.names.error(error);
         }
         scrutinee
+    }
+
+    /// The error of a part of the type `ty`, which is not copied, that a pattern binds at
+    /// `at` out of the place reached as `reach` says.
+    pub(super) fn not_bound(&self, ty: TyId, reach: Reach, at: Location) -> SemaError {
+        match reach {
+            Reach::Owned => SemaError::MoveInPattern { ty, at },
+            Reach::Borrowed(through) => SemaError::MoveOutOfReference { through, at },
+            Reach::Indexed => SemaError::MoveOutOfIndex { at },
+            Reach::Captured(binding, why) => self.out_of_capture(binding, why, at),
+        }
     }
 }

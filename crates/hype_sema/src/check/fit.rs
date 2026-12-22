@@ -3,10 +3,10 @@
 use hype_source::Location;
 use hype_syntax::{Mutability, NodeId};
 
-use crate::check::{Change, Checker, Expect, Reach};
+use crate::check::{Asked, Change, Checker, Expect, Question, Reach};
 use crate::hir::{Borrow, Expr, ExprId};
 use crate::program::error::SemaError;
-use crate::program::ty::{Arg, ArgsId, DynTy, FnTy, TyId, TyKind, VarKind};
+use crate::program::ty::{Arg, ArgsId, DynTy, FnTy, InferVar, TyId, TyKind, VarKind};
 use crate::value::{Value, ValueId};
 
 impl Checker<'_> {
@@ -47,19 +47,14 @@ impl Checker<'_> {
         let Some(reach) = reach else {
             return expr;
         };
+        if reach == Reach::Owned && matches!(expect, Expect::Returned(_)) {
+            return self.taken(expr);
+        }
         if self.names.program.is_copy(ty, self.names.env()) {
+            self.ask(ty, self.names.at(node), Question::Copied(reach));
             return expr;
         }
-        let at = self.names.at(node);
-        let error = match (reach, expect) {
-            _ if matches!(self.kind(ty), TyKind::Slice(_)) => SemaError::SliceValue { at },
-            _ if matches!(self.kind(ty), TyKind::Dyn(_)) => SemaError::DynValue { ty, at },
-            (Reach::Borrowed(through), _) => SemaError::MoveOutOfReference { through, at },
-            (Reach::Indexed, _) => SemaError::MoveOutOfIndex { at },
-            (Reach::Captured(binding, why), _) => self.out_of_capture(binding, why, at),
-            (Reach::Owned, Expect::Returned(_)) => return self.push(Expr::Move(expr), ty, node),
-            (Reach::Owned, _) => SemaError::NotCopyable { ty, at },
-        };
+        let error = self.not_copied(ty, reach, self.names.at(node));
         self.names.error(error);
         self.tys[expr] = self.error;
         expr
@@ -72,21 +67,113 @@ impl Checker<'_> {
         let is_copy = self.names.program.is_copy(ty, self.names.env());
         match self.reach(expr) {
             Some(Reach::Owned) if !is_copy => self.push(Expr::Move(expr), ty, node),
-            Some(reach @ (Reach::Borrowed(_) | Reach::Indexed | Reach::Captured(..)))
-                if !is_copy =>
-            {
-                let at = self.names.at(node);
-                self.names.error(match reach {
-                    _ if matches!(self.kind(ty), TyKind::Dyn(_)) => SemaError::DynValue { ty, at },
-                    Reach::Indexed => SemaError::MoveOutOfIndex { at },
-                    Reach::Captured(binding, why) => self.out_of_capture(binding, why, at),
-                    Reach::Borrowed(through) => SemaError::MoveOutOfReference { through, at },
-                    Reach::Owned => unreachable!("matched above"),
-                });
-                self.tys[expr] = self.error;
+            Some(Reach::Owned) if self.is_open(ty) => {
+                let moved = self.push(Expr::Move(expr), ty, node);
+                self.ask(ty, self.names.at(node), Question::Moved(moved));
+                moved
+            }
+            Some(reach @ (Reach::Borrowed(_) | Reach::Indexed | Reach::Captured(..))) => {
+                if is_copy {
+                    self.ask(ty, self.names.at(node), Question::Copied(reach));
+                } else {
+                    let error = self.not_copied(ty, reach, self.names.at(node));
+                    self.names.error(error);
+                    self.tys[expr] = self.error;
+                }
                 expr
             }
             _ => expr,
+        }
+    }
+
+    /// The error of a place of the type `ty`, which is not copied, whose value is given to
+    /// another at `at` with no `.move()`.
+    fn not_copied(&self, ty: TyId, reach: Reach, at: Location) -> SemaError {
+        match reach {
+            _ if matches!(self.kind(ty), TyKind::Slice(_)) => SemaError::SliceValue { at },
+            _ if matches!(self.kind(ty), TyKind::Dyn(_)) => SemaError::DynValue { ty, at },
+            Reach::Borrowed(through) => SemaError::MoveOutOfReference { through, at },
+            Reach::Indexed => SemaError::MoveOutOfIndex { at },
+            Reach::Captured(binding, why) => self.out_of_capture(binding, why, at),
+            Reach::Owned => SemaError::NotCopyable { ty, at },
+        }
+    }
+
+    /// Notes what was asked of `ty` at `at` and taken to be so, to be asked again at the
+    /// body's end, where an argument in it is not known yet.
+    pub(super) fn ask(&mut self, ty: TyId, at: Location, what: Question) {
+        if self.is_open(ty) {
+            self.asked.push(Asked { ty, at, what });
+        }
+    }
+
+    /// Whether the type holds an argument nothing states yet.
+    fn is_open(&mut self, ty: TyId) -> bool {
+        self.holds_var(ty, |var| var.kind == VarKind::Any)
+    }
+
+    /// The type `ty` of what is written at `node`, whose use is found by what it is. One
+    /// that nothing states yet is reported, and is the error from here on.
+    pub(super) fn known(&mut self, ty: TyId, node: NodeId) -> TyId {
+        let ty = self.resolved(ty);
+        let TyKind::Infer(var) = self.kind(ty) else {
+            return ty;
+        };
+        if var.kind != VarKind::Any {
+            return ty;
+        }
+        let at = self.names.at(node);
+        self.names.error(SemaError::TypeNotKnown { at });
+        self.infer.bind(var, self.error);
+        self.error
+    }
+
+    /// Asks each question of the body again, of the types as they are known now.
+    pub(super) fn settle_asked(&mut self) {
+        for nth in 0..self.asked.len() {
+            let Asked { ty, at, what } = self.asked[nth];
+            let ty = self.resolved(ty);
+            if ty == self.error {
+                continue;
+            }
+            let is_copy = self.names.program.is_copy(ty, self.names.env());
+            let is_must_close = self.names.program.is_must_close(ty);
+            let error = match what {
+                Question::Moved(moved) => {
+                    if is_copy && let Expr::Move(place) = self.exprs[moved] {
+                        self.exprs[moved] = self.exprs[place];
+                    }
+                    continue;
+                }
+                Question::Copied(reach) if !is_copy => self.not_copied(ty, reach, at),
+                Question::Bound(reach) if !is_copy => self.not_bound(ty, reach, at),
+                Question::Dropped if is_must_close => SemaError::DropMustClose { ty, at },
+                Question::ErrorDropped(form) if is_must_close => {
+                    SemaError::ErrorDropped { form, ty, at }
+                }
+                Question::Captured if is_must_close => SemaError::Unsupported { at },
+                Question::Discarded if !matches!(self.kind(ty), TyKind::Unit | TyKind::Never) => {
+                    self.discarded(ty, at)
+                }
+                Question::Copied(_)
+                | Question::Bound(_)
+                | Question::Dropped
+                | Question::Discarded
+                | Question::ErrorDropped(_)
+                | Question::Captured => continue,
+            };
+            self.names.error(error);
+        }
+        self.asked.clear();
+    }
+
+    /// The error of a value of `ty` that a statement at `at` would lose.
+    fn discarded(&self, ty: TyId, at: Location) -> SemaError {
+        if self.names.program.is_must_close(ty) {
+            // `.drop()` does not end it.
+            SemaError::NotClosed { name: None, at }
+        } else {
+            SemaError::UnusedResult { at }
         }
     }
 
@@ -119,16 +206,13 @@ impl Checker<'_> {
                 }
             }
             Expect::Discard => match self.kind(found) {
+                TyKind::Unit | TyKind::Never | TyKind::Error => return expr,
                 // A literal with no type is reported as that, at the end of its statement.
-                TyKind::Unit | TyKind::Never | TyKind::Error | TyKind::Infer(_) => return expr,
-                // `.drop()` does not end it.
-                _ if self.names.program.is_must_close(found) => SemaError::NotClosed {
-                    name: None,
-                    at: self.names.at(at),
-                },
-                _ => SemaError::UnusedResult {
-                    at: self.names.at(at),
-                },
+                TyKind::Infer(_) => {
+                    self.ask(found, self.names.at(at), Question::Discarded);
+                    return expr;
+                }
+                _ => self.discarded(found, self.names.at(at)),
             },
         };
         self.names.error(error);
@@ -371,7 +455,7 @@ impl Checker<'_> {
     /// Binds the generic argument's variable at `index`, the type `var`, to `ty`, where `ty`
     /// does not hold it: a type cannot hold itself.
     fn bind_any(&mut self, index: u32, var: TyId, ty: TyId) -> bool {
-        if self.holds_var(ty, index) {
+        if self.holds_var(ty, |var| var.index == index) {
             return false;
         }
         let TyKind::Infer(var) = self.kind(var) else {
@@ -381,23 +465,23 @@ impl Checker<'_> {
         true
     }
 
-    /// Whether a type holds the variable at `index`, anywhere in it.
-    fn holds_var(&mut self, ty: TyId, index: u32) -> bool {
+    /// Whether a type holds a variable that `is_sought`, anywhere in it.
+    fn holds_var(&mut self, ty: TyId, is_sought: impl Fn(InferVar) -> bool + Copy) -> bool {
         let ty = self.infer.resolve(&self.names.program.types, ty);
         match self.kind(ty) {
-            TyKind::Infer(var) => var.index == index,
+            TyKind::Infer(var) => is_sought(var),
             TyKind::Ref { pointee, .. }
             | TyKind::Ptr { pointee, .. }
             | TyKind::Array { elem: pointee, .. }
-            | TyKind::Slice(pointee) => self.holds_var(pointee, index),
+            | TyKind::Slice(pointee) => self.holds_var(pointee, is_sought),
             TyKind::Tuple(fields) => (0..self.names.program.tuples[fields].len()).any(|nth| {
                 let field = self.names.program.tuples[fields][nth].ty;
-                self.holds_var(field, index)
+                self.holds_var(field, is_sought)
             }),
             TyKind::Adt { args, .. } | TyKind::Dyn(DynTy { args, .. }) => {
                 (0..self.names.program.args[args].len()).any(|nth| {
                     match self.names.program.args[args][nth] {
-                        Arg::Ty(arg) => self.holds_var(arg, index),
+                        Arg::Ty(arg) => self.holds_var(arg, is_sought),
                         Arg::Value(_) => false,
                     }
                 })
@@ -405,8 +489,8 @@ impl Checker<'_> {
             TyKind::Fn(FnTy { params, ret }) => {
                 (0..self.names.program.ty_lists[params].len()).any(|nth| {
                     let param = self.names.program.ty_lists[params][nth];
-                    self.holds_var(param, index)
-                }) || self.holds_var(ret, index)
+                    self.holds_var(param, is_sought)
+                }) || self.holds_var(ret, is_sought)
             }
             _ => false,
         }

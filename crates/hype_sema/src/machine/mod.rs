@@ -550,9 +550,7 @@ impl Machine {
                     // A reference is aligned as it is made; a pointer, where it is read
                     // through.
                     if let TyKind::Ptr { .. } = program.types[through] {
-                        let layout = program.layout(ty);
-                        let layout = layout.expect("a type in a checked body has a layout");
-                        self.memory.aligned(at, layout.align)?;
+                        self.memory.aligned(at, Self::align(program, ty, len))?;
                     }
                 }
                 Projection::Index(index) => {
@@ -579,6 +577,27 @@ impl Machine {
             }
         }
         Ok(Located { at, ty, len })
+    }
+
+    /// What the address of a value of `ty` is a multiple of: where the type states no size,
+    /// `second` is the word after its address.
+    fn align(program: &Program, ty: TyId, second: Option<u64>) -> u64 {
+        let sized = match program.types[ty] {
+            TyKind::Str => return 1,
+            TyKind::Slice(elem) => elem,
+            TyKind::Dyn(_) | TyKind::Fn(_) => {
+                let second = second.expect("the address of a `dyn` is two words");
+                program.vtables[Self::table(second)].ty
+            }
+            _ => ty,
+        };
+        let layout = program.layout(sized);
+        layout.expect("a type in a checked body has a layout").align
+    }
+
+    /// The table a second word names.
+    fn table(second: u64) -> VTableId {
+        VTableId::new(u32::try_from(second).expect("a table's id is one a reference was given"))
     }
 
     /// The number of values of an array or a slice, `ty`: what its type states, or else
@@ -966,6 +985,17 @@ impl Machine {
                 self.memory
                     .write(to, Self::USIZE.size(), (bytes / stride).cast_unsigned())?;
             }
+            // Its bytes as they are: one of no values may be made of a number.
+            Rvalue::Parts { pointer, len } => {
+                let (Operand::Copy(pointer) | Operand::Move(pointer)) = pointer else {
+                    unreachable!("a pointer is no constant");
+                };
+                let pointer = self.place(program, mir, locals, pointer)?;
+                self.memory
+                    .write_pointer(to, self.memory.read_pointer(pointer.at)?)?;
+                let (_, len) = self.scalar(program, mir, locals, len)?;
+                self.write_second(to, len)?;
+            }
             // A pointer of the run has no address: its bytes are read as a number's, which
             // is undefined.
             Rvalue::Address(operand) => {
@@ -1051,9 +1081,7 @@ impl Machine {
         };
         let mut second = self.place(program, mir, locals, reference)?.at;
         second.offset += Repr::PAIR_SECOND;
-        let table = self.memory.read(second, Self::USIZE.size())?;
-        let table = u32::try_from(table).expect("a table's id is one a reference was given");
-        Ok(VTableId::new(table))
+        Ok(Self::table(self.memory.read(second, Self::USIZE.size())?))
     }
 
     /// Copies the value of the type `ty` the first word of the `fn` `owner` points to, to

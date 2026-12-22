@@ -233,6 +233,10 @@ impl MovePaths {
                     count: rhs,
                     ..
                 }
+                | Rvalue::Parts {
+                    pointer: lhs,
+                    len: rhs,
+                }
                 | Rvalue::Distance {
                     pointer: lhs,
                     origin: rhs,

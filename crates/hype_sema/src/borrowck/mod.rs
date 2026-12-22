@@ -270,10 +270,43 @@ impl<'a> Borrowck<'a> {
                     | Rvalue::Measure { .. }
                     | Rvalue::Distance { .. }
                     | Rvalue::Address(_) => {}
+                    // The values of the slice have the regions they had through the pointer,
+                    // which bounds no loan of its own.
+                    Rvalue::Parts { pointer, .. } => {
+                        if let Some((ty, value)) = self.operand(pointer) {
+                            let TyKind::Ptr {
+                                mutability,
+                                pointee,
+                            } = program.types[ty]
+                            else {
+                                unreachable!("a slice is made of a pointer");
+                            };
+                            let variance = match mutability {
+                                Mutability::Shared => Variance::Covariant,
+                                Mutability::Mutable => Variance::Invariant,
+                            };
+                            self.regions.relate(
+                                program,
+                                pointee,
+                                value,
+                                dest.inner(),
+                                variance,
+                                at,
+                            );
+                        }
+                    }
                     // A cast pointer points to a value of another type, which holds what it
                     // holds as the code that casts it says, as Rust's `as` relates nothing,
-                    // and so does one a system gave.
-                    Rvalue::Cast(_) | Rvalue::FromAddress(_) => {}
+                    // and so does one a system gave. The bytes of a text and a text of bytes
+                    // are lent as what they are made of is.
+                    Rvalue::Cast(operand) => {
+                        if let TyKind::Ref { .. } = program.types[mir.place_ty(program, place)]
+                            && let Some((_, value)) = self.operand(operand)
+                        {
+                            self.regions.outlives(value.nth(0), dest.nth(0), at);
+                        }
+                    }
+                    Rvalue::FromAddress(_) => {}
                 }
             }
             let run = &mir.blocks[block].statements;
@@ -727,6 +760,10 @@ impl<'a> Borrowck<'a> {
                                 pointer: lhs,
                                 count: rhs,
                                 ..
+                            }
+                            | Rvalue::Parts {
+                                pointer: lhs,
+                                len: rhs,
                             }
                             | Rvalue::Distance {
                                 pointer: lhs,

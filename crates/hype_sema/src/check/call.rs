@@ -8,7 +8,7 @@ use hype_syntax::{
 };
 
 use crate::check::{
-    BeforeDot, Change, Checker, Expect, Inference, Inferred, Reach, Written, number,
+    BeforeDot, Change, Checker, Expect, Inference, Inferred, Question, Reach, Written, number,
 };
 use crate::hir::{Borrow, Expr, ExprId};
 use crate::program::Program;
@@ -19,8 +19,8 @@ use crate::program::generic_param::GenericKind;
 use crate::program::impl_block::Owner;
 use crate::program::reported::Reported;
 use crate::program::signature::{Arity, Signature};
-use crate::program::ty::{Arg, ArgsId, Closing, TyId, TyKind, VarKind};
-use crate::resolve::{ClosingArg, Named};
+use crate::program::ty::{Arg, ArgsId, Closing, Marks, Sizing, TyId, TyKind, VarKind};
+use crate::resolve::{MarkedArg, Named};
 use crate::value::Value;
 
 impl Checker<'_> {
@@ -48,7 +48,8 @@ impl Checker<'_> {
                     // `isize` and `usize` are 64 bits.
                     TyKind::Int(int) => matches!(int.bits(), 32 | 64),
                     TyKind::Float(float) => float == FloatType::F64,
-                    TyKind::Ptr { .. } | TyKind::Error => true,
+                    TyKind::Ptr { pointee, .. } => !self.names.program.is_unsized(pointee),
+                    TyKind::Error => true,
                     _ => false,
                 };
                 if !is_taken {
@@ -61,11 +62,9 @@ impl Checker<'_> {
 
     pub(super) fn is_passed_in_a_register(&self, ty: TyId) -> bool {
         match self.kind(ty) {
-            TyKind::Bool
-            | TyKind::Int(_)
-            | TyKind::Float(_)
-            | TyKind::Ptr { .. }
-            | TyKind::Error => true,
+            TyKind::Bool | TyKind::Int(_) | TyKind::Float(_) | TyKind::Error => true,
+            // One to a value of no size its type states is two words.
+            TyKind::Ptr { pointee, .. } => !self.names.program.is_unsized(pointee),
             TyKind::Unit
             | TyKind::Never
             | TyKind::Str
@@ -100,7 +99,7 @@ impl Checker<'_> {
     }
 
     /// The generic arguments of `def` where it is named at `node`, with the arguments
-    /// `written`: each after them is inferred by the end of the statement, as an expression
+    /// `written`: each after them is inferred by the end of the body, as an expression
     /// takes no default.
     pub(super) fn item_args(
         &mut self,
@@ -131,38 +130,39 @@ impl Checker<'_> {
         let params = self.names.program.generics[def].clone();
         let owned = index::from_usize(self.names.program.args[owner_args].len());
         debug_assert!(owned <= params.end - params.start);
-        // A built-in type marks none of its parameters.
-        let types = match owner {
-            Owner::Adt(owner) => self.names.program.generics[owner].clone(),
-            Owner::Builtin(_) | Owner::Array | Owner::Ptr(_) => 0..0,
-        };
-        for nth in 0..types.len().min(index::to_usize(owned)) {
-            let nth = index::from_usize(nth);
-            let of_type = self.names.program.generic_params[index::to_usize(types.start + nth)];
-            let of_impl = self.names.program.generic_params[index::to_usize(params.start + nth)];
-            if let (
-                GenericKind::Ty {
-                    closing: Closing::MustClose,
-                    ..
+        for nth in 0..owned {
+            let (type_marks, of_impl) = (
+                match owner {
+                    Owner::Adt(owner) => {
+                        let slot = self.names.program.generics[owner].start + nth;
+                        match self.names.program.generic_params[index::to_usize(slot)].kind {
+                            GenericKind::Ty { marks, .. } => marks,
+                            GenericKind::Value(_) => continue,
+                        }
+                    }
+                    // A pointer points to a value of any type.
+                    Owner::Ptr(_) => Marks {
+                        closing: Closing::MustClose,
+                        sizing: Sizing::Unsized,
+                    },
+                    // The values of an array and a slice are of a type with neither mark.
+                    Owner::Builtin(_) | Owner::Str | Owner::Array | Owner::Slice => break,
                 },
-                GenericKind::Ty {
-                    closing: Closing::Dropped,
-                    ..
-                },
-                Arg::Ty(ty),
-            ) = (
-                of_type.kind,
+                self.names.program.generic_params[index::to_usize(params.start + nth)],
+            );
+            if let (GenericKind::Ty { marks, .. }, Arg::Ty(ty)) = (
                 of_impl.kind,
                 self.names.program.args[owner_args][index::to_usize(nth)],
-            ) {
+            ) && marks != type_marks
+            {
                 let at = self.names.at(node);
-                self.held.push(ClosingArg {
+                self.held.push(MarkedArg {
                     ty,
                     of: ArgOf::Param {
                         def,
                         name: of_impl.name,
                     },
-                    closing: Closing::Dropped,
+                    marks,
                     at,
                 });
             }
@@ -203,24 +203,31 @@ impl Checker<'_> {
         } else {
             Inference::None
         });
+        let first = self.names.program.generics[def].start;
         for nth in 0..count {
             let param = self.names.program.generic_params[index::to_usize(params.start + nth)];
+            // A trait's `Self` is a type of no size too, a `dyn` of the trait.
+            let is_trait_self =
+                params.start + nth == first && self.names.program.defs[def].kind == DefKind::Trait;
             let arg = match (written, param.kind) {
                 (Some(written), _) if nth < found => {
                     let arg = self.names.nth(written, nth);
                     self.names.arg(def, param, arg, Visibility::Private)
                 }
-                (_, GenericKind::Ty { closing, .. }) => {
+                (_, GenericKind::Ty { mut marks, .. }) => {
+                    if is_trait_self {
+                        marks.sizing = Sizing::Unsized;
+                    }
                     let types = &mut self.names.program.types;
                     let ty = self.infer.fresh(VarKind::Any, types);
                     let at = self.names.at(node);
-                    self.held.push(ClosingArg {
+                    self.held.push(MarkedArg {
                         ty,
                         of: ArgOf::Param {
                             def,
                             name: param.name,
                         },
-                        closing,
+                        marks,
                         at,
                     });
                     Ok(Arg::Ty(ty))
@@ -242,7 +249,7 @@ impl Checker<'_> {
     }
 
     /// The arguments of `def` pushed to `arg_stack` since it was `mark` long, named at
-    /// `node`: where any is a variable, it is to be known by the end of the statement.
+    /// `node`: where any is a variable, it is to be known by the end of the body.
     pub(super) fn take_args(
         &mut self,
         def: DefId,
@@ -407,8 +414,12 @@ impl Checker<'_> {
                     (FieldsOwner::Def(def), args, ty)
                 }
                 Owner::Builtin(ty) => (FieldsOwner::Ty(ty), Program::NO_ARGS, ty),
-                Owner::Array | Owner::Ptr(_) => {
-                    unreachable!("an array and a pointer are named before a dot with arguments")
+                Owner::Str => {
+                    let ty = self.names.intern(TyKind::Str);
+                    (FieldsOwner::Ty(ty), Program::NO_ARGS, ty)
+                }
+                Owner::Array | Owner::Slice | Owner::Ptr(_) => {
+                    unreachable!("an array, a slice and a pointer have no name before a dot")
                 }
             };
             let symbol = self.names.symbol(name);
@@ -485,6 +496,9 @@ impl Checker<'_> {
                     TyKind::Float(ty)
                 }
                 Named::Builtin(Builtin::Bool) if written.is_none() => TyKind::Bool,
+                Named::Builtin(Builtin::Str) if written.is_none() => {
+                    return Ok((BeforeDot::Type(Owner::Str), None));
+                }
                 Named::Variant { .. } => unreachable!("a variant is a value before a dot"),
                 // The other types of the language take functions with the blocks of some
                 // arguments of a type.
@@ -530,6 +544,7 @@ impl Checker<'_> {
         while let TyKind::Ref { pointee, .. } = self.kind(ty) {
             ty = pointee;
         }
+        ty = self.known(ty, base);
         if self.is_integer(ty)
             && let Some(op) = number::wrapping_op(self.names.token_text(name))
         {
@@ -548,6 +563,11 @@ impl Checker<'_> {
                 let args = self.names.program.args.intern(&args);
                 (Some((Owner::Array, args)), FieldsOwner::Ty(ty))
             }
+            TyKind::Slice(elem) => {
+                let args = self.names.program.args.intern(&[Arg::Ty(elem)]);
+                (Some((Owner::Slice, args)), FieldsOwner::Ty(ty))
+            }
+            TyKind::Str => (Some((Owner::Str, Program::NO_ARGS)), FieldsOwner::Ty(ty)),
             TyKind::Ptr {
                 mutability,
                 pointee,
@@ -730,6 +750,8 @@ impl Checker<'_> {
         if self.names.program.is_must_close(ty) {
             let at = self.names.at(node);
             self.names.error(SemaError::DropMustClose { ty, at });
+        } else {
+            self.ask(ty, self.names.at(node), Question::Dropped);
         }
         let value = match self.reach(value) {
             Some(reach) => self.ended(value, reach),

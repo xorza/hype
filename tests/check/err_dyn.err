@@ -34,7 +34,7 @@ src/main.hype:64:29: error: `i64` does not implement `Shape`
 src/main.hype:65:35: error: expected `&mut dyn Shape`, found `&Square`
     let mutable: &mut dyn Shape = square
                                   ^^^^^^
-src/main.hype:68:23: error: the compiler does not check this yet
+src/main.hype:68:23: error: `dyn Shape` has no size of its own, so it is held behind a reference or a pointer
 fn unsupported(shape: dyn Shape, sent: &dyn Shape + Send) { }
                       ^^^^^^^^^
 src/main.hype:68:41: error: the compiler does not check this yet

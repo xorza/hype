@@ -80,8 +80,6 @@ impl Checker<'_> {
         Marks {
             literals: self.literals.len(),
             negations: self.negations.len(),
-            inferred: self.inferred.len(),
-            held: self.held.len(),
         }
     }
 
@@ -144,8 +142,12 @@ impl Checker<'_> {
             }
         }
         self.negations.truncate(marks.negations);
+    }
 
-        for nth in marks.inferred..self.inferred.len() {
+    /// Ends the body: each generic argument it left out is stated by now, or is reported,
+    /// and is held to its parameter's marks.
+    pub(super) fn settle_inferred(&mut self) {
+        for nth in 0..self.inferred.len() {
             let Inferred { def, args, node } = self.inferred[nth];
             let start = self.names.program.generics[def].start;
             for position in 0..self.names.program.args[args].len() {
@@ -183,13 +185,13 @@ impl Checker<'_> {
                 }
             }
         }
-        self.inferred.truncate(marks.inferred);
+        self.inferred.clear();
         // One left free is the error by now.
-        for nth in marks.held..self.held.len() {
+        for nth in 0..self.held.len() {
             let mut held = self.held[nth];
             held.ty = self.resolved(held.ty);
-            self.names.closing_arg(held);
+            self.names.marked_arg(held);
         }
-        self.held.truncate(marks.held);
+        self.held.clear();
     }
 }

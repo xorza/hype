@@ -1,0 +1,197 @@
+// A growing run of values of one type.
+
+use alloc.Alloc
+use alloc.Heap
+use iter.IntoIterator
+use iter.Iterator
+use mem.align_of
+use mem.size_of
+use ops.Destroy
+use ops.Index
+use ops.IndexMut
+use ptr
+use slice
+use slice.Iter
+use slice.IterMut
+
+// The first room a list takes, which it doubles where it is full.
+comptime ROOM_MIN = 4_usize
+
+// Values of one type, one after another in memory of `alloc`, which it asks for more as they
+// come. `Vec[T]` is on the heap, whose allocator has no byte, and `Vec[T, &Arena]` on an
+// arena, which it cannot outlive.
+pub struct Vec[T, A = Heap] {
+    start: *mut T,
+    len: usize,
+    // How many values the memory at `start` holds: none is asked for before the first.
+    room: usize,
+    alloc: A,
+}
+
+impl[T, A: Alloc] Vec[T, A] {
+    // A list of no value, which holds no memory yet.
+    pub fn new(alloc: A) -> Vec[T, A] {
+        Vec(start: ptr.from_address(align_of[T]()), len: 0, room: 0, alloc: alloc.move())
+    }
+
+    // The values of an array: `Vec.from(heap, [1_i32, 2, 3])`.
+    pub fn from[comptime N: usize](alloc: A, values: Array[T, N]) -> Vec[T, A] {
+        mut list: Vec[T, A] = Vec.new(alloc.move())
+        list.reserve(N)
+        // The array's bytes are its values', one after another.
+        let whole: *mut Array[T, N] = list.start.cast()
+        unsafe { whole.write(values.move()) }
+        list.len = N
+        list.move()
+    }
+
+    pub fn len(self: &Self) -> usize { self.len }
+
+    pub fn is_empty(self: &Self) -> bool { self.len == 0 }
+
+    pub fn as_slice(self: &Self) -> &[T] {
+        unsafe { slice.from_parts(self.start, self.len) }
+    }
+
+    pub fn as_mut_slice(self: &mut Self) -> &mut [T] {
+        unsafe { slice.from_parts_mut(self.start, self.len) }
+    }
+
+    // Puts `value` after the last.
+    pub fn push(self: &mut Self, value: T) {
+        self.reserve(1)
+        unsafe { self.start.add(self.len).write(value.move()) }
+        self.len += 1
+    }
+
+    // Takes the last value out, or `None` where there is none.
+    pub fn pop(self: &mut Self) -> Option[T] {
+        if self.len == 0 {
+            return None
+        }
+        self.len -= 1
+        Some(unsafe { self.start.add(self.len).read() })
+    }
+
+    // Ends every value, the first first, and keeps the memory.
+    pub fn clear(self: &mut Self) {
+        let len = self.len
+        // None is reached again, whatever a destructor does.
+        self.len = 0
+        for at in 0..len {
+            unsafe { self.start.add(at).read() }.drop()
+        }
+    }
+
+    // Holds room for `more` values past those it has, so as many are pushed with no more
+    // asked for.
+    pub fn reserve(self: &mut Self, more: usize) {
+        let wanted = self.len + more
+        if wanted <= self.room {
+            return
+        }
+        mut room = if self.room == 0 { ROOM_MIN } else { self.room * 2 }
+        if room < wanted {
+            room = wanted
+        }
+        let size = size_of[T]()
+        let align = align_of[T]()
+        let start: *mut T = self.alloc.alloc(room * size, align).cast()
+        for at in 0..self.len {
+            unsafe { start.add(at).write(self.start.add(at).read()) }
+        }
+        if self.room > 0 {
+            unsafe { self.alloc.free(self.start.cast(), self.room * size, align) }
+        }
+        self.start = start
+        self.room = room
+    }
+
+    // The values in turn, each lent: `for x in v.iter()`, or `for x in &v`.
+    pub fn iter(self: &Self) -> Iter[T] { self.as_slice().iter() }
+
+    pub fn iter_mut(self: &mut Self) -> IterMut[T] { self.as_mut_slice().iter_mut() }
+
+    // Gives each value to `f`, which may read what is around it.
+    pub fn each(self: &Self, f: &fn(&T)) {
+        for value in self.as_slice() {
+            f(value)
+        }
+    }
+
+    // Gives each value to `f`, which may change what is around it.
+    pub fn for_each(self: &Self, f: &mut fn(&T)) {
+        for value in self.as_slice() {
+            f(value)
+        }
+    }
+}
+
+impl[T, A: Alloc] Destroy for Vec[T, A] {
+    fn destroy(self: &mut Self) {
+        self.clear()
+        if self.room > 0 {
+            unsafe { self.alloc.free(self.start.cast(), self.room * size_of[T](), align_of[T]()) }
+        }
+    }
+}
+
+impl[T, A: Alloc] Index[usize] for Vec[T, A] {
+    type Output = T
+
+    fn index(self: &Self, index: usize) -> &T { &self.as_slice()[index] }
+}
+
+impl[T, A: Alloc] IndexMut[usize] for Vec[T, A] {
+    fn index_mut(self: &mut Self, index: usize) -> &mut T { &mut self.as_mut_slice()[index] }
+}
+
+impl[T, A: Alloc] IntoIterator for &Vec[T, A] {
+    type IntoIter = Iter[T]
+
+    fn into_iter(self: Self) -> Iter[T] { self.iter() }
+}
+
+impl[T, A: Alloc] IntoIterator for &mut Vec[T, A] {
+    type IntoIter = IterMut[T]
+
+    fn into_iter(self: Self) -> IterMut[T] { self.iter_mut() }
+}
+
+impl[T, A: Alloc] IntoIterator for Vec[T, A] {
+    type IntoIter = Drain[T, A]
+
+    fn into_iter(self: Self) -> Drain[T, A] {
+        mut list = self.move()
+        let end = list.len
+        // The list holds its memory alone from here: the values are the iterator's.
+        list.len = 0
+        Drain(list: list.move(), next: 0, end: end)
+    }
+}
+
+// The values of a list given away, from `next` to before `end`, and its memory.
+pub struct Drain[T, A] { list: Vec[T, A], next: usize, end: usize }
+
+impl[T, A: Alloc] Iterator for Drain[T, A] {
+    type Item = T
+
+    fn next(self: &mut Self) -> Option[T] {
+        if self.next == self.end {
+            return None
+        }
+        self.next += 1
+        Some(unsafe { self.list.start.add(self.next - 1).read() })
+    }
+}
+
+impl[T, A: Alloc] Destroy for Drain[T, A] {
+    fn destroy(self: &mut Self) {
+        while true {
+            match self.next() {
+                Some(value) => value.drop(),
+                None => break,
+            }
+        }
+    }
+}

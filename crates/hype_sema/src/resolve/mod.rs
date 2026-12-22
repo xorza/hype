@@ -17,7 +17,7 @@ use crate::program::lazy::Lazy;
 use crate::program::module::{Entity, ModuleId};
 use crate::program::package::Symbol;
 use crate::program::reported::Reported;
-use crate::program::ty::{Arg, Closing, ParamTy, TupleField, TyId, TyKind};
+use crate::program::ty::{Arg, Closing, Marks, ParamTy, Sizing, TupleField, TyId, TyKind};
 use crate::program::variant::Variant;
 use crate::value::Value;
 
@@ -65,7 +65,7 @@ pub(crate) struct Resolver<'p> {
     defaults_open: Vec<(DefId, u32)>,
     /// The arguments of type parameters written before every struct and enum is known
     /// must-close or not, which wait for it: none once [`structs`](Self::structs) knows.
-    closing_args: Option<Vec<ClosingArg>>,
+    marked_args: Option<Vec<MarkedArg>>,
     /// What each name a body declares stands for where the body is being read, by the
     /// name's index: so a type written in a body sees it, as its expressions do.
     visible: Vec<Option<Local>>,
@@ -85,28 +85,27 @@ pub(crate) enum Local {
     Outer,
 }
 
-/// A type argument, `ty`, of what `of` says, held to `closing`: one with no `@must_close`
-/// refuses a must-close type.
+/// A type argument, `ty`, of what `of` says, held to `marks`: with no `@must_close` it is no
+/// must-close type, and with no `@unsized` none of no size it states.
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct ClosingArg {
+pub(crate) struct MarkedArg {
     pub(crate) ty: TyId,
     pub(crate) of: ArgOf,
-    pub(crate) closing: Closing,
+    pub(crate) marks: Marks,
     /// Where the argument is written, the type that takes it by default, or the item an
     /// expression names, whose argument is inferred.
     pub(crate) at: Location,
 }
 
-impl ClosingArg {
+impl MarkedArg {
     /// What is wrong with the argument, where anything is.
     fn error(self, program: &Program) -> Option<SemaError> {
-        (self.closing == Closing::Dropped && program.is_must_close(self.ty)).then_some(
-            SemaError::MustCloseArg {
-                ty: self.ty,
-                of: self.of,
-                at: self.at,
-            },
-        )
+        let Self { ty, of, marks, at } = self;
+        if marks.sizing == Sizing::Sized && program.is_unsized(ty) {
+            return Some(SemaError::UnsizedArg { ty, of, at });
+        }
+        (marks.closing == Closing::Dropped && program.is_must_close(ty))
+            .then_some(SemaError::MustCloseArg { ty, of, at })
     }
 }
 
@@ -158,9 +157,13 @@ enum Defaults {
 /// What a written type stands behind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Behind {
+    /// Nothing: the value is held where the type is written.
     Nothing,
-    /// A `&` or a `&mut`: the type is what it refers to.
-    Reference,
+    /// A `&`, a `&mut` or a pointer: the type is what it refers to.
+    Address,
+    /// The parameter it is an argument of, or the block it is the type of, whose mark says
+    /// what it may be.
+    Mark,
 }
 
 /// Where the walk over the structs and enums is with one of them.
@@ -192,7 +195,7 @@ impl<'p> Resolver<'p> {
             generic_scope: 0..0,
             args: Vec::new(),
             defaults_open: Vec::new(),
-            closing_args: (!program_structs_read).then(Vec::new),
+            marked_args: (!program_structs_read).then(Vec::new),
             visible: Vec::new(),
             hidden: Vec::new(),
         }
@@ -346,10 +349,10 @@ impl<'p> Resolver<'p> {
     pub(crate) fn param_arg(&mut self, nth: u32) -> Result<Arg, Reported> {
         let param = self.program.generic_params[index::to_usize(self.generic_scope.start + nth)];
         Ok(match param.kind {
-            GenericKind::Ty { closing, .. } => Arg::Ty(self.intern(TyKind::Param(ParamTy {
+            GenericKind::Ty { marks, .. } => Arg::Ty(self.intern(TyKind::Param(ParamTy {
                 index: nth,
                 name: param.name,
-                closing,
+                marks,
             }))),
             GenericKind::Value(ty) => {
                 let value = Value::Param {
@@ -547,7 +550,7 @@ impl<'p> Resolver<'p> {
             let Node::Impl { ty: written, .. } = self.node(node) else {
                 unreachable!("a block's node is its `impl`");
             };
-            let ty = self.ty(written, Visibility::Private);
+            let ty = self.ty_behind(written, Visibility::Private, Behind::Mark);
             let at = self.at(written);
             let target = match (mark, self.program.types[ty]) {
                 (_, TyKind::Error) => Err(Reported(())),
@@ -563,6 +566,12 @@ impl<'p> Resolver<'p> {
                 }
                 (ImplMark::Lang, TyKind::Adt { .. }) => {
                     Err(self.error(SemaError::LangImplOfType { at }))
+                }
+                (ImplMark::Lang, TyKind::Str) if scope.is_empty() => Ok(Owner::Str),
+                (ImplMark::Lang, TyKind::Slice(_))
+                    if scope.len() == 1 && ty == self.owner_ty(Owner::Slice) =>
+                {
+                    Ok(Owner::Slice)
                 }
                 (ImplMark::Lang, TyKind::Array { .. })
                     if scope.len() == 2 && ty == self.owner_ty(Owner::Array) =>
@@ -587,6 +596,9 @@ impl<'p> Resolver<'p> {
                     | TyKind::Ref { .. }
                     | TyKind::Ptr { .. }
                     | TyKind::Array { .. }
+                    | TyKind::Str
+                    | TyKind::Slice(_)
+                    | TyKind::Dyn(_)
                     | TyKind::Fn(_)
                     | TyKind::Param(_)
                     | TyKind::Assoc(_),
@@ -594,13 +606,8 @@ impl<'p> Resolver<'p> {
                 (ImplMark::Lang, TyKind::Closure(_)) => {
                     unreachable!("a closure's type is written nowhere")
                 }
-                (
-                    ImplMark::Lang,
-                    TyKind::Infer(_) | TyKind::Str | TyKind::Slice(_) | TyKind::Dyn(_),
-                ) => {
-                    unreachable!(
-                        "a type written is stated, and no `Str`, slice or `dyn` stands alone"
-                    )
+                (ImplMark::Lang, TyKind::Infer(_)) => {
+                    unreachable!("a type written is stated")
                 }
             };
             self.program.impls[block].of = ImplOf::Type {
@@ -662,16 +669,15 @@ impl<'p> Resolver<'p> {
             | TyKind::Ref { .. }
             | TyKind::Ptr { .. }
             | TyKind::Tuple(_)
-            | TyKind::Array { .. } => Err(self.error(SemaError::ImplBuiltin { ty, at })),
-            TyKind::Param(_) | TyKind::Assoc(_) | TyKind::Fn(_) => {
+            | TyKind::Array { .. }
+            | TyKind::Str
+            | TyKind::Slice(_) => Err(self.error(SemaError::ImplBuiltin { ty, at })),
+            TyKind::Param(_) | TyKind::Assoc(_) | TyKind::Fn(_) | TyKind::Dyn(_) => {
                 Err(self.error(SemaError::Unsupported { at }))
             }
             TyKind::Error => Err(Reported(())),
             TyKind::Infer(_) => unreachable!("a type written is stated"),
             TyKind::Closure(_) => unreachable!("a closure's type is written nowhere"),
-            TyKind::Str | TyKind::Slice(_) | TyKind::Dyn(_) => {
-                unreachable!("a `Str`, a slice and a `dyn` are reached through a reference alone")
-            }
         }
     }
 }

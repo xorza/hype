@@ -11,7 +11,8 @@ pub enum Undefined {
     Unset,
     /// A read or a write through a pointer to a place of a smaller alignment than the value's.
     Misaligned,
-    /// Bytes that hold a number, or a part of a pointer, read as a pointer.
+    /// A part of a pointer read as one, or a value read or written through a pointer made of
+    /// a number.
     NoPointer,
     /// A byte of a pointer read as a number or a text: the run has no address to give.
     PointerRead,
@@ -33,7 +34,7 @@ impl fmt::Display for Undefined {
             Self::Dead => "a reference or a pointer is used after what it refers to ended",
             Self::Unset => "a byte that was never written is read",
             Self::Misaligned => "a value is read or written where its alignment is not",
-            Self::NoPointer => "bytes that hold no pointer are read as one",
+            Self::NoPointer => "bytes that hold no pointer are used as one",
             Self::PointerRead => "the bytes of a pointer are read as a number",
             Self::Invalid => "a value is read that its type does not have",
             Self::FreeMismatch => {

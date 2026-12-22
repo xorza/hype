@@ -3,6 +3,7 @@ use alloc::vec::Vec;
 use core::mem;
 
 use hype_collections::{BitSet, IdList, ListPool, SideTable, Table, index};
+use hype_source::Location;
 use hype_syntax::{Mutability, Node, NodeId, NodeList, Safety, TokenId, TokenKind};
 
 use crate::borrowck::Borrowck;
@@ -19,7 +20,7 @@ use crate::mir::move_paths::MovePaths;
 use crate::program::Program;
 use crate::program::builtin::Builtin;
 use crate::program::def::{Def, DefId, DefKind, Parent};
-use crate::program::error::{CaptureWhy, Expected, SemaError, Through};
+use crate::program::error::{CaptureWhy, Expected, FallibleForm, SemaError, Through};
 use crate::program::generic_param::GenericKind;
 use crate::program::impl_block::Owner;
 use crate::program::instance::Instance;
@@ -30,7 +31,7 @@ use crate::program::package::Symbol;
 use crate::program::reported::Reported;
 use crate::program::signature::Signature;
 use crate::program::ty::{Arg, ArgsId, AssocTy, DynTy, FnTy, TupleField, TyId, TyKind};
-use crate::resolve::{ClosingArg, Local, Named, Resolver};
+use crate::resolve::{Local, MarkedArg, Named, Resolver};
 use crate::value::Value;
 
 mod call;
@@ -95,11 +96,13 @@ pub(crate) struct Checker<'p> {
     infer: InferTable,
     /// The number literals of the statement being checked.
     literals: Vec<Literal>,
-    /// The generic arguments of the statement being checked that were left to infer.
+    /// The generic arguments of the body that were left to infer.
     inferred: Vec<Inferred>,
-    /// The type arguments of the statement being checked that the type a parameter's mark
-    /// is asked of waits for: each inferred one, and one a method takes from its receiver.
-    held: Vec<ClosingArg>,
+    /// The type arguments of the body that a parameter's marks are asked of once each is
+    /// known: each inferred one, and one a method takes from its receiver.
+    held: Vec<MarkedArg>,
+    /// What was asked of a type of the body that a later statement may state.
+    asked: Vec<Asked>,
     /// The bounds of the body's calls.
     obligations: Vec<Obligation>,
     /// The arguments of the types being resolved, the innermost last.
@@ -227,12 +230,40 @@ struct Literal {
 }
 
 /// Generic arguments of `def` left to infer where they are written at `node`: each is
-/// stated by the end of its statement, or reported.
+/// stated by the end of the body, or reported.
 #[derive(Debug, Clone, Copy)]
 struct Inferred {
     def: DefId,
     args: ArgsId,
     node: NodeId,
+}
+
+/// What was done with a value whose type, `ty`, had an argument no statement before it states,
+/// taken to be allowed: asked again once the body's types are known.
+#[derive(Debug, Clone, Copy)]
+struct Asked {
+    ty: TyId,
+    at: Location,
+    what: Question,
+}
+
+/// What a type is asked where a value of it is used.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Question {
+    /// Whether it is copied out of the place reached so, which gives nothing away.
+    Copied(Reach),
+    /// Whether the place this expression moves is copied: the move is the place then.
+    Moved(ExprId),
+    /// Whether it is copied where a pattern binds a part of the place reached so.
+    Bound(Reach),
+    /// Whether `.drop()` may end it, which no must-close value is.
+    Dropped,
+    /// Whether it is no value, as a statement's is.
+    Discarded,
+    /// Whether an error `form` drops may be.
+    ErrorDropped(FallibleForm),
+    /// Whether a closure may hold it.
+    Captured,
 }
 
 /// The generic arguments written after what an expression names, in `[]`: the first ones,
@@ -280,8 +311,6 @@ enum BeforeDot {
 struct Marks {
     literals: usize,
     negations: usize,
-    inferred: usize,
-    held: usize,
 }
 
 impl<'p> Checker<'p> {
@@ -318,6 +347,7 @@ impl<'p> Checker<'p> {
             literals: Vec::new(),
             inferred: Vec::new(),
             held: Vec::new(),
+            asked: Vec::new(),
             obligations: Vec::new(),
             arg_stack: Vec::new(),
             negations: Vec::new(),
@@ -523,9 +553,9 @@ impl<'p> Checker<'p> {
         self.settle(Marks {
             literals: 0,
             negations: 0,
-            inferred: 0,
-            held: 0,
         });
+        self.settle_inferred();
+        self.settle_asked();
         // Every literal and every argument has its type by now, so no type is a variable
         // past this.
         for expr in self.exprs.ids() {
@@ -693,6 +723,7 @@ impl<'p> Checker<'p> {
         debug_assert!(self.literals.is_empty());
         debug_assert!(self.inferred.is_empty());
         debug_assert!(self.held.is_empty());
+        debug_assert!(self.asked.is_empty());
         debug_assert!(self.arg_stack.is_empty());
         debug_assert!(self.negations.is_empty());
         debug_assert!(self.loops.is_empty());

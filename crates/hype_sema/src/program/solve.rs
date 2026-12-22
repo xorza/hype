@@ -11,7 +11,7 @@ use crate::program::lang_operator::LangOperator;
 use crate::program::ownership::CopyRule;
 use crate::program::reported::Reported;
 use crate::program::trait_ref::TraitRef;
-use crate::program::ty::{Arg, ArgsId, AssocTy, ClosureTy, DynTy, FnTy, TyId, TyKind};
+use crate::program::ty::{Arg, ArgsId, AssocTy, ClosureTy, DynTy, FnTy, Sizing, TyId, TyKind};
 use crate::value::{Value, ValueId};
 use hype_collections::index;
 use hype_syntax::IntType;
@@ -179,10 +179,31 @@ impl Program {
         if self.env_holds(goal, env) {
             return Ok(Source::Bound);
         }
+        let Some((block, args)) = self.impl_of(goal) else {
+            return Err(unmet(chain, false));
+        };
+        let bounds = self.impl_bounds[block].clone();
+        chain.push(block);
+        for nth in bounds {
+            let bound = self.predicates[index::to_usize(nth)].trait_ref;
+            let sub = TraitRef {
+                def: bound.def,
+                args: self.subst_args(bound.args, args),
+            };
+            if let Err(unmet) = self.solve_at(sub, env, depth + 1, chain) {
+                chain.pop();
+                return Err(unmet);
+            }
+        }
+        chain.pop();
+        Ok(Source::Impl { block, args })
+    }
+
+    /// The impl whose header is `goal`, with the arguments of its parameters: one or none,
+    /// as no two impls overlap. Whether its bounds hold is not asked.
+    fn impl_of(&mut self, goal: TraitRef) -> Option<(ImplId, ArgsId)> {
         let first = self.trait_impls.partition_point(|&(def, _)| def < goal.def);
-        let mut nth = first;
-        while let Some(&(def, block)) = self.trait_impls.get(nth) {
-            nth += 1;
+        for &(def, block) in &self.trait_impls[first..] {
             if def != goal.def {
                 break;
             }
@@ -191,31 +212,15 @@ impl Program {
             };
             let row = self.impl_generics[block].clone();
             let mut bindings = vec![None; index::to_usize(row.end - row.start)];
-            if !self.match_args(header.args, goal.args, &mut bindings) {
-                continue;
+            if self.match_args(header.args, goal.args, &mut bindings) {
+                let args: Vec<Arg> = bindings
+                    .into_iter()
+                    .map(|arg| arg.expect("an impl's every parameter is in its header"))
+                    .collect();
+                return Some((block, self.args.intern(&args)));
             }
-            let bound: Vec<Arg> = bindings
-                .into_iter()
-                .map(|arg| arg.expect("an impl's every parameter is in its header"))
-                .collect();
-            let args = self.args.intern(&bound);
-            let bounds = self.impl_bounds[block].clone();
-            chain.push(block);
-            for nth in bounds {
-                let bound = self.predicates[index::to_usize(nth)].trait_ref;
-                let sub = TraitRef {
-                    def: bound.def,
-                    args: self.subst_args(bound.args, args),
-                };
-                if let Err(unmet) = self.solve_at(sub, env, depth + 1, chain) {
-                    chain.pop();
-                    return Err(unmet);
-                }
-            }
-            chain.pop();
-            return Ok(Source::Impl { block, args });
         }
-        Err(unmet(chain, false))
+        None
     }
 
     /// Whether the compiler gives a type the trait `goal`: a number or a `bool` that of an
@@ -445,6 +450,8 @@ impl Program {
                 let slot = &mut bindings[index::to_usize(param.index)];
                 if let Some(bound) = *slot {
                     bound == Arg::Ty(target)
+                } else if param.marks.sizing == Sizing::Sized && self.is_unsized(target) {
+                    false
                 } else {
                     *slot = Some(Arg::Ty(target));
                     true
@@ -755,20 +762,17 @@ impl Program {
             def: trait_def,
             args: assoc.args,
         };
-        let is_known = self.args[assoc.args].iter().all(|&arg| match arg {
-            Arg::Ty(ty) => self.is_concrete(ty),
-            Arg::Value(value) => !matches!(
-                self.values[value],
-                Value::Param { .. } | Value::Infer { .. }
-            ),
-        });
-        let found = is_known.then(|| self.solve(goal, 0..0));
-        if found == Some(Ok(Source::Builtin)) {
+        if self.has_builtin(goal) {
             // The one associated type of an operator's trait is what it gives, of the type of
             // its operands.
             return self.self_arg(goal);
         }
-        if let Some(Ok(Source::Impl { block, args })) = found {
+        // What a parameter's is, its bounds or its argument say.
+        let is_open = matches!(
+            self.types[self.self_arg(goal)],
+            TyKind::Param(_) | TyKind::Assoc(_) | TyKind::Infer(_)
+        );
+        if !is_open && let Some((block, args)) = self.impl_of(goal) {
             let name = self.defs[assoc.item].name;
             if let Some(&value) = self.impl_items.get(&(block, name)) {
                 match self.assoc_values.get(&value) {

@@ -11,8 +11,8 @@ use crate::program::def::DefId;
 use crate::program::error::{ArgOf, FieldsOwner, SemaError};
 use crate::program::package::Symbol;
 use crate::program::reported::Reported;
-use crate::program::ty::{ArgsId, Closing, TupleField, TyId, TyKind, VarKind};
-use crate::resolve::ClosingArg;
+use crate::program::ty::{ArgsId, Marks, TupleField, TyId, TyKind, VarKind};
+use crate::resolve::MarkedArg;
 use crate::value::Value;
 
 impl Checker<'_> {
@@ -96,10 +96,10 @@ impl Checker<'_> {
         }
         let items_list = self.take_list(mark);
         let at = self.names.at(node);
-        self.held.push(ClosingArg {
+        self.held.push(MarkedArg {
             ty: elem,
             of: ArgOf::Element,
-            closing: Closing::Dropped,
+            marks: Marks::NONE,
             at,
         });
         let len = Value::Int {

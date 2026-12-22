@@ -64,6 +64,7 @@ impl Checker<'_> {
     ) -> Option<DefId> {
         let (left, right) = (self.resolved(left), self.resolved(right));
         if self.is_builtin_operand(right)
+            || matches!(self.kind(right), TyKind::Infer(_))
             || !matches!(self.kind(left), TyKind::Int(_) | TyKind::Float(_))
         {
             return None;

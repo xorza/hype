@@ -28,20 +28,19 @@ impl Program {
             TyKind::Adt { .. } | TyKind::Tuple(_) | TyKind::Array { .. } | TyKind::Closure(_) => {
                 Repr::Aggregate
             }
-            // The second word of a reference to a `dyn` or a `fn`, and of a `fn` held by
+            // The second word of an address of a `dyn` or a `fn`, and of a `fn` held by
             // value, is its table: in the interpreter the table's id, and its address in an
             // executable.
-            TyKind::Ref { pointee, .. } => match self.types[pointee] {
-                TyKind::Str | TyKind::Slice(_) | TyKind::Dyn(_) | TyKind::Fn(_) => {
+            TyKind::Ref { pointee, .. } | TyKind::Ptr { pointee, .. } => {
+                if self.is_unsized(pointee) {
                     Repr::Pair(Scalar::Pointer, Scalar::Int(IntType::Usize))
+                } else {
+                    Repr::Scalar(Scalar::Pointer)
                 }
-                _ => Repr::Scalar(Scalar::Pointer),
-            },
+            }
             TyKind::Fn(_) => Repr::Pair(Scalar::Pointer, Scalar::Int(IntType::Usize)),
-            // One to a value of no size known is not written yet.
-            TyKind::Ptr { .. } => Repr::Scalar(Scalar::Pointer),
             TyKind::Str | TyKind::Slice(_) | TyKind::Dyn(_) => {
-                unreachable!("a `Str`, a slice and a `dyn` are reached through a reference alone")
+                unreachable!("a `Str`, a slice and a `dyn` are reached through an address alone")
             }
             kind @ (TyKind::Param(_) | TyKind::Assoc(_) | TyKind::Infer(_) | TyKind::Error) => {
                 unreachable!("{kind:?} is the type of nothing in a body that runs")
@@ -150,17 +149,17 @@ impl Program {
                 Value::Int { bits, .. } => self.layout(elem)?.repeat(bits),
                 _ => None,
             },
-            TyKind::Ref { pointee, .. } => Some(match self.types[pointee] {
-                TyKind::Str | TyKind::Slice(_) | TyKind::Dyn(_) | TyKind::Fn(_) => {
+            TyKind::Ref { pointee, .. } | TyKind::Ptr { pointee, .. } => {
+                Some(if self.is_unsized(pointee) {
                     Layout::WIDE_POINTER
-                }
-                _ => Layout::POINTER,
-            }),
+                } else {
+                    Layout::POINTER
+                })
+            }
             TyKind::Fn(_) => Some(Layout::WIDE_POINTER),
-            TyKind::Ptr { .. } => Some(Layout::POINTER),
             TyKind::Closure(_) => self.layout(self.captures(ty)),
             TyKind::Str | TyKind::Slice(_) | TyKind::Dyn(_) => {
-                unreachable!("a `Str`, a slice and a `dyn` are reached through a reference alone")
+                unreachable!("a `Str`, a slice and a `dyn` are reached through an address alone")
             }
             TyKind::Infer(_) | TyKind::Error => None,
         }
@@ -175,7 +174,7 @@ impl Program {
     }
 
     /// The number of values of an array or a slice type, `ty`, that the type states: an
-    /// array's, and none for a slice, whose number its reference holds.
+    /// array's, and none for a slice or the bytes of a `Str`, whose number its reference holds.
     pub fn array_len(&self, ty: TyId) -> Option<u64> {
         match self.types[ty] {
             TyKind::Array { len, .. } => {
@@ -184,18 +183,19 @@ impl Program {
                 };
                 Some(bits)
             }
-            TyKind::Slice(_) => None,
-            _ => unreachable!("only an array or a slice has a number of values"),
+            TyKind::Slice(_) | TyKind::Str => None,
+            _ => unreachable!("only an array, a slice or a `Str` has a number of values"),
         }
     }
 
-    /// Finds what [`fill`](Self::fill) does for every type a body's places have: its
-    /// locals', and what each reference on the way to a place refers to. A local of a type
-    /// too large to lay out, which no struct holds, is reported at the function, `def`.
+    /// Finds what [`fill`](Self::fill) does for every type a body reads the layout of: its
+    /// locals', what each reference on the way to a place refers to, what a pointer it reads
+    /// points to, which it may move by, and what it measures. One of a local or measured that
+    /// is too large to lay out, which no struct holds, is reported at the function, `def`.
     pub(crate) fn prepare(&mut self, mir: &Mir, def: DefId) {
         let errors = self.errors.len();
-        for local in mir.locals.ids() {
-            let ty = mir.locals[local].ty;
+        let locals = mir.locals.ids().map(|local| mir.locals[local].ty);
+        for ty in locals.chain(mir.measured()) {
             self.fill(ty);
             if self.is_concrete(ty) && self.layout(ty).is_none() && !self.has_reported(ty) {
                 let is_new = self.errors[errors..].iter().all(
@@ -226,6 +226,9 @@ impl Program {
                         self.types.intern(TyKind::Slice(elem))
                     }
                 };
+            }
+            if let TyKind::Ptr { pointee, .. } = self.types[ty] {
+                self.fill(pointee);
             }
         });
     }

@@ -37,6 +37,8 @@ pub(crate) struct Memory {
     heap_bytes: u64,
     /// The pointers a copy carries, gathered before any is written: a buffer.
     carried: Vec<(u64, Pointer)>,
+    /// What a number points into: no byte.
+    nowhere: Allocation,
 }
 
 /// The bytes of one local.
@@ -74,6 +76,10 @@ enum Base {
     Stack(AllocationId),
     /// A block of the heap.
     Heap(AllocationId),
+    /// None: a number read as a pointer, its offset the number, which points to values of no
+    /// byte alone, as Rust's
+    /// [`without_provenance`](https://doc.rust-lang.org/std/ptr/fn.without_provenance.html).
+    Number,
 }
 
 /// More bytes than the memory holds: [`Memory::BYTES_MAX`].
@@ -290,6 +296,7 @@ impl Memory {
         match base {
             Base::Stack(id) => &self.allocations[index::to_usize(id.index())],
             Base::Heap(id) => &self.heap[index::to_usize(id.index())],
+            Base::Number => &self.nowhere,
         }
     }
 
@@ -297,6 +304,7 @@ impl Memory {
         match base {
             Base::Stack(id) => &mut self.allocations[index::to_usize(id.index())],
             Base::Heap(id) => &mut self.heap[index::to_usize(id.index())],
+            Base::Number => &mut self.nowhere,
         }
     }
 
@@ -318,6 +326,8 @@ impl Memory {
         let is_live = match at.base {
             Base::Stack(id) => id.index() < self.live_count,
             Base::Heap(_) => true,
+            Base::Number if size == 0 => return Ok(0..0),
+            Base::Number => return Err(Undefined::NoPointer),
         };
         let allocation = is_live.then(|| self.allocation(at.base));
         let allocation = allocation.filter(|allocation| allocation.life == at.life);
@@ -357,7 +367,8 @@ impl Memory {
     pub(crate) fn aligned(&self, at: Pointer, align: u64) -> Result<(), Undefined> {
         self.range(at, 0)?;
         let allocation = self.allocation(at.base);
-        if allocation.align < align || !at.offset.is_multiple_of(align) {
+        let is_aligned = at.base == Base::Number || allocation.align >= align;
+        if !is_aligned || !at.offset.is_multiple_of(align) {
             return Err(Undefined::Misaligned);
         }
         Ok(())
@@ -376,6 +387,9 @@ impl Memory {
             return Ok(at);
         }
         self.range(at, 0)?;
+        if at.base == Base::Number {
+            return Err(Undefined::NoPointer);
+        }
         let allocation = self.allocation(at.base);
         let offset = bytes.and_then(|bytes| match step {
             Step::Forward => at.offset.checked_add(bytes),
@@ -390,7 +404,9 @@ impl Memory {
     pub(crate) fn distance(&self, pointer: Pointer, origin: Pointer) -> Result<i64, Undefined> {
         self.range(pointer, 0)?;
         self.range(origin, 0)?;
-        if pointer.base != origin.base {
+        if pointer.base != origin.base
+            || pointer.base == Base::Number && pointer.offset != origin.offset
+        {
             return Err(Undefined::Apart);
         }
         // Both are inside one allocation, below the memory's bound.
@@ -456,22 +472,32 @@ impl Memory {
             .any(|&(offset, _)| offset < end && offset + Self::POINTER_SIZE > at.offset)
     }
 
-    /// Reads the pointer written at `at`: bytes that hold a number, or part of a pointer,
-    /// hold none.
+    /// Reads the pointer written at `at`: bytes that hold a number point nowhere, and part of
+    /// a pointer is none.
     pub(crate) fn read_pointer(&self, at: Pointer) -> Result<Pointer, Undefined> {
         self.set_range(at, Self::POINTER_SIZE)?;
-        let allocation = self.allocation(at.base);
-        let found = allocation
+        let found = self
+            .allocation(at.base)
             .pointers
             .iter()
             .find(|&&(offset, _)| offset == at.offset);
-        let &(_, pointer) = found.ok_or(Undefined::NoPointer)?;
-        Ok(pointer)
+        match found {
+            Some(&(_, pointer)) => Ok(pointer),
+            None if self.has_pointers(at, Self::POINTER_SIZE) => Err(Undefined::NoPointer),
+            None => Ok(Pointer {
+                base: Base::Number,
+                life: 0,
+                offset: self.read(at, Self::POINTER_SIZE)?,
+            }),
+        }
     }
 
     /// Writes `pointer` at `at`.
     pub(crate) fn write_pointer(&mut self, at: Pointer, pointer: Pointer) -> Result<(), Undefined> {
         self.write(at, Self::POINTER_SIZE, pointer.offset)?;
+        if pointer.base == Base::Number {
+            return Ok(());
+        }
         let allocation = self.allocation_mut(at.base);
         allocation.pointers.push((at.offset, pointer));
         Ok(())
@@ -481,6 +507,9 @@ impl Memory {
     /// not set, as the padding of a struct, is copied as not set.
     pub(crate) fn copy(&mut self, from: Pointer, to: Pointer, size: u64) -> Result<(), Undefined> {
         let (source, dest) = (self.range(from, size)?, self.range(to, size)?);
+        if size == 0 {
+            return Ok(());
+        }
         let end = from.offset + size;
         let mut carried = mem::take(&mut self.carried);
         carried.clear();
@@ -517,6 +546,9 @@ impl Memory {
                 let from = &self.heap[index::to_usize(from_id.index())];
                 let to = &mut self.allocations[index::to_usize(to_id.index())];
                 Allocation::copy_between(from, source, to, dest);
+            }
+            (Base::Number, _) | (_, Base::Number) => {
+                unreachable!("no byte is copied where a number points")
             }
         }
         let allocation = self.allocation_mut(to.base);
@@ -722,11 +754,11 @@ mod tests {
         let target = at(&memory, a, 0);
         memory.write(at(&memory, a, 0), 8, 1).unwrap();
         memory.write_pointer(at(&memory, a, 8), target).unwrap();
-        // Bytes that hold a number, or the start of a pointer past their own, hold none.
-        assert_eq!(
-            memory.read_pointer(at(&memory, a, 0)),
-            Err(Undefined::NoPointer)
-        );
+        // Bytes that hold a number are a pointer to that address, which reaches no byte.
+        let number = memory.read_pointer(at(&memory, a, 0)).unwrap();
+        assert_eq!(memory.bytes(number, 1), Err(Undefined::NoPointer));
+        assert_eq!(memory.bytes(number, 0), Ok(&[][..]));
+        // The start of a pointer past their own is none.
         assert_eq!(
             memory.read_pointer(at(&memory, a, 4)),
             Err(Undefined::NoPointer)

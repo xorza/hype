@@ -131,7 +131,31 @@ pub struct AssocTy {
 pub struct ParamTy {
     pub(crate) index: u32,
     pub(crate) name: Symbol,
+    pub(crate) marks: Marks,
+}
+
+/// What a type parameter takes that one with no mark refuses.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct Marks {
     pub(crate) closing: Closing,
+    pub(crate) sizing: Sizing,
+}
+
+impl Marks {
+    /// Those of a parameter with no mark.
+    pub(crate) const NONE: Self = Self {
+        closing: Closing::Dropped,
+        sizing: Sizing::Sized,
+    };
+}
+
+/// Whether a type parameter takes a type whose values have no size it states, `Str`, `[T]`,
+/// `dyn Trait` or `fn(…)`: one marked `@unsized` does, and the generic body reaches its values
+/// through a reference or a pointer alone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum Sizing {
+    Sized,
+    Unsized,
 }
 
 /// Whether a type parameter takes a must-close type: one marked `@must_close` does, and its

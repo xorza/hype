@@ -1,0 +1,99 @@
+// Memory given back at once.
+
+use alloc.Alloc
+use alloc.Heap
+use mem.align_of
+use mem.size_of
+use ops.Destroy
+
+// The bytes of the first run an arena cuts from, which each next one doubles.
+comptime RUN_MIN = 4096_usize
+
+// Memory of another allocator that many values share and that goes back at once where the
+// arena ends: what is freed before lies unused until then. Containers take a `&` to it, as
+// `Vec.new(&arena)`, so none outlives it.
+pub struct Arena[A = Heap] {
+    // Where it is in its runs, apart from the arena, as an allocator is lent with `&`.
+    cursor: *mut Cursor,
+    alloc: A,
+}
+
+// The run cut from now, its free bytes from `next` on, `left` of them.
+struct Cursor { run: Option[*mut Run], next: *mut u8, left: usize }
+
+// What stands at the start of each run: the one before it, and what it was asked with, its
+// bytes, these among them, and their alignment.
+struct Run { before: Option[*mut Run], size: usize, align: usize }
+
+impl[A: Alloc] Arena[A] {
+    // An arena that holds no run yet.
+    pub fn new(alloc: A) -> Arena[A] {
+        let block = alloc.alloc(size_of[Cursor](), align_of[Cursor]())
+        let cursor: *mut Cursor = block.cast()
+        unsafe { cursor.write(Cursor(run: None, next: block, left: 0)) }
+        Arena(cursor: cursor, alloc: alloc.move())
+    }
+}
+
+impl[A: Alloc] Alloc for Arena[A] {
+    fn alloc(self: &Self, size: usize, align: usize) -> *mut u8 {
+        let cursor = unsafe { &mut *self.cursor }
+        mut size_next = RUN_MIN
+        match cursor.run {
+            Some(run) => {
+                let run = unsafe { &*run }
+                let used = run.size - cursor.left
+                let skipped = up_to(used, align) - used
+                if align <= run.align && skipped <= cursor.left && size <= cursor.left - skipped {
+                    let block = unsafe { cursor.next.add(skipped) }
+                    cursor.next = unsafe { block.add(size) }
+                    cursor.left -= skipped + size
+                    return block
+                }
+                size_next = run.size * 2
+            },
+            None => {},
+        }
+        // A run of its own size and alignment where the block asks for more.
+        let run_align = if align > align_of[Run]() { align } else { align_of[Run]() }
+        let start = up_to(size_of[Run](), align)
+        if size_next < start + size {
+            size_next = start + size
+        }
+        let bytes = self.alloc.alloc(size_next, run_align)
+        let run: *mut Run = bytes.cast()
+        unsafe { run.write(Run(before: cursor.run, size: size_next, align: run_align)) }
+        let block = unsafe { bytes.add(start) }
+        *cursor = Cursor(
+            run: Some(run),
+            next: unsafe { block.add(size) },
+            left: size_next - start - size,
+        )
+        block
+    }
+
+    // Its bytes go back with the arena's.
+    unsafe fn free(self: &Self, pointer: *mut u8, size: usize, align: usize) { }
+}
+
+impl[A: Alloc] Destroy for Arena[A] {
+    fn destroy(self: &mut Self) {
+        mut run = unsafe { (*self.cursor).run }
+        while true {
+            match run {
+                Some(last) => {
+                    let Run(before, size, align) = unsafe { last.read() }
+                    unsafe { self.alloc.free(last.cast(), size, align) }
+                    run = before
+                },
+                None => break,
+            }
+        }
+        unsafe { self.alloc.free(self.cursor.cast(), size_of[Cursor](), align_of[Cursor]()) }
+    }
+}
+
+// The first multiple of `align`, a power of two, from `offset` on.
+fn up_to(offset: usize, align: usize) -> usize {
+    (offset + align - 1) & !(align - 1)
+}

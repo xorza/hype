@@ -211,6 +211,8 @@ impl fmt::Display for ItemName<'_> {
                     write!(f, "{}.", &symbols[program.defs[owner].name])?;
                 }
                 (None, Some(Owner::Builtin(ty))) => write!(f, "{}.", program.ty_name(ty))?,
+                (None, Some(Owner::Str)) => f.write_str("Str.")?,
+                (None, Some(Owner::Slice)) => f.write_str("[T].")?,
                 (None, Some(Owner::Array)) => f.write_str("Array.")?,
                 (None, Some(Owner::Ptr(Mutability::Shared))) => f.write_str("*T.")?,
                 (None, Some(Owner::Ptr(Mutability::Mutable))) => f.write_str("*mut T.")?,

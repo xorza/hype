@@ -1,5 +1,7 @@
 // Memory a program asks for and gives back: what any allocator does, and the program's heap.
 
+use marker.Copy
+
 // What gives memory and takes it back. An allocator is passed as an argument, and a type
 // that holds memory holds the allocator it came from, or a reference to it: `&A` is one
 // too.
@@ -18,6 +20,8 @@ pub trait Alloc {
 // interpreter's, which finds a use of what was freed.
 @lang(heap)
 pub struct Heap { private: () }
+
+impl Copy for Heap { }
 
 impl Alloc for Heap {
     fn alloc(self: &Self, size: usize, align: usize) -> *mut u8 {

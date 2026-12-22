@@ -2052,10 +2052,7 @@ The batches follow what each stands on, and three things come before their first
 
 ## Batch 13b: Allocators and the library's containers
 
-- [ ] `std`: `Box`, `Vec`, `String`, an arena; `Box[fn]` and `Box[dyn T]`. Tests: `Vec[T]` is
-  `Vec[T, Heap]` and holds no allocator; a `Vec[T, &Arena]` that outlives its arena, the exact
-  `BorrowError`; a second free and a use after a free, each `Undefined`; a `Vec` of a must-close
-  struct, its error where it is written.
+- [ ] `std`: `Box`, `Box[fn]` and `Box[dyn T]`.
 
 ## Batch 14: Effects
 
@@ -3180,3 +3177,38 @@ Taken while the plan was carried out; each stays when its item is deleted.
   states; macOS is asked through its library alone, as Go's runtime moved to `libSystem` for
   in [Go 1.11](https://go.dev/doc/go1.11#runtime): the kernel's interface is not the stable
   one there.
+- **Batch 13b, an omitted generic argument is inferred from the whole body**, where Batch 9a
+  stopped at its statement: `DESIGN.md` writes `mut names = Vec.new(heap)` and states the
+  `String` by a later `push`. A value of a type not stated yet is moved and passed; one whose
+  field, method, index or operator is read is `TypeNotKnown`, as Rust asks for an annotation
+  there. What a use took for granted meanwhile, that the type is copied or is not must-close,
+  is asked again at the body's end, so no answer rests on a guess. As Rust's inference, which
+  is over the body and in the order written
+  ([rustc dev guide: type inference](https://rustc-dev-guide.rust-lang.org/type-inference.html)).
+  A number literal keeps its statement, as `DESIGN.md` states. Refused: `Vec[String].new(heap)`
+  asked of each list, against `DESIGN.md`'s examples.
+- **Batch 13b, `@unsized T` marks a parameter that takes a type of no size**: `Str`, `[T]`,
+  `dyn`, and `fn`, the closure behind it. Rust's `?Sized`
+  ([reference](https://doc.rust-lang.org/reference/dynamically-sized-types.html)) with the
+  mark standing for what is allowed, as `@must_close` does, and a trait's `Self` as Rust has
+  it. Refused: every parameter taking one, where `size_of[T]()` has no answer, as an argument
+  did that crashed the compiler; `Box` as a type the compiler alone knows.
+- **Batch 13b, the containers are written in Hype over raw pointers**, as Rust's `Vec` is
+  ([Rustonomicon](https://doc.rust-lang.org/nomicon/vec/vec.html)): a list of no value holds
+  a pointer to its alignment's address and asks for nothing, its room doubles from four, and
+  its slice is `v.as_slice()[1..3]`, as `Index` has one kind of index for a type so that the
+  index's literal has a type. `for x in v.move()` hands each value over through `Drain`, which
+  ends those left. Refused: a compiler's own list, more for each compiler to write.
+- **Batch 13b, an `Arena` keeps where it is behind a pointer**, since an allocator is lent
+  with `&` and an arena changes as it allocates, as
+  [`bumpalo`](https://docs.rs/bumpalo/latest/bumpalo/) does with a `Cell`. Its runs double,
+  as Zig's
+  [`ArenaAllocator`](https://github.com/ziglang/zig/blob/master/lib/std/heap/arena_allocator.zig)
+  grows its nodes, over any other allocator, and its `free` does nothing.
+- **Batch 13b, a number read as a pointer is one to nothing**: the interpreter lets it be made,
+  moved and compared, reaching no byte, as Rust's
+  [`without_provenance`](https://doc.rust-lang.org/std/ptr/fn.without_provenance.html), which
+  an empty list's pointer is. To read through it is the `Undefined` it was.
+- **Batch 13b, what a `*mut` points to is changed whatever holds the pointer**, a `&` among
+  them, as in Rust: the pointer is copied out of it. Before, a `&self` on the way refused it,
+  and no allocator could be written.

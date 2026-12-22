@@ -55,6 +55,10 @@ pub(crate) enum Owner {
     Adt(DefId),
     /// A built-in type with no parameter, as `i32`, under `@lang`.
     Builtin(TyId),
+    /// `Str`, under `@lang`.
+    Str,
+    /// `[T]`, under `@lang`, for every type of its values.
+    Slice,
     /// `Array[T, N]`, under `@lang`, for every element type and length.
     Array,
     /// `*T` or `*mut T`, under `@lang`, for every type it points to.

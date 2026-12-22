@@ -55,11 +55,11 @@ impl Resolver<'_> {
             }
         }
         let pending = self
-            .closing_args
+            .marked_args
             .take()
             .expect("the arguments wait until here, once");
         for arg in pending {
-            self.closing_arg(arg);
+            self.marked_arg(arg);
         }
     }
 

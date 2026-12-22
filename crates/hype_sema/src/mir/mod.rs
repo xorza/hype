@@ -265,7 +265,7 @@ pub enum Rvalue {
     },
     /// The position of the variant an enum holds, of the enum's tag type.
     Discriminant(Place),
-    /// The number of values of an array or a slice, a `usize`.
+    /// The number of values of an array or a slice, or of the bytes of a `Str`, a `usize`.
     Len(Place),
     /// A reference to a slice of every value of the array a reference refers to, of the
     /// mutability of the place it is assigned to.
@@ -287,8 +287,15 @@ pub enum Rvalue {
     /// pointer `operand` points to.
     Pointer(Operand),
     /// The pointer `operand` as one to a value of another type, the place's, of no region
-    /// it had: Rust's `ptr as *const U`.
+    /// it had: Rust's `ptr as *const U`. Or of the reference `operand`, whose second word is
+    /// left out where the place's type has none; one made a reference lives as long as it.
     Cast(Operand),
+    /// A reference to the slice of `len` values from `pointer` on, of the type of the place
+    /// it is assigned to.
+    Parts {
+        pointer: Operand,
+        len: Operand,
+    },
     /// The pointer `pointer` moved by `count`, a `usize`, values of what it points to.
     Offset {
         step: Step,
@@ -470,6 +477,16 @@ impl Mir {
         Projection::ty_of(program, self.locals[place.local].ty, projection)
     }
 
+    /// Each type whose size or alignment a statement reads.
+    pub(crate) fn measured(&self) -> impl Iterator<Item = TyId> {
+        self.statements
+            .iter()
+            .filter_map(|&statement| match statement {
+                Statement::Assign(_, Rvalue::Measure { ty, .. }) => Some(ty),
+                _ => None,
+            })
+    }
+
     /// Each place a statement or a block's end names, read or written: as itself, and as
     /// what an operand reads, and each local an index of one reads, as a place.
     pub(crate) fn places(&self, mut each: impl FnMut(Place)) {
@@ -505,6 +522,10 @@ impl Mir {
                             pointer: lhs,
                             count: rhs,
                             ..
+                        }
+                        | Rvalue::Parts {
+                            pointer: lhs,
+                            len: rhs,
                         }
                         | Rvalue::Distance {
                             pointer: lhs,
@@ -629,6 +650,10 @@ impl Mir {
                 Rvalue::Measure { measure, ty } => Rvalue::Measure {
                     measure,
                     ty: program.subst(ty, args),
+                },
+                Rvalue::Parts { pointer, len } => Rvalue::Parts {
+                    pointer: constant(pointer, program),
+                    len: constant(len, program),
                 },
                 Rvalue::Distance { pointer, origin } => Rvalue::Distance {
                     pointer: constant(pointer, program),
@@ -988,6 +1013,13 @@ impl Mir {
                 };
                 write!(out, "{name}({})", program.ty_name(ty))
                     .expect("a `String` takes every write");
+            }
+            Rvalue::Parts { pointer, len } => {
+                out.push_str("Parts(");
+                self.dump_operand(program, pointer, out);
+                out.push_str(", ");
+                self.dump_operand(program, len, out);
+                out.push(')');
             }
             Rvalue::Distance { pointer, origin } => {
                 out.push_str("Distance(");

@@ -16,8 +16,8 @@ use crate::program::generic_param::{GenericKind, GenericParam, TyDefault};
 use crate::program::impl_block::Owner;
 use crate::program::lazy::Lazy;
 use crate::program::reported::Reported;
-use crate::program::ty::{Arg, Closing, DynTy, FnTy, ParamTy, TupleField, TyId, TyKind};
-use crate::resolve::{Behind, ClosingArg, Local, Named, Resolver, SelfOf};
+use crate::program::ty::{Arg, DynTy, FnTy, Marks, ParamTy, TupleField, TyId, TyKind};
+use crate::resolve::{Behind, Local, MarkedArg, Named, Resolver, SelfOf};
 use crate::value::{Value, ValueId};
 
 impl Resolver<'_> {
@@ -29,8 +29,13 @@ impl Resolver<'_> {
         self.ty_behind(node, visibility, Behind::Nothing)
     }
 
-    /// The type written at `node`, which a reference reaches where `behind` says so.
-    fn ty_behind(&mut self, node: NodeId, visibility: Visibility, behind: Behind) -> TyId {
+    /// The type written at `node`, whose value stands as `behind` says.
+    pub(super) fn ty_behind(
+        &mut self,
+        node: NodeId,
+        visibility: Visibility,
+        behind: Behind,
+    ) -> TyId {
         let (base, written) = match self.node(node) {
             Node::Unit => return self.intern(TyKind::Unit),
             Node::Paren { inner } => return self.ty_behind(inner, visibility, behind),
@@ -43,10 +48,9 @@ impl Resolver<'_> {
                     UnaryOp::Ref => Mutability::Shared,
                     _ => Mutability::Mutable,
                 };
-                let pointee = self.ty_behind(operand, visibility, Behind::Reference);
+                let pointee = self.ty_behind(operand, visibility, Behind::Address);
                 return self.reference(mutability, pointee);
             }
-            // A pointer is one word, to a value whose size its type states.
             Node::Unary {
                 op: op @ (UnaryOp::Deref | UnaryOp::DerefMut),
                 operand,
@@ -55,7 +59,7 @@ impl Resolver<'_> {
                     UnaryOp::Deref => Mutability::Shared,
                     _ => Mutability::Mutable,
                 };
-                let pointee = self.ty_behind(operand, visibility, Behind::Nothing);
+                let pointee = self.ty_behind(operand, visibility, Behind::Address);
                 if self.program.types[pointee] == TyKind::Error {
                     return pointee;
                 }
@@ -81,25 +85,21 @@ impl Resolver<'_> {
                 return self.fn_ty(params, ret, visibility);
             }
             Node::Bracket { base, args } => (base, Some(args)),
-            // `[u8]`: a slice, which a reference reaches.
+            // `[u8]`: a slice.
             Node::Array { items } if items.len() == 1 => {
-                // Where its number of values would be is not decided, as a `Str`'s.
-                if behind == Behind::Nothing {
-                    self.unsupported(node);
-                    return self.intern(TyKind::Error);
-                }
                 let elem = self.ty(self.nth(items, 0), visibility);
                 if self.program.types[elem] == TyKind::Error {
                     return elem;
                 }
                 let at = self.at(node);
-                self.closing_arg(ClosingArg {
+                self.marked_arg(MarkedArg {
                     ty: elem,
                     of: ArgOf::Element,
-                    closing: Closing::Dropped,
+                    marks: Marks::NONE,
                     at,
                 });
-                return self.intern(TyKind::Slice(elem));
+                let ty = self.intern(TyKind::Slice(elem));
+                return self.stands(ty, behind, node);
             }
             _ => (node, None),
         };
@@ -108,7 +108,8 @@ impl Resolver<'_> {
                 let token = self.first_token(base);
                 let symbol = self.symbol(token);
                 if let Some((nth, param)) = self.generic_named(symbol) {
-                    return self.param_ty(nth, param, written, node);
+                    let ty = self.param_ty(nth, param, written, node);
+                    return self.stands(ty, behind, node);
                 }
                 if let Some(owner) = self.self_of
                     && Builtin::from_name(self.token_text(token)) == Some(Builtin::SelfType)
@@ -151,15 +152,10 @@ impl Resolver<'_> {
             Ok(Named::Builtin(Builtin::Number(NumberType::Float(ty)))) => TyKind::Float(ty),
             Ok(Named::Builtin(Builtin::Bool)) => TyKind::Bool,
             Ok(Named::Builtin(Builtin::Never)) => TyKind::Never,
-            Ok(Named::Builtin(Builtin::Str)) => match behind {
-                Behind::Reference => TyKind::Str,
-                // Where its length would be is not decided: a value of no size the type
-                // states.
-                Behind::Nothing => {
-                    self.unsupported(node);
-                    TyKind::Error
-                }
-            },
+            Ok(Named::Builtin(Builtin::Str)) => {
+                let ty = self.intern(TyKind::Str);
+                return self.stands(ty, behind, node);
+            }
             Ok(Named::Builtin(Builtin::Unchecked)) => {
                 self.unsupported(node);
                 TyKind::Error
@@ -187,8 +183,19 @@ impl Resolver<'_> {
         self.intern(ty)
     }
 
+    /// `ty` written at `node`, whose value stands as `behind` says: one of no size its type
+    /// states stands behind an address alone.
+    fn stands(&mut self, ty: TyId, behind: Behind, node: NodeId) -> TyId {
+        if behind == Behind::Nothing && self.program.is_unsized(ty) {
+            let at = self.at(node);
+            self.error(SemaError::UnsizedValue { ty, at });
+            return self.intern(TyKind::Error);
+        }
+        ty
+    }
+
     /// `dyn Trait` written at `node`, of the trait written at `trait_node` and the marks
-    /// `marks` after it, which a reference reaches where `behind` says so. Whether the trait
+    /// `marks` after it, whose value stands as `behind` says. Whether the trait
     /// and its arguments are ones a `dyn` takes is asked where a body makes one.
     fn dyn_ty(
         &mut self,
@@ -198,9 +205,8 @@ impl Resolver<'_> {
         behind: Behind,
         node: NodeId,
     ) -> TyId {
-        // A `dyn` held by value, in a `Box`, waits for the library's containers, and `Send`
-        // and `Sync` for threads.
-        if behind == Behind::Nothing || !marks.is_empty() {
+        // `Send` and `Sync` wait for threads.
+        if !marks.is_empty() {
             self.unsupported(node);
             return self.intern(TyKind::Error);
         }
@@ -209,7 +215,8 @@ impl Resolver<'_> {
             return self.intern(TyKind::Error);
         };
         let args = self.program.args.intern(&args);
-        self.intern(TyKind::Dyn(DynTy { def, args }))
+        let ty = self.intern(TyKind::Dyn(DynTy { def, args }));
+        self.stands(ty, behind, node)
     }
 
     /// `Array[T, N]` written at `node`, with the arguments `written`: the type of its values,
@@ -233,10 +240,10 @@ impl Resolver<'_> {
             return elem;
         }
         let at = self.at(elem_node);
-        self.closing_arg(ClosingArg {
+        self.marked_arg(MarkedArg {
             ty: elem,
             of: ArgOf::Element,
-            closing: Closing::Dropped,
+            marks: Marks::NONE,
             at,
         });
         match len {
@@ -258,10 +265,10 @@ impl Resolver<'_> {
             return self.not_generic(node);
         }
         match param.kind {
-            GenericKind::Ty { closing, .. } => self.intern(TyKind::Param(ParamTy {
+            GenericKind::Ty { marks, .. } => self.intern(TyKind::Param(ParamTy {
                 index: nth,
                 name: param.name,
-                closing,
+                marks,
             })),
             GenericKind::Value(_) => {
                 let kind = self.not_a_type(node);
@@ -278,6 +285,17 @@ impl Resolver<'_> {
         match owner {
             Owner::Adt(def) => self.self_ty(def),
             Owner::Builtin(ty) => ty,
+            Owner::Str => self.intern(TyKind::Str),
+            Owner::Slice => {
+                debug_assert!(
+                    !self.generic_scope.is_empty(),
+                    "a slice's block has its `T`"
+                );
+                match self.param_arg(0) {
+                    Ok(Arg::Ty(elem)) => self.intern(TyKind::Slice(elem)),
+                    _ => self.intern(TyKind::Error),
+                }
+            }
             Owner::Array => {
                 debug_assert!(
                     self.generic_scope.len() >= 2,
@@ -405,19 +423,19 @@ impl Resolver<'_> {
                     _,
                     GenericKind::Ty {
                         default: Some(_),
-                        closing,
+                        marks,
                     },
                 ) => {
                     let default = self.default_ty(def, nth);
                     let before = self.program.args.intern(&self.args[mark..]);
                     let ty = self.program.subst(default, before);
-                    self.closing_arg(ClosingArg {
+                    self.marked_arg(MarkedArg {
                         ty,
                         of: ArgOf::Param {
                             def,
                             name: param.name,
                         },
-                        closing,
+                        marks,
                         at,
                     });
                     Ok(Arg::Ty(ty))
@@ -445,8 +463,8 @@ impl Resolver<'_> {
 
     /// Holds the argument of a type parameter to the parameter's mark, now or once every
     /// struct and enum is known must-close or not.
-    pub(crate) fn closing_arg(&mut self, arg: ClosingArg) {
-        match &mut self.closing_args {
+    pub(crate) fn marked_arg(&mut self, arg: MarkedArg) {
+        match &mut self.marked_args {
             Some(pending) => pending.push(arg),
             None => {
                 if let Some(error) = arg.error(self.program) {
@@ -465,7 +483,7 @@ impl Resolver<'_> {
         visibility: Visibility,
     ) -> Result<Arg, Reported> {
         match param.kind {
-            GenericKind::Ty { closing, .. } => {
+            GenericKind::Ty { marks, .. } => {
                 if matches!(
                     self.node(node),
                     Node::Int
@@ -479,18 +497,18 @@ impl Resolver<'_> {
                     debug_assert_eq!(kind, TyKind::Error);
                     return Err(Reported(()));
                 }
-                let ty = self.ty(node, visibility);
+                let ty = self.ty_behind(node, visibility, Behind::Mark);
                 if self.program.types[ty] == TyKind::Error {
                     return Err(Reported(()));
                 }
                 let at = self.at(node);
-                self.closing_arg(ClosingArg {
+                self.marked_arg(MarkedArg {
                     ty,
                     of: ArgOf::Param {
                         def,
                         name: param.name,
                     },
-                    closing,
+                    marks,
                     at,
                 });
                 Ok(Arg::Ty(ty))

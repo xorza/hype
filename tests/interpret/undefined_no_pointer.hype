@@ -3,11 +3,12 @@ name = "corpus.undefined_no_pointer"
 unsafe = true
 dependencies = (std: (path: "../library/std"))
 //- main
-// A number read as a pointer.
+// A number read as a pointer is one to nothing, which is undefined to read through.
 fn main() {
-    let x = 7_i64
+    let x = 8_i64
     let p: *i64 = &x
     let as_pointer: **i64 = p.cast()
     let read = unsafe { *as_pointer }
-    read.drop()
+    let through = unsafe { *read }
+    through.drop()
 }

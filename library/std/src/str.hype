@@ -1,0 +1,17 @@
+// A text, `Str`: UTF-8, which the language's string literals are.
+
+@lang
+impl Str {
+    // How many bytes it has.
+    @intrinsic
+    pub fn len(self: &Self) -> usize
+
+    pub fn is_empty(self: &Self) -> bool { self.len() == 0 }
+
+    @intrinsic
+    pub fn as_bytes(self: &Self) -> &[u8]
+
+    // The text of `bytes`, which are UTF-8: anything else is undefined.
+    @intrinsic
+    pub unsafe fn from_bytes_unchecked(bytes: &[u8]) -> &Str
+}

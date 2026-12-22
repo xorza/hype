@@ -10,7 +10,7 @@ use crate::program::generic_param::{GenericKind, GenericParam, Held, TyDefault};
 use crate::program::impl_block::{ImplBlock, ImplOf};
 use crate::program::lazy::Lazy;
 use crate::program::reported::Reported;
-use crate::program::ty::Closing;
+use crate::program::ty::{Closing, Marks, Sizing};
 use crate::resolve::{Defaults, Resolver};
 
 impl Resolver<'_> {
@@ -69,12 +69,12 @@ impl Resolver<'_> {
                     ..
                 } => {
                     let name = self.program.symbols.intern("Self");
-                    let closing = self.trait_markers(attributes);
+                    let marks = self.trait_markers(attributes);
                     self.program.generic_params.push(GenericParam {
                         name,
                         kind: GenericKind::Ty {
                             default: None,
-                            closing,
+                            marks,
                         },
                         node,
                         held: Held::default(),
@@ -119,7 +119,7 @@ impl Resolver<'_> {
                     default,
                     ..
                 } => {
-                    let closing = self.param_markers(attributes);
+                    let marks = self.param_markers(attributes);
                     let default = default.and_then(|default| match defaults {
                         Defaults::Last => Some(TyDefault {
                             node: default,
@@ -131,7 +131,7 @@ impl Resolver<'_> {
                             None
                         }
                     });
-                    (name, GenericKind::Ty { default, closing })
+                    (name, GenericKind::Ty { default, marks })
                 }
                 Node::ValueParam { name, ty } => {
                     (name, GenericKind::Value(self.value_param_ty(ty)))
@@ -183,37 +183,39 @@ impl Resolver<'_> {
         }
     }
 
-    /// Reads the markers of a type parameter: `@must_close` is the one it takes.
-    fn param_markers(&mut self, attributes: NodeList) -> Closing {
-        let mut closing = Closing::Dropped;
+    /// Reads the markers of a type parameter: `@must_close` and `@unsized` are those it takes.
+    fn param_markers(&mut self, attributes: NodeList) -> Marks {
+        let mut marks = Marks::NONE;
         for nth in 0..attributes.len() {
             let attribute = self.nth(attributes, nth);
             if self.is_marker(attribute, "must_close") {
-                closing = Closing::MustClose;
+                marks.closing = Closing::MustClose;
+            } else if self.is_marker(attribute, "unsized") {
+                marks.sizing = Sizing::Unsized;
             } else {
                 self.unsupported(attribute);
             }
         }
-        closing
+        marks
     }
 
     /// What a trait's markers say of its `Self`: a trait marked `@must_close` is implemented
     /// for a must-close type, and its default bodies never drop `Self`. Its `@lang` is read
     /// where items are declared.
-    fn trait_markers(&mut self, attributes: NodeList) -> Closing {
-        let mut closing = Closing::Dropped;
+    fn trait_markers(&mut self, attributes: NodeList) -> Marks {
+        let mut marks = Marks::NONE;
         for nth in 0..attributes.len() {
             let attribute = self.nth(attributes, nth);
             if self.is_lang(attribute) {
                 continue;
             }
             if self.is_marker(attribute, "must_close") {
-                closing = Closing::MustClose;
+                marks.closing = Closing::MustClose;
             } else {
                 self.unsupported(attribute);
             }
         }
-        closing
+        marks
     }
 
     /// The type of a value parameter, written at `node`: an integer type's name.

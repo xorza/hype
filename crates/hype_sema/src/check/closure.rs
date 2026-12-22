@@ -11,7 +11,7 @@ use hype_syntax::{
     Asyncness, Capture as Written, Mutability, Node, NodeId, NodeList, Safety, Visibility,
 };
 
-use crate::check::{Checker, Expect, Reach};
+use crate::check::{Checker, Expect, Question, Reach};
 use crate::hir::{Binding, BindingId, Borrow, Capture, CaptureBy, ClosureBody, Env, Expr, ExprId};
 use crate::program::Program;
 use crate::program::def::{Def, DefId, DefKind, Parent};
@@ -275,7 +275,10 @@ impl Checker<'_> {
                 }
                 // What must be closed is not held by a closure yet.
                 CaptureBy::Value if self.names.program.is_must_close(ty) => self.unsupported(node),
-                CaptureBy::Value if self.names.program.is_copy(ty, self.names.env()) => place,
+                CaptureBy::Value if self.names.program.is_copy(ty, self.names.env()) => {
+                    self.ask(ty, self.names.at(node), Question::Captured);
+                    place
+                }
                 CaptureBy::Value => self.push(Expr::Move(place), ty, node),
             };
             let field = index::from_usize(nth - frame.captures);
@@ -442,7 +445,7 @@ impl Checker<'_> {
     /// `fn` holds or a `&fn` or a `&mut fn` refers to.
     pub(super) fn call_fn(&mut self, callee: NodeId, args: NodeList, node: NodeId) -> ExprId {
         let place = self.place(callee, Expect::None);
-        let ty = self.ty(place);
+        let ty = self.known(self.tys[place], callee);
         let fn_ty = match self.kind(ty) {
             TyKind::Ref { pointee, .. } => match self.kind(pointee) {
                 TyKind::Fn(fn_ty) => Some(fn_ty),

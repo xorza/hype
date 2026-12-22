@@ -1,0 +1,76 @@
+//- package
+name = "corpus.containers"
+unsafe = true
+dependencies = (std: (path: "../library/std"))
+//- main
+// What a container cannot hold or outlive, and what a value of no known type cannot do yet.
+use std.alloc.Heap
+use std.arena.Arena
+use std.mem.size_of
+use std.string.String
+use std.vec.Vec
+
+@must_close
+struct File { fd: i32 }
+
+pub struct Files { all: Vec[File] }
+
+pub fn outlives(heap: Heap) -> i64 {
+    mut kept: Vec[i64, &Arena] = Vec.new(&Arena.new(heap))
+    {
+        let arena = Arena.new(heap)
+        mut v = Vec.new(&arena)
+        v.push(1_i64)
+        kept = v.move()
+    }
+    kept[0]
+}
+
+pub fn returned(heap: Heap) -> Vec[i64, &Arena] {
+    let arena = Arena.new(heap)
+    Vec.from(&arena, [1_i64])
+}
+
+pub fn lent(heap: Heap) {
+    mut v = Vec.from(heap, [1_i64, 2])
+    let first = &v[0]
+    v.push(3)
+    first.drop()
+}
+
+pub fn moved(heap: Heap) {
+    let v = Vec.from(heap, [String.new(heap)])
+    let first = v[0]
+}
+
+pub fn closes(heap: Heap) {
+    mut v = Vec.new(heap)
+    v.push(File(fd: 1))
+}
+
+// An argument is stated by any later statement of the body, but a value is not read by what
+// its type is before one does.
+pub fn not_known(heap: Heap) {
+    mut v = Vec.new(heap)
+    v[0].len()
+    v.push(String.new(heap))
+}
+
+pub fn never_known(heap: Heap) {
+    let v = Vec.new(heap)
+}
+
+pub fn found_later(heap: Heap) {
+    mut v = Vec.new(heap)
+    let first = v[0]
+    v.push(String.new(heap))
+}
+
+pub struct Texts { all: Vec[Str] }
+
+fn whole[T](x: &T) -> usize { size_of[T]() }
+
+pub fn no_size(text: &Str, values: &[i64]) {
+    whole(text).drop()
+    whole(values).drop()
+}

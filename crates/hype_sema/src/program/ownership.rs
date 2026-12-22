@@ -12,7 +12,7 @@ use crate::program::destroys::Destroys;
 use crate::program::lang::LangItem;
 use crate::program::must_close::MustClose;
 use crate::program::trait_ref::TraitRef;
-use crate::program::ty::{Arg, Closing, TyId, TyKind};
+use crate::program::ty::{Arg, Closing, Sizing, TyId, TyKind};
 use crate::program::{Params, Program};
 
 impl Program {
@@ -31,6 +31,17 @@ impl Program {
                 let args = self.args.intern(&[Arg::Ty(ty)]);
                 self.solve(TraitRef { def: copy, args }, env).is_ok()
             }),
+        }
+    }
+
+    /// Whether a value of the type has no size the type states: a `Str`, a slice, a `dyn`, a
+    /// closure as the `fn` that hides it, or a parameter marked `@unsized`, whose argument
+    /// may be one. A `fn` held by value is no such value: it is two words that lend one.
+    pub(crate) fn is_unsized(&self, ty: TyId) -> bool {
+        match self.types[ty] {
+            TyKind::Str | TyKind::Slice(_) | TyKind::Dyn(_) | TyKind::Fn(_) => true,
+            TyKind::Param(param) => param.marks.sizing == Sizing::Unsized,
+            _ => false,
         }
     }
 
@@ -151,7 +162,7 @@ impl Program {
                 .any(|field| self.closes(field.ty, params)),
             TyKind::Array { elem, .. } => self.closes(elem, params),
             TyKind::Param(param) => {
-                params == Params::AsMarked && param.closing == Closing::MustClose
+                params == Params::AsMarked && param.marks.closing == Closing::MustClose
             }
             _ => false,
         }

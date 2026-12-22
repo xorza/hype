@@ -709,7 +709,29 @@ impl Emitter<'_> {
                 return;
             }
             Rvalue::Pointer(operand) | Rvalue::Cast(operand) | Rvalue::FromAddress(operand) => {
-                self.operand(operand, Self::LHS)
+                let ty = mir.place_ty(program, place);
+                if let Repr::Pair(..) = program.repr(ty) {
+                    self.write(place, 0, ty, operand);
+                    return;
+                }
+                match operand {
+                    // The first word of a reference of two.
+                    Operand::Copy(from) | Operand::Move(from)
+                        if matches!(program.repr(mir.place_ty(program, from)), Repr::Pair(..)) =>
+                    {
+                        let (from, _) = self.place(from, Self::FROM);
+                        self.load_scalar(Scalar::Pointer, Self::LHS, from);
+                        Scalar::Pointer
+                    }
+                    _ => self.operand(operand, Self::LHS),
+                }
+            }
+            Rvalue::Parts { pointer, len } => {
+                self.operand(pointer, Self::LHS);
+                self.operand(len, Self::RHS);
+                let (to, _) = self.place(place, Self::TO);
+                self.store_pair(Self::slice_pair(), to);
+                return;
             }
             // A pointer is its address.
             Rvalue::Address(operand) => {

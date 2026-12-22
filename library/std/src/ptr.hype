@@ -1,7 +1,7 @@
 // The functions of a pointer, `*T` and `*mut T`, which the compiler supplies.
 
 @lang
-impl[T] *T {
+impl[@must_close T] *T {
     // The pointer `count` values of `T` on. It points into the value it points to, or just
     // past its end, and so does the result: anything else is undefined.
     @intrinsic
@@ -11,14 +11,22 @@ impl[T] *T {
     @intrinsic
     pub unsafe fn sub(self: Self, count: usize) -> *T
 
-    // The pointer, to a value of `U`.
-    @intrinsic
-    pub fn cast[U](self: Self) -> *U
-
     // How many values of `T` it is past `origin`: both point into one value, a whole number
     // of values of `T` apart, and `T` has a size. Anything else is undefined.
     @intrinsic
     pub unsafe fn offset_from(self: Self, origin: Self) -> isize
+
+    // The value it points to, taken as its bytes are: the place holds it still, so the caller
+    // sees that one of the two alone ends.
+    @intrinsic
+    pub unsafe fn read(self: Self) -> T
+}
+
+@lang
+impl[@must_close @unsized T] *T {
+    // The pointer, to a value of `U`: of a pointer of two words, the first.
+    @intrinsic
+    pub fn cast[@must_close U](self: Self) -> *U
 
     // The number a system takes for it, which a run of the interpreter has none of.
     @intrinsic
@@ -26,7 +34,7 @@ impl[T] *T {
 }
 
 @lang
-impl[T] *mut T {
+impl[@must_close T] *mut T {
     // The pointer `count` values of `T` on, as `*T`'s `add` holds it.
     @intrinsic
     pub unsafe fn add(self: Self, count: usize) -> *mut T
@@ -35,19 +43,32 @@ impl[T] *mut T {
     @intrinsic
     pub unsafe fn sub(self: Self, count: usize) -> *mut T
 
-    // The pointer, to a value of `U`.
-    @intrinsic
-    pub fn cast[U](self: Self) -> *mut U
-
     // How many values of `T` it is past `origin`, as `*T`'s `offset_from` holds it.
     @intrinsic
     pub unsafe fn offset_from(self: Self, origin: Self) -> isize
+
+    // The value it points to, as `*T`'s `read` takes it.
+    @intrinsic
+    pub unsafe fn read(self: Self) -> T
+
+    // Puts `value` where it points, and ends nothing there: `*p = value` ends what the place
+    // held first.
+    @intrinsic
+    pub unsafe fn write(self: Self, value: T)
+}
+
+@lang
+impl[@must_close @unsized T] *mut T {
+    // The pointer, to a value of `U`: of a pointer of two words, the first.
+    @intrinsic
+    pub fn cast[@must_close U](self: Self) -> *mut U
 
     // The number a system takes for it, which a run of the interpreter has none of.
     @intrinsic
     pub fn address(self: Self) -> usize
 }
 
-// The pointer a system gave as a number, which reaches nothing in a run of the interpreter.
+// The pointer a system gave as a number, or one to values of no byte: a run of the interpreter
+// reaches nothing else through it.
 @intrinsic
-pub fn from_address[T](address: usize) -> *mut T
+pub fn from_address[@must_close T](address: usize) -> *mut T

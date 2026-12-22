@@ -82,11 +82,9 @@ impl Checker<'_> {
         };
         let hint = self.operand_hint(expect);
         let value = self.infer_expr(operand, hint);
-        if op == UnOp::Neg {
-            let ty = self.ty(value);
-            if !self.is_builtin_operand(ty) {
-                return self.negation_trait(value, node);
-            }
+        let ty = self.known(self.tys[value], operand);
+        if op == UnOp::Neg && !self.is_builtin_operand(ty) {
+            return self.negation_trait(value, node);
         }
         let value = self.held_to(value, hint);
         let mut ty = self.ty(value);
@@ -129,7 +127,7 @@ impl Checker<'_> {
                 // An operator reads its operands where they stand: none takes a value that is
                 // not copied yet.
                 let left = self.infer_expr(lhs, hint);
-                let left_ty = self.ty(left);
+                let left_ty = self.known(self.tys[left], lhs);
                 // A trait's operator gives a type of its own, which the place states nothing of.
                 if !self.is_builtin_operand(left_ty) {
                     return self.binary_trait(op, left, rhs, node);
@@ -200,6 +198,9 @@ impl Checker<'_> {
     fn assign(&mut self, op: Option<BinOp>, lhs: NodeId, rhs: NodeId, node: NodeId) -> ExprId {
         let place = self.place(lhs, Expect::None);
         let mut ty = self.ty(place);
+        if op.is_some() {
+            ty = self.known(ty, lhs);
+        }
         if let Some(op) = op
             && !self.is_builtin_operand(ty)
         {
