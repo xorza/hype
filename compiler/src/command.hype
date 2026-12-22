@@ -1,0 +1,353 @@
+//! The command line, parsed once.
+
+use executable.DebugInfo
+use format_run.FormatMode
+use std.alloc.Heap
+use std.cmp.Eq
+use std.fmt.Show
+use std.fmt.Writer
+use std.marker.Copy
+use std.mem.replace
+use std.panic.assert
+use std.panic.assert_eq
+use std.panic.panic
+use std.string.String
+use target.Target
+
+pub enum Command {
+    /// Report every error in a package.
+    Check {
+        package: &Str,
+        /// What the program is checked for: this machine where none is named.
+        target: Option[Target],
+        /// The form of the program to print where nothing is wrong with it.
+        dump: Option[Dump],
+    },
+    /// Compile a package's program to an executable.
+    Build {
+        package: &Str,
+        /// What the executable runs on: this machine where none is named.
+        target: Option[Target],
+        /// Where the executable is written: in the package's `build` where none is named.
+        output: Option[&Str],
+        debug_info: DebugInfo,
+    },
+    /// Write a package's files in the one style, or name those that are not.
+    Format { package: &Str, mode: FormatMode },
+    Help,
+    /// Print the tree of each file named, a manifest's or a module's, after what is wrong with it.
+    Syntax { files: &[&Str], is_manifest: bool },
+}
+
+/// A form of the checked program, as text: what the compiler is compared with the one in Rust by.
+@derive(Copy)
+@derive(Eq)
+pub enum Dump {
+    /// Each body with the type of every expression.
+    Hir,
+    /// The blocks each function runs in.
+    Mir,
+}
+
+/// A command line that is no command.
+@derive(Eq)
+pub enum UsageError {
+    NoCommand,
+    UnknownCommand { name: &Str },
+    UnexpectedArgument { argument: &Str },
+    /// An argument that starts with `-` and is no option of the command.
+    UnknownOption { option: &Str },
+    /// An option at the end of the line, with nothing after it.
+    NoValue { option: &Str },
+    RepeatedOption { option: &Str },
+    /// What follows `--target` and is no `<arch>-<os>` the compiler names.
+    UnknownTarget { target: &Str },
+    /// What follows `--dump` and is no form of a program.
+    UnknownDump { form: &Str },
+}
+
+impl Show for UsageError {
+    fn show(self: &Self, out: &mut Writer) {
+        match *self {
+            UsageError.NoCommand => out.put("no command"),
+            UsageError.UnknownCommand(name) => out.write("no command `${name}`"),
+            UsageError.UnexpectedArgument(argument) => {
+                out.write("one argument too many: `${argument}`")
+            },
+            UsageError.UnknownOption(option) => out.write("no option `${option}`"),
+            UsageError.NoValue(option) => out.write("`${option}` names nothing"),
+            UsageError.RepeatedOption(option) => out.write("`${option}` is given twice"),
+            UsageError.UnknownTarget(target) => out.write("no target `${target}`"),
+            UsageError.UnknownDump(form) => out.write("no form `${form}`"),
+        }
+    }
+}
+
+/// What a command line that is none is answered with.
+pub comptime USAGE: &Str = """
+    Usage: compiler <command> [package] [options]
+
+    Commands:
+      check        Report every error in a package
+      build        Compile a package's program to an executable
+      fmt          Write a package's files in the one style, and name those that change
+      help         Print this text
+
+    Options of check and build:
+      --target <arch>-<os>    What the program is compiled for, as aarch64-linux: this machine
+                              where none is named
+
+    Options of build:
+      --output <path>         Where the executable is written: build/<target>/<package> in the
+                              package where none is named
+      --strip                 Leave out the debug info, by which a debugger finds a source line
+
+    Options of fmt:
+      --check                 Write nothing, and fail where a file would change
+
+    A package is a folder with a `package.hype` and a `src`: the current folder where none is named.
+
+    """
+
+/// What the arguments after a command's name hold.
+struct Arguments {
+    package: Option[&Str],
+    target: Option[Target],
+    dump: Option[Dump],
+    output: Option[&Str],
+    is_strip: bool,
+    is_check: bool,
+}
+
+/// The command that `args` are, the command line after the program's name.
+pub fn parse(args: &[&Str]) -> Result[Command, UsageError] {
+    if args.is_empty() {
+        fail UsageError.NoCommand
+    }
+    let rest = &args[1..args.len()]
+    match args[0] {
+        "check" => {
+            let given = arguments(rest, Kind.Check)?
+            let package = given.package.unwrap_or(".")
+            Ok(Command.Check(package: package, target: given.target, dump: given.dump))
+        },
+        "build" => {
+            let given = arguments(rest, Kind.Build)?
+            Ok(
+                Command.Build(
+                    package: given.package.unwrap_or("."),
+                    target: given.target,
+                    output: given.output,
+                    debug_info: if given.is_strip { DebugInfo.Strip } else { DebugInfo.Keep },
+                ),
+            )
+        },
+        "fmt" => {
+            let given = arguments(rest, Kind.Format)?
+            let mode = if given.is_check { FormatMode.Check } else { FormatMode.Write }
+            Ok(Command.Format(package: given.package.unwrap_or("."), mode: mode))
+        },
+        "help" | "--help" | "-h" => {
+            match arguments(rest, Kind.Help)?.package {
+                Some(argument) => Err(UsageError.UnexpectedArgument(argument: argument)),
+                None => Ok(Command.Help),
+            }
+        },
+        "syntax" => {
+            let is_manifest = !rest.is_empty() && rest[0] == "--manifest"
+            let first = if is_manifest { 1_usize } else { 0 }
+            Ok(Command.Syntax(files: &rest[first..rest.len()], is_manifest: is_manifest))
+        },
+        name => Err(UsageError.UnknownCommand(name: name)),
+    }
+}
+
+/// The commands whose arguments are a package and options.
+@derive(Copy)
+@derive(Eq)
+enum Kind { Check, Build, Format, Help }
+
+impl Kind {
+    fn takes(self: Self, option: &Str) -> bool {
+        match option {
+            "--target" => self == Kind.Check || self == Kind.Build,
+            "--dump" => self == Kind.Check,
+            "--output" | "--strip" => self == Kind.Build,
+            "--check" => self == Kind.Format,
+            _ => false,
+        }
+    }
+}
+
+/// Reads the arguments of a command.
+fn arguments(args: &[&Str], of: Kind) -> Result[Arguments, UsageError] {
+    mut given = Arguments(
+        package: None,
+        target: None,
+        dump: None,
+        output: None,
+        is_strip: false,
+        is_check: false,
+    )
+    mut at = 0_usize
+    while at < args.len() {
+        let argument = args[at]
+        at += 1
+        if !argument.starts_with('-') {
+            if given.package.is_some() {
+                fail UsageError.UnexpectedArgument(argument: argument)
+            }
+            given.package = Some(argument)
+            continue
+        }
+        if !of.takes(argument) {
+            fail UsageError.UnknownOption(option: argument)
+        }
+        let is_repeated = match argument {
+            "--strip" => replace(&mut given.is_strip, true),
+            "--check" => replace(&mut given.is_check, true),
+            _ => {
+                let value = *(args.get(at) else { fail UsageError.NoValue(option: argument) })
+                at += 1
+                match argument {
+                    "--target" => {
+                        let target = Target.from_name(value) else {
+                            fail UsageError.UnknownTarget(target: value)
+                        }
+                        replace(&mut given.target, Some(target)).is_some()
+                    },
+                    "--output" => replace(&mut given.output, Some(value)).is_some(),
+                    _ => {
+                        let dump = match value {
+                            "hir" => Dump.Hir,
+                            "mir" => Dump.Mir,
+                            form => fail UsageError.UnknownDump(form: form),
+                        }
+                        replace(&mut given.dump, Some(dump)).is_some()
+                    },
+                }
+            },
+        }
+        if is_repeated {
+            fail UsageError.RepeatedOption(option: argument)
+        }
+    }
+    Ok(given.move())
+}
+
+/// Holds a command line that is none to what is said of it.
+fn refused(heap: Heap, args: &[&Str], expected: &Str) {
+    match parse(args) {
+        Ok(_) => panic("${args[0]} is a command"),
+        Err(error) => assert_eq(String.from(heap, error.move()).as_str(), expected),
+    }
+}
+
+/// Holds a check to the package, the target and the form it is of.
+fn checks(args: &[&Str], expected: (package: &Str, target: Option[&Str], dump: Option[Dump])) {
+    match parse(args) {
+        Ok(Command.Check(package, target, dump)) => {
+            assert_eq(package, expected.package)
+            assert(target == match expected.target {
+                Some(name) => Target.from_name(name),
+                None => None,
+            })
+            assert(dump == expected.dump)
+        },
+        _ => panic("a check is asked for"),
+    }
+}
+
+@test
+fn a_check_is_of_a_package_for_a_target() {
+    checks(&["check"], (package: ".", target: None, dump: None))
+    checks(&["check", "games/pong"], (package: "games/pong", target: None, dump: None))
+    checks(
+        &["check", "--target", "aarch64-macos", "pong"],
+        (package: "pong", target: Some("aarch64-macos"), dump: None),
+    )
+    checks(&["check", "a", "--dump", "hir"], (package: "a", target: None, dump: Some(Dump.Hir)))
+    checks(&["check", "--dump", "mir"], (package: ".", target: None, dump: Some(Dump.Mir)))
+}
+
+/// Holds a build to the package, the target, the path and the debug info it is of.
+fn builds(
+    args: &[&Str],
+    expected: (package: &Str, target: Option[&Str], output: Option[&Str], debug_info: DebugInfo),
+) {
+    match parse(args) {
+        Ok(Command.Build(package, target, output, debug_info)) => {
+            assert_eq(package, expected.package)
+            assert(target == match expected.target {
+                Some(name) => Target.from_name(name),
+                None => None,
+            })
+            assert(output == expected.output)
+            assert(debug_info == expected.debug_info)
+        },
+        _ => panic("a build is asked for"),
+    }
+}
+
+@test
+fn a_build_is_written_where_it_is_told() {
+    builds(&["build"], (package: ".", target: None, output: None, debug_info: DebugInfo.Keep))
+    builds(
+        &["build", "--strip", "pong", "--output", "out/p", "--target", "x86_64-linux"],
+        (
+            package: "pong",
+            target: Some("x86_64-linux"),
+            output: Some("out/p"),
+            debug_info: DebugInfo.Strip,
+        ),
+    )
+}
+
+@test
+fn a_command_line_that_is_no_command_says_why(heap: Heap) {
+    refused(heap, &[], "no command")
+    refused(heap, &["chek"], "no command `chek`")
+    refused(heap, &["check", "a", "b"], "one argument too many: `b`")
+    refused(heap, &["check", "--fast"], "no option `--fast`")
+    refused(heap, &["check", "--target"], "`--target` names nothing")
+    refused(heap, &["check", "--target", "linux"], "no target `linux`")
+    refused(heap, &["check", "--dump", "ast"], "no form `ast`")
+    refused(heap, &["check", "--dump", "hir", "--dump", "mir"], "`--dump` is given twice")
+    refused(heap, &["check", "--strip"], "no option `--strip`")
+    refused(heap, &["check", "--output", "a"], "no option `--output`")
+    refused(heap, &["build", "--dump", "hir"], "no option `--dump`")
+    refused(heap, &["build", "--strip", "--strip"], "`--strip` is given twice")
+    refused(heap, &["build", "--output", "a", "--output", "b"], "`--output` is given twice")
+    refused(heap, &["fmt", "--stdin"], "no option `--stdin`")
+    refused(heap, &["fmt", "--check", "--check"], "`--check` is given twice")
+    refused(heap, &["help", "me"], "one argument too many: `me`")
+    refused(heap, &["run"], "no command `run`")
+}
+
+@test
+fn a_package_is_formatted_or_held_to_be() {
+    match parse(&["fmt"]) {
+        Ok(Command.Format(package, mode)) => {
+            assert_eq(package, ".")
+            assert(mode == FormatMode.Write)
+        },
+        _ => panic("a format is asked for"),
+    }
+    match parse(&["fmt", "--check", "pong"]) {
+        Ok(Command.Format(package, mode)) => {
+            assert_eq(package, "pong")
+            assert(mode == FormatMode.Check)
+        },
+        _ => panic("a check of the format is asked for"),
+    }
+}
+
+@test
+fn help_is_asked_for_by_three_names() {
+    for name in &["help", "--help", "-h"] {
+        match parse(&[*name]) {
+            Ok(Command.Help) => { },
+            _ => panic("help is asked for"),
+        }
+    }
+}

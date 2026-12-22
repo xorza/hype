@@ -1,0 +1,116 @@
+use codegen.reg.Reg
+use codegen.x86_64.inst.Address
+use std.vec.Vec
+
+/// The bytes of instructions as they are written: the prefixes of each, its opcode, the byte that
+/// names its operands, and the numbers in it.
+pub struct Encoding { bytes: &mut Vec[u8] }
+
+/// `rbp`'s number, and `r13`'s without its high bit.
+comptime NO_BASE: u8 = 5
+
+/// `rsp`'s number, and `r12`'s without its high bit.
+comptime BASE_AND_INDEX: u8 = 4
+
+impl Encoding {
+    pub fn of(bytes: &mut Vec[u8]) -> Self {
+        Encoding(bytes: bytes)
+    }
+
+    pub fn byte(self: &mut Self, byte: u8) {
+        self.bytes.push(byte)
+    }
+
+    /// The opcode after the byte 0x0f.
+    pub fn opcode2(self: &mut Self, opcode: u8) {
+        self.byte(0x0f)
+        self.byte(opcode)
+    }
+
+    /// The low `size` bytes of a number, low byte first.
+    fn number(self: &mut Self, value: u64, size: u64) {
+        for nth in 0..size {
+            self.byte(u8.wrapping_from(value >> 8 * nth))
+        }
+    }
+
+    /// A number in four bytes, where it fits them with a sign or without.
+    pub fn imm32(self: &mut Self, value: i64) {
+        self.number(u64.wrapping_from(value), 4)
+    }
+
+    pub fn imm64(self: &mut Self, value: u64) {
+        self.number(value, 8)
+    }
+
+    /// The prefix that makes the operation one of 64 bits and holds the high bit of each
+    /// register's number, `reg` in the middle field of the byte that names the operands and
+    /// `rm` in its low one, where it is needed. `is_byte` is of an instruction that reads or
+    /// writes the low byte of a register: without the prefix, the numbers from 4 on are the
+    /// second bytes of the first four registers.
+    pub fn rex(self: &mut Self, is_wide: bool, reg: u8, rm: u8, is_byte: bool) {
+        let high = (if is_wide { 8_u8 } else { 0 }) | reg >> 3 << 2 | rm >> 3
+        if high != 0 || is_byte && (reg >= 4 || rm >= 4) {
+            self.byte(0x40 | high)
+        }
+    }
+
+    /// An instruction of two registers, or of one and a number that tells the operation.
+    pub fn reg(self: &mut Self, is_wide: bool, opcode: u8, reg: u8, rm: u8) {
+        self.rex(is_wide, reg, rm, false)
+        self.byte(opcode)
+        self.direct(reg, rm)
+    }
+
+    /// As [`reg`](Self::reg), with the opcode after the byte 0x0f.
+    pub fn reg2(self: &mut Self, is_wide: bool, opcode: u8, reg: u8, rm: u8) {
+        self.rex(is_wide, reg, rm, false)
+        self.opcode2(opcode)
+        self.direct(reg, rm)
+    }
+
+    /// An instruction of a register and a place in memory.
+    pub fn mem(self: &mut Self, is_wide: bool, opcode: u8, reg: u8, at: Address) {
+        self.rex(is_wide, reg, at.base.number, false)
+        self.byte(opcode)
+        self.indirect(reg, at)
+    }
+
+    /// The byte that names two registers.
+    pub fn direct(self: &mut Self, reg: u8, rm: u8) {
+        self.byte(0xc0 | (reg & 7) << 3 | rm & 7)
+    }
+
+    /// The bytes that name a register and a place in memory, its offset in as few as hold it.
+    pub fn indirect(self: &mut Self, reg: u8, at: Address) {
+        let low = at.base.number & 7
+        // With no offset, `rbp`'s number and `r13`'s would name no base at all.
+        let mode: u8 = if at.offset == 0 && low != NO_BASE {
+            0
+        } else if is_short(at.offset) {
+            1
+        } else {
+            2
+        }
+        self.byte(mode << 6 | (reg & 7) << 3 | low)
+        // `rsp`'s number and `r12`'s say that a byte follows: a base with no index.
+        if low == BASE_AND_INDEX {
+            self.byte(0x24)
+        }
+        match mode {
+            0 => { },
+            1 => self.byte(u8.wrapping_from(at.offset)),
+            _ => self.imm32(at.offset),
+        }
+    }
+}
+
+/// Whether a number is one of 8 bits with a sign.
+pub fn is_short(value: i64) -> bool {
+    value >= -0x80 && value < 0x80
+}
+
+/// Whether a number is one of 32 bits with a sign.
+pub fn is_imm32(value: i64) -> bool {
+    value >= -0x8000_0000 && value < 0x8000_0000
+}

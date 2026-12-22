@@ -1,0 +1,48 @@
+//! Why a package cannot be read.
+
+use source_file.SourceError
+use std.alloc.Heap
+use std.fmt.Show
+use std.fmt.Writer
+use std.io_error.IoError
+use std.path.join
+use std.string.String
+use std.vec.Vec
+
+pub enum LoadError {
+    Io { path: String, cause: IoError },
+    /// A file or a folder whose name no module path can hold.
+    NoName { path: String },
+    Source { path: String, cause: SourceError },
+    /// Folders under `src` nested past the bound, as a link to a folder above itself makes them.
+    TooDeep { path: String },
+    /// Packages that depend on each other: each folder depends on the next, and the last is
+    /// the first again. `manifest` is the first one's.
+    Cycle { manifest: String, folders: Vec[String] },
+}
+
+impl Show for LoadError {
+    fn show(self: &Self, out: &mut Writer) {
+        match self {
+            LoadError.Io(path, cause) => out.write("${*path}: error: ${*cause}"),
+            LoadError.NoName(path) => out.write("${*path}: error: the name is not UTF-8"),
+            LoadError.Source(path, cause: _) => {
+                out.write("${*path}: error: the file is 4 GiB or larger")
+            },
+            LoadError.TooDeep(path) => {
+                out.write("${*path}: error: folders are nested too deep")
+            },
+            LoadError.Cycle(manifest, folders) => {
+                out.write("${*manifest}: error: the package depends on itself: ")
+                for nth in 0..folders.len() {
+                    if nth > 0 {
+                        out.put(" -> ")
+                    }
+                    // The current folder is the empty path.
+                    let folder = &folders[nth]
+                    out.put(if folder.is_empty() { "." } else { folder.as_str() })
+                }
+            },
+        }
+    }
+}

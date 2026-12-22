@@ -1,0 +1,94 @@
+use ast.Ast
+use format.gap.Gap
+use node.NO_NODES
+use node.Node
+use node.NodeId
+use std.alloc.Heap
+use std.cmp.Ord
+use std.panic.panic
+use std.string.String
+use std.vec.Vec
+use token.TokenKind
+
+/// Holds `formatted` to say what `text` does, whose tree is `ast`.
+pub fn assert_same(heap: Heap, ast: &Ast, text: &Str, formatted: &Str) {
+    let again = match ast.node(ast.root()) {
+        Node.Manifest(entries: _) => Ast.parse_manifest(heap, formatted),
+        _ => Ast.parse(heap, formatted),
+    }
+    if !again.errors().is_empty() {
+        panic("the formatted text has errors")
+    }
+    let before = parts(heap, ast, text)
+    let after = parts(heap, &again, formatted)
+    if before != after {
+        panic("the formatted text has another tree")
+    }
+    if comments(heap, ast, text) != comments(heap, &again, formatted) {
+        panic("the formatted text has other comments")
+    }
+}
+
+/// The trees of a file's items, or of a manifest's lines, each run of neighbouring `use` lines
+/// in one order.
+fn parts(heap: Heap, ast: &Ast, text: &Str) -> Vec[String] {
+    let (docs, items) = match ast.node(ast.root()) {
+        Node.File(docs, items) => (docs: docs, items: items),
+        Node.Manifest(entries) => (docs: NO_NODES, items: entries),
+        _ => { panic("a root is a file or a manifest") },
+    }
+    mut parts = Vec.new(heap)
+    for doc in ast.list(docs) {
+        parts.push(dumped(heap, ast, text, *doc))
+    }
+    mut run = Vec.new(heap)
+    for item in ast.list(items) {
+        let part = dumped(heap, ast, text, *item)
+        if part.as_str().starts_with("Use\n") {
+            run.push(part.move())
+            continue
+        }
+        push_sorted(&mut parts, &mut run)
+        parts.push(part.move())
+    }
+    push_sorted(&mut parts, &mut run)
+    parts
+}
+
+/// Moves a run of `use` lines to the parts, in order.
+fn push_sorted(parts: &mut Vec[String], run: &mut Vec[String]) {
+    // The last first, as they are taken from the end.
+    run.as_mut_slice().sort_by(|a, b| b.cmp(a))
+    loop {
+        let part = run.pop() else { break }
+        parts.push(part.move())
+    }
+}
+
+fn dumped(heap: Heap, ast: &Ast, text: &Str, id: NodeId) -> String {
+    mut out = String.new(heap)
+    ast.dump_node(text, id, 0, &mut out)
+    out
+}
+
+/// Every comment, in one order.
+fn comments(heap: Heap, ast: &Ast, text: &Str) -> Vec[&Str] {
+    let tokens = ast.tokens()
+    mut comments: Vec[&Str] = Vec.new(heap)
+    mut gap = Gap.new(heap)
+    mut end = 0_usize
+    for id in tokens.ids() {
+        if tokens.get(id).kind == TokenKind.Newline {
+            continue
+        }
+        let at = tokens.span(text, id)
+        gap.read(text, end, at.start)
+        loop {
+            let comment = gap.take() else { break }
+            comments.push(&text[comment.at.start..comment.at.end])
+        }
+        end = at.end
+    }
+    comments.as_mut_slice().sort()
+    comments
+}

@@ -1,0 +1,103 @@
+//! The files of a package, as they lie on the disk.
+
+use load_error.LoadError
+use program.module.EXTENSION
+use program.module.FOLDER
+use source_file.SourceFile
+use std.alloc.Heap
+use std.fs.File
+use std.fs.Fs
+use std.fs.OpenMode
+use std.io_error.IoError
+use std.path.extension
+use std.path.join
+use std.path.name
+use std.path.stem
+use std.string.String
+use std.vec.Vec
+
+/// How deep folders nest under `src`: more than a package has, and what ends the walk where a
+/// link leads to a folder above itself.
+comptime FOLDER_DEPTH_MAX: usize = 32
+
+/// A source file, and the names of its module path.
+pub struct ModuleFile { pub path: String, pub names: Vec[String] }
+
+/// A folder still to read, and the module path it stands for.
+struct Folder { path: String, names: Vec[String] }
+
+/// The folder `package` as the names of its files start: the current one's start with nothing.
+pub fn folder_of(package: &Str) -> &Str {
+    if package == "." { "" } else { package.strip_prefix("./").unwrap_or(package) }
+}
+
+/// Where the manifest of the package in the folder `package` lies.
+pub fn manifest(heap: Heap, package: &Str) -> String {
+    join(heap, package, "package.hype")
+}
+
+/// Finds every source file under the `src` of the package in the folder `package`, and reads
+/// none: a folder's files before its folders, each kind in the order of the names, so a run is
+/// the same on every system.
+pub fn modules(heap: Heap, package: &Str) -> Result[Vec[ModuleFile], LoadError] uses impl Fs {
+    mut modules: Vec[ModuleFile] = Vec.new(heap)
+    mut folders: Vec[Folder] = Vec.new(heap)
+    folders.push(Folder(path: join(heap, package, FOLDER), names: Vec.new(heap)))
+    loop {
+        let folder = folders.pop() else { break }
+        let entries = of_path(heap, folder.path.as_str(), Fs.list(heap, folder.path.as_str()))?
+        mut inner: Vec[Folder] = Vec.new(heap)
+        for entry in &entries {
+            let path = join(heap, folder.path.as_str(), entry.as_str())
+            // A link is what it leads to.
+            let is_folder = of_path(heap, path.as_str(), Fs.is_folder(path.as_str()))?
+            if !is_folder && extension(path.as_str()) != Some(EXTENSION) {
+                continue
+            }
+            let last = if is_folder { name(path.as_str()) } else { stem(path.as_str()) }
+            let last = last else { fail LoadError.NoName(path: path.move()) }
+            mut names = Vec.new(heap)
+            for name in &folder.names {
+                names.push(String.from(heap, name.as_str()))
+            }
+            names.push(String.from(heap, last))
+            if !is_folder {
+                modules.push(ModuleFile(path: path.move(), names: names.move()))
+                continue
+            }
+            if names.len() > FOLDER_DEPTH_MAX {
+                fail LoadError.TooDeep(path: path.move())
+            }
+            inner.push(Folder(path: path.move(), names: names.move()))
+        }
+        // Reversed, so they come off the stack in the order of their names.
+        loop {
+            let last = inner.pop() else { break }
+            folders.push(last.move())
+        }
+    }
+    Ok(modules.move())
+}
+
+/// Reads one file.
+pub fn read(heap: Heap, path: String) -> Result[SourceFile, LoadError] uses impl Fs {
+    let text = of_path(heap, path.as_str(), read_text(heap, path.as_str()))?
+    match SourceFile.new(heap, String.from(heap, path.as_str()), text.move()) {
+        Ok(file) => Ok(file.move()),
+        Err(cause) => Err(LoadError.Source(path: path.move(), cause: cause)),
+    }
+}
+
+fn read_text(heap: Heap, path: &Str) -> Result[String, IoError] uses impl Fs {
+    let file = File.open(path, OpenMode.Read)?
+    defer file.close()
+    file.read_text(heap)
+}
+
+/// What was asked of the file or the folder `path`, with the path where it was not done.
+pub fn of_path[T](heap: Heap, path: &Str, answer: Result[T, IoError]) -> Result[T, LoadError] {
+    match answer.move() {
+        Ok(value) => Ok(value.move()),
+        Err(cause) => Err(LoadError.Io(path: String.from(heap, path), cause: cause)),
+    }
+}

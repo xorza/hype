@@ -63,4 +63,51 @@ impl Mutator {
             _ => text.insert_str(start, Self::PIECES[self.below(Self::PIECES.len())]),
         }
     }
+
+    /// Puts a word of `text` in place of another, a name, a keyword or a number: most such texts
+    /// parse, and mean something else. A text of no word stays.
+    pub fn replace_word(&mut self, text: &mut String) {
+        let is_part = |c: char| c.is_ascii_alphanumeric() || c == '_';
+        let mut words = Vec::new();
+        let mut start = None;
+        for (at, c) in text.char_indices().chain([(text.len(), ' ')]) {
+            match start {
+                None if is_part(c) => start = Some(at),
+                Some(from) if !is_part(c) => {
+                    words.push(from..at);
+                    start = None;
+                }
+                _ => {}
+            }
+        }
+        if words.is_empty() {
+            return;
+        }
+        let replaced = words[self.below(words.len())].clone();
+        let word = String::from(&text[words[self.below(words.len())].clone()]);
+        text.replace_range(replaced, &word);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_word_takes_the_place_of_another() {
+        let mut mutator = Mutator::new(1);
+        let mut seen = Vec::new();
+        for _ in 0..64 {
+            let mut text = String::from("a(b_1é)");
+            mutator.replace_word(&mut text);
+            seen.push(text);
+        }
+        seen.sort_unstable();
+        seen.dedup();
+        // Each of the two words by each, itself among them.
+        assert_eq!(seen, ["a(aé)", "a(b_1é)", "b_1(b_1é)"]);
+        let mut text = String::from("(é)");
+        mutator.replace_word(&mut text);
+        assert_eq!(text, "(é)");
+    }
 }

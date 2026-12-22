@@ -1,0 +1,122 @@
+//! The bounds a check is within, each lowered until a small program meets it.
+
+use id.Id
+use program.Limits
+use program.Program
+use program.RUN
+use program.package.Package
+use source_file.SourceFile
+use std.alloc.Heap
+use std.panic.assert_eq
+use std.panic.panic
+use std.string.String
+use target.Target
+
+/// A file of a test's program.
+pub fn file(heap: Heap, name: &Str, text: &Str) -> SourceFile {
+    SourceFile.new(heap, String.from(heap, name), String.from(heap, text)) else {
+        panic("it is no longer than a file may be")
+    }
+}
+
+/// A program of one package with no file but its manifest.
+pub fn empty_program(heap: Heap) -> (program: Program, package: Id[Package]) {
+    let target = Target.from_name("aarch64-linux") else { panic("it is a target") }
+    mut program = Program.new(heap, target)
+    let manifest = file(heap, "package.hype", "name = \"test.program\"")
+    let package = program.add_package(manifest.move(), "program")
+    (program: program.move(), package: package)
+}
+
+/// Every error of a program, as a reader sees them.
+pub fn rendered(program: &Program) -> String {
+    mut errors = String.new(program.heap)
+    for diagnostic in &program.diagnostics() {
+        diagnostic.render(program.files(), &mut errors)
+    }
+    errors
+}
+
+/// Holds a program of one module, checked within `limits`, to its errors.
+fn checks_within(heap: Heap, main: &Str, limits: Limits, expected: &Str) {
+    let (mut program, package) = empty_program(heap)
+    program.add_module(package, &["main"], file(heap, "src/main.hype", main)).drop()
+    program.check_into(limits)
+    assert_eq(rendered(&program).as_str(), expected)
+}
+
+@test
+fn a_comptime_value_is_computed_within_its_fuel(heap: Heap) {
+    // `_0 = 1_i32`, then `return`: two steps.
+    let main = "comptime ONE = 1_i32"
+    mut limits = RUN
+    limits.fuel = 2
+    checks_within(heap, main, limits, "")
+    limits.fuel = 1
+    let error = """
+        src/main.hype:1:10: error: computing `ONE` takes more than 1 steps
+        comptime ONE = 1_i32
+                 ^^^
+
+        """
+    checks_within(heap, main, limits, error)
+}
+
+@test
+fn a_comptime_for_is_unrolled_within_its_turns(heap: Heap) {
+    // Two fields, and inside each turn the two again: 2 + 2 * 2 turns.
+    let main = """
+        struct Pair { a: i32, b: i32 }
+        fn both[T]() {
+            comptime for f in T.fields {
+                comptime for g in T.fields { }
+            }
+        }
+        fn main() { both[Pair]() }
+        """
+    mut limits = RUN
+    limits.turn_count_max = 6
+    checks_within(heap, main, limits, "")
+    limits.turn_count_max = 5
+    let error = """
+        src/main.hype:4:27: error: the `comptime for` loops of one body take more than 5 turns
+                comptime for g in T.fields { }
+                                  ^^^^^^^^
+        src/main.hype:7:13: note: found in the instance `both[Pair]`
+        fn main() { both[Pair]() }
+                    ^^^^^^^^^^^^
+
+        """
+    checks_within(heap, main, limits, error)
+}
+
+@test
+fn instances_past_the_bound_are_reported_at_the_call_that_makes_the_next(heap: Heap) {
+    // `main` and the three instances it makes are four: `both[i64]` makes the fifth, and one
+    // more is the whole program.
+    let main = """
+        struct Pair[A, B] { first: A, second: B }
+        fn pair[A, B](first: A, second: B) -> Pair[A, B] {
+            Pair(first: first.move(), second: second.move())
+        }
+        fn both[T](x: T, y: T) -> Pair[T, T] { pair(x.move(), y.move()) }
+        fn unused[T](x: T) -> T { x }
+        fn main() {
+            let a = both(1_i64, 2)
+            let b = both(3_i64, 4)
+            let c = pair(true, 5_u8)
+            let d = both(true, false)
+        }
+        """
+    mut limits = RUN
+    limits.instance_count_max = 6
+    checks_within(heap, main, limits, "")
+    limits.instance_count_max = 4
+    let error = """
+        src/main.hype:5:40: error: this call makes an instance of a generic function past the 4 a program may have
+        fn both[T](x: T, y: T) -> Pair[T, T] { pair(x.move(), y.move()) }
+                                               ^^^^^^^^^^^^^^^^^^^^^^^^
+
+        """
+    checks_within(heap, main, limits, error)
+}

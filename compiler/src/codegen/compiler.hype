@@ -1,0 +1,146 @@
+use codegen.error.CodegenError
+use codegen.macro_assembler.MacroAssembler
+use codegen.macro_assembler.Parts
+use codegen.names.Item
+use codegen.symbols.Symbols
+use codegen.system.System
+use codegen.writer.Ends
+use codegen.writer.Job
+use codegen.writer.Writer
+use id.Id
+use link.object.Object
+use link.relocation.Relocation
+use link.relocation.SymbolRef
+use program.Program
+use program.instance.Instance
+use std.alloc.Heap
+use std.cmp.min
+use std.marker.Copy
+use std.marker.Send
+use std.sync.Atomic
+use std.threads.Threads
+use std.threads.each
+use std.vec.Vec
+
+/// How many threads write functions at most, where the machine runs as many.
+comptime WRITERS_MAX: usize = 64
+
+/// How many functions a thread is started for: writing them takes longer than starting it.
+comptime FUNCTIONS_PER_WRITER: usize = 8
+
+/// One compilation of a program: what the functions are written with, and the symbols and the
+/// object they join.
+pub struct Compiler[M] {
+    system: System,
+    parts: Parts,
+    symbols: Symbols,
+    writers: Vec[Writer[M]],
+    /// Where each function of a round is.
+    places: Vec[Place],
+    /// What each name of the function being joined is in the object.
+    resolved: Vec[SymbolRef],
+}
+
+/// A function that is written: whose it is, and which of its functions.
+@derive(Copy)
+struct Place { writer: usize, index: usize }
+
+impl[M: MacroAssembler + Send] Compiler[M] {
+    pub fn new(heap: Heap, system: System) -> Self {
+        mut writers = Vec.new(heap)
+        for _ in 0..WRITERS_MAX {
+            writers.push(Writer[M].new(heap))
+        }
+        Compiler(
+            system: system,
+            parts: M.parts(heap, system),
+            symbols: Symbols.new(heap),
+            writers: writers.move(),
+            places: Vec.new(heap),
+            resolved: Vec.new(heap),
+        )
+    }
+
+    /// The code of a program: where it starts, then every function `entry` reaches, each
+    /// after the one that first names it.
+    ///
+    /// It goes in rounds, each of the functions the round before it named first. Those of a round
+    /// are written by several threads, and join the object in the order they were named, so the
+    /// object is the same however the threads ran.
+    pub fn compile(
+        mut self: Self,
+        program: &Program,
+        entry: Id[Instance],
+    ) -> Result[Object, CodegenError] uses impl Threads {
+        self.symbols.function(Item.Start).drop()
+        // A function is named once, so this ends after the program's functions and the
+        // few of the runtime.
+        loop {
+            let count = self.symbols.waiting().len()
+            if count == 0 {
+                break
+            }
+            self.write(program, entry)
+            for nth in 0..count {
+                self.join(program, self.places[nth])?
+            }
+        }
+        Ok(self.symbols.object.move())
+    }
+
+    /// Writes the functions that wait, and finds where each is.
+    fn write(self: &mut Self, program: &Program, entry: Id[Instance]) uses impl Threads {
+        let items = self.symbols.waiting()
+        let job = Job(program: program, entry: entry, system: self.system, parts: &self.parts)
+        let count = min(1 + items.len() / FUNCTIONS_PER_WRITER, WRITERS_MAX)
+        let writers = &mut self.writers.as_mut_slice()[0..count]
+        let next = Atomic.new(0_usize)
+        each(writers, |writer| {
+            writer.clear()
+            writer.write_all(job, items, &next)
+        })
+        self.places.clear()
+        self.places.resize(items.len(), Place(writer: 0, index: 0))
+        for writer in 0..count {
+            let functions = self.writers[writer].functions.as_slice()
+            for index in 0..functions.len() {
+                self.places[functions[index].nth] = Place(writer: writer, index: index)
+            }
+        }
+    }
+
+    /// Moves a function, the first of those that wait, into the object.
+    fn join(self: &mut Self, program: &Program, place: Place) -> Result[(), CodegenError] {
+        let writer = &self.writers[place.writer]
+        let written = writer.functions[place.index]
+        if let error = written.error {
+            fail error
+        }
+        let from = if place.index == 0 {
+            Ends(names: 0, code: 0, links: 0, lines: 0, symbols: 0)
+        } else {
+            writer.functions[place.index - 1].ends
+        }
+        let to = written.ends
+        self.resolved.clear()
+        for name in from.names..to.names {
+            let name = writer.names.list[name]
+            self.resolved.push(self.symbols.resolve(program, &writer.names, name))
+        }
+        let start = self.symbols.object.code_len()
+        self.symbols.add(
+            program,
+            &writer.symbols.as_str()[from.symbols..to.symbols],
+            &writer.code.as_slice()[from.code..to.code],
+            written.file,
+            &writer.lines.as_slice()[from.lines..to.lines],
+        )
+        for link in &writer.links.as_slice()[from.links..to.links] {
+            let target = self.resolved[link.target.index() - from.names]
+            self.symbols.object.add_relocation(
+                Relocation(offset: start + link.at, kind: link.kind, target: target),
+            )
+        }
+        Ok(())
+    }
+}

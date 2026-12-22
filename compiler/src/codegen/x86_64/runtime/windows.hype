@@ -1,0 +1,57 @@
+//! Windows is asked through its library, `kernel32.dll`, whose functions the loader finds by
+//! name. A call of one has 32 bytes of the stack to itself above the stack pointer, below
+//! what it is passed there, and takes its first arguments in `rcx`, `rdx`, `r8` and `r9`.
+
+use codegen.extension.Extension
+use codegen.macro_assembler.MacroAssembler
+use codegen.macro_assembler.Mem
+use codegen.names.Names
+use codegen.reg.Reg
+use codegen.width.Width
+use codegen.x86_64.assembler.X64Assembler
+use codegen.x86_64.reg.R8
+use codegen.x86_64.reg.R9
+use codegen.x86_64.reg.RAX
+use codegen.x86_64.reg.RCX
+use codegen.x86_64.reg.RDX
+use codegen.x86_64.reg.RSP
+
+/// The frame of a function that calls [`write_error`]: what the call has to itself, its fifth
+/// argument, and how many bytes it says were written.
+pub comptime FRAME_SIZE: u64 = 48
+
+comptime OVERLAPPED: Mem = Mem(base: RSP, offset: 32)
+
+comptime WRITTEN: Mem = Mem(base: RSP, offset: 40)
+
+/// `STD_ERROR_HANDLE`, which is -12.
+comptime STDERR: u64 = 0xffff_fff4
+
+/// `rax` is how many of the `len` bytes at `bytes` the system wrote to the standard error: 0
+/// where it failed. A call keeps `bytes` and `len`, and `len` is below 4 GiB.
+pub fn write_error(asm: &mut X64Assembler, names: &mut Names, bytes: Reg, len: Reg) {
+    asm.mov_imm(RCX, STDERR)
+    asm.call_import(names.import("GetStdHandle"))
+    asm.mov(RCX, RAX)
+    asm.mov(RDX, bytes)
+    asm.mov(R8, len)
+    asm.address(R9, WRITTEN)
+    // No place in the file is given, and nothing is written yet.
+    asm.mov_imm(RAX, 0)
+    asm.store(Width.X, RAX, OVERLAPPED)
+    asm.store(Width.X, RAX, WRITTEN)
+    asm.call_import(names.import("WriteFile"))
+    asm.load(Width.W, Extension.Zero, RAX, WRITTEN)
+}
+
+/// The status is in `rax`, whose low half the system takes.
+pub fn exit(asm: &mut X64Assembler, names: &mut Names) {
+    asm.mov(RCX, RAX)
+    asm.call_import(names.import("ExitProcess"))
+}
+
+/// Ends this thread alone.
+pub fn exit_thread(asm: &mut X64Assembler, names: &mut Names) {
+    asm.mov_imm(RCX, 0)
+    asm.call_import(names.import("ExitThread"))
+}

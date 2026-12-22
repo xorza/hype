@@ -1,103 +1,177 @@
-//! `compiler [--manifest] <file>...` prints the tree of each source file, or of each manifest, after
-//! what is wrong with it where anything is.
+//! The compiler, written in Hype. It reads the command line and the files, and runs the compiler's
+//! stages in order; no stage does I/O.
 
 use ast.Ast
-use diagnostic
-use error.SyntaxError
+use command
+use command.Command
+use command.Dump
+use command.USAGE
+use executable
+use executable.DebugInfo
+use format_run.format_package
+use host.host
+use id.Id
+use load_error.LoadError
+use package_files
+use program.package.Package
+use session.Session
 use source_file.SourceFile
 use std.alloc.Heap
 use std.cmp.Eq
-use std.cmp.Ord
-use std.convert.From
-use std.env.ArgsError
 use std.env.Env
-use std.fmt.Show
-use std.fmt.Writer
-use std.fs.File
 use std.fs.Fs
-use std.fs.OpenMode
-use std.io_error.IoError
 use std.out.Out
+use std.panic.panic
+use std.path
 use std.string.String
-use std.vec.Vec
+use std.threads.Threads
+use streams.print_all
+use streams.tell
+use syntax_errors.render_errors
+use table.Table
+use target.Target
 
-enum MainError { Usage, Args { cause: ArgsError }, Io { cause: IoError } }
+/// The status of a command that failed, and that of a command line that is none.
+comptime FAILURE: u8 = 1
+comptime NO_COMMAND: u8 = 2
 
-impl Show for MainError {
-    fn show(self: &Self, out: &mut Writer) {
-        match self {
-            MainError.Usage => out.put("usage: compiler [--manifest] <file>..."),
-            MainError.Args(cause) => cause.show(out),
-            MainError.Io(cause) => cause.show(out),
+fn main(heap: Heap) -> u8 uses impl Env, impl Fs, impl Out, impl Threads {
+    let args = match Env.args() {
+        Ok(args) => args,
+        Err(error) => {
+            tell(String.from(heap, "error: ${error}\n").as_str())
+            return NO_COMMAND
+        },
+    }
+    match command.parse(&args[1..args.len()]) {
+        Ok(Command.Check(package, target, dump)) => {
+            check(heap, package, target.unwrap_or(host(heap)), dump)
+        },
+        Ok(Command.Build(package, target, output, debug_info)) => {
+            build(heap, package, target.unwrap_or(host(heap)), output, debug_info)
+        },
+        Ok(Command.Format(package, mode)) => {
+            match format_package(heap, package, mode) {
+                Ok(is_well) => if is_well { 0 } else { FAILURE },
+                Err(error) => {
+                    tell(String.from(heap, "${error}\n").as_str())
+                    FAILURE
+                },
+            }
+        },
+        Ok(Command.Help) => {
+            print_all(USAGE)
+            0
+        },
+        Ok(Command.Syntax(files, is_manifest)) => syntax(heap, files, is_manifest),
+        Err(error) => {
+            tell(String.from(heap, "error: ${error}\n\n").as_str())
+            tell(USAGE)
+            NO_COMMAND
+        },
+    }
+}
+
+/// Reads a package, checks it for `target` and prints what there is to tell, then the form of it
+/// asked for where nothing is wrong.
+fn check(
+    heap: Heap,
+    package: &Str,
+    target: Target,
+    dump: Option[Dump],
+) -> u8 uses impl Fs, impl Out {
+    mut form = String.new(heap)
+    let hir = if dump == Some(Dump.Hir) { Some(&mut form) } else { None }
+    let (session, root: _) = checked(heap, package, target, hir.move()) else { return FAILURE }
+    if dump == Some(Dump.Mir) {
+        session.program.dump_mir(&mut form)
+    }
+    print_all(form.as_str())
+    0
+}
+
+/// Reads a package and checks it for `target`, and prints what there is to tell. Its bodies are
+/// appended to `hir`, where one is given. `None` with anything wrong.
+fn checked(
+    heap: Heap,
+    package: &Str,
+    target: Target,
+    hir: Option[&mut String],
+) -> Option[(session: Session, root: Id[Package])] uses impl Fs, impl Out {
+    mut session = Session.new(heap, target)
+    let root = match session.load(package) {
+        Ok(root) => root,
+        Err(error) => {
+            tell(String.from(heap, "${error}\n").as_str())
+            return None
+        },
+    }
+    match hir.move() {
+        Some(out) => session.program.check_with_hir(out),
+        None => session.program.check(),
+    }
+    mut report = String.new(heap)
+    let error_count = session.report(&mut report)
+    tell(report.as_str())
+    if error_count > 0 { None } else { Some((session: session.move(), root: root)) }
+}
+
+/// Compiles a package's program to an executable, written to `output`.
+fn build(
+    heap: Heap,
+    package: &Str,
+    target: Target,
+    output: Option[&Str],
+    debug_info: DebugInfo,
+) -> u8 uses impl Fs, impl Out, impl Threads {
+    let (session, root) = checked(heap, package, target, None) else { return FAILURE }
+    let program = &session.program
+    let entry = program.entry(root) else {
+        let folder = package_files.folder_of(package)
+        let main = path.join(heap, folder, "src/main.hype")
+        tell(String.from(heap, "${main}: error: no `fn main`\n").as_str())
+        return FAILURE
+    }
+    let manifest = program.package(root).manifest() else {
+        panic("a program with no error has its manifests")
+    }
+    let default = executable.default_output(heap, package, manifest.name().package(), target)
+    let output = output.unwrap_or(default.as_str())
+    match executable.write(heap, program, entry, output, debug_info) {
+        Ok(_) => 0,
+        Err(error) => {
+            tell(String.from(heap, "${error}\n").as_str())
+            FAILURE
+        },
+    }
+}
+
+/// Prints the tree of each file, after what is wrong with it.
+fn syntax(heap: Heap, files: &[&Str], is_manifest: bool) -> u8 uses impl Fs, impl Out {
+    for path in files {
+        let source = match package_files.read(heap, String.from(heap, *path)) {
+            Ok(source) => source.move(),
+            Err(error) => {
+                tell(String.from(heap, "${error}\n").as_str())
+                return FAILURE
+            },
         }
-    }
-}
-
-impl From[ArgsError] for MainError {
-    fn from(cause: ArgsError) -> MainError {
-        MainError.Args(cause: cause.move())
-    }
-}
-
-impl From[IoError] for MainError {
-    fn from(cause: IoError) -> MainError {
-        MainError.Io(cause: cause.move())
-    }
-}
-
-fn main(heap: Heap) -> Result[(), MainError] uses impl Env, impl Fs, impl Out {
-    let args = Env.args()?
-    let is_manifest = args.len() > 1 && args[1] == "--manifest"
-    let first = if is_manifest { 2_usize } else { 1 }
-    if args.len() <= first {
-        fail MainError.Usage
-    }
-    for path in &args[first..args.len()] {
-        let text = read(heap, *path)?
         mut out = String.new(heap)
-        describe(heap, *path, text.as_str(), is_manifest, &mut out)
-        Out.write(out.as_str())?
+        describe(heap, source.move(), is_manifest, &mut out)
+        print_all(out.as_str())
     }
+    0
 }
 
-fn read(heap: Heap, path: &Str) -> Result[String, IoError] uses impl Fs {
-    let file = File.open(path, OpenMode.Read)?
-    defer file.close()
-    file.read_text(heap)
-}
-
-/// Appends the tree of the file `path`, whose text is `text`, after what is wrong with it.
-fn describe(heap: Heap, path: &Str, text: &Str, is_manifest: bool, out: &mut String) {
+/// Appends the tree of a file, after what is wrong with it.
+fn describe(heap: Heap, source: SourceFile, is_manifest: bool, out: &mut String) {
+    let text = source.text()
     let ast = if is_manifest { Ast.parse_manifest(heap, text) } else { Ast.parse(heap, text) }
-    let errors = in_order(heap, ast.errors())
-    let source = SourceFile.new(heap, path, text)
-    for error in &errors {
-        diagnostic.render(&source, error, out)
-    }
-    if !errors.is_empty() {
+    mut files = Table.new(heap)
+    let file = files.push(source.move())
+    render_errors(heap, &ast, &files, file, out)
+    if !ast.errors().is_empty() {
         out.append("\n")
     }
-    ast.dump(text, out)
-}
-
-/// The errors by where they start and then where they end, those of one place as they were found.
-/// What the lexer found and what the parser did are each nearly so already, which an insertion sort
-/// is quick on.
-fn in_order(heap: Heap, errors: &[SyntaxError]) -> Vec[SyntaxError] {
-    mut sorted = Vec.new(heap)
-    for error in errors {
-        sorted.push(*error)
-        mut at = sorted.len() - 1
-        while at > 0 && is_before(error, &sorted[at - 1]) {
-            let earlier = sorted[at - 1]
-            sorted[at] = earlier
-            at -= 1
-        }
-        sorted[at] = *error
-    }
-    sorted
-}
-
-fn is_before(a: &SyntaxError, b: &SyntaxError) -> bool {
-    a.at.start < b.at.start || a.at.start == b.at.start && a.at.end < b.at.end
+    ast.dump(files[file].text(), out)
 }

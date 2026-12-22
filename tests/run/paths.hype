@@ -1,0 +1,42 @@
+//- package
+name = "corpus.paths"
+dependencies = (std: (path: "../library/std"))
+//- main
+// The parts of a path, which ask no file, and a path read from a folder.
+use std.alloc.Heap
+use std.out.Out
+use std.out.print
+use std.path
+
+fn show(p: &Str) uses impl Out {
+    let parent = path.parent(p).unwrap_or("none")
+    let name = path.name(p).unwrap_or("none")
+    let stem = path.stem(p).unwrap_or("none")
+    let extension = path.extension(p).unwrap_or("none")
+    print("'${p}' ${path.is_absolute(p)} '${parent}' '${name}' '${stem}' '${extension}'")
+}
+
+fn main(heap: Heap) uses impl Out {
+    let paths = [
+        "src/main.hype",
+        "/usr/a.tar.gz",
+        "a",
+        "a//b///",
+        "/",
+        "/a",
+        "",
+        ".",
+        "a/..",
+        "a/.hidden",
+        "a./b",
+        "end.",
+    ]
+    for p in &paths {
+        show(*p)
+    }
+    print(path.join(heap, "a", "b/c"))
+    print(path.join(heap, "a/", "b"))
+    print(path.join(heap, "", "b"))
+    print(path.join(heap, "a", "/b"))
+    print(path.join(heap, "a", ""))
+}

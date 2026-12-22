@@ -1,0 +1,99 @@
+//! Values put in order where they lie.
+
+/// How many values are put in order by going through them alone, before runs of them are merged.
+comptime RUN = 16_usize
+
+/// Puts `items` in the order of `is_less`, in which it leaves those neither is less of as they came.
+/// It takes no memory: runs are merged as in
+/// [SymMerge](https://doi.org/10.1007/978-3-540-30140-0_63), which Go's `sort.Stable` is too.
+pub fn sort[T](items: &mut [T], is_less: &fn(&T, &T) -> bool) {
+    let count = items.len()
+    mut start = 0_usize
+    while start < count {
+        let end = if count - start < RUN { count } else { start + RUN }
+        insert_each(items, start, end, is_less)
+        start = end
+    }
+    mut run = RUN
+    while run < count {
+        mut start = 0_usize
+        while count - start > run {
+            let middle = start + run
+            let end = if count - middle < run { count } else { middle + run }
+            merge(items, start, middle, end, is_less)
+            start = end
+        }
+        run *= 2
+    }
+}
+
+fn insert_each[T](items: &mut [T], start: usize, end: usize, is_less: &fn(&T, &T) -> bool) {
+    for nth in start..end {
+        mut at = nth
+        while at > start && is_less(&items[at], &items[at - 1]) {
+            items.swap(at, at - 1)
+            at -= 1
+        }
+    }
+}
+
+/// Merges the values from `start` to `middle` with those to `end`, each in order and one or more.
+fn merge[T](
+    items: &mut [T],
+    start: usize,
+    middle: usize,
+    end: usize,
+    is_less: &fn(&T, &T) -> bool,
+) {
+    if middle - start == 1 {
+        // The first goes before all that are not less.
+        mut low = middle
+        mut high = end
+        while low < high {
+            let half = (low + high) / 2
+            if is_less(&items[half], &items[start]) { low = half + 1 } else { high = half }
+        }
+        for at in start..low - 1 {
+            items.swap(at, at + 1)
+        }
+        return
+    }
+    if end - middle == 1 {
+        // The last goes after all that it is not less than.
+        mut low = start
+        mut high = middle
+        while low < high {
+            let half = (low + high) / 2
+            if is_less(&items[middle], &items[half]) { high = half } else { low = half + 1 }
+        }
+        mut at = middle
+        while at > low {
+            items.swap(at, at - 1)
+            at -= 1
+        }
+        return
+    }
+    // As many of the first run's end as of the second's start change places, so that all up to the
+    // half are no later than all after it. A value at `at` has its counterpart at `sum - 1 - at`.
+    let half = (start + end) / 2
+    let sum = half + middle
+    mut low = if middle > half { sum - end } else { start }
+    mut high = if middle > half { half } else { middle }
+    while low < high {
+        let at = (low + high) / 2
+        if is_less(&items[sum - 1 - at], &items[at]) { high = at } else { low = at + 1 }
+    }
+    let past = sum - low
+    if low < middle && middle < past {
+        // The two parts between change places.
+        (&mut items[low..middle]).reverse()
+        (&mut items[middle..past]).reverse()
+        (&mut items[low..past]).reverse()
+    }
+    if start < low && low < half {
+        merge(items, start, low, half, is_less)
+    }
+    if half < past && past < end {
+        merge(items, half, past, end, is_less)
+    }
+}

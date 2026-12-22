@@ -16,7 +16,7 @@ use hype_link::Linked;
 use hype_sema::{InstanceId, Module, PackageId};
 use hype_target::{Os, Target};
 
-use crate::command::{Command, DebugInfo, FmtOf};
+use crate::command::{Command, DebugInfo, Dump, FmtOf};
 use crate::error::{BuildError, LoadError, NoTarget, RunError};
 use crate::fmt_run::FmtMode;
 use crate::session::Session;
@@ -93,8 +93,18 @@ fn run(command: Command) -> Result<ExitCode, ExitCode> {
                 ExitCode::FAILURE
             })
         }
-        Command::Check { package, target } => {
-            checked(&package, target_of(target)?)?;
+        Command::Check {
+            package,
+            target,
+            dump,
+        } => {
+            let mut hir = String::new();
+            let is_hir = dump == Some(Dump::Hir);
+            let (session, _) = checked(&package, target_of(target)?, is_hir.then_some(&mut hir))?;
+            print(io::stdout(), &hir);
+            if dump == Some(Dump::Mir) {
+                print(io::stdout(), &session.mir());
+            }
             Ok(ExitCode::SUCCESS)
         }
         Command::Interpret {
@@ -149,12 +159,16 @@ fn target_of(named: Option<Target>) -> Result<Target, ExitCode> {
     })
 }
 
-/// Reads a package and checks it for `target`, and prints what there is to tell. With
-/// anything wrong, the status is a failure.
-fn checked(package: &Path, target: Target) -> Result<(Session, PackageId), ExitCode> {
+/// Reads a package and checks it for `target`, and prints what there is to tell. Its bodies are
+/// appended to `hir`, where one is given. With anything wrong, the status is a failure.
+fn checked(
+    package: &Path,
+    target: Target,
+    hir: Option<&mut String>,
+) -> Result<(Session, PackageId), ExitCode> {
     let mut session = Session::new(target);
     let id = session.load(package).map_err(|error| not_read(&error))?;
-    session.check();
+    session.check(hir);
     let mut report = String::new();
     let errors = session.report(&mut report);
     print(io::stderr(), &report);
@@ -173,7 +187,7 @@ fn not_read(error: &LoadError) -> ExitCode {
 /// Reads and checks a package whose program is to run, and finds where it starts. With
 /// anything wrong or no `fn main`, that is printed and the status is a failure.
 fn program(package: &Path, target: Target) -> Result<(Session, PackageId, InstanceId), ExitCode> {
-    let (session, id) = checked(package, target)?;
+    let (session, id) = checked(package, target, None)?;
     let Some(entry) = session.entry(id) else {
         let main = package.join(Module::FOLDER).join("main");
         let main = main.with_extension(Module::EXTENSION);
@@ -225,7 +239,7 @@ fn test(
     jobs: Option<NonZero<usize>>,
 ) -> Result<ExitCode, ExitCode> {
     let target = target_of(None)?;
-    let (session, id) = checked(package, target)?;
+    let (session, id) = checked(package, target, None)?;
     let tests = session.tests(id);
     let count = tests.as_ref().map_or(0, |(names, _)| names.len());
     let mut names = Vec::new();

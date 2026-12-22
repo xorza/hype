@@ -50,6 +50,13 @@ impl[@unsized T: Eq] Eq for &mut T {
     }
 }
 
+/// There is one value.
+impl Eq for () {
+    fn eq(self: &Self, other: &Self) -> bool {
+        true
+    }
+}
+
 impl Eq for Str {
     fn eq(self: &Self, other: &Self) -> bool {
         self.as_bytes().eq(other.as_bytes())
@@ -85,6 +92,7 @@ pub enum Ordering { Less, Equal, Greater }
 /// Values in one order, each of which is equal to itself: `<`, `<=`, `>` and `>=`. A float has
 /// none, as a NaN is not equal to itself.
 @lang(ord)
+@unsized
 pub trait Ord: Eq {
     fn cmp(self: &Self, other: &Self) -> Ordering
 
@@ -102,5 +110,43 @@ pub trait Ord: Eq {
 
     fn ge(self: &Self, other: &Self) -> bool {
         !self.lt(other)
+    }
+}
+
+/// The lesser of the two, the first where they are equal.
+pub fn min[T: Ord](a: T, b: T) -> T {
+    if b < a { b.move() } else { a.move() }
+}
+
+/// The greater of the two, the first where they are equal.
+pub fn max[T: Ord](a: T, b: T) -> T {
+    if b > a { b.move() } else { a.move() }
+}
+
+impl[@unsized T: Ord] Ord for &T {
+    fn cmp(self: &Self, other: &Self) -> Ordering {
+        (**self).cmp(&**other)
+    }
+}
+
+/// By its bytes, which is the order of its characters' numbers.
+impl Ord for Str {
+    fn cmp(self: &Self, other: &Self) -> Ordering {
+        self.as_bytes().cmp(other.as_bytes())
+    }
+}
+
+/// By the first value that differs, or the shorter first where none does.
+impl[T: Ord] Ord for [T] {
+    fn cmp(self: &Self, other: &Self) -> Ordering {
+        mut at = 0_usize
+        while at < self.len() && at < other.len() {
+            let order = self[at].cmp(&other[at])
+            if order != Ordering.Equal {
+                return order.move()
+            }
+            at += 1
+        }
+        self.len().cmp(&other.len())
     }
 }

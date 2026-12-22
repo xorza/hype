@@ -1,0 +1,101 @@
+//! `fmt`: the files of a package in the one style.
+
+use ast.Ast
+use format.format
+use load_error.LoadError
+use package_files.folder_of
+use package_files.manifest
+use package_files.modules
+use package_files.read
+use std.alloc.Heap
+use std.cmp.Eq
+use std.fs.File
+use std.fs.Fs
+use std.fs.OpenMode
+use std.io_error.IoError
+use std.marker.Copy
+use std.out.Out
+use std.string.String
+use std.vec.Vec
+use streams.print_all
+use streams.tell
+use syntax_errors.render_errors
+use table.Table
+
+/// What is done with a file that is not in the one style. Either way it is named.
+@derive(Copy)
+@derive(Eq)
+pub enum FormatMode { Write, Check }
+
+/// A file that is not in the one style, and its text in it.
+struct Changed { path: String, text: String }
+
+/// Formats the files of the package in the folder `package`, and gives whether all is well: no
+/// file has an error, and none is to be changed that is not. A file with an error stays as it
+/// is, and the others are formatted. Every file is read before one is written.
+pub fn format_package(
+    heap: Heap,
+    package: &Str,
+    mode: FormatMode,
+) -> Result[bool, LoadError] uses impl Fs, impl Out {
+    let folder = folder_of(package)
+    mut files = Table.new(heap)
+    let manifest = files.push(read(heap, manifest(heap, folder))?)
+    for module in modules(heap, folder)? {
+        files.push(read(heap, module.path.move())?).drop()
+    }
+
+    mut report = String.new(heap)
+    mut changed: Vec[Changed] = Vec.new(heap)
+    for id in files.ids() {
+        let text = files[id].text()
+        let ast = if id == manifest {
+            Ast.parse_manifest(heap, text)
+        } else {
+            Ast.parse(heap, text)
+        }
+        if !ast.errors().is_empty() {
+            render_errors(heap, &ast, &files, id, &mut report)
+            continue
+        }
+        let formatted = format(heap, &ast, text)
+        if formatted.as_str() != text {
+            let path = String.from(heap, files[id].name())
+            changed.push(Changed(path: path.move(), text: formatted.move()))
+        }
+    }
+    tell(report.as_str())
+
+    mut names = String.new(heap)
+    mut failed: Option[LoadError] = None
+    for one in &changed {
+        if mode == FormatMode.Write {
+            match overwrite(one.path.as_str(), one.text.as_str()) {
+                Ok(_) => { },
+                Err(cause) => {
+                    let path = String.from(heap, one.path.as_str())
+                    failed = Some(LoadError.Io(path: path.move(), cause: cause.move()))
+                    break
+                },
+            }
+        }
+        names.append("${one.path}\n")
+    }
+    print_all(names.as_str())
+    if let error = failed.move() {
+        return Err(error.move())
+    }
+    if mode == FormatMode.Write || changed.is_empty() {
+        return Ok(report.is_empty())
+    }
+    let files = if changed.len() == 1 { "file is" } else { "files are" }
+    tell(String.from(heap, "${changed.len()} ${files} not formatted\n").as_str())
+    Ok(false)
+}
+
+fn overwrite(path: &Str, text: &Str) -> Result[(), IoError] uses impl Fs {
+    let file = File.open(path, OpenMode.Write)?
+    let result = file.write(text.as_bytes())
+    file.close()
+    result.move()
+}

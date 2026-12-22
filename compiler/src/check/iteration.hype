@@ -1,0 +1,392 @@
+//! `a..b` and `for`: a range is the library's `Range`, and a `for` loop is a `while` or a
+//! `loop` in `Hir`, as rustc lowers `for` to a `loop` and a `match` in its HIR
+//! ([`MatchSource::ForLoopDesugar`](https://doc.rust-lang.org/nightly/nightly-rustc/rustc_hir/hir/enum.MatchSource.html)).
+//! A range of integers, an array and a slice are the compiler's to count through, as their
+//! operators are; any other value is iterated by the library's `Iterator`, or first made one
+//! by its `IntoIterator`.
+
+use check.Checker
+use check.Expect
+use check.Matched
+use check.fallible.ABSENT
+use check.fallible.PRESENT
+use check.fallible.fallible
+use check.fallible.variant_pat
+use check.fit.known
+use check.literal.constant
+use check.overload.lang_call
+use check.overload.lang_method
+use check.pattern.Part
+use check.pattern.pattern_top
+use check.pattern.push_pat
+use check.pattern.scrutinee
+use check.place.deref
+use check.statement
+use check.statement.held
+use check.statement.loop_body
+use hir.Binding
+use hir.Borrow
+use hir.Expr
+use hir.Pat
+use id.Id
+use node.Mutability
+use node.NodeId
+use number_type.IntType
+use program.error.LangUse
+use program.error.SemaError
+use program.lang.LangItem
+use program.solve.solve
+use program.trait_ref.TraitRef
+use program.ty.Arg
+use program.ty.TyKind
+use resolve.lang.lang_def
+use std.marker.Copy
+use std.panic.panic
+use value.Value
+use value.bin_op.BinOp
+use value.int_value
+
+/// How a `for` loop goes through the value it is given.
+@derive(Copy)
+enum Through {
+    /// A `Range` of integers of the type: by counting.
+    Range { ty: IntType },
+    /// A reference to an array or a slice of `elem`, of the mutability `borrow` lends each
+    /// value with: by position.
+    Items { elem: Id[TyKind], borrow: Borrow },
+    /// A value whose type implements `Iterator`: by calling `next`.
+    Iterator,
+    /// A value whose type implements `IntoIterator`: by calling `next` of what `into_iter`
+    /// gives.
+    IntoIterator,
+}
+
+/// `start..end`: the library's `Range` of the two, of one type.
+pub fn range_value(
+    checker: &mut Checker,
+    start: NodeId,
+    end: NodeId,
+    node: NodeId,
+    expect: Expect,
+) -> Id[Expr] {
+    let at = checker.names.at(node)
+    let range = lang_def(&mut checker.names, LangItem.Range, LangUse.Range, at)
+    // The bound of a range the place states.
+    let hint = match expect.ty() {
+        Some(ty) => match checker.kind(ty) {
+            TyKind.Adt(def, args) => if range == Ok(def) {
+                range_bound(checker, args)
+            } else {
+                None
+            },
+            _ => None,
+        },
+        None => None,
+    }
+    let start = checker.expr(start, match hint {
+        Some(each) => Expect.Ty(ty: each),
+        None => Expect.Anything,
+    })
+    let bound = checker.ty(start)
+    let end = checker.expr(end, Expect.Ty(ty: bound))
+    let range = range else { return checker.error_expr(node) }
+    let args = checker.names.program.args.intern(&[Arg.Ty(ty: bound)])
+    let ty = checker.names.intern(TyKind.Adt(def: range, args: args))
+    let mark = checker.stack.len()
+    let ends = [start, end]
+    for field in 0..2_usize {
+        let value = ends[field]
+        let value_ty = checker.ty(value)
+        let init = checker.push(Expr.Init(field: field, value: value), value_ty, node)
+        checker.stack.push(init)
+    }
+    let inits = checker.take_list(mark)
+    checker.push(Expr.Struct(inits: inits), ty, node)
+}
+
+/// `for pattern in iterable { body }`.
+pub fn for_(
+    checker: &mut Checker,
+    pattern: NodeId,
+    iterable: NodeId,
+    body: NodeId,
+    node: NodeId,
+) -> Id[Expr] {
+    let scope = checker.names.locals_mark()
+    let value = checker.expr(iterable, Expect.Anything)
+    let ty = known(checker, checker.tys[value], iterable)
+    let through = through(checker, ty, iterable)
+    let expr = match through {
+        Some(Through.Range(ty: int)) => count(checker, value, int, pattern, body, node),
+        Some(Through.Items(elem, borrow)) => {
+            positions(checker, value, elem, borrow, pattern, body, node)
+        },
+        Some(Through.Iterator) => iterate(checker, value, pattern, body, node),
+        Some(Through.IntoIterator) => {
+            let ty = checker.ty(value)
+            match lang_method(checker, LangItem.IntoIterator, "into_iter", LangUse.Operator, node) {
+                Ok(into_iter) => {
+                    let value = lang_call(checker, into_iter, &[Arg.Ty(ty: ty)], &[value], node)
+                    iterate(checker, value, pattern, body, node)
+                },
+                Err(_) => unlooped(checker, pattern, body, node),
+            }
+        },
+        None => unlooped(checker, pattern, body, node),
+    }
+    checker.names.leave(scope)
+    expr
+}
+
+/// How a `for` loop goes through a value of `ty`, written at `iterable`: `None` where it
+/// goes through none, which is reported.
+fn through(checker: &mut Checker, ty: Id[TyKind], iterable: NodeId) -> Option[Through] {
+    match checker.kind(ty) {
+        TyKind.Error | TyKind.NeverTy => return None,
+        TyKind.Adt(def, args) => if checker.names.program.lang.get(LangItem.Range) == Some(def) {
+            if let bound = range_bound(checker, args) {
+                let bound = checker.resolved(bound)
+                match checker.kind(bound) {
+                    TyKind.Int(ty: int) => return Some(Through.Range(ty: int)),
+                    // A literal with no type is reported, and so is an error.
+                    TyKind.Infer(var: _) | TyKind.Error | TyKind.NeverTy => return None,
+                    _ => { },
+                }
+            }
+        } else { },
+        TyKind.Ref(mutability, pointee) => {
+            match checker.kind(pointee) {
+                TyKind.ArrayTy(elem, len: _) | TyKind.Slice(elem) => {
+                    let borrow = match mutability {
+                        Mutability.Shared => Borrow.Shared,
+                        Mutability.Mutable => Borrow.Mutable,
+                    }
+                    return Some(Through.Items(elem: elem, borrow: borrow))
+                },
+                _ => { },
+            }
+        },
+        _ => { },
+    }
+    if implements(checker, ty, LangItem.Iterator) {
+        return Some(Through.Iterator)
+    }
+    if implements(checker, ty, LangItem.IntoIterator) {
+        return Some(Through.IntoIterator)
+    }
+    let at = checker.names.at(iterable)
+    checker.names.error(SemaError.NotIterable(ty: ty, at: at)).drop()
+    None
+}
+
+/// A binding the loop keeps, named at its `for`, which starts as `value`.
+fn loop_binding(
+    checker: &mut Checker,
+    value: Id[Expr],
+    mutability: Mutability,
+    node: NodeId,
+) -> Id[Binding] {
+    let ty = checker.ty(value)
+    checker.declare(checker.names.first_token(node), ty, mutability)
+}
+
+/// `let pattern = value`, of a pattern that matches every value of `ty`.
+fn loop_let(checker: &mut Checker, pattern: NodeId, value: Id[Expr], node: NodeId) -> Id[Expr] {
+    let ty = checker.ty(value)
+    let bound = checker.pat_bound.len()
+    let pat = pattern_top(checker, pattern, Part.given(ty))
+    let value = scrutinee(checker, value, &[pat], bound)
+    checker.pat_bound.truncate(bound)
+    let expr = checker.push(Expr.Let(pat: pat, value: value), checker.unit, node)
+    checker.matched.push(Matched.Let(value: expr))
+    expr
+}
+
+/// The block of `stmts` with no value.
+fn statements(checker: &mut Checker, stmts: &[Id[Expr]], node: NodeId) -> Id[Expr] {
+    let mark = checker.stack.len()
+    checker.stack.push_all(stmts)
+    let stmts = checker.take_list(mark)
+    checker.push(Expr.Block(stmts: stmts, tail: None), checker.unit, node)
+}
+
+/// A range of integers of the type `int`, `value`: `match value { mut r => while
+/// r.start < r.end { let pattern = r.start; r.start += 1; body } }`.
+/// `start` is below `end` where it is added to, so the sum fits; it steps before the body,
+/// so a `continue` steps too.
+fn count(
+    checker: &mut Checker,
+    value: Id[Expr],
+    int: IntType,
+    pattern: NodeId,
+    body: NodeId,
+    node: NodeId,
+) -> Id[Expr] {
+    let int_ty = checker.names.intern(TyKind.Int(ty: int))
+    let range = loop_binding(checker, value, Mutability.Mutable, node)
+    let range_ty = checker.ty(value)
+    // The range the loop holds: each use is an expression of its own.
+    let base = checker.push(Expr.Binding(binding: range), range_ty, node)
+    let start = checker.push(Expr.Field(base: base, field: 0), int_ty, node)
+    let base = checker.push(Expr.Binding(binding: range), range_ty, node)
+    let end = checker.push(Expr.Field(base: base, field: 1), int_ty, node)
+    let cond = Expr.Binary(op: BinOp.Lt, lhs: start, rhs: end)
+    let cond = checker.push(cond, checker.bool_ty, node)
+    let scope = checker.names.locals_mark()
+    let base = checker.push(Expr.Binding(binding: range), range_ty, node)
+    let start = checker.push(Expr.Field(base: base, field: 0), int_ty, node)
+    let item = loop_let(checker, pattern, start, node)
+    let base = checker.push(Expr.Binding(binding: range), range_ty, node)
+    let place = checker.push(Expr.Field(base: base, field: 0), int_ty, node)
+    // `i1` holds -1 and 0 alone: it steps by taking -1.
+    let (op, one) = match int_value(int, 1, false) {
+        Some(one) => (op: BinOp.Add, one: one),
+        None => (op: BinOp.Sub, one: int_value(int, 1, true) else {
+            panic("a type that does not hold 1 holds -1")
+        }),
+    }
+    let one = constant(checker, one, int_ty, node)
+    let step = Expr.Assign(op: Some(op), place: place, value: one)
+    let step = checker.push(step, checker.unit, node)
+    let (expr: body, is_left: _) = loop_body(checker, body)
+    checker.names.leave(scope)
+    let body = statements(checker, &[item, step, body], node)
+    let each = checker.push(Expr.While(cond: cond, body: body), checker.unit, node)
+    held(checker, value, range, each, node)
+}
+
+/// The values of the array or the slice that `value` refers to, each lent as `borrow`
+/// says: `match value { a => { let mut i = 0; while i < len(*a) { let pattern =
+/// &(*a)[i]; i += 1; body } } }`, which steps before the body, so a `continue` steps too.
+fn positions(
+    checker: &mut Checker,
+    value: Id[Expr],
+    elem: Id[TyKind],
+    borrow: Borrow,
+    pattern: NodeId,
+    body: NodeId,
+    node: NodeId,
+) -> Id[Expr] {
+    let reference_ty = checker.ty(value)
+    let usize_ty = checker.names.intern(TyKind.Int(ty: IntType.Usize))
+    let items = loop_binding(checker, value, Mutability.Shared, node)
+    let zero = int_value(IntType.Usize, 0, false) else { panic("a `usize` holds 0") }
+    let zero = constant(checker, zero, usize_ty, node)
+    let position = loop_binding(checker, zero, Mutability.Mutable, node)
+    let pat = push_pat(checker, Pat.Binding(binding: position), usize_ty, node)
+    let start = checker.push(Expr.Let(pat: pat, value: zero), checker.unit, node)
+    let pointee = match checker.kind(reference_ty) {
+        TyKind.Ref(pointee, mutability: _) => pointee,
+        _ => { panic("a `for` takes a reference to an array or a slice by position") },
+    }
+    let at = checker.push(Expr.Binding(binding: position), usize_ty, node)
+    let of = checker.push(Expr.Binding(binding: items), reference_ty, node)
+    let of = checker.push(Expr.Deref(value: of), pointee, node)
+    let len = checker.push(Expr.Len(value: of), usize_ty, node)
+    let cond = Expr.Binary(op: BinOp.Lt, lhs: at, rhs: len)
+    let cond = checker.push(cond, checker.bool_ty, node)
+    let scope = checker.names.locals_mark()
+    let base = checker.push(Expr.Binding(binding: items), reference_ty, node)
+    let base = checker.push(Expr.Deref(value: base), pointee, node)
+    let index = checker.push(Expr.Binding(binding: position), usize_ty, node)
+    let place = checker.push(Expr.Index(base: base, index: index), elem, node)
+    let mutability = match borrow {
+        Borrow.Shared => Mutability.Shared,
+        Borrow.Mutable | Borrow.TwoPhase => Mutability.Mutable,
+    }
+    let item_ty = checker.names.intern(TyKind.Ref(mutability: mutability, pointee: elem))
+    let item = checker.push(Expr.Ref(borrow: borrow, place: place), item_ty, node)
+    let item = loop_let(checker, pattern, item, node)
+    let place = checker.push(Expr.Binding(binding: position), usize_ty, node)
+    let one = int_value(IntType.Usize, 1, false) else { panic("a `usize` holds 1") }
+    let one = constant(checker, one, usize_ty, node)
+    let step = Expr.Assign(op: Some(BinOp.Add), place: place, value: one)
+    let step = checker.push(step, checker.unit, node)
+    let (expr: body, is_left: _) = loop_body(checker, body)
+    checker.names.leave(scope)
+    let body = statements(checker, &[item, step, body], node)
+    let each = checker.push(Expr.While(cond: cond, body: body), checker.unit, node)
+    let each = statements(checker, &[start, each], node)
+    held(checker, value, items, each, node)
+}
+
+/// A loop whose value it goes through no way, which is reported: its pattern and its
+/// body are checked for what else is wrong.
+fn unlooped(checker: &mut Checker, pattern: NodeId, body: NodeId, node: NodeId) -> Id[Expr] {
+    let bound = checker.pat_bound.len()
+    pattern_top(checker, pattern, Part.given(checker.error)).drop()
+    checker.pat_bound.truncate(bound)
+    loop_body(checker, body).drop()
+    checker.error_expr(node)
+}
+
+/// A value whose type implements `Iterator`: `match value { mut it => loop { match
+/// Iterator.next(&mut it) { Some(pattern) => body, None => break } } }`.
+fn iterate(
+    checker: &mut Checker,
+    value: Id[Expr],
+    pattern: NodeId,
+    body: NodeId,
+    node: NodeId,
+) -> Id[Expr] {
+    let iterator_ty = checker.ty(value)
+    let next = lang_method(checker, LangItem.Iterator, "next", LangUse.Operator, node) else {
+        return unlooped(checker, pattern, body, node)
+    }
+    let iterator = loop_binding(checker, value, Mutability.Mutable, node)
+    let place = checker.push(Expr.Binding(binding: iterator), iterator_ty, node)
+    let reference_ty = checker.names.intern(
+        TyKind.Ref(mutability: Mutability.Mutable, pointee: iterator_ty),
+    )
+    let borrow = Borrow.Mutable
+    let reference = checker.push(Expr.Ref(borrow: borrow, place: place), reference_ty, node)
+    let call = lang_call(checker, next, &[Arg.Ty(ty: iterator_ty)], &[reference], node)
+    let call_ty = checker.ty(call)
+    let option = match fallible(checker, call_ty) {
+        Some(option) => if option.item == LangItem.OptionTy { Some(option) } else { None },
+        None => None,
+    }
+    let option = option else {
+        // What is wrong with the type's `Item` is reported.
+        return unlooped(checker, pattern, body, node)
+    }
+    let scope = checker.names.locals_mark()
+    let bound_mark = checker.pat_bound.len()
+    let held = pattern_top(checker, pattern, Part.given(option.value))
+    checker.matched.push(Matched.Pat(value: held))
+    let present = variant_pat(checker, option, PRESENT, Some(held), node)
+    let (expr: body, is_left: _) = loop_body(checker, body)
+    checker.names.leave(scope)
+    let absent = variant_pat(checker, option, ABSENT, None, node)
+    let scrutinee = scrutinee(checker, call, &[present, absent], bound_mark)
+    checker.pat_bound.truncate(bound_mark)
+    let present = checker.push(Expr.Arm(pat: present, value: body), checker.unit, node)
+    let stop = checker.push(Expr.Break, checker.never, node)
+    let absent = checker.push(Expr.Arm(pat: absent, value: stop), checker.never, node)
+    let mark = checker.stack.len()
+    checker.stack.push_all(&[present, absent])
+    let arms = checker.take_list(mark)
+    let each = checker.push(Expr.Match(scrutinee: scrutinee, arms: arms), checker.unit, node)
+    let each = checker.push(Expr.Loop(body: each), checker.unit, node)
+    statement.held(checker, value, iterator, each, node)
+}
+
+/// The type of the bounds of a `Range` of the arguments `args`.
+fn range_bound(checker: &Checker, args: Id[[Arg]]) -> Option[Id[TyKind]] {
+    let args = checker.names.program.args.get(args)
+    if args.len() != 1 {
+        return None
+    }
+    match args[0] {
+        Arg.Ty(ty) => Some(ty),
+        Arg.Value(value: _) => None,
+    }
+}
+
+/// Whether `ty` implements the trait the library marks as `item`.
+fn implements(checker: &mut Checker, ty: Id[TyKind], item: LangItem) -> bool {
+    let def = checker.names.program.lang.get(item) else { return false }
+    let args = checker.names.program.args.intern(&[Arg.Ty(ty: ty)])
+    let env = checker.names.env()
+    solve(checker.names.program, TraitRef(def: def, args: args), env).is_ok()
+}

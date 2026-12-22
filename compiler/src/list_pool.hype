@@ -1,0 +1,67 @@
+//! Lists of ids, all in one buffer.
+
+use id.Id
+use std.alloc.Heap
+use std.cmp.Eq
+use std.marker.Copy
+use std.panic.assert
+use std.vec.Vec
+
+/// A run of a `ListPool`: the children of one node, the arguments of one call.
+pub struct IdList[@unsized T] { start: u32, len: u32 }
+
+/// The list of nothing.
+pub fn no_ids[@unsized T]() -> IdList[T] {
+    IdList(start: 0, len: 0)
+}
+
+impl[@unsized T] IdList[T] {
+    pub fn len(self: Self) -> usize {
+        usize.from(self.len)
+    }
+
+    pub fn is_empty(self: Self) -> bool {
+        self.len == 0
+    }
+}
+
+impl[@unsized T] Copy for IdList[T] { }
+
+impl[@unsized T] Eq for IdList[T] {
+    fn eq(self: &Self, other: &Self) -> bool {
+        self.start == other.start && self.len == other.len
+    }
+}
+
+/// Every list of ids of one kind in one buffer, so a list costs no allocation of its own.
+pub struct ListPool[@unsized T] { ids: Vec[Id[T]] }
+
+impl[@unsized T] ListPool[T] {
+    pub fn new(heap: Heap) -> ListPool[T] {
+        ListPool(ids: Vec.new(heap))
+    }
+
+    pub fn push(self: &mut Self, ids: &[Id[T]]) -> IdList[T] {
+        let start = u32.from(self.ids.len())
+        self.ids.push_all(ids)
+        IdList(start: start, len: u32.from(ids.len()))
+    }
+
+    pub fn get(self: &Self, list: IdList[T]) -> &[Id[T]] {
+        let start = usize.from(list.start)
+        &self.ids.as_slice()[start..start + list.len()]
+    }
+}
+
+@test
+fn a_list_is_read_back(heap: Heap) {
+    mut pool: ListPool[i32] = ListPool.new(heap)
+    let ids = [Id[i32].new(3), Id[i32].new(5), Id[i32].new(3)]
+    let first = pool.push(&ids[0..2])
+    let second = pool.push(&ids[2..3])
+    assert(pool.get(first) == &ids[0..2])
+    assert(pool.get(second) == &ids[2..3])
+    assert(pool.get(no_ids()).is_empty())
+    assert(first.len() == 2 && !first.is_empty())
+    assert(first != second)
+}

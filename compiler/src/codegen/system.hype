@@ -1,0 +1,7 @@
+use std.cmp.Eq
+use std.marker.Copy
+
+/// A system a program runs on.
+@derive(Copy)
+@derive(Eq)
+pub enum System { Linux, Macos, Windows }

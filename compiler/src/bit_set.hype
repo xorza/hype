@@ -1,0 +1,132 @@
+//! A set of a table's rows.
+
+use id.Id
+use std.alloc.Heap
+use std.iter.IntoIterator
+use std.iter.Iterator
+use std.panic.assert
+use std.panic.assert_eq
+use std.vec.Vec
+
+/// A bit for each row of a `Table[T]`, all of them there from the start.
+pub struct BitSet[T] { words: Vec[u64], row_count: usize }
+
+impl[T] BitSet[T] {
+    /// The empty set of `row_count` rows.
+    pub fn new(heap: Heap, row_count: usize) -> BitSet[T] {
+        BitSet(words: Vec.filled(heap, (row_count + 63) / 64, 0), row_count: row_count)
+    }
+
+    pub fn contains(self: &Self, id: Id[T]) -> bool {
+        assert(id.index() < self.row_count)
+        self.words[id.index() / 64] & bit(id.index()) != 0
+    }
+
+    pub fn insert(self: &mut Self, id: Id[T]) {
+        assert(id.index() < self.row_count)
+        self.words[id.index() / 64] |= bit(id.index())
+    }
+
+    pub fn remove(self: &mut Self, id: Id[T]) {
+        assert(id.index() < self.row_count)
+        self.words[id.index() / 64] &= !bit(id.index())
+    }
+
+    pub fn clear(self: &mut Self) {
+        for word in &mut self.words {
+            *word = 0
+        }
+    }
+
+    /// Makes the set hold what `other` does.
+    pub fn set(self: &mut Self, other: &Self) {
+        assert_eq(self.row_count, other.row_count)
+        for nth in 0..self.words.len() {
+            self.words[nth] = other.words[nth]
+        }
+    }
+
+    /// Adds every row of `other`, and says whether that added any.
+    pub fn union(self: &mut Self, other: &Self) -> bool {
+        assert_eq(self.row_count, other.row_count)
+        mut is_changed = false
+        for nth in 0..self.words.len() {
+            let added = other.words[nth]
+            if added & !self.words[nth] != 0 {
+                is_changed = true
+            }
+            self.words[nth] |= added
+        }
+        is_changed
+    }
+
+    /// The rows in the set, in the table's order.
+    pub fn iter(self: &Self) -> Members[T] {
+        Members(set: self, next: 0)
+    }
+}
+
+impl[T] IntoIterator for &BitSet[T] {
+    type IntoIter = Members[T]
+
+    fn into_iter(self: Self) -> Members[T] {
+        self.iter()
+    }
+}
+
+/// The rows of a set from one on.
+pub struct Members[T] { set: &BitSet[T], next: usize }
+
+impl[T] Iterator for Members[T] {
+    type Item = Id[T]
+
+    fn next(self: &mut Self) -> Option[Id[T]] {
+        while self.next < self.set.row_count {
+            let at = self.next
+            // A word of none is passed at once.
+            if at % 64 == 0 && self.set.words[at / 64] == 0 {
+                self.next += 64
+                continue
+            }
+            self.next += 1
+            if self.set.words[at / 64] & bit(at) != 0 {
+                return Some(Id.new(at))
+            }
+        }
+        None
+    }
+}
+
+fn bit(index: usize) -> u64 {
+    1 << u64.from(index % 64)
+}
+
+@test
+fn a_set_holds_what_was_put_in_it(heap: Heap) {
+    // Either side of a word's edge, and the last row there is.
+    let rows = [0_usize, 63, 64, 129]
+    mut set: BitSet[u8] = BitSet.new(heap, 130)
+    for row in &rows {
+        assert(!set.contains(Id.new(*row)))
+        set.insert(Id.new(*row))
+        assert(set.contains(Id.new(*row)))
+    }
+    assert(!set.contains(Id.new(1)))
+    mut nth = 0_usize
+    for id in &set {
+        assert_eq(id.index(), rows[nth])
+        nth += 1
+    }
+    assert_eq(nth, 4)
+    set.remove(Id.new(63))
+    assert(!set.contains(Id.new(63)))
+
+    mut other: BitSet[u8] = BitSet.new(heap, 130)
+    other.insert(Id.new(5))
+    assert(other.union(&set))
+    assert(other.contains(Id.new(5)))
+    assert(other.contains(Id.new(129)))
+    assert(!other.union(&set))
+    other.clear()
+    assert(other.iter().next().is_none())
+}

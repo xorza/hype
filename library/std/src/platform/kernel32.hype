@@ -10,6 +10,7 @@ pub unsafe extern fn CompareStringOrdinal(
     b_len: i32,
     ignore_case: i32,
 ) -> i32
+pub unsafe extern fn CreateDirectoryW(path: *u16, security: usize) -> i32
 pub unsafe extern fn CreateFileW(
     path: *u16,
     access: u32,
@@ -27,12 +28,23 @@ pub unsafe extern fn CreateThread(
     flags: u32,
     id: usize,
 ) -> isize
+pub unsafe extern fn DeleteFileW(path: *u16) -> i32
+pub unsafe extern fn FindClose(find: isize) -> i32
+pub unsafe extern fn FindFirstFileW(pattern: *u16, found: *mut u8) -> isize
+pub unsafe extern fn FindNextFileW(find: isize, found: *mut u8) -> i32
 pub unsafe extern fn GetActiveProcessorCount(group: u32) -> u32
 pub unsafe extern fn GetCommandLineW() -> *u16
 pub unsafe extern fn GetConsoleMode(console: isize, mode: *mut u32) -> i32
 pub unsafe extern fn GetCurrentThreadId() -> u32
 pub unsafe extern fn GetEnvironmentStringsW() -> *u16
 pub unsafe extern fn GetFileAttributesW(path: *u16) -> u32
+pub unsafe extern fn GetFileInformationByHandle(file: isize, into: *mut u8) -> i32
+pub unsafe extern fn GetFinalPathNameByHandleW(
+    file: isize,
+    into: *mut u16,
+    len: u32,
+    flags: u32,
+) -> u32
 pub unsafe extern fn GetLastError() -> u32
 pub unsafe extern fn GetStdHandle(stream: u32) -> isize
 pub unsafe extern fn QueryPerformanceCounter(count: *mut i64) -> i32

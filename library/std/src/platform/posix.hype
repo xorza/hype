@@ -19,6 +19,16 @@ pub fn error(code: i32) -> IoError {
     }
 }
 
+/// The bytes of a buffer from `start` on to the first zero, which is there.
+pub fn text_in(buffer: &Buffer, start: usize) -> &[u8] {
+    let bytes = buffer.as_slice()
+    mut end = start
+    while bytes[end] != 0 {
+        end += 1
+    }
+    &bytes[start..end]
+}
+
 /// `path`, which has less bytes than a buffer, with a zero after it.
 pub fn ended(path: &Str) -> Buffer {
     mut buffer = new_buffer()

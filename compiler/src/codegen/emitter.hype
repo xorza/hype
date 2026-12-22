@@ -1,0 +1,1150 @@
+use codegen.arguments.ArgLoc
+use codegen.arguments.Arguments
+use codegen.arguments.Convention
+use codegen.arguments.Passed
+use codegen.checks.Checks
+use codegen.code.Label
+use codegen.error.CodegenError
+use codegen.extension.Extension
+use codegen.frame.Frame
+use codegen.frame.Home
+use codegen.frame.RECORD_SIZE
+use codegen.macro_assembler.MacroAssembler
+use codegen.macro_assembler.Mem
+use codegen.macro_assembler.Parts
+use codegen.names.Item
+use codegen.names.Name
+use codegen.names.NamedCallee
+use codegen.names.Names
+use codegen.names.SLOT_SIZE
+use codegen.names.TABLE_ALIGN
+use codegen.names.TABLE_SIZE
+use codegen.names.TABLE_SLOTS
+use codegen.names.runtime
+use codegen.reg.Reg
+use codegen.system.System
+use codegen.width.Width
+use id.Id
+use mir.Block
+use mir.Callee
+use mir.Local
+use mir.Measure
+use mir.Mir
+use mir.Operand
+use mir.Place
+use mir.Projection
+use mir.RESULT
+use mir.Rvalue
+use mir.Statement
+use mir.Step
+use mir.Terminator
+use node.NodeId
+use number_type.IntType
+use number_type.NumberType
+use number_type.Signedness
+use program.Program
+use program.instance.Instance
+use program.intrinsic.Intrinsic
+use program.layouts.array_len
+use program.layouts.elem
+use program.layouts.field_slot
+use program.layouts.layout
+use program.layouts.range_ty
+use program.layouts.repr
+use program.layouts.second_word
+use program.layouts.stride
+use program.layouts.tag
+use program.layouts.variant_field_slot
+use program.second_word.SecondWord
+use program.ty.TyKind
+use program.vtable.vtable
+use std.alloc.Heap
+use std.marker.Copy
+use std.panic.panic
+use std.vec.Vec
+use value.Value
+use value.conversion.Conversion
+use value.conversion.ConvertTy
+use value.layout.Layout
+use value.panic_kind.PanicKind
+use value.scalar.PAIR_SECOND
+use value.scalar.Repr
+use value.scalar.Scalar
+use value.scalar.bits_of
+use value.scalar.scalar_of
+
+/// Writes the code of one function from its `Mir`, in one pass: a statement loads its
+/// operands from their slots into `lhs` and `rhs`, computes, and stores the result, as
+/// Ghuloum's compiler keeps every value on the stack. What it asks of the architecture is
+/// `M`'s, whose registers each have one part.
+pub struct Emitter[M] {
+    pub program: &Program,
+    pub instance: Id[Instance],
+    pub mir: &Mir,
+    pub frame: &Frame,
+    pub parts: &Parts,
+    pub asm: &mut M,
+    pub names: &mut Names,
+    pub buffers: &mut Buffers,
+    /// What the program runs on, which decides what an external function is.
+    pub system: System,
+}
+
+/// What an emitter fills for one function and the next one fills again.
+pub struct Buffers {
+    /// A frame is laid out with it too.
+    pub arguments: Arguments,
+    /// The label of each block, by its index.
+    blocks: Vec[Label],
+    /// The index of the block being written.
+    current: usize,
+    checks: Checks,
+}
+
+/// What a call jumps to.
+@derive(Copy)
+enum Callable {
+    Named { callee: NamedCallee },
+    /// The function in this slot of the table that the second word of the first argument, a
+    /// reference to a `dyn`, is the address of.
+    Slot { slot: usize },
+}
+
+/// Two scalars in registers.
+@derive(Copy)
+struct InRegs { first: Scalar, first_reg: Reg, second: Scalar, second_reg: Reg }
+
+/// An `usize` as it is held.
+comptime USIZE: Scalar = Scalar.Int(ty: IntType.Usize)
+
+impl Buffers {
+    pub fn new(heap: Heap) -> Self {
+        Buffers(
+            arguments: Arguments.new(heap),
+            blocks: Vec.new(heap),
+            current: 0,
+            checks: Checks.new(heap),
+        )
+    }
+}
+
+/// Where the second scalar of a pair at `mem` is: inside the pair, whose size is two
+/// words.
+fn second_of(mem: Mem) -> Mem {
+    Mem(base: mem.base, offset: mem.offset + PAIR_SECOND)
+}
+
+/// Whether every number of `from` is one of `to`.
+fn holds(to: IntType, from: IntType) -> bool {
+    if from.signedness() == to.signedness() {
+        return to.bits() >= from.bits()
+    }
+    from.signedness() == Signedness.Unsigned && to.bits() > from.bits()
+}
+
+impl[M: MacroAssembler] Emitter[M] {
+    pub fn emit(self: &mut Self) -> Result[(), CodegenError] {
+        let program = self.program
+        let mir = self.mir
+        self.buffers.blocks.clear()
+        self.buffers.checks.list.clear()
+        for _ in mir.blocks.ids() {
+            let label = self.asm.code_mut().label()
+            self.buffers.blocks.push(label)
+        }
+
+        let def = program.instances[self.instance].def
+        let declared = program.def_location(def).span.start
+        self.asm.code_mut().row(declared)
+        self.prologue()
+        // Whether the code before goes on with a step of the body.
+        mut is_placed = false
+        for id in mir.blocks.ids() {
+            let block = mir.blocks[id]
+            self.buffers.current = id.index()
+            let label = self.block(id)
+            self.asm.code_mut().bind(label)
+            for nth in block.statements {
+                // A local has its slot of the frame for the whole call.
+                let (place, value) = match mir.statements[nth] {
+                    Statement.Assign(place, value) => (place: place, value: value),
+                    _ => continue,
+                }
+                let node = mir.nodes[nth]
+                self.row(node)
+                is_placed = true
+                self.assign(place, value, node)
+            }
+            let is_goto = match block.terminator {
+                Terminator.Goto(block: _) => true,
+                _ => false,
+            }
+            // A jump is no step of the program: it is of the one before, where one is.
+            if !(is_placed && is_goto) {
+                self.row(block.node)
+            }
+            is_placed = match block.terminator {
+                Terminator.Call(next, callee: _, args: _, dest: _) |
+                Terminator.Drop(next, place: _) |
+                Terminator.Assert(next, cond: _, kind: _) => next.index() == id.index() + 1,
+                Terminator.Goto(block: _) |
+                Terminator.Switch(value: _, cases: _, otherwise: _) |
+                Terminator.Return => false,
+            }
+            self.terminator(block.terminator, block.node)?
+        }
+
+        // Each check's failure: the line it prints, then the routine that never returns.
+        for nth in 0..self.buffers.checks.list.len() {
+            let check = self.buffers.checks.list[nth]
+            self.asm.code_mut().bind(check.label)
+            let at = program.location(def, check.node)
+            self.asm.code_mut().row(at.span.start)
+            let line = self.names.line(program, check.kind, at)
+            self.asm.address_of(self.parts.hype.integers[0], line.name)
+            self.asm.mov_imm(self.parts.hype.integers[1], line.len)
+            let panic = self.names.function(Item.Panic)
+            self.asm.call(panic)
+        }
+        Ok(())
+    }
+
+    /// The code written next is that of a step of the body.
+    fn row(self: &mut Self, node: NodeId) {
+        let def = self.program.instances[self.instance].def
+        let at = self.program.step_location(def, node)
+        self.asm.code_mut().row(at.span.start)
+    }
+
+    fn block(self: &Self, block: Id[Block]) -> Label {
+        self.buffers.blocks[block.index()]
+    }
+
+    /// Goes on at a block: by a branch, unless it is the one written next.
+    fn goto(self: &mut Self, block: Id[Block]) {
+        if block.index() != self.buffers.current + 1 {
+            let label = self.block(block)
+            self.asm.branch(label)
+        }
+    }
+
+    /// The frame is made and every parameter is in its slot.
+    fn prologue(self: &mut Self) {
+        let program = self.program
+        let mir = self.mir
+        self.asm.enter(self.frame.size)
+        if let result = self.frame.result {
+            let to = self.slot(result)
+            self.asm.store(Width.X, self.parts.result_address, to)
+        }
+
+        let params = program.signature_types(self.instance).params
+        self.buffers.arguments.assign(program, params, &self.parts.hype, 0)
+        for nth in 0..mir.param_count {
+            let param = Mir.param(nth)
+            let to = match self.frame.home(param) {
+                Home.Direct(at) | Home.Indirect(at) => self.slot(at),
+            }
+            match self.buffers.arguments.args[nth] {
+                Passed.Nowhere => {
+                    // An effect's implementation of no bytes is passed no address: the
+                    // reference is to where one could be.
+                    let ty = mir.locals[param].ty
+                    if repr(program, ty) == Repr.Scalar(value: Scalar.Pointer) {
+                        let layout = layout_of(program, program.pointee(ty))
+                        self.asm.mov_imm(self.parts.lhs, layout.align)
+                        self.asm.store(Width.X, self.parts.lhs, to)
+                    }
+                },
+                Passed.Scalar(scalar, loc) => self.param(scalar.size(), loc, to),
+                Passed.Pair(first, first_loc, second, second_loc) => {
+                    self.param(first.size(), first_loc, to)
+                    self.param(second.size(), second_loc, second_of(to))
+                },
+                Passed.Copied(pointer, copy_at: _, size: _) => self.param(8, pointer, to),
+                Passed.Variadic(loc: _) => {
+                    panic("no function of the program's own is variadic")
+                },
+            }
+        }
+    }
+
+    /// Stores `size` bytes a parameter passed at `loc` to its slot.
+    fn param(self: &mut Self, size: u64, loc: ArgLoc, to: Mem) {
+        let value = match loc {
+            ArgLoc.Integer(nth) => self.parts.hype.integers[nth],
+            ArgLoc.Float(nth, ty) => {
+                self.asm.float_from_argument(nth, ty)
+                self.parts.lhs
+            },
+            ArgLoc.Stack(offset) => {
+                // Above this frame and the two registers saved over it.
+                let from = Mem(base: self.parts.fp, offset: offset + RECORD_SIZE)
+                self.load_word(self.parts.lhs, from)
+                self.parts.lhs
+            },
+        }
+        self.asm.store(Width.of(size), value, to)
+    }
+
+    /// The slot at a number of bytes above the stack pointer.
+    fn slot(self: &Self, offset: u64) -> Mem {
+        Mem(base: self.parts.sp, offset: offset)
+    }
+
+    /// Loads the 8 bytes at an address.
+    fn load_word(self: &mut Self, rd: Reg, mem: Mem) {
+        self.asm.load(Width.X, Extension.Zero, rd, mem)
+    }
+
+    /// Where a place is, and the type of what it holds. `scratch` holds the address of what
+    /// a reference on the way refers to, of a struct that is a parameter, which is in its
+    /// caller's copy, and of a value of an array; `len` the number of values of a slice the
+    /// place is. Each index is inside what it indexes, as the `Assert` before it holds.
+    fn place(self: &mut Self, place: Place, scratch: Reg) -> (mem: Mem, ty: Id[TyKind]) {
+        let program = self.program
+        let mir = self.mir
+        mut mem = match self.frame.home(place.local) {
+            Home.Direct(at) => self.slot(at),
+            Home.Indirect(at) => {
+                let from = self.slot(at)
+                self.load_word(scratch, from)
+                Mem(base: scratch, offset: 0)
+            },
+        }
+        mut ty = mir.locals[place.local].ty
+        for projection in mir.projection(place) {
+            match *projection {
+                Projection.Field(value: field) => {
+                    let field = field_slot(program, ty, field)
+                    // Inside a value, whose size is bounded.
+                    mem.offset += field.offset
+                    ty = field.ty
+                },
+                Projection.VariantField(variant, field) => {
+                    let field = variant_field_slot(program, ty, variant, field)
+                    mem.offset += field.offset
+                    ty = field.ty
+                },
+                Projection.Deref => {
+                    if is_pair(program, ty) {
+                        self.load_word(self.parts.len, second_of(mem))
+                    }
+                    ty = program.pointee(ty)
+                    self.load_word(scratch, mem)
+                    mem = Mem(base: scratch, offset: 0)
+                },
+                Projection.Index(value: index) => {
+                    ty = elem(program, ty)
+                    mem = self.advance(mem, index, ty, scratch)
+                },
+                Projection.Range(start, end) => {
+                    let elem = elem(program, ty)
+                    mem = self.advance(mem, start, elem, scratch)
+                    let end = self.local_slot(end)
+                    self.load_word(self.parts.len, end)
+                    self.asm.sub(self.parts.len, self.parts.index)
+                    ty = range_ty(program, ty)
+                },
+            }
+        }
+        (mem: mem, ty: ty)
+    }
+
+    /// The address `scratch` holds of the value of the type `elem` at the position a local
+    /// holds, `index` after, of the array or the slice at `mem`.
+    fn advance(
+        self: &mut Self,
+        mem: Mem,
+        position: Id[Local],
+        elem: Id[TyKind],
+        scratch: Reg,
+    ) -> Mem {
+        let position = self.local_slot(position)
+        self.load_word(self.parts.index, position)
+        self.asm.address(scratch, mem)
+        let stride = stride(self.program, elem)
+        self.asm.step(Step.Forward, scratch, self.parts.index, stride)
+        Mem(base: scratch, offset: 0)
+    }
+
+    /// The slot of a local that is no parameter: an index's position.
+    fn local_slot(self: &Self, local: Id[Local]) -> Mem {
+        match self.frame.home(local) {
+            Home.Direct(at) => self.slot(at),
+            Home.Indirect(at: _) => {
+                panic("a position is a local of its own, which is no parameter")
+            },
+        }
+    }
+
+    /// The load that fills a register with a scalar from its slot, extended as its type
+    /// says.
+    fn load_scalar(self: &mut Self, scalar: Scalar, rt: Reg, mem: Mem) {
+        let extension = match scalar {
+            Scalar.Unit => return,
+            Scalar.Int(ty) => Extension.of(ty),
+            Scalar.Bool | Scalar.Char | Scalar.Float(ty: _) | Scalar.Pointer => Extension.Zero,
+        }
+        self.asm.load(Width.of(scalar.size()), extension, rt, mem)
+    }
+
+    fn store_scalar(self: &mut Self, scalar: Scalar, rt: Reg, mem: Mem) {
+        if scalar != Scalar.Unit {
+            self.asm.store(Width.of(scalar.size()), rt, mem)
+        }
+    }
+
+    /// `rt` holds an operand that is a scalar, which is returned.
+    fn operand(self: &mut Self, operand: Operand, rt: Reg) -> Scalar {
+        match operand {
+            Operand.Const(value) => {
+                let value = self.program.value(value)
+                let scalar = scalar_of(value)
+                if scalar != Scalar.Unit {
+                    self.asm.mov_imm(rt, bits_of(value))
+                }
+                scalar
+            },
+            Operand.Global(global: _) => { panic("a comptime value of bytes fits no register") },
+            Operand.Copy(value: place) | Operand.Move(value: place) => {
+                let (mem, ty) = self.place(place, self.parts.from)
+                let scalar = scalar_repr(self.program, ty)
+                self.load_scalar(scalar, rt, mem)
+                scalar
+            },
+        }
+    }
+
+    /// `first_reg` and `second_reg` hold the two scalars of an operand that is a pair, and are
+    /// returned with what each holds.
+    fn pair(self: &mut Self, operand: Operand, first_reg: Reg, second_reg: Reg) -> InRegs {
+        match operand {
+            Operand.Const(value) => {
+                let text = match self.program.value(value) {
+                    Value.Text(value) => value,
+                    _ => { panic("a pair that is a constant is a string literal's `&Str`") },
+                }
+                let text = self.names.text(self.program, text)
+                self.asm.address_of(first_reg, text.name)
+                self.asm.mov_imm(second_reg, text.len)
+                InRegs(
+                    first: Scalar.Pointer,
+                    first_reg: first_reg,
+                    second: USIZE,
+                    second_reg: second_reg,
+                )
+            },
+            Operand.Global(global: _) => { panic("a comptime value of bytes is no pair") },
+            Operand.Copy(value: place) | Operand.Move(value: place) => {
+                let (mem, ty) = self.place(place, self.parts.from)
+                let (first, second) = match repr(self.program, ty) {
+                    Repr.Pair(first, second) => (first: first, second: second),
+                    _ => { panic("the operand is a pair") },
+                }
+                self.load_scalar(first, first_reg, mem)
+                self.load_scalar(second, second_reg, second_of(mem))
+                InRegs(first: first, first_reg: first_reg, second: second, second_reg: second_reg)
+            },
+        }
+    }
+
+    /// Stores a pair the registers hold.
+    fn store_pair(self: &mut Self, regs: InRegs, to: Mem) {
+        self.store_scalar(regs.first, regs.first_reg, to)
+        self.store_scalar(regs.second, regs.second_reg, second_of(to))
+    }
+
+    /// Stores a reference of two words as `lhs` and `rhs` hold it, where it is and its number of
+    /// values or its table, to a place.
+    fn store_fat(self: &mut Self, place: Place) {
+        let to = self.place(place, self.parts.to).mem
+        self.store_pair(
+            InRegs(
+                first: Scalar.Pointer,
+                first_reg: self.parts.lhs,
+                second: USIZE,
+                second_reg: self.parts.rhs,
+            ),
+            to,
+        )
+    }
+
+    /// `from` holds the address of an operand that is a struct.
+    fn operand_address(self: &mut Self, operand: Operand) {
+        let from = self.parts.from
+        match operand {
+            Operand.Const(value: _) => { panic("a struct is no constant") },
+            Operand.Global(global) => {
+                let datum = self.names.name(Name.Global(id: global))
+                self.asm.address_of(from, datum)
+            },
+            Operand.Copy(value: place) | Operand.Move(value: place) => {
+                let mem = self.place(place, from).mem
+                self.asm.address(from, mem)
+            },
+        }
+    }
+
+    /// Writes an operand of the type `ty` to a place, `inside` bytes into it.
+    fn write(self: &mut Self, place: Place, inside: u64, ty: Id[TyKind], operand: Operand) {
+        match repr(self.program, ty) {
+            Repr.Scalar(value: scalar) => {
+                self.operand(operand, self.parts.lhs).drop()
+                let to = self.inside(place, inside)
+                self.store_scalar(scalar, self.parts.lhs, to)
+            },
+            Repr.Pair(first: _, second: _) => {
+                let regs = self.pair(operand, self.parts.lhs, self.parts.rhs)
+                let to = self.inside(place, inside)
+                self.store_pair(regs, to)
+            },
+            Repr.Aggregate => {
+                self.operand_address(operand)
+                let to = self.inside(place, inside)
+                self.asm.address(self.parts.to, to)
+                self.asm.copy(layout_of(self.program, ty).size)
+            },
+        }
+    }
+
+    /// The address to write to that is `inside` bytes into a place: inside the value, whose
+    /// size is bounded.
+    fn inside(self: &mut Self, place: Place, inside: u64) -> Mem {
+        let mem = self.place(place, self.parts.to).mem
+        Mem(base: mem.base, offset: mem.offset + inside)
+    }
+
+    fn assign(self: &mut Self, place: Place, value: Rvalue, node: NodeId) {
+        let program = self.program
+        let mir = self.mir
+        let lhs = self.parts.lhs
+        let rhs = self.parts.rhs
+        let scalar = match value {
+            Rvalue.Use(value: operand) => {
+                self.write(place, 0, mir.place_ty(program, place), operand)
+                return
+            },
+            Rvalue.Aggregate(ty, fields) => {
+                let operands = mir.operands(fields)
+                for nth in 0..operands.len() {
+                    let field = field_slot(program, ty, nth)
+                    self.write(place, field.offset, field.ty, operands[nth])
+                }
+                return
+            },
+            // The tag, then the variant's fields: the bytes of the others stay as they were.
+            Rvalue.Variant(ty, variant, fields) => {
+                self.asm.mov_imm(lhs, u64.from(variant))
+                let to = self.place(place, self.parts.to).mem
+                self.store_scalar(Scalar.Int(ty: tag(program, ty)), lhs, to)
+                let operands = mir.operands(fields)
+                for nth in 0..operands.len() {
+                    let field = variant_field_slot(program, ty, variant, nth)
+                    self.write(place, field.offset, field.ty, operands[nth])
+                }
+                return
+            },
+            Rvalue.Discriminant(value: of) => {
+                let (mem: from, ty) = self.place(of, self.parts.from)
+                let tag = Scalar.Int(ty: tag(program, ty))
+                self.load_scalar(tag, lhs, from)
+                tag
+            },
+            Rvalue.Binary(op, lhs: first, rhs: second) => {
+                let scalar = self.operand(first, lhs)
+                self.operand(second, rhs).drop()
+                self.asm.binary(op, scalar, self.buffers.checks.at(node))
+                if op.is_comparison() { Scalar.Bool } else { scalar }
+            },
+            Rvalue.Unary(op, operand) => {
+                let scalar = self.operand(operand, lhs)
+                self.asm.unary(op, scalar, self.buffers.checks.at(node))
+                scalar
+            },
+            Rvalue.Convert(conversion, operand, to) => {
+                let from = ConvertTy.of(self.operand(operand, lhs)) else {
+                    panic("a conversion takes a number or a `char`, as it is checked")
+                }
+                self.convert(conversion, from, to, node)
+            },
+            Rvalue.Ref(place: lent, borrow: _) => {
+                let mem = self.place(lent, self.parts.from).mem
+                self.asm.address(lhs, mem)
+                if is_pair(program, mir.place_ty(program, place)) {
+                    // Its number of values after where it is.
+                    self.asm.mov(rhs, self.parts.len)
+                    self.store_fat(place)
+                    return
+                }
+                Scalar.Pointer
+            },
+            Rvalue.Len(value: of) => {
+                if let len = array_len(program, mir.place_ty(program, of)) {
+                    self.asm.mov_imm(lhs, len)
+                } else {
+                    self.place(of, self.parts.from).drop()
+                    self.asm.mov(lhs, self.parts.len)
+                }
+                USIZE
+            },
+            Rvalue.Erase(operand, ty) => {
+                let pointee = self.pointee_of(operand)
+                let table = self.names.name(Name.Table(id: vtable(program, pointee, ty)))
+                self.operand(operand, lhs).drop()
+                self.asm.address_of(rhs, table)
+                self.store_fat(place)
+                return
+            },
+            // Where the closure is, and its table.
+            Rvalue.Own(place: closure, ty) => {
+                let closure_ty = mir.place_ty(program, closure)
+                let table = self.names.name(Name.Table(id: vtable(program, closure_ty, ty)))
+                let mem = self.place(closure, self.parts.from).mem
+                self.asm.address(lhs, mem)
+                self.asm.address_of(rhs, table)
+                self.store_fat(place)
+                return
+            },
+            Rvalue.Pointer(value: operand) |
+            Rvalue.Cast(value: operand) |
+            Rvalue.FromAddress(value: operand) => {
+                let ty = mir.place_ty(program, place)
+                if is_pair(program, ty) {
+                    self.write(place, 0, ty, operand)
+                    return
+                }
+                self.first_word(operand)
+            },
+            Rvalue.Parts(pointer, len) => {
+                self.operand(pointer, lhs).drop()
+                self.operand(len, rhs).drop()
+                self.store_fat(place)
+                return
+            },
+            // A pointer is its address.
+            Rvalue.Address(value: operand) => {
+                self.operand(operand, lhs).drop()
+                USIZE
+            },
+            // The bytes between them, a whole number of values, divided by a value's.
+            Rvalue.Distance(pointer, origin) => {
+                let stride = stride(program, self.pointee_of(pointer))
+                self.operand(pointer, lhs).drop()
+                self.operand(origin, rhs).drop()
+                self.asm.distance(stride)
+                Scalar.Int(ty: IntType.Isize)
+            },
+            // Moved by its count of values.
+            Rvalue.Offset(step, pointer, count) => {
+                let stride = stride(program, self.pointee_of(pointer))
+                self.operand(pointer, lhs).drop()
+                self.operand(count, rhs).drop()
+                self.asm.step(step, lhs, rhs, stride)
+                Scalar.Pointer
+            },
+            Rvalue.MeasureOf(measure, pointer, ty) => {
+                let second = self.pair(pointer, lhs, rhs).second_reg
+                match second_word(program, ty) {
+                    SecondWord.Count(layout: elem) => match measure {
+                        Measure.Size => self.asm.multiple(second, elem.size),
+                        Measure.Align => self.asm.mov_imm(lhs, elem.align),
+                    },
+                    SecondWord.Table => {
+                        let offset = match measure {
+                            Measure.Size => TABLE_SIZE,
+                            Measure.Align => TABLE_ALIGN,
+                        }
+                        self.load_scalar(USIZE, lhs, Mem(base: second, offset: offset))
+                    },
+                }
+                USIZE
+            },
+            Rvalue.Measure(measure, ty) => {
+                let layout = layout_of(program, ty)
+                self.asm.mov_imm(lhs, match measure {
+                    Measure.Size => layout.size,
+                    Measure.Align => layout.align,
+                })
+                USIZE
+            },
+            Rvalue.Unsize(value: reference) => {
+                let len = array_len(program, self.pointee_of(reference)) else {
+                    panic("an array states its number of values")
+                }
+                self.operand(reference, lhs).drop()
+                self.asm.mov_imm(rhs, len)
+                self.store_fat(place)
+                return
+            },
+        }
+        let to = self.place(place, self.parts.to).mem
+        self.store_scalar(scalar, lhs, to)
+    }
+
+    /// What an operand that is a reference or a pointer points to.
+    fn pointee_of(self: &Self, operand: Operand) -> Id[TyKind] {
+        match operand {
+            Operand.Copy(value: place) | Operand.Move(value: place) => self.program.pointee(
+                self.mir.place_ty(self.program, place),
+            ),
+            Operand.Const(value: _) | Operand.Global(global: _) => {
+                panic("a reference that is read is no constant")
+            },
+        }
+    }
+
+    /// `lhs` holds an operand of one word, or the first of a reference of two.
+    fn first_word(self: &mut Self, operand: Operand) -> Scalar {
+        match operand {
+            Operand.Copy(value: from) | Operand.Move(value: from) => {
+                if is_pair(self.program, self.mir.place_ty(self.program, from)) {
+                    let mem = self.place(from, self.parts.from).mem
+                    self.load_scalar(Scalar.Pointer, self.parts.lhs, mem)
+                    return Scalar.Pointer
+                }
+            },
+            Operand.Const(value: _) | Operand.Global(global: _) => { },
+        }
+        self.operand(operand, self.parts.lhs)
+    }
+
+    /// `lhs = lhs` of the type `from` as one of `to`, or whether it fits, as
+    /// `conversion` says: the result as it is held.
+    fn convert(
+        self: &mut Self,
+        conversion: Conversion,
+        from: ConvertTy,
+        to: ConvertTy,
+        node: NodeId,
+    ) -> Scalar {
+        let lhs = self.parts.lhs
+        let from = from.number()
+        let is_checked = to == ConvertTy.Char || match (from: from, to: to.number()) {
+            (from: NumberType.Int(ty: from), to: NumberType.Int(ty: to)) => !holds(to, from),
+            (from: NumberType.Float(ty: _), to: NumberType.Int(ty: _)) => true,
+            (to: NumberType.Float(ty: _), from: _) => false,
+        }
+        match conversion {
+            Conversion.Fits => {
+                if !is_checked {
+                    self.asm.mov_imm(lhs, 1)
+                    return Scalar.Bool
+                }
+                let unfit = self.asm.code_mut().label()
+                let done = self.asm.code_mut().label()
+                self.asm.fits(from, to, unfit)
+                self.asm.mov_imm(lhs, 1)
+                self.asm.branch(done)
+                self.asm.code_mut().bind(unfit)
+                self.asm.mov_imm(lhs, 0)
+                self.asm.code_mut().bind(done)
+                return Scalar.Bool
+            },
+            Conversion.Exact => {
+                if is_checked {
+                    let kind = match to {
+                        ConvertTy.Char => PanicKind.NotChar,
+                        ConvertTy.Number(ty: _) => PanicKind.Overflow,
+                    }
+                    let unfit = self.buffers.checks.at(node).label(self.asm.code_mut(), kind)
+                    self.asm.fits(from, to, unfit)
+                }
+            },
+            Conversion.Wrapping => { },
+        }
+        let to = match to {
+            ConvertTy.Number(ty) => ty,
+            ConvertTy.Char => return Scalar.Char,
+        }
+        match (from: from, to: to) {
+            (from: NumberType.Int(ty: _), to: NumberType.Int(ty: to)) => {
+                // A number that fits is held as `to` holds it already; one that wraps keeps
+                // the low bits.
+                if conversion == Conversion.Wrapping && to.bits() < 64 {
+                    self.asm.extend(to, lhs)
+                }
+                Scalar.Int(ty: to)
+            },
+            (from: NumberType.Int(ty: from), to: NumberType.Float(ty: to)) => {
+                self.asm.int_to_float(from, to)
+                Scalar.Float(ty: to)
+            },
+            (from: NumberType.Float(ty: from), to: NumberType.Int(ty: to)) => {
+                self.asm.float_to_int(from, to)
+                Scalar.Int(ty: to)
+            },
+            (from: NumberType.Float(ty: from), to: NumberType.Float(ty: to)) => {
+                if from != to {
+                    self.asm.float_to_float(from, to)
+                }
+                Scalar.Float(ty: to)
+            },
+        }
+    }
+
+    /// The end of a block, written at `node`.
+    fn terminator(
+        self: &mut Self,
+        terminator: Terminator,
+        node: NodeId,
+    ) -> Result[(), CodegenError] {
+        match terminator {
+            // A drop that is left ends a value whose type has nothing to run.
+            Terminator.Goto(block) | Terminator.Drop(next: block, place: _) => self.goto(block),
+            Terminator.Switch(value, cases, otherwise) => {
+                self.operand(value, self.parts.lhs).drop()
+                for case in self.mir.cases(cases) {
+                    let target = self.block(case.target)
+                    self.asm.branch_if_equal(case.value, target)
+                }
+                self.goto(otherwise)
+            },
+            Terminator.Call(callee, args, dest, next) => {
+                self.call_any(callee, self.mir.operands(args), dest)?
+                self.goto(next)
+            },
+            Terminator.Assert(cond, kind, next) => {
+                self.operand(cond, self.parts.lhs).drop()
+                let failed = self.buffers.checks.at(node).label(self.asm.code_mut(), kind)
+                self.asm.branch_if_zero(failed)
+                self.goto(next)
+            },
+            Terminator.Return => self.returned(),
+        }
+        Ok(())
+    }
+
+    /// The result where the caller asked for it, and the caller goes on.
+    fn returned(self: &mut Self) {
+        let ty = self.mir.locals[RESULT].ty
+        let at = self.local_slot(RESULT)
+        match repr(self.program, ty) {
+            Repr.Scalar(value: Scalar.Float(ty: float)) => {
+                self.load_scalar(Scalar.Float(ty: float), self.parts.lhs, at)
+                self.asm.float_to_result(float)
+            },
+            Repr.Scalar(value: scalar) => self.load_scalar(scalar, self.parts.result, at),
+            Repr.Pair(first, second) => {
+                self.load_scalar(first, self.parts.result, at)
+                self.load_scalar(second, self.parts.result_second, second_of(at))
+            },
+            Repr.Aggregate => {
+                // When nothing more reads this frame.
+                let to = self.frame.result else { panic("a struct is returned to an address") }
+                self.asm.address(self.parts.from, at)
+                let to = self.slot(to)
+                self.load_word(self.parts.to, to)
+                self.asm.copy(layout_of(self.program, ty).size)
+            },
+        }
+        self.asm.leave()
+    }
+
+    /// A call of a function, or of what the compiler supplies in place of one.
+    fn call_any(
+        self: &mut Self,
+        callee: Callee,
+        args: &[Operand],
+        dest: Place,
+    ) -> Result[(), CodegenError] {
+        let program = self.program
+        let called = match callee {
+            Callee.Instance(value) => value,
+            _ => return self.call(callee, args, dest),
+        }
+        match program.intrinsic_of(called) {
+            Some(Intrinsic.Syscall) => return self.syscall(args, dest, None),
+            Some(Intrinsic.Clone) => {
+                let run = runtime(program, called, Intrinsic.Clone)?
+                return self.syscall(args, dest, Some(run))
+            },
+            Some(Intrinsic.ThreadEntry) => {
+                let run = runtime(program, called, Intrinsic.ThreadEntry)?
+                return self.thread_entry(dest, run)
+            },
+            Some(Intrinsic.StartData) => {
+                self.start_data(dest)
+                return Ok(())
+            },
+            Some(Intrinsic.AtomicLoad) => {
+                self.operand(args[0], self.parts.to).drop()
+                self.asm.atomic_load()
+                self.store_atomic(dest)
+                return Ok(())
+            },
+            Some(Intrinsic.AtomicStore) => {
+                self.operand(args[0], self.parts.to).drop()
+                self.operand(args[1], self.parts.lhs).drop()
+                self.asm.atomic_store()
+                return Ok(())
+            },
+            Some(Intrinsic.AtomicCompareSwap) => {
+                self.operand(args[0], self.parts.to).drop()
+                self.operand(args[1], self.parts.lhs).drop()
+                self.operand(args[2], self.parts.rhs).drop()
+                self.asm.atomic_compare_swap()
+                self.store_atomic(dest)
+                return Ok(())
+            },
+            _ => { },
+        }
+        self.call(callee, args, dest)
+    }
+
+    /// Stores what an atomic operation read, which `lhs` holds.
+    fn store_atomic(self: &mut Self, dest: Place) {
+        let (mem: to, ty) = self.place(dest, self.parts.to)
+        self.store_scalar(scalar_repr(self.program, ty), self.parts.lhs, to)
+    }
+
+    /// `start_data`: where the words are that the program's start wrote.
+    fn start_data(self: &mut Self, dest: Place) {
+        let words = self.names.name(Name.StartData)
+        self.asm.address_of(self.parts.result, words)
+        let to = self.place(dest, self.parts.to).mem
+        self.store_scalar(Scalar.Pointer, self.parts.result, to)
+    }
+
+    /// `thread_entry`: where a thread starts that runs `run`.
+    fn thread_entry(self: &mut Self, dest: Place, run: Id[Instance]) -> Result[(), CodegenError] {
+        if self.system == System.Linux {
+            fail CodegenError.NoThreadEntry(caller: self.instance)
+        }
+        let entry = self.names.function(Item.ThreadEntry(runtime: run))
+        self.asm.address_of(self.parts.lhs, entry)
+        let to = self.place(dest, self.parts.to).mem
+        self.store_scalar(USIZE, self.parts.lhs, to)
+        Ok(())
+    }
+
+    /// A system call of Linux, whose result goes where `dest` is. The other systems are asked
+    /// through their libraries alone. A call that starts a thread runs `run` in it.
+    fn syscall(
+        self: &mut Self,
+        args: &[Operand],
+        dest: Place,
+        run: Option[Id[Instance]],
+    ) -> Result[(), CodegenError] {
+        if self.system != System.Linux {
+            fail CodegenError.NoSyscall(caller: self.instance)
+        }
+        // The number, then the words.
+        for nth in 1..args.len() {
+            self.operand(args[nth], self.parts.syscall_words[nth - 1]).drop()
+        }
+        self.operand(args[0], self.parts.syscall_number).drop()
+        self.asm.syscall()
+        if let run = run {
+            let run = self.names.function(Item.Instance(value: run))
+            self.asm.run_thread(run)
+        }
+        let to = self.place(dest, self.parts.to).mem
+        self.store_scalar(Scalar.Int(ty: IntType.Isize), self.parts.result, to)
+        Ok(())
+    }
+
+    /// A call: every argument where it travels, then the result where `dest` is.
+    fn call(
+        self: &mut Self,
+        callee: Callee,
+        args: &[Operand],
+        dest: Place,
+    ) -> Result[(), CodegenError] {
+        let program = self.program
+        mut is_extern = false
+        let parts = self.parts
+        mut convention = &parts.hype
+        let (target, types) = match callee {
+            Callee.Instance(value: callee) => {
+                is_extern = program.is_extern(callee)
+                let named = self.names.callee(program, callee, self.system)?
+                if named.is_import {
+                    convention = parts.external.as_ref() else {
+                        panic("an import is of a library that is linked")
+                    }
+                }
+                let target = Callable.Named(callee: named)
+                (target: target, types: program.signature_types(callee))
+            },
+            Callee.Virtual(params, ret, slot) => (
+                target: Callable.Slot(slot: slot),
+                types: (params: program.ty_list(params), ret: ret),
+            ),
+            Callee.Item(def: _, args: _) | Callee.Fn(fn_ty: _) => {
+                panic("a call of a body that runs is of its instance")
+            },
+        }
+        let (params, ret) = types
+        let variadic = args.len() - params.len()
+        self.buffers.arguments.assign(program, params, convention, variadic)
+        for nth in 0..args.len() {
+            // A function of a table is given the first word of the reference to the `dyn`, or
+            // of the `fn`: where its closure is, which it takes by reference or as its own copy.
+            let is_receiver = nth == 0 && match target {
+                Callable.Slot(slot: _) => true,
+                _ => false,
+            }
+            self.pass(convention, self.buffers.arguments.args[nth], args[nth], is_receiver)
+        }
+
+        let result = repr(program, ret)
+        if result == Repr.Aggregate {
+            // The callee writes the result there as it returns, when it reads nothing more.
+            let to = self.place(dest, self.parts.result_address).mem
+            self.asm.address(self.parts.result_address, to)
+        }
+        match target {
+            Callable.Named(callee) => if callee.is_import {
+                self.asm.call_import(callee.name)
+            } else {
+                self.asm.call(callee.name)
+            },
+            // The table's address, the second word of the first argument, then the distance
+            // in its slot to the function, added to it.
+            Callable.Slot(slot) => {
+                self.pair(args[0], self.parts.lhs, self.parts.table).drop()
+                self.asm.call_slot(u64.from(TABLE_SLOTS + slot * SLOT_SIZE))
+            },
+        }
+        self.take_result(result, dest, is_extern)
+        Ok(())
+    }
+
+    /// Puts one argument of a call where it travels.
+    fn pass(
+        self: &mut Self,
+        convention: &Convention,
+        passed: Passed,
+        operand: Operand,
+        is_receiver: bool,
+    ) {
+        let lhs = self.parts.lhs
+        match passed {
+            Passed.Nowhere => { },
+            Passed.Pair(first_loc, second_loc, first: _, second: _) => {
+                let first = reg_of(convention, first_loc, lhs)
+                let second = reg_of(convention, second_loc, self.parts.rhs)
+                self.pair(operand, first, second).drop()
+                self.pass_from(first, first_loc, Width.X)
+                self.pass_from(second, second_loc, Width.X)
+            },
+            Passed.Scalar(scalar, loc) => {
+                let value = reg_of(convention, loc, lhs)
+                if is_receiver {
+                    self.pair(operand, value, self.parts.table).drop()
+                } else {
+                    self.operand(operand, value).drop()
+                }
+                // A value on the stack takes its own bytes, which an external function's rule
+                // may pack.
+                self.pass_from(value, loc, Width.of(scalar.size()))
+            },
+            Passed.Variadic(loc) => {
+                let scalar = self.operand(operand, lhs)
+                match loc {
+                    ArgLoc.Integer(nth) => {
+                        self.asm.mov(convention.integers[nth], lhs)
+                        match scalar {
+                            Scalar.Float(ty) => self.asm.float_to_argument(nth, ty),
+                            _ => { },
+                        }
+                    },
+                    ArgLoc.Float(nth: _, ty: _) | ArgLoc.Stack(offset: _) => self.pass_from(
+                        lhs,
+                        loc,
+                        Width.of(scalar.size()),
+                    ),
+                }
+            },
+            Passed.Copied(copy_at, size, pointer) => {
+                let copy = self.slot(self.frame.copies + copy_at)
+                self.operand_address(operand)
+                self.asm.address(self.parts.to, copy)
+                self.asm.copy(size)
+                let value = reg_of(convention, pointer, lhs)
+                self.asm.address(value, copy)
+                self.pass_from(value, pointer, Width.X)
+            },
+        }
+    }
+
+    /// Moves a scalar `value` holds to where it travels, unless that is `value`.
+    fn pass_from(self: &mut Self, value: Reg, loc: ArgLoc, width: Width) {
+        match loc {
+            ArgLoc.Integer(nth: _) => { },
+            ArgLoc.Float(nth, ty) => self.asm.float_to_argument(nth, ty),
+            ArgLoc.Stack(offset) => {
+                let to = self.slot(offset)
+                self.asm.store(width, value, to)
+            },
+        }
+    }
+
+    /// Stores the result of a call to `dest`, which one returned in memory is in already.
+    fn take_result(self: &mut Self, result: Repr, dest: Place, is_extern: bool) {
+        let scalar = match result {
+            Repr.Scalar(value: Scalar.Unit) | Repr.Aggregate => return,
+            Repr.Scalar(value: scalar) => scalar,
+            Repr.Pair(first, second) => {
+                let to = self.place(dest, self.parts.to).mem
+                self.store_pair(
+                    InRegs(
+                        first: first,
+                        first_reg: self.parts.result,
+                        second: second,
+                        second_reg: self.parts.result_second,
+                    ),
+                    to,
+                )
+                return
+            },
+        }
+        let value = match scalar {
+            Scalar.Float(ty) => {
+                self.asm.float_from_result(ty)
+                self.parts.lhs
+            },
+            Scalar.Int(ty) => {
+                if is_extern && ty.bits() < 64 {
+                    // Foreign code leaves the bits above a result's type unspecified.
+                    self.asm.extend(ty, self.parts.result)
+                }
+                self.parts.result
+            },
+            _ => self.parts.result,
+        }
+        let to = self.place(dest, self.parts.to).mem
+        self.store_scalar(scalar, value, to)
+    }
+}
+
+/// The register a value is made in that travels at `loc`: the one it travels in, or `scratch`.
+fn reg_of(convention: &Convention, loc: ArgLoc, scratch: Reg) -> Reg {
+    match loc {
+        ArgLoc.Integer(nth) => convention.integers[nth],
+        ArgLoc.Float(nth: _, ty: _) | ArgLoc.Stack(offset: _) => scratch,
+    }
+}
+
+fn layout_of(program: &Program, ty: Id[TyKind]) -> Layout {
+    layout(program, ty) else { panic("a type of a checked body has its layout") }
+}
+
+/// Whether a value of a type is held as two scalars.
+fn is_pair(program: &Program, ty: Id[TyKind]) -> bool {
+    match repr(program, ty) {
+        Repr.Pair(first: _, second: _) => true,
+        Repr.Scalar(value: _) | Repr.Aggregate => false,
+    }
+}
+
+/// How a value held as a scalar is.
+fn scalar_repr(program: &Program, ty: Id[TyKind]) -> Scalar {
+    match repr(program, ty) {
+        Repr.Scalar(value) => value,
+        Repr.Pair(first: _, second: _) | Repr.Aggregate => {
+            panic("a pair or a struct is no operand of an operation")
+        },
+    }
+}

@@ -1,0 +1,17 @@
+use id.Id
+use id.Run
+use node.NodeId
+use std.cmp.Eq
+use std.marker.Copy
+
+/// A variant of an enum.
+@derive(Eq)
+@derive(Copy)
+pub struct Variant {
+    pub name: Id[Str],
+    /// Its run of the program's fields, in the order declared: none for one written with no
+    /// fields.
+    pub fields: Run,
+    /// Its declaration, in the tree of the enum's file.
+    pub node: NodeId,
+}

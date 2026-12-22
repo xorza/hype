@@ -30,6 +30,21 @@ impl[@must_close T] Option[T] {
     pub fn is_none(self: &Self) -> bool {
         !self.is_some()
     }
+
+    /// The value lent, where there is one.
+    pub fn as_ref(self: &Self) -> Option[&T] {
+        match self {
+            Some(value) => Some(value),
+            None => None,
+        }
+    }
+
+    pub fn as_mut(self: &mut Self) -> Option[&mut T] {
+        match self {
+            Some(value) => Some(value),
+            None => None,
+        }
+    }
 }
 
 impl[T] Option[T] {

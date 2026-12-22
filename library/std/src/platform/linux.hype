@@ -7,15 +7,21 @@ use platform.atomic.atomic_compare_swap
 use platform.atomic.atomic_load
 use platform.atomic.atomic_store
 use platform.atomic.atomic_swap
+use platform.buffer.SIZE
+use platform.buffer.new_buffer
 use platform.posix
 use ptr.from_address
 use target.Arch
 use target.target
 
+comptime MKDIRAT = number(34, 258)
+comptime UNLINKAT = number(35, 263)
 comptime OPENAT = number(56, 257)
 comptime CLOSE = number(57, 3)
+comptime GETDENTS64 = number(61, 217)
 comptime READ = number(63, 0)
 comptime WRITE = number(64, 1)
+comptime READLINKAT = number(78, 267)
 comptime FUTEX = number(98, 202)
 comptime SCHED_GETAFFINITY = number(123, 204)
 comptime GETTID = number(178, 186)
@@ -42,8 +48,14 @@ comptime O_TRUNC = 0x200_usize
 comptime O_APPEND = 0x400_usize
 /// A program this one starts does not get the file.
 comptime O_CLOEXEC = 0x80000_usize
+/// Of a folder alone.
+comptime O_DIRECTORY = number(0x4000, 0x10000)
+/// To be named alone, which takes no right to read it.
+comptime O_PATH = 0x200000_usize
 /// Whom a new file is read and written by: everyone, less what the user's mask takes away.
 comptime MODE = 0o666_usize
+/// The same, who may run it too, or go into a folder.
+comptime MODE_RUN = 0o777_usize
 comptime CLOCK_MONOTONIC = 1_usize
 
 /// Of `linux/futex.h`, each with `FUTEX_PRIVATE_FLAG`: no other process waits.
@@ -82,15 +94,99 @@ pub unsafe fn unmap(pointer: *mut u8, size: usize) {
 }
 
 pub fn open(path: &Str, mode: OpenMode) -> Result[i32, IoError] {
-    let path = posix.ended(path)
-    let flags = match mode {
-        OpenMode.Read => O_CLOEXEC,
-        OpenMode.Write => O_CLOEXEC | O_WRONLY | O_CREAT | O_TRUNC,
-        OpenMode.Append => O_CLOEXEC | O_WRONLY | O_CREAT | O_APPEND,
+    match mode {
+        OpenMode.Read => open_by(path, 0, MODE),
+        OpenMode.Write => open_by(path, O_WRONLY | O_CREAT | O_TRUNC, MODE),
+        OpenMode.Append => open_by(path, O_WRONLY | O_CREAT | O_APPEND, MODE),
+        OpenMode.WriteProgram => open_by(path, O_WRONLY | O_CREAT | O_TRUNC, MODE_RUN),
     }
+}
+
+fn open_by(path: &Str, flags: usize, mode: usize) -> Result[i32, IoError] {
+    Ok(i32.from(at_path(OPENAT, path, flags | O_CLOEXEC, mode, 0)?))
+}
+
+/// The call `number`, given a path and what follows it.
+fn at_path(number: usize, path: &Str, a: usize, b: usize, c: usize) -> Result[usize, IoError] {
     let folder = usize.wrapping_from(AT_FDCWD)
+    let path = posix.ended(path)
     let path = path.as_slice().as_ptr().address()
-    Ok(i32.from(result(unsafe { syscall(OPENAT, folder, path, flags, MODE, 0, 0) })?))
+    result(unsafe { syscall(number, folder, path, a, b, c, 0) })
+}
+
+pub fn is_folder(path: &Str) -> Result[bool, IoError] {
+    match open_by(path, O_PATH | O_DIRECTORY, 0) {
+        Ok(folder) => {
+            close(folder)
+            Ok(true)
+        },
+        Err(error) => if error == IoError.NotAFolder {
+            // The path is a file's, or goes through one.
+            close(open_by(path, O_PATH, 0)?)
+            Ok(false)
+        } else {
+            Err(error)
+        },
+    }
+}
+
+pub fn list(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {
+    let folder = open_by(path, O_DIRECTORY, 0)?
+    defer close(folder)
+    mut buffer = new_buffer()
+    loop {
+        let start = buffer.as_mut_slice().as_mut_ptr().address()
+        let len = result(unsafe { syscall(GETDENTS64, usize.from(folder), start, SIZE, 0, 0, 0) })?
+        if len == 0 {
+            break
+        }
+        // Each a `linux_dirent64`: 16 bytes of two numbers, two of its length, one of its kind, and
+        // the name.
+        mut at = 0_usize
+        while at < len {
+            give(posix.text_in(&buffer, at + 19))
+            let bytes = buffer.as_slice()
+            at += usize.from(bytes[at + 16]) + usize.from(bytes[at + 17]) * 256
+        }
+    }
+    Ok(())
+}
+
+pub fn make_folder(path: &Str) -> Result[(), IoError] {
+    at_path(MKDIRAT, path, MODE_RUN, 0, 0)?.drop()
+}
+
+pub fn remove(path: &Str) -> Result[(), IoError] {
+    at_path(UNLINKAT, path, 0, 0, 0)?.drop()
+}
+
+/// The kernel says where an open file is by a link in `/proc`.
+pub fn real_path(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {
+    let file = open_by(path, O_PATH, 0)?
+    defer close(file)
+    // The digits of its number, from the last.
+    mut link = posix.ended("/proc/self/fd/0000000000")
+    mut left = file
+    mut digits = 1_usize
+    while left >= 10 {
+        left /= 10
+        digits += 1
+    }
+    left = file
+    for nth in 0..digits {
+        link.as_mut_slice()[14 + digits - 1 - nth] = u8.from(0x30 + left % 10)
+        left /= 10
+    }
+    let link = unsafe { Str.from_bytes_unchecked(&link.as_slice()[0..14 + digits]) }
+    mut buffer = new_buffer()
+    let start = buffer.as_mut_slice().as_mut_ptr().address()
+    let len = at_path(READLINKAT, link, start, SIZE, 0)?
+    // What does not fit is cut off with no word.
+    if len == SIZE {
+        return Err(IoError.InvalidPath)
+    }
+    give(&buffer.as_slice()[0..len])
+    Ok(())
 }
 
 pub fn read(file: i32, into: &mut [u8]) -> Result[usize, IoError] {

@@ -1,0 +1,38 @@
+use std.panic.assert
+
+/// The hash of a name, one for all cases of its letters, as each table of a PDB takes it:
+/// LLVM's [`hashStringV1`](https://github.com/llvm/llvm-project/blob/main/llvm/lib/DebugInfo/PDB/Native/Hash.cpp).
+pub fn hash(name: &[u8]) -> u32 {
+    mut hash = 0_u32
+    mut at = 0_usize
+    // Whole words, then half of one, then the last byte.
+    for size in &[4_usize, 2, 1] {
+        while name.len() - at >= *size {
+            mut part = 0_u32
+            for nth in 0..*size {
+                part |= u32.from(name[at + nth]) << 8 * u32.from(nth)
+            }
+            hash ^= part
+            at += *size
+        }
+    }
+    hash |= 0x2020_2020
+    hash ^= hash >> 11
+    hash ^ hash >> 16
+}
+
+fn of(name: &Str) -> u32 {
+    hash(name.as_bytes())
+}
+
+@test
+fn a_name_is_hashed_by_its_words() {
+    // `ab`: 0x6261 | 0x2020_2020 = 0x2020_6261, ^ >> 11 (0x0004_040c) = 0x2024_666d,
+    // ^ >> 16 (0x2024) = 0x2024_4649.
+    assert(of("ab") == 0x2024_4649)
+    assert(of("AB") == of("ab"))
+    // Two equal words are nothing, and what remains is a half and a byte.
+    assert(of("mainmainab") == of("ab"))
+    assert(of("mainmainabc") != of("ab"))
+    assert(of("") == of(" "))
+}

@@ -1,0 +1,63 @@
+use std.alloc.Heap
+use std.cmp.Eq
+use std.iter.Iterator
+use std.marker.Copy
+use std.panic.assert
+use std.vec.Vec
+
+/// Where the code of a function was written: the start of each run of it, and the place in the
+/// function's file.
+pub struct Rows {
+    /// The first is the function's own, whose code makes the frame, and the second where its
+    /// body begins. None for a function no source file holds.
+    pub list: Vec[CodeRow],
+}
+
+@derive(Copy)
+@derive(Eq)
+pub struct CodeRow {
+    /// In bytes from the function's start.
+    pub at: usize,
+    /// In bytes from the file's.
+    pub source: usize,
+}
+
+impl Rows {
+    pub fn new(heap: Heap) -> Self {
+        Rows(list: Vec.new(heap))
+    }
+
+    /// The code from `at` on, up to the next row, was written at `source`.
+    pub fn push(self: &mut Self, at: usize, source: usize) {
+        // A step with no code gives its place to the next one.
+        if (if let last = self.list.last() { last.at == at } else { false }) {
+            self.list.pop().drop()
+        }
+        let goes_on = if let last = self.list.last() { last.source == source } else { false }
+        // The body begins a row of its own, wherever it is written.
+        if self.list.len() < 2 || !goes_on {
+            self.list.push(CodeRow(at: at, source: source))
+        }
+    }
+}
+
+@test
+fn a_row_begins_where_the_place_changes(heap: Heap) {
+    mut rows = Rows.new(heap)
+    // The function at 5, its body at 5 too; a step at 9 with no code before one at 7; one
+    // at 7 again; and a step at 9 with no code before another at 7.
+    let pushed = [
+        CodeRow(at: 0, source: 5),
+        CodeRow(at: 8, source: 5),
+        CodeRow(at: 12, source: 9),
+        CodeRow(at: 12, source: 7),
+        CodeRow(at: 16, source: 7),
+        CodeRow(at: 20, source: 9),
+        CodeRow(at: 20, source: 7),
+    ]
+    for row in &pushed {
+        rows.push(row.at, row.source)
+    }
+    let list = [CodeRow(at: 0, source: 5), CodeRow(at: 8, source: 5), CodeRow(at: 12, source: 7)]
+    assert(rows.list.as_slice() == list.as_slice())
+}

@@ -1,0 +1,96 @@
+//- package
+name = "corpus.folders"
+dependencies = (std: (path: "../library/std"))
+//- main
+// Folders over the system, from the folder above the package: made, listed in order, told from files,
+// and where they really are. What is wrong is the same error on every system.
+use std.alloc.Heap
+use std.fs.File
+use std.fs.Fs
+use std.fs.OpenMode
+use std.fs.make_folders
+use std.io_error.IoError
+use std.out.Out
+use std.out.print
+use std.path
+use std.string.String
+
+fn say(done: Result[(), IoError]) uses impl Out {
+    match done {
+        Ok(_) => print("done"),
+        Err(e) => print(e),
+    }
+}
+
+fn say_folder(path: &Str) uses impl Fs, impl Out {
+    match Fs.is_folder(path) {
+        Ok(is_folder) => print(is_folder),
+        Err(e) => print(e),
+    }
+}
+
+fn say_list(heap: Heap, path: &Str) uses impl Fs, impl Out {
+    mut line = String.new(heap)
+    match Fs.list(heap, path) {
+        Ok(names) => for name in &names {
+            line.append(name)
+            line.append(" ")
+        },
+        Err(e) => line.append(e),
+    }
+    print(line.move())
+}
+
+fn touch(path: &Str, mode: OpenMode) -> Result[(), IoError] uses impl Fs {
+    let f = File.open(path, mode)?
+    defer f.close()
+    f.write("x".as_bytes())
+}
+
+fn main(heap: Heap) -> Result[(), IoError] uses impl Fs, impl Out {
+    say(Fs.make_folder("folders/a"))
+    say(Fs.make_folder("folders/a"))
+    // The one above is not there.
+    say(Fs.make_folder("folders/b/c"))
+    say(make_folders("folders/b/c/d"))
+    say(make_folders("folders/b/c/d"))
+    touch("folders/a/z.txt", OpenMode.Write)?
+    touch("folders/a/B", OpenMode.WriteProgram)?
+    Fs.make_folder("folders/a/м")?
+    say_list(heap, "folders/a")
+    say_list(heap, "folders/b/c/d")
+    say_list(heap, "folders/none")
+    say_list(heap, "folders/a/B")
+    // More than one read of a folder gives.
+    for n in 100..300_i64 {
+        let name = String.from(heap, "folders/b/a name to fill a buffer with, the ${n}th")
+        touch(name.as_str(), OpenMode.Write)?
+    }
+    let many = Fs.list(heap, "folders/b")?
+    print("${many.len()}, ${many[0]}, ${many[199]}, ${many[200]}")
+
+    say_folder("folders/a")
+    say_folder("folders/a/B")
+    say_folder("folders/none")
+    say_folder("folders/a/B/c")
+
+    say(Fs.make_folder("folders/a/B"))
+    say(make_folders("folders/a/B"))
+    say(make_folders("folders/a/B/c"))
+    say(Fs.remove("folders/a/B"))
+    say(Fs.remove("folders/a/B"))
+    say(Fs.remove("folders/a"))
+    say_list(heap, "folders/a")
+
+    let real = Fs.real_path(heap, "folders/b/../a/./")?
+    print(path.is_absolute(real.as_str()))
+    print(path.name(real.as_str()).unwrap_or("none"))
+    print(real == Fs.real_path(heap, "folders/a")?)
+    let file = Fs.real_path(heap, "folders/a/z.txt")?
+    print(path.parent(file.as_str()).unwrap_or("none") == real.as_str())
+    match Fs.real_path(heap, "folders/none") {
+        Ok(_) => print("there"),
+        Err(e) => print(e),
+    }
+    say(Fs.make_folder("folders/\0"))
+}

@@ -1,0 +1,346 @@
+//! Effects in a body: what each call of a function that uses one is passed for it, calls of an
+//! effect's operations, and `with`.
+
+use check.Checker
+use check.Expect
+use check.Obligation
+use check.call
+use check.call.arguments_alone
+use check.call.call_function
+use check.call.declared
+use check.call.forget_args
+use check.closure.capture
+use check.fit.is_same
+use check.fit.known
+use check.pattern.push_pat
+use check.statement.held
+use hir.Binding
+use hir.Borrow
+use hir.Expr
+use hir.Pat
+use hir.Role
+use id.Id
+use node.Mutability
+use node.NodeId
+use node.NodeList
+use node.Passing
+use node.Visibility
+use program.def.Def
+use program.def.DefKind
+use program.error.EffectCallee
+use program.error.EffectUser
+use program.error.FieldsOwner
+use program.error.SemaError
+use program.member_key.MemberKey
+use program.names.def_path
+use program.reported.Reported
+use program.ty.Arg
+use program.ty.TyKind
+use program.used_effect.UsedEffect
+use program.used_effect.effect_pair
+use resolve.effect_uses.effect_named
+use resolve.signatures.signature
+use resolve.types.reference
+use std.marker.Copy
+use std.panic.assert
+use std.panic.panic
+use std.string.String
+use token.TokenId
+
+/// An effect the code being checked may use, and the binding that holds what it passes for it:
+/// a `&` to the implementation, or its pair.
+@derive(Copy)
+pub struct InForce { effect_def: Id[Def], binding: Id[Binding] }
+
+/// Puts `effect` in force, with the implementation a binding of the type `ty`, new here, is
+/// passed. `token` is where an error would show the binding, which no name reaches.
+pub fn enter_effect(
+    checker: &mut Checker,
+    effect_def: Id[Def],
+    ty: Id[TyKind],
+    token: TokenId,
+) -> Id[Binding] {
+    let binding = hidden(checker, Role.Effect(def: effect_def), effect_def, ty, token)
+    checker.in_force.push(InForce(effect_def: effect_def, binding: binding))
+    binding
+}
+
+/// A binding no name in the source reaches, called as `effect` is where an error names it.
+fn hidden(
+    checker: &mut Checker,
+    role: Role,
+    effect_def: Id[Def],
+    ty: Id[TyKind],
+    token: TokenId,
+) -> Id[Binding] {
+    let binding = checker.bindings.push(
+        Binding(
+            name: checker.names.program.defs[effect_def].name,
+            ty: ty,
+            mutability: Mutability.Shared,
+            role: role,
+        ),
+    )
+    checker.binding_tokens.push(token)
+    binding
+}
+
+/// What a closure's field that holds `binding` is named: as the binding, and for an effect's
+/// its path, whose dot no binding's name has.
+pub fn capture_name(checker: &mut Checker, binding: Id[Binding]) -> Id[Str] {
+    let Binding(name, role, ty: _, mutability: _) = checker.bindings[binding]
+    match role {
+        Role.Named => name,
+        Role.Effect(def: effect_def) => {
+            let program = &mut *checker.names.program
+            let path = String.from(checker.heap, def_path(program, effect_def))
+            program.symbols.intern(path.as_str())
+        },
+        Role.Implementation(def: _) => panic("a closure holds what is passed for it"),
+    }
+}
+
+/// The binding that holds what the code being checked passes for `effect`, which `callee`,
+/// called at `node`, uses. Comptime code has none, whatever is around it.
+pub fn in_force(
+    checker: &mut Checker,
+    effect_def: Id[Def],
+    callee: EffectCallee,
+    node: NodeId,
+) -> Result[Id[Binding], Reported] {
+    let function = checker.function else { panic("a body is being checked") }
+    let user = match checker.names.program.defs[function].kind {
+        DefKind.Comptime => EffectUser.Comptime,
+        _ => EffectUser.Function(def: function),
+    }
+    let found = {
+        mut found = None
+        for back in 0..checker.in_force.len() {
+            let in_force = &checker.in_force[checker.in_force.len() - 1 - back]
+            if in_force.effect_def == effect_def {
+                found = Some(in_force)
+                break
+            }
+        }
+        found
+    }
+    match (user: user, found: found) {
+        (user: EffectUser.Function(def: _), found: Some(in_force)) => { return in_force.binding },
+        _ => { },
+    }
+    let at = checker.names.at(node)
+    Err(
+        checker.names.error(
+            SemaError.EffectUndeclared(effect_def: effect_def, callee: callee, user: user, at: at),
+        ),
+    )
+}
+
+/// What the code being checked passes for `effect`, as an expression at `node`.
+fn effect_value(
+    checker: &mut Checker,
+    effect_def: Id[Def],
+    callee: EffectCallee,
+    node: NodeId,
+) -> Result[Id[Expr], Reported] {
+    let binding = in_force(checker, effect_def, callee, node)?
+    capture(checker, binding, node)
+    Ok(checker.push(Expr.Binding(binding: binding), checker.bindings[binding].ty, node))
+}
+
+/// Pushes to the arguments of a call at `node` what it is passed for `effect` as a pair.
+pub fn pass_pair(
+    checker: &mut Checker,
+    effect_def: Id[Def],
+    callee: EffectCallee,
+    node: NodeId,
+) -> Result[(), Reported] {
+    let passed = effect_value(checker, effect_def, callee, node)?
+    let pair = effect_pair(checker.names.program, effect_def)
+    let passed = if checker.ty(passed) == pair {
+        passed
+    } else {
+        checker.push(Expr.Unsize(value: passed), pair, node)
+    }
+    checker.stack.push(passed)
+    Ok(())
+}
+
+/// Pushes to the arguments of a call of `def` at `node`, whose generic arguments are
+/// `instance`, what it is passed for each of its `effects`, the first the parameter
+/// `first`: under `impl` this states the generic argument the effect has.
+pub fn pass_effects(
+    checker: &mut Checker,
+    def: Id[Def],
+    effects: Id[[UsedEffect]],
+    instance: Id[[Arg]],
+    first: usize,
+    node: NodeId,
+) {
+    let callee = EffectCallee.Function(def: def)
+    mut param = first
+    for nth in 0..checker.names.program.effects.get(effects).len() {
+        let used = checker.names.program.effects.get(effects)[nth]
+        let result = match used.passing {
+            Passing.Bare => {
+                // What is not passed is not captured either.
+                let found = in_force(checker, used.def, callee, node)
+                if found.is_ok() {
+                    continue
+                }
+                match found {
+                    Ok(_) => Ok(()),
+                    Err(reported) => Err(reported),
+                }
+            },
+            Passing.Dyn => pass_pair(checker, used.def, callee, node),
+            Passing.Impl => match effect_value(checker, used.def, callee, node) {
+                Ok(passed) => Ok({
+                    let signature = checker.names.program.signature(def)
+                    let declared = checker.names.program.ty_lists.get(signature.params)[param]
+                    let declared = call.declared(checker, declared, instance)
+                    let found = checker.ty(passed)
+                    let is_same = is_same(checker, found, declared)
+                    assert(is_same)
+                    checker.stack.push(passed)
+                }),
+                Err(reported) => Err(reported),
+            },
+        }
+        param += 1
+        if result == Err(Reported()) {
+            forget_args(checker, instance)
+        }
+    }
+}
+
+/// `Clock.now()`: a call of the operation named at `name` of `effect`, on what is in force
+/// for it.
+pub fn operation(
+    checker: &mut Checker,
+    effect_def: Id[Def],
+    written: Option[NodeList],
+    name: TokenId,
+    args: NodeList,
+    node: NodeId,
+) -> Id[Expr] {
+    let (def, args: instance, value: receiver) = operation_receiver(
+        checker,
+        effect_def,
+        written,
+        name,
+        node,
+    ) else {
+        arguments_alone(checker, args)
+        return checker.error_expr(node)
+    }
+    call_function(checker, def, Some(receiver), instance, args, node, Expect.Anything)
+}
+
+fn operation_receiver(
+    checker: &mut Checker,
+    effect_def: Id[Def],
+    written: Option[NodeList],
+    name: TokenId,
+    node: NodeId,
+) -> Result[(def: Id[Def], args: Id[[Arg]], value: Id[Expr]), Reported] {
+    if written.is_some() {
+        let at = checker.names.at(node)
+        fail checker.names.error(SemaError.NotGeneric(at: at))
+    }
+    let symbol = checker.names.symbol(name)
+    let at = checker.names.at_token(name)
+    let item = match checker.names.program.trait_items.get(
+        &MemberKey(def: effect_def, name: symbol),
+    ) {
+        Some(found) => Some(*found),
+        None => None,
+    }
+    let def = item else {
+        let of = FieldsOwner.Def(def: effect_def)
+        fail checker.names.error(SemaError.NoMethod(of: of, at: at))
+    }
+    checker.names.used(def, at)
+    let signature = signature(&mut checker.names, def)?
+    let passed = effect_value(checker, effect_def, EffectCallee.Function(def: def), node)?
+    let implementation = checker.ty(passed)
+    let implementation = checker.names.program.pointee(implementation)
+    // One with parameters of its own, or with no reference to an implementation, is no
+    // operation, and is reported.
+    if (checker.names.program.generics[def].len() != 1 || !signature.has_receiver) {
+        checker.names.program.assert_reported()
+        fail Reported()
+    }
+    let instance = [Arg.Ty(ty: implementation)]
+    let instance = checker.names.program.args.intern(&instance)
+    let this = checker.names.program.ty_lists.get(signature.params)[0]
+    let this = declared(checker, this, instance)
+    let receiver = match checker.kind(this) {
+        TyKind.Ref(mutability: _, pointee: _) => if checker.ty(passed) == this {
+            passed
+        } else {
+            checker.push(Expr.Implementation(value: passed), this, node)
+        },
+        _ => {
+            checker.names.program.assert_reported()
+            fail Reported()
+        },
+    }
+    Ok((def: def, args: instance, value: receiver))
+}
+
+/// `with Clock = value { … }`: the block, with `value`, which lives as long, what
+/// `Clock` is in it.
+pub fn with_(
+    checker: &mut Checker,
+    effect_def: NodeId,
+    value: NodeId,
+    body: NodeId,
+    node: NodeId,
+    expect: Expect,
+) -> Id[Expr] {
+    let effect_def = effect_named(&mut checker.names, effect_def, Visibility.Private)
+    let value_node = value
+    let value = checker.expr(value, Expect.Anything)
+    let ty = known(checker, checker.tys[value], value_node)
+    // A block that has no implementation would say so at each call in it.
+    let effect_def = match (effect_def: effect_def, error: ty != checker.error) {
+        (effect_def: Ok(effect_def), error: true) => effect_def,
+        _ => { return checker.error_expr(node) },
+    }
+    let args = checker.names.program.args.intern(&[Arg.Ty(ty: ty)])
+    let bound = checker.names.program.effect_bounds.get(&effect_def)
+    checker.obligations.push(
+        Obligation(
+            bound: *(bound else { panic("an effect has its bound") }),
+            callee: effect_def,
+            args: args,
+            node: value_node,
+        ),
+    )
+    let token = checker.names.first_token(node)
+    let outer = checker.in_force.len()
+    let mark = checker.stack.len()
+    let kept = hidden(checker, Role.Implementation(def: effect_def), effect_def, ty, token)
+    let place = checker.push(Expr.Binding(binding: kept), ty, value_node)
+    let ty = reference(&mut checker.names, Mutability.Shared, ty)
+    let borrow = Borrow.Shared
+    let lent = checker.push(Expr.Ref(borrow: borrow, place: place), ty, value_node)
+    let passed = enter_effect(checker, effect_def, ty, token)
+    let_hidden(checker, passed, lent, value_node)
+    let stmts = checker.take_list(mark)
+    let tail = checker.infer_expr(body, expect)
+    checker.in_force.truncate(outer)
+    let ty = checker.ty(tail)
+    let tail = Some(tail)
+    let block = checker.push(Expr.Block(stmts: stmts, tail: tail), ty, node)
+    held(checker, value, kept, block, node)
+}
+
+/// Pushes the statement that gives `binding`, which no name reaches, its value.
+fn let_hidden(checker: &mut Checker, binding: Id[Binding], value: Id[Expr], node: NodeId) {
+    let ty = checker.bindings[binding].ty
+    let pat = push_pat(checker, Pat.Binding(binding: binding), ty, node)
+    let statement = checker.push(Expr.Let(pat: pat, value: value), checker.unit, node)
+    checker.stack.push(statement)
+}

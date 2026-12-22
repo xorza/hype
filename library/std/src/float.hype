@@ -21,15 +21,23 @@ pub struct Parts {
 enum Kind { Number, Infinite, NotANumber }
 
 pub fn of_f32(value: f32) -> Parts {
-    let at: *f32 = &value
-    let bits: *u32 = at.cast()
-    parts(u64.from(unsafe { bits.read() }), 23, 8)
+    parts(u64.from(f32_bits(value)), 23, 8)
 }
 
 pub fn of_f64(value: f64) -> Parts {
+    parts(f64_bits(value), 52, 11)
+}
+
+pub fn f32_bits(value: f32) -> u32 {
+    let at: *f32 = &value
+    let bits: *u32 = at.cast()
+    unsafe { bits.read() }
+}
+
+pub fn f64_bits(value: f64) -> u64 {
     let at: *f64 = &value
     let bits: *u64 = at.cast()
-    parts(unsafe { bits.read() }, 52, 11)
+    unsafe { bits.read() }
 }
 
 pub fn f32_of(bits: u32) -> f32 {

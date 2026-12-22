@@ -1,0 +1,30 @@
+use std.cmp.Eq
+use std.marker.Copy
+use std.panic.panic
+
+/// How many bytes of memory a load reads or a store writes: 1, 2, 4 or 8.
+@derive(Copy)
+@derive(Eq)
+pub enum Width { B, H, W, X }
+
+impl Width {
+    /// The width of a value stored in `size` bytes.
+    pub fn of(size: u64) -> Self {
+        match size {
+            1 => Width.B,
+            2 => Width.H,
+            4 => Width.W,
+            8 => Width.X,
+            _ => panic("a register holds 1, 2, 4 or 8 bytes"),
+        }
+    }
+
+    pub fn bytes(self: Self) -> u64 {
+        match self {
+            Width.B => 1,
+            Width.H => 2,
+            Width.W => 4,
+            Width.X => 8,
+        }
+    }
+}

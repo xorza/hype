@@ -1,0 +1,26 @@
+use id.Id
+use program.def.Def
+use program.ty.Arg
+use span.Location
+use std.cmp.Eq
+use std.hash.Hash
+use std.marker.Copy
+
+/// A function with an argument for each of its generic parameters: what runs and what is
+/// compiled. A function with none is one instance, of no arguments.
+@derive(Copy)
+@derive(Eq)
+@derive(Hash)
+pub struct Instance { pub def: Id[Def], pub args: Id[[Arg]] }
+
+/// A default of a trait that an impl with no generic parameters takes: the trait's function,
+/// the impl's arguments for the trait's parameters, and where the impl's header is.
+@derive(Copy)
+@derive(Eq)
+pub struct DefaultTaken { pub item: Id[Def], pub args: Id[[Arg]], pub at: Location }
+
+/// What an instance of a generic function was first reached by: a call, with the instance it is
+/// written in, or with none the header of an impl that takes the function as a default, `at`.
+@derive(Copy)
+@derive(Eq)
+pub struct Caller { pub instance: Option[Id[Instance]], pub at: Location }

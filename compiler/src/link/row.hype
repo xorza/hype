@@ -1,0 +1,30 @@
+use id.Id
+use id.Run
+use std.cmp.Eq
+use std.marker.Copy
+
+/// A source file code was written in, by the path a debugger looks for it under.
+@derive(Copy)
+pub struct Source {
+    /// In the object's names.
+    pub name: Run,
+}
+
+/// Where the code from an offset on was written, up to the next row's: a table of these is
+/// what a debugger steps by, in whatever form an executable's format holds it.
+@derive(Copy)
+@derive(Eq)
+pub struct Row {
+    /// In the object's code.
+    pub offset: usize,
+    /// `None` for code no source file holds.
+    pub place: Option[SourcePlace],
+    /// The first instruction past what makes a function's frame, where a debugger that stops
+    /// at the function finds its arguments in place.
+    pub is_prologue_end: bool,
+}
+
+/// A place in a source file, the line and the column counted from 1.
+@derive(Copy)
+@derive(Eq)
+pub struct SourcePlace { pub source: Id[Source], pub line: usize, pub col: usize }

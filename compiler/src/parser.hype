@@ -8,7 +8,7 @@ use error.SyntaxErrorKind
 use node.Asyncness
 use node.Linkage
 use node.Mutability
-use node.NONE
+use node.NO_NODES
 use node.Node
 use node.NodeId
 use node.NodeList
@@ -640,7 +640,7 @@ impl Parser {
                 }
             })
         } else {
-            NONE
+            NO_NODES
         }
         let ret = self.ty_after(TokenKind.Arrow)
         let effects = self.used_effects(UsesOf.Function)
@@ -689,7 +689,7 @@ impl Parser {
         if self.eat(TokenKind.LBracket) {
             self.comma_list(TokenKind.RBracket, |parser| parser.generic_param())
         } else {
-            NONE
+            NO_NODES
         }
     }
 
@@ -718,7 +718,7 @@ impl Parser {
     /// `uses impl Fs, dyn Net`, or nothing.
     pub fn used_effects(self: &mut Self, of: UsesOf) -> NodeList {
         if !self.eat(TokenKind.KwUses) {
-            return NONE
+            return NO_NODES
         }
         let mark = self.scratch.len()
         loop {
@@ -827,7 +827,7 @@ impl Parser {
 
     fn item_body(self: &mut Self) -> NodeList {
         if !self.expect(TokenKind.LBrace) {
-            return NONE
+            return NO_NODES
         }
         let mark = self.scratch.len()
         self.item_run()
@@ -922,7 +922,7 @@ impl Parser {
         let fields = if self.at(TokenKind.LBrace) {
             self.brace_list(|parser| parser.member())
         } else {
-            NONE
+            NO_NODES
         }
         self.finish(
             start,
@@ -1025,7 +1025,7 @@ impl Parser {
     /// among them needs no comma after it.
     pub fn brace_list(self: &mut Self, item: &fn(&mut Parser) -> NodeId) -> NodeList {
         if !self.expect(TokenKind.LBrace) {
-            return NONE
+            return NO_NODES
         }
         let mark = self.scratch.len()
         while self.at_entry() {

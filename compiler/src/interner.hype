@@ -1,0 +1,244 @@
+//! Each distinct value once, so two ids are equal exactly when what they name is.
+
+use id.Id
+use id.Run
+use id.items_of
+use std.alloc.Heap
+use std.cmp.Eq
+use std.hash.Hash
+use std.hash.Hasher
+use std.iter.IntoIterator
+use std.marker.Copy
+use std.mem.replace
+use std.ops.Index
+use std.panic.assert
+use std.slice.Iter
+use std.string.String
+use std.vec.Vec
+use table.Table
+
+/// A hash table of row indices alone, for a container that keeps its rows in a buffer of its own:
+/// the caller hashes and compares through the index, so no key is stored twice.
+///
+/// Open addressing with linear probing over a power of two of slots, doubled when an insert would
+/// pass 7/8 full. Nothing is removed, so there is no tombstone.
+struct IdTable {
+    /// Zero for an empty slot, else an index + 1.
+    slots: Vec[u32],
+    /// How many are taken.
+    len: usize,
+}
+
+comptime SLOTS_MIN = 8_usize
+
+impl IdTable {
+    fn new(heap: Heap) -> IdTable {
+        IdTable(slots: Vec.new(heap), len: 0)
+    }
+
+    /// The index among those of `hash` that `is_match` accepts.
+    fn find(self: &Self, hash: u64, is_match: &fn(usize) -> bool) -> Option[usize] {
+        if self.slots.is_empty() {
+            return None
+        }
+        let mask = self.slots.len() - 1
+        mut slot = home(hash, self.slots.len())
+        while self.slots[slot] != 0 {
+            let index = usize.from(self.slots[slot] - 1)
+            if is_match(index) {
+                return Some(index)
+            }
+            slot = (slot + 1) & mask
+        }
+        None
+    }
+
+    /// Adds `index`, which must not be in the table. `hash_of` gives the hash of an index that is.
+    fn insert(self: &mut Self, heap: Heap, hash: u64, index: usize, hash_of: &fn(usize) -> u64) {
+        if (self.len + 1) * 8 > self.slots.len() * 7 {
+            self.grow(heap, hash_of)
+        }
+        self.place(hash, index)
+        self.len += 1
+    }
+
+    fn grow(self: &mut Self, heap: Heap, hash_of: &fn(usize) -> u64) {
+        let count = if self.slots.is_empty() { SLOTS_MIN } else { self.slots.len() * 2 }
+        let old = replace(&mut self.slots, Vec.filled(heap, count, 0))
+        for slot in &old {
+            if *slot != 0 {
+                let index = usize.from(*slot - 1)
+                self.place(hash_of(index), index)
+            }
+        }
+    }
+
+    fn place(self: &mut Self, hash: u64, index: usize) {
+        let mask = self.slots.len() - 1
+        mut slot = home(hash, self.slots.len())
+        while self.slots[slot] != 0 {
+            slot = (slot + 1) & mask
+        }
+        self.slots[slot] = u32.from(index) + 1
+    }
+}
+
+/// The slot a hash starts its probe at: by its high bits, the best mixed.
+fn home(hash: u64, slots: usize) -> usize {
+    usize.from((hash >> 32) * u64.from(slots) >> 32)
+}
+
+fn hash_of[@unsized T: Hash](value: &T) -> u64 {
+    mut hasher = Hasher.new()
+    value.hash(&mut hasher)
+    hasher.finish()
+}
+
+/// Each distinct value once: equal values get one id. It is also the set of its values, in the
+/// order they first came.
+pub struct Interner[T] { rows: Table[T], index: IdTable, heap: Heap }
+
+impl[T: Hash + Eq] Interner[T] {
+    pub fn new(heap: Heap) -> Interner[T] {
+        Interner(rows: Table.new(heap), index: IdTable.new(heap), heap: heap)
+    }
+
+    pub fn len(self: &Self) -> usize {
+        self.rows.len()
+    }
+
+    /// The id of a value interned, or `None` where it is not.
+    pub fn get(self: &Self, value: &T) -> Option[Id[T]] {
+        let index = self.index.find(hash_of(value), |index| self.rows[Id[T].new(index)] == *value)?
+        Some(Id.new(index))
+    }
+
+    pub fn intern(self: &mut Self, value: T) -> Id[T] {
+        if let id = self.get(&value) {
+            return id
+        }
+        let hash = hash_of(&value)
+        let id = self.rows.push(value.move())
+        let rows = &self.rows
+        self.index.insert(self.heap, hash, id.index(), |index| hash_of(&rows[Id[T].new(index)]))
+        id
+    }
+}
+
+impl[T: Hash + Eq] Index[Id[T]] for Interner[T] {
+    type Output = T
+
+    fn index(self: &Self, id: Id[T]) -> &T {
+        &self.rows[id]
+    }
+}
+
+impl[T: Hash + Eq] IntoIterator for &Interner[T] {
+    type IntoIter = Iter[T]
+
+    fn into_iter(self: Self) -> Iter[T] {
+        self.rows.iter()
+    }
+}
+
+/// Each distinct slice once, all of them in one buffer: equal slices get one id.
+pub struct SliceInterner[T] { items: Vec[T], runs: Vec[Run], index: IdTable, heap: Heap }
+
+impl[T: Hash + Eq + Copy] SliceInterner[T] {
+    pub fn new(heap: Heap) -> SliceInterner[T] {
+        SliceInterner(
+            items: Vec.new(heap),
+            runs: Vec.new(heap),
+            index: IdTable.new(heap),
+            heap: heap,
+        )
+    }
+
+    pub fn intern(self: &mut Self, slice: &[T]) -> Id[[T]] {
+        let hash = hash_of(slice)
+        if let index = self.index.find(hash, |index| self.row(index) == slice) {
+            return Id.new(index)
+        }
+        let start = self.items.len()
+        self.items.push_all(slice)
+        let index = self.runs.len()
+        self.runs.push(Run.new(start, self.items.len()))
+        let items = &self.items
+        let runs = &self.runs
+        self.index.insert(
+            self.heap,
+            hash,
+            index,
+            |index| hash_of(items_of(items.as_slice(), runs[index])),
+        )
+        Id.new(index)
+    }
+
+    /// Another that gives the same ids.
+    pub fn copied(self: &Self, heap: Heap) -> SliceInterner[T] {
+        mut copy = SliceInterner.new(heap)
+        for index in 0..self.runs.len() {
+            copy.intern(self.row(index)).drop()
+        }
+        copy
+    }
+
+    /// How many slices there are.
+    pub fn len(self: &Self) -> usize {
+        self.runs.len()
+    }
+
+    pub fn get(self: &Self, id: Id[[T]]) -> &[T] {
+        self.row(id.index())
+    }
+
+    fn row(self: &Self, index: usize) -> &[T] {
+        items_of(self.items.as_slice(), self.runs[index])
+    }
+}
+
+/// Each distinct text once, all of them in one `String`: equal texts get one id.
+pub struct StrInterner { text: String, runs: Vec[Run], index: IdTable, heap: Heap }
+
+impl StrInterner {
+    pub fn new(heap: Heap) -> StrInterner {
+        StrInterner(
+            text: String.new(heap),
+            runs: Vec.new(heap),
+            index: IdTable.new(heap),
+            heap: heap,
+        )
+    }
+
+    pub fn text(self: &Self, id: Id[Str]) -> &Str {
+        self.row(id.index())
+    }
+
+    /// The id of `text`, where it is interned.
+    pub fn find(self: &Self, text: &Str) -> Option[Id[Str]] {
+        let index = self.index.find(hash_of(text), |index| self.row(index) == text)?
+        Some(Id.new(index))
+    }
+
+    pub fn intern(self: &mut Self, text: &Str) -> Id[Str] {
+        if let id = self.find(text) {
+            return id
+        }
+        let start = self.text.len()
+        self.text.append(text)
+        let index = self.runs.len()
+        self.runs.push(Run.new(start, self.text.len()))
+        let all = self.text.as_str()
+        let runs = &self.runs
+        self.index.insert(self.heap, hash_of(text), index, |index| hash_of(part(all, runs[index])))
+        Id.new(index)
+    }
+
+    fn row(self: &Self, index: usize) -> &Str {
+        part(self.text.as_str(), self.runs[index])
+    }
+}
+
+fn part(text: &Str, run: Run) -> &Str {
+    &text[run.start()..run.end()]
+}

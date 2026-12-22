@@ -14,6 +14,7 @@ use std.marker.Sync
 use std.out.Out
 use std.out.print
 use std.string.String
+use std.vec.Vec
 
 fn read(heap: Heap, path: &Str) -> Result[String, IoError] uses impl Fs {
     let f = File.open(path, OpenMode.Read)?
@@ -78,6 +79,26 @@ impl Fs for Memory {
 
     fn close(self: &Self, file: i32) {
         unsafe { *self.closed += i64.from(file) }
+    }
+
+    fn is_folder(self: &Self, path: &Str) -> Result[bool, IoError] {
+        Err(IoError.NotFound)
+    }
+
+    fn list(self: &Self, heap: Heap, path: &Str) -> Result[Vec[String], IoError] {
+        Err(IoError.NotFound)
+    }
+
+    fn make_folder(self: &Self, path: &Str) -> Result[(), IoError] {
+        Err(IoError.NoPermission)
+    }
+
+    fn remove(self: &Self, path: &Str) -> Result[(), IoError] {
+        Err(IoError.NoPermission)
+    }
+
+    fn real_path(self: &Self, heap: Heap, path: &Str) -> Result[String, IoError] {
+        Err(IoError.NotFound)
     }
 }
 

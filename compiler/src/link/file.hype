@@ -1,0 +1,176 @@
+use std.alloc.Heap
+use std.cmp.Eq
+use std.iter.Iterator
+use std.panic.assert
+use std.panic.panic
+use std.vec.Vec
+
+/// The bytes of a file, written from its start. Its numbers are `usize`s, which hold every
+/// address of a target, and one that does not fit the bytes the format has for it is a bug:
+/// whoever writes a file asks first whether the program fits it.
+///
+/// A number stands low byte first, as each format here states its own, unless named `_be`: the
+/// high byte first, as a Mach-O signature does.
+pub struct File { pub bytes: Vec[u8] }
+
+/// The least multiple of `step` that `value` does not pass.
+pub fn next_multiple(value: usize, step: usize) -> usize {
+    (value + step - 1) / step * step
+}
+
+/// 1 of what there is, and 0 of what there is not.
+pub fn count_of(is_there: bool) -> usize {
+    if is_there { 1 } else { 0 }
+}
+
+/// Puts a number over four bytes of `bytes`, low byte first.
+pub fn put_u32_at(bytes: &mut [u8], at: usize, value: u32) {
+    for nth in 0_usize..4 {
+        bytes[at + nth] = u8.wrapping_from(value >> 8 * u32.from(nth))
+    }
+}
+
+/// The number in four bytes of `bytes`, low byte first.
+pub fn u32_at(bytes: &[u8], at: usize) -> u32 {
+    mut value = 0_u32
+    for nth in 0_usize..4 {
+        value |= u32.from(bytes[at + nth]) << 8 * u32.from(nth)
+    }
+    value
+}
+
+impl File {
+    pub fn new(heap: Heap) -> Self {
+        File(bytes: Vec.new(heap))
+    }
+
+    pub fn len(self: &Self) -> usize {
+        self.bytes.len()
+    }
+
+    pub fn put_u8(self: &mut Self, value: u8) {
+        self.bytes.push(value)
+    }
+
+    /// The low `size` bytes of a number, which are all it has.
+    fn put(self: &mut Self, value: usize, size: usize) {
+        assert(size == 8 || value >> 8 * size == 0)
+        for nth in 0..size {
+            self.bytes.push(u8.wrapping_from(value >> 8 * nth))
+        }
+    }
+
+    pub fn put_u16(self: &mut Self, value: usize) {
+        self.put(value, 2)
+    }
+
+    pub fn put_u32(self: &mut Self, value: usize) {
+        self.put(value, 4)
+    }
+
+    pub fn put_u64(self: &mut Self, value: usize) {
+        self.put(value, 8)
+    }
+
+    fn put_be(self: &mut Self, value: usize, size: usize) {
+        assert(size == 8 || value >> 8 * size == 0)
+        for nth in 0..size {
+            self.bytes.push(u8.wrapping_from(value >> 8 * (size - 1 - nth)))
+        }
+    }
+
+    pub fn put_u32_be(self: &mut Self, value: usize) {
+        self.put_be(value, 4)
+    }
+
+    pub fn put_u64_be(self: &mut Self, value: usize) {
+        self.put_be(value, 8)
+    }
+
+    /// A number in groups of 7 bits, the lowest first, each but the last with its high bit
+    /// set, as DWARF has them.
+    pub fn put_uleb(self: &mut Self, mut value: usize) {
+        while value >= 0x80 {
+            self.put_u8(u8.wrapping_from(value) | 0x80)
+            value >>= 7
+        }
+        self.put_u8(u8.wrapping_from(value))
+    }
+
+    /// As [`put_uleb`](Self::put_uleb), the highest bit of the last group the number's sign.
+    pub fn put_sleb(self: &mut Self, mut value: i64) {
+        while value < -0x40 || value >= 0x40 {
+            self.put_u8(u8.wrapping_from(value) | 0x80)
+            value >>= 7
+        }
+        self.put_u8(u8.wrapping_from(value) & 0x7f)
+    }
+
+    /// A text, and the zero that ends it.
+    pub fn put_text(self: &mut Self, text: &Str) {
+        assert(!text.contains('\0'))
+        self.put_bytes(text.as_bytes())
+        self.put_u8(0)
+    }
+
+    pub fn put_bytes(self: &mut Self, bytes: &[u8]) {
+        self.bytes.push_all(bytes)
+    }
+
+    /// Zeros up to an offset, which is not before the end.
+    pub fn pad_to(self: &mut Self, offset: usize) {
+        assert(self.len() <= offset)
+        self.bytes.resize(offset, 0)
+    }
+}
+
+@test
+fn a_number_is_written_in_its_bytes(heap: Heap) {
+    mut file = File.new(heap)
+    file.put_u16(0x0102)
+    file.put_u32(0x0304_0506)
+    file.put_u64(0xffff_ffff_ffff_fffe)
+    file.put_u32_be(0x0304_0506)
+    file.put_u64_be(0x0102)
+    let expected = [
+        2_u8, 1, 6, 5, 4, 3, 0xfe, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 3, 4, 5, 6, 0, 0, 0, 0,
+        0, 0, 1, 2,
+    ]
+    assert(file.bytes.as_slice() == expected.as_slice())
+    assert(u32_at(file.bytes.as_slice(), 2) == 0x0304_0506)
+    put_u32_at(file.bytes.as_mut_slice(), 2, 0xa1b2_c3d4)
+    assert(u32_at(file.bytes.as_slice(), 2) == 0xa1b2_c3d4)
+}
+
+/// The examples of the DWARF 5 standard, its tables 7.7 and 7.8, and the ends of 64 bits.
+@test
+fn a_leb128_number_is_as_long_as_it_needs(heap: Heap) {
+    let unsigned = [
+        (value: 2_usize, bytes: Vec.from(heap, [2_u8])),
+        (value: 127, bytes: Vec.from(heap, [0x7f])),
+        (value: 128, bytes: Vec.from(heap, [0x80, 1])),
+        (value: 12_857, bytes: Vec.from(heap, [0xb9, 0x64])),
+        (value: 0, bytes: Vec.from(heap, [0])),
+    ]
+    for (value, bytes) in &unsigned {
+        mut file = File.new(heap)
+        file.put_uleb(*value)
+        assert(file.bytes == *bytes)
+    }
+    let signed = [
+        (value: 2_i64, bytes: Vec.from(heap, [2_u8])),
+        (value: -2, bytes: Vec.from(heap, [0x7e])),
+        (value: 63, bytes: Vec.from(heap, [0x3f])),
+        (value: 64, bytes: Vec.from(heap, [0xc0, 0])),
+        (value: -64, bytes: Vec.from(heap, [0x40])),
+        (value: 127, bytes: Vec.from(heap, [0xff, 0])),
+        (value: -127, bytes: Vec.from(heap, [0x81, 0x7f])),
+        (value: 128, bytes: Vec.from(heap, [0x80, 1])),
+        (value: -129, bytes: Vec.from(heap, [0xff, 0x7e])),
+    ]
+    for (value, bytes) in &signed {
+        mut file = File.new(heap)
+        file.put_sleb(*value)
+        assert(file.bytes == *bytes)
+    }
+}

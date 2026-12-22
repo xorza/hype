@@ -33,8 +33,8 @@ one direction, each after the crates it uses:
   with the expected output beside each, a case split into packages, the mutations of a case
   that a stage must survive, and a reader of the executables written, apart from their writer.
 
-Beside them, `compiler/` holds the compiler written in Hype, a package that has the lexer and the
-parser so far, with an [`AGENTS.md`](compiler/AGENTS.md) of its own, `library/` the standard
+Beside them, `compiler/` holds the compiler written in Hype, a package that checks,
+builds and formats a package, with an [`AGENTS.md`](compiler/AGENTS.md) of its own, `library/` the standard
 library, `std`, an ordinary package a program names among its dependencies, and `editors/` the
 tree-sitter grammars, the Zed extension and the VS Code one, with an
 [`AGENTS.md`](editors/AGENTS.md) too. `tests/` holds the cases every compiler of the language is
@@ -100,7 +100,7 @@ The gate is one chain of cargo aliases from `.cargo/config.toml`, run from the r
 same lanes on Linux, macOS and Windows:
 
 ```
-cargo fmt --all && cargo gate-lint && cargo gate-ship && cargo gate-doc && cargo gate-test && cargo gate-doctest
+cargo fmt --all && cargo gate-lint && cargo gate-ship && cargo gate-doc && cargo gate-test && cargo gate-doctest && cargo gate-self
 ```
 
 Each reports every error it finds, through `--keep-going` and `--no-fail-fast`. A filtered
@@ -123,6 +123,8 @@ it fast.
   `tests/packages/`. The other suites are not: how a case is laid out is what it tests.
 - **`gate-doctest` is a lane of its own**: `cargo test --tests` leaves doc examples out, and
   `--doc` runs nothing else.
+- **`gate-self` holds the compiler in Hype to this one**, and is a lane of its own, as it builds that
+  compiler and each package it checks has the library checked twice.
 - **`cargo gate-debug` runs the system's own debugger**, on Windows `dbghelp.dll`, over an executable, and CI alone runs it: a
   machine needs none to build the compiler. It is an ignored test, so the gate says it was left out.
 - **CI runs on [`xorza/rust-ci`](https://github.com/xorza/rust-ci)**, pinned by commit; its README

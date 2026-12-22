@@ -1,0 +1,74 @@
+//! What an executable runs on.
+
+use std.alloc.Heap
+use std.cmp.Eq
+use std.fmt.Show
+use std.fmt.Writer
+use std.marker.Copy
+use std.panic.assert
+use std.panic.assert_eq
+use std.panic.panic
+use std.string.String
+use variant_index.VariantIndex
+
+/// An architecture and a system: `aarch64-macos`.
+@derive(Copy)
+@derive(Eq)
+pub struct Target { pub arch: Arch, pub os: Os }
+
+@derive(Copy)
+@derive(Eq)
+@derive(VariantIndex)
+pub enum Arch { Aarch64, X86_64 }
+
+@derive(Copy)
+@derive(Eq)
+@derive(VariantIndex)
+pub enum Os { Linux, Macos, Windows }
+
+impl Target {
+    /// The target `name` spells, or `None` where the compiler has none of it.
+    pub fn from_name(name: &Str) -> Option[Target] {
+        let (before: arch, after: os) = name.split_once('-')?
+        let arch = match arch {
+            "aarch64" => Arch.Aarch64,
+            "x86_64" => Arch.X86_64,
+            _ => return None,
+        }
+        let os = match os {
+            "linux" => Os.Linux,
+            "macos" => Os.Macos,
+            "windows" => Os.Windows,
+            _ => return None,
+        }
+        Some(Target(arch: arch, os: os))
+    }
+}
+
+/// The name, as `from_name` reads it.
+impl Show for Target {
+    fn show(self: &Self, out: &mut Writer) {
+        out.put(match self.arch {
+            Arch.Aarch64 => "aarch64-",
+            Arch.X86_64 => "x86_64-",
+        })
+        out.put(match self.os {
+            Os.Linux => "linux",
+            Os.Macos => "macos",
+            Os.Windows => "windows",
+        })
+    }
+}
+
+@test
+fn a_target_is_read_back_from_its_name(heap: Heap) {
+    let names = ["aarch64-linux", "aarch64-macos", "x86_64-linux", "x86_64-windows"]
+    for name in &names {
+        let target = Target.from_name(*name) else { panic("a target") }
+        assert_eq(String.from(heap, target).as_str(), *name)
+    }
+    let others = ["", "linux", "aarch64", "riscv64-linux", "x86_64-Linux", "x86_64-linux-gnu"]
+    for name in &others {
+        assert(Target.from_name(*name).is_none())
+    }
+}

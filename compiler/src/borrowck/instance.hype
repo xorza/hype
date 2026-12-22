@@ -1,0 +1,168 @@
+//! What the signature of a function that reflects states of the regions of one instance: each
+//! of a type parameter's is of the argument, as a call of the function holds it, though the body
+//! sees the argument's references.
+
+use bit_set.BitSet
+use borrowck.Borrowck
+use borrowck.assoc_regions
+use borrowck.assoc_regions.ArgRegions
+use borrowck.assoc_regions.OfRegion
+use borrowck.regions.Region
+use id.Id
+use id.Run
+use mir.Local
+use mir.RESULT
+use program.adt_region.DeclaredRegion
+use program.adt_region.Variance
+use program.instance.Instance
+use program.lazy.Lazy
+use program.regions.declared_regions
+use program.regions.handed_params
+use program.regions.region_count
+use program.regions.region_variances
+use program.signature.Signature
+use program.specialize.specialized
+use program.ty.Arg
+use std.alloc.Heap
+use std.cmp.Eq
+use std.cmp.min
+use std.iter.IntoIterator
+use std.marker.Copy
+use std.panic.panic
+use std.vec.Vec
+
+/// A region of the signature, and the one of a parameter's argument it is held to: the
+/// argument's are counted from 0, one parameter's after another's.
+@derive(Copy)
+@derive(Eq)
+struct Held { region: Id[Region], of: Id[Region] }
+
+/// The signature the body's function declares, and what its generic parameters stand for,
+/// where the body is of one instance alone. A closure's own signature, and a comptime
+/// value's, declares no parameter.
+fn declared(borrowck: &Borrowck) -> Option[(signature: Signature, args: Id[[Arg]])] {
+    let program = borrowck.program
+    let Instance(def, args) = specialized(program, borrowck.def)?
+    let is_function = program.signatures[borrowck.def] == Lazy.Done(value: Ok(borrowck.signature))
+    if is_function { Some((signature: program.signature(def), args: args)) } else { None }
+}
+
+/// Whether the region at a position of the result's is a parameter's argument's, which the
+/// signature states no parameter for.
+pub fn is_of_param(borrowck: &Borrowck, position: usize) -> bool {
+    let (signature, args: _) = declared(borrowck) else { return false }
+    mut next = 0_usize
+    mut is_of_param = false
+    declared_regions(borrowck.program, signature.ret, borrowck.signature.ret, |region, count| {
+        if Run.new(next, next + count).contains(position) {
+            is_of_param = match region {
+                DeclaredRegion.Written(hides: _) => false,
+                _ => true,
+            }
+        }
+        next += count
+    })
+    is_of_param
+}
+
+/// Adds that each region of a parameter that is of a type parameter's argument outlives
+/// every other one of the same: a call holds the first to outlive the argument's, and the
+/// argument's to outlive the second, as [`relate_declared`](Self::relate_declared) does.
+pub fn known_by_params(borrowck: &Borrowck, heap: Heap, known: &mut [BitSet[Region]]) {
+    let (signature, args) = declared(borrowck) else { return }
+    let program = borrowck.program
+    let mir = borrowck.mir
+    mut next = 0_usize
+    mut groups: Vec[ArgRegions] = Vec.new(heap)
+    for arg in program.args.get(args) {
+        groups.push({
+            let count = match *arg {
+                Arg.Ty(ty) => region_count(program, ty),
+                Arg.Value(value: _) => 0,
+            }
+            mut regions = Vec.new(heap)
+            for each in next..next + count {
+                regions.push(Id[Region].new(each))
+            }
+            next += count
+            ArgRegions(arg: *arg, regions: regions.move(), lent: Vec.new(heap))
+        })
+    }
+    mut handed = Vec.new(heap)
+    handed_params(program, signature.params, &mut handed)
+    mut longs = Vec.new(heap)
+    mut shorts = Vec.new(heap)
+    let params = program.ty_lists.get(signature.params)
+    for nth in 0..mir.param_count + 1 {
+        let local = Id[Local].new(nth)
+        let is_result = local == RESULT
+        let declared = if is_result { signature.ret } else { params[nth - 1] }
+        let ty = mir.locals[local].ty
+        let regions = borrowck.regions.of_local(local)
+        mut variances = Vec.new(heap)
+        region_variances(program, ty, Variance.Covariant, |variance| { variances.push(variance) })
+        mut found: Vec[OfRegion] = Vec.new(heap)
+        mut position = 0_usize
+        declared_regions(program, declared, ty, |region, count| {
+            match region {
+                DeclaredRegion.Param(nth: param) => {
+                    let own = &groups[param].regions
+                    for nth in 0..min(count, own.len()) {
+                        found.push(OfRegion(position: position + nth, region: own[nth]))
+                    }
+                },
+                DeclaredRegion.Assoc(declared, ty) => {
+                    assoc_regions.regions(
+                        declared,
+                        program,
+                        ty,
+                        groups.as_slice(),
+                        position,
+                        &mut found,
+                    )
+                },
+                DeclaredRegion.Inferred => panic("a signature is declared"),
+                DeclaredRegion.Written(hides) => {
+                    for position in position..position + count {
+                        let variance = variances[position]
+                        if (!hides || !is_result && variance != Variance.Invariant) {
+                            continue
+                        }
+                        for param in 0..groups.len() {
+                            let group = &groups[param]
+                            if (is_result || handed.contains(&param)) {
+                                for of in &group.regions {
+                                    let item = Held(
+                                        region: borrowck.regions.nth(regions, position),
+                                        of: *of,
+                                    )
+                                    shorts.push(item)
+                                }
+                            }
+                        }
+                    }
+                },
+            }
+            position += count
+        })
+        for item in &found {
+            let region = borrowck.regions.nth(regions, item.position)
+            let held = Held(region: region, of: item.region)
+            if is_result {
+                shorts.push(held)
+            } else {
+                longs.push(held)
+                if variances[item.position] == Variance.Invariant {
+                    shorts.push(held)
+                }
+            }
+        }
+    }
+    for long in &longs {
+        for short in &shorts {
+            if short.of == long.of {
+                known[long.region.index()].insert(short.region)
+            }
+        }
+    }
+}

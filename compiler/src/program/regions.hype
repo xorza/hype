@@ -1,0 +1,643 @@
+//! How a struct or an enum holds its parameters, and the regions a type has.
+
+use id.Id
+use id.Run
+use node.Mutability
+use program.Program
+use program.adt
+use program.adt.adt_fields
+use program.adt.declared_field_ty
+use program.adt_region.AdtRegion
+use program.adt_region.DeclaredRegion
+use program.adt_region.Variance
+use program.closure.captures
+use program.generic_param.BY_VALUE
+use program.generic_param.Held
+use program.ty.Arg
+use program.ty.AssocTy
+use program.ty.ClosureTy
+use program.ty.DynTy
+use program.ty.FnTy
+use program.ty.ParamTy
+use program.ty.TyKind
+use std.cmp.max
+use std.iter.Iterator
+use std.panic.panic
+use std.vec.Vec
+
+/// Finds the own region of each struct and enum whose declaration writes a reference, once
+/// every one's fields are read and none holds itself by value. What one holds of its
+/// fields' only grows, from nothing to a region that holds a `&mut`, hides a type and is
+/// invariant, so each round but the last makes one of the four steps for some struct or
+/// enum.
+pub fn find_adt_regions(program: &mut Program) {
+    let defs = program.defs.len()
+    for _ in 0..4 * defs + 1 {
+        mut is_changed = false
+        for def in program.defs.ids() {
+            // One whose fields are an error holds what is reported.
+            let fields = adt_fields(program, def) else { continue }
+            mut found: Option[AdtRegion] = None
+            for field in adt.fields(program, fields) {
+                let region = field_region(program, field.ty) else { continue }
+                found = Some(match found {
+                    Some(before) => before.join(region),
+                    None => region,
+                })
+            }
+            if let found = found {
+                if program.adt_regions.get(&def) != Some(&found) {
+                    program.adt_regions.insert(def, found).drop()
+                    is_changed = true
+                }
+            }
+        }
+        if !is_changed {
+            return
+        }
+    }
+    panic("each round but the last makes a step")
+}
+
+/// Finds how the fields of each generic struct and enum hold its type parameters, once
+/// every one's fields are read. What is found only grows, three flags a parameter, so
+/// each round but the last sets one.
+pub fn find_held_params(program: &mut Program) {
+    let params = program.generic_params.len()
+    for _ in 0..3 * params + 1 {
+        mut is_changed = false
+        for def in program.defs.ids() {
+            if program.generics[def].is_empty() {
+                continue
+            }
+            let fields = adt_fields(program, def) else { continue }
+            for field in fields {
+                let ty = program.fields[field].ty
+                let start = program.generics[def].start()
+                if hold_params(program, start, ty, BY_VALUE) {
+                    is_changed = true
+                }
+            }
+        }
+        if !is_changed {
+            return
+        }
+    }
+    panic("each round but the last sets a flag")
+}
+
+/// Marks each type parameter of the run at `start` that a field of the type `ty` holds,
+/// as `held` says the field holds the type: whether anything changed.
+fn hold_params(program: &mut Program, start: usize, ty: Id[TyKind], held: Held) -> bool {
+    match program.types[ty] {
+        TyKind.Param(param: ParamTy(index, name: _, marks: _)) => {
+            let param = &mut program.generic_params[start + index].held
+            let joined = param.join(held)
+            let is_changed = *param != joined
+            *param = joined
+            is_changed
+        },
+        TyKind.Ref(mutability, pointee) | TyKind.Ptr(mutability, pointee) => {
+            let is_reference = match program.types[ty] {
+                TyKind.Ref(mutability: _, pointee: _) => true,
+                _ => false,
+            }
+            let held = Held(
+                by_value: false,
+                lent: held.lent || is_reference,
+                invariant: held.invariant || mutability == Mutability.Mutable,
+            )
+            hold_params(program, start, pointee, held)
+        },
+        TyKind.Tuple(fields) => {
+            mut is_changed = false
+            for nth in 0..program.tuples.get(fields).len() {
+                if hold_params(program, start, program.tuples.get(fields)[nth].ty, held) {
+                    is_changed = true
+                }
+            }
+            is_changed
+        },
+        TyKind.ArrayTy(elem, len: _) | TyKind.Slice(elem) => hold_params(
+            program,
+            start,
+            elem,
+            held,
+        ),
+        TyKind.Adt(def, args) => {
+            mut is_changed = false
+            for nth in 0..program.args.get(args).len() {
+                let arg = match program.args.get(args)[nth] {
+                    Arg.Ty(ty: arg) => arg,
+                    _ => { continue },
+                }
+                let inner = program.generic_params[program.generics[def].start() + nth].held
+                let held = Held(
+                    by_value: held.by_value && inner.by_value,
+                    lent: held.lent || inner.lent,
+                    invariant: held.invariant || inner.invariant,
+                )
+                if hold_params(program, start, arg, held) {
+                    is_changed = true
+                }
+            }
+            is_changed
+        },
+        // The regions of what a `fn` gives are the type's beside the `fn`'s own.
+        TyKind.Fn(fn_ty: FnTy(ret, params: _, given: _, threads: _)) => {
+            let held = Held(by_value: false, invariant: held.invariant, lent: held.lent)
+            hold_params(program, start, ret, held)
+        },
+        _ => false,
+    }
+}
+
+/// What a field of the type gives its struct's own region: every region of the field's
+/// type as declared, which is invariant where any of them is. A parameter has none there:
+/// its argument's are beside the struct's own.
+fn field_region(program: &Program, ty: Id[TyKind]) -> Option[AdtRegion] {
+    mut variance: Option[Variance] = None
+    region_variances(program, ty, Variance.Covariant, |each| {
+        variance = Some(match variance {
+            Some(found) => found.or(each),
+            None => each,
+        })
+    })
+    match variance {
+        Some(variance) => Some(
+            AdtRegion(
+                holds_mut: holds_mut(program, ty),
+                hides: hides(program, ty),
+                variance: variance,
+            ),
+        ),
+        None => None,
+    }
+}
+
+/// Whether a value of the type holds a `&mut`, not behind a `&`.
+fn holds_mut(program: &Program, ty: Id[TyKind]) -> bool {
+    match program.types[ty] {
+        TyKind.Ref(mutability, pointee: _) => mutability == Mutability.Mutable,
+        // It owns what its closure captured, or the value, and changes it as it is called.
+        TyKind.Fn(fn_ty: _) | TyKind.Dyn(dyn_ty: _) => true,
+        TyKind.Closure(closure: _) => holds_mut(program, captures(program, ty)),
+        TyKind.Adt(def, args) => {
+            (match program.adt_regions.get(&def) {
+                Some(region) => region.holds_mut,
+                None => false,
+            }) ||
+                program.args.get(args).iter().any(|arg| match *arg {
+                    Arg.Ty(ty: arg) => holds_mut(program, arg),
+                    _ => false,
+                })
+        },
+        TyKind.Tuple(fields) => program.tuples
+            .get(fields)
+            .iter()
+            .any(|field| holds_mut(program, field.ty)),
+        TyKind.ArrayTy(elem, len: _) |
+        TyKind.Slice(elem) |
+        TyKind.Ptr(pointee: elem, mutability: _) => holds_mut(program, elem),
+        _ => false,
+    }
+}
+
+/// The type parameters a function of the parameters `params` may be handed a value of: those
+/// one of its parameters holds not behind a `&`. Where it keeps one hidden, in a
+/// `Box[dyn Trait]`, its caller holds the two together; it is refused in the body where it
+/// was lent one alone.
+pub fn handed_params(program: &Program, params: Id[[Id[TyKind]]], handed: &mut Vec[usize]) {
+    for param in program.ty_lists.get(params) {
+        params_at(program, *param, false, |param, is_lent| {
+            if !is_lent {
+                handed.push(param)
+            }
+        })
+    }
+}
+
+/// Each generic parameter a type holds, anywhere in it, by its position.
+pub fn params_in(program: &Program, ty: Id[TyKind], each: &mut fn(usize)) {
+    params_at(program, ty, false, |param, _| each(param))
+}
+
+/// Whether a `fn` whose result holds a generic parameter stands anywhere in the type.
+pub fn gives_param(program: &Program, ty: Id[TyKind]) -> bool {
+    match program.types[ty] {
+        TyKind.Fn(fn_ty: FnTy(params, ret, given: _, threads: _)) => {
+            mut is_found = false
+            params_in(program, ret, |_| is_found = true)
+            is_found ||
+                gives_param(program, ret) ||
+                program.ty_lists.get(params).iter().any(|ty| gives_param(program, *ty))
+        },
+        TyKind.Ref(pointee: inner, mutability: _) |
+        TyKind.Ptr(pointee: inner, mutability: _) |
+        TyKind.ArrayTy(elem: inner, len: _) |
+        TyKind.Slice(elem: inner) => gives_param(program, inner),
+        TyKind.Adt(args, def: _) | TyKind.Dyn(dyn_ty: DynTy(args, def: _, threads: _)) =>
+            program.args.get(args).iter().any(|arg| match *arg {
+                Arg.Ty(ty) => gives_param(program, ty),
+                _ => false,
+            }),
+        TyKind.Tuple(fields) => program.tuples
+            .get(fields)
+            .iter()
+            .any(|field| gives_param(program, field.ty)),
+        _ => false,
+    }
+}
+
+/// Each generic parameter a type holds, and whether it stands behind a `&`: in the type, or
+/// as the whole type does, `is_lent`.
+fn params_at(program: &Program, ty: Id[TyKind], is_lent: bool, each: &mut fn(usize, bool)) {
+    match program.types[ty] {
+        TyKind.Param(param) => each(param.index, is_lent),
+        TyKind.Ref(mutability: Mutability.Shared, pointee) => params_at(
+            program,
+            pointee,
+            true,
+            each,
+        ),
+        TyKind.Ref(pointee: inner, mutability: _) |
+        TyKind.Ptr(pointee: inner, mutability: _) |
+        TyKind.ArrayTy(elem: inner, len: _) |
+        TyKind.Slice(elem: inner) => params_at(program, inner, is_lent, each),
+        TyKind.Adt(args, def: _) |
+        TyKind.Assoc(assoc: AssocTy(args, item: _)) |
+        TyKind.Dyn(dyn_ty: DynTy(args, def: _, threads: _)) |
+        TyKind.Closure(closure: ClosureTy(args, def: _)) => {
+            for arg in program.args.get(args) {
+                match *arg {
+                    Arg.Ty(ty: arg) => { params_at(program, arg, is_lent, each) },
+                    _ => { },
+                }
+            }
+        },
+        TyKind.Tuple(fields) => {
+            for field in program.tuples.get(fields) {
+                params_at(program, field.ty, is_lent, each)
+            }
+        },
+        TyKind.Fn(fn_ty: FnTy(ret, params: _, given: _, threads: _)) => params_at(
+            program,
+            ret,
+            is_lent,
+            each,
+        ),
+        _ => { },
+    }
+}
+
+/// Whether a `dyn` or a `fn` stands anywhere in the type, which may hold a value of any
+/// type.
+fn hides(program: &Program, ty: Id[TyKind]) -> bool {
+    match program.types[ty] {
+        TyKind.Fn(fn_ty: _) | TyKind.Dyn(dyn_ty: _) => true,
+        TyKind.Closure(closure: _) => hides(program, captures(program, ty)),
+        TyKind.Adt(def, args) => {
+            (match program.adt_regions.get(&def) {
+                Some(region) => region.hides,
+                None => false,
+            }) ||
+                program.args.get(args).iter().any(|arg| match *arg {
+                    Arg.Ty(ty: arg) => hides(program, arg),
+                    _ => false,
+                })
+        },
+        TyKind.Tuple(fields) => program.tuples
+            .get(fields)
+            .iter()
+            .any(|field| hides(program, field.ty)),
+        TyKind.ArrayTy(elem: inner, len: _) |
+        TyKind.Slice(elem: inner) |
+        TyKind.Ptr(pointee: inner, mutability: _) |
+        TyKind.Ref(pointee: inner, mutability: _) => hides(program, inner),
+        _ => false,
+    }
+}
+
+/// Each region of a type in its order, with how it relates where a value of the type is
+/// given to a place of it, under `outer`: a reference's own, then those of what it refers
+/// to; a struct's or an enum's own, one for every reference its declaration writes, then
+/// those of each type argument, which are invariant where the parameter stands behind a
+/// `&mut`; each field's of a tuple; a `fn`'s own, then those of its result that are the same
+/// at each call. A parameter has none in the body it is declared for:
+/// what a call gives it is held to the call.
+pub fn region_variances(
+    program: &Program,
+    ty: Id[TyKind],
+    outer: Variance,
+    each: &mut fn(Variance),
+) {
+    match program.types[ty] {
+        TyKind.Ref(mutability, pointee) => {
+            each(outer)
+            // Nothing replaces the value behind a `&mut dyn` or a `&mut fn`, whose size is
+            // not known, so what it holds may be taken to live shorter, as Rust's unsized
+            // coercion takes a `&mut (dyn Trait + 'a)`.
+            let variance = match program.types[pointee] {
+                TyKind.Fn(fn_ty: _) | TyKind.Dyn(dyn_ty: _) => outer,
+                _ => behind(mutability, outer),
+            }
+            region_variances(program, pointee, variance, each)
+        },
+        // No loan: the regions of what it points to, as Rust's `*const T` is covariant in
+        // `T` and `*mut T` invariant.
+        TyKind.Ptr(mutability, pointee) => region_variances(
+            program,
+            pointee,
+            behind(mutability, outer),
+            each,
+        ),
+        // How long what its closure captured, or what the value holds, lives: `dyn Trait + 'a`
+        // to Rust.
+        TyKind.Dyn(dyn_ty: _) => each(outer),
+        TyKind.Fn(fn_ty) => {
+            each(outer)
+            let given = given_variances(program, fn_ty)
+            for inner in given.move() {
+                each(outer.or(inner))
+            }
+        },
+        TyKind.Closure(closure: _) => region_variances(program, captures(program, ty), outer, each),
+        TyKind.Adt(def, args) => {
+            if let region = program.adt_regions.get(&def) {
+                each(outer.or(region.variance))
+            }
+            let start = program.generics[def].start()
+            for nth in 0..program.args.get(args).len() {
+                let arg = program.args.get(args)[nth]
+                match arg {
+                    Arg.Ty(ty: arg) => {
+                        let variance = if program.generic_params[start + nth].held.invariant {
+                            Variance.Invariant
+                        } else {
+                            outer
+                        }
+                        region_variances(program, arg, variance, each)
+                    },
+                    _ => { },
+                }
+            }
+        },
+        TyKind.Tuple(fields) => {
+            for field in program.tuples.get(fields) {
+                region_variances(program, field.ty, outer, each)
+            }
+        },
+        TyKind.ArrayTy(elem, len: _) | TyKind.Slice(elem) => {
+            region_variances(program, elem, outer, each)
+        },
+        _ => { },
+    }
+}
+
+fn behind(mutability: Mutability, outer: Variance) -> Variance {
+    match mutability {
+        Mutability.Mutable => Variance.Invariant,
+        Mutability.Shared => outer,
+    }
+}
+
+/// How each region of a `fn`'s result that is the same at each call relates.
+pub fn given_variances(program: &Program, fn_ty: FnTy) -> Vec[Variance] {
+    let given = program.given_regions.get(fn_ty.given)
+    if given.is_empty() {
+        return Vec.new(program.heap)
+    }
+    mut variances = Vec.new(program.heap)
+    region_variances(program, fn_ty.ret, Variance.Covariant, |each| { variances.push(each) })
+    mut found = Vec.new(program.heap)
+    for position in given {
+        found.push(variances[*position])
+    }
+    found
+}
+
+/// How many regions a type has, as [`region_variances`](Self::region_variances) orders
+/// them.
+pub fn region_count(program: &Program, ty: Id[TyKind]) -> usize {
+    mut count = 0_usize
+    region_variances(program, ty, Variance.Covariant, |_| count += 1)
+    count
+}
+
+/// What each region of the type `ty` is by the type as a declaration writes it,
+/// `declared`, whose parameters `ty` has arguments for: in the regions' order, each with
+/// how many it is of.
+pub fn declared_regions(
+    program: &Program,
+    declared: Id[TyKind],
+    ty: Id[TyKind],
+    each: &mut fn(DeclaredRegion, usize),
+) {
+    match (declared: program.types[declared], ty: program.types[ty]) {
+        (declared: TyKind.Param(param), ty: _) => {
+            each(DeclaredRegion.Param(nth: param.index), region_count(program, ty))
+        },
+        (declared: TyKind.Assoc(assoc: declared), ty: _) => {
+            each(DeclaredRegion.Assoc(declared: declared, ty: ty), region_count(program, ty))
+        },
+        (declared: TyKind.Infer(var: _), ty: _) => each(
+            DeclaredRegion.Inferred,
+            region_count(program, ty),
+        ),
+        (declared: TyKind.Fn(fn_ty: declared), ty: TyKind.Fn(fn_ty)) => {
+            each(DeclaredRegion.Written(hides: true), 1)
+            for (region, nth: count) in declared_given(program, declared, fn_ty) {
+                each(region, count)
+            }
+        },
+        (
+            declared: TyKind.Ref(pointee: outer, mutability: _),
+            ty: TyKind.Ref(pointee, mutability: _),
+        ) => {
+            each(DeclaredRegion.Written(hides: false), 1)
+            declared_regions(program, outer, pointee, each)
+        },
+        (
+            declared: TyKind.Ptr(pointee: outer, mutability: _),
+            ty: TyKind.Ptr(pointee: inner, mutability: _),
+        ) |
+        (declared: TyKind.ArrayTy(elem: outer, len: _), ty: TyKind.ArrayTy(elem: inner, len: _)) |
+        (declared: TyKind.Slice(elem: outer), ty: TyKind.Slice(elem: inner)) => {
+            declared_regions(program, outer, inner, each)
+        },
+        (declared: TyKind.Adt(def, args: outer), ty: TyKind.Adt(args, def: _)) => {
+            if let region = program.adt_regions.get(&def) {
+                each(DeclaredRegion.Written(hides: region.hides), 1)
+            }
+            for nth in 0..program.args.get(outer).len() {
+                let outer = program.args.get(outer)[nth]
+                let arg = program.args.get(args)[nth]
+                match (outer: outer, arg: arg) {
+                    (outer: Arg.Ty(ty: outer), arg: Arg.Ty(ty: arg)) => {
+                        declared_regions(program, outer, arg, each)
+                    },
+                    _ => { },
+                }
+            }
+        },
+        (declared: TyKind.Tuple(fields: outer), ty: TyKind.Tuple(fields)) => {
+            for nth in 0..program.tuples.get(outer).len() {
+                let outer = &program.tuples.get(outer)[nth]
+                let field = &program.tuples.get(fields)[nth]
+                declared_regions(program, outer.ty, field.ty, each)
+            }
+        },
+        _ => {
+            let hides = hides(program, ty)
+            each(DeclaredRegion.Written(hides: hides), region_count(program, ty))
+        },
+    }
+}
+
+/// What each region of a `fn`'s result that is the same at each call is, by the `fn` type as
+/// a declaration writes it.
+fn declared_given(
+    program: &Program,
+    declared: FnTy,
+    fn_ty: FnTy,
+) -> Vec[(region: DeclaredRegion, nth: usize)] {
+    let before = program.given_regions.get(declared.given)
+    mut found: Vec[(region: DeclaredRegion, nth: usize)] = Vec.new(program.heap)
+    mut next = 0_usize
+    declared_regions(program, declared.ret, fn_ty.ret, |region, count| {
+        match region {
+            DeclaredRegion.Written(hides: _) => {
+                for position in next..next + count {
+                    if before.contains(&position) {
+                        found.push((region: region, nth: 1))
+                    }
+                }
+                next += count
+            },
+            _ => { found.push((region: region, nth: count)) },
+        }
+    })
+    found
+}
+
+/// The regions of the field of the type `part` at a position of a tuple, or of the run of a
+/// struct's or an enum's fields, `ty`, by their positions among `ty`'s.
+pub fn field_regions(
+    program: &Program,
+    ty: Id[TyKind],
+    field: usize,
+    part: Id[TyKind],
+    each: &mut fn(usize),
+) {
+    match program.types[ty] {
+        TyKind.Tuple(fields) => {
+            let before = &program.tuples.get(fields)[0..field]
+            mut start = 0_usize
+            for field in before {
+                start += region_count(program, field.ty)
+            }
+            for at in start..start + region_count(program, part) {
+                each(at)
+            }
+            return
+        },
+        _ => { },
+    }
+    if let shape = program.shapes.get(&ty) {
+        for region in shape.regions.field(field) {
+            each(*region)
+        }
+        return
+    }
+    let declared = declared_field_ty(program, ty, field)
+    declared_regions(program, declared, part, |region, count| match region {
+        DeclaredRegion.Written(hides: _) => {
+            for _ in Run.new(0, count) {
+                each(0)
+            }
+        },
+        DeclaredRegion.Param(nth: param) => {
+            let start = arg_regions(program, ty, param)
+            for at in Run.new(start, start + count) {
+                each(at)
+            }
+        },
+        DeclaredRegion.Assoc(declared: _, ty: _) | DeclaredRegion.Inferred => {
+            panic("a struct's parameter has no bound, so no associated type")
+        },
+    })
+}
+
+/// Where the regions of the argument at a position of a struct or an enum, `ty`, start among
+/// its own.
+pub fn arg_regions(program: &Program, ty: Id[TyKind], param: usize) -> usize {
+    let (def, args) = match program.types[ty] {
+        TyKind.Adt(def, args) => (def: def, args: args),
+        _ => { panic("only a struct or an enum has arguments") },
+    }
+    let before = &program.args.get(args)[0..param]
+    let before: usize = {
+        mut sum = 0_usize
+        for arg in before {
+            sum += match *arg {
+                Arg.Ty(ty: arg) => region_count(program, arg),
+                Arg.Value(value: _) => 0,
+            }
+        }
+        sum
+    }
+    (if program.adt_regions.contains(&def) { 1 } else { 0 }) + before
+}
+
+/// Each pair of regions of a type, by their positions from `first` on, of which the second
+/// outlives the first in any value of it: what a reference refers to outlives the
+/// reference, and an argument a struct's own region it stands behind a reference of.
+/// Returns the position after the type's.
+pub fn nested_regions(
+    program: &Program,
+    ty: Id[TyKind],
+    first: usize,
+    each: &mut fn(usize, usize),
+) -> usize {
+    match program.types[ty] {
+        TyKind.Ref(pointee, mutability: _) => {
+            let end = nested_regions(program, pointee, first + 1, each)
+            for inner in Run.new(first + 1, end) {
+                each(first, inner)
+            }
+            end
+        },
+        TyKind.Closure(closure: _) => nested_regions(program, captures(program, ty), first, each),
+        TyKind.Adt(def, args) => {
+            let has_own = program.adt_regions.contains(&def)
+            let start = program.generics[def].start()
+            mut next = first + (if has_own { 1 } else { 0 })
+            for nth in 0..program.args.get(args).len() {
+                let arg = program.args.get(args)[nth]
+                let arg = match arg {
+                    Arg.Ty(ty: arg) => arg,
+                    _ => { continue },
+                }
+                let end = nested_regions(program, arg, next, each)
+                if has_own && program.generic_params[start + nth].held.lent {
+                    for inner in Run.new(next, end) {
+                        each(first, inner)
+                    }
+                }
+                next = end
+            }
+            next
+        },
+        TyKind.Tuple(fields) => {
+            mut next = first
+            for field in program.tuples.get(fields) {
+                next = nested_regions(program, field.ty, next, each)
+            }
+            next
+        },
+        TyKind.Ptr(pointee: inner, mutability: _) |
+        TyKind.ArrayTy(elem: inner, len: _) |
+        TyKind.Slice(elem: inner) => nested_regions(program, inner, first, each),
+        _ => first + region_count(program, ty),
+    }
+}

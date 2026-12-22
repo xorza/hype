@@ -469,6 +469,10 @@ impl Run<'_, '_> {
         let program = self.of.program;
         let all: Vec<Ctor> = match program.types[ty] {
             TyKind::Bool => vec![Ctor::Bool(false), Ctor::Bool(true)],
+            // Its fields hold an error, so no pattern here takes it apart.
+            TyKind::Adt { def, .. } if program.adt_fields(def).is_none() => {
+                return Split::Incomplete(None);
+            }
             TyKind::Adt { def, .. } if program.defs[def].kind == DefKind::Enum => {
                 let count = program.variants_of(ty).len();
                 (0..index::from_usize(count)).map(Ctor::Variant).collect()

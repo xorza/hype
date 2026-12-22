@@ -1,0 +1,182 @@
+//! A number made of a value, by which a `Map` finds it.
+
+use marker.Copy
+
+/// What a value is made one number by: rustc's [FxHash](https://github.com/rust-lang/rustc-hash)
+/// of its first form. It is fast, and no defence against keys someone chose to be slow.
+pub struct Hasher { state: u64 }
+
+comptime SEED = 0x517c_c1b7_2722_0a95_u64
+
+impl Hasher {
+    pub fn new() -> Hasher {
+        Hasher(state: 0)
+    }
+
+    pub fn add(self: &mut Self, word: u64) {
+        let turned = (self.state << 5) | (self.state >> 59)
+        self.state = (turned ^ word).wrapping_mul(SEED)
+    }
+
+    /// Eight bytes a word, the first the lowest, and zeros after the last.
+    pub fn add_bytes(self: &mut Self, bytes: &[u8]) {
+        mut word = 0_u64
+        mut shift = 0_u64
+        for byte in bytes {
+            word |= u64.from(*byte) << shift
+            shift += 8
+            if shift == 64 {
+                self.add(word)
+                word = 0
+                shift = 0
+            }
+        }
+        if shift > 0 {
+            self.add(word)
+        }
+    }
+
+    /// The number of what was added. Its high bits are the best mixed.
+    pub fn finish(self: &Self) -> u64 {
+        self.state
+    }
+}
+
+/// A value a `Map` is searched by. Values that are equal add the same. By `@derive(Hash)`, a struct
+/// adds each field in turn, and an enum its variant's place and then its fields.
+@unsized
+pub trait Hash {
+    fn hash(self: &Self, into: &mut Hasher) {
+        comptime if Self.is_enum {
+            match self {
+                comptime for v in Self.variants {
+                    v(a) => {
+                        comptime at = place[Self](v.name)
+                        into.add(at)
+                        comptime for f in v.fields {
+                            a.get(f).hash(into)
+                        }
+                    },
+                }
+            }
+        } else {
+            comptime for f in Self.fields {
+                self.get(f).hash(into)
+            }
+        }
+    }
+}
+
+/// The number of variants declared before the one of this name.
+fn place[T](name: &Str) -> u64 {
+    mut at = 0_u64
+    mut found = 0_u64
+    comptime for v in T.variants {
+        if v.name == name {
+            found = at
+        }
+        at += 1
+    }
+    found
+}
+
+impl[@unsized T: Hash] Hash for &T {
+    fn hash(self: &Self, into: &mut Hasher) {
+        (**self).hash(into)
+    }
+}
+
+/// Its length too, so two texts one after another are not taken for two parted elsewhere.
+impl Hash for Str {
+    fn hash(self: &Self, into: &mut Hasher) {
+        into.add_bytes(self.as_bytes())
+        into.add(u64.from(self.len()))
+    }
+}
+
+impl[T: Hash] Hash for [T] {
+    fn hash(self: &Self, into: &mut Hasher) {
+        into.add(u64.from(self.len()))
+        for value in self {
+            value.hash(into)
+        }
+    }
+}
+
+impl[T: Hash, comptime N: usize] Hash for Array[T, N] {
+    fn hash(self: &Self, into: &mut Hasher) {
+        self.as_slice().hash(into)
+    }
+}
+
+impl Hash for bool {
+    fn hash(self: &Self, into: &mut Hasher) {
+        into.add(if *self { 1 } else { 0 })
+    }
+}
+
+impl Hash for char {
+    fn hash(self: &Self, into: &mut Hasher) {
+        into.add(u64.from(u32.from(*self)))
+    }
+}
+
+impl Hash for u8 {
+    fn hash(self: &Self, into: &mut Hasher) {
+        into.add(u64.wrapping_from(*self))
+    }
+}
+
+impl Hash for u16 {
+    fn hash(self: &Self, into: &mut Hasher) {
+        into.add(u64.wrapping_from(*self))
+    }
+}
+
+impl Hash for u32 {
+    fn hash(self: &Self, into: &mut Hasher) {
+        into.add(u64.wrapping_from(*self))
+    }
+}
+
+impl Hash for u64 {
+    fn hash(self: &Self, into: &mut Hasher) {
+        into.add(u64.wrapping_from(*self))
+    }
+}
+
+impl Hash for usize {
+    fn hash(self: &Self, into: &mut Hasher) {
+        into.add(u64.wrapping_from(*self))
+    }
+}
+
+impl Hash for i8 {
+    fn hash(self: &Self, into: &mut Hasher) {
+        into.add(u64.wrapping_from(*self))
+    }
+}
+
+impl Hash for i16 {
+    fn hash(self: &Self, into: &mut Hasher) {
+        into.add(u64.wrapping_from(*self))
+    }
+}
+
+impl Hash for i32 {
+    fn hash(self: &Self, into: &mut Hasher) {
+        into.add(u64.wrapping_from(*self))
+    }
+}
+
+impl Hash for i64 {
+    fn hash(self: &Self, into: &mut Hasher) {
+        into.add(u64.wrapping_from(*self))
+    }
+}
+
+impl Hash for isize {
+    fn hash(self: &Self, into: &mut Hasher) {
+        into.add(u64.wrapping_from(*self))
+    }
+}

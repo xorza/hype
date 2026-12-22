@@ -1,8 +1,11 @@
 # The compiler in Hype
 
-The lexer, the parser and what prints their errors, so far: `hype run compiler -- <file>...` prints each
-file's tree. What a program may write is `DESIGN.md`'s, and how it is parsed is
-[`hype_syntax`](../crates/hype_syntax/AGENTS.md)'s.
+From the text of a package to every error in it, to its executable and to its text in the one style:
+`hype run compiler -- check <package>` reports what `hype check` does, and `build` and `fmt` write what `hype build`
+and `hype fmt` do. What a program may write is
+`DESIGN.md`'s, how it is parsed is [`hype_syntax`](../crates/hype_syntax/AGENTS.md)'s, how it is checked
+[`hype_sema`](../crates/hype_sema/AGENTS.md)'s, and how its code is written
+[`hype_codegen`](../crates/hype_codegen/AGENTS.md)'s.
 
 - **The design is the Rust compiler's**: the same modules, the same flat columns, the same names, so a change
   is carried from one to the other by reading. Refused: a design of its own, where a different result has two
@@ -12,8 +15,24 @@ file's tree. What a program may write is `DESIGN.md`'s, and how it is parsed is
 - **What Rust writes with macros is written with reflection**: `node.hype`'s `Field` goes through
   `Self.variants` and `v.fields` to store a node, read it back and print it. Refused: a generated file, a
   second source of the node list.
-- **It is held to the parser in Rust on every Hype file of the repository** and on changes of the cases of
-  `tests/syntax/`, by `hype_driver`'s `the_parser_in_hype_gives_what_the_one_in_rust_does`. Refused: the
-  expected files alone, which say nothing of a file with no case. A change of syntax is made in both.
+- **It is held to the compiler in Rust by what each prints**, in `cargo gate-self`: the tree of a file, by
+  `compiler syntax`, and a package's errors with its `Hir` or its `Mir`, by `check --dump hir` and
+  `check --dump mir` of both, which no help names. An executable is held to the same bytes, for each target,
+  and so is a formatted file.
+  On every case of the suites, the packages of the
+  repository, this one among them, and changed copies of the cases. Refused: the expected files alone, which say
+  nothing of a program with no case. A change of a stage is made in both.
+- **The interpreter is comptime's alone here**: a call of an external function ends the run. The one in Rust
+  answers those calls for `hype interpret`, which tests a backend, as the reference does.
+- **`run`, `test`, `interpret` and `fmt --stdin` are the reference's alone**: the first two wait for a child process,
+  which `DESIGN.md` gives to `async`, the third tests a backend, and the language states no way to read the standard
+  input. Until it has them all, `hype` is the compiler in Rust.
+- **Machine code is written by several threads, here alone**: a function's is made from the checked program, and
+  names what it reaches by what that is, not by its number in the executable. The functions join the object in the
+  order they were first named, so the bytes are the reference's. Refused: threads in the check, where each body adds
+  types and instances the next one reads. The gain and the cost of each stage are
+  [measured](../.notes/research/2026-12-22-compiler-in-hype-measured.md).
+- **The reference builds it, always**, so no binary is kept in the repository, where Zig keeps one. It may use any
+  feature the reference has.
 - **What the language refuses is written another way here**, and what it lacks goes to the user: no rule is
   added for the compiler's own sake.

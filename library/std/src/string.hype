@@ -3,8 +3,12 @@
 use alloc.Alloc
 use alloc.Heap
 use cmp.Eq
+use cmp.Ord
+use cmp.Ordering
 use fmt.Show
 use fmt.Writer
+use hash.Hash
+use hash.Hasher
 use vec.Vec
 
 /// UTF-8 in memory of an allocator, as `Vec` holds its values.
@@ -72,5 +76,18 @@ impl[A: Alloc] Eq for String[A] {
 impl[A: Alloc] Show for String[A] {
     fn show(self: &Self, out: &mut Writer) {
         out.put(self.as_str())
+    }
+}
+
+/// As its text does, so a `Map` is searched by either.
+impl[A: Alloc] Hash for String[A] {
+    fn hash(self: &Self, into: &mut Hasher) {
+        self.as_str().hash(into)
+    }
+}
+
+impl[A: Alloc] Ord for String[A] {
+    fn cmp(self: &Self, other: &Self) -> Ordering {
+        self.as_str().cmp(other.as_str())
     }
 }

@@ -5,7 +5,7 @@ use error.SyntaxErrorKind
 use node.Asyncness
 use node.BinaryOp
 use node.Capture
-use node.NONE
+use node.NO_NODES
 use node.Node
 use node.NodeId
 use node.NodeList
@@ -121,7 +121,11 @@ pub fn statement(parser: &mut Parser) -> NodeId {
             if parser.nth(1) == TokenKind.KwIf || parser.nth(1) == TokenKind.KwFor {
                 return expression(parser)
             }
-            parser.comptime_let(start, Marks(docs: NONE, attributes: NONE), Visibility.Private)
+            parser.comptime_let(
+                start,
+                Marks(docs: NO_NODES, attributes: NO_NODES),
+                Visibility.Private,
+            )
         },
         TokenKind.KwDefer => {
             parser.skip()
@@ -609,7 +613,7 @@ fn closure(parser: &mut Parser) -> NodeId {
     let asyncness = asyncness(parser)
     let capture = if parser.eat(TokenKind.KwMove) { Capture.ByValue } else { Capture.ByRef }
     let params = if parser.eat(TokenKind.PipePipe) {
-        NONE
+        NO_NODES
     } else if parser.eat(TokenKind.Pipe) {
         parser.comma_list(TokenKind.Pipe, closure_param)
     } else {
@@ -643,7 +647,7 @@ fn fn_type(parser: &mut Parser) -> NodeId {
     let params = if parser.expect(TokenKind.LParen) {
         parser.comma_list(TokenKind.RParen, ty)
     } else {
-        NONE
+        NO_NODES
     }
     // The result is read from the prefix operators down, so a `+` after it is the function
     // type's own.

@@ -1,10 +1,12 @@
 use core::fmt::{self, Write as _};
 
 use hype_collections::{Id, StrInterner};
+use hype_source::Width;
 use hype_syntax::{FloatType, IntType, Signedness};
 
 pub(crate) mod bin_op;
 pub(crate) mod conversion;
+mod float_text;
 pub(crate) mod int;
 pub(crate) mod layout;
 pub(crate) mod panic_kind;
@@ -114,18 +116,20 @@ impl fmt::Display for ValueText<'_> {
             }
             Value::Float { ty, bits } => {
                 match ty {
-                    FloatType::F32 => write!(f, "{:?}", Value::f32_of(*bits)),
-                    FloatType::F64 => write!(f, "{:?}", f64::from_bits(*bits)),
+                    FloatType::F32 => f.write_str(&float_text::of_f32(Value::f32_of(*bits))),
+                    FloatType::F64 => f.write_str(&float_text::of_f64(f64::from_bits(*bits))),
                 }?;
                 ty
             }
             Value::Bool(value) => return write!(f, "{value}"),
             &Value::Char(value) => {
-                return match value {
+                if value == '"' {
                     // It takes an escape in a string alone.
-                    '"' => f.write_str("'\"'"),
-                    _ => write!(f, "'{}'", value.escape_debug()),
-                };
+                    return f.write_str("'\"'");
+                }
+                f.write_char('\'')?;
+                Self::escaped(value, f)?;
+                return f.write_char('\'');
             }
             Value::Unit => return f.write_str("()"),
             &Value::Str(text) => return Self::quoted(&self.texts[text], f),
@@ -140,8 +144,8 @@ impl fmt::Display for ValueText<'_> {
 }
 
 impl ValueText<'_> {
-    /// `text` as a string literal that holds it: Rust's escapes, which are the language's,
-    /// and `\$` where a `${` would begin a substitution. A `'` takes none in a string.
+    /// `text` as a string literal that holds it: the language's escapes, and `\$` where a
+    /// `${` would begin a substitution. A `'` takes none in a string.
     fn quoted(text: &str, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_char('"')?;
         let mut chars = text.chars().peekable();
@@ -149,10 +153,26 @@ impl ValueText<'_> {
             match c {
                 '$' if chars.peek() == Some(&'{') => f.write_str("\\$")?,
                 '\'' => f.write_char(c)?,
-                _ => write!(f, "{}", c.escape_debug())?,
+                _ => Self::escaped(c, f)?,
             }
         }
         f.write_char('"')
+    }
+
+    /// `c` as a literal has it: an escape where it is one of the literal's own, a control
+    /// character, or one that draws no cell of its own.
+    fn escaped(c: char, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match c {
+            '\0' => f.write_str("\\0"),
+            '\t' => f.write_str("\\t"),
+            '\r' => f.write_str("\\r"),
+            '\n' => f.write_str("\\n"),
+            '\'' | '"' | '\\' => write!(f, "\\{c}"),
+            _ if c.is_control() || Width::of(c) == Width::Zero => {
+                write!(f, "\\u{{{:x}}}", u32::from(c))
+            }
+            _ => f.write_char(c),
+        }
     }
 }
 
@@ -298,6 +318,8 @@ mod tests {
             ('\n', r"'\n'"),
             ('\0', r"'\0'"),
             ('\u{301}', r"'\u{301}'"),
+            ('\u{a0}', "'\u{a0}'"),
+            ('é', "'é'"),
         ] {
             assert_eq!(format!("{}", shown(Value::Char(value))), written);
         }

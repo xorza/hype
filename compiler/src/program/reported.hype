@@ -1,0 +1,9 @@
+use std.cmp.Eq
+use std.marker.Copy
+
+/// Stands where a result is missing because of an error the user is already told about: in a
+/// tree's own errors or in `Program.errors`. So whoever meets it reports nothing more, as
+/// rustc's `ErrorGuaranteed`.
+@derive(Copy)
+@derive(Eq)
+pub struct Reported { }

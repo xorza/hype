@@ -21,3 +21,20 @@ fn values() {
     let c = Open.Not(x: 1)
     let d = Open.Has(hidden: Hidden(x: 1), x: 1)
 }
+
+// One whose marker is wrong is not read, nor is a struct: a pattern beside it is checked all the
+// same.
+@must_close(1)
+enum Unread { A, B }
+
+@must_close(1)
+struct UnreadToo { x: i32 }
+
+enum Side { Left, Right }
+
+fn beside(unread: Unread, too: UnreadToo, side: Side) -> i32 {
+    match (a: unread.move(), b: too.move(), side: side.move()) {
+        (a: _, b: _, side: Side.Left) => 1,
+        (a: _, b: _, side: Side.Right) => 2,
+    }
+}

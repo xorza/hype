@@ -83,5 +83,13 @@ fn main() uses impl Out {
     say(outcome(-3))
     say(outcome(101))
     say(half(16) else 0)
-    if let n = half(8) { say(n) } else { say(0) }
+    if let n = half(8) {
+        say(n)
+    } else {
+        say(0)
+    }
+    // A result whose value and error are copied is copied: 5, twice.
+    let result = checked(5)
+    say(result.unwrap_or(7))
+    say(result.unwrap_or(7))
 }

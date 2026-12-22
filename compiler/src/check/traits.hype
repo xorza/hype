@@ -1,0 +1,406 @@
+//! What the checker reads of traits: the method a trait gives a type, a function named
+//! through its trait, and the bounds of each call, held once the body's types are known.
+
+use check.Checker
+use check.Crossing
+use check.Inference
+use check.Obligation
+use check.call.push_args
+use check.call.take_args
+use check.fit.dyn_made
+use id.Id
+use id.Run
+use node.NodeId
+use node.NodeList
+use program.Program
+use program.def.Def
+use program.def.DefKind
+use program.def.Parent
+use program.error.FieldsOwner
+use program.error.SemaError
+use program.lang.LANG_ITEMS
+use program.lang_operator.LangOperator
+use program.member_key.MemberKey
+use program.module.Entity
+use program.module.Module
+use program.reported.Reported
+use program.solve.SOLVE_DEPTH_MAX
+use program.solve.Source
+use program.solve.fits_impl_self
+use program.solve.self_arg
+use program.solve.solve
+use program.solve.supertraits
+use program.solve.thread_goal
+use program.subst.subst_args
+use program.trait_ref.TraitRef
+use program.ty.Arg
+use program.ty.NO_THREADS
+use program.ty.ThreadMarks
+use program.ty.ThreadTrait
+use program.ty.TyKind
+use program.used_effect.is_effect
+use program.vtable.dyn_trait_ref
+use resolve.traits
+use std.cmp.Eq
+use std.iter.Iterator
+use std.marker.Copy
+use std.mem.replace
+use std.panic.panic
+use std.vec.Vec
+use token.TokenId
+
+/// A trait that gives a method of the name looked up, with its arguments where a bound
+/// states them.
+@derive(Copy)
+@derive(Eq)
+struct Candidate { pub def: Id[Def], pub args: Option[Id[[Arg]]] }
+
+/// The method named at `name` that a trait gives the type `ty`, which has none of its
+/// own, with its generic arguments, `ty` its `Self`: for a parameter, a trait of its
+/// bounds; for another type, a trait in the module's scope with an impl for it, as
+/// Rust's [method lookup](https://doc.rust-lang.org/reference/expressions/method-call-expr.html)
+/// takes them. `None` where no trait gives one.
+pub fn trait_method(
+    checker: &mut Checker,
+    ty: Id[TyKind],
+    name: TokenId,
+    node: NodeId,
+) -> Option[Result[(def: Id[Def], args: Id[[Arg]]), Reported]] {
+    let symbol = checker.names.symbol(name)
+    let module_id = checker.names.module()
+    mut found: Vec[Candidate] = Vec.new(checker.heap)
+    let is_bound = has_bound_method(checker, ty, symbol)
+    let bounds = bounds_on(checker, ty)
+    let program = &mut *checker.names.program
+    // A parameter has the functions of its bounds, and a `dyn` those of its trait, and
+    // of every trait each builds on.
+    let held = match program.types[ty] {
+        TyKind.Param(param: _) | TyKind.Assoc(assoc: _) => Some(bounds.move()),
+        TyKind.Dyn(dyn_ty) => Some(Vec.from(checker.heap, [dyn_trait_ref(program, ty, dyn_ty)])),
+        _ => if is_bound { Some(bounds.move()) } else { None },
+    }
+    if let held = held.move() {
+        mut open = held.move()
+        mut seen = 0_usize
+        loop {
+            let next = open.pop() else { break }
+            seen += 1
+            if seen > SOLVE_DEPTH_MAX {
+                break
+            }
+            if has_function(program, next.def, symbol) {
+                let candidate = Candidate(def: next.def, args: Some(next.args))
+                if !found.contains(&candidate) {
+                    found.push(candidate)
+                }
+            }
+            supertraits(program, next, &mut open)
+        }
+    } else {
+        for (def, block) in &program.trait_impls {
+            // An effect's operations are called through its name alone.
+            if !is_effect(program, *def) &&
+                    has_function(program, *def, symbol) &&
+                    !found.iter().any(|candidate| candidate.def == *def) &&
+                    fits_impl_self(program, *block, ty) &&
+                    is_in_scope(program, module_id, *def) {
+                found.push(Candidate(def: *def, args: None))
+            }
+        }
+        // The traits of the operators a number has are the compiler's to give.
+        for item in &LANG_ITEMS {
+            let def = program.lang.get(*item) else { continue }
+            if LangOperator.is_builtin(*item, program.types[ty]) &&
+                    has_function(program, def, symbol) &&
+                    !found.iter().any(|candidate| candidate.def == def) &&
+                    is_in_scope(program, module_id, def) {
+                found.push(Candidate(def: def, args: None))
+            }
+        }
+    }
+    let first = *found.as_slice().first()?
+    if let second = found.as_slice().get(1) {
+        let at = checker.names.at_token(name)
+        let first = checker.names.program.def_location(first.def)
+        let second = checker.names.program.def_location(second.def)
+        return Some(
+            Err(
+                checker.names.error(
+                    SemaError.MethodAmbiguous(at: at, first: first, second: second),
+                ),
+            ),
+        )
+    }
+    let def = *(checker.names.program.trait_items.get(&MemberKey(def: first.def, name: symbol)) else
+        { panic("a candidate has the method") })
+    let at = checker.names.at_token(name)
+    checker.names.used(def, at)
+    let trait_params = checker.names.program.generics[first.def]
+    let mark = checker.arg_stack.len()
+    let inference = if let args = first.args {
+        let args = checker.names.args_in_instance(args)
+        let args = Vec.from_slice(checker.heap, checker.names.program.args.get(args))
+        checker.arg_stack.push_all(args.as_slice())
+        Ok(Inference.NothingLeft)
+    } else {
+        checker.arg_stack.push(Arg.Ty(ty: ty))
+        let rest = Run.new(trait_params.start() + 1, trait_params.end())
+        push_args(checker, first.def, rest, None, node)
+    }
+    Some(match own_args(checker, def, mark, inference, node) {
+        Ok(args) => Ok((def: def, args: args)),
+        Err(reported) => Err(reported),
+    })
+}
+
+/// Whether the body of one instance is being checked, and a bound its function states of `ty`
+/// gives a method `name`: the function means that one, whatever others the argument has.
+pub fn has_bound_method(checker: &mut Checker, ty: Id[TyKind], name: Id[Str]) -> bool {
+    if !checker.names.is_in_instance() {
+        return false
+    }
+    mut open = bounds_on(checker, ty)
+    let program = &mut *checker.names.program
+    for _ in 0..SOLVE_DEPTH_MAX {
+        let next = open.pop() else { return false }
+        if let item = program.trait_items.get(&MemberKey(def: next.def, name: name)) {
+            if program.defs[*item].kind == DefKind.Fn {
+                return true
+            }
+        }
+        supertraits(program, next, &mut open)
+    }
+    false
+}
+
+/// The bounds the function being checked states of `ty`, as a generic function sees them:
+/// in the body of one instance, those of each parameter that stands for `ty`.
+fn bounds_on(checker: &mut Checker, ty: Id[TyKind]) -> Vec[TraitRef] {
+    let env = checker.names.env()
+    mut bounds = Vec.new(checker.heap)
+    for nth in env {
+        mut bound = checker.names.program.predicates[nth].trait_ref
+        if self_arg(checker.names.program, bound) != ty {
+            bound.args = checker.names.args_in_instance(bound.args)
+        }
+        if self_arg(checker.names.program, bound) == ty {
+            bounds.push(bound)
+        }
+    }
+    bounds
+}
+
+/// `Eq.eq(a, b)`: the function named at `name` of the trait `def`, with the trait's
+/// arguments `written`, and its `Self` inferred from the call.
+pub fn trait_call(
+    checker: &mut Checker,
+    trait_def: Id[Def],
+    written: Option[NodeList],
+    name: TokenId,
+    node: NodeId,
+) -> Result[(def: Id[Def], args: Id[[Arg]]), Reported] {
+    let symbol = checker.names.symbol(name)
+    let at = checker.names.at_token(name)
+    let item = match checker.names.program.trait_items.get(
+        &MemberKey(def: trait_def, name: symbol),
+    ) {
+        Some(found) => Some(*found),
+        None => None,
+    }
+    let def = (match item {
+        Some(def) => if checker.names.program.defs[def].kind == DefKind.Fn {
+            Some(def)
+        } else {
+            None
+        },
+        None => None,
+    }) else {
+        let of = FieldsOwner.Def(def: trait_def)
+        fail checker.names.error(SemaError.NoMethod(of: of, at: at))
+    }
+    checker.names.used(def, at)
+    let params = checker.names.program.generics[trait_def]
+    let mark = checker.arg_stack.len()
+    let inference = match push_args(
+        checker,
+        trait_def,
+        Run.new(params.start(), params.start() + 1),
+        None,
+        node,
+    ) {
+        Ok(own) => {
+            let rest = push_args(
+                checker,
+                trait_def,
+                Run.new(params.start() + 1, params.end()),
+                written,
+                node,
+            )
+            if rest.is_err() {
+                checker.arg_stack.truncate(mark)
+            }
+            match rest {
+                Ok(rest) => Ok(own.or(rest)),
+                Err(reported) => Err(reported),
+            }
+        },
+        Err(reported) => Err(reported),
+    }
+    match own_args(checker, def, mark, inference, node) {
+        Ok(args) => Ok((def: def, args: args)),
+        Err(reported) => Err(reported),
+    }
+}
+
+/// The arguments of the trait's function `def`, those of its trait pushed to
+/// `arg_stack` since it was `mark` long, and a variable for each of its own after them.
+fn own_args(
+    checker: &mut Checker,
+    def: Id[Def],
+    mark: usize,
+    inference: Result[Inference, Reported],
+    node: NodeId,
+) -> Result[Id[[Arg]], Reported] {
+    let params = checker.names.program.generics[def]
+    let pushed = checker.arg_stack.len() - mark
+    let own = match inference {
+        Ok(inference) => {
+            let rest = push_args(
+                checker,
+                def,
+                Run.new(params.start() + pushed, params.end()),
+                None,
+                node,
+            )
+            match rest {
+                Ok(rest) => Ok(inference.or(rest)),
+                Err(reported) => Err(reported),
+            }
+        },
+        Err(reported) => Err(reported),
+    }
+    match own {
+        Ok(inference) => Ok(take_args(checker, def, mark, inference, node)),
+        Err(reported) => {
+            checker.arg_stack.truncate(mark)
+            Err(reported)
+        },
+    }
+}
+
+/// Notes each bound of `def`, called at `node` with the arguments `args`, to hold once
+/// the body's types are known.
+pub fn oblige(checker: &mut Checker, def: Id[Def], args: Id[[Arg]], node: NodeId) {
+    for nth in checker.names.program.bounds[def] {
+        checker.obligations.push(Obligation(bound: nth, callee: def, args: args, node: node))
+    }
+}
+
+/// Holds each bound noted of a call to the arguments the body gives it, where the bounds
+/// of the function being checked hold.
+pub fn settle_obligations(checker: &mut Checker) {
+    let env = checker.names.env()
+    let obligations = replace(&mut checker.obligations, Vec.new(checker.heap))
+    for obligation in &obligations {
+        // An argument that is an error is reported.
+        let args = checker.resolved_args(obligation.args) else { continue }
+        let program = &mut *checker.names.program
+        let bound = program.predicates[obligation.bound]
+        // What is in force for an effect implements it, which its `with` is held to.
+        let is_with = obligation.callee == bound.trait_ref.def
+        if is_effect(program, bound.trait_ref.def) && !is_with {
+            continue
+        }
+        let goal = TraitRef(
+            def: bound.trait_ref.def,
+            args: subst_args(program, bound.trait_ref.args, args),
+        )
+        // A trait's function is bound by its trait first, which the goal names.
+        let is_own_trait = (match program.defs[obligation.callee].parent {
+            Parent.Trait(def: _) => true,
+            _ => false,
+        }) &&
+            program.bounds[obligation.callee].start() == obligation.bound
+        let found = solve(program, goal, env)
+        if is_own_trait {
+            match found {
+                Ok(Source.Dyn(dyn_ty)) => {
+                    let at = checker.names.at(obligation.node)
+                    dyn_made(checker, dyn_ty, at)
+                },
+                _ => { },
+            }
+        }
+        match found.move() {
+            Err(unmet) => {
+                let program = &*checker.names.program
+                let bound_at = if !is_own_trait && !is_with {
+                    Some(program.location(obligation.callee, bound.node))
+                } else {
+                    None
+                }
+                let at = checker.names.at(obligation.node)
+                traits.unmet(&mut checker.names, unmet.move(), at, bound_at).drop()
+            },
+            _ => { },
+        }
+    }
+    checker.obligations = obligations.move()
+    checker.obligations.clear()
+}
+
+/// Notes that a value of `ty` is taken at `node` as one of a type that says `threads`.
+pub fn crosses(checker: &mut Checker, ty: Id[TyKind], threads: ThreadMarks, node: NodeId) {
+    if threads != NO_THREADS {
+        checker.crossings.push(Crossing(ty: ty, threads: threads, node: node))
+    }
+}
+
+/// Holds each value taken as one of a type that says `Send` or `Sync` to be so.
+pub fn settle_crossings(checker: &mut Checker) {
+    let env = checker.names.env()
+    for nth in 0..checker.crossings.len() {
+        let Crossing(ty, threads, node) = checker.crossings[nth]
+        let ty = checker.resolved(ty)
+        let listed = [ThreadTrait.Send, ThreadTrait.Sync]
+        for which in &listed {
+            let program = &mut *checker.names.program
+            if threads.has(*which) {
+                if let goal = thread_goal(program, *which, ty) {
+                    match solve(program, goal, env) {
+                        Err(unmet) => {
+                            let at = checker.names.at(node)
+                            traits.unmet(&mut checker.names, unmet.move(), at, None).drop()
+                            // What is in the way of one is most often in the way of the other.
+                            break
+                        },
+                        _ => { },
+                    }
+                }
+            }
+        }
+    }
+    checker.crossings.clear()
+}
+
+/// Whether the trait `def` has a function `name`.
+fn has_function(program: &Program, def: Id[Def], name: Id[Str]) -> bool {
+    match program.trait_items.get(&MemberKey(def: def, name: name)) {
+        Some(item) => program.defs[*item].kind == DefKind.Fn,
+        None => false,
+    }
+}
+
+/// Whether the module `module` declares or imports `def`.
+fn is_in_scope(program: &Program, module: Id[Module], def: Id[Def]) -> bool {
+    if program.defs[def].module == module {
+        return true
+    }
+    for (key: _, value: import) in &program.modules[module].imports {
+        match import.target {
+            Ok(Entity.Def(def: found)) => if found == def { return true },
+            _ => { },
+        }
+    }
+    false
+}

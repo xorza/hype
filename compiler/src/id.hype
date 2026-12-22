@@ -1,0 +1,134 @@
+//! Typed ids, and the 32 bits an index, a count or an offset is stored in.
+
+use std.cmp.Eq
+use std.cmp.Ord
+use std.cmp.Ordering
+use std.fmt.Show
+use std.fmt.Writer
+use std.hash.Hash
+use std.hash.Hasher
+use std.iter.IntoIterator
+use std.iter.Iterator
+use std.marker.Copy
+use std.panic.assert
+use std.panic.assert_eq
+
+/// The index of one `T` in the table that holds it.
+pub struct Id[@unsized T] { index: u32 }
+
+impl[@unsized T] Id[T] {
+    pub fn new(index: usize) -> Id[T] {
+        // The last one is none's, where an id may be missing.
+        assert(index < 0xffff_ffff)
+        Id(index: u32.from(index))
+    }
+
+    pub fn index(self: Self) -> usize {
+        usize.from(self.index)
+    }
+}
+
+impl[@unsized T] Copy for Id[T] { }
+
+impl[@unsized T] Eq for Id[T] {
+    fn eq(self: &Self, other: &Self) -> bool {
+        self.index == other.index
+    }
+}
+
+impl[@unsized T] Ord for Id[T] {
+    fn cmp(self: &Self, other: &Self) -> Ordering {
+        self.index.cmp(&other.index)
+    }
+}
+
+impl[@unsized T] Hash for Id[T] {
+    fn hash(self: &Self, into: &mut Hasher) {
+        self.index.hash(into)
+    }
+}
+
+impl[@unsized T] Show for Id[T] {
+    fn show(self: &Self, out: &mut Writer) {
+        out.write("Id(${self.index})")
+    }
+}
+
+/// The part of a list that is one row's: from `start` up to `end`.
+@derive(Copy)
+@derive(Eq)
+@derive(Hash)
+@derive(Show)
+pub struct Run { start: u32, end: u32 }
+
+/// The run of nothing.
+pub comptime NO_RUN = Run(start: 0, end: 0)
+
+impl Run {
+    pub fn new(start: usize, end: usize) -> Run {
+        assert(start <= end)
+        Run(start: u32.from(start), end: u32.from(end))
+    }
+
+    pub fn start(self: Self) -> usize {
+        usize.from(self.start)
+    }
+
+    pub fn end(self: Self) -> usize {
+        usize.from(self.end)
+    }
+
+    pub fn len(self: Self) -> usize {
+        usize.from(self.end - self.start)
+    }
+
+    pub fn contains(self: Self, index: usize) -> bool {
+        self.start() <= index && index < self.end()
+    }
+
+    pub fn is_empty(self: Self) -> bool {
+        self.end == self.start
+    }
+}
+
+impl IntoIterator for Run {
+    type IntoIter = Indexes
+
+    fn into_iter(self: Self) -> Indexes {
+        Indexes(next: self.start, end: self.end)
+    }
+}
+
+/// Each index of a `Run` in turn.
+pub struct Indexes { next: u32, end: u32 }
+
+impl Iterator for Indexes {
+    type Item = usize
+
+    fn next(self: &mut Self) -> Option[usize] {
+        if self.next == self.end {
+            return None
+        }
+        self.next += 1
+        Some(usize.from(self.next - 1))
+    }
+}
+
+/// The items of `run`.
+pub fn items_of[T](items: &[T], run: Run) -> &[T] {
+    &items[run.start()..run.end()]
+}
+
+@test
+fn a_run_is_its_indexes_in_turn() {
+    let run = Run.new(2, 4)
+    mut indexes = run.into_iter()
+    assert_eq(indexes.next(), Some(2))
+    assert_eq(indexes.next(), Some(3))
+    assert_eq(indexes.next(), None)
+    assert_eq(run.len(), 2)
+    assert(!run.contains(1) && run.contains(2) && run.contains(3) && !run.contains(4))
+    let items = [5_i32, 6, 7, 8]
+    assert(items_of(&items, run) == &items[2..4])
+    assert(NO_RUN.is_empty() && !run.is_empty())
+}

@@ -1,0 +1,114 @@
+//! The parts of a path: names, with a `/` between, and on Windows a `/` or a `\`. No file is asked
+//! for: a path's parts are its text's.
+
+use alloc.Alloc
+use panic.assert
+use panic.assert_eq
+use string.String
+use target.Os
+use target.target
+
+/// Whether a path is the same wherever it is read from.
+pub fn is_absolute(path: &Str) -> bool {
+    let bytes = path.as_bytes()
+    let root = root_len(bytes)
+    // `C:a` is read from a folder of the drive's.
+    root > 0 && is_separator(bytes[root - 1])
+}
+
+/// Its last name, or `None` where it ends with a root, a `.` or a `..`.
+pub fn name(path: &Str) -> Option[&Str] {
+    let bytes = path.as_bytes()
+    let end = end_of_names(bytes, bytes.len())
+    let name = &path[start_of_name(bytes, end)..end]
+    if name.is_empty() || name == "." || name == ".." { None } else { Some(name) }
+}
+
+/// The path without its last name, which is empty of a name alone, or `None` of a root and of an
+/// empty path.
+pub fn parent(path: &Str) -> Option[&Str] {
+    let bytes = path.as_bytes()
+    let end = end_of_names(bytes, bytes.len())
+    let start = start_of_name(bytes, end)
+    if start == end { None } else { Some(&path[0..end_of_names(bytes, start)]) }
+}
+
+/// What follows the last `.` of its last name, or `None` where there is none past the name's first
+/// character.
+pub fn extension(path: &Str) -> Option[&Str] {
+    let name = name(path)?
+    let at = dot_of(name)?
+    Some(&name[at + 1..name.len()])
+}
+
+/// Its last name without the extension and the `.` before it.
+pub fn stem(path: &Str) -> Option[&Str] {
+    let name = name(path)?
+    Some(match dot_of(name) {
+        Some(at) => &name[0..at],
+        None => name,
+    })
+}
+
+/// The path of `path` as read from the folder `folder`: `path` itself where it is absolute.
+pub fn join[A: Alloc](alloc: A, folder: &Str, path: &Str) -> String[A] {
+    mut joined = String.new(alloc.move())
+    let bytes = folder.as_bytes()
+    if !is_absolute(path) && !bytes.is_empty() {
+        joined.append(folder)
+        if !is_separator(bytes[bytes.len() - 1]) {
+            joined.append("/")
+        }
+    }
+    joined.append(path)
+    joined.move()
+}
+
+fn is_separator(byte: u8) -> bool {
+    comptime if target().os == Os.Windows { byte == 0x2f || byte == 0x5c } else { byte == 0x2f }
+}
+
+/// The bytes of a path's root: a separator, and on Windows a drive, `C:`, with one or none.
+fn root_len(path: &[u8]) -> usize {
+    comptime if target().os == Os.Windows {
+        if path.len() >= 2 && path[1] == 0x3a {
+            return if path.len() > 2 && is_separator(path[2]) { 3 } else { 2 }
+        }
+    }
+    if !path.is_empty() && is_separator(path[0]) { 1 } else { 0 }
+}
+
+/// Where the last name before `end` ends: the separators after it are no part of it.
+fn end_of_names(path: &[u8], end: usize) -> usize {
+    let root = root_len(path)
+    mut at = end
+    while at > root && is_separator(path[at - 1]) {
+        at -= 1
+    }
+    at
+}
+
+/// Where the name that ends at `end` starts.
+fn start_of_name(path: &[u8], end: usize) -> usize {
+    let root = root_len(path)
+    mut at = end
+    while at > root && !is_separator(path[at - 1]) {
+        at -= 1
+    }
+    at
+}
+
+fn dot_of(name: &Str) -> Option[usize] {
+    let at = name.rfind('.')?
+    if at == 0 { None } else { Some(at) }
+}
+
+@test
+fn a_drive_is_a_root_on_windows() {
+    let is_windows = target().os == Os.Windows
+    assert_eq(is_absolute("c:/a"), is_windows)
+    assert(!is_absolute("c:a"))
+    assert_eq(parent("c:/a").unwrap_or("none"), if is_windows { "c:/" } else { "c:" })
+    assert_eq(name("a\\b").unwrap_or("none"), if is_windows { "b" } else { "a\\b" })
+    assert_eq(parent("c:/").is_none(), is_windows)
+}

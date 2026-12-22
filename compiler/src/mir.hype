@@ -1,0 +1,1103 @@
+use hir.Borrow
+use id.Id
+use id.Run
+use interner.SliceInterner
+use node.NodeId
+use program.Program
+use program.adt.field_name
+use program.adt.field_ty
+use program.adt.variant_field_ty
+use program.adt.variant_fields
+use program.adt.variant_name
+use program.closure.subst_fn
+use program.comptime_value.Global
+use program.def.Def
+use program.instance.Instance
+use program.instances
+use program.layouts.elem
+use program.layouts.range_ty
+use program.names.args_text
+use program.names.def_path
+use program.names.ty_name
+use program.names.typed_value_text
+use program.names.value_text
+use program.ownership.is_unsized
+use program.subst.subst
+use program.subst.subst_args
+use program.subst.subst_value
+use program.ty.Arg
+use program.ty.FnTy
+use program.ty.TyKind
+use std.alloc.Heap
+use std.cmp.Eq
+use std.hash.Hash
+use std.iter.Iterator
+use std.marker.Copy
+use std.mem.replace
+use std.panic.assert
+use std.panic.panic
+use std.string.String
+use std.vec.Vec
+use table.Table
+use value.Value
+use value.bin_op.BinOp
+use value.conversion.Conversion
+use value.conversion.ConvertTy
+use value.int
+use value.int.Number
+use value.int.value
+use value.panic_kind.PanicKind
+use value.un_op.UnOp
+
+/// One function's body as a graph of blocks: what the interpreter runs and a backend
+/// compiles. A panic ends the program, so no edge leaves an operation that can panic.
+pub struct Mir {
+    /// The first is where the function starts.
+    pub blocks: Table[Block],
+    pub statements: Vec[Statement],
+    /// Where each statement was written, by its index.
+    pub nodes: Vec[NodeId],
+    /// The result, then the parameters in their order, then every binding and temporary.
+    pub locals: Table[Local],
+    pub projections: SliceInterner[Projection],
+    pub operands: SliceInterner[Operand],
+    pub cases: SliceInterner[Case],
+    pub param_count: usize,
+}
+
+/// Statements that run one after another, then one way on.
+@derive(Copy)
+@derive(Eq)
+pub struct Block {
+    /// A run of the body's statements.
+    pub statements: Run,
+    pub terminator: Terminator,
+    /// Where the terminator was written.
+    pub node: NodeId,
+}
+
+/// A slot a body holds a value in.
+@derive(Copy)
+@derive(Eq)
+pub struct Local {
+    pub ty: Id[TyKind],
+    /// The binding it is, where the source declares it.
+    pub name: Option[Id[Str]],
+}
+
+@derive(Copy)
+@derive(Eq)
+pub enum Statement {
+    /// The value is computed whole, then written.
+    Assign { place: Place, value: Rvalue },
+    /// The local has its storage from here, and holds no value yet. The result, the
+    /// parameters and the flags of the drops have theirs for the whole call, and no
+    /// statement for it.
+    StorageLive { local: Id[Local] },
+    /// The local's storage ends: a reference to it refers to nothing from here.
+    StorageDead { local: Id[Local] },
+    /// The place holds no value from here, and nothing ends: what it held is taken apart,
+    /// each part moved out or ended by itself.
+    Deinit { value: Place },
+}
+
+@derive(Copy)
+@derive(Eq)
+pub enum Terminator {
+    Goto { block: Id[Block] },
+    /// To the case whose value the operand has, a `bool` being 0 or 1.
+    Switch { value: Operand, cases: Id[[Case]], otherwise: Id[Block] },
+    /// The result is written to `dest` when the function returns, and `next` runs.
+    Call { callee: Callee, args: Id[[Operand]], dest: Place, next: Id[Block] },
+    /// The value the place holds ends, and `next` runs: where the place's scope ends, or
+    /// before an assignment gives it another. In a checked body the place holds a value
+    /// wherever one runs.
+    Drop { place: Place, next: Id[Block] },
+    /// To `next` where `cond`, a `bool`, holds; a panic of `kind` where it does not.
+    Assert { cond: Operand, kind: PanicKind, next: Id[Block] },
+    /// The first local holds the result.
+    Return,
+}
+
+/// The function a call runs.
+@derive(Copy)
+@derive(Eq)
+pub enum Callee {
+    /// A function with the arguments of its generic parameters, as lowered: those of a
+    /// generic body name its parameters.
+    Item { def: Id[Def], args: Id[[Arg]] },
+    /// The instance it is in a body that runs, as `Program::check` finds them.
+    Instance { value: Id[Instance] },
+    /// As lowered, the function of the `fn` the first argument is or refers to, which takes
+    /// the others: its closure's, which its table names.
+    Fn { fn_ty: FnTy },
+    /// In a body that runs, a function of a `dyn`'s trait or of a `fn`: the one in the slot
+    /// `slot` of the table the second word of the first argument names, which is given the
+    /// argument's first word, where the closure's captures or the value of the `dyn` are.
+    /// What the call gives and gets is `params`, the first a reference of one word, and
+    /// `ret`.
+    Virtual { params: Id[[Id[TyKind]]], ret: Id[TyKind], slot: usize },
+}
+
+@derive(Copy)
+@derive(Eq)
+@derive(Hash)
+pub struct Case { pub value: u64, pub target: Id[Block] }
+
+/// Where a value is: a local, or a part of one.
+@derive(Copy)
+@derive(Eq)
+@derive(Hash)
+pub struct Place {
+    pub local: Id[Local],
+    /// From the local inwards.
+    pub projection: Id[[Projection]],
+}
+
+/// The projection of a local whole: the first of a body's, as lowering interns it first.
+pub comptime WHOLE: Id[[Projection]] = Id.new(0)
+
+impl Place {
+    /// A local as a place.
+    pub fn whole(local: Id[Local]) -> Self {
+        Place(local: local, projection: WHOLE)
+    }
+}
+
+/// A step from a place to a part of it, or to what it refers to.
+@derive(Copy)
+@derive(Eq)
+@derive(Hash)
+pub enum Projection {
+    /// The field at a position in its struct or tuple.
+    Field { value: usize },
+    /// The field at a position of a variant of an enum, where the enum holds that variant:
+    /// rustc's downcast and field as one step, as no place is the variant whole.
+    VariantField { variant: usize, field: usize },
+    /// What a reference refers to.
+    Deref,
+    /// The value of an array or a slice, or the byte of a `Str`, at the position the local holds, a `usize` below
+    /// their number, as an `Assert` before it holds.
+    Index { value: Id[Local] },
+    /// The values of an array or a slice from the position `start` holds up to the one
+    /// `end` holds, as a slice, or that part of a `Str`, which a reference alone reaches.
+    /// `start <= end <= len`, as an `Assert` before it holds.
+    Range { start: Id[Local], end: Id[Local] },
+}
+
+impl Projection {
+    /// The type of what the steps `projection` reach from a value of the type `ty`.
+    pub fn ty_of(program: &Program, mut ty: Id[TyKind], projection: &[Self]) -> Id[TyKind] {
+        for step in projection {
+            ty = match *step {
+                Projection.Field(value: field) => field_ty(program, ty, field),
+                Projection.VariantField(variant, field) => {
+                    variant_field_ty(program, ty, variant, field)
+                },
+                Projection.Deref => program.pointee(ty),
+                Projection.Index(value: _) => elem(program, ty),
+                Projection.Range(start: _, end: _) => range_ty(program, ty),
+            }
+        }
+        ty
+    }
+}
+
+/// A statement of a block, or the block's end where `statement` is how many it has.
+@derive(Copy)
+@derive(Eq)
+pub struct Point { pub block: Id[Block], pub statement: usize }
+
+@derive(Copy)
+@derive(Eq)
+@derive(Hash)
+pub enum Operand {
+    /// The place still holds the value afterwards.
+    Copy { value: Place },
+    /// The value leaves the place: of a type that is not copied, or given away by `.move()`
+    /// or `.drop()`, which end a place whatever its type.
+    Move { value: Place },
+    Const { value: Id[Value] },
+    /// The bytes a `comptime` binding computed: a struct, a tuple, an enum or an array, which
+    /// is copied where it is named.
+    Global { global: Id[Global] },
+}
+
+@derive(Copy)
+@derive(Eq)
+pub enum Rvalue {
+    Use { value: Operand },
+    /// Both operands have one type.
+    Binary { op: BinOp, lhs: Operand, rhs: Operand },
+    Unary { op: UnOp, operand: Operand },
+    /// The number `operand` as one of the type `to`, which may panic, or whether it fits it,
+    /// a `bool`.
+    Convert { conversion: Conversion, operand: Operand, to: ConvertTy },
+    /// A reference to the place.
+    Ref { borrow: Borrow, place: Place },
+    /// A struct or a tuple of the type `ty`, from a value a field in the order declared. No
+    /// operand reads the place it is assigned to: a field is written while the next is still
+    /// to be read.
+    Aggregate { ty: Id[TyKind], fields: Id[[Operand]] },
+    /// A value of the variant at the position `variant` of the enum `ty`, as `Aggregate`
+    /// makes one of a struct.
+    Variant { ty: Id[TyKind], variant: usize, fields: Id[[Operand]] },
+    /// The position of the variant an enum holds, of the enum's tag type.
+    Discriminant { value: Place },
+    /// The number of values of an array or a slice, or of the bytes of a `Str`, a `usize`.
+    Len { value: Place },
+    /// A reference to a slice of every value of the array a reference refers to, of the
+    /// mutability of the place it is assigned to.
+    Unsize { value: Operand },
+    /// A reference to `ty`, a `dyn` or a `fn`, of what the reference `operand` refers to: its
+    /// first word, and the table of the type of what it refers to for the second.
+    Erase { operand: Operand, ty: Id[TyKind] },
+    /// `ty`, a `fn` held by value, of the closure `place` holds, which gives it up: the
+    /// place's address, and the closure's table. The place's storage outlives the `fn`, as
+    /// it would a `&mut` of it.
+    Own { place: Place, ty: Id[TyKind] },
+    /// A pointer of the type of the place it is assigned to, to what the reference or the
+    /// pointer `operand` points to.
+    Pointer { value: Operand },
+    /// The pointer `operand` as one to a value of another type, the place's, of no region
+    /// it had: Rust's `ptr as *const U`. Or of the reference `operand`, whose second word is
+    /// left out where the place's type has none; one made a reference lives as long as it.
+    Cast { value: Operand },
+    /// A reference to the slice of `len` values from `pointer` on, of the type of the place
+    /// it is assigned to.
+    Parts { pointer: Operand, len: Operand },
+    /// The pointer `pointer` moved by `count`, a `usize`, values of what it points to.
+    Offset { step: Step, pointer: Operand, count: Operand },
+    /// The size or the alignment of `ty`, a `usize`.
+    Measure { measure: Measure, ty: Id[TyKind] },
+    /// The size or the alignment, a `usize`, of the value `pointer` points to, of the type
+    /// `ty`, which states none: its length or its table does, the pointer's second word.
+    MeasureOf { measure: Measure, pointer: Operand, ty: Id[TyKind] },
+    /// How many values of what both point to the pointer `pointer` is past `origin`, an
+    /// `isize`.
+    Distance { pointer: Operand, origin: Operand },
+    /// The number a system takes for the pointer `operand`, a `usize`.
+    Address { value: Operand },
+    /// A pointer of the place's type, of the number `operand` a system gave.
+    FromAddress { value: Operand },
+}
+
+/// Which way `Rvalue::Offset` moves a pointer.
+@derive(Copy)
+@derive(Eq)
+pub enum Step { Forward, Back }
+
+/// What `Rvalue::Measure` gives of a type and `Rvalue::MeasureOf` of a value.
+@derive(Copy)
+@derive(Eq)
+pub enum Measure { Size, Align }
+
+/// Where a part of a value starts in it, in bytes, and the type the part has.
+@derive(Copy)
+@derive(Eq)
+pub struct Slot { pub offset: u64, pub ty: Id[TyKind] }
+
+/// The function's result.
+pub comptime RESULT: Id[Local] = Id[Local].new(0)
+
+/// Where the function starts.
+pub comptime ENTRY: Id[Block] = Id[Block].new(0)
+
+impl Mir {
+    /// The local of the parameter at a position.
+    pub fn param(nth: usize) -> Id[Local] {
+        Id[Local].new(nth + 1)
+    }
+
+    /// `place` one step further in.
+    pub fn project(self: &mut Self, heap: Heap, place: Place, step: Projection) -> Place {
+        mut projection = Vec.from_slice(heap, self.projections.get(place.projection))
+        projection.push(step)
+        Place(local: place.local, projection: self.projections.intern(projection.as_slice()))
+    }
+
+    /// A local of the type `ty` a pass adds, whose storage is the call's, as a flag's is.
+    pub fn push_local(self: &mut Self, ty: Id[TyKind]) -> Place {
+        Place.whole(self.locals.push(Local(ty: ty, name: None)))
+    }
+
+    /// A block of `statements` and `terminator`, all written at `node`, after the body's
+    /// others.
+    pub fn push_block(
+        self: &mut Self,
+        statements: &[Statement],
+        terminator: Terminator,
+        node: NodeId,
+    ) -> Id[Block] {
+        let start = self.statements.len()
+        self.statements.push_all(statements)
+        self.nodes.resize(self.statements.len(), node)
+        let end = self.statements.len()
+        self.blocks.push(Block(statements: Run.new(start, end), terminator: terminator, node: node))
+    }
+
+    pub fn operands(self: &Self, operands: Id[[Operand]]) -> &[Operand] {
+        self.operands.get(operands)
+    }
+
+    pub fn cases(self: &Self, cases: Id[[Case]]) -> &[Case] {
+        self.cases.get(cases)
+    }
+
+    /// From a place's local inwards, to the place.
+    pub fn projection(self: &Self, place: Place) -> &[Projection] {
+        self.projections.get(place.projection)
+    }
+
+    /// A block's statements.
+    pub fn statements(self: &Self, block: Id[Block]) -> &[Statement] {
+        let run = &self.blocks[block].statements
+        &self.statements.as_slice()[run.start()..run.end()]
+    }
+
+    /// Every statement and every block's end, in the order of the blocks.
+    pub fn points(self: &Self) -> Points {
+        Points(mir: self, of_block: PointsOf(block: ENTRY, next: 0, count: 0), next_block: 0)
+    }
+
+    /// Where what runs at a point is written: its statement, or the block's end.
+    pub fn node_of(self: &Self, at: Point) -> NodeId {
+        let run = &self.blocks[at.block].statements
+        if at.statement < run.end() - run.start() {
+            self.nodes[run.start() + at.statement]
+        } else {
+            self.blocks[at.block].node
+        }
+    }
+
+    /// A block's statements in their order, then its end.
+    pub fn points_of(self: &Self, block: Id[Block]) -> PointsOf {
+        PointsOf(block: block, next: 0, count: self.blocks[block].statements.len() + 1)
+    }
+
+    /// Each block a block's end may go on to.
+    pub fn successors(self: &Self, block: Id[Block], mut each: &mut fn(Id[Block])) {
+        match self.blocks[block].terminator {
+            Terminator.Goto(block: target) => each(target),
+            Terminator.Switch(cases, otherwise, value: _) => {
+                for case in self.cases.get(cases) {
+                    each(case.target)
+                }
+                each(otherwise)
+            },
+            Terminator.Call(next, callee: _, args: _, dest: _) |
+            Terminator.Drop(next, place: _) |
+            Terminator.Assert(next, cond: _, kind: _) => each(next),
+            Terminator.Return => { },
+        }
+    }
+
+    /// The locals a place reads to find where it is: the positions of its indexes and its
+    /// ranges.
+    pub fn index_locals(self: &Self, place: Place) -> IndexLocals {
+        IndexLocals(steps: self.projections.get(place.projection), next: 0, range_end: None)
+    }
+
+    /// Whether a place is reached through a pointer, which nothing lends: as rustc's borrow
+    /// check ignores a borrow of a place behind a raw pointer.
+    pub fn is_behind_pointer(self: &Self, program: &Program, place: Place) -> bool {
+        mut ty = self.locals[place.local].ty
+        for nth in 0..self.projection(place).len() {
+            let step = self.projection(place)[nth]
+            if step == Projection.Deref &&
+                    (match program.types[ty] {
+                        TyKind.Ptr(mutability: _, pointee: _) => true,
+                        _ => false,
+                    }) {
+                return true
+            }
+            ty = Projection.ty_of(program, ty, &self.projection(place)[nth..nth + 1])
+        }
+        false
+    }
+
+    /// The type of what a place holds.
+    pub fn place_ty(self: &Self, program: &Program, place: Place) -> Id[TyKind] {
+        let projection = self.projections.get(place.projection)
+        Projection.ty_of(program, self.locals[place.local].ty, projection)
+    }
+
+    /// Whether a place is what a reference or a pointer refers to, whole.
+    pub fn is_behind(self: &Self, place: Place) -> bool {
+        self.projections.get(place.projection).last() == Some(&Projection.Deref)
+    }
+
+    /// The reference or the pointer that `place` is what it refers to.
+    pub fn holder(self: &mut Self, heap: Heap, place: Place) -> Place {
+        let steps = self.projections.get(place.projection)
+        let last = steps.len() - 1
+        assert(steps[last] == Projection.Deref)
+        let before = Vec.from_slice(heap, &steps[0..last])
+        Place(local: place.local, projection: self.projections.intern(before.as_slice()))
+    }
+
+    /// Each place a statement or a block's end names, read or written: as itself, and as
+    /// what an operand reads, and each local an index of one reads, as a place.
+    pub fn places(self: &Self, mut each: &mut fn(Place)) {
+        for statement in &self.statements {
+            match *statement {
+                Statement.Assign(place: place, value: rvalue) => {
+                    self.visit_place(place, each)
+                    match rvalue {
+                        Rvalue.Use(value) |
+                        Rvalue.Unary(operand: value, op: _) |
+                        Rvalue.Convert(operand: value, conversion: _, to: _) |
+                        Rvalue.Unsize(value) |
+                        Rvalue.Pointer(value) |
+                        Rvalue.Cast(value) |
+                        Rvalue.Address(value) |
+                        Rvalue.FromAddress(value) |
+                        Rvalue.MeasureOf(pointer: value, measure: _, ty: _) |
+                        Rvalue.Erase(operand: value, ty: _) => { self.visit_operand(value, each) },
+                        Rvalue.Binary(lhs, rhs, op: _) |
+                        Rvalue.Offset(pointer: lhs, count: rhs, step: _) |
+                        Rvalue.Parts(pointer: lhs, len: rhs) |
+                        Rvalue.Distance(pointer: lhs, origin: rhs) => {
+                            self.visit_operand(lhs, each)
+                            self.visit_operand(rhs, each)
+                        },
+                        Rvalue.Measure(measure: _, ty: _) => { },
+                        Rvalue.Ref(place, borrow: _) |
+                        Rvalue.Own(place, ty: _) |
+                        Rvalue.Discriminant(value: place) |
+                        Rvalue.Len(value: place) => self.visit_place(place, each),
+                        Rvalue.Aggregate(fields, ty: _) |
+                        Rvalue.Variant(fields, ty: _, variant: _) => {
+                            for value in self.operands.get(fields) {
+                                self.visit_operand(*value, each)
+                            }
+                        },
+                    }
+                },
+                Statement.Deinit(value: place) => self.visit_place(place, each),
+                Statement.StorageLive(local: _) | Statement.StorageDead(local: _) => { },
+            }
+        }
+        for block in &self.blocks {
+            match block.terminator {
+                Terminator.Switch(value, cases: _, otherwise: _) |
+                Terminator.Assert(cond: value, kind: _, next: _) => {
+                    self.visit_operand(value, each)
+                },
+                Terminator.Call(args, dest, callee: _, next: _) => {
+                    for value in self.operands.get(args) {
+                        self.visit_operand(*value, each)
+                    }
+                    self.visit_place(dest, each)
+                },
+                Terminator.Drop(place, next: _) => self.visit_place(place, each),
+                Terminator.Goto(block: _) | Terminator.Return => { },
+            }
+        }
+    }
+
+    fn visit_place(self: &Self, place: Place, mut each: &mut fn(Place)) {
+        each(place)
+        for local in self.index_locals(place) {
+            each(Place.whole(local))
+        }
+    }
+
+    fn visit_operand(self: &Self, operand: Operand, mut each: &mut fn(Place)) {
+        match operand {
+            Operand.Copy(value: place) | Operand.Move(value: place) => {
+                self.visit_place(place, each)
+            },
+            Operand.Const(value: _) | Operand.Global(global: _) => { },
+        }
+    }
+
+    /// A body of its own, which may change apart from this one.
+    pub fn copied(self: &Self, heap: Heap) -> Mir {
+        mut blocks = Table.new(heap)
+        for block in &self.blocks {
+            blocks.push(*block).drop()
+        }
+        mut locals = Table.new(heap)
+        for local in &self.locals {
+            locals.push(*local).drop()
+        }
+        Mir(
+            blocks: blocks.move(),
+            statements: Vec.from_slice(heap, self.statements.as_slice()),
+            nodes: Vec.from_slice(heap, self.nodes.as_slice()),
+            locals: locals.move(),
+            projections: self.projections.copied(heap),
+            operands: self.operands.copied(heap),
+            cases: self.cases.copied(heap),
+            param_count: self.param_count,
+        )
+    }
+
+    /// Reads a reference as it is where it was to be made one to the `dyn` it already refers
+    /// to: a pair passed for an effect by its type, in the body of an instance, whose types
+    /// are laid out.
+    pub fn keep_erased(self: &mut Self, program: &Program) {
+        for nth in 0..self.statements.len() {
+            let (to, operand, ty) = match self.statements[nth] {
+                Statement.Assign(place: to, value: Rvalue.Erase(operand, ty)) => (
+                    to: to,
+                    operand: operand,
+                    ty: ty,
+                ),
+                _ => { continue },
+            }
+            let from = match operand {
+                Operand.Copy(value: from) | Operand.Move(value: from) => from,
+                _ => { panic("a reference erased is no constant") },
+            }
+            if program.pointee(self.place_ty(program, from)) == ty {
+                self.statements[nth] = Statement.Assign(
+                    place: to,
+                    value: Rvalue.Use(value: operand),
+                )
+            }
+        }
+    }
+
+    /// Puts the arguments `args` of the generic function this is the body of in for its
+    /// parameters: in the types of its locals and its values, the constants that are value
+    /// parameters, and the arguments of each call.
+    pub fn substitute(self: &mut Self, program: &mut Program, args: Id[[Arg]]) {
+        for local in self.locals.ids() {
+            let ty = subst(program, self.locals[local].ty, args)
+            self.locals[local].ty = ty
+        }
+        // Each list is interned anew, as two may now be one.
+        let old = replace(&mut self.operands, SliceInterner.new(program.heap))
+        mut lists: Vec[Id[[Operand]]] = Vec.new(program.heap)
+        for nth in 0..old.len() {
+            lists.push({
+                mut list: Vec[Operand] = Vec.new(program.heap)
+                for operand in old.get(Id[[Operand]].new(nth)) {
+                    list.push(constant(program, *operand, args))
+                }
+                self.operands.intern(list.as_slice())
+            })
+        }
+        for nth in 0..self.statements.len() {
+            let (to, rvalue) = match self.statements[nth] {
+                Statement.Assign(place: to, value: rvalue) => (to: to, rvalue: rvalue),
+                _ => { continue },
+            }
+            let rvalue = match rvalue {
+                Rvalue.Use(value) => Rvalue.Use(value: constant(program, value, args)),
+                Rvalue.Binary(op, lhs, rhs) => Rvalue.Binary(
+                    op: op,
+                    lhs: constant(program, lhs, args),
+                    rhs: constant(program, rhs, args),
+                ),
+                Rvalue.Unary(op, operand) => Rvalue.Unary(
+                    op: op,
+                    operand: constant(program, operand, args),
+                ),
+                Rvalue.Convert(conversion, operand, to) => Rvalue.Convert(
+                    conversion: conversion,
+                    operand: constant(program, operand, args),
+                    to: to,
+                ),
+                Rvalue.Aggregate(ty, fields) => Rvalue.Aggregate(
+                    ty: subst(program, ty, args),
+                    fields: lists[fields.index()],
+                ),
+                Rvalue.Variant(ty, variant, fields) => Rvalue.Variant(
+                    ty: subst(program, ty, args),
+                    variant: variant,
+                    fields: lists[fields.index()],
+                ),
+                Rvalue.Unsize(value: operand) => Rvalue.Unsize(
+                    value: constant(program, operand, args),
+                ),
+                Rvalue.Erase(operand, ty) => Rvalue.Erase(
+                    operand: operand,
+                    ty: subst(program, ty, args),
+                ),
+                Rvalue.Own(place, ty) => Rvalue.Own(place: place, ty: subst(program, ty, args)),
+                Rvalue.Pointer(value: operand) => Rvalue.Pointer(
+                    value: constant(program, operand, args),
+                ),
+                Rvalue.Cast(value: operand) => Rvalue.Cast(value: constant(program, operand, args)),
+                Rvalue.Offset(step, pointer, count) => Rvalue.Offset(
+                    step: step,
+                    pointer: constant(program, pointer, args),
+                    count: constant(program, count, args),
+                ),
+                Rvalue.Measure(measure, ty) => Rvalue.Measure(
+                    measure: measure,
+                    ty: subst(program, ty, args),
+                ),
+                Rvalue.MeasureOf(measure, pointer, ty) => {
+                    let ty = subst(program, ty, args)
+                    if is_unsized(program, ty) {
+                        Rvalue.MeasureOf(measure: measure, pointer: pointer, ty: ty)
+                    } else {
+                        Rvalue.Measure(measure: measure, ty: ty)
+                    }
+                },
+                Rvalue.Parts(pointer, len) => Rvalue.Parts(
+                    pointer: constant(program, pointer, args),
+                    len: constant(program, len, args),
+                ),
+                Rvalue.Distance(pointer, origin) => Rvalue.Distance(
+                    pointer: constant(program, pointer, args),
+                    origin: constant(program, origin, args),
+                ),
+                Rvalue.Address(value: operand) => Rvalue.Address(
+                    value: constant(program, operand, args),
+                ),
+                Rvalue.FromAddress(value: operand) => Rvalue.FromAddress(
+                    value: constant(program, operand, args),
+                ),
+                Rvalue.Ref(borrow: _, place: _) |
+                Rvalue.Discriminant(value: _) |
+                Rvalue.Len(value: _) => continue,
+            }
+            self.statements[nth] = Statement.Assign(place: to, value: rvalue)
+        }
+        for block in self.blocks.ids() {
+            match &mut self.blocks[block].terminator {
+                Terminator.Switch(value, cases: _, otherwise: _) |
+                Terminator.Assert(cond: value, kind: _, next: _) => {
+                    *value = constant(program, *value, args)
+                },
+                Terminator.Call(callee, args: operands, dest: _, next: _) => {
+                    *operands = lists[(*operands).index()]
+                    *callee = match *callee {
+                        Callee.Item(def, args: inner) => Callee.Item(
+                            def: def,
+                            args: subst_args(program, inner, args),
+                        ),
+                        Callee.Fn(fn_ty) => Callee.Fn(fn_ty: subst_fn(program, fn_ty, args)),
+                        Callee.Instance(value: _) | Callee.Virtual(params: _, ret: _, slot: _) => {
+                            panic("a generic body's calls are as lowered")
+                        },
+                    }
+                },
+                Terminator.Goto(block: _) |
+                Terminator.Drop(place: _, next: _) |
+                Terminator.Return => { },
+            }
+        }
+    }
+
+    /// Appends the body as text: its locals, then each block.
+    pub fn dump(self: &Self, program: &Program, out: &mut String) {
+        mut nth_next = 0_usize
+        for local in &self.locals {
+            let nth = nth_next
+            nth_next += 1
+            out.append("    _${nth}: ${ty_name(program, local.ty)}")
+            if let name = local.name {
+                out.append(" ${program.symbols.text(name)}")
+            }
+            out.append('\n')
+        }
+        mut nth_next = 0_usize
+        for block in &self.blocks {
+            let nth = nth_next
+            nth_next += 1
+            out.append("bb${nth}:\n")
+            for statement in self.statements(Id[Block].new(nth)) {
+                out.append("    ")
+                match *statement {
+                    Statement.Assign(place: place, value: rvalue) => {
+                        self.dump_place(program, place, out)
+                        out.append(" = ")
+                        self.dump_rvalue(program, rvalue, out)
+                    },
+                    Statement.StorageLive(local) => {
+                        out.append("StorageLive(_${local.index()})")
+                    },
+                    Statement.StorageDead(local) => {
+                        out.append("StorageDead(_${local.index()})")
+                    },
+                    Statement.Deinit(value: place) => {
+                        out.append("Deinit(")
+                        self.dump_place(program, place, out)
+                        out.append(')')
+                    },
+                }
+                out.append('\n')
+            }
+            out.append("    ")
+            match block.terminator {
+                Terminator.Goto(block: target) => out.append("goto bb${target.index()}"),
+                Terminator.Switch(value, cases, otherwise) => {
+                    out.append("switch ")
+                    self.dump_operand(program, value, out)
+                    out.append(" [")
+                    // A case of a signed integer is its number, which its bits hold extended.
+                    let int_ty = match value {
+                        Operand.Copy(value: place) | Operand.Move(value: place) => {
+                            match program.types[self.place_ty(program, place)] {
+                                TyKind.Int(ty) => Some(ty),
+                                _ => None,
+                            }
+                        },
+                        Operand.Const(value: _) | Operand.Global(global: _) => None,
+                    }
+                    for case in self.cases.get(cases) {
+                        let number = match int_ty {
+                            Some(ty) => int.value(ty, case.value),
+                            None => Number.new(false, case.value),
+                        }
+                        out.append("${number}: bb${case.target.index()}, ")
+                    }
+                    out.append("else: bb${otherwise.index()}]")
+                },
+                Terminator.Call(callee, args, dest, next) => {
+                    self.dump_place(program, dest, out)
+                    let instance = match callee {
+                        Callee.Item(def, args) => Some(Instance(def: def, args: args)),
+                        Callee.Instance(value: instance) => Some(
+                            instances.instance(program, instance),
+                        ),
+                        Callee.Fn(fn_ty: _) | Callee.Virtual(params: _, ret: _, slot: _) => None,
+                    }
+                    mut args = self.operands.get(args)
+                    // A call through a `fn` or a `dyn` names no function: its first argument
+                    // holds the table it is found in, and where the closure or the value is.
+                    match (instance: instance, callee: callee) {
+                        (instance: Some(instance), callee: _) => {
+                            let args_text = args_text(program, instance.args)
+                            let path = def_path(program, instance.def)
+                            out.append(" = call ${path}${args_text}(")
+                        },
+                        (instance: None, callee: Callee.Virtual(slot, params: _, ret: _)) => {
+                            out.append(" = call slot ${slot} of ")
+                            self.dump_operand(program, args[0], out)
+                            out.append('(')
+                            args = &args[1..args.len()]
+                        },
+                        (instance: None, callee: _) => {
+                            out.append(" = call ")
+                            self.dump_operand(program, args[0], out)
+                            out.append('(')
+                            args = &args[1..args.len()]
+                        },
+                    }
+                    for nth in 0..args.len() {
+                        let arg = args[nth]
+                        if nth > 0 {
+                            out.append(", ")
+                        }
+                        self.dump_operand(program, arg, out)
+                    }
+                    out.append(") -> bb${next.index()}")
+                },
+                Terminator.Drop(place, next) => {
+                    out.append("drop ")
+                    self.dump_place(program, place, out)
+                    out.append(" -> bb${next.index()}")
+                },
+                Terminator.Assert(cond, kind, next) => {
+                    out.append("assert(")
+                    self.dump_operand(program, cond, out)
+                    out.append(", \"${kind}\") -> bb${next.index()}")
+                },
+                Terminator.Return => out.append("return"),
+            }
+            out.append('\n')
+        }
+    }
+
+    /// A place as rustc's `Mir` writes one: `_1.hp`, `*_1`, `(*_1).hp` for a field of what
+    /// a reference refers to, and `(_1 as Circle).r` for a field of a variant.
+    fn dump_place(self: &Self, program: &Program, place: Place, out: &mut String) {
+        let projection = self.projections.get(place.projection)
+        mut text = String.from(program.heap, "_${place.local.index()}")
+        mut ty = self.locals[place.local].ty
+        for nth in 0..projection.len() {
+            let part = projection[nth]
+            match part {
+                Projection.Field(value: field) => {
+                    text.append(".${field_name(program, ty, field)}")
+                },
+                Projection.VariantField(variant, field) => {
+                    let of_variant = &variant_fields(program, ty, variant)[field]
+                    let name = program.symbols.text(of_variant.name)
+                    text = String.from(
+                        program.heap,
+                        "(${text} as ${variant_name(program, ty, variant)}).${name}",
+                    )
+                },
+                Projection.Deref => {
+                    text = if nth + 1 == projection.len() {
+                        String.from(program.heap, "*${text}")
+                    } else {
+                        String.from(program.heap, "(*${text})")
+                    }
+                },
+                Projection.Index(value: local) => { text.append("[_${local.index()}]") },
+                Projection.Range(start, end) => {
+                    text.append("[_${start.index()}.._${end.index()}]")
+                },
+            }
+            ty = Projection.ty_of(program, ty, &[part])
+        }
+        out.append(text.move())
+    }
+
+    fn dump_operand(self: &Self, program: &Program, operand: Operand, out: &mut String) {
+        match operand {
+            Operand.Copy(value: place) => self.dump_place(program, place, out),
+            Operand.Move(value: place) => {
+                out.append("move ")
+                self.dump_place(program, place, out)
+            },
+            Operand.Const(value) => { out.append("${typed_value_text(program, value)}") },
+            Operand.Global(global) => {
+                let def = program.globals[global].def
+                out.append("const ${def_path(program, def)}")
+            },
+        }
+    }
+
+    /// The operands with commas between them, each after what `label` writes for its position.
+    fn dump_operands(
+        self: &Self,
+        program: &Program,
+        operands: Id[[Operand]],
+        label: &fn(usize, &mut String),
+        out: &mut String,
+    ) {
+        for nth in 0..self.operands.get(operands).len() {
+            let operand = self.operands.get(operands)[nth]
+            if nth > 0 {
+                out.append(", ")
+            }
+            label(nth, out)
+            self.dump_operand(program, operand, out)
+        }
+    }
+
+    fn dump_rvalue(self: &Self, program: &Program, rvalue: Rvalue, out: &mut String) {
+        match rvalue {
+            Rvalue.Use(value: operand) => self.dump_operand(program, operand, out),
+            Rvalue.Binary(op, lhs, rhs) => {
+                out.append("${op}(")
+                self.dump_operand(program, lhs, out)
+                out.append(", ")
+                self.dump_operand(program, rhs, out)
+                out.append(')')
+            },
+            Rvalue.Unary(op, operand) => {
+                out.append("${op}(")
+                self.dump_operand(program, operand, out)
+                out.append(')')
+            },
+            Rvalue.Convert(conversion, operand, to) => {
+                out.append("${conversion}(")
+                self.dump_operand(program, operand, out)
+                out.append(" to ${to})")
+            },
+            Rvalue.Ref(borrow, place) => {
+                out.append(match borrow {
+                    Borrow.Shared => "&",
+                    Borrow.Mutable | Borrow.TwoPhase => "&mut ",
+                })
+                self.dump_place(program, place, out)
+            },
+            // An array is written as its value is.
+            Rvalue.Aggregate(ty, fields) => if match program.types[ty] {
+                TyKind.ArrayTy(elem: _, len: _) => true,
+                _ => false,
+            } {
+                out.append('[')
+                self.dump_operands(program, fields, |_, _| { }, out)
+                out.append(']')
+            } else {
+                // A tuple is written as its value is, with no name.
+                match program.types[ty] {
+                    TyKind.Adt(def: _, args: _) => { out.append("${ty_name(program, ty)}") },
+                    _ => { },
+                }
+                out.append('(')
+                self.dump_operands(
+                    program,
+                    fields,
+                    |nth, out| { out.append("${field_name(program, ty, nth)}: ") },
+                    out,
+                )
+                out.append(')')
+            },
+            Rvalue.Variant(ty, variant, fields) => {
+                let name = variant_name(program, ty, variant)
+                out.append("${ty_name(program, ty)}.${name}")
+                let of_variant = variant_fields(program, ty, variant)
+                if !of_variant.is_empty() {
+                    out.append('(')
+                    self.dump_operands(
+                        program,
+                        fields,
+                        |nth, out| {
+                            out.append("${program.symbols.text(of_variant[nth].name)}: ")
+                        },
+                        out,
+                    )
+                    out.append(')')
+                }
+            },
+            Rvalue.Discriminant(value: place) => {
+                out.append("discriminant(")
+                self.dump_place(program, place, out)
+                out.append(')')
+            },
+            Rvalue.Len(value: place) => {
+                out.append("Len(")
+                self.dump_place(program, place, out)
+                out.append(')')
+            },
+            Rvalue.Unsize(value: operand) => {
+                out.append("Unsize(")
+                self.dump_operand(program, operand, out)
+                out.append(')')
+            },
+            Rvalue.Erase(operand, ty) => {
+                out.append("Erase(")
+                self.dump_operand(program, operand, out)
+                out.append(" as ${ty_name(program, ty)})")
+            },
+            Rvalue.Own(place, ty) => {
+                out.append("Own(")
+                self.dump_place(program, place, out)
+                out.append(" as ${ty_name(program, ty)})")
+            },
+            Rvalue.Pointer(value: operand) => {
+                out.append("Pointer(")
+                self.dump_operand(program, operand, out)
+                out.append(')')
+            },
+            Rvalue.Cast(value: operand) => {
+                out.append("Cast(")
+                self.dump_operand(program, operand, out)
+                out.append(')')
+            },
+            Rvalue.Offset(step, pointer, count) => {
+                out.append("Offset(")
+                self.dump_operand(program, pointer, out)
+                out.append(match step {
+                    Step.Forward => " + ",
+                    Step.Back => " - ",
+                })
+                self.dump_operand(program, count, out)
+                out.append(')')
+            },
+            Rvalue.MeasureOf(measure, pointer, ty: _) => {
+                out.append(match measure {
+                    Measure.Size => "SizeOfValue(",
+                    Measure.Align => "AlignOfValue(",
+                })
+                self.dump_operand(program, pointer, out)
+                out.append(')')
+            },
+            Rvalue.Measure(measure, ty) => {
+                let name = match measure {
+                    Measure.Size => "SizeOf",
+                    Measure.Align => "AlignOf",
+                }
+                out.append("${name}(${ty_name(program, ty)})")
+            },
+            Rvalue.Parts(pointer, len) => {
+                out.append("Parts(")
+                self.dump_operand(program, pointer, out)
+                out.append(", ")
+                self.dump_operand(program, len, out)
+                out.append(')')
+            },
+            Rvalue.Distance(pointer, origin) => {
+                out.append("Distance(")
+                self.dump_operand(program, pointer, out)
+                out.append(" - ")
+                self.dump_operand(program, origin, out)
+                out.append(')')
+            },
+            Rvalue.Address(value: operand) => {
+                out.append("Address(")
+                self.dump_operand(program, operand, out)
+                out.append(')')
+            },
+            Rvalue.FromAddress(value: operand) => {
+                out.append("FromAddress(")
+                self.dump_operand(program, operand, out)
+                out.append(')')
+            },
+        }
+    }
+}
+
+/// The operand with the arguments `args` of a generic function put in.
+fn constant(program: &mut Program, operand: Operand, args: Id[[Arg]]) -> Operand {
+    match operand {
+        Operand.Const(value) => Operand.Const(value: subst_value(program, value, args)),
+        Operand.Copy(value: _) | Operand.Move(value: _) | Operand.Global(global: _) => operand,
+    }
+}
+
+/// A block's statements in turn, then its end.
+pub struct PointsOf { block: Id[Block], next: usize, count: usize }
+
+impl Iterator for PointsOf {
+    type Item = Point
+
+    fn next(self: &mut Self) -> Option[Point] {
+        if self.next == self.count {
+            return None
+        }
+        self.next += 1
+        Some(Point(block: self.block, statement: self.next - 1))
+    }
+}
+
+/// Every point of a body, block by block.
+pub struct Points { mir: &Mir, of_block: PointsOf, next_block: usize }
+
+impl Iterator for Points {
+    type Item = Point
+
+    fn next(self: &mut Self) -> Option[Point] {
+        loop {
+            if let at = self.of_block.next() {
+                return Some(at)
+            }
+            if self.next_block == self.mir.blocks.len() {
+                return None
+            }
+            self.of_block = self.mir.points_of(Id[Block].new(self.next_block))
+            self.next_block += 1
+        }
+    }
+}
+
+/// The locals a place reads to find where it is.
+pub struct IndexLocals { steps: &[Projection], next: usize, range_end: Option[Id[Local]] }
+
+impl Iterator for IndexLocals {
+    type Item = Id[Local]
+
+    fn next(self: &mut Self) -> Option[Id[Local]] {
+        if let end = self.range_end {
+            self.range_end = None
+            return Some(end)
+        }
+        while self.next < self.steps.len() {
+            self.next += 1
+            match self.steps[self.next - 1] {
+                Projection.Index(value: local) => return Some(local),
+                Projection.Range(start, end) => {
+                    self.range_end = Some(end)
+                    return Some(start)
+                },
+                Projection.Field(value: _) |
+                Projection.VariantField(variant: _, field: _) |
+                Projection.Deref => { },
+            }
+        }
+        None
+    }
+}

@@ -102,9 +102,20 @@ impl Session {
         Ok(id)
     }
 
-    /// Checks what was loaded.
-    pub(crate) fn check(&mut self) {
-        self.program.check();
+    /// Checks what was loaded, and appends each body with nothing wrong to `hir`, where one is
+    /// given.
+    pub(crate) fn check(&mut self, hir: Option<&mut String>) {
+        match hir {
+            Some(hir) => self.program.check_with_hir(hir),
+            None => self.program.check(),
+        }
+    }
+
+    /// The blocks each function runs in, as text. For a program that is checked and has no error.
+    pub(crate) fn mir(&self) -> String {
+        let mut mir = String::new();
+        self.program.dump_mir(&mut mir);
+        mir
     }
 
     /// Appends every error and warning of the program as it prints, in the program's order, and

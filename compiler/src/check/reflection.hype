@@ -1,0 +1,333 @@
+//! What a body does with what is read of a type as it is compiled: loops over its fields, and
+//! values and fields read by them.
+
+use check.Checker
+use check.Expect
+use check.FieldName
+use check.FieldsOf
+use check.LoopFrame
+use check.closure.capture
+use check.construct.field_position
+use check.fit.known
+use check.literal.constant
+use check.place.box_get
+use check.place.field_of
+use check.place.place
+use check.place.through_references
+use hir.Binding
+use hir.Borrow
+use hir.Expr
+use id.Id
+use node.Mutability
+use node.Node
+use node.NodeId
+use node.NodeList
+use node.Visibility
+use program.adt.field
+use program.def.Def
+use program.error.Expected
+use program.error.SemaError
+use program.reflected.FieldsIn
+use program.reflected.Reflected
+use program.reported.Reported
+use program.specialize.sees_as_impl
+use program.ty.TyKind
+use resolve.Local
+use resolve.reflection.Turns
+use resolve.reflection.field_type
+use resolve.reflection.reflected
+use resolve.reflection.turns
+use resolve.types.reference
+use std.panic.panic
+use token.TokenId
+use value.Value
+
+/// What is read of a type, written at `node` where a value is.
+pub fn reflected_value(checker: &mut Checker, reflected: Reflected, node: NodeId) -> Id[Expr] {
+    match reflected {
+        Reflected.Text(name: text) => constant(
+            checker,
+            Value.Text(value: text),
+            checker.text_ref,
+            node,
+        ),
+        Reflected.Bool(value: holds) => constant(
+            checker,
+            Value.Bool(value: holds),
+            checker.bool_ty,
+            node,
+        ),
+        Reflected.Ty(ty: _) |
+        Reflected.Fields(value: _) |
+        Reflected.Field(of: _, nth: _) |
+        Reflected.Variants(ty: _) |
+        Reflected.Variant(of: _, nth: _) => {
+            checker.expected(Expected.Value, node)
+            checker.error_expr(node)
+        },
+    }
+}
+
+/// `comptime for name in iterable { … }`, at `node`: its body once for each field or
+/// variant, one after another, each checked by itself with what the name stands for.
+pub fn comptime_for(
+    checker: &mut Checker,
+    pattern: NodeId,
+    iterable: NodeId,
+    body: NodeId,
+    node: NodeId,
+) -> Id[Expr] {
+    let mark = checker.stack.len()
+    let unrolled = each_turn(checker, pattern, iterable, |checker| {
+        let turn = checker.expr(body, Expect.Discard)
+        checker.stack.push(turn)
+    })
+    if unrolled.is_err() {
+        return checker.error_expr(node)
+    }
+    let stmts = checker.take_list(mark)
+    checker.push(Expr.Block(stmts: stmts, tail: None), checker.unit, node)
+}
+
+/// Runs `turn` once for each field or variant of `iterable`, in their order, where the name
+/// at `pattern` stands for it.
+pub fn each_turn(
+    checker: &mut Checker,
+    pattern: NodeId,
+    iterable: NodeId,
+    mut turn: &mut fn(&mut Checker),
+) -> Result[(), Reported] {
+    let turns = turns(&mut checker.names, pattern, iterable, &mut checker.turn_count)
+    let Turns(name, first, count) = turns?
+    for nth in 0..count {
+        let scope = checker.names.locals_mark()
+        let field = Local.Reflected(value: first.at_turn(nth))
+        checker.names.declare_local(name, field)
+        checker.loops.push(LoopFrame.Unrolled)
+        turn(checker)
+        checker.loops.pop().drop()
+        checker.names.leave(scope)
+    }
+    Ok(())
+}
+
+/// Whether `inner`, after a `comptime`, holds the fields of a value: no expression.
+pub fn holds_fields(checker: &Checker, inner: NodeId) -> bool {
+    match checker.names.node(inner) {
+        Node.If(then: body, condition: _, otherwise: _) | Node.For(body, pattern: _, iterable: _) =>
+            {
+                match checker.names.node(body) {
+                    Node.Fields(fields: _) => true,
+                    _ => false,
+                }
+            },
+        _ => false,
+    }
+}
+
+/// `base.get(f)`, where `f` is a field of a type: the field of `base`, through every
+/// reference and `Box` on the way to a value of the type. One its struct's module keeps to
+/// itself is read alone, as if behind a `&`.
+pub fn get(
+    checker: &mut Checker,
+    base: NodeId,
+    name: TokenId,
+    args: NodeList,
+    node: NodeId,
+) -> Option[Id[Expr]] {
+    if (checker.names.token_text(name) != "get" || args.len() != 1) {
+        return None
+    }
+    let named = checker.names.nth(args, 0)
+    let (fields, nth) = match reflected(&mut checker.names, named)? {
+        Ok(Reflected.Field(of, nth)) => (fields: of, nth: nth),
+        Ok(_) => return None,
+        Err(_) => {
+            place(checker, base, Expect.Anything).drop()
+            return Some(checker.error_expr(node))
+        },
+    }
+    if let (fields: of, first) = payload(checker, base) {
+        if of == fields {
+            return Some(payload_part(checker, of, first, nth, node))
+        }
+        let at = checker.names.at(node)
+        checker.names.error(SemaError.GetOfOther(of: fields, found: of, at: at)).drop()
+        return Some(checker.error_expr(node))
+    }
+    mut base = place(checker, base, Expect.Anything)
+    loop {
+        base = through_references(checker, base)
+        if FieldsIn.Ty(ty: checker.ty(base)) == fields {
+            break
+        }
+        let value = box_get(checker, base) else { break }
+        base = value
+    }
+    let found = known(checker, checker.tys[base], checker.node(base))
+    if found == checker.error {
+        return Some(checker.error_expr(node))
+    }
+    if FieldsIn.Ty(ty: found) != fields {
+        let at = checker.names.at(node)
+        checker.names
+            .error(SemaError.GetOfOther(of: fields, found: FieldsIn.Ty(ty: found), at: at))
+            .drop()
+        return Some(checker.error_expr(node))
+    }
+    let ty = field_type(&mut checker.names, fields, nth)
+    if ty == checker.error {
+        return Some(checker.error_expr(node))
+    }
+    let field = checker.push(Expr.Field(base: base, field: nth), ty, node)
+    if sees_field(checker, found, nth) {
+        return Some(field)
+    }
+    let reference = reference(&mut checker.names, Mutability.Shared, ty)
+    let borrow = Borrow.Shared
+    let place = field
+    let lent = checker.push(Expr.Ref(borrow: borrow, place: place), reference, node)
+    Some(checker.push(Expr.Deref(value: lent), ty, node))
+}
+
+/// The variant that the name at `node` stands for, a loop's or a `comptime` binding's: its
+/// enum and its position.
+pub fn variant_of_name(
+    checker: &mut Checker,
+    node: NodeId,
+) -> Option[(ty: Id[TyKind], nth: usize)] {
+    match local_at(checker, node)? {
+        Local.Reflected(value: Reflected.Variant(of, nth)) => Some((ty: of, nth: nth)),
+        _ => None,
+    }
+}
+
+/// The variant all of whose fields the name at `node` stands for, and the first of their
+/// bindings.
+fn payload(checker: &mut Checker, node: NodeId) -> Option[(fields: FieldsIn, first: Id[Binding])] {
+    match local_at(checker, node)? {
+        Local.Payload(of, first) => Some((fields: of, first: first)),
+        _ => None,
+    }
+}
+
+fn local_at(checker: &mut Checker, node: NodeId) -> Option[Local] {
+    match checker.names.node(node) {
+        Node.Name => { },
+        _ => { return None },
+    }
+    let name = checker.names.symbol(checker.names.first_token(node))
+    checker.names.local(name)
+}
+
+/// The field at the position `nth` of the variant `of`, whose fields the bindings from
+/// `first` on hold: through the reference where the pattern bound one to it.
+fn payload_part(
+    checker: &mut Checker,
+    of: FieldsIn,
+    first: Id[Binding],
+    nth: usize,
+    node: NodeId,
+) -> Id[Expr] {
+    let ty = field_type(&mut checker.names, of, nth)
+    let binding = Id[Binding].new(first.index() + nth)
+    capture(checker, binding, node)
+    let bound = checker.bindings[binding].ty
+    let value = checker.push(Expr.Binding(binding: binding), bound, node)
+    if (bound == ty || bound == checker.error) {
+        value
+    } else {
+        checker.push(Expr.Deref(value: value), ty, node)
+    }
+}
+
+/// `a.field(name)`, where `a` stands for all that a variant holds.
+pub fn payload_field(
+    checker: &mut Checker,
+    base: NodeId,
+    name: TokenId,
+    args: NodeList,
+    node: NodeId,
+) -> Option[Id[Expr]] {
+    if (checker.names.token_text(name) != "field" || args.len() != 1) {
+        return None
+    }
+    let (fields: of, first) = payload(checker, base)?
+    let (ty, nth) = match of {
+        FieldsIn.Variant(of: ty, nth) => (ty: ty, nth: nth),
+        _ => { panic("a pattern binds all that a variant holds") },
+    }
+    let fields = FieldsOf.Variant(ty: ty, variant: nth)
+    let found = match known_field_name(checker, checker.names.nth(args, 0)) {
+        Ok(name) => field_position(checker, fields, name),
+        Err(reported) => Err(reported),
+    }
+    Some(match found {
+        Ok(nth) => payload_part(checker, of, first, nth, node),
+        Err(_) => checker.error_expr(node),
+    })
+}
+
+/// Whether the module being checked may name the field at the position `nth` of `of`, a
+/// struct or a tuple.
+fn sees_field(checker: &Checker, of: Id[TyKind], nth: usize) -> bool {
+    let program = &*checker.names.program
+    match checker.kind(of) {
+        TyKind.Adt(def, args: _) => {
+            field(program, of, nth).visibility == Visibility.Public ||
+                sees_private(checker, def, |ty| ty == of)
+        },
+        _ => true,
+    }
+}
+
+/// Whether the body being checked may name what the struct `def` keeps to its module, of a
+/// value of the type that `is_of` tells.
+pub fn sees_private(checker: &Checker, def: Id[Def], is_of: fn(Id[TyKind]) -> bool) -> bool {
+    let program = &*checker.names.program
+    let declared = program.defs[def].module
+    let body = checker.function else { panic("a body is being checked") }
+    match sees_as_impl(program, body) {
+        Some((ty: ty, module: module)) => if is_of(ty) {
+            module == declared
+        } else {
+            checker.names.module() == declared
+        },
+        _ => checker.names.module() == declared,
+    }
+}
+
+/// `base.field(name)`: the field of the name `name` is, which is known as the program is
+/// compiled.
+pub fn field_by_name(
+    checker: &mut Checker,
+    base: Id[Expr],
+    name: NodeId,
+    node: NodeId,
+) -> Id[Expr] {
+    match known_field_name(checker, name) {
+        Ok(name) => field_of(checker, base, name, node),
+        Err(_) => checker.error_expr(node),
+    }
+}
+
+/// The name of a field that the value written at `name` is, as the program is compiled.
+fn known_field_name(checker: &mut Checker, name: NodeId) -> Result[FieldName, Reported] {
+    let value = checker.expr(name, Expect.Ty(ty: checker.text_ref))
+    if checker.tys[value] == checker.error {
+        fail Reported()
+    }
+    let at = checker.names.at(name)
+    match checker.exprs[value] {
+        Expr.Literal(value) => {
+            match checker.names.program.values[value] {
+                Value.Text(value: symbol) => {
+                    return FieldName(symbol: symbol, at: at, is_written: false)
+                },
+                _ => { },
+            }
+        },
+        _ => { },
+    }
+    Err(checker.names.error(SemaError.FieldNameUnknown(at: at)))
+}
