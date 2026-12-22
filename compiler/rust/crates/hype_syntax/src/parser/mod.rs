@@ -319,14 +319,20 @@ impl<'a> Parser<'a> {
     }
 
     /// Skips to a token `stops` accepts, a line end, a closing bracket whose opener was not
-    /// skipped, or `Eof`, and takes none of them. A bracketed group is skipped whole.
+    /// skipped, or `Eof`, and takes none of them. A bracketed group and a string are skipped
+    /// whole.
     fn skip_until(&mut self, stops: impl Fn(T) -> bool) {
         let mut depth = 0_u32;
         loop {
             let kind = self.kind();
             match kind {
-                T::Eof => break,
+                // A substitution of a block is cut there.
+                T::Eof | T::BlockLine | T::BlockEnd => break,
                 _ if depth == 0 && (kind == T::Newline || stops(kind)) => break,
+                T::StrStart | T::BlockStart => {
+                    self.skip_string();
+                    continue;
+                }
                 T::LParen | T::LBracket | T::LBrace => depth += 1,
                 T::RParen | T::RBracket | T::RBrace => {
                     if depth == 0 {
@@ -337,6 +343,29 @@ impl<'a> Parser<'a> {
                 _ => {}
             }
             self.bump();
+        }
+    }
+
+    /// Skips a string or a block, with the strings in its substitutions, or what there is of a
+    /// string that its line's end cuts.
+    fn skip_string(&mut self) {
+        let is_block = self.at(T::BlockStart);
+        let mut open = 0_u32;
+        loop {
+            match self.kind() {
+                T::Newline | T::Eof => return,
+                T::BlockLine | T::BlockEnd if !is_block => return,
+                // What the line before it left open was cut there.
+                T::BlockLine => open = 1,
+                T::BlockEnd => open = 0,
+                T::StrStart | T::BlockStart | T::SubstOpen => open += 1,
+                T::StrEnd | T::SubstClose => open -= 1,
+                _ => {}
+            }
+            self.bump();
+            if open == 0 {
+                return;
+            }
         }
     }
 

@@ -124,13 +124,6 @@ impl Block {
         text[at..].find('\n').map_or(text.len(), |found| at + found)
     }
 
-    /// Where the string that opens at `at`, in a substitution, ends: after its closing quote,
-    /// or after the opening one where its line has no other.
-    pub(super) fn str_end(text: &str, at: usize) -> usize {
-        let line = &text[at + 1..Self::line_break(text, at)];
-        at + line.find('"').map_or(1, |close| close + 2)
-    }
-
     fn white_space(text: &str, at: usize) -> usize {
         let rest = &text.as_bytes()[at..];
         rest.iter()

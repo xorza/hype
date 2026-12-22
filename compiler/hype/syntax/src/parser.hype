@@ -319,18 +319,24 @@ impl Parser {
     }
 
     /// Skips to a token `stops` accepts, a line end, a closing bracket whose opener was not
-    /// skipped, or `Eof`, and takes none of them. A bracketed group is skipped whole.
+    /// skipped, or `Eof`, and takes none of them. A bracketed group and a string are skipped
+    /// whole.
     pub fn skip_until(self: &mut Self, stops: &fn(TokenKind) -> bool) {
         mut depth = 0_usize
         loop {
             let kind = self.kind()
-            if kind == TokenKind.Eof {
+            // A substitution of a block is cut at its line's end.
+            if kind is .Eof | .BlockLine | .BlockEnd {
                 return
             }
             if depth == 0 && (kind == TokenKind.Newline || stops(kind)) {
                 return
             }
             match kind {
+                .StrStart | .BlockStart => {
+                    self.skip_string()
+                    continue
+                },
                 .LParen | .LBracket | .LBrace => depth += 1,
                 .RParen | .RBracket | .RBrace => {
                     if depth == 0 {
@@ -341,6 +347,32 @@ impl Parser {
                 _ => { },
             }
             self.skip()
+        }
+    }
+
+    /// Skips a string or a block, with the strings in its substitutions, or what there is of a
+    /// string that its line's end cuts.
+    fn skip_string(self: &mut Self) {
+        let is_block = self.at(TokenKind.BlockStart)
+        mut open = 0_usize
+        loop {
+            match self.kind() {
+                .Newline | .Eof => return,
+                .BlockLine | .BlockEnd => {
+                    if !is_block {
+                        return
+                    }
+                    // What the line before it left open was cut there.
+                    open = if self.at(TokenKind.BlockEnd) { 0 } else { 1 }
+                },
+                .StrStart | .BlockStart | .SubstOpen => open += 1,
+                .StrEnd | .SubstClose => open -= 1,
+                _ => { },
+            }
+            self.skip()
+            if open == 0 {
+                return
+            }
         }
     }
 

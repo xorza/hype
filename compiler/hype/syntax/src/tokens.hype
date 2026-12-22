@@ -35,18 +35,6 @@ impl Tokens {
         if self.count() == 0 { None } else { Some(self.kind_at(self.count() - 1)) }
     }
 
-    /// Where the last token of `kind` starts, which there is.
-    pub fn last_start(self: &Self, kind: TokenKind) -> usize {
-        mut at = self.count()
-        while at > 0 {
-            at -= 1
-            if self.kind_at(at) == kind {
-                return usize.from(self.starts[at])
-            }
-        }
-        panic("no token of the kind")
-    }
-
     /// The count of tokens, the closing `Eof` among them.
     pub fn count(self: &Self) -> usize {
         self.kinds.len()

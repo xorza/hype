@@ -1,25 +1,43 @@
 err_strings.hype:2:13: error: the string is not closed on its line
     let s = "abc
             ^^^^
-err_strings.hype:3:20: error: expected an expression, found the end of a string
+err_strings.hype:3:13: error: the string is not closed on its line
     let t = "${a + "
-                   ^
+            ^^^^^^^^
+err_strings.hype:4:13: error: the string is not closed on its line
+    let u = "${a b} ${c"
+            ^^^^^^^^^^^^
 err_strings.hype:4:18: error: expected `}` of a substitution, found a name
     let u = "${a b} ${c"
                  ^
-err_strings.hype:4:24: error: expected `}` of a substitution, found the end of a string
+err_strings.hype:4:24: error: expected `}` of a substitution, found a string
     let u = "${a b} ${c"
                        ^
 err_strings.hype:5:14: error: no escape has this name
     let v = "\q }"
              ^^
-err_strings.hype:6:16: error: expected an expression, found the end of a string
+err_strings.hype:6:13: error: the string is not closed on its line
     let w = "${"
-               ^
-err_strings.hype:7:13: error: a character literal holds exactly one character
+            ^^^^
+err_strings.hype:7:25: error: expected `,` or `)`, found a string
+    let x = "${f("a", b "c")} ${d "e"}"
+                        ^
+err_strings.hype:7:35: error: expected `}` of a substitution, found a string
+    let x = "${f("a", b "c")} ${d "e"}"
+                                  ^
+err_strings.hype:8:13: error: the string is not closed on its line
+    let y = "${"a${b"
+            ^^^^^^^^^
+err_strings.hype:8:21: error: expected `}` of a substitution, found a string
+    let y = "${"a${b"
+                    ^
+err_strings.hype:9:16: error: a substitution stands on one line, and holds no block
+    let z = "${"""}"
+               ^^^
+err_strings.hype:10:13: error: a character literal holds exactly one character
     let c = 'ab'
             ^^^^
-err_strings.hype:8:13: error: the character literal is not closed on its line
+err_strings.hype:11:13: error: the character literal is not closed on its line
     let d = 'x
             ^^
 
@@ -40,7 +58,7 @@ File
                 Subst
                   value: Binary op=Add
                     lhs: Name a
-                    rhs: Error "
+                    rhs: Str
           Let
             pattern: Name u
             value: Str
@@ -60,7 +78,38 @@ File
             value: Str
               pieces:
                 Subst
-                  value: Error "
+                  value: Str
+          Let
+            pattern: Name x
+            value: Str
+              pieces:
+                Subst
+                  value: Call
+                    callee: Name f
+                    args:
+                      Str
+                        pieces:
+                          StrText a
+                      Name b
+                StrText  
+                Subst
+                  value: Name d
+          Let
+            pattern: Name y
+            value: Str
+              pieces:
+                Subst
+                  value: Str
+                    pieces:
+                      StrText a
+                      Subst
+                        value: Name b
+          Let
+            pattern: Name z
+            value: Str
+              pieces:
+                Subst
+                  value: Error """
           Let
             pattern: Name c
             value: Char 'ab'

@@ -4,6 +4,9 @@ fn f() {
     let u = "${a b} ${c"
     let v = "\q }"
     let w = "${"
+    let x = "${f("a", b "c")} ${d "e"}"
+    let y = "${"a${b"
+    let z = "${"""}"
     let c = 'ab'
     let d = 'x
 }

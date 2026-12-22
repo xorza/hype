@@ -128,13 +128,6 @@ pub fn line_break(text: &Str, at: usize) -> usize {
     scan.end_while(text, at, |byte| byte != '\n')
 }
 
-/// Where the string that opens at `at`, in a substitution, ends: after its closing quote, or
-/// after the opening one where its line has no other.
-pub fn str_end(text: &Str, at: usize) -> usize {
-    let close = scan.end_while(text, at + 1, |byte| byte != '"' && byte != '\n')
-    if scan.is_at(text, close, '"') { close + 1 } else { at + 1 }
-}
-
 fn is_blank(byte: char) -> bool {
     byte.is_ascii_whitespace()
 }

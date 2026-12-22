@@ -569,14 +569,13 @@ fn what_is_wrong_in_a_block(heap: Heap) {
             "Ident a",
             "BlockLine \n",
             "SubstOpen \${",
-            "Invalid \"b\"",
+            "StrStart \"",
+            "StrText b",
+            "StrEnd \"",
             "SubstClose }",
             "BlockEnd \"\"\"",
         ],
-        &[
-            error(SyntaxErrorKind.UnterminatedSubst, 4, 7),
-            error(SyntaxErrorKind.StrInSubst, 10, 13),
-        ],
+        &[error(SyntaxErrorKind.UnterminatedSubst, 4, 7)],
     )
 }
 
@@ -605,11 +604,31 @@ fn what_is_wrong_in_a_string(heap: Heap) {
         &["StrStart \"", "StrText a\\q }.\\x9", "StrEnd \""],
         &[error(SyntaxErrorKind.UnknownEscape, 2, 4), error(SyntaxErrorKind.InvalidEscape, 7, 10)],
     )
-    // A quote inside a substitution closes the string; the parser reports the missing `}`.
-    lexes(
+}
+
+@test
+fn a_substitution_holds_strings_that_hold_more(heap: Heap) {
+    has_kinds(
         heap,
-        "\"\${a + \"b",
-        &["StrStart \"", "SubstOpen \${", "Ident a", "Plus +", "StrEnd \"", "Ident b"],
+        "\"a\${f(\"}\\\"\", \"\${b:x}\")}c\" d",
+        "StrStart StrText SubstOpen Ident LParen StrStart StrText StrEnd Comma StrStart SubstOpen Ident FmtSpec SubstClose StrEnd RParen SubstClose StrText StrEnd Ident",
+    )
+    // Two quotes are an empty string, and three are a block's, which a line does not hold.
+    lexes_with(
+        heap,
+        "\"\${\"\"}\${\"\"\"}\"",
+        &[
+            "StrStart \"",
+            "SubstOpen \${",
+            "StrStart \"",
+            "StrEnd \"",
+            "SubstClose }",
+            "SubstOpen \${",
+            "Invalid \"\"\"",
+            "SubstClose }",
+            "StrEnd \"",
+        ],
+        &[error(SyntaxErrorKind.BlockInSubst, 8, 11)],
     )
 }
 
@@ -653,6 +672,21 @@ fn a_string_open_at_its_line_end_is_cut_there(heap: Heap) {
         &[error(kind, 0, 6)],
     )
     lexes_with(heap, "\"\${", &["StrStart \"", "SubstOpen \${"], &[error(kind, 0, 3)])
+    // The one that is not closed may be any of them, and the outermost is reported.
+    lexes_with(
+        heap,
+        "\"\${a + \"b\n",
+        &[
+            "StrStart \"",
+            "SubstOpen \${",
+            "Ident a",
+            "Plus +",
+            "StrStart \"",
+            "StrText b",
+            "Newline \n",
+        ],
+        &[error(kind, 0, 9)],
+    )
     // A backslash before the line end escapes nothing and does not join the lines.
     lexes_with(
         heap,

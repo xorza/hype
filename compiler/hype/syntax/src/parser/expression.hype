@@ -493,9 +493,14 @@ fn starts_expression(kind: TokenKind) -> bool {
 
 fn string(parser: &mut Parser) -> NodeId {
     let start = parser.pos()
+    let is_block = parser.at(TokenKind.BlockStart)
     parser.skip()
     let mark = parser.list_start()
     loop {
+        // A string cut off in a substitution of a block, whose next line this is.
+        if !is_block && parser.kind() is .BlockLine | .BlockEnd {
+            break
+        }
         let piece = match parser.kind() {
             .StrText | .BlockText => word(parser, Node.StrText),
             .BlockLine => word(parser, Node.LineEnd),
@@ -520,7 +525,7 @@ fn substitution(parser: &mut Parser) -> NodeId {
     let spec = parser.at(TokenKind.FmtSpec).then(|| parser.bump())
     if !parser.eat(TokenKind.SubstClose) && !is_cut(parser.kind()) {
         parser.expected(Expected.Token(TokenKind.SubstClose))
-        parser.skip_until(|kind| kind is .SubstClose | .StrEnd | .BlockLine | .BlockEnd)
+        parser.skip_until(|kind| kind is .SubstClose | .StrEnd)
         parser.eat(TokenKind.SubstClose).drop()
     }
     parser.finish(start, Node.Subst(value:, spec:))

@@ -537,11 +537,14 @@ impl Parser<'_> {
 
     fn string(&mut self) -> NodeId {
         let start = self.pos;
+        let is_block = self.at(T::BlockStart);
         self.bump();
         let mark = self.scratch.len();
         loop {
             let piece_start = self.pos;
             match self.kind() {
+                // A string cut off in a substitution of a block, whose next line this is.
+                T::BlockLine | T::BlockEnd if !is_block => break,
                 T::StrText | T::BlockText => {
                     self.bump();
                     let text = self.finish(piece_start, Node::StrText);
@@ -563,9 +566,7 @@ impl Parser<'_> {
                     );
                     if !self.eat(T::SubstClose) && !is_cut {
                         self.expected(Expected::Token(T::SubstClose));
-                        self.skip_until(|kind| {
-                            matches!(kind, T::SubstClose | T::StrEnd | T::BlockLine | T::BlockEnd)
-                        });
+                        self.skip_until(|kind| matches!(kind, T::SubstClose | T::StrEnd));
                         self.eat(T::SubstClose);
                     }
                     let subst = self.finish(piece_start, Node::Subst { value, spec });

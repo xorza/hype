@@ -17,6 +17,9 @@ pub(crate) struct Lexer<'t, 'e> {
     text: &'t str,
     pos: usize,
     mode: Mode,
+    /// The substitutions that hold the string `pos` is in, the outermost first. Each takes three
+    /// bytes of the text at least, which bounds them.
+    enclosing: Vec<Subst>,
     errors: &'e mut Vec<SyntaxError>,
 }
 
@@ -26,12 +29,15 @@ enum Mode {
     Code,
     /// The text of a string or a block.
     Text(Quoted),
-    /// A substitution, with `depth` brackets open inside it. `DESIGN.md` allows no string
-    /// inside one, so a mode does not nest.
-    Subst {
-        of: Quoted,
-        depth: u32,
-    },
+    Subst(Subst),
+}
+
+/// A substitution of `of`, whose `${` is at `open`, with `depth` brackets open inside it.
+#[derive(Clone, Copy)]
+struct Subst {
+    of: Quoted,
+    open: usize,
+    depth: u32,
 }
 
 /// What a text stands in.
@@ -54,6 +60,7 @@ impl<'t, 'e> Lexer<'t, 'e> {
             text,
             pos: 0,
             mode: Mode::Code,
+            enclosing: Vec::new(),
             errors,
         };
         let mut tokens = Tokens::new();
@@ -66,24 +73,18 @@ impl<'t, 'e> Lexer<'t, 'e> {
                 if let Quoted::Str { open } = quoted
                     && lexer.is_at_line_end()
                 {
-                    lexer.end_open_string(open, lexer.pos);
-                    is_string_cut = true;
+                    is_string_cut = lexer.cut(quoted, open, lexer.pos);
                     continue;
                 }
             } else {
                 let line_end = lexer.skip_trivia();
-                if let Mode::Subst { of, .. } = lexer.mode
+                if let Mode::Subst(Subst { of, open, .. }) = lexer.mode
                     && (line_end.is_some() || lexer.is_at_end())
                 {
-                    let line_end = line_end.unwrap_or(text.len());
-                    match of {
-                        Quoted::Str { open } => lexer.end_open_string(open, line_end),
-                        Quoted::Block(block) => {
-                            lexer.cut_subst(block, &tokens, line_end);
-                            continue;
-                        }
+                    is_string_cut = lexer.cut(of, open, line_end.unwrap_or(text.len()));
+                    if !is_string_cut {
+                        continue;
                     }
-                    is_string_cut = true;
                 }
                 let closes_statement = is_string_cut
                     || (tokens.last_kind().is_some_and(TokenKind::ends_statement)
@@ -113,6 +114,10 @@ impl<'t, 'e> Lexer<'t, 'e> {
     /// Where the token of `kind` that starts at `start` ends: it is lexed again, and what is
     /// wrong with it was reported the first time.
     pub(crate) fn token_end(text: &'t str, kind: TokenKind, start: u32) -> u32 {
+        let quotes_end = || {
+            let count = Block::quotes_at(text, index::to_usize(start));
+            start + index::from_usize(count)
+        };
         let mode = match kind {
             TokenKind::Eof => return start,
             TokenKind::Newline
@@ -120,9 +125,10 @@ impl<'t, 'e> Lexer<'t, 'e> {
             | TokenKind::StrEnd
             | TokenKind::SubstClose => return start + 1,
             TokenKind::SubstOpen => return start + 2,
-            TokenKind::BlockStart | TokenKind::BlockEnd => {
-                let count = Block::quotes_at(text, index::to_usize(start));
-                return start + index::from_usize(count);
+            TokenKind::BlockStart | TokenKind::BlockEnd => return quotes_end(),
+            // The quotes of a block in a substitution.
+            TokenKind::Invalid if text.as_bytes()[index::to_usize(start)] == b'"' => {
+                return quotes_end();
             }
             TokenKind::BlockText => {
                 return index::from_usize(Block::text_end(text, index::to_usize(start)));
@@ -131,21 +137,19 @@ impl<'t, 'e> Lexer<'t, 'e> {
                 let is_return = text.as_bytes()[index::to_usize(start)] == b'\r';
                 return start + 1 + u32::from(is_return);
             }
-            // A string in a substitution of a block.
-            TokenKind::Invalid if text.as_bytes()[index::to_usize(start)] == b'"' => {
-                return index::from_usize(Block::str_end(text, index::to_usize(start)));
-            }
             TokenKind::StrText => Mode::Text(Quoted::Str { open: 0 }),
-            TokenKind::FmtSpec => Mode::Subst {
+            TokenKind::FmtSpec => Mode::Subst(Subst {
                 of: Quoted::Str { open: 0 },
+                open: 0,
                 depth: 0,
-            },
+            }),
             _ => Mode::Code,
         };
         let mut lexer = Lexer {
             text,
             pos: index::to_usize(start),
             mode,
+            enclosing: Vec::new(),
             errors: &mut Vec::new(),
         };
         let again = lexer.token();
@@ -191,19 +195,29 @@ impl<'t, 'e> Lexer<'t, 'e> {
         });
     }
 
-    fn end_open_string(&mut self, open: usize, line_end: usize) {
-        self.error(SyntaxErrorKind::UnterminatedString, open, line_end);
-        self.mode = Mode::Code;
-    }
-
-    /// Reports a substitution of `block` that its line's end at `line_end` cut, from the `${`,
-    /// the last one of `tokens`, and goes on with the block's text there.
-    fn cut_subst(&mut self, block: Block, tokens: &Tokens, line_end: usize) {
-        let open = tokens.last_start(TokenKind::SubstOpen);
-        let end = Block::line_text_end(self.text, line_end);
-        self.error(SyntaxErrorKind::UnterminatedSubst, open, end);
-        self.mode = Mode::Text(Quoted::Block(block));
-        self.pos = block.settled(self.text, end);
+    /// Ends what the line's end at `line_end` cuts: a string or a substitution of `of`, opened at
+    /// `open`, and each that it stands in on the line. The outermost is reported. Returns whether
+    /// code goes on there, and not the text of a block.
+    fn cut(&mut self, of: Quoted, open: usize, line_end: usize) -> bool {
+        let (of, open) = match self.enclosing.first() {
+            Some(outer) => (outer.of, outer.open),
+            None => (of, open),
+        };
+        self.enclosing.clear();
+        match of {
+            Quoted::Str { open } => {
+                self.error(SyntaxErrorKind::UnterminatedString, open, line_end);
+                self.mode = Mode::Code;
+                true
+            }
+            Quoted::Block(block) => {
+                let end = Block::line_text_end(self.text, line_end);
+                self.error(SyntaxErrorKind::UnterminatedSubst, open, end);
+                self.mode = Mode::Text(of);
+                self.pos = block.settled(self.text, end);
+                false
+            }
+        }
     }
 
     /// Whether documentation starts at `pos` where none may stand, which is reported: after
@@ -285,7 +299,7 @@ impl<'t, 'e> Lexer<'t, 'e> {
             }
             Mode::Text(Quoted::Str { open }) => self.string_piece(open),
             Mode::Text(Quoted::Block(block)) => self.block_piece(block),
-            Mode::Subst { of, depth } => self.subst(of, depth),
+            Mode::Subst(subst) => self.subst(subst),
         }
     }
 
@@ -325,12 +339,7 @@ impl<'t, 'e> Lexer<'t, 'e> {
             return TokenKind::BlockLine;
         }
         if self.text[self.pos..].starts_with("${") {
-            self.pos += 2;
-            self.mode = Mode::Subst {
-                of: Quoted::Block(block),
-                depth: 0,
-            };
-            return TokenKind::SubstOpen;
+            return self.open_subst(Quoted::Block(block));
         }
         let end = Block::text_end(self.text, self.pos);
         let mut at = self.pos;
@@ -367,16 +376,11 @@ impl<'t, 'e> Lexer<'t, 'e> {
         match self.byte() {
             Some(b'"') => {
                 self.pos += 1;
-                self.mode = Mode::Code;
+                self.mode = self.enclosing.pop().map_or(Mode::Code, Mode::Subst);
                 return TokenKind::StrEnd;
             }
             Some(b'$') if self.byte_at(self.pos + 1) == Some(b'{') => {
-                self.pos += 2;
-                self.mode = Mode::Subst {
-                    of: Quoted::Str { open },
-                    depth: 0,
-                };
-                return TokenKind::SubstOpen;
+                return self.open_subst(Quoted::Str { open });
             }
             _ => {}
         }
@@ -400,19 +404,31 @@ impl<'t, 'e> Lexer<'t, 'e> {
         self.pos = escape.end;
     }
 
-    fn subst(&mut self, of: Quoted, depth: u32) -> TokenKind {
+    const fn open_subst(&mut self, of: Quoted) -> TokenKind {
+        self.mode = Mode::Subst(Subst {
+            of,
+            open: self.pos,
+            depth: 0,
+        });
+        self.pos += 2;
+        TokenKind::SubstOpen
+    }
+
+    fn subst(&mut self, subst: Subst) -> TokenKind {
+        let Subst { of, depth, .. } = subst;
         match (self.byte(), depth) {
-            (Some(b'"'), _) if let Quoted::Block(_) = of => {
-                let start = self.pos;
-                self.pos = Block::str_end(self.text, start);
-                self.error(SyntaxErrorKind::StrInSubst, start, self.pos);
-                TokenKind::Invalid
-            }
             (Some(b'"'), _) => {
-                // The parser reports the `}` that is missing.
+                let start = self.pos;
+                let count = Block::quotes_at(self.text, start);
+                if count >= Block::QUOTES_MIN {
+                    self.pos += count;
+                    self.error(SyntaxErrorKind::BlockInSubst, start, self.pos);
+                    return TokenKind::Invalid;
+                }
+                self.enclosing.push(subst);
+                self.mode = Mode::Text(Quoted::Str { open: start });
                 self.pos += 1;
-                self.mode = Mode::Code;
-                TokenKind::StrEnd
+                TokenKind::StrStart
             }
             (Some(b'}'), 0) => {
                 self.pos += 1;
@@ -429,18 +445,14 @@ impl<'t, 'e> Lexer<'t, 'e> {
                 TokenKind::FmtSpec
             }
             (Some(b'(' | b'[' | b'{'), _) => {
-                self.mode = Mode::Subst {
-                    of,
-                    depth: depth + 1,
-                };
+                let depth = depth + 1;
+                self.mode = Mode::Subst(Subst { depth, ..subst });
                 self.code()
             }
             (Some(b')' | b']' | b'}'), _) => {
                 // A closing bracket with none open is the parser's to report.
-                self.mode = Mode::Subst {
-                    of,
-                    depth: depth.saturating_sub(1),
-                };
+                let depth = depth.saturating_sub(1);
+                self.mode = Mode::Subst(Subst { depth, ..subst });
                 self.code()
             }
             _ => self.code(),

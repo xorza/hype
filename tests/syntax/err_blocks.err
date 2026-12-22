@@ -22,16 +22,22 @@ err_blocks.hype:12:5: error: a block that holds this many quotes takes more of t
 err_blocks.hype:14:5: error: the substitution is not closed on its line
     ${a
     ^^^
-err_blocks.hype:15:9: error: a substitution holds no string
+err_blocks.hype:15:9: error: expected `}` of a substitution, found a string
     ${b "text" }
-        ^^^^^^
-err_blocks.hype:16:7: error: a substitution holds no string
-    ${"text"} ${c d}
-      ^^^^^^
+        ^
 err_blocks.hype:16:19: error: expected `}` of a substitution, found a name
     ${"text"} ${c d}
                   ^
-err_blocks.hype:20:12: error: the block is not closed: its closing quotes stand first on a line of their own
+err_blocks.hype:17:5: error: the substitution is not closed on its line
+    ${f("${a", b)
+    ^^^^^^^^^^^^^
+err_blocks.hype:17:13: error: expected `}` of a substitution, found a string
+    ${f("${a", b)
+            ^
+err_blocks.hype:17:18: error: expected `,` or `)`, found a block's text
+    ${f("${a", b)
+                 ^
+err_blocks.hype:21:12: error: the block is not closed: its closing quotes stand first on a line of their own
 let open = """
            ^^^
 
@@ -70,10 +76,21 @@ File
             value: Name b
           LineEnd
           Subst
-            value: Error "text"
+            value: Str
+              pieces:
+                StrText text
           StrText  
           Subst
             value: Name c
+          LineEnd
+          Subst
+            value: Call
+              callee: Name f
+              args:
+                Str
+                  pieces:
+                    Subst
+                      value: Name a
           LineEnd
           StrText end
     Let

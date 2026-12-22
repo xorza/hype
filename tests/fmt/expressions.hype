@@ -61,9 +61,10 @@ fn arrays() {
 }
 fn texts() {
     say("a ${ player . name :>4 } b ${if a {1} else {2}} \${x} ${match x { A=>1, B=>2, }}")
+    say("${ f( "a" ,"${ b+1 }" ) } ${"" :4}")
     say(heap, """
       first ${ name }
-        second  
+        second  ${ g("x",y) }
 
       last // no comment
       """)

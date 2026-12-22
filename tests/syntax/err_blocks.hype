@@ -14,6 +14,7 @@ let subst = """
     ${a
     ${b "text" }
     ${"text"} ${c d}
+    ${f("${a", b)
     end
     """
 let good = 1

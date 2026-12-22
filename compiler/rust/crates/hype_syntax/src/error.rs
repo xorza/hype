@@ -29,8 +29,8 @@ pub enum SyntaxErrorKind {
     BlockIndent,
     /// A substitution of a block still open where its line ends.
     UnterminatedSubst,
-    /// A string in a substitution.
-    StrInSubst,
+    /// The quotes of a block in a substitution.
+    BlockInSubst,
     /// A `///` with nothing below it that is documented.
     StrayDoc,
     /// A `///` or a `//!` after something else on its line.
@@ -130,7 +130,7 @@ impl SyntaxErrorKind {
                 "a line of a block starts with the white space that stands before its closing quotes"
             }
             Self::UnterminatedSubst => "the substitution is not closed on its line",
-            Self::StrInSubst => "a substitution holds no string",
+            Self::BlockInSubst => "a substitution stands on one line, and holds no block",
             Self::StrayDoc => {
                 "`///` stands right before an item, a field or a variant, above its attributes"
             }

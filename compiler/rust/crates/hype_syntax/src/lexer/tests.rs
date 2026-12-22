@@ -788,21 +788,55 @@ fn what_is_wrong_in_a_string() {
         errors,
         [error(UnknownEscape, 2, 4), error(InvalidEscape, 7, 10),]
     );
+}
 
-    // A quote inside a substitution closes the string; the parser reports the missing `}`.
-    let (tokens, errors) = lex(r#""${a + "b"#);
+#[test]
+fn a_substitution_holds_strings_that_hold_more() {
+    let (tokens, errors) = lex(r#""a${f("}\"", "${b:x}")}c" d"#);
+    assert_eq!(
+        tokens,
+        [
+            (K::StrStart, "\""),
+            (K::StrText, "a"),
+            (K::SubstOpen, "${"),
+            (K::Ident, "f"),
+            (K::LParen, "("),
+            (K::StrStart, "\""),
+            (K::StrText, "}\\\""),
+            (K::StrEnd, "\""),
+            (K::Comma, ","),
+            (K::StrStart, "\""),
+            (K::SubstOpen, "${"),
+            (K::Ident, "b"),
+            (K::FmtSpec, ":x"),
+            (K::SubstClose, "}"),
+            (K::StrEnd, "\""),
+            (K::RParen, ")"),
+            (K::SubstClose, "}"),
+            (K::StrText, "c"),
+            (K::StrEnd, "\""),
+            (K::Ident, "d"),
+        ]
+    );
+    assert_eq!(errors, []);
+
+    // Two quotes are an empty string, and three are a block's, which a line does not hold.
+    let (tokens, errors) = lex(r#""${""}${"""}""#);
     assert_eq!(
         tokens,
         [
             (K::StrStart, "\""),
             (K::SubstOpen, "${"),
-            (K::Ident, "a"),
-            (K::Plus, "+"),
+            (K::StrStart, "\""),
             (K::StrEnd, "\""),
-            (K::Ident, "b"),
+            (K::SubstClose, "}"),
+            (K::SubstOpen, "${"),
+            (K::Invalid, r#"""""#),
+            (K::SubstClose, "}"),
+            (K::StrEnd, "\""),
         ]
     );
-    assert_eq!(errors, []);
+    assert_eq!(errors, [error(SyntaxErrorKind::BlockInSubst, 8, 11)]);
 }
 
 #[test]
@@ -850,6 +884,12 @@ fn a_string_open_at_its_line_end_is_cut_there() {
     assert_eq!(lex("\"${a").1, [error(UnterminatedString, 0, 4)]);
     assert_eq!(lex("\"${a:x").1, [error(UnterminatedString, 0, 6)]);
     assert_eq!(lex("\"${").1, [error(UnterminatedString, 0, 3)]);
+    // The one that is not closed may be any of them, and the outermost is reported.
+    assert_eq!(lex("\"${a + \"b\n").1, [error(UnterminatedString, 0, 9)]);
+    assert_eq!(
+        lex("\"${f(\"x\", \"${b\n").1,
+        [error(UnterminatedString, 0, 14)]
+    );
     // A backslash before the line end escapes nothing and does not join the lines.
     let (tokens, errors) = lex("\"a\\\nb");
     assert_eq!(

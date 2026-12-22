@@ -50,8 +50,6 @@ fn get(map: &Map, key: &Str) -> &Value from map
 - **A variant is declared in parentheses, `Circle(r: f32)`**, as it is built and matched, and as Swift declares a case. A struct
   keeps its braces, as an item with members. Refused: `struct Vec2(x: f32, y: f32)`, where a long struct with `pub`, text and
   attributes a field reads worse; braces for both, two shapes for each variant.
-- **Any expression stands in `${…}`, one with a text in it too**, as in [Python](https://peps.python.org/pep-0701/) since 3.12.
-  Cost: the lexer and the grammars of the editors count what is open, and a quote that is missing is told less exactly.
 - **`-> &V from map` names the parameters a result borrows from**, as Blood's, where a function's result is else held to all of its
   reference parameters. It names parameters and no lifetime, and a body that gives back anything else is an error. Refused: to
   wait for a need, as 6 functions of the library and the compiler have two such parameters. Cost: a clause that function
@@ -71,7 +69,7 @@ fn get(map: &Map, key: &Str) -> &Value from map
 
 ## What it takes back in `DESIGN.md`
 
-No text in a substitution; "there is no lifetime syntax", which `from` narrows to no lifetime names.
+"There is no lifetime syntax", which `from` narrows to no lifetime names.
 
 ## Plan
 
@@ -79,7 +77,6 @@ The compiler in Hype is to use these forms, so the one in Rust learns them too, 
 compilers take the new form beside the old, a rewrite over the tree changes the library, the compiler, the examples and the
 cases of `tests/`, and the old form goes, with its error naming the new one. The grammars in `editors/` follow in the same step.
 
-- [ ] **8. A text in a substitution**.
 - [ ] **9. `from`**, in signatures and the borrow check.
 - [ ] **10. The list of `unsafe` packages**, before a package can be fetched.
 

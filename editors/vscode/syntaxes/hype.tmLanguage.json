@@ -135,7 +135,7 @@
           "name": "punctuation.section.interpolation.begin.hype"
         }
       },
-      "end": "\\}|(?=\")|$",
+      "end": "\\}|$",
       "endCaptures": {
         "0": {
           "name": "punctuation.section.interpolation.end.hype"
@@ -164,7 +164,7 @@
               "name": "punctuation.brackets.hype"
             }
           },
-          "end": "\\)|(?=\")|$",
+          "end": "\\)|$",
           "endCaptures": {
             "0": {
               "name": "punctuation.brackets.hype"
@@ -186,7 +186,29 @@
               "name": "punctuation.brackets.hype"
             }
           },
-          "end": "\\]|(?=\")|$",
+          "end": "\\]|$",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.brackets.hype"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#substitution-group"
+            },
+            {
+              "include": "#code"
+            }
+          ]
+        },
+        {
+          "begin": "\\{",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.brackets.hype"
+            }
+          },
+          "end": "\\}|$",
           "endCaptures": {
             "0": {
               "name": "punctuation.brackets.hype"

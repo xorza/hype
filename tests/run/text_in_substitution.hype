@@ -1,0 +1,36 @@
+//- package
+name = "corpus.text_in_substitution"
+dependencies = (std: (path: "../library/std"))
+//- main
+// Texts inside a substitution, which hold substitutions of their own.
+use std.alloc.Heap
+use std.fmt.{Show, Writer}
+use std.out.{Out, print}
+use std.string.String
+
+struct Point { x: i32, y: i32 }
+
+impl Show for Point {
+    fn show(self: &Self, out: &mut Writer) {
+        out.write("(${self.x}, ${self.y})")
+    }
+}
+
+fn named(name: &Str) -> &Str {
+    if name == "}" { "a \"brace\"" } else { name }
+}
+
+fn main(heap: Heap)
+        uses Out {
+    let words = ["one", "two"]
+    let count = 2_i32
+    print("${"one"} ${named("}")} ${named("{")}")
+    print("${if count == 1 { "word" } else { "words" }}: ${words[0]}${", "}${words[1]}")
+    print("${"in ${"in ${count + 1} deep"} here"}")
+    print("${"wide":8}|${""}|${"${count:4}"}|")
+    print("${String.from(heap, "${count} ${Point(x: 1, y: -2)}").as_str()}")
+    print("""
+        "quoted" ${"text"} ${named("a \t b")}
+        ${words.len() == 2 && words[1] == "two"}
+        """)
+}
