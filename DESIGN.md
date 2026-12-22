@@ -498,6 +498,17 @@ let area = match shape {
 - A pattern in `let` must match every value.
 - A struct, variant or tuple pattern names each field once, with `_` for one it does not use.
 - A pattern reads the value it matches and copies the parts it binds. A part that is not copied is taken from a value given with `.move()`, `match msg.move() { ... }`, and what the pattern does not bind of that value ends where the arm begins.
+- A pattern matched against a reference binds references: against a `&T` each name is a `&` to its part, against a `&mut T` a `&mut`, and past a `&` on the way every name is a `&`. A literal is compared with what the reference refers to. It holds wherever a pattern stands, inside another one too, and a name alone is the reference itself. `match *m` copies and `match m.move()` takes, so what is matched says what is bound. As Rust's [binding modes](https://rust-lang.github.io/rfcs/2005-match-ergonomics.html); `mut` on a name there is an error, as in its [2024 edition](https://doc.rust-lang.org/edition-guide/rust-2024/match-ergonomics.html). Refused: parts copied where they can be and lent where not, by which a `Copy` added to a type changes what a name elsewhere is; a `&` before a name, new syntax on most arms.
+
+```
+fn grow(shape: &mut Shape) {
+    match shape {
+        Shape.Circle(r) => { *r += 1.0 },
+        Shape.Rect(w, h) => { *w *= 2.0 },
+        Shape.Empty => {},
+    }
+}
+```
 
 ### Tuples
 

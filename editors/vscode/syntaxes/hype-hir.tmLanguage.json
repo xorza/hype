@@ -76,7 +76,7 @@
     },
     "expression": {
       "comment": "`value: Binding n: u32`: a label, a kind and its text, and a type.",
-      "begin": "^ +(?:([A-Za-z_][A-Za-z0-9_]*)(: ))?(?:(?:(Literal) (?:(-?(?:[0-9]+\\.[0-9]+(?:e-?[0-9]+)?|[0-9]+e-?[0-9]+|inf|NaN))|(-?[0-9]+)|(true|false)|(\\(\\))|(\"(?:[^\"\\\\]|\\\\.)*\")|('(?:[^'\\\\]|\\\\u\\{[0-9a-f]+\\}|\\\\.)')|([A-Za-z_][A-Za-z0-9_]*)))(?=: )|(Comptime)(?= [A-Za-z_])|(?:(Binding) (?:(mut) )?((?:[A-Za-z_][A-Za-z0-9_]*|\\?)(?:#[0-9]+)?))(?=: )|(?:(Let)(?: (?:(mut) )?((?:[A-Za-z_][A-Za-z0-9_]*|\\?)(?:#[0-9]+)?))?)(?=: )|(Call) (?:(?:(\\*)(?:(mut) )?)?([A-Za-z_][A-Za-z0-9_]*)(\\.))?([A-Za-z_][A-Za-z0-9_]*)(?=\\[|: )|(Convert) ([A-Za-z_][A-Za-z0-9_]*) (to)(?= )|(?:(Field) ([A-Za-z_][A-Za-z0-9_]*))(?=: )|(?:(Variant) ([A-Za-z_][A-Za-z0-9_]*))(?=: )|(?:(Assign)(?: ([A-Za-z_][A-Za-z0-9_]*))?)(?=: )|(?:(Ref)(?: (mut))?)(?=: )|(?:(Mul|Div|Rem|Add|Sub|Shl|Shr|BitAnd|BitXor|BitOr|Eq|Ne|Lt|Le|Gt|Ge|AddWrapping|SubWrapping|MulWrapping|Neg|Not|And|Or))(?=: )|(?:([A-Za-z_][A-Za-z0-9_]*))(?=: ))",
+      "begin": "^ +(?:([A-Za-z_][A-Za-z0-9_]*)(: ))?(?:(?:(Literal) (?:(-?(?:[0-9]+\\.[0-9]+(?:e-?[0-9]+)?|[0-9]+e-?[0-9]+|inf|NaN))|(-?[0-9]+)|(true|false)|(\\(\\))|(\"(?:[^\"\\\\]|\\\\.)*\")|('(?:[^'\\\\]|\\\\u\\{[0-9a-f]+\\}|\\\\.)')|([A-Za-z_][A-Za-z0-9_]*)))(?=: )|(Comptime)(?= [A-Za-z_])|(?:(Binding) (&)?(?:(mut) )?((?:[A-Za-z_][A-Za-z0-9_]*|\\?)(?:#[0-9]+)?))(?=: )|(?:(Let)(?: (?:(mut) )?((?:[A-Za-z_][A-Za-z0-9_]*|\\?)(?:#[0-9]+)?))?)(?=: )|(Call) (?:(?:(\\*)(?:(mut) )?)?([A-Za-z_][A-Za-z0-9_]*)(\\.))?([A-Za-z_][A-Za-z0-9_]*)(?=\\[|: )|(Convert) ([A-Za-z_][A-Za-z0-9_]*) (to)(?= )|(?:(Field) ([A-Za-z_][A-Za-z0-9_]*))(?=: )|(?:(Variant) ([A-Za-z_][A-Za-z0-9_]*))(?=: )|(?:(Assign)(?: ([A-Za-z_][A-Za-z0-9_]*))?)(?=: )|(?:(Ref)(?: (mut))?)(?=: )|(?:(Mul|Div|Rem|Add|Sub|Shl|Shr|BitAnd|BitXor|BitOr|Eq|Ne|Lt|Le|Gt|Ge|AddWrapping|SubWrapping|MulWrapping|Neg|Not|And|Or))(?=: )|(?:([A-Za-z_][A-Za-z0-9_]*))(?=: ))",
       "beginCaptures": {
         "1": {
           "name": "variable.other.property.hype-hir"
@@ -115,75 +115,78 @@
           "name": "keyword.other.hype-hir"
         },
         "13": {
-          "name": "storage.modifier.hype-hir"
+          "name": "keyword.operator.hype-hir"
         },
         "14": {
-          "name": "variable.other.hype-hir"
+          "name": "storage.modifier.hype-hir"
         },
         "15": {
-          "name": "keyword.other.hype-hir"
+          "name": "variable.other.hype-hir"
         },
         "16": {
-          "name": "storage.modifier.hype-hir"
+          "name": "keyword.other.hype-hir"
         },
         "17": {
-          "name": "entity.name.variable.hype-hir"
-        },
-        "18": {
-          "name": "keyword.other.hype-hir"
-        },
-        "19": {
-          "name": "keyword.operator.hype-hir"
-        },
-        "20": {
           "name": "storage.modifier.hype-hir"
         },
-        "21": {
-          "name": "entity.name.type.hype-hir"
+        "18": {
+          "name": "entity.name.variable.hype-hir"
         },
-        "22": {
-          "name": "punctuation.accessor.hype-hir"
-        },
-        "23": {
-          "name": "entity.name.function.hype-hir"
-        },
-        "24": {
+        "19": {
           "name": "keyword.other.hype-hir"
         },
-        "25": {
+        "20": {
           "name": "keyword.operator.hype-hir"
         },
-        "26": {
+        "21": {
+          "name": "storage.modifier.hype-hir"
+        },
+        "22": {
+          "name": "entity.name.type.hype-hir"
+        },
+        "23": {
+          "name": "punctuation.accessor.hype-hir"
+        },
+        "24": {
+          "name": "entity.name.function.hype-hir"
+        },
+        "25": {
           "name": "keyword.other.hype-hir"
+        },
+        "26": {
+          "name": "keyword.operator.hype-hir"
         },
         "27": {
           "name": "keyword.other.hype-hir"
         },
         "28": {
-          "name": "variable.other.property.hype-hir"
+          "name": "keyword.other.hype-hir"
         },
         "29": {
-          "name": "keyword.other.hype-hir"
+          "name": "variable.other.property.hype-hir"
         },
         "30": {
-          "name": "variable.other.enummember.hype-hir"
+          "name": "keyword.other.hype-hir"
         },
         "31": {
-          "name": "keyword.other.hype-hir"
+          "name": "variable.other.enummember.hype-hir"
         },
         "32": {
-          "name": "keyword.operator.hype-hir"
-        },
-        "33": {
           "name": "keyword.other.hype-hir"
         },
-        "34": {
-          "name": "storage.modifier.hype-hir"
-        },
-        "35": {
+        "33": {
           "name": "keyword.operator.hype-hir"
         },
+        "34": {
+          "name": "keyword.other.hype-hir"
+        },
+        "35": {
+          "name": "storage.modifier.hype-hir"
+        },
         "36": {
+          "name": "keyword.operator.hype-hir"
+        },
+        "37": {
           "name": "keyword.other.hype-hir"
         }
       },

@@ -16,7 +16,6 @@ fn main() {
     let f = dyn a
     let g = match "text" { "text" => 1_i32, _ => 2_i32 }
     let h = |x| x
-    let (i, j) = &(i: 1_i32, j: 2_i32)
     let p = 1_i32..=2
     let s = a.move()
     with Clock = a { }

@@ -123,6 +123,52 @@ bb5:
     goto bb6
 bb6:
     return
+main.heavier
+    _0: &mut u32
+    _1: &mut Load load
+    _2: By by
+    _3: &mut u32 weight
+    _4: u8
+    _5: &mut Pack
+    _6: &mut u32 weight
+    _7: u8
+bb0:
+    _4 = discriminant(_2)
+    switch _4 [0: bb1, else: bb3]
+bb1:
+    StorageLive(_3)
+    _5 = move (_2 as Lent).pack
+    _3 = &mut (*_5).weight
+    Deinit(_2)
+    goto bb2
+bb2:
+    *_3 = 1_u32
+    StorageDead(_3)
+    goto bb5
+bb3:
+    Deinit(_2)
+    goto bb4
+bb4:
+    goto bb5
+bb5:
+    _7 = discriminant(*_1)
+    switch _7 [0: bb6, else: bb8]
+bb6:
+    StorageLive(_6)
+    _6 = &mut ((*_1) as Carry).pack.weight
+    goto bb7
+bb7:
+    _0 = &mut *_6
+    StorageDead(_6)
+    goto bb11
+bb8:
+    goto bb9
+bb9:
+    goto bb10
+bb10:
+    goto bb10
+bb11:
+    return
 main.main
     _0: ()
     _1: &Shape

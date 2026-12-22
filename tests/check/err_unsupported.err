@@ -34,18 +34,15 @@ src/main.hype:17:28: error: the compiler does not check this yet
 src/main.hype:18:13: error: the compiler does not check this yet
     let h = |x| x
             ^^^^^
-src/main.hype:19:9: error: the compiler does not check this yet
-    let (i, j) = &(i: 1_i32, j: 2_i32)
-        ^^^^^^
-src/main.hype:20:13: error: the compiler does not check this yet
+src/main.hype:19:13: error: the compiler does not check this yet
     let p = 1_i32..=2
             ^^^^^^^^^
-src/main.hype:22:10: error: `Clock` is not declared
+src/main.hype:21:10: error: `Clock` is not declared
     with Clock = a { }
          ^^^^^
-src/main.hype:23:5: error: the compiler does not check this yet
+src/main.hype:22:5: error: the compiler does not check this yet
     await main()
     ^^^^^^^^^^^^
-src/main.hype:24:13: error: a literal with a substitution is the item marked `@lang(fmt)`, which no package of the program declares
+src/main.hype:23:13: error: a literal with a substitution is the item marked `@lang(fmt)`, which no package of the program declares
     let t = "${a}"
             ^^^^^^

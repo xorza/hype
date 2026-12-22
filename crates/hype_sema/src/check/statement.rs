@@ -4,6 +4,7 @@ use alloc::vec::Vec;
 
 use hype_syntax::{Mutability, Node, NodeId, NodeList, Visibility};
 
+use crate::check::pattern::Part;
 use crate::check::{Checker, Expect, LoopFrame, Matched};
 use crate::hir::{Expr, ExprId, Pat, PatId};
 use crate::program::error::{ClosureExit, SemaError};
@@ -61,7 +62,7 @@ impl Checker<'_> {
                 let value = self.place(value, expect);
                 let ty = stated.unwrap_or(self.tys[value]);
                 let bound = self.pat_bound.len();
-                let pat = self.pattern_top(pattern, ty);
+                let pat = self.pattern_top(pattern, Part::given(ty));
                 let value = self.scrutinee(value, &[pat], bound);
                 self.pat_bound.truncate(bound);
                 let expr = self.push(Expr::Let { pat, value }, self.unit, node);
@@ -124,7 +125,7 @@ impl Checker<'_> {
                 unreachable!("a match's arms are arms");
             };
             let scope = self.names.locals_mark();
-            let pat = self.pattern_top(pattern, scrutinee_ty);
+            let pat = self.pattern_top(pattern, Part::given(scrutinee_ty));
             let value = self.expr(value, expect);
             self.names.leave(scope);
             let value_ty = self.ty(value);

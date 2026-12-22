@@ -10,7 +10,7 @@ use crate::borrowck::Borrowck;
 use crate::check::closure::ClosureFrame;
 use crate::check::effects::InForce;
 use crate::check::infer::InferTable;
-use crate::check::pattern::{OrFrame, OrName, PatName};
+use crate::check::pattern::{Bound, OrFrame, OrName, PatName};
 use crate::check::usefulness::{Finding, Usefulness};
 use crate::hir::{
     Binding, BindingId, Borrow, Capture, ClosureBody, Expr, ExprId, Hir, Pat, PatId, Role,
@@ -85,7 +85,7 @@ pub(crate) struct Checker<'p> {
     pat_names: Vec<PatName>,
     /// The bindings the patterns of the `let`s and `match`es being checked bind, the
     /// innermost last.
-    pat_bound: Vec<BindingId>,
+    pat_bound: Vec<Bound>,
     /// The `A | B` patterns being checked, the innermost last.
     or_frames: Vec<OrFrame>,
     /// The names the first sides of `or_frames` bind.

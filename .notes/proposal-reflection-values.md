@@ -28,14 +28,6 @@ what is to build.
   reference where the pattern binds one. `a` alone is no value: it is read by `get` and
   `field`. For a variant with no fields it binds none. Refused: `a` as a tuple of the fields, which would
   copy or move them all where one is read, and is no value at all where the enum is behind a reference.
-- **A pattern matched against a reference binds references**: against a `&T` each name is a `&` to its part,
-  against a `&mut T` a `&mut`, in a `match`, a `let`, an `if let` and a pattern inside one; past a `&` on the
-  way every name is a `&`. A literal is compared with what the reference refers to. `match *m` copies and
-  `match m.move()` takes, as now, so what is matched says what is bound. As Rust's
-  [binding modes](https://rust-lang.github.io/rfcs/2005-match-ergonomics.html); `mut` on a name there is an
-  error, as in its [2024 edition](https://doc.rust-lang.org/edition-guide/rust-2024/match-ergonomics.html).
-  Refused: parts copied where they can be and lent where not, by which a `Copy` added to a type changes what a
-  name elsewhere is; a `&` before a name, new syntax on most arms.
 - **`T.is_enum` joins what is read of a type**, a `bool` as `T.is_copy` is: one default holds both forms,
   `comptime if Self.is_enum { match … } else { … }`, and asks `Self.fields` of no enum. Refused: a `variants`
   that tells an enum by how many it has, which an enum of none and a number share.
@@ -115,9 +107,6 @@ struct Deprecated { item: Named, text: Symbol, at: Location }
 
 Each batch ends green, its grammars, its `DESIGN.md` lines and their Zed pin with it.
 
-- [ ] **4. A pattern matched against a reference binds references**, `DESIGN.md`'s bullet on what a pattern reads
-  with it. Tests, run: a `String` in an enum read by `&` and changed by `&mut`, a tuple in a `let`, an `if let`
-  of a `&Option[String]`, a pattern in a pattern through a second reference; refused: `mut` on such a name.
 - [ ] **5. Arms for each variant**: `v(a)`, `v.fields`, `v(...)` as a value, `T.is_enum`, the arm after a loop.
   Tests: a `Clone` of an enum with a `String`, run; an enum of one variant; a loop that leaves a variant out.
 - [ ] **6. `Eq` and `Show` of an enum**, in `std`'s defaults, both over `match self`. `Arch`, `Os` and `Ordering` derive

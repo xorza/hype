@@ -478,6 +478,11 @@ pub(crate) enum SemaError {
         name: Symbol,
         at: Location,
     },
+    /// `mut` on a name a pattern binds as a reference, of the type `ty`.
+    MutOfReference {
+        ty: TyId,
+        at: Location,
+    },
     /// `at` is where the field `name` is written again.
     SetTwice {
         name: Symbol,
@@ -2068,6 +2073,14 @@ impl SemaError {
             Self::MissingField { name, at } => {
                 (format!("the field `{}` is missing", symbol(name)), at)
             }
+            Self::MutOfReference { ty, at } => (
+                format!(
+                    "the pattern binds this name as a `{}` to a part of what it matches, and takes \
+                     no `mut` there",
+                    program.ty_name(ty)
+                ),
+                at,
+            ),
             Self::SetTwice { name, at } => {
                 (format!("the field `{}` is written twice", symbol(name)), at)
             }

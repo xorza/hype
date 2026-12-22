@@ -76,6 +76,8 @@ module.exports = grammar({
           seq(
             field("kind", alias("Binding", $.kind)),
             " ",
+            // `Binding &x` is a pattern's, of a part behind a reference.
+            optional("&"),
             optional(seq("mut", " ")),
             field("binding", $._binding),
           ),

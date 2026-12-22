@@ -9,6 +9,7 @@ use alloc::vec;
 use alloc::vec::Vec;
 use core::fmt::Write;
 use core::ops::Range;
+use core::slice;
 
 use hype_collections::{ListPool, SideTable, Table, index};
 use hype_syntax::{FloatType, IntType};
@@ -243,7 +244,7 @@ impl Run<'_, '_> {
         let of = self.of;
         let ty = of.tys[pat];
         let ctor = match of.pats[pat] {
-            Pat::Wild | Pat::Binding(_) => {
+            Pat::Wild | Pat::Binding(_) | Pat::Lent { .. } => {
                 let flat = self.flat(ty, FlatKind::Wild);
                 return Ok(vec![Alternative {
                     flat,
@@ -283,13 +284,14 @@ impl Run<'_, '_> {
                     sides: Vec::new(),
                 }]);
             }
-            Pat::Fields(fields) => (Ctor::Single, fields),
-            Pat::Variant { variant, fields } => (Ctor::Variant(variant), fields),
+            Pat::Fields(fields) => (Ctor::Single, &of.lists[fields]),
+            Pat::Variant { variant, fields } => (Ctor::Variant(variant), &of.lists[fields]),
+            Pat::Deref(ref pat) => (Ctor::Single, slice::from_ref(pat)),
         };
         let (ctor, fields) = ctor;
         // Each field's cases, crossed with every other's.
         let mut partial: Vec<(Vec<usize>, Vec<PatId>)> = vec![(Vec::new(), Vec::new())];
-        for &field in &of.lists[fields] {
+        for &field in fields {
             let cases = self.expand(field)?;
             if partial.len() * cases.len() > ALTERNATIVES_MAX {
                 return Err(TooComplex);
@@ -337,6 +339,7 @@ impl Run<'_, '_> {
             (Ctor::Single, TyKind::Adt { .. } | TyKind::Tuple(_)) => (0..program.field_count(ty))
                 .map(|field| program.field_ty(ty, field))
                 .collect(),
+            (Ctor::Single, TyKind::Ref { pointee, .. }) => vec![pointee],
             _ => Vec::new(),
         }
     }
@@ -454,7 +457,9 @@ impl Run<'_, '_> {
                 let count = program.variants_of(ty).len();
                 (0..index::from_usize(count)).map(Ctor::Variant).collect()
             }
-            TyKind::Adt { .. } | TyKind::Tuple(_) | TyKind::Unit => vec![Ctor::Single],
+            TyKind::Adt { .. } | TyKind::Tuple(_) | TyKind::Unit | TyKind::Ref { .. } => {
+                vec![Ctor::Single]
+            }
             TyKind::Int(int) => return Self::split_int(int, seen),
             _ => return Split::Incomplete(None),
         };
@@ -511,6 +516,8 @@ impl Run<'_, '_> {
                 out.push_str("()");
                 return;
             }
+            // It is matched by what it refers to.
+            (Ctor::Single, TyKind::Ref { .. }) => return self.write(&fields[0], out),
             (Ctor::Variant(variant), TyKind::Adt { def, .. }) => {
                 let enum_name = &program.symbols[program.defs[def].name];
                 write!(out, "{enum_name}.{}", program.variant_name(ty, *variant)).expect(written);
