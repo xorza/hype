@@ -385,6 +385,61 @@ fn what_a_manifest_fetches_and_pins_is_not_read_yet() {
 }
 
 #[test]
+fn a_manifest_and_a_workspace_list_what_may_have_unsafe_code() {
+    let std = PackageName::new("hype.std").unwrap();
+    let json = PackageName::new("mona.json").unwrap();
+    let text = "allow_unsafe = [\"mona.json\", \"hype.std\"]";
+    // The array starts after `allow_unsafe = `, 15 bytes, and is 1 + 11 + 2 + 10 + 1 long.
+    let at = Span::new(15, 40);
+    let Read { value, errors, .. } = read(&named(text));
+    assert_eq!(errors, []);
+    let manifest = value.unwrap();
+    let list = manifest.allow_unsafe().unwrap();
+    assert_eq!(list.at, at);
+    assert!(list.contains(&std));
+    assert!(list.contains(&json));
+    let Read { value, errors, .. } = read_workspace(&format!("{text}\nmembers = []"));
+    assert_eq!(errors, []);
+    assert_eq!(value.unwrap().allow_unsafe(), Some(list));
+
+    let one = read(&named("allow_unsafe = [\"mona.json\"]"))
+        .value
+        .unwrap();
+    assert!(!one.allow_unsafe().unwrap().contains(&std));
+    let none = read(&named("")).value.unwrap();
+    assert_eq!(none.allow_unsafe(), None);
+
+    let at = |start, end| Span::new(start, end);
+    let cases = [
+        (
+            "allow_unsafe = true",
+            vec![ManifestError::Expected {
+                form: Form::Packages,
+                at: at(15, 19),
+            }],
+        ),
+        // Every name is read: `1` is byte 16, `"std"` bytes 19..24, the second `"a.b"` 33..38.
+        (
+            "allow_unsafe = [1, \"std\", \"a.b\", \"a.b\"]",
+            vec![
+                ManifestError::Expected {
+                    form: Form::Str,
+                    at: at(16, 17),
+                },
+                ManifestError::NameForm { at: at(19, 24) },
+                ManifestError::DuplicatePackage { at: at(33, 38) },
+            ],
+        ),
+    ];
+    for (text, expected) in cases {
+        assert_eq!(manifest_errors(&named(text)), expected, "{text}");
+        let Read { value, errors, .. } = read_workspace(&format!("{text}\nmembers = []"));
+        assert_eq!(errors, expected, "{text}");
+        assert_eq!(value, None, "{text}");
+    }
+}
+
+#[test]
 fn a_workspace_lists_its_members_and_what_they_share() {
     let text = "dependencies = (std: (path: \"library/std\"))\nmembers = [\".\", \"library/std\"]";
     let Read {
@@ -525,7 +580,11 @@ fn a_member_takes_what_its_workspace_shares() {
             "dependencies = (std: elsewhere)",
             ManifestError::Restated { at: at(21, 30) },
         ),
-        ("pins = ()", ManifestError::MemberPins { at: at(0, 4) }),
+        ("pins = ()", ManifestError::OfWorkspace { at: at(0, 4) }),
+        (
+            "allow_unsafe = []",
+            ManifestError::OfWorkspace { at: at(0, 12) },
+        ),
     ];
     for (text, expected) in cases {
         let Read { value, errors, .. } = read_member(WORKSPACE, &named(text));

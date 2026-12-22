@@ -1,5 +1,6 @@
 //- package
 name = "corpus.panic_index_changed"
+allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 use std.out.{Out, print}

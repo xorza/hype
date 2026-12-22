@@ -1,5 +1,6 @@
 //- package
 name = "corpus.threads"
+allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // Closures run by several threads, of which each gives what it gives one after the other too: `join`

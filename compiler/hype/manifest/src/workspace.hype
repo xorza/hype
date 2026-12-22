@@ -11,6 +11,7 @@ use std.string.String
 use std.vec.Vec
 use syntax.ast.Ast
 use syntax.node.{Node, NodeId}
+use unsafe_list.UnsafeList
 
 /// The name of a workspace's file.
 pub comptime WORKSPACE_FILE: &Str = "workspace.hype"
@@ -20,7 +21,11 @@ pub comptime ROOT: &Str = "."
 
 /// What a `workspace.hype` states.
 @derive(Eq)
-pub struct Workspace { members: Vec[Member], dependencies: Vec[Dependency] }
+pub struct Workspace {
+    members: Vec[Member],
+    allow_unsafe: Option[UnsafeList],
+    dependencies: Vec[Dependency],
+}
 
 /// A package of a workspace.
 @derive(Eq)
@@ -32,12 +37,13 @@ pub struct Member {
 
 /// A key of a workspace's file.
 @derive(Copy, Eq)
-enum Key { Members, Dependencies, Pins }
+enum Key { Members, AllowUnsafe, Dependencies, Pins }
 
 impl Key {
     fn from_name(name: &Str) -> Option[Self] {
         Some(match name {
             "members" => Key.Members,
+            "allow_unsafe" => Key.AllowUnsafe,
             "dependencies" => Key.Dependencies,
             "pins" => Key.Pins,
             _ => return None,
@@ -72,6 +78,10 @@ impl Workspace {
             // With a syntax error, a line that is no entry may be the one that lists them.
             None => if ast.errors().is_empty() { reader.error(ManifestError.NoMembers) },
         }
+        let allow_unsafe = match find(entries, Key.AllowUnsafe) {
+            Some(entry) => Some(UnsafeList.read(&mut reader, entry.value)),
+            None => None,
+        }
         let dependencies = match find(entries, Key.Dependencies) {
             Some(entry) => Dependency.read_all(&mut reader, entry.value, None),
             None => Vec.new(heap),
@@ -82,12 +92,23 @@ impl Workspace {
         if reader.is_wrong {
             return None
         }
-        Some(Workspace(members: members.move(), dependencies: dependencies.move()))
+        Some(
+            Workspace(
+                members: members.move(),
+                allow_unsafe: allow_unsafe.move(),
+                dependencies: dependencies.move(),
+            ),
+        )
     }
 
     /// Its packages, in the order written.
     pub fn members(self: &Self) -> &[Member] {
         self.members.as_slice()
+    }
+
+    /// The packages that may have `unsafe` code beside its members, whichever of those is built.
+    pub fn allow_unsafe(self: &Self) -> Option[&UnsafeList] {
+        self.allow_unsafe.as_ref()
     }
 
     /// What its members may take by `workspace`, in the order written.

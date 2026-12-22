@@ -1,6 +1,7 @@
 //- package
 name = "corpus.box"
 unsafe = true
+allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // The library's `Box`: of a value, and of one whose type a `dyn`, a `fn` or a slice hides.

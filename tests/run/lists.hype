@@ -1,5 +1,6 @@
 //- package
 name = "corpus.lists"
+allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // What a list and a slice are asked, and what an iterator answers of the values left in it.

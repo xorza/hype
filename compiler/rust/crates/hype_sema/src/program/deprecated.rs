@@ -98,7 +98,7 @@ impl Program {
             return;
         };
         let module = self.file_modules[at.file].expect("a name is used in a module");
-        if self.packages[self.modules[module].package].role == Role::Built {
+        if self.packages[self.modules[module].package].place.role == Role::Built {
             self.warnings.push(Deprecated { name, text, at });
         }
     }

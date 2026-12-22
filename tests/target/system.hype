@@ -1,5 +1,6 @@
 //- package
 name = "corpus.system"
+allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // What it is compiled for, which the branch not taken is not compiled for: a `bool` is no

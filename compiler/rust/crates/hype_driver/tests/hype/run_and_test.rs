@@ -14,6 +14,7 @@ use crate::{
 const TESTED: &str = r#"//- package
 name = "mona.tested"
 unsafe = true
+allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"), lib: (path: "../lib"))
 //- main
 use lib.number.one
@@ -228,7 +229,7 @@ fn a_workspace_runs_its_program_and_the_tests_of_its_members() {
     assert_eq!(hype(&root, &["run", "tool"]), gave(2, "", ""));
     fs::write(
         root.join("workspace.hype"),
-        "members = [\"libs/lib\"]\ndependencies = (std: (path: \"../library/std\"))\n",
+        "members = [\"libs/lib\"]\nallow_unsafe = [\"hype.std\"]\ndependencies = (std: (path: \"../library/std\"))\n",
     )
     .unwrap();
     let none = "workspace.hype: error: no member has a `src/main.hype`\n";
@@ -243,6 +244,7 @@ fn a_program_is_built_and_run() {
 name = "corpus.program"
 executable = "greet"
 unsafe = true
+allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 use std.alloc.Heap

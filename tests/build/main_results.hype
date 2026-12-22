@@ -1,6 +1,7 @@
 //- package
 name = "corpus.main_results"
 unsafe = true
+allow_unsafe = ["hype.std"]
 dependencies = (
     std: (path: "../library/std"),
     kept: (path: "kept"),
@@ -15,7 +16,6 @@ struct Silent {}
 fn main() -> Result[(), Silent] { }
 //- kept/package
 name = "corpus.kept"
-unsafe = true
 dependencies = (std: (path: "../../library/std"))
 //- kept/main
 @must_close
@@ -28,7 +28,6 @@ name = "corpus.number"
 fn main() -> i32 { 0 }
 //- result/package
 name = "corpus.result"
-unsafe = true
 dependencies = (std: (path: "../../library/std"))
 //- result/main
 fn main() -> Result[i32, i32] { 0 }

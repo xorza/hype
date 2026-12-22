@@ -1,6 +1,7 @@
 //- package
 name = "corpus.text_parts"
 unsafe = true
+allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // Parts of a text, by its bytes: from and to each place where a character starts, and the end.

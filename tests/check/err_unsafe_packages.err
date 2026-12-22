@@ -1,0 +1,12 @@
+package.hype:3:16: error: `corpus.direct` may have `unsafe` code, which this file allows only to the packages it lists, as `allow_unsafe = ["corpus.direct"]`
+allow_unsafe = ["corpus.listed", "corpus.elsewhere"]
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+package.hype:7:5: note: it is taken here
+    direct: (path: "direct"),
+    ^^^^^^
+package.hype:3:16: error: `corpus.far` may have `unsafe` code, which this file allows only to the packages it lists, as `allow_unsafe = ["corpus.far"]`
+allow_unsafe = ["corpus.listed", "corpus.elsewhere"]
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+listed/package.hype:3:17: note: it is taken here
+dependencies = (far: (path: "../far"))
+                ^^^

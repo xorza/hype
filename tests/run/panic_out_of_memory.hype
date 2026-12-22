@@ -1,5 +1,6 @@
 //- package
 name = "corpus.panic_out_of_memory"
+allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // More of the heap than any system gives: the allocator panics, where the library asks.

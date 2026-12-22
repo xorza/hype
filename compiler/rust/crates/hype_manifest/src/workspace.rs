@@ -8,11 +8,13 @@ use hype_syntax::{Ast, Node, NodeId};
 use crate::dependency::Dependency;
 use crate::entries::{Entry, Reader};
 use crate::error::{Form, ManifestError, ManifestFile};
+use crate::unsafe_list::UnsafeList;
 
 /// What a `workspace.hype` states.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Workspace {
     members: Vec<Member>,
+    allow_unsafe: Option<UnsafeList>,
     dependencies: Vec<Dependency>,
 }
 
@@ -28,6 +30,7 @@ pub struct Member {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Key {
     Members,
+    AllowUnsafe,
     Dependencies,
     Pins,
 }
@@ -36,6 +39,7 @@ impl Key {
     fn from_name(name: &str) -> Option<Self> {
         Some(match name {
             "members" => Self::Members,
+            "allow_unsafe" => Self::AllowUnsafe,
             "dependencies" => Self::Dependencies,
             "pins" => Self::Pins,
             _ => return None,
@@ -67,6 +71,8 @@ impl Workspace {
             // Else a line that is no entry may be the one that lists them.
             reader.error(ManifestError::NoMembers);
         }
+        let allow_unsafe =
+            entry(Key::AllowUnsafe).map(|Entry { value, .. }| UnsafeList::read(&mut reader, value));
         let dependencies = entry(Key::Dependencies)
             .map(|Entry { value, .. }| Dependency::read_all(&mut reader, value, None));
         if let Some(Entry { key_at: at, .. }) = entry(Key::Pins) {
@@ -74,6 +80,7 @@ impl Workspace {
         }
         (!reader.is_wrong).then(|| Self {
             members,
+            allow_unsafe,
             dependencies: dependencies.unwrap_or_default(),
         })
     }
@@ -81,6 +88,11 @@ impl Workspace {
     /// Its packages, in the order written.
     pub fn members(&self) -> &[Member] {
         &self.members
+    }
+
+    /// The packages that may have `unsafe` code beside its members, whichever of those is built.
+    pub const fn allow_unsafe(&self) -> Option<&UnsafeList> {
+        self.allow_unsafe.as_ref()
     }
 
     /// What its members may take by `workspace`, in the order written.

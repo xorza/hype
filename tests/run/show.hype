@@ -1,5 +1,6 @@
 //- package
 name = "corpus.show"
+allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // A literal's text: each type the language has, through references, and a type of the program,

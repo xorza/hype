@@ -1,6 +1,7 @@
 //- package
 name = "corpus.undefined_apart_part"
 unsafe = true
+allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // The distance of pointers into one value that are no whole number of its values apart.

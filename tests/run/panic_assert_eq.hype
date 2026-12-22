@@ -1,6 +1,7 @@
 //- package
 name = "corpus.panic_assert_eq"
 unsafe = true
+allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // Two texts that are not equal, after values that are. The same check is run first by a `comptime`

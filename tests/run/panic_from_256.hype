@@ -1,5 +1,6 @@
 //- package
 name = "corpus.panic_from_256"
+allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 use std.out.{Out, print}

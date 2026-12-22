@@ -1,5 +1,6 @@
 //- package
 name = "corpus.maps"
+allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // A `Map` gives its values by key and goes through them in the order the keys came in. What it does is

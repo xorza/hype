@@ -1,6 +1,7 @@
 //- package
 name = "corpus.main_error"
 unsafe = true
+allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // An error `main` returns: what it deferred has run, the error is printed with what it holds,

@@ -1,6 +1,7 @@
 //- package
 name = "corpus.pointers"
 unsafe = true
+allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // Pointers run: made of references, moved by values, read and written through, cast to the

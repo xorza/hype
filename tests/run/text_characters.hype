@@ -1,6 +1,7 @@
 //- package
 name = "corpus.text_characters"
 unsafe = true
+allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // The characters of a text from both ends, and what each is.

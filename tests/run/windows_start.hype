@@ -1,6 +1,7 @@
 //- package
 name = "corpus.windows_start"
 unsafe = true
+allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // How the library reads what Windows starts a program with: nothing of it asks the system, so

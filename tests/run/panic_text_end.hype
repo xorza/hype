@@ -1,6 +1,7 @@
 //- package
 name = "corpus.panic_text_end"
 unsafe = true
+allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // A part that ends inside a character.

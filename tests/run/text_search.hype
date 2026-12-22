@@ -1,6 +1,7 @@
 //- package
 name = "corpus.text_search"
 unsafe = true
+allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // Where a text or a character is in a text, and what stands around it.

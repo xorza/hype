@@ -39,6 +39,7 @@ use program.specialize.InstanceErrors
 use program.subst.fill
 use program.trait_ref.Bound
 use program.ty.{Arg, AssocTy, DynTy, FnTy, TupleField, TyKind}
+use program.unsafe_packages.hold_to_unsafe_lists
 use program.used_effect.UsedEffect
 use program.variant.Variant
 use program.vtable.VTable
@@ -477,7 +478,7 @@ impl Program {
                 manifest_file: file,
                 modules: Map.new(self.heap),
                 dependencies: Map.new(self.heap),
-                role: place.role,
+                place:,
                 entry: None,
                 tests: None,
             ),
@@ -590,6 +591,7 @@ impl Program {
                 .intern(TyKind.Int(IntType.Bits(signedness: Signedness.Unsigned, width:)))
                 .drop()
         }
+        hold_to_unsafe_lists(self)
         if self.asts.iter().any(|ast| !ast.errors().is_empty()) {
             return
         }
@@ -785,7 +787,7 @@ impl Program {
     pub fn package_prefix(self: &Self, package: Id[Package], out: &mut Writer) {
         let is_the_one = self.packages
             .ids()
-            .all(|id| (id == package) == (self.packages[id].role == Role.Built))
+            .all(|id| (id == package) == (self.packages[id].place.role == Role.Built))
         if is_the_one {
             return
         }

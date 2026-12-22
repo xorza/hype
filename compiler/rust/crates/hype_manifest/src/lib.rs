@@ -12,10 +12,12 @@ mod manifest;
 mod package_name;
 #[cfg(test)]
 mod tests;
+mod unsafe_list;
 mod workspace;
 
 pub use crate::dependency::{Dependency, PathBase};
 pub use crate::error::{Form, ManifestError, ManifestFile};
 pub use crate::manifest::{Manifest, Standing, UnsafeCode};
 pub use crate::package_name::PackageName;
+pub use crate::unsafe_list::UnsafeList;
 pub use crate::workspace::{Member, Workspace};

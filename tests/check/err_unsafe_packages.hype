@@ -1,0 +1,34 @@
+//- package
+name = "corpus.err_unsafe_packages"
+unsafe = true
+allow_unsafe = ["corpus.listed", "corpus.elsewhere"]
+dependencies = (
+    listed: (path: "listed"),
+    safe: (path: "safe"),
+    direct: (path: "direct"),
+)
+//- main
+// A package that may have `unsafe` code and that the one being built does not list, taken by it or
+// through others, once each. One listed is none, nor is one with no `unsafe`, nor what is built.
+use listed.lib.run
+
+fn main() { run() }
+//- listed/package
+unsafe = true
+name = "corpus.listed"
+dependencies = (far: (path: "../far"))
+//- listed/lib
+pub fn run() { unsafe { } }
+//- safe/package
+name = "corpus.safe"
+allow_unsafe = ["corpus.far"]
+dependencies = (direct: (path: "../direct"), far: (path: "../far"))
+//- safe/lib
+//- direct/package
+name = "corpus.direct"
+unsafe = true
+//- direct/lib
+//- far/package
+name = "corpus.far"
+unsafe = true
+//- far/lib

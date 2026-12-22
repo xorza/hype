@@ -1,6 +1,7 @@
 //- package
 name = "corpus.main_result"
 unsafe = true
+allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // A `Result` that `main` returns with nothing wrong, and the heap and an effect it is given.

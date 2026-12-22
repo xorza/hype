@@ -1,6 +1,7 @@
 //- package
 name = "corpus.files"
 unsafe = true
+allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // The library's `Fs` and `File` over the system, from the folder above the package: what is

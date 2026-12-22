@@ -1,5 +1,6 @@
 //- package
 name = "corpus.panic_range_last"
+allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // The last position a `usize` holds, which has none after it.

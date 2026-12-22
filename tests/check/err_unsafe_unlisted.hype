@@ -1,0 +1,10 @@
+//- package
+name = "corpus.err_unsafe_unlisted"
+dependencies = (lib: (path: "lib"))
+//- main
+// The one being built lists nothing: the error is about its manifest.
+fn main() { }
+//- lib/package
+name = "corpus.lib"
+unsafe = true
+//- lib/lib

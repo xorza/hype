@@ -1,6 +1,7 @@
 //- package
 name = "corpus.matches"
 unsafe = true
+allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // `match` of several values and guards: the arm taken, how often a guard is asked, and what

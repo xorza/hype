@@ -9,6 +9,7 @@ use crate::dependency::Dependency;
 use crate::entries::{Entry, Reader};
 use crate::error::{Form, ManifestError, ManifestFile};
 use crate::package_name::PackageName;
+use crate::unsafe_list::UnsafeList;
 use crate::workspace::Workspace;
 
 /// What a `package.hype` states.
@@ -19,6 +20,7 @@ pub struct Manifest {
     name_at: Span,
     executable: Option<Executable>,
     unsafe_code: UnsafeCode,
+    allow_unsafe: Option<UnsafeList>,
     dependencies: Vec<Dependency>,
 }
 
@@ -54,6 +56,7 @@ enum Key {
     Version,
     Executable,
     Unsafe,
+    AllowUnsafe,
     Dependencies,
     Pins,
 }
@@ -65,6 +68,7 @@ impl Key {
             "version" => Self::Version,
             "executable" => Self::Executable,
             "unsafe" => Self::Unsafe,
+            "allow_unsafe" => Self::AllowUnsafe,
             "dependencies" => Self::Dependencies,
             "pins" => Self::Pins,
             _ => return None,
@@ -125,13 +129,23 @@ impl Manifest {
                 _ => reader.expected(Form::Bool, value),
             }
         }
+        let allow_unsafe =
+            entry(Key::AllowUnsafe).map(|Entry { value, .. }| UnsafeList::read(&mut reader, value));
         let dependencies = entry(Key::Dependencies)
             .map(|Entry { value, .. }| Dependency::read_all(&mut reader, value, Some(standing)));
-        if let Some(Entry { key_at: at, .. }) = entry(Key::Pins) {
-            reader.error(match standing {
-                Standing::Alone => ManifestError::Unsupported { at },
-                Standing::Member(_) => ManifestError::MemberPins { at },
-            });
+        match standing {
+            Standing::Alone => {
+                if let Some(Entry { key_at: at, .. }) = entry(Key::Pins) {
+                    reader.error(ManifestError::Unsupported { at });
+                }
+            }
+            Standing::Member(_) => {
+                for key in [Key::AllowUnsafe, Key::Pins] {
+                    if let Some(Entry { key_at: at, .. }) = entry(key) {
+                        reader.error(ManifestError::OfWorkspace { at });
+                    }
+                }
+            }
         }
         if reader.is_wrong {
             return None;
@@ -142,6 +156,7 @@ impl Manifest {
             name_at,
             executable,
             unsafe_code,
+            allow_unsafe,
             dependencies: dependencies.unwrap_or_default(),
         })
     }
@@ -168,6 +183,11 @@ impl Manifest {
 
     pub const fn unsafe_code(&self) -> UnsafeCode {
         self.unsafe_code
+    }
+
+    /// The packages that may have `unsafe` code where this one is built.
+    pub const fn allow_unsafe(&self) -> Option<&UnsafeList> {
+        self.allow_unsafe.as_ref()
     }
 
     /// The packages it depends on, in the order written.

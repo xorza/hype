@@ -1,5 +1,6 @@
 //- package
 name = "corpus.closures"
+allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // Closures run: one that reads what it captures, one that changes it, one that owns it, a

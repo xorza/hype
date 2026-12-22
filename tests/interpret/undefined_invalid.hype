@@ -1,6 +1,7 @@
 //- package
 name = "corpus.undefined_invalid"
 unsafe = true
+allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // A byte of 2 read as a `bool`.

@@ -1,6 +1,7 @@
 //- package
 name = "corpus.undefined_dead"
 unsafe = true
+allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // A pointer to a local of a call that returned.

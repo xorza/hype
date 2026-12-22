@@ -1,6 +1,7 @@
 //- package
 name = "corpus.unsized"
 unsafe = true
+allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // The library's functions of a slice, an array, a text and a pointer, and a parameter marked

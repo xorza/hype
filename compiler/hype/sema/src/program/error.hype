@@ -18,7 +18,7 @@ use program.ty.TyKind
 use program.used_effect.{is_effect, operation_of, written_generic_count}
 use source.diagnostic.{Diagnostic, Note, Place, Severity}
 use source.source_file.SourceFile
-use source.span.Location
+use source.span.{Location, Span}
 use std.cmp.Eq
 use std.marker.Copy
 use std.panic.panic
@@ -35,6 +35,15 @@ pub enum SemaError {
     Manifest(file: Id[SourceFile], error: ManifestError),
     /// A package that declares the name of `first`, one added before it from another folder.
     PackageTwice(package: Id[Package], first: Id[Package]),
+    /// A package that may have `unsafe` code, by its own word, where `file`, what is built or its
+    /// workspace, does not list it: in `list`, where it has one.
+    UnsafeNotAllowed(
+        package: Id[Package],
+        file: Id[SourceFile],
+        list: Option[Span],
+        /// Where a manifest names it as a dependency.
+        taken: Location,
+    ),
     /// A part of the language the compiler does not check yet.
     Unsupported(at: Location),
     /// A `let` or a `mut` outside a function.
@@ -907,6 +916,22 @@ impl SemaError {
                         "another package of this build has the name `${name}`",
                     ),
                     location: at,
+                )
+            },
+            .UnsafeNotAllowed(package:, file:, list:, taken:) => {
+                let name = named(program, package).name
+                let message = String.from(
+                    program.heap,
+                    "`${name}` may have `unsafe` code, which this file allows only to the packages it lists, as `allow_unsafe = [\"${name}\"]`",
+                )
+                return Diagnostic(
+                    severity: Severity.Error,
+                    message: message.move(),
+                    place: match list {
+                        Some(span) => Place.Span(Location(file:, span:)),
+                        None => Place.File(file),
+                    },
+                    notes: note(program, "it is taken here", taken),
                 )
             },
             .Unsupported(at) => (

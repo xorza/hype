@@ -92,6 +92,7 @@ mod specialize;
 mod subst;
 pub(crate) mod trait_ref;
 pub(crate) mod ty;
+mod unsafe_packages;
 pub(crate) mod variant;
 pub(crate) mod vtable;
 
@@ -460,7 +461,7 @@ impl Program {
             manifest_file: file,
             modules: IndexMap::new(),
             dependencies: IndexMap::new(),
-            role: place.role,
+            place,
             entry: None,
         });
         if let Some(first) = first {
@@ -588,6 +589,7 @@ impl Program {
                 width,
             }));
         }
+        self.hold_to_unsafe_lists();
         if self.asts.iter().any(|ast| !ast.errors().is_empty()) {
             return;
         }
@@ -779,7 +781,7 @@ impl Program {
     /// nothing where it is the one package being built.
     fn package_prefix(&self, package: PackageId, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let ids = self.packages.ids();
-        let mut built = ids.filter(|&id| self.packages[id].role == Role::Built);
+        let mut built = ids.filter(|&id| self.packages[id].place.role == Role::Built);
         if built.next() == Some(package) && built.next().is_none() {
             return Ok(());
         }

@@ -1,5 +1,6 @@
 //- package
 name = "corpus.effects"
+allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // Effects: a function's `impl` and `dyn` ones, `with`, what a closure holds, and what `main`

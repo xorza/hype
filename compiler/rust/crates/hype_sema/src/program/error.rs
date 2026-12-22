@@ -5,7 +5,7 @@ use alloc::vec::Vec;
 
 use hype_collections::index;
 use hype_manifest::ManifestError;
-use hype_source::{Diagnostic, FileId, Location, Note, Place, Severity};
+use hype_source::{Diagnostic, FileId, Location, Note, Place, Severity, Span};
 use hype_syntax::{Mutability, Node, NumberType, Safety};
 
 use crate::machine::Machine;
@@ -36,6 +36,15 @@ pub(crate) enum SemaError {
     PackageTwice {
         package: PackageId,
         first: PackageId,
+    },
+    /// A package that may have `unsafe` code, by its own word, where `file`, what is built or its
+    /// workspace, does not list it: in `list`, where it has one.
+    UnsafeNotAllowed {
+        package: PackageId,
+        file: FileId,
+        list: Option<Span>,
+        /// Where a manifest names it as a dependency.
+        taken: Location,
     },
     /// A part of the language the compiler does not check yet.
     Unsupported {
@@ -1568,25 +1577,44 @@ impl SemaError {
                 )
             })
         };
+        let named = |package| {
+            let package = &program.packages[package];
+            let manifest = package.manifest().expect("a package with a name");
+            let at = Location {
+                file: package.manifest_file,
+                span: manifest.name_at(),
+            };
+            (manifest.name().text(), at)
+        };
         let mut notes = Vec::new();
         let (message, location) = match *self {
             Self::Manifest { file, error } => return error.diagnostic(file),
             Self::PackageTwice { package, first } => {
-                let named = |package| {
-                    let package = &program.packages[package];
-                    let manifest = package.manifest().expect("a package with a name");
-                    let at = Location {
-                        file: package.manifest_file,
-                        span: manifest.name_at(),
-                    };
-                    (manifest.name().text(), at)
-                };
                 let (name, at) = named(package);
                 notes = note("the first is here", named(first).1);
                 (
                     format!("another package of this build has the name `{name}`"),
                     at,
                 )
+            }
+            Self::UnsafeNotAllowed {
+                package,
+                file,
+                list,
+                taken,
+            } => {
+                let (name, _) = named(package);
+                return Diagnostic {
+                    severity: Severity::Error,
+                    message: format!(
+                        "`{name}` may have `unsafe` code, which this file allows only to the \
+                         packages it lists, as `allow_unsafe = [\"{name}\"]`"
+                    ),
+                    place: list.map_or(Place::File(file), |span| {
+                        Place::Span(Location { file, span })
+                    }),
+                    notes: note("it is taken here", taken),
+                };
             }
             Self::Unsupported { at } => (String::from("the compiler does not check this yet"), at),
             Self::GlobalBinding { at } => (

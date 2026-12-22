@@ -242,7 +242,8 @@ fn measure(
 
 - All language guarantees hold for code without `unsafe`. Inside an `unsafe` block the author is responsible for them.
 - An external function is declared with the effects its author assigns to it. The compiler takes this on trust.
-- A package must allow `unsafe` in its manifest (`unsafe = true`); otherwise it is a compile error. The manifests show which dependencies have to be trusted.
+- A package must allow `unsafe` in its manifest (`unsafe = true`); otherwise it is a compile error.
+- The package being built lists by name every other package of its build that may have `unsafe` code, `allow_unsafe = ["hype.std"]`, those it reaches through others too; one with `unsafe = true` that is not listed is an error. An effect touches the world in `unsafe` code alone, so the list is of all that does. It is read as `pins` are: only in the manifest of the package being built, never in a dependency's, and for a member in its workspace's file alone. The members of that workspace are not listed, as their own word is written in the same repository. A name in the list that the build does not reach is no error, as a build of one member does not reach all that its workspace lists. Refused: a grant in each dependency's entry, by which a dependency trusts for its user; the package's own word alone, which an update may change unseen; `trusted`, as Bun's [`trustedDependencies`](https://bun.sh/docs/install/lifecycle), which does not say with what, where [Cackle](https://github.com/cackle-rs/cackle/blob/main/CONFIG.md) says `allow_unsafe`; a warning, which [pnpm](https://pnpm.io/settings/build) gives only where it is told not to fail the install. Cost: a dependency that is new far down stops a build until it is listed, and a program lists `hype.std`.
 - An external function is declared only in such a package, as its signature is taken on trust, and called only in an `unsafe` block.
 - A function that is safe only under a condition is an `unsafe fn`: declared only in such a package and called only in an `unsafe` block. Its body is ordinary code, with `unsafe` blocks of its own. A trait's method may be one, and its impl then says so too: an allocator's `free` is.
 - A raw pointer, `*T` or `*mut T`, is copied, owns nothing and holds no loan. A `&T` or a `*mut T` is taken where a `*T` is, and a `&mut T` where either is. What one points to is read and written only in an `unsafe` block, and through a `*T` it is only read. The library's `p.add(n)` and `p.sub(n)` are `unsafe fn`s that move a pointer by `n` values, within what it points into or to the place past its end; `p.cast()` makes it a pointer to another type. `p.read()` takes the value it points to and `p.write(x)` puts one there, neither of which ends what the place held: a container built on them says itself when a value ends, with `p.drop_in_place()`. `p.size_of_value()` and `p.align_of_value()` measure what a `*mut T` points to where its type states no size. `slice.from_parts(p, n)` is the slice of `n` values from `p` on. `size_of[T]()` and `align_of[T]()` give a type's size and alignment. Refused: a `*mut T` moved as a `&mut T` is, which no check holds past the first method that returns one.
@@ -383,12 +384,12 @@ src/
     map.hype           // module world.map
 ```
 
-The manifest is lines of `key = value`, each value a Hype literal. Refused: TOML or JSON, a second parser. Its keys are `name`, `version`, `executable`, `unsafe`, `dependencies` and `pins`. `dependencies` is a named tuple with a field per dependency, the field's name the one `use` paths start with. The standard library is listed like any other package.
+The manifest is lines of `key = value`, each value a Hype literal. Refused: TOML or JSON, a second parser. Its keys are `name`, `version`, `executable`, `unsafe`, `allow_unsafe`, `dependencies` and `pins`. `dependencies` is a named tuple with a field per dependency, the field's name the one `use` paths start with. The standard library is listed like any other package.
 
 ```
 name = "mona.game"
 version = "0.3.0"
-unsafe = true
+allow_unsafe = ["hype.std"]
 dependencies = (
     std: (path: "../std"),
     json: (git: "https://example.org/mona/json", tag: "v1.4.0", hash: "...")
@@ -436,6 +437,7 @@ A workspace is a folder with a file `workspace.hype`, in the manifest's form, wh
 
 ```
 members = ["game", "engine/audio", "tools/pack"]
+allow_unsafe = ["hype.std"]
 dependencies = (
     std: (git: "https://example.org/std", tag: "v1.4.0", hash: "..."),
     audio: (path: "engine/audio")
@@ -447,12 +449,12 @@ name = "mona.game"
 dependencies = (std: workspace, audio: workspace, json: (path: "../../json"))
 ```
 
-- Its keys are `members`, `dependencies` and `pins`, and no other. Refused: these keys in a `package.hype`, as [Cargo's root](https://doc.rust-lang.org/cargo/reference/workspaces.html), where a root that is no package has a manifest without a `name`.
+- Its keys are `members`, `allow_unsafe`, `dependencies` and `pins`, and no other. Refused: these keys in a `package.hype`, as [Cargo's root](https://doc.rust-lang.org/cargo/reference/workspaces.html), where a root that is no package has a manifest without a `name`.
 - `members` lists every package by its folder, from the workspace's, with `/` between names. Refused: globs, which take in packages that are wrong on purpose, as a test's are; members found through the paths of others, as Cargo's, where half of the list is written and half is not.
 - A member takes a dependency of the workspace by the word `workspace` in place of its entry, as Cargo's `workspace = true`, so a version and its hash are written once. A path in the workspace's entry starts at its own folder. A name the workspace has is taken from it: a member that gives that name an entry of its own is an error. Refused: the member's entry before the workspace's, where one name means two things in one repository.
 - A package finds its workspace upwards: the nearest `workspace.hype`, in its folder or one above, governs it if it lists it. A package not listed stands alone, and the word `workspace` in its manifest is an error. A member that lies in a workspace nearer to it, or behind a link, is an error, as the package itself would find another workspace.
 - A folder may hold both files, as a library with its examples beside it: the package is then the member `"."`.
-- The pins of a member are its workspace's: `pins` in its own manifest is an error. Versions are chosen over all members, whichever is built, as Go's [workspaces](https://go.dev/ref/mod#workspaces) do, so a member is the same alone and among the others.
+- The pins of a member are its workspace's, and so is its list of `unsafe` packages: `pins` or `allow_unsafe` in its own manifest is an error. Versions are chosen over all members, whichever is built, as Go's [workspaces](https://go.dev/ref/mod#workspaces) do, so a member is the same alone and among the others.
 - A command given a workspace's folder takes every member: `check`, `fmt` and `test` all of them, `build` those with a `main`. `hype run` takes the one with a `main`, the package of the workspace's own folder before the others, and names them where there are several. In a folder with both files a command takes the workspace.
 - An executable goes to its own package's `build`, and is the same bytes whether its package is built alone or with the others. Refused: one folder for the workspace, as Cargo's `target`, until builds share something.
 - An error names a file by its path from the folder the command was given, the shortest that leads there, however many manifests lie between. A test in a workspace is named with its package, as `mona.audio/mixer.adds_two`, and one summary counts all of them; a panic in such a run names its file so too, `mona.audio/src/mixer.hype`.

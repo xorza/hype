@@ -1,5 +1,6 @@
 //- package
 name = "corpus.panic_assert_ge"
+allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // A character below its bound, after values that hold.

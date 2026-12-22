@@ -104,7 +104,7 @@ impl Program {
             let made = self.entry_instance(Entry::Test, def);
             if let Some((instance, Some(ends))) = made
                 && self.errors.is_empty()
-                && self.packages[package].role == Role::Built
+                && self.packages[package].place.role == Role::Built
             {
                 let error = match ends {
                     EntryResult::Status => None,

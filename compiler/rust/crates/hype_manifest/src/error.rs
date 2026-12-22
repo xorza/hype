@@ -34,8 +34,10 @@ pub enum ManifestError {
     NotShared { at: Span },
     /// A dependency with a source of its own, whose name the workspace has. `at` is the source.
     Restated { at: Span },
-    /// `pins` in a member. `at` is the key.
-    MemberPins { at: Span },
+    /// A key of a member that its workspace has for all of them. `at` is the key.
+    OfWorkspace { at: Span },
+    /// A package listed a second time. `at` is the second.
+    DuplicatePackage { at: Span },
     /// What the compiler does not read yet.
     Unsupported { at: Span },
 }
@@ -59,6 +61,8 @@ pub enum Form {
     Source,
     /// An array of the members' folders.
     Members,
+    /// An array of packages' names.
+    Packages,
 }
 
 impl ManifestError {
@@ -113,10 +117,12 @@ impl ManifestError {
                 "the workspace has a dependency of this name, which is taken by `workspace`",
                 Some(at),
             ),
-            Self::MemberPins { at } => (
-                "the pins of a member are its workspace's, in `workspace.hype`",
+            Self::OfWorkspace { at } => (
+                "a workspace lists this package, and has this key for all it lists, in \
+                 `workspace.hype`",
                 Some(at),
             ),
+            Self::DuplicatePackage { at } => ("this package is listed twice", Some(at)),
             Self::Unsupported { at } => ("the compiler does not check this yet", Some(at)),
         };
         Diagnostic {
@@ -140,6 +146,7 @@ impl Form {
             }
             Self::Source => "expected where the package is, as `(path: \"../std\")`",
             Self::Members => "expected an array of folders, as `[\"game\", \"library/std\"]`",
+            Self::Packages => "expected an array of packages' names, as `[\"hype.std\"]`",
         }
     }
 }

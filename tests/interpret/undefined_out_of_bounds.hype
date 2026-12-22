@@ -1,6 +1,7 @@
 //- package
 name = "corpus.undefined_out_of_bounds"
 unsafe = true
+allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // A pointer moved past the one after the array's end.

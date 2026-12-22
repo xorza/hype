@@ -110,7 +110,7 @@ pub fn note_use(program: &mut Program, owner: Id[Def], of: NodeId, name: Id[Str]
         return
     }
     let module = program.file_modules[at.file] else { panic("a name is used in a module") }
-    if program.packages[program.modules[module].package].role == Role.Built {
+    if program.packages[program.modules[module].package].place.role == Role.Built {
         program.warnings.push(Deprecated(name:, text: *text, at:))
     }
 }

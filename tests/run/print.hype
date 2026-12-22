@@ -1,6 +1,7 @@
 //- package
 name = "corpus.print"
 unsafe = true
+allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // `print`, `String.from` and `append` of a value of its own text and of a text with values in

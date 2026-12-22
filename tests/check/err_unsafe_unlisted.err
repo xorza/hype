@@ -1,0 +1,4 @@
+package.hype: error: `corpus.lib` may have `unsafe` code, which this file allows only to the packages it lists, as `allow_unsafe = ["corpus.lib"]`
+package.hype:2:17: note: it is taken here
+dependencies = (lib: (path: "lib"))
+                ^^^

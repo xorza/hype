@@ -1,6 +1,7 @@
 //- package
 name = "corpus.panic_split_empty"
 unsafe = true
+allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // A text split by nothing.

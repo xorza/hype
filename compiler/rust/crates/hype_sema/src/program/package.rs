@@ -21,7 +21,7 @@ pub struct Package {
     pub(crate) modules: IndexMap<PathId, ModuleId>,
     /// The packages its manifest depends on, by the names its `use` paths start with.
     pub(crate) dependencies: IndexMap<Symbol, PackageId>,
-    pub(crate) role: Role,
+    pub(crate) place: PackagePlace,
     /// The `fn main` of its module `main`, with the default implementation of each effect it
     /// uses, found by the check.
     pub(crate) entry: Option<InstanceId>,

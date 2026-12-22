@@ -1,5 +1,6 @@
 //- package
 name = "corpus.panic_assert_unsized"
+allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // Two values of no size of their own, compared where they stand.

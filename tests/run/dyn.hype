@@ -1,5 +1,6 @@
 //- package
 name = "corpus.dyn"
+allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // Calls through a `dyn`: two types behind one trait, a function of the trait it builds on, a

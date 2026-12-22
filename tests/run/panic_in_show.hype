@@ -1,6 +1,7 @@
 //- package
 name = "corpus.panic_in_show"
 unsafe = true
+allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // A panic while the message of one is written: what was not written yet is lost, and the

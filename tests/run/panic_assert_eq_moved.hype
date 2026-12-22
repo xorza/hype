@@ -1,6 +1,7 @@
 //- package
 name = "corpus.panic_assert_eq_moved"
 unsafe = true
+allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // Two values of a type of the program's, which are given away and end before the panic does.

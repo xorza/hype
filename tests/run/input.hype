@@ -1,5 +1,6 @@
 //- package
 name = "corpus.input"
+allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // The standard input, which is empty here, and one in its place.

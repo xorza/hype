@@ -1,6 +1,7 @@
 //- package
 name = "corpus.destroy"
 unsafe = true
+allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // Destructors run where a value ends: where its block ends, the last declared first; at

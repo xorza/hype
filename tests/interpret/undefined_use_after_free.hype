@@ -1,6 +1,7 @@
 //- package
 name = "corpus.undefined_use_after_free"
 unsafe = true
+allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // A block of the heap read after it is freed, though a block of its size is given again.

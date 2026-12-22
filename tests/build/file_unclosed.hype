@@ -1,5 +1,6 @@
 //- package
 name = "corpus.file_unclosed"
+allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // An open file that nothing closes.

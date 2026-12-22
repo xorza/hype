@@ -14,7 +14,7 @@ name = "corpus.util"
 //- json/parse
 pub fn read() { }
 //- text/package
-unsafe = true
+version = "1.0.0"
 name = "corpus.util"
 //- text/parse
 pub fn read_all() { }

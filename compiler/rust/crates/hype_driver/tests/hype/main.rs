@@ -684,7 +684,7 @@ fn check_env(group: &str, program: &str, args: &[&OsStr], var: Option<&OsStr>, e
         group,
         "env.hype",
         &format!(
-            "{program}//- package\nname = \"corpus.env\"\ndependencies = (std: (path: \"../library/std\"))\n"
+            "{program}//- package\nname = \"corpus.env\"\nallow_unsafe = [\"hype.std\"]\ndependencies = (std: (path: \"../library/std\"))\n"
         ),
     );
     library_beside(group);
@@ -770,6 +770,7 @@ fn main() uses Env, Out {
 }
 "#;
     let manifest = "//- package\nname = \"corpus.var\"\n\
+                    allow_unsafe = [\"hype.std\"]\n\
                     dependencies = (std: (path: \"../library/std\"))\n";
     let (name, above) = package("var", "var.hype", &format!("{PROGRAM}{manifest}"));
     library_beside("var");
@@ -853,6 +854,7 @@ three
 fn a_child_is_waited_for() {
     const PROGRAM: &str = r#"//- package
 name = "corpus.forgotten"
+allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 use std.io_error.IoError
@@ -877,6 +879,7 @@ forgotten/src/main.hype:6:1: error: `child` is must-close, and is neither closed
 fn a_program_reads_its_input() {
     const PROGRAM: &str = r#"//- package
 name = "corpus.input"
+allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 use std.alloc.Heap
@@ -933,6 +936,7 @@ fn a_print_that_cannot_be_written_panics() {
         "unwritten.hype",
         "//- package
 name = \"corpus.unwritten\"
+allow_unsafe = [\"hype.std\"]
 dependencies = (std: (path: \"../library/std\"))
 //- main
 use std.io_error.IoError
@@ -1233,6 +1237,7 @@ fn workspace(group: &str) -> PathBuf {
             (
                 "workspace.hype",
                 b"members = [\"app\", \"libs/lib\", \"tool\"]\n\
+                  allow_unsafe = [\"hype.std\"]\n\
                   dependencies = (std: (path: \"../library/std\"), lib: (path: \"libs/lib\"))\n",
             ),
             (
@@ -1315,11 +1320,38 @@ fn a_command_in_a_workspace_takes_its_members() {
 }
 
 #[test]
+fn a_workspace_lists_what_may_have_unsafe_code_for_its_members() {
+    let root = workspace("unsafe_packages");
+    let shared = "dependencies = (std: (path: \"../library/std\"), lib: (path: \"libs/lib\"))\n";
+    let members = "members = [\"app\", \"libs/lib\", \"tool\"]\n";
+    fs::write(root.join("workspace.hype"), format!("{members}{shared}")).unwrap();
+    // A member has its own word alone.
+    fs::write(
+        root.join("libs/lib/package.hype"),
+        "name = \"mona.lib\"\nunsafe = true\ndependencies = (std: workspace)\n",
+    )
+    .unwrap();
+    let refused = "workspace.hype: error: `hype.std` may have `unsafe` code, which this file \
+                   allows only to the packages it lists, as `allow_unsafe = [\"hype.std\"]`\n\
+                   app/package.hype:2:17: note: it is taken here\n\
+                   dependencies = (std: workspace, lib: workspace)\n                ^^^\n";
+    for package in [".", "app"] {
+        assert_eq!(
+            bootstrap(&root, &["check", package]),
+            gave(1, "", refused),
+            "{package}"
+        );
+    }
+}
+
+#[test]
 fn a_program_is_found_among_the_members() {
     let root = workspace("one_program");
     let list = |members: &str| {
         let shared = "(std: (path: \"../library/std\"), lib: (path: \"libs/lib\"))";
-        let text = format!("members = [{members}]\ndependencies = {shared}\n");
+        let text = format!(
+            "members = [{members}]\nallow_unsafe = [\"hype.std\"]\ndependencies = {shared}\n"
+        );
         fs::write(root.join("workspace.hype"), text).unwrap();
     };
     list("\"libs/lib\", \"tool\"");
@@ -1450,6 +1482,7 @@ fn a_program_is_the_same_with_a_test_and_without() {
     };
     library_beside("tests-left-out");
     let head = "//- package\nname = \"corpus.CASE\"\nunsafe = true\n\
+                allow_unsafe = [\"hype.std\"]\n\
                 dependencies = (std: (path: \"../library/std\"))\n//- main\nuse std.panic.assert\nfn main() { assert(1_i32 == 1) }\n";
     let test = "@test\nfn a_test() { assert(\"one\" == \"two\") }\n";
     let without = build("none.hype", &head.replace("CASE", "none"));

@@ -215,6 +215,7 @@ fn checks_apart(suite: Suite, dump: &'static str) -> Vec<Check> {
 
 /// The checks of a suite whose cases have nothing wrong, for the first target: of the programs
 /// with the library as one workspace, which has it checked once, and of every other case alone.
+/// What each lists as `allow_unsafe` is the workspace's to say.
 fn checks_together(suite: Suite) -> Vec<Check> {
     let (together, alone): (Vec<_>, Vec<_>) = cases("self", suite)
         .into_iter()
@@ -225,7 +226,19 @@ fn checks_together(suite: Suite) -> Vec<Check> {
         .map(|case| case.folder.file_name().unwrap().to_str().unwrap())
         .map(|name| format!("    \"{name}\",\n"))
         .collect();
-    let text = format!("members = [\n{}]\n", members.concat());
+    for case in &together {
+        let path = case.folder.join("package.hype");
+        let manifest = fs::read_to_string(&path).unwrap();
+        let of_member: Vec<&str> = manifest
+            .split_inclusive('\n')
+            .filter(|line| !line.starts_with("allow_unsafe = "))
+            .collect();
+        fs::write(path, of_member.concat()).unwrap();
+    }
+    let text = format!(
+        "members = [\n{}]\nallow_unsafe = [\"hype.std\"]\n",
+        members.concat()
+    );
     fs::write(root.join("workspace.hype"), text).unwrap();
     let folders = alone.iter().map(|case| case.folder.as_path());
     let checks = folders.chain([root]).map(|folder| Check {
@@ -529,6 +542,9 @@ fn a_manifest_is_read_as_the_one_in_rust_reads_it() {
         "dependencies = (a: (path: \"x\"), a: (path: \"y\"))",
         "dependencies = (std: (path: \"../std\"), json: (path: \"\"))",
         "dependencies = (a: (git: \"https://x.org\"))\npins = ()",
+        "allow_unsafe = true",
+        "allow_unsafe = [1, \"std\", \"a.b\", \"a.b\"]",
+        "allow_unsafe = [\"a.b\"]",
     ];
     let named = lines.map(|lines| format!("{lines}\nname = \"mona.game\"\n"));
     let manifests: Vec<&str> = manifests
@@ -582,6 +598,7 @@ fn a_workspace_is_read_as_the_one_in_rust_reads_it() {
         "members = [\"a\"]\nmembers = []",
         "members = [\"a\"]\nname = \"mona.a\"",
         "members = [\"a\"]\npins = ()",
+        "members = [\"a\"]\nallow_unsafe = [1, \"a\", \"a.b\", \"a.b\"]",
         "members = [\"a\"]\ndependencies = (b: workspace)",
         "members = [\"a\"]\ndependencies = 1",
         "title = 1\ndependencies = (fn: (path: \"b\"), b: 1)",
@@ -594,7 +611,7 @@ fn a_workspace_is_read_as_the_one_in_rust_reads_it() {
         "dependencies = (b: elsewhere)",
         "dependencies = (c: workspace)",
         "dependencies = (c: (path: \"../b\"), b: workspace)",
-        "pins = ()",
+        "pins = ()\nallow_unsafe = []",
     ]
     .map(|member| (SHARED, member));
     let alone = [("members = []", "dependencies = (b: workspace)")];
@@ -609,7 +626,7 @@ fn a_workspace_is_read_as_the_one_in_rust_reads_it() {
                 ("workspace.hype", workspace.as_bytes()),
                 ("a/package.hype", member.as_bytes()),
                 ("a/src/main.hype", b"fn main() { 1 }\n"),
-                ("b/package.hype", b"name = \"mona.b\"\n"),
+                ("b/package.hype", b"name = \"mona.b\"\nunsafe = true\n"),
                 ("b/src/lib.hype", b"pub fn f() { 2 }\n"),
             ],
         );

@@ -1,5 +1,6 @@
 //- package
 name = "corpus.clock"
+allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // The library's `Clock`: the system's does not go back, and one in its place says what it is

@@ -1,6 +1,7 @@
 //- package
 name = "corpus.heap"
 unsafe = true
+allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // The heap: a pool over pages of the test's own, whose blocks lie where their sizes say, and

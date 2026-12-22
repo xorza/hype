@@ -113,7 +113,7 @@ pub fn entries(program: &mut Program) {
         let made = entry_instance(program, Entry.Test, def)
         match made {
             Some((instance:, result: Some(ends))) => {
-                if program.errors.is_empty() && program.packages[package].role == Role.Built {
+                if program.errors.is_empty() && program.packages[package].place.role == Role.Built {
                     let error = match ends {
                         .Status => None,
                         .Fallible(error) => Some(error),

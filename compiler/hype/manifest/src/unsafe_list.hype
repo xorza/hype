@@ -1,0 +1,52 @@
+use entries.{Reader, string}
+use error.{Form, ManifestError}
+use package_name.PackageName
+use source.span.Span
+use std.cmp.Eq
+use std.iter.Iterator
+use std.vec.Vec
+use syntax.node.{Node, NodeId}
+
+/// What `allow_unsafe` lists: the packages a build takes from outside that may have `unsafe` code.
+@derive(Eq)
+pub struct UnsafeList {
+    names: Vec[PackageName],
+    /// Where the list is written.
+    pub at: Span,
+}
+
+impl UnsafeList {
+    /// Reads `value`: an array of packages' names, each once. Each that is wrong is reported.
+    pub fn read(reader: &mut Reader, value: NodeId) -> UnsafeList {
+        let ast = reader.ast
+        let text = reader.text
+        mut list = UnsafeList(names: Vec.new(reader.heap), at: ast.span(text, value))
+        let items = match ast.node(value) {
+            .ArrayLiteral(items) => ast.list(items),
+            _ => {
+                reader.expected(Form.Packages, value)
+                return list
+            },
+        }
+        for item in items {
+            let written = string(ast, text, *item) else {
+                reader.expected(Form.Text, *item)
+                continue
+            }
+            let at = ast.span(text, *item)
+            match PackageName.new(reader.heap, written) {
+                None => reader.error(ManifestError.NameForm(at)),
+                Some(name) => if list.contains(&name) {
+                    reader.error(ManifestError.DuplicatePackage(at))
+                } else {
+                    list.names.push(name.move())
+                },
+            }
+        }
+        list
+    }
+
+    pub fn contains(self: &Self, name: &PackageName) -> bool {
+        self.names.iter().any(|listed| *listed == *name)
+    }
+}

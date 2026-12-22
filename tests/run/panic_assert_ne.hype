@@ -1,5 +1,6 @@
 //- package
 name = "corpus.panic_assert_ne"
+allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // Two texts that are equal, after values that hold.

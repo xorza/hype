@@ -1,5 +1,6 @@
 //- package
 name = "corpus.panic_message"
+allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // The library's `panic`, with a message of more than one write and of values shown, and its

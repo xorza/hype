@@ -1,5 +1,6 @@
 //- package
 name = "corpus.panic_range_end"
+allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // A range that holds its end, up to the last value, and one past it.

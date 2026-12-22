@@ -1,5 +1,6 @@
 //- package
 name = "corpus.folders"
+allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // Folders over the system, from the folder above the package: made, listed in order, told from files,

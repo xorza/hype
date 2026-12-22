@@ -1,6 +1,7 @@
 //- package
 name = "corpus.undefined_misaligned"
 unsafe = true
+allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // An `i64` read one byte into another.

@@ -1,6 +1,7 @@
 //- package
 name = "corpus.undefined_invalid_tag"
 unsafe = true
+allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // A tag of no variant, written as a byte.

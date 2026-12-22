@@ -1,5 +1,6 @@
 //- package
 name = "corpus.number_traits"
+allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // A number and a `bool` have the trait of each operator they take, with no impl: generic

@@ -1,5 +1,6 @@
 //- package
 name = "corpus.effects"
+allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // A closure that uses an effect its type does not name holds the implementation, and does not

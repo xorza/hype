@@ -1,6 +1,7 @@
 //- package
 name = "corpus.match_texts"
 unsafe = true
+allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // A `match` on a text.
