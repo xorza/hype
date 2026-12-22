@@ -142,14 +142,8 @@ impl LangOperator {
     }
 
     fn takes(self: Self, ty: TyKind) -> bool {
-        let is_int = match ty {
-            TyKind.Int(..) => true,
-            _ => false,
-        }
-        let is_float = match ty {
-            TyKind.Float(..) => true,
-            _ => false,
-        }
+        let is_int = ty is TyKind.Int(..)
+        let is_float = ty is TyKind.Float(..)
         match self {
             LangOperator.Show => PieceKind.of(ty).is_some(),
             LangOperator.Cmp => is_int || ty == TyKind.Char,

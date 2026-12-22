@@ -59,7 +59,7 @@ pub fn read_deprecated(
             continue
         }
         let at = program.node_location(file, attribute)
-        if let first = first {
+        if first is Some(first) {
             program.errors.push(SemaError.WrittenTwice(at:, first:))
             continue
         }

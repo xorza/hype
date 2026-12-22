@@ -186,13 +186,7 @@ impl Dataflow {
             Effect.Read(..) => { },
             Effect.Move(place) | Effect.Drop(place) | Effect.Deinit(place) => {
                 let found = self.paths.find(mir, place)
-                assert(
-                    found.is_exact ||
-                        (match effect_def {
-                            Effect.Drop(..) => true,
-                            _ => false,
-                        }),
-                )
+                assert(found.is_exact || effect_def is Effect.Drop(..))
                 // What an assignment ends in a place that is no path, it gives a value next.
                 if found.is_exact {
                     for path in self.paths.with_inner(found.path) {
@@ -252,7 +246,7 @@ impl Dataflow {
         mut state = State.new(heap, self.paths.len())
         for block in mir.blocks.ids() {
             self.walk(mir, block, &mut state, |at, nth, effect_def, state| {
-                if let path = self.missing(mir, effect_def, state) {
+                if self.missing(mir, effect_def, state) is Some(path) {
                     let moved = self.mover(heap, lowered, at, nth, path)
                     if found.iter().all(|earlier| earlier.moved != moved) {
                         let used = Dataflow.written(lowered, at, effect_def)
@@ -315,7 +309,7 @@ impl Dataflow {
             // A part that is no path holds what the path it is in does.
             mut inner = Found(path: at.path, is_exact: false)
             if at.is_exact {
-                if let path = self.paths.field(at.path, Projection.Field(field)) {
+                if self.paths.field(at.path, Projection.Field(field)) is Some(path) {
                     inner = Found(path:, is_exact: true)
                 }
             }
@@ -400,10 +394,8 @@ impl Dataflow {
             let at = Point(block: last.block, statement: last.statement - back)
             effects.clear()
             MovePaths.effects(mir, at, |effect_def| effects.push(effect_def))
-            if let end = end {
-                if back == 0 {
-                    effects.truncate(end)
-                }
+            if end is Some(end) && back == 0 {
+                effects.truncate(end)
             }
             for nth in 0..effects.len() {
                 let effect_def = effects[effects.len() - 1 - nth]

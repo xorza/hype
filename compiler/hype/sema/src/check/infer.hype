@@ -48,7 +48,7 @@ impl InferTable {
         loop {
             match values[end] {
                 Value.Infer(index:, ..) => {
-                    if let next = self.values[index] { end = next? } else { break }
+                    if self.values[index] is Some(next) { end = next? } else { break }
                 },
                 _ => { break },
             }
@@ -78,7 +78,7 @@ impl InferTable {
         loop {
             match types[end] {
                 TyKind.Infer(var) => {
-                    if let next = self.vars[var.index] { end = next } else { break }
+                    if self.vars[var.index] is Some(next) { end = next } else { break }
                 },
                 _ => { break },
             }

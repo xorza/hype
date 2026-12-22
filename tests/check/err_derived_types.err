@@ -53,11 +53,8 @@ struct Hang[T] { comptime if hangs[T]() { a: i32 } }
                              ^^^^^^^^^^
 note: found in the instance `Hang[Vec2]`
 src/main.hype:28:32: error: the compiler does not check this yet
-struct Tuple[T] { comptime for (a:, b:) in T.fields { a: i32 } comptime if let a = 1_i32 { a: i32 } }
+struct Tuple[T] { comptime for (a:, b:) in T.fields { a: i32 } comptime if 1_i32 is Some(a) { a: i32 } }
                                ^^^^^^^^
-src/main.hype:28:76: error: the compiler does not check this yet
-struct Tuple[T] { comptime for (a:, b:) in T.fields { a: i32 } comptime if let a = 1_i32 { a: i32 } }
-                                                                           ^^^^^^^^^^^^^
 src/main.hype:30:38: error: which fields `Soa[T]` has is known once each of its arguments is
 fn unknown[T](x: &Soa[T]) { let a = &x.a }
                                      ^^^

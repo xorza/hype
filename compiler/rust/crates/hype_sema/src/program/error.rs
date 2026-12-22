@@ -1069,10 +1069,18 @@ pub(crate) enum SemaError {
         missing: Symbol,
         at: Location,
     },
-    /// A pattern of `let`, `if let` or `for` that may not match: `missing` is a value it
+    /// A pattern of `let` or `for` that may not match: `missing` is a value it
     /// does not.
     Refutable {
         missing: Symbol,
+        at: Location,
+    },
+    /// The pattern of an `is` that every value matches.
+    AlwaysMatches {
+        at: Location,
+    },
+    /// A name an `is` binds where nothing stands that could read it.
+    BoundUnread {
         at: Location,
     },
     /// An arm, or a side of `|`, that no value reaches: `covered` is where every value it
@@ -1401,7 +1409,6 @@ pub(crate) enum FallibleForm {
     Try,
     Else,
     Catch,
-    IfLet,
 }
 
 impl FallibleForm {
@@ -1410,7 +1417,6 @@ impl FallibleForm {
             Self::Try => "`?`",
             Self::Else => "`else`",
             Self::Catch => "`catch`",
-            Self::IfLet => "`if let`",
         }
     }
 }
@@ -2206,9 +2212,7 @@ impl SemaError {
             Self::NotFallible { form, ty, at } => {
                 let takes = match form {
                     FallibleForm::Catch => "a `Result`",
-                    FallibleForm::Try | FallibleForm::Else | FallibleForm::IfLet => {
-                        "an `Option` or a `Result`"
-                    }
+                    FallibleForm::Try | FallibleForm::Else => "an `Option` or a `Result`",
                 };
                 let message = format!(
                     "{} takes {takes}, and this is {}",
@@ -2775,6 +2779,18 @@ impl SemaError {
                 format!(
                     "a pattern of `let` or `for` matches every value, and this one does not match `{}`",
                     symbol(missing)
+                ),
+                at,
+            ),
+            Self::AlwaysMatches { at } => (
+                String::from("every value matches this pattern, so `is` tests nothing"),
+                at,
+            ),
+            Self::BoundUnread { at } => (
+                format!(
+                    "nothing can read `{}` here: what `is` binds holds after `&&`, and in what an \
+                     `if` or a `while` guards",
+                    text(at)
                 ),
                 at,
             ),

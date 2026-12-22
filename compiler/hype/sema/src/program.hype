@@ -478,7 +478,7 @@ impl Program {
                 tests: None,
             ),
         )
-        if let first = first {
+        if first is Some(first) {
             self.errors.push(SemaError.PackageTwice(package:, first:))
         }
         package
@@ -487,10 +487,9 @@ impl Program {
     /// The first package that declares `name`, where one does.
     fn package_named(self: &Self, name: &Str) -> Option[Id[Package]] {
         for id in self.packages.ids() {
-            if let manifest = self.packages[id].manifest() {
-                if manifest.name().text.as_str() == name {
-                    return Some(id)
-                }
+            if self.packages[id].manifest() is Ok(manifest) &&
+                    manifest.name().text.as_str() == name {
+                return Some(id)
             }
         }
         None
@@ -665,7 +664,7 @@ impl Program {
         assert_eq(row, def)
         let row = self.bounds.push(Run.new(0, 0))
         assert_eq(row, def)
-        if let instance = self.specialized.get(&owner) {
+        if self.specialized.get(&owner) is Some(instance) {
             self.specialized.insert(def, *instance).drop()
         }
         def
@@ -856,7 +855,7 @@ impl Program {
             ),
         )
         let caller = caller else { return }
-        if let inside = caller.instance {
+        if caller.instance is Some(inside) {
             self.note_callers(inside, notes)
         }
     }
@@ -898,7 +897,7 @@ impl Program {
                 Some(instance) => self.mirs.get(&instance),
                 None => self.generic_mirs.get(&def),
             }
-            if let mir = mir {
+            if mir is Some(mir) {
                 out.append("${def_path(self, def)}\n")
                 mir.dump(self, out)
             }
@@ -1066,10 +1065,7 @@ impl Program {
 
     /// Whether an item of a trait, `def`, is a function with a body.
     pub fn has_default(self: &Self, def: Id[Def]) -> bool {
-        match self.asts[self.def_file(def)].node(self.defs[def].node) {
-            Node.Fn(body: Some(_), ..) => true,
-            _ => false,
-        }
+        self.asts[self.def_file(def)].node(self.defs[def].node) is Node.Fn(body: Some(_), ..)
     }
 
     /// The file a definition is declared in.

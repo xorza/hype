@@ -64,7 +64,7 @@ fn shared_name(resolver: &mut Resolver) {
     let name = resolver.path.pop() else { panic("a module has a name") }
     let parent = resolver.program.paths.intern(resolver.path.as_slice())
     let parent = resolver.program.packages[package].modules.get(&parent) else { return }
-    if let def = resolver.program.modules[*parent].items.get(&name) {
+    if resolver.program.modules[*parent].items.get(&name) is Some(def) {
         let at = resolver.program.def_location(*def)
         let module = resolver.module
         resolver.error(SemaError.SharesModuleName(at:, module:)).drop()
@@ -126,10 +126,10 @@ fn import_one(resolver: &mut Resolver, at: Location) {
     let parent = resolver.program.paths.intern(
         &resolver.path.as_slice()[start..resolver.path.len() - 1],
     )
-    let target: Result[Entity, Reported] = if let module = modules.get(&whole) {
+    let target: Result[Entity, Reported] = if modules.get(&whole) is Some(module) {
         Ok(Entity.Module(*module))
     } else {
-        if let parent = modules.get(&parent) {
+        if modules.get(&parent) is Some(parent) {
             match resolver.item_of(*parent, last) {
                 Ok(each) => Ok(Entity.Def(each)),
                 Err(reported) => Err(reported),
@@ -142,7 +142,7 @@ fn import_one(resolver: &mut Resolver, at: Location) {
     if resolver.declarable(last).is_err() {
         return
     }
-    if let first = resolver.declared(name) {
+    if resolver.declared(name) is Some(first) {
         let at = resolver.at_token(last)
         resolver.error(SemaError.Redeclared(at:, first:)).drop()
         return

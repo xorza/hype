@@ -352,7 +352,7 @@ pub fn print(console: isize, text: &Str) -> Result[(), IoError] {
     mut len = 0_usize
     while true {
         let unit = left.next()
-        if let unit = unit {
+        if unit is Some(unit) {
             unsafe { units.add(len).write(unit) }
             len += 1
         }

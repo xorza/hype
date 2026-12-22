@@ -2,11 +2,12 @@
 
 use alloc::vec::Vec;
 
-use hype_syntax::{Mutability, Node, NodeId, NodeList, Visibility};
+use hype_collections::index;
+use hype_syntax::{BinaryOp, Mutability, Node, NodeId, NodeList, Visibility};
 
-use crate::check::pattern::Part;
-use crate::check::{Checker, Expect, LoopFrame, Matched};
-use crate::hir::{BindingId, Expr, ExprId, Pat, PatId};
+use crate::check::pattern::{Bound, Part};
+use crate::check::{Checker, Expect, LoopFrame, Matched, Names};
+use crate::hir::{BindingId, Expr, ExprId, LogicOp, Pat, PatId};
 use crate::program::error::{ClosureExit, SemaError};
 use crate::program::reported::Reported;
 use crate::program::ty::{TyId, TyKind};
@@ -276,13 +277,16 @@ impl Checker<'_> {
         node: NodeId,
         expect: Expect,
     ) -> ExprId {
-        if let Node::LetCondition { pattern, value } = self.names.node(condition) {
-            return self.if_let(pattern, value, then, otherwise, node, expect);
-        }
-        let cond = self.expr(condition, Expect::Type(self.bool));
-        let Some(otherwise) = otherwise else {
+        let scope = self.names.locals_mark();
+        let cond = self.condition(condition, Names::Read);
+        let then_expect = match otherwise {
+            Some(_) => expect,
             // With no `else` there is no value where the condition does not hold.
-            let then = self.expr(then, Expect::Discard);
+            None => Expect::Discard,
+        };
+        let then = self.expr(then, then_expect);
+        self.names.leave(scope);
+        let Some(otherwise) = otherwise else {
             let expr = Expr::If {
                 cond,
                 then,
@@ -290,7 +294,6 @@ impl Checker<'_> {
             };
             return self.push(expr, self.unit, node);
         };
-        let then = self.expr(then, expect);
         let (otherwise, ty) = self.otherwise(then, otherwise, expect);
         let expr = Expr::If {
             cond,
@@ -298,6 +301,62 @@ impl Checker<'_> {
             otherwise: Some(otherwise),
         };
         self.push(expr, ty, node)
+    }
+
+    /// The condition at `node`. What an `is` in it binds is in scope from here on, until the
+    /// caller leaves the scope, and `names` says whether anything there reads it.
+    pub(super) fn condition(&mut self, node: NodeId, names: Names) -> ExprId {
+        match self.names.node(node) {
+            Node::Paren { inner } => self.condition(inner, names),
+            Node::Binary {
+                op: BinaryOp::And,
+                lhs,
+                rhs,
+            } => {
+                let lhs = self.condition(lhs, Names::Read);
+                let rhs = self.condition(rhs, names);
+                let op = LogicOp::And;
+                self.push(Expr::Logic { op, lhs, rhs }, self.bool, node)
+            }
+            Node::Is { value, pattern } => self.is(value, pattern, names, node),
+            _ => self.place(node, Expect::Type(self.bool)),
+        }
+    }
+
+    /// A condition that guards nothing: a `bool`, as any other value.
+    pub(super) fn condition_alone(&mut self, node: NodeId) -> ExprId {
+        let scope = self.names.locals_mark();
+        let condition = self.condition(node, Names::Unread);
+        self.names.leave(scope);
+        condition
+    }
+
+    /// `value is pattern`, at `node`.
+    fn is(&mut self, value: NodeId, pattern: NodeId, names: Names, node: NodeId) -> ExprId {
+        let scrutinee = self.place(value, Expect::None);
+        let scrutinee_ty = self.ty(scrutinee);
+        let bound = self.pat_bound.len();
+        let variants = self.loop_variants;
+        let pat = self.pattern_top(pattern, Part::given(scrutinee_ty));
+        let is_of_loop = self.loop_variants > variants;
+        if names == Names::Unread
+            && let Some(&Bound { binding, .. }) = self.pat_bound.get(bound)
+        {
+            let token = self.binding_tokens[index::to_usize(binding.index())];
+            let at = self.names.at_token(token);
+            self.names.error(SemaError::BoundUnread { at });
+        }
+        let scrutinee = self.scrutinee(scrutinee, &[pat], bound);
+        self.pat_bound.truncate(bound);
+        let rest = self.rest_of(pat, node);
+        let is = Expr::Is {
+            scrutinee,
+            pat,
+            rest,
+        };
+        let expr = self.push(is, self.bool, node);
+        self.matched.push(Matched::Is { expr, is_of_loop });
+        expr
     }
 
     /// The `else` branch at `otherwise` of an `if` whose first branch is `then`, and the

@@ -232,10 +232,7 @@ impl Arguments {
 }
 
 fn is_float(scalar: Scalar) -> bool {
-    match scalar {
-        Scalar.Float(..) => true,
-        _ => false,
-    }
+    scalar is Scalar.Float(..)
 }
 
 /// A program, and the arguments of one of its functions as they are assigned.

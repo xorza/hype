@@ -21,7 +21,7 @@ is in `src/lib.rs`, the language in `DESIGN.md`.
 - **One mistake, one error**: what does not fit has the error type from then on, which fits everywhere.
 - **What the compiler does not check yet is an error at the place**, `SemaError::Unsupported`. Refused:
   taking it unchecked, which turns into errors later in code that was called correct.
-- **`?`, `else`, `catch`, `if let`, `fail` and `for` are made of other `Hir`**, so no later stage knows
+- **`?`, `else`, `catch`, `fail` and `for` are made of other `Hir`**, so no later stage knows
   them. Refused: a node for each, which every later stage would learn.
 - **Whether a returned value is wrapped is asked before it is held to the return type**, by a check that
   binds nothing. Refused: holding it first, whose failure has already bound a literal to the wrong

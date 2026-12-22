@@ -62,7 +62,7 @@ fn converted(text: u32) -> Result[i32, Error] {
     n
 }
 
-// `else` with a default value and with an exit, `catch` naming the error, and `if let`.
+// `else` with a default value and with an exit, `catch` naming the error, and `is`.
 fn defaults(world: &World, player: &Player, id: u32) -> Result[i32, Error] {
     let w = player.weapon() else Weapon(damage: 1)
     let p = world.find(id) else { fail Error.NotFound }
@@ -78,7 +78,7 @@ fn loads(path: bool) {
 }
 
 fn shows(world: &World, id: u32) {
-    if let p = world.find(id) { report_n(p.hp) }
+    if world.find(id) is Some(p) { report_n(p.hp) }
 }
 
 // `?` on a value the function owns, given away.
@@ -117,10 +117,10 @@ fn results(n: i32, e: bool) -> Result[Result[i32, bool], bool] {
     if n == 0 { Err(e) } else { Ok(n) }
 }
 
-// `else` after a `Result`, and `if let` on a `Result`, with a tuple, and as a value.
+// `else` after a `Result`, and `is` on a `Result`, with a tuple, and as a value.
 fn lets(o: Option[(a: i32, b: i32)], r: Result[i32, bool], empty: bool) -> i32 {
     let parsed = parse(empty) else 0
-    if let (a:, b:) = o { report_n(a + b) }
-    let x = if let n = r { n } else { 0 }
+    if o is Some((a:, b:)) { report_n(a + b) }
+    let x = if r is Ok(n) { n } else { 0 }
     parsed + x
 }

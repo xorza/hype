@@ -244,6 +244,10 @@
                     },
                     {
                       "type": "STRING",
+                      "value": "is"
+                    },
+                    {
+                      "type": "STRING",
                       "value": "let"
                     },
                     {
@@ -1388,17 +1392,8 @@
           "type": "FIELD",
           "name": "condition",
           "content": {
-            "type": "CHOICE",
-            "members": [
-              {
-                "type": "SYMBOL",
-                "name": "_operand"
-              },
-              {
-                "type": "SYMBOL",
-                "name": "let_condition"
-              }
-            ]
+            "type": "SYMBOL",
+            "name": "_operand"
           }
         },
         {
@@ -2510,6 +2505,10 @@
         },
         {
           "type": "SYMBOL",
+          "name": "is"
+        },
+        {
+          "type": "SYMBOL",
           "name": "_prefixed"
         }
       ]
@@ -3486,6 +3485,35 @@
         }
       ]
     },
+    "is": {
+      "type": "PREC_LEFT",
+      "value": 6,
+      "content": {
+        "type": "SEQ",
+        "members": [
+          {
+            "type": "FIELD",
+            "name": "value",
+            "content": {
+              "type": "SYMBOL",
+              "name": "_operand"
+            }
+          },
+          {
+            "type": "STRING",
+            "value": "is"
+          },
+          {
+            "type": "FIELD",
+            "name": "pattern",
+            "content": {
+              "type": "SYMBOL",
+              "name": "_operand"
+            }
+          }
+        ]
+      }
+    },
     "unary": {
       "type": "PREC",
       "value": 14,
@@ -4101,17 +4129,8 @@
           "type": "FIELD",
           "name": "condition",
           "content": {
-            "type": "CHOICE",
-            "members": [
-              {
-                "type": "SYMBOL",
-                "name": "_operand"
-              },
-              {
-                "type": "SYMBOL",
-                "name": "let_condition"
-              }
-            ]
+            "type": "SYMBOL",
+            "name": "_operand"
           }
         },
         {
@@ -4514,17 +4533,8 @@
             "type": "FIELD",
             "name": "condition",
             "content": {
-              "type": "CHOICE",
-              "members": [
-                {
-                  "type": "SYMBOL",
-                  "name": "_operand"
-                },
-                {
-                  "type": "SYMBOL",
-                  "name": "let_condition"
-                }
-              ]
+              "type": "SYMBOL",
+              "name": "_operand"
             }
           },
           {
@@ -4571,35 +4581,6 @@
           }
         ]
       }
-    },
-    "let_condition": {
-      "type": "SEQ",
-      "members": [
-        {
-          "type": "STRING",
-          "value": "let"
-        },
-        {
-          "type": "FIELD",
-          "name": "pattern",
-          "content": {
-            "type": "SYMBOL",
-            "name": "_operand"
-          }
-        },
-        {
-          "type": "STRING",
-          "value": "="
-        },
-        {
-          "type": "FIELD",
-          "name": "value",
-          "content": {
-            "type": "SYMBOL",
-            "name": "_operand"
-          }
-        }
-      ]
     },
     "match": {
       "type": "SEQ",
@@ -4841,17 +4822,8 @@
           "type": "FIELD",
           "name": "condition",
           "content": {
-            "type": "CHOICE",
-            "members": [
-              {
-                "type": "SYMBOL",
-                "name": "_operand"
-              },
-              {
-                "type": "SYMBOL",
-                "name": "let_condition"
-              }
-            ]
+            "type": "SYMBOL",
+            "name": "_operand"
           }
         },
         {

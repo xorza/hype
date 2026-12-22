@@ -177,7 +177,7 @@ impl Object {
     /// [`code_len`](Self::code_len) is now. An executable has debug info where its object has
     /// rows.
     pub fn add_row(self: &mut Self, row: Row) {
-        if let last = self.rows.last() {
+        if self.rows.last() is Some(last) {
             assert_lt(last.offset, row.offset)
         }
         self.rows.push(row)

@@ -84,10 +84,7 @@ pub fn comma_items(
     start_list(f, brackets)
     for nth in 0..items.len() {
         tail = one(f, of, items[nth])
-        is_comptime = match f.node(items[nth]) {
-            Node.Comptime(..) => true,
-            _ => false,
-        }
+        is_comptime = f.node(items[nth]) is Node.Comptime(..)
         let is_last = nth + 1 == items.len()
         if is_last || is_comptime {
             if !is_comptime {
@@ -171,7 +168,7 @@ pub fn empty(f: &mut Formatter, brackets: Brackets) {
         f.trailing()
         f.indent()
         // A blank line above the first goes, as at any start.
-        if let comment = f.gap.take() {
+        if f.gap.take() is Some(comment) {
             f.layout.push(Op.Hard(false))
             f.layout.push(Op.Comment(comment.at))
         }

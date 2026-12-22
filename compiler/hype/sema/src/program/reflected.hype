@@ -69,10 +69,7 @@ pub fn reflected_symbol(program: &Program, of: FieldsIn, nth: usize) -> Id[Str] 
 
 /// Whether `name` is read of a type after its dot.
 pub fn is_of_type(name: &Str) -> bool {
-    match name {
-        "name" | "fields" | "variants" | "is_copy" | "is_enum" | "is_number" => true,
-        _ => false,
-    }
+    name is "name" | "fields" | "variants" | "is_copy" | "is_enum" | "is_number"
 }
 
 /// Whether `name` is a function that reads the markers of a type, a variant or a field.

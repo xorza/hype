@@ -64,10 +64,7 @@ impl Destroyer {
             }
             let ty = destroyer.mir.place_ty(destroyer.program, place)
             // A closure a `fn` held by value lends ends where it is written.
-            let is_erased = (match destroyer.program.types[ty] {
-                TyKind.Dyn(..) | TyKind.Fn(..) => true,
-                _ => false,
-            }) &&
+            let is_erased = destroyer.program.types[ty] is TyKind.Dyn(..) | TyKind.Fn(..) &&
                 destroyer.mir.is_behind(place)
             if is_erased {
                 let first = destroyer.erased(heap, place, next, node)

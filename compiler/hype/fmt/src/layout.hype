@@ -43,10 +43,7 @@ pub enum Op {
 impl Op {
     /// Whether it ends the line, however the groups around it are written.
     fn is_hard(self: Self) -> bool {
-        match self {
-            Op.Hard(..) | Op.TextLine | Op.Comment(..) | Op.Trailing(..) => true,
-            _ => false,
-        }
+        self is Op.Hard(..) | Op.TextLine | Op.Comment(..) | Op.Trailing(..)
     }
 }
 
@@ -141,13 +138,13 @@ impl Layout {
         // What ends a line in the value leaves the value's start where it is.
         let fit = if hard_count == 0 || kind == GroupKind.Head {
             Fit.Line
-        } else if let tail = tail {
+        } else if tail is Some(tail) {
             let tail_end = tail.at + self.group(tail).len
             if self.hard_count(tail.at, tail_end) == hard_count { Fit.Tail } else { Fit.Broken }
         } else {
             Fit.Broken
         }
-        let tail = if let tail = tail { tail.at - mark.at } else { 0 }
+        let tail = if tail is Some(tail) { tail.at - mark.at } else { 0 }
         self.ops[mark.at] = Op.Open(Group(kind:, len: end - mark.at, tail:, fit:))
     }
 

@@ -8,6 +8,7 @@ use check.overload.{
     negation_trait,
 }
 use check.place.{changeable, deref, place, reference}
+use check.statement.condition_alone
 use collections.id.Id
 use hir.{Borrow, Expr, LogicOp}
 use program.error.SemaError
@@ -82,10 +83,7 @@ pub fn unary(
 ) -> Id[Expr] {
     let op = match op {
         // A `-` written before a number is the number's own: `-128_i8` fits.
-        UnaryOp.Neg => if match checker.names.node(operand) {
-            Node.Int | Node.Float => true,
-            _ => false,
-        } {
+        UnaryOp.Neg => if checker.names.node(operand) is Node.Int | Node.Float {
             return literal(checker, node, operand, true, expect)
         } else {
             UnOp.Neg
@@ -156,7 +154,7 @@ pub fn binary(
             let right = checker.infer_expr(rhs, beside)
             let operator = LangOperator.Binary(op)
             let right_ty = checker.ty(right)
-            if let def = mixed_operator(checker, operator, left_ty, right_ty) {
+            if mixed_operator(checker, operator, left_ty, right_ty) is Some(def) {
                 return binary_call(checker, def, left, right, node)
             }
             // The operator is the number's own, whose type the place does state.
@@ -206,6 +204,9 @@ fn operand(checker: &mut Checker, op: BinOp, ty: Id[TyKind], operand: NodeId) ->
 }
 
 fn logic(checker: &mut Checker, op: LogicOp, lhs: NodeId, rhs: NodeId, node: NodeId) -> Id[Expr] {
+    if op == LogicOp.And {
+        return condition_alone(checker, node)
+    }
     let lhs = place(checker, lhs, Expect.Ty(checker.bool_ty))
     let rhs = place(checker, rhs, Expect.Ty(checker.bool_ty))
     checker.push(Expr.Logic(op:, lhs:, rhs:), checker.bool_ty, node)
@@ -223,16 +224,14 @@ fn assign(
     if op.is_some() {
         ty = known(checker, ty, lhs)
     }
-    if let op = op {
-        if !is_builtin_operand(checker, ty) {
-            return assign_trait(checker, op, place, rhs, node)
-        }
+    if op is Some(op) && !is_builtin_operand(checker, ty) {
+        return assign_trait(checker, op, place, rhs, node)
     }
     let value = checker.infer_expr(rhs, Expect.Ty(ty))
-    if let op = op {
+    if op is Some(op) {
         let operator = LangOperator.Assign(op)
         let value_ty = checker.ty(value)
-        if let def = mixed_operator(checker, operator, ty, value_ty) {
+        if mixed_operator(checker, operator, ty, value_ty) is Some(def) {
             let value = given(checker, value, Expect.Ty(value_ty), Borrow.TwoPhase)
             return assign_call(checker, def, place, value, node)
         }
@@ -247,7 +246,7 @@ fn assign(
         },
         _ => { },
     }
-    if let op = op {
+    if op is Some(op) {
         ty = operand(checker, op, ty, lhs)
     }
     let expect = Expect.Ty(ty)

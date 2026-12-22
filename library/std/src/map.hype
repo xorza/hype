@@ -56,7 +56,7 @@ impl[K: Hash + Eq, V, A: Alloc + Copy] Map[K, V, A] {
     /// its place in the order.
     pub fn insert(self: &mut Self, key: K, value: V) -> Option[V] {
         let hash = hash_of(&key)
-        if let at = self.place_of(hash, |there| *there == key) {
+        if self.place_of(hash, |there| *there == key) is Some(at) {
             let nth = entry_at(self.places[at])
             let entry = self.entry_mut(nth)
             return Some(replace(&mut entry.value, value.move()))

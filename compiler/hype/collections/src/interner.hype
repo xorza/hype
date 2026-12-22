@@ -110,7 +110,7 @@ impl[T: Hash + Eq] Interner[T] {
     }
 
     pub fn intern(self: &mut Self, value: T) -> Id[T] {
-        if let id = self.get(&value) {
+        if self.get(&value) is Some(id) {
             return id
         }
         let hash = hash_of(&value)
@@ -147,7 +147,7 @@ impl[T: Hash + Eq + Copy] SliceInterner[T] {
 
     pub fn intern(self: &mut Self, slice: &[T]) -> Id[[T]] {
         let hash = hash_of(slice)
-        if let index = self.index.find(hash, |index| self.row(index) == slice) {
+        if self.index.find(hash, |index| self.row(index) == slice) is Some(index) {
             return Id.new(index)
         }
         let start = self.items.len()
@@ -207,7 +207,7 @@ impl StrInterner {
     }
 
     pub fn intern(self: &mut Self, text: &Str) -> Id[Str] {
-        if let id = self.find(text) {
+        if self.find(text) is Some(id) {
             return id
         }
         let start = self.text.len()

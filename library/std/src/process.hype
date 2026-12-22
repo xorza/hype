@@ -210,14 +210,14 @@ impl Processes for SystemProcesses {
         assert_gt(into.len(), 0)
         loop {
             mut left_ns: Option[i64] = None
-            if let until = until {
+            if until is Some(until) {
                 let left = until.ns - system.now_ns()
                 if left <= 0 {
                     return Ok(ChildRead.Late)
                 }
                 left_ns = Some(left)
             }
-            if let rest = child.rest {
+            if child.rest is Some(rest) {
                 return read_rest(child, rest, into)
             }
             let ready = system.wait_ready(child, left_ns)?

@@ -1,17 +1,16 @@
 //! The forms of `DESIGN.md`'s Errors section: a value wrapped where a function returns an
-//! `Option` or a `Result`, `fail`, `?`, `else`, `catch` and `if let`. Each that takes a value
+//! `Option` or a `Result`, `fail`, `?`, `else` and `catch`. Each that takes a value
 //! apart is a `match` of the library's enum in `Hir`, as rustc lowers `?` to one in its HIR
 //! ([`MatchSource::TryDesugar`](https://doc.rust-lang.org/nightly/nightly-rustc/rustc_hir/hir/enum.MatchSource.html)),
 //! so no later stage knows them.
 
 use check
-use check.{Checker, Expect, FieldsOf, Matched, Question, pattern, statement}
+use check.{Checker, Expect, FieldsOf, Question, pattern}
 use check.closure.exit_in_closure
 use check.construct.{has_fields, positional_field}
 use check.fit.{ask, fits, given, is_same, known}
-use check.literal.constant
 use check.overload.{lang_call, lang_method}
-use check.pattern.{Bound, Part, behind_references, pattern_top, push_pat, through_layers}
+use check.pattern.{Bound, Part, push_pat}
 use check.place.place
 use check.statement.{EVERY_LOOP, jump_from_defer}
 use collections.id.Id
@@ -67,10 +66,7 @@ pub fn fallible(checker: &mut Checker, ty: Id[TyKind]) -> Option[Fallible] {
         _ => { return None },
     }
     let item = checker.names.program.lang.item_of(def)?
-    if !(match item {
-        LangItem.OptionTy | LangItem.ResultTy => true,
-        _ => false,
-    }) {
+    if !(item is LangItem.OptionTy | LangItem.ResultTy) {
         return None
     }
     let variants = (match enum_variants(&mut checker.names, def) {
@@ -123,7 +119,7 @@ pub fn operand_hint(checker: &mut Checker, expect: Expect) -> Expect {
     match expect {
         Expect.Returned(..) => {
             if checker.resolved(ty) == checker.resolved(checker.ret) {
-                if let fallible = fallible(checker, ty) {
+                if fallible(checker, ty) is Some(fallible) {
                     return Expect.Ty(fallible.value)
                 }
             }
@@ -218,10 +214,7 @@ fn could_be(checker: &mut Checker, found: Id[TyKind], expected: Id[TyKind]) -> b
 
 /// Whether a value a type holds is not known yet.
 fn is_inferred(checker: &Checker, value: Id[Value]) -> bool {
-    match checker.names.program.values[value] {
-        Value.Infer(..) => true,
-        _ => false,
-    }
+    checker.names.program.values[value] is Value.Infer(..)
 }
 
 /// A value of the variant at `variant` of `fallible`, holding `value` where the variant
@@ -316,13 +309,11 @@ pub fn catch_(
     let last = checker.names.last_token(value)
     let token = checker.names.token_after(last, TokenKind.KwCatch)
     mut taken = taken_apart(checker, value, FallibleForm.Catch, node)
-    if let (expr: scrutinee, fallible:) = taken {
-        if fallible.item != LangItem.ResultTy {
-            let form = FallibleForm.Catch
-            let at = checker.names.at(checker.node(scrutinee))
-            checker.names.error(SemaError.NotFallible(form:, ty: fallible.ty, at:)).drop()
-            taken = None
-        }
+    if taken is Some((expr: scrutinee, fallible:)) && fallible.item != LangItem.ResultTy {
+        let form = FallibleForm.Catch
+        let at = checker.names.at(checker.node(scrutinee))
+        checker.names.error(SemaError.NotFallible(form:, ty: fallible.ty, at:)).drop()
+        taken = None
     }
     let (expr: scrutinee, fallible:) = taken else {
         checker.expr(handler, Expect.Ty(checker.error)).drop()
@@ -365,7 +356,7 @@ fn fallible_of(
     }
     // What is behind a reference is left where it is.
     match (form:, error: fallible.error) {
-        (form: FallibleForm.Else | FallibleForm.IfLet, error: Some(error)) => {
+        (form: FallibleForm.Else, error: Some(error)) => {
             if part.lent.is_none() {
                 let at = checker.names.at(node)
                 if is_must_close(checker.names.program, error) {
@@ -503,68 +494,4 @@ fn converted(
     }
     let args = [Arg.Ty(ret_error), Arg.Ty(error)]
     lang_call(checker, from, &args, &[value], node)
-}
-
-/// `if let pattern = value { then } else { otherwise }`: `then` where `Some` or `Ok`
-/// holds a value, which `pattern` matches whole, and `otherwise`, or nothing, where it
-/// does not; a `Result`'s error is dropped.
-pub fn if_let(
-    checker: &mut Checker,
-    written: NodeId,
-    value: NodeId,
-    then: NodeId,
-    otherwise: Option[NodeId],
-    node: NodeId,
-    expect: Expect,
-) -> Id[Expr] {
-    let scrutinee = place(checker, value, Expect.Anything)
-    let ty = known(checker, checker.tys[scrutinee], value)
-    let (part:, passed: layers) = behind_references(checker, Part.given(ty))
-    let form = FallibleForm.IfLet
-    let fallible = fallible_of(checker, part, form, value, node) else {
-        let bound = checker.pat_bound.len()
-        let scope = checker.names.locals_mark()
-        pattern_top(checker, written, Part.given(checker.error)).drop()
-        checker.pat_bound.truncate(bound)
-        checker.expr(then, Expect.Ty(checker.error)).drop()
-        checker.names.leave(scope)
-        if let otherwise = otherwise {
-            checker.expr(otherwise, Expect.Ty(checker.error)).drop()
-        }
-        return checker.error_expr(node)
-    }
-    let bound = checker.pat_bound.len()
-    let scope = checker.names.locals_mark()
-    let part = Part(ty: fallible.value, lent: part.lent)
-    let held = pattern_top(checker, written, part)
-    checker.matched.push(Matched.Pat(held))
-    let present = variant_pat(checker, fallible, PRESENT, Some(held), node)
-    let present = through_layers(checker, present, layers.as_slice(), node)
-    let then_expect = match otherwise {
-        Some(_) => expect,
-        // With no `else` there is no value where nothing is held.
-        None => Expect.Discard,
-    }
-    let then = checker.expr(then, then_expect)
-    checker.names.leave(scope)
-    let then_ty = checker.ty(then)
-    let wild = match fallible.error {
-        Some(error) => Some(push_pat(checker, Pat.Wild, error, node)),
-        None => None,
-    }
-    let absent = variant_pat(checker, fallible, ABSENT, wild, node)
-    let absent = through_layers(checker, absent, layers.as_slice(), node)
-    let (expr: otherwise, ty:) = match otherwise {
-        Some(otherwise) => statement.otherwise(checker, then, otherwise, expect),
-        None => (expr: constant(checker, Value.Unit, checker.unit, node), ty: checker.unit),
-    }
-    let scrutinee = pattern.scrutinee(checker, scrutinee, &[present, absent], bound)
-    checker.pat_bound.truncate(bound)
-    let present = checker.push(Expr.Arm(pat: present, value: then), then_ty, node)
-    let otherwise_ty = checker.ty(otherwise)
-    let absent = checker.push(Expr.Arm(pat: absent, value: otherwise), otherwise_ty, node)
-    let mark = checker.stack.len()
-    checker.stack.push_all(&[present, absent])
-    let arms = checker.take_list(mark)
-    checker.push(Expr.Match(scrutinee:, arms:), ty, node)
 }

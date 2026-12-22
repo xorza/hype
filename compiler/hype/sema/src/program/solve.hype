@@ -144,7 +144,7 @@ pub fn self_arg(program: &Program, trait_ref: TraitRef) -> Id[TyKind] {
 /// one impl at most fits, as no two overlap. `goal` holds nothing being inferred.
 pub fn solve(program: &mut Program, goal: TraitRef, env: Run) -> Result[Source, Unmet] {
     let key = Goal(trait_ref: goal, env:)
-    if let found = program.solutions.get(&key) {
+    if program.solutions.get(&key) is Some(found) {
         return kept(program.heap, found)
     }
     mut search = Search(env:, chain: Vec.new(program.heap), asked: Map.new(program.heap))
@@ -172,10 +172,7 @@ fn kept(heap: Heap, found: &Result[Source, Unmet]) -> Result[Source, Unmet] {
 fn args_hold_infer(program: &Program, args: Id[[Arg]]) -> bool {
     program.args.get(args).iter().any(|arg| match *arg {
         Arg.Ty(ty) => holds_infer(program, ty),
-        Arg.Value(value) => match program.values[value] {
-            Value.Infer(..) => true,
-            _ => false,
-        },
+        Arg.Value(value) => program.values[value] is Value.Infer(..),
     })
 }
 
@@ -194,11 +191,7 @@ fn holds_infer(program: &Program, ty: Id[TyKind]) -> bool {
                 holds_infer(program, ret)
         },
         TyKind.ArrayTy(elem:, len:) => {
-            holds_infer(program, elem) ||
-                (match program.values[len] {
-                    Value.Infer(..) => true,
-                    _ => false,
-                })
+            holds_infer(program, elem) || program.values[len] is Value.Infer(..)
         },
         TyKind.Tuple(fields) => program.tuples
             .get(fields)
@@ -226,14 +219,15 @@ fn solve_at(
         fail search.unmet(program.heap, goal, UnmetWhy.TooDeep)
     }
     let item = program.lang.item_of(goal.def)
-    if let which = match item {
+    if match item {
         Some(each) => LangItem.thread_trait(each),
         None => None,
-    } {
+    } is
+            Some(which) {
         return solve_thread(program, goal, which, depth, search)
     }
     if item == Some(LangItem.Copy) {
-        if let found = builtin_copy(program, goal, depth, search) {
+        if builtin_copy(program, goal, depth, search) is Some(found) {
             return found.move()
         }
     }
@@ -338,7 +332,7 @@ fn solve_thread(
             fill_closure(program, ty)
             let effects = program.closure_effects.get(&closure)
             let effects = effects else { panic("a closure's captures are settled") }
-            if let (effect_def:, ..) = {
+            if {
                 mut found = None
                 for item in effects {
                     let (effect_def:, ..) = item
@@ -348,7 +342,8 @@ fn solve_thread(
                     }
                 }
                 found
-            } {
+            } is
+                    Some((effect_def:, ..)) {
                 fail search.unmet(program.heap, goal, UnmetWhy.Uses(*effect_def))
             }
             // What is passed for an effect made for sharing is so, whatever its type.
@@ -392,7 +387,7 @@ fn solve_thread(
     for Part(step:, which:, ty:) in parts.move() {
         // A library that has one of the two traits alone says nothing of the other.
         let sub = thread_goal(program, which, ty) else { continue }
-        if let step = step {
+        if step is Some(step) {
             search.chain.push(step)
         }
         solve_at(program, sub, depth + 1, search)?.drop()
@@ -442,7 +437,7 @@ impl Iterator for ImplsOf {
                 return None
             }
             self.next += 1
-            if let header = self.program.impls[row.block].header() {
+            if self.program.impls[row.block].header() is Some(header) {
                 return Some((block: row.block, header:))
             }
         }
@@ -702,7 +697,7 @@ fn match_value(
     match program.values[pattern] {
         Value.Param(index:, ..) => {
             let slot = &mut bindings[index]
-            if let bound = *slot {
+            if *slot is Some(bound) {
                 bound == Arg.Value(target)
             } else {
                 *slot = Some(Arg.Value(target))
@@ -722,7 +717,7 @@ fn match_ty(
     match (pattern: program.types[pattern], target: program.types[target]) {
         (pattern: TyKind.Param(param), ..) => {
             let slot = &mut bindings[param.index]
-            if let bound = *slot {
+            if *slot is Some(bound) {
                 bound == Arg.Ty(target)
             } else {
                 if param.marks.sizing == Sizing.Sized && is_unsized(program, target) {
@@ -848,10 +843,9 @@ pub fn is_written_alike(program: &Program, a: Id[TyKind], b: Id[TyKind], count: 
     }
     // Each parameter stands for itself alone.
     for nth in 0..count {
-        if let bound = holes.a[nth] {
-            if bound.side != Side.B || hole(program, bound.arg) != Some(nth) {
-                return false
-            }
+        if holes.a[nth] is Some(bound) &&
+                (bound.side != Side.B || hole(program, bound.arg) != Some(nth)) {
+            return false
         }
     }
     holes.b.iter().all(|bound| bound.is_none())
@@ -874,10 +868,10 @@ impl Sides {
         if a == b {
             return true
         }
-        if let index = hole(program, a.arg) {
+        if hole(program, a.arg) is Some(index) {
             return bind(program, index, a.side, b, holes)
         }
-        if let index = hole(program, b.arg) {
+        if hole(program, b.arg) is Some(index) {
             return bind(program, index, b.side, a, holes)
         }
         // Neither is a parameter: what is one interned value on both sides is equal.
@@ -1016,7 +1010,7 @@ fn holds_hole(
         return true
     }
     let arg = bound_hole(program, arg, holes)
-    if let index = hole(program, arg.arg) {
+    if hole(program, arg.arg) is Some(index) {
         return index == wanted.index && arg.side == wanted.side
     }
     let ty = match arg.arg {
@@ -1080,14 +1074,12 @@ pub fn normalize(program: &mut Program, assoc: AssocTy) -> Id[TyKind] {
         return self_arg(program, goal)
     }
     // What a parameter's is, its bounds or its argument say.
-    let is_open = match program.types[self_arg(program, goal)] {
-        TyKind.Param(..) | TyKind.Assoc(..) | TyKind.Infer(..) => true,
-        _ => false,
-    }
+    let is_open = program.types[self_arg(program, goal)] is
+        TyKind.Param(..) | TyKind.Assoc(..) | TyKind.Infer(..)
     if !is_open {
-        if let (block:, args:) = impl_of(program, goal) {
+        if impl_of(program, goal) is Some((block:, args:)) {
             let name = program.defs[assoc.item].name
-            if let value = program.impl_items.get(&ImplItemKey(block:, name:)) {
+            if program.impl_items.get(&ImplItemKey(block:, name:)) is Some(value) {
                 match program.assoc_values.get(value) {
                     Some(Ok(ty)) => return subst(program, *ty, args),
                     // An impl that states none is reported.

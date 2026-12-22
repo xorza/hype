@@ -58,10 +58,7 @@ pub fn check_variadic(checker: &mut Checker) {
             let ty = checker.tys[arg]
             let is_taken = match checker.kind(ty) {
                 // `isize` and `usize` are 64 bits.
-                TyKind.Int(int) => match int.bits() {
-                    32 | 64 => true,
-                    _ => false,
-                },
+                TyKind.Int(int) => int.bits() is 32 | 64,
                 TyKind.Float(float) => float == FloatType.F64,
                 TyKind.Ptr(pointee:, ..) => !is_unsized(checker.names.program, pointee),
                 TyKind.Error => true,
@@ -306,15 +303,15 @@ pub fn call(
     node: NodeId,
     expect: Expect,
 ) -> Id[Expr] {
-    if let (ty:, nth: variant) = variant_of_name(checker, callee) {
+    if variant_of_name(checker, callee) is Some((ty:, nth: variant)) {
         return reflected_variant_value(checker, ty, variant, args, node)
     }
     let named = match checker.names.node(callee) {
         Node.Field(base:, name:) => {
-            if let read = marker_read(checker, base, name, args, node) {
+            if marker_read(checker, base, name, args, node) is Some(read) {
                 return read
             }
-            if let module = checker.module_before_dot(base) {
+            if checker.module_before_dot(base) is Some(module) {
                 match checker.names.member(module, name) {
                     Ok(def) => Ok((named: Named.Def(def), stated: StatedArgs.Unstated)),
                     Err(reported) => Err(reported),
@@ -324,7 +321,7 @@ pub fn call(
                     return drop(checker, base, args, node)
                 } else if checker.names.token_text(name) == "move" {
                     return move_(checker, base, args, node)
-                } else if let owner = type_before_dot(checker, base, callee) {
+                } else if type_before_dot(checker, base, callee) is Some(owner) {
                     return call_on_type(checker, owner, base, name, args, node, expect)
                 } else {
                     return method_call(checker, base, name, args, node)
@@ -360,7 +357,7 @@ pub fn call(
     match named {
         Ok((named: Named.Def(def), stated: written)) => match checker.names.program.defs[def].kind {
             DefKind.Fn | DefKind.ExternFn => {
-                if let instance = item_args(checker, def, written, callee) {
+                if item_args(checker, def, written, callee) is Ok(instance) {
                     return call_function(checker, def, None, instance, args, node, expect)
                 }
             },
@@ -409,14 +406,13 @@ fn call_on_type(
         },
         _ => None,
     }
-    if let ty = number {
-        if let function = NumberFunction.of(checker.kind(ty), checker.names.token_text(name)) {
-            return conversion(checker, function, ty, base, name, args, node)
-        }
+    if number is Some(ty) &&
+            NumberFunction.of(checker.kind(ty), checker.names.token_text(name)) is Some(function) {
+        return conversion(checker, function, ty, base, name, args, node)
     }
     let owner = match before {
         Ok((before: BeforeDot.Trait(def), stated: written)) => {
-            if let (def:, args: instance) = trait_call(checker, def, written.first(), name, node) {
+            if trait_call(checker, def, written.first(), name, node) is Ok((def:, args: instance)) {
                 return call_function(checker, def, None, instance, args, node, expect)
             }
             arguments_alone(checker, args)
@@ -431,7 +427,7 @@ fn call_on_type(
                 let at = checker.names.at_token(name)
                 Err(checker.names.error(SemaError.NoMethod(of:, at:)))
             }
-            if let (def:, args: instance) = found {
+            if found is Ok((def:, args: instance)) {
                 return call_function(checker, def, None, instance, args, node, expect)
             }
             arguments_alone(checker, args)
@@ -451,7 +447,7 @@ fn call_on_type(
                     Some(found) => Some(*found),
                     None => None,
                 }
-                if let variant = variant {
+                if variant is Some(variant) {
                     let at = checker.names.at_token(name)
                     checker.names.used_variant(owner, variant, at)
                     return variant_value(checker, owner, written, variant, args, node)
@@ -473,7 +469,7 @@ fn call_on_type(
         ),
         Err(reported) => Err(reported),
     }
-    if let (def:, args: instance) = called {
+    if called is Ok((def:, args: instance)) {
         return call_function(checker, def, None, instance, args, node, expect)
     }
     arguments_alone(checker, args)
@@ -507,7 +503,7 @@ fn type_before_dot(
     base: NodeId,
     callee: NodeId,
 ) -> Option[Result[(before: BeforeDot, stated: StatedArgs), Reported]] {
-    if let ty = param_before_dot(&mut checker.names, base) {
+    if param_before_dot(&mut checker.names, base) is Some(ty) {
         return Some(Ok((before: BeforeDot.Param(ty), stated: StatedArgs.Unstated)))
     }
     let (named:, stated: written) = checker.named_before_dot(base)?
@@ -646,10 +642,10 @@ fn method_call(
     args: NodeList,
     node: NodeId,
 ) -> Id[Expr] {
-    if let read = get(checker, base, name, args, node) {
+    if get(checker, base, name, args, node) is Some(read) {
         return read
     }
-    if let read = payload_field(checker, base, name, args, node) {
+    if payload_field(checker, base, name, args, node) is Some(read) {
         return read
     }
     mut receiver = place(checker, base, Expect.Anything)
@@ -665,7 +661,7 @@ fn method_call(
         }
         let ty = known(checker, ty, base)
         if is_integer(checker, ty) {
-            if let op = wrapping_op(checker.names.token_text(name)) {
+            if wrapping_op(checker.names.token_text(name)) is Some(op) {
                 let value = through_references(checker, receiver)
                 return wrapping(checker, op, value, ty, args, node)
             }
@@ -673,16 +669,16 @@ fn method_call(
         if ty == checker.error {
             break
         }
-        if let method = method_of(checker, ty, name, node) {
+        if method_of(checker, ty, name, node) is Some(method) {
             found = method
             break
         }
         // Its value's where a `Box` has none, and last what a field holds.
-        if let value = box_get(checker, receiver) {
+        if box_get(checker, receiver) is Some(value) {
             receiver = value
             continue
         }
-        if let callee = fn_field(checker, receiver, name) {
+        if fn_field(checker, receiver, name) is Some(callee) {
             return call_fn(checker, callee, base, args, node)
         }
         if checker.names.token_text(name) == "field" && args.len() == 1 {
@@ -849,7 +845,7 @@ pub fn call_function(
         Err(_) => None,
     }
     let mark = checker.stack.len()
-    if let receiver = receiver {
+    if receiver is Some(receiver) {
         checker.stack.push(receiver)
     }
     for nth in 0..args.len() {
@@ -900,10 +896,8 @@ pub fn call_function(
         let arg = checker.argument(arg, expect)
         checker.stack.push(arg)
     }
-    if let signature = signature {
-        if signature.effects != NO_EFFECTS {
-            pass_effects(checker, def, signature.effects, instance, param_count + first, node)
-        }
+    if signature is Ok(signature) && signature.effects != NO_EFFECTS {
+        pass_effects(checker, def, signature.effects, instance, param_count + first, node)
     }
     let args = checker.take_list(mark)
     let ty = match signature {
@@ -932,14 +926,7 @@ fn boxed_fn(
     let ret = checker.resolved(ret)
     let of = boxed(checker, ret)?
     let of = checker.resolved(of)
-    if match checker.kind(of) {
-        TyKind.Infer(..) => true,
-        _ => false,
-    } {
-        Some((ty: of, fn_ty:))
-    } else {
-        None
-    }
+    if checker.kind(of) is TyKind.Infer(..) { Some((ty: of, fn_ty:)) } else { None }
 }
 
 /// Reports the arguments of a call of `.drop()` or `.move()`, which takes none.

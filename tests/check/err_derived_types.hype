@@ -25,7 +25,7 @@ fn hangs[T]() -> bool {
     let x: Hang[Of] = loop { }
     x.a > 0
 }
-struct Tuple[T] { comptime for (a:, b:) in T.fields { a: i32 } comptime if let a = 1_i32 { a: i32 } }
+struct Tuple[T] { comptime for (a:, b:) in T.fields { a: i32 } comptime if 1_i32 is Some(a) { a: i32 } }
 
 fn unknown[T](x: &Soa[T]) { let a = &x.a }
 fn dupe(x: &Net[(dirty: bool)]) { let a = x.dirty }

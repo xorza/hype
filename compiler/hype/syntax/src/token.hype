@@ -65,6 +65,7 @@ pub enum TokenKind {
     KwIf,
     KwImpl,
     KwIn,
+    KwIs,
     KwLet,
     KwLoop,
     KwMatch,
@@ -161,6 +162,7 @@ impl TokenKind {
             "if" => TokenKind.KwIf,
             "impl" => TokenKind.KwImpl,
             "in" => TokenKind.KwIn,
+            "is" => TokenKind.KwIs,
             "let" => TokenKind.KwLet,
             "loop" => TokenKind.KwLoop,
             "match" => TokenKind.KwMatch,
@@ -228,6 +230,7 @@ impl TokenKind {
             TokenKind.KwIf => "`if`",
             TokenKind.KwImpl => "`impl`",
             TokenKind.KwIn => "`in`",
+            TokenKind.KwIs => "`is`",
             TokenKind.KwLet => "`let`",
             TokenKind.KwLoop => "`loop`",
             TokenKind.KwMatch => "`match`",
@@ -295,14 +298,23 @@ impl TokenKind {
     /// Whether a line end after this token closes the statement: a name, a literal, a closing
     /// bracket, `?`, or a keyword that is a whole statement.
     pub fn ends_statement(self: Self) -> bool {
-        match self {
-            TokenKind.Ident | TokenKind.Underscore | TokenKind.Int | TokenKind.Float => true,
-            TokenKind.Char | TokenKind.StrEnd | TokenKind.BlockEnd | TokenKind.KwTrue => true,
-            TokenKind.KwFalse | TokenKind.RParen | TokenKind.RBracket | TokenKind.RBrace => true,
-            TokenKind.Question | TokenKind.KwBreak | TokenKind.KwContinue | TokenKind.KwReturn =>
-                true,
-            _ => false,
-        }
+        self is
+            TokenKind.Ident |
+                TokenKind.Underscore |
+                TokenKind.Int |
+                TokenKind.Float |
+                TokenKind.Char |
+                TokenKind.StrEnd |
+                TokenKind.BlockEnd |
+                TokenKind.KwTrue |
+                TokenKind.KwFalse |
+                TokenKind.RParen |
+                TokenKind.RBracket |
+                TokenKind.RBrace |
+                TokenKind.Question |
+                TokenKind.KwBreak |
+                TokenKind.KwContinue |
+                TokenKind.KwReturn
     }
 }
 

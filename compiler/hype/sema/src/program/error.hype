@@ -522,9 +522,13 @@ pub enum SemaError {
     MoveInPattern(ty: Id[TyKind], at: Location),
     /// A `match` that leaves values out: `missing` is one, as a pattern is written.
     NonExhaustive(missing: Id[Str], at: Location),
-    /// A pattern of `let`, `if let` or `for` that may not match: `missing` is a value it
+    /// A pattern of `let` or `for` that may not match: `missing` is a value it
     /// does not.
     Refutable(missing: Id[Str], at: Location),
+    /// The pattern of an `is` that every value matches.
+    AlwaysMatches(at: Location),
+    /// A name an `is` binds where nothing stands that could read it.
+    BoundUnread(at: Location),
     /// An arm, or a side of `|`, that no value reaches: `covered` is where every value it
     /// matches is matched before it.
     Unreachable(at: Location, covered: Location),
@@ -807,7 +811,7 @@ impl NumberFunction {
 
 /// A form of `DESIGN.md`'s Errors section that takes an `Option` or a `Result` apart.
 @derive(Copy, Eq)
-pub enum FallibleForm { Try, Else, Catch, IfLet }
+pub enum FallibleForm { Try, Else, Catch }
 
 impl FallibleForm {
     pub fn text(self: Self) -> &Str {
@@ -815,7 +819,6 @@ impl FallibleForm {
             FallibleForm.Try => "`?`",
             FallibleForm.Else => "`else`",
             FallibleForm.Catch => "`catch`",
-            FallibleForm.IfLet => "`if let`",
         }
     }
 }
@@ -1165,7 +1168,7 @@ impl SemaError {
                 location: at,
             ),
             SemaError.Unmet(goal:, at:, bound_at:, chain_start:, chain_end:, why:) => {
-                if let bound_at = bound_at {
+                if bound_at is Some(bound_at) {
                     notes = note(program, "required by this bound", bound_at)
                 }
                 for step in &program.unmet_chains.as_slice()[chain_start..chain_end] {
@@ -1641,9 +1644,7 @@ impl SemaError {
             SemaError.NotFallible(form:, ty:, at:) => {
                 let takes = match form {
                     FallibleForm.Catch => "a `Result`",
-                    FallibleForm.Try | FallibleForm.Else | FallibleForm.IfLet => {
-                        "an `Option` or a `Result`"
-                    },
+                    FallibleForm.Try | FallibleForm.Else => "an `Option` or a `Result`",
                 }
                 let message = String.from(
                     program.heap,
@@ -2265,6 +2266,20 @@ impl SemaError {
                 ),
                 location: at,
             ),
+            SemaError.AlwaysMatches(at) => (
+                message: String.from(
+                    program.heap,
+                    "every value matches this pattern, so `is` tests nothing",
+                ),
+                location: at,
+            ),
+            SemaError.BoundUnread(at) => (
+                message: String.from(
+                    program.heap,
+                    "nothing can read `${text_at(program, at)}` here: what `is` binds holds after `&&`, and in what an `if` or a `while` guards",
+                ),
+                location: at,
+            ),
             SemaError.Unreachable(at:, covered:) => {
                 notes = note(program, "every value it matches is matched here", covered)
                 (message: String.from(program.heap, "no value reaches this pattern"), location: at)
@@ -2558,10 +2573,7 @@ impl SemaError {
                 let most = params.len()
                 mut least = 0_usize
                 for item in params {
-                    if !(!(match item.kind {
-                        GenericKind.Ty(default: Some(_), ..) => true,
-                        _ => false,
-                    })) {
+                    if !(!(item.kind is GenericKind.Ty(default: Some(_), ..))) {
                         break
                     }
                     least += 1

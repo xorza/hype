@@ -191,7 +191,7 @@ fn unit(heap: Heap, object: &Object, text: usize) -> File {
         file.put_text(object.text(function.name))
         file.put_u64(text + function.code.start())
         file.put_u32(function.code.len())
-        if let place = place {
+        if place is Some(place) {
             file.put_uleb(place.source.index())
             file.put_uleb(place.line)
         }
@@ -288,7 +288,7 @@ fn line_program(object: &Object, text: usize, file: &mut File) {
             lines = 0
         }
         let bytes = row.offset - offset
-        if let opcode = opcode(lines, bytes) {
+        if opcode(lines, bytes) is Some(opcode) {
             file.put_u8(opcode)
         } else {
             file.put_u8(DW_LNS_ADVANCE_PC)

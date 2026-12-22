@@ -229,19 +229,19 @@ bb1:
 bb2:
     _3 = call main.is_heavy(move _4) -> bb3
 bb3:
-    switch _3 [0: bb6, else: bb4]
+    switch _3 [0: bb4, else: bb5]
 bb4:
     StorageDead(_4)
     StorageDead(_3)
-    _0 = _2.weight
-    drop _2 -> bb5
+    goto bb7
 bb5:
-    StorageDead(_2)
-    return
-bb6:
     StorageDead(_4)
     StorageDead(_3)
-    goto bb7
+    _0 = _2.weight
+    drop _2 -> bb6
+bb6:
+    StorageDead(_2)
+    return
 bb7:
     goto bb8
 bb8:
@@ -314,56 +314,56 @@ bb4:
     _3 = Add(_3, 1_u32)
     StorageLive(_6)
     _6 = Eq(_3, 2_u32)
-    switch _6 [0: bb8, else: bb5]
+    switch _6 [0: bb5, else: bb6]
 bb5:
     StorageDead(_6)
-    drop _5 -> bb6
+    goto bb9
 bb6:
-    StorageDead(_5)
-    drop _4 -> bb7
+    StorageDead(_6)
+    drop _5 -> bb7
 bb7:
+    StorageDead(_5)
+    drop _4 -> bb8
+bb8:
     StorageDead(_4)
     goto bb2
-bb8:
-    StorageDead(_6)
-    goto bb9
 bb9:
     StorageLive(_7)
     _7 = Eq(_3, _1)
-    switch _7 [0: bb13, else: bb10]
+    switch _7 [0: bb10, else: bb11]
 bb10:
     StorageDead(_7)
-    drop _5 -> bb11
+    goto bb14
 bb11:
-    StorageDead(_5)
-    drop _4 -> bb12
+    StorageDead(_7)
+    drop _5 -> bb12
 bb12:
+    StorageDead(_5)
+    drop _4 -> bb13
+bb13:
     StorageDead(_4)
     goto bb23
-bb13:
-    StorageDead(_7)
-    goto bb14
 bb14:
     StorageLive(_8)
     _8 = Gt(_3, 9_u32)
-    switch _8 [0: bb19, else: bb15]
+    switch _8 [0: bb15, else: bb16]
 bb15:
     StorageDead(_8)
-    _0 = _5.weight
-    drop _5 -> bb16
+    goto bb20
 bb16:
-    StorageDead(_5)
-    drop _4 -> bb17
+    StorageDead(_8)
+    _0 = _5.weight
+    drop _5 -> bb17
 bb17:
+    StorageDead(_5)
+    drop _4 -> bb18
+bb18:
     StorageDead(_4)
     StorageDead(_3)
-    drop _2 -> bb18
-bb18:
+    drop _2 -> bb19
+bb19:
     StorageDead(_2)
     return
-bb19:
-    StorageDead(_8)
-    goto bb20
 bb20:
     drop _5 -> bb21
 bb21:
@@ -530,17 +530,17 @@ bb4:
     _7 = true
     StorageLive(_5)
     _5 = Eq(_2, 1_u32)
-    switch _5 [0: bb7, else: bb5]
+    switch _5 [0: bb5, else: bb6]
 bb5:
+    StorageDead(_5)
+    goto bb8
+bb6:
     StorageDead(_5)
     StorageLive(_6)
     _7 = false
-    _6 = call main.keep(move _4) -> bb6
-bb6:
-    StorageDead(_6)
-    goto bb8
+    _6 = call main.keep(move _4) -> bb7
 bb7:
-    StorageDead(_5)
+    StorageDead(_6)
     goto bb8
 bb8:
     _2 = Add(_2, 1_u32)

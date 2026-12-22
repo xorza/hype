@@ -91,8 +91,8 @@ pub fn ty_behind(
         },
         _ => (base: node, written: None),
     }
-    if let reflected = reflected_ty(resolver, base) {
-        if let given = &mut resolver.given {
+    if reflected_ty(resolver, base) is Some(reflected) {
+        if &mut resolver.given is Some(given) {
             let index = resolver.generic_scope.len() + given.len()
             given.push(base)
             let name = resolver.symbol(resolver.first_token(base))
@@ -112,20 +112,19 @@ pub fn ty_behind(
         Node.Name => {
             let token = resolver.first_token(base)
             let symbol = resolver.symbol(token)
-            if let (nth:, param:) = resolver.generic_named(symbol) {
+            if resolver.generic_named(symbol) is Some((nth:, param:)) {
                 let ty = param_ty(resolver, nth, param, written, node)
                 return stands(resolver, ty, behind, node)
             }
-            if let owner = resolver.self_of {
-                if Builtin.from_name(resolver.token_text(token)) == Some(Builtin.SelfType) {
-                    return match (owner:, written:) {
-                        (owner: Ok(of), written: None) => {
-                            let ty = resolver.self_of_ty(of)
-                            stands(resolver, ty, behind, node)
-                        },
-                        (owner: Ok(_), written: Some(_)) => not_generic(resolver, node),
-                        (owner: Err(_), ..) => resolver.intern(TyKind.Error),
-                    }
+            if resolver.self_of is Some(owner) &&
+                    Builtin.from_name(resolver.token_text(token)) == Some(Builtin.SelfType) {
+                return match (owner:, written:) {
+                    (owner: Ok(of), written: None) => {
+                        let ty = resolver.self_of_ty(of)
+                        stands(resolver, ty, behind, node)
+                    },
+                    (owner: Ok(_), written: Some(_)) => not_generic(resolver, node),
+                    (owner: Err(_), ..) => resolver.intern(TyKind.Error),
                 }
             }
             resolver.name_of_item(token)
@@ -149,10 +148,7 @@ pub fn ty_behind(
     }
     match named {
         Ok(Named.Def(def)) => {
-            if (match resolver.program.defs[def].kind {
-                DefKind.Struct | DefKind.Enum => true,
-                _ => false,
-            }) {
+            if resolver.program.defs[def].kind is DefKind.Struct | DefKind.Enum {
                 held_to(resolver, visibility, def, base)
                 return adt_ty(resolver, def, written, visibility, node)
             }
@@ -419,7 +415,7 @@ pub fn param_before_dot(resolver: &mut Resolver, node: NodeId) -> Option[Id[TyKi
         Some(_) => return None,
         None => { },
     }
-    if let (nth:, param:) = resolver.generic_named(symbol) {
+    if resolver.generic_named(symbol) is Some((nth:, param:)) {
         match param.kind {
             GenericKind.Ty(..) => {
                 return match resolver.param_arg(nth) {
@@ -526,7 +522,7 @@ pub fn marked_arg(resolver: &mut Resolver, arg: MarkedArg) {
     match &mut resolver.marked_args {
         Some(pending) => pending.push(arg),
         None => {
-            if let error = arg.error(resolver.program) {
+            if arg.error(resolver.program) is Some(error) {
                 resolver.error(error).drop()
             }
         },
@@ -543,10 +539,8 @@ pub fn arg(
 ) -> Result[Arg, Reported] {
     match param.kind {
         GenericKind.Ty(marks:, ..) => {
-            if (match resolver.node(node) {
-                Node.Int | Node.Float | Node.Unary(op: UnaryOp.Neg | UnaryOp.Not, ..) => true,
-                _ => false,
-            }) {
+            if resolver.node(node) is
+                    Node.Int | Node.Float | Node.Unary(op: UnaryOp.Neg | UnaryOp.Not, ..) {
                 let kind = not_a_type(resolver, node)
                 assert(kind == TyKind.Error)
                 fail Reported()

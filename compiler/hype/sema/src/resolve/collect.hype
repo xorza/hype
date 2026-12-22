@@ -90,7 +90,7 @@ impl Collector {
                 }
                 // What its functions mean is not known under another marker, so none of them is
                 // declared.
-                if let marker = other {
+                if other is Some(marker) {
                     return self.refuse_marker(module, marker)
                 }
                 let of = match (implemented:, mark:) {
@@ -223,7 +223,7 @@ impl Collector {
         // The second of a lang item is not declared, as the first holds its name.
         match lang {
             Ok(Some(item)) => {
-                if let first = self.program.lang.get(item) {
+                if self.program.lang.get(item) is Some(first) {
                     let first = self.program.def_location(first)
                     let error = SemaError.LangTwice(item:, at:, first:)
                     self.program.errors.push(error)
@@ -239,12 +239,12 @@ impl Collector {
             Parent.Impl(block) => self.program.impl_items.get(&ImplItemKey(block:, name: symbol)),
             Parent.Body(..) => panic("a closure is declared where its body is checked"),
         }
-        if let first = first {
+        if first is Some(first) {
             let first = self.program.def_location(*first)
             self.program.errors.push(SemaError.Redeclared(at:, first:))
             return
         }
-        if let attributes = attributes {
+        if attributes is Some(attributes) {
             self.deprecated(module, item, parent, attributes)
         }
         let def = self.program.push_def(
@@ -257,10 +257,7 @@ impl Collector {
             },
             // A type's functions are found by the type, once it is read.
             Parent.Impl(block) => {
-                if (match self.program.impls[block].of {
-                    ImplOf.Trait(..) => true,
-                    _ => false,
-                }) {
+                if self.program.impls[block].of is ImplOf.Trait(..) {
                     self.program.impl_items.insert(ImplItemKey(block:, name: symbol), def).drop()
                 }
             },
@@ -300,19 +297,13 @@ impl Collector {
     ) {
         let file = self.program.modules[module].file
         let is_of_trait = match parent {
-            Parent.Impl(block) => match self.program.impls[block].of {
-                ImplOf.Trait(..) => true,
-                _ => false,
-            },
+            Parent.Impl(block) => self.program.impls[block].of is ImplOf.Trait(..),
             _ => false,
         }
         if !is_of_trait {
             read_deprecated(self.program, file, item, attributes)
         }
-        let is_comptime = match self.program.asts[file].node(item) {
-            Node.ComptimeLet(..) => true,
-            _ => false,
-        }
+        let is_comptime = self.program.asts[file].node(item) is Node.ComptimeLet(..)
         for nth in 0..attributes.len() {
             let attribute = self.nth(module, attributes, nth)
             let ast = &self.program.asts[file]

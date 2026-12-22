@@ -17,10 +17,7 @@ impl char {
     /// Whether it is a space, a tab, a line feed, a form feed or a carriage return, as the
     /// [formats of the web](https://infra.spec.whatwg.org/#ascii-whitespace) have it.
     pub fn is_ascii_whitespace(self: Self) -> bool {
-        match self {
-            ' ' | '\t' | '\n' | '\u{c}' | '\r' => true,
-            _ => false,
-        }
+        self is ' ' | '\t' | '\n' | '\u{c}' | '\r'
     }
 
     /// Whether it is one of the 25 characters with

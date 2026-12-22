@@ -940,6 +940,79 @@ impl Checker<'_> {
         }
     }
 
+    /// A pattern, at `node`, of the values `pat` does not match: of the variants it leaves out,
+    /// where it matches others whole and the type is must-close, as one that holds nothing to
+    /// close may end. Of any value else.
+    pub(super) fn rest_of(&mut self, pat: PatId, node: NodeId) -> PatId {
+        let ty = self.pat_tys[pat];
+        let mut named = Vec::new();
+        let is_split = self.names.program.is_must_close(ty) && self.names_whole(pat, &mut named);
+        let TyKind::Adt { def, args } = self.kind(ty) else {
+            return self.push_pat(Pat::Wild, ty, node);
+        };
+        if !is_split {
+            return self.push_pat(Pat::Wild, ty, node);
+        }
+        let count = index::from_usize(self.names.program.variants(def).len());
+        let sides = self.pat_stack.len();
+        for variant in (0..count).filter(|variant| !named.contains(variant)) {
+            let fields = self.pat_stack.len();
+            for nth in 0..self.names.program.variant_fields(ty, variant).len() {
+                let field = self.names.program.variant_fields(ty, variant)[nth].ty;
+                let field = self.declared(field, args);
+                let field = self.push_pat(Pat::Wild, field, node);
+                self.pat_stack.push(field);
+            }
+            let list = self.pat_lists.push(&self.pat_stack[fields..]);
+            self.pat_stack.truncate(fields);
+            let side = Pat::Variant {
+                variant,
+                fields: list,
+            };
+            let side = self.push_pat(side, ty, node);
+            self.pat_stack.push(side);
+        }
+        let rest = match self.pat_stack[sides..] {
+            [] => self.push_pat(Pat::Wild, ty, node),
+            [side] => side,
+            _ => {
+                let list = self.pat_lists.push(&self.pat_stack[sides..]);
+                self.push_pat(Pat::Or(list), ty, node)
+            }
+        };
+        self.pat_stack.truncate(sides);
+        rest
+    }
+
+    /// Whether a pattern matches some variants and every value of each, which `named` gets.
+    fn names_whole(&self, pat: PatId, named: &mut Vec<u32>) -> bool {
+        match self.pats[pat] {
+            Pat::Variant { variant, fields } => {
+                named.push(variant);
+                let mut fields = self.pat_lists[fields].iter();
+                fields.all(|&field| self.is_total(field))
+            }
+            Pat::Or(sides) => {
+                let mut sides = self.pat_lists[sides].iter();
+                sides.all(|&side| self.names_whole(side, named))
+            }
+            _ => false,
+        }
+    }
+
+    /// Whether a pattern matches every value by its form: no literal, variant or `|` is in it.
+    fn is_total(&self, pat: PatId) -> bool {
+        match self.pats[pat] {
+            Pat::Wild | Pat::Binding(_) | Pat::Lent { .. } => true,
+            Pat::Deref(inner) => self.is_total(inner),
+            Pat::Fields(fields) => {
+                let mut fields = self.pat_lists[fields].iter();
+                fields.all(|&field| self.is_total(field))
+            }
+            Pat::Variant { .. } | Pat::Or(_) | Pat::Literal(_) | Pat::Text { .. } => false,
+        }
+    }
+
     /// What the scrutinee of a `let` or a `match`, `scrutinee`, is to its patterns, which bound
     /// `pat_bound[bound..]`: a place the body owns of a must-close type that a pattern takes
     /// apart ends with it, as written `.move()`; any other place is read, so what a pattern

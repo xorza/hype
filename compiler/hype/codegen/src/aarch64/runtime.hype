@@ -40,7 +40,7 @@ impl Runtime {
         self.asm.store(Width.W, X0, Mem(base: X9, offset: 0))
         self.asm.store(Width.X, X1, Mem(base: X9, offset: 8))
         self.asm.store(Width.X, X2, Mem(base: X9, offset: 16))
-        if let runtime = runtime {
+        if runtime is Some(runtime) {
             self.asm.call(runtime)
         }
         self.asm.call(main)
@@ -53,7 +53,7 @@ impl Runtime {
     /// Prints the `x1` bytes at `x0` to the standard error and ends the program, once `lock`
     /// returns.
     pub fn panic(self: &mut Self, lock: Option[Id[Name]]) {
-        if let lock = lock {
+        if lock is Some(lock) {
             self.asm.push(Inst.StpPre(rt: X0, rt2: X1, base: SP, offset: -16))
             self.asm.call(lock)
             self.asm.push(Inst.LdpPost(rt: X0, rt2: X1, base: SP, offset: 16))

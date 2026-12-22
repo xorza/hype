@@ -87,10 +87,7 @@ pub fn each_turn(
 pub fn holds_fields(checker: &Checker, inner: NodeId) -> bool {
     match checker.names.node(inner) {
         Node.If(then: body, ..) | Node.For(body:, ..) => {
-            match checker.names.node(body) {
-                Node.Fields(..) => true,
-                _ => false,
-            }
+            checker.names.node(body) is Node.Fields(..)
         },
         _ => false,
     }
@@ -118,7 +115,7 @@ pub fn get(
             return Some(checker.error_expr(node))
         },
     }
-    if let (fields: of, first:) = payload(checker, base) {
+    if payload(checker, base) is Some((fields: of, first:)) {
         if of == fields {
             return Some(payload_part(checker, of, first, nth, node))
         }

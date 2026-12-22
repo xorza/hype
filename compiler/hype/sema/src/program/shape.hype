@@ -60,7 +60,7 @@ pub fn shape(program: &mut Program, ty: Id[TyKind]) -> Result[Id[Def], Reported]
         TyKind.Adt(def:, args:) => (def:, args:),
         _ => { panic("a derived struct is a struct") },
     }
-    if let Shape(def: shape, ..) = program.shapes.get(&ty) {
+    if program.shapes.get(&ty) is Some(Shape(def: shape, ..)) {
         return match &program.struct_fields[*shape] {
             Lazy.Done(fields) => match fields {
                 Ok(_) => Ok(*shape),

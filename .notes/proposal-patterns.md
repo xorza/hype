@@ -37,6 +37,12 @@ fn get(map: &Map, key: &Str) -> &Value from map
   place of `if let`, a second way to say `is Some(p)`. Refused: a test that binds nothing, where any variant but an
   `Option`'s and a `Result`'s takes a `match` to open; `if let` with any pattern, by which `if let p = find(id)` means two
   things. Cost: 281 `if let` are rewritten, and `x is Os.Linux` stands beside `x == Os.Linux`.
+- **`is` binds as a comparison does**, above `&&` and below `|`, as C#'s [relational operators](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/operators/#operator-precedence)
+  have it, so `a && x is A | B` takes no parentheses. Refused: tighter than arithmetic, as Kotlin's, where `n + 1 is 2` tests `1`.
+- **`x == Os.Linux` compares and `x is Shape.Circle(_)` opens**, and the compiler takes `is` for both. Refused: an error for
+  `is` with a variant of no field, as a type with no `Eq` has no other test.
+- **A name that `is` binds and nothing can read is an error**, and what it binds ends with the branch it guards, before the
+  `else`, as in Rust's [2024 edition](https://doc.rust-lang.org/edition-guide/rust-2024/temporary-if-let-scope.html).
 - **A variant of one field is written without its name, `Circle(r)`, and in no other way**, so `Some`, `Ok` and `Err` are no
   exception, and a derived `Show` of an `Option` is `Some(3)`. A `comptime for` in a variant's value names the fields still,
   as how many there are is not known where it is written. Refused: structs too, which are read by their fields' names;
@@ -98,12 +104,11 @@ fn get(map: &Map, key: &Str) -> &Value from map
   parameters have no names for it to name. Whether it lets a function store one parameter in another is a further question.
 - **How several names after `from` are written**, as a comma ends a parameter where the type is a `fn`.
 - **Whether `hype fmt` writes each pattern's variant short**, `.Circle`, so there is one form again.
-- **Which form tests a variant with no field**, `x is Os.Linux` or `x == Os.Linux`.
-- **The word that marks an enum that grows, how tight `is` binds, and the key of the list of `unsafe` packages.**
+- **The word that marks an enum that grows, and the key of the list of `unsafe` packages.**
 
 ## What it takes back in `DESIGN.md`
 
-`if let`; no guards; an `assert` that looks into its comparison; a bare `uses Net` as an error; `else` for a `Result`; no text in a
+No guards; an `assert` that looks into its comparison; a bare `uses Net` as an error; `else` for a `Result`; no text in a
 substitution; "there is no lifetime syntax", which `from` narrows to no lifetime names.
 
 ## Plan
@@ -112,7 +117,6 @@ The compiler in Hype is to use these forms, so the one in Rust learns them too, 
 compilers take the new form beside the old, a rewrite over the tree changes the library, the compiler, the examples and the
 cases of `tests/`, and the old form goes, with its error naming the new one. The grammars in `editors/` follow in the same step.
 
-- [ ] **2. `is`**, in an `if`, a `while` and any condition; `if let` goes.
 - [ ] **3. `match`**: several values, `.Circle`, guards, enums that grow. The check that every case is covered changes once.
 - [ ] **4. Errors**: `else` and `catch` parted, `unwrap_or` and `return Err(…)` gone.
 - [ ] **5. `uses Out`**, and **6. one `assert`**.

@@ -80,7 +80,7 @@ impl Symbols {
 
     /// The id a function has in the object, or will have when it is written.
     pub fn function(self: &mut Self, item: Item) -> Id[Function] {
-        if let id = self.functions.get(&item) {
+        if self.functions.get(&item) is Some(id) {
             return *id
         }
         let id = Id[Function].new(self.functions.len())
@@ -92,7 +92,7 @@ impl Symbols {
     /// The function of the system's library of the name C has it under: imported once,
     /// however many calls name it.
     fn import(self: &mut Self, name: &Str) -> Id[Import] {
-        if let id = self.imports.get(name) {
+        if self.imports.get(name) is Some(id) {
             return *id
         }
         let id = self.object.add_import(name)
@@ -130,7 +130,7 @@ impl Symbols {
         lines: &[CodeLine],
     ) {
         let start = self.object.code_len()
-        if let file = file {
+        if file is Some(file) {
             let source = self.source(program, file)
             for nth in 0..lines.len() {
                 let CodeLine(at:, line:, col:) = lines[nth]
@@ -152,7 +152,7 @@ impl Symbols {
     }
 
     fn source(self: &mut Self, program: &Program, file: Id[SourceFile]) -> Id[Source] {
-        if let source = self.sources.get(&file) {
+        if self.sources.get(&file) is Some(source) {
             return *source
         }
         self.text.clear()
@@ -164,7 +164,7 @@ impl Symbols {
 
     /// The line of a panic: one datum, however many checks print it.
     fn line(self: &mut Self, key: LineKey, line: &Str) -> Id[Datum] {
-        if let datum = self.lines.get(&key) {
+        if self.lines.get(&key) is Some(datum) {
             return *datum
         }
         let datum = self.object.add_datum(line.as_bytes(), 1, DatumKind.ReadOnly)
@@ -174,7 +174,7 @@ impl Symbols {
 
     /// The text of a string literal: one datum, however many places name it.
     fn text(self: &mut Self, program: &Program, text: Id[Str]) -> Id[Datum] {
-        if let datum = self.texts.get(&text) {
+        if self.texts.get(&text) is Some(datum) {
             return *datum
         }
         let bytes = program.text(text).as_bytes()
@@ -185,7 +185,7 @@ impl Symbols {
 
     /// The bytes a `comptime` binding computed: one datum, however many places name it.
     fn global(self: &mut Self, program: &Program, global: Id[Global]) -> Id[Datum] {
-        if let datum = self.globals.get(&global) {
+        if self.globals.get(&global) is Some(datum) {
             return *datum
         }
         let (ty:, bytes:) = program.global(global)
@@ -200,7 +200,7 @@ impl Symbols {
     /// then four bytes a slot, each the distance from the table's start to the function it
     /// calls, which a call adds to the table's address. One datum, however many places make it.
     fn table(self: &mut Self, program: &Program, table: Id[VTable]) -> Id[Datum] {
-        if let datum = self.tables.get(&table) {
+        if self.tables.get(&table) is Some(datum) {
             return *datum
         }
         let instances = vtable_instances(program, table)
@@ -226,7 +226,7 @@ impl Symbols {
     /// `runtime_free`, takes a `*mut` to first: every byte zero as the program starts, the
     /// one state the library declares so. One datum, however many calls name it.
     fn heap_state(self: &mut Self, program: &Program, runtime: Id[Instance]) -> Id[Datum] {
-        if let datum = self.heap_state {
+        if self.heap_state is Some(datum) {
             return datum
         }
         let state = program.pointee(program.signature_types(runtime).params[0])
@@ -240,7 +240,7 @@ impl Symbols {
 
     /// The words `start_data` gives, every byte zero as the program starts.
     fn start_data(self: &mut Self) -> Id[Datum] {
-        if let datum = self.start_data {
+        if self.start_data is Some(datum) {
             return datum
         }
         let datum = self.zeros(8 * usize.from(START_WORDS), 8)

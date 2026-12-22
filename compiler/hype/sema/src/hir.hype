@@ -233,6 +233,10 @@ pub enum Expr {
     /// A number of one type as one of the type `to`, or whether it fits it.
     Convert(conversion: Conversion, value: Id[Expr], to: ConvertTy),
     Binary(op: BinOp, lhs: Id[Expr], rhs: Id[Expr]),
+    /// `scrutinee is pat`: whether the pattern matches, of a scrutinee as a `match`'s. What it
+    /// binds holds after an `&&` and in what its condition guards. `rest` matches what `pat` does
+    /// not, for what is taken apart to end by.
+    Is(scrutinee: Id[Expr], pat: Id[Pat], rest: Id[Pat]),
     /// `&&` and `||`: `rhs` is evaluated only where `lhs` does not decide.
     Logic(op: LogicOp, lhs: Id[Expr], rhs: Id[Expr]),
     /// `place = value`, or `place op= value` with an operator.
@@ -507,6 +511,11 @@ impl Hir {
                 children[1] = (label: "", child: Some(rhs))
                 out.append("${op}")
             },
+            Expr.Is(scrutinee:, pat:, ..) => {
+                pat_line = Some(pat)
+                children[0] = (label: "", child: Some(scrutinee))
+                out.append("Is")
+            },
             Expr.Logic(op:, lhs:, rhs:) => {
                 children[0] = (label: "", child: Some(lhs))
                 children[1] = (label: "", child: Some(rhs))
@@ -573,7 +582,7 @@ impl Hir {
             _ => self.tys[expr],
         }
         out.append(": ${ty_name(program, ty)}\n")
-        if let pat = pat_line {
+        if pat_line is Some(pat) {
             self.dump_pat(program, pat, "", depth + 1, out)
         }
         for item in self.lists.get(list) {
@@ -592,7 +601,7 @@ impl Hir {
             }
         }
         for (label:, child:) in &children {
-            if let child = child {
+            if child is Some(child) {
                 self.dump_expr(program, *child, *label, depth + 1, out)
             }
         }
@@ -664,7 +673,7 @@ impl Hir {
             },
         }
         out.append(": ${ty_name(program, ty)}\n")
-        if let pat = behind {
+        if behind is Some(pat) {
             self.dump_pat(program, pat, "", depth + 1, out)
         }
         for nth in 0..self.pat_lists.get(list).len() {

@@ -138,10 +138,7 @@ impl[M: MacroAssembler] Emitter[M] {
                 is_placed = true
                 self.assign(place, value, node)
             }
-            let is_goto = match block.terminator {
-                Terminator.Goto(..) => true,
-                _ => false,
-            }
+            let is_goto = block.terminator is Terminator.Goto(..)
             // A jump is no step of the program: it is of the one before, where one is.
             if !(is_placed && is_goto) {
                 self.row(block.node)
@@ -194,7 +191,7 @@ impl[M: MacroAssembler] Emitter[M] {
         let program = self.program
         let mir = self.mir
         self.asm.enter(self.frame.size)
-        if let result = self.frame.result {
+        if self.frame.result is Some(result) {
             let to = self.slot(result)
             self.asm.store(Width.X, self.parts.result_address, to)
         }
@@ -534,7 +531,7 @@ impl[M: MacroAssembler] Emitter[M] {
                 Scalar.Pointer
             },
             Rvalue.Len(of) => {
-                if let len = array_len(program, mir.place_ty(program, of)) {
+                if array_len(program, mir.place_ty(program, of)) is Some(len) {
                     self.asm.mov_imm(lhs, len)
                 } else {
                     self.place(of, self.parts.from).drop()
@@ -892,7 +889,7 @@ impl[M: MacroAssembler] Emitter[M] {
         }
         self.operand(args[0], self.parts.syscall_number).drop()
         self.asm.syscall()
-        if let run = run {
+        if run is Some(run) {
             let run = self.names.function(Item.Instance(run))
             self.asm.run_thread(run)
         }
@@ -938,10 +935,7 @@ impl[M: MacroAssembler] Emitter[M] {
         for nth in 0..args.len() {
             // A function of a table is given the first word of the reference to the `dyn`, or
             // of the `fn`: where its closure is, which it takes by reference or as its own copy.
-            let is_receiver = nth == 0 && match target {
-                Callable.Slot(..) => true,
-                _ => false,
-            }
+            let is_receiver = nth == 0 && target is Callable.Slot(..)
             self.pass(convention, self.buffers.arguments.args[nth], args[nth], is_receiver)
         }
 

@@ -1,5 +1,5 @@
 //! The forms of `DESIGN.md`'s Errors section: a value wrapped where a function returns an
-//! `Option` or a `Result`, `fail`, `?`, `else`, `catch` and `if let`. Each that takes a value
+//! `Option` or a `Result`, `fail`, `?`, `else` and `catch`. Each that takes a value
 //! apart is a `match` of the library's enum in `Hir`, as rustc lowers `?` to one in its HIR
 //! ([`MatchSource::TryDesugar`](https://doc.rust-lang.org/nightly/nightly-rustc/rustc_hir/hir/enum.MatchSource.html)),
 //! so no later stage knows them.
@@ -8,7 +8,7 @@ use hype_collections::IdList;
 use hype_syntax::{Mutability, NodeId, TokenId, TokenKind};
 
 use crate::check::pattern::{Bound, Part};
-use crate::check::{Checker, Expect, FieldsOf, Matched, Question};
+use crate::check::{Checker, Expect, FieldsOf, Question};
 use crate::hir::{BindingId, Borrow, Expr, ExprId, Pat, PatId};
 use crate::program::error::{ClosureExit, FallibleForm, LangUse, SemaError};
 use crate::program::lang::LangItem;
@@ -356,7 +356,7 @@ impl Checker<'_> {
             return None;
         };
         // What is behind a reference is left where it is.
-        if let (FallibleForm::Else | FallibleForm::IfLet, Some(error)) = (form, fallible.error)
+        if let (FallibleForm::Else, Some(error)) = (form, fallible.error)
             && part.lent.is_none()
         {
             let at = self.names.at(node);
@@ -492,84 +492,5 @@ impl Checker<'_> {
         };
         let args = [Arg::Ty(ret_error), Arg::Ty(error)];
         self.lang_call(from, &args, &[value], node)
-    }
-
-    /// `if let pattern = value { then } else { otherwise }`: `then` where `Some` or `Ok`
-    /// holds a value, which `pattern` matches whole, and `otherwise`, or nothing, where it
-    /// does not; a `Result`'s error is dropped.
-    pub(super) fn if_let(
-        &mut self,
-        pattern: NodeId,
-        value: NodeId,
-        then: NodeId,
-        otherwise: Option<NodeId>,
-        node: NodeId,
-        expect: Expect,
-    ) -> ExprId {
-        let scrutinee = self.place(value, Expect::None);
-        let ty = self.known(self.tys[scrutinee], value);
-        let (part, layers) = self.behind_references(Part::given(ty));
-        let form = FallibleForm::IfLet;
-        let Some(fallible) = self.fallible_of(part, form, value, node) else {
-            let (bound, scope) = (self.pat_bound.len(), self.names.locals_mark());
-            self.pattern_top(pattern, Part::given(self.error));
-            self.pat_bound.truncate(bound);
-            self.expr(then, Expect::Type(self.error));
-            self.names.leave(scope);
-            if let Some(otherwise) = otherwise {
-                self.expr(otherwise, Expect::Type(self.error));
-            }
-            return self.error_expr(node);
-        };
-        let bound = self.pat_bound.len();
-        let scope = self.names.locals_mark();
-        let part = Part {
-            ty: fallible.value,
-            ..part
-        };
-        let held = self.pattern_top(pattern, part);
-        self.matched.push(Matched::Pat(held));
-        let present = self.variant_pat(fallible, PRESENT, Some(held), node);
-        let present = self.through_layers(present, &layers, node);
-        let then_expect = match otherwise {
-            Some(_) => expect,
-            // With no `else` there is no value where nothing is held.
-            None => Expect::Discard,
-        };
-        let then = self.expr(then, then_expect);
-        self.names.leave(scope);
-        let then_ty = self.ty(then);
-        let wild = fallible
-            .error
-            .map(|error| self.push_pat(Pat::Wild, error, node));
-        let absent = self.variant_pat(fallible, ABSENT, wild, node);
-        let absent = self.through_layers(absent, &layers, node);
-        let (otherwise, ty) = match otherwise {
-            Some(otherwise) => self.otherwise(then, otherwise, expect),
-            None => (self.constant(Value::Unit, self.unit, node), self.unit),
-        };
-        let scrutinee = self.scrutinee(scrutinee, &[present, absent], bound);
-        self.pat_bound.truncate(bound);
-        let present = self.push(
-            Expr::Arm {
-                pat: present,
-                value: then,
-            },
-            then_ty,
-            node,
-        );
-        let otherwise_ty = self.ty(otherwise);
-        let absent = self.push(
-            Expr::Arm {
-                pat: absent,
-                value: otherwise,
-            },
-            otherwise_ty,
-            node,
-        );
-        let mark = self.stack.len();
-        self.stack.extend([present, absent]);
-        let arms = self.take_list(mark);
-        self.push(Expr::Match { scrutinee, arms }, ty, node)
     }
 }

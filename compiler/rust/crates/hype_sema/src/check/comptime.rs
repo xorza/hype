@@ -281,9 +281,6 @@ impl Checker<'_> {
     /// Whether `condition`, of a `comptime if` that starts at `node`, holds as the program is
     /// compiled.
     fn picks(&mut self, condition: NodeId, node: NodeId) -> Result<bool, Reported> {
-        if let Node::LetCondition { .. } = self.names.node(condition) {
-            return Err(self.names.unsupported(condition));
-        }
         let keyword = self.names.symbol(self.names.first_token(node));
         let owner = self.function.expect("a body is being checked");
         let def = self.names.program.push_comptime(owner, keyword, node);

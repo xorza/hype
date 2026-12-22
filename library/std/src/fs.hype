@@ -127,7 +127,7 @@ pub fn make_folders(folder: &Str) -> Result[(), IoError]
     }
     mut made = Fs.make_folder(folder)
     if made == Err(IoError.NotFound) {
-        if let above = path.parent(folder) {
+        if path.parent(folder) is Some(above) {
             make_folders(above)?
             made = Fs.make_folder(folder)
         }

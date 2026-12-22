@@ -131,14 +131,7 @@ pub fn tuple_value(
         Some(ty) => Some(checker.resolved(ty)),
         None => None,
     } {
-        Some(ty) => if match checker.kind(ty) {
-            TyKind.Tuple(..) => true,
-            _ => false,
-        } {
-            Some(ty)
-        } else {
-            None
-        },
+        Some(ty) => if checker.kind(ty) is TyKind.Tuple(..) { Some(ty) } else { None },
         _ => None,
     }
     let mark = checker.stack.len()
@@ -381,7 +374,7 @@ fn field_found(checker: &mut Checker, of: FieldsOf, name: FieldName) -> Result[u
             (found:, owner: FieldsOwner.Ty(ty))
         },
     }
-    if let found = found {
+    if found is Some(found) {
         return found
     }
     Err(checker.names.error(SemaError.NoField(of: owner, name: symbol, at:)))
@@ -414,7 +407,8 @@ pub fn field_visible_ty(
 fn field_index(checker: &mut Checker, owner: Id[Def], name: FieldName) -> Result[usize, Reported] {
     adts.struct_fields(&mut checker.names, owner)?.drop()
     let FieldName(symbol:, at:, ..) = name
-    if let field = checker.names.program.field_indices.get(&MemberKey(def: owner, name: symbol)) {
+    if checker.names.program.field_indices.get(&MemberKey(def: owner, name: symbol)) is
+            Some(field) {
         return *field
     }
     let of = FieldsOwner.Def(owner)
@@ -541,7 +535,7 @@ fn inits(
     if is_unrolled {
         return named_inits(checker, of, args, node)
     }
-    if let ty = positional_field(checker, of) {
+    if positional_field(checker, of) is Some(ty) {
         let arg = positional_arg(checker, args, node) else {
             arguments_alone(checker, args)
             return (inits: no_ids(), is_known: false)
@@ -568,14 +562,12 @@ fn named_inits(
     let mark = checker.stack.len()
     let is_named = init_list(checker, of, set_mark, args).is_ok()
     // A value that does not say which field it is leaves those left out unknown.
-    if let field_count = field_count {
-        if is_named {
-            for field in 0..field_count {
-                if !checker.set_fields[set_mark + field] {
-                    let name = field_symbol(checker, of, field)
-                    let at = checker.names.at(node)
-                    checker.names.error(SemaError.MissingField(name:, at:)).drop()
-                }
+    if field_count is Some(field_count) && is_named {
+        for field in 0..field_count {
+            if !checker.set_fields[set_mark + field] {
+                let name = field_symbol(checker, of, field)
+                let at = checker.names.at(node)
+                checker.names.error(SemaError.MissingField(name:, at:)).drop()
             }
         }
     }

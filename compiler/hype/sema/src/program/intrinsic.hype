@@ -293,28 +293,26 @@ impl Intrinsic {
     /// Whether a call of it stays a call: of `assert_eq_at` for `assert_eq`, and else one the
     /// interpreter and the backend each answer in their own way. The others are lowered to what they compute where they are called.
     pub fn is_call(self: Self) -> bool {
-        match self {
+        self is
             Intrinsic.Syscall |
-            Intrinsic.AtomicLoad |
-            Intrinsic.AtomicStore |
-            Intrinsic.AtomicCompareSwap |
-            Intrinsic.Lock |
-            Intrinsic.Unlock |
-            Intrinsic.StartThread |
-            Intrinsic.Clone |
-            Intrinsic.CloneChild |
-            Intrinsic.ThreadEntry |
-            Intrinsic.HeapAlloc |
-            Intrinsic.HeapFree |
-            Intrinsic.StartData |
-            Intrinsic.AssertEq |
-            Intrinsic.AssertNe |
-            Intrinsic.AssertLt |
-            Intrinsic.AssertLe |
-            Intrinsic.AssertGt |
-            Intrinsic.AssertGe |
-            Intrinsic.PanicText => true,
-            _ => false,
-        }
+                Intrinsic.AtomicLoad |
+                Intrinsic.AtomicStore |
+                Intrinsic.AtomicCompareSwap |
+                Intrinsic.Lock |
+                Intrinsic.Unlock |
+                Intrinsic.StartThread |
+                Intrinsic.Clone |
+                Intrinsic.CloneChild |
+                Intrinsic.ThreadEntry |
+                Intrinsic.HeapAlloc |
+                Intrinsic.HeapFree |
+                Intrinsic.StartData |
+                Intrinsic.AssertEq |
+                Intrinsic.AssertNe |
+                Intrinsic.AssertLt |
+                Intrinsic.AssertLe |
+                Intrinsic.AssertGt |
+                Intrinsic.AssertGe |
+                Intrinsic.PanicText
     }
 }

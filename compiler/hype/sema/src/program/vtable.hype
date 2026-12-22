@@ -107,10 +107,7 @@ pub fn dyn_slots(program: &mut Program, dyn_ty: DynTy) -> Vec[(def: Id[Def], arg
             let is_own_generic = program.generics[*item].len() != program.generics[held.def].len()
             let takes_reference = signature.has_receiver &&
                 !is_own_generic &&
-                (match program.types[program.ty_lists.get(signature.params)[0]] {
-                    TyKind.Ref(..) => true,
-                    _ => false,
-                })
+                program.types[program.ty_lists.get(signature.params)[0]] is TyKind.Ref(..)
             if takes_reference {
                 slots.push((def: *item, args: held.args))
             }
@@ -123,7 +120,7 @@ pub fn dyn_slots(program: &mut Program, dyn_ty: DynTy) -> Vec[(def: Id[Def], arg
 /// cannot hold, and why, as Rust's dyn compatibility rules say: one that takes `self` by
 /// value is not called through a `dyn`, and is no obstacle.
 pub fn dyn_refusal(program: &mut Program, dyn_ty: DynTy) -> Option[(def: Id[Def], why: DynWhy)] {
-    if let found = program.dyn_refusals.get(&dyn_ty.def) {
+    if program.dyn_refusals.get(&dyn_ty.def) is Some(found) {
         return *found
     }
     let found = find_dyn_refusal(program, dyn_ty)
@@ -142,7 +139,7 @@ fn find_dyn_refusal(program: &mut Program, dyn_ty: DynTy) -> Option[(def: Id[Def
                 Lazy.Done(Ok(signature)) => signature,
                 _ => { continue },
             }
-            if let why = dyn_why(program, key.def, *item, signature) {
+            if dyn_why(program, key.def, *item, signature) is Some(why) {
                 return Some((def: *item, why:))
             }
         }

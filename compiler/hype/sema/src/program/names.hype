@@ -272,11 +272,8 @@ impl Show for ItemName {
         }
         out.put(symbols.text(program.defs[self.def].name))
         // The body of one instance alone, and the fields of one type.
-        if (match program.defs[self.def].kind {
-            DefKind.Fn | DefKind.Struct => true,
-            _ => false,
-        }) {
-            if let Instance(args:, ..) = specialized(program, self.def) {
+        if program.defs[self.def].kind is DefKind.Fn | DefKind.Struct {
+            if specialized(program, self.def) is Some(Instance(args:, ..)) {
                 ArgsText(program:, args: program.args.get(args), naming:).show(out)
             }
         }

@@ -29,10 +29,7 @@ pub fn generics(resolver: &mut Resolver) {
         resolver.enter(module)
         let start = resolver.program.generic_params.len()
         // A derived impl's are its type's, which are read below.
-        if !(match of {
-            ImplOf.Trait(derived: Some(_), ..) => true,
-            _ => false,
-        }) {
+        if !(of is ImplOf.Trait(derived: Some(_), ..)) {
             let generics = match resolver.node(node) {
                 Node.Impl(generics:, ..) => generics,
                 _ => { panic("a written block's node is its `impl`") },
@@ -178,7 +175,7 @@ fn generic_list(resolver: &mut Resolver, list: NodeList, start: usize, defaults:
             }
         }
         if resolver.declarable(name).is_ok() {
-            if let first = first {
+            if first is Some(first) {
                 let first = match resolver.node(first) {
                     Node.TypeParam(name: first, ..) | Node.ValueParam(name: first, ..) => first,
                     _ => { panic("a generic parameter's node is its declaration") },

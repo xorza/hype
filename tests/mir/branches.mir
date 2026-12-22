@@ -6,16 +6,18 @@ main.max
 bb0:
     StorageLive(_3)
     _3 = Gt(_1, _2)
-    switch _3 [0: bb2, else: bb1]
+    switch _3 [0: bb1, else: bb2]
 bb1:
     StorageDead(_3)
-    _0 = _1
     goto bb3
 bb2:
     StorageDead(_3)
-    _0 = _2
-    goto bb3
+    _0 = _1
+    goto bb4
 bb3:
+    _0 = _2
+    goto bb4
+bb4:
     return
 main.clamp
     _0: i64
@@ -24,13 +26,13 @@ main.clamp
 bb0:
     StorageLive(_2)
     _2 = Lt(_1, 0_i64)
-    switch _2 [0: bb2, else: bb1]
+    switch _2 [0: bb1, else: bb2]
 bb1:
     StorageDead(_2)
-    _1 = 0_i64
     goto bb3
 bb2:
     StorageDead(_2)
+    _1 = 0_i64
     goto bb3
 bb3:
     _0 = _1
@@ -76,24 +78,26 @@ main.early
 bb0:
     StorageLive(_2)
     _2 = Eq(_1, 0_i64)
-    switch _2 [0: bb2, else: bb1]
+    switch _2 [0: bb1, else: bb2]
 bb1:
+    StorageDead(_2)
+    goto bb3
+bb2:
     StorageDead(_2)
     _0 = 1_i64
     return
-bb2:
-    StorageDead(_2)
-    goto bb3
 bb3:
     StorageLive(_3)
     _3 = Eq(_1, 1_i64)
-    switch _3 [0: bb5, else: bb4]
+    switch _3 [0: bb4, else: bb5]
 bb4:
+    StorageDead(_3)
+    goto bb6
+bb5:
     StorageDead(_3)
     _0 = 2_i64
     return
-bb5:
-    StorageDead(_3)
+bb6:
     _0 = 3_i64
     return
 main.main
@@ -122,14 +126,14 @@ bb3:
 bb4:
     _4 = call main.both(true, _5) -> bb5
 bb5:
-    switch _4 [0: bb7, else: bb6]
+    switch _4 [0: bb6, else: bb7]
 bb6:
     StorageDead(_5)
     StorageDead(_4)
-    return
+    goto bb8
 bb7:
     StorageDead(_5)
     StorageDead(_4)
-    goto bb8
+    return
 bb8:
     return

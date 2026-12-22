@@ -74,6 +74,7 @@ const KEYWORDS = [
   "if",
   "impl",
   "in",
+  "is",
   "let",
   "loop",
   "match",
@@ -300,7 +301,7 @@ module.exports = grammar({
     _member_if: ($) =>
       seq(
         "if",
-        field("condition", choice($._operand, $.let_condition)),
+        field("condition", $._operand),
         field("then", $.members),
         optional(seq("else", field("otherwise", choice(alias($._member_if, $.if), $.members)))),
       ),
@@ -418,7 +419,7 @@ module.exports = grammar({
     _handled: ($) => choice($._operand, $.else, $.catch),
 
     // `Parser::ty` and `Parser::head`: no assignment, no `else` and no `catch`.
-    _operand: ($) => choice($.binary, $._prefixed),
+    _operand: ($) => choice($.binary, $.is, $._prefixed),
 
     _prefixed: ($) => choice($.unary, $.dyn, $._postfix),
 
@@ -487,6 +488,12 @@ module.exports = grammar({
             seq(field("lhs", $._operand), field("op", op), field("rhs", $._operand)),
           ),
         ),
+      ),
+
+    is: ($) =>
+      prec.left(
+        POWER.COMPARISON,
+        seq(field("value", $._operand), "is", field("pattern", $._operand)),
       ),
 
     // Where the lexer has one `&&`, the grammar reads two `&`: no rule takes `&&` at the start
@@ -558,7 +565,7 @@ module.exports = grammar({
     _field_if: ($) =>
       seq(
         "if",
-        field("condition", choice($._operand, $.let_condition)),
+        field("condition", $._operand),
         field("then", $.fields),
         optional(seq("else", field("otherwise", choice(alias($._field_if, $.if), $.fields)))),
       ),
@@ -602,14 +609,11 @@ module.exports = grammar({
       prec.right(
         seq(
           "if",
-          field("condition", choice($._operand, $.let_condition)),
+          field("condition", $._operand),
           field("then", $.block),
           optional(seq("else", field("otherwise", choice($.if, $.block)))),
         ),
       ),
-
-    let_condition: ($) =>
-      seq("let", field("pattern", $._operand), "=", field("value", $._operand)),
 
     match: ($) =>
       seq(
@@ -630,7 +634,7 @@ module.exports = grammar({
     _arm_if: ($) =>
       seq(
         "if",
-        field("condition", choice($._operand, $.let_condition)),
+        field("condition", $._operand),
         field("then", $.arms),
         optional(seq("else", field("otherwise", choice(alias($._arm_if, $.if), $.arms)))),
       ),

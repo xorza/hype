@@ -91,7 +91,7 @@ fn derive_run(f: &mut Formatter, run: Vec[Derive]) {
     mut joined: Option[usize] = None
     for derive in run.move() {
         if !derive.is_alone() {
-            if let at = joined {
+            if joined is Some(at) {
                 lines[at].traits.push_all(derive.traits.as_slice())
                 continue
             }

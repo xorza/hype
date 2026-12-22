@@ -1,0 +1,24 @@
+struct Loud { n: i64 }
+trait Destroy { fn destroy(self: &mut Self) }
+enum Held { Full(loud: Loud, n: i64), Bare(n: i64), Empty }
+fn make(n: i64) -> Held { Held.Empty }
+
+// Each way out ends what the tests before it hold.
+fn chain(a: i64) -> i64 {
+    if make(a) is Held.Full(loud:, n:) && n > 0 && make(n) is Held.Bare(1 | 2) { loud.n } else { a }
+}
+
+// As a value, and in a loop, whose `continue` and `break` end what is bound.
+fn value(h: Held) -> bool { h is Held.Bare(n) && n > 1 }
+fn turns(a: i64) {
+    while make(a) is Held.Full(loud:, ..) {
+        if loud.n == 1 { continue }
+        if loud.n == 2 { break }
+    }
+}
+
+fn main() {
+    chain(1).drop()
+    value(Held.Empty).drop()
+    turns(1)
+}

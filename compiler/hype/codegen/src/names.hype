@@ -142,7 +142,7 @@ impl Names {
         callee: Id[Instance],
         system: System,
     ) -> Result[NamedCallee, CodegenError] {
-        if let intrinsic = program.intrinsic_of(callee) {
+        if program.intrinsic_of(callee) is Some(intrinsic) {
             let runtime = runtime(program, callee, intrinsic)?
             // The heap's functions are given the runtime's block too.
             let item = match intrinsic {

@@ -82,7 +82,7 @@ fn at(xs: &[i64], n: usize) -> Option[&i64] {
 
 // 1 and 0, whether halves are there; 3 and -1, each or a default; 1 and 0, whether a
 // number checks; 5 and 7, each or a default; 2 and 9, a quarter or none; 20, -1 and 101,
-// a value or the code of its error; 8 and 4, `else` and `if let`.
+// a value or the code of its error; 8 and 4, `else` and `is`.
 fn main()
         uses impl Out {
     say_bool(half(6).is_some())
@@ -99,7 +99,7 @@ fn main()
     say(outcome(-3))
     say(outcome(101))
     say(half(16) else 0)
-    if let n = half(8) {
+    if half(8) is Some(n) {
         say(n)
     } else {
         say(0)

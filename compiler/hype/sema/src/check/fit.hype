@@ -66,11 +66,7 @@ pub fn given(checker: &mut Checker, expr: Id[Expr], expect: Expect, lend: Borrow
         _ => { },
     }
     let reach = reach else { return expr }
-    if reach == Reach.Owned &&
-            (match expect {
-                Expect.Returned(..) => true,
-                _ => false,
-            }) {
+    if reach == Reach.Owned && expect is Expect.Returned(..) {
         return taken(checker, expr)
     }
     if is_copy(checker.names.program, ty, checker.names.env()) {
@@ -201,10 +197,7 @@ pub fn settle_asked(checker: &mut Checker) {
                 continue
             },
             Question.Captured => if is_must_close { SemaError.Unsupported(at) } else { continue },
-            Question.Discarded => if !(match checker.kind(ty) {
-                TyKind.Unit | TyKind.NeverTy => true,
-                _ => false,
-            }) {
+            Question.Discarded => if !(checker.kind(ty) is TyKind.Unit | TyKind.NeverTy) {
                 discarded(checker, ty, at)
             } else {
                 continue
@@ -235,7 +228,7 @@ pub fn held_to(checker: &mut Checker, expr: Id[Expr], expect: Expect) -> Id[Expr
             let expected = checker.resolved(expected)
             match expect {
                 Expect.Returned(..) => {
-                    if let wrapped = wrapped(checker, expr, found, expected) {
+                    if wrapped(checker, expr, found, expected) is Some(wrapped) {
                         return wrapped
                     }
                 },
@@ -433,7 +426,7 @@ pub fn dyn_made(checker: &mut Checker, dyn_ty: DynTy, at: Location) {
     })
     if !is_plain {
         checker.names.error(SemaError.Unsupported(at)).drop()
-    } else if let (def: function, why:) = dyn_refusal(program, dyn_ty) {
+    } else if dyn_refusal(program, dyn_ty) is Some((def: function, why:)) {
         checker.names
             .error(SemaError.NotDynCompatible(dyn_def: dyn_ty.def, function:, why:, at:))
             .drop()
@@ -474,27 +467,19 @@ pub fn is_same(checker: &mut Checker, found: Id[TyKind], expected: Id[TyKind]) -
     }
     let found_var = var_of(checker.kind(found))
     let expected_var = var_of(checker.kind(expected))
-    if let var = found_var {
-        if var.kind == VarKind.Any {
-            return bind_any(checker, var.index, found, expected)
-        }
+    if found_var is Some(var) && var.kind == VarKind.Any {
+        return bind_any(checker, var.index, found, expected)
     }
-    if let var = expected_var {
-        if var.kind == VarKind.Any {
-            return bind_any(checker, var.index, expected, found)
-        }
+    if expected_var is Some(var) && var.kind == VarKind.Any {
+        return bind_any(checker, var.index, expected, found)
     }
-    if let var = found_var {
-        if stands_for(var.kind, checker.kind(expected)) {
-            checker.infer.bind(var, expected)
-            return true
-        }
+    if found_var is Some(var) && stands_for(var.kind, checker.kind(expected)) {
+        checker.infer.bind(var, expected)
+        return true
     }
-    if let var = expected_var {
-        if stands_for(var.kind, checker.kind(found)) {
-            checker.infer.bind(var, found)
-            return true
-        }
+    if expected_var is Some(var) && stands_for(var.kind, checker.kind(found)) {
+        checker.infer.bind(var, found)
+        return true
     }
     match (left: checker.kind(found), kind: checker.kind(expected)) {
         (

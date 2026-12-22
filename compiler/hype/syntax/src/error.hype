@@ -90,6 +90,8 @@ pub enum SyntaxErrorKind {
     ItemInBody,
     /// `a < b < c`: comparisons do not chain.
     ChainedComparison,
+    /// A `let` where a condition starts.
+    LetCondition,
     /// The fields of a variant in braces, at the `{`.
     VariantInBraces,
     /// Brackets, blocks and operators nested past the parser's bound, or a chain of operators
@@ -177,6 +179,8 @@ impl SyntaxErrorKind {
             SyntaxErrorKind.ItemInBody => "an item cannot stand inside a body",
             SyntaxErrorKind.VariantInBraces =>
                 "the fields of a variant stand in parentheses, as `Circle(r: f32)`",
+            SyntaxErrorKind.LetCondition =>
+                "a condition tests a pattern by `is`, as `if find(id) is Some(p)`",
             SyntaxErrorKind.ChainedComparison =>
                 "comparisons do not chain: put one of them in parentheses",
             SyntaxErrorKind.TooDeep => {

@@ -47,7 +47,7 @@ impl Format {
             rest = &rest[digit_count(rest)..rest.len()]
         }
         mut precision: Option[u16] = None
-        if let digits = rest.strip_prefix('.') {
+        if rest.strip_prefix('.') is Some(digits) {
             precision = Some(count_of(digits)?)
             rest = &digits[digit_count(digits)..digits.len()]
         }
@@ -171,17 +171,9 @@ fn substitution(
     }
     let unfit = if format.width.is_some() && kind == PieceKind.Value {
         Some(FormatPart.Width)
-    } else if format.precision.is_some() &&
-            !(match kind {
-                PieceKind.F32 | PieceKind.F64 => true,
-                _ => false,
-            }) {
+    } else if format.precision.is_some() && !(kind is PieceKind.F32 | PieceKind.F64) {
         Some(FormatPart.Precision)
-    } else if format.is_hex &&
-            !(match kind {
-                PieceKind.Signed | PieceKind.Unsigned => true,
-                _ => false,
-            }) {
+    } else if format.is_hex && !(kind is PieceKind.Signed | PieceKind.Unsigned) {
         Some(FormatPart.Hex)
     } else {
         None
@@ -231,7 +223,7 @@ fn substitution(
         value = borrowed(checker, value)
     }
     let width = format_count(checker, format.width.unwrap_or(0), node)
-    if let precision = format.precision {
+    if format.precision is Some(precision) {
         let value = convert(checker, Conversion.Exact, value, NumberType.Float(FloatType.F64), node)
         let precision = format_count(checker, precision, node)
         return piece(checker, PieceKind.Fixed, &[value, width, precision], node)
@@ -255,7 +247,7 @@ fn substitution(
             _ => { },
         }
     }
-    if let number = kind.number(&checker.names.program.lang_shapes) {
+    if kind.number(&checker.names.program.lang_shapes) is Some(number) {
         value = convert(checker, Conversion.Exact, value, number, node)
     }
     Ok(piece(checker, kind, &[value, width], node))

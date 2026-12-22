@@ -149,7 +149,7 @@ pub fn reach_instances(
                 continue
             }
             let start = program.vtable_slots.len()
-            if let def = drop_in_place(program) {
+            if drop_in_place(program) is Some(def) {
                 let args = program.args.intern(&[Arg.Ty(*ty)])
                 let instance = reached_by(program, Instance(def:, args:), caller, *node)
                 program.vtable_slots.push(instance)
@@ -203,7 +203,7 @@ pub fn reach_instances(
                 continue
             }
             let intrinsic = program.intrinsic_of(instance)
-            if let intrinsic = intrinsic {
+            if intrinsic is Some(intrinsic) {
                 let runtime = match run_by {
                     RunBy.Compiler => None,
                     RunBy.Executable => intrinsic.runtime(),
@@ -212,7 +212,7 @@ pub fn reach_instances(
                     Some(item) => program.lang.get(item),
                     None => None,
                 }
-                if let runtime = runtime {
+                if runtime is Some(runtime) {
                     let called = Instance(def: runtime, args: NO_ARGS)
                     let runtime = reached_by(program, called, caller, node)
                     // One with an error has no body, and is reported.

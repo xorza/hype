@@ -103,10 +103,10 @@ fn read_signature(resolver: &mut Resolver, def: Id[Def]) -> Result[Signature, Re
             is_intrinsic = true
             continue
         }
-        if let hint = hint(resolver.program, file, marker) {
+        if hint(resolver.program, file, marker) is Some(hint) {
             if body.is_none() {
                 refuse_marker(resolver, marker)
-            } else if let (node: first, ..) = {
+            } else if {
                 mut found = None
                 for item in &hints {
                     let (hint: of, ..) = item
@@ -116,7 +116,8 @@ fn read_signature(resolver: &mut Resolver, def: Id[Def]) -> Result[Signature, Re
                     }
                 }
                 found
-            } {
+            } is
+                    Some((node: first, ..)) {
                 let at = resolver.at(marker)
                 let first = resolver.at(*first)
                 resolver.error(SemaError.WrittenTwice(at:, first:)).drop()
@@ -131,7 +132,7 @@ fn read_signature(resolver: &mut Resolver, def: Id[Def]) -> Result[Signature, Re
                 written_generic_count(resolver.program, def) == 0
             if !is_plain {
                 refuse_marker(resolver, marker)
-            } else if let first = test {
+            } else if test is Some(first) {
                 let at = resolver.at(marker)
                 let first = resolver.at(first)
                 resolver.error(SemaError.WrittenTwice(at:, first:)).drop()
@@ -219,11 +220,7 @@ fn read_signature(resolver: &mut Resolver, def: Id[Def]) -> Result[Signature, Re
         result_from:,
         given: NO_GIVEN,
     )
-    if operation_of.is_some() &&
-            (match function.parent {
-                Parent.Trait(..) => true,
-                _ => false,
-            }) {
+    if operation_of.is_some() && function.parent is Parent.Trait(..) {
         operation_form(resolver, def, signature)
     }
     if is_intrinsic {
@@ -307,10 +304,7 @@ pub fn intrinsic(
                 (self_ty: TyKind.Ptr(mutability:, ..), ret: TyKind.Ptr(mutability: to, pointee:)) =>
                     {
                         mutability == to &&
-                            (match program.types[pointee] {
-                                TyKind.Param(ParamTy(index: 1, ..)) => true,
-                                _ => false,
-                            })
+                            program.types[pointee] is TyKind.Param(ParamTy(index: 1, ..))
                     },
                 _ => false,
             }
@@ -433,12 +427,8 @@ pub fn intrinsic(
         },
         (intrinsic: Intrinsic.FromAddress, self_ty: None) => {
             let is_pointer = match program.types[ret] {
-                TyKind.Ptr(mutability: Mutability.Mutable, pointee:) => match program.types[
-                    pointee,
-                ] {
-                    TyKind.Param(ParamTy(index: 0, ..)) => true,
-                    _ => false,
-                },
+                TyKind.Ptr(mutability: Mutability.Mutable, pointee:) => program.types[pointee] is
+                    TyKind.Param(ParamTy(index: 0, ..)),
                 _ => false,
             }
             generics.len() == 1 &&
@@ -542,10 +532,7 @@ pub fn intrinsic(
                 is_plain_ty(generics, 0) &&
                 params.len() == 2 &&
                 params[0] == params[1] &&
-                (match program.types[params[0]] {
-                    TyKind.Param(ParamTy(index: 0, ..)) => true,
-                    _ => false,
-                }) &&
+                program.types[params[0]] is TyKind.Param(ParamTy(index: 0, ..)) &&
                 program.types[ret] == TyKind.Unit &&
                 safety == Safety.Safe
         },
@@ -600,10 +587,7 @@ fn result_from(
     mut sources = Vec.new(resolver.program.heap)
     if region_count(program, ret) > 0 {
         let params = program.ty_lists.get(params)
-        let is_reference = match program.types[params[0]] {
-            TyKind.Ref(..) => true,
-            _ => false,
-        }
+        let is_reference = program.types[params[0]] is TyKind.Ref(..)
         let region = match owner {
             SelfOf.Ty(Owner.Adt(def)) => program.adt_regions.get(&def),
             SelfOf.Ty(
@@ -649,15 +633,9 @@ fn is_plain_ty(generics: &[GenericParam], nth: usize) -> bool {
     if nth >= generics.len() {
         return false
     }
-    match generics[nth].kind {
-        GenericKind.Ty(default: None, ..) => true,
-        _ => false,
-    }
+    generics[nth].kind is GenericKind.Ty(default: None, ..)
 }
 
 fn is_param(program: &Program, ty: Id[TyKind]) -> bool {
-    match program.types[ty] {
-        TyKind.Param(..) => true,
-        _ => false,
-    }
+    program.types[ty] is TyKind.Param(..)
 }

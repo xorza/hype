@@ -49,7 +49,7 @@ pub fn reflected(resolver: &mut Resolver, node: NodeId) -> Option[Result[Reflect
                 Some(_) => return None,
                 None => { },
             }
-            let ty = if let (nth:, param:) = resolver.generic_named(symbol) {
+            let ty = if resolver.generic_named(symbol) is Some((nth:, param:)) {
                 match param.kind {
                     GenericKind.Ty(..) => { },
                     _ => { return None },
@@ -95,10 +95,7 @@ pub fn reflected_ty(resolver: &mut Resolver, node: NodeId) -> Option[Result[Id[T
     }
     let symbol = resolver.symbol(resolver.first_token(root))
     if (resolver.node(root) != Node.Name ||
-        !(match resolver.local(symbol) {
-            Some(Local.Reflected(..)) => true,
-            _ => false,
-        })) {
+        !(resolver.local(symbol) is Some(Local.Reflected(..)))) {
         return None
     }
     Some(match reflected(resolver, node)? {
@@ -134,12 +131,7 @@ fn read_of(resolver: &mut Resolver, of: Reflected, name: TokenId) -> Result[Refl
                 "variants" => Some(Reflected.Variants(ty)),
                 "is_copy" => Some(Reflected.Bool(is_copy(resolver.program, ty, resolver.env()))),
                 "is_enum" => Some(Reflected.Bool(is_enum(resolver.program, ty))),
-                "is_number" => Some(
-                    Reflected.Bool(match kind {
-                        TyKind.Int(..) | TyKind.Float(..) => true,
-                        _ => false,
-                    }),
-                ),
+                "is_number" => Some(Reflected.Bool(kind is TyKind.Int(..) | TyKind.Float(..))),
                 _ => None,
             }
             (what: Reflecting.Ty, found:)

@@ -346,7 +346,7 @@ SOURCE_EXPECTATIONS = r"""
 (wildcard) @p08.variable.language.wildcard
 [(true) (false)] @p08.constant.language.boolean
 [(break) (continue)] @p08.keyword.control
-["await" "catch" "else" "fail" "for" "if" "in" "loop" "match" "return" "while"] @p08.keyword.control
+["await" "catch" "else" "fail" "for" "if" "in" "is" "loop" "match" "return" "while"] @p08.keyword.control
 "fn" @p08.storage.type.function
 ["struct" "enum" "trait" "effect" "impl"] @p08.storage.type
 ["let" "mut" "comptime" "pub" "async" "extern" "unsafe" "move" "dyn"] @p08.storage.modifier

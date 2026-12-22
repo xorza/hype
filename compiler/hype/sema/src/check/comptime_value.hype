@@ -273,10 +273,6 @@ pub fn picked(
 /// Whether `condition`, of a `comptime if` that starts at `node`, holds as the program is
 /// compiled.
 fn picks(checker: &mut Checker, condition: NodeId, node: NodeId) -> Result[bool, Reported] {
-    match checker.names.node(condition) {
-        Node.LetCondition(..) => { fail checker.names.unsupported(condition) },
-        _ => { },
-    }
     let keyword = checker.names.symbol(checker.names.first_token(node))
     let owner = checker.function else { panic("a body is being checked") }
     let def = checker.names.program.push_comptime(owner, keyword, node)
@@ -286,7 +282,7 @@ fn picks(checker: &mut Checker, condition: NodeId, node: NodeId) -> Result[bool,
 
 /// What a run wrote as text: a byte that is a part of no character as U+FFFD.
 fn readable(heap: Heap, bytes: &[u8]) -> String {
-    if let text = Str.from_bytes(bytes) {
+    if Str.from_bytes(bytes) is Some(text) {
         return String.from(heap, text)
     }
     mut whole = String.new(heap)

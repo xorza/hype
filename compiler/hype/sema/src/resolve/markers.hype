@@ -17,7 +17,7 @@ use syntax.node.{Node, NodeId}
 /// one of the compiler's.
 pub fn refuse_marker(resolver: &mut Resolver, attribute: NodeId) {
     let file = resolver.program.modules[resolver.module].file
-    if let error = misplaced_marker(resolver.program, file, attribute) {
+    if misplaced_marker(resolver.program, file, attribute) is Some(error) {
         resolver.error(error).drop()
     } else {
         resolver.unsupported(attribute).drop()
@@ -66,7 +66,7 @@ pub fn own_marker(
     let start = resolver.program.markers.len()
     resolver.program.markers.push(marker)
     let file = resolver.program.def_file(owner)
-    if let run = resolver.program.marker_runs.get_mut(&NodeKey(file:, node: of)) {
+    if resolver.program.marker_runs.get_mut(&NodeKey(file:, node: of)) is Some(run) {
         assert_eq(run.end(), start)
         *run = Run.new(run.start(), start + 1)
     } else {

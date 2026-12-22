@@ -430,8 +430,8 @@ nodes! {
     Block { statements: NodeList },
     Unsafe { body: NodeId },
     If { condition: NodeId, then: NodeId, otherwise: Option<NodeId> },
-    /// `let p = value`, as the condition of an `if`.
-    LetCondition { pattern: NodeId, value: NodeId },
+    /// `value is pattern`
+    Is { value: NodeId, pattern: NodeId },
     Match { scrutinee: NodeId, arms: NodeList },
     Arm { pattern: NodeId, value: NodeId },
     While { condition: NodeId, body: NodeId },

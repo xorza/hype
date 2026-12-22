@@ -255,7 +255,7 @@ impl Borrowck {
                     Rvalue.Use(operand) |
                     Rvalue.Unsize(operand) |
                     Rvalue.Offset(pointer: operand, ..) => {
-                        if let (ty:, regions: value) = self.operand(operand) {
+                        if self.operand(operand) is Some((ty:, regions: value)) {
                             self.regions.relate(program, ty, value, dest, Variance.Covariant, at)
                         }
                     },
@@ -266,12 +266,9 @@ impl Borrowck {
                     // A `fn` has a region of its own for its closure's, which those outlive
                     // with the reference.
                     Rvalue.Erase(operand:, ..) => {
-                        if let (ty:, regions: value) = self.operand(operand) {
+                        if self.operand(operand) is Some((ty:, regions: value)) {
                             self.hide(heap, ty, dest, at)
-                            let is_lent = match program.types[ty] {
-                                TyKind.Ref(..) => true,
-                                _ => false,
-                            }
+                            let is_lent = program.types[ty] is TyKind.Ref(..)
                             // What the closure gives at each call it holds by reference: that
                             // outlives a reference to the closure, and not the other way.
                             let given = if is_lent { 2 } else { dest.len() }
@@ -349,7 +346,7 @@ impl Borrowck {
                     // or the pointer it is made of, as Rust's `*const T` is covariant in `T`
                     // and `*mut T` invariant.
                     Rvalue.Pointer(operand) => {
-                        if let (ty:, regions: value) = self.operand(operand) {
+                        if self.operand(operand) is Some((ty:, regions: value)) {
                             let (pointee:, value:) = match program.types[ty] {
                                 TyKind.Ref(pointee:, ..) => (pointee:, value: value.inner()),
                                 TyKind.Ptr(pointee:, ..) => (pointee:, value:),
@@ -374,7 +371,7 @@ impl Borrowck {
                     // The values of the slice have the regions they had through the pointer,
                     // which bounds no loan of its own.
                     Rvalue.Parts(pointer:, ..) => {
-                        if let (ty:, regions: value) = self.operand(pointer) {
+                        if self.operand(pointer) is Some((ty:, regions: value)) {
                             let (mutability:, pointee:) = match program.types[ty] {
                                 TyKind.Ptr(mutability:, pointee:) => (mutability:, pointee:),
                                 _ => { panic("a slice is made of a pointer") },
@@ -393,7 +390,7 @@ impl Borrowck {
                     Rvalue.Cast(operand) => {
                         match program.types[mir.place_ty(program, place)] {
                             TyKind.Ref(..) => {
-                                if let (regions: value, ..) = self.operand(operand) {
+                                if self.operand(operand) is Some((regions: value, ..)) {
                                     let long = self.regions.nth(value, 0)
                                     let short = self.regions.nth(dest, 0)
                                     self.regions.outlives(long, short, at)
@@ -608,7 +605,7 @@ impl Borrowck {
         self.handed = handed.move()
         for nth in 0..program.ty_lists.get(signature.params).len() {
             let declared = program.ty_lists.get(signature.params)[nth]
-            if let (ty:, regions:) = self.operand(self.mir.operands(args)[nth]) {
+            if self.operand(self.mir.operands(args)[nth]) is Some((ty:, regions:)) {
                 self.relate_declared(heap, declared, ty, regions, Side.Argument, at, |_| { })
             }
         }
@@ -716,10 +713,7 @@ impl Borrowck {
         ty: Id[TyKind],
         regions: PlaceRegions,
     ) -> PlaceRegions {
-        let is_reference = match program.types[ty] {
-            TyKind.Ref(..) => true,
-            _ => false,
-        }
+        let is_reference = program.types[ty] is TyKind.Ref(..)
         match source {
             ResultSource.Borrow(..) => regions.first(),
             ResultSource.Inner(..) => if is_reference { regions.inner() } else { regions },
@@ -892,10 +886,7 @@ impl Borrowck {
         mut is_hidden = false
         declared_regions(self.program, hidden.declared, self.signature.ret, |region, count| {
             if Run.new(next, next + count).contains(position) {
-                is_hidden = match region {
-                    DeclaredRegion.Written(..) => false,
-                    _ => true,
-                }
+                is_hidden = !(region is DeclaredRegion.Written(..))
             }
             next += count
         })
@@ -1121,7 +1112,7 @@ impl Borrowck {
         // A place behind a pointer is lent with no loan.
         match value {
             Rvalue.Ref(..) | Rvalue.Own(..) => {
-                if let loan = self.loan_at.get(&self.points.index(at)) {
+                if self.loan_at.get(&self.points.index(at)) is Some(loan) {
                     state.in_scope.insert(*loan)
                     state.activated.remove(*loan)
                 }

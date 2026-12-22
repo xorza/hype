@@ -85,7 +85,7 @@ pub fn format_packages(heap: Heap, folder: &Str, mode: FormatMode) -> Result[boo
         names.append("${one.path}\n")
     }
     print_all(names.as_str())
-    if let error = failed.move() {
+    if failed.move() is Some(error) {
         return Err(error.move())
     }
     if mode == FormatMode.Write || changed.is_empty() {

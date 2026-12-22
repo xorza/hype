@@ -1,15 +1,14 @@
 //! Blocks, what they hold and what leaves them.
 
-use check.{Checker, Expect, LoopFrame, Matched, pattern}
+use check.{Checker, Expect, LoopFrame, Matched, Names, pattern}
 use check.closure.exit_in_closure
 use check.comptime_value.{comptime_let, picked}
-use check.fallible.if_let
 use check.literal.{marks, settle}
-use check.pattern.{Part, pattern_top, push_pat, scrutinee}
+use check.pattern.{Bound, Part, pattern_top, push_pat, rest_of, scrutinee}
 use check.place.place
 use check.reflection.each_turn
 use collections.id.Id
-use hir.{Binding, Expr, Pat}
+use hir.{Binding, Expr, LogicOp, Pat}
 use program.error.{ClosureExit, SemaError}
 use program.reported.Reported
 use program.ty.TyKind
@@ -17,7 +16,7 @@ use resolve.types
 use std.mem.replace
 use std.panic.panic
 use std.vec.Vec
-use syntax.node.{Mutability, Node, NodeId, NodeList, Visibility}
+use syntax.node.{BinaryOp, Mutability, Node, NodeId, NodeList, Visibility}
 
 /// The arms of a `match`, as they are checked one after another.
 struct Arms {
@@ -52,10 +51,8 @@ pub fn block(
     mut value = None
     for nth in 0..statements.len() {
         let node_of = checker.names.nth(statements, nth)
-        let is_statement = match checker.names.node(node_of) {
-            Node.Let(..) | Node.ComptimeLet(..) | Node.Defer(..) => true,
-            _ => false,
-        }
+        let is_statement = checker.names.node(node_of) is
+            Node.Let(..) | Node.ComptimeLet(..) | Node.Defer(..)
         if nth + 1 == statements.len() && !is_statement {
             // The block's value is no statement: it belongs to the one the block is in.
             value = Some(checker.expr(node_of, expect))
@@ -126,10 +123,7 @@ fn let_(
 
 /// `defer call`: the call is checked as a statement, and no jump leaves it.
 fn defer_(checker: &mut Checker, value: NodeId, node: NodeId) -> Id[Expr] {
-    let expect = if (match checker.names.node(value) {
-        Node.Call(..) => true,
-        _ => false,
-    }) {
+    let expect = if checker.names.node(value) is Node.Call(..) {
         Expect.Discard
     } else {
         let at = checker.names.at(value)
@@ -283,10 +277,7 @@ fn arm(checker: &mut Checker, run: &mut Arms, pattern: NodeId, value: NodeId, no
     let value = checker.expr(value, run.expect)
     checker.names.leave(scope)
     let value_ty = checker.ty(value)
-    if !(match checker.kind(value_ty) {
-        TyKind.NeverTy | TyKind.Error => true,
-        _ => false,
-    }) {
+    if !(checker.kind(value_ty) is TyKind.NeverTy | TyKind.Error) {
         if run.ty.is_none() {
             run.ty = Some(value_ty)
         }
@@ -320,23 +311,69 @@ pub fn if_else(
     node: NodeId,
     expect: Expect,
 ) -> Id[Expr] {
-    match checker.names.node(condition) {
-        Node.LetCondition(pattern:, value:) => {
-            return if_let(checker, pattern, value, then, last, node, expect)
-        },
-        _ => { },
-    }
-    let cond = checker.expr(condition, Expect.Ty(checker.bool_ty))
+    let scope = checker.names.locals_mark()
+    let cond = condition_of(checker, condition, Names.Read)
+    // With no `else` there is no value where the condition does not hold.
+    let then = checker.expr(then, if last.is_some() { expect } else { Expect.Discard })
+    checker.names.leave(scope)
     let other = last else {
-        // With no `else` there is no value where the condition does not hold.
-        let then = checker.expr(then, Expect.Discard)
         let expr = Expr.If(cond:, then:, otherwise: None)
         return checker.push(expr, checker.unit, node)
     }
-    let then = checker.expr(then, expect)
     let (expr: after, ty:) = otherwise(checker, then, other, expect)
     let expr = Expr.If(cond:, then:, otherwise: Some(after))
     checker.push(expr, ty, node)
+}
+
+/// The condition at `node`. What an `is` in it binds is in scope from here on, until the
+/// caller leaves the scope, and `names` says whether anything there reads it.
+pub fn condition_of(checker: &mut Checker, node: NodeId, names: Names) -> Id[Expr] {
+    match checker.names.node(node) {
+        Node.Paren(inner) => condition_of(checker, inner, names),
+        Node.Binary(op: BinaryOp.And, lhs:, rhs:) => {
+            let lhs = condition_of(checker, lhs, Names.Read)
+            let rhs = condition_of(checker, rhs, names)
+            checker.push(Expr.Logic(op: LogicOp.And, lhs:, rhs:), checker.bool_ty, node)
+        },
+        Node.Is(value:, pattern:) => is_(checker, value, pattern, names, node),
+        _ => place(checker, node, Expect.Ty(checker.bool_ty)),
+    }
+}
+
+/// A condition that guards nothing: a `bool`, as any other value.
+pub fn condition_alone(checker: &mut Checker, node: NodeId) -> Id[Expr] {
+    let scope = checker.names.locals_mark()
+    let alone = condition_of(checker, node, Names.Unread)
+    checker.names.leave(scope)
+    alone
+}
+
+/// `value is pattern`, at `node`.
+fn is_(
+    checker: &mut Checker,
+    value: NodeId,
+    pattern: NodeId,
+    names: Names,
+    node: NodeId,
+) -> Id[Expr] {
+    let of = place(checker, value, Expect.Anything)
+    let of_ty = checker.ty(of)
+    let bound = checker.pat_bound.len()
+    let variants = checker.loop_variants
+    let pat = pattern_top(checker, pattern, Part.given(of_ty))
+    let is_of_loop = checker.loop_variants > variants
+    if names == Names.Unread && checker.pat_bound.len() > bound {
+        let Bound(binding:, ..) = checker.pat_bound[bound]
+        let token = checker.binding_tokens[binding.index()]
+        let at = checker.names.at_token(token)
+        checker.names.error(SemaError.BoundUnread(at)).drop()
+    }
+    let scrutinee = scrutinee(checker, of, &[pat], bound)
+    checker.pat_bound.truncate(bound)
+    let rest = rest_of(checker, pat, node)
+    let expr = checker.push(Expr.Is(scrutinee:, pat:, rest:), checker.bool_ty, node)
+    checker.matched.push(Matched.Is(expr:, is_of_loop:))
+    expr
 }
 
 /// The `else` branch at `otherwise` of an `if` whose first branch is `then`, and the
@@ -348,10 +385,7 @@ pub fn otherwise(
     expect: Expect,
 ) -> (expr: Id[Expr], ty: Id[TyKind]) {
     let then_ty = checker.ty(then)
-    let is_typed = !(match checker.kind(then_ty) {
-        TyKind.NeverTy | TyKind.Error => true,
-        _ => false,
-    })
+    let is_typed = !(checker.kind(then_ty) is TyKind.NeverTy | TyKind.Error)
     let expect = match expect {
         Expect.Anything => if is_typed { Expect.Ty(then_ty) } else { expect },
         _ => expect,
@@ -402,7 +436,7 @@ pub fn jump(checker: &mut Checker, jump: Expr, node: NodeId) -> Id[Expr] {
 
 pub fn return_(checker: &mut Checker, value: Option[NodeId], node: NodeId) -> Id[Expr] {
     if exit_in_closure(checker, ClosureExit.Return, node) {
-        if let value = value {
+        if value is Some(value) {
             checker.expr(value, Expect.Ty(checker.error)).drop()
         }
         return checker.error_expr(node)
@@ -412,11 +446,7 @@ pub fn return_(checker: &mut Checker, value: Option[NodeId], node: NodeId) -> Id
         Some(value) => Some(checker.expr(value, Expect.Returned(checker.ret))),
         None => None,
     }
-    if value.is_none() &&
-            !(match checker.kind(checker.ret) {
-                TyKind.Unit | TyKind.Error => true,
-                _ => false,
-            }) {
+    if value.is_none() && !(checker.kind(checker.ret) is TyKind.Unit | TyKind.Error) {
         let at = checker.names.at(node)
         checker.names
             .error(SemaError.Mismatch(expected: checker.ret, found: checker.unit, at:))

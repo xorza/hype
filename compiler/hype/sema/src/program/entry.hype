@@ -155,11 +155,9 @@ fn main_function(
 fn executable_of_nothing(program: &mut Program, package: Id[Package]) {
     let package = &program.packages[package]
     let file = package.manifest_file
-    if let manifest = package.manifest() {
-        if let span = manifest.executable_at() {
-            let at = Location(file:, span:)
-            program.errors.push(SemaError.ExecutableOfNothing(at))
-        }
+    if package.manifest() is Ok(manifest) && manifest.executable_at() is Some(span) {
+        let at = Location(file:, span:)
+        program.errors.push(SemaError.ExecutableOfNothing(at))
     }
 }
 
@@ -219,7 +217,7 @@ fn default_implementations(
             is_whole = false
             continue
         }
-        if let block = program.effect_defaults.get(&effect_def) {
+        if program.effect_defaults.get(&effect_def) is Some(block) {
             let header = program.impls[*block].header()
             let header = header else { panic("a default's header was read") }
             args.push(Arg.Ty(self_arg(program, header)))

@@ -38,13 +38,16 @@ File
               rhs: Name limit
             then: Block
           If
-            condition: LetCondition
-              pattern: Name p
+            condition: Is
               value: Call
                 callee: Field name=find
                   base: Name world
                 args:
                   Name id
+              pattern: Call
+                callee: Name Some
+                args:
+                  Name p
             then: Block
               statements:
                 Call
@@ -52,6 +55,40 @@ File
                   args:
                     Field name=hp
                       base: Name p
+          While
+            condition: Binary op=Or
+              lhs: Binary op=And
+                lhs: Is
+                  value: Binary op=Add
+                    lhs: Name a
+                    rhs: Int 1
+                  pattern: Binary op=BitOr
+                    lhs: Int 1
+                    rhs: Int 2
+                rhs: Is
+                  value: Call
+                    callee: Name next
+                  pattern: Call
+                    callee: Name Some
+                    args:
+                      Tuple
+                        fields:
+                          Labeled name=key
+                            value: Name key
+                          Rest ..
+              rhs: Unary op=Not
+                operand: Paren
+                  inner: Is
+                    value: Name b
+                    pattern: Field name=Empty
+                      base: Name Shape
+            body: Block
+          Let
+            pattern: Name is_open
+            value: Is
+              value: Name state
+              pattern: Field name=Open
+                base: Name State
           For
             pattern: Name p
             iterable: Unary op=Ref

@@ -1,0 +1,8 @@
+// A `let` in a condition, and an `is` beside another comparison.
+fn f() {
+    if let p = find(id) { print(p) }
+    while let Some(p) = next() { }
+    let a = x is 1 == true
+    let b = x == y is true
+    let c = x is
+}

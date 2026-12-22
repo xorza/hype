@@ -176,6 +176,16 @@ fn binary_unguarded(parser: &mut Parser, min: Power) -> NodeId {
             lhs = parser.finish(start, node)
             continue
         }
+        if kind == TokenKind.KwIs {
+            if min > COMPARISON {
+                return lhs
+            }
+            parser.skip()
+            let pattern = pattern(parser)
+            lhs = parser.finish(start, Node.Is(value: lhs, pattern:))
+            after_comparison(parser)
+            continue
+        }
         let infix = Infix.of(kind) else { return lhs }
         if infix.power < min {
             return lhs
@@ -186,12 +196,16 @@ fn binary_unguarded(parser: &mut Parser, min: Power) -> NodeId {
         let rhs = binary(parser, rhs_min)
         lhs = parser.finish(start, Node.Binary(op: infix.op, lhs:, rhs:))
         if infix.op.is_comparison() {
-            if let next = Infix.of(parser.kind()) {
-                if next.op.is_comparison() {
-                    parser.error(SyntaxErrorKind.ChainedComparison)
-                }
-            }
+            after_comparison(parser)
         }
+    }
+}
+
+/// Reports a comparison that stands right after another.
+fn after_comparison(parser: &mut Parser) {
+    let kind = parser.kind()
+    if kind == TokenKind.KwIs || Infix.of(kind) is Some(next) && next.op.is_comparison() {
+        parser.error(SyntaxErrorKind.ChainedComparison)
     }
 }
 
@@ -331,7 +345,7 @@ fn primary(parser: &mut Parser) -> NodeId {
         },
         TokenKind.KwWhile => {
             parser.skip()
-            let condition = head(parser)
+            let condition = condition(parser)
             let body = block(parser)
             parser.finish(start, Node.While(condition:, body:))
         },
@@ -390,27 +404,44 @@ fn word(parser: &mut Parser, node: Node) -> NodeId {
 
 /// Whether a token can start an expression: what tells `return value` from `return`.
 fn starts_expression(kind: TokenKind) -> bool {
-    match kind {
-        TokenKind.Ident | TokenKind.Underscore | TokenKind.Int | TokenKind.Float | TokenKind.Char =>
-            true,
-        TokenKind.StrStart | TokenKind.BlockStart | TokenKind.KwTrue | TokenKind.KwFalse => true,
-        TokenKind.LParen |
-        TokenKind.LBracket |
-        TokenKind.LBrace |
-        TokenKind.KwIf |
-        TokenKind.KwMatch => true,
-        TokenKind.KwLoop |
-        TokenKind.KwWhile |
-        TokenKind.KwFor |
-        TokenKind.KwUnsafe |
-        TokenKind.KwWith => true,
-        TokenKind.KwComptime | TokenKind.Pipe | TokenKind.PipePipe | TokenKind.KwMove => true,
-        TokenKind.KwAsync | TokenKind.KwAwait | TokenKind.KwFn | TokenKind.KwReturn => true,
-        TokenKind.KwBreak | TokenKind.KwContinue | TokenKind.KwFail | TokenKind.KwMut => true,
-        TokenKind.KwDyn | TokenKind.Minus | TokenKind.Bang | TokenKind.Star | TokenKind.Amp => true,
-        TokenKind.AmpAmp => true,
-        _ => false,
-    }
+    kind is
+        TokenKind.Ident |
+            TokenKind.Underscore |
+            TokenKind.Int |
+            TokenKind.Float |
+            TokenKind.Char |
+            TokenKind.StrStart |
+            TokenKind.BlockStart |
+            TokenKind.KwTrue |
+            TokenKind.KwFalse |
+            TokenKind.LParen |
+            TokenKind.LBracket |
+            TokenKind.LBrace |
+            TokenKind.KwIf |
+            TokenKind.KwMatch |
+            TokenKind.KwLoop |
+            TokenKind.KwWhile |
+            TokenKind.KwFor |
+            TokenKind.KwUnsafe |
+            TokenKind.KwWith |
+            TokenKind.KwComptime |
+            TokenKind.Pipe |
+            TokenKind.PipePipe |
+            TokenKind.KwMove |
+            TokenKind.KwAsync |
+            TokenKind.KwAwait |
+            TokenKind.KwFn |
+            TokenKind.KwReturn |
+            TokenKind.KwBreak |
+            TokenKind.KwContinue |
+            TokenKind.KwFail |
+            TokenKind.KwMut |
+            TokenKind.KwDyn |
+            TokenKind.Minus |
+            TokenKind.Bang |
+            TokenKind.Star |
+            TokenKind.Amp |
+            TokenKind.AmpAmp
 }
 
 fn string(parser: &mut Parser) -> NodeId {
@@ -442,11 +473,10 @@ fn substitution(parser: &mut Parser) -> NodeId {
     let spec = parser.at(TokenKind.FmtSpec).then(|| parser.bump())
     if !parser.eat(TokenKind.SubstClose) && !is_cut(parser.kind()) {
         parser.expected(Expected.Token(TokenKind.SubstClose))
-        parser.skip_until(|kind| match kind {
-            TokenKind.SubstClose | TokenKind.StrEnd | TokenKind.BlockLine | TokenKind.BlockEnd =>
-                true,
-            _ => false,
-        })
+        parser.skip_until(
+            |kind| kind is
+                TokenKind.SubstClose | TokenKind.StrEnd | TokenKind.BlockLine | TokenKind.BlockEnd,
+        )
         parser.eat(TokenKind.SubstClose).drop()
     }
     parser.finish(start, Node.Subst(value:, spec:))
@@ -455,10 +485,7 @@ fn substitution(parser: &mut Parser) -> NodeId {
 /// Whether a substitution that `kind` follows is cut off at its line's end, which is the lexer's
 /// error, reported there.
 fn is_cut(kind: TokenKind) -> bool {
-    match kind {
-        TokenKind.Newline | TokenKind.Eof | TokenKind.BlockLine | TokenKind.BlockEnd => true,
-        _ => false,
-    }
+    kind is TokenKind.Newline | TokenKind.Eof | TokenKind.BlockLine | TokenKind.BlockEnd
 }
 
 /// `()`, `(inner)`, or a tuple: one plain expression in parentheses is itself.
@@ -469,7 +496,7 @@ fn parenthesized(parser: &mut Parser) -> NodeId {
         return parser.finish(start, Node.Unit)
     }
     let fields = parser.comma_list(TokenKind.RParen, argument)
-    let node = if let inner = only_plain(parser, fields) {
+    let node = if only_plain(parser, fields) is Some(inner) {
         Node.Paren(inner)
     } else {
         Node.Tuple(fields)
@@ -544,7 +571,7 @@ pub fn comptime_block(parser: &mut Parser, of: Body) -> NodeId {
 fn conditional(parser: &mut Parser, of: Body) -> NodeId {
     let start = parser.pos()
     parser.skip()
-    let condition = if parser.at(TokenKind.KwLet) { let_condition(parser) } else { head(parser) }
+    let condition = condition(parser)
     let then = body(parser, of)
     let otherwise = if !parser.eat(TokenKind.KwElse) {
         None
@@ -556,13 +583,18 @@ fn conditional(parser: &mut Parser, of: Body) -> NodeId {
     parser.finish(start, Node.If(condition:, then:, otherwise:))
 }
 
-fn let_condition(parser: &mut Parser) -> NodeId {
+/// The head of an `if` or a `while`.
+fn condition(parser: &mut Parser) -> NodeId {
+    if !parser.at(TokenKind.KwLet) {
+        return head(parser)
+    }
     let start = parser.pos()
+    parser.error(SyntaxErrorKind.LetCondition)
     parser.skip()
-    let pattern = pattern(parser)
+    pattern(parser).drop()
     parser.expect(TokenKind.Eq).drop()
-    let value = head(parser)
-    parser.finish(start, Node.LetCondition(pattern:, value:))
+    head(parser).drop()
+    parser.finish(start, Node.Error)
 }
 
 fn for_loop(parser: &mut Parser, of: Body) -> NodeId {

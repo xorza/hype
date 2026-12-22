@@ -503,7 +503,7 @@ big_table.drop()           // free memory before the end of the block
 - Copied automatically: numbers, `bool`, characters, `&T` references, raw pointers, and tuples and arrays of those. A struct is copied only with `@derive(Copy)`. `&mut T` is never copied.
 - A bare name of a `&mut T` lends it: `normalize(v)` passes `v` on, and `v` is usable again once what it was lent to is done with it. Where a `&T` is expected it is lent as shared, and so is a `&mut T` that is no name, as a call's result. `v.move()` gives it away. Refused: `&mut *w` at each pass, noise on the commonest call of code that works through a `&mut`.
 - `.move()` is not needed when returning from a function, and on a value in no place, as a call's result, it is an error: `store(make())`. A field of a temporary is a place: `make().name.move()`.
-- A temporary value lives to the end of the statement it is written in, one in the head of a `for`, a `match`, an `if let` or a `with` as long as what follows it, and those of a block's last expression end before the block's `defer` calls and its variables. `let r = &make()` is an error: the value is bound first. Refused: Rust's [extension](https://doc.rust-lang.org/reference/destructors.html#temporary-lifetime-extension) to the block, a list of cases by syntax, none of which can be taken back.
+- A temporary value lives to the end of the statement it is written in, one in the head of a `for`, a `match` or a `with` as long as what follows it, what `is` tests as long as what it binds, and those of a block's last expression end before the block's `defer` calls and its variables. `let r = &make()` is an error: the value is bound first. Refused: Rust's [extension](https://doc.rust-lang.org/reference/destructors.html#temporary-lifetime-extension) to the block, a list of cases by syntax, none of which can be taken back.
 
 ```
 @derive(Copy)
@@ -606,6 +606,10 @@ let area = match shape {
 - `match` must cover every variant; otherwise it is a compile error. An arm that no value reaches is one too, as a `_` after every variant. Arms are separated by commas. The second is an error and no warning, as in Zig: a `_` that runs for no value would take a variant added later without a word.
 - A pattern binds fields by name, as a tuple's does: `w:` binds `w`, `w: wide` binds `wide`. It may also be `_`, which matches anything; a number, `bool`, character or string literal; a pattern inside a pattern, `Some(Shape.Circle(r))`; or `A | B`, whose sides bind the same names. There are no guards and no ranges. Refused: guards, under which an arm does not count toward covering every case.
 - A pattern in `let` must match every value.
+- `x is pattern` is a `bool`, and what the pattern binds holds after an `&&` and in what an `if` or a `while` guards: `if world.find(id) is Some(p) && p.hp > 0 { ... }`. It binds as a comparison does, above `&&` and below `|`, so `x is A | B` is one test, and takes what it tests as a `match` does. Any pattern may stand there, but for one that every value matches. As C#'s [`is`](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/operators/is) and Rust's [let chains](https://doc.rust-lang.org/edition-guide/rust-2024/let-chains.html). Refused: `if let p = find(id)`, which tests for one variant and says nothing of it; a test that binds nothing, where most variants take a `match` to open; `!is`, as `!(x is None)` says it.
+- A name that `is` binds where nothing can read it, under `!` or `||` or last in a value, is an error, and `_` or `..` stands there. Refused: a name that holds after an `if` that returns, as C#'s, which a reader has to work out from the branches.
+- What `is` tests ends with what it binds: after the branch where the test holds, and before the `else` where it does not, as Rust's [2024 edition](https://doc.rust-lang.org/edition-guide/rust-2024/temporary-if-let-scope.html) has it. A must-close value ends where the test does not hold if no variant left holds one.
+- `==` compares a value where its type has `Eq`, a variant with no field too, and `is` opens one or names several. The compiler takes `os is Os.Linux` as well. Refused: an error for it, as a type with no `Eq` has no other test.
 - A struct, variant or tuple pattern names each field once, and `..` at its end stands for those it leaves out, whatever their number, as in Rust. It stands for no field private to another module, so what a module keeps to itself is not left out unseen. Refused: no `..`, where a pattern names every field to use none. Cost: a field added is not seen where a `..` stands.
 - A pattern reads the value it matches and copies the parts it binds. A part that is not copied is taken from a value given with `.move()`, `match msg.move() { ... }`, and what the pattern does not bind of that value ends where the arm begins.
 - A pattern matched against a reference binds references: against a `&T` each name is a `&` to its part, against a `&mut T` a `&mut`, and past a `&` on the way every name is a `&`. A literal is compared with what the reference refers to. It holds wherever a pattern stands, inside another one too, and a name alone is the reference itself. `match *m` copies and `match m.move()` takes, so what is matched says what is bound. As Rust's [binding modes](https://rust-lang.github.io/rfcs/2005-match-ergonomics.html); `mut` on a name there is an error, as in its [2024 edition](https://doc.rust-lang.org/edition-guide/rust-2024/match-ergonomics.html). Refused: parts copied where they can be and lent where not, by which a `Copy` added to a type changes what a name elsewhere is; a `&` before a name, new syntax on most arms.
@@ -804,7 +808,7 @@ impl From[ParseError] for Error {
 let n = i32.parse(text)?         // ParseError becomes Error
 ```
 
-`else` after an expression gives a default value or an exit, for an `Option` and for a `Result`, whose error it drops. `catch` does the same for `Result` and gives the error a name. Both take a whole expression to their right and bind loosest, above assignment alone. `if let` binds a value if it is present: what an `Option` or a `Result` holds, by a name or by a pattern that matches every such value, and an `else` branch may follow. Refused: `if let` with any pattern that can fail, as Rust's, under which `if let p = world.find(id)` binds the `Option` itself.
+`else` after an expression gives a default value or an exit, for an `Option` and for a `Result`, whose error it drops. `catch` does the same for `Result` and gives the error a name. Both take a whole expression to their right and bind loosest, above assignment alone.
 
 ```
 let w = player.weapon() else default_weapon()
@@ -815,7 +819,7 @@ let cfg = load(path) catch e {
     return
 }
 
-if let p = world.find(id) { print(p.hp) }
+if world.find(id) is Some(p) { print(p.hp) }
 ```
 
 A panic ends the program immediately, in whichever thread it is, without stack unwinding; this simplifies the backend. Where several threads panic, the first alone prints. It is the only thing a function can do without showing it in its signature. At compile time a panic becomes a compile error.

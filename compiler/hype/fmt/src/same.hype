@@ -11,7 +11,7 @@ use syntax.token.TokenKind
 
 /// Holds `formatted` to say what `text` does, whose tree is `ast`.
 pub fn assert_same(heap: Heap, ast: &Ast, text: &Str, formatted: &Str) {
-    if let difference = difference(heap, ast, text, formatted) {
+    if difference(heap, ast, text, formatted) is Some(difference) {
         panic("the formatted text has ${difference}")
     }
 }
@@ -50,7 +50,7 @@ fn parts(heap: Heap, ast: &Ast, text: &Str) -> Vec[String] {
     }
     mut run_start = parts.len()
     for item in ast.list(items) {
-        if let names = used_names(heap, ast, *item) {
+        if used_names(heap, ast, *item) is Some(names) {
             names.push_paths(heap, ast, text, &mut parts)
             continue
         }

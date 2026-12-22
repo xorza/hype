@@ -183,6 +183,22 @@ impl Parser<'_> {
                 lhs = self.finish(start, node);
                 continue;
             }
+            if kind == T::KwIs {
+                if min > Power::Comparison {
+                    break;
+                }
+                self.bump();
+                let pattern = self.pattern();
+                lhs = self.finish(
+                    start,
+                    Node::Is {
+                        value: lhs,
+                        pattern,
+                    },
+                );
+                self.after_comparison();
+                continue;
+            }
             let Some((op, power)) = Power::of(kind) else {
                 break;
             };
@@ -198,13 +214,19 @@ impl Parser<'_> {
             };
             let rhs = self.binary(rhs_min);
             lhs = self.finish(start, Node::Binary { op, lhs, rhs });
-            if op.is_comparison()
-                && Power::of(self.kind()).is_some_and(|(next, _)| next.is_comparison())
-            {
-                self.error(SyntaxErrorKind::ChainedComparison);
+            if op.is_comparison() {
+                self.after_comparison();
             }
         }
         lhs
+    }
+
+    /// Reports a comparison that stands right after another.
+    fn after_comparison(&mut self) {
+        let kind = self.kind();
+        if kind == T::KwIs || Power::of(kind).is_some_and(|(next, _)| next.is_comparison()) {
+            self.error(SyntaxErrorKind::ChainedComparison);
+        }
     }
 
     fn unary(&mut self) -> NodeId {
@@ -341,7 +363,7 @@ impl Parser<'_> {
             }
             T::KwWhile => {
                 self.bump();
-                let condition = self.head();
+                let condition = self.condition();
                 let body = self.block();
                 return self.finish(start, Node::While { condition, body });
             }
@@ -564,16 +586,7 @@ impl Parser<'_> {
     fn conditional(&mut self, body: Body) -> NodeId {
         let start = self.pos;
         self.bump();
-        let condition = if self.at(T::KwLet) {
-            let let_start = self.pos;
-            self.bump();
-            let pattern = self.pattern();
-            self.expect(T::Eq);
-            let value = self.head();
-            self.finish(let_start, Node::LetCondition { pattern, value })
-        } else {
-            self.head()
-        };
+        let condition = self.condition();
         let then = self.body(body);
         let otherwise = self.eat(T::KwElse).then(|| {
             if self.at(T::KwIf) {
@@ -588,6 +601,20 @@ impl Parser<'_> {
             otherwise,
         };
         self.finish(start, node)
+    }
+
+    /// The head of an `if` or a `while`.
+    fn condition(&mut self) -> NodeId {
+        if !self.at(T::KwLet) {
+            return self.head();
+        }
+        let start = self.pos;
+        self.error(SyntaxErrorKind::LetCondition);
+        self.bump();
+        self.pattern();
+        self.expect(T::Eq);
+        self.head();
+        self.finish(start, Node::Error)
     }
 
     fn for_loop(&mut self, body: Body) -> NodeId {

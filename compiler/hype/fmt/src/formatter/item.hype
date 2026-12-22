@@ -40,10 +40,7 @@ fn write_items(f: &mut Formatter, items: NodeList) {
         mut trailing = Vec.new(heap)
         f.layout.take_from(start, &mut trailing)
         run.push(UseLine(names: names.move(), ops: ops.move(), trailing: trailing.move()))
-        let is_use_next = nth + 1 < items.len() && match f.node(items[nth + 1]) {
-            Node.Use(..) => true,
-            _ => false,
-        }
+        let is_use_next = nth + 1 < items.len() && f.node(items[nth + 1]) is Node.Use(..)
         // The line ends between them are written with the run.
         if is_use_next && !f.is_commented() && !f.gap.is_blank_next() {
             continue
@@ -114,7 +111,7 @@ pub fn item(f: &mut Formatter, id: NodeId) {
                 f.layout.push(Op.Dedent(2))
                 f.close(mark, None)
             }
-            if let body = body {
+            if body is Some(body) {
                 f.space()
                 block(f, body, Place.Statement).drop()
             }
@@ -145,7 +142,7 @@ pub fn item(f: &mut Formatter, id: NodeId) {
             f.take(TokenKind.KwImpl)
             write_generics(f, generics)
             f.space()
-            if let implemented = implemented {
+            if implemented is Some(implemented) {
                 value(f, implemented)
                 f.space()
                 f.word(TokenKind.KwFor)
@@ -157,7 +154,7 @@ pub fn item(f: &mut Formatter, id: NodeId) {
             write_docs(f, docs)
             f.word(TokenKind.Ident)
             f.take(TokenKind.Ident)
-            if let ty = ty {
+            if ty is Some(ty) {
                 f.space()
                 f.word(TokenKind.Eq)
                 value(f, ty)
@@ -203,7 +200,7 @@ fn type_head(
 
 /// `: ty`, or nothing.
 pub fn annotation(f: &mut Formatter, ty: Option[NodeId]) {
-    if let ty = ty {
+    if ty is Some(ty) {
         f.word(TokenKind.Colon)
         value(f, ty)
     }
@@ -241,7 +238,7 @@ pub fn generic_param(f: &mut Formatter, param: NodeId) -> Option[Mark] {
             inline_attributes(f, attributes)
             f.take(TokenKind.Ident)
             annotation(f, bound)
-            if let default = default {
+            if default is Some(default) {
                 f.space()
                 f.word(TokenKind.Eq)
                 value(f, default)
@@ -292,7 +289,7 @@ pub fn param(f: &mut Formatter, param: NodeId) -> Option[Mark] {
 
 /// `-> ty`, where there is one.
 pub fn returned(f: &mut Formatter, ret: Option[NodeId]) {
-    if let ret = ret {
+    if ret is Some(ret) {
         f.space()
         f.word(TokenKind.Arrow)
         value(f, ret)
@@ -380,16 +377,14 @@ pub fn assigned(f: &mut Formatter, op: TokenKind, value: NodeId) -> Option[Mark]
 
 /// Whether a statement of a block is an item, or the `comptime` binding both have.
 pub fn is_item(node: Node) -> bool {
-    match node {
+    node is
         Node.Fn(..) |
-        Node.Struct(..) |
-        Node.Enum(..) |
-        Node.Trait(..) |
-        Node.Effect(..) |
-        Node.Impl(..) |
-        Node.AssocType(..) |
-        Node.Use(..) |
-        Node.ComptimeLet(..) => true,
-        _ => false,
-    }
+            Node.Struct(..) |
+            Node.Enum(..) |
+            Node.Trait(..) |
+            Node.Effect(..) |
+            Node.Impl(..) |
+            Node.AssocType(..) |
+            Node.Use(..) |
+            Node.ComptimeLet(..)
 }

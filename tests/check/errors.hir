@@ -170,20 +170,17 @@ main.loads(path: bool) -> ()
       Binding cfg: i32
 main.shows(world: &World, id: u32) -> ()
   Block: ()
-    value: Match: ()
-      Arm: ()
+    value: If: ()
+      cond: Is: bool
         Variant Some: Option[Player]
           value: Binding p: Player
-        Block: ()
-          value: Call report_n: ()
-            Field hp: i32
-              Binding p: Player
-      Arm: ()
-        Variant None: Option[Player]
-        Literal (): ()
-      Call World.find: Option[Player]
-        Binding world: &World
-        Binding id: u32
+        Call World.find: Option[Player]
+          Binding world: &World
+          Binding id: u32
+      then: Block: ()
+        value: Call report_n: ()
+          Field hp: i32
+            Binding p: Player
 main.owned(p: Option[Player]) -> Option[i32]
   Block: Option[i32]
     Let x: Player
@@ -270,34 +267,28 @@ main.lets(o: Option[(a: i32, b: i32)], r: Result[i32, bool], empty: bool) -> i32
           Literal 0: i32
         Call parse: Result[i32, Error]
           Binding empty: bool
-    Match: ()
-      Arm: ()
+    If: ()
+      cond: Is: bool
         Variant Some: Option[(a: i32, b: i32)]
           value: Tuple: (a: i32, b: i32)
             a: Binding a: i32
             b: Binding b: i32
-        Block: ()
-          value: Call report_n: ()
-            Add: i32
-              Binding a: i32
-              Binding b: i32
-      Arm: ()
-        Variant None: Option[(a: i32, b: i32)]
-        Literal (): ()
-      Binding o: Option[(a: i32, b: i32)]
+        Binding o: Option[(a: i32, b: i32)]
+      then: Block: ()
+        value: Call report_n: ()
+          Add: i32
+            Binding a: i32
+            Binding b: i32
     Let x: i32
-      Match: i32
-        Arm: i32
+      If: i32
+        cond: Is: bool
           Variant Ok: Result[i32, bool]
             value: Binding n: i32
-          Block: i32
-            value: Binding n: i32
-        Arm: i32
-          Variant Err: Result[i32, bool]
-            error: Wild: bool
-          Block: i32
-            value: Literal 0: i32
-        Binding r: Result[i32, bool]
+          Binding r: Result[i32, bool]
+        then: Block: i32
+          value: Binding n: i32
+        else: Block: i32
+          value: Literal 0: i32
     value: Add: i32
       Binding parsed: i32
       Binding x: i32

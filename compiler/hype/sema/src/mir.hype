@@ -367,11 +367,7 @@ impl Mir {
         mut ty = self.locals[place.local].ty
         for nth in 0..self.projection(place).len() {
             let step = self.projection(place)[nth]
-            if step == Projection.Deref &&
-                    (match program.types[ty] {
-                        TyKind.Ptr(..) => true,
-                        _ => false,
-                    }) {
+            if step == Projection.Deref && program.types[ty] is TyKind.Ptr(..) {
                 return true
             }
             ty = Projection.ty_of(program, ty, &self.projection(place)[nth..nth + 1])
@@ -632,7 +628,7 @@ impl Mir {
             let nth = nth_next
             nth_next += 1
             out.append("    _${nth}: ${ty_name(program, local.ty)}")
-            if let name = local.name {
+            if local.name is Some(name) {
                 out.append(" ${program.symbols.text(name)}")
             }
             out.append('\n')
@@ -838,10 +834,7 @@ impl Mir {
                 self.dump_place(program, place, out)
             },
             // An array is written as its value is.
-            Rvalue.Aggregate(ty:, fields:) => if match program.types[ty] {
-                TyKind.ArrayTy(..) => true,
-                _ => false,
-            } {
+            Rvalue.Aggregate(ty:, fields:) => if program.types[ty] is TyKind.ArrayTy(..) {
                 out.append('[')
                 self.dump_operands(program, fields, |_, _| { }, out)
                 out.append(']')
@@ -996,7 +989,7 @@ impl Iterator for Points {
 
     fn next(self: &mut Self) -> Option[Point] {
         loop {
-            if let at = self.of_block.next() {
+            if self.of_block.next() is Some(at) {
                 return Some(at)
             }
             if self.next_block == self.mir.blocks.len() {
@@ -1015,7 +1008,7 @@ impl Iterator for IndexLocals {
     type Item = Id[Local]
 
     fn next(self: &mut Self) -> Option[Id[Local]] {
-        if let end = self.range_end {
+        if self.range_end is Some(end) {
             self.range_end = None
             return Some(end)
         }

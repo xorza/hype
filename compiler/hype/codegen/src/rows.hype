@@ -29,10 +29,10 @@ impl Rows {
     /// The code from `at` on, up to the next row, was written at `source`.
     pub fn push(self: &mut Self, at: usize, source: usize) {
         // A step with no code gives its place to the next one.
-        if (if let last = self.list.last() { last.at == at } else { false }) {
+        if self.list.last() is Some(last) && last.at == at {
             self.list.pop().drop()
         }
-        let goes_on = if let last = self.list.last() { last.source == source } else { false }
+        let goes_on = self.list.last() is Some(last) && last.source == source
         // The body begins a row of its own, wherever it is written.
         if self.list.len() < 2 || !goes_on {
             self.list.push(CodeRow(at:, source:))

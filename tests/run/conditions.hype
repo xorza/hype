@@ -1,0 +1,90 @@
+//- package
+name = "corpus.conditions"
+unsafe = true
+dependencies = (std: (path: "../library/std"))
+//- main
+// `is` in a condition: which way is taken, what is bound, and when what is tested ends.
+use std.ops.Destroy
+use std.out.{Out, print}
+use std.platform.system
+use std.text_buffer.show_buffered
+
+struct Loud { n: i64 }
+
+// A destructor uses no effect, so this asks the library's system itself.
+impl Destroy for Loud {
+    fn destroy(self: &mut Self) {
+        show_buffered("end ${self.n}\n", |text| system.write(1, text.as_bytes()) else ())
+    }
+}
+
+struct Pair { a: Loud, b: Loud }
+
+enum Shape { Circle(r: i64), Rect(w: i64, h: i64), Empty }
+
+fn make(n: i64) -> Option[Loud] {
+    if n < 0 {
+        return None
+    }
+    Some(Loud(n:))
+}
+
+fn size(shape: &Shape) -> i64 {
+    if shape is Shape.Circle(r) && *r > 10 {
+        100
+    } else if shape is Shape.Rect(w:, h: 1) | Shape.Rect(w: 1, h: w) {
+        *w
+    } else if shape is Shape.Empty {
+        0
+    } else {
+        -1
+    }
+}
+
+fn early(n: i64) -> i64 {
+    if make(n) is Some(loud) && make(n + 1) is Some(next) {
+        return loud.n + next.n
+    }
+    -1
+}
+
+fn main()
+        uses impl Out {
+    print(size(&Shape.Circle(11)))
+    print(size(&Shape.Circle(10)))
+    print(size(&Shape.Rect(w: 5, h: 1)))
+    print(size(&Shape.Rect(w: 1, h: 6)))
+    print(size(&Shape.Rect(w: 2, h: 2)))
+    print(size(&Shape.Empty))
+    // What is bound ends after what it guards, the last first, and before the `else`.
+    if make(1) is Some(a) && make(2) is Some(b) {
+        print("both ${a.n} ${b.n}")
+    }
+    if make(3) is Some(a) && make(-1) is Some(b) {
+        print("both ${a.n} ${b.n}")
+    } else {
+        print("one")
+    }
+    // What a name does not bind ends where the test holds.
+    if Some(Pair(a: Loud(n: 4), b: Loud(n: 5))) is Some(Pair(a:, ..)) {
+        print("a ${a.n}")
+    }
+    // As a value: what is bound ends with the test.
+    let is_six = make(6) is Some(a) && a.n == 6
+    print(is_six)
+    let is_none = !(make(7) is Some(_))
+    print(is_none)
+    print(early(8))
+    // Asked again each turn, and what is bound ends with the turn, however it ends.
+    mut n = 10_i64
+    while make(n) is Some(a) && n < 14 {
+        n += 1
+        if n == 12 {
+            continue
+        }
+        if a.n == 12 {
+            break
+        }
+        print("turn ${a.n}")
+    }
+}

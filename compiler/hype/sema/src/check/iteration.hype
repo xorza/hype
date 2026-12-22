@@ -126,7 +126,7 @@ fn through(checker: &mut Checker, ty: Id[TyKind], iterable: NodeId) -> Option[Th
     match checker.kind(ty) {
         TyKind.Error | TyKind.NeverTy => return None,
         TyKind.Adt(def:, args:) => if checker.names.program.lang.get(LangItem.Range) == Some(def) {
-            if let bound = range_bound(checker, args) {
+            if range_bound(checker, args) is Some(bound) {
                 let bound = checker.resolved(bound)
                 match checker.kind(bound) {
                     TyKind.Int(int) => return Some(Through.Range(int)),

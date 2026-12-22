@@ -78,10 +78,9 @@ impl Lexer {
                             _ => { },
                         }
                     }
-                    if let line_end = passed {
-                        if is_string_cut || ends_statement(&tokens) && !lexer.continues_line() {
-                            tokens.push(TokenKind.Newline, line_end)
-                        }
+                    if passed is Some(line_end) &&
+                            (is_string_cut || ends_statement(&tokens) && !lexer.continues_line()) {
+                        tokens.push(TokenKind.Newline, line_end)
                     }
                     is_string_cut = false
                     if lexer.is_at_end() {
@@ -148,10 +147,7 @@ impl Lexer {
     /// A string and a character literal close on their line, and a bare carriage return is no
     /// part of either.
     fn is_at_line_end(self: &Self) -> bool {
-        match self.byte() {
-            None | Some('\n' | '\r') => true,
-            _ => false,
-        }
+        self.byte() is None | Some('\n' | '\r')
     }
 
     /// Whether the line that starts at `pos` continues the one before it.
@@ -167,7 +163,7 @@ impl Lexer {
     }
 
     fn error(self: &mut Self, kind: SyntaxErrorKind, start: usize, end: usize) {
-        if let errors = &mut self.errors {
+        if &mut self.errors is Some(errors) {
             errors.push(SyntaxError(kind:, at: Span(start:, end:)))
         }
     }
@@ -407,10 +403,11 @@ impl Lexer {
             },
             Some(':') => {
                 if depth == 0 {
-                    self.pos = scan.end_while(self.text, self.pos, |byte| match byte {
-                        '\n' | '\r' | '}' | '"' => false,
-                        _ => true,
-                    })
+                    self.pos = scan.end_while(
+                        self.text,
+                        self.pos,
+                        |byte| !(byte is '\n' | '\r' | '}' | '"'),
+                    )
                     return TokenKind.FmtSpec
                 }
             },
@@ -444,7 +441,7 @@ impl Lexer {
         let byte = self.byte() else { panic("a token starts before the end") }
         if byte.is_ascii_digit() {
             let number = Number.scan(self.text, start)
-            if let error = number.error {
+            if number.error is Some(error) {
                 self.error(error.kind, error.at.start, error.at.end)
             }
             self.pos = number.end
@@ -457,11 +454,11 @@ impl Lexer {
         if byte == '\'' {
             return self.char_literal()
         }
-        if let kind = self.doc_kind() {
+        if self.doc_kind() is Some(kind) {
             self.pos = self.line_end(start)
             return kind
         }
-        if let mark = Mark.at(self.text, start) {
+        if Mark.at(self.text, start) is Some(mark) {
             self.pos += mark.len
             return mark.kind
         }

@@ -316,11 +316,7 @@ pub enum BinaryOp {
 
 impl BinaryOp {
     pub fn is_comparison(self: Self) -> bool {
-        match self {
-            BinaryOp.Eq | BinaryOp.Ne | BinaryOp.Lt | BinaryOp.Le | BinaryOp.Gt | BinaryOp.Ge =>
-                true,
-            _ => false,
-        }
+        self is BinaryOp.Eq | BinaryOp.Ne | BinaryOp.Lt | BinaryOp.Le | BinaryOp.Gt | BinaryOp.Ge
     }
 }
 
@@ -479,8 +475,8 @@ pub enum Node {
     Block(statements: NodeList),
     Unsafe(body: NodeId),
     If(condition: NodeId, then: NodeId, otherwise: Option[NodeId]),
-    /// `let p = value`, as the condition of an `if`.
-    LetCondition(pattern: NodeId, value: NodeId),
+    /// `value is pattern`
+    Is(value: NodeId, pattern: NodeId),
     Match(scrutinee: NodeId, arms: NodeList),
     Arm(pattern: NodeId, value: NodeId),
     While(condition: NodeId, body: NodeId),

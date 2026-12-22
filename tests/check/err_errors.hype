@@ -40,16 +40,14 @@ fn fails(id: u32) -> Option[i32] {
     fail Error.Empty
 }
 
-// `else` and `if let` drop an error that is must-close, and `catch` takes no `Option`.
+// `else` drops an error that is must-close, and `catch` takes no `Option`.
 fn drops(id: u32) {
     let a = open(id) else 0_i32
-    if let b = open(id) { }
     let c = find(id) catch e { 0_i32 }
 }
 
-// `if let` on a value that is neither, and a value of the wrong type wrapped.
-fn lets(id: u32) -> Option[i32] {
-    if let a = id { }
+// A value of the wrong type wrapped.
+fn wraps(id: u32) -> Option[i32] {
     true
 }
 
@@ -62,9 +60,4 @@ fn kept(p: Option[ParseError]) -> Option[u32] {
 // An error `catch` names that is must-close ends closed.
 fn unclosed(id: u32) {
     let a = open(id) catch e { 0_i32 }
-}
-
-// A pattern of `if let` matches every value held.
-fn refutable(id: u32) {
-    if let 1 = find(id) { }
 }

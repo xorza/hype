@@ -152,7 +152,7 @@ pub fn trait_header(resolver: &mut Resolver, block: Id[ImplBlock]) {
     resolver.enter(module)
     resolver.generic_scope = resolver.program.impl_generics[block]
     // A derived impl's parameters are its type's, in their order.
-    let header = if let def = derived {
+    let header = if derived is Some(def) {
         let self_ty = self_ty(resolver, def)
         trait_ref(resolver, node, self_ty, Visibility.Private, Wanted.Trait)
     } else {
@@ -186,7 +186,7 @@ pub fn assoc_values(resolver: &mut Resolver) {
             Node.AssocType(ty:, ..) => ty,
             _ => { panic("an associated type's node is its declaration") },
         }
-        let value = if let ty = ty {
+        let value = if ty is Some(ty) {
             Ok(types.ty(resolver, ty, Visibility.Private))
         } else {
             let at = resolver.program.def_location(def)
@@ -268,7 +268,7 @@ fn def_bounds(resolver: &mut Resolver, def: Id[Def]) {
             let row = resolver.program.generics[owner].len()
             mut args = Vec.new(resolver.program.heap)
             for nth in 0..row {
-                if let arg = resolver.param_arg(nth) {
+                if resolver.param_arg(nth) is Ok(arg) {
                     args.push(arg)
                 }
             }
@@ -297,7 +297,7 @@ fn def_bounds(resolver: &mut Resolver, def: Id[Def]) {
             read_uses(resolver, def, used_effects, before + generics.len(), visibility)
         },
         Node.Trait(generics:, bounds:, ..) => {
-            if let bounds = bounds {
+            if bounds is Some(bounds) {
                 let self_ty = match resolver.param_arg(0) {
                     Ok(Arg.Ty(self_ty)) => self_ty,
                     _ => { panic("a trait's first parameter is its type, `Self`") },
@@ -348,7 +348,7 @@ fn bounds_of(resolver: &mut Resolver, node: NodeId, ty: Id[TyKind], visibility: 
     mut traits = Vec.new(resolver.program.heap)
     bound_list(resolver, node, &mut traits)
     for written in traits.move() {
-        if let trait_ref = trait_ref(resolver, written, ty, visibility, Wanted.Trait) {
+        if trait_ref(resolver, written, ty, visibility, Wanted.Trait) is Ok(trait_ref) {
             resolver.program.predicates.push(Bound(trait_ref:, node: written))
         }
     }
@@ -885,10 +885,7 @@ fn impl_safety(resolver: &mut Resolver, block: Id[ImplBlock], header: TraitRef, 
             at:,
         ),
         (is_thread: true, safety: Safety.Unsafe) => {
-            if !(match resolver.program.types[ty] {
-                TyKind.Adt(..) => true,
-                _ => false,
-            }) {
+            if !(resolver.program.types[ty] is TyKind.Adt(..)) {
                 SemaError.ThreadImplOfBuiltin(ty:, at:)
             } else if resolver.program.is_unsafe_refused(module) {
                 SemaError.UnsafeRefused(at)
@@ -921,7 +918,7 @@ fn shared_effect_impl(resolver: &mut Resolver, block: Id[ImplBlock], header: Tra
     let ty = self_arg(resolver.program, header)
     let env = resolver.program.impl_bounds[block]
     if is_shared_effect(resolver.program, effect_def) {
-        if let goal = thread_goal(resolver.program, ThreadTrait.Sync, ty) {
+        if thread_goal(resolver.program, ThreadTrait.Sync, ty) is Some(goal) {
             match solve(resolver.program, goal, env) {
                 Err(why) => {
                     let Unmet(goal:, chain: after, why:) = why.move()
@@ -1088,15 +1085,14 @@ pub fn assoc_ty(
     }
     mut found = None
     for trait_ref in candidates.move() {
-        if let item = resolver.program.trait_items.get(
-            &MemberKey(def: trait_ref.def, name: symbol),
-        ) {
-            if resolver.program.defs[*item].kind == DefKind.AssocType && found.is_none() {
-                found = Some(AssocTy(item: *item, args: trait_ref.args))
-            }
+        if resolver.program.trait_items.get(&MemberKey(def: trait_ref.def, name: symbol)) is
+            Some(item) &&
+                resolver.program.defs[*item].kind == DefKind.AssocType &&
+                found.is_none() {
+            found = Some(AssocTy(item: *item, args: trait_ref.args))
         }
     }
-    if let assoc = found {
+    if found is Some(assoc) {
         return normalize(resolver.program, assoc)
     }
     let at = resolver.at_token(name)
@@ -1105,9 +1101,7 @@ pub fn assoc_ty(
 }
 
 fn is_wanted(resolver: &Resolver, def: Id[Def], wanted: Wanted) -> bool {
-    match (kind: resolver.program.defs[def].kind, wanted:) {
+    (kind: resolver.program.defs[def].kind, wanted:) is
         (kind: DefKind.Trait, wanted: Wanted.Trait | Wanted.Implemented) |
-        (kind: DefKind.Effect, wanted: Wanted.Effect | Wanted.Implemented) => true,
-        _ => false,
-    }
+            (kind: DefKind.Effect, wanted: Wanted.Effect | Wanted.Implemented)
 }

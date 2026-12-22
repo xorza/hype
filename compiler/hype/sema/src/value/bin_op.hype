@@ -67,10 +67,7 @@ impl BinOp {
 
     /// Whether the result is a `bool` and not of the operands' type.
     pub fn is_comparison(self: Self) -> bool {
-        match self {
-            BinOp.Eq | BinOp.Ne | BinOp.Lt | BinOp.Le | BinOp.Gt | BinOp.Ge => true,
-            _ => false,
-        }
+        self is BinOp.Eq | BinOp.Ne | BinOp.Lt | BinOp.Le | BinOp.Gt | BinOp.Ge
     }
 
     /// The operator on two integers of the type `ty`, each as its 64 bits: the result's bits,

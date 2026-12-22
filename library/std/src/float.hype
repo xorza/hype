@@ -352,7 +352,7 @@ impl Split {
         let order = left.rest.compare(&self.unit)
         if order < 0 || order == 0 && !is_odd {
             Rounding.Down
-        } else if let at = raised {
+        } else if raised is Some(at) {
             Rounding.Digit(at)
         } else {
             Rounding.Whole

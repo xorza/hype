@@ -186,7 +186,7 @@ impl Elaborator {
                 continue
             }
             let place = self.field(place, field)
-            if let inner = paths.field(path, Projection.Field(field)) {
+            if paths.field(path, Projection.Field(field)) is Some(inner) {
                 self.decide_path(inner, place, field_ty, state)
             } else if holds {
                 if lacks {
@@ -219,7 +219,7 @@ impl Elaborator {
     fn set_flags(self: &mut Self, path: Id[MovePath], value: bool, node: NodeId) {
         let value = if value { self.on } else { self.off }
         for inner in self.flow.paths.with_inner(path) {
-            if let flag = self.flag(inner) {
+            if self.flag(inner) is Some(flag) {
                 let flag = Place.whole(flag)
                 let value = Rvalue.Use(Operand.Const(value))
                 self.statements.push(Statement.Assign(place: flag, value:))
@@ -286,7 +286,7 @@ impl Elaborator {
                     self.set_flags(self.flow.paths.of_local(local), is_param, node)
                 }
             }
-            if let dest = results[slot] {
+            if results[slot] is Some(dest) {
                 self.follow(Effect.Write(dest), node)
             }
             for at in self.mir.points_of(id) {
@@ -296,10 +296,7 @@ impl Elaborator {
                     // A call's arguments have left their places when it runs, and its result
                     // is there when it returns.
                     for effect_def in &effects {
-                        if (match *effect_def {
-                            Effect.Move(..) => true,
-                            _ => false,
-                        }) {
+                        if *effect_def is Effect.Move(..) {
                             self.follow(*effect_def, node)
                         }
                     }
@@ -358,7 +355,7 @@ impl Elaborator {
 
         for nth in 0..self.added.len() {
             let Added(cleared:, terminator:, node:) = self.added[nth]
-            if let path = cleared {
+            if cleared is Some(path) {
                 self.set_flags(path, false, node)
             }
             let end = self.statements.len()

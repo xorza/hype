@@ -50,7 +50,7 @@ pub fn check_effects(borrowck: &mut Borrowck, heap: Heap, errors: &mut Vec[SemaE
     for block in mir.blocks.ids() {
         match mir.blocks[block].terminator {
             Terminator.Call(callee: Callee.Item(def:, ..), args:, ..) => {
-                if let effect_def = operation_of(program, def) {
+                if operation_of(program, def) is Some(effect_def) {
                     let run = &mir.blocks[block].statements
                     let at = Point(block:, statement: run.end() - run.start())
                     for arg in &mir.operands(args)[1..mir.operands(args).len()] {
@@ -81,7 +81,8 @@ pub fn check_effects(borrowck: &mut Borrowck, heap: Heap, errors: &mut Vec[SemaE
     let origins = origins(borrowck, heap)
     for (effect_def:, place:, at:) in operations.move() {
         let (regions:, ..) = borrowck.place(place)
-        if let held = held(borrowck, heap, origins.as_slice(), regions, Refused.One(effect_def)) {
+        if held(borrowck, heap, origins.as_slice(), regions, Refused.One(effect_def)) is
+                Some(held) {
             let at = borrowck.location(borrowck.node(at))
             errors.push(SemaError.OperationReached(effect_def:, held:, at:))
         }
@@ -95,7 +96,7 @@ pub fn check_effects(borrowck: &mut Borrowck, heap: Heap, errors: &mut Vec[SemaE
                 holds_param(program, ty, borrowck.def).then(|| EffectHeld.Param)
             },
         }
-        if let held = held {
+        if held is Some(held) {
             let at = borrowck.location(node)
             errors.push(SemaError.ImplementationReaches(effect_def:, held:, at:))
         }
@@ -207,14 +208,12 @@ fn reaches(borrowck: &Borrowck, heap: Heap, from: PlaceRegions, to: PlaceRegions
 /// what they are.
 fn may_hold_closure(program: &Program, ty: Id[TyKind]) -> bool {
     any_held(program, ty, true, &mut Vec.new(program.heap), |kind| {
-        match kind {
+        kind is
             TyKind.Fn(..) |
-            TyKind.Dyn(..) |
-            TyKind.Closure(..) |
-            TyKind.Param(..) |
-            TyKind.Assoc(..) => true,
-            _ => false,
-        }
+                TyKind.Dyn(..) |
+                TyKind.Closure(..) |
+                TyKind.Param(..) |
+                TyKind.Assoc(..)
     })
 }
 

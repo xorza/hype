@@ -9,30 +9,32 @@ main.fib
 bb0:
     StorageLive(_2)
     _2 = Lt(_1, 2_i64)
-    switch _2 [0: bb2, else: bb1]
+    switch _2 [0: bb1, else: bb2]
 bb1:
     StorageDead(_2)
-    _0 = _1
-    goto bb5
+    goto bb3
 bb2:
     StorageDead(_2)
+    _0 = _1
+    goto bb6
+bb3:
     StorageLive(_3)
     StorageLive(_4)
     _4 = Sub(_1, 1_i64)
-    _3 = call main.fib(_4) -> bb3
-bb3:
+    _3 = call main.fib(_4) -> bb4
+bb4:
     StorageLive(_5)
     StorageLive(_6)
     _6 = Sub(_1, 2_i64)
-    _5 = call main.fib(_6) -> bb4
-bb4:
+    _5 = call main.fib(_6) -> bb5
+bb5:
     _0 = Add(_3, _5)
     StorageDead(_6)
     StorageDead(_5)
     StorageDead(_4)
     StorageDead(_3)
-    goto bb5
-bb5:
+    goto bb6
+bb6:
     return
 main.main
     _0: ()

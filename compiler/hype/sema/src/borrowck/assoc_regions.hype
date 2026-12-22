@@ -65,7 +65,7 @@ fn regions_at(
         return
     }
     if depth < DEPTH_MAX {
-        if let (ty: value, args:, regions: written) = through_impl(assocty, program, env) {
+        if through_impl(assocty, program, env) is Some((ty: value, args:, regions: written)) {
             mut next = first
             declared_regions(program, value, ty, |region, count| {
                 match region {

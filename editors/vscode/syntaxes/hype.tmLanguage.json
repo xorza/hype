@@ -324,7 +324,7 @@
     "keyword": {
       "patterns": [
         {
-          "match": "\\b(?:await|break|catch|continue|else|fail|for|if|in|loop|match|return|while)\\b",
+          "match": "\\b(?:await|break|catch|continue|else|fail|for|if|in|is|loop|match|return|while)\\b",
           "name": "keyword.control.hype"
         },
         {

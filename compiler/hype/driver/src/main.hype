@@ -278,11 +278,9 @@ fn test(heap: Heap, folder: &Str, only: Option[&Str], jobs: Option[usize]) -> u8
             ),
         )
     }
-    if let only = only {
-        if packages.is_empty() {
-            tell(String.from(heap, "error: no test's name holds `${only}`\n").as_str())
-            return FAILURE
-        }
+    if only is Some(only) && packages.is_empty() {
+        tell(String.from(heap, "error: no test's name holds `${only}`\n").as_str())
+        return FAILURE
     }
     let is_passed = test_run.run(heap, packages.as_slice(), left_out, jobs)
     if is_passed { 0 } else { FAILURE }

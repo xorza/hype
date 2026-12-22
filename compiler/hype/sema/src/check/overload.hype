@@ -81,14 +81,8 @@ pub fn mixed_operator(
     let left = checker.resolved(left)
     let right = checker.resolved(right)
     if (is_builtin_operand(checker, right) ||
-        (match checker.kind(right) {
-            TyKind.Infer(..) => true,
-            _ => false,
-        }) ||
-        !(match checker.kind(left) {
-            TyKind.Int(..) | TyKind.Float(..) => true,
-            _ => false,
-        })) {
+        checker.kind(right) is TyKind.Infer(..) ||
+        !(checker.kind(left) is TyKind.Int(..) | TyKind.Float(..))) {
         return None
     }
     let OperatorMethod(item:, name: method) = operator.method()?
@@ -242,10 +236,7 @@ fn rhs_hint(checker: &Checker, method: Id[Def], ty: Id[TyKind]) -> Expect {
         Parent.Trait(trait_def) => trait_def,
         _ => { panic("an operator calls a trait's function") },
     }
-    if (match checker.kind(ty) {
-        TyKind.Param(..) | TyKind.Assoc(..) => true,
-        _ => false,
-    }) {
+    if checker.kind(ty) is TyKind.Param(..) | TyKind.Assoc(..) {
         return Expect.Anything
     }
     mut stated: Option[TraitRef] = None

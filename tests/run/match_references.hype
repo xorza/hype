@@ -33,7 +33,7 @@ fn grow(s: &mut Shape, heap: Heap) {
     }
 }
 fn longest(o: &Option[String]) -> usize {
-    if let s = o { s.len() } else { 0 }
+    if o is Some(s) { s.len() } else { 0 }
 }
 fn part(o: &Option[&mut Vec2]) -> f32 {
     match o {

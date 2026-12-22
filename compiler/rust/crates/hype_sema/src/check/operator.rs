@@ -194,6 +194,9 @@ impl Checker<'_> {
     }
 
     fn logic(&mut self, op: LogicOp, lhs: NodeId, rhs: NodeId, node: NodeId) -> ExprId {
+        if op == LogicOp::And {
+            return self.condition_alone(node);
+        }
         let lhs = self.place(lhs, Expect::Type(self.bool));
         let rhs = self.place(rhs, Expect::Type(self.bool));
         self.push(Expr::Logic { op, lhs, rhs }, self.bool, node)

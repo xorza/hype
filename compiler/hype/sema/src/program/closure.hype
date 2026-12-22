@@ -131,10 +131,7 @@ pub fn result_borrows(program: &Program, fn_ty: FnTy, first: usize, out: &mut Ve
     }
     let params = program.ty_lists.get(fn_ty.params)
     for nth in 0..params.len() {
-        let is_reference = match program.types[params[nth]] {
-            TyKind.Ref(..) => true,
-            _ => false,
-        }
+        let is_reference = program.types[params[nth]] is TyKind.Ref(..)
         if is_reference && effect_of_pair(program, params[nth]).is_none() {
             out.push(ResultSource.Borrow(first + nth))
         }

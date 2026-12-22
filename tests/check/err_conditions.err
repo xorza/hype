@@ -1,0 +1,57 @@
+src/main.hype:17:14: error: every value matches this pattern, so `is` tests nothing
+    if id is n { }
+             ^
+src/main.hype:18:25: error: every value matches this pattern, so `is` tests nothing
+    let a = find(id) is Option.Some(_) | Option.None
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:19:59: error: no value reaches this pattern
+    let b = find(id) is Option.Some(1) | Option.Some(_) | Option.Some(2)
+                                                          ^^^^^^^^^^^^^^
+src/main.hype:19:42: note: every value it matches is matched here
+    let b = find(id) is Option.Some(1) | Option.Some(_) | Option.Some(2)
+                                         ^^^^^^^^^^^^^^
+src/main.hype:24:37: error: nothing can read `n` here: what `is` binds holds after `&&`, and in what an `if` or a `while` guards
+    let a = find(id) is Option.Some(n)
+                                    ^
+src/main.hype:25:34: error: nothing can read `n` here: what `is` binds holds after `&&`, and in what an `if` or a `while` guards
+    if !(find(id) is Option.Some(n)) || find(id) is Option.Some(m) { }
+                                 ^
+src/main.hype:25:65: error: nothing can read `m` here: what `is` binds holds after `&&`, and in what an `if` or a `while` guards
+    if !(find(id) is Option.Some(n)) || find(id) is Option.Some(m) { }
+                                                                ^
+src/main.hype:26:73: error: nothing can read `l` here: what `is` binds holds after `&&`, and in what an `if` or a `while` guards
+    drop(find(id) is Option.Some(k) && k > 0 && find(id) is Option.Some(l))
+                                                                        ^
+src/main.hype:33:46: error: `n` is not declared
+    if find(id) is Option.Some(n) { } else { n.drop() }
+                                             ^
+src/main.hype:35:5: error: `m` is not declared
+    m
+    ^
+src/main.hype:40:14: error: expected `u32`, found `Option[_]`
+    if id is Option.Some(a) { a.drop() }
+             ^^^^^^^^^^^^^^
+src/main.hype:41:14: error: expected `u32`, found `char`
+    if id is 'a' { }
+             ^^^
+src/main.hype:42:8: error: expected `bool`, found `u32`
+    if id && id is 1 { }
+       ^^
+src/main.hype:49:41: error: `file` is must-close, and is neither closed nor passed on here
+    if open(id) is Option.Some(file) && id > 0 { file.close() }
+                                        ^^^^^^
+src/main.hype:50:8: error: this value is must-close, and is neither closed nor passed on here
+    if open(id) is Option.None { }
+       ^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:51:8: error: this value is must-close, and is neither closed nor passed on here
+    if open(id) is Option.Some(File(fd: 1)) { }
+       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:56:28: error: `Pack` is not copyable, and is taken out only of a value given with `.move()`
+    if pack is Option.Some(p) { return p.weight }
+                           ^
+src/main.hype:65:9: error: `held` is lent, and the loan is still used: this assigns to it
+        held = Option.None
+        ^^^^^^^^^^^^^^^^^^
+src/main.hype:64:8: note: lent here
+    if &held is Option.Some(p) {
+       ^^^^^

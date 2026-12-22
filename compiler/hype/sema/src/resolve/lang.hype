@@ -77,10 +77,7 @@ fn has_ty_params(program: &Program, def: Id[Def], count: usize) -> bool {
 /// Whether the name at `token`, which no binding has, is `Some`, `None`, `Ok` or `Err`:
 /// a pattern that writes one matches the variant, as no binding is named so.
 pub fn is_lang_variant(resolver: &Resolver, token: TokenId) -> bool {
-    match Builtin.from_name(resolver.token_text(token)) {
-        Some(Builtin.LangVariant(..)) => true,
-        _ => false,
-    }
+    Builtin.from_name(resolver.token_text(token)) is Some(Builtin.LangVariant(..))
 }
 
 /// Reads the declaration of the library's `drop_in_place`, where it has one: whether it has
@@ -89,7 +86,7 @@ pub fn is_lang_variant(resolver: &Resolver, token: TokenId) -> bool {
 pub fn drop_in_place(resolver: &mut Resolver) {
     let name = resolver.program.symbols.intern("drop_in_place")
     let owner = Owner.Ptr(Mutability.Mutable)
-    if let def = resolver.program.methods.get(&OwnedName(owner:, name:)) {
+    if resolver.program.methods.get(&OwnedName(owner:, name:)) is Some(def) {
         // An error in it is reported.
         let _reported = signature(resolver, *def)
     }
@@ -177,7 +174,7 @@ pub fn lang_shapes(resolver: &mut Resolver) -> Result[(), Reported] {
         (given: LangItem.Parse, needed: LangItem.ParseNumber, by: LangUse.Parse),
     ]
     for (given:, needed:, by:) in &listed {
-        if let given = resolver.program.lang.get(*given) {
+        if resolver.program.lang.get(*given) is Some(given) {
             let at = resolver.program.def_location(given)
             match lang_def(resolver, *needed, *by, at) {
                 Err(reported) => { shapes = Err(reported) },
@@ -287,11 +284,9 @@ fn is_runtime_typed(
     let alloc = program.lang.get(LangItem.RuntimeAlloc)
     mut is_shared = true
     if item == LangItem.RuntimeFree {
-        if let alloc = alloc {
-            if let alloc = signatures.signature(resolver, alloc) {
-                let params = resolver.program.ty_lists.get(alloc.params)
-                is_shared = !params.is_empty() && params[0] == state
-            }
+        if alloc is Some(alloc) && signatures.signature(resolver, alloc) is Ok(alloc) {
+            let params = resolver.program.ty_lists.get(alloc.params)
+            is_shared = !params.is_empty() && params[0] == state
         }
     }
     resolver.program.generics[def].is_empty() &&

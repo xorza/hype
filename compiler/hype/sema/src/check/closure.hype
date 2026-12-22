@@ -97,7 +97,7 @@ pub fn closure(
             _ => { panic("a closure's parameters are its own") },
         }
         let declared = checker.names.program.ty_lists.get(taken.fn_ty.params)[nth]
-        if let ty = ty {
+        if ty is Some(ty) {
             let written = types.ty(&mut checker.names, ty, Visibility.Private)
             if !fits(checker, written, declared) {
                 let at = checker.names.at(ty)
@@ -107,10 +107,7 @@ pub fn closure(
             }
         }
         // A pattern of more than a name or a `_`, which no name can say, is not checked yet.
-        if !(match checker.names.node(pattern) {
-            Node.Name | Node.Wildcard => true,
-            _ => false,
-        }) {
+        if !(checker.names.node(pattern) is Node.Name | Node.Wildcard) {
             checker.names.unsupported(pattern).drop()
         }
         let token = checker.names.first_token(pattern)
@@ -658,7 +655,7 @@ pub fn settle_closures(checker: &mut Checker) {
         let program = &mut *checker.names.program
         mut passed: Vec[UsedEffect] = Vec.new(checker.heap)
         for nth in 1..tys.len() {
-            if let def = effect_of_pair(program, tys[nth]) {
+            if effect_of_pair(program, tys[nth]) is Some(def) {
                 passed.push(UsedEffect(def:, passing: Passing.Dyn))
             }
         }

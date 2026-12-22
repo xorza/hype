@@ -214,6 +214,7 @@
   "for"
   "if"
   "in"
+  "is"
   "loop"
   "match"
   "return"

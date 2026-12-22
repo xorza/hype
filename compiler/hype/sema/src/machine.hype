@@ -246,7 +246,7 @@ impl Machine {
     fn run(self: &mut Self, program: &Program) -> Outcome {
         loop {
             let frame = *(self.frames.last() else { panic("a frame runs") })
-            if let outcome = self.run_frame(program, frame) {
+            if self.run_frame(program, frame) is Some(outcome) {
                 return outcome
             }
         }
@@ -357,7 +357,7 @@ impl Machine {
                         },
                     }
                     self.go_on(block_id)
-                    if let intrinsic = program.intrinsic_of(callee) {
+                    if program.intrinsic_of(callee) is Some(intrinsic) {
                         match intrinsic {
                             Intrinsic.Syscall | Intrinsic.Clone | Intrinsic.CloneChild => {
                                 match self.check_words(program, mir, locals, args) {
@@ -406,10 +406,7 @@ impl Machine {
                         // it by value.
                         let stored = if through &&
                                 nth == 0 &&
-                                !(match program.types[ty] {
-                                    TyKind.Ref(..) | TyKind.Ptr(..) => true,
-                                    _ => false,
-                                }) {
+                                !(program.types[ty] is TyKind.Ref(..) | TyKind.Ptr(..)) {
                             self.given_where(program, mir, locals, arg, to, ty)
                         } else {
                             self.store(program, mir, locals, arg, to, ty)
@@ -801,11 +798,9 @@ impl Machine {
                 let lhs = self.scalar(program, mir, locals, lhs)
                 let rhs = self.scalar(program, mir, locals, rhs)
                 // A pointer has no address, which is known all the same to be no zero.
-                let is_with_null = match (lhs:, rhs:) {
+                let is_with_null = (lhs:, rhs:) is
                     (lhs: Err(Undefined.PointerRead), rhs: Ok((bits: 0, ..))) |
-                    (lhs: Ok((bits: 0, ..)), rhs: Err(Undefined.PointerRead)) => true,
-                    _ => false,
-                }
+                        (lhs: Ok((bits: 0, ..)), rhs: Err(Undefined.PointerRead))
                 if is_with_null && (op == BinOp.Eq || op == BinOp.Ne) {
                     let is_other = if op == BinOp.Ne { 1_u64 } else { 0 }
                     self.memory.write(to, Scalar.Bool.size(), is_other)?
@@ -855,7 +850,7 @@ impl Machine {
             Rvalue.Ref(place:, ..) => {
                 let lent = self.place(program, mir, locals, place)?
                 self.memory.write_pointer(to, lent.at)?
-                if let len = lent.len {
+                if lent.len is Some(len) {
                     self.write_second(to, len)?
                 }
             },

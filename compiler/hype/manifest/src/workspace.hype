@@ -76,7 +76,7 @@ impl Workspace {
             Some(entry) => Dependency.read_all(&mut reader, entry.value, None),
             None => Vec.new(heap),
         }
-        if let entry = find(entries, Key.Pins) {
+        if find(entries, Key.Pins) is Some(entry) {
             reader.error(ManifestError.Unsupported(entry.key_at))
         }
         if reader.is_wrong {

@@ -60,7 +60,7 @@ pub fn trait_method(
         TyKind.Dyn(dyn_ty) => Some(Vec.from(checker.heap, [dyn_trait_ref(program, ty, dyn_ty)])),
         _ => if is_bound { Some(bounds.move()) } else { None },
     }
-    if let held = held.move() {
+    if held.move() is Some(held) {
         mut open = held.move()
         mut seen = 0_usize
         loop {
@@ -100,7 +100,7 @@ pub fn trait_method(
         }
     }
     let first = *found.as_slice().first()?
-    if let second = found.as_slice().get(1) {
+    if found.as_slice().get(1) is Some(second) {
         let at = checker.names.at_token(name)
         let first = checker.names.program.def_location(first.def)
         let second = checker.names.program.def_location(second.def)
@@ -112,7 +112,7 @@ pub fn trait_method(
     checker.names.used(def, at)
     let trait_params = checker.names.program.generics[first.def]
     let mark = checker.arg_stack.len()
-    let inference = if let args = first.args {
+    let inference = if first.args is Some(args) {
         let args = checker.names.args_in_instance(args)
         let args = Vec.from_slice(checker.heap, checker.names.program.args.get(args))
         checker.arg_stack.push_all(args.as_slice())
@@ -138,10 +138,9 @@ pub fn has_bound_method(checker: &mut Checker, ty: Id[TyKind], name: Id[Str]) ->
     let program = &mut *checker.names.program
     for _ in 0..SOLVE_DEPTH_MAX {
         let next = open.pop() else { return false }
-        if let item = program.trait_items.get(&MemberKey(def: next.def, name:)) {
-            if program.defs[*item].kind == DefKind.Fn {
-                return true
-            }
+        if program.trait_items.get(&MemberKey(def: next.def, name:)) is Some(item) &&
+                program.defs[*item].kind == DefKind.Fn {
+            return true
         }
         supertraits(program, next, &mut open)
     }
@@ -287,10 +286,7 @@ pub fn settle_obligations(checker: &mut Checker) {
             args: subst_args(program, bound.trait_ref.args, args),
         )
         // A trait's function is bound by its trait first, which the goal names.
-        let is_own_trait = (match program.defs[obligation.callee].parent {
-            Parent.Trait(..) => true,
-            _ => false,
-        }) &&
+        let is_own_trait = program.defs[obligation.callee].parent is Parent.Trait(..) &&
             program.bounds[obligation.callee].start() == obligation.bound
         let found = solve(program, goal, env)
         if is_own_trait {
@@ -335,7 +331,7 @@ pub fn settle_crossings(checker: &mut Checker) {
         for which in &listed {
             let program = &mut *checker.names.program
             if threads.has(*which) {
-                if let goal = thread_goal(program, *which, ty) {
+                if thread_goal(program, *which, ty) is Some(goal) {
                     match solve(program, goal, env) {
                         Err(unmet) => {
                             let at = checker.names.at(node)

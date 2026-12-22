@@ -49,11 +49,14 @@ src/main.hype:27:17: error: `x` is no comptime value: it is known only as the pr
 src/main.hype:28:17: error: expected `bool`, found `i32`
     comptime if 1_i32 { }
                 ^^^^^
-src/main.hype:29:17: error: the compiler does not check this yet
-    comptime if let a = 1_i32 { }
-                ^^^^^^^^^^^^^
+src/main.hype:29:26: error: this names the item marked `@lang(option)`, which no package of the program declares
+    comptime if 1_i32 is Some(a) { }
+                         ^^^^
+src/main.hype:29:31: error: nothing can read `a` here: what `is` binds holds after `&&`, and in what an `if` or a `while` guards
+    comptime if 1_i32 is Some(a) { }
+                              ^
 src/main.hype:30:35: error: `x` is no comptime value: it is known only as the program runs
-    comptime if false { } else if x > 0 { } else if let a = 1_i32 { }
+    comptime if false { } else if x > 0 { } else if 1_i32 is Some(a) { }
                                   ^
 src/main.hype:31:45: error: `missing` is not declared
     comptime if false { } else { if x > 0 { missing() } }

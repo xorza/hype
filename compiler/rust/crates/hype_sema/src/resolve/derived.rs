@@ -78,13 +78,8 @@ impl Resolver<'_> {
             Node::Members { members } => self.declared_members(def, members),
             Node::Comptime { inner } => self.declared_member(def, inner),
             Node::If {
-                condition,
-                then,
-                otherwise,
+                then, otherwise, ..
             } => {
-                if let Node::LetCondition { .. } = self.node(condition) {
-                    return Err(self.unsupported(condition));
-                }
                 let then = self.declared_member(def, then);
                 let otherwise = otherwise.map_or(Ok(()), |node| self.declared_member(def, node));
                 then.and(otherwise)

@@ -43,14 +43,14 @@ pub fn start(command: &Command, streams: Option[Array[i32, 3]]) -> Result[Starte
         defer c.posix_spawn_file_actions_destroy(&mut actions).drop()
         for stream in 0..3_usize {
             let to = i32.from(stream)
-            if let streams = &streams {
+            if &streams is Some(streams) {
                 done(c.posix_spawn_file_actions_adddup2(&mut actions, streams[stream], to))?
             } else if c.fcntl(to, F_GETFD) >= 0 {
                 // One this program was started without is none of the child's either.
                 done(c.posix_spawn_file_actions_addinherit_np(&mut actions, to))?
             }
         }
-        if let folder = &folder {
+        if &folder is Some(folder) {
             let path = folder.as_slice().as_ptr()
             done(c.posix_spawn_file_actions_addchdir_np(&mut actions, path))?
         }

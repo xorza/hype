@@ -64,11 +64,7 @@ fn declared_member(resolver: &mut Resolver, def: Id[Def], member: NodeId) -> Res
         },
         Node.Members(members) => declared_members(resolver, def, members),
         Node.Comptime(inner) => declared_member(resolver, def, inner),
-        Node.If(condition:, then:, otherwise:) => {
-            match resolver.node(condition) {
-                Node.LetCondition(..) => { fail resolver.unsupported(condition) },
-                _ => { },
-            }
+        Node.If(then:, otherwise:, ..) => {
             let then = declared_member(resolver, def, then)
             let otherwise = match otherwise {
                 Some(node) => declared_member(resolver, def, node),
@@ -232,7 +228,7 @@ fn derived_field(
     let symbol = written_name(resolver, name)?
     let position = resolver.fields.len()
     let shape = reading.shape
-    if let first = resolver.program.field_indices.get(&MemberKey(def: shape, name: symbol)) {
+    if resolver.program.field_indices.get(&MemberKey(def: shape, name: symbol)) is Some(first) {
         let first = resolver.fields[*first]
         let first = resolver.program.field_location(shape, &first)
         fail resolver.error(SemaError.DerivedTwice(name: symbol, at:, first:))

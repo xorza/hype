@@ -148,7 +148,7 @@ impl Printer {
 
     /// The mode of the innermost group. What is in none is on lines of its own.
     fn mode(self: &Self) -> Mode {
-        if let mode = self.modes.last() { *mode } else { Mode.Broken }
+        if self.modes.last() is Some(mode) { *mode } else { Mode.Broken }
     }
 
     fn is_broken(self: &Self) -> bool {

@@ -45,10 +45,7 @@ pub fn is_of_param(borrowck: &Borrowck, position: usize) -> bool {
     mut is_of_param = false
     declared_regions(borrowck.program, signature.ret, borrowck.signature.ret, |region, count| {
         if Run.new(next, next + count).contains(position) {
-            is_of_param = match region {
-                DeclaredRegion.Written(..) => false,
-                _ => true,
-            }
+            is_of_param = !(region is DeclaredRegion.Written(..))
         }
         next += count
     })

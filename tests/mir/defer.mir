@@ -26,55 +26,55 @@ bb1:
     _2 = Add(_2, 1_i64)
     StorageLive(_3)
     _3 = Eq(_2, _1)
-    switch _3 [0: bb4, else: bb2]
+    switch _3 [0: bb2, else: bb3]
 bb2:
     StorageDead(_3)
-    StorageLive(_4)
-    _4 = call main.say(3_i64) -> bb3
+    goto bb5
 bb3:
+    StorageDead(_3)
+    StorageLive(_4)
+    _4 = call main.say(3_i64) -> bb4
+bb4:
     StorageDead(_4)
     goto bb17
-bb4:
-    StorageDead(_3)
-    goto bb5
 bb5:
     StorageLive(_5)
     _5 = Eq(_2, 2_i64)
-    switch _5 [0: bb8, else: bb6]
+    switch _5 [0: bb6, else: bb7]
 bb6:
     StorageDead(_5)
-    StorageLive(_6)
-    _6 = call main.say(3_i64) -> bb7
+    goto bb9
 bb7:
+    StorageDead(_5)
+    StorageLive(_6)
+    _6 = call main.say(3_i64) -> bb8
+bb8:
     StorageDead(_6)
     goto bb1
-bb8:
-    StorageDead(_5)
-    goto bb9
 bb9:
     StorageLive(_7)
     _7 = Eq(_2, 5_i64)
-    switch _7 [0: bb14, else: bb10]
+    switch _7 [0: bb10, else: bb11]
 bb10:
+    StorageDead(_7)
+    goto bb15
+bb11:
     StorageDead(_7)
     _0 = _2
     StorageLive(_8)
-    _8 = call main.say(3_i64) -> bb11
-bb11:
+    _8 = call main.say(3_i64) -> bb12
+bb12:
     StorageDead(_8)
     StorageLive(_9)
-    _9 = call main.say(2_i64) -> bb12
-bb12:
+    _9 = call main.say(2_i64) -> bb13
+bb13:
     StorageDead(_9)
     StorageLive(_10)
-    _10 = call main.say(1_i64) -> bb13
-bb13:
+    _10 = call main.say(1_i64) -> bb14
+bb14:
     StorageDead(_10)
     StorageDead(_2)
     return
-bb14:
-    StorageDead(_7)
-    goto bb15
 bb15:
     StorageLive(_11)
     _11 = call main.say(3_i64) -> bb16

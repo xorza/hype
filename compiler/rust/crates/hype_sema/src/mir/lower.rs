@@ -171,9 +171,6 @@ pub(crate) struct Lowerer<'a> {
     /// The locals whose storage is live where the lowering stands, in the order begun: the
     /// innermost scope's last.
     live: Vec<LocalId>,
-    /// The temporaries of the conditions being branched on, which each way on ends for
-    /// itself: the innermost condition's last.
-    parked: Vec<LocalId>,
     locals: Table<Local>,
     projections: SliceInterner<Projection>,
     operands: SliceInterner<Operand>,
@@ -342,7 +339,6 @@ impl<'a> Lowerer<'a> {
             reads: Vec::new(),
             pending: Vec::new(),
             live: Vec::new(),
-            parked: Vec::new(),
             locals: Table::new(),
             projections,
             operands: SliceInterner::new(),
@@ -390,7 +386,6 @@ impl<'a> Lowerer<'a> {
         debug_assert!(lowerer.scopes.is_empty());
         debug_assert!(lowerer.defers.is_empty());
         debug_assert!(lowerer.operand_stack.is_empty());
-        debug_assert!(lowerer.parked.is_empty());
         lowerer.finish()
     }
 
@@ -590,21 +585,6 @@ impl<'a> Lowerer<'a> {
     fn exit(&mut self, mark: usize, node: NodeId) {
         self.end_above(mark, node);
         self.live.truncate(mark);
-    }
-
-    /// Sets the locals that began after the first `mark` did aside, for each way a branch
-    /// goes on to end them: where the ones set aside start.
-    fn park(&mut self, mark: usize) -> usize {
-        let parked = self.parked.len();
-        self.parked.extend(self.live.drain(mark..));
-        parked
-    }
-
-    /// Ends the locals set aside from `parked` on, the last first, on one of the ways on.
-    fn end_parked(&mut self, parked: usize, node: NodeId) {
-        for nth in (parked..self.parked.len()).rev() {
-            self.end_local(self.parked[nth], node);
-        }
     }
 
     /// The parameters end, the last first, where the function returns: their values, as
@@ -966,6 +946,8 @@ impl<'a> Lowerer<'a> {
                 let place = self.place_of(dest, expr);
                 self.push(place, Rvalue::Binary { op, lhs, rhs }, node);
             }
+            Expr::Is { .. } => self.lower_condition(expr, dest),
+            Expr::Logic { .. } if self.tests_pattern(expr) => self.lower_condition(expr, dest),
             Expr::Logic { op, lhs, rhs } => match dest {
                 Dest::Init(place) => self.lower_logic(op, lhs, rhs, place, node),
                 // The right side may read the place, which the left side's value is in by
@@ -1081,83 +1063,32 @@ impl<'a> Lowerer<'a> {
                 then,
                 otherwise,
             } => {
-                let cond_node = hir.nodes[cond];
                 let mark = self.live.len();
-                let value = self.operand(cond);
-                let has_temps = self.live.len() > mark;
-                let then_block = self.block();
-                // The way past the `then`: an `else`, or where what the condition was made
-                // with ends for the way that takes none.
-                let else_block = (otherwise.is_some() || has_temps).then(|| self.block());
                 let join = self.block();
-                let cases = self.cases.intern(&[Case {
-                    value: 0,
-                    target: else_block.unwrap_or(join),
-                }]);
-                let switch = Terminator::Switch {
-                    value,
-                    cases,
-                    otherwise: then_block,
-                };
-                self.end(switch, cond_node);
-                let parked = self.park(mark);
-                self.enter(then_block);
-                self.end_parked(parked, cond_node);
+                let else_block = otherwise.map(|_| self.block());
+                self.condition(cond, mark, else_block.unwrap_or(join));
                 // With no `else` the block gives no value.
-                self.lower(
-                    then,
-                    if otherwise.is_some() {
-                        dest
-                    } else {
-                        Dest::Discard
-                    },
-                );
+                let then_dest = match otherwise {
+                    Some(_) => dest,
+                    None => Dest::Discard,
+                };
+                self.lower(then, then_dest);
+                self.exit(mark, node);
                 self.end(Terminator::Goto(join), node);
-                if let Some(else_block) = else_block {
+                if let (Some(else_block), Some(otherwise)) = (else_block, otherwise) {
                     self.enter(else_block);
-                    self.end_parked(parked, cond_node);
-                    if let Some(otherwise) = otherwise {
-                        self.lower(otherwise, dest);
-                    }
+                    self.lower(otherwise, dest);
                     self.end(Terminator::Goto(join), node);
                 }
-                self.parked.truncate(parked);
                 self.enter(join);
             }
             Expr::While { cond, body } => {
-                let (head, body_block, exit) = (self.block(), self.block(), self.block());
+                let (head, exit) = (self.block(), self.block());
                 self.end(Terminator::Goto(head), node);
                 self.enter(head);
-                let cond_node = hir.nodes[cond];
                 let live = self.live.len();
                 // Outside the loop: a `break` in the condition leaves the loop around this one.
-                let value = self.operand(cond);
-                // Where what the condition was made with ends for the way out: a `break`
-                // comes from where it has ended.
-                let done = if self.live.len() > live {
-                    self.block()
-                } else {
-                    exit
-                };
-                let cases = self.cases.intern(&[Case {
-                    value: 0,
-                    target: done,
-                }]);
-                let switch = Terminator::Switch {
-                    value,
-                    cases,
-                    otherwise: body_block,
-                };
-                self.end(switch, cond_node);
-                let parked = self.park(live);
-                if done != exit {
-                    self.enter(done);
-                    self.end_parked(parked, cond_node);
-                    self.end(Terminator::Goto(exit), cond_node);
-                }
-                self.enter(body_block);
-                self.end_parked(parked, cond_node);
-                self.parked.truncate(parked);
+                self.condition(cond, live, exit);
                 let around = Loop {
                     next: head,
                     exit,
@@ -1206,6 +1137,7 @@ impl<'a> Lowerer<'a> {
         self.loops.push(around);
         self.lower(body, Dest::Discard);
         self.loops.pop();
+        self.exit(around.live, node);
         self.end(Terminator::Goto(around.next), node);
         self.enter(around.exit);
     }
@@ -1249,6 +1181,111 @@ impl<'a> Lowerer<'a> {
             .intern(&[Operand::Copy(pointer), Operand::Move(alloc)]);
         let place = self.place_of(dest, expr);
         self.push(place, Rvalue::Aggregate { ty, fields }, node);
+    }
+
+    /// Goes on where the condition `cond` holds, with what its `is` bind and what those are of
+    /// among the live, and to `fail` where it does not, the locals from the first `mark` on
+    /// ended. What a part with no `is` is made with ends with it.
+    fn condition(&mut self, cond: ExprId, mark: usize, fail: BlockId) {
+        let hir = self.hir;
+        let node = hir.nodes[cond];
+        match hir.exprs[cond] {
+            Expr::Logic {
+                op: LogicOp::And,
+                lhs,
+                rhs,
+            } => {
+                self.condition(lhs, mark, fail);
+                self.condition(rhs, mark, fail);
+            }
+            Expr::Is {
+                scrutinee,
+                pat,
+                rest,
+            } => {
+                let (taking, place, read_node) = self.scrutinee(scrutinee);
+                let locals = self.declare_bindings(pat, scrutinee);
+                let matched = self.block();
+                let cases = Cases {
+                    taking,
+                    place,
+                    read_node,
+                    storage: Storage::PerCase,
+                    matched,
+                };
+                let untested = self.lower_cases(pat, cases, false);
+                self.enter(untested.expect("a case before the last arm's last is tested"));
+                if taking == Taking::Apart {
+                    let ended = self.block();
+                    let cases = Cases {
+                        matched: ended,
+                        ..cases
+                    };
+                    self.lower_cases(rest, cases, true);
+                    self.enter(ended);
+                }
+                self.end_above(mark, node);
+                self.end(Terminator::Goto(fail), node);
+                self.enter(matched);
+                self.live.extend(locals);
+            }
+            _ => {
+                let made = self.live.len();
+                let value = self.operand(cond);
+                let next = self.block();
+                let out = if self.live.len() > mark {
+                    self.block()
+                } else {
+                    fail
+                };
+                let cases = self.cases.intern(&[Case {
+                    value: 0,
+                    target: out,
+                }]);
+                let switch = Terminator::Switch {
+                    value,
+                    cases,
+                    otherwise: next,
+                };
+                self.end(switch, node);
+                if out != fail {
+                    self.enter(out);
+                    self.end_above(mark, node);
+                    self.end(Terminator::Goto(fail), node);
+                }
+                self.enter(next);
+                self.exit(made, node);
+            }
+        }
+    }
+
+    /// Whether a condition tests a pattern whose names what stands after it may read.
+    fn tests_pattern(&self, cond: ExprId) -> bool {
+        match self.hir.exprs[cond] {
+            Expr::Is { .. } => true,
+            Expr::Logic {
+                op: LogicOp::And,
+                lhs,
+                rhs,
+            } => self.tests_pattern(lhs) || self.tests_pattern(rhs),
+            _ => false,
+        }
+    }
+
+    /// A condition with an `is`, `cond`, as a value.
+    fn lower_condition(&mut self, cond: ExprId, dest: Dest) {
+        let node = self.hir.nodes[cond];
+        let place = self.place_of(dest, cond);
+        let mark = self.live.len();
+        let (fail, join) = (self.block(), self.block());
+        self.condition(cond, mark, fail);
+        self.exit(mark, node);
+        for holds in [true, false] {
+            let value = self.program.values.intern(Value::Bool(holds));
+            self.push(place, Rvalue::Use(Operand::Const(value)), node);
+            self.end(Terminator::Goto(join), node);
+            self.enter(if holds { fail } else { join });
+        }
     }
 
     /// `&&` or `||` into a place neither side reads: the left side's value, and the right
@@ -1573,22 +1610,7 @@ impl<'a> Lowerer<'a> {
                 unreachable!("a match's arms are arms");
             };
             let arm_node = self.hir.nodes[arm];
-            self.bindings_of(pat);
-            let mut locals = Vec::with_capacity(self.pat_bindings.len());
-            for nth in 0..self.pat_bindings.len() {
-                let binding = self.pat_bindings[nth];
-                let local = self.declare(binding);
-                locals.push(local);
-                if let Role::Implementation(effect) = self.hir.bindings[binding].role {
-                    let node = self.hir.nodes[scrutinee];
-                    self.implementations.push(Implementation {
-                        effect,
-                        local,
-                        node,
-                    });
-                }
-            }
-            self.pat_bindings.clear();
+            let locals = self.declare_bindings(pat, scrutinee);
             let body = self.block();
             let is_last = nth + 1 == arms.len();
             let cases = Cases {
@@ -1617,6 +1639,27 @@ impl<'a> Lowerer<'a> {
             self.end(Terminator::Goto(join), node);
         }
         self.enter(join);
+    }
+
+    /// The locals of what a pattern of `scrutinee` binds, whose storage begins where it matches.
+    fn declare_bindings(&mut self, pat: PatId, scrutinee: ExprId) -> Vec<LocalId> {
+        self.bindings_of(pat);
+        let mut locals = Vec::with_capacity(self.pat_bindings.len());
+        for nth in 0..self.pat_bindings.len() {
+            let binding = self.pat_bindings[nth];
+            let local = self.declare(binding);
+            locals.push(local);
+            if let Role::Implementation(effect) = self.hir.bindings[binding].role {
+                let node = self.hir.nodes[scrutinee];
+                self.implementations.push(Implementation {
+                    effect,
+                    local,
+                    node,
+                });
+            }
+        }
+        self.pat_bindings.clear();
+        locals
     }
 
     /// Lowers the cases of a pattern, `|` by `|`: each tested in turn, the first that matches

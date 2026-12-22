@@ -1,0 +1,283 @@
+main.find(id: u32) -> Option[Point]
+  Block: Option[Point]
+    value: If: Option[Point]
+      cond: Eq: bool
+        Binding id: u32
+        Literal 0: u32
+      then: Block: Option[Point]
+        value: Variant None: Option[Point]
+      else: Block: Option[Point]
+        value: Variant Some: Option[Point]
+          value: Struct: Point
+            x: Literal 1: i32
+            y: Literal 2: i32
+main.scopes(id: u32, p: bool) -> i32
+  Block: i32
+    If: ()
+      cond: And: bool
+        And: bool
+          And: bool
+            Is: bool
+              Variant Some: Option[Point]
+                value: Binding p#1: Point
+              Call find: Option[Point]
+                Binding id: u32
+            Gt: bool
+              Field x: i32
+                Binding p#1: Point
+              Literal 0: i32
+          Is: bool
+            Variant Some: Option[Point]
+              value: Struct: Point
+                x: Binding x: i32
+                y: Wild: i32
+            Call find: Option[Point]
+              Binding id: u32
+        Gt: bool
+          Binding x: i32
+          Field y: i32
+            Binding p#1: Point
+      then: Block: Never
+        value: Return: Never
+          Add: i32
+            Field x: i32
+              Binding p#1: Point
+            Binding x: i32
+    Let held: bool
+      Binding p: bool
+    Let above: bool
+      And: bool
+        Is: bool
+          Variant Some: Option[Point]
+            value: Binding p#2: Point
+          Call find: Option[Point]
+            Binding id: u32
+        Gt: bool
+          Field y: i32
+            Binding p#2: Point
+          Literal 2: i32
+    Let either: bool
+      Or: bool
+        And: bool
+          Is: bool
+            Variant Some: Option[Point]
+              value: Binding p#3: Point
+            Call find: Option[Point]
+              Binding id: u32
+          Gt: bool
+            Field x: i32
+              Binding p#3: Point
+            Literal 0: i32
+        Binding p: bool
+    value: If: i32
+      cond: And: bool
+        And: bool
+          Is: bool
+            Variant Some: Option[Point]
+              value: Binding p#4: Point
+            Call find: Option[Point]
+              Binding id: u32
+          Gt: bool
+            Field x: i32
+              Binding p#4: Point
+            Literal 0: i32
+        Gt: bool
+          Field y: i32
+            Binding p#4: Point
+          Literal 0: i32
+      then: Block: i32
+        value: Field x: i32
+          Binding p#4: Point
+      else: Block: i32
+        value: Literal 0: i32
+main.forms(n: i32, c: char, flag: bool, shape: &Shape) -> bool
+  Block: bool
+    Let a: bool
+      Is: bool
+        Or: i32
+          Literal 0: i32
+          Literal 1: i32
+        Binding n: i32
+    Let b: bool
+      And: bool
+        Is: bool
+          Literal 'a': char
+          Binding c: char
+        Not: bool
+          Is: bool
+            Literal true: bool
+            Binding flag: bool
+    Let empty: bool
+      Is: bool
+        Deref: &Shape
+          Variant Empty: Shape
+        Binding shape: &Shape
+    Let mut sum: i32
+      Literal 0: i32
+    While: ()
+      cond: And: bool
+        Is: bool
+          Variant Some: Option[Point]
+            value: Struct: Point
+              x: Binding mut left: i32
+              y: Wild: i32
+          Call find: Option[Point]
+            Literal 1: u32
+        Lt: bool
+          Binding left: i32
+          Binding n: i32
+      body: Block: ()
+        Assign Add: ()
+          Binding left: i32
+          Literal 1: i32
+        value: Assign Add: ()
+          Binding sum: i32
+          Binding left: i32
+    value: Or: bool
+      Or: bool
+        Or: bool
+          Binding a: bool
+          Binding b: bool
+        Binding empty: bool
+      Is: bool
+        Or: &Shape
+          Deref: &Shape
+            Variant Circle: Shape
+              r: Wild: f32
+          Deref: &Shape
+            Variant Rect: Shape
+              w: Literal 0.0: f32
+              h: Wild: f32
+        Binding shape: &Shape
+main.takes(message: &mut Message, own: Message) -> u32
+  Block: u32
+    If: ()
+      cond: Is: bool
+        Deref: &mut Message
+          Variant Move: Message
+            to: Binding &mut to: Point
+        Binding message: &mut Message
+      then: Block: ()
+        value: Assign: ()
+          Field x: i32
+            Deref: Point
+              Binding to: &mut Point
+          Literal 1: i32
+      else: If: ()
+        cond: Is: bool
+          Deref: &mut Message
+            Variant Carry: Message
+              pack: Binding &mut pack: Pack
+          Binding message: &mut Message
+        then: Block: ()
+          value: Assign: ()
+            Field weight: u32
+              Deref: Pack
+                Binding pack: &mut Pack
+            Literal 0: u32
+    If: ()
+      cond: Is: bool
+        Variant Move: Message
+          to: Struct: Point
+            x: Literal 1: i32
+            y: Wild: i32
+        Binding own: Message
+      then: Block: Never
+        value: Return: Never
+          Literal 0: u32
+    value: If: u32
+      cond: Is: bool
+        Variant Carry: Message
+          pack: Binding pack#1: Pack
+        Move: Message
+          Binding own: Message
+      then: Block: u32
+        value: Field weight: u32
+          Binding pack#1: Pack
+      else: Block: u32
+        value: Literal 1: u32
+main.main() -> ()
+  Block: ()
+    Drop: ()
+      Call scopes: i32
+        Literal 1: u32
+        Literal true: bool
+    Drop: ()
+      Call forms: bool
+        Literal 1: i32
+        Literal 'a': char
+        Literal true: bool
+        Ref: &Shape
+          Variant Empty: Shape
+    Let mut message: Message
+      Variant Quit: Message
+    Drop: ()
+      Call takes: u32
+        Ref mut: &mut Message
+          Binding message: Message
+        Variant Quit: Message
+    Drop: ()
+      Call named[Shape]: bool
+        Ref: &Shape
+          Variant Empty: Shape
+    value: Drop: ()
+      Call named[One]: bool
+        Ref: &One
+          Variant Only: One
+            n: Literal 1: i32
+main.named[Shape](e: &Shape) -> bool
+  Block: bool
+    Block: ()
+      Block: ()
+        value: If: ()
+          cond: And: bool
+            Is: bool
+              Deref: &Shape
+                Variant Circle: Shape
+                  r: Wild: f32
+              Binding e: &Shape
+            Literal true: bool
+          then: Block: Never
+            value: Return: Never
+              Literal true: bool
+      Block: ()
+        value: If: ()
+          cond: And: bool
+            Is: bool
+              Deref: &Shape
+                Variant Rect: Shape
+                  w: Wild: f32
+                  h: Wild: f32
+              Binding e: &Shape
+            Literal false: bool
+          then: Block: Never
+            value: Return: Never
+              Literal true: bool
+      Block: ()
+        value: If: ()
+          cond: And: bool
+            Is: bool
+              Deref: &Shape
+                Variant Empty: Shape
+              Binding e: &Shape
+            Literal false: bool
+          then: Block: Never
+            value: Return: Never
+              Literal true: bool
+    value: Literal false: bool
+main.named[One](e: &One) -> bool
+  Block: bool
+    Block: ()
+      Block: ()
+        value: If: ()
+          cond: And: bool
+            Is: bool
+              Deref: &One
+                Variant Only: One
+                  n: Wild: i32
+              Binding e: &One
+            Literal true: bool
+          then: Block: Never
+            value: Return: Never
+              Literal true: bool
+    value: Literal false: bool

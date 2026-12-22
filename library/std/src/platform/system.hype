@@ -227,7 +227,7 @@ pub fn read(file: i32, into: &mut [u8]) -> Result[usize, IoError] {
 /// Reads the standard input as `read` does a file: from a console, as its characters.
 pub fn read_input(into: &mut [u8]) -> Result[usize, IoError] {
     comptime if target().os == Os.Windows {
-        if let console = windows.console(0) {
+        if windows.console(0) is Some(console) {
             return windows.read_console(console, into)
         }
     }
@@ -258,7 +258,7 @@ pub fn write(file: i32, bytes: &[u8]) -> Result[(), IoError] {
 /// console, as its characters.
 pub fn print(stream: i32, text: &Str) -> Result[(), IoError] {
     comptime if target().os == Os.Windows {
-        if let console = windows.console(stream) {
+        if windows.console(stream) is Some(console) {
             return windows.print(console, text)
         }
     }
@@ -368,7 +368,7 @@ pub fn halt() -> Never {
 /// Starts a program with three files as its streams, or with this program's, and with no other file.
 pub fn start_child(command: &Command, streams: Option[Array[i32, 3]]) -> Result[Started, IoError] {
     check_path(command.program)?
-    if let folder = command.folder {
+    if command.folder is Some(folder) {
         check_path(folder)?
     }
     for arg in command.args {

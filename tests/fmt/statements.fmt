@@ -69,12 +69,18 @@ fn more() -> i32 {
         show(f)
     }
     comptime N = 4_usize
-    if let Some(x) = first && second {
+    if (first && second) is Some(x) || b {
         a()
     }
-    if let Some(x) = first {
+    if first is Some(x) {
         a()
     }
+    while a_long_function_of_two_arguments(a, b) is Some(a_name_of_its_own) &&
+            a_long_condition_of_the_second(c, d) {
+        f()
+    }
+    let is_one = a_value_with_a_long_name is
+        A_Long_Name.Of_the_first(..) | A_Long_Name.Of_the_second(_) | A_Long_Name.Third
     if a_long_condition_of_the_first(a, b) && a_long_condition_of_the_second(c, d) ||
             the_third_one(e) {
         f()

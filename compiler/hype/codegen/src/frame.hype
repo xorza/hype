@@ -92,7 +92,7 @@ impl Frame {
                 Callee.Instance(callee) => {
                     if program.is_extern(callee) {
                         // Where nothing is linked, the call is refused as it is written.
-                        if let external = parts.external.as_ref() {
+                        if parts.external.as_ref() is Some(external) {
                             convention = external
                         }
                     }

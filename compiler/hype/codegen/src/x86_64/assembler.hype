@@ -212,7 +212,7 @@ impl MacroAssembler for X64Assembler {
     }
 
     fn address(self: &mut Self, rd: Reg, mem: Mem) {
-        if let of = reached(mem) {
+        if reached(mem) is Some(of) {
             if of.offset != 0 || of.base != rd {
                 self.push(Inst.Lea(rd:, of:))
             }

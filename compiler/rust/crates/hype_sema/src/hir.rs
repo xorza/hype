@@ -254,6 +254,14 @@ pub(crate) enum Expr {
         lhs: ExprId,
         rhs: ExprId,
     },
+    /// `scrutinee is pat`: whether the pattern matches, of a scrutinee as a `match`'s. What it
+    /// binds holds after an `&&` and in what its condition guards. `rest` matches what `pat` does
+    /// not, for what is taken apart to end by.
+    Is {
+        scrutinee: ExprId,
+        pat: PatId,
+        rest: PatId,
+    },
     /// `&&` and `||`: `rhs` is evaluated only where `lhs` does not decide.
     Logic {
         op: LogicOp,
@@ -570,6 +578,11 @@ impl Hir {
                 children[0] = ("", Some(lhs));
                 children[1] = ("", Some(rhs));
                 write!(out, "{op:?}")
+            }
+            Expr::Is { scrutinee, pat, .. } => {
+                pat_line = Some(pat);
+                children[0] = ("", Some(scrutinee));
+                out.write_str("Is")
             }
             Expr::Logic { op, lhs, rhs } => {
                 children[0] = ("", Some(lhs));

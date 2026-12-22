@@ -38,26 +38,26 @@ bb1:
     StorageLive(_4)
     _4 = Mul(_2, _2)
     _3 = Ge(_4, _1)
-    switch _3 [0: bb3, else: bb2]
+    switch _3 [0: bb2, else: bb3]
 bb2:
     StorageDead(_4)
     StorageDead(_3)
-    goto bb8
+    goto bb4
 bb3:
     StorageDead(_4)
     StorageDead(_3)
-    goto bb4
+    goto bb8
 bb4:
     StorageLive(_5)
     _5 = Eq(_2, 7_u32)
-    switch _5 [0: bb6, else: bb5]
+    switch _5 [0: bb5, else: bb6]
 bb5:
+    StorageDead(_5)
+    goto bb7
+bb6:
     StorageDead(_5)
     _2 = Add(_2, 2_u32)
     goto bb1
-bb6:
-    StorageDead(_5)
-    goto bb7
 bb7:
     _2 = Add(_2, 1_u32)
     goto bb1

@@ -30,8 +30,8 @@ fn locals() {
     comptime Y = x + 1
     comptime if x > 0 { }
     comptime if 1_i32 { }
-    comptime if let a = 1_i32 { }
-    comptime if false { } else if x > 0 { } else if let a = 1_i32 { }
+    comptime if 1_i32 is Some(a) { }
+    comptime if false { } else if x > 0 { } else if 1_i32 is Some(a) { }
     comptime if false { } else { if x > 0 { missing() } }
     comptime for i in 0..2 { }
 }

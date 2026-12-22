@@ -1,5 +1,5 @@
 --- stderr
-hype.std/src/character.hype:41:9: panic: greater
+hype.std/src/character.hype:38:9: panic: greater
   left:  37
   right: 36
 --- status 101

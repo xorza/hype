@@ -2,7 +2,11 @@ fn f() {
     let size = if n > 10 { "big" } else { "small" }
     if a { b } else if c { d } else { e }
     if x == limit { }
-    if let p = world.find(id) { print(p.hp) }
+    if world.find(id) is Some(p) { print(p.hp) }
+    // Below `&&` and above `|`, as a comparison.
+    while a + 1 is 1 | 2 && next() is Some((key:, ..)) || !(b is Shape.Empty) { }
+    let is_open = state is
+        State.Open
     for p in &players { p.hp = 100 }
     for i in 0..10_usize { step(i) }
     for (key:, value:) in &scores { }

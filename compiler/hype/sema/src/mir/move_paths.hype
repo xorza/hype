@@ -142,10 +142,7 @@ impl MovePaths {
         mut has_ends = false
         for at in mir.points() {
             MovePaths.effects(mir, at, |effect_def| {
-                if match effect_def {
-                    Effect.Move(..) | Effect.Drop(..) | Effect.Deinit(..) => true,
-                    _ => false,
-                } {
+                if effect_def is Effect.Move(..) | Effect.Drop(..) | Effect.Deinit(..) {
                     has_ends = true
                 }
             })

@@ -110,13 +110,11 @@ impl Manifest {
             None => if ast.errors().is_empty() { reader.error(ManifestError.NoName) },
         }
         // What a version is is read where a package is fetched at one.
-        if let entry = find(entries, Key.Version) {
-            if string(ast, text, entry.value).is_none() {
+        if find(entries, Key.Version) is Some(entry) && string(ast, text, entry.value).is_none() {
                 reader.expected(Form.Text, entry.value)
             }
-        }
         mut executable = None
-        if let entry = find(entries, Key.Executable) {
+        if find(entries, Key.Executable) is Some(entry) {
             let at = ast.span(text, entry.value)
             match string(ast, text, entry.value) {
                 Some(written) => if PackageName.is_part(written) {
@@ -128,7 +126,7 @@ impl Manifest {
             }
         }
         mut unsafe_code = UnsafeCode.Refused
-        if let entry = find(entries, Key.Unsafe) {
+        if find(entries, Key.Unsafe) is Some(entry) {
             match ast.node(entry.value) {
                 Node.True => { unsafe_code = UnsafeCode.Allowed },
                 Node.False => { },
@@ -139,7 +137,7 @@ impl Manifest {
             Some(entry) => Dependency.read_all(&mut reader, entry.value, Some(standing)),
             None => Vec.new(heap),
         }
-        if let entry = find(entries, Key.Pins) {
+        if find(entries, Key.Pins) is Some(entry) {
             let at = entry.key_at
             reader.error(match standing {
                 Standing.Alone => ManifestError.Unsupported(at),

@@ -198,7 +198,7 @@ impl Check {
             }
         }
         let wild = self.flat(ty, FlatKind.Wild)
-        if let witness = self.useful(cases.rows.as_slice(), &[wild])? {
+        if self.useful(cases.rows.as_slice(), &[wild])? is Some(witness) {
             mut text = String.new(self.heap)
             write_witness(self.of.program, &witness[0], &mut text)
             findings.push(Finding.Missing(text.move()))
@@ -412,7 +412,7 @@ impl Check {
             Split.Complete(all) => {
                 for ctor in &all {
                     let first = self.wilds(ty, *ctor)
-                    if let witness = self.useful_as(rows, ty, *ctor, first.move(), rest)? {
+                    if self.useful_as(rows, ty, *ctor, first.move(), rest)? is Some(witness) {
                         return Some(witness.move())
                     }
                 }

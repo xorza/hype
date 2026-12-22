@@ -1,0 +1,73 @@
+//- package
+name = "corpus.err_conditions"
+unsafe = true
+//- main
+@lang(option)
+enum Option[@must_close T] { Some(value: T), None }
+
+@must_close
+struct File { fd: i32 }
+impl File {
+    fn open(fd: i32) -> File { File(fd:) }
+    fn close(self: Self) { let File(fd:) = self }
+}
+struct Pack { weight: u32 }
+
+fn find(id: u32) -> Option[i32] { Option.None }
+fn open(id: u32) -> Option[File] { Option.None }
+
+// A pattern every value matches, one by itself and one after others.
+fn total(id: u32) {
+    if id is n { }
+    let a = find(id) is Option.Some(_) | Option.None
+    let b = find(id) is Option.Some(1) | Option.Some(_) | Option.Some(2)
+}
+
+// A name nothing after it can read: under `!` and `||`, last in a value, and in a call.
+fn unread(id: u32) -> bool {
+    let a = find(id) is Option.Some(n)
+    if !(find(id) is Option.Some(n)) || find(id) is Option.Some(m) { }
+    drop(find(id) is Option.Some(k) && k > 0 && find(id) is Option.Some(l))
+    true
+}
+fn drop(b: bool) { }
+
+// A name past what it holds in.
+fn past(id: u32) -> i32 {
+    if find(id) is Option.Some(n) { } else { n.drop() }
+    while find(id) is Option.Some(m) { }
+    m
+}
+
+// Of another type than what is tested, and a condition of none.
+fn types(id: u32) {
+    if id is Option.Some(a) { a.drop() }
+    if id is 'a' { }
+    if id && id is 1 { }
+}
+
+// A must-close value is closed where the test holds. What it leaves out holds none, but for a
+// pattern of only some of a variant.
+fn closes(id: u32) {
+    if open(id) is Option.Some(file) { file.close() }
+    if open(id) is Option.Some(file) && id > 0 { file.close() }
+    if open(id) is Option.None { }
+    if open(id) is Option.Some(File(fd: 1)) { }
+}
+
+// A part that is not copied is taken from a value given with `.move()`.
+fn moved(pack: Option[Pack]) -> u32 {
+    if pack is Option.Some(p) { return p.weight }
+    if pack.move() is Option.Some(p) { return p.weight }
+    if pack is Option.None { 1 } else { 0 }
+}
+
+// What is lent by a test may not change in what it guards.
+fn lent(pack: Option[Pack]) -> u32 {
+    mut held = pack.move()
+    if &held is Option.Some(p) {
+        held = Option.None
+        return p.weight
+    }
+    0
+}

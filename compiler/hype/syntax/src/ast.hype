@@ -135,7 +135,7 @@ impl Ast {
     /// Appends the nodes `id` holds itself, in the order its fields are declared.
     pub fn children(self: &Self, id: NodeId, out: &mut Vec[NodeId]) {
         self.node(id).fields(|_, shown| match shown {
-            Shown.Node(id) => if let child = id { out.push(child) },
+            Shown.Node(id) => if id is Some(child) { out.push(child) },
             Shown.List(list) => out.push_all(self.list(list)),
             Shown.Token(..) | Shown.Tag(..) => { },
         })
@@ -170,10 +170,8 @@ impl Ast {
             }
         })
         let first = self.first_token(id)
-        let is_shown = match self.tokens.get(first).kind {
-            TokenKind.Newline | TokenKind.BlockLine | TokenKind.Eof => false,
-            _ => true,
-        }
+        let is_shown = !(self.tokens.get(first).kind is
+            TokenKind.Newline | TokenKind.BlockLine | TokenKind.Eof)
         if !has_field && first == self.last_token(id) && is_shown {
             out.append(" ${token_text(&self.tokens, text, first)}")
         }

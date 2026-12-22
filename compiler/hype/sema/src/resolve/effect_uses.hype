@@ -62,7 +62,7 @@ pub fn used_effects(
             (of: UsesOf.FnTy, passing: Passing.Bare | Passing.Impl) => Some(PassingWhy.FnTy),
         }
         let at = resolver.at(node)
-        if let why = why {
+        if why is Some(why) {
             result = Err(resolver.error(SemaError.EffectPassing(why:, at:)))
         }
         match effect_named(resolver, effect_def, visibility) {
@@ -206,7 +206,7 @@ pub fn operation_form(resolver: &mut Resolver, def: Id[Def], signature: Signatur
             Some(DynWhy.Effect) | None => None,
         }
     }
-    if let why = why {
+    if why is Some(why) {
         resolver.error(SemaError.OperationForm(why:, at:)).drop()
     }
 }
@@ -243,7 +243,7 @@ pub fn effect_default(resolver: &mut Resolver, block: Id[ImplBlock], header: Tra
         resolver.error(SemaError.DefaultForm(at)).drop()
         return
     }
-    if let first = resolver.program.effect_defaults.get(&header.def) {
+    if resolver.program.effect_defaults.get(&header.def) is Some(first) {
         let first = resolver.program.header_location(*first)
         resolver.error(SemaError.DefaultTwice(at:, first:)).drop()
         return

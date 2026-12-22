@@ -17,7 +17,7 @@ use check.traits.oblige
 use collections.id.{Id, Run}
 use collections.list_pool.no_ids
 use hir.{Binding, Expr, Pat}
-use program.adt.variant_fields
+use program.adt.{variant_fields, variants_of}
 use program.def
 use program.def.{Def, DefKind}
 use program.error.{Expected, FieldsOwner, LangUse, OrDiffers, SemaError}
@@ -194,10 +194,8 @@ fn pattern_of_value(checker: &mut Checker, node: NodeId, part: Part) -> Id[Pat] 
             Err(_) => push_pat(checker, Pat.Wild, checker.error, node),
         },
         Node.Int | Node.Float => literal_pattern(checker, node, node, false, ty),
-        Node.Unary(op: UnaryOp.Neg, operand:) => if match checker.names.node(operand) {
-            Node.Int | Node.Float => true,
-            _ => false,
-        } {
+        Node.Unary(op: UnaryOp.Neg, operand:) => if checker.names.node(operand) is
+                Node.Int | Node.Float {
             literal_pattern(checker, node, operand, true, ty)
         } else {
             checker.names.unsupported(node).drop()
@@ -218,7 +216,7 @@ fn pattern_of_value(checker: &mut Checker, node: NodeId, part: Part) -> Id[Pat] 
             push_pat(checker, Pat.Fields(no_ids()), ty, node)
         },
         Node.Tuple(fields) => tuple_pattern(checker, fields, part, node),
-        Node.Call(callee:, args:) => if let of = variant_of_name(checker, callee) {
+        Node.Call(callee:, args:) => if variant_of_name(checker, callee) is Some(of) {
             payload_pattern(checker, of.ty, of.nth, args, part, node)
         } else {
             match constructor(checker, callee) {
@@ -341,10 +339,7 @@ fn pattern_adt(
     ty: Id[TyKind],
     node: NodeId,
 ) -> Result[(ty: Id[TyKind], written: Id[TyKind]), Reported] {
-    if (match written {
-        StatedArgs.Unstated => true,
-        _ => false,
-    }) {
+    if written is StatedArgs.Unstated {
         match checker.kind(ty) {
             TyKind.Adt(def: of, ..) => {
                 if of == def {
@@ -393,7 +388,7 @@ pub fn constructor(checker: &mut Checker, callee: NodeId) -> Result[Constructor,
             checker.names.name(token)?
         },
         Node.Field(base:, name:) => {
-            if let module = checker.module_before_dot(base) {
+            if checker.module_before_dot(base) is Some(module) {
                 Named.Def(checker.names.member(module, name)?)
             } else {
                 let (named: owner, stated: owner_written) = checker.named_before_dot(base) else {
@@ -462,7 +457,7 @@ pub fn variant_named(
         Some(found) => Some(*found),
         None => None,
     }
-    if let variant = found {
+    if found is Some(variant) {
         checker.names.used_variant(def, variant, at)
         return variant
     }
@@ -583,7 +578,7 @@ fn fields_pattern(
     node: NodeId,
 ) -> Id[Pat] {
     let Part(ty:, lent:) = part
-    if let field_ty = positional_field(checker, of) {
+    if positional_field(checker, of) is Some(field_ty) {
         let variant = match of {
             FieldsOf.Variant(variant:, ..) => variant,
             _ => { panic("a value with no name is a variant's") },
@@ -650,34 +645,32 @@ fn fields_pattern(
     if !(is_labeled) {
         is_whole = false
     }
-    if let count = count {
-        if is_labeled {
-            for position in 0..count {
-                if checker.pat_slots[slots + position].is_some() {
-                    continue
-                }
-                let symbol = field_symbol(checker, of, position)
-                let rest = rest else {
-                    let at = checker.names.at(node)
-                    checker.names.error(SemaError.MissingField(name: symbol, at:)).drop()
-                    is_whole = false
-                    continue
-                }
-                // A must-close value is taken apart in its module alone, so `..` stands for no
-                // field that the module may not name.
-                let name = FieldName(symbol:, at: checker.names.at(rest), is_written: false)
-                let ty = field_visible_ty(checker, of, position, name) else {
-                    is_whole = false
-                    break
-                }
-                let pat = push_pat(checker, Pat.Wild, ty, rest)
-                checker.pat_slots[slots + position] = Some(pat)
+    if count is Some(count) && is_labeled {
+        for position in 0..count {
+            if checker.pat_slots[slots + position].is_some() {
+                continue
             }
+            let symbol = field_symbol(checker, of, position)
+            let rest = rest else {
+                let at = checker.names.at(node)
+                checker.names.error(SemaError.MissingField(name: symbol, at:)).drop()
+                is_whole = false
+                continue
+            }
+            // A must-close value is taken apart in its module alone, so `..` stands for no
+            // field that the module may not name.
+            let name = FieldName(symbol:, at: checker.names.at(rest), is_written: false)
+            let ty = field_visible_ty(checker, of, position, name) else {
+                is_whole = false
+                break
+            }
+            let pat = push_pat(checker, Pat.Wild, ty, rest)
+            checker.pat_slots[slots + position] = Some(pat)
         }
     }
     let mark = checker.pat_stack.len()
     for nth in slots..checker.pat_slots.len() {
-        if let pat = checker.pat_slots[nth] {
+        if checker.pat_slots[nth] is Some(pat) {
             checker.pat_stack.push(pat)
         }
     }
@@ -731,7 +724,7 @@ fn payload_pattern(
             return push_pat(checker, Pat.Wild, checker.error, node)
         },
     }
-    if let (token:, ..) = bound {
+    if bound is Some((token:, ..)) {
         let at = checker.names.at_token(token)
         if !checker.or_frames.is_empty() {
             checker.names.error(SemaError.PayloadInOr(at)).drop()
@@ -750,7 +743,7 @@ fn payload_pattern(
     let count = variant_fields(checker.names.program, of, variant).len()
     for nth in 0..count {
         let field = Part(ty: field_type(&mut checker.names, fields, nth), lent: part.lent)
-        let pat = if let (token:, mutability:) = bound {
+        let pat = if bound is Some((token:, mutability:)) {
             let (lent:, ty:) = bound_ty(checker, token, mutability, field)
             let binding = checker.push_binding(token, ty, mutability)
             push_bound(checker, Bound(binding:, lent:), field, node)
@@ -759,12 +752,10 @@ fn payload_pattern(
         }
         checker.pat_stack.push(pat)
     }
-    if let (token:, ..) = bound {
-        if checker.names.declarable(token).is_ok() {
-            let name = checker.names.symbol(token)
-            let of = fields
-            checker.names.declare_local(name, Local.Payload(of:, first:))
-        }
+    if bound is Some((token:, ..)) && checker.names.declarable(token).is_ok() {
+        let name = checker.names.symbol(token)
+        let of = fields
+        checker.names.declare_local(name, Local.Payload(of:, first:))
     }
     let fields = checker.pat_lists.push(
         &checker.pat_stack.as_slice()[mark..checker.pat_stack.len()],
@@ -934,7 +925,7 @@ fn bind(
             return push_pat(checker, Pat.Wild, checker.error, node)
         }
         let OrName(binding: first, seen:, ..) = checker.or_names[slot]
-        if let seen = seen {
+        if seen is Some(seen) {
             let first = checker.names.at_token(seen)
             checker.names.error(SemaError.Redeclared(at:, first:)).drop()
             return push_pat(checker, Pat.Wild, checker.error, node)
@@ -952,7 +943,7 @@ fn bind(
         binding = Some(first)
         break
     }
-    let binding = if let binding = binding {
+    let binding = if binding is Some(binding) {
         binding
     } else {
         if is_redeclared(checker, name, token) {
@@ -989,6 +980,83 @@ pub fn destructures(checker: &Checker, pat: Id[Pat]) -> bool {
     }
 }
 
+/// A pattern, at `node`, of the values `pat` does not match: of the variants it leaves out,
+/// where it matches others whole and the type is must-close, as one that holds nothing to
+/// close may end. Of any value else.
+pub fn rest_of(checker: &mut Checker, pat: Id[Pat], node: NodeId) -> Id[Pat] {
+    let ty = checker.pat_tys[pat]
+    mut named = Vec.new(checker.heap)
+    let is_split = is_must_close(checker.names.program, ty) &&
+        checker.kind(ty) is TyKind.Adt(..) &&
+        names_whole(checker, pat, &mut named)
+    if !is_split {
+        return push_pat(checker, Pat.Wild, ty, node)
+    }
+    let sides = checker.pat_stack.len()
+    for variant in 0..variants_of(checker.names.program, ty).len() {
+        if named.iter().any(|named| *named == variant) {
+            continue
+        }
+        let first = checker.pat_stack.len()
+        for nth in 0..variant_fields(checker.names.program, ty, variant).len() {
+            let of = FieldsIn.Variant(of: ty, nth: variant)
+            let field = field_type(&mut checker.names, of, nth)
+            let field = push_pat(checker, Pat.Wild, field, node)
+            checker.pat_stack.push(field)
+        }
+        let fields = checker.pat_lists.push(
+            &checker.pat_stack.as_slice()[first..checker.pat_stack.len()],
+        )
+        checker.pat_stack.truncate(first)
+        let side = push_pat(checker, Pat.Variant(variant:, fields:), ty, node)
+        checker.pat_stack.push(side)
+    }
+    let rest = match checker.pat_stack.len() - sides {
+        0 => push_pat(checker, Pat.Wild, ty, node),
+        1 => checker.pat_stack[sides],
+        _ => {
+            let list = checker.pat_lists.push(
+                &checker.pat_stack.as_slice()[sides..checker.pat_stack.len()],
+            )
+            push_pat(checker, Pat.Or(list), ty, node)
+        },
+    }
+    checker.pat_stack.truncate(sides)
+    rest
+}
+
+/// Whether a pattern matches some variants and every value of each, which `named` gets.
+fn names_whole(checker: &Checker, pat: Id[Pat], named: &mut Vec[usize]) -> bool {
+    match checker.pats[pat] {
+        Pat.Variant(variant:, fields:) => {
+            named.push(variant)
+            checker.pat_lists.get(fields).iter().all(|field| is_total(checker, *field))
+        },
+        Pat.Or(sides) => {
+            for side in checker.pat_lists.get(sides) {
+                if !names_whole(checker, *side, named) {
+                    return false
+                }
+            }
+            true
+        },
+        _ => false,
+    }
+}
+
+/// Whether a pattern matches every value by its form: no literal, variant or `|` is in it.
+fn is_total(checker: &Checker, pat: Id[Pat]) -> bool {
+    match checker.pats[pat] {
+        Pat.Wild | Pat.Binding(..) | Pat.Lent(..) => true,
+        Pat.Deref(inner) => is_total(checker, inner),
+        Pat.Fields(fields) => checker.pat_lists
+            .get(fields)
+            .iter()
+            .all(|field| is_total(checker, *field)),
+        Pat.Variant(..) | Pat.Or(..) | Pat.Literal(..) | Pat.Text(..) => false,
+    }
+}
+
 /// What the scrutinee of a `let` or a `match`, `scrutinee`, is to its patterns, which bound
 /// `pat_bound[bound..]`: a place the body owns of a must-close type that a pattern takes
 /// apart ends with it, as written `.move()`; any other place is read, so what a pattern
@@ -1006,7 +1074,7 @@ pub fn scrutinee(
             break
         }
     }
-    if let Bound(binding:, ..) = lent_mut {
+    if lent_mut is Some(Bound(binding:, ..)) {
         let token = checker.binding_tokens[binding.index()]
         changeable_through(checker, scrutinee, checker.names.at_token(token))
     }

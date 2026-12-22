@@ -33,11 +33,9 @@ pub fn find_adt_regions(program: &mut Program) {
                     None => region,
                 })
             }
-            if let found = found {
-                if program.adt_regions.get(&def) != Some(&found) {
-                    program.adt_regions.insert(def, found).drop()
-                    is_changed = true
-                }
+            if found is Some(found) && program.adt_regions.get(&def) != Some(&found) {
+                program.adt_regions.insert(def, found).drop()
+                is_changed = true
             }
         }
         if !is_changed {
@@ -86,10 +84,7 @@ fn hold_params(program: &mut Program, start: usize, ty: Id[TyKind], held: Held) 
             is_changed
         },
         TyKind.Ref(mutability:, pointee:) | TyKind.Ptr(mutability:, pointee:) => {
-            let is_reference = match program.types[ty] {
-                TyKind.Ref(..) => true,
-                _ => false,
-            }
+            let is_reference = program.types[ty] is TyKind.Ref(..)
             let held = Held(
                 by_value: false,
                 lent: held.lent || is_reference,
@@ -340,7 +335,7 @@ pub fn region_variances(
         },
         TyKind.Closure(..) => region_variances(program, captures(program, ty), outer, each),
         TyKind.Adt(def:, args:) => {
-            if let region = program.adt_regions.get(&def) {
+            if program.adt_regions.get(&def) is Some(region) {
                 each(outer.or(region.variance))
             }
             let start = program.generics[def].start()
@@ -437,7 +432,7 @@ pub fn declared_regions(
             declared_regions(program, outer, inner, each)
         },
         (declared: TyKind.Adt(def:, args: outer), ty: TyKind.Adt(args:, ..)) => {
-            if let region = program.adt_regions.get(&def) {
+            if program.adt_regions.get(&def) is Some(region) {
                 each(DeclaredRegion.Written(region.hides), 1)
             }
             for nth in 0..program.args.get(outer).len() {
@@ -514,7 +509,7 @@ pub fn field_regions(
         },
         _ => { },
     }
-    if let shape = program.shapes.get(&ty) {
+    if program.shapes.get(&ty) is Some(shape) {
         for region in shape.regions.field(field) {
             each(*region)
         }

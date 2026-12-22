@@ -52,7 +52,7 @@ impl Runtime {
             System.Macos => { panic("no code is written for macOS on x86-64") },
             System.Windows => self.asm.enter(windows.FRAME_SIZE),
         }
-        if let runtime = runtime {
+        if runtime is Some(runtime) {
             self.asm.call(runtime)
         }
         self.asm.call(main)
@@ -67,7 +67,7 @@ impl Runtime {
     pub fn panic(self: &mut Self, lock: Option[Id[Name]]) {
         let frame_size = self.frame_size()
         self.asm.enter(frame_size)
-        if let lock = lock {
+        if lock is Some(lock) {
             self.asm.push(Inst.Push(RDI))
             self.asm.push(Inst.Push(RSI))
             self.asm.call(lock)

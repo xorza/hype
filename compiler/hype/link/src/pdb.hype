@@ -180,7 +180,7 @@ fn info_stream(heap: Heap, id: &[u8]) -> File {
     file.put_u32(taken)
     file.put_u32(0)
     for place in &places {
-        if let named = *place {
+        if *place is Some(named) {
             file.put_u32(named.name)
             file.put_u32(named.stream)
         }

@@ -78,15 +78,9 @@ pub fn reference(
             match checker.kind(ty) {
                 // A value of any type that implements the trait is taken where a `dyn` is
                 // stated, and the reference is held to it.
-                TyKind.Ref(pointee:, ..) => if match checker.kind(pointee) {
-                    TyKind.Dyn(..) => true,
-                    _ => false,
-                } {
+                TyKind.Ref(pointee:, ..) => if checker.kind(pointee) is TyKind.Dyn(..) {
                     Expect.Anything
-                } else if match checker.kind(pointee) {
-                    TyKind.Fn(..) => true,
-                    _ => false,
-                } {
+                } else if checker.kind(pointee) is TyKind.Fn(..) {
                     // A closure is written with no `&` where a `&fn` is taken.
                     Expect.Anything
                 } else {
@@ -103,10 +97,7 @@ pub fn reference(
     let place = match hint {
         // What an array refers to is taken where a slice is stated: the values' type
         // goes to the array, and the reference is held to the slice.
-        Expect.Ty(pointee) => if match checker.kind(pointee) {
-            TyKind.Slice(..) => true,
-            _ => false,
-        } {
+        Expect.Ty(pointee) => if checker.kind(pointee) is TyKind.Slice(..) {
             checker.infer_expr(operand, hint)
         } else {
             place(checker, operand, hint)
@@ -135,7 +126,7 @@ pub fn deref(checker: &mut Checker, operand: NodeId, node: NodeId) -> Id[Expr] {
     mut reference = place(checker, operand, Expect.Anything)
     let ty = checker.ty(reference)
     if boxed(checker, ty).is_some() {
-        if let value = box_get(checker, reference) {
+        if box_get(checker, reference) is Some(value) {
             reference = value
         }
     }
@@ -298,7 +289,7 @@ fn changeable_from(
                 expr = base
             },
             Expr.Deref(reference) => {
-                if let base = lent_mut(checker, reference) {
+                if lent_mut(checker, reference) is Some(base) {
                     // What is indexed, or the `Box`, is lent, and needs to be no place of its own.
                     change = Change.Borrow
                     expr = base
@@ -362,7 +353,7 @@ pub fn field(
         Some(Err(_)) => return checker.error_expr(node),
         None => { },
     }
-    if let module = checker.module_before_dot(base) {
+    if checker.module_before_dot(base) is Some(module) {
         return match checker.names.member(module, name) {
             Ok(def) => checker.named_value(Named.Def(def), node, expect),
             Err(_) => checker.error_expr(node),
@@ -372,7 +363,7 @@ pub fn field(
         return checker.unsupported(node)
     }
     // `Shape.Empty`, a variant with no fields.
-    if let (named:, stated: written) = checker.named_before_dot(base) {
+    if checker.named_before_dot(base) is Some((named:, stated: written)) {
         return match named {
             Ok(Named.Def(def)) => if checker.names.program.defs[def].kind == DefKind.Enum {
                 variant_without_fields(checker, def, written, name, node)
@@ -455,10 +446,7 @@ pub fn index(checker: &mut Checker, base: NodeId, args: NodeList, node: NodeId) 
         return checker.error_expr(node)
     }
     let arg = checker.names.nth(args, 0)
-    let is_range = match checker.names.node(arg) {
-        Node.Binary(op: BinaryOp.Range, ..) => true,
-        _ => false,
-    }
+    let is_range = checker.names.node(arg) is Node.Binary(op: BinaryOp.Range, ..)
     let elem = match checker.kind(ty) {
         TyKind.ArrayTy(elem:, ..) | TyKind.Slice(elem) => elem,
         // A part of a text is one.

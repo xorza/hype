@@ -71,7 +71,7 @@ pub fn markers(checker: &mut Checker) {
             // What is wrong with it is reported.
             let computed = program.comptime_value(marker, at, &[]) else { continue }
             let ty = computed.ty
-            if let nth = found.iter().position(|earlier| earlier.ty == ty) {
+            if found.iter().position(|earlier| earlier.ty == ty) is Some(nth) {
                 let first = program.def_location(found[nth].def)
                 program.errors.push(SemaError.MarkerTwice(ty:, at:, first:))
             }

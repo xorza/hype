@@ -117,7 +117,7 @@ pub fn start(command: &Command, streams: Option[Array[i32, 3]]) -> Result[Starte
             let code = last_error()
             // One error is of a folder that is not there as well as of what is none.
             if code == ERROR_DIRECTORY {
-                if let folder = command.folder {
+                if command.folder is Some(folder) {
                     is_folder(folder)?.drop()
                 }
             }

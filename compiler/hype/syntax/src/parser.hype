@@ -353,12 +353,21 @@ impl Parser {
             _ => { },
         }
         self.expected(Expected.LineEnd)
-        self.skip_until(|kind| match kind {
-            TokenKind.KwLet | TokenKind.KwDefer | TokenKind.KwFn | TokenKind.KwStruct => true,
-            TokenKind.KwEnum | TokenKind.KwTrait | TokenKind.KwEffect | TokenKind.KwImpl => true,
-            TokenKind.KwUse | TokenKind.KwPub | TokenKind.KwExtern | TokenKind.At => true,
-            _ => false,
-        })
+        self.skip_until(
+            |kind| kind is
+                TokenKind.KwLet |
+                    TokenKind.KwDefer |
+                    TokenKind.KwFn |
+                    TokenKind.KwStruct |
+                    TokenKind.KwEnum |
+                    TokenKind.KwTrait |
+                    TokenKind.KwEffect |
+                    TokenKind.KwImpl |
+                    TokenKind.KwUse |
+                    TokenKind.KwPub |
+                    TokenKind.KwExtern |
+                    TokenKind.At,
+        )
     }
 
     /// Every loop of the parser takes a token a turn. Where a turn took none, as on a closing
@@ -879,10 +888,7 @@ impl Parser {
         let name = expression.postfix(self)
         let is_short = self.node(name) == Node.Name &&
             self.at(TokenKind.Colon) &&
-            match self.nth(1) {
-                TokenKind.Comma | TokenKind.RBrace | TokenKind.Newline => true,
-                _ => false,
-            }
+            self.nth(1) is TokenKind.Comma | TokenKind.RBrace | TokenKind.Newline
         let value = if is_short {
             let value = self.finish(start, Node.Name)
             self.skip()
@@ -963,7 +969,7 @@ impl Parser {
     ) -> NodeList {
         let mark = self.scratch.len()
         while !self.at(close) && !self.at(TokenKind.Eof) {
-            if let node = item(self) {
+            if item(self) is Some(node) {
                 self.scratch.push(node)
             }
             if self.eat(TokenKind.Comma) {
@@ -1005,10 +1011,7 @@ impl Parser {
             Node.For(body:, ..) => body,
             _ => return false,
         }
-        match self.node(body) {
-            Node.Members(..) | Node.Fields(..) | Node.Arms(..) => true,
-            _ => false,
-        }
+        self.node(body) is Node.Members(..) | Node.Fields(..) | Node.Arms(..)
     }
 
     /// Items between commas in braces, each on lines of its own or not. A `comptime` block

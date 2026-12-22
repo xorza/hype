@@ -128,10 +128,7 @@ pub fn is_concrete(program: &Program, ty: Id[TyKind]) -> bool {
         TyKind.Closure(ClosureTy(args:, ..)) => {
             program.args.get(args).iter().all(|arg| match *arg {
                 Arg.Ty(ty) => is_concrete(program, ty),
-                Arg.Value(value) => !(match program.values[value] {
-                    Value.Param(..) | Value.Infer(..) => true,
-                    _ => false,
-                }),
+                Arg.Value(value) => !(program.values[value] is Value.Param(..) | Value.Infer(..)),
             })
         },
         TyKind.Ref(pointee:, ..) | TyKind.Ptr(pointee:, ..) | TyKind.Slice(pointee) => {
@@ -139,10 +136,7 @@ pub fn is_concrete(program: &Program, ty: Id[TyKind]) -> bool {
         },
         TyKind.ArrayTy(elem:, len:) => {
             is_concrete(program, elem) &&
-                !(match program.values[len] {
-                    Value.Param(..) | Value.Infer(..) => true,
-                    _ => false,
-                })
+                !(program.values[len] is Value.Param(..) | Value.Infer(..))
         },
         TyKind.Tuple(fields) => program.tuples
             .get(fields)

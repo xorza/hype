@@ -125,7 +125,7 @@ fn markers(resolver: &mut Resolver, def: Id[Def], attributes: NodeList) -> Resul
             LayoutMarker.Malformed => Some(SemaError.LayoutMarker(resolver.at(attribute))),
             LayoutMarker.Other => None,
         }
-        if let error = error {
+        if error is Some(error) {
             result = Err(resolver.error(error))
         } else {
             if is_marker(resolver, attribute, "must_close") {
@@ -154,20 +154,13 @@ fn read_fields(resolver: &mut Resolver, def: Id[Def]) -> Result[Run, Reported] {
     for nth in 0..members.len() {
         is_derived = {
             let member = resolver.nth(members, nth)
-            if match resolver.node(member) {
-                Node.Comptime(..) => true,
-                _ => false,
-            } {
-                Some(member)
-            } else {
-                None
-            }
+            if resolver.node(member) is Node.Comptime(..) { Some(member) } else { None }
         }
         if is_derived.is_some() {
             break
         }
     }
-    let result = if let member = is_derived {
+    let result = if is_derived is Some(member) {
         if resolver.program.generics[def].is_empty() {
             let at = resolver.at(member)
             fail resolver.error(SemaError.DerivedOfNothing(at))
@@ -291,7 +284,7 @@ pub fn variant(
     }
     let symbol = resolver.symbol(name)
     let position = resolver.variants.len()
-    if let first = resolver.program.variant_indices.get(&MemberKey(def: owner, name: symbol)) {
+    if resolver.program.variant_indices.get(&MemberKey(def: owner, name: symbol)) is Some(first) {
         let first = resolver.variants[*first].node
         let first = match resolver.node(first) {
             Node.Variant(name: first, ..) => first,
@@ -302,9 +295,8 @@ pub fn variant(
         fail resolver.error(SemaError.Redeclared(at:, first:))
     }
     // A function of the enum's is named as a variant is: `Shape.Circle`.
-    if let method = resolver.program.methods.get(
-        &OwnedName(owner: Owner.Adt(owner), name: symbol),
-    ) {
+    if resolver.program.methods.get(&OwnedName(owner: Owner.Adt(owner), name: symbol)) is
+            Some(method) {
         let at = resolver.program.def_location(*method)
         let first = resolver.at_token(name)
         resolver.error(SemaError.Redeclared(at:, first:)).drop()
@@ -366,7 +358,7 @@ pub fn variant(
             Some(field) => Some(field.node),
             None => None,
         }
-        if let first = first {
+        if first is Some(first) {
             let first = match resolver.node(first) {
                 Node.FieldDecl(name: first, ..) => first,
                 _ => { panic("a field's node is its declaration") },
@@ -412,7 +404,7 @@ pub fn field(resolver: &mut Resolver, owner: Id[Def], member: NodeId) -> Result[
     let position = resolver.fields.len()
     // An entry stays where the struct turns out to have no fields, and is never read: a
     // field is looked up in a struct whose fields were read.
-    if let first = resolver.program.field_indices.get(&MemberKey(def: owner, name: symbol)) {
+    if resolver.program.field_indices.get(&MemberKey(def: owner, name: symbol)) is Some(first) {
         let first = match resolver.node(resolver.fields[*first].node) {
             Node.FieldDecl(name: first, ..) => first,
             _ => { panic("a field's node is its declaration") },

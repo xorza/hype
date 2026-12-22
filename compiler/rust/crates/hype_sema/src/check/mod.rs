@@ -95,7 +95,7 @@ pub(crate) struct Checker<'p> {
     or_names: Vec<OrName>,
     /// The sides of the `A | B` patterns being checked, each one's a run.
     side_nodes: Vec<NodeId>,
-    /// The `let`s with a pattern, the `match`es and the patterns of `if let` of the body,
+    /// The `let`s with a pattern, the `match`es and the patterns of `is` of the body,
     /// held to what they match once every literal has its value.
     matched: Vec<Matched>,
     /// The fields of a tuple being built.
@@ -183,8 +183,19 @@ enum Matched {
     /// A `match`, whose arms cover every value. The first `reached` of them are each matched by
     /// some value: one after an arm of a loop's variant may be left with none, by the type.
     Match { expr: ExprId, reached: usize },
-    /// A pattern that matches every value of its type: `if let`'s, under the variant.
+    /// An `is`, whose pattern leaves some value out, but for one of a loop's variant, which may
+    /// be the only one of its type.
+    Is { expr: ExprId, is_of_loop: bool },
+    /// A pattern that matches every value of its type: a loop's, under `Some`.
     Pat(PatId),
+}
+
+/// Whether anything reads the names that an `is` binds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Names {
+    /// What stands after it in an `&&`, or what its condition guards.
+    Read,
+    Unread,
 }
 
 /// What the place an expression is written in takes.
@@ -860,7 +871,8 @@ impl<'p> Checker<'p> {
         let mut arms = Vec::new();
         for nth in 0..self.matched.len() {
             arms.clear();
-            let (ty, at, reached) = match self.matched[nth] {
+            let held = self.matched[nth];
+            let (ty, at, reached) = match held {
                 Matched::Pat(pat) => {
                     arms.push(pat);
                     (self.pat_tys[pat], self.pat_nodes[pat], None)
@@ -868,6 +880,13 @@ impl<'p> Checker<'p> {
                 Matched::Let(expr) => {
                     let Expr::Let { pat, .. } = self.exprs[expr] else {
                         unreachable!("pushed as a `let`");
+                    };
+                    arms.push(pat);
+                    (self.pat_tys[pat], self.pat_nodes[pat], None)
+                }
+                Matched::Is { expr, .. } => {
+                    let Expr::Is { pat, .. } = self.exprs[expr] else {
+                        unreachable!("pushed as an `is`");
                     };
                     arms.push(pat);
                     (self.pat_tys[pat], self.pat_nodes[pat], None)
@@ -901,6 +920,16 @@ impl<'p> Checker<'p> {
                 exprs: &self.exprs,
             };
             usefulness.check(&arms, reached.unwrap_or(arms.len()), ty, &mut findings);
+            if let Matched::Is { is_of_loop, .. } = held {
+                let is_total = !findings
+                    .iter()
+                    .any(|finding| matches!(finding, Finding::Missing(_) | Finding::TooComplex));
+                if is_total && !is_of_loop {
+                    let at = self.names.at(at);
+                    self.names.error(SemaError::AlwaysMatches { at });
+                }
+                findings.retain(|finding| !matches!(finding, Finding::Missing(_)));
+            }
             #[expect(
                 clippy::iter_with_drain,
                 reason = "the list is kept for the next `match`, so its room is too"
@@ -1216,9 +1245,12 @@ impl<'p> Checker<'p> {
                 } => self.comptime_for(pattern, iterable, body, node),
                 _ => self.comptime_if(inner, node, expect),
             },
+            Node::Is { .. } => self.condition_alone(node),
             Node::While { condition, body } => {
-                let cond = self.expr(condition, Expect::Type(self.bool));
+                let scope = self.names.locals_mark();
+                let cond = self.condition(condition, Names::Read);
                 let (body, _) = self.loop_body(body);
+                self.names.leave(scope);
                 self.push(Expr::While { cond, body }, self.unit, node)
             }
             Node::For {

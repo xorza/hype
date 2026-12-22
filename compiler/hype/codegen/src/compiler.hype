@@ -109,7 +109,7 @@ impl[M: MacroAssembler + Send] Compiler[M] {
     fn join(self: &mut Self, program: &Program, place: Place) -> Result[(), CodegenError] {
         let writer = &self.writers[place.writer]
         let written = writer.functions[place.index]
-        if let error = written.error {
+        if written.error is Some(error) {
             fail error
         }
         let from = if place.index == 0 {

@@ -121,7 +121,7 @@ pub fn expression(f: &mut Formatter, id: NodeId, place: Place) -> Option[Mark] {
         Node.Closure(params:, body:, ..) => return closure(f, params, body),
         Node.Return(given) => {
             f.take(TokenKind.KwReturn)
-            if let given = given {
+            if given is Some(given) {
                 f.space()
                 value(f, given)
             }
@@ -148,6 +148,7 @@ pub fn expression(f: &mut Formatter, id: NodeId, place: Place) -> Option[Mark] {
             write_marks(f, marks)
         },
         Node.Binary(op:, lhs:, rhs:) => return binary(f, id, op, lhs, rhs),
+        Node.Is(..) => return write_terms(f, id, TermIndent.One),
         Node.Else(value: given, otherwise:) => {
             value(f, given)
             f.space()
@@ -288,13 +289,7 @@ pub fn arm(f: &mut Formatter, arm: NodeId) -> Option[Mark] {
 /// The expression before the `{` of a construct.
 fn head(f: &mut Formatter, id: NodeId) {
     match f.node(id) {
-        Node.LetCondition(pattern:, value: given) => {
-            f.word(TokenKind.KwLet)
-            value(f, pattern)
-            f.space()
-            f.word(TokenKind.Eq)
-            head(f, given)
-        },
+        Node.Is(..) => { write_terms(f, id, TermIndent.Two).drop() },
         Node.Binary(op:, ..) => {
             if level(op) == Level.Range {
                 value(f, id)
@@ -370,10 +365,7 @@ fn write_statements(f: &mut Formatter, statements: NodeList, place: Place) {
     let before = statements.len() - 1
     let last = statements[before]
     let node = f.node(last)
-    let is_expression = !is_item(node) && match node {
-        Node.Let(..) | Node.Defer(..) => false,
-        _ => true,
-    }
+    let is_expression = !is_item(node) && !(node is Node.Let(..) | Node.Defer(..))
     let is_value = before == 0 && is_expression && place == Place.Value
     let brackets = if is_value { Brackets.Braces } else { Brackets.Lines }
     start_list(f, brackets)
@@ -457,28 +449,29 @@ fn write_terms(f: &mut Formatter, id: NodeId, indent: TermIndent) -> Option[Mark
 }
 
 fn terms_from(f: &mut Formatter, id: NodeId, of: Level, levels: usize) -> Option[Mark] {
-    match f.node(id) {
-        Node.Binary(op:, lhs:, rhs:) => {
-            if level(op) == of {
-                terms_from(f, lhs, of, levels).drop()
-                if level_of(f, lhs) != Some(of) {
-                    f.layout.push(Op.Indent(levels))
-                }
-                f.space()
-                f.take_any()
-                f.line(true)
-                return expression(f, rhs, Place.Value)
-            }
-        },
-        _ => { },
+    if level_of(f, id) != Some(of) {
+        return expression(f, id, Place.Value)
     }
-    expression(f, id, Place.Value)
+    let (lhs:, rhs:) = match f.node(id) {
+        Node.Binary(lhs:, rhs:, ..) => (lhs:, rhs:),
+        Node.Is(value: given, pattern:) => (lhs: given, rhs: pattern),
+        _ => { panic("an operator has a level") },
+    }
+    terms_from(f, lhs, of, levels).drop()
+    if level_of(f, lhs) != Some(of) {
+        f.layout.push(Op.Indent(levels))
+    }
+    f.space()
+    f.take_any()
+    f.line(true)
+    expression(f, rhs, Place.Value)
 }
 
 /// The level of an operator's node, where it is one.
 fn level_of(f: &Formatter, id: NodeId) -> Option[Level] {
     match f.node(id) {
         Node.Binary(op:, ..) => Some(level(op)),
+        Node.Is(..) => Some(Level.Comparison),
         _ => None,
     }
 }
@@ -531,7 +524,7 @@ fn postfix(f: &mut Formatter, id: NodeId) {
             _ => { panic("only what follows an expression is a link") },
         }
     }
-    if let mark = mark {
+    if mark is Some(mark) {
         f.dedent()
         f.close(mark, tail)
     }
@@ -585,10 +578,7 @@ fn dot_name(f: &Formatter, at: usize) -> Option[TokenId] {
 }
 
 fn is_call(f: &Formatter, at: usize) -> bool {
-    at < f.links.len() && match f.node(f.links[at]) {
-        Node.Call(..) => true,
-        _ => false,
-    }
+    at < f.links.len() && f.node(f.links[at]) is Node.Call(..)
 }
 
 /// Whether a name starts with a capital: a name is ASCII.

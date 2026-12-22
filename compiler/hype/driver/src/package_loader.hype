@@ -114,7 +114,7 @@ impl PackageLoader {
             let folder = folder_at(heap, wanted.path.as_str())?
             let to = match self.known(&folder.real) {
                 Some(to) => {
-                    if let first = open.iter().position(|one| one.id == to) {
+                    if open.iter().position(|one| one.id == to) is Some(first) {
                         fail cycle(heap, &open.as_slice()[first..open.len()])
                     }
                     to

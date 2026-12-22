@@ -1,0 +1,62 @@
+@lang(option)
+enum Option[T] { Some(value: T), None }
+
+struct Point { x: i32, y: i32 }
+struct Pack { weight: u32 }
+enum Shape { Circle(r: f32), Rect(w: f32, h: f32), Empty }
+enum Message { Move(to: Point), Carry(pack: Pack), Quit }
+
+fn find(id: u32) -> Option[Point] { if id == 0 { Option.None } else { Option.Some(Point(x: 1, y: 2)) } }
+
+// What a pattern binds holds after `&&` and in what is guarded, and is gone after it.
+fn scopes(id: u32, p: bool) -> i32 {
+    if find(id) is Option.Some(p) && p.x > 0 && find(id) is Option.Some(Point(x:, ..)) && x > p.y {
+        return p.x + x
+    }
+    let held: bool = p
+    let above = find(id) is Option.Some(p) && p.y > 2
+    let either = (find(id) is Option.Some(p) && p.x > 0) || p
+    if ((find(id) is Option.Some(p)) && p.x > 0) && p.y > 0 { p.x } else { 0 }
+}
+
+// Any pattern that leaves a value out, of any type.
+fn forms(n: i32, c: char, flag: bool, shape: &Shape) -> bool {
+    let a = n is 0 | 1
+    let b = c is 'a' && !(flag is true)
+    let empty = shape is Shape.Empty
+    mut sum = 0_i32
+    while find(1) is Option.Some(Point(x: mut left, ..)) && left < n {
+        left += 1
+        sum += left
+    }
+    a || b || empty || shape is Shape.Circle(_) | Shape.Rect(w: 0.0, ..)
+}
+
+// A place is read, and lent behind a reference; a value given with `.move()` is taken apart.
+fn takes(message: &mut Message, own: Message) -> u32 {
+    if message is Message.Move(to) {
+        to.x = 1
+    } else if message is Message.Carry(pack) {
+        pack.weight = 0
+    }
+    if own is Message.Move(Point(x: 1, ..)) { return 0 }
+    if own.move() is Message.Carry(pack) { pack.weight } else { 1 }
+}
+
+// The variant of a loop, and the only one there is.
+fn named[E](e: &E) -> bool {
+    comptime for v in E.variants {
+        if e is v(_) && v.has_one_field { return true }
+    }
+    false
+}
+enum One { Only(n: i32) }
+
+fn main() {
+    scopes(1, true).drop()
+    forms(1, 'a', true, &Shape.Empty).drop()
+    mut message = Message.Quit
+    takes(&mut message, Message.Quit).drop()
+    named(&Shape.Empty).drop()
+    named(&One.Only(1)).drop()
+}

@@ -82,7 +82,7 @@ fn written(
     }
     let folder = path.parent(output).unwrap_or("")
     output_of(make_folders(folder))?
-    if let pdb = &linked.pdb {
+    if &linked.pdb is Some(pdb) {
         let beside = path.join(heap, folder, pdb_name.as_str())
         output_of(write_file(beside.as_str(), pdb.as_slice(), OpenMode.Write))?
     }

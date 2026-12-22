@@ -140,7 +140,7 @@ impl Task {
     /// Becomes the program, or gives why it cannot.
     unsafe fn run(self: &Self) -> isize {
         unsafe {
-            if let streams = &self.streams {
+            if &self.streams is Some(streams) {
                 for stream in 0..3_usize {
                     let given = syscall(DUP3, usize.from(streams[stream]), stream, 0, 0, 0, 0)
                     if given < 0 {
@@ -172,7 +172,7 @@ pub fn wait_ready(child: &ChildFiles, ns: Option[i64]) -> Result[Ready, IoError]
     // A `timespec`: the seconds, then the nanoseconds past them.
     mut time = [0_i64, 0]
     mut time_at = 0_usize
-    if let ns = ns {
+    if ns is Some(ns) {
         time = [ns / 1_000_000_000, ns % 1_000_000_000]
         let at: *mut Array[i64, 2] = &mut time
         time_at = at.address()

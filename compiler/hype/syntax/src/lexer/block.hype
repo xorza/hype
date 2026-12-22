@@ -45,7 +45,7 @@ impl Block {
         }
         let stray = Span(start:, end: if end > start { end } else { start })
 
-        if let found = text[stray.start..stray.end].find(&text[open..after]) {
+        if text[stray.start..stray.end].find(&text[open..after]) is Some(found) {
             let close = stray.start + found
             return Opened(
                 stray: Span(start: stray.start, end: close),

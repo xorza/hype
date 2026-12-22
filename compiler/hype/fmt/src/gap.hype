@@ -83,7 +83,11 @@ impl Gap {
     /// Whether a blank line stands before the next comment, or before the next token where every
     /// comment is written.
     pub fn is_blank_next(self: &Self) -> bool {
-        let line_ends = if let comment = self.next() { comment.line_ends } else { self.line_ends }
+        let line_ends = if self.next() is Some(comment) {
+            comment.line_ends
+        } else {
+            self.line_ends
+        }
         line_ends > 1
     }
 }
