@@ -3,6 +3,7 @@ fn operators() {
     let b = &mut *x
     let c = &&x
     let d = & &mut x
+    let is_kept = - mut x
     a+=1
     a = b..c+1
     a = b ..= c
