@@ -1,0 +1,19 @@
+use number_type.IntType
+use number_type.Signedness
+use std.cmp.Eq
+use std.marker.Copy
+
+/// What fills the bits above a value narrower than its register.
+@derive(Copy)
+@derive(Eq)
+pub enum Extension { Zero, Sign }
+
+impl Extension {
+    /// The one by which a register holds an integer of a type.
+    pub fn of(ty: IntType) -> Self {
+        match ty.signedness() {
+            Signedness.Signed => Extension.Sign,
+            Signedness.Unsigned => Extension.Zero,
+        }
+    }
+}

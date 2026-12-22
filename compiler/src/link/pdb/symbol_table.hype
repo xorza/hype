@@ -1,0 +1,97 @@
+use link.file.File
+use link.pdb.hash.hash
+use std.alloc.Heap
+use std.cmp.Ord
+use std.cmp.Ordering
+use std.iter.Iterator
+use std.marker.Copy
+use std.vec.Vec
+
+/// How many buckets a table has, as every reader takes it: `IPHR_HASH`.
+comptime BUCKET_COUNT: usize = 4096
+
+/// A record of the symbols' stream, as a table finds it.
+@derive(Copy)
+pub struct SymbolRecord {
+    pub name: &[u8],
+    /// Where it starts in the stream.
+    pub offset: usize,
+}
+
+/// The hash table by which a debugger finds one of `records` by its name: a run of the
+/// records' places, those of a bucket side by side, and where each bucket with any starts.
+///
+/// LLVM's [`GSIStreamBuilder`](https://github.com/llvm/llvm-project/blob/main/llvm/lib/DebugInfo/PDB/Native/GSIStreamBuilder.cpp)
+/// is the only description of it.
+pub fn symbol_table(heap: Heap, records: &[SymbolRecord]) -> File {
+    mut order = Vec.new(heap)
+    for record in records {
+        order.push((bucket: usize.from(hash(record.name)) % BUCKET_COUNT, record: *record))
+    }
+    // A reader stops at the first name of a bucket past the one it looks for.
+    order.as_mut_slice().sort_by(|a, b| {
+        if a.bucket != b.bucket {
+            a.bucket.cmp(&b.bucket)
+        } else {
+            let names = cmp_names(a.record.name, b.record.name)
+            if names == Ordering.Equal {
+                a.record.offset.cmp(&b.record.offset)
+            } else {
+                names.move()
+            }
+        }
+    })
+
+    // A bit for each bucket, and one for the bucket past the last, which holds none.
+    mut bitmap = Vec.filled(heap, BUCKET_COUNT / 32 + 1, 0_usize)
+    mut starts = File.new(heap)
+    mut last: Option[usize] = None
+    for nth in 0..order.len() {
+        let bucket = order[nth].bucket
+        if last != Some(bucket) {
+            bitmap[bucket / 32] |= 1 << bucket % 32
+            // The start as an offset in the reader's memory, where a record takes 12 bytes.
+            starts.put_u32(12 * nth)
+            last = Some(bucket)
+        }
+    }
+
+    mut file = File.new(heap)
+    // The table's mark and its version, then the bytes of the records and of the buckets.
+    file.put_u32(0xffff_ffff)
+    file.put_u32(0xeffe_0000 + 19_990_810)
+    file.put_u32(8 * order.len())
+    file.put_u32(4 * bitmap.len() + starts.len())
+    for (record, bucket: _) in &order {
+        // Counted from 1, and how many refer to it.
+        file.put_u32(record.offset + 1)
+        file.put_u32(1)
+    }
+    for word in &bitmap {
+        file.put_u32(*word)
+    }
+    file.put_bytes(starts.bytes.as_slice())
+    file
+}
+
+fn lowercase(byte: u8) -> u8 {
+    if byte >= 0x41 && byte <= 0x5a { byte + 0x20 } else { byte }
+}
+
+/// The order of the names in a bucket: a shorter one first, then by their letters with no
+/// regard to case, or by their bytes where one has more than ASCII.
+fn cmp_names(a: &[u8], b: &[u8]) -> Ordering {
+    if a.len() != b.len() {
+        return a.len().cmp(&b.len())
+    }
+    if !a.iter().all(|byte| *byte < 0x80) || !b.iter().all(|byte| *byte < 0x80) {
+        return a.cmp(b)
+    }
+    for nth in 0..a.len() {
+        let order = lowercase(a[nth]).cmp(&lowercase(b[nth]))
+        if order != Ordering.Equal {
+            return order
+        }
+    }
+    Ordering.Equal
+}

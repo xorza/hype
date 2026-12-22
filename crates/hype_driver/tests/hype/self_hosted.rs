@@ -73,6 +73,53 @@ impl Check {
     }
 }
 
+/// A build of a package both compilers are asked for.
+#[derive(Debug)]
+struct Build {
+    folder: PathBuf,
+    package: String,
+    target: &'static str,
+}
+
+impl Build {
+    /// What is different in the two runs and in the files they write, or nothing.
+    fn difference(&self, nth: usize) -> String {
+        let Self {
+            folder,
+            package,
+            target,
+        } = self;
+        let [given, expected] = ["port", "reference"].map(|by| {
+            let written = SCRATCH.folder(&format!("self/built/{nth}/{by}"), &[]);
+            let output = written.join("program.exe");
+            let output = output.to_str().unwrap();
+            let args = ["build", "--target", target, "--output", output, package];
+            let run = if by == "port" {
+                ended(Command::new(&*COMPILER).args(args), folder)
+            } else {
+                hype(folder, &args)
+            };
+            let files =
+                ["program.exe", "program.pdb"].map(|file| fs::read(written.join(file)).ok());
+            fs::remove_dir_all(written).unwrap();
+            (run, files)
+        });
+        let place = folder.join(package);
+        let place = format!("{} for {target}", place.display());
+        if given.0 != expected.0 {
+            return format!("{place}:\n{}", first_difference(given.0, expected.0));
+        }
+        // A build that failed writes nothing, and one that did not writes a program.
+        assert_eq!(expected.0.status == Some(0), expected.1[0].is_some());
+        let [is_program_same, is_pdb_same] = [0, 1].map(|nth| given.1[nth] == expected.1[nth]);
+        match (is_program_same, is_pdb_same) {
+            (true, true) => String::new(),
+            (false, _) => format!("{place}: the executables differ\n"),
+            (true, false) => format!("{place}: the PDBs differ\n"),
+        }
+    }
+}
+
 /// The first line that two runs do not share, with the few before it: a dump is long.
 fn first_difference(run: Run, expected: Run) -> String {
     const LINES_BEFORE: usize = 3;
@@ -277,6 +324,32 @@ fn a_package_is_checked_as_the_one_in_rust_checks_it() {
         checks.extend(cases("self", suite, dump));
     }
     hold(&checks);
+}
+
+/// Machine code, the executable around it and its debug info: of every case that runs, of those
+/// that build for some targets alone, for each target, and of the compiler itself, for this
+/// machine.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn an_executable_is_the_bytes_the_one_in_rust_writes() {
+    let host = format!("{ARCH}-{OS}");
+    let (host, _) = TARGETS.iter().find(|(target, _)| *target == host).unwrap();
+    let mut builds = vec![Build {
+        folder: COMPILER.ancestors().nth(4).unwrap().to_path_buf(),
+        package: String::from("compiler"),
+        target: host,
+    }];
+    for suite in [Suite::Run, Suite::Target, Suite::Build] {
+        for case in cases("self/executables", suite, "mir") {
+            builds.extend(TARGETS.iter().map(|&(target, _)| Build {
+                folder: case.folder.clone(),
+                package: case.package.clone(),
+                target,
+            }));
+        }
+    }
+    let wrong = side_by_side(&builds, |nth, build| build.difference(nth)).concat();
+    assert!(wrong.is_empty(), "{wrong}");
 }
 
 /// What a manifest gets wrong, which no case of a suite holds.

@@ -1,8 +1,10 @@
 # The compiler in Hype
 
-From the text of a package to every error in it and to its `Mir`, so far: `hype run compiler -- check
-<package>` reports what `hype check` does. What a program may write is `DESIGN.md`'s, how it is parsed is
-[`hype_syntax`](../crates/hype_syntax/AGENTS.md)'s, and how it is checked [`hype_sema`](../crates/hype_sema/AGENTS.md)'s.
+From the text of a package to every error in it and to its executable: `hype run compiler -- check <package>`
+reports what `hype check` does, and `build` writes what `hype build` does. What a program may write is
+`DESIGN.md`'s, how it is parsed is [`hype_syntax`](../crates/hype_syntax/AGENTS.md)'s, how it is checked
+[`hype_sema`](../crates/hype_sema/AGENTS.md)'s, and how its code is written
+[`hype_codegen`](../crates/hype_codegen/AGENTS.md)'s.
 
 - **The design is the Rust compiler's**: the same modules, the same flat columns, the same names, so a change
   is carried from one to the other by reading. Refused: a design of its own, where a different result has two
@@ -14,7 +16,8 @@ From the text of a package to every error in it and to its `Mir`, so far: `hype 
   second source of the node list.
 - **It is held to the compiler in Rust by what each prints**, in `cargo gate-self`: the tree of a file, by
   `compiler syntax`, and a package's errors with its `Hir` or its `Mir`, by `check --dump hir` and
-  `check --dump mir` of both, which no help names. On every case of the suites, the packages of the
+  `check --dump mir` of both, which no help names. An executable is held to the same bytes, for each target.
+  On every case of the suites, the packages of the
   repository, this one among them, and changed copies of the cases. Refused: the expected files alone, which say
   nothing of a program with no case. A change of a stage is made in both.
 - **The interpreter is comptime's alone here**: a call of an external function ends the run. The one in Rust

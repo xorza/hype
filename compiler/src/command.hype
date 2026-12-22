@@ -1,5 +1,6 @@
 //! The command line, parsed once.
 
+use executable.DebugInfo
 use std.alloc.Heap
 use std.cmp.Eq
 use std.fmt.Show
@@ -19,6 +20,15 @@ pub enum Command {
         target: Option[Target],
         /// The form of the program to print where nothing is wrong with it.
         dump: Option[Dump],
+    },
+    /// Compile a package's program to an executable.
+    Build {
+        package: &Str,
+        /// What the executable runs on: this machine where none is named.
+        target: Option[Target],
+        /// Where the executable is written: in the package's `build` where none is named.
+        output: Option[&Str],
+        debug_info: DebugInfo,
     },
     /// Print the tree of each file named, a manifest's or a module's, after what is wrong with it.
     Syntax { files: &[&Str], is_manifest: bool },
@@ -75,7 +85,8 @@ pub fn parse(args: &[&Str]) -> Result[Command, UsageError] {
     }
     let rest = &args[1..args.len()]
     match args[0] {
-        "check" => check(rest),
+        "check" => check(rest, false),
+        "build" => check(rest, true),
         "syntax" => {
             let is_manifest = !rest.is_empty() && rest[0] == "--manifest"
             let first = if is_manifest { 1_usize } else { 0 }
@@ -85,10 +96,13 @@ pub fn parse(args: &[&Str]) -> Result[Command, UsageError] {
     }
 }
 
-fn check(args: &[&Str]) -> Result[Command, UsageError] {
+/// The command that checks a package, or that builds it.
+fn check(args: &[&Str], is_build: bool) -> Result[Command, UsageError] {
     mut package: Option[&Str] = None
     mut target: Option[Target] = None
     mut dump: Option[Dump] = None
+    mut output: Option[&Str] = None
+    mut is_strip = false
     mut at = 0_usize
     while at < args.len() {
         let argument = args[at]
@@ -100,16 +114,30 @@ fn check(args: &[&Str]) -> Result[Command, UsageError] {
             package = Some(argument)
             continue
         }
-        if argument != "--target" && argument != "--dump" {
+        if is_build && argument == "--strip" {
+            if is_strip {
+                fail UsageError.RepeatedOption(option: argument)
+            }
+            is_strip = true
+            continue
+        }
+        let own = if is_build { "--output" } else { "--dump" }
+        if argument != "--target" && argument != own {
             fail UsageError.UnknownOption(option: argument)
         }
         let value = args.get(at) else { fail UsageError.NoValue(option: argument) }
         at += 1
-        let is_repeated = if argument == "--target" { target.is_some() } else { dump.is_some() }
+        let is_repeated = match argument {
+            "--target" => target.is_some(),
+            "--output" => output.is_some(),
+            _ => dump.is_some(),
+        }
         if argument == "--target" {
             target = Some(Target.from_name(*value) else {
                 fail UsageError.UnknownTarget(target: *value)
             })
+        } else if argument == "--output" {
+            output = Some(*value)
         } else {
             dump = Some(match *value {
                 "hir" => Dump.Hir,
@@ -121,7 +149,12 @@ fn check(args: &[&Str]) -> Result[Command, UsageError] {
             fail UsageError.RepeatedOption(option: argument)
         }
     }
-    Ok(Command.Check(package: package.unwrap_or("."), target: target, dump: dump))
+    let package = package.unwrap_or(".")
+    if !is_build {
+        return Ok(Command.Check(package: package, target: target, dump: dump))
+    }
+    let debug_info = if is_strip { DebugInfo.Strip } else { DebugInfo.Keep }
+    Ok(Command.Build(package: package, target: target, output: output, debug_info: debug_info))
 }
 
 /// Holds a command line that is none to what is said of it.
@@ -159,6 +192,39 @@ fn a_check_is_of_a_package_for_a_target() {
     checks(&["check", "--dump", "mir"], (package: ".", target: None, dump: Some(Dump.Mir)))
 }
 
+/// Holds a build to the package, the target, the path and the debug info it is of.
+fn builds(
+    args: &[&Str],
+    expected: (package: &Str, target: Option[&Str], output: Option[&Str], debug_info: DebugInfo),
+) {
+    match parse(args) {
+        Ok(Command.Build(package, target, output, debug_info)) => {
+            assert_eq(package, expected.package)
+            assert(target == match expected.target {
+                Some(name) => Target.from_name(name),
+                None => None,
+            })
+            assert(output == expected.output)
+            assert(debug_info == expected.debug_info)
+        },
+        _ => panic("a build is asked for"),
+    }
+}
+
+@test
+fn a_build_is_written_where_it_is_told() {
+    builds(&["build"], (package: ".", target: None, output: None, debug_info: DebugInfo.Keep))
+    builds(
+        &["build", "--strip", "pong", "--output", "out/p", "--target", "x86_64-linux"],
+        (
+            package: "pong",
+            target: Some("x86_64-linux"),
+            output: Some("out/p"),
+            debug_info: DebugInfo.Strip,
+        ),
+    )
+}
+
 @test
 fn a_command_line_that_is_no_command_says_why(heap: Heap) {
     refused(heap, &[], "no command")
@@ -169,4 +235,9 @@ fn a_command_line_that_is_no_command_says_why(heap: Heap) {
     refused(heap, &["check", "--target", "linux"], "no target `linux`")
     refused(heap, &["check", "--dump", "ast"], "no form `ast`")
     refused(heap, &["check", "--dump", "hir", "--dump", "mir"], "`--dump` is given twice")
+    refused(heap, &["check", "--strip"], "no option `--strip`")
+    refused(heap, &["check", "--output", "a"], "no option `--output`")
+    refused(heap, &["build", "--dump", "hir"], "no option `--dump`")
+    refused(heap, &["build", "--strip", "--strip"], "`--strip` is given twice")
+    refused(heap, &["build", "--output", "a", "--output", "b"], "`--output` is given twice")
 }

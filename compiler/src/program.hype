@@ -942,13 +942,13 @@ impl Program {
         self.ty_lists.get(tys)
     }
 
-    /// The types an instance of a program with nothing wrong takes, and the type it
-    /// returns.
     /// Whether a call of the function `def` gives it arguments past its parameters.
     pub fn arity(self: &Self, def: Id[Def]) -> Arity {
         self.signature(def).arity
     }
 
+    /// The types an instance of a program with nothing wrong takes, and the type it
+    /// returns.
     pub fn signature_types(
         self: &Self,
         instance: Id[Instance],

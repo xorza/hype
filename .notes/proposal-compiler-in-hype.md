@@ -53,9 +53,6 @@ About 45,000 lines of code are left to port, against 4,300 for the lexer and the
 
 Each batch ends green, with the comparison for its stage. Lines are the Rust ones it ports.
 
-- [ ] **8. The linker** (2,700): ELF, Mach-O, PE, DWARF, PDB, with its unit tests.
-- [ ] **9. The backend** (4,900): both architectures. Every executable of `run/`, `target/` and `build/`, for all four
-  targets, is the same bytes.
 - [ ] **10. The program** (3,000): the command line, `check`, `build` and `fmt`. It builds itself, and the result is the
   same bytes as the Rust compiler's. CI does so on each system.
 - [ ] **11. Machine code on several threads**, and the time and memory of the whole, by stage, for the optimizing backend

@@ -1,0 +1,191 @@
+use id.Id
+use link.error.LinkError
+use link.object.Datum
+use link.object.Function
+use link.object.Import
+use std.cmp.Eq
+use std.marker.Copy
+use std.panic.assert
+
+/// A place in the code that holds an address the linker fills in.
+@derive(Copy)
+@derive(Eq)
+pub struct Relocation {
+    /// Where the four bytes are, in the object's code: on aarch64 the whole instruction.
+    pub offset: usize,
+    pub kind: RelocationKind,
+    pub target: SymbolRef,
+}
+
+/// Four bytes of a datum that hold the distance from the datum's start to a function, with a
+/// sign: so a table of functions holds no address, and nothing is moved as it is loaded, as
+/// Swift's metadata holds relative pointers
+/// ([Swift ABI: type metadata](https://github.com/swiftlang/swift/blob/main/docs/ABI/TypeMetadata.rst)).
+@derive(Copy)
+@derive(Eq)
+pub struct DataRelocation {
+    pub datum: Id[Datum],
+    /// Where the four bytes are in the datum.
+    pub offset: usize,
+    pub target: Id[Function],
+}
+
+@derive(Copy)
+@derive(Eq)
+pub enum SymbolRef {
+    Function { id: Id[Function] },
+    Datum { id: Id[Datum] },
+    /// The eight bytes that hold the address of a function of the system's library.
+    Import { id: Id[Import] },
+}
+
+/// How an instruction holds an address, in four of its bytes: aarch64's named as its ELF
+/// relocation is, x86-64's as its COFF one.
+@derive(Copy)
+@derive(Eq)
+pub enum RelocationKind {
+    /// `bl` and `b`: the distance in instructions, 26 bits with a sign, so 128 MiB each way.
+    /// `R_AARCH64_CALL26`.
+    Call26,
+    /// `adrp`: the distance between the 4 KiB pages of the two, 21 bits with a sign, so
+    /// 4 GiB each way. `R_AARCH64_ADR_PREL_PG_HI21`.
+    AdrPage21,
+    /// `add` with an immediate: the address's place in its 4 KiB page, which always fits.
+    /// `R_AARCH64_ADD_ABS_LO12_NC`.
+    AddLo12,
+    /// The last four bytes of an x86-64 instruction: the distance from the instruction after
+    /// it, 32 bits with a sign, so 2 GiB each way. `IMAGE_REL_AMD64_REL32`, which ELF writes
+    /// as `R_X86_64_PC32` with an addend of -4.
+    Rel32,
+}
+
+/// The low `bits` of the distance from `from` to `to`, where it fits them with a sign. Both
+/// are addresses of one executable, far below 2^63.
+pub fn distance(from: usize, to: usize, bits: i64) -> Result[u32, LinkError] {
+    let distance = i64.from(to) - i64.from(from)
+    let limit = 1_i64 << bits - 1
+    if distance < -limit || distance >= limit {
+        fail LinkError.TooLarge
+    }
+    Ok(u32.wrapping_from(distance) & u32.wrapping_from((1_i64 << bits) - 1))
+}
+
+impl RelocationKind {
+    /// The four bytes, as a number low byte first, with the address in them. `place` is where
+    /// they are as the program runs and `target` the address they name.
+    pub fn patch(
+        self: Self,
+        instruction: u32,
+        place: usize,
+        target: usize,
+    ) -> Result[u32, LinkError] {
+        assert(self == RelocationKind.Rel32 || place % 4 == 0)
+        Ok(match self {
+            RelocationKind.Call26 => {
+                assert(target % 4 == 0)
+                assert(instruction & 0x03ff_ffff == 0)
+                instruction | distance(place / 4, target / 4, 26)?
+            },
+            RelocationKind.AdrPage21 => {
+                let pages = distance(place >> 12, target >> 12, 21)?
+                assert(instruction & 0x60ff_ffe0 == 0)
+                // The low two bits stand at bit 29, the other 19 at bit 5.
+                instruction | (pages & 3) << 29 | (pages >> 2) << 5
+            },
+            RelocationKind.AddLo12 => {
+                assert(instruction & 0x003f_fc00 == 0)
+                instruction | u32.from(target & 0xfff) << 10
+            },
+            RelocationKind.Rel32 => {
+                assert(instruction == 0)
+                distance(place + 4, target, 32)?
+            },
+        })
+    }
+}
+
+comptime BL: u32 = 0x9400_0000
+
+comptime ADRP: u32 = 0x9000_0000
+
+comptime ADD: u32 = 0x9100_0000
+
+/// Holds an instruction at `place` to what each target makes of it: `None` past its reach.
+fn patches(
+    kind: RelocationKind,
+    instruction: u32,
+    place: usize,
+    cases: &[(target: usize, patched: Option[u32])],
+) {
+    for (target, patched) in cases {
+        let expected = match *patched {
+            Some(patched) => Ok(patched),
+            None => Err(LinkError.TooLarge),
+        }
+        assert(kind.patch(instruction, place, *target) == expected)
+    }
+}
+
+@test
+fn a_call_reaches_128_mib_each_way() {
+    let place = 0x1000_0000_usize
+    let cases = [
+        (target: place, patched: Some(BL)),
+        (target: place + 4, patched: Some(BL | 1)),
+        // Minus one instruction is 26 bits of ones.
+        (target: place - 4, patched: Some(BL | 0x03ff_ffff)),
+        // 2^27 bytes is 2^25 instructions: the last ahead is 2^25 - 1, the last back -2^25.
+        (target: place + 0x0800_0000 - 4, patched: Some(BL | 0x01ff_ffff)),
+        (target: place + 0x0800_0000, patched: None),
+        (target: place - 0x0800_0000, patched: Some(BL | 0x0200_0000)),
+        (target: place - 0x0800_0000 - 4, patched: None),
+    ]
+    patches(RelocationKind.Call26, BL, place, cases.as_slice())
+}
+
+@test
+fn a_page_address_reaches_4_gib_each_way() {
+    let cases = [
+        // Inside the page of the instruction the distance is no page.
+        (target: 0x2_0000_0000_usize, patched: Some(ADRP)),
+        (target: 0x2_0000_0fff, patched: Some(ADRP)),
+        // One page ahead: the low two bits of 1 at bit 29. Five: 0b101, so 1 at 29 and 1 at 5.
+        (target: 0x2_0000_1000, patched: Some(ADRP | 1 << 29)),
+        (target: 0x2_0000_5fff, patched: Some(ADRP | 1 << 29 | 1 << 5)),
+        // One page back is 21 bits of ones.
+        (target: 0x1_ffff_f000, patched: Some(ADRP | 3 << 29 | 0x7_ffff << 5)),
+        // 2^20 - 1 pages ahead is the last, and 2^20 back.
+        (target: 0x2_ffff_f000, patched: Some(ADRP | 3 << 29 | 0x3_ffff << 5)),
+        (target: 0x3_0000_0000, patched: None),
+        (target: 0x1_0000_0000, patched: Some(ADRP | 0x4_0000 << 5)),
+        (target: 0xffff_ffff, patched: None),
+    ]
+    patches(RelocationKind.AdrPage21, ADRP, 0x2_0000_0abc, cases.as_slice())
+}
+
+@test
+fn the_place_in_a_page_always_fits() {
+    let cases = [
+        (target: 0x41_0000_usize, patched: Some(ADD)),
+        (target: 0x41_0001, patched: Some(ADD | 1 << 10)),
+        (target: 0xffff_ffff_ffff, patched: Some(ADD | 0xfff << 10)),
+    ]
+    patches(RelocationKind.AddLo12, ADD, 0x40_0000, cases.as_slice())
+}
+
+@test
+fn a_distance_from_the_next_instruction_reaches_2_gib_each_way() {
+    // At an odd place, as an instruction of x86-64 may be.
+    let place = 0x1_0000_0001_usize
+    let next = place + 4
+    let cases = [
+        (target: next, patched: Some(0_u32)),
+        (target: next + 1, patched: Some(1)),
+        (target: place, patched: Some(0xffff_fffc)),
+        (target: next + 0x7fff_ffff, patched: Some(0x7fff_ffff)),
+        (target: next + 0x8000_0000, patched: None),
+        (target: next - 0x8000_0000, patched: Some(0x8000_0000)),
+        (target: next - 0x8000_0001, patched: None),
+    ]
+    patches(RelocationKind.Rel32, 0, place, cases.as_slice())
+}

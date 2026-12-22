@@ -1,0 +1,155 @@
+use codegen.emitter.Buffers
+use codegen.emitter.Emitter
+use codegen.error.CodegenError
+use codegen.frame.Frame
+use codegen.macro_assembler.MacroAssembler
+use codegen.macro_assembler.Parts
+use codegen.macro_assembler.Status
+use codegen.symbols.Item
+use codegen.symbols.Symbols
+use codegen.system.System
+use id.Id
+use link.object.Object
+use link.relocation.Relocation
+use link.relocation.SymbolRef
+use program.Program
+use program.instance.Instance
+use program.layouts.repr
+use std.alloc.Heap
+use std.panic.panic
+use value.scalar.Repr
+use value.scalar.Scalar
+
+/// One compilation of a program: the object being filled, and the buffers each function is
+/// written in before it joins the object.
+pub struct Compiler[M] {
+    heap: Heap,
+    /// What the program runs on, which the code that starts and ends it asks.
+    system: System,
+    parts: Parts,
+    symbols: Symbols,
+    asm: M,
+    frame: Frame,
+    buffers: Buffers,
+}
+
+impl[M: MacroAssembler] Compiler[M] {
+    pub fn new(heap: Heap, system: System) -> Self {
+        Compiler(
+            heap: heap,
+            system: system,
+            parts: M.parts(heap, system),
+            symbols: Symbols.new(heap),
+            asm: M.new(heap),
+            frame: Frame.new(heap),
+            buffers: Buffers.new(heap),
+        )
+    }
+
+    /// The code of a program: where it starts, then every function `entry` reaches, each
+    /// after the one that first names it.
+    pub fn compile(
+        mut self: Self,
+        program: &Program,
+        entry: Id[Instance],
+    ) -> Result[Object, CodegenError] {
+        self.symbols.function(Item.Start).drop()
+        // A function is named once, so this ends after the program's functions and the
+        // few of the runtime.
+        loop {
+            let item = self.symbols.next() else { break }
+            self.write(program, entry, item)?
+            self.add(program, item)
+        }
+        Ok(self.symbols.object.move())
+    }
+
+    /// Writes the code of a function into the assembler, in place of what it held.
+    fn write(
+        self: &mut Self,
+        program: &Program,
+        entry: Id[Instance],
+        item: Item,
+    ) -> Result[(), CodegenError] {
+        self.asm.clear()
+        match item {
+            Item.Start => {
+                let main = self.function(Item.Instance(value: entry))
+                let words = self.symbols.start_data()
+                let ret = program.signature_types(entry).ret
+                let status = if repr(program, ret) == Repr.Scalar(value: Scalar.Unit) {
+                    Status.Zero
+                } else {
+                    Status.Returned
+                }
+                self.asm.write_start(
+                    &mut self.symbols,
+                    self.system,
+                    SymbolRef.Datum(id: words),
+                    main,
+                    status,
+                )
+            },
+            Item.Panic => {
+                let lock = match program.panic_lock() {
+                    Some(lock) => Some(self.function(Item.Instance(value: lock))),
+                    None => None,
+                }
+                self.asm.write_panic(&mut self.symbols, self.system, lock)
+            },
+            Item.ThreadEntry(runtime) => {
+                let run = self.function(Item.Instance(value: runtime))
+                self.asm.write_thread_entry(&mut self.symbols, self.system, run)
+            },
+            Item.Heap(runtime) => {
+                let state = self.symbols.heap_state(program, runtime)
+                let target = self.function(Item.Instance(value: runtime))
+                let arg_count = program.signature_types(runtime).params.len() - 1
+                self.asm.write_heap(SymbolRef.Datum(id: state), target, arg_count)
+            },
+            Item.Instance(value: instance) => {
+                let mir = program.mir(instance)
+                let arguments = &mut self.buffers.arguments
+                if !self.frame.lay_out(program, mir, arguments, &self.parts) {
+                    fail CodegenError.FrameTooLarge(instance: instance)
+                }
+                mut emitter = Emitter(
+                    program: program,
+                    instance: instance,
+                    mir: mir,
+                    frame: &self.frame,
+                    parts: &self.parts,
+                    asm: &mut self.asm,
+                    symbols: &mut self.symbols,
+                    buffers: &mut self.buffers,
+                    system: self.system,
+                )
+                emitter.emit()?
+            },
+        }
+        if !self.asm.finish() {
+            match item {
+                Item.Instance(value) => fail CodegenError.FunctionTooLarge(instance: value),
+                _ => { panic("the runtime is a few instructions") },
+            }
+        }
+        Ok(())
+    }
+
+    fn function(self: &mut Self, item: Item) -> SymbolRef {
+        SymbolRef.Function(id: self.symbols.function(item))
+    }
+
+    /// Moves the function the assembler holds into the object.
+    fn add(self: &mut Self, program: &Program, item: Item) {
+        let start = self.symbols.object.code_len()
+        let code = self.asm.code()
+        self.symbols.add_rows(program, item, code.rows.list.as_slice())
+        self.symbols.add(program, item, code.bytes.as_slice())
+        for link in &code.links {
+            self.symbols.object.add_relocation(
+                Relocation(offset: start + link.at, kind: link.kind, target: link.target),
+            )
+        }
+    }
+}

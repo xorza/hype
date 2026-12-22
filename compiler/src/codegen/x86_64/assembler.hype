@@ -1,0 +1,987 @@
+use codegen.arguments.Convention
+use codegen.arguments.Registers
+use codegen.arguments.StackSlots
+use codegen.checks.Site
+use codegen.code.Code
+use codegen.code.Label
+use codegen.extension.Extension
+use codegen.float_bounds.FloatBounds
+use codegen.float_bounds.Least
+use codegen.float_bounds.pow2
+use codegen.frame.RECORD_SIZE
+use codegen.macro_assembler.MacroAssembler
+use codegen.macro_assembler.Mem
+use codegen.macro_assembler.Parts
+use codegen.macro_assembler.Status
+use codegen.reg.FpReg
+use codegen.reg.Reg
+use codegen.symbols.Symbols
+use codegen.system.System
+use codegen.width.Width
+use codegen.x86_64.encoding.is_imm32
+use codegen.x86_64.inst.Address
+use codegen.x86_64.inst.BinaryOp
+use codegen.x86_64.inst.Cond
+use codegen.x86_64.inst.FloatOp
+use codegen.x86_64.inst.FloatSize
+use codegen.x86_64.inst.Inst
+use codegen.x86_64.inst.ShiftOp
+use codegen.x86_64.inst.UnaryOp
+use codegen.x86_64.reg.R10
+use codegen.x86_64.reg.R11
+use codegen.x86_64.reg.R12
+use codegen.x86_64.reg.R13
+use codegen.x86_64.reg.R14
+use codegen.x86_64.reg.R15
+use codegen.x86_64.reg.R8
+use codegen.x86_64.reg.R9
+use codegen.x86_64.reg.RAX
+use codegen.x86_64.reg.RBP
+use codegen.x86_64.reg.RBX
+use codegen.x86_64.reg.RCX
+use codegen.x86_64.reg.RDI
+use codegen.x86_64.reg.RDX
+use codegen.x86_64.reg.RSI
+use codegen.x86_64.reg.RSP
+use codegen.x86_64.reg.XMM0
+use codegen.x86_64.reg.XMM1
+use codegen.x86_64.runtime.Runtime
+use codegen.x86_64.runtime.linux
+use id.Id
+use link.file.put_u32_at
+use link.object.Import
+use link.relocation.RelocationKind
+use link.relocation.SymbolRef
+use mir.Step
+use number_type.FloatType
+use number_type.IntType
+use number_type.NumberType
+use number_type.Signedness
+use std.alloc.Heap
+use std.marker.Copy
+use std.panic.assert
+use std.panic.panic
+use std.vec.Vec
+use value.bin_op.BinOp
+use value.conversion.ConvertTy
+use value.panic_kind.PanicKind
+use value.scalar.CHAR_NUMBER
+use value.scalar.Scalar
+use value.un_op.UnOp
+
+/// The instructions of one function, and the branches in them that wait for their labels.
+pub struct X64Assembler { pub code: Code, branches: Vec[Branch] }
+
+/// A branch written before its label's place is known.
+@derive(Copy)
+struct Branch {
+    /// Where its distance is, in bytes: the last four of the instruction.
+    at: usize,
+    to: Label,
+}
+
+/// The bytes of a distance, which end its instruction.
+comptime DISTANCE_LEN: usize = 4
+
+comptime LHS: Reg = RAX
+
+comptime RHS: Reg = R10
+
+comptime TABLE: Reg = R11
+
+/// The address written to.
+comptime TO: Reg = RBX
+
+/// The address read from.
+comptime FROM: Reg = R12
+
+/// A distance between values, an offset past an instruction's reach, and what an operation
+/// needs on its way.
+comptime TEMP: Reg = R15
+
+/// How far apart the stack's pages are touched as a frame grows: a page, so no step is
+/// over the pages that guard the stack's end.
+comptime PROBE_STEP: u64 = 4096
+
+/// The most bytes of a struct copied by an instruction for each 8 of them; a longer one
+/// is copied by a loop.
+comptime COPY_UNROLLED_MAX: u64 = 64
+
+/// The highest bit of a register: the sign of an integer and of an `f64`.
+comptime SIGN: u64 = 1 << 63
+
+/// The registers that pass the integers of a function of Hype, by System V's convention for
+/// scalars ([psABI](https://gitlab.com/x86-psABIs/x86-64-ABI)), on every system.
+pub comptime INTEGERS: Array[Reg, 6] = [RDI, RSI, RDX, RCX, R8, R9]
+
+/// The register that passes the `nth` float of a call.
+fn float_argument(nth: usize) -> FpReg {
+    let number = u8.from(nth)
+    assert(number <= 15)
+    FpReg(number: number)
+}
+
+/// An address as a load or a store takes it, where its offset is in 32 bits with a sign.
+fn reached(mem: Mem) -> Option[Address] {
+    if mem.offset < 0x8000_0000 {
+        Some(Address(base: mem.base, offset: i64.from(mem.offset)))
+    } else {
+        None
+    }
+}
+
+/// Every operation is in `rax` and `r10`, or in `xmm0` and `xmm1` for a float. `rbx` holds the
+/// address written to and `r12` the address read from. A call keeps none of them: it keeps the
+/// stack pointer and the frame pointer alone, so a function saves no other.
+impl MacroAssembler for X64Assembler {
+    fn new(heap: Heap) -> Self {
+        X64Assembler(code: Code.new(heap), branches: Vec.new(heap))
+    }
+
+    fn parts(heap: Heap, system: System) -> Parts {
+        Parts(
+            lhs: LHS,
+            rhs: RHS,
+            table: TABLE,
+            to: TO,
+            from: FROM,
+            index: R13,
+            len: R14,
+            sp: RSP,
+            fp: RBP,
+            hype: Convention(
+                integers: Vec.from(heap, INTEGERS),
+                float_count: 8,
+                registers: Registers.ByKind,
+                stack: StackSlots.Words,
+                shadow_size: 0,
+            ),
+            external: match system {
+                System.Linux => None,
+                System.Macos => panic("no code is written for macOS on x86-64"),
+                // [Microsoft's](https://learn.microsoft.com/en-us/cpp/build/x64-calling-convention).
+                System.Windows => Some(
+                    Convention(
+                        integers: Vec.from(heap, [RCX, RDX, R8, R9]),
+                        float_count: 4,
+                        registers: Registers.ByPosition,
+                        stack: StackSlots.Words,
+                        shadow_size: 32,
+                    ),
+                ),
+            },
+            result: RAX,
+            result_second: RDX,
+            result_address: R10,
+            // As the kernel takes them on x86-64
+            // ([syscall(2)](https://man7.org/linux/man-pages/man2/syscall.2.html)), which loses
+            // `rcx` and `r11`.
+            syscall_number: RAX,
+            syscall_words: [RDI, RSI, RDX, R10, R8, R9],
+        )
+    }
+
+    fn code(self: &Self) -> &Code {
+        &self.code
+    }
+
+    fn code_mut(self: &mut Self) -> &mut Code {
+        &mut self.code
+    }
+
+    fn clear(self: &mut Self) {
+        self.code.clear()
+        self.branches.clear()
+    }
+
+    /// A function ends in an instruction that is not run, so that where a call at its end
+    /// returns to is still in it: Windows finds by that address how a function is unwound.
+    fn finish(self: &mut Self) -> bool {
+        self.push(Inst.Int3)
+        self.write_branches()
+    }
+
+    fn enter(self: &mut Self, size: u64) {
+        self.push(Inst.Push(rn: RBP))
+        self.mov(RBP, RSP)
+        self.grow(size)
+    }
+
+    /// The stack pointer by `lea`, as a function ends that
+    /// [Windows unwinds](https://learn.microsoft.com/en-us/cpp/build/prolog-and-epilog).
+    fn leave(self: &mut Self) {
+        self.push(Inst.Lea(rd: RSP, of: Address(base: RBP, offset: 0)))
+        self.push(Inst.Pop(rd: RBP))
+        self.push(Inst.Ret)
+    }
+
+    fn branch(self: &mut Self, to: Label) {
+        self.push_branch(Inst.Jmp, to)
+    }
+
+    fn branch_if_equal(self: &mut Self, value: u64, to: Label) {
+        let signed = i64.wrapping_from(value)
+        if is_imm32(signed) {
+            self.arith_imm(BinaryOp.Cmp, LHS, signed)
+        } else {
+            self.mov_imm(RHS, value)
+            self.arith(BinaryOp.Cmp, LHS, RHS)
+        }
+        self.branch_if(Cond.E, to)
+    }
+
+    fn branch_if_zero(self: &mut Self, to: Label) {
+        self.arith_imm(BinaryOp.Cmp, LHS, 0)
+        self.branch_if(Cond.E, to)
+    }
+
+    /// Where the instruction does not reach the address, the register loaded holds it first.
+    fn load(self: &mut Self, width: Width, extension: Extension, rd: Reg, mem: Mem) {
+        let from = reached(mem) else {
+            self.address(rd, mem)
+            Address(base: rd, offset: 0)
+        }
+        self.push(Inst.Load(width: width, extension: extension, rd: rd, from: from))
+    }
+
+    fn store(self: &mut Self, width: Width, value: Reg, mem: Mem) {
+        let to = reached(mem) else {
+            // The address would replace the value.
+            assert(value != TO)
+            self.address(TO, mem)
+            Address(base: TO, offset: 0)
+        }
+        self.push(Inst.Store(width: width, rn: value, to: to))
+    }
+
+    fn address(self: &mut Self, rd: Reg, mem: Mem) {
+        if let of = reached(mem) {
+            if of.offset != 0 || of.base != rd {
+                self.push(Inst.Lea(rd: rd, of: of))
+            }
+        } else {
+            self.mov_imm(TEMP, mem.offset)
+            self.arith(BinaryOp.Add, TEMP, mem.base)
+            self.mov(rd, TEMP)
+        }
+    }
+
+    fn address_of(self: &mut Self, rd: Reg, target: SymbolRef) {
+        self.push_linked(Inst.LeaRip(rd: rd), target)
+    }
+
+    fn copy(self: &mut Self, size: u64) {
+        let words = size / 8
+        // Where the bytes after the words start, from the two addresses.
+        mut offset = 0_i64
+        if size <= COPY_UNROLLED_MAX {
+            for _ in 0..words {
+                self.copy_chunk(Width.X, offset)
+                offset += 8
+            }
+        } else {
+            let step = self.code.label()
+            self.mov_imm(LHS, words)
+            self.code.bind(step)
+            self.copy_chunk(Width.X, 0)
+            self.arith_imm(BinaryOp.Add, FROM, 8)
+            self.arith_imm(BinaryOp.Add, TO, 8)
+            self.arith_imm(BinaryOp.Sub, LHS, 1)
+            self.branch_if(Cond.Ne, step)
+        }
+        for width in &[Width.W, Width.H, Width.B] {
+            if size & width.bytes() != 0 {
+                self.copy_chunk(*width, offset)
+                offset += i64.from(width.bytes())
+            }
+        }
+    }
+
+    fn mov(self: &mut Self, rd: Reg, rn: Reg) {
+        self.push(Inst.Mov(rd: rd, rn: rn))
+    }
+
+    fn mov_imm(self: &mut Self, rd: Reg, value: u64) {
+        self.push(Inst.MovImm(rd: rd, imm: value))
+    }
+
+    fn sub(self: &mut Self, rd: Reg, rn: Reg) {
+        self.arith(BinaryOp.Sub, rd, rn)
+    }
+
+    fn step(self: &mut Self, step: Step, address: Reg, count: Reg, stride: u64) {
+        self.product(count, stride)
+        let op = match step {
+            Step.Forward => BinaryOp.Add,
+            Step.Back => BinaryOp.Sub,
+        }
+        self.arith(op, address, TEMP)
+    }
+
+    fn multiple(self: &mut Self, count: Reg, size: u64) {
+        self.product(count, size)
+        self.mov(LHS, TEMP)
+    }
+
+    fn distance(self: &mut Self, stride: u64) {
+        self.sub(LHS, RHS)
+        self.mov_imm(TEMP, stride)
+        self.push(Inst.Cqo)
+        self.push(Inst.Unary(op: UnaryOp.Idiv, rd: TEMP))
+    }
+
+    fn binary(self: &mut Self, op: BinOp, scalar: Scalar, site: Site) {
+        match scalar {
+            Scalar.Int(ty) => self.binary_int(op, ty, site.move()),
+            Scalar.Char => self.binary_int(op, CHAR_NUMBER, site.move()),
+            Scalar.Float(ty) => self.binary_float(op, ty),
+            Scalar.Bool => self.compare(match op {
+                BinOp.Eq => Cond.E,
+                BinOp.Ne => Cond.Ne,
+                _ => panic("no other operator takes a `bool`"),
+            }),
+            Scalar.Pointer | Scalar.Unit => { panic("no operator takes an address or nothing") },
+        }
+    }
+
+    fn unary(self: &mut Self, op: UnOp, scalar: Scalar, mut site: Site) {
+        match (op: op, scalar: scalar) {
+            (op: UnOp.Neg, scalar: Scalar.Int(ty)) => {
+                self.push(Inst.Unary(op: UnaryOp.Neg, rd: LHS))
+                if ty.bits() == 64 {
+                    // As a difference from zero: a signed one overflows, an unsigned one
+                    // borrows.
+                    let cond = match ty.signedness() {
+                        Signedness.Signed => Cond.O,
+                        Signedness.Unsigned => Cond.B,
+                    }
+                    self.check(cond, PanicKind.Overflow, &mut site)
+                } else {
+                    self.check_fits(ty, &mut site)
+                }
+            },
+            (op: UnOp.Not, scalar: Scalar.Int(ty)) => {
+                self.push(Inst.Unary(op: UnaryOp.Not, rd: LHS))
+                // The bits above an unsigned type's are zero again; a signed one's are still
+                // its sign.
+                if ty.signedness() == Signedness.Unsigned && ty.bits() < 64 {
+                    self.extend(ty, LHS)
+                }
+            },
+            // A `bool` is 0 or 1.
+            (op: UnOp.Not, scalar: Scalar.Bool) => self.arith_imm(BinaryOp.Xor, LHS, 1),
+            (op: UnOp.Neg, scalar: Scalar.Float(ty)) => {
+                self.mov_imm(TEMP, match ty {
+                    FloatType.F32 => 1 << 31,
+                    FloatType.F64 => SIGN,
+                })
+                self.arith(BinaryOp.Xor, LHS, TEMP)
+            },
+            _ => { panic("the operator takes no such scalar") },
+        }
+    }
+
+    fn extend(self: &mut Self, ty: IntType, reg: Reg) {
+        self.extend_to(reg, reg, ty)
+    }
+
+    fn fits(self: &mut Self, from: NumberType, to: ConvertTy, unfit: Label) {
+        let to = match to {
+            ConvertTy.Number(ty: NumberType.Int(ty)) => ty,
+            ConvertTy.Number(ty: NumberType.Float(ty: _)) => { panic("every number is a float's") },
+            ConvertTy.Char => {
+                // Past the last character, as a number below zero is too when read unsigned.
+                self.arith_imm(BinaryOp.Cmp, LHS, 0x10_ffff)
+                self.branch_if(Cond.A, unfit)
+                // The surrogates: 0x800 numbers from 0xD800.
+                self.mov(TEMP, LHS)
+                self.arith_imm(BinaryOp.Sub, TEMP, 0xd800)
+                self.arith_imm(BinaryOp.Cmp, TEMP, 0x800)
+                self.branch_if(Cond.B, unfit)
+                return
+            },
+        }
+        match from {
+            NumberType.Int(ty: from) => {
+                let is_wide_unsigned = from.bits() == 64 && from.signedness() == Signedness.Unsigned
+                if is_wide_unsigned && to.signedness() == Signedness.Signed {
+                    // Past `i64`, which `to` extends like `from` alone below it.
+                    self.arith_imm(BinaryOp.Cmp, LHS, 0)
+                    self.branch_if(Cond.L, unfit)
+                }
+                if to.bits() < 64 {
+                    self.extend_to(TEMP, LHS, to)
+                    self.arith(BinaryOp.Cmp, TEMP, LHS)
+                    self.branch_if(Cond.Ne, unfit)
+                } else if from.signedness() == Signedness.Signed {
+                    // To `u64`: below zero.
+                    self.arith_imm(BinaryOp.Cmp, LHS, 0)
+                    self.branch_if(Cond.L, unfit)
+                }
+            },
+            NumberType.Float(ty: from) => {
+                let size = FloatSize.of(from)
+                self.push(Inst.MovToFp(size: size, rd: XMM0, rn: LHS))
+                // A NaN is unordered with itself.
+                self.push(Inst.Ucomi(size: size, rn: XMM0, rm: XMM0))
+                self.branch_if(Cond.P, unfit)
+                let bounds = FloatBounds.new(from, to)
+                self.branch_past(size, bounds.end, Cond.Ae, unfit)
+                match bounds.least {
+                    Least.Included(bits) => self.branch_past(size, bits, Cond.B, unfit),
+                    Least.Excluded(bits) => self.branch_past(size, bits, Cond.Be, unfit),
+                }
+            },
+        }
+    }
+
+    /// The instruction takes a signed number. An unsigned one past those is halved, its last
+    /// bit kept where the half is rounded by it, and its float doubled.
+    fn int_to_float(self: &mut Self, from: IntType, to: FloatType) {
+        let size = FloatSize.of(to)
+        if from.bits() == 64 && from.signedness() == Signedness.Unsigned {
+            let large = self.code.label()
+            let done = self.code.label()
+            self.arith_imm(BinaryOp.Cmp, LHS, 0)
+            self.branch_if(Cond.L, large)
+            self.push(Inst.IntToFloat(size: size, rd: XMM0, rn: LHS))
+            self.branch(done)
+            self.code.bind(large)
+            self.mov(TEMP, LHS)
+            self.push(Inst.ShiftImm(op: ShiftOp.Shr, rd: TEMP, by: 1))
+            self.arith_imm(BinaryOp.And, LHS, 1)
+            self.arith(BinaryOp.Or, TEMP, LHS)
+            self.push(Inst.IntToFloat(size: size, rd: XMM0, rn: TEMP))
+            self.push(Inst.Float(op: FloatOp.Add, size: size, rd: XMM0, rn: XMM0))
+            self.code.bind(done)
+        } else {
+            self.push(Inst.IntToFloat(size: size, rd: XMM0, rn: LHS))
+        }
+        self.float_from_result(to)
+    }
+
+    /// The instruction gives a signed number. One past those is converted less `2^63`, which
+    /// is its highest bit.
+    fn float_to_int(self: &mut Self, from: FloatType, to: IntType) {
+        let size = FloatSize.of(from)
+        self.float_to_result(from)
+        if to.bits() < 64 || to.signedness() == Signedness.Signed {
+            // The integer is held extended to 64 bits, as this gives it.
+            self.push(Inst.FloatToInt(size: size, rd: LHS, rn: XMM0))
+            return
+        }
+        let large = self.code.label()
+        let done = self.code.label()
+        self.branch_past(size, pow2(from, 63), Cond.Ae, large)
+        self.push(Inst.FloatToInt(size: size, rd: LHS, rn: XMM0))
+        self.branch(done)
+        self.code.bind(large)
+        self.push(Inst.Float(op: FloatOp.Sub, size: size, rd: XMM0, rn: XMM1))
+        self.push(Inst.FloatToInt(size: size, rd: LHS, rn: XMM0))
+        self.mov_imm(TEMP, SIGN)
+        self.arith(BinaryOp.Xor, LHS, TEMP)
+        self.code.bind(done)
+    }
+
+    fn float_to_float(self: &mut Self, from: FloatType, to: FloatType) {
+        self.float_to_result(from)
+        self.push(Inst.FloatToFloat(to: FloatSize.of(to), rd: XMM0, rn: XMM0))
+        self.float_from_result(to)
+    }
+
+    fn float_from_argument(self: &mut Self, nth: usize, ty: FloatType) {
+        self.push(Inst.MovFromFp(size: FloatSize.of(ty), rd: LHS, rn: float_argument(nth)))
+    }
+
+    fn float_to_argument(self: &mut Self, nth: usize, ty: FloatType) {
+        self.push(Inst.MovToFp(size: FloatSize.of(ty), rd: float_argument(nth), rn: LHS))
+    }
+
+    /// In `xmm0`, as the first argument is.
+    fn float_from_result(self: &mut Self, ty: FloatType) {
+        self.float_from_argument(0, ty)
+    }
+
+    fn float_to_result(self: &mut Self, ty: FloatType) {
+        self.float_to_argument(0, ty)
+    }
+
+    fn call(self: &mut Self, target: SymbolRef) {
+        self.push_linked(Inst.Call, target)
+    }
+
+    fn call_import(self: &mut Self, import: Id[Import]) {
+        self.push_linked(Inst.CallRip, SymbolRef.Import(id: import))
+    }
+
+    fn call_slot(self: &mut Self, offset: u64) {
+        self.load(Width.W, Extension.Sign, TO, Mem(base: TABLE, offset: offset))
+        self.arith(BinaryOp.Add, TO, TABLE)
+        self.push(Inst.CallReg(rn: TO))
+    }
+
+    fn syscall(self: &mut Self) {
+        self.push(Inst.Syscall)
+    }
+
+    /// The new thread shares every register with the one that started it but the stack pointer, which
+    /// is at a multiple of 16, as before any call.
+    fn run_thread(self: &mut Self, run: SymbolRef) {
+        let started = self.code.label()
+        self.arith_imm(BinaryOp.Cmp, RAX, 0)
+        self.branch_if(Cond.Ne, started)
+        // No caller's frame is above it.
+        self.mov_imm(RBP, 0)
+        self.load(Width.X, Extension.Zero, RDI, Mem(base: RSP, offset: 0))
+        self.call(run)
+        linux.exit_thread(self)
+        self.code.bind(started)
+    }
+
+    /// A plain load: the store is the one that waits, as compilers
+    /// [map them](https://www.cl.cam.ac.uk/~pes20/cpp/cpp0xmappings.html).
+    fn atomic_load(self: &mut Self) {
+        self.load(Width.X, Extension.Zero, LHS, Mem(base: TO, offset: 0))
+    }
+
+    fn atomic_store(self: &mut Self) {
+        self.push(Inst.Xchg(rn: LHS, at: Address(base: TO, offset: 0)))
+    }
+
+    /// The instruction compares with `rax`, which `LHS` is.
+    fn atomic_compare_swap(self: &mut Self) {
+        self.push(Inst.LockCmpxchg(rn: RHS, at: Address(base: TO, offset: 0)))
+    }
+
+    fn write_start(
+        self: &mut Self,
+        symbols: &mut Symbols,
+        system: System,
+        words: SymbolRef,
+        main: SymbolRef,
+        status: Status,
+    ) {
+        mut runtime = Runtime(asm: self, symbols: symbols, system: system)
+        runtime.start(words, main, status)
+    }
+
+    /// A frame and a call, where a jump would do: each function of an executable for Windows
+    /// starts with a frame's two instructions.
+    fn write_heap(self: &mut Self, state: SymbolRef, runtime: SymbolRef, arg_count: usize) {
+        self.enter(0)
+        let integers = INTEGERS
+        for nth in 0..arg_count {
+            let from = arg_count - 1 - nth
+            self.mov(integers[from + 1], integers[from])
+        }
+        self.address_of(integers[0], state)
+        self.call(runtime)
+        self.leave()
+    }
+
+    fn write_panic(
+        self: &mut Self,
+        symbols: &mut Symbols,
+        system: System,
+        lock: Option[SymbolRef],
+    ) {
+        mut runtime = Runtime(asm: self, symbols: symbols, system: system)
+        runtime.panic(lock)
+    }
+
+    fn write_thread_entry(self: &mut Self, symbols: &mut Symbols, system: System, run: SymbolRef) {
+        mut runtime = Runtime(asm: self, symbols: symbols, system: system)
+        runtime.thread_entry(run)
+    }
+}
+
+impl X64Assembler {
+    pub fn push(self: &mut Self, inst: Inst) {
+        inst.encode(&mut self.code.bytes)
+    }
+
+    /// Writes an instruction that ends with the distance to something of the program.
+    fn push_linked(self: &mut Self, inst: Inst, target: SymbolRef) {
+        self.push(inst)
+        self.code.link(self.code.here() - DISTANCE_LEN, RelocationKind.Rel32, target)
+    }
+
+    /// `jcc` to a label.
+    pub fn branch_if(self: &mut Self, cond: Cond, to: Label) {
+        self.push_branch(Inst.Jcc(cond: cond), to)
+    }
+
+    fn push_branch(self: &mut Self, inst: Inst, to: Label) {
+        self.push(inst)
+        self.branches.push(Branch(at: self.code.here() - DISTANCE_LEN, to: to))
+    }
+
+    /// `rd = rd op rn`.
+    pub fn arith(self: &mut Self, op: BinaryOp, rd: Reg, rn: Reg) {
+        self.push(Inst.Binary(op: op, rd: rd, rn: rn))
+    }
+
+    /// `rd = rd op imm`.
+    pub fn arith_imm(self: &mut Self, op: BinaryOp, rd: Reg, imm: i64) {
+        self.push(Inst.Imm(op: op, rd: rd, imm: imm))
+    }
+
+    /// Writes every branch's distance, now that every label has its place: whether each fits.
+    fn write_branches(self: &mut Self) -> bool {
+        for branch in &self.branches {
+            let to = self.code.place(branch.to)
+            let distance = i64.from(to) - i64.from(branch.at + DISTANCE_LEN)
+            if !is_imm32(distance) {
+                return false
+            }
+            let distance = u32.wrapping_from(distance)
+            put_u32_at(self.code.bytes.as_mut_slice(), branch.at, distance)
+        }
+        true
+    }
+
+    /// Copies as many bytes as `width` has, `offset` past the two addresses.
+    fn copy_chunk(self: &mut Self, width: Width, offset: i64) {
+        let from = Address(base: FROM, offset: offset)
+        self.push(Inst.Load(width: width, extension: Extension.Zero, rd: RHS, from: from))
+        self.push(Inst.Store(width: width, rn: RHS, to: Address(base: TO, offset: offset)))
+    }
+
+    /// Branches where `xmm0` is past the float of these bits, which `xmm1` holds after, as `cond`
+    /// says. `TEMP` is lost.
+    fn branch_past(self: &mut Self, size: FloatSize, bits: u64, cond: Cond, to: Label) {
+        self.mov_imm(TEMP, bits)
+        self.push(Inst.MovToFp(size: size, rd: XMM1, rn: TEMP))
+        self.push(Inst.Ucomi(size: size, rn: XMM0, rm: XMM1))
+        self.branch_if(cond, to)
+    }
+
+    /// Moves the stack pointer down by `size`, with a write to every page on the way where
+    /// that is more than one.
+    fn grow(self: &mut Self, size: u64) {
+        if size == 0 {
+            return
+        }
+        if size + RECORD_SIZE <= PROBE_STEP {
+            // The frame pointer saved is a write at the top of this page's worth.
+            self.arith_imm(BinaryOp.Sub, RSP, i64.from(size))
+            return
+        }
+        // What is written says nothing.
+        let touch = Inst.Store(width: Width.X, rn: TO, to: Address(base: RSP, offset: 0))
+        let steps = size / PROBE_STEP
+        let rest = size % PROBE_STEP
+        if steps > 0 {
+            self.mov_imm(TO, steps)
+            let step = self.code.label()
+            self.code.bind(step)
+            self.arith_imm(BinaryOp.Sub, RSP, i64.from(PROBE_STEP))
+            self.push(touch)
+            self.arith_imm(BinaryOp.Sub, TO, 1)
+            self.branch_if(Cond.Ne, step)
+        }
+        if rest > 0 {
+            self.arith_imm(BinaryOp.Sub, RSP, i64.from(rest))
+            self.push(touch)
+        }
+    }
+
+    /// `TEMP = count * stride`.
+    fn product(self: &mut Self, count: Reg, stride: u64) {
+        self.mov_imm(TEMP, stride)
+        self.push(Inst.Imul(rd: TEMP, rn: count))
+    }
+
+    /// `LHS` is 1 where a condition holds and 0 where not.
+    fn set(self: &mut Self, cond: Cond) {
+        self.push(Inst.Set(cond: cond, rd: LHS))
+        self.push(Inst.Extend(width: Width.B, extension: Extension.Zero, rd: LHS, rn: LHS))
+    }
+
+    /// `LHS` is 1 where a condition holds of the two operands and 0 where not.
+    fn compare(self: &mut Self, cond: Cond) {
+        self.arith(BinaryOp.Cmp, LHS, RHS)
+        self.set(cond)
+    }
+
+    /// `rd` is the low bits of `rn` as an integer of the type `ty` holds them.
+    fn extend_to(self: &mut Self, rd: Reg, rn: Reg, ty: IntType) {
+        let extension = Extension.of(ty)
+        let width = match ty.bits() {
+            8 => Width.B,
+            16 => Width.H,
+            32 => Width.W,
+            64 => Width.X,
+            _ => {
+                // To the top of the register, and back.
+                if rd != rn {
+                    self.mov(rd, rn)
+                }
+                let back = match extension {
+                    Extension.Zero => ShiftOp.Shr,
+                    Extension.Sign => ShiftOp.Sar,
+                }
+                let by = 64 - ty.bits()
+                self.push(Inst.ShiftImm(op: ShiftOp.Shl, rd: rd, by: by))
+                self.push(Inst.ShiftImm(op: back, rd: rd, by: by))
+                return
+            },
+        }
+        self.push(Inst.Extend(width: width, extension: extension, rd: rd, rn: rn))
+    }
+
+    /// Branches to the code that panics where a condition holds.
+    fn check(self: &mut Self, cond: Cond, kind: PanicKind, site: &mut Site) {
+        let label = site.label(&mut self.code, kind)
+        self.branch_if(cond, label)
+    }
+
+    /// Panics unless `rax` is a value of an integer type narrower than a register: unless
+    /// extending its low bits as the type says gives it back.
+    fn check_fits(self: &mut Self, ty: IntType, site: &mut Site) {
+        self.extend_to(TEMP, LHS, ty)
+        self.arith(BinaryOp.Cmp, TEMP, LHS)
+        self.check(Cond.Ne, PanicKind.Overflow, site)
+    }
+
+    /// Drops the bits above a type's, where it has fewer than a register.
+    fn narrow(self: &mut Self, ty: IntType) {
+        if ty.bits() < 64 {
+            self.extend_to(LHS, LHS, ty)
+        }
+    }
+
+    /// Panics where a sum or a difference in `rax` is past its type.
+    fn check_sum(self: &mut Self, ty: IntType, site: &mut Site) {
+        if ty.bits() < 64 {
+            self.check_fits(ty, site)
+            return
+        }
+        // The overflow of a signed one, and of an unsigned one the carry of a sum and the
+        // borrow of a difference.
+        let cond = match ty.signedness() {
+            Signedness.Signed => Cond.O,
+            Signedness.Unsigned => Cond.B,
+        }
+        self.check(cond, PanicKind.Overflow, site)
+    }
+
+    /// An integer is held extended to 64 bits as its type says, so an operation on 64 bits
+    /// gives the exact result of a narrower type, which is then held to the type's range.
+    fn binary_int(self: &mut Self, op: BinOp, ty: IntType, mut site: Site) {
+        let is_signed = ty.signedness() == Signedness.Signed
+        match op {
+            BinOp.Add => {
+                self.arith(BinaryOp.Add, LHS, RHS)
+                self.check_sum(ty, &mut site)
+            },
+            BinOp.Sub => {
+                self.arith(BinaryOp.Sub, LHS, RHS)
+                self.check_sum(ty, &mut site)
+            },
+            BinOp.Mul => {
+                if is_signed {
+                    self.push(Inst.Imul(rd: LHS, rn: RHS))
+                    self.check(Cond.O, PanicKind.Overflow, &mut site)
+                } else {
+                    self.push(Inst.Unary(op: UnaryOp.Mul, rd: RHS))
+                    self.check(Cond.B, PanicKind.Overflow, &mut site)
+                }
+                if ty.bits() < 64 {
+                    self.check_fits(ty, &mut site)
+                }
+            },
+            BinOp.Div => self.divide(false, ty, &mut site),
+            BinOp.Rem => self.divide(true, ty, &mut site),
+            BinOp.Shl | BinOp.Shr => {
+                // A count below zero is, read without its sign, past every width.
+                self.arith_imm(BinaryOp.Cmp, RHS, i64.from(ty.bits()))
+                self.check(Cond.Ae, PanicKind.Overflow, &mut site)
+                self.mov(RCX, RHS)
+                if op == BinOp.Shl {
+                    self.push(Inst.Shift(op: ShiftOp.Shl, rd: LHS))
+                    // The bits shifted out of the type are dropped.
+                    self.narrow(ty)
+                } else {
+                    let op = if is_signed { ShiftOp.Sar } else { ShiftOp.Shr }
+                    self.push(Inst.Shift(op: op, rd: LHS))
+                }
+            },
+            // The low 64 bits of the result are the 64 bits' own, then the type's.
+            BinOp.AddWrapping => {
+                self.arith(BinaryOp.Add, LHS, RHS)
+                self.narrow(ty)
+            },
+            BinOp.SubWrapping => {
+                self.arith(BinaryOp.Sub, LHS, RHS)
+                self.narrow(ty)
+            },
+            BinOp.MulWrapping => {
+                self.push(Inst.Imul(rd: LHS, rn: RHS))
+                self.narrow(ty)
+            },
+            BinOp.BitAnd => self.arith(BinaryOp.And, LHS, RHS),
+            BinOp.BitXor => self.arith(BinaryOp.Xor, LHS, RHS),
+            BinOp.BitOr => self.arith(BinaryOp.Or, LHS, RHS),
+            BinOp.Eq => self.compare(Cond.E),
+            BinOp.Ne => self.compare(Cond.Ne),
+            BinOp.Lt => self.compare(if is_signed { Cond.L } else { Cond.B }),
+            BinOp.Le => self.compare(if is_signed { Cond.Le } else { Cond.Be }),
+            BinOp.Gt => self.compare(if is_signed { Cond.G } else { Cond.A }),
+            BinOp.Ge => self.compare(if is_signed { Cond.Ge } else { Cond.Ae }),
+        }
+    }
+
+    /// `rax = rax / r10`, or what remains. The instruction traps where the quotient is past 64
+    /// bits, as the least value's by -1 is, so by -1 nothing is divided: the quotient is the
+    /// negated value, and nothing remains.
+    fn divide(self: &mut Self, is_rem: bool, ty: IntType, site: &mut Site) {
+        self.arith_imm(BinaryOp.Cmp, RHS, 0)
+        self.check(Cond.E, PanicKind.DivisionByZero, site)
+        if ty.signedness() == Signedness.Unsigned {
+            self.mov_imm(RDX, 0)
+            self.push(Inst.Unary(op: UnaryOp.Div, rd: RHS))
+            if is_rem {
+                self.mov(LHS, RDX)
+            }
+            return
+        }
+        let by_other = self.code.label()
+        let done = self.code.label()
+        self.arith_imm(BinaryOp.Cmp, RHS, -1)
+        self.branch_if(Cond.Ne, by_other)
+        if is_rem {
+            self.mov_imm(LHS, 0)
+        } else {
+            self.push(Inst.Unary(op: UnaryOp.Neg, rd: LHS))
+            self.check_sum(ty, site)
+        }
+        self.branch(done)
+        self.code.bind(by_other)
+        self.push(Inst.Cqo)
+        self.push(Inst.Unary(op: UnaryOp.Idiv, rd: RHS))
+        if is_rem {
+            self.mov(LHS, RDX)
+        }
+        self.code.bind(done)
+    }
+
+    /// Where `cond` holds of two floats that are equal or not, and `nan` where one is a NaN, which
+    /// sets the flag of two equal floats too: both, joined by `join`.
+    fn float_equal(self: &mut Self, size: FloatSize, cond: Cond, nan: Cond, join: BinaryOp) {
+        self.push(Inst.Ucomi(size: size, rn: XMM0, rm: XMM1))
+        self.push(Inst.Set(cond: nan, rd: TEMP))
+        self.push(Inst.Set(cond: cond, rd: LHS))
+        self.arith(join, LHS, TEMP)
+        self.push(Inst.Extend(width: Width.B, extension: Extension.Zero, rd: LHS, rn: LHS))
+    }
+
+    fn float_above(self: &mut Self, size: FloatSize, rn: FpReg, rm: FpReg, cond: Cond) {
+        self.push(Inst.Ucomi(size: size, rn: rn, rm: rm))
+        self.set(cond)
+    }
+
+    /// A float is held as its bits, and computed with in `xmm0` and `xmm1`.
+    fn binary_float(self: &mut Self, op: BinOp, ty: FloatType) {
+        let size = FloatSize.of(ty)
+        self.push(Inst.MovToFp(size: size, rd: XMM0, rn: LHS))
+        self.push(Inst.MovToFp(size: size, rd: XMM1, rn: RHS))
+        let op = match op {
+            BinOp.Add => FloatOp.Add,
+            BinOp.Sub => FloatOp.Sub,
+            BinOp.Mul => FloatOp.Mul,
+            BinOp.Div => FloatOp.Div,
+            BinOp.Eq => return self.float_equal(size, Cond.E, Cond.Np, BinaryOp.And),
+            BinOp.Ne => return self.float_equal(size, Cond.Ne, Cond.P, BinaryOp.Or),
+            // Above, and above or equal, are false of a comparison with a NaN, where below
+            // is true: so a float below another is asked as the other above it.
+            BinOp.Lt => return self.float_above(size, XMM1, XMM0, Cond.A),
+            BinOp.Le => return self.float_above(size, XMM1, XMM0, Cond.Ae),
+            BinOp.Gt => return self.float_above(size, XMM0, XMM1, Cond.A),
+            BinOp.Ge => return self.float_above(size, XMM0, XMM1, Cond.Ae),
+            _ => { panic("no other operator takes a float") },
+        }
+        self.push(Inst.Float(op: op, size: size, rd: XMM0, rn: XMM1))
+        self.push(Inst.MovFromFp(size: size, rd: LHS, rn: XMM0))
+    }
+}
+
+/// Holds what was written to a list of instructions.
+fn holds(heap: Heap, asm: &X64Assembler, expected: &[Inst]) {
+    mut bytes = Vec.new(heap)
+    for inst in expected {
+        inst.encode(&mut bytes)
+    }
+    assert(asm.code.bytes.as_slice() == bytes.as_slice())
+}
+
+fn sub(rd: Reg, imm: i64) -> Inst {
+    Inst.Imm(op: BinaryOp.Sub, rd: rd, imm: imm)
+}
+
+@test
+fn a_frame_past_a_page_touches_every_page(heap: Heap) {
+    let push = Inst.Push(rn: RBP)
+    let mov = Inst.Mov(rd: RBP, rn: RSP)
+    let touch = Inst.Store(width: Width.X, rn: RBX, to: Address(base: RSP, offset: 0))
+    mut asm = X64Assembler.new(heap)
+    asm.enter(0)
+    holds(heap, &asm, &[push, mov])
+    asm.clear()
+    // With the 16 bytes above it, a page.
+    asm.enter(4080)
+    holds(heap, &asm, &[push, mov, sub(RSP, 4080)])
+    asm.clear()
+    asm.enter(8208)
+    // The branch still has no distance.
+    let steps = Inst.MovImm(rd: RBX, imm: 2)
+    let again = Inst.Jcc(cond: Cond.Ne)
+    holds(
+        heap,
+        &asm,
+        &[push, mov, steps, sub(RSP, 4096), touch, sub(RBX, 1), again, sub(RSP, 16), touch],
+    )
+}
+
+@test
+fn an_address_past_32_bits_is_added_through_a_register(heap: Heap) {
+    mut asm = X64Assembler.new(heap)
+    asm.address(RAX, Mem(base: R12, offset: 0x7fff_ffff))
+    asm.load(Width.B, Extension.Sign, RCX, Mem(base: R12, offset: 0x8000_0000))
+    asm.store(Width.H, RCX, Mem(base: R12, offset: 0x8000_0000))
+    let distance = Inst.MovImm(rd: R15, imm: 0x8000_0000)
+    let sum = Inst.Binary(op: BinaryOp.Add, rd: R15, rn: R12)
+    let expected = [
+        Inst.Lea(rd: RAX, of: Address(base: R12, offset: 0x7fff_ffff)),
+        distance,
+        sum,
+        Inst.Mov(rd: RCX, rn: R15),
+        Inst.Load(
+            width: Width.B,
+            extension: Extension.Sign,
+            rd: RCX,
+            from: Address(base: RCX, offset: 0),
+        ),
+        distance,
+        sum,
+        Inst.Mov(rd: RBX, rn: R15),
+        Inst.Store(width: Width.H, rn: RCX, to: Address(base: RBX, offset: 0)),
+    ]
+    holds(heap, &asm, &expected)
+}
+
+@test
+fn a_branch_holds_the_distance_from_the_next_instruction(heap: Heap) {
+    mut asm = X64Assembler.new(heap)
+    let back = asm.code.label()
+    let ahead = asm.code.label()
+    asm.code.bind(back)
+    asm.branch(ahead)
+    asm.branch_if(Cond.Ne, back)
+    asm.code.bind(ahead)
+    // `jmp` has five bytes and `jne` six, so `ahead` is 6 past the first, and `back` 11 before the
+    // end of the second. `int3` ends the function.
+    assert(asm.finish())
+    let expected: Array[u8, 12] = [0xe9, 6, 0, 0, 0, 0x0f, 0x85, 0xf5, 0xff, 0xff, 0xff, 0xcc]
+    assert(asm.code.bytes.as_slice() == expected.as_slice())
+}

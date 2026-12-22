@@ -1,0 +1,634 @@
+//! The debug info of a PE executable as a PDB, the one form Microsoft's debuggers read: a file
+//! of streams beside the executable, which names it and shares an id with it.
+//!
+//! The program is one module. Its stream holds a symbol a function and the lines, and beside
+//! it stand the tables a debugger finds a function in by its name and by its address. No
+//! stream has a type yet. The layouts are those LLVM
+//! [describes](https://llvm.org/docs/PDB/index.html) and its linker writes.
+
+use id.Id
+use link.error.LinkError
+use link.file.File
+use link.file.next_multiple
+use link.file.put_u32_at
+use link.file.u32_at
+use link.object.Function
+use link.object.Object
+use link.pdb.hash.hash
+use link.pdb.msf
+use link.pdb.symbol_table.SymbolRecord
+use link.pdb.symbol_table.symbol_table
+use link.row.Row
+use std.alloc.Heap
+use std.cmp.Ord
+use std.cmp.min
+use std.marker.Copy
+use std.panic.assert
+use std.vec.Vec
+
+/// How often the PDB was written since its id was made, which the executable states too.
+pub comptime AGE: usize = 1
+
+pub comptime ID_LEN: usize = 16
+
+/// The number of each stream: the first five are fixed, and the rest are named by them.
+comptime GLOBALS: usize = 6
+
+comptime PUBLICS: usize = 7
+
+comptime SYMBOLS: usize = 8
+
+comptime SECTION_HEADERS: usize = 9
+
+comptime MODULE: usize = 10
+
+comptime LINK_INFO: usize = 5
+
+comptime NAMES: usize = 11
+
+comptime NO_STREAM: usize = 0xffff
+
+/// The bytes of a section's header in the executable.
+comptime SECTION_HEADER_LEN: usize = 40
+
+comptime IMAGE_FILE_MACHINE_AMD64: usize = 0x8664
+
+comptime CV_CFL_X64: usize = 0xd0
+
+/// The section of the code, counted from 1.
+comptime TEXT: usize = 1
+
+comptime S_END: usize = 0x0006
+
+comptime S_OBJNAME: usize = 0x1101
+
+comptime S_PUB32: usize = 0x110e
+
+comptime S_GPROC32: usize = 0x1110
+
+comptime S_PROCREF: usize = 0x1125
+
+comptime S_COMPILE3: usize = 0x113c
+
+/// The most bytes a record takes, as Microsoft's linker holds one to.
+comptime RECORD_LEN_MAX: usize = 0xff00
+
+comptime DEBUG_S_LINES: usize = 0xf2
+
+comptime DEBUG_S_FILECHKSMS: usize = 0xf4
+
+/// The bytes of a file among the checksums, of which it has none.
+comptime FILE_LEN: usize = 8
+
+/// Lines from here on have a meaning of their own, and this one is of no source line.
+comptime LINE_SPECIAL_MIN: usize = 0xf0_0f00
+
+comptime LINE_HIDDEN: usize = 0xfe_efee
+
+/// Marks a line as a place to stop.
+comptime LINE_IS_STATEMENT: usize = 1 << 31
+
+/// The PDB of an executable: all of it but the id, which is made of the executable too.
+pub struct Pdb {
+    /// By their numbers, the one of the id left empty.
+    pub streams: Vec[Vec[u8]],
+}
+
+/// What the module's stream holds, and where in it each function's symbol starts.
+struct Module { symbols: File, lines: File, functions: Vec[usize] }
+
+/// The records of the symbols' stream, and the two tables over them.
+struct SymbolStreams { records: File, globals: File, publics: File }
+
+/// A function's name, and where its code and its symbol in the module's stream start.
+@derive(Copy)
+struct Symbol { name: &[u8], code: usize, place: usize }
+
+impl Pdb {
+    /// `section_headers` are the executable's, of 40 bytes each, the first the code's.
+    pub fn new(heap: Heap, object: &Object, section_headers: &[u8]) -> Result[Self, LinkError] {
+        // A module counts its files in 16 bits.
+        if object.sources.len() > 0xffff {
+            fail LinkError.TooLarge
+        }
+        let module = Module.new(heap, object)
+        let symbols = SymbolStreams.new(heap, object, module.functions.as_slice())
+        mut names = Vec.new(heap)
+        for source in &object.sources {
+            names.push(object.text(source.name).as_bytes())
+        }
+        let names = names.as_slice()
+        let program = program_stream(heap, object, &module, names, section_headers)
+        mut module_stream = module.symbols.move()
+        module_stream.put_bytes(module.lines.bytes.as_slice())
+        // No references to global symbols.
+        module_stream.put_u32(0)
+        mut streams = Vec.new(heap)
+        // The directory of the file before this one, of which there is none.
+        streams.push(Vec.new(heap))
+        streams.push(Vec.new(heap))
+        streams.push(no_types(heap))
+        streams.push(program.bytes.move())
+        streams.push(no_types(heap))
+        // `/LinkInfo`, which every linker leaves empty.
+        streams.push(Vec.new(heap))
+        streams.push(symbols.globals.bytes.move())
+        streams.push(symbols.publics.bytes.move())
+        streams.push(symbols.records.bytes.move())
+        streams.push(Vec.from_slice(heap, section_headers))
+        streams.push(module_stream.bytes.move())
+        streams.push(string_table(heap, names).bytes.move())
+        Ok(Pdb(streams: streams.move()))
+    }
+
+    /// The bytes of the file, whose id is `id`.
+    pub fn write(self: &mut Self, heap: Heap, id: &[u8]) -> Result[Vec[u8], LinkError] {
+        self.streams[1] = info_stream(heap, id).bytes.move()
+        msf.write(heap, self.streams.as_slice())
+    }
+}
+
+/// The stream a debugger reads first: the id, and the streams found by their names.
+fn info_stream(heap: Heap, id: &[u8]) -> File {
+    assert(id.len() == ID_LEN)
+    mut file = File.new(heap)
+    // `VC70`; no time, so two builds of one program are one file.
+    file.put_u32(20_000_404)
+    file.put_u32(0)
+    file.put_u32(AGE)
+    file.put_bytes(id)
+
+    mut names = File.new(heap)
+    // A hash table of eight places, each a name's offset among the names, and its stream.
+    mut places = Vec.filled(heap, 8, NO_NAME)
+    let named = [(name: "/LinkInfo", stream: LINK_INFO), (name: "/names", stream: NAMES)]
+    for (name, stream) in &named {
+        // The hash is cut to 16 bits, as Microsoft's own code has it.
+        mut place = usize.from(hash(name.as_bytes())) & 0xffff & places.len() - 1
+        while places[place].is_some() {
+            place = (place + 1) % places.len()
+        }
+        places[place] = Some(NamedStream(name: names.len(), stream: *stream))
+        names.put_text(*name)
+    }
+    file.put_u32(names.len())
+    file.put_bytes(names.bytes.as_slice())
+    file.put_u32(named.len())
+    file.put_u32(places.len())
+    // Which places are taken, in one word, and which had a name that was removed, in none.
+    mut taken = 0_usize
+    for nth in 0..places.len() {
+        if places[nth].is_some() {
+            taken |= 1 << nth
+        }
+    }
+    file.put_u32(1)
+    file.put_u32(taken)
+    file.put_u32(0)
+    for place in &places {
+        if let named = *place {
+            file.put_u32(named.name)
+            file.put_u32(named.stream)
+        }
+    }
+    file.put_u32(0)
+    // `VC140`: there is a stream of ids beside the one of types.
+    file.put_u32(20_140_508)
+    file
+}
+
+/// A name by its offset among the names, and the number of the stream it is.
+@derive(Copy)
+struct NamedStream { name: usize, stream: usize }
+
+comptime NO_NAME: Option[NamedStream] = None
+
+/// What the numbers of a program's own types start at.
+comptime FIRST_TYPE: usize = 0x1000
+
+/// A stream of types, or of ids, with none in it.
+fn no_types(heap: Heap) -> Vec[u8] {
+    mut file = File.new(heap)
+    // `V80`, the length of this header, the first type and the one past the last, and the
+    // bytes of the records.
+    for word in &[20_040_203_usize, 56, FIRST_TYPE, FIRST_TYPE, 0] {
+        file.put_u32(*word)
+    }
+    // No stream of hashes, each of which would take 4 bytes, and how many buckets it would
+    // have, as LLVM's linker states it.
+    file.put_u16(NO_STREAM)
+    file.put_u16(NO_STREAM)
+    file.put_u32(4)
+    file.put_u32(0x3_ffff)
+    // The places of three tables in that stream.
+    file.pad_to(56)
+    file.bytes.move()
+}
+
+/// A table of strings, each found by its offset among them, and that by its hash.
+fn string_table(heap: Heap, names: &[&[u8]]) -> File {
+    // The one at 0 is empty.
+    mut strings = File.new(heap)
+    strings.put_u8(0)
+    // A quarter of the places at least are free, so a search ends.
+    mut places = Vec.filled(heap, names.len() * 4 / 3 + 1, 0_usize)
+    for name in names {
+        mut place = usize.from(hash(*name)) % places.len()
+        while places[place] != 0 {
+            place = (place + 1) % places.len()
+        }
+        places[place] = strings.len()
+        strings.put_bytes(*name)
+        strings.put_u8(0)
+    }
+
+    mut file = File.new(heap)
+    file.put_u32(0xeffe_effe)
+    file.put_u32(1)
+    file.put_u32(strings.len())
+    file.put_bytes(strings.bytes.as_slice())
+    file.put_u32(places.len())
+    for place in &places {
+        file.put_u32(*place)
+    }
+    file.put_u32(names.len())
+    file
+}
+
+/// Begins a record: room for its length, and its kind. Gives where it starts, for
+/// [`end_record`].
+fn begin_record(file: &mut File, kind: usize) -> usize {
+    let start = file.len()
+    file.put_u16(0)
+    file.put_u16(kind)
+    start
+}
+
+/// Ends the record that began at `start` with a name, cut where the record would be too long,
+/// and zeros up to 4 bytes, and puts its length, which does not count itself, before it.
+fn end_record(file: &mut File, start: usize, name: &[u8]) {
+    let head_len = file.len() - start - 2
+    file.put_bytes(name_of_record(name, head_len))
+    file.put_u8(0)
+    let len = next_multiple(file.len() - start, 4)
+    file.pad_to(start + len)
+    file.bytes[start] = u8.wrapping_from(len - 2)
+    file.bytes[start + 1] = u8.wrapping_from(len - 2 >> 8)
+}
+
+/// As much of a name as a record of `head_len` bytes before it has room for.
+fn name_of_record(name: &[u8], head_len: usize) -> &[u8] {
+    &name[0..min(name.len(), RECORD_LEN_MAX - head_len - 8)]
+}
+
+impl Module {
+    fn new(heap: Heap, object: &Object) -> Self {
+        mut symbols = File.new(heap)
+        // The format of what follows, `CV_SIGNATURE_C13`.
+        symbols.put_u32(4)
+        let start = begin_record(&mut symbols, S_OBJNAME)
+        // No signature.
+        symbols.put_u32(0)
+        end_record(&mut symbols, start, object.main_source().as_bytes())
+        let start = begin_record(&mut symbols, S_COMPILE3)
+        // The language is C, as the format has no number for this one.
+        symbols.put_u32(0)
+        symbols.put_u16(CV_CFL_X64)
+        // The versions of the front end and of the back end, which Microsoft's tools ask
+        // to be 8 at least.
+        for part in &[0_usize, 0, 0, 0, 8, 0, 0, 0] {
+            symbols.put_u16(*part)
+        }
+        end_record(&mut symbols, start, "hype".as_bytes())
+
+        mut functions = Vec.new(heap)
+        for (function, rows) in object.functions_with_rows() {
+            let code = function.code
+            // Where a debugger that stops at the function does: past what makes its frame.
+            let body = if rows.len() > 1 { rows[1].offset - code.start() } else { 0 }
+            let start = begin_record(&mut symbols, S_GPROC32)
+            functions.push(start)
+            // Inside no other symbol, where it ends, filled in below, and no next one.
+            symbols.put_u32(0)
+            symbols.put_u32(0)
+            symbols.put_u32(0)
+            symbols.put_u32(code.len())
+            symbols.put_u32(body)
+            symbols.put_u32(code.len())
+            // No type is stated.
+            symbols.put_u32(0)
+            symbols.put_u32(code.start())
+            symbols.put_u16(TEXT)
+            symbols.put_u8(0)
+            end_record(&mut symbols, start, object.text(function.name).as_bytes())
+            let end = u32.from(symbols.len())
+            put_u32_at(symbols.bytes.as_mut_slice(), start + 8, end)
+            symbols.put_u16(2)
+            symbols.put_u16(S_END)
+        }
+        let lines = lines(heap, object)
+        Module(symbols: symbols.move(), lines: lines.move(), functions: functions.move())
+    }
+}
+
+/// The line a row states, or the one that is of no source line.
+fn line_of(row: Row) -> usize {
+    match row.place {
+        Some(place) => if place.line < LINE_SPECIAL_MIN { place.line } else { LINE_HIDDEN },
+        None => LINE_HIDDEN,
+    }
+}
+
+/// Begins a part of the lines, by its kind, and gives where its bytes start.
+fn begin_part(file: &mut File, kind: usize) -> usize {
+    file.put_u32(kind)
+    file.put_u32(0)
+    file.len()
+}
+
+/// Ends the part whose bytes, whole words, start at `start`: its length stands before them.
+fn end_part(file: &mut File, start: usize) {
+    let len = file.len() - start
+    assert(len % 4 == 0)
+    put_u32_at(file.bytes.as_mut_slice(), start - 4, u32.from(len))
+}
+
+/// The files, then the lines of each function.
+fn lines(heap: Heap, object: &Object) -> File {
+    mut file = File.new(heap)
+    let start = begin_part(&mut file, DEBUG_S_FILECHKSMS)
+    // As the table of strings has them: the empty one first.
+    mut name = 1_usize
+    for source in &object.sources {
+        file.put_u32(name)
+        // No checksum, and zeros up to 4 bytes.
+        file.put_u32(0)
+        name += source.name.len() + 1
+    }
+    end_part(&mut file, start)
+    for (function, rows) in object.functions_with_rows() {
+        // Where there is none, no source line wrote it.
+        let place = rows[0].place else { continue }
+        let start = begin_part(&mut file, DEBUG_S_LINES)
+        file.put_u32(function.code.start())
+        file.put_u16(TEXT)
+        // No columns.
+        file.put_u16(0)
+        file.put_u32(function.code.len())
+        // One run of lines, of one file, as a function is in one.
+        file.put_u32(place.source.index() * FILE_LEN)
+        let counts = file.len()
+        file.put_u32(0)
+        file.put_u32(0)
+        // A row for each line, not for each place on it: with a column a line would state where
+        // it ends too, which Microsoft's debuggers ask for and no row knows, so LLVM leaves
+        // them out as well.
+        mut count = 0_u32
+        for nth in 0..rows.len() {
+            // The second row stays even so: it is where the body begins.
+            if nth >= 2 && is_same_line(rows[nth], rows[nth - 1]) {
+                continue
+            }
+            file.put_u32(rows[nth].offset - function.code.start())
+            file.put_u32(line_of(rows[nth]) | LINE_IS_STATEMENT)
+            count += 1
+        }
+        put_u32_at(file.bytes.as_mut_slice(), counts, count)
+        put_u32_at(file.bytes.as_mut_slice(), counts + 4, 12 + 8 * count)
+        end_part(&mut file, start)
+    }
+    file
+}
+
+/// Whether two rows are of one line, or both of no file.
+fn is_same_line(row: Row, other: Row) -> bool {
+    match row.place {
+        Some(place) => match other.place {
+            Some(other) => place.line == other.line,
+            None => false,
+        },
+        None => other.place.is_none(),
+    }
+}
+
+impl SymbolStreams {
+    /// `places` is where each function's symbol starts in the module's stream.
+    fn new(heap: Heap, object: &Object, places: &[usize]) -> Self {
+        mut symbols = Vec.new(heap)
+        for nth in 0..places.len() {
+            let function = object.functions[Id[Function].new(nth)]
+            symbols.push(
+                Symbol(
+                    name: object.text(function.name).as_bytes(),
+                    code: function.code.start(),
+                    place: places[nth],
+                ),
+            )
+        }
+        // By name, as Microsoft's linker has them.
+        symbols.as_mut_slice().sort_by(|a, b| a.name.cmp(b.name))
+
+        mut records = File.new(heap)
+        mut publics = Vec.new(heap)
+        mut by_address = Vec.new(heap)
+        for symbol in &symbols {
+            let start = begin_record(&mut records, S_PUB32)
+            publics.push(symbol.record(start))
+            by_address.push((code: symbol.code, offset: start))
+            // It is a function.
+            records.put_u32(2)
+            records.put_u32(symbol.code)
+            records.put_u16(TEXT)
+            end_record(&mut records, start, symbol.name)
+        }
+        mut globals = Vec.new(heap)
+        for symbol in &symbols {
+            let start = begin_record(&mut records, S_PROCREF)
+            globals.push(symbol.record(start))
+            // No sum of the name, its symbol in the module's stream, and the module,
+            // counted from 1.
+            records.put_u32(0)
+            records.put_u32(symbol.place)
+            records.put_u16(1)
+            end_record(&mut records, start, symbol.name)
+        }
+
+        let by_name = symbol_table(heap, publics.as_slice())
+        by_address.as_mut_slice().sort_by(|a, b| a.code.cmp(&b.code))
+        mut stream = File.new(heap)
+        // The bytes of the table by name, and of the one by address, then what a linker that
+        // changes a program in place would need.
+        stream.put_u32(by_name.len())
+        stream.put_u32(4 * by_address.len())
+        stream.pad_to(28)
+        stream.put_bytes(by_name.bytes.as_slice())
+        for (offset, code: _) in &by_address {
+            stream.put_u32(*offset)
+        }
+        let globals = symbol_table(heap, globals.as_slice())
+        SymbolStreams(records: records.move(), globals: globals.move(), publics: stream.move())
+    }
+}
+
+impl Symbol {
+    /// The record of it that starts at `offset`, whose name is cut as [`end_record`] cuts it
+    /// after the ten bytes both kinds of record have, and the kind.
+    fn record(self: Self, offset: usize) -> SymbolRecord {
+        SymbolRecord(name: name_of_record(self.name, 12), offset: offset)
+    }
+}
+
+/// The code as what one module gave: its section, its place there, its length and flags,
+/// the module, and no checksums.
+fn contribution(file: &mut File, code_len: usize, characteristics: usize) {
+    file.put_u32(TEXT)
+    file.put_u32(0)
+    file.put_u32(code_len)
+    file.put_u32(characteristics)
+    file.put_u32(0)
+    file.put_u64(0)
+}
+
+/// What the program is made of, the stream every other but the id's is found from: the
+/// module, the sections and the files.
+fn program_stream(
+    heap: Heap,
+    object: &Object,
+    module: &Module,
+    names: &[&[u8]],
+    section_headers: &[u8],
+) -> File {
+    let characteristics = usize.from(u32_at(section_headers, 36))
+    let code_len = object.code_len()
+
+    mut modules = File.new(heap)
+    modules.put_u32(0)
+    contribution(&mut modules, code_len, characteristics)
+    modules.put_u16(0)
+    modules.put_u16(MODULE)
+    modules.put_u32(module.symbols.len())
+    // No lines of the form before this one.
+    modules.put_u32(0)
+    modules.put_u32(module.lines.len())
+    modules.put_u32(names.len())
+    // Nothing of where its files' names are, of its own file and of another PDB.
+    modules.put_u32(0)
+    modules.put_u64(0)
+    // Its name, and that of the file it was read from.
+    modules.put_text(object.main_source())
+    modules.put_text(object.main_source())
+    let end = next_multiple(modules.len(), 4)
+    modules.pad_to(end)
+
+    mut contributions = File.new(heap)
+    contributions.put_u32(0xeffe_0000 + 19_970_605)
+    contribution(&mut contributions, code_len, characteristics)
+
+    let sections = section_map(heap, section_headers)
+    let files = files(heap, names)
+    // The names of files changed as they were debugged: none.
+    let changed = string_table(heap, &[])
+
+    mut file = File.new(heap)
+    // The mark, `V70`, then where the symbols are, between the versions of the tools.
+    file.put_u32(0xffff_ffff)
+    file.put_u32(19_990_903)
+    file.put_u32(AGE)
+    file.put_u16(GLOBALS)
+    // The linker's version, 14.11, as LLVM's states: the form of the streams.
+    file.put_u16(0x8000 | 0x0e00 | 0x000b)
+    file.put_u16(PUBLICS)
+    file.put_u16(0)
+    file.put_u16(SYMBOLS)
+    file.put_u16(0)
+    file.put_u32(modules.len())
+    file.put_u32(contributions.len())
+    file.put_u32(sections.len())
+    file.put_u32(files.len())
+    // No other file of types, twice.
+    file.put_u64(0)
+    file.put_u32(2 * DATA_STREAM_COUNT)
+    file.put_u32(changed.len())
+    file.put_u16(0)
+    file.put_u16(IMAGE_FILE_MACHINE_AMD64)
+    file.put_u32(0)
+    assert(file.len() == 64)
+    file.put_bytes(modules.bytes.as_slice())
+    file.put_bytes(contributions.bytes.as_slice())
+    file.put_bytes(sections.bytes.as_slice())
+    file.put_bytes(files.bytes.as_slice())
+    file.put_bytes(changed.bytes.as_slice())
+    for nth in 0..DATA_STREAM_COUNT {
+        file.put_u16(if nth == SECTION_HEADERS_DATA { SECTION_HEADERS } else { NO_STREAM })
+    }
+    file
+}
+
+/// How many streams of one kind of data each the program's stream names, and which of them,
+/// the one that is here, holds the sections' headers.
+comptime DATA_STREAM_COUNT: usize = 11
+
+comptime SECTION_HEADERS_DATA: usize = 5
+
+/// The sections in the form an older format had them.
+fn section_map(heap: Heap, section_headers: &[u8]) -> File {
+    assert(section_headers.len() % SECTION_HEADER_LEN == 0)
+    let section_count = section_headers.len() / SECTION_HEADER_LEN
+    let count = section_count + 1
+    mut file = File.new(heap)
+    file.put_u16(count)
+    file.put_u16(count)
+    for nth in 0..section_count {
+        let header = nth * SECTION_HEADER_LEN
+        // Whether it is read, written and run, then that its addresses have 32 bits and that
+        // it is a section.
+        let flags = u32_at(section_headers, header + 36)
+        let access = flags >> 30 & 1 | (flags >> 31 & 1) << 1 | (flags >> 29 & 1) << 2
+        let size = usize.from(u32_at(section_headers, header + 8))
+        map_entry(&mut file, usize.from(access) | 1 << 3 | 1 << 8, nth + 1, size)
+    }
+    // What is at an address of its own.
+    map_entry(&mut file, 1 << 3 | 1 << 9, count, 0xffff_ffff)
+    file
+}
+
+fn map_entry(file: &mut File, flags: usize, nth: usize, size: usize) {
+    file.put_u16(flags)
+    file.put_u32(0)
+    file.put_u16(nth)
+    // No name and no class.
+    file.put_u32(0xffff_ffff)
+    file.put_u32(0)
+    file.put_u32(size)
+}
+
+/// The files of the one module, by where each name is among the names after them.
+fn files(heap: Heap, names: &[&[u8]]) -> File {
+    mut file = File.new(heap)
+    file.put_u16(1)
+    file.put_u16(names.len())
+    // The module's first file, and how many it has.
+    file.put_u16(0)
+    file.put_u16(names.len())
+    mut offset = 0_usize
+    for name in names {
+        file.put_u32(offset)
+        offset += name.len() + 1
+    }
+    for name in names {
+        file.put_bytes(*name)
+        file.put_u8(0)
+    }
+    let end = next_multiple(file.len(), 4)
+    file.pad_to(end)
+    file
+}
+
+/// Whether an executable's debug info fits the 32 bits a PDB has for a size, before one is
+/// written: what a function and a row take at most, and each name, which stands six times.
+pub fn fits(object: &Object) -> bool {
+    let functions = 256 * object.functions.len()
+    let sources = 64 * object.sources.len()
+    let rows = 8 * object.rows.len()
+    functions + sources + rows + 6 * object.names.len() < 1 << 31
+}

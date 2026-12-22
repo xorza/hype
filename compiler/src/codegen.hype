@@ -1,0 +1,39 @@
+//! A checked program to machine code. [`compile`] writes every function a program runs,
+//! and the few that no source file holds, into an [`Object`] for the linker, in one pass over
+//! each function's `Mir`. One folder an architecture, which implements `MacroAssembler`.
+
+use codegen.aarch64.assembler.A64Assembler
+use codegen.compiler.Compiler
+use codegen.error.CodegenError
+use codegen.system.System
+use codegen.x86_64.assembler.X64Assembler
+use id.Id
+use link.object.Object
+use program.Program
+use program.instance.Instance
+use std.alloc.Heap
+use std.panic.assert
+use target.Arch
+use target.Os
+
+/// The code of a program that starts at `entry`, its `main`, for the target it is checked
+/// for. For a program that is checked and has no error.
+pub fn compile(heap: Heap, program: &Program, entry: Id[Instance]) -> Result[Object, CodegenError] {
+    assert(program.is_sound())
+    let target = program.target
+    match (arch: target.arch, os: target.os) {
+        (arch: Arch.Aarch64, os: Os.Linux) => Compiler[A64Assembler]
+            .new(heap, System.Linux)
+            .compile(program, entry),
+        (arch: Arch.Aarch64, os: Os.Macos) => Compiler[A64Assembler]
+            .new(heap, System.Macos)
+            .compile(program, entry),
+        (arch: Arch.X86_64, os: Os.Linux) => Compiler[X64Assembler]
+            .new(heap, System.Linux)
+            .compile(program, entry),
+        (arch: Arch.X86_64, os: Os.Windows) => Compiler[X64Assembler]
+            .new(heap, System.Windows)
+            .compile(program, entry),
+        _ => Err(CodegenError.Unsupported(target: target)),
+    }
+}
