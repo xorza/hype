@@ -126,6 +126,8 @@ impl Checker<'_> {
             .trait_items
             .get(&(first.def, symbol))
             .expect("a candidate has the method");
+        let at = self.names.at_token(name);
+        self.names.used(def, at);
         let trait_params = self.names.program.generics[first.def].clone();
         let mark = self.arg_stack.len();
         let inference = if let Some(args) = first.args {
@@ -193,6 +195,7 @@ impl Checker<'_> {
         node: NodeId,
     ) -> Result<(DefId, ArgsId), Reported> {
         let symbol = self.names.symbol(name);
+        let at = self.names.at_token(name);
         let item = self
             .names
             .program
@@ -200,10 +203,10 @@ impl Checker<'_> {
             .get(&(trait_def, symbol))
             .copied();
         let Some(def) = item.filter(|&def| self.names.program.defs[def].kind == DefKind::Fn) else {
-            let at = self.names.at_token(name);
             let of = FieldsOwner::Def(trait_def);
             return Err(self.names.error(SemaError::NoMethod { of, at }));
         };
+        self.names.used(def, at);
         let params = self.names.program.generics[trait_def].clone();
         let mark = self.arg_stack.len();
         let inference = self

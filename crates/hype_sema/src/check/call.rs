@@ -421,6 +421,8 @@ impl Checker<'_> {
             let symbol = self.names.symbol(name);
             let variant = self.names.program.variant_indices.get(&(owner, symbol));
             if let Some(&variant) = variant {
+                let at = self.names.at_token(name);
+                self.names.used_variant(owner, variant, at);
                 return self.variant_value(owner, written, variant, args, node);
             }
         }
@@ -563,6 +565,7 @@ impl Checker<'_> {
             let declared = self.names.program.def_location(def);
             return Err(self.names.error(SemaError::Private { at, declared }));
         }
+        self.names.used(def, at);
         Ok(def)
     }
 

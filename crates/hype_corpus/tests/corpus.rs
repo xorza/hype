@@ -30,12 +30,21 @@ fn corpus(folder: &Path) -> Corpus {
     }
 }
 
-/// A case gives its text in upper case as `.out`, or as `.err` where it starts with `!`.
-fn shout(_name: &str, text: &str) -> Outcome {
-    Outcome {
-        extension: if text.starts_with('!') { "err" } else { "out" },
-        text: text.to_uppercase(),
-    }
+/// A case gives its text in upper case as `.out`, or as `.err` where it starts with `!`, or as
+/// both where it starts with `?`.
+fn shout(_name: &str, text: &str) -> Vec<Outcome> {
+    let extensions = match text.chars().next() {
+        Some('!') => &["err"][..],
+        Some('?') => &["out", "err"],
+        _ => &["out"],
+    };
+    extensions
+        .iter()
+        .map(|&extension| Outcome {
+            extension,
+            text: text.to_uppercase(),
+        })
+        .collect()
 }
 
 fn files(folder: &Path) -> Vec<(String, String)> {
@@ -98,6 +107,9 @@ fn every_mismatch_is_listed() {
             // The same lines, with and without a last line end.
             ("g.hype", "one\n"),
             ("g.out", "ONE"),
+            // The case gives both, and one is there.
+            ("h.hype", "?x"),
+            ("h.err", "?X"),
         ],
     );
     let at = |file: &str, kind| Mismatch {
@@ -119,6 +131,7 @@ fn every_mismatch_is_listed() {
             at("e.out", differs(2, None, Some("TWO"))),
             at("f.out", differs(2, Some("TWO"), None)),
             at("g.out", differs(2, None, None)),
+            at("h.out", MismatchKind::Missing),
             at("c.out", MismatchKind::Stale),
             at("d.err", MismatchKind::Stale),
         ]
@@ -148,6 +161,7 @@ fn bless_writes_what_the_cases_give() {
             ("b.out", "of the other extension"),
             ("c.hype", "three"),
             ("d.err", "left behind"),
+            ("e.hype", "?five"),
             ("notes.txt", "kept"),
         ],
     );
@@ -162,6 +176,9 @@ fn bless_writes_what_the_cases_give() {
             text("b.hype", "!two"),
             text("c.hype", "three"),
             text("c.out", "THREE"),
+            text("e.err", "?FIVE"),
+            text("e.hype", "?five"),
+            text("e.out", "?FIVE"),
             text("notes.txt", "kept"),
         ]
     );

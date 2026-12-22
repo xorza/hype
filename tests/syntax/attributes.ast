@@ -57,3 +57,24 @@ File
         Param mutability=Shared name=a
           ty: Name usize
       ret: Name isize
+    ComptimeLet visibility=Private name=M
+      attributes:
+        Attribute
+          value: Call
+            callee: Name deprecated
+            args:
+              Str
+                pieces:
+                  StrText use `N`
+      value: Int 1
+    ComptimeLet visibility=Public name=K
+      attributes:
+        Attribute
+          value: Call
+            callee: Name deprecated
+            args:
+              Str
+                pieces:
+                  StrText use `N`
+      ty: Name usize
+      value: Int 2

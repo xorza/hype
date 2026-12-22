@@ -73,7 +73,7 @@ module.exports = grammar({
     // A source file's path, so the tree's first line, `File`, is none.
     _file: (_) => /[^:\s][^:\n]*\.hype/,
 
-    severity: (_) => choice("error", "note"),
+    severity: (_) => choice("error", "warning", "note"),
 
     message: (_) => /[^\n]+/,
 

@@ -339,6 +339,11 @@ impl Resolver<'_> {
             })
     }
 
+    /// Whether a marker is `@deprecated`, which is read where what it stands on is declared.
+    pub(super) fn is_deprecated(&self, attribute: NodeId) -> bool {
+        self.program.is_deprecated(self.file, attribute)
+    }
+
     /// Whether a marker is `@lang`, which the collector reads where items are declared.
     pub(super) fn is_lang(&self, attribute: NodeId) -> bool {
         let file = self.program.modules[self.module].file;

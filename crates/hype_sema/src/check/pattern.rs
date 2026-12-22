@@ -424,10 +424,11 @@ impl Checker<'_> {
     pub(super) fn variant_named(&mut self, def: DefId, name: TokenId) -> Result<u32, Reported> {
         self.names.enum_variants(def)?;
         let symbol = self.names.symbol(name);
+        let at = self.names.at_token(name);
         if let Some(&variant) = self.names.program.variant_indices.get(&(def, symbol)) {
+            self.names.used_variant(def, variant, at);
             return Ok(variant);
         }
-        let at = self.names.at_token(name);
         Err(self.names.error(SemaError::NoVariant { def, at }))
     }
 

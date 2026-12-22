@@ -98,7 +98,8 @@ impl Resolver<'_> {
         for nth in 0..attributes.len() {
             let attribute = self.nth(attributes, nth);
             // Read where items are declared.
-            if self.is_lang(attribute) || self.is_derive(attribute) {
+            if self.is_lang(attribute) || self.is_derive(attribute) || self.is_deprecated(attribute)
+            {
                 continue;
             }
             let file = self.program.modules[self.module].file;
@@ -400,14 +401,19 @@ impl Resolver<'_> {
         })
     }
 
-    /// Keeps the markers of the field or the variant `member` of `owner`, each of them the program's own.
+    /// Keeps the markers of the field or the variant `member` of `owner`: `@deprecated`, and the
+    /// program's own.
     pub(super) fn member_markers(
         &mut self,
         owner: DefId,
         member: NodeId,
         attributes: NodeList,
     ) -> Result<(), Reported> {
+        self.program.read_deprecated(self.file, member, attributes);
         self.each_member(attributes, |resolver, attribute| {
+            if resolver.is_deprecated(attribute) {
+                return Ok(());
+            }
             resolver.own_marker(owner, member, attribute)
         })
     }

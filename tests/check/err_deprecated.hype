@@ -1,0 +1,27 @@
+// `@deprecated` takes one text that says what to use, on what has a name of its own.
+@deprecated fn nothing() { }
+@deprecated() fn empty_list() { }
+@deprecated("") fn empty() { }
+@deprecated("  ") fn blank() { }
+@deprecated("use ${1}") fn put_in() { }
+@deprecated("use", "both") fn two() { }
+@deprecated(text: "use") fn labeled() { }
+@deprecated(push) fn name() { }
+@deprecated("a") @deprecated("b") fn twice() { }
+
+@deprecated struct A { @deprecated a: i32 }
+@deprecated enum B { @deprecated X { @deprecated b: i32 } }
+@deprecated trait C { @deprecated fn c(self: &Self) }
+@deprecated effect D { @deprecated fn d(self: &Self) }
+@deprecated comptime E = 1_i32
+
+@deprecated("a") impl A { }
+@deprecated("a") impl C for A { fn c(self: &Self) { } }
+impl C for B { @deprecated("a") fn c(self: &Self) { } }
+fn param[@deprecated("a") T](x: &T) { }
+
+@inline comptime F = 1_i32
+@lang(option) comptime G = 1_i32
+@Range(1) comptime H = 1_i32
+
+fn main() { }

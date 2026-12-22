@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 use crate::mismatch::{Mismatch, MismatchKind};
 use crate::side_by_side::side_by_side;
 
-/// A folder of cases: every file with the case extension, and beside each one file with one of
-/// the expectation extensions.
+/// A folder of cases: every file with the case extension, and beside each a file for each thing
+/// it gives, with one of the expectation extensions.
 #[derive(Debug)]
 pub struct Corpus {
     pub folder: PathBuf,
@@ -18,7 +18,7 @@ pub struct Corpus {
     pub expectation_extensions: &'static [&'static str],
 }
 
-/// What a case gives: the text its expectation file must hold, and that file's extension.
+/// One thing a case gives: the text its expectation file must hold, and that file's extension.
 #[derive(Debug)]
 pub struct Outcome {
     pub extension: &'static str,
@@ -47,7 +47,7 @@ impl Mode {
 impl Corpus {
     /// Runs every case and panics with the list of every mismatch: what a test calls, with
     /// [`Mode::from_env`]. `run_case` takes a case's file name and its text.
-    pub fn check(&self, mode: Mode, run_case: impl Fn(&str, &str) -> Outcome + Sync) {
+    pub fn check(&self, mode: Mode, run_case: impl Fn(&str, &str) -> Vec<Outcome> + Sync) {
         let mismatches = self.run(mode, run_case);
         if mismatches.is_empty() {
             return;
@@ -67,22 +67,25 @@ impl Corpus {
     pub fn run(
         &self,
         mode: Mode,
-        run_case: impl Fn(&str, &str) -> Outcome + Sync,
+        run_case: impl Fn(&str, &str) -> Vec<Outcome> + Sync,
     ) -> Vec<Mismatch> {
         let outcomes = side_by_side(&self.cases(), |_, case| {
             let name = case.file_name().unwrap().to_str().unwrap();
-            let outcome = run_case(name, &read(case));
-            assert!(
-                self.expectation_extensions.contains(&outcome.extension),
-                "{name}: .{} is not an expectation of this corpus",
-                outcome.extension
-            );
-            (case.with_extension(outcome.extension), outcome.text)
+            let outcomes = run_case(name, &read(case));
+            assert!(!outcomes.is_empty(), "{name}: gives nothing");
+            let expectations = outcomes.into_iter().map(|Outcome { extension, text }| {
+                assert!(
+                    self.expectation_extensions.contains(&extension),
+                    "{name}: .{extension} is not an expectation of this corpus"
+                );
+                (case.with_extension(extension), text)
+            });
+            expectations.collect::<Vec<_>>()
         });
         let mut stale = self.files(|extension| self.expectation_extensions.contains(&extension));
 
         let mut mismatches = Vec::new();
-        for (path, text) in outcomes {
+        for (path, text) in outcomes.into_iter().flatten() {
             let expected = stale.remove(&path).then(|| read(&path));
             if expected.as_deref() == Some(&text) {
                 continue;

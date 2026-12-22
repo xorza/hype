@@ -38,6 +38,9 @@ impl Program {
     /// it, where the compiler knows it for something else.
     pub(crate) fn misplaced_marker(&self, file: FileId, attribute: NodeId) -> Option<SemaError> {
         let at = self.node_location(file, attribute);
+        if self.is_deprecated(file, attribute) {
+            return Some(SemaError::DeprecatedPlace { at });
+        }
         self.hint(file, attribute)
             .map(|_| SemaError::HintPlace { at })
     }

@@ -42,9 +42,9 @@ struct Words {
 
 /// What stands before an item's first word: its documentation and its attributes.
 #[derive(Clone, Copy)]
-struct Marks {
-    docs: NodeList,
-    attributes: NodeList,
+pub(super) struct Marks {
+    pub(super) docs: NodeList,
+    pub(super) attributes: NodeList,
 }
 
 /// What a `uses` list is written on, which says where it ends.
@@ -535,7 +535,6 @@ impl<'a> Parser<'a> {
             docs,
             attributes: self.attributes(),
         };
-        let marked = self.pos > start;
         let visibility = self.visibility();
         let before_words = self.pos;
         let words = self.words(visibility);
@@ -550,7 +549,6 @@ impl<'a> Parser<'a> {
         let kind = self.kind();
         // An item that takes no attribute, and one that takes no `pub` either.
         let unmarkable = match kind {
-            T::KwComptime => marked,
             T::KwImpl => visibility == Visibility::Public,
             T::KwUse | T::KwLet | T::KwMut => self.pos > start,
             _ if self.at_type_item() => self.pos > start,
@@ -587,7 +585,7 @@ impl<'a> Parser<'a> {
                 self.finish(start, Node::Use { path })
             }
             T::KwComptime if !matches!(self.nth(1), T::KwIf | T::KwFor) => {
-                self.comptime_let(start, docs, visibility)
+                self.comptime_let(start, marks, visibility)
             }
             T::KwLet | T::KwMut => self.statement(),
             _ => {
@@ -924,7 +922,7 @@ impl<'a> Parser<'a> {
     pub(super) fn comptime_let(
         &mut self,
         start: u32,
-        docs: NodeList,
+        marks: Marks,
         visibility: Visibility,
     ) -> NodeId {
         self.bump();
@@ -937,7 +935,8 @@ impl<'a> Parser<'a> {
         self.finish(
             start,
             Node::ComptimeLet {
-                docs,
+                docs: marks.docs,
+                attributes: marks.attributes,
                 visibility,
                 name,
                 ty,

@@ -21,6 +21,7 @@ use crate::mir::operators::Operators;
 use crate::program::adt_region::AdtRegion;
 use crate::program::comptime::{Comptime, Global, GlobalId};
 use crate::program::def::{Def, DefId, DefKind};
+use crate::program::deprecated::Deprecated;
 use crate::program::destroys::Destroys;
 use crate::program::effect::{EffectsId, UsedEffect};
 use crate::program::error::{DynWhy, SemaError};
@@ -57,6 +58,7 @@ pub(crate) mod builtin;
 pub(crate) mod closure;
 pub(crate) mod comptime;
 pub(crate) mod def;
+pub(crate) mod deprecated;
 pub(crate) mod destroys;
 pub(crate) mod effect;
 pub(crate) mod entry;
@@ -259,6 +261,11 @@ pub struct Program {
     pub(crate) markers: Vec<DefId>,
     /// The run of `markers` each field, variant, type and function that has any has, by its node.
     pub(crate) marker_runs: IndexMap<(FileId, NodeId), Range<u32>>,
+    /// What `@deprecated` says of each function, type, trait, effect, `comptime` binding, field
+    /// and variant that has it, by its node.
+    deprecated: IndexMap<(FileId, NodeId), Symbol>,
+    /// Each use of one of them in the package being built.
+    warnings: Vec<Deprecated>,
     pub(crate) defaults_taken: Vec<DefaultTaken>,
     /// The errors of each instance that has any, one inside another before it.
     pub(crate) instance_errors: Vec<InstanceErrors>,
@@ -374,6 +381,8 @@ impl Program {
             shapes: IndexMap::default(),
             markers: Vec::new(),
             marker_runs: IndexMap::default(),
+            deprecated: IndexMap::default(),
+            warnings: Vec::new(),
             defaults_taken: Vec::new(),
             instance_errors: Vec::new(),
             is_checked: false,
@@ -717,9 +726,9 @@ impl Program {
         &self.modules[module]
     }
 
-    /// Every error of the program as a reader sees it, in the one order they print in: file
-    /// by file as the files were added, in a file by place, and at one place the syntax's
-    /// before the rest.
+    /// Every error and every warning of the program as a reader sees it, in the one order they
+    /// print in: file by file as the files were added, in a file by place, and at one place the
+    /// syntax's before the rest and the warnings last.
     pub fn diagnostics(&self) -> Vec<Diagnostic> {
         let mut diagnostics = Vec::new();
         for (file, ast) in self.files.ids().zip(&self.asts) {
@@ -734,6 +743,7 @@ impl Program {
             }
             diagnostic
         }));
+        diagnostics.extend(self.warning_diagnostics());
         // Stable, so what is equal stays in the order above.
         // What is about a file itself comes before what is in it.
         diagnostics.sort_by_key(|diagnostic| match diagnostic.place {

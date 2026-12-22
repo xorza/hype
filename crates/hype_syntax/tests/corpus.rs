@@ -37,7 +37,7 @@ fn outcome(name: &str, text: &str, ast: &Ast) -> Outcome {
 fn syntax() {
     let corpus = Suite::Syntax.corpus();
     corpus.check(Mode::from_env(), |name, text| {
-        outcome(name, text, &Ast::parse(text))
+        vec![outcome(name, text, &Ast::parse(text))]
     });
 }
 
@@ -45,6 +45,6 @@ fn syntax() {
 fn manifest() {
     let corpus = Suite::Manifest.corpus();
     corpus.check(Mode::from_env(), |name, text| {
-        outcome(name, text, &Ast::parse_manifest(text))
+        vec![outcome(name, text, &Ast::parse_manifest(text))]
     });
 }

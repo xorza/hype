@@ -11,3 +11,8 @@ pub enum Option[T] { None }
 
 @intrinsic
 fn syscall(number: usize, a: usize) -> isize
+
+@deprecated("use `N`") comptime M = 1
+
+@deprecated("use `N`")
+pub comptime K: usize = 2

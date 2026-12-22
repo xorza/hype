@@ -1,0 +1,81 @@
+src/main.hype:2:1: error: `@deprecated` takes one text, which says what to use and has no `${}`: `@deprecated("use `push`")`
+@deprecated fn nothing() { }
+^^^^^^^^^^^
+src/main.hype:3:1: error: `@deprecated` takes one text, which says what to use and has no `${}`: `@deprecated("use `push`")`
+@deprecated() fn empty_list() { }
+^^^^^^^^^^^^^
+src/main.hype:4:1: error: `@deprecated` takes one text, which says what to use and has no `${}`: `@deprecated("use `push`")`
+@deprecated("") fn empty() { }
+^^^^^^^^^^^^^^^
+src/main.hype:5:1: error: `@deprecated` takes one text, which says what to use and has no `${}`: `@deprecated("use `push`")`
+@deprecated("  ") fn blank() { }
+^^^^^^^^^^^^^^^^^
+src/main.hype:6:1: error: `@deprecated` takes one text, which says what to use and has no `${}`: `@deprecated("use `push`")`
+@deprecated("use ${1}") fn put_in() { }
+^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:7:1: error: `@deprecated` takes one text, which says what to use and has no `${}`: `@deprecated("use `push`")`
+@deprecated("use", "both") fn two() { }
+^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:8:1: error: `@deprecated` takes one text, which says what to use and has no `${}`: `@deprecated("use `push`")`
+@deprecated(text: "use") fn labeled() { }
+^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:9:1: error: `@deprecated` takes one text, which says what to use and has no `${}`: `@deprecated("use `push`")`
+@deprecated(push) fn name() { }
+^^^^^^^^^^^^^^^^^
+src/main.hype:10:18: error: `@deprecated("b")` is written twice
+@deprecated("a") @deprecated("b") fn twice() { }
+                 ^^^^^^^^^^^^^^^^
+src/main.hype:10:1: note: the first is here
+@deprecated("a") @deprecated("b") fn twice() { }
+^^^^^^^^^^^^^^^^
+src/main.hype:12:1: error: `@deprecated` takes one text, which says what to use and has no `${}`: `@deprecated("use `push`")`
+@deprecated struct A { @deprecated a: i32 }
+^^^^^^^^^^^
+src/main.hype:12:24: error: `@deprecated` takes one text, which says what to use and has no `${}`: `@deprecated("use `push`")`
+@deprecated struct A { @deprecated a: i32 }
+                       ^^^^^^^^^^^
+src/main.hype:13:1: error: `@deprecated` takes one text, which says what to use and has no `${}`: `@deprecated("use `push`")`
+@deprecated enum B { @deprecated X { @deprecated b: i32 } }
+^^^^^^^^^^^
+src/main.hype:13:22: error: `@deprecated` takes one text, which says what to use and has no `${}`: `@deprecated("use `push`")`
+@deprecated enum B { @deprecated X { @deprecated b: i32 } }
+                     ^^^^^^^^^^^
+src/main.hype:13:38: error: `@deprecated` takes one text, which says what to use and has no `${}`: `@deprecated("use `push`")`
+@deprecated enum B { @deprecated X { @deprecated b: i32 } }
+                                     ^^^^^^^^^^^
+src/main.hype:14:1: error: `@deprecated` takes one text, which says what to use and has no `${}`: `@deprecated("use `push`")`
+@deprecated trait C { @deprecated fn c(self: &Self) }
+^^^^^^^^^^^
+src/main.hype:14:23: error: `@deprecated` takes one text, which says what to use and has no `${}`: `@deprecated("use `push`")`
+@deprecated trait C { @deprecated fn c(self: &Self) }
+                      ^^^^^^^^^^^
+src/main.hype:15:1: error: `@deprecated` takes one text, which says what to use and has no `${}`: `@deprecated("use `push`")`
+@deprecated effect D { @deprecated fn d(self: &Self) }
+^^^^^^^^^^^
+src/main.hype:15:24: error: `@deprecated` takes one text, which says what to use and has no `${}`: `@deprecated("use `push`")`
+@deprecated effect D { @deprecated fn d(self: &Self) }
+                       ^^^^^^^^^^^
+src/main.hype:16:1: error: `@deprecated` takes one text, which says what to use and has no `${}`: `@deprecated("use `push`")`
+@deprecated comptime E = 1_i32
+^^^^^^^^^^^
+src/main.hype:18:1: error: `@deprecated` stands on what the package names: a function, a type, a trait, an effect, a `comptime` binding of a module, a field or a variant
+@deprecated("a") impl A { }
+^^^^^^^^^^^^^^^^
+src/main.hype:19:1: error: `@deprecated` stands on what the package names: a function, a type, a trait, an effect, a `comptime` binding of a module, a field or a variant
+@deprecated("a") impl C for A { fn c(self: &Self) { } }
+^^^^^^^^^^^^^^^^
+src/main.hype:20:16: error: `@deprecated` stands on what the package names: a function, a type, a trait, an effect, a `comptime` binding of a module, a field or a variant
+impl C for B { @deprecated("a") fn c(self: &Self) { } }
+               ^^^^^^^^^^^^^^^^
+src/main.hype:21:10: error: `@deprecated` stands on what the package names: a function, a type, a trait, an effect, a `comptime` binding of a module, a field or a variant
+fn param[@deprecated("a") T](x: &T) { }
+         ^^^^^^^^^^^^^^^^
+src/main.hype:23:1: error: `@inline` hints how fast a function should be, and stands on one with a body
+@inline comptime F = 1_i32
+^^^^^^^
+src/main.hype:24:7: error: `@lang(option)` marks an enum
+@lang(option) comptime G = 1_i32
+      ^^^^^^
+src/main.hype:25:1: error: the compiler does not check this yet
+@Range(1) comptime H = 1_i32
+^^^^^^^^^

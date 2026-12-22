@@ -1,6 +1,6 @@
 use crate::error::{Expected, SyntaxErrorKind};
 use crate::node::{Asyncness, BinaryOp, Capture, Node, NodeId, NodeList, UnaryOp, Visibility};
-use crate::parser::{Body, Parser, UsesOf};
+use crate::parser::{Body, Marks, Parser, UsesOf};
 use crate::token::TokenKind as T;
 
 /// How tightly an operator holds its operands: Rust's order, with `else` and `catch` between
@@ -104,7 +104,11 @@ impl Parser<'_> {
                 self.binding(start, pattern)
             }
             T::KwComptime if !matches!(self.nth(1), T::KwIf | T::KwFor) => {
-                self.comptime_let(start, NodeList::EMPTY, Visibility::Private)
+                let marks = Marks {
+                    docs: NodeList::EMPTY,
+                    attributes: NodeList::EMPTY,
+                };
+                self.comptime_let(start, marks, Visibility::Private)
             }
             T::KwDefer => {
                 self.bump();

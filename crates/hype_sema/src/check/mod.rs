@@ -248,6 +248,8 @@ enum FieldsOf {
 struct FieldName {
     symbol: Symbol,
     at: Location,
+    /// Whether the name itself is written there, and no expression that gives it.
+    is_written: bool,
 }
 
 /// How a place is changed.
@@ -1301,6 +1303,7 @@ impl<'p> Checker<'p> {
         FieldName {
             symbol: self.names.symbol(token),
             at: self.names.at_token(token),
+            is_written: true,
         }
     }
 

@@ -113,8 +113,8 @@ fn target_of(named: Option<Target>) -> Result<Target, ExitCode> {
     })
 }
 
-/// Reads a package and checks it for `target`. With anything wrong, that is printed and the
-/// status is a failure.
+/// Reads a package and checks it for `target`, and prints what there is to tell. With
+/// anything wrong, the status is a failure.
 fn checked(package: &Path, target: Target) -> Result<(Session, PackageId), ExitCode> {
     let mut session = Session::new(target);
     let id = match session.load(package) {
@@ -126,8 +126,9 @@ fn checked(package: &Path, target: Target) -> Result<(Session, PackageId), ExitC
     };
     session.check();
     let mut report = String::new();
-    if session.report(&mut report) > 0 {
-        print(io::stderr(), &report);
+    let errors = session.report(&mut report);
+    print(io::stderr(), &report);
+    if errors > 0 {
         return Err(ExitCode::FAILURE);
     }
     Ok((session, id))

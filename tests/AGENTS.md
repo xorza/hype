@@ -7,7 +7,8 @@ promised.
 
 - **`syntax/`** and **`manifest/`** — a source file or a manifest alone: its tree, `.ast`, or, where
   it does not parse, its errors as they print and the tree recovered, `.err`.
-- **`check/`** — a package checked: each body with its types, `.hir`, or its errors, `.err`.
+- **`check/`** — a package checked: each body with its types, `.hir`, or its errors, `.err`; a
+  package with warnings alone has both, the warnings in `.err`.
 - **`mir/`** — the blocks each body of a package runs in, `.mir`.
 - **`run/`** — a program that compiles, and what it gives however it runs, `.out`: what it prints,
   what is said of how it ended, and the status.
@@ -30,7 +31,7 @@ that name.
 Decisions:
 
 - **The extension says who must match a file.** `.out` is the language's: each compiler that builds
-  the program gives it. `.err` is the one text of an error, the same from the compiler in Rust and
+  the program gives it. `.err` is the one text of an error or a warning, the same from the compiler in Rust and
   the one in Hype, and no part of what the C one promises, which takes programs already checked.
   `.ast`, `.hir` and `.mir` are this compiler's own forms, which the one in Hype gives while it is a
   port, stage by stage.

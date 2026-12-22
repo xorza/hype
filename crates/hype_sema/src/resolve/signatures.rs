@@ -67,14 +67,14 @@ impl Resolver<'_> {
             unreachable!("a function's node is its declaration");
         };
         let mut unsupported = Ok(());
-        // `@lang` is the collector's, and `@intrinsic` marks a function of the program's
+        // `@lang` and `@deprecated` are the collector's, and `@intrinsic` marks a function of the program's
         // own once.
         let mut is_intrinsic = false;
         let mut hints: Vec<(Hint, NodeId)> = Vec::new();
         let file = self.program.modules[self.module].file;
         for nth in 0..attributes.len() {
             let marker = self.nth(attributes, nth);
-            if self.is_lang(marker) {
+            if self.is_lang(marker) || self.is_deprecated(marker) {
                 continue;
             }
             if self.is_marker(marker, "intrinsic") && !is_intrinsic && function.kind == DefKind::Fn
@@ -87,7 +87,7 @@ impl Resolver<'_> {
                     self.refuse_marker(marker);
                 } else if let Some(&(_, first)) = hints.iter().find(|&&(of, _)| of == hint) {
                     let (at, first) = (self.at(marker), self.at(first));
-                    self.error(SemaError::HintTwice { at, first });
+                    self.error(SemaError::WrittenTwice { at, first });
                 }
                 hints.push((hint, marker));
                 continue;

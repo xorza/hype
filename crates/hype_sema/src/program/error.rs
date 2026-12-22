@@ -4,7 +4,7 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 use hype_collections::index;
-use hype_source::{Diagnostic, FileId, Location, Note, Place, Span};
+use hype_source::{Diagnostic, FileId, Location, Note, Place, Severity, Span};
 use hype_syntax::{Mutability, Node, NumberType, Safety};
 
 use crate::machine::Machine;
@@ -622,10 +622,18 @@ pub(crate) enum SemaError {
     HintPlace {
         at: Location,
     },
-    /// `@inline` or `@cold` written twice on a function.
-    HintTwice {
+    /// `@inline`, `@cold` or `@deprecated` written twice on one item.
+    WrittenTwice {
         at: Location,
         first: Location,
+    },
+    /// `@deprecated` without one text that says what to use.
+    DeprecatedForm {
+        at: Location,
+    },
+    /// `@deprecated` on what has no name of its own.
+    DeprecatedPlace {
+        at: Location,
     },
     /// A marker that is no value of a struct. `at` is what it is.
     MarkerForm {
@@ -1439,6 +1447,7 @@ impl SemaError {
                 let (message, span) = match error {
                     ManifestError::NoName => {
                         return Diagnostic {
+                            severity: Severity::Error,
                             message: String::from(
                                 "a manifest states its package's name, as `name = \"mona.game\"`",
                             ),
@@ -1508,6 +1517,7 @@ impl SemaError {
                     Module::FOLDER
                 );
                 return Diagnostic {
+                    severity: Severity::Error,
                     message,
                     place: Place::File(program.module(module).file()),
                     notes,
@@ -2372,10 +2382,24 @@ impl SemaError {
                 ),
                 at,
             ),
-            Self::HintTwice { at, first } => {
+            Self::WrittenTwice { at, first } => {
                 notes = note("the first is here", first);
                 (format!("`{}` is written twice", text(at)), at)
             }
+            Self::DeprecatedForm { at } => (
+                String::from(
+                    "`@deprecated` takes one text, which says what to use and has no `${}`: \
+                     `@deprecated(\"use `push`\")`",
+                ),
+                at,
+            ),
+            Self::DeprecatedPlace { at } => (
+                String::from(
+                    "`@deprecated` stands on what the package names: a function, a type, a trait, \
+                     an effect, a `comptime` binding of a module, a field or a variant",
+                ),
+                at,
+            ),
             Self::MarkerForm { at } => (
                 String::from("a marker is a value of a struct: `@Range(min: 0, max: 100)`"),
                 at,
@@ -3095,6 +3119,7 @@ impl SemaError {
             }
         };
         Diagnostic {
+            severity: Severity::Error,
             message,
             place: Place::Span(location),
             notes,

@@ -10,13 +10,10 @@ pub impl A { }
 err_unmarkable.hype:4:12: error: an attribute or `pub` cannot stand before this
 pub unsafe impl B { }
            ^^^^
-err_unmarkable.hype:5:4: error: an attribute or `pub` cannot stand before this
-@x comptime N = 1
-   ^^^^^^^^
-err_unmarkable.hype:6:5: error: an attribute or `pub` cannot stand before this
+err_unmarkable.hype:5:5: error: an attribute or `pub` cannot stand before this
 pub let y = 2
     ^^^
-err_unmarkable.hype:7:8: error: an attribute or `pub` cannot stand before this
+err_unmarkable.hype:6:8: error: an attribute or `pub` cannot stand before this
 @a pub mut z = 3
        ^^^
 
@@ -31,8 +28,6 @@ File
       ty: Name A
     Impl safety=Unsafe
       ty: Name B
-    ComptimeLet visibility=Private name=N
-      value: Int 1
     Let
       pattern: Name y
       value: Int 2

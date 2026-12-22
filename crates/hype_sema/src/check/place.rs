@@ -347,7 +347,7 @@ impl Checker<'_> {
             TyKind::Tuple(_) => Some(FieldsOf::Tuple(ty)),
             TyKind::Error => None,
             _ => {
-                let (of, FieldName { symbol, at }) = (FieldsOwner::Ty(ty), name);
+                let (of, FieldName { symbol, at, .. }) = (FieldsOwner::Ty(ty), name);
                 self.names.error(SemaError::NoField {
                     of,
                     name: symbol,

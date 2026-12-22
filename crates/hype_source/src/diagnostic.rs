@@ -9,12 +9,29 @@ use crate::source_file::{FileId, SourceFile};
 use crate::span::Location;
 use crate::width::Width;
 
-/// What a person or a tool reads about one error.
+/// What a person or a tool reads about one error or one warning.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Diagnostic {
+    pub severity: Severity,
     pub message: String,
     pub place: Place,
     pub notes: Vec<Note>,
+}
+
+/// Whether what a diagnostic tells stops the program from being compiled.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Severity {
+    Error,
+    Warning,
+}
+
+impl Severity {
+    const fn label(self) -> &'static str {
+        match self {
+            Self::Error => "error",
+            Self::Warning => "warning",
+        }
+    }
 }
 
 /// What a diagnostic is about.
@@ -36,24 +53,26 @@ impl Diagnostic {
     const TAB: &'static str = "    ";
     const REPLACEMENT: &'static str = "\u{fffd}";
 
-    /// Appends `path:line:col: error: message`, the source line and a line of carets under the
-    /// span, then each note the same way under `note`. Lines and columns print from 1. What is
-    /// about a file itself is `path: error: message` alone.
+    /// Appends `path:line:col: error: message`, or `warning` by its severity, the source line and
+    /// a line of carets under the span, then each note the same way under `note`. Lines and
+    /// columns print from 1. What is about a file itself is `path: error: message` alone.
     ///
     /// Of a span that runs past its first line, that line's part is marked; an empty span gets one
     /// caret. A tab prints as four spaces, and another control character or one that sets the
-    /// direction of the text after it as U+FFFD, so a file's bytes can neither drive the terminal
+    /// direction of the text after it as U+FFFD, in a message too, which may quote one, so a file's bytes can neither drive the terminal
     /// nor show a line in another order than it is read in. Carets are counted in the cells a
     /// terminal gives each character, so they stay under East Asian wide characters; a character
     /// with no cell, as a combining mark, is marked with the one it follows.
     pub fn render(&self, files: &Table<SourceFile>, out: &mut String) {
+        let label = self.severity.label();
         match self.place {
             Place::File(file) => {
-                writeln!(out, "{}: error: {}", files[file].name(), self.message)
+                write!(out, "{}: {label}: ", files[file].name())
                     .expect("a String takes every write");
+                Self::push_line(&self.message, out);
             }
             Place::Span(location) => {
-                Self::render_place(files, location, "error", &self.message, out);
+                Self::render_place(files, location, label, &self.message, out);
             }
         }
         for note in &self.notes {
@@ -61,8 +80,7 @@ impl Diagnostic {
                 Self::render_place(files, location, "note", &note.message, out);
             } else {
                 out.push_str("note: ");
-                out.push_str(&note.message);
-                out.push('\n');
+                Self::push_line(&note.message, out);
             }
         }
     }
@@ -77,18 +95,13 @@ impl Diagnostic {
         let file = &files[location.file];
         let span = location.span;
         let at = file.line_col(span.start());
-        writeln!(out, "{}: {label}: {message}", file.position(span.start()))
+        write!(out, "{}: {label}: ", file.position(span.start()))
             .expect("a String takes every write");
+        Self::push_line(message, out);
 
         let line_span = file.line_span(at.line);
         let line = file.slice(line_span);
-        for c in line.chars() {
-            match Self::replacement(c) {
-                Some(text) => out.push_str(text),
-                None => out.push(c),
-            }
-        }
-        out.push('\n');
+        Self::push_line(line, out);
 
         // The marked bytes of `line`. A span that starts in the line's end starts where the text
         // stops.
@@ -120,6 +133,17 @@ impl Diagnostic {
         // line's first that has any.
         if carets == 0 {
             out.push('^');
+        }
+        out.push('\n');
+    }
+
+    /// Appends `text` as it prints, and a line end.
+    fn push_line(text: &str, out: &mut String) {
+        for c in text.chars() {
+            match Self::replacement(c) {
+                Some(text) => out.push_str(text),
+                None => out.push(c),
+            }
         }
         out.push('\n');
     }
@@ -165,6 +189,7 @@ mod tests {
 
     fn error(file: FileId, start: u32, end: u32) -> Diagnostic {
         Diagnostic {
+            severity: Severity::Error,
             message: "wrong".to_owned(),
             place: Place::Span(Location {
                 file,
@@ -398,6 +423,30 @@ mod tests {
         assert_eq!(
             rendered(&diagnostic, &files),
             "src/my-file.hype: error: wrong\nsrc/a.hype:1:5: note: see\nlet a = 1\n    ^\n"
+        );
+    }
+
+    #[test]
+    fn a_warning_is_labeled_one() {
+        let (files, ids) = files(&[("a.hype", "f(x)\n")]);
+        let mut diagnostic = error(ids[0], 2, 3);
+        diagnostic.severity = Severity::Warning;
+        assert_eq!(
+            rendered(&diagnostic, &files),
+            "a.hype:1:3: warning: wrong\nf(x)\n  ^\n"
+        );
+        diagnostic.place = Place::File(ids[0]);
+        assert_eq!(rendered(&diagnostic, &files), "a.hype: warning: wrong\n");
+    }
+
+    #[test]
+    fn a_message_prints_its_control_characters_as_a_line_of_the_file_does() {
+        let (files, ids) = files(&[("a.hype", "f(x)\n")]);
+        let mut diagnostic = error(ids[0], 2, 3);
+        diagnostic.message = "a\u{1b}b\nc\u{202e}".to_owned();
+        assert_eq!(
+            rendered(&diagnostic, &files),
+            "a.hype:1:3: error: a\u{fffd}b\u{fffd}c\u{fffd}\nf(x)\n  ^\n"
         );
     }
 

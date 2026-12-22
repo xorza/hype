@@ -380,7 +380,14 @@ nodes! {
     /// `let pattern: ty = value`, and `mut name = value`, whose pattern is a `MutBind`.
     Let { pattern: NodeId, ty: Option<NodeId>, value: NodeId },
     /// `comptime N = 64_usize`
-    ComptimeLet { docs: NodeList, visibility: Visibility, name: TokenId, ty: Option<NodeId>, value: NodeId },
+    ComptimeLet {
+        docs: NodeList,
+        attributes: NodeList,
+        visibility: Visibility,
+        name: TokenId,
+        ty: Option<NodeId>,
+        value: NodeId,
+    },
     Defer { value: NodeId },
 
     /// A name.

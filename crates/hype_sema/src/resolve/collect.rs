@@ -44,7 +44,8 @@ impl Collector<'_> {
         self.program.errors.push(SemaError::Unsupported { at });
     }
 
-    /// Reports the marker `attribute` of an `impl` block, which takes none such.
+    /// Reports the marker `attribute` of an `impl` block or a `comptime` binding, which takes none
+    /// such.
     fn refuse_marker(&mut self, module: ModuleId, attribute: NodeId) {
         let file = self.program.modules[module].file;
         match self.program.misplaced_marker(file, attribute) {
@@ -194,8 +195,11 @@ impl Collector<'_> {
                 ..
             } => (DefKind::Effect, name, visibility, Some(attributes)),
             Node::ComptimeLet {
-                visibility, name, ..
-            } => (DefKind::Comptime, name, visibility, None),
+                attributes,
+                visibility,
+                name,
+                ..
+            } => (DefKind::Comptime, name, visibility, Some(attributes)),
             Node::AssocType { name, .. } => (DefKind::AssocType, name, Visibility::Private, None),
             node => unreachable!("{node:?} is no item of a file that parses"),
         };
@@ -244,6 +248,9 @@ impl Collector<'_> {
                 .push(SemaError::Redeclared { at, first });
             return;
         }
+        if let Some(attributes) = attributes {
+            self.deprecated(module, item, parent, attributes);
+        }
         let def = self.program.push_def(Def {
             kind,
             name: symbol,
@@ -286,6 +293,34 @@ impl Collector<'_> {
                 self.derives(module, def, attributes);
             }
             _ => {}
+        }
+    }
+
+    /// Reads the `@deprecated` of `item`, and refuses any other marker of a `comptime` binding but
+    /// the `@lang` read before. A function of a trait's impl has the name the trait gives it, and
+    /// is deprecated there.
+    fn deprecated(&mut self, module: ModuleId, item: NodeId, parent: Parent, attributes: NodeList) {
+        let file = self.program.modules[module].file;
+        let is_of_trait = matches!(
+            parent,
+            Parent::Impl(block) if matches!(self.program.impls[block].of, ImplOf::Trait { .. })
+        );
+        if !is_of_trait {
+            self.program.read_deprecated(file, item, attributes);
+        }
+        let is_comptime = matches!(self.program.asts[file].node(item), Node::ComptimeLet { .. });
+        for nth in 0..attributes.len() {
+            let attribute = self.nth(module, attributes, nth);
+            let ast = &self.program.asts[file];
+            let is_refused = if self.program.is_deprecated(file, attribute) {
+                is_of_trait
+            } else {
+                let text = self.program.files[file].text();
+                is_comptime && LangMarker::read(ast, text, attribute) == LangMarker::Other
+            };
+            if is_refused {
+                self.refuse_marker(module, attribute);
+            }
         }
     }
 

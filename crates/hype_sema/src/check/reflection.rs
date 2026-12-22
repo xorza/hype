@@ -266,7 +266,11 @@ impl Checker<'_> {
         if let Expr::Literal(value) = self.exprs[value]
             && let Value::Str(symbol) = self.names.program.values[value]
         {
-            return Ok(FieldName { symbol, at });
+            return Ok(FieldName {
+                symbol,
+                at,
+                is_written: false,
+            });
         }
         Err(self.names.error(SemaError::FieldNameUnknown { at }))
     }

@@ -551,8 +551,36 @@ impl<'p> Resolver<'p> {
         Some(self.at_token(import.name))
     }
 
-    /// What the name at `token` stands for in the module.
+    /// What the name at `token` stands for in the module, which uses it.
     pub(crate) fn name(&mut self, token: TokenId) -> Result<Named, Reported> {
+        let named = self.stands_for(token)?;
+        let at = self.at_token(token);
+        match named {
+            // `Self` is another name of what it is written in.
+            Named::Def(_)
+                if Builtin::from_name(self.token_text(token)) == Some(Builtin::SelfType) => {}
+            Named::Def(def) => self.used(def, at),
+            Named::Variant { def, variant } => self.used_variant(def, variant, at),
+            Named::Module(_) | Named::Builtin(_) => {}
+        }
+        Ok(named)
+    }
+
+    /// Tells that the item `def` is named at `at`, where it is deprecated.
+    pub(crate) fn used(&mut self, def: DefId, at: Location) {
+        let Def { node, name, .. } = self.program.defs[def];
+        self.program.note_use(def, node, name, at);
+    }
+
+    /// Tells that the variant at `variant` of the enum `def`, whose variants are read, is named
+    /// at `at`, where it is deprecated.
+    pub(crate) fn used_variant(&mut self, def: DefId, variant: u32, at: Location) {
+        let Variant { node, name, .. } = self.program.variants(def)[index::to_usize(variant)];
+        self.program.note_use(def, node, name, at);
+    }
+
+    /// What the name at `token` stands for in the module.
+    fn stands_for(&mut self, token: TokenId) -> Result<Named, Reported> {
         let name = self.symbol(token);
         let module = &self.program.modules[self.module];
         if let Some(&def) = module.items.get(&name) {
@@ -592,8 +620,16 @@ impl<'p> Resolver<'p> {
         }
     }
 
-    /// The item of `module` named at `token`, which this module may name.
+    /// The item of `module` named at `token`, which this module may name, and uses.
     pub(crate) fn member(&mut self, module: ModuleId, token: TokenId) -> Result<DefId, Reported> {
+        let def = self.item_of(module, token)?;
+        let at = self.at_token(token);
+        self.used(def, at);
+        Ok(def)
+    }
+
+    /// The item of `module` named at `token`, which this module may name.
+    fn item_of(&mut self, module: ModuleId, token: TokenId) -> Result<DefId, Reported> {
         let name = self.symbol(token);
         let at = self.at_token(token);
         let Some(&def) = self.program.modules[module].items.get(&name) else {

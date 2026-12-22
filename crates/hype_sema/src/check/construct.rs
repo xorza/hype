@@ -277,13 +277,38 @@ impl Checker<'_> {
         }
     }
 
-    /// The position of the field named at `name` in a struct, a variant or a tuple.
+    /// The position of the field named at `name` in a struct, a variant or a tuple, which is
+    /// used there.
     pub(super) fn field_position(
         &mut self,
         of: FieldsOf,
         name: FieldName,
     ) -> Result<u32, Reported> {
-        let FieldName { symbol, at } = name;
+        let position = self.field_found(of, name)?;
+        if !name.is_written {
+            return Ok(position);
+        }
+        let nth = index::to_usize(position);
+        let program = &mut *self.names.program;
+        let (owner, node) = match of {
+            FieldsOf::Struct { def, .. } => {
+                let fields = program.adt_fields(def).expect("a struct with fields read");
+                (def, program.fields(fields)[nth].node)
+            }
+            FieldsOf::Variant { ty, variant } => {
+                let TyKind::Adt { def, .. } = program.types[ty] else {
+                    unreachable!("a variant is an enum's");
+                };
+                (def, program.variant_fields(ty, variant)[nth].node)
+            }
+            FieldsOf::Tuple(_) => return Ok(position),
+        };
+        program.note_use(owner, node, name.symbol, name.at);
+        Ok(position)
+    }
+
+    fn field_found(&mut self, of: FieldsOf, name: FieldName) -> Result<u32, Reported> {
+        let FieldName { symbol, at, .. } = name;
         let (found, owner) = match of {
             FieldsOf::Struct { def, .. } => return self.field_index(def, name),
             FieldsOf::Variant { ty, variant } => {
@@ -344,7 +369,7 @@ impl Checker<'_> {
     /// The position in a struct of the field named at `name`.
     fn field_index(&mut self, owner: DefId, name: FieldName) -> Result<u32, Reported> {
         self.names.struct_fields(owner)?;
-        let FieldName { symbol, at } = name;
+        let FieldName { symbol, at, .. } = name;
         if let Some(&field) = self.names.program.field_indices.get(&(owner, symbol)) {
             return Ok(field);
         }
@@ -516,8 +541,16 @@ impl Checker<'_> {
             Node::Labeled { name, value } => (self.field_name(name), value),
             Node::FieldValue { name, value } => {
                 let at = self.names.at(name);
+                let is_written = self.names.node(name) == Node::Name;
                 match self.names.written_name(name) {
-                    Ok(symbol) => (FieldName { symbol, at }, value),
+                    Ok(symbol) => {
+                        let name = FieldName {
+                            symbol,
+                            at,
+                            is_written,
+                        };
+                        (name, value)
+                    }
                     Err(reported) => {
                         self.expr(value, Expect::Type(self.error));
                         return Err(reported);
@@ -560,7 +593,9 @@ impl Checker<'_> {
         let value = self.expr(value, Expect::Type(ty));
         let is_set = &mut self.set_fields[set_mark + index::to_usize(field)];
         if mem::replace(is_set, true) {
-            let FieldName { symbol: name, at } = name;
+            let FieldName {
+                symbol: name, at, ..
+            } = name;
             self.names.error(SemaError::SetTwice { name, at });
             return Ok(());
         }
