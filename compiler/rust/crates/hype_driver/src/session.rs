@@ -145,7 +145,7 @@ impl Session {
 
     /// Why a build failed, as it prints, with no line end.
     pub(crate) fn describe(&self, error: &BuildError) -> String {
-        let path = |instance| self.program.instance_path(instance);
+        let path = |instance| self.program.instance_name(self.program.instance(instance));
         match error {
             BuildError::Codegen(CodegenError::Unsupported(target)) => {
                 format!("error: no code is generated for `{target}` yet")

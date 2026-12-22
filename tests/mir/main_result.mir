@@ -51,7 +51,7 @@ main.start
     _7: ()
 bb0:
     _2 = &_3
-    _1 = call main.main[SystemClock](move _2) -> bb1
+    _1 = call main.main[main.SystemClock](move _2) -> bb1
 bb1:
     _4 = discriminant(_1)
     switch _4 [0: bb2, else: bb3]
@@ -67,7 +67,7 @@ bb4:
 bb5:
     _0 = 1_u8
     return
-main.main[SystemClock]
+main.main[main.SystemClock]
     _0: Result[u8, Late]
     _1: &SystemClock Clock
     _2: Late
@@ -78,7 +78,7 @@ bb0:
     StorageLive(_3)
     StorageLive(_4)
     _4 = Cast(_1)
-    _3 = call main.<SystemClock as Clock>.now(move _4) -> bb1
+    _3 = call main.<main.SystemClock as main.Clock>.now(move _4) -> bb1
 bb1:
     _2 = Late(by: _3)
     _0 = Result[u8, Late].Err(error: move _2)

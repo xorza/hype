@@ -1,4 +1,4 @@
 1
 --- stderr
-std/src/alloc.hype:30:21: panic: memory allocation failed
+hype.std/src/alloc.hype:30:21: panic: memory allocation failed
 --- status 101

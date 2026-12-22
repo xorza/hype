@@ -433,7 +433,7 @@ impl Program {
         }
     }
 
-    /// Adds a package by its manifest, which is parsed and read here, and where it lies.
+    /// Adds a package by its manifest, which is parsed and read here, and its place.
     pub fn add_package(self: &mut Self, manifest: SourceFile, place: PackagePlace) -> Id[Package] {
         assert(!self.is_checked)
         let ast = Ast.parse_manifest(self.heap, manifest.text())
@@ -466,7 +466,6 @@ impl Program {
             Package(
                 manifest: manifest.move(),
                 manifest_file: file,
-                folder: String.from(self.heap, place.folder),
                 modules: Map.new(self.heap),
                 dependencies: Map.new(self.heap),
                 role: place.role,
@@ -763,14 +762,19 @@ impl Program {
         &self.packages[package]
     }
 
-    /// Writes what a path in `package` starts with: its folder's name, as `std/`, and nothing
-    /// where it is the one package being built.
-    pub fn package_folder(self: &Self, package: Id[Package], out: &mut Writer) {
+    /// Writes what a path in `package` starts with: the name it declares, as `hype.std/`, and
+    /// nothing where it is the one package being built.
+    pub fn package_prefix(self: &Self, package: Id[Package], out: &mut Writer) {
         let is_the_one = self.packages
             .ids()
             .all(|id| (id == package) == (self.packages[id].role == Role.Built))
-        if !is_the_one {
-            out.write("${self.packages[package].folder}/")
+        if is_the_one {
+            return
+        }
+        match self.packages[package].manifest() {
+            Ok(manifest) => out.write("${manifest.name().text}/"),
+            // Such a program does not run: an error alone names what is in it.
+            Err(_) => out.put("{error}/"),
         }
     }
 
@@ -887,7 +891,7 @@ impl Program {
         // Then each instance of a generic function, in the order they are made.
         for (key: instance, value: mir) in &self.mirs {
             if !self.args.get(self.instances[*instance].args).is_empty() {
-                out.append("${instance_path(self, *instance)}\n")
+                out.append("${instance_path(self, self.instances[*instance])}\n")
                 mir.dump(self, out)
             }
         }

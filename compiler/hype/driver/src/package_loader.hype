@@ -154,9 +154,6 @@ impl PackageLoader {
     fn load_package(self: &mut Self, folder: Folder) -> Result[Open, LoadError]
             uses impl Fs {
         let heap = self.heap
-        let last = path.name(folder.real.as_str()) else {
-            fail LoadError.NoName(path: String.from(heap, folder.real.as_str()))
-        }
         let shown = folder.shown.as_str()
         // The manifest first: a folder that is no package has none.
         let manifest = package_files.read(heap, package_files.manifest(heap, shown))?
@@ -169,7 +166,7 @@ impl PackageLoader {
             ),
             None => (workspace: None, file: None),
         }
-        let place = PackagePlace(folder: last, workspace: file, role: if is_built {
+        let place = PackagePlace(workspace: file, role: if is_built {
             Role.Built
         } else {
             Role.Dependency

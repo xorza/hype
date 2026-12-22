@@ -119,9 +119,14 @@ it fast.
   `--doc` runs nothing else.
 - **`gate-self` holds the compiler in Hype to this one**, and what that one alone has, its formatter and its
   debug info, to the suites and to readers of `hype_corpus`. It is a lane of its own, as it builds that
-  compiler and each package it checks has the library checked twice. Its tests are ignored ones, so a
+  compiler. Its tests are ignored ones, so a
   filter goes after its name too: `HYPE_BLESS=1 cargo gate-self formatter` writes `tests/fmt/` and the
   repository's own code anew.
+- **What `gate-self` asks of a case is what the case alone can answer**, as the library is checked again in every
+  run, which is most of what one costs. The cases with the library are checked as one workspace; the debug info is
+  read of the compiler itself and of the tour, not of each case; and a case's executable is compared for one target of each
+  architecture in turn, the compiler's own for all. Refused: every case for every target, which takes the suite past
+  the 30 seconds one may take. Cost: a difference that one case shows for one system alone may go unseen.
 - **`cargo gate-debug` runs the system's own debugger**, on Windows `dbghelp.dll`, over an executable the compiler
   in Hype writes, and CI alone runs it: a machine needs none to build the compiler.
 

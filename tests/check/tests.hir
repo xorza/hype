@@ -19,5 +19,5 @@ fmt.is_test(name: &Str) -> bool
     value: Literal true: bool
 fmt.no_test() -> ()
   Block: ()
-lib/main.of_a_dependency() -> ()
+corpus.lib/main.of_a_dependency() -> ()
   Block: ()

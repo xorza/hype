@@ -6,12 +6,12 @@ main.main() -> ()
     Let same: Value
       Move: Value
         Binding value: Value
-json/parse.read(n: i32) -> Value
+corpus.json/parse.read(n: i32) -> Value
   Block: Value
     value: Struct: Value
       n: Add: i32
         Call count: i32
         Binding n: i32
-text/words.count() -> i32
+corpus.text/words.count() -> i32
   Block: i32
     value: Literal 2: i32

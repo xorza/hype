@@ -28,7 +28,7 @@ main.kind
     _7: bool
 bb0:
     _2 = &*_1
-    _3 = call main.<Str as Eq>.eq(_2, "if") -> bb1
+    _3 = call main.<Str as main.Eq>.eq(_2, "if") -> bb1
 bb1:
     switch _3 [1: bb2, else: bb4]
 bb2:
@@ -38,14 +38,14 @@ bb3:
     goto bb13
 bb4:
     _4 = &*_1
-    _5 = call main.<Str as Eq>.eq(_4, "in") -> bb5
+    _5 = call main.<Str as main.Eq>.eq(_4, "in") -> bb5
 bb5:
     switch _5 [1: bb6, else: bb7]
 bb6:
     goto bb10
 bb7:
     _6 = &*_1
-    _7 = call main.<Str as Eq>.eq(_6, "") -> bb8
+    _7 = call main.<Str as main.Eq>.eq(_6, "") -> bb8
 bb8:
     switch _7 [1: bb9, else: bb11]
 bb9:

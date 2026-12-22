@@ -1,5 +1,3 @@
-use alloc::string::String;
-
 use hype_collections::{Id, IndexMap};
 use hype_manifest::Manifest;
 use hype_source::FileId;
@@ -21,9 +19,6 @@ pub struct Package {
     pub(crate) manifest: Result<Manifest, Reported>,
     /// The file of its manifest.
     pub(crate) manifest_file: FileId,
-    /// The name of its folder, which a panic in it names its file under, but where it is the one
-    /// package being built: `std/src/vec.hype`.
-    pub(crate) folder: String,
     pub(crate) modules: IndexMap<PathId, ModuleId>,
     /// The packages its manifest depends on, by the names its `use` paths start with.
     pub(crate) dependencies: IndexMap<Symbol, PackageId>,
@@ -35,11 +30,9 @@ pub struct Package {
     pub(crate) tests: Option<Tests>,
 }
 
-/// Where a package lies, and why it is in the program: what its files do not say.
+/// What lists a package, and why it is in the program: what its files do not say.
 #[derive(Debug, Clone, Copy)]
-pub struct PackagePlace<'a> {
-    /// The name of its folder.
-    pub folder: &'a str,
+pub struct PackagePlace {
     /// The file of the workspace that lists it, where one does.
     pub workspace: Option<FileId>,
     pub role: Role,
@@ -54,15 +47,12 @@ pub enum Role {
     Dependency,
 }
 
-impl<'a> PackagePlace<'a> {
+impl PackagePlace {
     /// The place of a package being built that no workspace lists.
-    pub const fn built(folder: &'a str) -> Self {
-        Self {
-            folder,
-            workspace: None,
-            role: Role::Built,
-        }
-    }
+    pub const ALONE: Self = Self {
+        workspace: None,
+        role: Role::Built,
+    };
 }
 
 impl Package {

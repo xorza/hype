@@ -1,6 +1,6 @@
 //! The compiler in Hype against this one, which builds it: on every suite, on the packages of
 //! the repository and on changed copies of the cases. `cargo gate-self` runs these, a lane of its
-//! own, as a case checks the whole library.
+//! own. Checking the library is most of what a run costs, so no case has it checked that need not.
 
 use std::env::consts::{ARCH, OS};
 use std::fs;
@@ -49,6 +49,15 @@ struct Check {
     package: String,
     dump: &'static str,
     target: &'static str,
+    expects: Expects,
+}
+
+/// What is known of a check before it runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Expects {
+    /// Nothing is wrong. An error leaves the dump out, and two runs without one are the same.
+    Dump,
+    Anything,
 }
 
 impl Check {
@@ -59,15 +68,19 @@ impl Check {
             package,
             dump,
             target,
+            expects,
         } = self;
         let args = ["check", "--dump", dump, "--target", target, package];
         let mut expected = hype(folder, &args);
         let mut run = port(folder, &args);
+        let place = folder.join(package);
+        if *expects == Expects::Dump && expected.status != Some(0) {
+            return format!("{}: {}", place.display(), expected.stderr);
+        }
         drop_system_words(&mut run, &mut expected);
         if run == expected {
             return String::new();
         }
-        let place = folder.join(package);
         format!(
             "{} for {target}, {dump}:\n{}",
             place.display(),
@@ -159,21 +172,68 @@ fn hold(checks: &[Check]) {
     assert!(wrong.is_empty(), "{wrong}");
 }
 
-/// The cases of a suite, each written as a package, for the first target.
-fn cases(group: &str, suite: Suite, dump: &'static str) -> Vec<Check> {
+/// A case of a suite, written as a package.
+#[derive(Debug)]
+struct Case {
+    folder: PathBuf,
+    /// Whether its manifest names the standard library.
+    has_library: bool,
+}
+
+/// The cases of a suite, each a package in a folder of its name, all beside the library in the
+/// folder of the suite in `group`.
+fn cases(group: &str, suite: Suite) -> Vec<Case> {
     let group = format!("{group}/{}", suite.name());
     library_beside(&group);
     let cases = suite.corpus().cases();
-    let checks = cases.iter().map(|path| {
+    let written = cases.iter().map(|path| {
         let text = fs::read_to_string(path).unwrap();
-        let name = path.file_name().unwrap().to_str().unwrap();
-        let (_, above) = package(&group, name, &text);
-        Check {
-            folder: above.join(name.strip_suffix(".hype").unwrap()),
-            package: String::from("."),
-            dump,
-            target: TARGETS[0].0,
+        let file = path.file_name().unwrap().to_str().unwrap();
+        let (name, above) = package(&group, file, &text);
+        let folder = above.join(name);
+        let manifest = fs::read_to_string(folder.join("package.hype")).unwrap();
+        Case {
+            has_library: manifest.contains("library/std"),
+            folder,
         }
+    });
+    written.collect()
+}
+
+/// The checks of a suite whose cases may be wrong, each alone, for the first target.
+fn checks_apart(suite: Suite, dump: &'static str) -> Vec<Check> {
+    let cases = cases("self", suite).into_iter();
+    let checks = cases.map(|case| Check {
+        folder: case.folder,
+        package: String::from("."),
+        dump,
+        target: TARGETS[0].0,
+        expects: Expects::Anything,
+    });
+    checks.collect()
+}
+
+/// The checks of a suite whose cases have nothing wrong, for the first target: of the programs
+/// with the library as one workspace, which has it checked once, and of every other case alone.
+fn checks_together(suite: Suite) -> Vec<Check> {
+    let (together, alone): (Vec<_>, Vec<_>) = cases("self", suite)
+        .into_iter()
+        .partition(|case| case.has_library);
+    let root = together[0].folder.parent().unwrap();
+    let members: Vec<String> = together
+        .iter()
+        .map(|case| case.folder.file_name().unwrap().to_str().unwrap())
+        .map(|name| format!("    \"{name}\",\n"))
+        .collect();
+    let text = format!("members = [\n{}]\n", members.concat());
+    fs::write(root.join("workspace.hype"), text).unwrap();
+    let folders = alone.iter().map(|case| case.folder.as_path());
+    let checks = folders.chain([root]).map(|folder| Check {
+        folder: folder.to_path_buf(),
+        package: String::from("."),
+        dump: "mir",
+        target: TARGETS[0].0,
+        expects: Expects::Dump,
     });
     checks.collect()
 }
@@ -303,20 +363,21 @@ fn described(path: &str, text: &str, is_manifest: bool) -> String {
 fn a_package_is_checked_as_the_one_in_rust_checks_it() {
     let mut checks = Vec::new();
     let root = COMPILER.ancestors().nth(6).unwrap();
-    for dump in ["hir", "mir"] {
-        checks.push(Check {
-            folder: root.to_path_buf(),
-            package: String::from("."),
-            dump,
-            target: TARGETS[0].0,
-        });
-    }
+    // The blocks alone: they are made of the typed bodies, which `Suite::Check` compares.
+    checks.push(Check {
+        folder: root.to_path_buf(),
+        package: String::from("."),
+        dump: "mir",
+        target: TARGETS[0].0,
+        expects: Expects::Dump,
+    });
     for (target, _) in TARGETS {
         checks.push(Check {
             folder: root.to_path_buf(),
             package: String::from("library/std"),
             dump: "mir",
             target,
+            expects: Expects::Dump,
         });
     }
     let packages = SCRATCH.folder("self/packages", &[]);
@@ -327,41 +388,54 @@ fn a_package_is_checked_as_the_one_in_rust_checks_it() {
             package: entry.unwrap().file_name().into_string().unwrap(),
             dump: "hir",
             target: TARGETS[0].0,
+            expects: Expects::Anything,
         });
     }
     for (suite, dump) in [
         (Suite::Check, "hir"),
         (Suite::Mir, "mir"),
-        (Suite::Run, "mir"),
-        (Suite::Target, "mir"),
         (Suite::Build, "mir"),
-        (Suite::Interpret, "mir"),
     ] {
-        checks.extend(cases("self", suite, dump));
+        checks.extend(checks_apart(suite, dump));
+    }
+    for suite in [Suite::Run, Suite::Target, Suite::Interpret] {
+        checks.extend(checks_together(suite));
     }
     hold(&checks);
 }
 
-/// Machine code and the executable around it: of every case that runs, of those
-/// that build for some targets alone, for each target, and of the compiler itself, for this
-/// machine.
+/// Machine code and the executable around it: of the compiler itself and of each case whose
+/// result is its target's, for every target, and of every other case for one target of each
+/// architecture. The four pairs of those come in turn. Cost: what differs in one case for one
+/// system alone is found only where the case has its turn.
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn an_executable_is_the_bytes_the_one_in_rust_writes() {
-    let host = format!("{ARCH}-{OS}");
-    let (host, _) = TARGETS.iter().find(|(target, _)| *target == host).unwrap();
-    let mut builds = vec![Build {
-        folder: COMPILER.ancestors().nth(6).unwrap().to_path_buf(),
-        package: String::from(PACKAGE),
-        target: host,
-    }];
-    for suite in [Suite::Run, Suite::Target, Suite::Build] {
-        for case in cases("self/executables", suite, "mir") {
-            builds.extend(TARGETS.iter().map(|&(target, _)| Build {
-                folder: case.folder.clone(),
-                package: case.package.clone(),
-                target,
-            }));
+    let targets = TARGETS.map(|(target, _)| target);
+    let [arm_linux, arm_macos, intel_linux, intel_windows] = targets;
+    let pairs = [
+        [arm_linux, intel_linux],
+        [arm_macos, intel_windows],
+        [arm_linux, intel_windows],
+        [arm_macos, intel_linux],
+    ];
+    // The longest first, so that none is left to run alone at the end.
+    let root = COMPILER.ancestors().nth(6).unwrap();
+    let mut builds = Vec::new();
+    let mut add = |folder: &Path, package: &str, targets: &[&'static str]| {
+        builds.extend(targets.iter().map(|&target| Build {
+            folder: folder.to_path_buf(),
+            package: String::from(package),
+            target,
+        }));
+    };
+    add(root, PACKAGE, &targets);
+    for case in cases("self/executables", Suite::Target) {
+        add(&case.folder, ".", &targets);
+    }
+    for suite in [Suite::Run, Suite::Build] {
+        for (nth, case) in cases("self/executables", suite).iter().enumerate() {
+            add(&case.folder, ".", &pairs[nth % pairs.len()]);
         }
     }
     let wrong = side_by_side(&builds, |nth, build| build.difference(nth)).concat();
@@ -479,6 +553,7 @@ fn a_manifest_is_read_as_the_one_in_rust_reads_it() {
             package: nth.to_string(),
             dump: "hir",
             target: TARGETS[0].0,
+            expects: Expects::Anything,
         })
         .collect();
     hold(&checks);
@@ -539,6 +614,7 @@ fn a_workspace_is_read_as_the_one_in_rust_reads_it() {
                 package: String::from(package),
                 dump: "hir",
                 target: TARGETS[0].0,
+                expects: Expects::Anything,
             });
         }
     }
@@ -639,6 +715,7 @@ fn a_changed_package_is_checked_as_the_one_in_rust_checks_it() {
                     package: String::from("."),
                     dump,
                     target: TARGETS[0].0,
+                    expects: Expects::Anything,
                 });
             }
         }

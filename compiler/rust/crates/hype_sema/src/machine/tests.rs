@@ -37,7 +37,7 @@ impl Checked {
                 "package.hype",
                 String::from("name = \"test.program\"\nunsafe = true"),
             ),
-            PackagePlace::built("program"),
+            PackagePlace::ALONE,
         );
         let main = format!("unsafe extern fn tell(x: i64)\n{main}");
         program.add_module(package, &["main"], file("src/main.hype", main));
@@ -539,7 +539,7 @@ fn a_program_with_an_error_is_not_run() {
     let mut program = Program::new(Target::from_name("aarch64-linux").unwrap());
     let package = program.add_package(
         file("package.hype", "name = \"test.program\""),
-        PackagePlace::built("program"),
+        PackagePlace::ALONE,
     );
     program.add_module(
         package,

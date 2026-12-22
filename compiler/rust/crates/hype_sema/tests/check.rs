@@ -33,10 +33,9 @@ fn checked_fixture(fixture: &Fixture<'_>) -> Checked {
         let id = program.add_package(
             file(package.manifest_path(), &package.manifest),
             if package.folder.is_empty() {
-                PackagePlace::built("case")
+                PackagePlace::ALONE
             } else {
                 PackagePlace {
-                    folder: package.folder,
                     workspace: None,
                     role: Role::Dependency,
                 }
@@ -326,7 +325,7 @@ fn a_module_after_the_check_is_refused() {
     let file = |name: &str, text: &str| SourceFile::new(name.into(), text.into()).unwrap();
     let package = program.add_package(
         file("package.hype", "name = \"corpus.case\""),
-        PackagePlace::built("case"),
+        PackagePlace::ALONE,
     );
     program.check();
     program.add_module(package, &["main"], file("src/main.hype", ""));

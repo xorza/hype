@@ -427,8 +427,8 @@ impl Program {
             .extend(errors.map(|error| SemaError::Manifest { file, error }));
     }
 
-    /// Adds a package by its manifest, which is parsed and read here, and where it lies.
-    pub fn add_package(&mut self, manifest: SourceFile, place: PackagePlace<'_>) -> PackageId {
+    /// Adds a package by its manifest, which is parsed and read here, and its place.
+    pub fn add_package(&mut self, manifest: SourceFile, place: PackagePlace) -> PackageId {
         assert!(!self.is_checked, "a checked program takes no package");
         let ast = Ast::parse_manifest(manifest.text());
         let file = self.files.push(manifest);
@@ -447,7 +447,6 @@ impl Program {
         self.packages.push(Package {
             manifest: manifest.ok_or(Reported(())),
             manifest_file: file,
-            folder: String::from(place.folder),
             modules: IndexMap::new(),
             dependencies: IndexMap::new(),
             role: place.role,
@@ -769,15 +768,19 @@ impl Program {
         &self.packages[package]
     }
 
-    /// Writes what a path in `package` starts with: its folder's name, as `std/`, and nothing
-    /// where it is the one package being built.
-    fn package_folder(&self, package: PackageId, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    /// Writes what a path in `package` starts with: the name it declares, as `hype.std/`, and
+    /// nothing where it is the one package being built.
+    fn package_prefix(&self, package: PackageId, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let ids = self.packages.ids();
         let mut built = ids.filter(|&id| self.packages[id].role == Role::Built);
         if built.next() == Some(package) && built.next().is_none() {
             return Ok(());
         }
-        write!(f, "{}/", self.packages[package].folder)
+        match self.packages[package].manifest() {
+            Ok(manifest) => write!(f, "{}/", manifest.name().text()),
+            // Such a program does not run: an error alone names what is in it.
+            Err(_) => f.write_str("{error}/"),
+        }
     }
 
     pub fn module(&self, module: ModuleId) -> &Module {
@@ -879,7 +882,7 @@ impl Program {
         // Then each instance of a generic function, in the order they are made.
         for (&instance, mir) in &self.mirs {
             if !self.args[self.instances[instance].args].is_empty() {
-                writeln!(out, "{}", self.instance_path(instance)).expect(written);
+                writeln!(out, "{}", self.instance_path(self.instance(instance))).expect(written);
                 mir.dump(self, out);
             }
         }

@@ -787,7 +787,7 @@ fn main() uses impl Out { print(1_i64) }
     assert_eq!(run.status, Some(101));
     assert_eq!(
         run.stderr,
-        "std/src/out.hype:24:23: panic: nothing more is printed: the pipe is closed\n"
+        "hype.std/src/out.hype:24:23: panic: nothing more is printed: the pipe is closed\n"
     );
 }
 
@@ -1119,7 +1119,7 @@ fn a_command_in_a_workspace_takes_its_members() {
         assert_eq!(hype(folder, args), gave(0, "", ""), "{args:?}");
     }
 
-    // The tests of one package are named as they are alone; of several, by the folder too.
+    // The tests of one package are named as they are alone; of several, by its name too.
     assert_eq!(
         hype(&root, &["test", "app"]),
         gave(0, "test main.runs ... ok\n\n1 test passed\n", "")
@@ -1128,15 +1128,15 @@ fn a_command_in_a_workspace_takes_its_members() {
         hype(&root, &["test"]),
         gave(
             0,
-            "test app/main.runs ... ok\ntest lib/number.counts ... ok\n\n2 tests passed\n",
+            "test mona.app/main.runs ... ok\ntest mona.lib/number.counts ... ok\n\n2 tests passed\n",
             ""
         )
     );
     assert_eq!(
-        hype(&root, &["test", "--only", "lib/"]),
+        hype(&root, &["test", "--only", "mona.lib/"]),
         gave(
             0,
-            "test lib/number.counts ... ok\n\n1 test passed, 1 not run\n",
+            "test mona.lib/number.counts ... ok\n\n1 test passed, 1 not run\n",
             ""
         )
     );

@@ -34,6 +34,11 @@ impl PackageName {
                 .all(|&byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_')
     }
 
+    /// The whole name, as the manifest writes it.
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+
     /// The package's part, which names its executable.
     pub fn package(&self) -> &str {
         &self.text[self.package_start..]

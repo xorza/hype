@@ -10,7 +10,7 @@ use hype_syntax::Mutability;
 use crate::program::Program;
 use crate::program::def::{DefId, DefKind, Parent};
 use crate::program::impl_block::{ImplOf, Owner};
-use crate::program::instance::{Instance, InstanceId};
+use crate::program::instance::Instance;
 use crate::program::lazy::Lazy;
 use crate::program::module::{Module, ModuleId};
 use crate::program::solve::Step;
@@ -20,7 +20,7 @@ use crate::value::panic_kind::PanicKind;
 use crate::value::{ValueId, ValueText};
 
 impl Program {
-    /// The file of a function that ran, by its module's path under its package's folder, with
+    /// The file of a function that ran, by its module's path under its package's name, with
     /// `/` on every system, and never the name it was read under: an executable holds nothing
     /// of the machine that built it, as Go's `-trimpath` records a file by its module
     /// ([`go build`](https://pkg.go.dev/cmd/go#hdr-Compile_packages_and_dependencies)).
@@ -52,21 +52,44 @@ impl Program {
     /// A definition by its module's path and its name, as `world.map.load`, a function of a
     /// type with the type's name between them, as `world.map.Tile.new`.
     pub const fn def_path(&self, def: DefId) -> DefPath<'_> {
-        DefPath { program: self, def }
+        DefPath {
+            program: self,
+            def,
+            naming: Naming::Name,
+        }
     }
 
-    /// An instance by its definition's path and its arguments, as `world.map.Grid.new[i32]`.
-    pub const fn instance_path(&self, instance: InstanceId) -> InstancePath<'_> {
+    /// An instance by its definition's path and its arguments, every type and trait among them
+    /// by its path too, as `world.map.Grid.new[world.Tile]`: where no two packages declare
+    /// one name, no two instances have. A symbol of an executable is so, whatever else the program holds. Refused: the
+    /// path where two names meet alone, as a function's name would tell what else is there; a
+    /// number, which no one reads.
+    pub const fn instance_path(&self, instance: Instance) -> InstancePath<'_> {
         InstancePath {
             program: self,
             instance,
+            naming: Naming::Path,
+        }
+    }
+
+    /// An instance as an error names it, by its definition's path and its arguments as a program
+    /// writes them: `world.map.Grid.new[Tile]`.
+    pub const fn instance_name(&self, instance: Instance) -> InstancePath<'_> {
+        InstancePath {
+            program: self,
+            instance,
+            naming: Naming::Name,
         }
     }
 
     /// A definition by its name in its module: `load`, and `Tile.new` for a function of a
     /// type.
     pub(crate) const fn item_name(&self, def: DefId) -> ItemName<'_> {
-        ItemName { program: self, def }
+        ItemName {
+            program: self,
+            def,
+            naming: Naming::Name,
+        }
     }
 
     /// The type whose `impl` block of its functions declares a function, where one does.
@@ -84,13 +107,12 @@ impl Program {
 
     /// A trait with its arguments but `Self`, as a program writes it: `` `Mul[Vec2]` ``.
     pub(crate) fn trait_name(&self, trait_ref: TraitRef) -> String {
-        let name = &self.symbols[self.defs[trait_ref.def].name];
-        let args = ArgsText {
+        let of = TraitName {
             program: self,
-            args: &self.args[trait_ref.args][1..],
+            of: trait_ref,
             naming: Naming::Name,
         };
-        alloc::format!("`{name}{args}`")
+        alloc::format!("`{of}`")
     }
 
     /// What an error says of a step on the way to a trait not met.
@@ -204,7 +226,7 @@ impl RunPlace<'_> {
     }
 }
 
-/// The file of a function that ran, shown as `std/src/vec.hype`.
+/// The file of a function that ran, shown as `hype.std/src/vec.hype`.
 #[derive(Debug, Clone, Copy)]
 pub struct RunFile<'p> {
     program: &'p Program,
@@ -221,7 +243,7 @@ pub struct RunPlace<'p> {
 impl fmt::Display for RunFile<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let Self { program, module } = *self;
-        program.package_folder(program.modules[module].package, f)?;
+        program.package_prefix(program.modules[module].package, f)?;
         f.write_str(Module::FOLDER)?;
         for &part in &program.paths[program.modules[module].path] {
             write!(f, "/{}", &program.symbols[part])?;
@@ -242,17 +264,24 @@ impl fmt::Display for RunPlace<'_> {
 pub struct DefPath<'p> {
     program: &'p Program,
     def: DefId,
+    /// Of the types an item's name holds: its own module's path is always written.
+    naming: Naming,
 }
 
 impl fmt::Display for DefPath<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let module = self.program.defs[self.def].module;
         let package = self.program.modules[module].package;
-        self.program.package_folder(package, f)?;
+        self.program.package_prefix(package, f)?;
         for &part in &self.program.paths[self.program.modules[module].path] {
             write!(f, "{}.", &self.program.symbols[part])?;
         }
-        self.program.item_name(self.def).fmt(f)
+        ItemName {
+            program: self.program,
+            def: self.def,
+            naming: self.naming,
+        }
+        .fmt(f)
     }
 }
 
@@ -261,28 +290,38 @@ impl fmt::Display for DefPath<'_> {
 pub(crate) struct ItemName<'p> {
     program: &'p Program,
     def: DefId,
+    naming: Naming,
 }
 
 impl fmt::Display for ItemName<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let program = self.program;
+        let (program, naming) = (self.program, self.naming);
         let symbols = &program.symbols;
+        let ty_name = |ty| TyName {
+            program,
+            ty,
+            naming,
+        };
         match program.defs[self.def].parent {
             Parent::Module => {}
-            Parent::Body(owner) => write!(f, "{}.", program.item_name(owner))?,
+            Parent::Body(def) => write!(f, "{}.", Self { def, ..*self })?,
             Parent::Trait(owner) => write!(f, "{}.", &symbols[program.defs[owner].name])?,
             // As rustc writes a function of an impl of a trait: `<Point as Eq>`.
             Parent::Impl(block) => match (program.impls[block].header(), program.owner(self.def)) {
                 (Some(header), _) => write!(
                     f,
                     "<{} as {}>.",
-                    program.ty_name(program.self_arg(header)),
-                    program.trait_name(header).trim_matches('`')
+                    ty_name(program.self_arg(header)),
+                    TraitName {
+                        program,
+                        of: header,
+                        naming,
+                    }
                 )?,
                 (None, Some(Owner::Adt(owner))) => {
                     write!(f, "{}.", &symbols[program.defs[owner].name])?;
                 }
-                (None, Some(Owner::Builtin(ty))) => write!(f, "{}.", program.ty_name(ty))?,
+                (None, Some(Owner::Builtin(ty))) => write!(f, "{}.", ty_name(ty))?,
                 (None, Some(Owner::Str)) => f.write_str("Str.")?,
                 (None, Some(Owner::Slice)) => f.write_str("[T].")?,
                 (None, Some(Owner::Array)) => f.write_str("Array.")?,
@@ -296,7 +335,12 @@ impl fmt::Display for ItemName<'_> {
         if matches!(program.defs[self.def].kind, DefKind::Fn | DefKind::Struct)
             && let Some(Instance { args, .. }) = program.specialized(self.def)
         {
-            program.args_text(args).fmt(f)?;
+            ArgsText {
+                program,
+                args: &program.args[args],
+                naming,
+            }
+            .fmt(f)?;
         }
         Ok(())
     }
@@ -306,14 +350,29 @@ impl fmt::Display for ItemName<'_> {
 #[derive(Debug, Clone, Copy)]
 pub struct InstancePath<'p> {
     program: &'p Program,
-    instance: InstanceId,
+    instance: Instance,
+    naming: Naming,
 }
 
 impl fmt::Display for InstancePath<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let Instance { def, args } = self.program.instance(self.instance);
-        let program = self.program;
-        write!(f, "{}{}", program.def_path(def), program.args_text(args))
+        let Self {
+            program,
+            instance: Instance { def, args },
+            naming,
+        } = *self;
+        DefPath {
+            program,
+            def,
+            naming,
+        }
+        .fmt(f)?;
+        ArgsText {
+            program,
+            args: &program.args[args],
+            naming,
+        }
+        .fmt(f)
     }
 }
 
@@ -323,6 +382,24 @@ enum Naming {
     Name,
     /// The module's path before the name.
     Path,
+}
+
+impl Naming {
+    /// Writes what this calls `def`, a struct, an enum or a trait.
+    fn def(self, program: &Program, def: DefId, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Name => f.write_str(&program.symbols[program.defs[def].name]),
+            Self::Path => {
+                let naming = self;
+                let path = DefPath {
+                    program,
+                    def,
+                    naming,
+                };
+                write!(f, "{path}")
+            }
+        }
+    }
 }
 
 /// Generic arguments, shown as a program writes them.
@@ -392,11 +469,7 @@ impl<'p> TyName<'p> {
     }
 
     fn def(&self, def: DefId, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let program = self.program;
-        match self.naming {
-            Naming::Name => f.write_str(&program.symbols[program.defs[def].name]),
-            Naming::Path => write!(f, "{}", program.def_path(def)),
-        }
+        self.naming.def(self.program, def, f)
     }
 }
 
@@ -458,13 +531,13 @@ impl fmt::Display for TyName<'_> {
                 threads.fmt(f)
             }
             TyKind::Closure(ClosureTy { def, args }) => {
-                let program = self.program;
-                write!(
-                    f,
-                    "{}{}",
-                    program.def_path(def),
-                    self.args(&program.args[args])
-                )
+                let (program, naming) = (self.program, self.naming);
+                let path = DefPath {
+                    program,
+                    def,
+                    naming,
+                };
+                write!(f, "{path}{}", self.args(&program.args[args]))
             }
             TyKind::Adt { def, args } => {
                 let program = self.program;
@@ -505,5 +578,30 @@ impl fmt::Display for TyName<'_> {
             }),
             TyKind::Error => f.write_str("{error}"),
         }
+    }
+}
+
+/// A trait with its arguments but `Self`, shown as a program writes it.
+#[derive(Debug, Clone, Copy)]
+struct TraitName<'p> {
+    program: &'p Program,
+    of: TraitRef,
+    naming: Naming,
+}
+
+impl fmt::Display for TraitName<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Self {
+            program,
+            of,
+            naming,
+        } = *self;
+        naming.def(program, of.def, f)?;
+        ArgsText {
+            program,
+            args: &program.args[of.args][1..],
+            naming,
+        }
+        .fmt(f)
     }
 }

@@ -5,7 +5,6 @@ use program.Program
 use program.def.{Def, DefKind, Parent}
 use program.impl_block.{ImplOf, Owner}
 use program.instance.Instance
-use program.instances.instance
 use program.lazy.Lazy
 use program.module.{EXTENSION, FOLDER, Module}
 use program.solve.{Step, self_arg}
@@ -25,7 +24,7 @@ use syntax.node.Mutability
 use value.{Value, ValueText}
 use value.panic_kind.PanicKind
 
-/// The file of a function that ran, by its module's path under its package's folder, with
+/// The file of a function that ran, by its module's path under its package's name, with
 /// `/` on every system, and never the name it was read under: an executable holds nothing
 /// of the machine that built it, as Go's `-trimpath` records a file by its module
 /// ([`go build`](https://pkg.go.dev/cmd/go#hdr-Compile_packages_and_dependencies)).
@@ -50,18 +49,28 @@ pub fn panic_line(program: &Program, kind: PanicKind, at: Location) -> PanicLine
 /// A definition by its module's path and its name, as `world.map.load`, a function of a
 /// type with the type's name between them, as `world.map.Tile.new`.
 pub fn def_path(program: &Program, def: Id[Def]) -> DefPath {
-    DefPath(program: program, def: def)
+    DefPath(program: program, def: def, naming: Naming.Name)
 }
 
-/// An instance by its definition's path and its arguments, as `world.map.Grid.new[i32]`.
-pub fn instance_path(program: &Program, instance: Id[Instance]) -> InstancePath {
-    InstancePath(program: program, instance: instance)
+/// An instance by its definition's path and its arguments, every type and trait among them
+/// by its path too, as `world.map.Grid.new[world.Tile]`: where no two packages declare
+/// one name, no two instances have. A symbol of an executable is so, whatever else the program holds. Refused: the
+/// path where two names meet alone, as a function's name would tell what else is there; a
+/// number, which no one reads.
+pub fn instance_path(program: &Program, instance: Instance) -> InstancePath {
+    InstancePath(program: program, instance: instance, naming: Naming.Path)
+}
+
+/// An instance as an error names it, by its definition's path and its arguments as a program
+/// writes them: `world.map.Grid.new[Tile]`.
+pub fn instance_name(program: &Program, instance: Instance) -> InstancePath {
+    InstancePath(program: program, instance: instance, naming: Naming.Name)
 }
 
 /// A definition by its name in its module: `load`, and `Tile.new` for a function of a
 /// type.
 pub fn item_name(program: &Program, def: Id[Def]) -> ItemName {
-    ItemName(program: program, def: def)
+    ItemName(program: program, def: def, naming: Naming.Name)
 }
 
 /// The type whose `impl` block of its functions declares a function, where one does.
@@ -74,19 +83,10 @@ pub fn owner(program: &Program, def: Id[Def]) -> Option[Owner] {
     }
 }
 
-fn shown_trait(program: &Program, of: TraitRef) -> TraitName {
-    TraitName(program: program, of: of)
-}
-
 /// A trait with its arguments but `Self`, as a program writes it: `` `Mul[Vec2]` ``.
 pub fn trait_name(program: &Program, trait_ref: TraitRef) -> String {
-    let name = program.symbols.text(program.defs[trait_ref.def].name)
-    let args = ArgsText(
-        program: program,
-        args: &program.args.get(trait_ref.args)[1..program.args.get(trait_ref.args).len()],
-        naming: Naming.Name,
-    )
-    String.from(program.heap, "`${name}${args}`")
+    let of = TraitName(program: program, of: trait_ref, naming: Naming.Name)
+    String.from(program.heap, "`${of}`")
 }
 
 /// What an error says of a step on the way to a trait not met.
@@ -185,7 +185,7 @@ impl RunPlace {
     }
 }
 
-/// The file of a function that ran, shown as `std/src/vec.hype`.
+/// The file of a function that ran, shown as `hype.std/src/vec.hype`.
 @derive(Copy)
 pub struct RunFile { pub program: &Program, pub module: Id[Module] }
 
@@ -196,7 +196,7 @@ pub struct RunPlace { pub file: RunFile, pub at: LineCol }
 impl Show for RunFile {
     fn show(self: &Self, out: &mut Writer) {
         let RunFile(program, module) = *self
-        program.package_folder(program.modules[module].package, out)
+        program.package_prefix(program.modules[module].package, out)
         out.put(FOLDER)
         for part in program.paths.get(program.modules[module].path) {
             out.write("/${program.symbols.text(*part)}")
@@ -214,45 +214,55 @@ impl Show for RunPlace {
 
 /// A definition, shown by its module's path and its name.
 @derive(Copy)
-pub struct DefPath { pub program: &Program, pub def: Id[Def] }
+pub struct DefPath {
+    pub program: &Program,
+    pub def: Id[Def],
+    /// Of the types an item's name holds: its own module's path is always written.
+    naming: Naming,
+}
 
 impl Show for DefPath {
     fn show(self: &Self, out: &mut Writer) {
         let module = self.program.defs[self.def].module
         let package = self.program.modules[module].package
-        self.program.package_folder(package, out)
+        self.program.package_prefix(package, out)
         for part in self.program.paths.get(self.program.modules[module].path) {
             out.write("${self.program.symbols.text(*part)}.")
         }
-        item_name(self.program, self.def).show(out)
+        ItemName(program: self.program, def: self.def, naming: self.naming).show(out)
     }
 }
 
 /// A definition, shown by its name in its module.
 @derive(Copy)
-pub struct ItemName { pub program: &Program, pub def: Id[Def] }
+pub struct ItemName { pub program: &Program, pub def: Id[Def], naming: Naming }
 
 impl Show for ItemName {
     fn show(self: &Self, out: &mut Writer) {
-        let program = self.program
+        let ItemName(program, naming, def: _) = *self
         let symbols = &program.symbols
         match program.defs[self.def].parent {
             Parent.Module => { },
-            Parent.Body(def: owner) => out.write("${item_name(program, owner)}."),
+            Parent.Body(def: owner) => out.write(
+                "${ItemName(program: program, def: owner, naming: naming)}.",
+            ),
             Parent.Trait(def: owner) => out.write("${symbols.text(program.defs[owner].name)}."),
             // As rustc writes a function of an impl of a trait: `<Point as Eq>`.
             Parent.Impl(block) => match (
                 left: program.impls[block].header(),
                 owner: owner(program, self.def),
             ) {
-                (left: Some(header), owner: _) => out.write(
-                    "<${ty_name(program, self_arg(program, header))} as ${shown_trait(program, header)}>.",
-                ),
+                (left: Some(header), owner: _) => {
+                    let ty = self_arg(program, header)
+                    let ty = TyName(program: program, ty: ty, naming: naming)
+                    let of = TraitName(program: program, of: header, naming: naming)
+                    out.write("<${ty} as ${of}>.")
+                },
                 (left: None, owner: Some(Owner.Adt(def: owner))) => {
                     out.write("${symbols.text(program.defs[owner].name)}.")
                 },
                 (left: None, owner: Some(Owner.Builtin(ty))) => out.write(
-                    "${ty_name(program, ty)}.",
+                    "${TyName(program: program, ty: ty, naming: naming)}.",
                 ),
                 (left: None, owner: Some(Owner.StrTy)) => out.put("Str."),
                 (left: None, owner: Some(Owner.Slice)) => out.put("[T]."),
@@ -271,7 +281,7 @@ impl Show for ItemName {
             _ => false,
         }) {
             if let Instance(args, def: _) = specialized(program, self.def) {
-                args_text(program, args).show(out)
+                ArgsText(program: program, args: program.args.get(args), naming: naming).show(out)
             }
         }
     }
@@ -279,13 +289,13 @@ impl Show for ItemName {
 
 /// An instance, shown by its definition's path and its arguments.
 @derive(Copy)
-pub struct InstancePath { pub program: &Program, instance: Id[Instance] }
+pub struct InstancePath { pub program: &Program, instance: Instance, naming: Naming }
 
 impl Show for InstancePath {
     fn show(self: &Self, out: &mut Writer) {
-        let Instance(def, args) = instance(self.program, self.instance)
-        let program = self.program
-        out.write("${def_path(program, def)}${args_text(program, args)}")
+        let InstancePath(program, instance: Instance(def, args), naming) = *self
+        DefPath(program: program, def: def, naming: naming).show(out)
+        ArgsText(program: program, args: program.args.get(args), naming: naming).show(out)
     }
 }
 
@@ -295,6 +305,16 @@ enum Naming {
     Name,
     /// The module's path before the name.
     Path,
+}
+
+impl Naming {
+    /// Writes what this calls `def`, a struct, an enum or a trait.
+    fn def(self: Self, program: &Program, def: Id[Def], out: &mut Writer) {
+        match self {
+            Naming.Name => out.put(program.symbols.text(program.defs[def].name)),
+            Naming.Path => DefPath(program: program, def: def, naming: self).show(out),
+        }
+    }
 }
 
 /// Generic arguments, shown as a program writes them.
@@ -335,11 +355,7 @@ impl TyName {
     }
 
     fn def(self: &Self, def: Id[Def], out: &mut Writer) {
-        let program = self.program
-        match self.naming {
-            Naming.Name => out.put(program.symbols.text(program.defs[def].name)),
-            Naming.Path => def_path(program, def).show(out),
-        }
+        self.naming.def(self.program, def, out)
     }
 }
 
@@ -396,8 +412,8 @@ impl Show for TyName {
                 threads.show(out)
             },
             TyKind.Closure(closure: ClosureTy(def, args)) => {
-                let program = self.program
-                out.write("${def_path(program, def)}${self.args(args)}")
+                let path = DefPath(program: self.program, def: def, naming: self.naming)
+                out.write("${path}${self.args(args)}")
             },
             TyKind.Adt(def, args) => {
                 self.def(def, out)
@@ -442,13 +458,13 @@ impl Show for TyName {
 
 /// A trait with its arguments but `Self`, shown as a program writes it.
 @derive(Copy)
-struct TraitName { program: &Program, of: TraitRef }
+struct TraitName { program: &Program, of: TraitRef, naming: Naming }
 
 impl Show for TraitName {
     fn show(self: &Self, out: &mut Writer) {
-        let program = self.program
-        let args = program.args.get(self.of.args)
-        let args = ArgsText(program: program, args: &args[1..args.len()], naming: Naming.Name)
-        out.write("${program.symbols.text(program.defs[self.of.def].name)}${args}")
+        let TraitName(program, of, naming) = *self
+        naming.def(program, of.def, out)
+        let args = program.args.get(of.args)
+        ArgsText(program: program, args: &args[1..args.len()], naming: naming).show(out)
     }
 }

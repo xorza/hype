@@ -17,10 +17,7 @@ fn file(name: &str, text: &str) -> SourceFile {
 /// A program of one package with this manifest.
 fn package(manifest: &str) -> (Program, PackageId) {
     let mut program = Program::new(Target::from_name("aarch64-linux").unwrap());
-    let package = program.add_package(
-        file("package.hype", manifest),
-        PackagePlace::built("program"),
-    );
+    let package = program.add_package(file("package.hype", manifest), PackagePlace::ALONE);
     (program, package)
 }
 
@@ -535,7 +532,11 @@ fn a_program_makes_each_instance_its_bodies_reach_once() {
     let made: Vec<String> = program
         .mirs
         .keys()
-        .map(|&instance| program.instance_path(instance).to_string())
+        .map(|&instance| {
+            program
+                .instance_path(program.instance(instance))
+                .to_string()
+        })
         .collect();
     assert_eq!(
         made,
@@ -633,11 +634,10 @@ fn a_module_is_parsed_as_it_is_added() {
     // Another package may have a module at the same path.
     let add_second = |program: &mut Program, role| {
         let place = PackagePlace {
-            folder: "b",
             workspace: None,
             role,
         };
-        program.add_package(file("b/package.hype", "name = \"test.program\""), place)
+        program.add_package(file("b/package.hype", "name = \"test.second\""), place)
     };
     let second = add_second(&mut program, Role::Dependency);
     program.add_module(second, &["main"], file("b/src/main.hype", ""));
@@ -660,11 +660,11 @@ fn a_module_is_parsed_as_it_is_added() {
         line(&program, main, PanicKind::DivisionByZero, 0),
         "src/main.hype:1:1: panic: division by zero"
     );
-    // Its own folder goes unsaid while it is the one package being built.
+    // Its own package goes unsaid while it is the one package being built.
     add_second(&mut program, Role::Built);
     assert_eq!(
         line(&program, main, PanicKind::DivisionByZero, 0),
-        "program/src/main.hype:1:1: panic: division by zero"
+        "mona.game/src/main.hype:1:1: panic: division by zero"
     );
 }
 

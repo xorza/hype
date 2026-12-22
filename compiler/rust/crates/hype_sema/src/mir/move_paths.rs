@@ -307,7 +307,7 @@ fn still(n: u32) -> u32 { n + 1 }";
         let mut program = Program::new(Target::from_name("aarch64-linux").unwrap());
         let package = program.add_package(
             file("package.hype", "name = \"test.program\""),
-            PackagePlace::built("program"),
+            PackagePlace::ALONE,
         );
         program.add_module(package, &["main"], file("src/main.hype", main));
         program.check();

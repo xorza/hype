@@ -826,9 +826,8 @@ impl Mir {
                     // holds the table it is found in, and where the closure or the value is.
                     match (instance, callee) {
                         (Some(instance), _) => {
-                            let args_text = program.args_text(instance.args);
-                            let path = program.def_path(instance.def);
-                            write!(out, " = call {path}{args_text}(").expect(written);
+                            let path = program.instance_path(instance);
+                            write!(out, " = call {path}(").expect(written);
                         }
                         (None, Callee::Virtual { slot, .. }) => {
                             write!(out, " = call slot {slot} of ").expect(written);

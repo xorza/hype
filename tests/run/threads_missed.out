@@ -1,4 +1,4 @@
 1
 --- stderr
-std/src/threads.hype:75:9: panic: `Threads.run` made fewer calls than it was asked for
+hype.std/src/threads.hype:75:9: panic: `Threads.run` made fewer calls than it was asked for
 --- status 101

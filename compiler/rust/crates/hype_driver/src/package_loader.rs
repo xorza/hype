@@ -1,5 +1,4 @@
 use std::collections::HashMap;
-use std::ffi::OsStr;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
@@ -129,15 +128,11 @@ impl<'p> PackageLoader<'p> {
 
     /// Reads one package.
     fn load_package(&mut self, folder: Folder) -> Result<Open, LoadError> {
-        let Some(name) = folder.real.file_name().and_then(OsStr::to_str) else {
-            return Err(LoadError::NameNotUtf8 { path: folder.real });
-        };
         // The manifest first: a folder that is no package has none.
         let manifest = package_files::read(package_files::manifest(&folder.shown))?;
         let workspace = self.workspace_of(&folder)?;
         let is_built = self.built.iter().any(|built| built.real == folder.real);
         let place = PackagePlace {
-            folder: name,
             workspace: workspace.as_ref().map(|workspace| workspace.file),
             role: if is_built {
                 Role::Built

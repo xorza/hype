@@ -9,7 +9,7 @@ use load_error.LoadError
 use package_files.folder_of
 use sema.program.Program
 use sema.program.instance.Instance
-use sema.program.names.instance_path
+use sema.program.names.instance_name
 use std.alloc.Heap
 use std.cmp.Eq
 use std.fmt.{Show, Writer}
@@ -124,14 +124,14 @@ fn described(heap: Heap, program: &Program, error: CodegenError) -> String {
         ),
         CodegenError.NoSyscall(caller) => {
             let system = if program.target.os == Os.Macos { "macOS" } else { "Windows" }
-            let caller = instance_path(program, caller)
+            let caller = instance_name(program, program.instances[caller])
             String.from(
                 heap,
                 "error: `${caller}` makes a system call, which an executable for ${system} asks through its library",
             )
         },
         CodegenError.NoThreadEntry(caller) => {
-            let caller = instance_path(program, caller)
+            let caller = instance_name(program, program.instances[caller])
             String.from(
                 heap,
                 "error: `${caller}` asks for `thread_entry`, and Linux starts a thread by a system call that takes no function",
@@ -146,11 +146,11 @@ fn described(heap: Heap, program: &Program, error: CodegenError) -> String {
             "error: an executable for Linux links no library, so it has no external function `${program.name(callee)}`",
         ),
         CodegenError.FrameTooLarge(instance) => {
-            let instance = instance_path(program, instance)
+            let instance = instance_name(program, program.instances[instance])
             String.from(heap, "error: `${instance}` holds 16 MiB of locals or more")
         },
         CodegenError.FunctionTooLarge(instance) => {
-            let instance = instance_path(program, instance)
+            let instance = instance_name(program, program.instances[instance])
             String.from(heap, "error: `${instance}` is more than 1 MiB of code")
         },
     }

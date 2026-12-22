@@ -130,10 +130,10 @@ main.main() -> ()
     value: Call every[Size]: ()
       Ref: &Size
         Binding size: Size
-lib/old.append(x: i32) -> i32
+corpus.lib/old.append(x: i32) -> i32
   Block: i32
     value: Binding x: i32
-lib/old.twice(x: i32) -> i32
+corpus.lib/old.twice(x: i32) -> i32
   Block: i32
     value: Call append: i32
       Call append: i32

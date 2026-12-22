@@ -1,23 +1,22 @@
 //! What a debugger reads in an executable, which the compiler in Hype alone writes: DWARF on
 //! every target, and a PDB beside it for Windows.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::Path;
 
-use hype_corpus::{DebugInfo, Executable, Pdb, Suite, side_by_side};
+use hype_corpus::{DebugInfo, Executable, Pdb, side_by_side};
 
 use crate::self_hosted::{COMPILER, PACKAGE, port};
-use crate::{
-    SCRATCH, TARGETS, WINDOWS, executable, executable_name, library_beside, package, printed,
-};
+use crate::{SCRATCH, TARGETS, WINDOWS, executable, printed};
 
 /// The line a PDB has for code that no source line wrote.
 const HIDDEN_LINE: u32 = 0xfe_efee;
 
 /// The debug info of an executable is of its whole code, a function after another, and each
-/// row at a place a file of the program has: one of `package`, or of the library beside it.
-fn check_debug_info(file: &[u8], package: &Path, case: &str) {
+/// row at a place a file of the program has: one of `package`, or of another where the
+/// repository, or a copy of it, at `root` has it.
+fn check_debug_info(file: &[u8], package: &Path, root: &Path, case: &str) {
     let executable = Executable::read(file);
     let info = DebugInfo::read(&executable).expect("an executable has debug info");
     let text = executable.section("text").unwrap();
@@ -27,7 +26,14 @@ fn check_debug_info(file: &[u8], package: &Path, case: &str) {
 
     // How many characters each line has, of each file.
     let mut lines: HashMap<&str, Vec<u32>> = HashMap::new();
-    let library = package.with_file_name("library");
+    let file_of = |path: &str| match path.split_once('/').unwrap() {
+        ("src", _) => package.join(path),
+        ("hype.std", path) => root.join("library/std").join(path),
+        (name, path) => {
+            let folder = name.strip_prefix("hype.").unwrap();
+            root.join("compiler/hype").join(folder).join(path)
+        }
+    };
     let mut functions = info.functions.iter().peekable();
     let mut row_of_function = 0;
     for row in &info.rows {
@@ -45,8 +51,7 @@ fn check_debug_info(file: &[u8], package: &Path, case: &str) {
             continue;
         };
         let lens = lines.entry(path).or_insert_with(|| {
-            let text = fs::read_to_string(package.join(path));
-            let text = text.or_else(|_| fs::read_to_string(library.join(path)));
+            let text = fs::read_to_string(file_of(path));
             let text = text.unwrap_or_else(|error| panic!("{case}: {path}: {error}"));
             let lines = text.lines();
             lines
@@ -100,39 +105,6 @@ fn check_pdb(file: &[u8], path: &Path, case: &str) {
     assert_eq!(pdb.addresses(), offsets, "{case}");
     let last = pdb.functions.last().unwrap();
     assert_eq!(pdb.find(&last.name), Some(last.offset), "{case}");
-}
-
-#[test]
-#[ignore = "`cargo gate-self` runs it"]
-fn a_program_that_runs_has_the_debug_info_of_its_whole_code() {
-    library_beside("debug_info/run");
-    let builds: Vec<_> = Suite::Run
-        .corpus()
-        .cases()
-        .into_iter()
-        .enumerate()
-        .flat_map(|(nth, case)| {
-            let text = fs::read_to_string(&case).unwrap();
-            let file_name = case.file_name().unwrap().to_str().unwrap();
-            let (name, above) = package("debug_info/run", file_name, &text);
-            // One target of each architecture, as a system changes none of what is said:
-            // Windows, which has both forms, and the other two in turn.
-            let targets = [TARGETS[3], TARGETS[nth % 2]];
-            targets.map(|(target, mark)| (above.clone(), name.clone(), target, mark))
-        })
-        .collect();
-    side_by_side(&builds, |_, (above, name, target, mark)| {
-        let case = format!("{name} for {target}");
-        let built = port(above, &["build", "--target", target, name]);
-        assert_eq!(built, printed(""), "{case}");
-        let folder = above.join(name).join("build").join(target);
-        let path = folder.join(executable_name(name, target));
-        let file = executable(&path, mark);
-        check_debug_info(&file, &above.join(name), &case);
-        if *target == WINDOWS {
-            check_pdb(&file, &path.with_extension("pdb"), &case);
-        }
-    });
 }
 
 const STEPS: &str = "\
@@ -191,7 +163,7 @@ fn a_step_of_a_body_begins_a_row() {
         let args = ["build", "--target", target, "--output", "a.exe", "steps"];
         assert_eq!(port(&above, &args), printed(""));
         let file = executable(&above.join("a.exe"), mark);
-        check_debug_info(&file, &package, target);
+        check_debug_info(&file, &package, &above, target);
         let info = DebugInfo::read(&Executable::read(&file)).unwrap();
         // The line and the column of each row of a function, the lines as `STEPS` has them.
         let places = |name: &str| -> Vec<(u32, u32)> {
@@ -231,31 +203,105 @@ fn a_step_of_a_body_begins_a_row() {
     }
 }
 
-/// The compiler itself has more functions than the 4096 chains the PDB's tables have.
+/// Two programs hold nearly all the language: the compiler, looked at for Windows, which has both
+/// forms, and the tour, for the others. Refused: each case of `tests/run`, a hundred builds more.
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
-fn a_function_is_found_by_its_name_among_many() {
+fn a_program_has_the_debug_info_of_its_whole_code() {
+    const TOUR: &str = "examples/tour";
     let root = COMPILER.ancestors().nth(6).unwrap();
-    let folder = SCRATCH.folder("debug_info/many", &[]);
-    let output = folder.join("compiler.exe");
-    let output = output.to_str().unwrap();
-    let args = ["build", "--target", WINDOWS, "--output", output, PACKAGE];
-    assert_eq!(port(root, &args), printed(""));
-    let path = folder.join("compiler.pdb");
-    check_pdb(&fs::read(output).unwrap(), &path, "the compiler");
-    let pdb = Pdb::read(&fs::read(path).unwrap());
-    // Where a name is several functions', one of them is found.
-    let mut offsets: HashMap<&str, Vec<u32>> = HashMap::new();
-    for function in &pdb.functions {
-        let same = offsets.entry(&function.name).or_default();
-        same.push(function.offset);
-    }
-    assert!(offsets.len() > 4096, "{}", offsets.len());
-    let is_found = |(name, offsets): (&&str, &Vec<u32>)| {
-        pdb.find(name)
-            .is_some_and(|offset| offsets.contains(&offset))
-    };
-    assert!(offsets.iter().all(is_found));
+    let builds = TARGETS.map(|(target, mark)| {
+        let package = if target == WINDOWS { PACKAGE } else { TOUR };
+        (package, target, mark)
+    });
+    side_by_side(&builds, |_, &(package, target, mark)| {
+        let folder = SCRATCH.folder(&format!("debug_info/whole/{target}"), &[]);
+        let path = folder.join("program.exe");
+        let output = path.to_str().unwrap();
+        let args = ["build", "--target", target, "--output", output, package];
+        assert_eq!(port(root, &args), printed(""));
+        let file = executable(&path, mark);
+        check_debug_info(&file, &root.join(package), root, target);
+
+        let info = DebugInfo::read(&Executable::read(&file)).unwrap();
+        let mut names = HashSet::new();
+        for function in &info.functions {
+            assert!(names.insert(&function.name), "{} is twice", function.name);
+        }
+        if target == WINDOWS {
+            let path = path.with_extension("pdb");
+            check_pdb(&file, &path, target);
+            let pdb = Pdb::read(&fs::read(path).unwrap());
+            // More than the chains the PDB's tables have, so some hold several.
+            assert!(pdb.functions.len() > 4096, "{}", pdb.functions.len());
+            for function in &pdb.functions {
+                let found = pdb.find(&function.name);
+                assert_eq!(found, Some(function.offset), "{}", function.name);
+            }
+        }
+    });
+}
+
+/// Two packages may lie in folders of one name, and two modules may name a type alike.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn what_is_named_alike_is_told_apart() {
+    const P: &str = "pub struct P { pub x: i32 }\npub fn make() -> P { P(x: 1) }\n";
+    let main = "\
+use a.m
+use b.m.one
+use b.n
+
+trait Get { fn get(self: &Self) -> i32 }
+impl Get for m.P { fn get(self: &Self) -> i32 { self.x } }
+impl Get for n.P { fn get(self: &Self) -> i32 { self.x } }
+
+fn got[T: Get](value: T) -> i32 { value.get() }
+
+fn main() {
+    got(m.make()).drop()
+    got(n.make()).drop()
+    one().drop()
+}
+";
+    let above = SCRATCH.folder(
+        "debug_info/alike",
+        &[
+            ("a/util/package.hype", b"name = \"mona.first\"\n"),
+            ("a/util/src/m.hype", P.as_bytes()),
+            ("b/util/package.hype", b"name = \"mona.second\"\n"),
+            ("b/util/src/m.hype", b"pub fn one() -> i32 { 1 }\n"),
+            ("b/util/src/n.hype", P.as_bytes()),
+            (
+                "app/package.hype",
+                b"name = \"mona.app\"\n\
+                  dependencies = (a: (path: \"../a/util\"), b: (path: \"../b/util\"))\n",
+            ),
+            ("app/src/main.hype", main.as_bytes()),
+        ],
+    );
+    let args = ["build", "--target", WINDOWS, "--output", "a.exe", "app"];
+    assert_eq!(port(&above, &args), printed(""));
+    let file = fs::read(above.join("a.exe")).unwrap();
+    let info = DebugInfo::read(&Executable::read(&file)).unwrap();
+    let functions: Vec<(&str, &str)> = info
+        .functions
+        .iter()
+        .filter_map(|it| Some((it.name.as_str(), it.declared.as_ref()?.0.as_str())))
+        .collect();
+    assert_eq!(
+        functions,
+        [
+            ("main.main", "src/main.hype"),
+            ("mona.first/m.make", "mona.first/src/m.hype"),
+            ("main.got[mona.first/m.P]", "src/main.hype"),
+            ("mona.second/n.make", "mona.second/src/n.hype"),
+            ("main.got[mona.second/n.P]", "src/main.hype"),
+            ("mona.second/m.one", "mona.second/src/m.hype"),
+            ("main.<mona.first/m.P as main.Get>.get", "src/main.hype"),
+            ("main.<mona.second/n.P as main.Get>.get", "src/main.hype"),
+        ]
+    );
 }
 
 #[test]

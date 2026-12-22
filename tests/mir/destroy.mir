@@ -28,13 +28,13 @@ bb1:
     return
 bb2:
     _4 = &mut _3.b
-    _5 = call main.<Loud as Destroy>.destroy(move _4) -> bb1
+    _5 = call main.<main.Loud as main.Destroy>.destroy(move _4) -> bb1
 bb3:
     _6 = &mut _3.a
-    _7 = call main.<Loud as Destroy>.destroy(move _6) -> bb2
+    _7 = call main.<main.Loud as main.Destroy>.destroy(move _6) -> bb2
 bb4:
     _8 = &mut _3
-    _9 = call main.<Pair as Destroy>.destroy(move _8) -> bb3
+    _9 = call main.<main.Pair as main.Destroy>.destroy(move _8) -> bb3
 main.maybe
     _0: ()
     _1: Loud loud
@@ -51,7 +51,7 @@ bb1:
     return
 bb2:
     _3 = &mut (_2 as Held).loud
-    _4 = call main.<Loud as Destroy>.destroy(move _3) -> bb1
+    _4 = call main.<main.Loud as main.Destroy>.destroy(move _3) -> bb1
 bb3:
     _5 = discriminant(_2)
     switch _5 [0: bb2, else: bb1]
@@ -79,7 +79,7 @@ bb3:
     goto bb2
 bb4:
     _6 = &mut _3[_4]
-    _7 = call main.<Loud as Destroy>.destroy(move _6) -> bb3
+    _7 = call main.<main.Loud as main.Destroy>.destroy(move _6) -> bb3
 bb5:
     _4 = 0_usize
     goto bb2

@@ -8,16 +8,12 @@ use source.source_file.SourceFile
 use std.cmp.Eq
 use std.map.Map
 use std.marker.Copy
-use std.string.String
 
 /// A folder with a manifest and the modules under its `src/`.
 pub struct Package {
     pub manifest: Result[Manifest, Reported],
     /// The file of its manifest.
     pub manifest_file: Id[SourceFile],
-    /// The name of its folder, which a panic in it names its file under, but where it is the one
-    /// package being built: `std/src/vec.hype`.
-    pub folder: String,
     pub modules: Map[Id[[Id[Str]]], Id[Module]],
     /// The packages its manifest depends on, by the names its `use` paths start with.
     pub dependencies: Map[Id[Str], Id[Package]],
@@ -29,11 +25,9 @@ pub struct Package {
     pub tests: Option[Tests],
 }
 
-/// Where a package lies, and why it is in the program: what its files do not say.
+/// What lists a package, and why it is in the program: what its files do not say.
 @derive(Copy)
 pub struct PackagePlace {
-    /// The name of its folder.
-    pub folder: &Str,
     /// The file of the workspace that lists it, where one does.
     pub workspace: Option[Id[SourceFile]],
     pub role: Role,

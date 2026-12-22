@@ -9,7 +9,7 @@ use program.comptime_value.Global
 use program.def.Def
 use program.instance.Instance
 use program.layouts.{elem, range_ty}
-use program.names.{args_text, def_path, ty_name, typed_value_text, value_text}
+use program.names.{def_path, instance_path, ty_name, typed_value_text, value_text}
 use program.ownership.is_unsized
 use program.subst.{subst, subst_args, subst_value}
 use program.ty.{Arg, FnTy, TyKind}
@@ -727,9 +727,7 @@ impl Mir {
                     // holds the table it is found in, and where the closure or the value is.
                     match (instance: instance, callee: callee) {
                         (instance: Some(instance), callee: _) => {
-                            let args_text = args_text(program, instance.args)
-                            let path = def_path(program, instance.def)
-                            out.append(" = call ${path}${args_text}(")
+                            out.append(" = call ${instance_path(program, instance)}(")
                         },
                         (instance: None, callee: Callee.Virtual(slot, params: _, ret: _)) => {
                             out.append(" = call slot ${slot} of ")

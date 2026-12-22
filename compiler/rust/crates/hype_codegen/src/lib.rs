@@ -104,7 +104,7 @@ pub(crate) mod fixture {
         let mut program = Program::new(target);
         let package = program.add_package(
             file("package.hype", "name = \"test.program\"\nunsafe = true"),
-            PackagePlace::built("program"),
+            PackagePlace::ALONE,
         );
         // Read under a name no panic line may hold: a line is built from the module's path.
         program.add_module(package, &["main"], file("read/as/this.hype", source));

@@ -211,8 +211,8 @@ fn push_symbol(out: &mut String, program: &Program, item: Item) {
         Item.ThreadEntry(runtime: _) => out.append("thread"),
         Item.Heap(runtime) => {
             out.append("heap.")
-            out.append(instance_path(program, runtime))
+            out.append(instance_path(program, program.instances[runtime]))
         },
-        Item.Instance(value) => out.append(instance_path(program, value)),
+        Item.Instance(value) => out.append(instance_path(program, program.instances[value])),
     }
 }

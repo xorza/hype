@@ -174,11 +174,11 @@ impl Symbols {
             Item::Panic => self.text.push_str("panic"),
             Item::ThreadEntry(_) => self.text.push_str("thread"),
             Item::Heap(runtime) => {
-                let path = program.instance_path(runtime);
+                let path = program.instance_path(program.instance(runtime));
                 write!(self.text, "heap.{path}").expect("a `String` takes it");
             }
             Item::Instance(instance) => {
-                let path = program.instance_path(instance);
+                let path = program.instance_path(program.instance(instance));
                 write!(self.text, "{path}").expect("a `String` takes it");
             }
         }
