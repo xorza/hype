@@ -261,7 +261,7 @@ impl Processes for SystemProcesses {
 fn read_rest(child: &mut ChildFiles, rest: Rest, into: &mut [u8]) -> Result[ChildRead, IoError] {
     if rest.output > 0 {
         let wanted = min(rest.output, into.len())
-        let count = system.read_pipe(child.output, &mut into[0..wanted])?
+        let count = system.read_pipe(child.output, &mut into[..wanted])?
         // They are in the pipe, and nobody else reads it.
         assert(count > 0)
         child.rest = Some(Rest(output: rest.output - count, error: rest.error))
@@ -269,7 +269,7 @@ fn read_rest(child: &mut ChildFiles, rest: Rest, into: &mut [u8]) -> Result[Chil
     }
     if rest.error > 0 {
         let wanted = min(rest.error, into.len())
-        let count = system.read_pipe(child.error, &mut into[0..wanted])?
+        let count = system.read_pipe(child.error, &mut into[..wanted])?
         assert(count > 0)
         child.rest = Some(Rest(output: 0, error: rest.error - count))
         return Ok(ChildRead.Error(count))

@@ -1,24 +1,24 @@
-src/main.hype:16:14: error: `for` takes a range of integers, a reference to an array or a slice, or a value whose type implements `Iterator` or `IntoIterator`, and this is `Array[i32, 3]`
+src/main.hype:19:14: error: `for` takes a range of integers, a reference to an array or a slice, or a value whose type implements `Iterator` or `IntoIterator`, and this is `Array[i32, 3]`
     for v in values { }
              ^^^^^^
-src/main.hype:17:14: error: `for` takes a range of integers, a reference to an array or a slice, or a value whose type implements `Iterator` or `IntoIterator`, and this is `Range[f64]`
+src/main.hype:20:14: error: `for` takes a range of integers, a reference to an array or a slice, or a value whose type implements `Iterator` or `IntoIterator`, and this is `Range[f64]`
     for i in 0.0..x { }
              ^^^^^^
-src/main.hype:18:14: error: `for` takes a range of integers, a reference to an array or a slice, or a value whose type implements `Iterator` or `IntoIterator`, and this is `bool`
+src/main.hype:21:14: error: `for` takes a range of integers, a reference to an array or a slice, or a value whose type implements `Iterator` or `IntoIterator`, and this is `bool`
     for b in true { }
              ^^^^
-src/main.hype:19:14: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+src/main.hype:22:14: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
     for i in 0..10 { }
              ^
-src/main.hype:20:13: error: the compiler does not check this yet
-    let r = 0_u8..=9
-            ^^^^^^^^
-src/main.hype:24:19: error: expected `u8`, found `i32`
+src/main.hype:24:22: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
+    let a: Array[u8, 1..] = [0]
+                     ^^^
+src/main.hype:28:19: error: expected `u8`, found `i32`
     let r = 0_u8..300_i32
                   ^^^^^^^
-src/main.hype:28:9: error: a pattern of `let` or `for` matches every value, and this one does not match `0`
+src/main.hype:32:9: error: a pattern of `let` or `for` matches every value, and this one does not match `0`
     for 1 in 0_u8..3 { }
         ^
-src/main.hype:40:14: error: `Countdown` is not copyable: `.move()` gives it away
+src/main.hype:44:14: error: `Countdown` is not copyable: `.move()` gives it away
     for n in countdown { }
              ^^^^^^^^^

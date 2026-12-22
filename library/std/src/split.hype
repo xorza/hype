@@ -53,8 +53,8 @@ impl Iterator for Words {
             return None
         }
         let end = self.rest.find_where(|c| c.is_whitespace()) else self.rest.len()
-        let word = &self.rest[0..end]
-        self.rest = self.rest[end..self.rest.len()].trim_start()
+        let word = &self.rest[..end]
+        self.rest = self.rest[end..].trim_start()
         Some(word)
     }
 }
@@ -82,7 +82,7 @@ impl Iterator for Lines {
             },
             None => {
                 let line = self.rest
-                self.rest = &line[line.len()..line.len()]
+                self.rest = &line[line.len()..]
                 Some(line)
             },
         }

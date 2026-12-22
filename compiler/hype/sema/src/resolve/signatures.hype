@@ -188,7 +188,7 @@ fn read_signature(resolver: &mut Resolver, def: Id[Def]) -> Result[Signature, Re
     // An operation's result refers to what its other parameters do, and to nothing of the
     // implementation, which the next operation may change.
     let result_from = if operation_of.is_some() && has_receiver {
-        let others = resolver.program.ty_lists.intern(&tys.as_slice()[1..tys.len()])
+        let others = resolver.program.ty_lists.intern(&tys.as_slice()[1..])
         let others = FnTy(params: others, ret:, given: NO_GIVEN, threads: NO_THREADS)
         function_result_from(resolver.program, others, 1)
     } else {

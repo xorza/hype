@@ -53,7 +53,7 @@ pub fn check_effects(borrowck: &mut Borrowck, heap: Heap, errors: &mut Vec[SemaE
                 if operation_of(program, def) is Some(effect_def) {
                     let run = &mir.blocks[block].statements
                     let at = Point(block:, statement: run.end() - run.start())
-                    for arg in &mir.operands(args)[1..mir.operands(args).len()] {
+                    for arg in &mir.operands(args)[1..] {
                         match *arg {
                             .Copy(place) | .Move(place) => {
                                 if may_hold_closure(program, mir.place_ty(program, place)) &&

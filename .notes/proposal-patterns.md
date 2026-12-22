@@ -50,12 +50,6 @@ fn get(map: &Map, key: &Str) -> &Value from map
 - **A variant is declared in parentheses, `Circle(r: f32)`**, as it is built and matched, and as Swift declares a case. A struct
   keeps its braces, as an item with members. Refused: `struct Vec2(x: f32, y: f32)`, where a long struct with `pub`, text and
   attributes a field reads worse; braces for both, two shapes for each variant.
-- **`a..=b` is a range with its end, and in an index `a..` and `..b` leave an end out**, as in Rust. Refused: `a..=b` alone, where a
-  slice to the end names the list twice; ranges in patterns, until somebody needs them.
-- **`a..=b` is a type of its own, `RangeInclusive`, a start and an end**, and `for` asks whether a value is the end before it adds
-  one, so `0..=255_u8` counts to its end. Both compilers parse the form today and refuse it. As the type Rust is
-  [moving to](https://rust-lang.github.io/rfcs/3550-new-range.html). Refused: `a..b + 1` in its place, which overflows there; one
-  type with a mark for both, which each reader of its end has to ask.
 - **Any expression stands in `${…}`, one with a text in it too**, as in [Python](https://peps.python.org/pep-0701/) since 3.12.
   Cost: the lexer and the grammars of the editors count what is open, and a quote that is missing is told less exactly.
 - **`-> &V from map` names the parameters a result borrows from**, as Blood's, where a function's result is else held to all of its
@@ -85,7 +79,7 @@ The compiler in Hype is to use these forms, so the one in Rust learns them too, 
 compilers take the new form beside the old, a rewrite over the tree changes the library, the compiler, the examples and the
 cases of `tests/`, and the old form goes, with its error naming the new one. The grammars in `editors/` follow in the same step.
 
-- [ ] **7. Ranges**, and **8. a text in a substitution**.
+- [ ] **8. A text in a substitution**.
 - [ ] **9. `from`**, in signatures and the borrow check.
 - [ ] **10. The list of `unsafe` packages**, before a package can be fetched.
 

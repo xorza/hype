@@ -28,7 +28,7 @@ pub fn parent(path: &Str) -> Option[&Str] {
     let bytes = path.as_bytes()
     let end = end_of_names(bytes, bytes.len())
     let start = start_of_name(bytes, end)
-    if start == end { None } else { Some(&path[0..end_of_names(bytes, start)]) }
+    if start == end { None } else { Some(&path[..end_of_names(bytes, start)]) }
 }
 
 /// What follows the last `.` of its last name, or `None` where there is none past the name's first
@@ -36,14 +36,14 @@ pub fn parent(path: &Str) -> Option[&Str] {
 pub fn extension(path: &Str) -> Option[&Str] {
     let name = name(path)?
     let at = dot_of(name)?
-    Some(&name[at + 1..name.len()])
+    Some(&name[at + 1..])
 }
 
 /// Its last name without the extension and the `.` before it.
 pub fn stem(path: &Str) -> Option[&Str] {
     let name = name(path)?
     Some(match dot_of(name) {
-        Some(at) => &name[0..at],
+        Some(at) => &name[..at],
         None => name,
     })
 }

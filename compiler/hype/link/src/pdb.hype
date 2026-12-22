@@ -272,7 +272,7 @@ fn end_record(file: &mut File, start: usize, name: &[u8]) {
 
 /// As much of a name as a record of `head_len` bytes before it has room for.
 fn name_of_record(name: &[u8], head_len: usize) -> &[u8] {
-    &name[0..min(name.len(), RECORD_LEN_MAX - head_len - 8)]
+    &name[..min(name.len(), RECORD_LEN_MAX - head_len - 8)]
 }
 
 impl Module {

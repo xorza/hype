@@ -878,7 +878,7 @@ impl Program {
         chain.as_mut_slice().reverse()
         for nth in 0..chain.len() {
             let (call:, made:) = chain[nth]
-            if chain.as_slice()[0..nth].iter().all(|before| before.call != call) {
+            if chain.as_slice()[..nth].iter().all(|before| before.call != call) {
                 let name = item_name(self, self.instances[made].def)
                 notes.push(
                     Note(

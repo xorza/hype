@@ -2,7 +2,7 @@
 
 use hype_collections::index;
 use hype_source::Location;
-use hype_syntax::{BinaryOp, IntType, Mutability, Node, NodeId, NodeList, TokenId};
+use hype_syntax::{IntType, Mutability, Node, NodeId, NodeList, TokenId};
 
 use crate::check::{Change, Checker, Expect, FieldName, FieldsOf, Reach};
 use crate::hir::{Binding, BindingId, Borrow, Expr, ExprId};
@@ -413,13 +413,7 @@ impl Checker<'_> {
             return self.error_expr(node);
         }
         let arg = self.names.nth(args, 0);
-        let is_range = matches!(
-            self.names.node(arg),
-            Node::Binary {
-                op: BinaryOp::Range,
-                ..
-            }
-        );
+        let is_range = matches!(self.names.node(arg), Node::Range { .. });
         let elem = match self.kind(ty) {
             TyKind::Array { elem, .. } | TyKind::Slice(elem) => elem,
             // A part of a text is one.
@@ -437,20 +431,21 @@ impl Checker<'_> {
                 return self.error_expr(node);
             }
         };
-        if let Node::Binary {
-            op: BinaryOp::Range,
-            lhs,
-            rhs,
-        } = self.names.node(arg)
-        {
-            let start = self.expr(lhs, Expect::Type(usize));
-            let end = self.expr(rhs, Expect::Type(usize));
+        if let Node::Range { start, end, limits } = self.names.node(arg) {
+            let [start, end] =
+                [start, end].map(|end| end.map(|end| self.expr(end, Expect::Type(usize))));
             let slice = if elem == ty {
                 ty
             } else {
                 self.names.intern(TyKind::Slice(elem))
             };
-            return self.push(Expr::Slice { base, start, end }, slice, node);
+            let expr = Expr::Slice {
+                base,
+                start,
+                end,
+                limits,
+            };
+            return self.push(expr, slice, node);
         }
         let index = self.expr(arg, Expect::Type(usize));
         self.push(Expr::Index { base, index }, elem, node)

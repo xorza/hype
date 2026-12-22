@@ -385,11 +385,11 @@ impl LangShapes {
 
         self.begin(LangItem.OptionTy, DefKind.Enum, "option", "Option")
         self.with_params(&["T"])
-        self.variant("Some", &unnamed[0..1])
+        self.variant("Some", &unnamed[..1])
         self.variant("None", &[])
         self.begin(LangItem.ResultTy, DefKind.Enum, "result", "Result")
         self.with_params(&["T", "E"])
-        self.variant("Ok", &unnamed[0..1])
+        self.variant("Ok", &unnamed[..1])
         self.variant("Err", &unnamed[1..2])
         self.begin(LangItem.Copy, DefKind.Trait, "copy", "Copy")
         self.begin(LangItem.Send, DefKind.Trait, "send", "Send")
@@ -445,6 +445,8 @@ impl LangShapes {
         self.method("from", &params, LangTy.SelfTy)
         let fields = [self.field("start", LangTy.Param(0)), self.field("end", LangTy.Param(0))]
         self.structure(LangItem.Range, "range", "Range", &["T"], &fields)
+        let item = LangItem.RangeInclusive
+        self.structure(item, "range_inclusive", "RangeInclusive", &["T"], &fields)
         self.begin(LangItem.Iterator, DefKind.Trait, "iterator", "Iterator")
         self.assoc("Item")
         let params = [self.field("self", by_mut)]

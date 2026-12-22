@@ -43,12 +43,12 @@ impl Format {
         mut width: Option[u16] = None
         if digit_count(rest) > 0 {
             width = Some(count_of(rest)?)
-            rest = &rest[digit_count(rest)..rest.len()]
+            rest = &rest[digit_count(rest)..]
         }
         mut precision: Option[u16] = None
         if rest.strip_prefix('.') is Some(digits) {
             precision = Some(count_of(digits)?)
-            rest = &digits[digit_count(digits)..digits.len()]
+            rest = &digits[digit_count(digits)..]
         }
         let is_hex = rest == "x"
         ((is_hex || rest.is_empty()) && !text.is_empty()).then(
@@ -308,7 +308,7 @@ fn count_of(text: &Str) -> Option[u16] {
         return None
     }
     mut value = 0_u16
-    for c in text[0..end].chars() {
+    for c in text[..end].chars() {
         let digit = u16.from(c.digit(10) else { panic("each is a digit") })
         if value > (0xffff - digit) / 10 {
             return None

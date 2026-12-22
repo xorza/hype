@@ -112,6 +112,10 @@
             "named": true
           },
           {
+            "type": "range",
+            "named": true
+          },
+          {
             "type": "return",
             "named": true
           },
@@ -267,6 +271,10 @@
           },
           {
             "type": "paren",
+            "named": true
+          },
+          {
+            "type": "range",
             "named": true
           },
           {
@@ -433,6 +441,10 @@
           },
           {
             "type": "paren",
+            "named": true
+          },
+          {
+            "type": "range",
             "named": true
           },
           {
@@ -628,6 +640,10 @@
             "named": true
           },
           {
+            "type": "range",
+            "named": true
+          },
+          {
             "type": "return",
             "named": true
           },
@@ -819,6 +835,10 @@
           },
           {
             "type": "paren",
+            "named": true
+          },
+          {
+            "type": "range",
             "named": true
           },
           {
@@ -1142,6 +1162,10 @@
             "named": true
           },
           {
+            "type": "range",
+            "named": true
+          },
+          {
             "type": "return",
             "named": true
           },
@@ -1314,6 +1338,10 @@
             "named": true
           },
           {
+            "type": "range",
+            "named": true
+          },
+          {
             "type": "return",
             "named": true
           },
@@ -1413,14 +1441,6 @@
           },
           {
             "type": "-=",
-            "named": false
-          },
-          {
-            "type": "..",
-            "named": false
-          },
-          {
-            "type": "..=",
             "named": false
           },
           {
@@ -1610,6 +1630,10 @@
             "named": true
           },
           {
+            "type": "range",
+            "named": true
+          },
+          {
             "type": "return",
             "named": true
           },
@@ -1794,6 +1818,10 @@
             "named": true
           },
           {
+            "type": "range",
+            "named": true
+          },
+          {
             "type": "return",
             "named": true
           },
@@ -1963,6 +1991,10 @@
           },
           {
             "type": "paren",
+            "named": true
+          },
+          {
+            "type": "range",
             "named": true
           },
           {
@@ -2286,6 +2318,10 @@
           },
           {
             "type": "paren",
+            "named": true
+          },
+          {
+            "type": "range",
             "named": true
           },
           {
@@ -2627,6 +2663,10 @@
             "named": true
           },
           {
+            "type": "range",
+            "named": true
+          },
+          {
             "type": "return",
             "named": true
           },
@@ -2821,6 +2861,10 @@
           },
           {
             "type": "paren",
+            "named": true
+          },
+          {
+            "type": "range",
             "named": true
           },
           {
@@ -3150,6 +3194,10 @@
             "named": true
           },
           {
+            "type": "range",
+            "named": true
+          },
+          {
             "type": "return",
             "named": true
           },
@@ -3364,6 +3412,10 @@
             "named": true
           },
           {
+            "type": "range",
+            "named": true
+          },
+          {
             "type": "return",
             "named": true
           },
@@ -3527,6 +3579,10 @@
           },
           {
             "type": "paren",
+            "named": true
+          },
+          {
+            "type": "range",
             "named": true
           },
           {
@@ -3714,6 +3770,10 @@
           },
           {
             "type": "paren",
+            "named": true
+          },
+          {
+            "type": "range",
             "named": true
           },
           {
@@ -4161,6 +4221,10 @@
             "named": true
           },
           {
+            "type": "range",
+            "named": true
+          },
+          {
             "type": "return",
             "named": true
           },
@@ -4324,6 +4388,10 @@
           },
           {
             "type": "paren",
+            "named": true
+          },
+          {
+            "type": "range",
             "named": true
           },
           {
@@ -4506,6 +4574,10 @@
           },
           {
             "type": "paren",
+            "named": true
+          },
+          {
+            "type": "range",
             "named": true
           },
           {
@@ -4748,6 +4820,10 @@
           },
           {
             "type": "paren",
+            "named": true
+          },
+          {
+            "type": "range",
             "named": true
           },
           {
@@ -5240,6 +5316,10 @@
             "named": true
           },
           {
+            "type": "range",
+            "named": true
+          },
+          {
             "type": "return",
             "named": true
           },
@@ -5561,6 +5641,10 @@
           },
           {
             "type": "paren",
+            "named": true
+          },
+          {
+            "type": "range",
             "named": true
           },
           {
@@ -5905,6 +5989,10 @@
             "named": true
           },
           {
+            "type": "range",
+            "named": true
+          },
+          {
             "type": "return",
             "named": true
           },
@@ -6126,6 +6214,10 @@
           },
           {
             "type": "paren",
+            "named": true
+          },
+          {
+            "type": "range",
             "named": true
           },
           {
@@ -6475,6 +6567,10 @@
             "named": true
           },
           {
+            "type": "range",
+            "named": true
+          },
+          {
             "type": "return",
             "named": true
           },
@@ -6630,6 +6726,10 @@
           },
           {
             "type": "paren",
+            "named": true
+          },
+          {
+            "type": "range",
             "named": true
           },
           {
@@ -6794,6 +6894,10 @@
           },
           {
             "type": "paren",
+            "named": true
+          },
+          {
+            "type": "range",
             "named": true
           },
           {
@@ -7043,6 +7147,10 @@
             "named": true
           },
           {
+            "type": "range",
+            "named": true
+          },
+          {
             "type": "return",
             "named": true
           },
@@ -7257,6 +7365,10 @@
             "named": true
           },
           {
+            "type": "range",
+            "named": true
+          },
+          {
             "type": "return",
             "named": true
           },
@@ -7421,6 +7533,10 @@
             "named": true
           },
           {
+            "type": "range",
+            "named": true
+          },
+          {
             "type": "return",
             "named": true
           },
@@ -7576,6 +7692,10 @@
           },
           {
             "type": "paren",
+            "named": true
+          },
+          {
+            "type": "range",
             "named": true
           },
           {
@@ -7761,6 +7881,10 @@
             "named": true
           },
           {
+            "type": "range",
+            "named": true
+          },
+          {
             "type": "return",
             "named": true
           },
@@ -7925,6 +8049,10 @@
             "named": true
           },
           {
+            "type": "range",
+            "named": true
+          },
+          {
             "type": "return",
             "named": true
           },
@@ -8080,6 +8208,10 @@
           },
           {
             "type": "paren",
+            "named": true
+          },
+          {
+            "type": "range",
             "named": true
           },
           {
@@ -8246,6 +8378,10 @@
           },
           {
             "type": "paren",
+            "named": true
+          },
+          {
+            "type": "range",
             "named": true
           },
           {
@@ -8440,6 +8576,10 @@
           },
           {
             "type": "paren",
+            "named": true
+          },
+          {
+            "type": "range",
             "named": true
           },
           {
@@ -8663,6 +8803,10 @@
             "named": true
           },
           {
+            "type": "range",
+            "named": true
+          },
+          {
             "type": "return",
             "named": true
           },
@@ -8832,6 +8976,340 @@
           },
           {
             "type": "paren",
+            "named": true
+          },
+          {
+            "type": "range",
+            "named": true
+          },
+          {
+            "type": "return",
+            "named": true
+          },
+          {
+            "type": "str",
+            "named": true
+          },
+          {
+            "type": "true",
+            "named": true
+          },
+          {
+            "type": "try",
+            "named": true
+          },
+          {
+            "type": "tuple",
+            "named": true
+          },
+          {
+            "type": "unary",
+            "named": true
+          },
+          {
+            "type": "unit",
+            "named": true
+          },
+          {
+            "type": "unsafe",
+            "named": true
+          },
+          {
+            "type": "variant_name",
+            "named": true
+          },
+          {
+            "type": "while",
+            "named": true
+          },
+          {
+            "type": "wildcard",
+            "named": true
+          },
+          {
+            "type": "with",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
+    "type": "range",
+    "named": true,
+    "fields": {
+      "end": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "array",
+            "named": true
+          },
+          {
+            "type": "await",
+            "named": true
+          },
+          {
+            "type": "binary",
+            "named": true
+          },
+          {
+            "type": "block",
+            "named": true
+          },
+          {
+            "type": "bracket",
+            "named": true
+          },
+          {
+            "type": "break",
+            "named": true
+          },
+          {
+            "type": "call",
+            "named": true
+          },
+          {
+            "type": "char",
+            "named": true
+          },
+          {
+            "type": "closure",
+            "named": true
+          },
+          {
+            "type": "comptime",
+            "named": true
+          },
+          {
+            "type": "continue",
+            "named": true
+          },
+          {
+            "type": "dyn",
+            "named": true
+          },
+          {
+            "type": "fail",
+            "named": true
+          },
+          {
+            "type": "false",
+            "named": true
+          },
+          {
+            "type": "field",
+            "named": true
+          },
+          {
+            "type": "float",
+            "named": true
+          },
+          {
+            "type": "fn_type",
+            "named": true
+          },
+          {
+            "type": "for",
+            "named": true
+          },
+          {
+            "type": "if",
+            "named": true
+          },
+          {
+            "type": "int",
+            "named": true
+          },
+          {
+            "type": "is",
+            "named": true
+          },
+          {
+            "type": "loop",
+            "named": true
+          },
+          {
+            "type": "match",
+            "named": true
+          },
+          {
+            "type": "mut_bind",
+            "named": true
+          },
+          {
+            "type": "name",
+            "named": true
+          },
+          {
+            "type": "paren",
+            "named": true
+          },
+          {
+            "type": "range",
+            "named": true
+          },
+          {
+            "type": "return",
+            "named": true
+          },
+          {
+            "type": "str",
+            "named": true
+          },
+          {
+            "type": "true",
+            "named": true
+          },
+          {
+            "type": "try",
+            "named": true
+          },
+          {
+            "type": "tuple",
+            "named": true
+          },
+          {
+            "type": "unary",
+            "named": true
+          },
+          {
+            "type": "unit",
+            "named": true
+          },
+          {
+            "type": "unsafe",
+            "named": true
+          },
+          {
+            "type": "variant_name",
+            "named": true
+          },
+          {
+            "type": "while",
+            "named": true
+          },
+          {
+            "type": "wildcard",
+            "named": true
+          },
+          {
+            "type": "with",
+            "named": true
+          }
+        ]
+      },
+      "start": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "array",
+            "named": true
+          },
+          {
+            "type": "await",
+            "named": true
+          },
+          {
+            "type": "binary",
+            "named": true
+          },
+          {
+            "type": "block",
+            "named": true
+          },
+          {
+            "type": "bracket",
+            "named": true
+          },
+          {
+            "type": "break",
+            "named": true
+          },
+          {
+            "type": "call",
+            "named": true
+          },
+          {
+            "type": "char",
+            "named": true
+          },
+          {
+            "type": "closure",
+            "named": true
+          },
+          {
+            "type": "comptime",
+            "named": true
+          },
+          {
+            "type": "continue",
+            "named": true
+          },
+          {
+            "type": "dyn",
+            "named": true
+          },
+          {
+            "type": "fail",
+            "named": true
+          },
+          {
+            "type": "false",
+            "named": true
+          },
+          {
+            "type": "field",
+            "named": true
+          },
+          {
+            "type": "float",
+            "named": true
+          },
+          {
+            "type": "fn_type",
+            "named": true
+          },
+          {
+            "type": "for",
+            "named": true
+          },
+          {
+            "type": "if",
+            "named": true
+          },
+          {
+            "type": "int",
+            "named": true
+          },
+          {
+            "type": "is",
+            "named": true
+          },
+          {
+            "type": "loop",
+            "named": true
+          },
+          {
+            "type": "match",
+            "named": true
+          },
+          {
+            "type": "mut_bind",
+            "named": true
+          },
+          {
+            "type": "name",
+            "named": true
+          },
+          {
+            "type": "paren",
+            "named": true
+          },
+          {
+            "type": "range",
             "named": true
           },
           {
@@ -9009,6 +9487,10 @@
           },
           {
             "type": "paren",
+            "named": true
+          },
+          {
+            "type": "range",
             "named": true
           },
           {
@@ -9307,6 +9789,10 @@
             "named": true
           },
           {
+            "type": "range",
+            "named": true
+          },
+          {
             "type": "return",
             "named": true
           },
@@ -9478,6 +9964,10 @@
           },
           {
             "type": "paren",
+            "named": true
+          },
+          {
+            "type": "range",
             "named": true
           },
           {
@@ -9900,6 +10390,10 @@
             "named": true
           },
           {
+            "type": "range",
+            "named": true
+          },
+          {
             "type": "rest",
             "named": true
           },
@@ -10078,6 +10572,10 @@
             "named": true
           },
           {
+            "type": "range",
+            "named": true
+          },
+          {
             "type": "return",
             "named": true
           },
@@ -10233,6 +10731,10 @@
           },
           {
             "type": "paren",
+            "named": true
+          },
+          {
+            "type": "range",
             "named": true
           },
           {
@@ -10811,6 +11313,10 @@
             "named": true
           },
           {
+            "type": "range",
+            "named": true
+          },
+          {
             "type": "return",
             "named": true
           },
@@ -11051,6 +11557,10 @@
             "named": true
           },
           {
+            "type": "range",
+            "named": true
+          },
+          {
             "type": "return",
             "named": true
           },
@@ -11230,6 +11740,10 @@
             "named": true
           },
           {
+            "type": "range",
+            "named": true
+          },
+          {
             "type": "return",
             "named": true
           },
@@ -11385,6 +11899,10 @@
           },
           {
             "type": "paren",
+            "named": true
+          },
+          {
+            "type": "range",
             "named": true
           },
           {

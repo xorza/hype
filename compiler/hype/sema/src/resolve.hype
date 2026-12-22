@@ -487,7 +487,7 @@ impl Resolver {
     /// The first token of `kind` in `node`, which holds one: a word before a function's `fn`.
     pub fn token_of(self: &Self, node: NodeId, kind: TokenKind) -> TokenId {
         let ast = &self.program.asts[self.file]
-        for nth in ast.first_token(node).index()..ast.last_token(node).index() + 1 {
+        for nth in ast.first_token(node).index()..=ast.last_token(node).index() {
             if ast.tokens().get(TokenId.new(nth)).kind == kind {
                 return TokenId.new(nth)
             }

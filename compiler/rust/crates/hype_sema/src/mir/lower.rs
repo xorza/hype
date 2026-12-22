@@ -6,7 +6,7 @@ use core::ops::Range;
 
 use hype_collections::{SliceInterner, Table, index};
 use hype_source::FileId;
-use hype_syntax::{IntType, Mutability, NodeId};
+use hype_syntax::{IntType, Mutability, NodeId, RangeLimits};
 use hype_target::{Arch, Os, Target};
 
 use crate::hir::{
@@ -2478,11 +2478,15 @@ impl<'a> Lowerer<'a> {
                 self.check_step(base, step, self.hir.nodes[expr]);
                 self.part(base, step)
             }
-            Expr::Slice { base, start, end } => {
+            Expr::Slice {
+                base,
+                start,
+                end,
+                limits,
+            } => {
                 let base = self.place(base);
-                let (start, end) = (self.position(start), self.position(end));
-                let step = Projection::Range { start, end };
-                self.check_step(base, step, self.hir.nodes[expr]);
+                let [start, end] = [start, end].map(|end| end.map(|end| self.position(end)));
+                let step = self.range_of(base, start, end, limits, self.hir.nodes[expr]);
                 self.part(base, step)
             }
             _ => {
@@ -2501,31 +2505,97 @@ impl<'a> Lowerer<'a> {
         place.local
     }
 
+    /// The range of the array, the slice or the text `of` from `start` to `end`, one of which may
+    /// be left to `of`, checked as [`check_range`](Self::check_range) does.
+    fn range_of(
+        &mut self,
+        of: Place,
+        start: Option<LocalId>,
+        end: Option<LocalId>,
+        limits: RangeLimits,
+        node: NodeId,
+    ) -> Projection {
+        let len = self.len_of(of, node);
+        let end = match limits {
+            RangeLimits::HalfOpen => end,
+            RangeLimits::Closed => end.map(|last| self.after(last, len, node)),
+        };
+        self.check_range(of, start, end, len, node);
+        let start = start.unwrap_or_else(|| {
+            let zero = self.usize_const(0);
+            self.usize_local(Rvalue::Use(zero), node)
+        });
+        Projection::Range {
+            start,
+            end: end.unwrap_or(len),
+        }
+    }
+
+    /// The end of a range whose last position is `last`, which is checked to be one of the `len`
+    /// there are, so what is after it is a `usize`.
+    fn after(&mut self, last: LocalId, len: LocalId, node: NodeId) -> LocalId {
+        self.check(BinOp::Lt, last, len, PanicKind::RangeOutOfBounds, node);
+        let after = Rvalue::Binary {
+            op: BinOp::Add,
+            lhs: Operand::Copy(Place::whole(last)),
+            rhs: self.usize_const(1),
+        };
+        self.usize_local(after, node)
+    }
+
+    /// Checks a range of the array, the slice or the text `of`, of `len`, at the ends that are
+    /// given: the first of all and the end of all are inside it.
+    fn check_range(
+        &mut self,
+        of: Place,
+        start: Option<LocalId>,
+        end: Option<LocalId>,
+        len: LocalId,
+        node: NodeId,
+    ) {
+        let kind = PanicKind::RangeOutOfBounds;
+        if let Some(start) = start {
+            self.check(BinOp::Le, start, end.unwrap_or(len), kind, node);
+        }
+        if let Some(end) = end {
+            self.check(BinOp::Le, end, len, kind, node);
+        }
+        if self.is_text(of) {
+            for position in [start, end].into_iter().flatten() {
+                self.check_edge(of, position, len, node);
+            }
+        }
+    }
+
+    /// The number of values of the array or the slice `of`, or of the bytes of a text.
+    fn len_of(&mut self, of: Place, node: NodeId) -> LocalId {
+        self.note_read(of, node);
+        self.usize_local(Rvalue::Len(of), node)
+    }
+
+    /// A local of its own that holds `value`, a `usize`.
+    fn usize_local(&mut self, value: Rvalue, node: NodeId) -> LocalId {
+        let usize = self.interned(TyKind::Int(IntType::Usize));
+        let place = self.temp(usize, node);
+        self.push(place, value, node);
+        place.local
+    }
+
+    fn usize_const(&mut self, bits: u64) -> Operand {
+        let ty = IntType::Usize;
+        Operand::Const(self.program.values.intern(Value::Int { ty, bits }))
+    }
+
     /// Checks an index or a range, `step`, of the array or the slice `of`, written at `node`:
     /// the body goes on where its positions are inside `of`, and panics where they are not.
     fn check_step(&mut self, of: Place, step: Projection, node: NodeId) {
-        let usize = self.interned(TyKind::Int(IntType::Usize));
-        let len = self.temp(usize, node);
-        self.note_read(of, node);
-        self.push(len, Rvalue::Len(of), node);
+        let len = self.len_of(of, node);
         match step {
             Projection::Index(index) => {
-                self.check(
-                    BinOp::Lt,
-                    index,
-                    len.local,
-                    PanicKind::IndexOutOfBounds,
-                    node,
-                );
+                self.check(BinOp::Lt, index, len, PanicKind::IndexOutOfBounds, node);
             }
             Projection::Range { start, end } => {
-                self.check(BinOp::Le, start, end, PanicKind::RangeOutOfBounds, node);
-                self.check(BinOp::Le, end, len.local, PanicKind::RangeOutOfBounds, node);
-                if self.is_text(of) {
-                    for position in [start, end] {
-                        self.check_edge(of, position, len.local, node);
-                    }
-                }
+                self.check_range(of, Some(start), Some(end), len, node);
             }
             Projection::Field(_) | Projection::VariantField { .. } | Projection::Deref => {
                 unreachable!("only an index or a range is checked")

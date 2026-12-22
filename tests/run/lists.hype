@@ -52,12 +52,12 @@ fn main(heap: Heap)
     holds(&copied, &[7, 1, 9])
 
     let array = [4_i32, 5, 6, 5]
-    let values = &array[0..4]
+    let values = &array[..4]
     assert(values.first() == Some(&4))
     assert(values.last() == Some(&5))
     assert(values.position(&5) == Some(1))
     assert(values.position(&7) == None)
-    let none = &values[0..0]
+    let none = &values[..0]
     assert(none.first() == None)
     assert(none.last() == None)
     assert(!none.contains(&4))

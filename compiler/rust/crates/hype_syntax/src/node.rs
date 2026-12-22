@@ -204,11 +204,20 @@ tags! {
 }
 
 tags! {
+    /// Whether a range holds its end.
+    RangeLimits {
+        /// `a..b`
+        HalfOpen,
+        /// `a..=b`
+        Closed,
+    }
+}
+
+tags! {
     BinaryOp {
         Mul, Div, Rem, Add, Sub, Shl, Shr, BitAnd, BitXor, BitOr,
         Eq, Ne, Lt, Le, Gt, Ge,
         And, Or,
-        Range, RangeInclusive,
         Assign, AddAssign, SubAssign, MulAssign, DivAssign, RemAssign,
         BitAndAssign, BitOrAssign, BitXorAssign, ShlAssign, ShrAssign,
     }
@@ -457,6 +466,8 @@ nodes! {
     /// `dyn Shape + Send`: a trait's object, and the names after each `+` at its end.
     Dyn { ty: NodeId, marks: NodeList },
     Binary { op: BinaryOp, lhs: NodeId, rhs: NodeId },
+    /// `start..end` or `start..=end`. In the brackets of an index either end may be left out.
+    Range { start: Option<NodeId>, end: Option<NodeId>, limits: RangeLimits },
     /// `value else otherwise`
     Else { value: NodeId, otherwise: NodeId },
     /// `value catch name { … }`, with no `name` where it is `_`, which drops the error.

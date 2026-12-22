@@ -122,9 +122,7 @@ pub fn reach_instances(
                             // takes as the first word of the reference to the `dyn`.
                             let params = Vec.from_slice(
                                 program.heap,
-                                &program.ty_lists.get(signature.params)[
-                                    1..program.ty_lists.get(signature.params).len(),
-                                ],
+                                &program.ty_lists.get(signature.params)[1..],
                             )
                             let params = program.ty_lists.intern(params.as_slice())
                             let params = subst_tys(program, params, *args)

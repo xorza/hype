@@ -28,7 +28,7 @@ use std.marker.Copy
 use std.mem.replace
 use std.panic.{assert, panic}
 use std.vec.Vec
-use syntax.node.{Mutability, NodeId}
+use syntax.node.{Mutability, NodeId, RangeLimits}
 use syntax.number_type.{IntType, U8}
 use target.platform.Target
 use value.Value
@@ -124,7 +124,7 @@ impl Lowered {
     ) {
         let projection = self.mir.projection(place)
         mut ty = self.mir.locals[place.local].ty
-        for depth in 0..projection.len() + 1 {
+        for depth in 0..=projection.len() {
             if depth == projection.len() && !is_whole {
                 return
             }
@@ -801,9 +801,7 @@ impl Lowerer {
                         self.panic(heap, message, expr, dest, next)
                         self.enter(next)
                     } else if intrinsic == Some(Intrinsic.Write) {
-                        let items = &self.operand_stack.as_slice()[
-                            mark..self.operand_stack.as_slice().len(),
-                        ]
+                        let items = &self.operand_stack.as_slice()[mark..]
                         if items.len() != 2 {
                             panic("`write` takes a pointer and a value")
                         }
@@ -839,9 +837,7 @@ impl Lowerer {
                     0 => callee,
                     _ => args[nth - 1],
                 })
-                let args = self.operands.intern(
-                    &self.operand_stack.as_slice()[mark..self.operand_stack.len()],
-                )
+                let args = self.operands.intern(&self.operand_stack.as_slice()[mark..])
                 self.operand_stack.truncate(mark)
                 let dest = self.place_of(dest, expr)
                 let next = self.block()
@@ -866,9 +862,7 @@ impl Lowerer {
                 // An array nothing takes is made too: what is moved into it has left its
                 // place.
                 let place = self.place_of(dest, expr)
-                let fields = self.operands.intern(
-                    &self.operand_stack.as_slice()[mark..self.operand_stack.len()],
-                )
+                let fields = self.operands.intern(&self.operand_stack.as_slice()[mark..])
                 self.operand_stack.truncate(mark)
                 // An assignment makes it in a local of its own, so no value reads the place
                 // the values before it are in by then.
@@ -1275,9 +1269,7 @@ impl Lowerer {
         dest: Place,
         node: NodeId,
     ) {
-        let operands = self.operands.intern(
-            &self.operand_stack.as_slice()[mark..self.operand_stack.len()],
-        )
+        let operands = self.operands.intern(&self.operand_stack.as_slice()[mark..])
         self.operand_stack.truncate(mark)
         let next = self.block()
         let call = Terminator.Call(callee: Callee.Item(def:, args:), args: operands, dest:, next:)
@@ -1474,7 +1466,7 @@ impl Lowerer {
             let of = self.behind(self.operand_stack[mark], self.hir.nodes[call])
             return Rvalue.Len(of)
         }
-        let args = &self.operand_stack.as_slice()[mark..self.operand_stack.len()]
+        let args = &self.operand_stack.as_slice()[mark..]
         match intrinsic {
             .SizeOf | .AlignOf | .SizeOfValue | .AlignOfValue => {
                 let ty = ty_arg(self.program.args.get(generics)[0])
@@ -1571,9 +1563,7 @@ impl Lowerer {
             let read = self.read(value, ty)
             self.operand_stack.push(read)
         }
-        let fields = self.operands.intern(
-            &self.operand_stack.as_slice()[mark..self.operand_stack.len()],
-        )
+        let fields = self.operands.intern(&self.operand_stack.as_slice()[mark..])
         self.operand_stack.truncate(mark)
         Rvalue.Aggregate(ty:, fields:)
     }
@@ -1597,9 +1587,7 @@ impl Lowerer {
             let operand = self.operand_stack[mark + nth]
             self.operand_stack[declared] = operand
         }
-        let fields = self.operands.intern(
-            &self.operand_stack.as_slice()[mark + inits.len()..self.operand_stack.len()],
-        )
+        let fields = self.operands.intern(&self.operand_stack.as_slice()[mark + inits.len()..])
         self.operand_stack.truncate(mark)
         let ty = self.ty(expr)
         // An assignment makes it in a local of its own, so no field reads the place the
@@ -1682,9 +1670,9 @@ impl Lowerer {
                 subject.place = moved
             }
             subjects.push(subject)
-            let after = &scrutinees[nth + 1..scrutinees.len()]
+            let after = &scrutinees[nth + 1..]
             if !after.iter().all(|next| self.is_path(*next)) {
-                self.hold(&subjects.as_slice()[nth..subjects.len()], &mut held)
+                self.hold(&subjects.as_slice()[nth..], &mut held)
             }
         }
         self.release(held.as_slice())
@@ -2409,12 +2397,17 @@ impl Lowerer {
                 self.check_step(base, step, self.hir.nodes[expr])
                 self.part(base, step)
             },
-            .Slice(base:, start:, end:) => {
+            .Slice(base:, start:, end:, limits:) => {
                 let base = self.place(heap, base)
-                let start = self.position(heap, start)
-                let end = self.position(heap, end)
-                let step = Projection.Range(start:, end:)
-                self.check_step(base, step, self.hir.nodes[expr])
+                let start = match start {
+                    Some(start) => Some(self.position(heap, start)),
+                    None => None,
+                }
+                let end = match end {
+                    Some(end) => Some(self.position(heap, end)),
+                    None => None,
+                }
+                let step = self.range_of(base, start, end, limits, self.hir.nodes[expr])
                 self.part(base, step)
             },
             _ => {
@@ -2433,27 +2426,89 @@ impl Lowerer {
         place.local
     }
 
+    /// The range of the array, the slice or the text `of` from `start` to `end`, one of which may
+    /// be left to `of`, checked as [`check_range`](Self::check_range) does.
+    fn range_of(
+        self: &mut Self,
+        of: Place,
+        start: Option[Id[Local]],
+        end: Option[Id[Local]],
+        limits: RangeLimits,
+        node: NodeId,
+    ) -> Projection {
+        let len = self.len_of(of, node)
+        let end = match limits, end {
+            .Closed, Some(last) => Some(self.after(last, len, node)),
+            _, _ => end,
+        }
+        self.check_range(of, start, end, len, node)
+        let start = start else {
+            let zero = self.usize_const(0)
+            self.usize_local(Rvalue.Use(zero), node)
+        }
+        Projection.Range(start:, end: end else len)
+    }
+
+    /// The end of a range whose last position is `last`, which is checked to be one of the `len`
+    /// there are, so what is after it is a `usize`.
+    fn after(self: &mut Self, last: Id[Local], len: Id[Local], node: NodeId) -> Id[Local] {
+        self.check(BinOp.Lt, last, len, PanicKind.RangeOutOfBounds, node)
+        let lhs = Operand.Copy(Place.whole(last))
+        let one = self.usize_const(1)
+        self.usize_local(Rvalue.Binary(op: BinOp.Add, lhs:, rhs: one), node)
+    }
+
+    /// Checks a range of the array, the slice or the text `of`, of `len`, at the ends that are
+    /// given: the first of all and the end of all are inside it.
+    fn check_range(
+        self: &mut Self,
+        of: Place,
+        start: Option[Id[Local]],
+        end: Option[Id[Local]],
+        len: Id[Local],
+        node: NodeId,
+    ) {
+        let kind = PanicKind.RangeOutOfBounds
+        if start is Some(start) {
+            self.check(BinOp.Le, start, end else len, kind, node)
+        }
+        if end is Some(end) {
+            self.check(BinOp.Le, end, len, kind, node)
+        }
+        if self.is_text(of) {
+            if start is Some(start) {
+                self.check_edge(of, start, len, node)
+            }
+            if end is Some(end) {
+                self.check_edge(of, end, len, node)
+            }
+        }
+    }
+
+    /// The number of values of the array or the slice `of`, or of the bytes of a text.
+    fn len_of(self: &mut Self, of: Place, node: NodeId) -> Id[Local] {
+        self.note_read(of, node)
+        self.usize_local(Rvalue.Len(of), node)
+    }
+
+    /// A local of its own that holds `value`, a `usize`.
+    fn usize_local(self: &mut Self, value: Rvalue, node: NodeId) -> Id[Local] {
+        let place = self.temp(self.interned(TyKind.Int(IntType.Usize)), node)
+        self.push(place, value, node)
+        place.local
+    }
+
+    fn usize_const(self: &mut Self, bits: u64) -> Operand {
+        Operand.Const(self.program.values.intern(Value.Int(ty: IntType.Usize, bits:)))
+    }
+
     /// Checks an index or a range, `step`, of the array or the slice `of`, written at `node`:
     /// the body goes on where its positions are inside `of`, and panics where they are not.
     fn check_step(self: &mut Self, of: Place, step: Projection, node: NodeId) {
-        let usize_ty = self.interned(TyKind.Int(IntType.Usize))
-        let len = self.temp(usize_ty, node)
-        self.note_read(of, node)
-        self.push(len, Rvalue.Len(of), node)
+        let len = self.len_of(of, node)
         match step {
-            .Index(index) => {
-                self.check(BinOp.Lt, index, len.local, PanicKind.IndexOutOfBounds, node)
-            },
-            .Range(start:, end:) => {
-                self.check(BinOp.Le, start, end, PanicKind.RangeOutOfBounds, node)
-                self.check(BinOp.Le, end, len.local, PanicKind.RangeOutOfBounds, node)
-                if self.is_text(of) {
-                    let listed7 = [start, end]
-                    for position in &listed7 {
-                        self.check_edge(of, *position, len.local, node)
-                    }
-                }
-            },
+            .Index(index) => self.check(BinOp.Lt, index, len, PanicKind.IndexOutOfBounds, node),
+            .Range(start:, end:) => self.check_range(of, Some(start), Some(end), len, node),
             .Field(..) | .VariantField(..) | .Deref => {
                 panic("only an index or a range is checked")
             },
@@ -2527,7 +2582,7 @@ impl Lowerer {
                 continue
             }
             self.projection.clear()
-            self.projection.push_all(&self.projections.get(place.projection)[0..nth])
+            self.projection.push_all(&self.projections.get(place.projection)[..nth])
             let of = Place(
                 local: place.local,
                 projection: self.projections.intern(self.projection.as_slice()),

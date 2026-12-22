@@ -40,7 +40,7 @@ pub fn digest(heap: Heap, message: &[u8], out: &mut Vec[u8]) {
     }
     // The message ends with a one bit, zeros, and its length in bits as 8 bytes, which
     // fill the last block, or a block more where the rest leaves them no room.
-    let rest = &message[at..message.len()]
+    let rest = &message[at..]
     let tail_len = if rest.len() < BLOCK_LEN - 8 { BLOCK_LEN } else { 2 * BLOCK_LEN }
     mut tail = Vec.from_slice(heap, rest)
     tail.push(0x80)

@@ -318,7 +318,7 @@ impl Regions {
         for constraint in &self.constraints {
             starts[constraint.short.index() + 1] += 1
         }
-        for slot in 1..region_count + 1 {
+        for slot in 1..=region_count {
             let before = starts[slot - 1]
             starts[slot] += before
         }
@@ -371,7 +371,7 @@ impl Regions {
         // each local once.
         let round_count = block_count * local_count + 1
         mut is_done = false
-        for _ in 0..round_count + 1 {
+        for _ in 0..=round_count {
             mut is_changed = false
             for back in 0..mir.blocks.len() {
                 let each = mir.blocks.len() - 1 - back
@@ -379,7 +379,7 @@ impl Regions {
                 Regions.live_out(mir, block, entry.as_slice(), &mut state)
                 // Its end, then its statements, the last first.
                 let last = mir.blocks[block].statements.len()
-                for back in 0..last + 1 {
+                for back in 0..=last {
                     let at = Point(block:, statement: last - back)
                     Regions.transfer(mir, at, destroying, &mut state)
                 }
@@ -397,7 +397,7 @@ impl Regions {
         for block in mir.blocks.ids() {
             Regions.live_out(mir, block, entry.as_slice(), &mut state)
             let last = mir.blocks[block].statements.len()
-            for back in 0..last + 1 {
+            for back in 0..=last {
                 let at = Point(block:, statement: last - back)
                 Regions.transfer(mir, at, destroying, &mut state)
                 let element = points.element(at)

@@ -6,6 +6,9 @@ fn operators() {
     a+=1
     a = b..c+1
     a = b ..= c
+    a = b [ c .. ]
+    a = b[ .. c ] [ ..= d+1 ]
+    a = b[c ..= d , ]
     a = (b+c)*d
     let e = first_term_of_the_sum * second_factor + second_term_of_the_sum - third_term_of_the_sum + last
     let f = first_condition(of_it) && second_condition(of_it) || third_condition(of_it) && fourth_condition(x)

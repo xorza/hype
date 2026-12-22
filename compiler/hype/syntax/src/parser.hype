@@ -301,7 +301,7 @@ impl Parser {
 
     /// The list of the nodes kept since `mark`.
     pub fn list_finish(self: &mut Self, mark: usize) -> NodeList {
-        let list = self.ast.push_list(&self.scratch.as_slice()[mark..self.scratch.len()])
+        let list = self.ast.push_list(&self.scratch.as_slice()[mark..])
         self.scratch.truncate(mark)
         list
     }

@@ -29,8 +29,6 @@ const POWER = {
 };
 
 const BINARY_OPS = [
-  ["..", POWER.RANGE],
-  ["..=", POWER.RANGE],
   ["||", POWER.OR],
   ["&&", POWER.AND],
   ["==", POWER.COMPARISON],
@@ -424,7 +422,7 @@ module.exports = grammar({
     _handled: ($) => choice($._operand, $.else, $.catch),
 
     // `Parser::ty` and `Parser::head`: no assignment, no `else` and no `catch`.
-    _operand: ($) => choice($.binary, $.is, $._prefixed),
+    _operand: ($) => choice($.binary, $.range, $.is, $._prefixed),
 
     _prefixed: ($) => choice($.unary, $.dyn, $._postfix),
 
@@ -501,6 +499,21 @@ module.exports = grammar({
         ),
       ),
 
+    range: ($) =>
+      prec.left(
+        POWER.RANGE,
+        seq(field("start", $._operand), choice("..", "..="), field("end", $._operand)),
+      ),
+
+    // `Parser::index_argument`: an end of a range in the brackets of an index may be left out.
+    _index_argument: ($) => choice($._expression, alias($._open_range, $.range)),
+
+    _open_range: ($) =>
+      choice(
+        prec.left(POWER.RANGE, seq(choice("..", "..="), field("end", $._operand))),
+        prec.left(POWER.RANGE, seq(field("start", $._operand), "..")),
+      ),
+
     is: ($) =>
       prec.left(
         POWER.COMPARISON,
@@ -539,7 +552,7 @@ module.exports = grammar({
     bracket: ($) =>
       prec(
         POWER.POSTFIX,
-        seq(field("base", $._postfix), "[", commaList(field("args", $._expression)), "]"),
+        seq(field("base", $._postfix), "[", commaList(field("args", $._index_argument)), "]"),
       ),
 
     field: ($) =>

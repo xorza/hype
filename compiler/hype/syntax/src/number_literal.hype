@@ -35,9 +35,9 @@ impl NumberLiteral {
             NumberLiteral(
                 base: number.base,
                 // The underscore before a suffix is the suffix's.
-                digits: if digits.ends_with("_") { &digits[0..digits.len() - 1] } else { digits },
+                digits: if digits.ends_with("_") { &digits[..digits.len() - 1] } else { digits },
                 has_point_or_exponent: number.kind == TokenKind.Float,
-                suffix: NumberType.from_name(&text[number.digits.end..text.len()]),
+                suffix: NumberType.from_name(&text[number.digits.end..]),
             ),
         )
     }

@@ -1,5 +1,7 @@
 use crate::error::{Expected, SyntaxErrorKind};
-use crate::node::{Asyncness, BinaryOp, Capture, Node, NodeId, NodeList, UnaryOp, Visibility};
+use crate::node::{
+    Asyncness, BinaryOp, Capture, Node, NodeId, NodeList, RangeLimits, UnaryOp, Visibility,
+};
 use crate::parser::{Body, Marks, Parser, UsesOf};
 use crate::token::TokenKind as T;
 
@@ -63,8 +65,6 @@ impl Power {
             T::GtEq => (B::Ge, Self::Comparison),
             T::AmpAmp => (B::And, Self::And),
             T::PipePipe => (B::Or, Self::Or),
-            T::DotDot => (B::Range, Self::Range),
-            T::DotDotEq => (B::RangeInclusive, Self::Range),
             T::Eq => (B::Assign, Self::Assignment),
             T::PlusEq => (B::AddAssign, Self::Assignment),
             T::MinusEq => (B::SubAssign, Self::Assignment),
@@ -187,6 +187,23 @@ impl Parser<'_> {
                 lhs = self.finish(start, node);
                 continue;
             }
+            if let Some(limits) = Self::range_limits(kind) {
+                // An index reads `a..`, which has no end, itself.
+                if min > Power::Range || self.ends_open_range() {
+                    break;
+                }
+                self.bump();
+                let end = self.binary(Power::Range.tighter());
+                lhs = self.finish(
+                    start,
+                    Node::Range {
+                        start: Some(lhs),
+                        end: Some(end),
+                        limits,
+                    },
+                );
+                continue;
+            }
             if kind == T::KwIs {
                 if min > Power::Comparison {
                     break;
@@ -223,6 +240,49 @@ impl Parser<'_> {
             }
         }
         lhs
+    }
+
+    const fn range_limits(kind: T) -> Option<RangeLimits> {
+        match kind {
+            T::DotDot => Some(RangeLimits::HalfOpen),
+            T::DotDotEq => Some(RangeLimits::Closed),
+            _ => None,
+        }
+    }
+
+    fn ends_open_range(&self) -> bool {
+        self.at(T::DotDot) && self.nth(1) == T::RBracket
+    }
+
+    /// What stands in the brackets after an expression. A range there may leave an end out:
+    /// `a..`, `..b` or `..=b`.
+    fn index_argument(&mut self) -> NodeId {
+        let start = self.pos;
+        if let Some(limits) = Self::range_limits(self.kind()) {
+            self.bump();
+            let end = Some(self.binary(Power::Range.tighter()));
+            return self.finish(
+                start,
+                Node::Range {
+                    start: None,
+                    end,
+                    limits,
+                },
+            );
+        }
+        let value = self.expression();
+        if !self.ends_open_range() {
+            return value;
+        }
+        self.bump();
+        self.finish(
+            start,
+            Node::Range {
+                start: Some(value),
+                end: None,
+                limits: RangeLimits::HalfOpen,
+            },
+        )
     }
 
     /// Reports a comparison that stands right after another.
@@ -282,7 +342,7 @@ impl Parser<'_> {
                 }
                 T::LBracket => {
                     self.bump();
-                    let args = self.comma_list(T::RBracket, Self::expression);
+                    let args = self.comma_list(T::RBracket, Self::index_argument);
                     Node::Bracket { base: node, args }
                 }
                 T::Dot => {

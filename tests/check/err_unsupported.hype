@@ -10,7 +10,6 @@ fn main() {
     let e = *mut a
     let f = dyn a
     let h = |x| x
-    let p = 1_i32..=2
     let s = a.move()
     with Clock = a { }
     await main()

@@ -70,7 +70,7 @@ pub fn field_slot(program: &Program, ty: Id[TyKind], field: usize) -> Slot {
     let fields = program.tuples.get(fields)
     mut whole = EMPTY
     mut start = 0_u64
-    for each in &fields[0..field + 1] {
+    for each in &fields[..=field] {
         let of_field = layout(program, each.ty)
         let of_field = of_field else { panic("a tuple of a checked body has its layout") }
         let (layout: extended, offset:) = whole.extend(of_field) else {
@@ -197,7 +197,7 @@ fn prepare_ty(program: &mut Program, ty: Id[TyKind], def: Id[Def], errors: usize
     if !is_concrete(program, ty) || layout(program, ty).is_some() || has_reported(program, ty) {
         return
     }
-    let said = &program.errors.as_slice()[errors..program.errors.len()]
+    let said = &program.errors.as_slice()[errors..]
     let is_said = said.iter().any(|error| match *error {
         .ValueTooLarge(ty: found, ..) => found == ty,
         _ => false,

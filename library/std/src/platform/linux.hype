@@ -178,7 +178,7 @@ pub fn real_path(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {
         link.as_mut_slice()[14 + digits - 1 - nth] = u8.from(0x30 + left % 10)
         left /= 10
     }
-    let link = unsafe { Str.from_bytes_unchecked(&link.as_slice()[0..14 + digits]) }
+    let link = unsafe { Str.from_bytes_unchecked(&link.as_slice()[..14 + digits]) }
     mut buffer = new_buffer()
     let start = buffer.as_mut_slice().as_mut_ptr().address()
     let len = at_path(READLINKAT, link, start, SIZE, 0)?
@@ -186,7 +186,7 @@ pub fn real_path(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {
     if len == SIZE {
         fail IoError.InvalidPath
     }
-    give(&buffer.as_slice()[0..len])
+    give(&buffer.as_slice()[..len])
     Ok(())
 }
 

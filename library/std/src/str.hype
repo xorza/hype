@@ -81,7 +81,7 @@ impl Str {
         if !self.as_bytes().starts_with(start.as_bytes()) {
             return None
         }
-        Some(&self[start.len()..self.len()])
+        Some(&self[start.len()..])
     }
 
     /// What stands before `end`, or `None` where the text does not end with it.
@@ -94,7 +94,7 @@ impl Str {
         if !self.as_bytes().ends_with(end.as_bytes()) {
             return None
         }
-        Some(&self[0..self.len() - end.len()])
+        Some(&self[..self.len() - end.len()])
     }
 
     /// The parts `separator` parts it into, one more than there are of it: `""` has one. An empty
@@ -118,9 +118,7 @@ impl Str {
 
     fn around(self: &Self, separator: &Str) -> Option[(before: &Str, after: &Str)] {
         match pattern.find(self.as_bytes(), separator.as_bytes()) {
-            Some(at) => Some(
-                (before: &self[0..at], after: &self[at + separator.len()..self.len()]),
-            ),
+            Some(at) => Some((before: &self[..at], after: &self[at + separator.len()..])),
             None => None,
         }
     }
@@ -158,7 +156,7 @@ impl Str {
 
     fn trim_start_where(self: &Self, holds: &fn(char) -> bool) -> &Str {
         let start = self.find_where(|c| !holds(c)) else self.len()
-        &self[start..self.len()]
+        &self[start..]
     }
 
     fn trim_end_where(self: &Self, holds: &fn(char) -> bool) -> &Str {
@@ -171,7 +169,7 @@ impl Str {
             }
             end = chars.as_str().len()
         }
-        &self[0..end]
+        &self[..end]
     }
 }
 

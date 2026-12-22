@@ -158,6 +158,15 @@ pub fn expression(f: &mut Formatter, id: NodeId, place: Place) -> Option[Mark] {
             write_marks(f, marks)
         },
         .Binary(op:, lhs:, rhs:) => return binary(f, id, op, lhs, rhs),
+        .Range(start:, end:, ..) => {
+            if start is Some(start) {
+                value(f, start)
+            }
+            f.take_any()
+            if end is Some(end) {
+                return expression(f, end, Place.Value)
+            }
+        },
         .Is(..) => return write_terms(f, id, TermIndent.One),
         .Else(value: given, otherwise:) => {
             value(f, given)
@@ -325,14 +334,7 @@ fn beside(
 /// The expression before the `{` of a construct.
 fn head(f: &mut Formatter, id: NodeId) {
     match f.node(id) {
-        .Is(..) => { write_terms(f, id, TermIndent.Two).drop() },
-        .Binary(op:, ..) => {
-            if level(op) == Level.Range {
-                value(f, id)
-            } else {
-                write_terms(f, id, TermIndent.Two).drop()
-            }
-        },
+        .Is(..) | .Binary(..) => write_terms(f, id, TermIndent.Two).drop(),
         _ => value(f, id),
     }
 }
@@ -458,11 +460,6 @@ fn binary(f: &mut Formatter, id: NodeId, op: BinaryOp, lhs: NodeId, rhs: NodeId)
             value(f, lhs)
             f.space()
             assigned(f, f.kind(), rhs)
-        },
-        .Range => {
-            value(f, lhs)
-            f.take_any()
-            expression(f, rhs, Place.Value)
         },
         _ => write_terms(f, id, TermIndent.One),
     }
@@ -670,7 +667,7 @@ fn piece(f: &mut Formatter, piece: NodeId) {
 
 /// The operators that make one chain.
 @derive(Copy, Eq)
-enum Level { Product, Sum, Shift, BitAnd, BitXor, BitOr, Comparison, And, Or, Range, Assignment }
+enum Level { Product, Sum, Shift, BitAnd, BitXor, BitOr, Comparison, And, Or, Assignment }
 
 fn level(op: BinaryOp) -> Level {
     match op {
@@ -683,7 +680,6 @@ fn level(op: BinaryOp) -> Level {
         .Eq | .Ne | .Lt | .Le | .Gt | .Ge => Level.Comparison,
         .And => Level.And,
         .Or => Level.Or,
-        .Range | .RangeInclusive => Level.Range,
         _ => Level.Assignment,
     }
 }

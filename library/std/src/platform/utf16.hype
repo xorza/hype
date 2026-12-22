@@ -146,7 +146,7 @@ fn a_text_goes_to_units_and_back() {
     }
     assert(units.next().is_none())
     writer.end()
-    assert(&bytes[0..10] == text.as_bytes())
+    assert(&bytes[..10] == text.as_bytes())
 }
 
 @test

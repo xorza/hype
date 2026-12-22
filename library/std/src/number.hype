@@ -54,7 +54,7 @@ fn digits_from(text: &Str, start: usize, base: u32) -> Result[u64, ParseError] {
     mut value = 0_u64
     mut fits = true
     mut at = start
-    for c in (&text[start..text.len()]).chars() {
+    for c in (&text[start..]).chars() {
         let digit = u64.from(c.digit(base) else { fail ParseError.NotANumber(at) })
         // The rest may still be no digits.
         if fits && value <= (max - digit) / base_wide {

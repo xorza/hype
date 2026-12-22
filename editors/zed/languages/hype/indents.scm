@@ -2,6 +2,7 @@
   (field)
   (call)
   (binary)
+  (range)
   (let)
   (comptime_let)
 ] @indent

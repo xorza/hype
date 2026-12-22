@@ -608,7 +608,7 @@ pub fn instance_of(
         _ => { return Called.Instance(Instance(def:, args:)) },
     }
     let count = program.generics[trait_def].len()
-    let trait_args: Vec[Arg] = Vec.from_slice(program.heap, &program.args.get(args)[0..count])
+    let trait_args: Vec[Arg] = Vec.from_slice(program.heap, &program.args.get(args)[..count])
     let trait_args = program.args.intern(trait_args.as_slice())
     let goal = TraitRef(def: trait_def, args: trait_args)
     let found = solve(program, goal, Run.new(0, 0))
@@ -636,7 +636,7 @@ pub fn instance_of(
         Called.Instance(match program.impl_items.get(&ImplItemKey(block:, name:)) {
             Some(written) => {
                 mut all = Vec.from_slice(program.heap, program.args.get(impl_args))
-                all.push_all(&program.args.get(args)[count..program.args.get(args).len()])
+                all.push_all(&program.args.get(args)[count..])
                 Instance(def: *written, args: program.args.intern(all.as_slice()))
             },
             None => Instance(def:, args:),
@@ -955,7 +955,7 @@ fn hole(program: &Program, arg: Arg) -> Option[usize] {
 
 /// An argument, or what its hole is bound to, followed to the end.
 fn bound_hole(program: &Program, mut arg: Sided, holes: &mut Holes) -> Sided {
-    for _ in 0..SOLVE_DEPTH_MAX + 1 {
+    for _ in 0..=SOLVE_DEPTH_MAX {
         let index = hole(program, arg.arg) else { return arg }
         match holes.of(arg.side)[index] {
             Some(bound) => arg = bound,

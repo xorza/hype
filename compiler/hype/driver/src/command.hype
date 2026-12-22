@@ -159,7 +159,7 @@ pub fn parse(args: &[&Str]) -> Result[Command, UsageError] {
     if args.is_empty() {
         fail UsageError.NoCommand
     }
-    let rest = &args[1..args.len()]
+    let rest = &args[1..]
     match args[0] {
         "check" => {
             let given = arguments(rest, Kind.Check)?
@@ -209,7 +209,7 @@ pub fn parse(args: &[&Str]) -> Result[Command, UsageError] {
         "syntax" => {
             let is_manifest = !rest.is_empty() && rest[0] == "--manifest"
             let first = if is_manifest { 1_usize } else { 0 }
-            Ok(Command.Syntax(files: &rest[first..rest.len()], is_manifest:))
+            Ok(Command.Syntax(files: &rest[first..], is_manifest:))
         },
         name => fail UsageError.UnknownCommand(name),
     }
@@ -244,14 +244,14 @@ fn arguments(args: &[&Str], of: Kind) -> Result[Arguments, UsageError] {
         is_input: false,
         only: None,
         jobs: None,
-        args: &args[args.len()..args.len()],
+        args: &args[args.len()..],
     )
     mut at = 0_usize
     while at < args.len() {
         let argument = args[at]
         at += 1
         if of == Kind.Run && argument == "--" {
-            given.args = &args[at..args.len()]
+            given.args = &args[at..]
             break
         }
         if !argument.starts_with('-') {

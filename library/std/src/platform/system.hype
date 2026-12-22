@@ -238,7 +238,7 @@ pub fn read_input(into: &mut [u8]) -> Result[usize, IoError] {
 pub fn write(file: i32, bytes: &[u8]) -> Result[(), IoError] {
     mut written = 0_usize
     while written < bytes.len() {
-        let rest = &bytes[written..bytes.len()]
+        let rest = &bytes[written..]
         let count = comptime if target().os == Os.Windows {
             windows.write(file, rest)?
         } else if target().os == Os.Macos {

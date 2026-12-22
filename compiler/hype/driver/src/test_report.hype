@@ -45,8 +45,8 @@ impl Tail {
             }
             let room = KEPT_MAX - self.parts[self.last].len()
             let count = if rest.len() < room { rest.len() } else { room }
-            self.parts[self.last].push_all(&rest[0..count])
-            rest = &rest[count..rest.len()]
+            self.parts[self.last].push_all(&rest[..count])
+            rest = &rest[count..]
         }
     }
 
@@ -57,7 +57,7 @@ impl Tail {
         // Of the older those that the newer leave room for.
         let len = older.len() + newer.len()
         let excess = if len > KEPT_MAX { len - KEPT_MAX } else { 0 }
-        mut kept = Vec.from_slice(heap, &older.as_slice()[excess..older.len()])
+        mut kept = Vec.from_slice(heap, &older.as_slice()[excess..])
         kept.push_all(newer.as_slice())
         if self.dropped + excess > 0 {
             out.append("    ... ${self.dropped + excess} bytes before\n")
@@ -249,7 +249,7 @@ fn a_summary_counts_the_tests(heap: Heap) {
         (count: 2, left_out: 3, summary: "\n2 tests passed, 3 not run\n"),
     ]
     for case in &cases {
-        mut report = report_of(heap, &["a", "b"][0..case.count], case.left_out)
+        mut report = report_of(heap, &["a", "b"][..case.count], case.left_out)
         for at in 0..case.count {
             report.ended(at, passed(heap)).drop()
         }

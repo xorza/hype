@@ -257,7 +257,7 @@ fn is_runtime_typed(
         return false
     }
     let state = params[0]
-    let rest = &params[1..params.len()]
+    let rest = &params[1..]
     let is_state = match program.types[state] {
         .Ptr(mutability: .Mutable, pointee:) => match program.types[pointee] {
             .Adt(def:, args:) => program.defs[def].kind == DefKind.Struct && args == NO_ARGS,

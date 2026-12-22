@@ -225,7 +225,7 @@ impl Line {
         mut backslashes = 0_usize
         for unit in Units.new(arg.as_bytes()) {
             if unit == QUOTE {
-                for _ in 0..backslashes + 1 {
+                for _ in 0..=backslashes {
                     self.push(BACKSLASH)
                 }
             }

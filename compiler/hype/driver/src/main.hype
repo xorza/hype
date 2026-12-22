@@ -49,7 +49,7 @@ fn main(heap: Heap) -> u8
             return NO_COMMAND
         },
     }
-    match command.parse(&args[1..args.len()]) {
+    match command.parse(&args[1..]) {
         Ok(.Check(package:, target:, dump:)) => {
             check(heap, package, target else host(heap), dump)
         },

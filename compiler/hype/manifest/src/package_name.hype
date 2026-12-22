@@ -38,7 +38,7 @@ impl PackageName {
     /// The package's part, which names its executable.
     pub fn package(self: &Self) -> &Str {
         let text = self.text.as_str()
-        &text[self.package_start..text.len()]
+        &text[self.package_start..]
     }
 }
 

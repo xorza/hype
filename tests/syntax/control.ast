@@ -101,9 +101,9 @@ File
                   rhs: Int 100
           For
             pattern: Name i
-            iterable: Binary op=Range
-              lhs: Int 0
-              rhs: Int 10_usize
+            iterable: Range limits=HalfOpen
+              start: Int 0
+              end: Int 10_usize
             body: Block
               statements:
                 Call

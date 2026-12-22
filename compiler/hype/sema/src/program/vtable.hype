@@ -165,7 +165,7 @@ pub fn dyn_why(
     } else if is_self(program, params[0]) {
         None
     } else {
-        mut others = params[1..params.len()].iter()
+        mut others = params[1..].iter()
         (others.any(|ty| names_self(program, *ty)) || names_self(program, signature.ret)).then(
             || DynWhy.SelfType,
         )

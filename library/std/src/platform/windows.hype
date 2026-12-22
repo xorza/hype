@@ -277,7 +277,7 @@ pub fn real_path(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {
     let real = unsafe { slice.from_parts(units, usize.from(len)) }
     // `\\?\C:\a`, where `C:\a` says the same.
     let has_drive = real.len() > 5 && real[5] == 0x3a
-    give_bytes(if has_drive { &real[4..real.len()] } else { real }, give)
+    give_bytes(if has_drive { &real[4..] } else { real }, give)
     Ok(())
 }
 

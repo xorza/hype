@@ -182,7 +182,7 @@ fn show_integer(magnitude: u64, is_negative: bool, base: u64, width: usize, out:
             break
         }
     }
-    let digits = &bytes[start..bytes.len()]
+    let digits = &bytes[start..]
     out.pad(width, digits.len() + if is_negative { 1 } else { 0 })
     if is_negative {
         out.put("-")

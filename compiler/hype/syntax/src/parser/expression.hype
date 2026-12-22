@@ -1,7 +1,10 @@
 //! Statements, expressions, types and patterns: one grammar, of operators over what stands alone.
 
 use error.{Expected, SyntaxErrorKind}
-use node.{Asyncness, BinaryOp, Capture, NO_NODES, Node, NodeId, NodeList, UnaryOp, Visibility}
+use node.{
+    Asyncness, BinaryOp, Capture, NO_NODES, Node, NodeId, NodeList, RangeLimits, UnaryOp,
+    Visibility,
+}
 use parser.{Body, Marks, Parser, UsesOf}
 use std.cmp.{Eq, Ord, Ordering}
 use std.marker.Copy
@@ -65,8 +68,6 @@ impl Infix {
             .GtEq => (op: BinaryOp.Ge, power: COMPARISON),
             .AmpAmp => (op: BinaryOp.And, power: AND),
             .PipePipe => (op: BinaryOp.Or, power: OR),
-            .DotDot => (op: BinaryOp.Range, power: RANGE),
-            .DotDotEq => (op: BinaryOp.RangeInclusive, power: RANGE),
             .Eq => (op: BinaryOp.Assign, power: ASSIGNMENT),
             .PlusEq => (op: BinaryOp.AddAssign, power: ASSIGNMENT),
             .MinusEq => (op: BinaryOp.SubAssign, power: ASSIGNMENT),
@@ -181,6 +182,16 @@ fn binary_unguarded(parser: &mut Parser, min: Power) -> NodeId {
             lhs = parser.finish(start, node)
             continue
         }
+        if range_limits(kind) is Some(limits) {
+            // An index reads `a..`, which has no end, itself.
+            if min > RANGE || ends_open_range(parser) {
+                return lhs
+            }
+            parser.skip()
+            let end = binary(parser, RANGE.tighter())
+            lhs = parser.finish(start, Node.Range(start: Some(lhs), end: Some(end), limits:))
+            continue
+        }
         if kind == TokenKind.KwIs {
             if min > COMPARISON {
                 return lhs
@@ -204,6 +215,36 @@ fn binary_unguarded(parser: &mut Parser, min: Power) -> NodeId {
             after_comparison(parser)
         }
     }
+}
+
+fn range_limits(kind: TokenKind) -> Option[RangeLimits] {
+    match kind {
+        .DotDot => Some(RangeLimits.HalfOpen),
+        .DotDotEq => Some(RangeLimits.Closed),
+        _ => None,
+    }
+}
+
+fn ends_open_range(parser: &Parser) -> bool {
+    parser.at(TokenKind.DotDot) && parser.nth(1) == TokenKind.RBracket
+}
+
+/// What stands in the brackets after an expression. A range there may leave an end out:
+/// `a..`, `..b` or `..=b`.
+fn index_argument(parser: &mut Parser) -> NodeId {
+    let start = parser.pos()
+    if range_limits(parser.kind()) is Some(limits) {
+        parser.skip()
+        let end = binary(parser, RANGE.tighter())
+        return parser.finish(start, Node.Range(start: None, end: Some(end), limits:))
+    }
+    let value = expression(parser)
+    if !ends_open_range(parser) {
+        return value
+    }
+    parser.skip()
+    let limits = RangeLimits.HalfOpen
+    parser.finish(start, Node.Range(start: Some(value), end: None, limits:))
 }
 
 /// Reports a comparison that stands right after another.
@@ -258,7 +299,7 @@ pub fn postfix(parser: &mut Parser) -> NodeId {
             },
             .LBracket => {
                 parser.skip()
-                let args = parser.comma_list(TokenKind.RBracket, expression)
+                let args = parser.comma_list(TokenKind.RBracket, index_argument)
                 Node.Bracket(base: node, args:)
             },
             .Dot => {

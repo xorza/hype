@@ -277,6 +277,15 @@ pub enum UnaryOp {
     RefMut,
 }
 
+/// Whether a range holds its end.
+@derive(Copy, Eq, Field)
+pub enum RangeLimits {
+    /// `a..b`
+    HalfOpen,
+    /// `a..=b`
+    Closed,
+}
+
 @derive(Copy, Eq, Field)
 pub enum BinaryOp {
     Mul,
@@ -297,8 +306,6 @@ pub enum BinaryOp {
     Ge,
     And,
     Or,
-    Range,
-    RangeInclusive,
     Assign,
     AddAssign,
     SubAssign,
@@ -502,6 +509,8 @@ pub enum Node {
     /// `dyn Shape + Send`: a trait's object, and the names after each `+` at its end.
     Dyn(ty: NodeId, marks: NodeList),
     Binary(op: BinaryOp, lhs: NodeId, rhs: NodeId),
+    /// `start..end` or `start..=end`. In the brackets of an index either end may be left out.
+    Range(start: Option[NodeId], end: Option[NodeId], limits: RangeLimits),
     /// `value else otherwise`
     Else(value: NodeId, otherwise: NodeId),
     /// `value catch name { … }`, with no `name` where it is `_`, which drops the error.

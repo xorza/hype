@@ -1384,7 +1384,7 @@ pub(crate) enum LangUse {
     Name,
     /// `T.checked_from(x)` gives an `Option`.
     Checked,
-    /// `a..b` is a `Range`.
+    /// `a..b` is a `Range`, and `a..=b` a `RangeInclusive`.
     Range,
     /// The value of a `Box` is changed by it.
     Box,

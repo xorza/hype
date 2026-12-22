@@ -1,0 +1,22 @@
+//- package
+name = "corpus.panic_range_end"
+dependencies = (std: (path: "../library/std"))
+//- main
+// A range that holds its end, up to the last value, and one past it.
+use std.out.{Out, print}
+
+fn sum(xs: &[i64]) -> i64 {
+    mut sum = 0_i64
+    for x in xs {
+        sum += *x
+    }
+    sum
+}
+
+fn main()
+        uses Out {
+    let xs = [1_i64, 2, 3]
+    for end in 2..=3_usize {
+        print(sum(&xs[1..=end]))
+    }
+}

@@ -3,3 +3,7 @@
 /// `start..end`: from `start`, and before `end`.
 @lang(range)
 pub struct Range[T] { pub start: T, pub end: T }
+
+/// `start..=end`: from `start` to `end`, which is in it.
+@lang(range_inclusive)
+pub struct RangeInclusive[T] { pub start: T, pub end: T }

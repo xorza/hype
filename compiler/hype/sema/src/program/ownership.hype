@@ -197,7 +197,7 @@ fn closes(program: &Program, ty: Id[TyKind], params: Params) -> bool {
 /// Finds each struct and enum that holds a must-close value, once every one's fields are
 /// read: one more each round but the last.
 pub fn find_must_close(program: &mut Program) {
-    for _ in 0..program.defs.len() + 1 {
+    for _ in 0..=program.defs.len() {
         mut is_changed = false
         for def in program.defs.ids() {
             if program.must_close.contains(&def) {
@@ -223,7 +223,7 @@ pub fn find_must_close(program: &mut Program) {
 /// Finds each struct and enum that holds a value whose ending may run a destructor, once
 /// every impl of `Destroy` is read: one more each round but the last.
 pub fn find_destroys(program: &mut Program) {
-    for _ in 0..program.defs.len() + 1 {
+    for _ in 0..=program.defs.len() {
         mut is_changed = false
         for def in program.defs.ids() {
             if program.destroys.contains(&def) {

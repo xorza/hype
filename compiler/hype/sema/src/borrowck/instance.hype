@@ -80,7 +80,7 @@ pub fn known_by_params(borrowck: &Borrowck, heap: Heap, known: &mut [BitSet[Regi
     mut longs = Vec.new(heap)
     mut shorts = Vec.new(heap)
     let params = program.ty_lists.get(signature.params)
-    for nth in 0..mir.param_count + 1 {
+    for nth in 0..=mir.param_count {
         let local = Id[Local].new(nth)
         let is_result = local == RESULT
         let declared = if is_result { signature.ret } else { params[nth - 1] }

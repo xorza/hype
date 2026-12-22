@@ -104,11 +104,11 @@ impl[T: Eq] [T] {
     }
 
     pub fn starts_with(self: &Self, start: &[T]) -> bool {
-        self.len() >= start.len() && &self[0..start.len()] == start
+        self.len() >= start.len() && &self[..start.len()] == start
     }
 
     pub fn ends_with(self: &Self, end: &[T]) -> bool {
-        self.len() >= end.len() && &self[self.len() - end.len()..self.len()] == end
+        self.len() >= end.len() && &self[self.len() - end.len()..] == end
     }
 }
 

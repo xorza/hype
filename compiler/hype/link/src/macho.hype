@@ -569,7 +569,7 @@ impl Layout {
         let count = if data.read_only.bytes.is_empty() { 1_usize } else { 2 }
         let segment = Part(offset: 0, size: self.text_segment_size)
         let executable = VM_PROT_READ | VM_PROT_EXECUTE
-        commands.segment(Segment.of("__TEXT", segment, executable, 0), &sections[0..count])
+        commands.segment(Segment.of("__TEXT", segment, executable, 0), &sections[..count])
 
         let writable = VM_PROT_READ | VM_PROT_WRITE
         if import_count > 0 {

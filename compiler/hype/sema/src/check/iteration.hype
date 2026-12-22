@@ -1,4 +1,4 @@
-//! `a..b` and `for`: a range is the library's `Range`, and a `for` loop is a `while` or a
+//! `a..b`, `a..=b` and `for`: a range is a struct of the library's, and a `for` loop is a `while` or a
 //! `loop` in `Hir`, as rustc lowers `for` to a `loop` and a `match` in its HIR
 //! ([`MatchSource::ForLoopDesugar`](https://doc.rust-lang.org/nightly/nightly-rustc/rustc_hir/hir/enum.MatchSource.html)).
 //! A range of integers, an array and a slice are the compiler's to count through, as their
@@ -14,6 +14,7 @@ use check.pattern.{Part, pattern_top, push_pat, scrutinee}
 use check.statement.{arm_of, held, loop_body, match_of}
 use collections.id.Id
 use hir.{Binding, Borrow, Expr, Pat}
+use program.def.Def
 use program.error.{LangUse, SemaError}
 use program.lang.LangItem
 use program.solve.solve
@@ -22,7 +23,7 @@ use program.ty.{Arg, TyKind}
 use resolve.lang.lang_def
 use std.marker.Copy
 use std.panic.panic
-use syntax.node.{Mutability, NodeId}
+use syntax.node.{Mutability, NodeId, RangeLimits}
 use syntax.number_type.IntType
 use value.bin_op.BinOp
 use value.int_value
@@ -30,8 +31,8 @@ use value.int_value
 /// How a `for` loop goes through the value it is given.
 @derive(Copy)
 enum Through {
-    /// A `Range` of integers of the type: by counting.
-    Range(ty: IntType),
+    /// A range of integers of the type: by counting.
+    Range(ty: IntType, limits: RangeLimits),
     /// A reference to an array or a slice of `elem`, of the mutability `borrow` lends each
     /// value with: by position.
     Items(elem: Id[TyKind], borrow: Borrow),
@@ -42,16 +43,22 @@ enum Through {
     IntoIterator,
 }
 
-/// `start..end`: the library's `Range` of the two, of one type.
+/// `start..end`: the library's `Range` of the two, of one type. `start..=end`: its
+/// `RangeInclusive`.
 pub fn range_value(
     checker: &mut Checker,
     start: NodeId,
     end: NodeId,
+    limits: RangeLimits,
     node: NodeId,
     expect: Expect,
 ) -> Id[Expr] {
     let at = checker.names.at(node)
-    let range = lang_def(&mut checker.names, LangItem.Range, LangUse.Range, at)
+    let item = match limits {
+        .HalfOpen => LangItem.Range,
+        .Closed => LangItem.RangeInclusive,
+    }
+    let range = lang_def(&mut checker.names, item, LangUse.Range, at)
     // The bound of a range the place states.
     let hint = match expect.ty() {
         Some(ty) => match checker.kind(ty) {
@@ -94,7 +101,9 @@ pub fn for_(
     let ty = known(checker, checker.tys[value], iterable)
     let through = through(checker, ty, iterable)
     let expr = match through {
-        Some(.Range(int)) => count(checker, value, int, pattern, body, node),
+        Some(.Range(ty: int, limits:)) => {
+            count(checker, value, int, limits, pattern, body, node)
+        },
         Some(.Items(elem:, borrow:)) => {
             positions(checker, value, elem, borrow, pattern, body, node)
         },
@@ -120,11 +129,12 @@ pub fn for_(
 fn through(checker: &mut Checker, ty: Id[TyKind], iterable: NodeId) -> Option[Through] {
     match checker.kind(ty) {
         .Error | .NeverTy => return None,
-        .Adt(def:, args:) if checker.names.program.lang.get(LangItem.Range) == Some(def) => {
-            if range_bound(checker, args) is Some(bound) {
+        .Adt(def:, args:) => {
+            if limits_of(checker, def) is Some(limits) &&
+                    range_bound(checker, args) is Some(bound) {
                 let bound = checker.resolved(bound)
                 match checker.kind(bound) {
-                    .Int(int) => return Some(Through.Range(int)),
+                    .Int(int) => return Some(Through.Range(ty: int, limits:)),
                     // A literal with no type is reported, and so is an error.
                     .Infer(..) | .Error | .NeverTy => return None,
                     _ => { },
@@ -154,6 +164,15 @@ fn through(checker: &mut Checker, ty: Id[TyKind], iterable: NodeId) -> Option[Th
     let at = checker.names.at(iterable)
     checker.names.error(SemaError.NotIterable(ty:, at:)).drop()
     None
+}
+
+/// Which of the library's ranges `def` is.
+fn limits_of(checker: &Checker, def: Id[Def]) -> Option[RangeLimits] {
+    match checker.names.program.lang.item_of(def)? {
+        .Range => Some(RangeLimits.HalfOpen),
+        .RangeInclusive => Some(RangeLimits.Closed),
+        _ => None,
+    }
 }
 
 /// A binding the loop keeps, named at its `for`, which starts as `value`.
@@ -189,30 +208,48 @@ fn statements(checker: &mut Checker, stmts: &[Id[Expr]], node: NodeId) -> Id[Exp
 /// r.start < r.end { let pattern = r.start; r.start += 1; body } }`.
 /// `start` is below `end` where it is added to, so the sum fits; it steps before the body,
 /// so a `continue` steps too.
+///
+/// One that holds its end asks for it before it adds, as the sum may not fit: `match value {
+/// mut r => { let mut more = r.start <= r.end; while more { let pattern = r.start; more =
+/// r.start < r.end; if more { r.start += 1 } body } } }`.
 fn count(
     checker: &mut Checker,
     value: Id[Expr],
     int: IntType,
+    limits: RangeLimits,
     pattern: NodeId,
     body: NodeId,
     node: NodeId,
 ) -> Id[Expr] {
     let int_ty = checker.names.intern(TyKind.Int(int))
-    let range = loop_binding(checker, value, Mutability.Mutable, node)
-    let range_ty = checker.ty(value)
-    // The range the loop holds: each use is an expression of its own.
-    let base = checker.push(Expr.Binding(range), range_ty, node)
-    let start = checker.push(Expr.Field(base:, field: 0), int_ty, node)
-    let base = checker.push(Expr.Binding(range), range_ty, node)
-    let end = checker.push(Expr.Field(base:, field: 1), int_ty, node)
-    let cond = Expr.Binary(op: BinOp.Lt, lhs: start, rhs: end)
-    let cond = checker.push(cond, checker.bool_ty, node)
+    let binding = loop_binding(checker, value, Mutability.Mutable, node)
+    let range = Counted(binding:, range_ty: checker.ty(value), int_ty:, node:)
+    let (start:, more:) = match limits {
+        .HalfOpen => (start: None, more: None),
+        .Closed => {
+            let value = range.compared(checker, BinOp.Le)
+            let more = loop_binding(checker, value, Mutability.Mutable, node)
+            let pat = push_pat(checker, Pat.Binding(more), checker.bool_ty, node)
+            let start = checker.push(Expr.Let(pat:, value:), checker.unit, node)
+            (start: Some(start), more: Some(more))
+        },
+    }
+    let cond = match more {
+        None => range.compared(checker, BinOp.Lt),
+        Some(more) => checker.push(Expr.Binding(more), checker.bool_ty, node),
+    }
     let scope = checker.names.locals_mark()
-    let base = checker.push(Expr.Binding(range), range_ty, node)
-    let start = checker.push(Expr.Field(base:, field: 0), int_ty, node)
-    let item = loop_let(checker, pattern, start, node)
-    let base = checker.push(Expr.Binding(range), range_ty, node)
-    let place = checker.push(Expr.Field(base:, field: 0), int_ty, node)
+    let item = range.field(checker, 0)
+    let item = loop_let(checker, pattern, item, node)
+    let asked = match more {
+        None => None,
+        Some(more) => {
+            let place = checker.push(Expr.Binding(more), checker.bool_ty, node)
+            let value = range.compared(checker, BinOp.Lt)
+            Some(checker.push(Expr.Assign(op: None, place:, value:), checker.unit, node))
+        },
+    }
+    let place = range.field(checker, 0)
     // `i1` holds -1 and 0 alone: it steps by taking -1.
     let (op:, one:) = match int_value(int, 1, false) {
         Some(one) => (op: BinOp.Add, one:),
@@ -222,12 +259,42 @@ fn count(
     }
     let one = constant(checker, one, int_ty, node)
     let step = Expr.Assign(op: Some(op), place:, value: one)
-    let step = checker.push(step, checker.unit, node)
+    mut step = checker.push(step, checker.unit, node)
+    if more is Some(more) {
+        let cond = checker.push(Expr.Binding(more), checker.bool_ty, node)
+        let then = statements(checker, &[step], node)
+        step = checker.push(Expr.If(cond:, then:, otherwise: None), checker.unit, node)
+    }
     let (expr: body, ..) = loop_body(checker, body)
     checker.names.leave(scope)
-    let body = statements(checker, &[item, step, body], node)
-    let each = checker.push(Expr.While(cond:, body:), checker.unit, node)
-    held(checker, value, range, each, node)
+    let body = match asked {
+        None => statements(checker, &[item, step, body], node),
+        Some(asked) => statements(checker, &[item, asked, step, body], node),
+    }
+    mut each = checker.push(Expr.While(cond:, body:), checker.unit, node)
+    if start is Some(start) {
+        each = statements(checker, &[start, each], node)
+    }
+    held(checker, value, binding, each, node)
+}
+
+/// The range that a loop at `node` holds in `binding`.
+@derive(Copy)
+struct Counted { binding: Id[Binding], range_ty: Id[TyKind], int_ty: Id[TyKind], node: NodeId }
+
+impl Counted {
+    /// Its start, the field 0, or its end: each use is an expression of its own.
+    fn field(self: Self, checker: &mut Checker, field: usize) -> Id[Expr] {
+        let base = checker.push(Expr.Binding(self.binding), self.range_ty, self.node)
+        checker.push(Expr.Field(base:, field:), self.int_ty, self.node)
+    }
+
+    /// `start op end`.
+    fn compared(self: Self, checker: &mut Checker, op: BinOp) -> Id[Expr] {
+        let lhs = self.field(checker, 0)
+        let rhs = self.field(checker, 1)
+        checker.push(Expr.Binary(op:, lhs:, rhs:), checker.bool_ty, self.node)
+    }
 }
 
 /// The values of the array or the slice that `value` refers to, each lent as `borrow`

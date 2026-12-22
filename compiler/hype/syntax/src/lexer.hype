@@ -186,12 +186,12 @@ impl Lexer {
             _ => { },
         }
         let kind = self.doc_kind() else { return false }
-        let before = &self.text[0..self.pos]
+        let before = &self.text[..self.pos]
         let line = match before.rfind('\n') {
             Some(end) => end + 1,
             None => 0,
         }
-        let error = if !before[line..before.len()].trim_ascii().is_empty() {
+        let error = if !before[line..].trim_ascii().is_empty() {
             SyntaxErrorKind.DocAfterCode
         } else if kind == TokenKind.ModuleDoc && is_past_module_docs(tokens) {
             SyntaxErrorKind.ModuleDocBelow
@@ -482,7 +482,7 @@ impl Lexer {
             if self.is_at(0, '\\') {
                 self.escape()
             } else {
-                mut rest = self.text[self.pos..self.text.len()].chars()
+                mut rest = self.text[self.pos..].chars()
                 rest.next().drop()
                 self.pos = self.text.len() - rest.as_str().len()
             }

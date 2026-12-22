@@ -455,7 +455,7 @@ pub fn index(checker: &mut Checker, base: NodeId, args: NodeList, node: NodeId) 
         return checker.error_expr(node)
     }
     let arg = checker.names.nth(args, 0)
-    let is_range = checker.names.node(arg) is .Binary(op: .Range, ..)
+    let is_range = checker.names.node(arg) is .Range(..)
     let elem = match checker.kind(ty) {
         .ArrayTy(elem:, ..) | .Slice(elem) => elem,
         // A part of a text is one.
@@ -477,11 +477,17 @@ pub fn index(checker: &mut Checker, base: NodeId, args: NodeList, node: NodeId) 
         },
     }
     match checker.names.node(arg) {
-        .Binary(op: .Range, lhs:, rhs:) => {
-            let start = checker.expr(lhs, Expect.Ty(usize_ty))
-            let end = checker.expr(rhs, Expect.Ty(usize_ty))
+        .Range(start:, end:, limits:) => {
+            let start = match start {
+                Some(start) => Some(checker.expr(start, Expect.Ty(usize_ty))),
+                None => None,
+            }
+            let end = match end {
+                Some(end) => Some(checker.expr(end, Expect.Ty(usize_ty))),
+                None => None,
+            }
             let slice = if elem == ty { ty } else { checker.names.intern(TyKind.Slice(elem)) }
-            return checker.push(Expr.Slice(base:, start:, end:), slice, node)
+            return checker.push(Expr.Slice(base:, start:, end:, limits:), slice, node)
         },
         _ => { },
     }

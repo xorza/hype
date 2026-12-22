@@ -1,0 +1,79 @@
+//- package
+name = "corpus.ranges"
+dependencies = (std: (path: "../library/std"))
+//- main
+// Ranges with their end, counted through and taken of a slice and of a text, and an index that
+// leaves out where one starts or ends.
+use std.out.{Out, print}
+use std.panic.assert
+use std.range.RangeInclusive
+
+fn sum(xs: &[i32]) -> i32 {
+    mut sum = 0_i32
+    for x in xs {
+        sum += *x
+    }
+    sum
+}
+
+fn count(range: RangeInclusive[i32]) -> i32 {
+    mut count = 0_i32
+    for _ in range.move() {
+        count += 1
+    }
+    count
+}
+
+fn main()
+        uses Out {
+    // Every value of a type, whose last has none after it.
+    mut seen = 0_i32
+    mut last = 0_u8
+    for byte in 0..=255_u8 {
+        seen += 1
+        last = byte
+    }
+    assert(seen == 256)
+    assert(last == 255)
+    mut total = 0_i32
+    for n in -128..=127_i8 {
+        total += i32.from(n)
+    }
+    assert(total == -128)
+    for bit in -1_i1..=0 {
+        print(bit)
+    }
+
+    assert(count(3..=3) == 1)
+    assert(count(3..=2) == 0)
+    assert(count(-2..=2) == 5)
+
+    // A `continue` steps, and a `break` ends it.
+    for n in 1_i32..=5 {
+        if n == 2 {
+            continue
+        }
+        if n == 4 {
+            break
+        }
+        print(n)
+    }
+
+    mut xs = [1_i32, 2, 4, 8]
+    assert(sum(&xs[1..]) == 14)
+    assert(sum(&xs[..3]) == 7)
+    assert(sum(&xs[..=2]) == 7)
+    assert(sum(&xs[1..=2]) == 6)
+    assert(sum(&xs[2..=1]) == 0)
+    assert(sum(&xs[4..]) == 0)
+    assert(sum(&xs[..0]) == 0)
+    let tail = &mut xs[2..]
+    tail[0] = 5
+    assert(sum(&xs) == 16)
+
+    let text = "añb"
+    print(&text[1..])
+    print(&text[..3])
+    print(&text[1..=2])
+    print(&text[..=2])
+}

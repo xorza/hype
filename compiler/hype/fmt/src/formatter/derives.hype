@@ -147,7 +147,7 @@ fn write_derive(f: &mut Formatter, traits: &[NodeId]) {
 fn path_text(heap: Heap, ast: &Ast, text: &Str, path: NodeId) -> String {
     let tokens = ast.tokens()
     mut joined = String.new(heap)
-    for at in ast.first_token(path).index()..ast.last_token(path).index() + 1 {
+    for at in ast.first_token(path).index()..=ast.last_token(path).index() {
         if tokens.kind_at(at) != TokenKind.Newline {
             joined.append(token_text(tokens, text, TokenId.new(at)))
         }

@@ -364,9 +364,7 @@ pub fn self_ty(resolver: &mut Resolver, owner: Id[Def]) -> Id[TyKind] {
     }
     let ty = match result {
         Ok(()) => {
-            let args = resolver.program.args.intern(
-                &resolver.args.as_slice()[mark..resolver.args.len()],
-            )
+            let args = resolver.program.args.intern(&resolver.args.as_slice()[mark..])
             TyKind.Adt(def: owner, args:)
         },
         Err(_) => TyKind.Error,
@@ -468,9 +466,7 @@ fn adt_ty(
                     result = Err(resolver.unsupported(node))
                     break
                 }
-                let before = resolver.program.args.intern(
-                    &resolver.args.as_slice()[mark..resolver.args.len()],
-                )
+                let before = resolver.program.args.intern(&resolver.args.as_slice()[mark..])
                 let ty = subst(resolver.program, default, before)
                 marked_arg(
                     resolver,
@@ -492,9 +488,7 @@ fn adt_ty(
     }
     let ty = match result {
         Ok(()) => {
-            let args = resolver.program.args.intern(
-                &resolver.args.as_slice()[mark..resolver.args.len()],
-            )
+            let args = resolver.program.args.intern(&resolver.args.as_slice()[mark..])
             TyKind.Adt(def:, args:)
         },
         Err(_) => TyKind.Error,

@@ -131,7 +131,7 @@ impl ParamsNamed {
     fn has_any(self: Self, node: NodeId) -> bool {
         let first = self.ast.first_token(node).index()
         let last = self.ast.last_token(node).index()
-        for token in first..last + 1 {
+        for token in first..=last {
             if self.is_param(token_text(self.ast.tokens(), self.text, TokenId.new(token))) {
                 return true
             }
@@ -175,7 +175,7 @@ pub fn sees_as_impl(
         .Trait(trait_def) => trait_def,
         _ => { return None },
     }
-    let header = &program.args.get(args)[0..program.generics[trait_def].len()]
+    let header = &program.args.get(args)[..program.generics[trait_def].len()]
     let ty = match header[0] {
         .Ty(ty) => ty,
         _ => { panic("a trait's first parameter is its type, `Self`") },

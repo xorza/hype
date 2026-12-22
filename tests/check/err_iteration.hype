@@ -1,10 +1,13 @@
-// `for` goes through ranges of integers, arrays and slices it is lent, and iterators; a
-// `..=` is not checked yet, and a pattern of `for` matches every value.
+// `for` goes through ranges of integers, arrays and slices it is lent, and iterators; only an
+// index leaves an end of a range out, and a pattern of `for` matches every value.
 @lang(option)
 enum Option[@must_close T] { Some(value: T), None }
 
 @lang(range)
 struct Range[T] { start: T, end: T }
+
+@lang(range_inclusive)
+struct RangeInclusive[T] { start: T, end: T }
 
 @lang(iterator)
 trait Iterator {
@@ -18,6 +21,7 @@ fn wrong(values: Array[i32, 3], x: f64) {
     for b in true { }
     for i in 0..10 { }
     let r = 0_u8..=9
+    let a: Array[u8, 1..] = [0]
 }
 
 fn mismatched() {

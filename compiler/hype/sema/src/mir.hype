@@ -389,7 +389,7 @@ impl Mir {
         let steps = self.projections.get(place.projection)
         let last = steps.len() - 1
         assert(steps[last] == Projection.Deref)
-        let before = Vec.from_slice(heap, &steps[0..last])
+        let before = Vec.from_slice(heap, &steps[..last])
         Place(local: place.local, projection: self.projections.intern(before.as_slice()))
     }
 
@@ -689,13 +689,13 @@ impl Mir {
                             out.append(" = call slot ${slot} of ")
                             self.dump_operand(program, args[0], out)
                             out.append('(')
-                            args = &args[1..args.len()]
+                            args = &args[1..]
                         },
                         None, _ => {
                             out.append(" = call ")
                             self.dump_operand(program, args[0], out)
                             out.append('(')
-                            args = &args[1..args.len()]
+                            args = &args[1..]
                         },
                     }
                     for nth in 0..args.len() {

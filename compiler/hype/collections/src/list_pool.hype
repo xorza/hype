@@ -57,9 +57,9 @@ impl[@unsized T] ListPool[T] {
 fn a_list_is_read_back(heap: Heap) {
     mut pool: ListPool[i32] = ListPool.new(heap)
     let ids = [Id[i32].new(3), Id[i32].new(5), Id[i32].new(3)]
-    let first = pool.push(&ids[0..2])
+    let first = pool.push(&ids[..2])
     let second = pool.push(&ids[2..3])
-    assert(pool.get(first) == &ids[0..2])
+    assert(pool.get(first) == &ids[..2])
     assert(pool.get(second) == &ids[2..3])
     assert(pool.get(no_ids()).is_empty())
     assert(first.len() == 2 && !first.is_empty())

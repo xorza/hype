@@ -374,8 +374,8 @@ impl Show for TyName {
                 let program = self.program
                 let written = fn_written_count(program, params)
                 let all = program.ty_lists.get(params)
-                let params = &all[0..written]
-                let passed = &all[written..all.len()]
+                let params = &all[..written]
+                let passed = &all[written..]
                 out.put("fn(")
                 for nth in 0..params.len() {
                     let param = params[nth]
@@ -449,6 +449,6 @@ impl Show for TraitName {
         let TraitName(program:, of:, naming:) = *self
         naming.def(program, of.def, out)
         let args = program.args.get(of.args)
-        ArgsText(program:, args: &args[1..args.len()], naming:).show(out)
+        ArgsText(program:, args: &args[1..], naming:).show(out)
     }
 }

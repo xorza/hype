@@ -48,6 +48,13 @@ fn group(ast: &Ast, source: &str, id: NodeId, out: &mut String) {
             sub(rhs, out);
             out.push(')');
         }
+        Node::Range { start, end, limits } => {
+            out.push('(');
+            sub(start.expect("a range that is no index has both ends"), out);
+            write!(out, " {limits:?} ").unwrap();
+            sub(end.expect("a range that is no index has both ends"), out);
+            out.push(')');
+        }
         Node::Unary { op, operand } => {
             write!(out, "({op:?} ").unwrap();
             sub(operand, out);
@@ -111,10 +118,10 @@ fn each_operator_holds_tighter_than_the_one_below_it() {
         ("a >= b && c", "((a Ge b) And c)"),
         ("a || b && c", "(a Or (b And c))"),
         ("a && b || c", "((a And b) Or c)"),
-        ("a .. b || c", "(a Range (b Or c))"),
-        ("a || b ..= c", "((a Or b) RangeInclusive c)"),
-        ("a else b .. c", "(a else (b Range c))"),
-        ("a .. b else c", "((a Range b) else c)"),
+        ("a .. b || c", "(a HalfOpen (b Or c))"),
+        ("a || b ..= c", "((a Or b) Closed c)"),
+        ("a else b .. c", "(a else (b HalfOpen c))"),
+        ("a .. b else c", "((a HalfOpen b) else c)"),
         ("a = b else c", "(a Assign (b else c))"),
         ("a else b = c", "((a else b) Assign c)"),
         // A bit operator binds tighter than a comparison, unlike C.
@@ -174,8 +181,6 @@ fn every_binary_operator_is_its_own() {
         (">=", B::Ge),
         ("&&", B::And),
         ("||", B::Or),
-        ("..", B::Range),
-        ("..=", B::RangeInclusive),
         ("=", B::Assign),
         ("+=", B::AddAssign),
         ("-=", B::SubAssign),

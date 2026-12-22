@@ -21,7 +21,7 @@ pub fn kid(heap: Heap, this: &Str, args: &[&Str]) -> Result[u8, IoError]
             Out.write_error("two\n")?
             print("three")
         },
-        "args" => for arg in &args[1..args.len()] {
+        "args" => for arg in &args[1..] {
             print("[${*arg}]")
         },
         "status" => return Ok(status_of(args[1])),

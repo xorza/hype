@@ -712,7 +712,7 @@ impl Borrowck {
             outlived.insert(Id[Region].new(nth))
             known.push(outlived.move())
         }
-        for each in 0..mir.param_count + 1 {
+        for each in 0..=mir.param_count {
             let local = Id[Local].new(each)
             let regions = self.regions.of_local(local)
             nested_regions(program, mir.locals[local].ty, 0, |outer, inner| {
@@ -740,7 +740,7 @@ impl Borrowck {
         // round but the last adds a region to some set.
         mut through: BitSet[Region] = BitSet.new(heap, universal_count)
         mut is_done = false
-        for _ in 0..universal_count * universal_count + 1 {
+        for _ in 0..=universal_count * universal_count {
             mut is_changed = false
             for slot in 0..known.len() {
                 for short in 0..universal_count {
@@ -760,7 +760,7 @@ impl Borrowck {
         assert(is_done)
 
         mut reported: Vec[(local: Id[Local], lent: Id[Local])] = Vec.new(heap)
-        for nth in 1..mir.param_count + 1 {
+        for nth in 1..=mir.param_count {
             let local = Id[Local].new(nth)
             for long in self.regions.listed(self.regions.of_local(local)) {
                 let value = &self.regions.values[long.index()]
@@ -1151,7 +1151,7 @@ impl Borrowck {
         }
         lent.len() <= used.len() ||
             depth == Depth.Deep ||
-            !(&lent[used.len()..lent.len()]).contains(&Projection.Deref)
+            !(&lent[used.len()..]).contains(&Projection.Deref)
     }
 
     /// Whether a loan that may be in use forbids a use of a place.

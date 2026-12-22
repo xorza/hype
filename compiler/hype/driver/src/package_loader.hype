@@ -114,7 +114,7 @@ impl PackageLoader {
             let to = match self.known(&folder.real) {
                 Some(to) => {
                     if open.iter().position(|one| one.id == to) is Some(first) {
-                        fail cycle(heap, &open.as_slice()[first..open.len()])
+                        fail cycle(heap, &open.as_slice()[first..])
                     }
                     to
                 },
@@ -264,7 +264,7 @@ fn folded(heap: Heap, whole: &Str) -> String {
         match path.name(rest) {
             Some(name) => if up_count > 0 { up_count -= 1 } else { names.push(name) },
             // What ends the path is a `.` or a `..`.
-            None => if (&rest[above.len()..rest.len()]).contains("..") { up_count += 1 },
+            None => if (&rest[above.len()..]).contains("..") { up_count += 1 },
         }
         rest = above
     }

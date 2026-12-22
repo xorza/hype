@@ -447,7 +447,7 @@ impl Check {
             return Ok(None)
         }
         let Flat(ty:, kind:) = self.flats[pattern[0]]
-        let rest = &pattern[1..pattern.len()]
+        let rest = &pattern[1..]
         match kind {
             .Ctor(ctor:, fields:) => {
                 let first = Vec.from_slice(self.heap, items_of(self.fields.as_slice(), fields))
@@ -489,7 +489,7 @@ impl Check {
         mut others: Vec[Vec[usize]] = Vec.new(self.heap)
         for row in rows {
             if self.flats[row[0]].kind is .Wild {
-                others.push(Vec.from_slice(self.heap, &row.as_slice()[1..row.len()]))
+                others.push(Vec.from_slice(self.heap, &row.as_slice()[1..]))
             }
         }
         mut witness = self.useful(others.as_slice(), rest)? else { return Ok(None) }
@@ -541,7 +541,7 @@ impl Check {
                 },
             }
             mut whole = Vec.from_slice(self.heap, fields)
-            whole.push_all(&row.as_slice()[1..row.len()])
+            whole.push_all(&row.as_slice()[1..])
             specialized.push(whole.move())
         }
         specialized
@@ -644,7 +644,7 @@ fn split_int(heap: Heap, ty: IntType, seen: &[Ctor]) -> Split {
         return Split.Incomplete(None)
     }
     let largest = int.range(ty).max.size()
-    for nth in 0..u64.from(seen.len()) + 1 {
+    for nth in 0..=u64.from(seen.len()) {
         let value = if nth <= largest {
             Number.new(false, nth)
         } else {

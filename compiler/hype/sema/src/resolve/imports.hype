@@ -117,7 +117,7 @@ fn import_one(resolver: &mut Resolver, at: Location) {
         _ => (package:, start: 0),
     }
     let modules = &resolver.program.packages[package].modules
-    let whole = resolver.program.paths.intern(&resolver.path.as_slice()[start..resolver.path.len()])
+    let whole = resolver.program.paths.intern(&resolver.path.as_slice()[start..])
     let parent = resolver.program.paths.intern(
         &resolver.path.as_slice()[start..resolver.path.len() - 1],
     )

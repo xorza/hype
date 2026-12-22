@@ -124,7 +124,9 @@ test world.map.prints_and_fails ... failed
         Run {
             status: Some(101),
             stdout: String::new(),
-            stderr: String::from("src/main.hype:12:21: panic: assertion `left == right` failed\n  left:  2\n  right: 3\n"),
+            stderr: String::from(
+                "src/main.hype:12:21: panic: assertion `left == right` failed\n  left:  2\n  right: 3\n"
+            ),
         }
     );
     let several = "error: an executable of tests takes one argument, the name of a test\n";

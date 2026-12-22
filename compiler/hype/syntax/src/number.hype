@@ -80,7 +80,7 @@ impl Number {
             base:,
             digits: Span(start: whole.start, end: rest.start),
             end: rest.end,
-            error: check(text, start, base, kind, &runs[0..run_count], rest),
+            error: check(text, start, base, kind, &runs[..run_count], rest),
         )
     }
 }

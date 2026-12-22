@@ -218,7 +218,7 @@ pub fn show_shortest(of: Parts, width: usize, out: &mut Writer) {
             len += 1
         }
         of.show_sign(width, len, out)
-        put_ascii(&digits.bytes[0..1], out)
+        put_ascii(&digits.bytes[..1], out)
         if digits.len > 1 {
             out.put(".")
             put_ascii(&digits.bytes[1..digits.len], out)
@@ -229,17 +229,17 @@ pub fn show_shortest(of: Parts, width: usize, out: &mut Writer) {
         of.show_sign(width, 2 + zeros + digits.len, out)
         out.put("0.")
         put_zeros(zeros, out)
-        put_ascii(&digits.bytes[0..digits.len], out)
+        put_ascii(&digits.bytes[..digits.len], out)
     } else {
         let whole = usize.from(point)
         if whole < digits.len {
             of.show_sign(width, digits.len + 1, out)
-            put_ascii(&digits.bytes[0..whole], out)
+            put_ascii(&digits.bytes[..whole], out)
             out.put(".")
             put_ascii(&digits.bytes[whole..digits.len], out)
         } else {
             of.show_sign(width, whole + 2, out)
-            put_ascii(&digits.bytes[0..digits.len], out)
+            put_ascii(&digits.bytes[..digits.len], out)
             put_zeros(whole - digits.len, out)
             out.put(".0")
         }
@@ -411,7 +411,7 @@ fn put_group(value: u32, len: usize, out: &mut Writer) {
         bytes[at] = 0x30 + u8.from(rest % 10)
         rest = rest / 10
     }
-    put_ascii(&bytes[0..len], out)
+    put_ascii(&bytes[..len], out)
 }
 
 fn put_ascii(bytes: &[u8], out: &mut Writer) {

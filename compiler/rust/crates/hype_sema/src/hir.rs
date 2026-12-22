@@ -4,7 +4,7 @@ use core::fmt::{self, Write};
 use core::ops::Range;
 
 use hype_collections::{Id, IdList, ListPool, SideTable, Table, index};
-use hype_syntax::{Mutability, NodeId};
+use hype_syntax::{Mutability, NodeId, RangeLimits};
 
 use crate::program::Program;
 use crate::program::comptime::GlobalId;
@@ -215,12 +215,13 @@ pub(crate) enum Expr {
         base: ExprId,
         index: ExprId,
     },
-    /// `base[start..end]`: the values of an array or a slice from `start` up to `end`, a
-    /// slice, which is borrowed or indexed.
+    /// `base[start..end]`: the values of an array or a slice from `start`, or its first, up to
+    /// `end`, or its last: a slice, which is borrowed or indexed.
     Slice {
         base: ExprId,
-        start: ExprId,
-        end: ExprId,
+        start: Option<ExprId>,
+        end: Option<ExprId>,
+        limits: RangeLimits,
     },
     /// The number of values of the array or the slice the place holds, a `usize`.
     Len(ExprId),
@@ -542,10 +543,19 @@ impl Hir {
                 children[1] = ("index: ", Some(index));
                 out.write_str("Index")
             }
-            Expr::Slice { base, start, end } => {
+            Expr::Slice {
+                base,
+                start,
+                end,
+                limits,
+            } => {
                 children[0] = ("", Some(base));
-                children[1] = ("start: ", Some(start));
-                children[2] = ("end: ", Some(end));
+                children[1] = ("start: ", start);
+                let end_label = match limits {
+                    RangeLimits::HalfOpen => "end: ",
+                    RangeLimits::Closed => "last: ",
+                };
+                children[2] = (end_label, end);
                 out.write_str("Slice")
             }
             Expr::Unsize(reference) => {

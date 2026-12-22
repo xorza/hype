@@ -111,7 +111,7 @@ fn main()
     }
 
     tell(same("whole"))
-    say(total(same(&xs[0..2])))
+    say(total(same(&xs[..2])))
     let kept = Kept(at: "kept", tag: 9)
     tell(kept.at)
     say(kept.tag)

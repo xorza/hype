@@ -193,10 +193,7 @@ pub fn tuple_value(
         return checker.error_expr(node)
     }
     // Each value's position in the type, which orders its fields by their names.
-    let written = Vec.from_slice(
-        checker.heap,
-        &checker.tuple_fields.as_slice()[tuple_mark..checker.tuple_fields.len()],
-    )
+    let written = Vec.from_slice(checker.heap, &checker.tuple_fields.as_slice()[tuple_mark..])
     mut sorted = Vec.from_slice(checker.heap, written.as_slice())
     checker.tuple_fields.truncate(tuple_mark)
     let ty = checker.names.program.tuple(sorted.as_mut_slice())

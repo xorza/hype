@@ -169,11 +169,11 @@ fn a_search_finds_what_comparing_at_each_place_does() {
     for text_len in 0..12_u32 {
         for text_bits in 0..1_u32 << text_len {
             letters(text_bits, &mut text)
-            let text = &text[0..usize.from(text_len)]
+            let text = &text[..usize.from(text_len)]
             for wanted_len in 0..7_u32 {
                 for wanted_bits in 0..1_u32 << wanted_len {
                     letters(wanted_bits, &mut wanted)
-                    let wanted = &wanted[0..usize.from(wanted_len)]
+                    let wanted = &wanted[..usize.from(wanted_len)]
                     let expected = compare_each(text, wanted)
                     assert(find(text, wanted) == expected.first)
                     assert(rfind(text, wanted) == expected.last)
@@ -188,7 +188,7 @@ struct Places { first: Option[usize], last: Option[usize] }
 fn compare_each(text: &[u8], wanted: &[u8]) -> Places {
     mut places = Places(first: None, last: None)
     if wanted.len() <= text.len() {
-        for at in 0..text.len() - wanted.len() + 1 {
+        for at in 0..=text.len() - wanted.len() {
             if &text[at..at + wanted.len()] == wanted {
                 if places.first.is_none() {
                     places.first = Some(at)

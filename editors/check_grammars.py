@@ -41,7 +41,7 @@ UNARY = {
 BINARY = {
     "*": "Mul", "/": "Div", "%": "Rem", "+": "Add", "-": "Sub", "<<": "Shl", ">>": "Shr",
     "&": "BitAnd", "^": "BitXor", "|": "BitOr", "==": "Eq", "!=": "Ne", "<": "Lt", "<=": "Le",
-    ">": "Gt", ">=": "Ge", "&&": "And", "||": "Or", "..": "Range", "..=": "RangeInclusive",
+    ">": "Gt", ">=": "Ge", "&&": "And", "||": "Or",
     "=": "Assign", "+=": "AddAssign", "-=": "SubAssign", "*=": "MulAssign", "/=": "DivAssign",
     "%=": "RemAssign", "&=": "BitAndAssign", "|=": "BitOrAssign", "^=": "BitXorAssign",
     "<<=": "ShlAssign", ">>=": "ShrAssign",
@@ -127,6 +127,8 @@ class Dumper:
                 line += f" {name}={'ByValue' if 'move' in tokens else 'ByRef'}"
             elif ty == "UnaryOp":
                 line += f" {name}={UNARY[tuple(tokens)]}"
+            elif ty == "RangeLimits":
+                line += f" {name}={'Closed' if '..=' in tokens else 'HalfOpen'}"
             elif ty == "BinaryOp":
                 (op,) = tokens
                 line += f" {name}={BINARY[op]}"

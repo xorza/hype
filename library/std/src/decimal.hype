@@ -29,7 +29,7 @@ pub comptime F64 = Format(mantissa_bits: 53, exponent_min: -1074, infinite: 0x7f
 /// The bits of the float of `format` nearest to the number that is the whole of `text`, past
 /// its sign, which ends at `start`: of two as near the one whose mantissa is even.
 pub fn read(text: &Str, start: usize, format: &Format) -> Result[u64, ParseError] {
-    let name = &text[start..text.len()]
+    let name = &text[start..]
     if name == "inf" {
         return format.infinite
     }

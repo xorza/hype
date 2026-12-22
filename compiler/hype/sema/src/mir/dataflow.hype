@@ -390,7 +390,7 @@ impl Dataflow {
         effects: &mut Vec[Effect],
     ) -> Before {
         let mir = &lowered.mir
-        for back in 0..last.statement + 1 {
+        for back in 0..=last.statement {
             let at = Point(block: last.block, statement: last.statement - back)
             effects.clear()
             MovePaths.effects(mir, at, |effect_def| effects.push(effect_def))

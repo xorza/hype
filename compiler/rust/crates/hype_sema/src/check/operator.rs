@@ -15,10 +15,6 @@ pub(super) enum Operator {
     Logic(LogicOp),
     /// `=`, or `op=` with its operator.
     Assign(Option<BinOp>),
-    /// `..`
-    Range,
-    /// `..=`
-    RangeInclusive,
 }
 
 impl From<BinaryOp> for Operator {
@@ -43,8 +39,6 @@ impl From<BinaryOp> for Operator {
             B::Ge => Self::Value(BinOp::Ge),
             B::And => Self::Logic(LogicOp::And),
             B::Or => Self::Logic(LogicOp::Or),
-            B::Range => Self::Range,
-            B::RangeInclusive => Self::RangeInclusive,
             B::Assign => Self::Assign(None),
             B::AddAssign => Self::Assign(Some(BinOp::Add)),
             B::SubAssign => Self::Assign(Some(BinOp::Sub)),
@@ -166,8 +160,6 @@ impl Checker<'_> {
             }
             Operator::Logic(op) => self.logic(op, lhs, rhs, node),
             Operator::Assign(op) => self.assign(op, lhs, rhs, node),
-            Operator::Range => self.range_value(lhs, rhs, node, expect),
-            Operator::RangeInclusive => self.unsupported(node),
         }
     }
 

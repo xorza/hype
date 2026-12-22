@@ -39,6 +39,7 @@ pub(crate) enum LangItem {
     IndexMut,
     From,
     Range,
+    RangeInclusive,
     Iterator,
     IntoIterator,
     Target,
@@ -240,6 +241,17 @@ const fn bare(name: &'static str) -> LangVariant {
     LangVariant { name, fields: &[] }
 }
 
+const RANGE_ENDS: &[LangField] = &[
+    LangField {
+        name: "start",
+        ty: LangTy::Param(0),
+    },
+    LangField {
+        name: "end",
+        ty: LangTy::Param(0),
+    },
+];
+
 /// Each lang item's, in the order of [`LangItem`].
 const SPECS: [LangSpec; LangItem::ALL.len()] = [
     LangSpec::enumeration(
@@ -392,21 +404,8 @@ const SPECS: [LangSpec; LangItem::ALL.len()] = [
             LangTy::SelfTy,
         )],
     ),
-    LangSpec::structure(
-        "range",
-        "Range",
-        &["T"],
-        &[
-            LangField {
-                name: "start",
-                ty: LangTy::Param(0),
-            },
-            LangField {
-                name: "end",
-                ty: LangTy::Param(0),
-            },
-        ],
-    ),
+    LangSpec::structure("range", "Range", &["T"], RANGE_ENDS),
+    LangSpec::structure("range_inclusive", "RangeInclusive", &["T"], RANGE_ENDS),
     LangSpec::traits(
         "iterator",
         "Iterator",
@@ -701,7 +700,7 @@ const PIECES: [LangVariant; 10] = [
 ];
 
 impl LangItem {
-    const ALL: [Self; 56] = [
+    const ALL: [Self; 57] = [
         Self::Option,
         Self::Result,
         Self::Copy,
@@ -726,6 +725,7 @@ impl LangItem {
         Self::IndexMut,
         Self::From,
         Self::Range,
+        Self::RangeInclusive,
         Self::Iterator,
         Self::IntoIterator,
         Self::Target,

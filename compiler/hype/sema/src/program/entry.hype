@@ -176,7 +176,7 @@ fn entry_instance(
     }
     let heap = program.lang.get(LangItem.Heap)
     let written = written_count(program, signature)
-    let params = &program.ty_lists.get(signature.params)[0..written]
+    let params = &program.ty_lists.get(signature.params)[..written]
     let is_taken = params.len() <= 1 &&
         params.iter().all(|param| match program.types[*param] {
             .Adt(def:, ..) => Some(def) == heap,

@@ -25,7 +25,7 @@ fn main(heap: Heap) -> Result[u8, IoError]
     let args = Env.args() catch _ { panic("an argument is not UTF-8") }
     let this = args[0]
     if args.len() > 1 {
-        return kid(heap, this, &args[1..args.len()])
+        return kid(heap, this, &args[1..])
     }
 
     let given = run(heap, this, &["say"], None)?
@@ -86,8 +86,8 @@ fn read(heap: Heap, child: Child, room: usize) -> Result[Given, IoError]
     mut room = Vec.filled(heap, room, 0_u8)
     loop {
         match child.read(room.as_mut_slice(), None) {
-            Ok(ChildRead.Output(count)) => output.push_all(&room.as_slice()[0..count]),
-            Ok(ChildRead.Error(count)) => error.push_all(&room.as_slice()[0..count]),
+            Ok(ChildRead.Output(count)) => output.push_all(&room.as_slice()[..count]),
+            Ok(ChildRead.Error(count)) => error.push_all(&room.as_slice()[..count]),
             Ok(ChildRead.Ended) => break,
             Ok(ChildRead.Late) => panic("late with no time given"),
             Err(why) => panic("${why}"),
@@ -124,7 +124,7 @@ fn arguments(heap: Heap, this: &Str) -> Result[(), IoError]
         "^&|<>()",
     ]
     mut expected = String.new(heap)
-    for arg in &args[1..args.len()] {
+    for arg in &args[1..] {
         expected.append("[${*arg}]\n")
     }
     let given = run(heap, this, &args, None)?

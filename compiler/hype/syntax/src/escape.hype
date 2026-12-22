@@ -19,7 +19,7 @@ pub struct Escape {
 impl Escape {
     /// The escape whose backslash is at `start`.
     pub fn scan(text: &Str, start: usize) -> Escape {
-        mut chars = text[start + 1..text.len()].chars()
+        mut chars = text[start + 1..].chars()
         let c = chars.next() else { return Escape.unknown(start + 1) }
         let after = text.len() - chars.as_str().len()
         let value = match c {

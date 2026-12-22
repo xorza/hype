@@ -1,0 +1,13 @@
+//- package
+name = "corpus.panic_range_inside"
+dependencies = (std: (path: "../library/std"))
+//- main
+// A range of a text whose last position is the first byte of a character of two.
+use std.out.{Out, print}
+
+fn main()
+        uses Out {
+    let text = "añb"
+    print(&text[..=0])
+    print(&text[..=1])
+}

@@ -19,7 +19,7 @@ use syntax.node.Mutability
 /// enum.
 pub fn find_adt_regions(program: &mut Program) {
     let defs = program.defs.len()
-    for _ in 0..4 * defs + 1 {
+    for _ in 0..=4 * defs {
         mut is_changed = false
         for def in program.defs.ids() {
             // One whose fields are an error holds what is reported.
@@ -49,7 +49,7 @@ pub fn find_adt_regions(program: &mut Program) {
 /// each round but the last sets one.
 pub fn find_held_params(program: &mut Program) {
     let params = program.generic_params.len()
-    for _ in 0..3 * params + 1 {
+    for _ in 0..=3 * params {
         mut is_changed = false
         for def in program.defs.ids() {
             if program.generics[def].is_empty() {
@@ -478,7 +478,7 @@ pub fn field_regions(
 ) {
     match program.types[ty] {
         .Tuple(fields) => {
-            let before = &program.tuples.get(fields)[0..field]
+            let before = &program.tuples.get(fields)[..field]
             mut start = 0_usize
             for field in before {
                 start += region_count(program, field.ty)
@@ -522,7 +522,7 @@ pub fn arg_regions(program: &Program, ty: Id[TyKind], param: usize) -> usize {
         .Adt(def:, args:) => (def:, args:),
         _ => { panic("only a struct or an enum has arguments") },
     }
-    let before = &program.args.get(args)[0..param]
+    let before = &program.args.get(args)[..param]
     let before: usize = {
         mut sum = 0_usize
         for arg in before {

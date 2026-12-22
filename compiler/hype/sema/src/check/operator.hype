@@ -1,7 +1,6 @@
 use check.{Change, Checker, Expect}
 use check.fallible.operand_hint
 use check.fit.{given, held_to, known}
-use check.iteration.range_value
 use check.literal.literal
 use check.overload.{
     assign_call, assign_trait, binary_call, binary_trait, is_builtin_operand, mixed_operator,
@@ -30,10 +29,6 @@ pub enum Operator {
     Logic(value: LogicOp),
     /// `=`, or `op=` with its operator.
     Assign(value: Option[BinOp]),
-    /// `..`
-    Range,
-    /// `..=`
-    RangeInclusive,
 }
 
 impl From[BinaryOp] for Operator {
@@ -57,8 +52,6 @@ impl From[BinaryOp] for Operator {
             .Ge => Operator.Value(BinOp.Ge),
             .And => Operator.Logic(LogicOp.And),
             .Or => Operator.Logic(LogicOp.Or),
-            .Range => Operator.Range,
-            .RangeInclusive => Operator.RangeInclusive,
             .Assign => Operator.Assign(None),
             .AddAssign => Operator.Assign(Some(BinOp.Add)),
             .SubAssign => Operator.Assign(Some(BinOp.Sub)),
@@ -176,8 +169,6 @@ pub fn binary(
         },
         .Logic(op) => logic(checker, op, lhs, rhs, node),
         .Assign(op) => assign(checker, op, lhs, rhs, node),
-        .Range => range_value(checker, lhs, rhs, node, expect),
-        .RangeInclusive => checker.unsupported(node),
     }
 }
 

@@ -80,5 +80,5 @@ pub fn encode(value: char, room: &mut Array[u8, 4]) -> &Str {
         at -= 1
     }
     room[0] = u8.from(lead | rest)
-    unsafe { Str.from_bytes_unchecked(&room[0..more + 1]) }
+    unsafe { Str.from_bytes_unchecked(&room[..=more]) }
 }

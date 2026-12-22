@@ -93,7 +93,7 @@ impl Block {
     /// Whether the line whose text starts at `at` starts with the block's white space.
     pub fn is_indented(self: Self, text: &Str, at: usize) -> bool {
         let indent = &text[self.close - self.indent..self.close]
-        match text[0..at].strip_suffix(indent) {
+        match text[..at].strip_suffix(indent) {
             Some(before) => before.ends_with('\n'),
             None => false,
         }

@@ -16,7 +16,7 @@ use std.marker.Copy
 use std.panic.panic
 use std.string.String
 use std.vec.Vec
-use syntax.node.{Mutability, NodeId}
+use syntax.node.{Mutability, NodeId, RangeLimits}
 use value.Value
 use value.bin_op.BinOp
 use value.conversion.{Conversion, ConvertTy}
@@ -209,9 +209,9 @@ pub enum Expr {
     ArrayOf(items: IdList[Expr]),
     /// `base[index]`: the value of an array or a slice at the position `index`, a `usize`.
     Index(base: Id[Expr], index: Id[Expr]),
-    /// `base[start..end]`: the values of an array or a slice from `start` up to `end`, a
-    /// slice, which is borrowed or indexed.
-    Slice(base: Id[Expr], start: Id[Expr], end: Id[Expr]),
+    /// `base[start..end]`: the values of an array or a slice from `start`, or its first, up to
+    /// `end`, or its last: a slice, which is borrowed or indexed.
+    Slice(base: Id[Expr], start: Option[Id[Expr]], end: Option[Id[Expr]], limits: RangeLimits),
     /// The number of values of the array or the slice the place holds, a `usize`.
     Len(value: Id[Expr]),
     /// A `&Array[T, N]` or a `&mut Array[T, N]` taken where its place states a `&[T]` or a
@@ -477,10 +477,14 @@ impl Hir {
                 children[1] = (label: "index: ", child: Some(index))
                 out.append("Index")
             },
-            .Slice(base:, start:, end:) => {
+            .Slice(base:, start:, end:, limits:) => {
                 children[0] = (label: "", child: Some(base))
-                children[1] = (label: "start: ", child: Some(start))
-                children[2] = (label: "end: ", child: Some(end))
+                children[1] = (label: "start: ", child: start)
+                let label = match limits {
+                    .HalfOpen => "end: ",
+                    .Closed => "last: ",
+                }
+                children[2] = (label:, child: end)
                 out.append("Slice")
             },
             .Unsize(reference) => {

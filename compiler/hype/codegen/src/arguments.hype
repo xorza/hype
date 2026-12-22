@@ -253,7 +253,7 @@ impl Assigned {
 
     /// Holds where each argument from `from` on travels, a struct its address.
     fn holds(self: &Self, from: usize, expected: &[ArgLoc]) {
-        let args = &self.arguments.args.as_slice()[from..self.arguments.args.len()]
+        let args = &self.arguments.args.as_slice()[from..]
         assert(args.len() == expected.len())
         for nth in 0..args.len() {
             let loc = match args[nth] {

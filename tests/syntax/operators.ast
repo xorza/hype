@@ -53,21 +53,48 @@ File
             rhs: Binary op=And
               lhs: Name c
               rhs: Name d
-          Binary op=Range
-            lhs: Name a
-            rhs: Binary op=Add
+          Range limits=HalfOpen
+            start: Name a
+            end: Binary op=Add
               lhs: Name b
               rhs: Int 1
-          Binary op=RangeInclusive
-            lhs: Name a
-            rhs: Binary op=Or
+          Range limits=Closed
+            start: Name a
+            end: Binary op=Or
               lhs: Name b
               rhs: Name c
           Binary op=Assign
             lhs: Name x
-            rhs: Binary op=Range
-              lhs: Name a
-              rhs: Name b
+            rhs: Range limits=HalfOpen
+              start: Name a
+              end: Name b
+          Bracket
+            base: Name x
+            args:
+              Range limits=HalfOpen
+                start: Binary op=Or
+                  lhs: Name a
+                  rhs: Name b
+          Bracket
+            base: Name x
+            args:
+              Range limits=HalfOpen
+                end: Binary op=Or
+                  lhs: Name a
+                  rhs: Name b
+          Bracket
+            base: Name x
+            args:
+              Range limits=Closed
+                end: Name a
+          Bracket
+            base: Name x
+            args:
+              Range limits=Closed
+                start: Name a
+                end: Name b
+              Range limits=HalfOpen
+                start: Name c
           Binary op=Assign
             lhs: Name x
             rhs: Binary op=Assign

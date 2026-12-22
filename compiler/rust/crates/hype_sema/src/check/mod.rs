@@ -1298,6 +1298,12 @@ impl<'p> Checker<'p> {
             Node::Return { value } => self.return_(value, node),
             Node::Unary { op, operand } => self.unary(op, operand, node, expect),
             Node::Binary { op, lhs, rhs } => self.binary(op, lhs, rhs, node, expect),
+            Node::Range { start, end, limits } => {
+                let (Some(start), Some(end)) = (start, end) else {
+                    unreachable!("a range with no end is an index's, which reads it itself");
+                };
+                self.range_value(start, end, limits, node, expect)
+            }
             Node::Call { callee, args } => self.call(callee, args, node, expect),
             Node::Field { base, name } => self.field(base, name, node, expect),
             Node::Tuple { fields } => self.tuple_value(fields, node, expect),

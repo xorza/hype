@@ -10,7 +10,22 @@ err_brackets.hype:3:18: error: expected `,` or `]`, found the end of the line
 err_brackets.hype:4:9: error: expected `,` or `)`, found a name
     h(a b)
         ^
-err_brackets.hype:7:10: error: expected an expression, found `)`
+err_brackets.hype:5:15: error: expected `,` or `]`, found `..`
+    let y = [1..]
+              ^^
+err_brackets.hype:6:10: error: expected an expression, found `,`
+    h(1.., ..2)
+         ^
+err_brackets.hype:6:12: error: expected an expression, found `..`
+    h(1.., ..2)
+           ^^
+err_brackets.hype:7:9: error: expected an expression, found `]`
+    x[..]
+        ^
+err_brackets.hype:8:11: error: expected an expression, found `]`
+    x[1..=]
+          ^
+err_brackets.hype:11:10: error: expected an expression, found `)`
 fn g() { ) }
          ^
 
@@ -37,6 +52,31 @@ File
             callee: Name h
             args:
               Name a
+          Let
+            pattern: Name y
+            value: Array
+              items:
+                Int 1
+          Call
+            callee: Name h
+            args:
+              Range limits=HalfOpen
+                start: Int 1
+                end: Error ,
+              Range limits=HalfOpen
+                start: Error ..
+                end: Int 2
+          Bracket
+            base: Name x
+            args:
+              Range limits=HalfOpen
+                end: Error ]
+          Bracket
+            base: Name x
+            args:
+              Range limits=Closed
+                start: Int 1
+                end: Error ]
     Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=g
       body: Block
         statements:

@@ -88,7 +88,7 @@ pub fn evaluate(
                     // An error's message is one line.
                     mut whole = String.new(program.heap)
                     mut is_first = true
-                    for line in written[start..written.len()].lines() {
+                    for line in written[start..].lines() {
                         if !is_first {
                             whole.append(", ")
                         }

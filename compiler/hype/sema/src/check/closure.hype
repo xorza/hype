@@ -230,7 +230,7 @@ fn enter_fn_effects(checker: &mut Checker, fn_ty: FnTy, node: NodeId) {
 fn written_fn(checker: &mut Checker, fn_ty: FnTy, count: usize) -> FnTy {
     let written = Vec.from_slice(
         checker.heap,
-        &checker.names.program.ty_lists.get(fn_ty.params)[0..count],
+        &checker.names.program.ty_lists.get(fn_ty.params)[..count],
     )
     let params = checker.names.program.ty_lists.intern(written.as_slice())
     FnTy(params:, ret: fn_ty.ret, given: fn_ty.given, threads: fn_ty.threads)
@@ -657,7 +657,7 @@ pub fn settle_closures(checker: &mut Checker) {
         }
         program.closure_captures.insert(def, captures).drop()
         program.closure_effects.insert(def, held.move()).drop()
-        let own = program.ty_lists.intern(&tys.as_slice()[1..tys.len()])
+        let own = program.ty_lists.intern(&tys.as_slice()[1..])
         let fn_ty = FnTy(params: own, ret:, given:, threads: NO_THREADS)
         let result_from = function_result_from(program, fn_ty, 1)
         let params = program.ty_lists.intern(tys.as_slice())

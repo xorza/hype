@@ -23,7 +23,7 @@ fn lines(text: &Str)
     for line in text.lines() {
         // A carriage return left in a line is shown as `r`.
         match line.find('\r') {
-            Some(at) => print("[${&line[0..at]}r${&line[at + 1..line.len()]}]"),
+            Some(at) => print("[${&line[..at]}r${&line[at + 1..]}]"),
             None => print("[${line}]"),
         }
     }

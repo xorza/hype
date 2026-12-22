@@ -47,7 +47,7 @@ pub fn used_names(heap: Heap, ast: &Ast, item: NodeId) -> Option[UsedNames] {
     }
     let tokens = ast.tokens()
     mut module = Vec.new(heap)
-    for at in ast.first_token(path).index()..ast.last_token(path).index() + 1 {
+    for at in ast.first_token(path).index()..=ast.last_token(path).index() {
         if tokens.kind_at(at) == TokenKind.Ident {
             module.push(TokenId.new(at))
         }
