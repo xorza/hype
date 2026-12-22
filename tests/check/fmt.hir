@@ -1,0 +1,100 @@
+main.<Vec2 as Show>.show(self: &Vec2, out: &mut Writer) -> ()
+  Block: ()
+    value: Call take: ()
+      Struct: Fmt
+        pieces: Unsize: &[Piece]
+          Ref: &Array[Piece, 5]
+            Array: Array[Piece, 5]
+              Variant Text: Piece
+                value: Literal "(": &Str
+                width: Literal 0: usize
+              Variant F32: Piece
+                value: Field x: f32
+                  Deref: Vec2
+                    Binding self: &Vec2
+                width: Literal 0: usize
+              Variant Text: Piece
+                value: Literal ", ": &Str
+                width: Literal 0: usize
+              Variant Fixed: Piece
+                value: Convert Exact to f64: f64
+                  Field y: f32
+                    Deref: Vec2
+                      Binding self: &Vec2
+                width: Literal 5: usize
+                precision: Literal 1: usize
+              Variant Text: Piece
+                value: Literal ")": &Str
+                width: Literal 0: usize
+main.take(text: Fmt) -> ()
+  Block: ()
+main.values(at: &Vec2, name: &&Str, id: &mut i8) -> ()
+  Block: ()
+    Call take: ()
+      Struct: Fmt
+        pieces: Unsize: &[Piece]
+          Ref: &Array[Piece, 4]
+            Array: Array[Piece, 4]
+              Variant Text: Piece
+                value: Deref: &Str
+                  Binding name: &&Str
+                width: Literal 7: usize
+              Variant Text: Piece
+                value: Literal ": ": &Str
+                width: Literal 0: usize
+              Variant Hex: Piece
+                value: Convert Exact to u64: u64
+                  Convert Wrapping to u8: u8
+                    Deref: i8
+                      Binding id: &mut i8
+                width: Literal 0: usize
+              Variant Text: Piece
+                value: Literal "\n": &Str
+                width: Literal 0: usize
+    value: Call take: ()
+      Struct: Fmt
+        pieces: Unsize: &[Piece]
+          Ref: &Array[Piece, 1]
+            Array: Array[Piece, 1]
+              Variant Value: Piece
+                value: Unsize: &dyn Show
+                  Ref: &&Vec2
+                    Binding at: &Vec2
+main.plain() -> ()
+  Block: ()
+    Call take: ()
+      Struct: Fmt
+        pieces: Unsize: &[Piece]
+          Ref: &Array[Piece, 1]
+            Array: Array[Piece, 1]
+              Variant Text: Piece
+                value: Literal "plain": &Str
+                width: Literal 0: usize
+    Call take: ()
+      Struct: Fmt
+        pieces: Unsize: &[Piece]
+          Ref: &Array[Piece, 0]
+            Array: Array[Piece, 0]
+    Let text: &Str
+      Literal "plain": &Str
+main.generic(value: T) -> ()
+  Block: ()
+    value: Call take: ()
+      Struct: Fmt
+        pieces: Unsize: &[Piece]
+          Ref: &Array[Piece, 1]
+            Array: Array[Piece, 1]
+              Variant Value: Piece
+                value: Unsize: &dyn Show
+                  Ref: &T
+                    Binding value: T
+fmt.show_piece(piece: &Piece, out: &mut Writer) -> ()
+  Block: ()
+fmt.<&T as Show>.show(self: &&T, out: &mut Writer) -> ()
+  Block: ()
+    value: Call Show.show[T]: ()
+      Deref: &T
+        Binding self: &&T
+      Ref mut: &mut Writer
+        Deref: Writer
+          Binding out: &mut Writer

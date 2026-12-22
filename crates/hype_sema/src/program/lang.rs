@@ -3,10 +3,13 @@ use alloc::string::String;
 use core::fmt;
 
 use hype_collections::index;
-use hype_syntax::{Ast, Mutability, Node, NodeId};
+use hype_syntax::{
+    Ast, BitWidth, FloatType, IntType, Mutability, Node, NodeId, NumberType, Signedness,
+};
 
 use crate::program::def::{DefId, DefKind};
 use crate::program::lang_operator::LangOperator;
+use crate::program::ty::TyKind;
 
 /// A library item the compiler must find, which a marker `@lang(option)` names: a closed
 /// list, as rustc's lang items are.
@@ -45,6 +48,11 @@ pub(crate) enum LangItem {
     Box,
     BoxGet,
     BoxGetMut,
+    Show,
+    Writer,
+    Fmt,
+    Piece,
+    ShowPiece,
 }
 
 /// What the compiler knows of a lang item: how it is named and the shape it has.
@@ -185,9 +193,33 @@ const fn comparison(name: &'static str) -> LangTraitItem {
     )
 }
 
+/// The one field of a variant whose value is written with no name: a value of the enum's
+/// parameter at the position `param`.
+const fn unnamed(param: u32) -> LangField {
+    LangField {
+        name: "",
+        ty: LangTy::Param(param),
+    }
+}
+
+/// A field of a struct or a variant.
+const fn field(name: &'static str, ty: LangTy) -> LangField {
+    LangField { name, ty }
+}
+
+const STR: LangTy = LangTy::Ref(Mutability::Shared, &LangTy::Str);
+
+/// The fewest characters the text of a piece takes.
+const WIDTH: LangField = field("width", LangTy::Int(IntType::Usize));
+
+const fn bits_64(signedness: Signedness) -> LangTy {
+    let width = BitWidth::new(64).unwrap();
+    LangTy::Int(IntType::Bits { signedness, width })
+}
+
 /// A variant of no field.
 const fn bare(name: &'static str) -> LangVariant {
-    LangVariant { name, holds: None }
+    LangVariant { name, fields: &[] }
 }
 
 /// Each lang item's, in the order of [`LangItem`].
@@ -199,12 +231,9 @@ const SPECS: [LangSpec; LangItem::ALL.len()] = [
         &[
             LangVariant {
                 name: "Some",
-                holds: Some(0),
+                fields: &[unnamed(0)],
             },
-            LangVariant {
-                name: "None",
-                holds: None,
-            },
+            bare("None"),
         ],
     ),
     LangSpec::enumeration(
@@ -214,11 +243,11 @@ const SPECS: [LangSpec; LangItem::ALL.len()] = [
         &[
             LangVariant {
                 name: "Ok",
-                holds: Some(0),
+                fields: &[unnamed(0)],
             },
             LangVariant {
                 name: "Err",
-                holds: Some(1),
+                fields: &[unnamed(1)],
             },
         ],
     ),
@@ -350,11 +379,11 @@ const SPECS: [LangSpec; LangItem::ALL.len()] = [
         &[
             LangField {
                 name: "start",
-                ty: LangFieldTy::Param(0),
+                ty: LangTy::Param(0),
             },
             LangField {
                 name: "end",
-                ty: LangFieldTy::Param(0),
+                ty: LangTy::Param(0),
             },
         ],
     ),
@@ -392,11 +421,11 @@ const SPECS: [LangSpec; LangItem::ALL.len()] = [
         &[
             LangField {
                 name: "arch",
-                ty: LangFieldTy::Item(LangItem::Arch),
+                ty: LangTy::Item(LangItem::Arch),
             },
             LangField {
                 name: "os",
-                ty: LangFieldTy::Item(LangItem::Os),
+                ty: LangTy::Item(LangItem::Os),
             },
         ],
     ),
@@ -414,7 +443,7 @@ const SPECS: [LangSpec; LangItem::ALL.len()] = [
         &[],
         &[LangField {
             name: "private",
-            ty: LangFieldTy::Unit,
+            ty: LangTy::Unit,
         }],
     ),
     // What an executable's heap allocates and frees with, given the one block of `S` the
@@ -437,11 +466,11 @@ const SPECS: [LangSpec; LangItem::ALL.len()] = [
         &[
             LangField {
                 name: "pointer",
-                ty: LangFieldTy::Pointer(0),
+                ty: LangTy::Pointer(&LangTy::Param(0)),
             },
             LangField {
                 name: "alloc",
-                ty: LangFieldTy::Param(1),
+                ty: LangTy::Param(1),
             },
         ],
     ),
@@ -456,10 +485,106 @@ const SPECS: [LangSpec; LangItem::ALL.len()] = [
         "box_get_mut",
         "fn box_get_mut[@unsized T, A](of: &mut Box[T, A]) -> &mut T",
     ),
+    LangSpec::traits(
+        "show",
+        "Show",
+        &[],
+        &[function(
+            "show",
+            &[
+                ("self", LangTy::Ref(Mutability::Shared, &LangTy::SelfTy)),
+                (
+                    "out",
+                    LangTy::Ref(Mutability::Mutable, &LangTy::Item(LangItem::Writer)),
+                ),
+            ],
+            LangTy::Unit,
+        )],
+    ),
+    LangSpec::structure(
+        "writer",
+        "Writer",
+        &[],
+        &[field(
+            "sink",
+            LangTy::Ref(Mutability::Mutable, &LangTy::Fn(&STR)),
+        )],
+    ),
+    // What the compiler makes a literal with substitutions of.
+    LangSpec::structure(
+        "fmt",
+        "Fmt",
+        &[],
+        &[field(
+            "pieces",
+            LangTy::Ref(
+                Mutability::Shared,
+                &LangTy::Slice(&LangTy::Item(LangItem::Piece)),
+            ),
+        )],
+    ),
+    LangSpec::enumeration("piece", "Piece", &[], &PIECES),
+    // How a number, a `bool` and a `char` are shown.
+    LangSpec::function(
+        "show_piece",
+        "show_piece",
+        "fn show_piece(piece: &Piece, out: &mut Writer)",
+    ),
+];
+
+/// `Piece`'s variants, in the order of [`PieceKind`].
+const PIECES: [LangVariant; 10] = [
+    LangVariant {
+        name: "Text",
+        fields: &[field("value", STR), WIDTH],
+    },
+    LangVariant {
+        name: "Signed",
+        fields: &[field("value", bits_64(Signedness::Signed)), WIDTH],
+    },
+    LangVariant {
+        name: "Unsigned",
+        fields: &[field("value", bits_64(Signedness::Unsigned)), WIDTH],
+    },
+    LangVariant {
+        name: "Hex",
+        fields: &[field("value", bits_64(Signedness::Unsigned)), WIDTH],
+    },
+    LangVariant {
+        name: "F32",
+        fields: &[field("value", LangTy::Float(FloatType::F32)), WIDTH],
+    },
+    LangVariant {
+        name: "F64",
+        fields: &[field("value", LangTy::Float(FloatType::F64)), WIDTH],
+    },
+    LangVariant {
+        name: "Fixed",
+        fields: &[
+            field("value", LangTy::Float(FloatType::F64)),
+            WIDTH,
+            field("precision", LangTy::Int(IntType::Usize)),
+        ],
+    },
+    LangVariant {
+        name: "Bool",
+        fields: &[field("value", LangTy::Bool), WIDTH],
+    },
+    LangVariant {
+        name: "Char",
+        fields: &[field("value", LangTy::Char), WIDTH],
+    },
+    LangVariant {
+        name: "Value",
+        fields: &[field(
+            "value",
+            LangTy::Ref(Mutability::Shared, &LangTy::Dyn(LangItem::Show)),
+        )],
+    },
 ];
 
 impl LangItem {
-    const ALL: [Self; 33] = [
+    const ALL: [Self; 38] = [
         Self::Option,
         Self::Result,
         Self::Copy,
@@ -493,6 +618,11 @@ impl LangItem {
         Self::Box,
         Self::BoxGet,
         Self::BoxGetMut,
+        Self::Show,
+        Self::Writer,
+        Self::Fmt,
+        Self::Piece,
+        Self::ShowPiece,
     ];
 
     /// The item a marker names by `name`, as `option` in `@lang(option)`.
@@ -575,12 +705,13 @@ pub(crate) struct LangSignature {
     pub(crate) ret: LangTy,
 }
 
-/// A type in the signature of a lang trait's function.
+/// A type in the signature of a lang trait's function, or of a lang struct's or variant's
+/// field.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum LangTy {
     /// `Self`.
     SelfTy,
-    /// The trait's parameter of this position, `Self` not counted.
+    /// The item's parameter of this position, a trait's `Self` not counted.
     Param(u32),
     /// The associated type of this name of `Self`.
     Assoc(&'static str),
@@ -589,12 +720,23 @@ pub(crate) enum LangTy {
     Option(&'static Self),
     /// Another lang item, of no parameter.
     Item(LangItem),
+    /// A `*mut` to it.
+    Pointer(&'static Self),
+    Slice(&'static Self),
+    /// A `dyn` of a lang trait of no parameter but `Self`.
+    Dyn(LangItem),
+    /// A `fn` that takes one value and gives none.
+    Fn(&'static Self),
+    Int(IntType),
+    Float(FloatType),
     Bool,
+    Char,
+    Str,
     Unit,
 }
 
 impl LangTy {
-    /// Writes the type as the trait `item` declares it.
+    /// Writes the type as `item` declares it.
     fn write(self, item: LangItem, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::SelfTy => f.write_str("Self"),
@@ -613,9 +755,77 @@ impl LangTy {
                 f.write_str("]")
             }
             Self::Item(item) => f.write_str(item.name()),
+            Self::Pointer(pointee) => {
+                f.write_str("*mut ")?;
+                pointee.write(item, f)
+            }
+            Self::Slice(elem) => {
+                f.write_str("[")?;
+                elem.write(item, f)?;
+                f.write_str("]")
+            }
+            Self::Dyn(of) => write!(f, "dyn {}", of.name()),
+            Self::Fn(param) => {
+                f.write_str("fn(")?;
+                param.write(item, f)?;
+                f.write_str(")")
+            }
+            Self::Int(ty) => write!(f, "{ty}"),
+            Self::Float(ty) => write!(f, "{ty}"),
+            Self::Char => f.write_str("char"),
+            Self::Str => f.write_str("Str"),
             Self::Bool => f.write_str("bool"),
             Self::Unit => f.write_str("()"),
         }
+    }
+}
+
+/// A variant of `Piece`, by its position there: how a value of the language's own types is
+/// shown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PieceKind {
+    Text,
+    Signed,
+    Unsigned,
+    Hex,
+    F32,
+    F64,
+    Fixed,
+    Bool,
+    Char,
+    Value,
+}
+
+impl PieceKind {
+    /// The variant's position.
+    pub(crate) const fn position(self) -> u32 {
+        // The declaration's order, which `PIECES` follows.
+        self as u32
+    }
+
+    /// The type the number a piece holds is first made one of, where it is a number.
+    pub(crate) const fn number(self) -> Option<NumberType> {
+        match PIECES[self as usize].fields[0].ty {
+            LangTy::Int(ty) => Some(NumberType::Int(ty)),
+            LangTy::Float(ty) => Some(NumberType::Float(ty)),
+            _ => None,
+        }
+    }
+
+    /// The piece a value of a type of the kind `ty` is shown by with no format, where the
+    /// compiler gives the type `Show`.
+    pub(crate) const fn of(ty: TyKind) -> Option<Self> {
+        Some(match ty {
+            TyKind::Int(ty) => match ty.signedness() {
+                Signedness::Signed => Self::Signed,
+                Signedness::Unsigned => Self::Unsigned,
+            },
+            TyKind::Float(FloatType::F32) => Self::F32,
+            TyKind::Float(FloatType::F64) => Self::F64,
+            TyKind::Bool => Self::Bool,
+            TyKind::Char => Self::Char,
+            _ => return None,
+        })
     }
 }
 
@@ -628,32 +838,35 @@ impl LangTraitItem {
     }
 }
 
-/// A field of a struct that is a lang item.
+/// A field of a struct that is a lang item, or of a variant of an enum that is one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct LangField {
+    /// Empty where a value of the variant is written with no name, as `Some(x)`: the library
+    /// names the field as it likes.
     pub(crate) name: &'static str,
-    pub(crate) ty: LangFieldTy,
+    pub(crate) ty: LangTy,
 }
 
-/// The type of a field of a struct that is a lang item.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum LangFieldTy {
-    /// The struct's parameter of this position.
-    Param(u32),
-    /// A `*mut` to it.
-    Pointer(u32),
-    /// Another lang item, of no parameter.
-    Item(LangItem),
-    /// `()`.
-    Unit,
+/// Writes `fields`, of `item`, as `` `start: T` and `end: T` ``.
+fn write_fields(fields: &[LangField], item: LangItem, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    for (nth, field) in fields.iter().enumerate() {
+        let before = match nth {
+            0 => "",
+            _ if nth + 1 == fields.len() => " and ",
+            _ => ", ",
+        };
+        write!(f, "{before}`{}: ", field.name)?;
+        field.ty.write(item, f)?;
+        f.write_str("`")?;
+    }
+    Ok(())
 }
 
 /// A variant of an enum that is a lang item.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct LangVariant {
     pub(crate) name: &'static str,
-    /// The parameter whose value it holds in its one field, where it holds one.
-    pub(crate) holds: Option<u32>,
+    pub(crate) fields: &'static [LangField],
 }
 
 /// A lang item's shape: `` `Option[T]` has the variants `Some`, with one field of type `T`,
@@ -708,27 +921,7 @@ impl fmt::Display for LangShape {
         }
         if item.kind() == DefKind::Struct {
             write!(f, "`{}{params}` is a struct with the fields ", item.name())?;
-            let fields = item.fields();
-            for (nth, field) in fields.iter().enumerate() {
-                let before = match nth {
-                    0 => "",
-                    _ if nth + 1 == fields.len() => " and ",
-                    _ => ", ",
-                };
-                let pointer = match field.ty {
-                    LangFieldTy::Pointer(_) => "*mut ",
-                    LangFieldTy::Param(_) | LangFieldTy::Item(_) | LangFieldTy::Unit => "",
-                };
-                let ty = match field.ty {
-                    LangFieldTy::Param(nth) | LangFieldTy::Pointer(nth) => {
-                        item.params()[index::to_usize(nth)]
-                    }
-                    LangFieldTy::Item(item) => item.name(),
-                    LangFieldTy::Unit => "()",
-                };
-                write!(f, "{before}`{}: {pointer}{ty}`", field.name)?;
-            }
-            return Ok(());
+            return write_fields(item.fields(), item, f);
         }
         write!(f, "`{}{params}` has the variants ", item.name())?;
         let variants = item.variants();
@@ -739,12 +932,14 @@ impl fmt::Display for LangShape {
                 _ => ", ",
             };
             write!(f, "{before}`{}`, with ", variant.name)?;
-            match variant.holds {
-                Some(param) => {
-                    let param = item.params()[usize::try_from(param).unwrap()];
-                    write!(f, "one field of type `{param}`")?;
+            match variant.fields {
+                [] => f.write_str("none")?,
+                [LangField { name: "", ty }] => {
+                    f.write_str("one field of type `")?;
+                    ty.write(item, f)?;
+                    f.write_str("`")?;
                 }
-                None => f.write_str("none")?,
+                fields => write_fields(fields, item, f)?,
             }
         }
         Ok(())
@@ -848,6 +1043,18 @@ mod tests {
     }
 
     #[test]
+    fn a_piece_s_position_is_its_variant_s() {
+        for (kind, name) in [
+            (PieceKind::Text, "Text"),
+            (PieceKind::Hex, "Hex"),
+            (PieceKind::Fixed, "Fixed"),
+            (PieceKind::Value, "Value"),
+        ] {
+            assert_eq!(PIECES[index::to_usize(kind.position())].name, name);
+        }
+    }
+
+    #[test]
     fn the_target_s_variants_are_the_compiler_s_in_its_order() {
         let names = |item: LangItem| item.variants().iter().map(|variant| variant.name);
         let arches = Arch::ALL.map(|arch| format!("{arch:?}"));
@@ -903,6 +1110,28 @@ mod tests {
             LangItem::Os.shape().to_string(),
             "`Os` has the variants `Linux`, with none, `Macos`, with none, and `Windows`, with \
              none"
+        );
+        assert_eq!(
+            LangItem::Box.shape().to_string(),
+            "`Box[T, A]` is a struct with the fields `pointer: *mut T` and `alloc: A`"
+        );
+        assert_eq!(
+            LangItem::Writer.shape().to_string(),
+            "`Writer` is a struct with the fields `sink: &mut fn(&Str)`"
+        );
+        assert_eq!(
+            LangItem::Fmt.shape().to_string(),
+            "`Fmt` is a struct with the fields `pieces: &[Piece]`"
+        );
+        assert_eq!(
+            LangItem::Piece.shape().to_string(),
+            "`Piece` has the variants `Text`, with `value: &Str` and `width: usize`, `Signed`, \
+             with `value: i64` and `width: usize`, `Unsigned`, with `value: u64` and `width: \
+             usize`, `Hex`, with `value: u64` and `width: usize`, `F32`, with `value: f32` and \
+             `width: usize`, `F64`, with `value: f64` and `width: usize`, `Fixed`, with \
+             `value: f64`, `width: usize` and `precision: usize`, `Bool`, with `value: bool` \
+             and `width: usize`, `Char`, with `value: char` and `width: usize`, and `Value`, \
+             with `value: &dyn Show`"
         );
         assert_eq!(
             LangItem::Iterator.shape().to_string(),

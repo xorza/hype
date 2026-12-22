@@ -1,6 +1,6 @@
 use hype_syntax::Signedness;
 
-use crate::program::lang::LangItem;
+use crate::program::lang::{LangItem, PieceKind};
 use crate::program::ty::TyKind;
 use crate::value::bin_op::{BinOp, Operands};
 
@@ -17,10 +17,13 @@ pub(crate) enum LangOperator {
     Neg,
     /// `Ord.cmp`, which no operator writes: what `<` and `==` say at once.
     Cmp,
+    /// `Show.show`, which a `${x}` calls: a value's text, as the library's `show_piece`
+    /// writes it.
+    Show,
 }
 
 impl LangOperator {
-    const ALL: [Self; 18] = [
+    const ALL: [Self; 19] = [
         Self::Binary(BinOp::Add),
         Self::Binary(BinOp::Sub),
         Self::Binary(BinOp::Mul),
@@ -39,6 +42,7 @@ impl LangOperator {
         Self::Assign(BinOp::Rem),
         Self::Neg,
         Self::Cmp,
+        Self::Show,
     ];
 
     /// The trait and the name of its function, where the operator has one.
@@ -62,6 +66,7 @@ impl LangOperator {
             Self::Assign(BinOp::Rem) => (LangItem::RemAssign, "rem_assign"),
             Self::Neg => (LangItem::Neg, "neg"),
             Self::Cmp => (LangItem::Ord, "cmp"),
+            Self::Show => (LangItem::Show, "show"),
             Self::Binary(
                 BinOp::Shl
                 | BinOp::Shr
@@ -103,6 +108,7 @@ impl LangOperator {
 
     fn takes(self, ty: TyKind) -> bool {
         match (self, ty) {
+            (Self::Show, _) => PieceKind::of(ty).is_some(),
             (Self::Cmp, _) => matches!(ty, TyKind::Int(_) | TyKind::Char),
             (Self::Neg, TyKind::Int(int)) => int.signedness() == Signedness::Signed,
             (Self::Neg, _) => matches!(ty, TyKind::Float(_)),
@@ -157,6 +163,7 @@ mod tests {
             (LangItem::MulAssign, numbers),
             (LangItem::DivAssign, numbers),
             (LangItem::RemAssign, integers),
+            (LangItem::Show, [true, true, true, true, true, false]),
             (LangItem::Copy, [false; 6]),
             (LangItem::Index, [false; 6]),
         ];

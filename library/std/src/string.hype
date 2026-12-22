@@ -2,6 +2,8 @@
 
 use alloc.Alloc
 use alloc.Heap
+use fmt.Show
+use fmt.Writer
 use vec.Vec
 
 /// UTF-8 in memory of an allocator, as `Vec` holds its values.
@@ -46,4 +48,8 @@ impl[A: Alloc] String[A] {
 
     /// Leaves no byte, and keeps the memory.
     pub fn clear(self: &mut Self) { self.bytes.clear() }
+}
+
+impl[A: Alloc] Show for String[A] {
+    fn show(self: &Self, out: &mut Writer) { out.put(self.as_str()) }
 }

@@ -9,6 +9,7 @@ use crate::check::{Checker, Expect, FieldsOf, Written};
 use crate::hir::{Expr, ExprId};
 use crate::program::def::DefId;
 use crate::program::error::{ArgOf, FieldsOwner, SemaError};
+use crate::program::lang::LangItem;
 use crate::program::package::Symbol;
 use crate::program::reported::Reported;
 use crate::program::ty::{ArgsId, Marks, TupleField, TyId, TyKind, VarKind};
@@ -204,8 +205,10 @@ impl Checker<'_> {
         let TyKind::Adt { def, args } = self.kind(ty) else {
             unreachable!("a variant is an enum's");
         };
-        self.names.program.lang.item_of(def)?;
-        // A lang enum of another shape is reported.
+        let Some(LangItem::Option | LangItem::Result) = self.names.program.lang.item_of(def) else {
+            return None;
+        };
+        // One of another shape is reported.
         let [field] = self.names.program.variant_fields(ty, variant) else {
             return None;
         };

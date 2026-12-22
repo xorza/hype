@@ -2052,11 +2052,6 @@ The batches follow what each stands on, and three things come before their first
 
 ## Batch 15: Text
 
-- [ ] `Fmt`: a literal with substitutions is a `Fmt` of its pieces and its borrowed arguments,
-  evaluated left to right where it is written, in a string and in a block, and a literal with none is one where a `Fmt` is
-  expected; `:.2`, `:x` and `:5` checked against the argument's type. `Show` and `Writer` in
-  `std`. Tests: the `Hir` of a literal with two substitutions; a `Fmt` in a field refused; a
-  format its argument's type does not have.
 - [ ] `panic`, and `assert` in `std` on it. Tests: the line and status of a `panic` with a
   substitution, on the interpreter and the backend; a `panic` at comptime is a compile error
   with its message.
@@ -2451,6 +2446,10 @@ The batches follow what each stands on, and three things come before their first
   runtime keeps the count and the two addresses for every program, in the block `start_data` gives.
 - **Batch 14, `?` on an `ArgsError` in `main` is tested with batch 15's `main` result**, which
   prints the line.
+- **Batch 15, `Fmt`: `Writer.write` takes a `Fmt`, not any `T: Show`**: a function given a `T` may
+  keep it in what `out` reaches, so the borrow check would hold every value to the writer; a `Fmt`
+  is one type, whose body shows that it keeps nothing. As Rust's
+  [`write_fmt`](https://doc.rust-lang.org/std/fmt/trait.Write.html#method.write_fmt).
 
 ## Decisions
 
@@ -3264,3 +3263,27 @@ Taken while the plan was carried out; each stays when its item is deleted.
   type whose every value is a character, as rustc's
   [`improper_ctypes`](https://doc.rust-lang.org/rustc/lints/listing/warn-by-default.html#improper-ctypes)
   says of it.
+- **Batch 15, `Fmt`, `Piece`, `Show` and `Writer` are library items the compiler finds**, as Rust's
+  [`format_args!`](https://doc.rust-lang.org/std/macro.format_args.html) lowers to `core::fmt`'s:
+  the interpreter and the backend run a literal as any struct. Refused: a built-in `Fmt`, whose
+  layout and formatting each engine would write again.
+- **Batch 15, a scalar is copied into its `Piece` and widened**, so `${n}` makes no table and no
+  call through one; a number's `Show` is the compiler's, as its operators are, and writes the same
+  piece.
+- **Batch 15, a `Fmt` lives as long as its statement**, as `format_args!`'s value does: its pieces
+  are a temporary. Refused: extending it to a `let`, a second rule for temporaries.
+- **Batch 15, a format is `[width][.digits][x]`**, the three `DESIGN.md` shows and nothing more.
+  Refused until a program needs them: a fill, an alignment and a sign, of Rust's
+  [format spec](https://doc.rust-lang.org/std/fmt/#formatting-parameters). A number stands at the
+  right and a text at the left, as Rust aligns them.
+- **Batch 15, a float is its shortest digits that read back**, as Rust's and Python's are, by whole
+  numbers of any size as [Steele and White](https://dl.acm.org/doi/10.1145/93542.93559) and Dragon4
+  do: exact, no table, no heap. Refused:
+  [Ryū](https://dl.acm.org/doi/10.1145/3192366.3192369), faster, for ten kilobytes of tables in
+  every program that prints a float.
+- **Batch 15, a trait takes a type of no size only under `@unsized`**, as a type parameter does:
+  `impl Show for Str` holds, and a default body of such a trait holds no `Self`. Refused: Rust's
+  implicit `?Sized` for `Self`, with `where Self: Sized` on each function that needs one.
+- **Batch 15, a function lent a `&T` alone answers in its own body for keeping no `T` hidden in what
+  another parameter reaches**, so `value.show(out)` ties nothing to `out`. Refused: a lifetime
+  written in the signature, which the language has none of.

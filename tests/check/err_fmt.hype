@@ -1,0 +1,73 @@
+use fmt.Show
+
+struct Dull { x: i32 }
+
+fn take(text: Fmt) { }
+
+// A format the value's type does not have.
+fn formats[T: Show](n: i32, x: f32, t: &Str, d: &Dull, v: T) {
+    take("${n:.2}")
+    take("${x:x}")
+    take("${t:x} ${t:.1}")
+    take("${v:5}")
+    take("${true:.1} ${'a':x}")
+}
+
+// No format at all.
+fn forms(n: i32) {
+    take("${n:}")
+    take("${n:d}")
+    take("${n: 5}")
+    take("${n:65536}")
+}
+
+// A value with no text, one with no type, and one that is an error.
+fn values(d: Dull) {
+    take("${d}")
+    take("${1}")
+    take("${missing} ${()}")
+}
+
+// It lends its values, so none keeps it past its statement or the function.
+struct Kept { text: Fmt }
+struct Nested { texts: (all: &[Fmt], n: i32) }
+enum Held { Text { value: Fmt } }
+struct Taker { take: &fn(Fmt) }
+
+fn bound(n: i32) {
+    let text = "${n}"
+    take(text.move())
+}
+
+fn returned(n: i32) -> Fmt { "${n}" }
+//- fmt
+@lang(show)
+@unsized
+pub trait Show { fn show(self: &Self, out: &mut Writer) }
+
+@lang(writer)
+pub struct Writer { sink: &mut fn(&Str) }
+
+@lang(fmt)
+pub struct Fmt { pieces: &[Piece] }
+
+@lang(piece)
+pub enum Piece {
+    Text { value: &Str, width: usize },
+    Signed { value: i64, width: usize },
+    Unsigned { value: u64, width: usize },
+    Hex { value: u64, width: usize },
+    F32 { value: f32, width: usize },
+    F64 { value: f64, width: usize },
+    Fixed { value: f64, width: usize, precision: usize },
+    Bool { value: bool, width: usize },
+    Char { value: char, width: usize },
+    Value { value: &dyn Show },
+}
+
+@lang(show_piece)
+fn show_piece(piece: &Piece, out: &mut Writer) { }
+
+impl[@unsized T: Show] Show for &T {
+    fn show(self: &Self, out: &mut Writer) { (*self).show(out) }
+}

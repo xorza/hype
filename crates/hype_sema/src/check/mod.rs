@@ -44,6 +44,7 @@ mod construct;
 mod effects;
 mod fallible;
 mod fit;
+mod format;
 mod infer;
 mod iteration;
 mod literal;
@@ -1097,7 +1098,7 @@ impl<'p> Checker<'p> {
             Node::False => self.constant(Value::Bool(false), self.bool, node),
             Node::Char => self.char(node),
             Node::Unit => self.constant(Value::Unit, self.unit, node),
-            Node::Str { pieces } => self.string(pieces, node),
+            Node::Str { pieces } => self.string(pieces, node, expect),
             Node::Name => self.name(node, expect),
             Node::Closure {
                 asyncness,

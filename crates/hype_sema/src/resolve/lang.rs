@@ -11,7 +11,7 @@ use crate::program::builtin::Builtin;
 use crate::program::def::{DefId, DefKind};
 use crate::program::error::{LangUse, SemaError};
 use crate::program::generic_param::GenericKind;
-use crate::program::lang::{LangFieldTy, LangItem, LangMarker};
+use crate::program::lang::{LangItem, LangMarker, LangTy};
 use crate::program::lang_operator::LangOperator;
 use crate::program::reported::Reported;
 use crate::program::signature::Signature;
@@ -51,22 +51,7 @@ impl Resolver<'_> {
             && fields.len() == item.fields().len()
             && fields.iter().zip(item.fields()).all(|(field, shape)| {
                 program.symbols[field.name] == *shape.name
-                    && match (shape.ty, program.types[field.ty]) {
-                        (LangFieldTy::Param(nth), TyKind::Param(param)) => param.index == nth,
-                        (
-                            LangFieldTy::Pointer(nth),
-                            TyKind::Ptr {
-                                mutability: Mutability::Mutable,
-                                pointee,
-                            },
-                        ) => matches!(program.types[pointee], TyKind::Param(param)
-                            if param.index == nth),
-                        (LangFieldTy::Item(item), TyKind::Adt { def, args }) => {
-                            program.lang.get(item) == Some(def) && args == Program::NO_ARGS
-                        }
-                        (LangFieldTy::Unit, TyKind::Unit) => true,
-                        _ => false,
-                    }
+                    && program.is_lang_ty(item, field.ty, shape.ty)
             })
     }
 
@@ -91,6 +76,7 @@ impl Resolver<'_> {
                 DefKind::Fn => self.signature(def).map(|signature| match item {
                     LangItem::BoxGet => self.is_box_get(Mutability::Shared, def, signature),
                     LangItem::BoxGetMut => self.is_box_get(Mutability::Mutable, def, signature),
+                    LangItem::ShowPiece => self.is_show_piece(def, signature),
                     _ => self.is_runtime_typed(item, def, signature),
                 }),
                 DefKind::Struct => match self.program.adt_fields(def) {
@@ -109,6 +95,13 @@ impl Resolver<'_> {
                     shapes = Err(self.error(SemaError::LangShape { item, at }));
                 }
                 Err(reported) => shapes = Err(reported),
+            }
+        }
+        // What a number is shown by, which has the trait with no impl.
+        if let Some(show) = self.program.lang.get(LangItem::Show) {
+            let at = self.program.def_location(show);
+            if let Err(reported) = self.lang_def(LangItem::ShowPiece, LangUse::Show, at) {
+                shapes = Err(reported);
             }
         }
         shapes
@@ -147,8 +140,8 @@ impl Resolver<'_> {
                 && params
                     .iter()
                     .zip(shape.params)
-                    .all(|(&param, &(_, shape))| program.is_lang_ty(param, shape))
-                && program.is_lang_ty(signature.ret, shape.ret);
+                    .all(|(&param, &(_, shape))| program.is_lang_ty(item, param, shape))
+                && program.is_lang_ty(item, signature.ret, shape.ret);
             if !is_typed {
                 return Ok(false);
             }
@@ -248,6 +241,20 @@ impl Resolver<'_> {
             && lent(signature.ret).is_some_and(|ty| is_param(ty, 0) && program.is_unsized(ty))
     }
 
+    /// Whether `show_piece`, `def`, of `signature`, is declared as the compiler calls it: of no
+    /// generic parameter, safe, and given a piece and where its text goes.
+    fn is_show_piece(&self, def: DefId, signature: Signature) -> bool {
+        const PIECE: LangTy = LangTy::Ref(Mutability::Shared, &LangTy::Item(LangItem::Piece));
+        const OUT: LangTy = LangTy::Ref(Mutability::Mutable, &LangTy::Item(LangItem::Writer));
+        let program = &*self.program;
+        let is = |ty, shape| program.is_lang_ty(LangItem::ShowPiece, ty, shape);
+        program.generics[def].is_empty()
+            && signature.safety == Safety::Safe
+            && matches!(program.ty_lists[signature.params], [piece, out]
+                if is(piece, PIECE) && is(out, OUT))
+            && is(signature.ret, LangTy::Unit)
+    }
+
     /// `*mut u8`, which the heap gives and takes.
     pub(super) fn bytes_ptr(&mut self) -> TyId {
         let u8_ty = self.intern(TyKind::Int(IntType::Bits {
@@ -267,7 +274,6 @@ impl Resolver<'_> {
         let generics = program.generics[def].clone();
         let params =
             &program.generic_params[index::to_usize(generics.start)..index::to_usize(generics.end)];
-        let is_param = |ty: TyId, nth: u32| matches!(program.types[ty], TyKind::Param(param) if param.index == nth);
         let variants = program.variants(def);
         params.len() == item.params().len()
             && params
@@ -280,11 +286,11 @@ impl Resolver<'_> {
                 .all(|(variant, shape)| {
                     let fields = program.fields(variant.fields.clone());
                     program.symbols[variant.name] == *shape.name
-                        && match (shape.holds, fields) {
-                            (Some(nth), [field]) => is_param(field.ty, nth),
-                            (None, []) => true,
-                            _ => false,
-                        }
+                        && fields.len() == shape.fields.len()
+                        && fields.iter().zip(shape.fields).all(|(field, shape)| {
+                            (shape.name.is_empty() || program.symbols[field.name] == *shape.name)
+                                && program.is_lang_ty(item, field.ty, shape.ty)
+                        })
                 })
     }
 

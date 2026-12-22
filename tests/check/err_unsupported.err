@@ -43,6 +43,6 @@ src/main.hype:18:10: error: `Clock` is not declared
 src/main.hype:19:5: error: the compiler does not check this yet
     await main()
     ^^^^^^^^^^^^
-src/main.hype:20:13: error: the compiler does not check this yet
+src/main.hype:20:13: error: a literal with a substitution is the item marked `@lang(fmt)`, which no package of the program declares
     let t = "${a}"
             ^^^^^^

@@ -1,17 +1,20 @@
 use alloc::vec::Vec;
 
 use hype_collections::{SliceInterner, Table, index};
-use hype_syntax::NodeId;
+use hype_syntax::{IntType, Mutability, NodeId, NumberType};
 
+use crate::hir::Borrow;
 use crate::mir::{
     BlockId, Callee, Case, Mir, Operand, Place, Projection, Rvalue, Statement, Terminator,
 };
 use crate::program::Program;
 use crate::program::instance::Instance;
-use crate::program::lang::LangItem;
+use crate::program::lang::{LangItem, PieceKind};
 use crate::program::lang_operator::LangOperator;
 use crate::program::ty::{TyId, TyKind};
+use crate::value::Value;
 use crate::value::bin_op::BinOp;
+use crate::value::conversion::{Conversion, ConvertTy};
 use crate::value::un_op::UnOp;
 
 /// Writes each call of an operator's function on a number or a `bool`, in a body whose types
@@ -59,6 +62,9 @@ impl<'a> Operators<'a> {
             };
             let written = Written { dest, next, node };
             let first = match operators.mir.operands[args] {
+                [value, out] if operator == LangOperator::Show => {
+                    operators.show(value, out, written)
+                }
                 [operand] => {
                     debug_assert_eq!(operator, LangOperator::Neg);
                     let op = UnOp::Neg;
@@ -96,8 +102,81 @@ impl<'a> Operators<'a> {
                 let [lhs, rhs] = [lhs, rhs].map(|lent| Operand::Copy(self.lent(lent)));
                 self.cmp(lhs, rhs, written)
             }
-            LangOperator::Neg => unreachable!("`-a` takes one operand"),
+            LangOperator::Neg | LangOperator::Show => unreachable!("it is no binary operator"),
         }
+    }
+
+    /// The first block of `Show.show` of the value the reference `value` refers to: it is made
+    /// a `Piece`, which the library's `show_piece` writes to `out`.
+    fn show(&mut self, value: Operand, out: Operand, written: Written) -> BlockId {
+        let item = |program: &Program, item| {
+            let def = program.lang.get(item);
+            def.expect("a library with `Show` has what a value is shown by")
+        };
+        let show_piece = item(self.program, LangItem::ShowPiece);
+        let ty = self.program.types.intern(TyKind::Adt {
+            def: item(self.program, LangItem::Piece),
+            args: Program::NO_ARGS,
+        });
+        let place = self.lent(value);
+        let shown = self.mir.place_ty(self.program, place);
+        let kind = PieceKind::of(self.program.types[shown]).expect("the type is one shown so");
+
+        let mut statements = Vec::new();
+        let value = match kind.number() {
+            Some(to) => {
+                let widened = self.program.types.intern(match to {
+                    NumberType::Int(ty) => TyKind::Int(ty),
+                    NumberType::Float(ty) => TyKind::Float(ty),
+                });
+                if widened == shown {
+                    Operand::Copy(place)
+                } else {
+                    let widened = self.mir.push_local(widened);
+                    let value = Rvalue::Convert {
+                        conversion: Conversion::Exact,
+                        operand: Operand::Copy(place),
+                        to: ConvertTy::Number(to),
+                    };
+                    statements.push(Statement::Assign(widened, value));
+                    Operand::Copy(widened)
+                }
+            }
+            None => Operand::Copy(place),
+        };
+        let width = Value::Int {
+            ty: IntType::Usize,
+            bits: 0,
+        };
+        let width = Operand::Const(self.program.values.intern(width));
+        let fields = self.mir.operands.intern(&[value, width]);
+        let piece = self.mir.push_local(ty);
+        let made = Rvalue::Variant {
+            ty,
+            variant: kind.position(),
+            fields,
+        };
+        statements.push(Statement::Assign(piece, made));
+        let lent = self.program.types.intern(TyKind::Ref {
+            mutability: Mutability::Shared,
+            pointee: ty,
+        });
+        let lent = self.mir.push_local(lent);
+        let reference = Rvalue::Ref {
+            borrow: Borrow::Shared,
+            place: piece,
+        };
+        statements.push(Statement::Assign(lent, reference));
+        let call = Terminator::Call {
+            callee: Callee::Item {
+                def: show_piece,
+                args: Program::NO_ARGS,
+            },
+            args: self.mir.operands.intern(&[Operand::Copy(lent), out]),
+            dest: written.dest,
+            next: written.next,
+        };
+        self.mir.push_block(&statements, call, written.node)
     }
 
     /// The first block of `Ord.cmp`: `Less` where `lhs < rhs`, `Equal` where they are equal,

@@ -21,7 +21,9 @@ use crate::program::reported::Reported;
 use crate::program::signature::{ImplResult, ResultSource};
 use crate::program::solve::Unmet;
 use crate::program::trait_ref::{Bound, TraitRef};
-use crate::program::ty::{Arg, ArgsId, AssocTy, Closing, ClosureTy, DynTy, FnTy, Marks, Sizing, TyId, TyKind};
+use crate::program::ty::{
+    Arg, ArgsId, AssocTy, Closing, ClosureTy, DynTy, FnTy, Marks, Sizing, TyId, TyKind,
+};
 use crate::resolve::collect::derive_list;
 use crate::resolve::{Behind, Named, Resolver, SelfOf, Wanted};
 use crate::value::Value;
@@ -845,7 +847,9 @@ impl Resolver<'_> {
     /// the trait could drop it.
     fn must_close_impl(&mut self, block: ImplId, header: TraitRef) {
         let self_ty = self.program.self_arg(header);
-        if self.self_marks(header.def).closing == Closing::Dropped && self.program.is_must_close(self_ty) {
+        if self.self_marks(header.def).closing == Closing::Dropped
+            && self.program.is_must_close(self_ty)
+        {
             let at = self.header_at(block);
             let trait_at = self.program.def_location(header.def);
             self.error(SemaError::ImplMustClose {

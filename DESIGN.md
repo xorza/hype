@@ -592,18 +592,23 @@ print("\${name}")                       // the text ${name}
 - Text of several lines is a block between two `"""`: the opening one ends its line, the closing one stands first on its own line, and the white space before the closing one is removed from every line. The text has the line ends between its lines, one byte each whichever the file has, and none at its end. A line that starts with other white space is an error, unless it holds nothing. A block is raw: it has no escapes. `${name}` substitutes, as in a string. A text that holds `"""` takes four quotes or more.
 - A string closes on the line it opens on. Its escapes are Rust's, `\n`, `\r`, `\t`, `\\`, `\"`, `\'`, `\0`, `\xNN` and `\u{...}`, and `\$`, which keeps a `${` text.
 - A character is written `'a'`, with the same escapes. Its type is `char`: one Unicode scalar value, stored in four bytes, compared as its number is, and turned into a `u32` only by `u32.from(c)`. `char.from(n)` takes any integer and panics on one that is no character's number, where `char.checked_from(n)` is `None`.
-- Substitutions are checked at compile time.
-- A value is turned into text by the `Show` trait, which can be derived.
+- Substitutions are checked at compile time. After a `:` stands how the value is written: the fewest characters it takes, `.` and the digits after a float's point, or `x` for an integer in base 16, as `${price:8.2}` and `${id:4x}`, each number at most 65535. A number stands at the right of its width, anything else at the left. A width is for the language's own types; a type of the program is written by its `Show` alone.
+- A value is turned into text by the `Show` trait, which can be derived. The numbers, `bool`, `char` and `Str` have it, and a reference shows what it refers to. A float is written by the fewest digits that read back as it, always with a point, `2.0`, or with an exponent where it is below `1e-5` or from `1e16` on; `.2` rounds what the float is exactly, and a half to the even digit. An integer in base 16 below zero is written by its bits.
 - Substitutions are evaluated at once, left to right. Their effects belong to the function the literal is written in.
-- `Fmt` holds references to the substituted values, so it cannot be stored in a field: build a `String` first.
+- `Fmt` holds references to the substituted values and lives as long as the statement it is written in: it is an argument, not a `let`, and is the type of no field. Build a `String` to keep the text. A literal with no substitution is a `Fmt` where one is expected.
 
 ```
+@unsized
 trait Show {
     fn show(self: &Self, out: &mut Writer)
 }
 
 @derive(Show)
 struct Vec2 { x: f32, y: f32 }
+
+impl Show for Player {
+    fn show(self: &Self, out: &mut Writer) { out.write("${self.name} at ${self.pos}") }
+}
 ```
 
 ### Closures

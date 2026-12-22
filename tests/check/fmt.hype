@@ -1,0 +1,57 @@
+// A literal with substitutions is a `Fmt` of its texts and of its values: one of the
+// language's types copied and widened, any other lent.
+use fmt.Show
+use fmt.Writer
+
+struct Vec2 { x: f32, y: f32 }
+
+impl Show for Vec2 {
+    fn show(self: &Self, out: &mut Writer) { take("(${self.x}, ${self.y:5.1})") }
+}
+
+fn take(text: Fmt) { }
+
+fn values(at: &Vec2, name: &&Str, id: &mut i8) {
+    take("${name:7}: ${id:x}\n")
+    take("${at}")
+}
+
+// With no substitution it is a `Fmt` where one is stated, and else a `&Str`.
+fn plain() {
+    take("plain")
+    take("")
+    let text = "plain"
+}
+
+fn generic[T: Show](value: T) { take("${value}") }
+//- fmt
+@lang(show)
+@unsized
+pub trait Show { fn show(self: &Self, out: &mut Writer) }
+
+@lang(writer)
+pub struct Writer { sink: &mut fn(&Str) }
+
+@lang(fmt)
+pub struct Fmt { pieces: &[Piece] }
+
+@lang(piece)
+pub enum Piece {
+    Text { value: &Str, width: usize },
+    Signed { value: i64, width: usize },
+    Unsigned { value: u64, width: usize },
+    Hex { value: u64, width: usize },
+    F32 { value: f32, width: usize },
+    F64 { value: f64, width: usize },
+    Fixed { value: f64, width: usize, precision: usize },
+    Bool { value: bool, width: usize },
+    Char { value: char, width: usize },
+    Value { value: &dyn Show },
+}
+
+@lang(show_piece)
+fn show_piece(piece: &Piece, out: &mut Writer) { }
+
+impl[@unsized T: Show] Show for &T {
+    fn show(self: &Self, out: &mut Writer) { (*self).show(out) }
+}

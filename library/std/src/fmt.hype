@@ -1,0 +1,163 @@
+//! Values turned into text: what a string literal's substitutions are, and what shows each.
+
+use float
+use marker.Copy
+
+/// A type whose values have a text for people to read.
+@lang(show)
+@unsized
+pub trait Show {
+    /// Writes the text of the value to `out`.
+    fn show(self: &Self, out: &mut Writer)
+}
+
+/// Where the text of a value goes, piece by piece.
+@lang(writer)
+pub struct Writer { sink: &mut fn(&Str) }
+
+impl Writer {
+    /// One that hands each piece to `sink`, in order.
+    pub fn new(sink: &mut fn(&Str)) -> Writer { Writer(sink: sink) }
+
+    /// Writes a literal: `out.write("(${self.x}, ${self.y})")`.
+    pub fn write(self: &mut Self, text: Fmt) { text.show(self) }
+
+    /// Writes `text` as it is.
+    pub fn put(self: &mut Self, text: &Str) { self.sink(text) }
+
+    /// Writes the spaces that bring `len` characters to `width`.
+    pub fn pad(self: &mut Self, width: usize, len: usize) {
+        mut at = len
+        while at < width {
+            self.put(" ")
+            at += 1
+        }
+    }
+}
+
+/// A string literal with its substitutions, `"${name}: ${hp}"`, which borrows their values.
+@lang(fmt)
+pub struct Fmt { pieces: &[Piece] }
+
+impl Copy for Fmt { }
+
+/// A part of a literal: its text, or the value of a substitution. One of the language's types
+/// is held as the widest of its kind, with the fewest characters its text takes, and any other
+/// shows itself.
+@lang(piece)
+pub enum Piece {
+    Text { value: &Str, width: usize },
+    Signed { value: i64, width: usize },
+    Unsigned { value: u64, width: usize },
+    Hex { value: u64, width: usize },
+    F32 { value: f32, width: usize },
+    F64 { value: f64, width: usize },
+    /// With `precision` digits after its point.
+    Fixed { value: f64, width: usize, precision: usize },
+    Bool { value: bool, width: usize },
+    Char { value: char, width: usize },
+    Value { value: &dyn Show },
+}
+
+impl Copy for Piece { }
+
+impl Show for Fmt {
+    fn show(self: &Self, out: &mut Writer) {
+        for piece in self.pieces {
+            show_piece(piece, out)
+        }
+    }
+}
+
+impl Show for Str {
+    fn show(self: &Self, out: &mut Writer) { out.put(self) }
+}
+
+impl[@unsized T: Show] Show for &T {
+    fn show(self: &Self, out: &mut Writer) { (*self).show(out) }
+}
+
+impl[@unsized T: Show] Show for &mut T {
+    fn show(self: &Self, out: &mut Writer) { (*self).show(out) }
+}
+
+/// Writes a piece: a number at the right of its width, and anything else at the left. What a
+/// number, a `bool` and a `char` are shown by.
+@lang(show_piece)
+fn show_piece(piece: &Piece, out: &mut Writer) {
+    match *piece {
+        Piece.Text(value, width) => {
+            out.put(value)
+            if width > 0 { out.pad(width, count_chars(value)) }
+        },
+        Piece.Signed(value, width) => {
+            let bits = u64.wrapping_from(value)
+            let is_negative = value < 0
+            let magnitude = if is_negative { 0_u64.wrapping_sub(bits) } else { bits }
+            show_integer(magnitude, is_negative, 10, width, out)
+        },
+        Piece.Unsigned(value, width) => show_integer(value, false, 10, width, out),
+        Piece.Hex(value, width) => show_integer(value, false, 16, width, out),
+        Piece.F32(value, width) => float.show_shortest(float.of_f32(value), width, out),
+        Piece.F64(value, width) => float.show_shortest(float.of_f64(value), width, out),
+        Piece.Fixed(value, width, precision) => {
+            float.show_fixed(float.of_f64(value), precision, width, out)
+        },
+        Piece.Bool(value, width) => {
+            let text = if value { "true" } else { "false" }
+            out.put(text)
+            out.pad(width, text.len())
+        },
+        Piece.Char(value, width) => {
+            mut bytes = [0_u8, 0, 0, 0]
+            out.put(encode(value, &mut bytes))
+            out.pad(width, 1)
+        },
+        Piece.Value(value) => value.show(out),
+    }
+}
+
+fn show_integer(magnitude: u64, is_negative: bool, base: u64, width: usize, out: &mut Writer) {
+    // `u64`'s largest number has 20 digits.
+    mut bytes = [0_u8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    mut start = bytes.len()
+    mut rest = magnitude
+    loop {
+        start -= 1
+        let digit = u8.from(rest % base)
+        bytes[start] = if digit < 10 { 0x30 + digit } else { 0x57 + digit }
+        rest = rest / base
+        if rest == 0 { break }
+    }
+    let digits = &bytes[start..bytes.len()]
+    out.pad(width, digits.len() + if is_negative { 1 } else { 0 })
+    if is_negative { out.put("-") }
+    // Each is an ASCII digit or letter.
+    out.put(unsafe { Str.from_bytes_unchecked(digits) })
+}
+
+/// The UTF-8 of a character, in the first of `bytes`.
+fn encode(value: char, bytes: &mut Array[u8, 4]) -> &Str {
+    let number = u32.from(value)
+    // The bytes after the first, each of six bits.
+    let more = if number < 0x80 { 0_usize } else if number < 0x800 { 1 } else if number < 0x10000 { 2 } else { 3 }
+    let lead = if more == 0 { 0_u32 } else if more == 1 { 0xc0 } else if more == 2 { 0xe0 } else { 0xf0 }
+    mut rest = number
+    mut at = more
+    while at > 0 {
+        bytes[at] = u8.from(0x80 | rest & 0x3f)
+        rest = rest >> 6
+        at -= 1
+    }
+    bytes[0] = u8.from(lead | rest)
+    unsafe { Str.from_bytes_unchecked(&bytes[0..more + 1]) }
+}
+
+fn count_chars(text: &Str) -> usize {
+    mut count = 0_usize
+    for byte in text.as_bytes() {
+        // Each byte of a character but the first is `10xxxxxx`.
+        if *byte & 0xc0 != 0x80 { count += 1 }
+    }
+    count
+}

@@ -2,7 +2,6 @@ use alloc::format;
 use alloc::string::ToString;
 
 use hype_source::Span;
-use hype_syntax::Mutability;
 
 use super::*;
 use crate::mir::{Callee, Terminator};

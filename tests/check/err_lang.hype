@@ -123,3 +123,13 @@ trait Sub[Rhs] {
     fn sub(self: Self, rhs: Rhs) -> Self.Output
     fn zero() -> Self
 }
+// A `Fmt` of no pieces, a piece whose variants are of another order, a text no `Writer` takes,
+// and no `show_piece`, by which a number is shown.
+@lang(fmt)
+pub struct Fmt { pieces: &Str }
+@lang(piece)
+pub enum Piece { Text { value: &Str, width: i64 }, Value { value: &dyn Show } }
+@lang(writer)
+pub struct Writer { sink: &mut fn() }
+@lang(show)
+pub trait Show { fn show(self: &Self, out: &mut Writer) }

@@ -13,6 +13,7 @@ use crate::program::error::SemaError;
 use crate::program::field::Field;
 use crate::program::generic_param::GenericKind;
 use crate::program::impl_block::Owner;
+use crate::program::lang::LangItem;
 use crate::program::layout_marker::LayoutMarker;
 use crate::program::lazy::Lazy;
 use crate::program::must_close::MustClose;
@@ -266,9 +267,6 @@ impl Resolver<'_> {
             let (at, first) = (self.program.def_location(method), self.at_token(name));
             self.error(SemaError::Redeclared { at, first });
         }
-        self.program
-            .variant_indices
-            .insert((owner, symbol), position);
         let start = index::from_usize(self.fields.len());
         let mut result = Ok(());
         for nth in 0..fields.len() {
@@ -315,7 +313,13 @@ impl Resolver<'_> {
                 result = Err(self.error(SemaError::Redeclared { at, first }));
                 continue;
             }
-            let ty = self.ty(ty, visibility);
+            let ty = match self.stored_ty(ty, visibility) {
+                Ok(ty) => ty,
+                Err(reported) => {
+                    result = Err(reported);
+                    continue;
+                }
+            };
             self.fields.push(Field {
                 name: field_symbol,
                 ty,
@@ -324,6 +328,9 @@ impl Resolver<'_> {
             });
         }
         result?;
+        self.program
+            .variant_indices
+            .insert((owner, symbol), position);
         Ok(Variant {
             name: symbol,
             fields: start..index::from_usize(self.fields.len()),
@@ -364,15 +371,46 @@ impl Resolver<'_> {
             let (at, first) = (self.at_token(token), self.at(first));
             return Err(self.error(SemaError::Redeclared { at, first }));
         }
-        self.program.field_indices.insert((owner, symbol), position);
         // A field is seen outside its module where it and its struct both are `pub`.
         let seen = Self::seen(self.program.defs[owner].visibility, visibility);
+        let ty = self.stored_ty(ty, seen)?;
+        self.program.field_indices.insert((owner, symbol), position);
         Ok(Field {
             name: symbol,
-            ty: self.ty(ty, seen),
+            ty,
             visibility,
             node: member,
         })
+    }
+
+    /// The type a field states at `node`, where a value may be held in one.
+    fn stored_ty(&mut self, node: NodeId, visibility: Visibility) -> Result<TyId, Reported> {
+        let ty = self.ty(node, visibility);
+        if self.names_fmt(ty) {
+            let at = self.at(node);
+            return Err(self.error(SemaError::FmtField { at }));
+        }
+        Ok(ty)
+    }
+
+    /// Whether a value of the type `ty`, as a field states it, holds a `Fmt` or refers to one:
+    /// a `fn` that takes one holds none.
+    fn names_fmt(&self, ty: TyId) -> bool {
+        let program = &*self.program;
+        match program.types[ty] {
+            TyKind::Adt { def, args } => {
+                program.lang.get(LangItem::Fmt) == Some(def)
+                    || program.args[args]
+                        .iter()
+                        .any(|&arg| matches!(arg, Arg::Ty(ty) if self.names_fmt(ty)))
+            }
+            TyKind::Ref { pointee, .. } | TyKind::Ptr { pointee, .. } => self.names_fmt(pointee),
+            TyKind::Slice(elem) | TyKind::Array { elem, .. } => self.names_fmt(elem),
+            TyKind::Tuple(fields) => program.tuples[fields]
+                .iter()
+                .any(|field| self.names_fmt(field.ty)),
+            _ => false,
+        }
     }
 
     /// Walks every struct and enum after those it holds by value, in a field or in a tuple

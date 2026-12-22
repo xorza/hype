@@ -122,6 +122,20 @@ pub(crate) enum SemaError {
         at: Location,
         trait_at: Location,
     },
+    /// What stands after the `:` of a substitution, at `at`, and is no format.
+    FormatForm {
+        at: Location,
+    },
+    /// A format with a part a value of `ty` does not have. `at` is the format.
+    FormatOf {
+        part: FormatPart,
+        ty: TyId,
+        at: Location,
+    },
+    /// A field of a type that names `Fmt`, written at `at`.
+    FmtField {
+        at: Location,
+    },
     /// An associated type an impl states as a must-close type, `ty`, which a body generic
     /// over the trait may drop. `at` is its name.
     AssocMustClose {
@@ -1160,6 +1174,18 @@ pub(crate) enum LangUse {
     Range,
     /// The value of a `Box` is changed by it.
     Box,
+    /// A literal with substitutions is a `Fmt`.
+    Literal,
+    /// A number is shown by it.
+    Show,
+}
+
+/// A part of a substitution's format.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FormatPart {
+    Width,
+    Precision,
+    Hex,
 }
 
 /// A function of a number type or of `char` that converts a number, as `DESIGN.md`'s Numbers section
@@ -1385,6 +1411,8 @@ impl SemaError {
                     LangUse::Checked => "`checked_from` gives the item",
                     LangUse::Range => "this range is the item",
                     LangUse::Box => "the value of a `Box` is changed by the item",
+                    LangUse::Literal => "a literal with a substitution is the item",
+                    LangUse::Show => "a number is shown by the item",
                 };
                 (
                     format!(
@@ -1454,6 +1482,29 @@ impl SemaError {
                 );
                 (message, at)
             }
+            Self::FormatForm { at } => (
+                String::from(
+                    "a format is a width, `5`, the digits after a float's point, `.2`, both, \
+                     `8.2`, or base 16, `x`, with a width before it or none; a number of it is at \
+                     most 65535",
+                ),
+                at,
+            ),
+            Self::FormatOf { part, ty, at } => {
+                let what = match part {
+                    FormatPart::Width => "a width is for a number, a `bool`, a `char` and a text",
+                    FormatPart::Precision => "digits after the point are for a float",
+                    FormatPart::Hex => "`x` is for an integer",
+                };
+                (format!("{what}, and this is {}", program.ty_phrase(ty)), at)
+            }
+            Self::FmtField { at } => (
+                String::from(
+                    "a `Fmt` refers to the values of its literal and is held in no field: a \
+                     `String` keeps the text",
+                ),
+                at,
+            ),
             Self::AssocMustClose { ty, at } => (
                 format!(
                     "`{}` is {}, which is must-close, and a body generic over the trait may drop \

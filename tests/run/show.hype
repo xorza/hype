@@ -1,0 +1,82 @@
+//- package
+name = "corpus.show"
+unsafe = true
+dependencies = (std: (path: "../library/std"))
+//- main
+// A literal's text: each type the language has, through references, and a type of the program,
+// with the formats each takes.
+use std.fmt.Show
+use std.fmt.Writer
+use std.alloc.Heap
+use std.string.String
+
+unsafe extern fn debug_str(x: &Str)
+
+// A line is one call, so a text is built first.
+fn say(heap: Heap, text: Fmt) {
+    mut line = String.new(heap)
+    text.show(&mut Writer.new(|piece| line.append(piece)))
+    unsafe { debug_str(line.as_str()) }
+}
+
+struct Vec2 { x: f32, y: f32 }
+
+impl Show for Vec2 {
+    fn show(self: &Self, out: &mut Writer) { out.write("(${self.x}, ${self.y})") }
+}
+
+fn generic[T: Show](heap: Heap, value: T) { say(heap, "<${value}>") }
+
+fn sizes(heap: Heap) {
+    say(heap, "${0_u8} ${255_u8} ${-128_i8} ${18_446_744_073_709_551_615_u64}")
+    say(heap, "${-9_223_372_036_854_775_808_i64} ${9_223_372_036_854_775_807_i64}")
+    say(heap, "${-1_i1} ${3_u2} ${-7_isize} ${7_usize}")
+    say(heap, "${255_u8:x} ${-1_i8:x} ${-1_i5:x} ${-1_isize:x} ${0_u32:x}")
+    say(heap, "[${42_i32:5}] [${-42_i32:5}] [${42_i32:1}] [${2748_u32:5x}]")
+    say(heap, "[${true}] [${false:7}] [${'é'}] [${'é':3}] [${'😀'}]")
+}
+
+fn floats(heap: Heap) {
+    say(heap, "${0.0_f64} ${-0.0_f64} ${1.0_f64} ${0.1_f64} ${0.1_f32} ${-2.5_f32}")
+    say(heap, "${100.0_f64} ${123456.789_f64} ${1e15_f64} ${1e16_f64} ${1.5e300_f64}")
+    say(heap, "${0.00001_f64} ${0.000001_f64} ${1.25e-7_f64} ${5e-324_f64}")
+    say(heap, "${1.7976931348623157e308_f64} ${3.4028235e38_f32} ${1e-45_f32}")
+    say(heap, "${0.3_f64} ${0.1_f64 + 0.2} ${9007199254740993.0_f64} ${4.35_f64}")
+    say(heap, "${1.0_f64 / 0.0} ${-1.0_f64 / 0.0} ${0.0_f64 / 0.0} [${1.0_f64 / 0.0:5}]")
+    say(heap, "${2.5_f64:.0} ${3.5_f64:.0} ${0.5_f64:.0} ${1.5_f64:.0} ${1e3_f64:.0}")
+    say(heap, "${1.005_f64:.2} ${0.125_f64:.2} ${0.375_f64:.2} ${9.996_f64:.2} ${99.99_f64:.1}")
+    say(heap, "${1.0996_f64:.3} ${-0.001_f64:.2} ${0.1_f32:.10} ${0.1_f64:.20}")
+    say(heap, "[${3.14159_f64:8.2}] [${-3.14159_f64:8.2}] [${1.5_f64:6}] [${1e22_f64:.1}]")
+    say(heap, "${1791770295115023.25_f64} ${1791770295115023.75_f64} ${2.0_f64}")
+    say(heap, "${1e23_f64} ${1e23_f64:.0} ${5e-324_f64:.3}")
+}
+
+struct Player { name: String, at: Vec2, hp: i32 }
+
+fn main(heap: Heap) {
+    say(heap, "plain")
+    say(heap, "")
+    let text = "héllo"
+    let twice = &text
+    say(heap, "${text}, ${twice} [${text:7}] [${text:2}]")
+    mut hp = 7_i32
+    let lent = &mut hp
+    say(heap, "${lent} ${*lent + 1}")
+    let at = Vec2(x: 1.5, y: -2.0)
+    say(heap, "${at} ${&at}")
+    let player = Player(name: String.from(heap, "Ann"), at: Vec2(x: 0.5, y: 3.0), hp: 3)
+    say(heap, """
+        ${player.name}: ${player.hp} hp
+          at ${player.at}
+        """)
+    generic(heap, 5_u8)
+    generic(heap, 2.0_f32)
+    generic(heap, 'x')
+    generic(heap, true)
+    generic(heap, "text")
+    generic(heap, &&"text")
+    generic(heap, &at)
+    generic(heap, "${hp}+${hp}")
+    sizes(heap)
+    floats(heap)
+}

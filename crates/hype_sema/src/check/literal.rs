@@ -18,14 +18,17 @@ impl Checker<'_> {
         self.push(Expr::Literal(value), ty, node)
     }
 
-    /// A string literal, a `&Str` to its text. One with a substitution is a `Fmt`, which is
-    /// not checked yet.
-    pub(super) fn string(&mut self, pieces: NodeList, node: NodeId) -> ExprId {
+    /// A string literal, a `&Str` to its text. One with a substitution is a `Fmt`, and so is
+    /// any where its place states one.
+    pub(super) fn string(&mut self, pieces: NodeList, node: NodeId, expect: Expect) -> ExprId {
         self.text.clear();
+        if self.is_fmt_expected(expect) {
+            return self.fmt(pieces, node);
+        }
         for nth in 0..pieces.len() {
             let piece = self.names.nth(pieces, nth);
-            if !matches!(self.names.node(piece), Node::StrText | Node::LineEnd) {
-                return self.unsupported(node);
+            if let Node::Subst { .. } = self.names.node(piece) {
+                return self.fmt(pieces, node);
             }
             let token = self.names.first_token(piece);
             self.names.push_text(token, &mut self.text);

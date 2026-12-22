@@ -1,0 +1,66 @@
+src/main.hype:9:14: error: digits after the point are for a float, and this is `i32`
+    take("${n:.2}")
+             ^^^
+src/main.hype:10:14: error: `x` is for an integer, and this is `f32`
+    take("${x:x}")
+             ^^
+src/main.hype:11:14: error: `x` is for an integer, and this is `&Str`
+    take("${t:x} ${t:.1}")
+             ^^
+src/main.hype:11:21: error: digits after the point are for a float, and this is `&Str`
+    take("${t:x} ${t:.1}")
+                    ^^^
+src/main.hype:12:14: error: a width is for a number, a `bool`, a `char` and a text, and this is `T`
+    take("${v:5}")
+             ^^
+src/main.hype:13:17: error: digits after the point are for a float, and this is `bool`
+    take("${true:.1} ${'a':x}")
+                ^^^
+src/main.hype:13:27: error: `x` is for an integer, and this is `char`
+    take("${true:.1} ${'a':x}")
+                          ^^
+src/main.hype:18:14: error: a format is a width, `5`, the digits after a float's point, `.2`, both, `8.2`, or base 16, `x`, with a width before it or none; a number of it is at most 65535
+    take("${n:}")
+             ^
+src/main.hype:19:14: error: a format is a width, `5`, the digits after a float's point, `.2`, both, `8.2`, or base 16, `x`, with a width before it or none; a number of it is at most 65535
+    take("${n:d}")
+             ^^
+src/main.hype:20:14: error: a format is a width, `5`, the digits after a float's point, `.2`, both, `8.2`, or base 16, `x`, with a width before it or none; a number of it is at most 65535
+    take("${n: 5}")
+             ^^^
+src/main.hype:21:14: error: a format is a width, `5`, the digits after a float's point, `.2`, both, `8.2`, or base 16, `x`, with a width before it or none; a number of it is at most 65535
+    take("${n:65536}")
+             ^^^^^^
+src/main.hype:26:13: error: `Dull` does not implement `Show`
+    take("${d}")
+            ^
+src/main.hype:27:13: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    take("${1}")
+            ^
+src/main.hype:28:13: error: `missing` is not declared
+    take("${missing} ${()}")
+            ^^^^^^^
+src/main.hype:28:24: error: `()` does not implement `Show`
+    take("${missing} ${()}")
+                       ^^
+src/main.hype:32:21: error: a `Fmt` refers to the values of its literal and is held in no field: a `String` keeps the text
+struct Kept { text: Fmt }
+                    ^^^
+src/main.hype:33:24: error: a `Fmt` refers to the values of its literal and is held in no field: a `String` keeps the text
+struct Nested { texts: (all: &[Fmt], n: i32) }
+                       ^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:34:27: error: a `Fmt` refers to the values of its literal and is held in no field: a `String` keeps the text
+enum Held { Text { value: Fmt } }
+                          ^^^
+src/main.hype:38:16: error: `"${n}"` ends while a reference to it is still used
+    let text = "${n}"
+               ^^^^^^
+src/main.hype:38:5: note: a value in no place ends with its statement
+    let text = "${n}"
+    ^^^^^^^^^^^^^^^^^
+src/main.hype:42:30: error: the result refers to `"${n}"`, which ends with the call
+fn returned(n: i32) -> Fmt { "${n}" }
+                             ^^^^^^
+src/main.hype:42:30: note: a value in no place ends with its statement
+fn returned(n: i32) -> Fmt { "${n}" }
+                             ^^^^^^

@@ -14,7 +14,7 @@ pub(crate) enum Builtin {
     Array,
     /// `Self`: in an `impl` block, the type the block is for.
     SelfType,
-    /// `Option` or `Result`: the library's item that `@lang` marks.
+    /// `Option`, `Result` or `Fmt`: the library's item that `@lang` marks.
     Lang(LangItem),
     /// `Some`, `None`, `Ok` or `Err`: a variant of the library's `Option` or `Result`, by
     /// its name.
@@ -36,7 +36,8 @@ impl Builtin {
             "Result" => Self::Lang(LangItem::Result),
             "Some" | "None" => Self::LangVariant(LangItem::Option),
             "Ok" | "Err" => Self::LangVariant(LangItem::Result),
-            "Fmt" | "Type" => Self::Unchecked,
+            "Fmt" => Self::Lang(LangItem::Fmt),
+            "Type" => Self::Unchecked,
             _ => Self::Number(NumberType::from_name(name)?),
         })
     }
@@ -73,9 +74,11 @@ mod tests {
                 "{name}"
             );
         }
-        for name in ["Fmt", "Type"] {
-            assert_eq!(Builtin::from_name(name), Some(Builtin::Unchecked), "{name}");
-        }
+        assert_eq!(Builtin::from_name("Type"), Some(Builtin::Unchecked));
+        assert_eq!(
+            Builtin::from_name("Fmt"),
+            Some(Builtin::Lang(LangItem::Fmt))
+        );
         assert_eq!(
             Builtin::from_name("Result"),
             Some(Builtin::Lang(LangItem::Result))

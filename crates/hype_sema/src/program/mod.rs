@@ -8,7 +8,7 @@ use hype_collections::{
     Id, IndexMap, Interner, SideTable, SliceInterner, StrInterner, Table, index,
 };
 use hype_source::{Diagnostic, FileId, Location, Place, SourceFile};
-use hype_syntax::{Ast, BitWidth, IntType, Node, NodeId, Passing, Signedness, TokenId};
+use hype_syntax::{Ast, BitWidth, IntType, Mutability, Node, NodeId, Passing, Signedness, TokenId};
 use hype_target::Target;
 
 use crate::check::Checker;
@@ -36,7 +36,7 @@ use crate::program::reported::Reported;
 use crate::program::signature::{Arity, ImplResult, ResultSource, Signature};
 use crate::program::solve::{Source, Unmet};
 use crate::program::trait_ref::{Bound, TraitRef};
-use crate::program::ty::{Arg, ArgsId, AssocTy, TupleField, TyId, TyKind, TysId};
+use crate::program::ty::{Arg, ArgsId, AssocTy, DynTy, FnTy, TupleField, TyId, TyKind, TysId};
 use crate::program::variant::Variant;
 use crate::program::vtable::VTable;
 use crate::resolve::collect::Collector;
@@ -893,13 +893,15 @@ impl Program {
         self.mirs.insert(instance, mir);
     }
 
-    /// Whether `ty`, of a function of a trait, is the one `shape` states.
-    pub(crate) fn is_lang_ty(&self, ty: TyId, shape: LangTy) -> bool {
+    /// Whether `ty`, of a signature or a field of the lang item `item`, is the one `shape`
+    /// states.
+    pub(crate) fn is_lang_ty(&self, item: LangItem, ty: TyId, shape: LangTy) -> bool {
         let is_param =
             |ty: TyId, nth| matches!(self.types[ty], TyKind::Param(param) if param.index == nth);
         match (shape, self.types[ty]) {
             (LangTy::SelfTy, _) => is_param(ty, 0),
-            (LangTy::Param(nth), _) => is_param(ty, nth + 1),
+            // A trait's first parameter is its `Self`.
+            (LangTy::Param(nth), _) => is_param(ty, nth + u32::from(item.kind() == DefKind::Trait)),
             (LangTy::Assoc(name), TyKind::Assoc(AssocTy { item, args })) => {
                 self.symbols[self.defs[item].name] == *name
                     && matches!(self.args[args], [Arg::Ty(of), ..] if is_param(of, 0))
@@ -910,15 +912,33 @@ impl Program {
                     mutability,
                     pointee,
                 },
-            ) => mutability == shared && self.is_lang_ty(pointee, *inner),
+            ) => mutability == shared && self.is_lang_ty(item, pointee, *inner),
+            (
+                LangTy::Pointer(inner),
+                TyKind::Ptr {
+                    mutability: Mutability::Mutable,
+                    pointee,
+                },
+            ) => self.is_lang_ty(item, pointee, *inner),
+            (LangTy::Slice(inner), TyKind::Slice(elem)) => self.is_lang_ty(item, elem, *inner),
+            (LangTy::Fn(inner), TyKind::Fn(FnTy { params, ret })) => {
+                self.types[ret] == TyKind::Unit
+                    && matches!(self.ty_lists[params], [param] if self.is_lang_ty(item, param, *inner))
+            }
             (LangTy::Option(inner), TyKind::Adt { def, args }) => {
                 self.lang.get(LangItem::Option) == Some(def)
-                    && matches!(self.args[args], [Arg::Ty(value)] if self.is_lang_ty(value, *inner))
+                    && matches!(self.args[args], [Arg::Ty(value)] if self.is_lang_ty(item, value, *inner))
             }
-            (LangTy::Item(item), TyKind::Adt { def, args }) => {
-                self.lang.get(item) == Some(def) && args == Self::NO_ARGS
+            (LangTy::Item(named), TyKind::Adt { def, args })
+            | (LangTy::Dyn(named), TyKind::Dyn(DynTy { def, args })) => {
+                self.lang.get(named) == Some(def) && args == Self::NO_ARGS
             }
-            (LangTy::Bool, TyKind::Bool) | (LangTy::Unit, TyKind::Unit) => true,
+            (LangTy::Int(stated), TyKind::Int(ty)) => stated == ty,
+            (LangTy::Float(stated), TyKind::Float(ty)) => stated == ty,
+            (LangTy::Bool, TyKind::Bool)
+            | (LangTy::Char, TyKind::Char)
+            | (LangTy::Str, TyKind::Str)
+            | (LangTy::Unit, TyKind::Unit) => true,
             _ => false,
         }
     }
