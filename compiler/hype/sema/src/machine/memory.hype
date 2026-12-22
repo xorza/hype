@@ -8,7 +8,7 @@ use std.cmp.Eq
 use std.iter.{IntoIterator, Iterator}
 use std.marker.Copy
 use std.mem.replace
-use std.panic.{assert, assert_eq, assert_le, assert_lt, panic}
+use std.panic.{assert, panic}
 use std.vec.Vec
 use value.layout.{Layout, POINTER}
 use value.undefined.Undefined
@@ -97,7 +97,7 @@ impl Allocation {
 
     /// Copies the bytes `source` of `from` to `dest` of `to`, and whether each is set.
     fn copy_between(from: &Self, source: Run, to: &mut Self, dest: Run) {
-        assert_eq(source.len(), dest.len())
+        assert(source.len() == dest.len())
         for nth in 0..source.len() {
             to.bytes[dest.start() + nth] = from.bytes[source.start() + nth]
             to.is_set[dest.start() + nth] = from.is_set[source.start() + nth]
@@ -106,7 +106,7 @@ impl Allocation {
 
     /// Copies the bytes `source` to `dest`, which may overlap it, and whether each is set.
     fn copy_within(self: &mut Self, source: Run, dest: Run) {
-        assert_eq(source.len(), dest.len())
+        assert(source.len() == dest.len())
         for nth in 0..source.len() {
             // From the end they move away from, so none is written before it is read.
             let nth = if dest.start() <= source.start() { nth } else { source.len() - 1 - nth }
@@ -209,7 +209,7 @@ impl Memory {
     /// Ends the innermost call, whose allocations are those from `first` on. A pointer to
     /// one of them reaches nothing from here.
     pub fn leave(self: &mut Self, first: usize) {
-        assert_le(first, self.live_count)
+        assert(first <= self.live_count)
         for nth in first..self.live_count {
             self.live_bytes -= self.allocations[nth].size()
         }
@@ -226,7 +226,7 @@ impl Memory {
     /// which an executable holds as data. Before any call, as a call's allocations are the
     /// last; and outside the calls' bound, as an executable's data is outside its stack.
     pub fn data(self: &mut Self, bytes: &[u8]) -> Pointer {
-        assert_eq(self.live_bytes, 0)
+        assert(self.live_bytes == 0)
         let id = self.begin()
         let allocation = &mut self.allocations[id.index()]
         allocation.bytes.push_all(bytes)
@@ -277,7 +277,7 @@ impl Memory {
 
     /// Where a live allocation starts, in its life now.
     pub fn start(self: &Self, allocation: Id[Allocation]) -> Pointer {
-        assert_lt(allocation.index(), self.live_count)
+        assert(allocation.index() < self.live_count)
         let life = self.allocations[allocation.index()].life
         Pointer(base: Base.Stack(allocation), life:, offset: 0)
     }
@@ -359,7 +359,7 @@ impl Memory {
     /// Ends what a live allocation holds, and begins its next life: none of its bytes is
     /// set, and a pointer to it reaches nothing.
     pub fn renew(self: &mut Self, allocation: Id[Allocation]) {
-        assert_lt(allocation.index(), self.live_count)
+        assert(allocation.index() < self.live_count)
         let life = self.begin_life()
         let allocation = &mut self.allocations[allocation.index()]
         for is_set in &mut allocation.is_set {
@@ -627,7 +627,7 @@ fn a_value_is_read_as_written_low_byte_first(heap: Heap) {
         (at: 16, size: 0, bits: 0),
     ]
     for (at:, size:, bits:) in &cases {
-        assert_eq(memory.read(place_in(&memory, a, *at), *size), Ok(*bits))
+        assert(memory.read(place_in(&memory, a, *at), *size) == Ok(*bits))
     }
 }
 
@@ -637,23 +637,23 @@ fn a_byte_never_written_or_past_the_end_is_not_read(heap: Heap) {
     let a = pushed(&mut memory, 8)
     let b = pushed(&mut memory, 4)
     let start = place_in(&memory, a, 0)
-    assert_eq(memory.read(start, 1), Err(Undefined.Unset))
+    assert(memory.read(start, 1) == Err(Undefined.Unset))
     memory.write(start, 4, 7).drop()
-    assert_eq(memory.read(start, 4), Ok(7))
+    assert(memory.read(start, 4) == Ok(7))
     // One byte of the eight is enough.
-    assert_eq(memory.read(place_in(&memory, a, 3), 2), Err(Undefined.Unset))
-    assert_eq(memory.read(place_in(&memory, a, 5), 4), Err(Undefined.OutOfBounds))
-    assert_eq(memory.read(place_in(&memory, a, 9), 0), Err(Undefined.OutOfBounds))
+    assert(memory.read(place_in(&memory, a, 3), 2) == Err(Undefined.Unset))
+    assert(memory.read(place_in(&memory, a, 5), 4) == Err(Undefined.OutOfBounds))
+    assert(memory.read(place_in(&memory, a, 9), 0) == Err(Undefined.OutOfBounds))
     let last = place_in(&memory, a, 0xffff_ffff_ffff_ffff)
-    assert_eq(memory.read(last, 2), Err(Undefined.OutOfBounds))
+    assert(memory.read(last, 2) == Err(Undefined.OutOfBounds))
     let other = place_in(&memory, b, 0)
     assert(memory.write(other, 4, 9) == Ok(()))
     assert(memory.copy(other, place_in(&memory, a, 5), 4) == Err(Undefined.OutOfBounds))
     // What ended is not read either, and the allocation beside it is as it was.
     memory.renew(a)
-    assert_eq(memory.read(place_in(&memory, a, 0), 4), Err(Undefined.Unset))
-    assert_eq(memory.read(start, 4), Err(Undefined.Dead))
-    assert_eq(memory.read(other, 4), Ok(9))
+    assert(memory.read(place_in(&memory, a, 0), 4) == Err(Undefined.Unset))
+    assert(memory.read(start, 4) == Err(Undefined.Dead))
+    assert(memory.read(other, 4) == Ok(9))
 }
 
 @test
@@ -668,15 +668,15 @@ fn a_copy_keeps_which_bytes_are_set(heap: Heap) {
     memory.write(place_in(&memory, a, 2), 2, 0x3322).drop()
     memory.write(to, 4, 0xffff_ffff).drop()
     assert(memory.copy(from, to, 4) == Ok(()))
-    assert_eq(memory.read(to, 1), Ok(0x11))
-    assert_eq(memory.read(place_in(&memory, b, 2), 2), Ok(0x3322))
-    assert_eq(memory.read(place_in(&memory, b, 1), 1), Err(Undefined.Unset))
+    assert(memory.read(to, 1) == Ok(0x11))
+    assert(memory.read(place_in(&memory, b, 2), 2) == Ok(0x3322))
+    assert(memory.read(place_in(&memory, b, 1), 1) == Err(Undefined.Unset))
     // Inside one allocation, over itself.
     assert(memory.copy(from, place_in(&memory, a, 2), 4) == Ok(()))
-    assert_eq(memory.read(place_in(&memory, a, 2), 1), Ok(0x11))
-    assert_eq(memory.read(place_in(&memory, a, 3), 1), Err(Undefined.Unset))
-    assert_eq(memory.read(place_in(&memory, a, 4), 2), Ok(0x3322))
-    assert_eq(memory.read(from, 1), Ok(0x11))
+    assert(memory.read(place_in(&memory, a, 2), 1) == Ok(0x11))
+    assert(memory.read(place_in(&memory, a, 3), 1) == Err(Undefined.Unset))
+    assert(memory.read(place_in(&memory, a, 4), 2) == Ok(0x3322))
+    assert(memory.read(from, 1) == Ok(0x11))
 }
 
 @test
@@ -693,8 +693,8 @@ fn a_pointer_is_copied_with_its_bytes_and_reaches_nothing_past_its_life(heap: He
     assert(memory.write_pointer(second, target) == Ok(()))
     assert(memory.read_pointer(second) == Ok(target))
     // Its bytes are no number, whole or in part.
-    assert_eq(memory.read(second, 8), Err(Undefined.PointerRead))
-    assert_eq(memory.read(place_in(&memory, b, 15), 1), Err(Undefined.PointerRead))
+    assert(memory.read(second, 8) == Err(Undefined.PointerRead))
+    assert(memory.read(place_in(&memory, b, 15), 1) == Err(Undefined.PointerRead))
 
     // The struct 8 bytes on, over itself: the pointer goes with it, and the padding copied
     // over the one it had leaves no pointer there.
@@ -702,7 +702,7 @@ fn a_pointer_is_copied_with_its_bytes_and_reaches_nothing_past_its_life(heap: He
     assert(memory.copy(place_in(&memory, b, 0), second, 16) == Ok(()))
     assert(memory.read_pointer(third) == Ok(target))
     assert(memory.read_pointer(second) == Err(Undefined.Unset))
-    assert_eq(memory.allocations[1].pointers.len(), 1)
+    assert(memory.allocations[1].pointers.len() == 1)
     // Into another allocation, and a pointer copied in part is not carried.
     let other = place_in(&memory, c, 0)
     assert(memory.copy(third, other, 8) == Ok(()))
@@ -713,13 +713,13 @@ fn a_pointer_is_copied_with_its_bytes_and_reaches_nothing_past_its_life(heap: He
     // forgets it.
     assert(memory.write(place_in(&memory, b, 12), 4, 0) == Ok(()))
     assert(memory.write(place_in(&memory, b, 20), 0, 0) == Ok(()))
-    assert_eq(memory.allocations[1].pointers.len(), 1)
+    assert(memory.allocations[1].pointers.len() == 1)
     assert(memory.write(place_in(&memory, b, 23), 1, 0) == Ok(()))
     assert(memory.allocations[1].pointers.is_empty())
 
     // Where the target's storage ends, the pointer reaches nothing.
     memory.renew(a)
-    assert_eq(memory.read(target, 4), Err(Undefined.Dead))
+    assert(memory.read(target, 4) == Err(Undefined.Dead))
     assert(memory.write(target, 4, 1) == Err(Undefined.Dead))
     assert(memory.read_pointer(target) == Err(Undefined.Dead))
     assert(memory.aligned(target, 1) == Err(Undefined.Dead))
@@ -745,8 +745,8 @@ fn a_number_is_no_pointer_and_a_pointer_no_number(heap: Heap) {
     // A read that ends in the pointer, or starts in it, reaches its bytes.
     let one = memory.bytes(start, 8) catch _ { panic("they are set") }
     assert(one == &[1, 0, 0, 0, 0, 0, 0, 0])
-    assert_eq(memory.read(place_in(&memory, a, 4), 5), Err(Undefined.PointerRead))
-    assert_eq(memory.read(place_in(&memory, a, 12), 4), Err(Undefined.PointerRead))
+    assert(memory.read(place_in(&memory, a, 4), 5) == Err(Undefined.PointerRead))
+    assert(memory.read(place_in(&memory, a, 12), 4) == Err(Undefined.PointerRead))
 }
 
 @test
@@ -800,7 +800,7 @@ fn an_allocation_begins_unset_and_within_the_bound(heap: Heap) {
     pushed(&mut memory, 0).drop()
     assert(memory.push(of_bytes(1)) == Err(Full()))
     assert(memory.push(of_bytes(0xffff_ffff_ffff_ffff)) == Err(Full()))
-    assert_eq(memory.live_count, 3)
+    assert(memory.live_count == 3)
 }
 
 @test
@@ -810,8 +810,8 @@ fn data_is_read_by_its_own_bounds(heap: Heap) {
     let text = memory.data("hi!".as_bytes())
     let empty = memory.data(&[])
     assert(!memory.is_empty())
-    assert_eq(memory.read(text, 3), Ok(0x21_69_68))
-    assert_eq(memory.read(empty, 0), Ok(0))
-    assert_eq(memory.read(text, 4), Err(Undefined.OutOfBounds))
-    assert_eq(memory.read(empty, 1), Err(Undefined.OutOfBounds))
+    assert(memory.read(text, 3) == Ok(0x21_69_68))
+    assert(memory.read(empty, 0) == Ok(0))
+    assert(memory.read(text, 4) == Err(Undefined.OutOfBounds))
+    assert(memory.read(empty, 1) == Err(Undefined.OutOfBounds))
 }

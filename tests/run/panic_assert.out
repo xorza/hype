@@ -1,3 +1,5 @@
 --- stderr
-src/main.hype:7:5: panic: assertion failed
+src/main.hype:7:5: panic: assertion `left == right` failed
+  left:  2
+  right: 3
 --- status 101

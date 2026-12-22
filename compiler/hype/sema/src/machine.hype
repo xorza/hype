@@ -23,7 +23,7 @@ use std.fmt.Show
 use std.iter.Iterator
 use std.map.Map
 use std.marker.Copy
-use std.panic.{assert, assert_eq, panic}
+use std.panic.{assert, panic}
 use std.vec.Vec
 use syntax.node.NodeId
 use syntax.number_type.IntType
@@ -179,7 +179,7 @@ impl Machine {
                 .Ref(pointee:, ..) => pointee,
                 _ => mir.locals[local].ty,
             }
-            assert_eq(Machine.size(program, given), 0)
+            assert(Machine.size(program, given) == 0)
         }
         // Where the effects `main` uses are implemented, each of no bytes.
         let implementation = self.memory.data(&[])
@@ -315,7 +315,7 @@ impl Machine {
                     match self.scalar(program, mir, locals, cond) {
                         Ok((bits: 1, ..)) => block_id = next,
                         Ok((bits:, ..)) => {
-                            assert_eq(bits, 0)
+                            assert(bits == 0)
                             let at = match kind {
                                 // The library's `panic` and what compares two values are where
                                 // the program calls them.
@@ -817,7 +817,7 @@ impl Machine {
                     .Int(ty) => op.eval_int(ty, operand)?,
                     .Float(ty) => op.eval_float(ty, operand),
                     .Bool => {
-                        assert_eq(op, UnOp.Not)
+                        assert(op == UnOp.Not)
                         operand ^ 1
                     },
                     .Char | .Pointer | .Unit => { panic("no operator takes one") },

@@ -1,7 +1,7 @@
 use std.cmp.Eq
 use std.float.{f32_bits, f64_bits, f64_of}
 use std.marker.Copy
-use std.panic.{assert, assert_eq, assert_le, panic}
+use std.panic.{assert, panic}
 use syntax.number_type.{BitWidth, FloatType, IntType, Signedness}
 
 /// Between which floats lies each one that is an integer of a type with its fraction dropped.
@@ -56,7 +56,7 @@ pub fn pow2(ty: FloatType, exponent: u64) -> u64 {
 }
 
 fn power(exponent: u64) -> f64 {
-    assert_le(exponent, 64)
+    assert(exponent <= 64)
     f64_of(1023 + exponent << 52)
 }
 
@@ -74,7 +74,7 @@ fn bits(ty: FloatType, value: f64) -> u64 {
     match ty {
         .F32 => {
             let narrow = f32.from(value)
-            assert_eq(f64.from(narrow), value)
+            assert(f64.from(narrow) == value)
             u64.from(f32_bits(narrow))
         },
         .F64 => f64_bits(value),
@@ -90,7 +90,7 @@ fn int(signedness: Signedness, width: u64) -> IntType {
 fn holds(from: FloatType, to: IntType, least: Least, end: f64) {
     let bounds = FloatBounds.new(from, to)
     assert(bounds.least == least)
-    assert_eq(bounds.end, bits(from, end))
+    assert(bounds.end == bits(from, end))
 }
 
 @test
@@ -110,6 +110,6 @@ fn a_bound_is_a_float_of_the_type_converted_from() {
     let excluded = Least.Excluded(bits(narrow, -1.0))
     holds(narrow, int(Signedness.Unsigned, 8), excluded, 256.0)
 
-    assert_eq(pow2(narrow, 0), 0x3f80_0000)
-    assert_eq(pow2(wide, 1), 1 << 62)
+    assert(pow2(narrow, 0) == 0x3f80_0000)
+    assert(pow2(wide, 1) == 1 << 62)
 }

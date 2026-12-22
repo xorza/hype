@@ -2,7 +2,7 @@ use source.span.Span
 use std.alloc.Heap
 use std.cmp.Eq
 use std.marker.Copy
-use std.panic.{assert, assert_eq, panic}
+use std.panic.{assert, panic}
 use std.vec.Vec
 
 /// A comment between two tokens.
@@ -105,8 +105,8 @@ fn a_gap_is_its_comments_and_its_line_ends(heap: Heap) {
     ] {
         assert(gap.is_blank_next() == *is_blank)
         let found = gap.take() else { panic("a comment is left") }
-        assert_eq(&text[found.at.start..found.at.end], *comment)
-        assert_eq(found.line_ends, *line_ends)
+        assert(&text[found.at.start..found.at.end] == *comment)
+        assert(found.line_ends == *line_ends)
     }
     assert(gap.is_blank_next())
     assert(gap.take().is_none())

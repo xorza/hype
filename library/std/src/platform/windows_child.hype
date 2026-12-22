@@ -7,7 +7,7 @@ use io_error.IoError
 use iter.Iterator
 use mem.size_of
 use ops.Destroy
-use panic.{assert, assert_eq, assert_le}
+use panic.assert
 use platform.buffer.new_buffer
 use platform.{kernel32, windows}
 use platform.system.bytes_at
@@ -239,7 +239,7 @@ impl Line {
     }
 
     fn push(self: &mut Self, unit: u16) {
-        assert_le(self.len + 1, self.room)
+        assert(self.len + 1 <= self.room)
         unsafe { self.start.add(self.len).write(unit) }
         self.len += 1
     }
@@ -502,7 +502,7 @@ fn a_line_is_split_into_the_arguments_it_is_of() {
     let program = "a b\\c.exe"
     let line = Line.new(&Command(program:, args: &args, folder: None, streams: Streams.Read))
     let texts = unsafe { args_of(line.start) }
-    assert_eq(texts.count, args.len() + 1)
+    assert(texts.count == args.len() + 1)
     unsafe {
         assert(bytes_at(texts.starts.read()) == program.as_bytes())
         for at in 0..args.len() {
@@ -517,10 +517,10 @@ fn a_line_is_quoted_by_the_rules_of_c() {
     let args = ["a\\\"b\\", "c\\d"]
     let line = Line.new(&Command(program: "p\\", args: &args, folder: None, streams: Streams.Read))
     let expected = "\"p\\\" \"a\\\\\\\"b\\\\\" \"c\\d\"\0"
-    assert_eq(line.len, expected.len())
+    assert(line.len == expected.len())
     mut at = 0_usize
     for unit in Units.new(expected.as_bytes()) {
-        assert_eq(unsafe { line.start.add(at).read() }, unit)
+        assert(unsafe { line.start.add(at).read() } == unit)
         at += 1
     }
 }

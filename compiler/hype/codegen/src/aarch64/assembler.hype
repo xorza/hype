@@ -27,7 +27,7 @@ use sema.value.scalar.{CHAR_NUMBER, Scalar}
 use sema.value.un_op.UnOp
 use std.alloc.Heap
 use std.marker.Copy
-use std.panic.{assert, assert_eq, assert_lt, panic}
+use std.panic.{assert, panic}
 use std.vec.Vec
 use syntax.number_type.{FloatType, IntType, NumberType, Signedness}
 use system.System
@@ -555,7 +555,7 @@ impl A64Assembler {
     pub fn offset(self: &mut Self, op: ImmOp, rd: Reg, rn: Reg, offset: u64) {
         // The flags would be of one half.
         assert(op == ImmOp.Add || op == ImmOp.Sub)
-        assert_lt(offset, IMM_END)
+        assert(offset < IMM_END)
         let low = offset & 0xfff
         let high = offset - low
         mut rn = rn
@@ -803,11 +803,11 @@ impl A64Assembler {
 /// Holds what was written to a list of instructions.
 fn holds(asm: &A64Assembler, expected: &[Inst]) {
     let bytes = asm.code.bytes.as_slice()
-    assert_eq(bytes.len(), 4 * expected.len())
+    assert(bytes.len() == 4 * expected.len())
     for nth in 0..expected.len() {
         let word = expected[nth].word()
         for at in 0_u32..4 {
-            assert_eq(bytes[4 * nth + usize.from(at)], u8.wrapping_from(word >> 8 * at))
+            assert(bytes[4 * nth + usize.from(at)] == u8.wrapping_from(word >> 8 * at))
         }
     }
 }

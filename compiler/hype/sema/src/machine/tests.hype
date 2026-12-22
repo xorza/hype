@@ -9,7 +9,7 @@ use program.instances.instance
 use program.tests.{empty_program, file, rendered}
 use source.span.{Location, Span}
 use std.alloc.Heap
-use std.panic.{assert, assert_eq, panic}
+use std.panic.{assert, panic}
 use std.string.String
 use value.panic_kind.PanicKind
 
@@ -28,7 +28,7 @@ impl Checked {
         let (program: mut program, package:) = empty_program(heap)
         program.add_module(package, &["main"], file(heap, "src/main.hype", main)).drop()
         program.check()
-        assert_eq(rendered(&program).as_str(), "")
+        assert(rendered(&program).as_str() == "")
         let entry = program.entry(package) else { panic("it has a `main`") }
         Checked(program: program.move(), entry:)
     }
@@ -117,7 +117,7 @@ fn calls_with_no_local_nest_as_deep_as_the_bytes(heap: Heap) {
     // No call here holds a byte of its own, so each takes 16 of the 8 MiB: 524 288 fit, `main`
     // and 524 287 of `down`. Each runs one step, its call, and the step of the last `down` that
     // fits is the call with no room: the 524 288th.
-    assert_eq(STACK_BYTES_MAX / 16, 524_288)
+    assert(STACK_BYTES_MAX / 16 == 524_288)
     let endless = Checked.new(heap, "fn main() { down() }\nfn down() { down() }")
     let too_deep = Outcome.TooDeep(endless.at_last("down()"))
     assert(endless.outcome(524_288, 1_000_000) == too_deep)

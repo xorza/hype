@@ -39,7 +39,7 @@ use std.iter.Iterator
 use std.map.Map
 use std.marker.Copy
 use std.mem.replace
-use std.panic.{assert, assert_eq, panic}
+use std.panic.{assert, panic}
 use std.vec.Vec
 use syntax.node.{Mutability, NodeId}
 
@@ -667,7 +667,7 @@ impl Borrowck {
             }
             next += count
         })
-        assert_eq(next, regions.len())
+        assert(next == regions.len())
         for item in &found {
             let own = self.regions.nth(regions, item.position)
             let (long:, short:) = match side {

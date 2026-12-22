@@ -4,7 +4,7 @@
 use std.cmp.{Eq, Ord, Ordering}
 use std.fmt.{Show, Writer}
 use std.marker.Copy
-use std.panic.{assert, assert_eq, assert_lt, panic}
+use std.panic.{assert, panic}
 use syntax.number_type.{IntType, NumberType, Signedness}
 
 /// A whole number that an integer type may hold, whichever it is: a size and a sign, as no type
@@ -150,13 +150,13 @@ fn bits_and_value_are_each_other_at_the_ends_of_a_type() {
         let ty = named(*name)
         let min = Number.new(true, *least)
         let max = Number.new(false, *max)
-        assert_eq(range(ty).min, min)
-        assert_eq(range(ty).max, max)
+        assert(range(ty).min == min)
+        assert(range(ty).max == max)
         let numbers = [min, max, Number.new(false, 0)]
         for number in &numbers {
             let held = bits(ty, *number) else { panic("the type holds it") }
-            assert_eq(value(ty, held), *number)
-            assert_eq(extend(ty, held), held)
+            assert(value(ty, held) == *number)
+            assert(extend(ty, held) == held)
         }
         let one = Number.new(false, 1)
         if min.plus(one.negated()) is Some(below) {
@@ -167,21 +167,21 @@ fn bits_and_value_are_each_other_at_the_ends_of_a_type() {
         }
     }
     // A number below zero is held with every high bit on.
-    assert_eq(bits(named("i7"), Number.new(true, 64)), Some(U64_MAX - 63))
-    assert_eq(bits(named("i7"), Number.new(true, 1)), Some(U64_MAX))
-    assert_eq(bits(named("u7"), Number.new(false, 127)), Some(127))
+    assert(bits(named("i7"), Number.new(true, 64)) == Some(U64_MAX - 63))
+    assert(bits(named("i7"), Number.new(true, 1)) == Some(U64_MAX))
+    assert(bits(named("u7"), Number.new(false, 127)) == Some(127))
 }
 
 @test
 fn extending_keeps_the_bits_a_type_has() {
     // 0b1100_0000: bit 6 is the sign of an `i7`, and bit 7 is past it.
-    assert_eq(extend(named("i7"), 0xc0), U64_MAX - 63)
-    assert_eq(extend(named("u7"), 0xc0), 0x40)
-    assert_eq(extend(named("i8"), 0x17f), 0x7f)
-    assert_eq(extend(named("u8"), 0x1ff), 0xff)
-    assert_eq(extend(named("i1"), 1), U64_MAX)
-    assert_eq(extend(named("i64"), U64_MAX), U64_MAX)
-    assert_eq(extend(named("u64"), U64_MAX), U64_MAX)
+    assert(extend(named("i7"), 0xc0) == U64_MAX - 63)
+    assert(extend(named("u7"), 0xc0) == 0x40)
+    assert(extend(named("i8"), 0x17f) == 0x7f)
+    assert(extend(named("u8"), 0x1ff) == 0xff)
+    assert(extend(named("i1"), 1) == U64_MAX)
+    assert(extend(named("i64"), U64_MAX) == U64_MAX)
+    assert(extend(named("u64"), U64_MAX) == U64_MAX)
 }
 
 @test
@@ -190,16 +190,16 @@ fn a_number_past_every_type_is_none() {
     let two = Number.new(false, 2)
     assert(max.plus(Number.new(false, 1)).is_none())
     assert(max.negated().plus(Number.new(true, 1)).is_none())
-    assert_eq(max.plus(max.negated()), Some(Number.new(false, 0)))
-    assert_eq(two.plus(max.negated()), Some(Number.new(true, U64_MAX - 2)))
+    assert(max.plus(max.negated()) == Some(Number.new(false, 0)))
+    assert(two.plus(max.negated()) == Some(Number.new(true, U64_MAX - 2)))
     assert(max.times(two).is_none())
-    assert_eq(two.negated().times(two), Some(Number.new(true, 4)))
+    assert(two.negated().times(two) == Some(Number.new(true, 4)))
     // Toward zero, and what is left has the left side's sign.
     let seven = Number.new(true, 7)
-    assert_eq(seven.over(two), Number.new(true, 3))
-    assert_eq(seven.left_over(two), Number.new(true, 1))
-    assert_lt(seven, two)
-    assert_lt(max.negated(), seven)
+    assert(seven.over(two) == Number.new(true, 3))
+    assert(seven.left_over(two) == Number.new(true, 1))
+    assert(seven < two)
+    assert(max.negated() < seven)
 }
 
 /// The integer type of a name, as `i7`, for a test.

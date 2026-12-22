@@ -3,9 +3,9 @@ name = "corpus.panic_assert_gt"
 dependencies = (std: (path: "../library/std"))
 //- main
 // Two numbers that are equal, where the first is to be greater, after values that hold.
-use std.panic.assert_gt
+use std.panic.assert
 
 fn main() {
-    assert_gt(2_i32, 1)
-    assert_gt(3_i32, 3)
+    assert(2_i32 > 1)
+    assert(3_i32 > 3)
 }

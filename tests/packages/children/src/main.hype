@@ -9,7 +9,7 @@ use std.fs.Fs
 use std.input.In
 use std.io_error.IoError
 use std.out.{Out, print}
-use std.panic.{assert, assert_eq, assert_lt, panic}
+use std.panic.{assert, panic}
 use std.process.{Child, ChildRead, Command, Ended, Processes, Streams}
 use std.string.String
 use std.sync.Atomic
@@ -29,9 +29,9 @@ fn main(heap: Heap) -> Result[u8, IoError]
     }
 
     let given = run(heap, this, &["say"], None)?
-    assert_eq(given.output.as_str(), "one\nthree\n")
-    assert_eq(given.error.as_str(), "two\n")
-    assert_eq(given.ended, Ended.Exited(0))
+    assert(given.output.as_str() == "one\nthree\n")
+    assert(given.error.as_str() == "two\n")
+    assert(given.ended == Ended.Exited(0))
     print("both outputs")
 
     arguments(heap, this)?
@@ -44,18 +44,18 @@ fn main(heap: Heap) -> Result[u8, IoError]
     not_started(this)?
 
     let given = run(heap, this, &["files"], None)?
-    assert_eq(given.output.as_str(), "input 0, file 7 none\n")
+    assert(given.output.as_str() == "input 0, file 7 none\n")
     print("no other file")
 
     let child = start(this, &["say"], None, Streams.Shared)?
-    assert_eq(child.wait()?, Ended.Exited(0))
+    assert(child.wait()? == Ended.Exited(0))
     // With nothing to read, a read waits for the end.
     mut child = start(this, &["status", "4"], None, Streams.Shared)?
     mut room = [0_u8]
     let read = child.read(&mut room, None)
     let ended = child.wait()?
-    assert_eq(read, Ok(ChildRead.Ended))
-    assert_eq(ended, Ended.Exited(4))
+    assert(read == Ok(ChildRead.Ended))
+    assert(ended == Ended.Exited(4))
     Ok(0)
 }
 
@@ -128,17 +128,17 @@ fn arguments(heap: Heap, this: &Str) -> Result[(), IoError]
         expected.append("[${*arg}]\n")
     }
     let given = run(heap, this, &args, None)?
-    assert_eq(given.output.as_str(), expected.as_str())
+    assert(given.output.as_str() == expected.as_str())
     print("${args.len() - 1} arguments")
 }
 
 fn ends(heap: Heap, this: &Str) -> Result[(), IoError]
         uses Out, Processes {
     let given = run(heap, this, &["status", "3"], None)?
-    assert_eq(given.ended, Ended.Exited(3))
-    assert_eq(given.output.as_str(), "")
+    assert(given.ended == Ended.Exited(3))
+    assert(given.output.as_str() == "")
     let given = run(heap, this, &["panic"], None)?
-    assert_eq(given.ended, Ended.Exited(101))
+    assert(given.ended == Ended.Exited(101))
     assert(given.error.as_str().contains("panic: it was asked to"))
     let given = run(heap, this, &["crash"], None)?
     // 0xc0000005 is an access violation, and 11 is `SIGSEGV`.
@@ -147,11 +147,11 @@ fn ends(heap: Heap, this: &Str) -> Result[(), IoError]
     } else {
         Ended.Killed(11)
     }
-    assert_eq(given.ended, crashed)
+    assert(given.ended == crashed)
     if target().os != Os.Windows {
         // This program ignores `SIGPIPE`, 13, and a child does not, or the shell would go on.
         let child = start("/bin/sh", &["-c", "kill -13 $$"], None, Streams.Shared)?
-        assert_eq(child.wait()?, Ended.Killed(13))
+        assert(child.wait()? == Ended.Killed(13))
     }
     print("each end")
 }
@@ -161,11 +161,11 @@ fn much(heap: Heap, this: &Str) -> Result[(), IoError]
         uses Out, Processes {
     let child = start(this, &["much"], None, Streams.Read)?
     let given = read(heap, child.move(), 4096)?
-    assert_eq(given.output.len(), 1_000_000)
-    assert_eq(given.error.len(), 1_000_000)
+    assert(given.output.len() == 1_000_000)
+    assert(given.error.len() == 1_000_000)
     // Nobody reads it, and it ends.
     let child = start(this, &["much"], None, Streams.Read)?
-    assert_eq(child.wait()?, Ended.Exited(0))
+    assert(child.wait()? == Ended.Exited(0))
     print("more than a pipe holds")
 }
 
@@ -184,14 +184,14 @@ fn late(this: &Str) -> Result[(), IoError]
     assert(is_still_late)
     assert(passed >= Duration(ns: 50_000_000))
     assert(passed < Duration(ns: 5_000_000_000))
-    assert_eq(ended, KILLED)
+    assert(ended == KILLED)
 
     // One that has ended is stopped as well.
     mut child = start(this, &["status", "5"], None, Streams.Read)?
     let read = child.read(&mut room, None)
     let ended = child.stop()?
-    assert_eq(read, Ok(ChildRead.Ended))
-    assert_eq(ended, Ended.Exited(5))
+    assert(read == Ok(ChildRead.Ended))
+    assert(ended == Ended.Exited(5))
     print("late, and stopped")
 }
 
@@ -201,14 +201,14 @@ fn folders(heap: Heap, this: &Str) -> Result[(), IoError]
         uses Fs, Out, Processes {
     let real = Fs.real_path(heap, "inside")?
     let given = run(heap, this, &["folder"], Some("inside"))?
-    assert_eq(given.output.as_str().trim(), real.as_str())
+    assert(given.output.as_str().trim() == real.as_str())
     let here = Fs.real_path(heap, ".")?
     let given = run(heap, this, &["folder"], None)?
-    assert_eq(given.output.as_str().trim(), here.as_str())
+    assert(given.output.as_str().trim() == here.as_str())
     // The program is found from this program's folder, whatever the child's is.
     let whole = Fs.real_path(heap, this)?
     let given = run(heap, whole.as_str(), &["folder"], Some("inside"))?
-    assert_eq(given.output.as_str().trim(), real.as_str())
+    assert(given.output.as_str().trim() == real.as_str())
     print("a folder of its own")
 }
 
@@ -218,7 +218,7 @@ fn left_behind(heap: Heap, this: &Str) -> Result[(), IoError]
     let start_at = Clock.now()
     let given = run(heap, this, &["leave"], None)?
     assert(given.output.as_str().starts_with("left\n"))
-    assert_eq(given.ended, Ended.Exited(101))
+    assert(given.ended == Ended.Exited(101))
     assert(Clock.now() - start_at < Duration(ns: 5_000_000_000))
     print("one that leaves another behind")
 }
@@ -230,10 +230,10 @@ fn many(heap: Heap, this: &Str) -> Result[(), IoError]
     let count = Atomic.new(0_u64)
     Threads.run(64, |_| {
         let given = run(heap, this, &["say"], None) catch _ { panic("not run") }
-        assert_eq(given.output.as_str(), "one\nthree\n")
+        assert(given.output.as_str() == "one\nthree\n")
         count.add(1).drop()
     })
-    assert_eq(count.load(), 64)
+    assert(count.load() == 64)
     print("64 at once")
 }
 
@@ -247,25 +247,25 @@ fn nest(heap: Heap, this: &Str, left: u64) -> Result[(), IoError]
     let inner = nest(heap, this, left - 1)
     let given = read(heap, child.move(), 4096)?
     inner?
-    assert_eq(given.output.as_str().trim(), String.from(heap, "[${left}]").as_str())
+    assert(given.output.as_str().trim() == String.from(heap, "[${left}]").as_str())
 }
 
 fn not_started(this: &Str) -> Result[(), IoError]
         uses Out, Processes {
     let streams = [Streams.Read, Streams.Shared]
     for streams in &streams {
-        assert_eq(why_not("no such file", &[], None, *streams), IoError.NotFound)
-        assert_eq(why_not("inside", &[], None, *streams), IoError.NoPermission)
-        assert_eq(why_not("", &[], None, *streams), IoError.NotFound)
-        assert_eq(why_not("a\0b", &[], None, *streams), IoError.InvalidPath)
-        assert_eq(why_not(this, &["a\0b"], None, *streams), IoError.InvalidArgument)
-        assert_eq(why_not(this, &[], Some("no such folder"), *streams), IoError.NotFound)
+        assert(why_not("no such file", &[], None, *streams) == IoError.NotFound)
+        assert(why_not("inside", &[], None, *streams) == IoError.NoPermission)
+        assert(why_not("", &[], None, *streams) == IoError.NotFound)
+        assert(why_not("a\0b", &[], None, *streams) == IoError.InvalidPath)
+        assert(why_not(this, &["a\0b"], None, *streams) == IoError.InvalidArgument)
+        assert(why_not(this, &[], Some("no such folder"), *streams) == IoError.NotFound)
     }
     // `cmd.exe` would run it, whether or not it is there.
     for program in &["a.bat", "a.CMD", "a.bat. ."] {
         let why = why_not(*program, &[], None, Streams.Read)
         let is_windows = target().os == Os.Windows
-        assert_eq(why, if is_windows { IoError.InvalidPath } else { IoError.NotFound })
+        assert(why == (if is_windows { IoError.InvalidPath } else { IoError.NotFound }))
     }
     print("each that does not start")
 }

@@ -114,17 +114,9 @@ pub enum Intrinsic {
     /// `fn panic(message: Fmt) -> Never`: panics where it is called. The library's
     /// `@lang(panic_at)`, given the place, writes the message.
     Panic,
-    /// `fn assert(holds: bool)`: panics where it is called and `holds` is false.
+    /// `fn assert(holds: bool)`: panics where it is called and `holds` is false. The library's
+    /// `@lang(assert_failed_at)`, given the place, prints the sides of a comparison.
     Assert,
-    /// `fn assert_eq[T: Eq + Show](left: T, right: T)`: panics where it is called and the two
-    /// are not equal. The library's `@lang(assert_eq_at)`, given the place, compares them.
-    AssertEq,
-    /// `assert_ne` and those after it are `assert_eq` for the other comparisons.
-    AssertNe,
-    AssertLt,
-    AssertLe,
-    AssertGt,
-    AssertGe,
     /// `fn panic_text(text: &Str)`: a part of what a panic prints, on the standard error.
     PanicText,
     /// `fn panic_end() -> Never`: ends the line `panic_text` wrote, and the program.
@@ -158,12 +150,6 @@ impl Intrinsic {
             (None, "out_of_memory") => Self::OutOfMemory,
             (None, "panic") => Self::Panic,
             (None, "assert") => Self::Assert,
-            (None, "assert_eq") => Self::AssertEq,
-            (None, "assert_ne") => Self::AssertNe,
-            (None, "assert_lt") => Self::AssertLt,
-            (None, "assert_le") => Self::AssertLe,
-            (None, "assert_gt") => Self::AssertGt,
-            (None, "assert_ge") => Self::AssertGe,
             (None, "panic_text") => Self::PanicText,
             (None, "panic_end") => Self::PanicEnd,
             (None, "from_address") => Self::FromAddress,
@@ -246,28 +232,8 @@ impl Intrinsic {
             Self::OutOfMemory => "fn out_of_memory() -> Never",
             Self::Panic => "fn panic(message: Fmt) -> Never",
             Self::Assert => "fn assert(holds: bool)",
-            Self::AssertEq => "fn assert_eq[T: Eq + Show](left: T, right: T)",
-            Self::AssertNe => "fn assert_ne[T: Eq + Show](left: T, right: T)",
-            Self::AssertLt => "fn assert_lt[T: Ord + Show](left: T, right: T)",
-            Self::AssertLe => "fn assert_le[T: Ord + Show](left: T, right: T)",
-            Self::AssertGt => "fn assert_gt[T: Ord + Show](left: T, right: T)",
-            Self::AssertGe => "fn assert_ge[T: Ord + Show](left: T, right: T)",
             Self::PanicText => "fn panic_text(text: &Str)",
             Self::PanicEnd => "fn panic_end() -> Never",
-        }
-    }
-
-    /// The library's function a call of it is of, for one that compares two values: it takes the
-    /// place of the call before them.
-    pub(crate) const fn compared_by(self) -> Option<LangItem> {
-        match self {
-            Self::AssertEq => Some(LangItem::AssertEqAt),
-            Self::AssertNe => Some(LangItem::AssertNeAt),
-            Self::AssertLt => Some(LangItem::AssertLtAt),
-            Self::AssertLe => Some(LangItem::AssertLeAt),
-            Self::AssertGt => Some(LangItem::AssertGtAt),
-            Self::AssertGe => Some(LangItem::AssertGeAt),
-            _ => None,
         }
     }
 
@@ -287,8 +253,8 @@ impl Intrinsic {
         }
     }
 
-    /// Whether a call of it stays a call: of `assert_eq_at` for `assert_eq`, and else one the
-    /// interpreter and the backend each answer in their own way. The others are lowered to what they compute where they are called.
+    /// Whether a call of it stays a call, one the interpreter and the backend each answer in their
+    /// own way. The others are lowered to what they compute where they are called.
     pub(crate) const fn is_call(self) -> bool {
         matches!(
             self,
@@ -305,12 +271,6 @@ impl Intrinsic {
                 | Self::HeapAlloc
                 | Self::HeapFree
                 | Self::StartData
-                | Self::AssertEq
-                | Self::AssertNe
-                | Self::AssertLt
-                | Self::AssertLe
-                | Self::AssertGt
-                | Self::AssertGe
                 | Self::PanicText
         )
     }
@@ -387,12 +347,6 @@ mod tests {
         for (name, intrinsic) in [
             ("panic", Intrinsic::Panic),
             ("assert", Intrinsic::Assert),
-            ("assert_eq", Intrinsic::AssertEq),
-            ("assert_ne", Intrinsic::AssertNe),
-            ("assert_lt", Intrinsic::AssertLt),
-            ("assert_le", Intrinsic::AssertLe),
-            ("assert_gt", Intrinsic::AssertGt),
-            ("assert_ge", Intrinsic::AssertGe),
             ("panic_text", Intrinsic::PanicText),
             ("panic_end", Intrinsic::PanicEnd),
             ("atomic_load", Intrinsic::AtomicLoad),

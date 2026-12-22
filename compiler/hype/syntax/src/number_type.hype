@@ -5,7 +5,7 @@ use std.fmt.{Show, Writer}
 use std.hash.Hash
 use std.marker.Copy
 use std.number.Parse
-use std.panic.{assert, assert_eq}
+use std.panic.assert
 
 /// A built-in number type, as a literal's suffix and a type's name spell it.
 @derive(Copy, Eq, Hash)
@@ -130,17 +130,17 @@ fn bits_of(signedness: Signedness, bits: u64) -> Option[NumberType] {
 
 @test
 fn every_number_type_has_one_name() {
-    assert_eq(NumberType.from_name("i1"), bits_of(Signedness.Signed, 1))
-    assert_eq(NumberType.from_name("u1"), bits_of(Signedness.Unsigned, 1))
-    assert_eq(NumberType.from_name("i7"), bits_of(Signedness.Signed, 7))
-    assert_eq(NumberType.from_name("u8"), Some(NumberType.Int(U8)))
-    assert_eq(NumberType.from_name("u32"), Some(NumberType.Int(U32)))
-    assert_eq(NumberType.from_name("i64"), bits_of(Signedness.Signed, 64))
-    assert_eq(NumberType.from_name("u64"), Some(NumberType.Int(U64)))
-    assert_eq(NumberType.from_name("isize"), Some(NumberType.Int(IntType.Isize)))
-    assert_eq(NumberType.from_name("usize"), Some(NumberType.Int(IntType.Usize)))
-    assert_eq(NumberType.from_name("f32"), Some(NumberType.Float(FloatType.F32)))
-    assert_eq(NumberType.from_name("f64"), Some(NumberType.Float(FloatType.F64)))
+    assert(NumberType.from_name("i1") == bits_of(Signedness.Signed, 1))
+    assert(NumberType.from_name("u1") == bits_of(Signedness.Unsigned, 1))
+    assert(NumberType.from_name("i7") == bits_of(Signedness.Signed, 7))
+    assert(NumberType.from_name("u8") == Some(NumberType.Int(U8)))
+    assert(NumberType.from_name("u32") == Some(NumberType.Int(U32)))
+    assert(NumberType.from_name("i64") == bits_of(Signedness.Signed, 64))
+    assert(NumberType.from_name("u64") == Some(NumberType.Int(U64)))
+    assert(NumberType.from_name("isize") == Some(NumberType.Int(IntType.Isize)))
+    assert(NumberType.from_name("usize") == Some(NumberType.Int(IntType.Usize)))
+    assert(NumberType.from_name("f32") == Some(NumberType.Float(FloatType.F32)))
+    assert(NumberType.from_name("f64") == Some(NumberType.Float(FloatType.F64)))
     // Past either end of the widths, a second spelling of one, and no width.
     let others = [
         "i0",

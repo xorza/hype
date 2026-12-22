@@ -12,7 +12,7 @@ use std.cmp.Eq
 use std.fmt.{Show, Writer}
 use std.iter.Iterator
 use std.marker.Copy
-use std.panic.{assert, assert_eq, panic}
+use std.panic.{assert, panic}
 use std.string.String
 use std.vec.Vec
 use syntax.node.Mutability
@@ -158,7 +158,7 @@ impl LangShapes {
             known:,
         )
         shapes.declare()
-        assert_eq(shapes.specs.len(), LANG_ITEMS.len())
+        assert(shapes.specs.len() == LANG_ITEMS.len())
         shapes
     }
 
@@ -246,7 +246,7 @@ impl LangShapes {
 
     fn begin(self: &mut Self, item: LangItem, kind: DefKind, marker: &Str, name: &Str) {
         // The declaration's order.
-        assert_eq(self.specs.len(), item.variant_index())
+        assert(self.specs.len() == item.variant_index())
         self.specs.push(
             LangSpec(
                 marker: self.names.intern(marker),
@@ -566,36 +566,11 @@ impl LangShapes {
         )
         // What tells of the error a `main` returns.
         self.function(LangItem.MainFailed, "main_failed", "fn main_failed(error: &dyn Show)")
-        // What a call of `assert_eq` and of each like it runs, given its place.
+        // What an `assert` of a comparison runs where it does not hold, given its place.
         self.function(
-            LangItem.AssertEqAt,
-            "assert_eq_at",
-            "fn assert_eq_at[T: Eq + Show](place: &Str, left: T, right: T)",
-        )
-        self.function(
-            LangItem.AssertNeAt,
-            "assert_ne_at",
-            "fn assert_ne_at[T: Eq + Show](place: &Str, left: T, right: T)",
-        )
-        self.function(
-            LangItem.AssertLtAt,
-            "assert_lt_at",
-            "fn assert_lt_at[T: Ord + Show](place: &Str, left: T, right: T)",
-        )
-        self.function(
-            LangItem.AssertLeAt,
-            "assert_le_at",
-            "fn assert_le_at[T: Ord + Show](place: &Str, left: T, right: T)",
-        )
-        self.function(
-            LangItem.AssertGtAt,
-            "assert_gt_at",
-            "fn assert_gt_at[T: Ord + Show](place: &Str, left: T, right: T)",
-        )
-        self.function(
-            LangItem.AssertGeAt,
-            "assert_ge_at",
-            "fn assert_ge_at[T: Ord + Show](place: &Str, left: T, right: T)",
+            LangItem.AssertFailedAt,
+            "assert_failed_at",
+            "fn assert_failed_at(place: &Str, comparison: &Str, left: &dyn Show, right: &dyn Show) -> Never",
         )
         // What an executable of tests asks whether to run the one named.
         self.function(LangItem.IsTest, "is_test", "fn is_test(name: &Str) -> bool")
@@ -796,13 +771,13 @@ fn each_lang_item_is_named_by_its_marker(heap: Heap) {
         assert(shapes.from_marker(shapes.marker(*item)) == Some(*item))
     }
     assert(shapes.from_marker("option") == Some(LangItem.OptionTy))
-    assert_eq(shapes.name(LangItem.OptionTy), "Option")
+    assert(shapes.name(LangItem.OptionTy) == "Option")
     let wrong = ["Option", "options", ""]
     for name in &wrong {
         assert(shapes.from_marker(*name).is_none())
     }
-    assert_eq(shapes.variant_position(LangItem.ResultTy, "Ok"), 0)
-    assert_eq(shapes.variant_position(LangItem.ResultTy, "Err"), 1)
+    assert(shapes.variant_position(LangItem.ResultTy, "Ok") == 0)
+    assert(shapes.variant_position(LangItem.ResultTy, "Err") == 1)
 }
 
 @test
@@ -879,6 +854,6 @@ fn a_shape_is_told_from_its_parts(heap: Heap) {
         ),
     ]
     for (item:, shape:) in &cases {
-        assert_eq(String.from(heap, shapes.shape(*item)).as_str(), *shape)
+        assert(String.from(heap, shapes.shape(*item)).as_str() == *shape)
     }
 }

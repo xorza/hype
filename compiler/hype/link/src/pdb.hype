@@ -17,7 +17,7 @@ use row.{Row, Source, SourcePlace}
 use std.alloc.Heap
 use std.cmp.{Ord, min}
 use std.marker.Copy
-use std.panic.assert_eq
+use std.panic.assert
 use std.vec.Vec
 
 /// How often the PDB was written since its id was made, which the executable states too.
@@ -144,7 +144,7 @@ impl Pdb {
 
 /// The stream a debugger reads first: the id, and the streams found by their names.
 fn info_stream(heap: Heap, id: &[u8]) -> File {
-    assert_eq(id.len(), ID_LEN)
+    assert(id.len() == ID_LEN)
     mut file = File.new(heap)
     // `VC70`; no time, so two builds of one program are one file.
     file.put_u32(20_000_404)
@@ -343,7 +343,7 @@ fn begin_part(file: &mut File, kind: usize) -> usize {
 /// Ends the part whose bytes, whole words, start at `start`: its length stands before them.
 fn end_part(file: &mut File, start: usize) {
     let len = file.len() - start
-    assert_eq(len % 4, 0)
+    assert(len % 4 == 0)
     put_u32_at(file.bytes.as_mut_slice(), start - 4, u32.from(len))
 }
 
@@ -546,7 +546,7 @@ fn program_stream(
     file.put_u16(0)
     file.put_u16(IMAGE_FILE_MACHINE_AMD64)
     file.put_u32(0)
-    assert_eq(file.len(), 64)
+    assert(file.len() == 64)
     file.put_bytes(modules.bytes.as_slice())
     file.put_bytes(contributions.bytes.as_slice())
     file.put_bytes(sections.bytes.as_slice())
@@ -566,7 +566,7 @@ comptime SECTION_HEADERS_DATA: usize = 5
 
 /// The sections in the form an older format had them.
 fn section_map(heap: Heap, section_headers: &[u8]) -> File {
-    assert_eq(section_headers.len() % SECTION_HEADER_LEN, 0)
+    assert(section_headers.len() % SECTION_HEADER_LEN == 0)
     let section_count = section_headers.len() / SECTION_HEADER_LEN
     let count = section_count + 1
     mut file = File.new(heap)
@@ -636,15 +636,15 @@ fn a_line_past_what_the_format_counts_is_of_no_source() {
     ] {
         let place = SourcePlace(source: Id[Source].new(0), line: *line, col: 1)
         let row = Row(offset: 0, place: Some(place), is_prologue_end: false)
-        assert_eq(line_of(row), *expected)
+        assert(line_of(row) == *expected)
     }
-    assert_eq(line_of(Row(offset: 0, place: None, is_prologue_end: false)), LINE_HIDDEN)
+    assert(line_of(Row(offset: 0, place: None, is_prologue_end: false)) == LINE_HIDDEN)
 }
 
 @test
 fn a_name_is_cut_to_what_a_record_holds(heap: Heap) {
     let name = Vec.filled(heap, RECORD_LEN_MAX, 120_u8)
     // Its length, its kind and its end are beside what stands before the name.
-    assert_eq(name_of_record(name.as_slice(), 37).len(), RECORD_LEN_MAX - 37 - 8)
-    assert_eq(name_of_record("main.main".as_bytes(), 37).len(), 9)
+    assert(name_of_record(name.as_slice(), 37).len() == RECORD_LEN_MAX - 37 - 8)
+    assert(name_of_record("main.main".as_bytes(), 37).len() == 9)
 }

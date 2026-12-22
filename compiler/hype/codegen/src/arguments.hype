@@ -8,7 +8,7 @@ use sema.value.scalar.Scalar
 use std.alloc.Heap
 use std.cmp.{Eq, max}
 use std.marker.Copy
-use std.panic.{assert, assert_eq, panic}
+use std.panic.{assert, panic}
 use std.vec.Vec
 use syntax.number_type.FloatType
 
@@ -254,7 +254,7 @@ impl Assigned {
     /// Holds where each argument from `from` on travels, a struct its address.
     fn holds(self: &Self, from: usize, expected: &[ArgLoc]) {
         let args = &self.arguments.args.as_slice()[from..self.arguments.args.len()]
-        assert_eq(args.len(), expected.len())
+        assert(args.len() == expected.len())
         for nth in 0..args.len() {
             let loc = match args[nth] {
                 .Scalar(loc:, ..) => loc,
@@ -330,8 +330,8 @@ fn each_kind_fills_its_registers_then_the_stack(heap: Heap) {
     of.assign("mixed", &words, 0)
     let expected = [integer(0), float(0), integer(1), integer(2), integer(3), float(1)]
     of.holds(0, &expected)
-    assert_eq(of.arguments.stack_size, 0)
-    assert_eq(of.arguments.copies_size, 19)
+    assert(of.arguments.stack_size == 0)
+    assert(of.arguments.copies_size == 19)
 
     // Where one register is left, the pair goes to the stack, and so does every integer
     // after it: the last register is passed over.
@@ -344,33 +344,33 @@ fn each_kind_fills_its_registers_then_the_stack(heap: Heap) {
         _ => { panic("a slice is a pair") },
     }
     of.holds(8, &[stack(16)])
-    assert_eq(of.arguments.stack_size, 24)
+    assert(of.arguments.stack_size == 24)
 
     // Past the registers, 8 bytes an argument in words, and packed each at its size and
     // aligned to it: the `i32` at 0, the `u8` at 4, the `i64` at 8 and the `u16` at 16, 18 bytes.
     of.assign("packed", &words, 0)
     of.holds(8, &[stack(0), stack(8), stack(16), stack(24)])
-    assert_eq(of.arguments.stack_size, 32)
+    assert(of.arguments.stack_size == 32)
     of.assign("packed", &packed, 0)
     of.holds(8, &[stack(0), stack(4), stack(8), stack(16)])
-    assert_eq(of.arguments.stack_size, 18)
+    assert(of.arguments.stack_size == 18)
     // Two arguments past them take 8 bytes each from the next multiple of 8: 24 and 32,
     // to 40 bytes.
     of.assign("packed", &packed, 2)
     of.holds(12, &[stack(24), stack(32)])
-    assert_eq(of.arguments.stack_size, 40)
+    assert(of.arguments.stack_size == 40)
 
     // By position, an argument takes the register of its place and none of the other kind
     // is left for the next. The rest are above the 32 bytes the callee is left.
     of.assign("positions", &positions, 1)
     let expected = [integer(0), float(1), integer(2), float(3), stack(32), stack(40), stack(48)]
     of.holds(0, &expected)
-    assert_eq(of.arguments.stack_size, 56)
+    assert(of.arguments.stack_size == 56)
     // The arguments past the parameters take the registers left.
     of.assign("two", &positions, 3)
     of.holds(0, &[float(0), integer(1), integer(2), integer(3), stack(32)])
-    assert_eq(of.arguments.stack_size, 40)
+    assert(of.arguments.stack_size == 40)
     // The 32 bytes are there for a call that passes nothing.
     of.assign("none", &positions, 0)
-    assert_eq(of.arguments.stack_size, 32)
+    assert(of.arguments.stack_size == 32)
 }

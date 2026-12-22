@@ -151,10 +151,8 @@ pub enum Piece { Text(value: &Str, width: i64), Value(value: &dyn Show) }
 pub struct Writer { sink: &mut fn() }
 @lang(panic_at)
 fn panic_at(place: &Str) -> Never { loop { } }
-@lang(assert_eq_at)
-fn assert_eq_at[T](place: &Str, left: T, right: &T) { }
-@lang(assert_ge_at)
-fn assert_ge_at[T](left: T, right: T) { }
+@lang(assert_failed_at)
+fn assert_failed_at(place: &Str, left: &dyn Show, right: &dyn Show) -> Never { loop { } }
 @lang(is_test)
 fn is_test(name: Str) -> bool { true }
 @lang(no_test)

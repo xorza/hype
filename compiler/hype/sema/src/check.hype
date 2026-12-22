@@ -56,7 +56,7 @@ use std.fmt.Show
 use std.iter.Iterator
 use std.marker.Copy
 use std.mem.replace
-use std.panic.{assert, assert_eq, panic}
+use std.panic.{assert, panic}
 use std.string.String
 use std.vec.Vec
 use syntax.node.{Mutability, NodeId, NodeList, Safety}
@@ -842,8 +842,8 @@ impl Checker {
         assert(self.guards.is_empty())
         assert(self.side_nodes.is_empty())
         assert(self.tuple_fields.is_empty())
-        assert_eq(self.defer_loops, None)
-        assert_eq(self.unsafe_depth, 0)
+        assert(self.defer_loops == None)
+        assert(self.unsafe_depth == 0)
         assert(self.in_force.is_empty())
         assert(self.closure_frames.is_empty())
         self.closures.clear()
@@ -970,9 +970,9 @@ impl Checker {
     pub fn push(self: &mut Self, expr: Expr, ty: Id[TyKind], node: NodeId) -> Id[Expr] {
         let id = self.exprs.push(expr)
         let ty_row = self.tys.push(ty)
-        assert_eq(ty_row, id)
+        assert(ty_row == id)
         let node_row = self.nodes.push(node)
-        assert_eq(node_row, id)
+        assert(node_row == id)
         id
     }
 

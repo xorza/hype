@@ -13,17 +13,20 @@ use program.adt.field
 use program.def.Def
 use program.intrinsic.Intrinsic
 use program.lang.LangItem
+use program.lang_operator.LangOperator
 use program.layouts.tag_ty
-use program.names.run_place
+use program.names.{run_place, ty_phrase}
 use program.ownership.{has_destructor, is_copy, is_unsized, needs_drop}
-use program.ty.{Arg, TyKind}
+use program.solve.{operator_of, solve}
+use program.trait_ref.TraitRef
+use program.ty.{Arg, DynTy, NO_THREADS, TyKind}
 use source.source_file.SourceFile
 use std.alloc.Heap
 use std.cmp.Eq
 use std.iter.Iterator
 use std.marker.Copy
 use std.mem.replace
-use std.panic.{assert, assert_eq, panic}
+use std.panic.{assert, panic}
 use std.vec.Vec
 use syntax.node.{Mutability, NodeId}
 use syntax.number_type.{IntType, U8}
@@ -278,6 +281,18 @@ struct Scope {
     defers: usize,
 }
 
+/// The comparison an `assert` holds, and its two sides.
+struct Comparison { op: BinOp, sides: Array[Id[Expr], 2], by: Compared }
+
+/// How a comparison is made.
+@derive(Copy)
+enum Compared {
+    /// By the operator, of two values that are copied.
+    Operator,
+    /// By a function that is lent both.
+    Lent(callee: Id[Def], generics: Id[[Arg]]),
+}
+
 /// What the patterns of a `let` or a `match` do to the place they match.
 @derive(Copy, Eq)
 enum Taking {
@@ -345,7 +360,7 @@ impl Lowerer {
     ) -> Lowered {
         mut projections = SliceInterner.new(program.heap)
         let whole = projections.intern(&[])
-        assert_eq(whole, WHOLE)
+        assert(whole == WHOLE)
         let heap = program.heap
         mut lowerer = Lowerer(
             program:,
@@ -390,7 +405,7 @@ impl Lowerer {
             },
             .Closure(nth) => lowerer.closure_params(&hir.closures[nth]),
         }
-        assert_eq(lowerer.locals.len(), lowerer.param_count + 1)
+        assert(lowerer.locals.len() == lowerer.param_count + 1)
         let result = Place.whole(RESULT)
         let node = hir.nodes[body]
         lowerer.lower(heap, body, Dest.Init(result))
@@ -587,7 +602,7 @@ impl Lowerer {
             Some(found) => Some(*found),
             None => None,
         }) else { panic("a scope is open") }
-        assert_eq(scope.temps, self.live.len())
+        assert(scope.temps == self.live.len())
         for back in scope.defers..self.defers.len() {
             let defer_ = self.defers.len() - 1 - back + scope.defers
             self.lower_deferred(heap, self.defers[defer_])
@@ -751,15 +766,19 @@ impl Lowerer {
             },
             .Variant(inits:, ..) => self.lower_struct(heap, expr, hir.lists.get(inits), dest),
             .Call(callee:, generics:, args:) => {
-                let mark = self.operand_stack.len()
-                let args = hir.lists.get(args)
-                self.push_operands(heap, args.len(), |nth| args[nth])
                 // What the compiler supplies is done where it is called, but for a call the
                 // interpreter and the backend each answer.
                 let intrinsic = match self.program.intrinsics.get(&callee) {
                     Some(Ok(intrinsic)) => Some(*intrinsic),
                     _ => None,
                 }
+                let args = hir.lists.get(args)
+                if intrinsic == Some(Intrinsic.Assert) {
+                    self.lower_assert(heap, args[0], expr)
+                    return
+                }
+                let mark = self.operand_stack.len()
+                self.push_operands(heap, args.len(), |nth| args[nth])
                 let ends = match intrinsic {
                     Some(.OutOfMemory) => Some(PanicKind.OutOfMemory),
                     Some(.PanicEnd) => Some(PanicKind.Message),
@@ -774,14 +793,7 @@ impl Lowerer {
                     // Nothing goes on after a panic, so nothing reads the value it is not.
                     self.leave(Terminator.Goto(next), node)
                 } else {
-                    if intrinsic == Some(Intrinsic.Assert) {
-                        let cond = self.operand_stack[mark]
-                        self.operand_stack.truncate(mark)
-                        let next = self.block()
-                        let kind = PanicKind.Assertion
-                        self.end(Terminator.Assert(cond:, kind:, next:), node)
-                        self.enter(next)
-                    } else if intrinsic == Some(Intrinsic.Panic) {
+                    if intrinsic == Some(Intrinsic.Panic) {
                         let message = self.operand_stack[mark]
                         self.operand_stack.truncate(mark)
                         let dest = self.place_of(dest, expr)
@@ -815,35 +827,8 @@ impl Lowerer {
                         let dest = self.place_of(dest, expr)
                         self.push(dest, value, node)
                     } else {
-                        mut def = callee
-                        if match intrinsic {
-                            Some(found) => found.compared_by(),
-                            None => None,
-                        } is
-                                Some(item) {
-                            let at = self.program.lang.get(item)
-                            def = at else { panic("a library's `assert_eq` is declared with it") }
-                            let place = self.panic_place(heap, expr)
-                            self.operand_stack.push(place)
-                            for nth in mark..self.operand_stack.len() - 1 {
-                                let last = self.operand_stack.len() - 1
-                                self.operand_stack.as_mut_slice().swap(nth, last)
-                            }
-                        }
-                        let args = self.operands.intern(
-                            &self.operand_stack.as_slice()[mark..self.operand_stack.len()],
-                        )
-                        self.operand_stack.truncate(mark)
                         let dest = self.place_of(dest, expr)
-                        let next = self.block()
-                        let call = Terminator.Call(
-                            callee: Callee.Item(def:, args: generics),
-                            args:,
-                            dest:,
-                            next:,
-                        )
-                        self.end(call, node)
-                        self.enter(next)
+                        self.call_item(callee, generics, mark, dest, node)
                     }
                 }
             },
@@ -1280,6 +1265,156 @@ impl Lowerer {
         self.enter(join)
     }
 
+    /// The call of the item `def` with the generic arguments `args` on the operands on the stack
+    /// from `mark` on, which leave it.
+    fn call_item(
+        self: &mut Self,
+        def: Id[Def],
+        args: Id[[Arg]],
+        mark: usize,
+        dest: Place,
+        node: NodeId,
+    ) {
+        let operands = self.operands.intern(
+            &self.operand_stack.as_slice()[mark..self.operand_stack.len()],
+        )
+        self.operand_stack.truncate(mark)
+        let next = self.block()
+        let call = Terminator.Call(callee: Callee.Item(def:, args:), args: operands, dest:, next:)
+        self.end(call, node)
+        self.enter(next)
+    }
+
+    /// `assert(cond)`, which `call` is. The sides of a comparison are made once, and lent to the
+    /// library's `assert_failed_at` where it does not hold.
+    fn lower_assert(self: &mut Self, heap: Heap, cond: Id[Expr], call: Id[Expr]) {
+        let hir = self.hir
+        let node = hir.nodes[call]
+        let cond_node = hir.nodes[cond]
+        let Comparison(op:, sides:, by:) = self.comparison(cond) else {
+            let cond = self.operand(heap, cond)
+            let next = self.block()
+            let kind = PanicKind.Assertion
+            self.end(Terminator.Assert(cond:, kind:, next:), node)
+            self.enter(next)
+            return
+        }
+        let bool_ty = self.program.types.intern(TyKind.Bool)
+        let holds = self.temp(bool_ty, cond_node)
+        let mark = self.operand_stack.len()
+        self.push_operands(heap, 2, |nth| sides[nth])
+        let lhs = self.operand_stack[mark]
+        let rhs = self.operand_stack[mark + 1]
+        match by {
+            .Operator => {
+                self.operand_stack.truncate(mark)
+                self.push(holds, Rvalue.Binary(op:, lhs:, rhs:), cond_node)
+            },
+            .Lent(callee:, generics:) => {
+                self.call_item(callee, generics, mark, holds, cond_node)
+            },
+        }
+        let failed = self.block()
+        let next = self.block()
+        let cases = self.cases.intern(&[Case(value: 0, target: failed)])
+        let switch = Terminator.Switch(value: Operand.Copy(holds), cases:, otherwise: next)
+        self.end(switch, node)
+        self.enter(failed)
+        let made = self.live.len()
+        let place = self.panic_place(heap, call)
+        let text = op.comparison() else { panic("the operator compares") }
+        let comparison = Value.Text(self.program.symbols.intern(text))
+        let comparison = Operand.Const(self.program.values.intern(comparison))
+        let left = self.shown_side(heap, lhs, self.ty(sides[0]), by, node)
+        let right = self.shown_side(heap, rhs, self.ty(sides[1]), by, node)
+        let mark = self.operand_stack.len()
+        self.operand_stack.push_all(&[place, comparison, left, right])
+        let failed_at = self.program.lang.get(LangItem.AssertFailedAt) else {
+            panic("a library's `assert` is declared with it")
+        }
+        let never = self.program.types.intern(TyKind.NeverTy)
+        let dest = self.temp(never, node)
+        self.call_item(failed_at, NO_ARGS, mark, dest, node)
+        self.exit(made, node)
+        self.end(Terminator.Goto(next), node)
+        self.enter(next)
+    }
+
+    /// The comparison that `cond` is, where it is one.
+    fn comparison(self: &Self, cond: Id[Expr]) -> Option[Comparison] {
+        let hir = self.hir
+        match hir.exprs[cond] {
+            .Binary(op:, lhs:, rhs:) if op.is_comparison() => {
+                Some(Comparison(op:, sides: [lhs, rhs], by: Compared.Operator))
+            },
+            .Call(callee:, generics:, args:) => {
+                let op = match operator_of(self.program, callee)? {
+                    .Binary(op) if op.is_comparison() => op,
+                    _ => return None,
+                }
+                let args = hir.lists.get(args)
+                let by = Compared.Lent(callee:, generics:)
+                Some(Comparison(op:, sides: [args[0], args[1]], by:))
+            },
+            _ => None,
+        }
+    }
+
+    /// A side of a comparison, `side` of the type `ty`, as the `&dyn Show` it is printed through:
+    /// its text, or one that says its type has none.
+    fn shown_side(
+        self: &mut Self,
+        heap: Heap,
+        side: Operand,
+        ty: Id[TyKind],
+        by: Compared,
+        node: NodeId,
+    ) -> Operand {
+        let is_lent = by is .Lent(..)
+        let compared = if is_lent { self.program.pointee(ty) } else { ty }
+        // One of no size is shown as the reference to it is.
+        let is_reference = is_lent && !is_unsized(self.program, compared)
+        let reference = if is_reference { side } else { self.lent_copy(side, ty, node) }
+        let of = if is_reference { compared } else { ty }
+        let show = self.program.lang.get(LangItem.Show) else {
+            panic("the library's `assert_failed_at` takes it")
+        }
+        let goal = TraitRef(def: show, args: self.program.args.intern(&[Arg.Ty(of)]))
+        let reference = if solve(self.program, goal, self.env).is_ok() {
+            reference
+        } else {
+            mut text = ty_phrase(self.program, compared)
+            text.append(", which has no `Show`")
+            let text = Value.Text(self.program.symbols.intern(text.as_str()))
+            let text = Operand.Const(self.program.values.intern(text))
+            let text_ty = self.program.types.intern(TyKind.StrTy)
+            let text_ty = self.lent_ty(text_ty)
+            self.lent_copy(text, text_ty, node)
+        }
+        let shown_ty = self.program.types.intern(
+            TyKind.Dyn(DynTy(def: show, args: NO_ARGS, threads: NO_THREADS)),
+        )
+        let reference_ty = self.lent_ty(shown_ty)
+        let shown = self.temp(reference_ty, node)
+        self.push(shown, Rvalue.Erase(operand: reference, ty: shown_ty), node)
+        Operand.Copy(shown)
+    }
+
+    /// A reference to a local of its own that holds `value`, of the type `ty`, which is copied.
+    fn lent_copy(self: &mut Self, value: Operand, ty: Id[TyKind], node: NodeId) -> Operand {
+        let copy = self.temp(ty, node)
+        self.push(copy, Rvalue.Use(value), node)
+        let lent_ty = self.lent_ty(ty)
+        let lent = self.temp(lent_ty, node)
+        self.lend_to(lent, copy, node, node)
+        Operand.Copy(lent)
+    }
+
+    /// `&pointee`.
+    fn lent_ty(self: &mut Self, pointee: Id[TyKind]) -> Id[TyKind] {
+        self.program.types.intern(TyKind.Ref(mutability: Mutability.Shared, pointee:))
+    }
+
     /// Where `call` is, as a line a panic there prints starts with it.
     fn panic_place(self: &mut Self, heap: Heap, call: Id[Expr]) -> Operand {
         let node = self.hir.nodes[call]
@@ -1392,12 +1527,6 @@ impl Lowerer {
             .HeapAlloc |
             .HeapFree |
             .StartData |
-            .AssertEq |
-            .AssertNe |
-            .AssertLt |
-            .AssertLe |
-            .AssertGt |
-            .AssertGe |
             .PanicText => { panic("a call stays one") },
         }
     }
@@ -1412,9 +1541,7 @@ impl Lowerer {
                     _ => { panic("the one constant that is a reference is a text's") },
                 }
                 let pointee = self.program.types.intern(TyKind.StrTy)
-                let ty = self.program.types.intern(
-                    TyKind.Ref(mutability: Mutability.Shared, pointee:),
-                )
+                let ty = self.lent_ty(pointee)
                 let place = self.temp(ty, node)
                 self.push(place, Rvalue.Use(operand), node)
                 place
@@ -1512,7 +1639,7 @@ impl Lowerer {
         let subject = self.scrutinee(heap, value)
         let next = self.block()
         let untested = self.lower_cases(&[pat], &[subject], Binds.Begun, next, true)
-        assert_eq(untested, None)
+        assert(untested == None)
         self.enter(next)
         self.exit(mark, node)
     }
@@ -2494,7 +2621,7 @@ impl Lowerer {
                 statements.push_all(items_of(self.statements.as_slice(), run))
                 nodes.push_all(items_of(self.nodes.as_slice(), run))
                 for read in &self.reads.as_slice()[block.reads_start..reads_end] {
-                    assert_eq(read.at.block, *id)
+                    assert(read.at.block == *id)
                     let at = Point(
                         block: numbers[id.index()],
                         statement: read.at.statement - block.start,

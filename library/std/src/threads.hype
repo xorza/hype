@@ -4,7 +4,7 @@ use alloc.Heap
 use box.Box
 use marker.{Send, Sync}
 use mem.{align_of, size_of}
-use panic.{assert_eq, panic}
+use panic.{assert, panic}
 use platform.system
 use sync.{Atomic, Mutex}
 use vec.Vec
@@ -175,12 +175,12 @@ fn no_change_is_lost_between_threads()
             *item = 0
         })
         for item in &items {
-            assert_eq(*item, 0)
+            assert(*item == 0)
         }
     }
-    assert_eq(calls.load(), 4000)
+    assert(calls.load() == 4000)
     // 1 to 8 are 36.
-    assert_eq(total.into_value(), 18000)
+    assert(total.into_value() == 18000)
 }
 
 @test
@@ -193,7 +193,7 @@ fn a_block_is_freed_by_another_thread_than_asked_for_it(heap: Heap)
         mut right = b.move()
         let sums = join(|| emptied(&mut right), || emptied(&mut left))
         // 0 to 249,999.
-        assert_eq(sums.left + sums.right, 31249875000)
+        assert(sums.left + sums.right == 31249875000)
     }
 }
 

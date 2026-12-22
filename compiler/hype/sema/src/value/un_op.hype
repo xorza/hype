@@ -3,7 +3,7 @@ use std.float.{f32_bits, f64_bits, f64_of}
 use std.fmt.Show
 use std.hash.Hash
 use std.marker.Copy
-use std.panic.assert_eq
+use std.panic.assert
 use syntax.number_type.{FloatType, IntType}
 use value.{f32_of, int}
 use value.panic_kind.PanicKind
@@ -27,7 +27,7 @@ impl UnOp {
 
     /// `-` on a float of the type `ty`, as its bits.
     pub fn eval_float(self: Self, ty: FloatType, operand: u64) -> u64 {
-        assert_eq(self, UnOp.Neg)
+        assert(self == UnOp.Neg)
         match ty {
             .F32 => u64.from(f32_bits(-f32_of(operand))),
             .F64 => f64_bits(-f64_of(operand)),
@@ -42,14 +42,14 @@ fn minus(number: i64) -> u64 {
 @test
 fn a_negative_past_its_type_is_a_panic() {
     let ty = int.named("i7")
-    assert_eq(UnOp.Neg.eval_int(ty, minus(-64)), Err(PanicKind.Overflow))
-    assert_eq(UnOp.Neg.eval_int(ty, minus(-63)), Ok(63))
-    assert_eq(UnOp.Neg.eval_int(ty, 5), Ok(minus(-5)))
+    assert(UnOp.Neg.eval_int(ty, minus(-64)) == Err(PanicKind.Overflow))
+    assert(UnOp.Neg.eval_int(ty, minus(-63)) == Ok(63))
+    assert(UnOp.Neg.eval_int(ty, 5) == Ok(minus(-5)))
     // Every bit the type has: 0b000_0101 becomes 0b111_1010, -6 or 122.
-    assert_eq(UnOp.Not.eval_int(ty, 5), Ok(minus(-6)))
-    assert_eq(UnOp.Not.eval_int(int.named("u7"), 5), Ok(122))
-    assert_eq(UnOp.Neg.eval_float(FloatType.F64, f64_bits(1.5)), f64_bits(-1.5))
-    assert_eq(UnOp.Neg.eval_float(FloatType.F64, 0), f64_bits(-0.0))
+    assert(UnOp.Not.eval_int(ty, 5) == Ok(minus(-6)))
+    assert(UnOp.Not.eval_int(int.named("u7"), 5) == Ok(122))
+    assert(UnOp.Neg.eval_float(FloatType.F64, f64_bits(1.5)) == f64_bits(-1.5))
+    assert(UnOp.Neg.eval_float(FloatType.F64, 0) == f64_bits(-0.0))
     let half = u64.from(f32_bits(0.5))
-    assert_eq(UnOp.Neg.eval_float(FloatType.F32, half), u64.from(f32_bits(-0.5)))
+    assert(UnOp.Neg.eval_float(FloatType.F32, half) == u64.from(f32_bits(-0.5)))
 }

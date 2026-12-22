@@ -5,7 +5,7 @@ use cmp.Eq
 use fmt.{Show, Writer}
 use io_error.IoError
 use marker.Copy
-use panic.assert_gt
+use panic.assert
 use platform.buffer.new_buffer
 use platform.system
 
@@ -207,7 +207,7 @@ impl Processes for SystemProcesses {
         into: &mut [u8],
         until: Option[Instant],
     ) -> Result[ChildRead, IoError] {
-        assert_gt(into.len(), 0)
+        assert(into.len() > 0)
         loop {
             mut left_ns: Option[i64] = None
             if until is Some(until) {
@@ -263,14 +263,14 @@ fn read_rest(child: &mut ChildFiles, rest: Rest, into: &mut [u8]) -> Result[Chil
         let wanted = min(rest.output, into.len())
         let count = system.read_pipe(child.output, &mut into[0..wanted])?
         // They are in the pipe, and nobody else reads it.
-        assert_gt(count, 0)
+        assert(count > 0)
         child.rest = Some(Rest(output: rest.output - count, error: rest.error))
         return Ok(ChildRead.Output(count))
     }
     if rest.error > 0 {
         let wanted = min(rest.error, into.len())
         let count = system.read_pipe(child.error, &mut into[0..wanted])?
-        assert_gt(count, 0)
+        assert(count > 0)
         child.rest = Some(Rest(output: 0, error: rest.error - count))
         return Ok(ChildRead.Error(count))
     }

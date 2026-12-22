@@ -5,7 +5,7 @@
 use big.Big
 use fmt.Writer
 use marker.Copy
-use panic.{assert, assert_eq}
+use panic.assert
 
 /// A float taken apart: `mantissa * 2^exponent`, or no number.
 pub struct Parts {
@@ -429,12 +429,12 @@ fn put_zeros(count: usize, out: &mut Writer) {
 fn a_float_is_taken_apart() {
     // 1.5 is 1.1 in twos: its 23 and its 52 bits after the point.
     let single = of_f32(1.5)
-    assert_eq(single.mantissa, 0xc00000)
-    assert_eq(single.exponent, -23)
+    assert(single.mantissa == 0xc00000)
+    assert(single.exponent == -23)
     assert(!single.is_near_below)
     let double = of_f64(-1.5)
-    assert_eq(double.mantissa, 0x18000000000000)
-    assert_eq(double.exponent, -52)
+    assert(double.mantissa == 0x18000000000000)
+    assert(double.exponent == -52)
     assert(double.is_negative)
     // A power of two has the float below at half the distance, but for the smallest that has
     // its first bit, which those with none follow at the same.
@@ -442,16 +442,16 @@ fn a_float_is_taken_apart() {
     assert(!of_f64(2.2250738585072014e-308).is_near_below)
     // The smallest of all.
     let least = of_f64(5e-324)
-    assert_eq(least.mantissa, 1)
-    assert_eq(least.exponent, -1074)
+    assert(least.mantissa == 1)
+    assert(least.exponent == -1074)
 }
 
 @test
 fn an_estimate_is_the_power_of_ten_or_the_one_below() {
     // 10^2 is past 99 and 10^3 past 100. 100 is taken for 2^7 = 128, whose power is 2.1.
-    assert_eq(estimate(1, 0), 0)
-    assert_eq(estimate(99, 0), 2)
-    assert_eq(estimate(100, 0), 2)
-    assert_eq(estimate(1000, 0), 3)
-    assert_eq(estimate(1, -1074), -324)
+    assert(estimate(1, 0) == 0)
+    assert(estimate(99, 0) == 2)
+    assert(estimate(100, 0) == 2)
+    assert(estimate(1000, 0) == 3)
+    assert(estimate(1, -1074) == -324)
 }

@@ -5,7 +5,7 @@ use program.ty.TyKind
 use std.cmp.Eq
 use std.iter.Iterator
 use std.marker.Copy
-use std.panic.{assert, assert_eq}
+use std.panic.assert
 use syntax.number_type.{FloatType, IntType, Signedness}
 use value.bin_op.BinOp
 
@@ -177,7 +177,7 @@ fn a_type_has_the_traits_of_its_operators() {
     let tys = [signed, unsigned, float, TyKind.Char, TyKind.Bool]
     for (item:, has:) in &cases {
         for nth in 0..tys.len() {
-            assert_eq(LangOperator.is_builtin(*item, tys[nth]), has[nth])
+            assert(LangOperator.is_builtin(*item, tys[nth]) == has[nth])
         }
         assert(!LangOperator.is_builtin(*item, TyKind.Unit))
     }

@@ -3,7 +3,7 @@
 //! text is lost, and who asks whether the bytes are UTF-8 is told that they are not.
 
 use iter.Iterator
-use panic.{assert, assert_eq}
+use panic.assert
 
 /// The units of a text, in turn.
 pub struct Units {
@@ -140,8 +140,8 @@ fn a_text_goes_to_units_and_back() {
     mut writer = unsafe { Utf8Writer.new(bytes.as_mut_slice().as_mut_ptr()) }
     mut units = Units.new(text.as_bytes())
     for unit in &expected {
-        assert_eq(units.next(), Some(*unit))
-        assert_eq(units.is_inside_character(), *unit == 0xd83d)
+        assert(units.next() == Some(*unit))
+        assert(units.is_inside_character() == (*unit == 0xd83d))
         writer.put(*unit)
     }
     assert(units.next().is_none())
@@ -161,7 +161,7 @@ fn half_a_pair_is_three_bytes() {
     assert(bytes == expected)
     // They are read as they were written.
     mut units = Units.new(&bytes)
-    assert_eq(units.next(), Some(0xde00))
-    assert_eq(units.next(), Some(0xd83d))
+    assert(units.next() == Some(0xde00))
+    assert(units.next() == Some(0xd83d))
     assert(units.next().is_none())
 }

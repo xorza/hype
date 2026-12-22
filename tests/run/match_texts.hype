@@ -5,7 +5,7 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // A `match` on a text.
 use std.out.{Out, print}
-use std.panic.assert_eq
+use std.panic.assert
 
 // Texts of one length, one the start of another, the empty one, and one past ASCII.
 fn kind(word: &Str) -> i32 {
@@ -54,16 +54,16 @@ fn main()
         "in" => 1_i32,
         _ => 0,
     }
-    assert_eq(literal, 1)
+    assert(literal == 1)
     // A part of a longer text is compared as it is, not by where it stands.
     let line = "let into = 1"
-    assert_eq(kind(&line[4..8]), 3)
-    assert_eq(kind(&line[4..6]), 2)
-    assert_eq(behind(&&line[4..6]), 1)
-    assert_eq(AT_COMPILE, 3)
-    assert_eq(inside(&Word.Written(text: "a", count: 1)), 1)
-    assert_eq(inside(&Word.Written(text: "a", count: 7)), 7)
-    assert_eq(inside(&Word.Written(text: "b", count: 7)), 20)
-    assert_eq(inside(&Word.Written(text: "four", count: 7)), 4)
-    assert_eq(inside(&Word.Nothing), 0)
+    assert(kind(&line[4..8]) == 3)
+    assert(kind(&line[4..6]) == 2)
+    assert(behind(&&line[4..6]) == 1)
+    assert(AT_COMPILE == 3)
+    assert(inside(&Word.Written(text: "a", count: 1)) == 1)
+    assert(inside(&Word.Written(text: "a", count: 7)) == 7)
+    assert(inside(&Word.Written(text: "b", count: 7)) == 20)
+    assert(inside(&Word.Written(text: "four", count: 7)) == 4)
+    assert(inside(&Word.Nothing) == 0)
 }

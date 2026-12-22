@@ -452,15 +452,23 @@ impl Program {
             && LangOperator::is_builtin(item, self.types[self.self_arg(goal)])
     }
 
-    /// The operator that a call of `called`, whose arguments hold no parameter, is: where it
-    /// is of a trait the compiler gives the type.
-    pub(crate) fn builtin_operator(&self, called: Instance) -> Option<LangOperator> {
-        let Instance { def, args } = called;
+    /// The operator that `def`, a function of a trait, is of.
+    pub(crate) fn operator_of(&self, def: DefId) -> Option<LangOperator> {
         let Parent::Trait(trait_def) = self.defs[def].parent else {
             return None;
         };
         let item = self.lang.item_of(trait_def)?;
-        let operator = LangOperator::find(item, &self.symbols[self.defs[def].name])?;
+        LangOperator::find(item, &self.symbols[self.defs[def].name])
+    }
+
+    /// The operator that a call of `called`, whose arguments hold no parameter, is: where it
+    /// is of a trait the compiler gives the type.
+    pub(crate) fn builtin_operator(&self, called: Instance) -> Option<LangOperator> {
+        let Instance { def, args } = called;
+        let operator = self.operator_of(def)?;
+        let Parent::Trait(trait_def) = self.defs[def].parent else {
+            unreachable!("an operator's function is of a trait");
+        };
         let goal = TraitRef {
             def: trait_def,
             args,

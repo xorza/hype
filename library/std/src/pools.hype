@@ -3,7 +3,7 @@
 
 use marker.Copy
 use mem.size_of
-use panic.{assert, assert_eq, assert_le, panic}
+use panic.{assert, panic}
 use platform.system
 use pool.{PAGE, Pages, Pool, RUN, is_large}
 
@@ -94,15 +94,15 @@ fn a_block_goes_back_to_the_pool_it_came_from() {
     unsafe {
         let pages = system.map(65536, PAGE) else panic("no memory")
         let pools: *mut Pools[Mapped] = pages.cast()
-        assert_le(size_of[Pools[Mapped]](), 65536)
+        assert(size_of[Pools[Mapped]]() <= 65536)
         let first = given(pools, 3, 24, 8)
         let other = given(pools, 63, 24, 8)
-        assert_eq(mark_of(first), 3)
-        assert_eq(mark_of(other), 63)
+        assert(mark_of(first) == 3)
+        assert(mark_of(other) == 63)
         // Given back by another than the one that asked, it is the next of its own pool.
         free(pools, 63, Mapped(), first, 24, 8)
-        assert_eq(given(pools, 63, 24, 8).address(), other.address() + 32)
-        assert_eq(given(pools, 3, 24, 8).address(), first.address())
+        assert(given(pools, 63, 24, 8).address() == other.address() + 32)
+        assert(given(pools, 3, 24, 8).address() == first.address())
         // Pages of its own go through a pool that has given nothing.
         let large = given(pools, 3, 1, 4096)
         free(pools, 7, Mapped(), large, 1, 4096)

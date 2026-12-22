@@ -1,6 +1,6 @@
 //! A character, `char`: a Unicode scalar value, any code point but a surrogate.
 
-use panic.{assert_ge, assert_le}
+use panic.assert
 
 @lang
 impl char {
@@ -34,8 +34,8 @@ impl char {
     /// What it stands for as a digit in `base`, 2 to 36: after `9` come the letters, large or
     /// small. `None` where it is no digit of it.
     pub fn digit(self: Self, base: u32) -> Option[u32] {
-        assert_ge(base, 2)
-        assert_le(base, 36)
+        assert(base >= 2)
+        assert(base <= 36)
         let number = u32.from(self)
         // A small letter is the large one and this bit.
         let small = number | 0x20

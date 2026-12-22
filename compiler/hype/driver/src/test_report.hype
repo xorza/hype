@@ -4,7 +4,7 @@
 use std.alloc.Heap
 use std.io_error.IoError
 use std.mem.replace
-use std.panic.{assert, assert_eq}
+use std.panic.assert
 use std.process.Ended
 use std.string.String
 use std.vec.Vec
@@ -167,7 +167,7 @@ impl TestReport {
     pub fn summary(self: &Self) -> String {
         let count = self.names.len()
         // Each test ended before it.
-        assert_eq(self.printed, count)
+        assert(self.printed == count)
         mut text = String.from(self.heap, if count == 0 { "" } else { "\n" })
         let tests = if count == 1 { "test" } else { "tests" }
         if self.failed == 0 {
@@ -208,14 +208,14 @@ fn report_of(heap: Heap, names: &[&Str], left_out: usize) -> TestReport {
 @test
 fn a_test_is_printed_once_those_before_it_are(heap: Heap) {
     mut report = report_of(heap, &["a", "b", "c", "d"], 0)
-    assert_eq(report.ended(1, passed(heap)).as_str(), "")
-    assert_eq(report.ended(2, TestEnd.NotRun(IoError.NotFound)).as_str(), "")
-    assert_eq(
-        report.ended(0, passed(heap)).as_str(),
-        "test a ... ok\ntest b ... ok\ntest c ... failed\n    not run: no such file or folder\n",
+    assert(report.ended(1, passed(heap)).as_str() == "")
+    assert(report.ended(2, TestEnd.NotRun(IoError.NotFound)).as_str() == "")
+    assert(
+        report.ended(0, passed(heap)).as_str() ==
+            "test a ... ok\ntest b ... ok\ntest c ... failed\n    not run: no such file or folder\n",
     )
-    assert_eq(report.ended(3, passed(heap)).as_str(), "test d ... ok\n")
-    assert_eq(report.summary().as_str(), "\n1 of 4 tests failed\n")
+    assert(report.ended(3, passed(heap)).as_str() == "test d ... ok\n")
+    assert(report.summary().as_str() == "\n1 of 4 tests failed\n")
     assert(!report.is_passed())
 }
 
@@ -234,9 +234,9 @@ fn a_status_no_text_tells_of_is_told(heap: Heap) {
         mut error = Tail.new(heap)
         error.push("err\n".as_bytes())
         let end = TestEnd.Ran(ended: case.ended, output: output.move(), error: error.move())
-        assert_eq(
-            report.ended(0, end.move()).as_str(),
-            String.from(heap, "test a ... failed\n    out\n    err\n${case.told}").as_str(),
+        assert(
+            report.ended(0, end.move()).as_str() ==
+                String.from(heap, "test a ... failed\n    out\n    err\n${case.told}").as_str(),
         )
     }
 }
@@ -253,7 +253,7 @@ fn a_summary_counts_the_tests(heap: Heap) {
         for at in 0..case.count {
             report.ended(at, passed(heap)).drop()
         }
-        assert_eq(report.summary().as_str(), case.summary)
+        assert(report.summary().as_str() == case.summary)
         assert(report.is_passed())
     }
 }
@@ -266,15 +266,15 @@ fn shown(heap: Heap, tail: &Tail) -> String {
 
 @test
 fn the_end_of_what_a_test_wrote_is_kept(heap: Heap) {
-    assert_eq(shown(heap, &Tail.new(heap)).as_str(), "")
+    assert(shown(heap, &Tail.new(heap)).as_str() == "")
     mut tail = Tail.new(heap)
     tail.push("one\ntw".as_bytes())
     tail.push("o é\n".as_bytes())
     // No byte of a character, the first of one, and one that lacks its last.
     tail.push(&[0xff, 0x0a, 0xc3, 0x61, 0x0a, 0xe2, 0x82])
-    assert_eq(
-        shown(heap, &tail).as_str(),
-        "    one\n    two é\n    \u{fffd}\n    \u{fffd}a\n    \u{fffd}\u{fffd}\n",
+    assert(
+        shown(heap, &tail).as_str() ==
+            "    one\n    two é\n    \u{fffd}\n    \u{fffd}a\n    \u{fffd}\u{fffd}\n",
     )
 
     // As many as are kept, then one more, and then twice as many and one.
@@ -283,14 +283,14 @@ fn the_end_of_what_a_test_wrote_is_kept(heap: Heap) {
     tail.push(full.as_slice())
     let text = shown(heap, &tail)
     assert(text.as_str().starts_with("    aaaa"))
-    assert_eq(text.len(), KEPT_MAX + 5)
+    assert(text.len() == KEPT_MAX + 5)
     tail.push("b".as_bytes())
     let text = shown(heap, &tail)
     let head = "    ... 1 bytes before\n    a"
     assert(text.as_str().starts_with(head))
     assert(text.as_str().ends_with("ab\n"))
     // Less the `a` of the head, and the `b` and the line's end more.
-    assert_eq(text.len(), head.len() + KEPT_MAX)
+    assert(text.len() == head.len() + KEPT_MAX)
     tail.push(full.as_slice())
     let text = shown(heap, &tail)
     assert(text.as_str().starts_with("    ... 65537 bytes before\n    a"))

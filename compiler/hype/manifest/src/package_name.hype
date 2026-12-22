@@ -1,7 +1,7 @@
 use std.alloc.Heap
 use std.cmp.Eq
 use std.iter.Iterator
-use std.panic.{assert, assert_eq, panic}
+use std.panic.{assert, panic}
 use std.string.String
 
 /// The name a package declares in its manifest, `mona.game`: an owner, then the package. It
@@ -60,7 +60,7 @@ fn a_name_is_an_owner_and_a_package(heap: Heap) {
     ]
     for (text:, package:) in &names {
         let name = PackageName.new(heap, *text) else { panic("${*text} is a name") }
-        assert_eq(name.package(), *package)
+        assert(name.package() == *package)
     }
     let long_owner = String.from(heap, "${longest}a.game")
     let long_package = String.from(heap, "mona.${longest}a")

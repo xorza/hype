@@ -31,7 +31,7 @@ use resolve.adts.enum_variants
 use resolve.lang.is_lang_variant
 use resolve.signatures.signature
 use resolve.types.param_before_dot
-use std.panic.{assert_le, panic}
+use std.panic.{assert, panic}
 use syntax.node.{Mutability, Node, NodeId, NodeList, Visibility}
 use syntax.number_type.FloatType
 use syntax.token.TokenId
@@ -137,7 +137,7 @@ fn method_args(
 ) -> Result[Id[[Arg]], Reported] {
     let params = checker.names.program.generics[def]
     let owned = checker.names.program.args.get(owner_args).len()
-    assert_le(owned, params.end() - params.start())
+    assert(owned <= params.end() - params.start())
     for nth in 0..owned {
         let type_marks = match owner {
             .Adt(owner) => {

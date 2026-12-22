@@ -5,20 +5,20 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // Two texts that are not equal, after values that are. The same check is run first by a `comptime`
 // value, whose function shows a value of another type.
-use std.panic.assert_eq
+use std.panic.assert
 
 fn seven() -> i32 {
-    assert_eq(7_i32, 7)
+    assert(7_i32 == 7)
     7
 }
 
 comptime SEVEN = seven()
 
 fn main() {
-    assert_eq(SEVEN, 7)
-    assert_eq(1.5_f64, 1.5)
-    assert_eq("one", "one")
+    assert(SEVEN == 7)
+    assert(1.5_f64 == 1.5)
+    assert("one" == "one")
     let count = 3_i64
-    assert_eq(&count, &3)
-    assert_eq("one", "two")
+    assert(&count == &3)
+    assert("one" == "two")
 }

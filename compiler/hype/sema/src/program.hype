@@ -59,7 +59,7 @@ use std.iter.Iterator
 use std.map.Map
 use std.marker.Copy
 use std.mem.replace
-use std.panic.{assert, assert_eq, assert_ne, panic}
+use std.panic.{assert, panic}
 use std.string.String
 use std.vec.Vec
 use syntax.ast.Ast
@@ -503,7 +503,7 @@ impl Program {
     /// manifest names, as the driver found it.
     pub fn add_dependency(self: &mut Self, from: Id[Package], name: Id[Str], to: Id[Package]) {
         assert(!self.is_checked)
-        assert_ne(from, to)
+        assert(from != to)
         let previous = self.packages[from].dependencies.insert(name, to)
         assert(previous.is_none())
     }
@@ -546,9 +546,9 @@ impl Program {
 
     fn add_ast(self: &mut Self, file: Id[SourceFile], ast: Ast, module: Option[Id[Module]]) {
         let row = self.asts.push(ast.move())
-        assert_eq(row, file)
+        assert(row == file)
         let row = self.file_modules.push(module)
-        assert_eq(row, file)
+        assert(row == file)
     }
 
     /// Checks every module added, once: what is wrong is in
@@ -577,11 +577,11 @@ impl Program {
         self.is_checked = true
         self.limits = limits
         let no_args = self.args.intern(&[])
-        assert_eq(no_args, NO_ARGS)
+        assert(no_args == NO_ARGS)
         let no_effects = self.effects.intern(&[])
-        assert_eq(no_effects, NO_EFFECTS)
+        assert(no_effects == NO_EFFECTS)
         let no_given = self.given_regions.intern(&[])
-        assert_eq(no_given, NO_GIVEN)
+        assert(no_given == NO_GIVEN)
         // The type of each tag an enum may have, which a body that reads one names.
         let listed = [8_u64, 16, 32]
         for bits in &listed {
@@ -665,9 +665,9 @@ impl Program {
             ),
         )
         let row = self.generics.push(Run.new(0, 0))
-        assert_eq(row, def)
+        assert(row == def)
         let row = self.bounds.push(Run.new(0, 0))
-        assert_eq(row, def)
+        assert(row == def)
         if self.specialized.get(&owner) is Some(instance) {
             self.specialized.insert(def, *instance).drop()
         }
@@ -719,15 +719,15 @@ impl Program {
     pub fn push_def(self: &mut Self, def: Def) -> Id[Def] {
         let id = self.defs.push(def)
         let signature = self.signatures.push(Lazy.Pending)
-        assert_eq(signature, id)
+        assert(signature == id)
         let fields = self.struct_fields.push(Lazy.Pending)
-        assert_eq(fields, id)
+        assert(fields == id)
         let variants = self.enum_variants.push(Lazy.Pending)
-        assert_eq(variants, id)
+        assert(variants == id)
         let body = self.bodies.push(Lazy.Pending)
-        assert_eq(body, id)
+        assert(body == id)
         let computed = self.comptimes.push(Lazy.Pending)
-        assert_eq(computed, id)
+        assert(computed == id)
         id
     }
 
@@ -1052,7 +1052,7 @@ impl Program {
         let symbols = &self.symbols
         fields.sort_by(|a, b| symbols.text(a.name).cmp(symbols.text(b.name)))
         for nth in 1..fields.len() {
-            assert_ne(fields[nth - 1].name, fields[nth].name)
+            assert(fields[nth - 1].name != fields[nth].name)
         }
         let fields = self.tuples.intern(fields)
         self.types.intern(TyKind.Tuple(fields))

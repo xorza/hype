@@ -15,7 +15,7 @@ use resolve.{Local, Resolver, types}
 use resolve.adts.{each_member, member_markers, stored_ty}
 use resolve.reflection.{Turns, field_type, holds, reflected, turns}
 use std.mem.replace
-use std.panic.{assert_eq, panic}
+use std.panic.{assert, panic}
 use std.vec.Vec
 use syntax.node.{Node, NodeId, NodeList, Visibility}
 
@@ -287,7 +287,7 @@ fn member_regions(resolver: &mut Resolver, reading: &mut Reading, node: NodeId, 
         },
         .Param(param) => {
             if param >= own {
-                assert_eq(given[param - own].len(), count)
+                assert(given[param - own].len() == count)
                 positions.push_all(given[param - own].as_slice())
             } else {
                 let start = arg_regions(program, reading.ty, param)

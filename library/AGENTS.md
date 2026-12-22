@@ -67,11 +67,11 @@ it, as Rust and Zig keep theirs. It moves out when packages are fetched.
 - **`print` takes any value with `Show`, hands on 512 bytes at a time and keeps nothing after it
   returns.** Refused: a buffer kept between calls, global state to flush at every way a program ends.
 - **A panic's message is written the same way, from the stack**: the heap may be what ran out.
-- **`panic`, `assert` and `assert_eq` are supplied by the compiler, so each is placed where it is called**:
-  a call of `panic` and of `assert_eq` becomes one of the library's `panic_at` and `assert_eq_at` with the
-  place. Refused: a hidden parameter, as Rust's
+- **`panic` and `assert` are supplied by the compiler, so each is placed where it is called**: a call of
+  `panic`, and an `assert` of a comparison that does not hold, becomes one of the library's `panic_at` and
+  `assert_failed_at` with the place. Refused: a hidden parameter, as Rust's
   [`#[track_caller]`](https://rustc-dev-guide.rust-lang.org/backend/implicit-caller-location.html), a rule
-  of the language for three functions.
+  of the language for two functions.
 - **A search takes a character or a text, by one trait, `Pattern`**, and a condition has a name of its own,
   `find_where(|c| c.is_ascii_digit())`. Refused: a closure under the same name, which the compiler does not
   take where a trait is asked for; a text alone, where a `char` is made one first. The trait says what is

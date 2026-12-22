@@ -29,7 +29,7 @@ use pdb
 use pdb.{AGE, ID_LEN, Pdb}
 use std.alloc.Heap
 use std.marker.Copy
-use std.panic.{assert, assert_eq}
+use std.panic.assert
 use std.string.String
 use std.vec.Vec
 
@@ -446,7 +446,7 @@ pub fn link(heap: Heap, object: &Object, pdb_name: &Str) -> Result[Linked, LinkE
         file.put_u32(section.flags)
         offset += section.raw_size()
     }
-    assert_eq(file.len(), headers_len)
+    assert(file.len() == headers_len)
     file.pad_to(headers_size)
     for section in &sections {
         record_at = file.len() + DEBUG_ENTRY_LEN
@@ -454,7 +454,7 @@ pub fn link(heap: Heap, object: &Object, pdb_name: &Str) -> Result[Linked, LinkE
         file.put_bytes(section.bytes.as_slice())
         file.pad_to(end)
     }
-    assert_eq(file.len(), symbols_offset)
+    assert(file.len() == symbols_offset)
     file.put_bytes(symbols.bytes.as_slice())
     file.put_u32(4 + names.len())
     file.put_bytes(names.bytes.as_slice())

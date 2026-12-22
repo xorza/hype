@@ -4,7 +4,7 @@ use std.alloc.Heap
 use std.clock.{Clock, Duration, Instant}
 use std.io_error.IoError
 use std.out.Out
-use std.panic.{assert, assert_eq}
+use std.panic.assert
 use std.process.{Child, ChildFiles, ChildRead, Command, Ended, Processes, Streams}
 use std.string.String
 use std.sync.{Atomic, Mutex}
@@ -181,5 +181,5 @@ fn a_test_that_takes_long_is_named_once(heap: Heap)
         1 of 3 tests failed, 2 not run
 
         """
-    printed.text.lock(|text| assert_eq(text.as_str(), expected))
+    printed.text.lock(|text| assert(text.as_str() == expected))
 }

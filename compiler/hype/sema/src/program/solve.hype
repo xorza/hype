@@ -468,16 +468,25 @@ pub fn has_builtin(program: &Program, goal: TraitRef) -> bool {
         LangOperator.is_builtin(item, program.types[self_arg(program, goal)])
 }
 
+/// The operator that `def`, a function of a trait, is of.
+pub fn operator_of(program: &Program, def: Id[Def]) -> Option[LangOperator] {
+    let trait_def = match program.defs[def].parent {
+        .Trait(trait_def) => trait_def,
+        _ => return None,
+    }
+    let item = program.lang.item_of(trait_def)?
+    LangOperator.find(item, program.symbols.text(program.defs[def].name))
+}
+
 /// The operator that a call of `called`, whose arguments hold no parameter, is: where it
 /// is of a trait the compiler gives the type.
 pub fn builtin_operator(program: &Program, called: Instance) -> Option[LangOperator] {
     let Instance(def:, args:) = called
+    let operator = operator_of(program, def)?
     let trait_def = match program.defs[def].parent {
         .Trait(trait_def) => trait_def,
-        _ => { return None },
+        _ => panic("an operator's function is of a trait"),
     }
-    let item = program.lang.item_of(trait_def)?
-    let operator = LangOperator.find(item, program.symbols.text(program.defs[def].name))?
     let goal = TraitRef(def: trait_def, args:)
     has_builtin(program, goal).then(|| operator)
 }

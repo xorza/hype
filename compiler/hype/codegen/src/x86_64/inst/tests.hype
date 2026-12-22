@@ -4,7 +4,7 @@
 use extension.Extension
 use reg.{FpReg, Reg}
 use std.alloc.Heap
-use std.panic.{assert_eq, panic}
+use std.panic.{assert, panic}
 use std.string.String
 use std.vec.Vec
 use width.Width
@@ -28,7 +28,7 @@ fn encodes(heap: Heap, inst: Inst, text: &Str, bytes: &Str) {
     }
     let written = Str.from_bytes(written.as_slice()) else { panic("a digit is a character") }
     let written = String.from(heap, "${text}: ${written}")
-    assert_eq(written.as_str(), String.from(heap, "${text}: ${bytes}").as_str())
+    assert(written.as_str() == String.from(heap, "${text}: ${bytes}").as_str())
 }
 
 fn mov_imm(rd: Reg, imm: u64) -> Inst {

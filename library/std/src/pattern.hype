@@ -2,7 +2,7 @@
 
 use character.encode
 use marker.Copy
-use panic.assert_eq
+use panic.assert
 
 /// What `find`, `split` and the others look for in a text: a character or a text.
 pub trait Pattern {
@@ -175,8 +175,8 @@ fn a_search_finds_what_comparing_at_each_place_does() {
                     letters(wanted_bits, &mut wanted)
                     let wanted = &wanted[0..usize.from(wanted_len)]
                     let expected = compare_each(text, wanted)
-                    assert_eq(find(text, wanted), expected.first)
-                    assert_eq(rfind(text, wanted), expected.last)
+                    assert(find(text, wanted) == expected.first)
+                    assert(rfind(text, wanted) == expected.last)
                 }
             }
         }

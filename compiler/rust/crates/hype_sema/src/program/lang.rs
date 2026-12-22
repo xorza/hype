@@ -65,12 +65,7 @@ pub(crate) enum LangItem {
     ShowPiece,
     PanicAt,
     MainFailed,
-    AssertEqAt,
-    AssertNeAt,
-    AssertLtAt,
-    AssertLeAt,
-    AssertGtAt,
-    AssertGeAt,
+    AssertFailedAt,
     IsTest,
     NoTest,
     Parse,
@@ -609,36 +604,11 @@ const SPECS: [LangSpec; LangItem::ALL.len()] = [
         "main_failed",
         "fn main_failed(error: &dyn Show)",
     ),
-    // What a call of `assert_eq` and of each like it runs, given its place.
+    // What an `assert` of a comparison runs where it does not hold, given its place.
     LangSpec::function(
-        "assert_eq_at",
-        "assert_eq_at",
-        "fn assert_eq_at[T: Eq + Show](place: &Str, left: T, right: T)",
-    ),
-    LangSpec::function(
-        "assert_ne_at",
-        "assert_ne_at",
-        "fn assert_ne_at[T: Eq + Show](place: &Str, left: T, right: T)",
-    ),
-    LangSpec::function(
-        "assert_lt_at",
-        "assert_lt_at",
-        "fn assert_lt_at[T: Ord + Show](place: &Str, left: T, right: T)",
-    ),
-    LangSpec::function(
-        "assert_le_at",
-        "assert_le_at",
-        "fn assert_le_at[T: Ord + Show](place: &Str, left: T, right: T)",
-    ),
-    LangSpec::function(
-        "assert_gt_at",
-        "assert_gt_at",
-        "fn assert_gt_at[T: Ord + Show](place: &Str, left: T, right: T)",
-    ),
-    LangSpec::function(
-        "assert_ge_at",
-        "assert_ge_at",
-        "fn assert_ge_at[T: Ord + Show](place: &Str, left: T, right: T)",
+        "assert_failed_at",
+        "assert_failed_at",
+        "fn assert_failed_at(place: &Str, comparison: &Str, left: &dyn Show, right: &dyn Show) -> Never",
     ),
     // What an executable of tests asks whether to run the one named.
     LangSpec::function("is_test", "is_test", "fn is_test(name: &Str) -> bool"),
@@ -731,7 +701,7 @@ const PIECES: [LangVariant; 10] = [
 ];
 
 impl LangItem {
-    const ALL: [Self; 61] = [
+    const ALL: [Self; 56] = [
         Self::Option,
         Self::Result,
         Self::Copy,
@@ -782,12 +752,7 @@ impl LangItem {
         Self::ShowPiece,
         Self::PanicAt,
         Self::MainFailed,
-        Self::AssertEqAt,
-        Self::AssertNeAt,
-        Self::AssertLtAt,
-        Self::AssertLeAt,
-        Self::AssertGtAt,
-        Self::AssertGeAt,
+        Self::AssertFailedAt,
         Self::IsTest,
         Self::NoTest,
         Self::Parse,
@@ -795,17 +760,9 @@ impl LangItem {
         Self::ParseNumber,
     ];
 
-    /// The functions a call of `panic` and of what compares two values runs: a panic in one is
-    /// where the program calls it.
-    pub(crate) const PLACED: [Self; 7] = [
-        Self::PanicAt,
-        Self::AssertEqAt,
-        Self::AssertNeAt,
-        Self::AssertLtAt,
-        Self::AssertLeAt,
-        Self::AssertGtAt,
-        Self::AssertGeAt,
-    ];
+    /// The functions a call of `panic` and of `assert` runs: a panic in one is where the program
+    /// calls it.
+    pub(crate) const PLACED: [Self; 2] = [Self::PanicAt, Self::AssertFailedAt];
 
     /// The position of the variant `name` of an enum the compiler knows.
     pub(crate) fn variant_position(self, name: &str) -> u32 {

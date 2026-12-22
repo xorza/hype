@@ -130,30 +130,27 @@ pub struct Writer { sink: &mut fn() }
 src/fourth.hype:17:4: error: `@lang(panic_at)` marks an item of another shape: `panic_at` is the function `fn panic_at(place: &Str, message: Fmt) -> Never`
 fn panic_at(place: &Str) -> Never { loop { } }
    ^^^^^^^^
-src/fourth.hype:19:4: error: `@lang(assert_eq_at)` marks an item of another shape: `assert_eq_at` is the function `fn assert_eq_at[T: Eq + Show](place: &Str, left: T, right: T)`
-fn assert_eq_at[T](place: &Str, left: T, right: &T) { }
-   ^^^^^^^^^^^^
-src/fourth.hype:21:4: error: `@lang(assert_ge_at)` marks an item of another shape: `assert_ge_at` is the function `fn assert_ge_at[T: Ord + Show](place: &Str, left: T, right: T)`
-fn assert_ge_at[T](left: T, right: T) { }
-   ^^^^^^^^^^^^
-src/fourth.hype:23:4: error: `@lang(is_test)` marks an item of another shape: `is_test` is the function `fn is_test(name: &Str) -> bool`
+src/fourth.hype:19:4: error: `@lang(assert_failed_at)` marks an item of another shape: `assert_failed_at` is the function `fn assert_failed_at(place: &Str, comparison: &Str, left: &dyn Show, right: &dyn Show) -> Never`
+fn assert_failed_at(place: &Str, left: &dyn Show, right: &dyn Show) -> Never { loop { } }
+   ^^^^^^^^^^^^^^^^
+src/fourth.hype:21:4: error: `@lang(is_test)` marks an item of another shape: `is_test` is the function `fn is_test(name: &Str) -> bool`
 fn is_test(name: Str) -> bool { true }
    ^^^^^^^
-src/fourth.hype:23:18: error: `Str` has no size of its own, so it is held behind a reference or a pointer
+src/fourth.hype:21:18: error: `Str` has no size of its own, so it is held behind a reference or a pointer
 fn is_test(name: Str) -> bool { true }
                  ^^^
-src/fourth.hype:25:4: error: `@lang(no_test)` marks an item of another shape: `no_test` is the function `fn no_test()`
+src/fourth.hype:23:4: error: `@lang(no_test)` marks an item of another shape: `no_test` is the function `fn no_test()`
 fn no_test() -> bool { true }
    ^^^^^^^
-src/fourth.hype:28:4: error: `@lang(parse_number)` marks an item of another shape: `parse_number` is the function `fn parse_number[T](text: &Str) -> Result[T, ParseError]`
+src/fourth.hype:26:4: error: `@lang(parse_number)` marks an item of another shape: `parse_number` is the function `fn parse_number[T](text: &Str) -> Result[T, ParseError]`
 fn parse_number[T](text: &Str) -> Option[T] { None }
    ^^^^^^^^^^^^
-src/fourth.hype:30:7: error: `@lang(parse)` marks an item of another shape: `Parse` is a trait with the associated type `Error` and the function `parse(text: &Str) -> Result[Self, Self.Error]`, and any other item is a function with a default
+src/fourth.hype:28:7: error: `@lang(parse)` marks an item of another shape: `Parse` is a trait with the associated type `Error` and the function `parse(text: &Str) -> Result[Self, Self.Error]`, and any other item is a function with a default
 trait Parse {
       ^^^^^
-src/fourth.hype:30:7: error: a number is read by the item marked `@lang(parse_error)`, which no package of the program declares
+src/fourth.hype:28:7: error: a number is read by the item marked `@lang(parse_error)`, which no package of the program declares
 trait Parse {
       ^^^^^
-src/fourth.hype:35:11: error: a number is shown by the item marked `@lang(show_piece)`, which no package of the program declares
+src/fourth.hype:33:11: error: a number is shown by the item marked `@lang(show_piece)`, which no package of the program declares
 pub trait Show { fn show(self: &Self, out: &mut Writer) }
           ^^^^

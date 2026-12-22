@@ -6,7 +6,7 @@ use std.cmp.Eq
 use std.fmt.{Show, Writer}
 use std.iter.Iterator
 use std.marker.Copy
-use std.panic.{assert_eq, assert_le, panic}
+use std.panic.{assert, panic}
 use std.string.String
 use std.vec.Vec
 
@@ -78,7 +78,7 @@ impl SourceFile {
     /// The line and column of `offset`, which may be the end of the text. An offset inside a
     /// character counts as that character's start.
     pub fn line_col(self: &Self, offset: usize) -> LineCol {
-        assert_le(offset, self.text.len())
+        assert(offset <= self.text.len())
         // The line starts in `low..high`, the last one at `offset` or before it.
         mut low = 0_usize
         mut high = self.line_starts.len()
@@ -135,8 +135,8 @@ fn an_offset_is_a_line_and_a_column_of_characters(heap: Heap) {
     ]
     for (offset:, line:, col:) in &cases {
         let at = file.line_col(*offset)
-        assert_eq(at.line, *line)
-        assert_eq(at.col, *col)
+        assert(at.line == *line)
+        assert(at.col == *col)
     }
 }
 
@@ -151,15 +151,15 @@ fn a_line_ends_before_its_line_end(heap: Heap) {
     ]
     for line in 0..ends.len() {
         let span = file.line_span(line)
-        assert_eq(span.start, ends[line].start)
-        assert_eq(span.end, ends[line].end)
+        assert(span.start == ends[line].start)
+        assert(span.end == ends[line].end)
     }
 }
 
 @test
 fn a_place_prints_from_1(heap: Heap) {
     let file = file_of(heap, "ab\nc")
-    assert_eq(String.from(heap, file.position(0)).as_str(), "a.hype:1:1")
-    assert_eq(String.from(heap, file.position(4)).as_str(), "a.hype:2:2")
-    assert_eq(file.slice(Span(start: 1, end: 4)), "b\nc")
+    assert(String.from(heap, file.position(0)).as_str() == "a.hype:1:1")
+    assert(String.from(heap, file.position(4)).as_str() == "a.hype:2:2")
+    assert(file.slice(Span(start: 1, end: 4)) == "b\nc")
 }

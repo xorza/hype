@@ -114,17 +114,9 @@ pub enum Intrinsic {
     /// `fn panic(message: Fmt) -> Never`: panics where it is called. The library's
     /// `@lang(panic_at)`, given the place, writes the message.
     Panic,
-    /// `fn assert(holds: bool)`: panics where it is called and `holds` is false.
+    /// `fn assert(holds: bool)`: panics where it is called and `holds` is false. The library's
+    /// `@lang(assert_failed_at)`, given the place, prints the sides of a comparison.
     Assert,
-    /// `fn assert_eq[T: Eq + Show](left: T, right: T)`: panics where it is called and the two
-    /// are not equal. The library's `@lang(assert_eq_at)`, given the place, compares them.
-    AssertEq,
-    /// `assert_ne` and those after it are `assert_eq` for the other comparisons.
-    AssertNe,
-    AssertLt,
-    AssertLe,
-    AssertGt,
-    AssertGe,
     /// `fn panic_text(text: &Str)`: a part of what a panic prints, on the standard error.
     PanicText,
     /// `fn panic_end() -> Never`: ends the line `panic_text` wrote, and the program.
@@ -158,12 +150,6 @@ impl Intrinsic {
             None, "out_of_memory" => Intrinsic.OutOfMemory,
             None, "panic" => Intrinsic.Panic,
             None, "assert" => Intrinsic.Assert,
-            None, "assert_eq" => Intrinsic.AssertEq,
-            None, "assert_ne" => Intrinsic.AssertNe,
-            None, "assert_lt" => Intrinsic.AssertLt,
-            None, "assert_le" => Intrinsic.AssertLe,
-            None, "assert_gt" => Intrinsic.AssertGt,
-            None, "assert_ge" => Intrinsic.AssertGe,
             None, "panic_text" => Intrinsic.PanicText,
             None, "panic_end" => Intrinsic.PanicEnd,
             None, "from_address" => Intrinsic.FromAddress,
@@ -243,28 +229,8 @@ impl Intrinsic {
             .OutOfMemory => "fn out_of_memory() -> Never",
             .Panic => "fn panic(message: Fmt) -> Never",
             .Assert => "fn assert(holds: bool)",
-            .AssertEq => "fn assert_eq[T: Eq + Show](left: T, right: T)",
-            .AssertNe => "fn assert_ne[T: Eq + Show](left: T, right: T)",
-            .AssertLt => "fn assert_lt[T: Ord + Show](left: T, right: T)",
-            .AssertLe => "fn assert_le[T: Ord + Show](left: T, right: T)",
-            .AssertGt => "fn assert_gt[T: Ord + Show](left: T, right: T)",
-            .AssertGe => "fn assert_ge[T: Ord + Show](left: T, right: T)",
             .PanicText => "fn panic_text(text: &Str)",
             .PanicEnd => "fn panic_end() -> Never",
-        }
-    }
-
-    /// The library's function a call of it is of, for one that compares two values: it takes the
-    /// place of the call before them.
-    pub fn compared_by(self: Self) -> Option[LangItem] {
-        match self {
-            .AssertEq => Some(LangItem.AssertEqAt),
-            .AssertNe => Some(LangItem.AssertNeAt),
-            .AssertLt => Some(LangItem.AssertLtAt),
-            .AssertLe => Some(LangItem.AssertLeAt),
-            .AssertGt => Some(LangItem.AssertGtAt),
-            .AssertGe => Some(LangItem.AssertGeAt),
-            _ => None,
         }
     }
 
@@ -284,8 +250,8 @@ impl Intrinsic {
         }
     }
 
-    /// Whether a call of it stays a call: of `assert_eq_at` for `assert_eq`, and else one the
-    /// interpreter and the backend each answer in their own way. The others are lowered to what they compute where they are called.
+    /// Whether a call of it stays a call, one the interpreter and the backend each answer in their
+    /// own way. The others are lowered to what they compute where they are called.
     pub fn is_call(self: Self) -> bool {
         self is
             .Syscall |
@@ -301,12 +267,6 @@ impl Intrinsic {
                 .HeapAlloc |
                 .HeapFree |
                 .StartData |
-                .AssertEq |
-                .AssertNe |
-                .AssertLt |
-                .AssertLe |
-                .AssertGt |
-                .AssertGe |
                 .PanicText
     }
 }

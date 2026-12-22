@@ -7,7 +7,7 @@ use std.hash.Hash
 use std.iter.{IntoIterator, Iterator}
 use std.map.Map
 use std.marker.Copy
-use std.panic.{assert_eq, panic}
+use std.panic.{assert, panic}
 use std.vec.Vec
 
 /// A place a body may move a value out of by itself: a local, or a part that some statement
@@ -114,7 +114,7 @@ impl MovePaths {
                     paths.fields.insert(part, path).drop()
                 },
                 None => {
-                    assert_eq(paths.locals.len(), key.local.index())
+                    assert(paths.locals.len() == key.local.index())
                     paths.locals.push(path)
                 },
             }

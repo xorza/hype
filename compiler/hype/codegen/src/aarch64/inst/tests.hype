@@ -5,7 +5,7 @@ use aarch64.inst.{
 use aarch64.reg.{FP, LR, SP, V0, X0, X1, X10, X11, X14, X16, X2, X9, ZR}
 use extension.Extension
 use reg.{FpReg, Reg}
-use std.panic.{assert, assert_eq}
+use std.panic.assert
 use width.Width
 
 comptime V31: FpReg = FpReg(number: 31)
@@ -14,7 +14,7 @@ comptime V30: FpReg = FpReg(number: 30)
 
 /// Holds an instruction to the word it is.
 fn encodes(inst: Inst, word: u64) {
-    assert_eq(u64.from(inst.word()), word)
+    assert(u64.from(inst.word()) == word)
 }
 
 fn movz(rd: Reg, imm: u64, word: u64) -> Inst {

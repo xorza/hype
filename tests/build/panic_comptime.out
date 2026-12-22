@@ -1,26 +1,32 @@
 --- stderr
-panic_comptime/src/main.hype:7:10: error: computing `SIZE` panicked: no size 3
+panic_comptime/src/main.hype:6:10: error: computing `SIZE` panicked: no size 3
 comptime SIZE = size(3)
          ^^^^
 panic_comptime/src/main.hype:13:16: note: panicked here
     if n > 2 { panic("no size ${n}") }
                ^^^^^^^^^^^^^^^^^^^^^
-panic_comptime/src/main.hype:8:10: error: computing `HELD` panicked: assertion failed
+panic_comptime/src/main.hype:7:10: error: computing `HELD` panicked: assertion failed
 comptime HELD = held(false)
          ^^^^
 panic_comptime/src/main.hype:18:5: note: panicked here
     assert(is_held)
     ^^^^^^^^^^^^^^^
-panic_comptime/src/main.hype:9:10: error: computing `SAME` panicked: not equal, left:  one, right: two
+panic_comptime/src/main.hype:8:10: error: computing `SAME` panicked: assertion `left == right` failed, left:  one, right: two
 comptime SAME = same("one")
          ^^^^
 panic_comptime/src/main.hype:23:5: note: panicked here
-    assert_eq(text, "two")
-    ^^^^^^^^^^^^^^^^^^^^^^
-panic_comptime/src/main.hype:10:10: error: computing `LESS` panicked: not less, left:  4, right: 4
+    assert(text == "two")
+    ^^^^^^^^^^^^^^^^^^^^^
+panic_comptime/src/main.hype:9:10: error: computing `LESS` panicked: assertion `left < right` failed, left:  4, right: 4
 comptime LESS = less(4)
          ^^^^
 panic_comptime/src/main.hype:28:5: note: panicked here
-    assert_lt(n, 4)
-    ^^^^^^^^^^^^^^^
+    assert(n < 4)
+    ^^^^^^^^^^^^^
+panic_comptime/src/main.hype:10:10: error: computing `EQUAL` panicked: assertion `left == right` failed, left:  `T`, which has no `Show`, right: `T`, which has no `Show`
+comptime EQUAL = equal(1_i32, 2)
+         ^^^^^
+panic_comptime/src/main.hype:34:5: note: panicked here
+    assert(left == right)
+    ^^^^^^^^^^^^^^^^^^^^^
 --- status 1

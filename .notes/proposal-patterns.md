@@ -50,10 +50,6 @@ fn get(map: &Map, key: &Str) -> &Value from map
 - **A variant is declared in parentheses, `Circle(r: f32)`**, as it is built and matched, and as Swift declares a case. A struct
   keeps its braces, as an item with members. Refused: `struct Vec2(x: f32, y: f32)`, where a long struct with `pub`, text and
   attributes a field reads worse; braces for both, two shapes for each variant.
-- **One `assert`, which prints both sides of a comparison written in it**, and says so where a side has no `Show`, as Blood's
-  and as Swift Testing's [`#expect`](https://developer.apple.com/documentation/testing/expectations). It takes the place of
-  `assert_eq` and its five kin. Refused: seven functions, where the shortest says least; `assert(a == b)` as an error, with
-  which a type with no `Show` is not compared. Cost: the compiler looks into the comparison.
 - **`a..=b` is a range with its end, and in an index `a..` and `..b` leave an end out**, as in Rust. Refused: `a..=b` alone, where a
   slice to the end names the list twice; ranges in patterns, until somebody needs them.
 - **`a..=b` is a type of its own, `RangeInclusive`, a start and an end**, and `for` asks whether a value is the end before it adds
@@ -81,8 +77,7 @@ fn get(map: &Map, key: &Str) -> &Value from map
 
 ## What it takes back in `DESIGN.md`
 
-An `assert` that looks into its comparison; no text in a
-substitution; "there is no lifetime syntax", which `from` narrows to no lifetime names.
+No text in a substitution; "there is no lifetime syntax", which `from` narrows to no lifetime names.
 
 ## Plan
 
@@ -90,7 +85,6 @@ The compiler in Hype is to use these forms, so the one in Rust learns them too, 
 compilers take the new form beside the old, a rewrite over the tree changes the library, the compiler, the examples and the
 cases of `tests/`, and the old form goes, with its error naming the new one. The grammars in `editors/` follow in the same step.
 
-- [ ] **6. One `assert`**.
 - [ ] **7. Ranges**, and **8. a text in a substitution**.
 - [ ] **9. `from`**, in signatures and the borrow check.
 - [ ] **10. The list of `unsafe` packages**, before a package can be fetched.

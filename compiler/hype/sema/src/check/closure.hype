@@ -27,7 +27,7 @@ use std.cmp.Ord
 use std.iter.Iterator
 use std.marker.Copy
 use std.mem.replace
-use std.panic.{assert, assert_eq, panic}
+use std.panic.{assert, panic}
 use std.string.String
 use std.vec.Vec
 use syntax.node.{Asyncness, Capture, Mutability, NodeId, NodeList, Safety, Visibility}
@@ -291,7 +291,7 @@ fn enter_closure(checker: &mut Checker, frame: ClosureFrame) -> Saved {
 
 fn leave_closure(checker: &mut Checker, saved: Saved) -> ClosureFrame {
     assert(checker.loops.is_empty())
-    assert_eq(checker.defer_loops, None)
+    assert(checker.defer_loops == None)
     checker.loops = saved.loops.move()
     checker.defer_loops = saved.defer_loops
     checker.closure_frames.pop() else { panic("a closure is being checked") }
@@ -416,10 +416,10 @@ fn closure_def(checker: &mut Checker, owner: Id[Def], node: NodeId) -> Id[Def] {
     )
     let generics = program.generics[owner]
     let row = program.generics.push(generics)
-    assert_eq(row, def)
+    assert(row == def)
     let bounds = program.bounds[owner]
     let row = program.bounds.push(bounds)
-    assert_eq(row, def)
+    assert(row == def)
     // Checked with its function, which says how it ends.
     program.bodies[def] = Lazy.Running
     checker.closure_defs.push(def)

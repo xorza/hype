@@ -500,36 +500,10 @@ impl Resolver<'_> {
                     && safety == Safety::Safe
             }
             (Intrinsic::Assert, None) => {
-                generics.is_empty()
+                // What prints the sides of a comparison is the library's too.
+                program.lang.get(LangItem::AssertFailedAt).is_some()
+                    && generics.is_empty()
                     && matches!(*params, [holds] if program.types[holds] == TyKind::Bool)
-                    && program.types[ret] == TyKind::Unit
-                    && safety == Safety::Safe
-            }
-            (
-                Intrinsic::AssertEq
-                | Intrinsic::AssertNe
-                | Intrinsic::AssertLt
-                | Intrinsic::AssertLe
-                | Intrinsic::AssertGt
-                | Intrinsic::AssertGe,
-                None,
-            ) => {
-                // What compares them is the library's too, and asks no more of the type.
-                let is_bound = |at: DefId| {
-                    let own = program.bounds_of(def);
-                    let asked = program.bounds_of(at);
-                    asked
-                        .iter()
-                        .all(|bound| own.iter().any(|own| own.trait_ref == bound.trait_ref))
-                };
-                intrinsic
-                    .compared_by()
-                    .and_then(|item| program.lang.get(item))
-                    .is_some_and(is_bound)
-                    && generics.len() == 1
-                    && is_ty(0)
-                    && matches!(*params, [left, right] if left == right
-                        && matches!(program.types[left], TyKind::Param(ParamTy { index: 0, .. })))
                     && program.types[ret] == TyKind::Unit
                     && safety == Safety::Safe
             }

@@ -3,7 +3,7 @@
 
 use fs.OpenMode
 use io_error.IoError
-use panic.{assert_eq, assert_gt, panic}
+use panic.{assert, panic}
 use platform.{linux, linux_child, macos, macos_child, windows, windows_child}
 use process.{ChildFiles, Command, Ended, Pipe, Ready, Started}
 use slice
@@ -442,7 +442,7 @@ pub fn unread(pipe: i32) -> Result[usize, IoError] {
 /// Waits for the end of a child, once.
 pub fn wait_child(process: i64) -> Result[Ended, IoError] {
     // Any other stands for several.
-    assert_gt(process, 0)
+    assert(process > 0)
     comptime if target().os == Os.Windows {
         windows_child.wait(process)
     } else if target().os == Os.Macos {
@@ -455,7 +455,7 @@ pub fn wait_child(process: i64) -> Result[Ended, IoError] {
 /// Kills a child nobody has waited for.
 pub fn kill_child(process: i64) -> Result[(), IoError] {
     // Any other stands for several, -1 for all there are.
-    assert_gt(process, 0)
+    assert(process > 0)
     comptime if target().os == Os.Windows {
         windows_child.kill(process)
     } else if target().os == Os.Macos {
@@ -476,12 +476,12 @@ fn pages_start_where_they_are_asked_to() {
         let first = map(65536, 65536) else panic("no memory")
         let between = map(4096, 4096) else panic("no memory")
         let second = map(65536, 65536) else panic("no memory")
-        assert_eq(first.address() % 65536, 0)
-        assert_eq(second.address() % 65536, 0)
+        assert(first.address() % 65536 == 0)
+        assert(second.address() % 65536 == 0)
         // Every byte is there, and zero.
-        assert_eq(second.read(), 0)
+        assert(second.read() == 0)
         second.add(65535).write(7)
-        assert_eq(second.add(65535).read(), 7)
+        assert(second.add(65535).read() == 7)
         unmap(first, 65536)
         unmap(between, 4096)
         unmap(second, 65536)

@@ -5,7 +5,7 @@ use std.alloc.Heap
 use std.cmp.Eq
 use std.fmt.{Show, Writer}
 use std.marker.Copy
-use std.panic.{assert, assert_eq, panic}
+use std.panic.{assert, panic}
 use std.string.String
 
 /// An architecture and a system: `aarch64-macos`.
@@ -57,7 +57,7 @@ fn a_target_is_read_back_from_its_name(heap: Heap) {
     let names = ["aarch64-linux", "aarch64-macos", "x86_64-linux", "x86_64-windows"]
     for name in &names {
         let target = Target.from_name(*name) else { panic("a target") }
-        assert_eq(String.from(heap, target).as_str(), *name)
+        assert(String.from(heap, target).as_str() == *name)
     }
     let others = ["", "linux", "aarch64", "riscv64-linux", "x86_64-Linux", "x86_64-linux-gnu"]
     for name in &others {

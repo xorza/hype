@@ -15,7 +15,7 @@ use std.fs.Fs
 use std.io_error.IoError
 use std.iter.Iterator
 use std.map.Map
-use std.panic.{assert_eq, panic}
+use std.panic.{assert, panic}
 use std.path
 use std.string.String
 use std.vec.Vec
@@ -295,7 +295,7 @@ fn a_path_is_folded_to_its_shortest(heap: Heap) {
         (path: "a..b/..c", short: "a..b/..c"),
     ]
     for one in &paths {
-        assert_eq(folded(heap, one.path).as_str(), one.short)
+        assert(folded(heap, one.path).as_str() == one.short)
     }
 }
 

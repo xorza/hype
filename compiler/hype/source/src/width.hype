@@ -2,7 +2,7 @@
 
 use std.cmp.{Eq, Ord}
 use std.marker.Copy
-use std.panic.{assert_eq, assert_le, assert_lt, assert_ne}
+use std.panic.assert
 use width.table.RUNS
 
 /// The characters from `first` to `last`, each of `cells`.
@@ -75,19 +75,19 @@ fn a_width_is_the_first_rule_that_holds() {
         (c: '\u{10ffff}', cells: 1),
     ]
     for (c:, cells: expected) in &cases {
-        assert_eq(cells(*c), *expected)
+        assert(cells(*c) == *expected)
     }
 }
 
 @test
 fn the_table_is_in_order() {
     let runs = RUNS
-    assert_eq(runs[0].first, '\u{300}')
+    assert(runs[0].first == '\u{300}')
     for at in 0..runs.len() {
-        assert_le(runs[at].first, runs[at].last)
-        assert_ne(runs[at].cells, 1)
+        assert(runs[at].first <= runs[at].last)
+        assert(runs[at].cells != 1)
         if at > 0 {
-            assert_lt(runs[at - 1].last, runs[at].first)
+            assert(runs[at - 1].last < runs[at].first)
         }
     }
 }

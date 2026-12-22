@@ -14,7 +14,7 @@ use std.fmt.{Show, Writer}
 use std.fs.{File, Fs, OpenMode, make_folders}
 use std.io_error.IoError
 use std.marker.Copy
-use std.panic.{assert_eq, panic}
+use std.panic.{assert, panic}
 use std.path
 use std.process.{Child, Command, Processes, Streams}
 use std.string.String
@@ -177,7 +177,7 @@ fn described(heap: Heap, program: &Program, error: CodegenError) -> String {
 /// Holds where a package `pong` in a folder is written to.
 fn goes_to(heap: Heap, package: &Str, target: &Str, expected: &Str) {
     let target = Target.from_name(target) else { panic("the compiler names the target") }
-    assert_eq(default_output(heap, package, "pong", target).as_str(), expected)
+    assert(default_output(heap, package, "pong", target).as_str() == expected)
 }
 
 @test

@@ -1,0 +1,25 @@
+//- package
+name = "corpus.panic_assert_no_show"
+dependencies = (std: (path: "../library/std"))
+//- main
+// Two values of a type with no `Show`, after conditions that hold: of floats, of a value that is
+// made once, and of ones that are no comparison.
+use std.cmp.Eq
+use std.panic.assert
+
+@derive(Eq)
+struct Point { x: i32, y: i32 }
+
+fn next(count: &mut i32) -> i32 {
+    *count += 1
+    *count
+}
+
+fn main() {
+    assert(1.5_f64 < 2.5)
+    mut count = 0_i32
+    assert(next(&mut count) == 1)
+    assert(count == 1)
+    assert(!(count == 2) && count != 3)
+    assert(Point(x: 1, y: 2) == Point(x: 1, y: 3))
+}

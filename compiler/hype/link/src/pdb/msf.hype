@@ -2,7 +2,7 @@ use error.LinkError
 use file.{File, next_multiple, u32_at}
 use std.alloc.Heap
 use std.cmp.min
-use std.panic.{assert_eq, panic}
+use std.panic.{assert, panic}
 use std.vec.Vec
 
 comptime MAGIC: &Str = "Microsoft C/C++ MSF 7.00\r\n\x1aDS\0\0\0"
@@ -81,7 +81,7 @@ pub fn write(heap: Heap, streams: &[Vec[u8]]) -> Result[Vec[u8], LinkError] {
     for place in &places {
         directory.put_u32(*place)
     }
-    assert_eq(directory.len(), directory_len)
+    assert(directory.len() == directory_len)
     // With the two maps of the blocks the last one begins.
     let end = if is_free_map(last + 1) { last + 3 } else { last + 1 }
 
@@ -132,8 +132,8 @@ fn ends_before(heap: Heap, count: usize, expected: usize) {
     mut streams = Vec.new(heap)
     streams.push(Vec.filled(heap, count * BLOCK_SIZE, 1_u8))
     let file = write(heap, streams.as_slice()) catch _ { panic("the streams fit a file") }
-    assert_eq(u32_at(file.as_slice(), 40), u32.from(expected))
-    assert_eq(file.len(), expected * BLOCK_SIZE)
+    assert(u32_at(file.as_slice(), 40) == u32.from(expected))
+    assert(file.len() == expected * BLOCK_SIZE)
 }
 
 @test

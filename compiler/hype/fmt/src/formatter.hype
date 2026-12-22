@@ -7,7 +7,7 @@ use layout.{GroupKind, Layout, Mark, Op}
 use std.alloc.Heap
 use std.cmp.Eq
 use std.marker.Copy
-use std.panic.{assert, assert_eq, panic}
+use std.panic.{assert, panic}
 use std.vec.Vec
 use syntax.ast.Ast
 use syntax.node.{Node, NodeId, NodeList}
@@ -55,7 +55,7 @@ impl Formatter {
             _ => { panic("a root is a file or a manifest") },
         }
         formatter.comments()
-        assert_eq(formatter.kind(), TokenKind.Eof)
+        assert(formatter.kind() == TokenKind.Eof)
         let Formatter(layout:, ..) = formatter.move()
         layout
     }
@@ -86,7 +86,7 @@ impl Formatter {
 
     /// Writes the next token, which is of `kind`, after the comments before it.
     pub fn take(self: &mut Self, kind: TokenKind) {
-        assert_eq(self.kind(), kind)
+        assert(self.kind() == kind)
         self.take_any()
     }
 
@@ -136,7 +136,7 @@ impl Formatter {
 
     /// Goes past a value that its field's name stands for.
     pub fn skip_name(self: &mut Self) {
-        assert_eq(self.kind(), TokenKind.Ident)
+        assert(self.kind() == TokenKind.Ident)
         self.reach(self.next.index() + 1)
     }
 

@@ -63,10 +63,20 @@ impl BinOp {
 
     /// Whether the result is a `bool` and not of the operands' type.
     pub const fn is_comparison(self) -> bool {
-        matches!(
-            self,
-            Self::Eq | Self::Ne | Self::Lt | Self::Le | Self::Gt | Self::Ge
-        )
+        self.comparison().is_some()
+    }
+
+    /// How a comparison is written; `None` for any other operator.
+    pub(crate) const fn comparison(self) -> Option<&'static str> {
+        Some(match self {
+            Self::Eq => "==",
+            Self::Ne => "!=",
+            Self::Lt => "<",
+            Self::Le => "<=",
+            Self::Gt => ">",
+            Self::Ge => ">=",
+            _ => return None,
+        })
     }
 
     /// The operator on two integers of the type `ty`, each as its 64 bits: the result's bits,

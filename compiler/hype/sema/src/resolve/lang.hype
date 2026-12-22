@@ -117,12 +117,10 @@ pub fn lang_shapes(resolver: &mut Resolver) -> Result[(), Reported] {
                     .MainFailed => {
                         is_plain_fn(resolver, def, signature, &[known.shown], LangTy.Unit)
                     },
-                    .AssertEqAt |
-                    .AssertNeAt |
-                    .AssertLtAt |
-                    .AssertLeAt |
-                    .AssertGtAt |
-                    .AssertGeAt => is_assert_at(resolver, item, def, signature),
+                    .AssertFailedAt => {
+                        let params = [text, text, known.shown, known.shown]
+                        is_plain_fn(resolver, def, signature, &params, LangTy.NeverTy)
+                    },
                     .IsTest => { is_plain_fn(resolver, def, signature, &[text], LangTy.Bool) },
                     .ParseNumber => is_parse_number(resolver, def, signature),
                     .NoTest => is_plain_fn(resolver, def, signature, &[], LangTy.Unit),
@@ -328,21 +326,6 @@ fn is_box_get(
             Some(ty) => is_param_arg(program, Arg.Ty(ty), 0) && is_unsized(program, ty),
             None => false,
         })
-}
-
-/// Whether `def`, of `signature`, is a safe function of one type that takes a text and two
-/// values of the type, and returns nothing. What it asks of the type is asked of whoever
-/// calls `assert_eq` or one like it, whose declaration is held to that.
-fn is_assert_at(resolver: &Resolver, item: LangItem, def: Id[Def], signature: Signature) -> bool {
-    let program = &*resolver.program
-    let params = program.ty_lists.get(signature.params)
-    program.generics[def].len() == 1 &&
-        signature.safety == Safety.Safe &&
-        params.len() == 3 &&
-        program.is_lang_ty(item, params[0], program.lang_shapes.known().text) &&
-        program.is_lang_ty(item, params[1], LangTy.Param(0)) &&
-        params[2] == params[1] &&
-        program.is_lang_ty(item, signature.ret, LangTy.Unit)
 }
 
 /// What `ty` refers to, where it is a reference of `mutability`.

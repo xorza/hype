@@ -3,7 +3,7 @@ use std.float.{f32_bits, f64_bits, f64_of}
 use std.fmt.{Show, Writer}
 use std.hash.Hash
 use std.marker.Copy
-use std.panic.{assert_eq, panic}
+use std.panic.{assert, panic}
 use syntax.number_type.{FloatType, IntType, NumberType}
 use value.bin_op.bit
 use value.{f32_of, int}
@@ -160,9 +160,9 @@ fn holds(value: f64, to: &Str, expected: Option[i64]) {
         Some(number) => Ok(u64.wrapping_from(number)),
         None => Err(PanicKind.Overflow),
     }
-    assert_eq(Conversion.Exact.eval(number("f64"), number(to), bits), given)
+    assert(Conversion.Exact.eval(number("f64"), number(to), bits) == given)
     let fits = Conversion.Fits.eval(number("f64"), number(to), bits)
-    assert_eq(fits, Ok(bit(expected.is_some())))
+    assert(fits == Ok(bit(expected.is_some())))
 }
 
 /// The same of an integer of the type `from`.
@@ -172,7 +172,7 @@ fn holds_int(from: &Str, value: i64, to: &Str, expected: Option[i64]) {
         Some(number) => Ok(u64.wrapping_from(number)),
         None => Err(PanicKind.Overflow),
     }
-    assert_eq(Conversion.Exact.eval(number(from), number(to), bits), given)
+    assert(Conversion.Exact.eval(number(from), number(to), bits) == given)
 }
 
 @test
@@ -215,15 +215,15 @@ fn narrow(value: f32) -> Result[u64, PanicKind] {
 @test
 fn a_number_becomes_the_nearest_float() {
     // 2^24 + 1 lies between two `f32`s, and rounds to the even one.
-    assert_eq(exact_f32("i32", 16_777_217), narrow(16_777_216.0))
-    assert_eq(exact_f32("i32", 16_777_219), narrow(16_777_220.0))
-    assert_eq(exact_f32("i32", u64.wrapping_from(-16_777_217_i64)), narrow(-16_777_216.0))
+    assert(exact_f32("i32", 16_777_217) == narrow(16_777_216.0))
+    assert(exact_f32("i32", 16_777_219) == narrow(16_777_220.0))
+    assert(exact_f32("i32", u64.wrapping_from(-16_777_217_i64)) == narrow(-16_777_216.0))
     // An `f64` past every `f32` is an infinity, and nothing panics.
-    assert_eq(exact_f32("f64", f64_bits(1.0e39)), narrow(1.0 / 0.0))
-    assert_eq(exact_f32("f64", f64_bits(0.1)), narrow(0.1))
+    assert(exact_f32("f64", f64_bits(1.0e39)) == narrow(1.0 / 0.0))
+    assert(exact_f32("f64", f64_bits(0.1)) == narrow(0.1))
     // 2^64 - 1 rounds up to 2^64.
     let wide = Conversion.Exact.eval(number("u64"), number("f64"), 0xffff_ffff_ffff_ffff)
-    assert_eq(wide, Ok(f64_bits(18_446_744_073_709_551_616.0)))
+    assert(wide == Ok(f64_bits(18_446_744_073_709_551_616.0)))
 }
 
 fn wrap(from: &Str, value: i64, to: &Str) -> Result[u64, PanicKind] {
@@ -233,11 +233,11 @@ fn wrap(from: &Str, value: i64, to: &Str) -> Result[u64, PanicKind] {
 @test
 fn a_wrapping_conversion_keeps_the_low_bits() {
     // 200 is 0b1100_1000, which an `i8` reads as -56.
-    assert_eq(wrap("u8", 200, "i8"), Ok(u64.wrapping_from(-56_i64)))
-    assert_eq(wrap("i8", -56, "u8"), Ok(200))
-    assert_eq(wrap("i32", 256, "u8"), Ok(0))
-    assert_eq(wrap("u8", 13, "u3"), Ok(5))
-    assert_eq(wrap("u8", 13, "i3"), Ok(u64.wrapping_from(-3_i64)))
+    assert(wrap("u8", 200, "i8") == Ok(u64.wrapping_from(-56_i64)))
+    assert(wrap("i8", -56, "u8") == Ok(200))
+    assert(wrap("i32", 256, "u8") == Ok(0))
+    assert(wrap("u8", 13, "u3") == Ok(5))
+    assert(wrap("u8", 13, "i3") == Ok(u64.wrapping_from(-3_i64)))
 }
 
 @test
@@ -256,8 +256,8 @@ fn a_character_is_made_of_its_number_alone() {
     ]
     for (number: bits, is_char:) in &cases {
         let made = Conversion.Exact.eval(number("u64"), ConvertTy.Char, *bits)
-        assert_eq(made, if *is_char { Ok(*bits) } else { Err(PanicKind.NotChar) })
-        assert_eq(Conversion.Fits.eval(number("u64"), ConvertTy.Char, *bits), Ok(bit(*is_char)))
+        assert(made == (if *is_char { Ok(*bits) } else { Err(PanicKind.NotChar) }))
+        assert(Conversion.Fits.eval(number("u64"), ConvertTy.Char, *bits) == Ok(bit(*is_char)))
     }
-    assert_eq(Conversion.Exact.eval(ConvertTy.Char, number("u32"), 0x10_ffff), Ok(0x10_ffff))
+    assert(Conversion.Exact.eval(ConvertTy.Char, number("u32"), 0x10_ffff) == Ok(0x10_ffff))
 }

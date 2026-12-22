@@ -1,5 +1,5 @@
 --- stderr
-src/main.hype:18:5: panic: not equal
+src/main.hype:18:5: panic: assertion `left == right` failed
   left:  one
   right: two
 --- status 101

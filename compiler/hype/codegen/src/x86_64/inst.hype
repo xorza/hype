@@ -2,7 +2,7 @@ use extension.Extension
 use reg.{FpReg, Reg}
 use std.cmp.Eq
 use std.marker.Copy
-use std.panic.{assert, assert_lt}
+use std.panic.assert
 use std.vec.Vec
 use syntax.number_type.FloatType
 use width.Width
@@ -330,7 +330,7 @@ impl Inst {
             },
             .Shift(op:, rd:) => out.reg(true, 0xd3, op.number(), rd.number),
             .ShiftImm(op:, rd:, by:) => {
-                assert_lt(by, 64)
+                assert(by < 64)
                 out.reg(true, 0xc1, op.number(), rd.number)
                 out.byte(u8.from(by))
             },

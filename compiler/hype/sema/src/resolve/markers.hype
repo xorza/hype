@@ -9,7 +9,7 @@ use program.member_key.NodeKey
 use program.reported.Reported
 use resolve.Resolver
 use std.iter.Iterator
-use std.panic.{assert_eq, panic}
+use std.panic.{assert, panic}
 use syntax.node.NodeId
 
 /// Reports the marker `attribute` of what takes no marker of the program's own, and not this
@@ -66,7 +66,7 @@ pub fn own_marker(
     resolver.program.markers.push(marker)
     let file = resolver.program.def_file(owner)
     if resolver.program.marker_runs.get_mut(&NodeKey(file:, node: of)) is Some(run) {
-        assert_eq(run.end(), start)
+        assert(run.end() == start)
         *run = Run.new(run.start(), start + 1)
     } else {
         let run = Run.new(start, start + 1)

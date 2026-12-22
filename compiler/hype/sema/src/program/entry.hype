@@ -25,7 +25,7 @@ use std.cmp.Eq
 use std.fmt.{Show, Writer}
 use std.iter.Iterator
 use std.marker.Copy
-use std.panic.{assert_eq, panic}
+use std.panic.{assert, panic}
 use std.string.String
 use std.vec.Vec
 use syntax.node.{Mutability, Visibility}
@@ -361,9 +361,9 @@ fn push_start(program: &mut Program, name: Id[Str], at: Id[Def], mir: Mir) -> Id
         ),
     )
     let row = program.generics.push(Run.new(0, 0))
-    assert_eq(row, def)
+    assert(row == def)
     let row = program.bounds.push(Run.new(0, 0))
-    assert_eq(row, def)
+    assert(row == def)
     let ret = program.types.intern(TyKind.Int(U8))
     let signature = program.signature(at)
     program.signatures[def] = Lazy.Done(

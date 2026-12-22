@@ -30,7 +30,7 @@ use source.span.Location
 use std.cmp.Ord
 use std.iter.Iterator
 use std.map.Map
-use std.panic.{assert_eq, panic}
+use std.panic.{assert, panic}
 use std.vec.Vec
 use syntax.node.{NodeId, NodeList, Visibility}
 use syntax.token.TokenId
@@ -194,14 +194,14 @@ pub fn bounds(resolver: &mut Resolver) {
         block_bounds(resolver, block)
         let run = Run.new(start, resolver.program.predicates.len())
         let row = resolver.program.impl_bounds.push(run)
-        assert_eq(row, block)
+        assert(row == block)
     }
     for def in resolver.program.defs.ids() {
         let start = resolver.program.predicates.len()
         def_bounds(resolver, def)
         let run = Run.new(start, resolver.program.predicates.len())
         let row = resolver.program.bounds.push(run)
-        assert_eq(row, def)
+        assert(row == def)
     }
     effect_bounds(resolver)
     trait_cycles(resolver)

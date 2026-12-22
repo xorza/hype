@@ -12,7 +12,7 @@ use std.cmp.Eq
 use std.iter.Iterator
 use std.marker.Copy
 use std.mem.replace
-use std.panic.{assert, assert_eq, assert_le, assert_lt, panic}
+use std.panic.{assert, panic}
 use std.vec.Vec
 use syntax.node.Mutability
 
@@ -83,7 +83,7 @@ impl Points {
 
     pub fn index(self: &Self, at: Point) -> usize {
         let start = self.starts[at.block.index()]
-        assert_lt(start + at.statement, self.starts[at.block.index() + 1])
+        assert(start + at.statement < self.starts[at.block.index() + 1])
         start + at.statement
     }
 
@@ -104,7 +104,7 @@ impl PlaceRegions {
 
     /// Those from the one at `start` on, `len` of them.
     pub fn run(self: Self, start: usize, len: usize) -> Self {
-        assert_le(start + len, self.len)
+        assert(start + len <= self.len)
         PlaceRegions(start: self.start + start, len:)
     }
 
@@ -164,7 +164,7 @@ impl Regions {
     }
 
     pub fn nth(self: &Self, regions: PlaceRegions, nth: usize) -> Id[Region] {
-        assert_lt(nth, regions.len)
+        assert(nth < regions.len)
         self.lists[regions.start + nth]
     }
 
@@ -204,14 +204,14 @@ impl Regions {
             self.lists.push(region)
         })
         let len = self.lists.len() - start
-        assert_eq(len, region_count(program, part))
+        assert(len == region_count(program, part))
         (ty: part, regions: PlaceRegions(start:, len:))
     }
 
     /// The local a region of a local's type is of.
     pub fn local_of(self: &Self, region: Id[Region]) -> Id[Local] {
         let after = self.local_starts.as_slice().count_before(|start| *start <= region.index())
-        assert_lt(after, self.local_starts.len())
+        assert(after < self.local_starts.len())
         Id[Local].new(after - 1)
     }
 
@@ -281,8 +281,8 @@ impl Regions {
             }
             nth += 1
         })
-        assert_eq(nth, value.len)
-        assert_eq(nth, place.len)
+        assert(nth == value.len)
+        assert(nth == place.len)
     }
 
     /// Finds what each region holds: the signature's every point and their own end, a local's

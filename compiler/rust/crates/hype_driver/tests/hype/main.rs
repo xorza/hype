@@ -1450,8 +1450,8 @@ fn a_program_is_the_same_with_a_test_and_without() {
     };
     library_beside("tests-left-out");
     let head = "//- package\nname = \"corpus.CASE\"\nunsafe = true\n\
-                dependencies = (std: (path: \"../library/std\"))\n//- main\nuse std.panic.assert_eq\nfn main() { assert_eq(1_i32, 1) }\n";
-    let test = "@test\nfn a_test() { assert_eq(\"one\", \"two\") }\n";
+                dependencies = (std: (path: \"../library/std\"))\n//- main\nuse std.panic.assert\nfn main() { assert(1_i32 == 1) }\n";
+    let test = "@test\nfn a_test() { assert(\"one\" == \"two\") }\n";
     let without = build("none.hype", &head.replace("CASE", "none"));
     let with = build("some.hype", &(head.replace("CASE", "some") + test));
     assert_eq!(without, with);

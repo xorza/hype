@@ -6,7 +6,7 @@ dependencies = (std: (path: "../library/std"))
 // Two values of a type of the program's, which are given away and end before the panic does.
 use std.cmp.Eq
 use std.fmt.{Show, Writer}
-use std.panic.assert_eq
+use std.panic.assert
 
 @derive(Eq)
 struct Point { x: i32, y: i32 }
@@ -20,5 +20,5 @@ impl Show for Point {
 fn main() {
     let start = Point(x: 1, y: 2)
     let end = Point(x: 1, y: 3)
-    assert_eq(start.move(), end.move())
+    assert(start == end)
 }

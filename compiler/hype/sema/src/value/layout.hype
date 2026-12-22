@@ -1,6 +1,6 @@
 use std.cmp.Eq
 use std.marker.Copy
-use std.panic.{assert, assert_eq, panic}
+use std.panic.{assert, panic}
 use syntax.number_type.{FloatType, IntType, NumberType}
 
 /// How a type's values lie in memory.
@@ -113,11 +113,11 @@ fn an_integer_is_held_in_the_bytes_that_hold_its_bits() {
 fn a_struct_and_an_array_are_laid_out_as_in_c() {
     // A byte, four bytes at the next multiple of four, and a byte: 9, padded to 12.
     let first = EMPTY.extend(BOOL) else { panic("it fits") }
-    assert_eq(first.offset, 0)
+    assert(first.offset == 0)
     let second = first.layout.extend(CHAR) else { panic("it fits") }
-    assert_eq(second.offset, 4)
+    assert(second.offset == 4)
     let third = second.layout.extend(BOOL) else { panic("it fits") }
-    assert_eq(third.offset, 8)
+    assert(third.offset == 8)
     assert(third.layout == Layout(size: 9, align: 4))
     assert(third.layout.pad_to_align() == Some(Layout(size: 12, align: 4)))
     assert(third.layout.repeat(3) == Some(Layout(size: 36, align: 4)))

@@ -2,7 +2,7 @@
 
 use alloc.Alloc
 use io_error.IoError
-use panic.assert_ge
+use panic.assert
 use platform.system
 use reading.all_text
 use string.String
@@ -26,7 +26,7 @@ struct SystemIn { }
 @default
 impl In for SystemIn {
     fn read(self: &Self, into: &mut [u8]) -> Result[usize, IoError] {
-        assert_ge(into.len(), 4)
+        assert(into.len() >= 4)
         system.read_input(into)
     }
 }

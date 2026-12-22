@@ -1,3 +1,4 @@
+use alloc::format;
 use alloc::vec;
 use alloc::vec::Vec;
 use core::mem;
@@ -21,8 +22,10 @@ use crate::program::Program;
 use crate::program::def::DefId;
 use crate::program::intrinsic::Intrinsic;
 use crate::program::lang::LangItem;
+use crate::program::lang_operator::LangOperator;
 use crate::program::package::Symbol;
-use crate::program::ty::{Arg, ArgsId, TyId, TyKind};
+use crate::program::trait_ref::TraitRef;
+use crate::program::ty::{Arg, ArgsId, DynTy, ThreadMarks, TyId, TyKind};
 use crate::value::bin_op::BinOp;
 use crate::value::panic_kind::PanicKind;
 use crate::value::{Value, ValueId};
@@ -290,7 +293,25 @@ enum Binds {
     Lent,
 }
 
-/// Where the value of an expression goes.
+/// The comparison an `assert` holds, and its two sides.
+#[derive(Debug, Clone, Copy)]
+struct Comparison {
+    op: BinOp,
+    sides: [ExprId; 2],
+    by: Compared,
+}
+
+/// How a comparison is made.
+#[derive(Debug, Clone, Copy)]
+enum Compared {
+    /// By the operator, of two values that are copied.
+    Operator,
+    /// By a function that is lent both.
+    Lent { callee: DefId, generics: ArgsId },
+}
+
+/// What the patterns of a `let` or a `match` do to the place they match.
+
 #[derive(Debug, Clone, Copy)]
 enum Dest {
     /// Nowhere: the expression runs for what it does.
@@ -764,15 +785,19 @@ impl<'a> Lowerer<'a> {
                 generics,
                 args,
             } => {
-                let mark = self.operand_stack.len();
-                let args = &hir.lists[args];
-                self.push_operands(args.len(), |nth| args[nth]);
                 // What the compiler supplies is done where it is called, but for a call the
                 // interpreter and the backend each answer.
                 let intrinsic = match self.program.intrinsics.get(&callee) {
                     Some(&Ok(intrinsic)) => Some(intrinsic),
                     _ => None,
                 };
+                let args = &hir.lists[args];
+                if intrinsic == Some(Intrinsic::Assert) {
+                    self.lower_assert(args[0], expr);
+                    return;
+                }
+                let mark = self.operand_stack.len();
+                self.push_operands(args.len(), |nth| args[nth]);
                 let ends = match intrinsic {
                     Some(Intrinsic::OutOfMemory) => Some(PanicKind::OutOfMemory),
                     Some(Intrinsic::PanicEnd) => Some(PanicKind::Message),
@@ -786,13 +811,6 @@ impl<'a> Lowerer<'a> {
                     self.enter(next);
                     // Nothing goes on after a panic, so nothing reads the value it is not.
                     self.leave(Terminator::Goto(next), node);
-                } else if intrinsic == Some(Intrinsic::Assert) {
-                    let cond = self.operand_stack[mark];
-                    self.operand_stack.truncate(mark);
-                    let next = self.block();
-                    let kind = PanicKind::Assertion;
-                    self.end(Terminator::Assert { cond, kind, next }, node);
-                    self.enter(next);
                 } else if intrinsic == Some(Intrinsic::Panic) {
                     let message = self.operand_stack[mark];
                     self.operand_stack.truncate(mark);
@@ -818,28 +836,8 @@ impl<'a> Lowerer<'a> {
                     let dest = self.place_of(dest, expr);
                     self.push(dest, value, node);
                 } else {
-                    let mut def = callee;
-                    if let Some(item) = intrinsic.and_then(Intrinsic::compared_by) {
-                        let at = self.program.lang.get(item);
-                        def = at.expect("a library's `assert_eq` is declared with it");
-                        let place = self.panic_place(expr);
-                        self.operand_stack.insert(mark, place);
-                    }
-                    let args = self.operands.intern(&self.operand_stack[mark..]);
-                    self.operand_stack.truncate(mark);
                     let dest = self.place_of(dest, expr);
-                    let next = self.block();
-                    let call = Terminator::Call {
-                        callee: Callee::Item {
-                            def,
-                            args: generics,
-                        },
-                        args,
-                        dest,
-                        next,
-                    };
-                    self.end(call, node);
-                    self.enter(next);
+                    self.call_item(callee, generics, mark, dest, node);
                 }
             }
             Expr::CallFn { callee, args } => {
@@ -1314,6 +1312,172 @@ impl<'a> Lowerer<'a> {
         self.enter(join);
     }
 
+    /// The call of the item `def` with the generic arguments `args` on the operands on the stack
+    /// from `mark` on, which leave it.
+    fn call_item(&mut self, def: DefId, args: ArgsId, mark: usize, dest: Place, node: NodeId) {
+        let operands = self.operands.intern(&self.operand_stack[mark..]);
+        self.operand_stack.truncate(mark);
+        let next = self.block();
+        let call = Terminator::Call {
+            callee: Callee::Item { def, args },
+            args: operands,
+            dest,
+            next,
+        };
+        self.end(call, node);
+        self.enter(next);
+    }
+
+    /// `assert(cond)`, which `call` is. The sides of a comparison are made once, and lent to the
+    /// library's `assert_failed_at` where it does not hold.
+    fn lower_assert(&mut self, cond: ExprId, call: ExprId) {
+        let hir = self.hir;
+        let (node, cond_node) = (hir.nodes[call], hir.nodes[cond]);
+        let Some(Comparison { op, sides, by }) = self.comparison(cond) else {
+            let cond = self.operand(cond);
+            let next = self.block();
+            let kind = PanicKind::Assertion;
+            self.end(Terminator::Assert { cond, kind, next }, node);
+            self.enter(next);
+            return;
+        };
+        let bool_ty = self.program.types.intern(TyKind::Bool);
+        let holds = self.temp(bool_ty, cond_node);
+        let mark = self.operand_stack.len();
+        self.push_operands(2, |nth| sides[nth]);
+        let [lhs, rhs] = [0, 1].map(|nth| self.operand_stack[mark + nth]);
+        match by {
+            Compared::Operator => {
+                self.operand_stack.truncate(mark);
+                self.push(holds, Rvalue::Binary { op, lhs, rhs }, cond_node);
+            }
+            Compared::Lent { callee, generics } => {
+                self.call_item(callee, generics, mark, holds, cond_node);
+            }
+        }
+        let (failed, next) = (self.block(), self.block());
+        let cases = self.cases.intern(&[Case {
+            value: 0,
+            target: failed,
+        }]);
+        let switch = Terminator::Switch {
+            value: Operand::Copy(holds),
+            cases,
+            otherwise: next,
+        };
+        self.end(switch, node);
+        self.enter(failed);
+        let made = self.live.len();
+        let place = self.panic_place(call);
+        let text = op.comparison().expect("the operator compares");
+        let comparison = Value::Str(self.program.symbols.intern(text));
+        let comparison = Operand::Const(self.program.values.intern(comparison));
+        let mut shown = [lhs, rhs];
+        for (side, expr) in shown.iter_mut().zip(sides) {
+            *side = self.shown_side(*side, self.ty(expr), by, node);
+        }
+        let mark = self.operand_stack.len();
+        self.operand_stack
+            .extend([place, comparison, shown[0], shown[1]]);
+        let failed_at = self.program.lang.get(LangItem::AssertFailedAt);
+        let failed_at = failed_at.expect("a library's `assert` is declared with it");
+        let never = self.program.types.intern(TyKind::Never);
+        let dest = self.temp(never, node);
+        self.call_item(failed_at, Program::NO_ARGS, mark, dest, node);
+        self.exit(made, node);
+        self.end(Terminator::Goto(next), node);
+        self.enter(next);
+    }
+
+    /// The comparison that `cond` is, where it is one.
+    fn comparison(&self, cond: ExprId) -> Option<Comparison> {
+        let hir = self.hir;
+        match hir.exprs[cond] {
+            Expr::Binary { op, lhs, rhs } if op.is_comparison() => Some(Comparison {
+                op,
+                sides: [lhs, rhs],
+                by: Compared::Operator,
+            }),
+            Expr::Call {
+                callee,
+                generics,
+                args,
+            } => {
+                let LangOperator::Binary(op) = self.program.operator_of(callee)? else {
+                    return None;
+                };
+                let args = &hir.lists[args];
+                op.is_comparison().then(|| Comparison {
+                    op,
+                    sides: [args[0], args[1]],
+                    by: Compared::Lent { callee, generics },
+                })
+            }
+            _ => None,
+        }
+    }
+
+    /// A side of a comparison, `side` of the type `ty`, as the `&dyn Show` it is printed through:
+    /// its text, or one that says its type has none.
+    fn shown_side(&mut self, side: Operand, ty: TyId, by: Compared, node: NodeId) -> Operand {
+        let compared = match by {
+            Compared::Operator => ty,
+            Compared::Lent { .. } => self.program.pointee(ty),
+        };
+        // One of no size is shown as the reference to it is.
+        let (reference, of) = match by {
+            Compared::Lent { .. } if !self.program.is_unsized(compared) => (side, compared),
+            _ => (self.lent_copy(side, ty, node), ty),
+        };
+        let show = self.program.lang.get(LangItem::Show);
+        let show = show.expect("the library's `assert_failed_at` takes it");
+        let goal = TraitRef {
+            def: show,
+            args: self.program.args.intern(&[Arg::Ty(of)]),
+        };
+        let reference = if self.program.solve(goal, self.env.clone()).is_ok() {
+            reference
+        } else {
+            let text = format!("{}, which has no `Show`", self.program.ty_phrase(compared));
+            let text = Value::Str(self.program.symbols.intern(&text));
+            let text = Operand::Const(self.program.values.intern(text));
+            let text_ty = self.program.types.intern(TyKind::Str);
+            let text_ty = self.lent_ty(text_ty);
+            self.lent_copy(text, text_ty, node)
+        };
+        let shown_ty = self.program.types.intern(TyKind::Dyn(DynTy {
+            def: show,
+            args: Program::NO_ARGS,
+            threads: ThreadMarks::NONE,
+        }));
+        let reference_ty = self.lent_ty(shown_ty);
+        let shown = self.temp(reference_ty, node);
+        let erased = Rvalue::Erase {
+            operand: reference,
+            ty: shown_ty,
+        };
+        self.push(shown, erased, node);
+        Operand::Copy(shown)
+    }
+
+    /// A reference to a local of its own that holds `value`, of the type `ty`, which is copied.
+    fn lent_copy(&mut self, value: Operand, ty: TyId, node: NodeId) -> Operand {
+        let copy = self.temp(ty, node);
+        self.push(copy, Rvalue::Use(value), node);
+        let lent_ty = self.lent_ty(ty);
+        let lent = self.temp(lent_ty, node);
+        self.lend_to(lent, copy, node, node);
+        Operand::Copy(lent)
+    }
+
+    /// `&pointee`.
+    fn lent_ty(&mut self, pointee: TyId) -> TyId {
+        self.program.types.intern(TyKind::Ref {
+            mutability: Mutability::Shared,
+            pointee,
+        })
+    }
+
     /// Where `call` is, as a line a panic there prints starts with it.
     fn panic_place(&mut self, call: ExprId) -> Operand {
         let node = self.hir.nodes[call];
@@ -1439,12 +1603,6 @@ impl<'a> Lowerer<'a> {
             | Intrinsic::HeapAlloc
             | Intrinsic::HeapFree
             | Intrinsic::StartData
-            | Intrinsic::AssertEq
-            | Intrinsic::AssertNe
-            | Intrinsic::AssertLt
-            | Intrinsic::AssertLe
-            | Intrinsic::AssertGt
-            | Intrinsic::AssertGe
             | Intrinsic::PanicText => {
                 unreachable!("a call stays one")
             }
@@ -1460,10 +1618,7 @@ impl<'a> Lowerer<'a> {
                     unreachable!("the one constant that is a reference is a text's");
                 };
                 let pointee = self.program.types.intern(TyKind::Str);
-                let ty = self.program.types.intern(TyKind::Ref {
-                    mutability: Mutability::Shared,
-                    pointee,
-                });
+                let ty = self.lent_ty(pointee);
                 let place = self.temp(ty, node);
                 self.push(place, Rvalue::Use(operand), node);
                 place

@@ -8,7 +8,7 @@ use std.fmt.{Show, Writer}
 use std.marker.Copy
 use std.mem.replace
 use std.number.Parse
-use std.panic.{assert, assert_eq, panic}
+use std.panic.{assert, panic}
 use std.string.String
 use target.platform.Target
 
@@ -309,7 +309,7 @@ fn arguments(args: &[&Str], of: Kind) -> Result[Arguments, UsageError] {
 fn refused(heap: Heap, args: &[&Str], expected: &Str) {
     match parse(args) {
         Ok(_) => panic("${args[0]} is a command"),
-        Err(error) => assert_eq(String.from(heap, error.move()).as_str(), expected),
+        Err(error) => assert(String.from(heap, error.move()).as_str() == expected),
     }
 }
 
@@ -317,7 +317,7 @@ fn refused(heap: Heap, args: &[&Str], expected: &Str) {
 fn checks(args: &[&Str], expected: (package: &Str, target: Option[&Str], dump: Option[Dump])) {
     match parse(args) {
         Ok(.Check(package:, target:, dump:)) => {
-            assert_eq(package, expected.package)
+            assert(package == expected.package)
             assert(target == match expected.target {
                 Some(name) => Target.from_name(name),
                 None => None,
@@ -347,12 +347,12 @@ fn builds(
 ) {
     match parse(args) {
         Ok(.Build(package:, target:, output:, debug_info:)) => {
-            assert_eq(package, expected.package)
+            assert(package == expected.package)
             assert(target == match expected.target {
                 Some(name) => Target.from_name(name),
                 None => None,
             })
-            assert_eq(output, expected.output)
+            assert(output == expected.output)
             assert(debug_info == expected.debug_info)
         },
         _ => panic("a build is asked for"),
@@ -410,7 +410,7 @@ fn a_command_line_that_is_no_command_says_why(heap: Heap) {
 fn runs(args: &[&Str], expected: (package: &Str, args: &[&Str])) {
     match parse(args) {
         Ok(.Run(package:, args:)) => {
-            assert_eq(package, expected.package)
+            assert(package == expected.package)
             assert(args == expected.args)
         },
         _ => panic("a run is asked for"),
@@ -430,9 +430,9 @@ fn what_follows_two_dashes_is_the_programs() {
 fn tests(args: &[&Str], expected: (package: &Str, only: Option[&Str], jobs: Option[usize])) {
     match parse(args) {
         Ok(.Test(package:, only:, jobs:)) => {
-            assert_eq(package, expected.package)
-            assert_eq(only, expected.only)
-            assert_eq(jobs, expected.jobs)
+            assert(package == expected.package)
+            assert(only == expected.only)
+            assert(jobs == expected.jobs)
         },
         _ => panic("a run of tests is asked for"),
     }
@@ -452,14 +452,14 @@ fn a_run_of_tests_names_them_and_how_many_at_once() {
 fn a_package_is_formatted_or_held_to_be() {
     match parse(&["fmt"]) {
         Ok(.Format(package:, mode:)) => {
-            assert_eq(package, ".")
+            assert(package == ".")
             assert(mode == FormatMode.Write)
         },
         _ => panic("a format is asked for"),
     }
     match parse(&["fmt", "--check", "pong"]) {
         Ok(.Format(package:, mode:)) => {
-            assert_eq(package, "pong")
+            assert(package == "pong")
             assert(mode == FormatMode.Check)
         },
         _ => panic("a check of the format is asked for"),

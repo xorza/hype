@@ -1,5 +1,5 @@
 --- stderr
-src/main.hype:6:5: panic: greater
+src/main.hype:6:5: panic: assertion `left <= right` failed
   left:  4
   right: 3
 --- status 101

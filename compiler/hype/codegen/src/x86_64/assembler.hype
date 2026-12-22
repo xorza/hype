@@ -18,7 +18,7 @@ use sema.value.scalar.{CHAR_NUMBER, Scalar}
 use sema.value.un_op.UnOp
 use std.alloc.Heap
 use std.marker.Copy
-use std.panic.{assert, assert_le, panic}
+use std.panic.{assert, panic}
 use std.vec.Vec
 use syntax.number_type.{FloatType, IntType, NumberType, Signedness}
 use system.System
@@ -78,7 +78,7 @@ pub comptime INTEGERS: Array[Reg, 6] = [RDI, RSI, RDX, RCX, R8, R9]
 /// The register that passes the `nth` float of a call.
 fn float_argument(nth: usize) -> FpReg {
     let number = u8.from(nth)
-    assert_le(number, 15)
+    assert(number <= 15)
     FpReg(number:)
 }
 

@@ -14,7 +14,7 @@ use file.{File, count_of, next_multiple}
 use object.{Addresses, DatumKind, Function, Object}
 use std.alloc.Heap
 use std.marker.Copy
-use std.panic.assert_eq
+use std.panic.assert
 use std.vec.Vec
 use target.platform.Arch
 
@@ -294,7 +294,7 @@ pub fn link(heap: Heap, object: &Object, arch: Arch) -> Result[Vec[u8], LinkErro
     file.put_u16(sections.len())
     // The section of the sections' names is the last.
     file.put_u16(sections.len() - 1)
-    assert_eq(file.len(), HEADER_LEN)
+    assert(file.len() == HEADER_LEN)
 
     // The code's segment starts at the file's first byte, so the headers are in it.
     segment(&mut file, PT_LOAD, PF_R | PF_X, 0, BASE, text.end())
@@ -304,7 +304,7 @@ pub fn link(heap: Heap, object: &Object, arch: Arch) -> Result[Vec[u8], LinkErro
     }
     // A stack that is not executable.
     segment(&mut file, PT_GNU_STACK, PF_R | PF_W, 0, 0, 0)
-    assert_eq(file.len(), text.offset)
+    assert(file.len() == text.offset)
 
     file.put_bytes(code.as_slice())
     for data in &datas {

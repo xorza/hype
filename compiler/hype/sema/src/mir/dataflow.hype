@@ -14,7 +14,7 @@ use std.cmp.Eq
 use std.iter.Iterator
 use std.marker.Copy
 use std.mem.replace
-use std.panic.{assert, assert_lt, panic}
+use std.panic.{assert, panic}
 use std.vec.Vec
 use syntax.node.NodeId
 
@@ -330,7 +330,7 @@ impl Dataflow {
             // result to a whole local.
             .Write(..) => {
                 let run = &mir.blocks[at.block].statements
-                assert_lt(at.statement, run.end() - run.start())
+                assert(at.statement < run.end() - run.start())
                 mir.nodes[run.start() + at.statement]
             },
             .Drop(..) | .Deinit(..) => { panic("the end of a value is no use of it") },

@@ -21,7 +21,7 @@ use resolve.effect_uses.{UsesOf, used_effects}
 use resolve.reflection.reflected_ty
 use resolve.traits.{assoc_ty, trait_written}
 use std.iter.Iterator
-use std.panic.{assert, assert_ge, panic}
+use std.panic.{assert, panic}
 use std.vec.Vec
 use syntax.node.{Asyncness, Mutability, Node, NodeId, NodeList, Visibility}
 use syntax.number_literal.NumberLiteral
@@ -336,7 +336,7 @@ pub fn owner_ty(resolver: &mut Resolver, owner: Owner) -> Id[TyKind] {
             }
         },
         .ArrayTy => {
-            assert_ge(resolver.generic_scope.len(), 2)
+            assert(resolver.generic_scope.len() >= 2)
             match resolver.param_arg(0), resolver.param_arg(1) {
                 Ok(.Ty(elem)), Ok(.Value(len)) => { resolver.intern(TyKind.ArrayTy(elem:, len:)) },
                 _, _ => resolver.intern(TyKind.Error),

@@ -5,7 +5,7 @@ use program.{Limits, Program, RUN}
 use program.package.{Package, PackagePlace, Role}
 use source.source_file.SourceFile
 use std.alloc.Heap
-use std.panic.{assert_eq, panic}
+use std.panic.{assert, panic}
 use std.string.String
 use target.platform.Target
 
@@ -40,7 +40,7 @@ fn checks_within(heap: Heap, main: &Str, limits: Limits, expected: &Str) {
     let (program: mut program, package:) = empty_program(heap)
     program.add_module(package, &["main"], file(heap, "src/main.hype", main)).drop()
     program.check_into(limits)
-    assert_eq(rendered(&program).as_str(), expected)
+    assert(rendered(&program).as_str() == expected)
 }
 
 @test

@@ -4,7 +4,7 @@ use std.alloc.Heap
 use std.cmp.Eq
 use std.hash.Hash
 use std.marker.Copy
-use std.panic.{assert, assert_eq, panic}
+use std.panic.{assert, panic}
 use std.vec.Vec
 use token.TokenId
 
@@ -578,7 +578,7 @@ impl Node {
             comptime at = u8.from(position[Self](v.name))
             if kind == at {
                 let node = v(comptime for f in v.fields { f.name: read_field(&mut rest) })
-                assert_eq(rest.next, words.len())
+                assert(rest.next == words.len())
                 return node
             }
         }
@@ -641,7 +641,7 @@ fn a_node_is_read_back_as_it_was_written(heap: Heap) {
     for (node:, words: count) in &cases {
         mut words = Vec.new(heap)
         node.write(&mut words)
-        assert_eq(words.len(), *count)
+        assert(words.len() == *count)
         assert(Node.read(node.kind(), words.as_slice()) == *node)
     }
 }

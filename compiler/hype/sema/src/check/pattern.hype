@@ -36,7 +36,7 @@ use std.cmp.Eq
 use std.iter.Iterator
 use std.marker.Copy
 use std.mem.replace
-use std.panic.{assert, assert_eq, panic}
+use std.panic.{assert, panic}
 use std.path.name
 use std.vec.Vec
 use syntax.node.{Mutability, Node, NodeId, NodeList}
@@ -97,9 +97,9 @@ pub enum Constructor {
 pub fn push_pat(checker: &mut Checker, pat: Pat, ty: Id[TyKind], node: NodeId) -> Id[Pat] {
     let id = checker.pats.push(pat)
     let ty_row = checker.pat_tys.push(ty)
-    assert_eq(ty_row, id)
+    assert(ty_row == id)
     let node_row = checker.pat_nodes.push(node)
-    assert_eq(node_row, id)
+    assert(node_row == id)
     id
 }
 

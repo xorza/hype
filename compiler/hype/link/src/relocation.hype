@@ -3,7 +3,7 @@ use error.LinkError
 use object.{Datum, Function, Import}
 use std.cmp.Eq
 use std.marker.Copy
-use std.panic.{assert, assert_eq}
+use std.panic.assert
 
 /// A place in the code that holds an address the linker fills in.
 @derive(Copy, Eq)
@@ -76,22 +76,22 @@ impl RelocationKind {
         assert(self == RelocationKind.Rel32 || place % 4 == 0)
         Ok(match self {
             .Call26 => {
-                assert_eq(target % 4, 0)
-                assert_eq(instruction & 0x03ff_ffff, 0)
+                assert(target % 4 == 0)
+                assert(instruction & 0x03ff_ffff == 0)
                 instruction | distance(place / 4, target / 4, 26)?
             },
             .AdrPage21 => {
                 let pages = distance(place >> 12, target >> 12, 21)?
-                assert_eq(instruction & 0x60ff_ffe0, 0)
+                assert(instruction & 0x60ff_ffe0 == 0)
                 // The low two bits stand at bit 29, the other 19 at bit 5.
                 instruction | (pages & 3) << 29 | (pages >> 2) << 5
             },
             .AddLo12 => {
-                assert_eq(instruction & 0x003f_fc00, 0)
+                assert(instruction & 0x003f_fc00 == 0)
                 instruction | u32.from(target & 0xfff) << 10
             },
             .Rel32 => {
-                assert_eq(instruction, 0)
+                assert(instruction == 0)
                 distance(place + 4, target, 32)?
             },
         })
@@ -116,7 +116,7 @@ fn patches(
             Some(patched) => Ok(patched),
             None => Err(LinkError.TooLarge),
         }
-        assert_eq(kind.patch(instruction, place, *target), expected)
+        assert(kind.patch(instruction, place, *target) == expected)
     }
 }
 

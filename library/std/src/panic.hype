@@ -1,6 +1,5 @@
 //! How a program ends where it went wrong.
 
-use cmp.{Eq, Ord}
 use fmt.Show
 use text_buffer.show_buffered
 
@@ -9,75 +8,18 @@ use text_buffer.show_buffered
 @intrinsic
 pub fn panic(message: Fmt) -> Never
 
-/// Panics where it is called and `holds` is false, with `assertion failed`.
+/// Panics where it is called and `holds` is false. A comparison written in it, `assert(a == b)`, is
+/// printed with both its sides, and with the type of a side that has no `Show`.
 @intrinsic
 pub fn assert(holds: bool)
 
-/// Panics where it is called and the two values are not equal, and prints both.
-@intrinsic
-pub fn assert_eq[T: Eq + Show](left: T, right: T)
-
-/// Panics where it is called and the two values are equal, and prints the value.
-@intrinsic
-pub fn assert_ne[T: Eq + Show](left: T, right: T)
-
-/// Panics where it is called and the two values are not in the order `left < right`, and prints both.
-@intrinsic
-pub fn assert_lt[T: Ord + Show](left: T, right: T)
-
-/// Panics where it is called and the two values are not in the order `left <= right`, and prints both.
-@intrinsic
-pub fn assert_le[T: Ord + Show](left: T, right: T)
-
-/// Panics where it is called and the two values are not in the order `left > right`, and prints both.
-@intrinsic
-pub fn assert_gt[T: Ord + Show](left: T, right: T)
-
-/// Panics where it is called and the two values are not in the order `left >= right`, and prints both.
-@intrinsic
-pub fn assert_ge[T: Ord + Show](left: T, right: T)
-
-/// What a call of `assert_eq` runs: `place` as `panic_at` takes it.
-@lang(assert_eq_at)
-fn assert_eq_at[T: Eq + Show](place: &Str, left: T, right: T) {
-    if left != right {
-        panic_at(place, "not equal\n  left:  ${left}\n  right: ${right}")
-    }
-}
-
-@lang(assert_ne_at)
-fn assert_ne_at[T: Eq + Show](place: &Str, left: T, right: T) {
-    if left == right {
-        panic_at(place, "equal\n  both:  ${left}")
-    }
-}
-
-@lang(assert_lt_at)
-fn assert_lt_at[T: Ord + Show](place: &Str, left: T, right: T) {
-    if !(left < right) {
-        panic_at(place, "not less\n  left:  ${left}\n  right: ${right}")
-    }
-}
-
-@lang(assert_le_at)
-fn assert_le_at[T: Ord + Show](place: &Str, left: T, right: T) {
-    if !(left <= right) {
-        panic_at(place, "greater\n  left:  ${left}\n  right: ${right}")
-    }
-}
-
-@lang(assert_gt_at)
-fn assert_gt_at[T: Ord + Show](place: &Str, left: T, right: T) {
-    if !(left > right) {
-        panic_at(place, "not greater\n  left:  ${left}\n  right: ${right}")
-    }
-}
-
-@lang(assert_ge_at)
-fn assert_ge_at[T: Ord + Show](place: &Str, left: T, right: T) {
-    if !(left >= right) {
-        panic_at(place, "less\n  left:  ${left}\n  right: ${right}")
-    }
+/// What an `assert` of a comparison runs where it does not hold: `place` as `panic_at` takes it.
+@lang(assert_failed_at)
+fn assert_failed_at(place: &Str, comparison: &Str, left: &dyn Show, right: &dyn Show) -> Never {
+    panic_at(
+        place,
+        "assertion `left ${comparison} right` failed\n  left:  ${left}\n  right: ${right}",
+    )
 }
 
 /// What a call of `panic` runs: `place` says where it is, as far as the message.

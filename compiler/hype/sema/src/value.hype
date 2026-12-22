@@ -12,7 +12,7 @@ use std.hash.Hash
 use std.iter.Iterator
 use std.marker.Copy
 use std.number.Parse
-use std.panic.{assert, assert_eq, panic}
+use std.panic.{assert, panic}
 use std.string.String
 use syntax.number_type.{FloatType, IntType}
 use value.int
@@ -172,7 +172,7 @@ fn float_shows(heap: Heap, ty: FloatType, decimal: &Str, is_negative: bool, expe
 fn shows(heap: Heap, value: Value, is_typed: bool, expected: &Str) {
     let texts = StrInterner.new(heap)
     let shown = String.from(heap, ValueText(value:, texts: &texts, is_typed:))
-    assert_eq(shown.as_str(), expected)
+    assert(shown.as_str() == expected)
 }
 
 @test
@@ -238,7 +238,7 @@ fn the_other_values_print_as_written(heap: Heap) {
     mut texts = StrInterner.new(heap)
     let text = Value.Text(texts.intern("a\"b\\ \n\t\0é' $5 \${x}\u{7f}"))
     let shown = String.from(heap, ValueText(value: text, texts: &texts, is_typed: true))
-    assert_eq(shown.as_str(), "\"a\\\"b\\\\ \\n\\t\\0é' $5 \\\${x}\\u{7f}\"")
+    assert(shown.as_str() == "\"a\\\"b\\\\ \\n\\t\\0é' $5 \\\${x}\\u{7f}\"")
 }
 
 @test

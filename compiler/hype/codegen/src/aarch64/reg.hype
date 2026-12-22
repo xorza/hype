@@ -3,7 +3,7 @@
 //! told apart here and checked there.
 
 use reg.{FpReg, Reg}
-use std.panic.{assert, assert_le}
+use std.panic.assert
 
 /// The first argument and the result.
 pub comptime X0: Reg = Reg(number: 0)
@@ -78,6 +78,6 @@ pub fn or_sp(reg: Reg) -> u64 {
 
 /// The number of `v0` to `v31`.
 pub fn fp(reg: FpReg) -> u64 {
-    assert_le(reg.number, 31)
+    assert(reg.number <= 31)
     u64.from(reg.number)
 }

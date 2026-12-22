@@ -6,7 +6,7 @@ use hash.{Hash, Hasher}
 use iter.{IntoIterator, Iterator}
 use marker.Copy
 use mem.replace
-use panic.{assert_lt, panic}
+use panic.{assert, panic}
 use slice
 use string.String
 use vec.Vec
@@ -67,7 +67,7 @@ impl[K: Hash + Eq, V, A: Alloc + Copy] Map[K, V, A] {
         }
         let nth = self.entries.len()
         // The number and one more take 32 bits.
-        assert_lt(nth, 0xffff_fffe)
+        assert(nth < 0xffff_fffe)
         self.entries.push(Some(Entry(key: key.move(), value: value.move())))
         self.len += 1
         put(self.places.as_mut_slice(), hash, nth)

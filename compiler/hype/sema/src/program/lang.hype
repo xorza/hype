@@ -10,7 +10,7 @@ use std.cmp.Eq
 use std.fmt.{Show, Writer}
 use std.iter.Iterator
 use std.marker.Copy
-use std.panic.{assert, assert_eq, panic}
+use std.panic.{assert, panic}
 use std.vec.Vec
 use syntax.ast.Ast
 use syntax.node.{Node, NodeId}
@@ -71,12 +71,7 @@ pub enum LangItem {
     ShowPiece,
     PanicAt,
     MainFailed,
-    AssertEqAt,
-    AssertNeAt,
-    AssertLtAt,
-    AssertLeAt,
-    AssertGtAt,
-    AssertGeAt,
+    AssertFailedAt,
     IsTest,
     NoTest,
     Parse,
@@ -85,7 +80,7 @@ pub enum LangItem {
 }
 
 /// Each item, in the order declared.
-pub comptime LANG_ITEMS: Array[LangItem, 61] = [
+pub comptime LANG_ITEMS: Array[LangItem, 56] = [
     LangItem.OptionTy,
     LangItem.ResultTy,
     LangItem.Copy,
@@ -136,12 +131,7 @@ pub comptime LANG_ITEMS: Array[LangItem, 61] = [
     LangItem.ShowPiece,
     LangItem.PanicAt,
     LangItem.MainFailed,
-    LangItem.AssertEqAt,
-    LangItem.AssertNeAt,
-    LangItem.AssertLtAt,
-    LangItem.AssertLeAt,
-    LangItem.AssertGtAt,
-    LangItem.AssertGeAt,
+    LangItem.AssertFailedAt,
     LangItem.IsTest,
     LangItem.NoTest,
     LangItem.Parse,
@@ -149,17 +139,9 @@ pub comptime LANG_ITEMS: Array[LangItem, 61] = [
     LangItem.ParseNumber,
 ]
 
-/// The functions a call of `panic` and of what compares two values runs: a panic in one is where
-/// the program calls it.
-pub comptime PLACED: Array[LangItem, 7] = [
-    LangItem.PanicAt,
-    LangItem.AssertEqAt,
-    LangItem.AssertNeAt,
-    LangItem.AssertLtAt,
-    LangItem.AssertLeAt,
-    LangItem.AssertGtAt,
-    LangItem.AssertGeAt,
-]
+/// The functions a call of `panic` and of `assert` runs: a panic in one is where the program calls
+/// it.
+pub comptime PLACED: Array[LangItem, 2] = [LangItem.PanicAt, LangItem.AssertFailedAt]
 
 impl LangItem {
     /// Which of the two traits of threads it is.
@@ -281,24 +263,24 @@ pub fn is_name(ast: &Ast, text: &Str, node: NodeId, name: &Str) -> bool {
 fn a_piece_stands_where_its_variant_does(heap: Heap) {
     let shapes = LangShapes.new(heap)
     let variants = shapes.variants(LangItem.Piece)
-    assert_eq(variants.len(), 10)
-    assert_eq(shapes.text(variants[PieceKind.Text.variant_index()].name), "Text")
-    assert_eq(shapes.text(variants[PieceKind.Hex.variant_index()].name), "Hex")
-    assert_eq(shapes.text(variants[PieceKind.Fixed.variant_index()].name), "Fixed")
-    assert_eq(shapes.text(variants[PieceKind.Value.variant_index()].name), "Value")
-    assert_eq(PieceKind.F32.number(&shapes), Some(NumberType.Float(FloatType.F32)))
+    assert(variants.len() == 10)
+    assert(shapes.text(variants[PieceKind.Text.variant_index()].name) == "Text")
+    assert(shapes.text(variants[PieceKind.Hex.variant_index()].name) == "Hex")
+    assert(shapes.text(variants[PieceKind.Fixed.variant_index()].name) == "Fixed")
+    assert(shapes.text(variants[PieceKind.Value.variant_index()].name) == "Value")
+    assert(PieceKind.F32.number(&shapes) == Some(NumberType.Float(FloatType.F32)))
     assert(PieceKind.Text.number(&shapes).is_none())
 }
 
 @test
 fn each_lang_item_is_declared_once(heap: Heap) {
     for nth in 0..LANG_ITEMS.len() {
-        assert_eq(LANG_ITEMS[nth].variant_index(), nth)
+        assert(LANG_ITEMS[nth].variant_index() == nth)
     }
     mut items = LangItems.new(heap)
     assert(items.get(LangItem.Copy).is_none())
     items.set(LangItem.Copy, Id.new(7))
-    assert_eq(items.get(LangItem.Copy), Some(Id.new(7)))
+    assert(items.get(LangItem.Copy) == Some(Id.new(7)))
     assert(items.item_of(Id.new(7)) == Some(LangItem.Copy))
     assert(items.item_of(Id.new(8)).is_none())
 }

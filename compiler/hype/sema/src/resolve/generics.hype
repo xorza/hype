@@ -14,7 +14,7 @@ use resolve.{Defaults, Resolver}
 use resolve.lang.is_lang
 use resolve.markers.refuse_marker
 use resolve.signatures.is_marker
-use std.panic.{assert_eq, panic}
+use std.panic.{assert, panic}
 use std.string.String
 use syntax.node.{NO_NODES, Node, NodeId, NodeList}
 use syntax.number_type.IntType
@@ -38,7 +38,7 @@ pub fn generics(resolver: &mut Resolver) {
         }
         let run = Run.new(start, resolver.program.generic_params.len())
         let row = resolver.program.impl_generics.push(run)
-        assert_eq(row, block)
+        assert(row == block)
     }
     for def in resolver.program.defs.ids() {
         let Def(module:, node:, parent:, ..) = resolver.program.defs[def]
@@ -104,7 +104,7 @@ pub fn generics(resolver: &mut Resolver) {
         }
         let run = Run.new(start, resolver.program.generic_params.len())
         let row = resolver.program.generics.push(run)
-        assert_eq(row, def)
+        assert(row == def)
     }
     for block in resolver.program.impls.ids() {
         match resolver.program.impls[block].of {

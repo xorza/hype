@@ -1,7 +1,7 @@
 //! SHA-256, as [FIPS 180-4](https://csrc.nist.gov/pubs/fips/180-4/upd1/final) states it.
 
 use std.alloc.Heap
-use std.panic.assert_eq
+use std.panic.assert
 use std.string.String
 use std.vec.Vec
 
@@ -140,7 +140,7 @@ fn a_message_hashes_to_its_published_digest(heap: Heap) {
         ),
     ]
     for (text:, hash:) in &texts {
-        assert_eq(hex(heap, text.as_bytes()).as_str(), *hash)
+        assert(hex(heap, text.as_bytes()).as_str() == *hash)
     }
     let runs = [
         (count: 55_usize, hash: "9f4390f8d30c2dd92ec9f095b65e2b9ae9b0a925a5258e241c9f1e910f734318"),
@@ -149,6 +149,6 @@ fn a_message_hashes_to_its_published_digest(heap: Heap) {
     ]
     for (count:, hash:) in &runs {
         let message = Vec.filled(heap, *count, 0x61_u8)
-        assert_eq(hex(heap, message.as_slice()).as_str(), *hash)
+        assert(hex(heap, message.as_slice()).as_str() == *hash)
     }
 }

@@ -112,12 +112,12 @@ impl Resolver<'_> {
                         let params = [LangTy::Ref(Mutability::Shared, &SHOWN)];
                         self.is_plain_fn(def, signature, &params, LangTy::Unit)
                     }
-                    LangItem::AssertEqAt
-                    | LangItem::AssertNeAt
-                    | LangItem::AssertLtAt
-                    | LangItem::AssertLeAt
-                    | LangItem::AssertGtAt
-                    | LangItem::AssertGeAt => self.is_assert_at(item, def, signature),
+                    LangItem::AssertFailedAt => {
+                        const TEXT: LangTy = LangTy::Ref(Mutability::Shared, &LangTy::Str);
+                        const SHOWN: LangTy = LangTy::Dyn(LangItem::Show);
+                        const SIDE: LangTy = LangTy::Ref(Mutability::Shared, &SHOWN);
+                        self.is_plain_fn(def, signature, &[TEXT, TEXT, SIDE, SIDE], LangTy::Never)
+                    }
                     LangItem::IsTest => {
                         let params = [LangTy::Ref(Mutability::Shared, &LangTy::Str)];
                         self.is_plain_fn(def, signature, &params, LangTy::Bool)
@@ -308,20 +308,6 @@ impl Resolver<'_> {
             && signature.safety == Safety::Safe
             && is_of_box
             && lent(signature.ret).is_some_and(|ty| is_param(ty, 0) && program.is_unsized(ty))
-    }
-
-    /// Whether `def`, of `signature`, is a safe function of one type that takes a text and two
-    /// values of the type, and returns nothing. What it asks of the type is asked of whoever
-    /// calls `assert_eq` or one like it, whose declaration is held to that.
-    fn is_assert_at(&self, item: LangItem, def: DefId, signature: Signature) -> bool {
-        let program = &*self.program;
-        let is = |ty, shape| program.is_lang_ty(item, ty, shape);
-        let text = LangTy::Ref(Mutability::Shared, &LangTy::Str);
-        program.generics[def].len() == 1
-            && signature.safety == Safety::Safe
-            && matches!(program.ty_lists[signature.params], [place, left, right]
-                if is(place, text) && is(left, LangTy::Param(0)) && right == left)
-            && is(signature.ret, LangTy::Unit)
     }
 
     /// Whether `def`, of `signature`, is a safe function of one type that takes a text and

@@ -6,7 +6,7 @@ use std.alloc.Heap
 use std.cmp.Eq
 use std.iter.Iterator
 use std.marker.Copy
-use std.panic.{assert, assert_eq, panic}
+use std.panic.{assert, panic}
 use std.string.String
 use token.TokenKind
 
@@ -26,7 +26,7 @@ impl NumberLiteral {
     /// lexer reported, which has no value.
     pub fn read(text: &Str) -> Option[NumberLiteral] {
         let number = Number.scan(text, 0)
-        assert_eq(number.end, text.len())
+        assert(number.end == text.len())
         if number.error.is_some() {
             return None
         }
@@ -82,8 +82,8 @@ fn read(text: &Str) -> NumberLiteral {
 fn holds(text: &Str, value: Option[u64], suffix: Option[NumberType]) {
     let literal = read(text)
     assert(!literal.has_point_or_exponent)
-    assert_eq(literal.int_value(), value)
-    assert_eq(literal.suffix, suffix)
+    assert(literal.int_value() == value)
+    assert(literal.suffix == suffix)
 }
 
 @test
@@ -109,16 +109,16 @@ fn an_integer_has_its_value_and_its_suffix() {
 
 @test
 fn a_float_keeps_its_digits_without_underscores(heap: Heap) {
-    assert_eq(read("1.5").decimal(heap).as_str(), "1.5")
-    assert_eq(read("1_0.2_5e1_0").decimal(heap).as_str(), "10.25e10")
-    assert_eq(read("1E+9").decimal(heap).as_str(), "1E+9")
+    assert(read("1.5").decimal(heap).as_str() == "1.5")
+    assert(read("1_0.2_5e1_0").decimal(heap).as_str() == "10.25e10")
+    assert(read("1E+9").decimal(heap).as_str() == "1E+9")
     let small = read("2.5e-3_f32")
-    assert_eq(small.decimal(heap).as_str(), "2.5e-3")
+    assert(small.decimal(heap).as_str() == "2.5e-3")
     assert(small.has_point_or_exponent)
-    assert_eq(small.suffix, Some(NumberType.Float(FloatType.F32)))
+    assert(small.suffix == Some(NumberType.Float(FloatType.F32)))
     // An integer's form with a float's type.
     let whole = read("5_f32")
-    assert_eq(whole.decimal(heap).as_str(), "5")
+    assert(whole.decimal(heap).as_str() == "5")
     assert(!whole.has_point_or_exponent)
 }
 

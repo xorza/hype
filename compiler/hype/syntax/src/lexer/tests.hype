@@ -5,7 +5,7 @@ use source.span.Span
 use std.alloc.Heap
 use std.cmp.Eq
 use std.fmt.Show
-use std.panic.{assert, assert_eq, panic}
+use std.panic.{assert, panic}
 use std.string.String
 use std.vec.Vec
 use token.{TokenId, TokenKind}
@@ -30,13 +30,13 @@ fn lexes_with(heap: Heap, text: &Str, expected: &[&Str], wrong: &[SyntaxError]) 
     for line in expected {
         wanted.append("${line}\n")
     }
-    assert_eq(found.as_str(), wanted.as_str())
-    assert_eq(tokens.kind_at(last), TokenKind.Eof)
-    assert_eq(tokens.get(TokenId.new(last)).start, text.len())
+    assert(found.as_str() == wanted.as_str())
+    assert(tokens.kind_at(last) == TokenKind.Eof)
+    assert(tokens.get(TokenId.new(last)).start == text.len())
 
-    assert_eq(errors.len(), wrong.len())
+    assert(errors.len() == wrong.len())
     for at in 0..wrong.len() {
-        assert_eq(errors[at], wrong[at])
+        assert(errors[at] == wrong[at])
     }
 }
 
@@ -50,7 +50,7 @@ fn has_kinds(heap: Heap, text: &Str, expected: &Str) {
         }
         found.append("${tokens.kind_at(at)}")
     }
-    assert_eq(found.as_str(), expected)
+    assert(found.as_str() == expected)
 }
 
 /// The tokens of a text with nothing wrong.
@@ -270,9 +270,9 @@ fn a_line_end_closes_a_statement_after_a_token_that_can_end_one(heap: Heap) {
     ]
     for ender in &enders {
         let tokens = lex_right(heap, String.from(heap, "${ender}\nx").as_str())
-        assert_eq(count_newlines(&tokens), 1)
+        assert(count_newlines(&tokens) == 1)
         // Before the `x` and the `Eof`.
-        assert_eq(tokens.kind_at(tokens.count() - 3), TokenKind.Newline)
+        assert(tokens.kind_at(tokens.count() - 3) == TokenKind.Newline)
     }
 
     let openers = [
@@ -312,7 +312,7 @@ fn a_line_end_closes_a_statement_after_a_token_that_can_end_one(heap: Heap) {
     ]
     for opener in &openers {
         let tokens = lex_right(heap, String.from(heap, "${opener}\nx").as_str())
-        assert_eq(count_newlines(&tokens), 0)
+        assert(count_newlines(&tokens) == 0)
     }
 }
 
@@ -351,9 +351,9 @@ fn a_line_that_starts_with_a_dot_a_closing_bracket_or_uses_continues(heap: Heap)
 /// Holds `text` to tokens that start at `expected`, `Eof` among them.
 fn starts_at(heap: Heap, text: &Str, expected: &[usize]) {
     let tokens = lex_right(heap, text)
-    assert_eq(tokens.count(), expected.len())
+    assert(tokens.count() == expected.len())
     for at in 0..expected.len() {
-        assert_eq(tokens.get(TokenId.new(at)).start, expected[at])
+        assert(tokens.get(TokenId.new(at)).start == expected[at])
     }
 }
 

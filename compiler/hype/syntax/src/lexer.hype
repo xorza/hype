@@ -11,7 +11,7 @@ use std.alloc.Heap
 use std.cmp.Eq
 use std.iter.Iterator
 use std.marker.Copy
-use std.panic.{assert_eq, assert_gt, panic}
+use std.panic.{assert, panic}
 use std.vec.Vec
 use token.{Token, TokenKind}
 use tokens.Tokens
@@ -95,7 +95,7 @@ impl Lexer {
                 continue
             }
             let kind = lexer.token()
-            assert_gt(lexer.pos, start)
+            assert(lexer.pos > start)
             tokens.push(kind, start)
         }
     }
@@ -122,7 +122,7 @@ impl Lexer {
             _ => Mode.Code,
         }
         mut lexer = Lexer(text:, pos: start, mode:, errors: None)
-        assert_eq(lexer.token(), token.kind)
+        assert(lexer.token() == token.kind)
         lexer.pos
     }
 

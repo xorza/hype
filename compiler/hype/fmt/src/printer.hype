@@ -4,7 +4,7 @@ use source.width.cells
 use std.alloc.Heap
 use std.cmp.Eq
 use std.marker.Copy
-use std.panic.{assert, assert_eq}
+use std.panic.assert
 use std.string.String
 use std.vec.Vec
 
@@ -70,7 +70,7 @@ pub fn print(heap: Heap, text: &Str, layout: &Layout) -> String {
         printer.op(at)
     }
     assert(printer.modes.is_empty())
-    assert_eq(printer.indent, 0)
+    assert(printer.indent == 0)
     if !printer.out.is_empty() {
         printer.out.append("\n")
     }

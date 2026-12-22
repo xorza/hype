@@ -7,7 +7,7 @@ use source.span.Span
 use std.cmp.Eq
 use std.fmt.Show
 use std.marker.Copy
-use std.panic.{assert, assert_eq}
+use std.panic.assert
 use token.TokenKind
 
 /// One number literal as the lexer finds it: where it ends and whether it is well formed. Its
@@ -197,8 +197,8 @@ fn every_well_formed_number() {
 
 fn scans(text: &Str, kind: TokenKind, end: usize) {
     let number = Number.scan(text, 0)
-    assert_eq(number.kind, kind)
-    assert_eq(number.end, end)
+    assert(number.kind == kind)
+    assert(number.end == end)
     assert(number.error.is_none())
 }
 
@@ -402,10 +402,10 @@ fn the_first_thing_wrong_with_a_number() {
     ]
     for (text:, kind:, error:, start:, end:) in &cases {
         let number = Number.scan(*text, 0)
-        assert_eq(number.kind, *kind)
+        assert(number.kind == *kind)
         // Every one takes the whole text as its token.
-        assert_eq(number.end, text.len())
-        assert_eq(number.error, Some(SyntaxError(kind: *error, at: Span(start: *start, end: *end))))
+        assert(number.end == text.len())
+        assert(number.error == Some(SyntaxError(kind: *error, at: Span(start: *start, end: *end))))
     }
 }
 
@@ -413,11 +413,11 @@ fn the_first_thing_wrong_with_a_number() {
 fn a_number_is_scanned_from_its_own_start() {
     // "a + 5_u8;": the number is bytes 4..8.
     let number = Number.scan("a + 5_u8;", 4)
-    assert_eq(number.kind, TokenKind.Int)
-    assert_eq(number.end, 8)
+    assert(number.kind == TokenKind.Int)
+    assert(number.end == 8)
     assert(number.error.is_none())
     // An error's place counts from the text's start, not the number's.
     let wrong = Number.scan("a + 5u8", 4)
     let at = Span(start: 5, end: 7)
-    assert_eq(wrong.error, Some(SyntaxError(kind: SyntaxErrorKind.SuffixWithoutUnderscore, at:)))
+    assert(wrong.error == Some(SyntaxError(kind: SyntaxErrorKind.SuffixWithoutUnderscore, at:)))
 }

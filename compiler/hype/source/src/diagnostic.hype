@@ -8,7 +8,7 @@ use std.alloc.Heap
 use std.cmp.{Eq, Ord, Ordering}
 use std.iter.Iterator
 use std.marker.Copy
-use std.panic.assert_eq
+use std.panic.assert
 use std.string.String
 use std.vec.Vec
 use width
@@ -223,7 +223,7 @@ fn renders(heap: Heap, text: &Str, start: usize, end: usize, expected: &Str) {
     )
     mut out = String.new(heap)
     diagnostic.render(&files, &mut out)
-    assert_eq(out.as_str(), expected)
+    assert(out.as_str() == expected)
 }
 
 @test
@@ -287,8 +287,8 @@ fn a_note_follows_with_a_place_or_without(heap: Heap) {
     )
     mut out = String.new(heap)
     diagnostic.render(&files, &mut out)
-    assert_eq(
-        out.as_str(),
-        "a.hype: warning: one    two\u{fffd}\na.hype:2:1: note: here\ncd\n^^\nnote: a remark\n",
+    assert(
+        out.as_str() ==
+            "a.hype: warning: one    two\u{fffd}\na.hype:2:1: note: here\ncd\n^^\nnote: a remark\n",
     )
 }

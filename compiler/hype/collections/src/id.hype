@@ -5,7 +5,7 @@ use std.fmt.{Show, Writer}
 use std.hash.{Hash, Hasher}
 use std.iter.{IntoIterator, Iterator}
 use std.marker.Copy
-use std.panic.{assert, assert_eq, assert_le, assert_lt}
+use std.panic.assert
 
 /// The index of one `T` in the table that holds it.
 pub struct Id[@unsized T] { index: u32 }
@@ -13,7 +13,7 @@ pub struct Id[@unsized T] { index: u32 }
 impl[@unsized T] Id[T] {
     pub fn new(index: usize) -> Id[T] {
         // The last one is none's, where an id may be missing.
-        assert_lt(index, 0xffff_ffff)
+        assert(index < 0xffff_ffff)
         Id(index: u32.from(index))
     }
 
@@ -57,7 +57,7 @@ pub comptime NO_RUN = Run(start: 0, end: 0)
 
 impl Run {
     pub fn new(start: usize, end: usize) -> Run {
-        assert_le(start, end)
+        assert(start <= end)
         Run(start: u32.from(start), end: u32.from(end))
     }
 
@@ -114,10 +114,10 @@ pub fn items_of[T](items: &[T], run: Run) -> &[T] {
 fn a_run_is_its_indexes_in_turn() {
     let run = Run.new(2, 4)
     mut indexes = run.into_iter()
-    assert_eq(indexes.next(), Some(2))
-    assert_eq(indexes.next(), Some(3))
-    assert_eq(indexes.next(), None)
-    assert_eq(run.len(), 2)
+    assert(indexes.next() == Some(2))
+    assert(indexes.next() == Some(3))
+    assert(indexes.next() == None)
+    assert(run.len() == 2)
     assert(!run.contains(1) && run.contains(2) && run.contains(3) && !run.contains(4))
     let items = [5_i32, 6, 7, 8]
     assert(items_of(&items, run) == &items[2..4])

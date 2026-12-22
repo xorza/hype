@@ -17,17 +17,17 @@ unsafe = true
 dependencies = (std: (path: "../library/std"), lib: (path: "../lib"))
 //- main
 use lib.number.one
-use std.panic.assert_eq
+use std.panic.assert
 
 @test
 fn counts() {
     mut n = 0_u64
     while n < 20000000 { n += 1 }
-    assert_eq(n, 20000000)
+    assert(n == 20000000)
 }
 
 @test
-fn is_not_equal() { assert_eq(one() + 1, 3) }
+fn is_not_equal() { assert(one() + 1 == 3) }
 
 @test
 fn overflows() {
@@ -87,7 +87,7 @@ fn the_tests_of_a_package_are_run_and_reported_in_their_order() {
     let expected = "\
 test main.counts ... ok
 test main.is_not_equal ... failed
-    src/main.hype:12:21: panic: not equal
+    src/main.hype:12:21: panic: assertion `left == right` failed
       left:  2
       right: 3
 test main.overflows ... failed
@@ -124,7 +124,7 @@ test world.map.prints_and_fails ... failed
         Run {
             status: Some(101),
             stdout: String::new(),
-            stderr: String::from("src/main.hype:12:21: panic: not equal\n  left:  2\n  right: 3\n"),
+            stderr: String::from("src/main.hype:12:21: panic: assertion `left == right` failed\n  left:  2\n  right: 3\n"),
         }
     );
     let several = "error: an executable of tests takes one argument, the name of a test\n";
