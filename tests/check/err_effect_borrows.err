@@ -1,0 +1,81 @@
+src/main.hype:29:36: error: the result refers to `self`, and an operation's result depends on its other reference parameters alone
+    fn view(self: &Self) -> &i64 { &self.last }
+                                   ^^^^^^^^^^
+src/main.hype:39:5: error: a reference from `Fs` is stored in what `rule` reaches, which no signature can show: the function returns a new value instead
+    rule.check = || Fs.read()
+    ^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:39:18: error: `|| Fs.read()` ends while a reference to it is still used
+    rule.check = || Fs.read()
+                 ^^^^^^^^^^^^
+src/main.hype:39:5: note: a value in no place ends with its statement
+    rule.check = || Fs.read()
+    ^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:43:15: error: `Disk(at: 0)` ends while a reference to it is still used
+    with Fs = Disk(at: 0) { rule.check = get }
+              ^^^^^^^^^^^
+src/main.hype:43:46: note: it ends here
+    with Fs = Disk(at: 0) { rule.check = get }
+                                             ^
+src/main.hype:43:42: error: `get` ends while a reference to it is still used
+    with Fs = Disk(at: 0) { rule.check = get }
+                                         ^^^
+src/main.hype:43:29: note: a value in no place ends with its statement
+    with Fs = Disk(at: 0) { rule.check = get }
+                            ^^^^^^^^^^^^^^^^
+src/main.hype:55:5: error: what is passed here uses `Out`, and an operation of `Out` changes its implementation as it runs
+    Out.each(|| {
+    ^^^^^^^^^^^^^
+src/main.hype:61:5: error: what is passed here uses `Fs`, and an operation of `Fs` changes its implementation as it runs
+    Fs.with_each(get)
+    ^^^^^^^^^^^^^^^^^
+src/main.hype:62:28: error: `|| Fs.read()` ends while a reference to it is still used
+    let rule = Rule(check: || Fs.read())
+                           ^^^^^^^^^^^^
+src/main.hype:62:5: note: a value in no place ends with its statement
+    let rule = Rule(check: || Fs.read())
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:67:28: error: `|| Fs.read()` ends while a reference to it is still used
+    let rule = Rule(check: || Fs.read())
+                           ^^^^^^^^^^^^
+src/main.hype:67:5: note: a value in no place ends with its statement
+    let rule = Rule(check: || Fs.read())
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:68:5: error: what is passed here uses `Fs`, and an operation of `Fs` changes its implementation as it runs
+    Fs.with_each(rule.check)
+    ^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:73:5: error: what `f` holds may be a closure that uses `Out`, and an operation of `Out` changes its implementation as it runs
+    Out.each(f)
+    ^^^^^^^^^^^
+src/main.hype:74:5: error: what `of` holds may be a closure that uses `Out`, and an operation of `Out` changes its implementation as it runs
+    Out.show(of)
+    ^^^^^^^^^^^^
+src/main.hype:78:9: error: what `f` holds may be a closure that uses `Out`, and an operation of `Out` changes its implementation as it runs
+        Out.each(f)
+        ^^^^^^^^^^^
+src/main.hype:84:5: error: a value of a type parameter may be a closure that uses `Out`, and an operation of `Out` changes its implementation as it runs
+    Out.show(&x)
+    ^^^^^^^^^^^^
+src/main.hype:85:5: error: what `y` holds may be a closure that uses `Out`, and an operation of `Out` changes its implementation as it runs
+    Out.show(y)
+    ^^^^^^^^^^^
+src/main.hype:104:26: error: `|| 1` ends while a reference to it is still used
+    with Fs = Wrapped(f: || 1) { let n = Fs.read() }
+                         ^^^^
+src/main.hype:104:15: note: a value in no place ends with its statement
+    with Fs = Wrapped(f: || 1) { let n = Fs.read() }
+              ^^^^^^^^^^^^^^^^
+src/main.hype:105:15: error: this holds a closure that uses an effect, and an implementation of `Fs` uses none
+    with Fs = Wrapped(f: get) { let n = Fs.read() }
+              ^^^^^^^^^^^^^^^
+src/main.hype:105:26: error: `get` ends while a reference to it is still used
+    with Fs = Wrapped(f: get) { let n = Fs.read() }
+                         ^^^
+src/main.hype:105:15: note: a value in no place ends with its statement
+    with Fs = Wrapped(f: get) { let n = Fs.read() }
+              ^^^^^^^^^^^^^^^
+src/main.hype:106:15: error: what `f` holds may be a closure that uses an effect, and an implementation of `Fs` uses none
+    with Fs = Wrapped(f: f) { let n = Fs.read() }
+              ^^^^^^^^^^^^^
+src/main.hype:107:15: error: a value of a type parameter may be a closure that uses an effect, and an implementation of `Fs` uses none
+    with Fs = Held(x: x.move()) { let n = Fs.read() }
+              ^^^^^^^^^^^^^^^^^

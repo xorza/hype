@@ -1,0 +1,171 @@
+src/main.hype:22:5: error: `total` does not declare `Fs`, which `load` uses
+    load("a.toml")
+    ^^^^^^^^^^^^^^
+src/main.hype:27:5: error: `copy` does not declare `Out`, which `Out.put` uses
+    Out.put(Fs.read())
+    ^^^^^^^^^^^^^^^^^^
+src/main.hype:33:6: error: the impl lacks `sum`, which the effect declares
+impl Out for Half {
+     ^^^
+src/main.hype:7:8: note: declared here
+    fn sum(self: &Self) -> i64
+       ^^^
+src/main.hype:40:42: error: an operation of an effect declares no effect
+    fn put(self: &mut Self, x: i64) uses impl Fs {}
+                                         ^^^^^^^
+src/main.hype:41:34: error: `<Uses as Out>.sum` does not declare `Fs`, which `Fs.read` uses
+    fn sum(self: &Self) -> i64 { Fs.read() }
+                                 ^^^^^^^^^
+src/main.hype:47:8: error: `read` is not of the shape its effect declares, with the impl's arguments put in
+    fn read(self: &mut Self) -> i32 { 0 }
+       ^^^^
+src/main.hype:3:16: note: declared here
+effect Fs { fn read(self: &mut Self) -> i64 }
+               ^^^^
+src/main.hype:48:8: error: `write` is no item of the effect
+    fn write(self: &mut Self) {}
+       ^^^^^
+src/main.hype:3:8: note: the effect is declared here
+effect Fs { fn read(self: &mut Self) -> i64 }
+       ^^
+src/main.hype:52:21: error: expected a type
+struct Field { out: Out }
+                    ^^^
+src/main.hype:54:20: error: expected a trait
+fn value(out: &dyn Out) {}
+                   ^^^
+src/main.hype:56:13: error: expected a trait
+fn bound[T: Out](x: &T) {}
+            ^^^
+src/main.hype:58:9: error: expected a trait
+@derive(Out)
+        ^^^
+src/main.hype:63:26: error: expected an effect
+fn no_effect() uses impl Trait {}
+                         ^^^^^
+src/main.hype:65:23: error: `Missing` is not declared
+fn unknown() uses dyn Missing {}
+                      ^^^^^^^
+src/main.hype:67:37: error: `Quiet` has no method `read`
+fn method(q: &mut Quiet) -> i64 { q.read() }
+                                    ^^^^
+src/main.hype:70:16: error: an effect is used as an `impl`, the function compiled for each implementation, or as a `dyn`, through a table: write one of the two
+fn bare() uses Out {}
+               ^^^
+src/main.hype:72:24: error: the effect of a `fn` type is a `dyn`, as its code is reached through a table
+fn of_fn(f: &fn() uses impl Out) {}
+                       ^^^^^^^^
+src/main.hype:74:29: error: the effect of a `fn` type is a `dyn`, as its code is reached through a table
+fn bare_of_fn(f: &fn() uses Out) {}
+                            ^^^
+src/main.hype:76:18: error: this package does not allow unsafe code: its manifest has no `unsafe = true`
+unsafe extern fn getenv() uses impl Out
+                 ^^^^^^
+src/main.hype:76:32: error: an external function is passed no implementation, and names its effect alone, as `uses Out`
+unsafe extern fn getenv() uses impl Out
+                               ^^^^^^^^
+src/main.hype:78:18: error: this package does not allow unsafe code: its manifest has no `unsafe = true`
+unsafe extern fn write() uses dyn Out
+                 ^^^^^
+src/main.hype:78:31: error: an external function is passed no implementation, and names its effect alone, as `uses Out`
+unsafe extern fn write() uses dyn Out
+                              ^^^^^^^
+src/main.hype:80:27: error: this effect is already in the list
+fn twice() uses impl Out, dyn Out {}
+                          ^^^^^^^
+src/main.hype:82:37: error: `Fs` is private: what a `pub` item declares names only `pub` types, traits and effects
+pub fn seen() uses impl Shown, impl Fs {}
+                                    ^^
+src/main.hype:3:8: note: declared here
+effect Fs { fn read(self: &mut Self) -> i64 }
+       ^^
+src/main.hype:86:8: error: an operation of an effect takes `self`
+    fn none() -> i64
+       ^^^^
+src/main.hype:87:8: error: an operation of an effect takes `self` by reference, as the implementation is there for the next one
+    fn by_value(self: Self)
+       ^^^^^^^^
+src/main.hype:88:8: error: an operation of an effect takes no generic parameters, as a table holds one function for it
+    fn generic[T](self: &Self, x: T)
+       ^^^^^^^
+src/main.hype:89:8: error: an operation of an effect names `Self` in its `self` alone, as whoever calls it does not know the implementation
+    fn itself(self: &Self, other: &Self)
+       ^^^^^^
+src/main.hype:90:8: error: an operation of an effect has no body: each implementation gives its own
+    fn body(self: &Self) {}
+       ^^^^
+src/main.hype:91:35: error: an operation of an effect declares no effect
+    fn uses_one(self: &Self) uses impl Out
+                                  ^^^^^^^^
+src/main.hype:96:16: error: `i32` does not implement `Out`
+    with Out = 5_i32 { Out.put(1) }
+               ^^^^^
+src/main.hype:97:10: error: expected an effect
+    with Trait = Quiet() {}
+         ^^^^^
+src/main.hype:98:9: error: `Out` has no method `missing`
+    Out.missing()
+        ^^^^^^^
+src/main.hype:99:5: error: this takes no generic arguments
+    Out[i32].put(1)
+    ^^^^^^^^^^^^^^^
+src/main.hype:100:5: error: expected 1 argument, found 0
+    Out.put()
+    ^^^^^^^^^
+src/main.hype:101:5: error: expected a function
+    Out()
+    ^^^
+src/main.hype:102:15: error: expected a value
+    let out = Out
+              ^^^
+src/main.hype:103:5: error: expected a value
+    Out = 1_i32
+    ^^^
+src/main.hype:108:5: error: `closure` does not declare `Out`, which this `fn` uses
+    f()
+    ^^^
+src/main.hype:109:20: error: `closure` does not declare `Fs`, which `Fs.read` uses
+    let n = run(|| Fs.read())
+                   ^^^^^^^^^
+src/main.hype:116:28: error: `as_value` does not declare `Fs`, which `reads` uses
+fn as_value() -> i64 { run(reads) }
+                           ^^^^^
+src/main.hype:118:18: error: this package does not allow unsafe code: its manifest has no `unsafe = true`
+unsafe extern fn time() -> i64 uses Fs
+                 ^^^^
+src/main.hype:120:24: error: this package does not allow unsafe code: its manifest has no `unsafe = true`
+fn external() -> i64 { unsafe { time() } }
+                       ^^^^^^
+src/main.hype:120:33: error: `external` does not declare `Fs`, which `time` uses
+fn external() -> i64 { unsafe { time() } }
+                                ^^^^^^
+src/main.hype:126:8: error: `report` is not of the shape its trait declares, with the impl's arguments put in
+    fn report(self: &Self) uses dyn Out {}
+       ^^^^^^
+src/main.hype:123:19: note: declared here
+trait Report { fn report(self: &Self) uses impl Out }
+                  ^^^^^^
+src/main.hype:135:34: error: `dyn Report` calls its trait's functions through a table, and `main.Report.report` uses an effect as an `impl`, compiled for each
+fn as_dyn(loud: &Loud) { through(loud) }
+                                 ^^^^
+src/main.hype:123:19: note: declared here
+trait Report { fn report(self: &Self) uses impl Out }
+                  ^^^^^^
+src/main.hype:148:18: error: `stamp` uses `Clock`, and what is computed as the program is compiled has no effects
+comptime START = stamp()
+                 ^^^^^^^
+src/main.hype:151:21: error: `Clock.now` uses `Clock`, and what is computed as the program is compiled has no effects
+    comptime HERE = Clock.now()
+                    ^^^^^^^^^^^
+src/main.hype:160:1: error: the effect already has a default implementation
+@default
+^^^^^^^^
+src/main.hype:156:6: note: the first is here
+impl Clock for Half {
+     ^^^^^
+src/main.hype:167:1: error: `@default` marks an impl of an effect for a struct with no fields and no generic parameters, which a program starts with
+@default
+^^^^^^^^
+src/main.hype:172:1: error: `@default` marks an impl of an effect for a struct with no fields and no generic parameters, which a program starts with
+@default
+^^^^^^^^

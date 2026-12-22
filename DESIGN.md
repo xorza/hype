@@ -55,7 +55,7 @@ fn total(items: &[Item]) -> i32 {
 - Each effect after `uses` says how its implementation is passed. Under `uses impl Net` the function is compiled for each implementation that reaches it and calls its operations directly, as a generic function is compiled for each type. Under `uses dyn Net` it is compiled once and reaches the implementation through a table, as a `dyn` reference does. A function of either kind calls one of the other. A bare `uses Net` is an error.
 - A function type's effect is always `dyn`, `fn() uses dyn Out`, as its code is reached through a table. A trait's method that `uses impl E` is not called through `dyn Trait`. An external function is passed no implementation and names its effect bare.
 - An effect is not a value: no name is bound to one and no field stores one.
-- Trait methods can do only what the trait declares.
+- Trait methods can do only what the trait declares: an impl's method declares the same effects, passed the same way.
 - A closure's effects are inferred from its body, and are among those of the function it is written in. The closure uses the implementation in force where it is written, not where it is called, and holds it as it holds a capture by reference: it does not outlive the function that wrote it.
 - `main` declares the effects the program needs.
 - An effect's implementation is replaced with a `with` block.
@@ -74,7 +74,7 @@ with Fs = mem_fs(files) {
 }
 ```
 
-An effect is declared with `effect`, in the shape of a trait, and implemented like one. A function that `uses` it calls its operations through the effect's name. `with` takes a value whose type implements the effect and keeps it for the block.
+An effect is declared with `effect`, in the shape of a trait, and implemented like one. An operation takes `self` by reference and names `Self` nowhere else, and has no body, no generic parameters and no effects of its own: every implementation is called the same way, by its type or through a table. A function that `uses` the effect calls its operations through the effect's name, and in no other way. `with` takes a value whose type implements the effect and keeps it for the block.
 
 ```
 effect Clock { fn now(self: &mut Self) -> Instant }
@@ -93,8 +93,8 @@ with Clock = FakeClock(t: start) {
 ```
 
 - An implementation declares no effects of its own: it touches the world in its `unsafe` code.
-- An operation's result does not refer into the implementation: it depends on the operation's other reference parameters alone. A closure passed to an operation of an effect cannot use that effect. So an implementation is reached by one operation at a time, and a closure and the function it is passed to may use the same effect. An effect made for sharing between threads is the exception: see Threads and async.
-- `main` may list an effect only where one implementation is marked `@default`, on a type with no fields. The program starts with that one. The library marks the ones that reach the system.
+- An operation's result does not refer into the implementation: it depends on the operation's other reference parameters alone. A closure passed to an operation of an effect cannot use that effect, and an implementation holds no closure that uses any. Where a function cannot tell, as of a `&fn` its caller gave it, it passes neither on so. So an implementation is reached by one operation at a time, and a closure and the function it is passed to may use the same effect. An effect made for sharing between threads is the exception: see Threads and async.
+- `main` may list an effect only where one implementation is marked `@default`, on a struct with no fields and no generic parameters. The program starts with that one, so `main` writes the effect `impl`. The library marks the ones that reach the system.
 
 ### Allocators
 
@@ -710,7 +710,7 @@ impl[T, comptime N: usize] Array[T, N] { ... }                // N is a comptime
 struct Matrix[T, comptime R: usize, comptime C: usize] { ... }
 ```
 
-Comptime code has no effects and no `Heap`: calling a function that `uses` anything is a compile error. The same source gives the same program, and compiling a package touches nothing on the machine but the cache a missing package is fetched into.
+Comptime code has no effects and no `Heap`: calling a function that `uses` anything is a compile error, inside a `with` too. The same source gives the same program, and compiling a package touches nothing on the machine but the cache a missing package is fetched into.
 
 ### Reflection
 

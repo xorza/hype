@@ -1,0 +1,33 @@
+// What a body is passed for its effects: after what it takes, in the order the effects are
+// declared, a reference to the implementation for an `impl` and a pair for a `dyn`; and what a
+// `with` and a closure make of them.
+
+effect Clock { fn now(self: &mut Self) -> i64 }
+
+effect Out { fn put(self: &mut Self, x: i64) }
+
+struct Fake { t: i64 }
+
+impl Clock for Fake {
+    fn now(self: &mut Self) -> i64 { self.t }
+}
+
+struct Quiet {}
+
+impl Out for Quiet {
+    fn put(self: &mut Self, x: i64) {}
+}
+
+fn both(x: i64) uses dyn Out, impl Clock {
+    Out.put(x)
+    let t = Clock.now()
+}
+
+fn call(f: &fn(i64) uses dyn Out) uses impl Out { f(1) }
+
+fn start() {
+    with Out = Quiet() {
+        with Clock = Fake(t: 1) { both(2) }
+        call(|x| Out.put(x))
+    }
+}

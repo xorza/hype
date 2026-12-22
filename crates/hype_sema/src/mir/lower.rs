@@ -8,7 +8,7 @@ use hype_syntax::{IntType, Mutability, NodeId};
 use hype_target::{Arch, Os, Target};
 
 use crate::hir::{
-    Binding, BindingId, CaptureBy, ClosureBody, Env, Expr, ExprId, Hir, LogicOp, Pat, PatId,
+    Binding, BindingId, CaptureBy, ClosureBody, Env, Expr, ExprId, Hir, LogicOp, Pat, PatId, Role,
 };
 use crate::mir::move_paths::{Effect, MovePaths};
 use crate::mir::{
@@ -16,7 +16,9 @@ use crate::mir::{
     Rvalue, Statement, Step, Terminator,
 };
 use crate::program::Program;
+use crate::program::def::DefId;
 use crate::program::intrinsic::Intrinsic;
+use crate::program::package::Symbol;
 use crate::program::ty::{Arg, ArgsId, TyId, TyKind};
 use crate::value::Value;
 use crate::value::bin_op::BinOp;
@@ -28,6 +30,33 @@ pub(crate) struct Lowered {
     pub(crate) mir: Mir,
     /// In the order of the blocks, and of the statements in each.
     pub(crate) reads: Vec<Read>,
+    /// What the body has of its caller, and for each effect.
+    pub(crate) given: Vec<Given>,
+    /// The values of the body's `with`s.
+    pub(crate) implementations: Vec<Implementation>,
+}
+
+/// A place that holds what the body was given, or what it passes for an effect.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Given {
+    pub(crate) place: Place,
+    pub(crate) given: GivenAs,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum GivenAs {
+    /// What is passed for the effect: a parameter's, a capture's or a `with`'s.
+    Effect(DefId),
+    /// A parameter's value, or what a closure captured, of this name.
+    Value(Symbol),
+}
+
+/// The value of a `with` of `effect`, written at `node`.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Implementation {
+    pub(crate) effect: DefId,
+    pub(crate) local: LocalId,
+    pub(crate) node: NodeId,
 }
 
 /// Where a statement or a block's end reads, lends or moves a place the body names: what an
@@ -170,6 +199,7 @@ pub(crate) struct Lowerer<'a> {
     /// Where each binding of its function a closure being lowered captures is reached, from
     /// its captures, which its first parameter holds or refers to.
     captured: Vec<(BindingId, Place)>,
+    implementations: Vec<Implementation>,
 }
 
 /// Which body of a [`Hir`] is lowered.
@@ -321,6 +351,7 @@ impl<'a> Lowerer<'a> {
             projection: Vec::new(),
             param_count: 0,
             captured: Vec::new(),
+            implementations: Vec::new(),
         };
         let body = match root {
             Root::Function { ret } => {
@@ -847,6 +878,11 @@ impl<'a> Lowerer<'a> {
                     let value = self.unsized_as(reference, self.program.pointee(ty));
                     self.push(place, value, node);
                 }
+            }
+            Expr::Implementation(passed) => {
+                let passed = self.operand(passed);
+                let place = self.place_of(dest, expr);
+                self.push(place, Rvalue::Cast(passed), node);
             }
             Expr::Pointer(reference) => {
                 let reference = self.operand(reference);
@@ -1396,6 +1432,14 @@ impl<'a> Lowerer<'a> {
         if let Pat::Binding(binding) = self.hir.pats[pat] {
             let local = self.declare(binding);
             self.begin(local, node);
+            if let Role::Implementation(effect) = self.hir.bindings[binding].role {
+                let node = self.hir.nodes[value];
+                self.implementations.push(Implementation {
+                    effect,
+                    local,
+                    node,
+                });
+            }
             let mark = self.start_statement();
             self.lower(value, Dest::Init(Place::whole(local)));
             self.exit(mark, node);
@@ -1949,6 +1993,7 @@ impl<'a> Lowerer<'a> {
 
     /// The body, without the blocks nothing reaches.
     fn finish(mut self) -> Lowered {
+        let given = self.given();
         let ended = "a block that is reached has its end";
         let mut is_reached = vec![false; self.blocks.len()];
         let mut found = vec![Mir::ENTRY];
@@ -2061,6 +2106,32 @@ impl<'a> Lowerer<'a> {
             cases,
             param_count: self.param_count,
         };
-        Lowered { mir, reads }
+        Lowered {
+            mir,
+            reads,
+            given,
+            implementations: self.implementations,
+        }
+    }
+
+    /// What the body has of its caller, and for each effect: its parameters, what a closure
+    /// captured, and what a `with` passes.
+    fn given(&self) -> Vec<Given> {
+        let declared = self.hir.bindings.ids().filter_map(|binding| {
+            let local = self.binding_locals[index::to_usize(binding.index())]?;
+            Some((binding, Place::whole(local)))
+        });
+        declared
+            .chain(self.captured.iter().copied())
+            .filter_map(|(binding, place)| {
+                let Binding { name, role, .. } = self.hir.bindings[binding];
+                let given = match role {
+                    Role::Effect(effect) => GivenAs::Effect(effect),
+                    Role::Named if place.local.index() <= self.param_count => GivenAs::Value(name),
+                    Role::Named | Role::Implementation(_) => return None,
+                };
+                Some(Given { place, given })
+            })
+            .collect()
     }
 }

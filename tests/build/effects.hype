@@ -1,0 +1,30 @@
+//- package
+name = "corpus.effects"
+dependencies = (std: (path: "../library/std"))
+//- main
+// A closure that uses an effect its type does not name holds the implementation, and does not
+// outlive the function that wrote it; one whose type names the effect does.
+use std.alloc.Heap
+use std.box.Box
+
+effect Clock { fn now(self: &mut Self) -> i64 }
+
+struct System {}
+
+@default
+impl Clock for System {
+    fn now(self: &mut Self) -> i64 { 5 }
+}
+
+fn escapes(heap: Heap) -> Box[fn() -> i64] uses impl Clock {
+    Box.new(heap, || Clock.now())
+}
+
+fn names(heap: Heap) -> Box[fn() -> i64 uses dyn Clock] {
+    Box.new(heap, || Clock.now())
+}
+
+fn main(heap: Heap) uses impl Clock {
+    let f = names(heap)
+    let n = f()
+}

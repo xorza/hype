@@ -1,0 +1,133 @@
+//- package
+name = "corpus.effects"
+unsafe = true
+//- main
+// Effects: a function's `impl` and `dyn` ones, `with`, what a closure holds, and what `main`
+// starts with.
+
+unsafe extern fn debug_i64(x: i64)
+
+effect Out {
+    fn put(self: &mut Self, x: i64)
+    fn sum(self: &Self) -> i64
+}
+
+effect Clock {
+    fn now(self: &mut Self) -> i64
+}
+
+struct Stdout {}
+
+@default
+impl Out for Stdout {
+    fn put(self: &mut Self, x: i64) {
+        unsafe { debug_i64(x) }
+    }
+    fn sum(self: &Self) -> i64 { -1 }
+}
+
+struct Buffer { total: i64 }
+
+impl Out for Buffer {
+    fn put(self: &mut Self, x: i64) { self.total += x }
+    fn sum(self: &Self) -> i64 { self.total }
+}
+
+struct Fake { t: i64 }
+
+impl Clock for Fake {
+    fn now(self: &mut Self) -> i64 {
+        self.t += 1
+        self.t
+    }
+}
+
+// Generic over what holds the time, with a value beside it.
+struct Shifted[T] { by: i64, tag: T }
+
+impl[T] Clock for Shifted[T] {
+    fn now(self: &mut Self) -> i64 { self.by }
+}
+
+fn stamp(x: i64) uses dyn Clock, impl Out {
+    Out.put(x + Clock.now())
+}
+
+// One of each kind calls the other.
+fn down(n: i64) uses impl Out {
+    Out.put(n)
+    if n > 0 { up(n - 1) }
+}
+
+fn up(n: i64) uses dyn Out {
+    Out.put(n * 100)
+    if n > 0 { down(n - 1) }
+}
+
+// A closure and what it is given to use one effect.
+fn around(f: &fn()) uses impl Out {
+    Out.put(1)
+    f()
+    Out.put(2)
+}
+
+// The effect `f` uses is this function's to give.
+fn given(f: &fn(i64) uses dyn Out) -> i64 {
+    with Out = Buffer(total: 0) {
+        f(30)
+        f(12)
+        Out.sum()
+    }
+}
+
+// Whatever `f` uses is of where it was written.
+fn inside(f: &fn()) {
+    with Out = Buffer(total: 0) {
+        f()
+        Out.put(1000)
+    }
+}
+
+fn show(x: i64) uses dyn Out { Out.put(x) }
+
+fn double(x: i64) uses impl Out { Out.put(x * 2) }
+
+struct Rule { check: &fn(i64) }
+
+fn apply(rule: Rule) { (rule.check)(77) }
+
+trait Report {
+    fn report(self: &Self) uses dyn Out
+}
+
+struct Point { x: i64 }
+
+impl Report for Point {
+    fn report(self: &Self) uses dyn Out { Out.put(self.x) }
+}
+
+fn report(r: &dyn Report) uses impl Out { r.report() }
+
+fn main() uses impl Out {
+    with Clock = Fake(t: 10) {
+        stamp(1)
+        stamp(1)
+        with Clock = Shifted(by: 500, tag: true) { stamp(1) }
+        stamp(1)
+    }
+    down(3)
+    let total = with Out = Buffer(total: 0) {
+        down(3)
+        Out.sum()
+    }
+    Out.put(total)
+    around(|| Out.put(5))
+    let k = 8_i64
+    inside(move || Out.put(k))
+    Out.put(given(show))
+    Out.put(given(double))
+    Out.put(given(|x| Out.put(x + 1)))
+    apply(Rule(check: |x| Out.put(x)))
+    apply(Rule(check: show))
+    report(&Point(x: 9))
+}

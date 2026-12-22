@@ -30,6 +30,7 @@ use crate::program::signature::{ImplResult, ResultSource, Signature};
 use crate::program::ty::{Arg, ArgsId, AssocTy, ClosureTy, DynTy, FnTy, TyId, TyKind};
 
 mod assoc_regions;
+mod effects;
 mod regions;
 
 type LoanId = Id<Loan>;
@@ -187,6 +188,7 @@ impl<'a> Borrowck<'a> {
         check.constrain();
         check.regions.solve(mir, destroying, &check.points);
         check.check_signature(errors);
+        check.check_effects(errors);
         check.flow();
         check.check_loans(errors);
     }
@@ -753,6 +755,7 @@ impl<'a> Borrowck<'a> {
         }
         let sources = &self.program.result_sources[self.signature.result_from];
         match sources {
+            _ if self.program.operation_of(self.def).is_some() => ResultRule::Operation,
             [] => ResultRule::Constant,
             [ResultSource::Borrow(0)] if self.signature.has_receiver => ResultRule::SelfBorrow,
             [ResultSource::Inner(0)] if self.signature.has_receiver => ResultRule::SelfInner,

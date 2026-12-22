@@ -170,7 +170,17 @@ impl Emitter<'_> {
             let (Home::Direct(at) | Home::Indirect(at)) = self.frame.home(Mir::param(nth));
             let to = Self::slot(at);
             match self.buffers.arguments.args()[index::to_usize(nth)] {
-                Arg::None => {}
+                Arg::None => {
+                    // An effect's implementation of no bytes is passed no address: the
+                    // reference is to where one could be.
+                    let ty = mir.locals[Mir::param(nth)].ty;
+                    if program.repr(ty) == Repr::Scalar(Scalar::Pointer) {
+                        let layout = program.layout(program.pointee(ty));
+                        let layout = layout.expect("a type of a checked body has its layout");
+                        self.asm.mov_imm(Self::LHS, layout.align);
+                        self.store(Width::X, Self::LHS, to);
+                    }
+                }
                 Arg::Scalar(scalar, loc) => self.param(scalar.size(), loc, to),
                 Arg::Pair([(first, first_loc), (second, second_loc)]) => {
                     self.param(first.size(), first_loc, to);

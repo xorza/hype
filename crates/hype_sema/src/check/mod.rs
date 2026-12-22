@@ -4,14 +4,17 @@ use core::mem;
 
 use hype_collections::{BitSet, IdList, ListPool, SideTable, Table, index};
 use hype_source::Location;
-use hype_syntax::{Mutability, Node, NodeId, NodeList, Safety, TokenId, TokenKind};
+use hype_syntax::{Mutability, Node, NodeId, NodeList, Passing, Safety, TokenId, TokenKind};
 
 use crate::borrowck::Borrowck;
 use crate::check::closure::ClosureFrame;
+use crate::check::effects::InForce;
 use crate::check::infer::InferTable;
 use crate::check::pattern::{OrFrame, OrName, PatName};
 use crate::check::usefulness::{Finding, Usefulness};
-use crate::hir::{Binding, BindingId, Borrow, Capture, ClosureBody, Expr, ExprId, Hir, Pat, PatId};
+use crate::hir::{
+    Binding, BindingId, Borrow, Capture, ClosureBody, Expr, ExprId, Hir, Pat, PatId, Role,
+};
 use crate::mir::Mir;
 use crate::mir::dataflow::{Dataflow, MovedUse, Unclosed};
 use crate::mir::elaborate::Elaborator;
@@ -38,6 +41,7 @@ mod call;
 mod closure;
 mod comptime;
 mod construct;
+mod effects;
 mod fallible;
 mod fit;
 mod infer;
@@ -113,6 +117,8 @@ pub(crate) struct Checker<'p> {
     loops: Vec<bool>,
     /// How many `unsafe` blocks are around the place being checked.
     unsafe_depth: u32,
+    /// The effects that may be used at the place being checked, the innermost last.
+    in_force: Vec<InForce>,
     /// The function, or the comptime value, whose body is being checked.
     function: Option<DefId>,
     /// The names a comptime value of the body sees, as [`Resolver::outer_scope`] gives
@@ -310,6 +316,8 @@ enum BeforeDot {
     /// A type parameter, or a trait's `Self`, which takes its functions from its bounds.
     Param(TyId),
     Trait(DefId),
+    /// An effect, whose operations are called on what is in force for it.
+    Effect(DefId),
 }
 
 /// How long the lists of a statement were when it began.
@@ -359,6 +367,7 @@ impl<'p> Checker<'p> {
             negations: Vec::new(),
             loops: Vec::new(),
             unsafe_depth: 0,
+            in_force: Vec::new(),
             function: None,
             scope: Vec::new(),
             ret: unit,
@@ -529,9 +538,20 @@ impl<'p> Checker<'p> {
             } else {
                 Expect::Returned(signature.ret)
             };
+            let token = self.names.first_token(node);
+            let first = index::to_usize(self.names.program.written_count(signature));
+            let passed = self.names.program.effects[signature.effects].to_vec();
+            let passed = passed.iter().filter(|used| used.passing != Passing::Bare);
+            for (nth, used) in (first..).zip(passed) {
+                let ty = self.names.program.ty_lists[signature.params][nth];
+                self.enter_effect(used.def, ty, token);
+            }
             let root = self.expr(body, expect);
+            self.in_force.clear();
             self.settle_body();
-            if let Some(mir) = self.lower_body(def, root, signature, params.len(), error_count) {
+            let param_count = self.names.program.ty_lists[signature.params].len();
+            let param_count = index::from_usize(param_count);
+            if let Some(mir) = self.lower_body(def, root, signature, param_count, error_count) {
                 self.keep_mir(def, mir);
             }
         }
@@ -743,6 +763,7 @@ impl<'p> Checker<'p> {
         debug_assert!(self.tuple_fields.is_empty());
         debug_assert_eq!(self.defer_loops, None);
         debug_assert_eq!(self.unsafe_depth, 0);
+        debug_assert!(self.in_force.is_empty());
         debug_assert!(self.closure.is_none());
         self.closures.clear();
         self.captures.clear();
@@ -1033,6 +1054,7 @@ impl<'p> Checker<'p> {
             name,
             ty,
             mutability,
+            role: Role::Named,
         });
         self.binding_tokens.push(token);
         // The language's name stays the language's.
@@ -1084,6 +1106,11 @@ impl<'p> Checker<'p> {
             } => self.closure(node, asyncness, capture, params, body, expect),
             Node::Block { statements } => self.block(statements, node, expect),
             Node::Unsafe { body } => self.unsafe_block(body, node, expect),
+            Node::With {
+                effect,
+                value,
+                body,
+            } => self.with(effect, value, body, node, expect),
             Node::If {
                 condition,
                 then,
@@ -1171,10 +1198,8 @@ impl<'p> Checker<'p> {
         match named {
             Named::Def(def) => match self.names.program.defs[def].kind {
                 DefKind::Fn | DefKind::ExternFn => return self.function_value(def, node, expect),
-                DefKind::Struct | DefKind::Enum | DefKind::Trait => {}
+                DefKind::Struct | DefKind::Enum | DefKind::Trait | DefKind::Effect => {}
                 DefKind::Comptime => return self.comptime_value(def, node),
-                // Reported where it is declared.
-                DefKind::Effect => return self.error_expr(node),
                 DefKind::AssocType => unreachable!("an associated type is named after its type"),
                 DefKind::Closure => unreachable!("a closure has no name a program writes"),
             },

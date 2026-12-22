@@ -40,9 +40,9 @@ src/main.hype:15:9: error: the compiler does not check this yet
 src/main.hype:16:13: error: the compiler does not check this yet
     let p = 1_i32..=2
             ^^^^^^^^^
-src/main.hype:18:5: error: the compiler does not check this yet
+src/main.hype:18:10: error: `Clock` is not declared
     with Clock = a { }
-    ^^^^^^^^^^^^^^^^^^
+         ^^^^^
 src/main.hype:19:5: error: the compiler does not check this yet
     await main()
     ^^^^^^^^^^^^

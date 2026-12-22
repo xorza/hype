@@ -1,11 +1,14 @@
 use hype_collections::Id;
 use hype_syntax::Safety;
 
+use crate::program::effect::EffectsId;
 use crate::program::ty::{TyId, TysId};
 
 /// What a function's declaration states of its types.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Signature {
+    /// Those written, then one for each effect it is passed the implementation of, in the
+    /// order of `effects`: `&T` of its generic parameter under `impl`, `&dyn E` under `dyn`.
     pub(crate) params: TysId,
     pub(crate) ret: TyId,
     /// Whether its first parameter is the `self` of a method, so it is called on a value.
@@ -13,6 +16,7 @@ pub(crate) struct Signature {
     /// Whether it is called only in an `unsafe` block.
     pub(crate) safety: Safety,
     pub(crate) arity: Arity,
+    pub(crate) effects: EffectsId,
     /// The parameters the result lives no longer than, in their order: none where it holds
     /// no reference, or where it refers to the program's constant data.
     pub(crate) result_from: Id<[ResultSource]>,

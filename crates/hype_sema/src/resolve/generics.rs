@@ -1,12 +1,14 @@
 //! The generic parameters a definition declares, and their marks.
 
+use alloc::format;
+
 use hype_collections::index;
-use hype_syntax::{IntType, Node, NodeId, NodeList, NumberType};
+use hype_syntax::{IntType, Linkage, Node, NodeId, NodeList, NumberType, Passing};
 
 use crate::program::builtin::Builtin;
 use crate::program::def::{Def, Parent};
 use crate::program::error::SemaError;
-use crate::program::generic_param::{GenericKind, GenericParam, Held, TyDefault};
+use crate::program::generic_param::{GenericKind, GenericParam, Held, ParamOrigin, TyDefault};
 use crate::program::impl_block::{ImplBlock, ImplOf};
 use crate::program::lazy::Lazy;
 use crate::program::reported::Reported;
@@ -77,13 +79,46 @@ impl Resolver<'_> {
                             marks,
                         },
                         node,
+                        origin: ParamOrigin::Written,
                         held: Held::default(),
                     });
                     (generics, Defaults::Refused)
                 }
+                // The first of an effect is its `Self`, as a trait's.
+                Node::Effect {
+                    attributes,
+                    generics,
+                    ..
+                } => {
+                    for list in [attributes, generics] {
+                        if !list.is_empty() {
+                            self.unsupported(self.nth(list, 0));
+                        }
+                    }
+                    let name = self.program.symbols.intern("Self");
+                    self.program.generic_params.push(GenericParam {
+                        name,
+                        kind: GenericKind::Ty {
+                            default: None,
+                            marks: Marks::NONE,
+                        },
+                        node,
+                        origin: ParamOrigin::Written,
+                        held: Held::default(),
+                    });
+                    (NodeList::default(), Defaults::Refused)
+                }
                 _ => (NodeList::default(), Defaults::Refused),
             };
             self.generic_list(list, start, defaults);
+            if let Node::Fn {
+                uses,
+                linkage: Linkage::Own,
+                ..
+            } = self.node(node)
+            {
+                self.effect_params(uses);
+            }
             let run = start..index::from_usize(self.program.generic_params.len());
             let row = self.program.generics.push(run);
             debug_assert_eq!(row, def);
@@ -178,6 +213,39 @@ impl Resolver<'_> {
                 name: symbol,
                 kind,
                 node,
+                origin: ParamOrigin::Written,
+                held: Held::default(),
+            });
+        }
+    }
+
+    /// Pushes a generic parameter for each `impl E` of a function's `uses`: the type of the
+    /// implementation the function is compiled for, which may be the pair of a `dyn`. They
+    /// get the order of the effects with the bounds.
+    fn effect_params(&mut self, uses: NodeList) {
+        for nth in 0..uses.len() {
+            let node = self.nth(uses, nth);
+            let Node::UsedEffect {
+                passing: Passing::Impl,
+                effect,
+            } = self.node(node)
+            else {
+                continue;
+            };
+            // As a type prints, and no name a program writes.
+            let name = format!("impl {}", self.token_text(self.last_token(effect)));
+            let name = self.program.symbols.intern(&name);
+            self.program.generic_params.push(GenericParam {
+                name,
+                kind: GenericKind::Ty {
+                    default: None,
+                    marks: Marks {
+                        closing: Closing::Dropped,
+                        sizing: Sizing::Unsized,
+                    },
+                },
+                node,
+                origin: ParamOrigin::Effect,
                 held: Held::default(),
             });
         }

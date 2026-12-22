@@ -3,6 +3,7 @@
 use alloc::string::String;
 use core::fmt;
 
+use hype_collections::index;
 use hype_source::{LineCol, Location};
 use hype_syntax::Mutability;
 
@@ -304,8 +305,10 @@ impl fmt::Display for TyName<'_> {
             }
             TyKind::Fn(FnTy { params, ret }) => {
                 let program = self.program;
+                let written = index::to_usize(program.fn_written_count(params));
+                let (params, passed) = program.ty_lists[params].split_at(written);
                 f.write_str("fn(")?;
-                for (nth, &param) in program.ty_lists[params].iter().enumerate() {
+                for (nth, &param) in params.iter().enumerate() {
                     if nth > 0 {
                         f.write_str(", ")?;
                     }
@@ -314,6 +317,10 @@ impl fmt::Display for TyName<'_> {
                 f.write_str(")")?;
                 if program.types[ret] != TyKind::Unit {
                     write!(f, " -> {}", program.ty_name(ret))?;
+                }
+                for (nth, &pair) in passed.iter().enumerate() {
+                    f.write_str(if nth == 0 { " uses " } else { ", " })?;
+                    program.ty_name(program.pointee(pair)).fmt(f)?;
                 }
                 Ok(())
             }

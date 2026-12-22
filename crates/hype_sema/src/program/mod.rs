@@ -8,7 +8,7 @@ use hype_collections::{
     Id, IndexMap, Interner, SideTable, SliceInterner, StrInterner, Table, index,
 };
 use hype_source::{Diagnostic, FileId, Location, Place, SourceFile};
-use hype_syntax::{Ast, BitWidth, IntType, Node, NodeId, Signedness, TokenId};
+use hype_syntax::{Ast, BitWidth, IntType, Node, NodeId, Passing, Signedness, TokenId};
 use hype_target::Target;
 
 use crate::check::Checker;
@@ -19,6 +19,7 @@ use crate::program::adt_region::AdtRegion;
 use crate::program::comptime::{Comptime, Global, GlobalId};
 use crate::program::def::{Def, DefId, DefKind};
 use crate::program::destroys::Destroys;
+use crate::program::effect::{EffectsId, UsedEffect};
 use crate::program::error::{DynWhy, SemaError};
 use crate::program::field::Field;
 use crate::program::generic_param::GenericParam;
@@ -50,6 +51,7 @@ pub(crate) mod closure;
 pub(crate) mod comptime;
 pub(crate) mod def;
 pub(crate) mod destroys;
+pub(crate) mod effect;
 pub(crate) mod error;
 pub(crate) mod field;
 pub(crate) mod generic_param;
@@ -122,6 +124,16 @@ pub struct Program {
     pub(crate) solutions: IndexMap<(TraitRef, u32, u32), Result<Source, Unmet>>,
     /// The library items the compiler must find, each where a package declares it.
     pub(crate) lang: LangItems,
+    /// The effects each function uses, and none, the first list.
+    pub(crate) effects: SliceInterner<UsedEffect>,
+    /// The effects of each function that declares any, read with the bounds.
+    pub(crate) uses: IndexMap<DefId, Result<EffectsId, Reported>>,
+    /// The bound of each effect's implementation by the effect, in `predicates`: what the
+    /// value of a `with` is held to.
+    pub(crate) effect_bounds: IndexMap<DefId, u32>,
+    /// The impl of each effect marked `@default`, on a type with no fields: what a program
+    /// starts with.
+    pub(crate) effect_defaults: IndexMap<DefId, ImplId>,
     pub(crate) types: Interner<TyKind>,
     pub(crate) ty_lists: SliceInterner<TyId>,
     pub(crate) tuples: SliceInterner<TupleField>,
@@ -270,6 +282,10 @@ impl Program {
             unmet_chains: Vec::new(),
             solutions: IndexMap::default(),
             lang: LangItems::default(),
+            effects: SliceInterner::default(),
+            uses: IndexMap::default(),
+            effect_bounds: IndexMap::default(),
+            effect_defaults: IndexMap::default(),
             types: Interner::default(),
             ty_lists: SliceInterner::default(),
             tuples: SliceInterner::default(),
@@ -427,6 +443,10 @@ impl Program {
     /// [`check_into`](Self::check_into) interns it first.
     pub(crate) const NO_ARGS: ArgsId = Id::new(0);
 
+    /// The effects of a function that uses none: the first list, as
+    /// [`check_into`](Self::check_into) interns it first.
+    pub(crate) const NO_EFFECTS: EffectsId = Id::new(0);
+
     fn check_into(&mut self, limits: Limits) {
         assert!(!self.is_checked, "a program is checked once");
         self.is_checked = true;
@@ -435,6 +455,12 @@ impl Program {
         assert_eq!(
             no_args,
             Self::NO_ARGS,
+            "the first list interned is the empty one"
+        );
+        let no_effects = self.effects.intern(&[]);
+        assert_eq!(
+            no_effects,
+            Self::NO_EFFECTS,
             "the first list interned is the empty one"
         );
         // The type of each tag an enum may have, which a body that reads one names.
@@ -550,8 +576,8 @@ impl Program {
         id
     }
 
-    /// Finds each package's `fn main`, in its module `main`, and reports one that takes or
-    /// returns something.
+    /// Finds each package's `fn main`, in its module `main`, and makes the instance of it its
+    /// run starts at, or reports why there is none.
     fn entries(&mut self) {
         let main = self.symbols.intern("main");
         let path = self.paths.intern(&[main]);
@@ -561,30 +587,64 @@ impl Program {
             let Some(&def) = def.filter(|&&def| self.defs[def].kind == DefKind::Fn) else {
                 continue;
             };
-            self.packages[package].entry = Some(def);
-            if !self.generics[def].is_empty() {
-                let at = self.def_location(def);
+            let at = self.def_location(def);
+            if self.written_generic_count(def) != 0 {
                 self.errors.push(SemaError::GenericMain { at });
                 continue;
             }
-            self.instances.intern(Instance {
-                def,
-                args: Self::NO_ARGS,
-            });
             // One that could not be read is reported as that.
+            let Lazy::Done(Ok(signature)) = self.signatures[def] else {
+                continue;
+            };
             let heap = self.lang.get(LangItem::Heap);
             let is_heap =
                 |ty: TyId| matches!(self.types[ty], TyKind::Adt { def, .. } if Some(def) == heap);
-            if let Lazy::Done(Ok(signature)) = self.signatures[def]
-                && let params = &self.ty_lists[signature.params]
-                && (params.len() > 1
-                    || !params.iter().all(|&param| is_heap(param))
-                    || self.types[signature.ret] != TyKind::Unit)
+            let written = index::to_usize(self.written_count(signature));
+            let params = &self.ty_lists[signature.params][..written];
+            if params.len() > 1
+                || !params.iter().all(|&param| is_heap(param))
+                || self.types[signature.ret] != TyKind::Unit
             {
-                let at = self.def_location(def);
                 self.errors.push(SemaError::MainSignature { at });
             }
+            let Some(args) = self.default_implementations(signature, at) else {
+                continue;
+            };
+            let instance = self.instances.intern(Instance { def, args });
+            self.packages[package].entry = Some(instance);
+            // One with an error has no body, and is reported.
+            if args != Self::NO_ARGS && self.generic_mirs.contains_key(&def) {
+                let made = self.instantiate(instance);
+                made.expect("its generic body is kept");
+            }
         }
+    }
+
+    /// The type of the default implementation of each effect `main` uses, of `signature`, as the
+    /// arguments of its instance: `None` where one has none, which is reported at `at`.
+    fn default_implementations(&mut self, signature: Signature, at: Location) -> Option<ArgsId> {
+        let mut args = Vec::new();
+        let mut is_whole = true;
+        for nth in 0..self.effects[signature.effects].len() {
+            let UsedEffect {
+                def: effect,
+                passing,
+            } = self.effects[signature.effects][nth];
+            if passing == Passing::Dyn {
+                self.errors.push(SemaError::MainDyn { effect, at });
+                is_whole = false;
+                continue;
+            }
+            if let Some(&block) = self.effect_defaults.get(&effect) {
+                let header = self.impls[block].header();
+                let header = header.expect("a default's header was read");
+                args.push(Arg::Ty(self.self_arg(header)));
+            } else {
+                self.errors.push(SemaError::MainEffect { effect, at });
+                is_whole = false;
+            }
+        }
+        is_whole.then(|| self.args.intern(&args))
     }
 
     /// Whether the program is checked and nothing is wrong with it, so every function has
@@ -599,11 +659,7 @@ impl Program {
     /// package has one. For a program that is checked.
     pub fn entry(&self, package: PackageId) -> Option<InstanceId> {
         assert!(self.is_checked, "the entry is found by the check");
-        let def = self.packages[package].entry?;
-        self.instances.get(&Instance {
-            def,
-            args: Self::NO_ARGS,
-        })
+        self.packages[package].entry
     }
 
     /// The name an item is declared under.

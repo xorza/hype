@@ -71,6 +71,10 @@ impl Collector<'_> {
                     [marker] if LangMarker::read(ast, text, marker) == LangMarker::Bare => {
                         (ImplMark::Lang, None)
                     }
+                    // Of an effect, which its header tells.
+                    [marker] if implemented.is_some() && is_default(ast, text, marker) => {
+                        (ImplMark::Own, None)
+                    }
                     [] => (ImplMark::Own, None),
                     [first, ..] => (ImplMark::Own, Some(first)),
                 };
@@ -189,9 +193,6 @@ impl Collector<'_> {
             Parent::Body(_) => unreachable!("a closure is declared where its body is checked"),
         };
         let at = self.program.token_location(file, name);
-        if kind == DefKind::Effect {
-            self.program.errors.push(SemaError::Unsupported { at });
-        }
         let lang = attributes.map_or(Ok(None), |attributes| {
             self.lang(module, kind, name, attributes)
         });
@@ -257,11 +258,11 @@ impl Collector<'_> {
             self.program.lang.set(item, def);
         }
         match self.program.asts[file].node(item) {
-            Node::Trait { items, .. } => {
+            Node::Trait { items, .. } | Node::Effect { items, .. } => {
                 for nth in 0..items.len() {
                     let member = self.nth(module, items, nth);
-                    match self.program.asts[file].node(member) {
-                        Node::Fn { .. } | Node::AssocType { .. } => {
+                    match (self.program.asts[file].node(member), kind) {
+                        (Node::Fn { .. }, _) | (Node::AssocType { .. }, DefKind::Trait) => {
                             self.declare(module, member, Parent::Trait(def));
                         }
                         _ => self.unsupported(module, member),
@@ -345,6 +346,14 @@ impl Collector<'_> {
         }
         found
     }
+}
+
+/// Whether the marker `attribute` is `@default`, of an impl of an effect: `text` is the file's.
+fn is_default(ast: &Ast, text: &str, attribute: NodeId) -> bool {
+    let Node::Attribute { value } = ast.node(attribute) else {
+        unreachable!("a marker's node is its attribute");
+    };
+    ast.node(value) == Node::Name && ast.tokens().text(text, ast.token_range(value).0) == "default"
 }
 
 /// The traits the marker `attribute` names where it is `@derive(…)`, one or more: `text` is

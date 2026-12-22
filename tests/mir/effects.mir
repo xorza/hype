@@ -1,0 +1,158 @@
+main.<Fake as Clock>.now
+    _0: i64
+    _1: &mut Fake self
+bb0:
+    _0 = (*_1).t
+    return
+main.<Quiet as Out>.put
+    _0: ()
+    _1: &mut Quiet self
+    _2: i64 x
+bb0:
+    return
+main.both
+    _0: ()
+    _1: i64 x
+    _2: &impl Clock Clock
+    _3: &dyn Out Out
+    _4: &mut dyn Out
+    _5: ()
+    _6: i64 t
+    _7: &mut impl Clock
+bb0:
+    StorageLive(_4)
+    _4 = Cast(_3)
+    StorageLive(_5)
+    _5 = call main.Out.put[dyn Out](move _4, _1) -> bb1
+bb1:
+    StorageDead(_5)
+    StorageDead(_4)
+    StorageLive(_6)
+    StorageLive(_7)
+    _7 = Cast(_2)
+    _6 = call main.Clock.now[impl Clock](move _7) -> bb2
+bb2:
+    StorageDead(_7)
+    StorageDead(_6)
+    return
+main.call
+    _0: ()
+    _1: &fn(i64) uses dyn Out f
+    _2: &impl Out Out
+    _3: &fn(i64) uses dyn Out
+    _4: &dyn Out
+bb0:
+    StorageLive(_3)
+    _3 = _1
+    StorageLive(_4)
+    _4 = Erase(_2 as dyn Out)
+    _0 = call _3(1_i64, _4) -> bb1
+bb1:
+    StorageDead(_4)
+    StorageDead(_3)
+    return
+main.start
+    _0: ()
+    _1: Quiet Out
+    _2: &Quiet Out
+    _3: Fake Clock
+    _4: &Fake Clock
+    _5: &Fake
+    _6: &dyn Out
+    _7: ()
+    _8: &fn(i64) uses dyn Out
+    _9: &main.start.{closure#0}
+    _10: main.start.{closure#0}
+bb0:
+    StorageLive(_1)
+    _1 = Quiet()
+    StorageLive(_2)
+    _2 = &_1
+    StorageLive(_3)
+    _3 = Fake(t: 1_i64)
+    StorageLive(_4)
+    _4 = &_3
+    StorageLive(_5)
+    _5 = _4
+    StorageLive(_6)
+    _6 = Erase(_2 as dyn Out)
+    StorageLive(_7)
+    _7 = call main.both[Fake](2_i64, _5, _6) -> bb1
+bb1:
+    StorageDead(_7)
+    StorageDead(_6)
+    StorageDead(_5)
+    StorageDead(_4)
+    drop _3 -> bb2
+bb2:
+    StorageDead(_3)
+    StorageLive(_8)
+    StorageLive(_9)
+    StorageLive(_10)
+    _10 = ()
+    _9 = &_10
+    _8 = Erase(_9 as fn(i64) uses dyn Out)
+    _0 = call main.call[Quiet](_8, _2) -> bb3
+bb3:
+    StorageDead(_10)
+    StorageDead(_9)
+    StorageDead(_8)
+    StorageDead(_2)
+    drop _1 -> bb4
+bb4:
+    StorageDead(_1)
+    return
+main.start.{closure#0}
+    _0: ()
+    _1: &main.start.{closure#0} captures
+    _2: i64 x
+    _3: &dyn Out Out
+    _4: &mut dyn Out
+bb0:
+    StorageLive(_4)
+    _4 = Cast(_3)
+    _0 = call slot 0 of move _4(_2) -> bb1
+bb1:
+    StorageDead(_4)
+    return
+main.both[Fake]
+    _0: ()
+    _1: i64 x
+    _2: &Fake Clock
+    _3: &dyn Out Out
+    _4: &mut dyn Out
+    _5: ()
+    _6: i64 t
+    _7: &mut Fake
+bb0:
+    StorageLive(_4)
+    _4 = Cast(_3)
+    StorageLive(_5)
+    _5 = call slot 0 of move _4(_1) -> bb1
+bb1:
+    StorageDead(_5)
+    StorageDead(_4)
+    StorageLive(_6)
+    StorageLive(_7)
+    _7 = Cast(_2)
+    _6 = call main.<Fake as Clock>.now(move _7) -> bb2
+bb2:
+    StorageDead(_7)
+    StorageDead(_6)
+    return
+main.call[Quiet]
+    _0: ()
+    _1: &fn(i64) uses dyn Out f
+    _2: &Quiet Out
+    _3: &fn(i64) uses dyn Out
+    _4: &dyn Out
+bb0:
+    StorageLive(_3)
+    _3 = _1
+    StorageLive(_4)
+    _4 = Erase(_2 as dyn Out)
+    _0 = call slot 0 of _3(1_i64, _4) -> bb1
+bb1:
+    StorageDead(_4)
+    StorageDead(_3)
+    return

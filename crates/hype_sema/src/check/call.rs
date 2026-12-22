@@ -192,7 +192,10 @@ impl Checker<'_> {
         let mark = self.arg_stack.len();
         let count = params.end - params.start;
         let found = written.map_or(0, NodeList::len);
-        if found > count {
+        // What stands for an effect's implementation is no argument written.
+        let all = self.names.program.generics[def].len();
+        let hidden = index::from_usize(all) - self.names.program.written_generic_count(def);
+        if found + hidden > count {
             let at = self.names.at(node);
             return Err(self
                 .names
@@ -345,9 +348,9 @@ impl Checker<'_> {
                     }
                 }
                 DefKind::Struct => return self.struct_value(def, written, args, node),
-                DefKind::Enum | DefKind::Trait => self.expected(Expected::Function, callee),
-                // Reported where it is declared.
-                DefKind::Effect => {}
+                DefKind::Enum | DefKind::Trait | DefKind::Effect => {
+                    self.expected(Expected::Function, callee);
+                }
                 DefKind::Comptime => unreachable!("a comptime binding called is a value"),
                 DefKind::AssocType => unreachable!("an associated type is named after its type"),
                 DefKind::Closure => unreachable!("a closure has no name a program writes"),
@@ -391,6 +394,9 @@ impl Checker<'_> {
                 }
                 self.arguments_alone(args);
                 return self.error_expr(node);
+            }
+            Ok((BeforeDot::Effect(def), written)) => {
+                return self.operation(def, written, name, args, node);
             }
             Ok((BeforeDot::Param(ty), _)) => {
                 let found = self.trait_method(ty, name, node).unwrap_or_else(|| {
@@ -491,8 +497,7 @@ impl Checker<'_> {
                         DefKind::Trait => Ok((BeforeDot::Trait(def), written)),
                         DefKind::Fn | DefKind::ExternFn => Err(self.names.unsupported(callee)),
                         DefKind::Closure => unreachable!("a closure has no name a program writes"),
-                        // Reported where it is declared.
-                        DefKind::Effect => Err(Reported(())),
+                        DefKind::Effect => Ok((BeforeDot::Effect(def), written)),
                         DefKind::Comptime => {
                             unreachable!("a comptime binding before a dot is a value")
                         }
@@ -678,7 +683,7 @@ impl Checker<'_> {
     /// A call of the function `def`, with the generic arguments `instance`, and the
     /// arguments written, after `receiver` where it is a method called on one, where `expect`
     /// takes the result.
-    fn call_function(
+    pub(super) fn call_function(
         &mut self,
         def: DefId,
         receiver: Option<ExprId>,
@@ -704,7 +709,7 @@ impl Checker<'_> {
         // A method's `self` is no argument that is written.
         let first = u32::from(receiver.is_some());
         let param_count = signature.map_or(args.len(), |signature| {
-            index::from_usize(self.names.program.ty_lists[signature.params].len()) - first
+            self.names.program.written_count(signature) - first
         });
         let arity = signature.map_or(Arity::Fixed, |signature| signature.arity);
         let is_counted = match arity {
@@ -740,7 +745,8 @@ impl Checker<'_> {
             let mut arg = self.names.nth(args, nth);
             let mut param = signature.ok().and_then(|signature| {
                 let params = &self.names.program.ty_lists[signature.params];
-                params.get(index::to_usize(nth + first)).copied()
+                let param = params.get(index::to_usize(nth + first)).copied();
+                param.filter(|_| nth < param_count)
             });
             if let Node::Labeled { value, .. } = self.names.node(arg) {
                 let at = self.names.at(arg);
@@ -762,6 +768,11 @@ impl Checker<'_> {
             };
             let arg = self.argument(arg, expect);
             self.stack.push(arg);
+        }
+        if let Ok(signature) = signature
+            && signature.effects != Program::NO_EFFECTS
+        {
+            self.pass_effects(def, signature.effects, instance, param_count + first, node);
         }
         let args = self.take_list(mark);
         let ty = match signature {

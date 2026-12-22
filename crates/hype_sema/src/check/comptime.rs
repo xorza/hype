@@ -138,6 +138,7 @@ impl Checker<'_> {
             has_receiver: false,
             safety: Safety::Safe,
             arity: Arity::Fixed,
+            effects: Program::NO_EFFECTS,
             result_from: program.result_sources.intern(&[]),
         };
         let mir = self.lower_body(def, root, signature, 0, error_count);
@@ -244,7 +245,9 @@ impl Checker<'_> {
             visibility: Visibility::Private,
             parent,
         });
-        let generics = program.generics[owner].clone();
+        // What the function is passed for an effect is nothing a comptime value names.
+        let start = program.generics[owner].start;
+        let generics = start..start + program.written_generic_count(owner);
         let row = program.generics.push(generics);
         debug_assert_eq!(row, def);
         let bounds = program.bounds[owner].clone();

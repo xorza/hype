@@ -1,0 +1,13 @@
+// `main` starts with the default implementation of each effect it uses.
+effect Clock { fn now(self: &mut Self) -> i64 }
+
+effect Out { fn put(self: &mut Self, x: i64) }
+
+struct Stdout {}
+
+@default
+impl Out for Stdout {
+    fn put(self: &mut Self, x: i64) {}
+}
+
+fn main() uses impl Clock, dyn Out {}

@@ -29,6 +29,7 @@ mod lang;
 mod signatures;
 mod traits;
 mod types;
+mod uses;
 
 /// The program as one module sees it: what each name written in the module's file stands
 /// for, and what each declaration it reaches states.
@@ -152,6 +153,15 @@ enum Defaults {
     /// A function's and an `impl` block's do not: an argument left out of an expression is
     /// inferred, never defaulted.
     Refused,
+}
+
+/// What a name written stands for: the kind a place takes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Wanted {
+    Trait,
+    Effect,
+    /// What an `impl` gives a type: either.
+    Implemented,
 }
 
 /// What a written type stands behind.

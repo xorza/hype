@@ -17,7 +17,8 @@ use crate::program::impl_block::Owner;
 use crate::program::lazy::Lazy;
 use crate::program::reported::Reported;
 use crate::program::ty::{Arg, DynTy, FnTy, Marks, ParamTy, TupleField, TyId, TyKind};
-use crate::resolve::{Behind, Local, MarkedArg, Named, Resolver, SelfOf};
+use crate::resolve::uses::UsesOf;
+use crate::resolve::{Behind, Local, MarkedArg, Named, Resolver, SelfOf, Wanted};
 use crate::value::{Value, ValueId};
 
 impl Resolver<'_> {
@@ -76,13 +77,12 @@ impl Resolver<'_> {
                 uses,
                 marks,
             } => {
-                // An `async fn`, the effects a `fn` names and a mark after it are not
-                // checked yet.
-                if asyncness == Asyncness::Async || !uses.is_empty() || !marks.is_empty() {
+                // An `async fn` and a mark after a `fn` are not checked yet.
+                if asyncness == Asyncness::Async || !marks.is_empty() {
                     self.unsupported(node);
                     return self.intern(TyKind::Error);
                 }
-                return self.fn_ty(params, ret, visibility);
+                return self.fn_ty(params, ret, uses, visibility);
             }
             Node::Bracket { base, args } => (base, Some(args)),
             // `[u8]`: a slice.
@@ -168,11 +168,11 @@ impl Resolver<'_> {
             }
             Ok(Named::Builtin(Builtin::Array)) => unreachable!("read above"),
             Ok(Named::Def(def)) => match self.program.defs[def].kind {
-                DefKind::Fn | DefKind::ExternFn | DefKind::Trait | DefKind::Comptime => {
-                    self.not_a_type(node)
-                }
-                // Reported where it is declared.
-                DefKind::Effect => TyKind::Error,
+                DefKind::Fn
+                | DefKind::ExternFn
+                | DefKind::Trait
+                | DefKind::Effect
+                | DefKind::Comptime => self.not_a_type(node),
                 DefKind::Struct | DefKind::Enum => unreachable!("read above"),
                 DefKind::Closure => unreachable!("a closure has no name a program writes"),
                 DefKind::AssocType => unreachable!("an associated type is named after its type"),
@@ -211,7 +211,7 @@ impl Resolver<'_> {
             return self.intern(TyKind::Error);
         }
         let mut args = Vec::new();
-        let Ok(def) = self.trait_written(trait_node, visibility, &mut args) else {
+        let Ok(def) = self.trait_written(trait_node, visibility, Wanted::Trait, &mut args) else {
             return self.intern(TyKind::Error);
         };
         let args = self.program.args.intern(&args);
@@ -652,10 +652,15 @@ impl Resolver<'_> {
         ty
     }
 
-    /// A tuple type, `(w: i32, h: i32)`: a field each name once, in any order.
-    /// `fn(A, B) -> R`, of the parameters `params` and the result `ret`, `()` where none is
-    /// written.
-    fn fn_ty(&mut self, params: NodeList, ret: Option<NodeId>, visibility: Visibility) -> TyId {
+    /// `fn(A, B) -> R uses dyn E`, of the parameters `params`, the result `ret`, `()` where
+    /// none is written, and the effects `uses`, each the pair its caller passes after them.
+    fn fn_ty(
+        &mut self,
+        params: NodeList,
+        ret: Option<NodeId>,
+        uses: NodeList,
+        visibility: Visibility,
+    ) -> TyId {
         let mut tys = Vec::with_capacity(index::to_usize(params.len()));
         let mut is_known = true;
         for nth in 0..params.len() {
@@ -667,13 +672,21 @@ impl Resolver<'_> {
             Some(ret) => self.ty(ret, visibility),
             None => self.intern(TyKind::Unit),
         };
-        if !is_known || self.program.types[ret] == TyKind::Error {
+        let effects = self.used_effects(uses, UsesOf::FnTy, visibility);
+        let (Ok(effects), true) = (
+            effects,
+            is_known && self.program.types[ret] != TyKind::Error,
+        ) else {
             return self.intern(TyKind::Error);
-        }
+        };
+        let mut effects: Vec<DefId> = effects.iter().map(|used| used.def).collect();
+        effects.sort_unstable();
+        tys.extend(effects.iter().map(|&def| self.program.effect_pair(def)));
         let params = self.program.ty_lists.intern(&tys);
         self.intern(TyKind::Fn(FnTy { params, ret }))
     }
 
+    /// A tuple type, `(w: i32, h: i32)`: a field each name once, in any order.
     fn tuple_ty(&mut self, fields: NodeList, visibility: Visibility) -> TyId {
         let mark = self.tuple_fields.len();
         let mut result = Ok(());

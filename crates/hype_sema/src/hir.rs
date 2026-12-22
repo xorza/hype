@@ -79,6 +79,9 @@ pub(crate) struct Capture {
     pub(crate) by: CaptureBy,
     /// Where the closure first names it.
     pub(crate) node: NodeId,
+    /// What its field of the captures is named: the binding's own name, and for an effect
+    /// its path, which no binding has.
+    pub(crate) name: Symbol,
 }
 
 /// How a closure holds a binding it captures.
@@ -121,6 +124,20 @@ pub(crate) struct Binding {
     pub(crate) name: Symbol,
     pub(crate) ty: TyId,
     pub(crate) mutability: Mutability,
+    pub(crate) role: Role,
+}
+
+/// What a binding is to its body.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Role {
+    /// A name the source declares.
+    Named,
+    /// What the body was passed for an effect, or made of the value of a `with`: a `&` to the
+    /// implementation, or its pair, copied to each call that uses the effect. No name in the
+    /// source reaches it, nor the next.
+    Effect(DefId),
+    /// The value of a `with`, which lives as long as the block.
+    Implementation(DefId),
 }
 
 /// A binding as a dump names it: `n`, then `n#1` and `n#2` for the bindings after it that
@@ -211,6 +228,9 @@ pub(crate) enum Expr {
     /// implements. Or a `&` or a `&mut` to a closure taken where its place states a `&fn`
     /// or a `&mut fn`.
     Unsize(ExprId),
+    /// What an operation takes as its `self`, a `&` or a `&mut`, of what the body has for the
+    /// effect: an implementation is reached by one operation at a time, so it lends nothing.
+    Implementation(ExprId),
     /// A reference or a pointer taken where its place states a pointer to what it refers to:
     /// the pointer.
     Pointer(ExprId),
@@ -498,6 +518,10 @@ impl Hir {
             Expr::Unsize(reference) => {
                 children[0] = ("", Some(reference));
                 out.write_str("Unsize")
+            }
+            Expr::Implementation(effect) => {
+                children[0] = ("", Some(effect));
+                out.write_str("Implementation")
             }
             Expr::Pointer(reference) => {
                 children[0] = ("", Some(reference));

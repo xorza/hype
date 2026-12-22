@@ -5,8 +5,9 @@ use alloc::vec::Vec;
 use hype_collections::{Id, index};
 use hype_syntax::{IntType, Mutability, Node, NodeId, Safety};
 
-use crate::program::def::{DefId, DefKind};
-use crate::program::error::SemaError;
+use crate::program::Program;
+use crate::program::def::{DefId, DefKind, Parent};
+use crate::program::error::{OperationWhy, SemaError};
 use crate::program::generic_param::GenericKind;
 use crate::program::impl_block::Owner;
 use crate::program::intrinsic::Intrinsic;
@@ -79,10 +80,15 @@ impl Resolver<'_> {
             unsupported = Err(self.unsupported(marker));
             break;
         }
-        if !uses.is_empty() {
-            unsupported = Err(self.unsupported(self.nth(uses, 0)));
-        }
         unsupported?;
+        let effects = self.program.uses.get(&def).copied();
+        let effects = effects.unwrap_or(Ok(Program::NO_EFFECTS));
+        let operation_of = self.program.operation_of(def);
+        if operation_of.is_some() && !uses.is_empty() {
+            let at = self.at(self.nth(uses, 0));
+            let why = OperationWhy::Uses;
+            self.error(SemaError::OperationForm { why, at });
+        }
         let mut receiver = Ok(false);
         self.tys.clear();
         for nth in 0..params.len() {
@@ -107,13 +113,24 @@ impl Resolver<'_> {
                 None => receiver.map(|_| true),
             };
         }
-        let params = self.program.ty_lists.intern(&self.tys);
+        let mut tys = self.tys.clone();
+        let params = self.program.ty_lists.intern(&tys);
         let ret = match ret {
             Some(ret) => self.ty(ret, visibility),
             None => self.intern(TyKind::Unit),
         };
         let has_receiver = receiver?;
-        let result_from = self.result_from(params, ret, self_of.filter(|_| has_receiver));
+        // An operation's result refers to what its other parameters do, and to nothing of the
+        // implementation, which the next operation may change.
+        let result_from = if operation_of.is_some() && has_receiver {
+            let others = self.program.ty_lists.intern(&tys[1..]);
+            self.program.function_result_from(others, ret, 1)
+        } else {
+            self.result_from(params, ret, self_of.filter(|_| has_receiver))
+        };
+        let effects = effects?;
+        self.effect_params_of(def, effects, &mut tys);
+        let params = self.program.ty_lists.intern(&tys);
         let signature = Signature {
             params,
             ret,
@@ -123,8 +140,12 @@ impl Resolver<'_> {
                 Some(_) => Arity::Variadic,
                 None => Arity::Fixed,
             },
+            effects,
             result_from,
         };
+        if operation_of.is_some() && matches!(function.parent, Parent::Trait(_)) {
+            self.operation_form(def, signature);
+        }
         if is_intrinsic {
             self.intrinsic(def, self_of, self_ty, signature)?;
         }

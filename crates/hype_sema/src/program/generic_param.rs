@@ -12,8 +12,20 @@ pub(crate) struct GenericParam {
     pub(crate) kind: GenericKind,
     /// Its declaration, in the tree of its definition's file.
     pub(crate) node: NodeId,
+    pub(crate) origin: ParamOrigin,
     /// How a struct's or an enum's fields hold it, found once every one's fields are read.
     pub(crate) held: Held,
+}
+
+/// What declares a generic parameter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ParamOrigin {
+    /// A list of generic parameters, or a trait, whose `Self` it is.
+    Written,
+    /// `uses impl E` of its function: the type of the implementation, which no argument is
+    /// written for. Those of a function stand after the ones written, in the order of the
+    /// effects.
+    Effect,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

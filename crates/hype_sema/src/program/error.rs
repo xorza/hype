@@ -150,19 +150,19 @@ pub(crate) enum SemaError {
     /// An item of an impl of a trait that the trait does not declare. `at` is its name.
     ImplItemNotInTrait {
         at: Location,
-        trait_at: Location,
+        trait_def: DefId,
     },
     /// An item a trait declares with no default, `declared`, missing from an impl of it,
     /// `at`.
     ImplItemMissing {
         at: Location,
-        declared: Location,
+        declared: DefId,
     },
     /// A function of an impl of a trait whose parameters, own parameters, bounds or result
     /// are not the trait's, with the impl's arguments put in. `at` is its name.
     ImplSignature {
         at: Location,
-        declared_at: Location,
+        declared: DefId,
     },
     /// An impl of `Copy` for a type that is no struct and no enum, `ty`, whose copying the
     /// language decides. `at` is the trait written.
@@ -625,6 +625,61 @@ pub(crate) enum SemaError {
     MainSignature {
         at: Location,
     },
+    /// An effect of a `uses` list passed in no way its place takes, as `why` says.
+    EffectPassing {
+        why: PassingWhy,
+        at: Location,
+    },
+    /// An effect a `uses` list names twice. `at` is the second.
+    EffectTwice {
+        at: Location,
+    },
+    /// A function of an effect that every implementation cannot be called with, or one of an
+    /// implementation that declares an effect.
+    OperationForm {
+        why: OperationWhy,
+        at: Location,
+    },
+    /// `@default` on something else than an impl of an effect for a struct with no fields.
+    DefaultForm {
+        at: Location,
+    },
+    /// A second impl of an effect marked `@default`.
+    DefaultTwice {
+        at: Location,
+        first: Location,
+    },
+    /// A call at `at` of `callee`, which uses `effect`, in code of `user` that does not.
+    EffectUndeclared {
+        effect: DefId,
+        callee: EffectCallee,
+        user: EffectUser,
+        at: Location,
+    },
+    /// `main` uses an effect no impl of which is marked `@default`. `at` is its name.
+    MainEffect {
+        effect: DefId,
+        at: Location,
+    },
+    /// `main` uses an effect as a `dyn`. `at` is its name.
+    MainDyn {
+        effect: DefId,
+        at: Location,
+    },
+    /// An argument of an operation of `effect`, called at `at`, that may call the operation's
+    /// own implementation as it runs.
+    OperationReached {
+        effect: DefId,
+        held: EffectHeld,
+        at: Location,
+    },
+    /// An implementation of `effect`, given to a `with` at `at`, that may call another
+    /// effect's as an operation of it runs.
+    ImplementationReaches {
+        effect: DefId,
+        held: EffectHeld,
+        at: Location,
+    },
     /// A `fn main` with generic parameters. `at` is its name.
     GenericMain {
         at: Location,
@@ -960,6 +1015,8 @@ pub(crate) enum ResultRule {
     /// What an impl gives for the associated type its trait's function gives, which a caller
     /// that knows the trait alone sees no reference in: what `self` refers to.
     Assoc,
+    /// An operation's of an effect: its other reference parameters.
+    Operation,
     /// One with nothing to depend on: the program's constant data.
     Constant,
 }
@@ -975,6 +1032,64 @@ pub(crate) enum DynWhy {
     NoSelf,
     /// It names `Self` past its `self`, which a `dyn` hides.
     SelfType,
+    /// It uses an effect as an `impl`, compiled for each implementation.
+    Effect,
+}
+
+/// Why an effect is not passed as its `uses` says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PassingWhy {
+    /// A function's has no word.
+    Unsaid,
+    /// An external function's has one, and it is passed none.
+    Extern,
+    /// A `fn` type's is no `dyn`.
+    FnTy,
+}
+
+/// Why a function of an effect is no operation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum OperationWhy {
+    /// It takes no `self`.
+    NoSelf,
+    /// It takes `self` by value, which would end the implementation.
+    ByValue,
+    /// It has generic parameters of its own.
+    Generic,
+    /// It names `Self` past its `self`.
+    SelfType,
+    /// It has a body.
+    Body,
+    /// It declares an effect.
+    Uses,
+}
+
+/// What code that uses an effect it does not declare is of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum EffectUser {
+    Function(DefId),
+    /// A comptime value.
+    Comptime,
+}
+
+/// What a call that uses an effect calls.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum EffectCallee {
+    Function(DefId),
+    /// A `fn`, whose type names the effect.
+    Fn,
+}
+
+/// What an operation, or an implementation, holds of an effect's implementation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum EffectHeld {
+    /// A closure that uses it.
+    Used,
+    /// What the parameter or the captures of this name refer to, which may hold a closure
+    /// that uses it.
+    Unknown(Symbol),
+    /// A value of a type parameter, which may be such a closure.
+    Param,
 }
 
 /// What a place that is not the body's own is reached through.
@@ -1071,6 +1186,8 @@ pub(crate) enum Expected {
     Value,
     Function,
     Trait,
+    Effect,
+    TraitOrEffect,
     /// Names with dots between them, as a `use` takes.
     Path,
 }
@@ -1083,6 +1200,13 @@ impl SemaError {
             &program.files()[at.file].text()[index::to_usize(start)..index::to_usize(end)]
         };
         let symbol = |name: Symbol| &program.symbols[name];
+        let trait_word = |def| {
+            if program.is_effect(def) {
+                "effect"
+            } else {
+                "trait"
+            }
+        };
         let note = |message: &str, location: Location| {
             vec![Note {
                 message: String::from(message),
@@ -1333,22 +1457,32 @@ impl SemaError {
                 ),
                 at,
             ),
-            Self::ImplItemNotInTrait { at, trait_at } => {
-                notes = note("the trait is declared here", trait_at);
-                (format!("`{}` is no item of the trait", text(at)), at)
+            Self::ImplItemNotInTrait { at, trait_def } => {
+                let what = trait_word(trait_def);
+                notes = note(
+                    &format!("the {what} is declared here"),
+                    program.def_location(trait_def),
+                );
+                (format!("`{}` is no item of the {what}", text(at)), at)
             }
             Self::ImplItemMissing { at, declared } => {
-                notes = note("declared here", declared);
-                let message = format!(
-                    "the impl lacks `{}`, which the trait declares with no default",
-                    text(declared)
-                );
+                notes = note("declared here", program.def_location(declared));
+                let lacks = format!("the impl lacks `{}`, which the", program.name(declared));
+                // An operation has no default to speak of.
+                let message = match program.operation_of(declared) {
+                    Some(_) => format!("{lacks} effect declares"),
+                    None => format!("{lacks} trait declares with no default"),
+                };
                 (message, at)
             }
-            Self::ImplSignature { at, declared_at } => {
-                notes = note("declared here", declared_at);
+            Self::ImplSignature { at, declared } => {
+                notes = note("declared here", program.def_location(declared));
+                let of = match program.operation_of(declared) {
+                    Some(effect) => trait_word(effect),
+                    None => "trait",
+                };
                 let message = format!(
-                    "`{}` is not of the shape its trait declares, with the impl's arguments put in",
+                    "`{}` is not of the shape its {of} declares, with the impl's arguments put in",
                     text(at)
                 );
                 (message, at)
@@ -1501,6 +1635,8 @@ impl SemaError {
                     Expected::Value => "a value",
                     Expected::Function => "a function",
                     Expected::Trait => "a trait",
+                    Expected::Effect => "an effect",
+                    Expected::TraitOrEffect => "a trait or an effect",
                     Expected::Path => "names with dots between them",
                 };
                 (format!("expected {what}"), at)
@@ -1648,6 +1784,7 @@ impl SemaError {
                     DynWhy::Generic => "has parameters of its own",
                     DynWhy::NoSelf => "takes no `self`",
                     DynWhy::SelfType => "names `Self` past its `self`",
+                    DynWhy::Effect => "uses an effect as an `impl`, compiled for each",
                 };
                 let message = format!(
                     "`dyn {}` calls its trait's functions through a table, and `{}` {does}",
@@ -2018,6 +2155,9 @@ impl SemaError {
                         "a trait's associated type depends on what `self` \
                          refers to"
                     }
+                    ResultRule::Operation => {
+                        "an operation's result depends on its other reference parameters"
+                    }
                     ResultRule::Constant => {
                         "a result with no reference parameter to depend on refers to the \
                          program's constant data"
@@ -2126,6 +2266,136 @@ impl SemaError {
                 at,
             ),
             Self::DeferForm { at } => (String::from("`defer` takes a call"), at),
+            Self::EffectPassing { why, at } => (
+                String::from(match why {
+                    PassingWhy::Unsaid => {
+                        "an effect is used as an `impl`, the function compiled for each \
+                         implementation, or as a `dyn`, through a table: write one of the two"
+                    }
+                    PassingWhy::Extern => {
+                        "an external function is passed no implementation, and names its effect \
+                         alone, as `uses Out`"
+                    }
+                    PassingWhy::FnTy => {
+                        "the effect of a `fn` type is a `dyn`, as its code is reached through a \
+                         table"
+                    }
+                }),
+                at,
+            ),
+            Self::EffectTwice { at } => (String::from("this effect is already in the list"), at),
+            Self::OperationForm { why, at } => (
+                String::from(match why {
+                    OperationWhy::NoSelf => "an operation of an effect takes `self`",
+                    OperationWhy::ByValue => {
+                        "an operation of an effect takes `self` by reference, as the \
+                         implementation is there for the next one"
+                    }
+                    OperationWhy::Generic => {
+                        "an operation of an effect takes no generic parameters, as a table holds \
+                         one function for it"
+                    }
+                    OperationWhy::SelfType => {
+                        "an operation of an effect names `Self` in its `self` alone, as whoever \
+                         calls it does not know the implementation"
+                    }
+                    OperationWhy::Body => {
+                        "an operation of an effect has no body: each implementation gives its own"
+                    }
+                    OperationWhy::Uses => "an operation of an effect declares no effect",
+                }),
+                at,
+            ),
+            Self::DefaultForm { at } => (
+                String::from(
+                    "`@default` marks an impl of an effect for a struct with no fields and no \
+                     generic parameters, which a program starts with",
+                ),
+                at,
+            ),
+            Self::DefaultTwice { at, first } => {
+                notes = note("the first is here", first);
+                (
+                    String::from("the effect already has a default implementation"),
+                    at,
+                )
+            }
+            Self::EffectUndeclared {
+                effect,
+                callee,
+                user,
+                at,
+            } => {
+                let callee = match callee {
+                    EffectCallee::Function(callee) => format!("`{}`", program.item_name(callee)),
+                    EffectCallee::Fn => String::from("this `fn`"),
+                };
+                let effect = program.name(effect);
+                let message = match user {
+                    EffectUser::Function(user) => format!(
+                        "`{}` does not declare `{effect}`, which {callee} uses",
+                        program.item_name(user)
+                    ),
+                    EffectUser::Comptime => format!(
+                        "{callee} uses `{effect}`, and what is computed as the program is \
+                         compiled has no effects"
+                    ),
+                };
+                (message, at)
+            }
+            Self::MainEffect { effect, at } => (
+                format!(
+                    "`main` uses `{0}`, and no impl of `{0}` is marked `@default`, which the \
+                     program would start with",
+                    program.name(effect)
+                ),
+                at,
+            ),
+            Self::MainDyn { effect, at } => (
+                format!(
+                    "`main` starts with one implementation of `{0}`, and uses it as \
+                     `impl {0}`",
+                    program.name(effect)
+                ),
+                at,
+            ),
+            Self::OperationReached { effect, held, at } => {
+                let effect = program.name(effect);
+                let what = match held {
+                    EffectHeld::Used => format!("what is passed here uses `{effect}`"),
+                    EffectHeld::Unknown(name) => format!(
+                        "what `{}` holds may be a closure that uses `{effect}`",
+                        symbol(name)
+                    ),
+                    EffectHeld::Param => {
+                        format!("a value of a type parameter may be a closure that uses `{effect}`")
+                    }
+                };
+                (
+                    format!(
+                        "{what}, and an operation of `{effect}` changes its implementation as \
+                         it runs"
+                    ),
+                    at,
+                )
+            }
+            Self::ImplementationReaches { effect, held, at } => {
+                let effect = program.name(effect);
+                let what = match held {
+                    EffectHeld::Used => String::from("this holds a closure that uses an effect"),
+                    EffectHeld::Unknown(name) => format!(
+                        "what `{}` holds may be a closure that uses an effect",
+                        symbol(name)
+                    ),
+                    EffectHeld::Param => String::from(
+                        "a value of a type parameter may be a closure that uses an effect",
+                    ),
+                };
+                (
+                    format!("{what}, and an implementation of `{effect}` uses none"),
+                    at,
+                )
+            }
             Self::GenericMain { at } => (String::from("`main` takes no generic parameters"), at),
             Self::InstanceTooDeep { instance } => {
                 let made = |instance: InstanceId| {
@@ -2239,7 +2509,9 @@ impl SemaError {
                 let first = u32::from(program.defs[def].kind == DefKind::Trait);
                 let params =
                     &program.generic_params[index::to_usize(program.generics[def].start + first)
-                        ..index::to_usize(program.generics[def].end)];
+                        ..index::to_usize(
+                            program.generics[def].start + program.written_generic_count(def),
+                        )];
                 let most = params.len();
                 let least = params
                     .iter()

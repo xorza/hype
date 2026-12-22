@@ -2052,28 +2052,6 @@ The batches follow what each stands on, and three things come before their first
 
 ## Batch 14: Effects
 
-- [ ] `effect` declarations, their impls, `E.op(…)`; `uses` on a function, a trait method, an
-  `extern fn` and a `fn` type, each effect the `Node::UsedEffect` the parser reads, `impl`,
-  `dyn` or bare; a call's effects within its function's; a closure's effects
-  inferred and joined to the call it is passed to. Tests: each line of `DESIGN.md`'s Side
-  effects example; an impl that misses an operation, and one that declares an effect; an effect
-  written as a type; a closure with an effect stored in a field whose type names none, allowed, and one that names it, the caller's to supply; a private
-  effect in the `uses` of a `pub` function, its error; a bare `uses Out`, `impl` in a `fn`
-  type, and a word on an `extern fn`'s effect, each its error.
-- [ ] Effects as hidden parameters in `Mir`, an `impl` one by its implementation's type in the
-  instance and a `dyn` one as a pair; `with E = x { … }`; `main`'s effects, from the
-  `@default` impls; the pairs a closure holds. Tests: the exact `Mir` parameters
-  of a function with two effects; nested `with`; a `with` inside a callee that does not reach
-  the closure passed to it; a closure with an unwritten effect that escapes, its exact
-  `BorrowError`; `main` with an effect that has no `@default`; a closure that uses `Out` passed
-  to a function that uses `Out`, allowed; an operation whose result refers into its
-  implementation, and a closure that uses `E` passed to an operation of `E`, each its exact
-  error; a function that `uses impl Out` as two instances under two implementations and a
-  third under a pair, with no parameter where the implementation has no fields; an `impl`
-  function and a `dyn` one that call each other, on both engines; a method that
-  `uses impl E` called through `dyn Trait`, its error.
-- [ ] A call with an effect in a `comptime` binding is an error at the binding. Tests: one that
-  calls a function that `uses impl Clock`.
 - [ ] `std`'s `Out`, `Fs` and `Clock` over `platform`, and the driver's table of answers for `hype
   interpret`: Linux's system calls by number, macOS's functions by name. Tests: `DESIGN.md`'s `read`
   and `bad`; `run/` cases that write, that read a file of the case's folder, and that replace `Out`
@@ -3242,3 +3220,23 @@ Taken while the plan was carried out; each stays when its item is deleted.
   closure against that `fn`, as a `&fn` parameter does. The closure is called any number of times,
   so it changes no capture; `Box[fn]` of one that does waits for a use, as Rust's `Box<dyn FnMut>`
   is a type of its own.
+- **Batch 14, an operation is what a table can hold and nothing more**: `self` by reference, no
+  body, no generics, `Self` nowhere else, no `uses`. Either kind of function calls the other, so
+  what `dyn` refuses, `impl` must refuse too. Rust splits the same rules by call, as
+  [dyn compatibility](https://doc.rust-lang.org/reference/items/traits.html#dyn-compatibility);
+  Koka's and [Effekt's](https://effekt-lang.org/tour/effects) operations have no body either.
+  Refused for now: a default body, which would call the effect's other operations while one runs.
+- **Batch 14, an impl's method declares exactly its trait's effects, passed the same way.** Fewer
+  would be sound, and would need a second function for the table, whose hidden parameters are the
+  trait's. The cheaper to widen later.
+- **Batch 14, `main` writes its effects `impl`, and `@default` marks a struct of no fields and no
+  generics, one an effect.** A program starts with one implementation, known as it is compiled, so
+  a `dyn` there says nothing true.
+- **Batch 14, what a function cannot tell is refused**: a `&fn`, a `dyn` or a `T` the caller gave
+  may be a closure that uses the effect, so it goes to no operation of an effect the function uses
+  and to no implementation. Rust's borrow checker answers the same way for a reference of an
+  unknown source. The rule goes by the regions a value shares with what it holds, with no mark on
+  `fn` types; refused: a `fn` type that says which effects it hides, which every signature would
+  carry for the few operations that take a closure.
+- **Batch 14, an effect's operations are called through its name alone**: `value.now()` on an
+  implementation would be a second route, one that no `uses` shows.

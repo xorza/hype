@@ -1,0 +1,109 @@
+// What holds an effect's implementation lives no longer than it, and an operation runs alone.
+
+effect Out {
+    fn put(self: &mut Self, x: i64)
+    fn each(self: &mut Self, f: &fn() -> i64)
+    fn show(self: &mut Self, of: &dyn Named)
+    fn keep(self: &mut Self, rule: Rule)
+    fn view(self: &Self) -> &i64
+    fn first(self: &mut Self, a: &i64) -> &i64
+}
+
+effect Fs {
+    fn read(self: &mut Self) -> i64
+    fn with_each(self: &mut Self, f: &fn() -> i64)
+}
+
+trait Named { fn name(self: &Self) -> i64 }
+
+struct Rule { check: &fn() -> i64 }
+
+struct Stdout { last: i64 }
+
+impl Out for Stdout {
+    fn put(self: &mut Self, x: i64) { self.last = x }
+    fn each(self: &mut Self, f: &fn() -> i64) { self.last = f() }
+    fn show(self: &mut Self, of: &dyn Named) { self.last = of.name() }
+    fn keep(self: &mut Self, rule: Rule) { self.last = (rule.check)() }
+    // The next operation may change it.
+    fn view(self: &Self) -> &i64 { &self.last }
+    fn first(self: &mut Self, a: &i64) -> &i64 { a }
+}
+
+fn get() -> i64 uses impl Fs { Fs.read() }
+
+fn run(f: &fn() -> i64) -> i64 { f() }
+
+// A closure holds what is in force where it is written.
+fn stored(rule: &mut Rule) uses impl Fs {
+    rule.check = || Fs.read()
+}
+
+fn of_with(rule: &mut Rule) {
+    with Fs = Disk(at: 0) { rule.check = get }
+}
+
+struct Disk { at: i64 }
+
+impl Fs for Disk {
+    fn read(self: &mut Self) -> i64 { self.at }
+    fn with_each(self: &mut Self, f: &fn() -> i64) { self.at = f() }
+}
+
+// What an operation is given does not call one of its effect.
+fn one() uses impl Out, impl Fs {
+    Out.each(|| {
+        Out.put(1)
+        2
+    })
+    Out.each(|| Fs.read())
+    Out.each(get)
+    Fs.with_each(get)
+    let rule = Rule(check: || Fs.read())
+    Out.keep(rule.move())
+}
+
+fn two() uses dyn Fs {
+    let rule = Rule(check: || Fs.read())
+    Fs.with_each(rule.check)
+}
+
+// What the caller gave may hold any closure.
+fn unknown(f: &fn() -> i64, of: &dyn Named, a: &i64) uses impl Out {
+    Out.each(f)
+    Out.show(of)
+    let n = Out.first(a)
+    Out.each(|| 3)
+    let n = run(|| {
+        Out.each(f)
+        1
+    })
+}
+
+fn generic[T: Named](x: T, y: &T) uses impl Out {
+    Out.show(&x)
+    Out.show(y)
+}
+
+// An implementation holds no closure that uses an effect.
+struct Wrapped { f: &fn() -> i64 }
+
+impl Fs for Wrapped {
+    fn read(self: &mut Self) -> i64 { (self.f)() }
+    fn with_each(self: &mut Self, f: &fn() -> i64) {}
+}
+
+struct Held[T] { x: T }
+
+impl[T] Fs for Held[T] {
+    fn read(self: &mut Self) -> i64 { 0 }
+    fn with_each(self: &mut Self, f: &fn() -> i64) {}
+}
+
+fn implementations[T](x: T, f: &fn() -> i64) uses impl Fs {
+    with Fs = Wrapped(f: || 1) { let n = Fs.read() }
+    with Fs = Wrapped(f: get) { let n = Fs.read() }
+    with Fs = Wrapped(f: f) { let n = Fs.read() }
+    with Fs = Held(x: x.move()) { let n = Fs.read() }
+    with Fs = Held(x: 1_i32) { let n = Fs.read() }
+}

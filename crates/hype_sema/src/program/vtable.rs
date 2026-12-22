@@ -8,6 +8,7 @@ use crate::program::error::DynWhy;
 use crate::program::instance::InstanceId;
 use crate::program::intrinsic::Intrinsic;
 use crate::program::lazy::Lazy;
+use crate::program::signature::Signature;
 use crate::program::trait_ref::TraitRef;
 use crate::program::ty::{Arg, ArgsId, AssocTy, ClosureTy, DynTy, FnTy, TyId, TyKind};
 
@@ -127,21 +128,7 @@ impl Program {
                 let Lazy::Done(Ok(signature)) = self.signatures[item] else {
                     continue;
                 };
-                let params = &self.ty_lists[signature.params];
-                let why = if self.generics[item].len() != self.generics[owner].len() {
-                    Some(DynWhy::Generic)
-                } else if !signature.has_receiver {
-                    Some(DynWhy::NoSelf)
-                } else if self.is_self(params[0]) {
-                    None
-                } else {
-                    let names_self = params[1..]
-                        .iter()
-                        .chain([&signature.ret])
-                        .any(|&ty| self.names_self(ty));
-                    names_self.then_some(DynWhy::SelfType)
-                };
-                if let Some(why) = why {
+                if let Some(why) = self.dyn_why(owner, item, signature) {
                     found = Some((item, why));
                     break 'traits;
                 }
@@ -149,6 +136,33 @@ impl Program {
         }
         self.dyn_refusals.insert(dyn_ty.def, found);
         found
+    }
+
+    /// Why a table cannot hold the function `item`, of `signature`, of the trait or the effect
+    /// `owner`, where it cannot.
+    pub(crate) fn dyn_why(
+        &self,
+        owner: DefId,
+        item: DefId,
+        signature: Signature,
+    ) -> Option<DynWhy> {
+        let params = &self.ty_lists[signature.params];
+        let written = index::to_usize(self.written_generic_count(item));
+        if written != self.generics[owner].len() {
+            Some(DynWhy::Generic)
+        } else if written != self.generics[item].len() {
+            Some(DynWhy::Effect)
+        } else if !signature.has_receiver {
+            Some(DynWhy::NoSelf)
+        } else if self.is_self(params[0]) {
+            None
+        } else {
+            let names_self = params[1..]
+                .iter()
+                .chain([&signature.ret])
+                .any(|&ty| self.names_self(ty));
+            names_self.then_some(DynWhy::SelfType)
+        }
     }
 
     /// Whether a type of a trait's declaration names its `Self`, the first parameter.

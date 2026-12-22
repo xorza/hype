@@ -75,7 +75,10 @@ impl Program {
         let holds = self.region_count(ret) > 0;
         (first..)
             .zip(&self.ty_lists[params])
-            .filter(move |&(_, &ty)| holds && matches!(self.types[ty], TyKind::Ref { .. }))
+            .filter(move |&(_, &ty)| {
+                let is_reference = matches!(self.types[ty], TyKind::Ref { .. });
+                holds && is_reference && self.effect_of_pair(ty).is_none()
+            })
             .map(|(nth, _)| ResultSource::Borrow(nth))
     }
 }

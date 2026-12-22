@@ -616,11 +616,11 @@ impl Mir {
             })
             .collect();
         let list = |id: OperandsId| lists[index::to_usize(id.index())];
-        for statement in &mut self.statements {
-            let Statement::Assign(_, rvalue) = statement else {
+        for nth in 0..self.statements.len() {
+            let Statement::Assign(to, rvalue) = self.statements[nth] else {
                 continue;
             };
-            *rvalue = match *rvalue {
+            let rvalue = match rvalue {
                 Rvalue::Use(value) => Rvalue::Use(constant(value, program)),
                 Rvalue::Binary { op, lhs, rhs } => Rvalue::Binary {
                     op,
@@ -654,10 +654,18 @@ impl Mir {
                     fields: list(fields),
                 },
                 Rvalue::Unsize(operand) => Rvalue::Unsize(constant(operand, program)),
-                Rvalue::Erase { operand, ty } => Rvalue::Erase {
-                    operand: constant(operand, program),
-                    ty: program.subst(ty, args),
-                },
+                Rvalue::Erase { operand, ty } => {
+                    let ty = program.subst(ty, args);
+                    let (Operand::Copy(from) | Operand::Move(from)) = operand else {
+                        unreachable!("a reference erased is no constant");
+                    };
+                    // A pair passed for an effect by its type is one already.
+                    if program.pointee(self.place_ty(program, from)) == ty {
+                        Rvalue::Use(operand)
+                    } else {
+                        Rvalue::Erase { operand, ty }
+                    }
+                }
                 Rvalue::Own { place, ty } => Rvalue::Own {
                     place,
                     ty: program.subst(ty, args),
@@ -705,6 +713,7 @@ impl Mir {
                 Rvalue::FromAddress(operand) => Rvalue::FromAddress(constant(operand, program)),
                 rvalue @ (Rvalue::Ref { .. } | Rvalue::Discriminant(_) | Rvalue::Len(_)) => rvalue,
             };
+            self.statements[nth] = Statement::Assign(to, rvalue);
         }
         for block in self.blocks.ids() {
             match &mut self.blocks[block].terminator {

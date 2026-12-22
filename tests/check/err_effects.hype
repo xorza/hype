@@ -1,0 +1,173 @@
+// What an effect, an implementation, a `uses` and a call of what uses one may not be.
+
+effect Fs { fn read(self: &mut Self) -> i64 }
+
+effect Out {
+    fn put(self: &mut Self, x: i64)
+    fn sum(self: &Self) -> i64
+}
+
+pub effect Shown { fn show(self: &Self) }
+
+struct Quiet {}
+
+impl Fs for Quiet {
+    fn read(self: &mut Self) -> i64 { 0 }
+}
+
+// DESIGN.md's Side effects.
+fn load(path: &Str) -> i64 uses impl Fs { Fs.read() }
+
+fn total(items: &[i64]) -> i64 {
+    load("a.toml")
+}
+
+// One of the two is not its function's.
+fn copy() uses impl Fs {
+    Out.put(Fs.read())
+}
+
+// An implementation gives every operation, and uses nothing.
+struct Half {}
+
+impl Out for Half {
+    fn put(self: &mut Self, x: i64) {}
+}
+
+struct Uses {}
+
+impl Out for Uses {
+    fn put(self: &mut Self, x: i64) uses impl Fs {}
+    fn sum(self: &Self) -> i64 { Fs.read() }
+}
+
+struct Other {}
+
+impl Fs for Other {
+    fn read(self: &mut Self) -> i32 { 0 }
+    fn write(self: &mut Self) {}
+}
+
+// An effect is no type, no bound, no `dyn` and no derive.
+struct Field { out: Out }
+
+fn value(out: &dyn Out) {}
+
+fn bound[T: Out](x: &T) {}
+
+@derive(Out)
+struct Derived {}
+
+trait Trait {}
+
+fn no_effect() uses impl Trait {}
+
+fn unknown() uses dyn Missing {}
+
+fn method(q: &mut Quiet) -> i64 { q.read() }
+
+// How each is passed.
+fn bare() uses Out {}
+
+fn of_fn(f: &fn() uses impl Out) {}
+
+fn bare_of_fn(f: &fn() uses Out) {}
+
+unsafe extern fn getenv() uses impl Out
+
+unsafe extern fn write() uses dyn Out
+
+fn twice() uses impl Out, dyn Out {}
+
+pub fn seen() uses impl Shown, impl Fs {}
+
+// What an operation is.
+effect Odd {
+    fn none() -> i64
+    fn by_value(self: Self)
+    fn generic[T](self: &Self, x: T)
+    fn itself(self: &Self, other: &Self)
+    fn body(self: &Self) {}
+    fn uses_one(self: &Self) uses impl Out
+}
+
+// What a `with` takes.
+fn with_none() uses impl Out {
+    with Out = 5_i32 { Out.put(1) }
+    with Trait = Quiet() {}
+    Out.missing()
+    Out[i32].put(1)
+    Out.put()
+    Out()
+    let out = Out
+    Out = 1_i32
+}
+
+// What a closure and a call of a `fn` use.
+fn closure(f: &fn() uses dyn Out) {
+    f()
+    let n = run(|| Fs.read())
+}
+
+fn run(f: &fn() -> i64) -> i64 { f() }
+
+fn reads() -> i64 uses impl Fs { Fs.read() }
+
+fn as_value() -> i64 { run(reads) }
+
+unsafe extern fn time() -> i64 uses Fs
+
+fn external() -> i64 { unsafe { time() } }
+
+// A table holds no copy of a method an implementation.
+trait Report { fn report(self: &Self) uses impl Out }
+
+impl Report for Quiet {
+    fn report(self: &Self) uses dyn Out {}
+}
+
+struct Loud {}
+
+impl Report for Loud {
+    fn report(self: &Self) uses impl Out {}
+}
+
+fn as_dyn(loud: &Loud) { through(loud) }
+
+fn through(r: &dyn Report) {}
+
+// Compiled code has no effects, whatever is around it.
+effect Clock { fn now(self: &mut Self) -> i64 }
+
+impl Clock for Quiet {
+    fn now(self: &mut Self) -> i64 { 0 }
+}
+
+fn stamp() -> i64 uses impl Clock { Clock.now() }
+
+comptime START = stamp()
+
+fn inner() uses impl Clock {
+    comptime HERE = Clock.now()
+}
+
+// The one a program starts with.
+@default
+impl Clock for Half {
+    fn now(self: &mut Self) -> i64 { 0 }
+}
+
+@default
+impl Clock for Other {
+    fn now(self: &mut Self) -> i64 { 0 }
+}
+
+struct Full { t: i64 }
+
+@default
+impl Clock for Full {
+    fn now(self: &mut Self) -> i64 { 0 }
+}
+
+@default
+impl Trait for Quiet {}

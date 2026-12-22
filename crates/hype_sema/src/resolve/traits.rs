@@ -23,21 +23,22 @@ use crate::program::solve::Unmet;
 use crate::program::trait_ref::{Bound, TraitRef};
 use crate::program::ty::{Arg, ArgsId, AssocTy, Closing, ClosureTy, DynTy, FnTy, TyId, TyKind};
 use crate::resolve::collect::derive_list;
-use crate::resolve::{Named, Resolver, SelfOf};
+use crate::resolve::{Named, Resolver, SelfOf, Wanted};
 use crate::value::Value;
 
 impl Resolver<'_> {
     /// The trait written at `node`, `Eq`, `cmp.Ord` or `Mul[Vec2]`, with `self_ty` for its
-    /// `Self`: a name of a trait, which an item seen as `visibility` names only where it is
+    /// `Self`: a name of what is `wanted`, which an item seen as `visibility` names only where it is
     /// seen as far.
     pub(crate) fn trait_ref(
         &mut self,
         node: NodeId,
         self_ty: TyId,
         visibility: Visibility,
+        wanted: Wanted,
     ) -> Result<TraitRef, Reported> {
         let mut args = vec![Arg::Ty(self_ty)];
-        let def = self.trait_written(node, visibility, &mut args)?;
+        let def = self.trait_written(node, visibility, wanted, &mut args)?;
         let args = self.program.args.intern(&args);
         Ok(TraitRef { def, args })
     }
@@ -48,6 +49,7 @@ impl Resolver<'_> {
         &mut self,
         node: NodeId,
         visibility: Visibility,
+        wanted: Wanted,
         args: &mut Vec<Arg>,
     ) -> Result<DefId, Reported> {
         let (path, written) = match self.node(node) {
@@ -62,14 +64,23 @@ impl Resolver<'_> {
             }
             _ => return Err(self.unsupported(path)),
         };
+        let kind = |def: DefId| {
+            matches!(
+                (self.program.defs[def].kind, wanted),
+                (DefKind::Trait, Wanted::Trait | Wanted::Implemented)
+                    | (DefKind::Effect, Wanted::Effect | Wanted::Implemented)
+            )
+        };
         let def = match named {
-            Named::Def(def) if self.program.defs[def].kind == DefKind::Trait => def,
+            Named::Def(def) if kind(def) => def,
             _ => {
+                let what = match wanted {
+                    Wanted::Trait => Expected::Trait,
+                    Wanted::Effect => Expected::Effect,
+                    Wanted::Implemented => Expected::TraitOrEffect,
+                };
                 let at = self.at(path);
-                return Err(self.error(SemaError::Expected {
-                    what: Expected::Trait,
-                    at,
-                }));
+                return Err(self.error(SemaError::Expected { what, at }));
             }
         };
         self.held_to(visibility, def, path);
@@ -132,7 +143,7 @@ impl Resolver<'_> {
         // A derived impl's parameters are its type's, in their order.
         let header = if let Some(def) = derived {
             let self_ty = self.self_ty(def);
-            self.trait_ref(node, self_ty, Visibility::Private)
+            self.trait_ref(node, self_ty, Visibility::Private, Wanted::Trait)
         } else {
             let Node::Impl {
                 implemented, ty, ..
@@ -145,7 +156,12 @@ impl Resolver<'_> {
             if self.program.types[self_ty] == TyKind::Error {
                 Err(Reported(()))
             } else {
-                self.trait_ref(implemented, self_ty, Visibility::Private)
+                self.trait_ref(
+                    implemented,
+                    self_ty,
+                    Visibility::Private,
+                    Wanted::Implemented,
+                )
             }
         };
         self.program.impls[block].of = ImplOf::Trait {
@@ -202,6 +218,7 @@ impl Resolver<'_> {
             let row = self.program.bounds.push(run);
             debug_assert_eq!(row, def);
         }
+        self.effect_bounds();
         self.trait_cycles();
     }
 
@@ -289,7 +306,10 @@ impl Resolver<'_> {
         };
         let before = index::from_usize(before);
         match self.node(node) {
-            Node::Fn { generics, .. } => self.param_bounds(generics, before, visibility),
+            Node::Fn { generics, uses, .. } => {
+                self.param_bounds(generics, before, visibility);
+                self.read_uses(def, uses, before + generics.len(), visibility);
+            }
             Node::Trait {
                 generics, bounds, ..
             } => {
@@ -317,7 +337,7 @@ impl Resolver<'_> {
     }
 
     /// Moves to a definition's module and its generic parameters, outside any block.
-    fn enter_function_scope(&mut self, def: DefId) {
+    pub(super) fn enter_function_scope(&mut self, def: DefId) {
         self.enter(self.program.defs[def].module);
         self.generic_scope = self.program.generics[def].clone();
     }
@@ -344,7 +364,7 @@ impl Resolver<'_> {
         let mut traits = Vec::new();
         self.bound_list(node, &mut traits);
         for written in traits {
-            if let Ok(trait_ref) = self.trait_ref(written, ty, visibility) {
+            if let Ok(trait_ref) = self.trait_ref(written, ty, visibility, Wanted::Trait) {
                 self.program.predicates.push(Bound {
                     trait_ref,
                     node: written,
@@ -467,7 +487,7 @@ impl Resolver<'_> {
 
     /// Where the header of an impl of a trait is shown: the trait a derive names, or the
     /// written impl's trait.
-    fn header_at(&self, block: ImplId) -> Location {
+    pub(super) fn header_at(&self, block: ImplId) -> Location {
         let ImplBlock { module, node, of } = self.program.impls[block];
         let file = self.program.modules[module].file;
         let shown = match of {
@@ -573,6 +593,7 @@ impl Resolver<'_> {
                 continue;
             }
             self.enter(self.program.impls[block].module);
+            self.effect_default(block, header);
             self.impl_items(block, header);
             let env = self.program.impl_bounds[block].clone();
             for nth in self.program.bounds[header.def].clone() {
@@ -671,8 +692,8 @@ impl Resolver<'_> {
             let at = self.program.def_location(def);
             let kind = self.program.defs[def].kind;
             if declared == def || self.program.defs[declared].kind != kind {
-                let trait_at = self.program.def_location(header.def);
-                self.error(SemaError::ImplItemNotInTrait { at, trait_at });
+                let trait_def = header.def;
+                self.error(SemaError::ImplItemNotInTrait { at, trait_def });
                 continue;
             }
             if kind == DefKind::Fn {
@@ -693,7 +714,7 @@ impl Resolver<'_> {
             }
             if !self.program.has_default(item) {
                 let at = self.header_at(block);
-                let declared = self.program.def_location(item);
+                let declared = item;
                 self.error(SemaError::ImplItemMissing { at, declared });
             }
         }
@@ -706,6 +727,10 @@ impl Resolver<'_> {
         let (Ok(signature), Ok(expected)) = (self.signature(def), self.signature(declared)) else {
             return;
         };
+        // An operation that uses an effect is reported as one.
+        if self.program.is_effect(header.def) && signature.effects != expected.effects {
+            return;
+        }
         let block_row = self.program.impl_generics[block].len();
         let trait_row = self.program.generics[self.trait_of(declared)].len();
         let own = self.program.generics[def].len() - block_row;
@@ -719,7 +744,7 @@ impl Resolver<'_> {
             });
         }
         if self.program.generics[declared].len() - trait_row != own {
-            self.error(SemaError::ImplSignature { at, declared_at });
+            self.error(SemaError::ImplSignature { at, declared });
             return;
         }
         let mut args = self.program.args[header.args].to_vec();
@@ -768,8 +793,9 @@ impl Resolver<'_> {
             };
             is_same &= bound == expected;
         }
+        is_same &= signature.effects == expected.effects;
         if !is_same {
-            self.error(SemaError::ImplSignature { at, declared_at });
+            self.error(SemaError::ImplSignature { at, declared });
         }
     }
 

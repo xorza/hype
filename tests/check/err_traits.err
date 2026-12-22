@@ -94,7 +94,7 @@ impl Copy for i32 { }
 src/main.hype:118:6: error: `File` is must-close, and a must-close value is not copied
 impl Copy for File { }
      ^^^^
-src/main.hype:120:6: error: expected a trait
+src/main.hype:120:6: error: expected a trait or an effect
 impl Coin for i32 { }
      ^^^^
 src/main.hype:122:6: error: `Mul` takes 1 generic argument, and 0 are written

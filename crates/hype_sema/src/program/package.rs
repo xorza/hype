@@ -3,7 +3,7 @@ use alloc::string::String;
 use hype_collections::{Id, IndexMap};
 use hype_source::FileId;
 
-use crate::program::def::DefId;
+use crate::program::instance::InstanceId;
 use crate::program::manifest::Manifest;
 use crate::program::module::ModuleId;
 use crate::program::reported::Reported;
@@ -28,8 +28,9 @@ pub struct Package {
     pub(crate) dependencies: IndexMap<Symbol, PackageId>,
     /// Whether another package depends on it, so it is not the one being built.
     pub(crate) is_dependency: bool,
-    /// The `fn main` of its module `main`, found by the check.
-    pub(crate) entry: Option<DefId>,
+    /// The `fn main` of its module `main`, with the default implementation of each effect it
+    /// uses, found by the check.
+    pub(crate) entry: Option<InstanceId>,
 }
 
 impl Package {

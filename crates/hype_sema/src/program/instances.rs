@@ -169,7 +169,6 @@ impl Program {
                     continue;
                 }
                 let intrinsic = self.intrinsic_of(instance);
-                let is_drop = self.drop_in_place() == Some(def);
                 // An executable's heap is the library's, which the runtime calls.
                 if let Some(intrinsic) = intrinsic {
                     let runtime = match intrinsic {
@@ -194,11 +193,9 @@ impl Program {
                     continue;
                 }
                 let called = Instance { def, args };
-                let is_operator = self.builtin_operator(called).is_some();
-                if !is_operator
-                    && !is_drop
-                    && let Err(error) = self.body(def, node, caller)
-                {
+                let is_supplied =
+                    self.builtin_operator(called).is_some() || self.drop_in_place() == Some(def);
+                if !is_supplied && let Err(error) = self.body(def, node, caller) {
                     reached = Err(error);
                     continue;
                 }
@@ -219,33 +216,10 @@ impl Program {
                         self.errors.push(SemaError::TooManyInstances { at, max });
                         return Err(Reported(()));
                     }
-                    let signature = self.signature(def);
-                    let signature = Signature {
-                        params: self.subst_tys(signature.params, args),
-                        ret: self.subst(signature.ret, args),
-                        ..signature
-                    };
-                    let at = self.defs[def].node;
-                    let mir = if is_drop {
-                        let pointer = self.ty_lists[signature.params][0];
-                        Mir::of_drop(pointer, signature.ret, at)
-                    } else if is_operator {
-                        let params = &self.ty_lists[signature.params];
-                        Mir::of_operator(called, params, signature.ret, at)
-                    } else {
-                        // One whose generic function has an error has no body, which is
-                        // reported.
-                        let Some(generic) = self.generic_mirs.get(&def) else {
-                            reached = Err(Reported(()));
-                            continue;
-                        };
-                        let mut mir = generic.clone();
-                        mir.substitute(self, args);
-                        mir
-                    };
-                    self.prepare(&mir, def);
-                    self.keep_mir(instance, mir);
-                    self.instance_signatures.insert(instance, signature);
+                    if let Err(error) = self.instantiate(instance) {
+                        reached = Err(error);
+                        continue;
+                    }
                 }
                 let depth = if self.args[args].is_empty() {
                     depth
@@ -257,6 +231,53 @@ impl Program {
             }
         }
         reached
+    }
+
+    /// Makes the body of `instance`, of a generic function, and its signature: the function's
+    /// with the arguments put in, or what the compiler supplies. An error where the function
+    /// has one, which is reported.
+    pub(crate) fn instantiate(&mut self, instance: InstanceId) -> Result<(), Reported> {
+        let called = self.instances[instance];
+        let Instance { def, args } = called;
+        let signature = self.signature(def);
+        let mut signature = Signature {
+            params: self.subst_tys(signature.params, args),
+            ret: self.subst(signature.ret, args),
+            ..signature
+        };
+        let at = self.defs[def].node;
+        let mir = if self.drop_in_place() == Some(def) {
+            let pointer = self.ty_lists[signature.params][0];
+            Mir::of_drop(pointer, signature.ret, at)
+        } else if self.builtin_operator(called).is_some() {
+            let params = &self.ty_lists[signature.params];
+            Mir::of_operator(called, params, signature.ret, at)
+        } else {
+            let mut mir = self.generic_mirs.get(&def).ok_or(Reported(()))?.clone();
+            mir.substitute(self, args);
+            mir
+        };
+        self.prepare(&mir, def);
+        self.keep_mir(instance, mir);
+        signature.params = self.passed_params(signature);
+        self.instance_signatures.insert(instance, signature);
+        Ok(())
+    }
+
+    /// The parameters of an instance of `signature` as a call passes them: `()` stands for the
+    /// implementation of an effect that has no bytes, as the function knows all there is of it
+    /// by its type.
+    fn passed_params(&mut self, signature: Signature) -> TysId {
+        let mut params = self.ty_lists[signature.params].to_vec();
+        let first = index::to_usize(self.written_count(signature));
+        for param in &mut params[first..] {
+            let pointee = self.pointee(*param);
+            self.fill(pointee);
+            if !self.is_unsized(pointee) && self.layout(pointee).is_some_and(|of| of.size == 0) {
+                *param = self.types.intern(TyKind::Unit);
+            }
+        }
+        self.ty_lists.intern(&params)
     }
 
     /// The instance `called` is, which the body of `caller` calls at `node`: the first to call

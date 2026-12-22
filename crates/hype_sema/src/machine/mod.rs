@@ -198,17 +198,33 @@ impl Machine {
             }
         }
         let mir = program.mir(entry);
-        for nth in 1..=mir.param_count {
-            let param = mir.locals[LocalId::new(nth)].ty;
+        for local in (0..mir.param_count).map(Mir::param) {
+            // What `main` is passed for an effect is a reference to nothing.
+            let given = match program.types[mir.locals[local].ty] {
+                TyKind::Ref { pointee, .. } => pointee,
+                _ => mir.locals[local].ty,
+            };
             assert_eq!(
-                Self::size(program, param),
+                Self::size(program, given),
                 0,
                 "the function called first is given nothing"
             );
         }
+        // Where the effects `main` uses are implemented, each of no bytes.
+        let implementation = self.memory.data(&[]);
         if self.enter(program, entry).is_err() {
             let at = program.def_location(program.instance(entry).def);
             return Outcome::TooDeep { at };
+        }
+        let locals = self.frames.last().expect("entered above").locals;
+        for local in (0..mir.param_count).map(Mir::param) {
+            if let TyKind::Ref { .. } = program.types[mir.locals[local].ty] {
+                let at = AllocationId::new(locals + local.index());
+                let written = self
+                    .memory
+                    .write_pointer(self.memory.start(at), implementation);
+                written.expect("a parameter's local holds what its type is");
+            }
         }
         self.run(program)
     }

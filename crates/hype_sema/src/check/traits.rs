@@ -88,7 +88,9 @@ impl Checker<'_> {
                         .any(|import| import.target == Ok(Entity::Def(def)))
             };
             for &(def, block) in &program.trait_impls {
-                if has_method(program, def)
+                // An effect's operations are called through its name alone.
+                if !program.is_effect(def)
+                    && has_method(program, def)
                     && !found.iter().any(|candidate| candidate.def == def)
                     && program.fits_impl_self(block, ty)
                     && is_in_scope(def)
@@ -228,6 +230,11 @@ impl Checker<'_> {
             };
             let program = &mut *self.names.program;
             let bound = program.predicates[index::to_usize(obligation.bound)];
+            // What is in force for an effect implements it, which its `with` is held to.
+            let is_with = obligation.callee == bound.trait_ref.def;
+            if program.is_effect(bound.trait_ref.def) && !is_with {
+                continue;
+            }
             let goal = TraitRef {
                 def: bound.trait_ref.def,
                 args: program.subst_args(bound.trait_ref.args, args),
@@ -242,8 +249,8 @@ impl Checker<'_> {
             }
             if let Err(unmet) = found {
                 let program = &*self.names.program;
-                let bound_at =
-                    (!is_own_trait).then(|| program.location(obligation.callee, bound.node));
+                let bound_at = (!is_own_trait && !is_with)
+                    .then(|| program.location(obligation.callee, bound.node));
                 let at = self.names.at(obligation.node);
                 self.names.unmet(unmet, at, bound_at);
             }
