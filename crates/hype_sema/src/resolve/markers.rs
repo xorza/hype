@@ -10,8 +10,8 @@ use crate::program::reported::Reported;
 use crate::resolve::Resolver;
 
 impl Resolver<'_> {
-    /// Keeps the marker `attribute` of `of`, a field, a type or a function, which is `owner` or
-    /// in it: a comptime value of the module it is written in. One in lower case is the
+    /// Keeps the marker `attribute` of `of`, a field, a variant, a type or a function, which is
+    /// `owner` or in it: a comptime value of the module it is written in. One in lower case is the
     /// compiler's, and an error, as each it knows there is read before.
     pub(super) fn own_marker(
         &mut self,

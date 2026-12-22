@@ -107,6 +107,31 @@ struct Held[T] {
 }
 enum Lent { A { text: &Str }, B { n: i32 } }
 
+struct Help { order: i32 }
+struct Range { max: i32 }
+enum Command {
+    @Help(order: 1) @Hidden Run { @Range(max: 8) jobs: i32, @Help(order: 2) @Hidden loud: bool },
+    @Help(order: 3) Stop,
+    List { of: i32 },
+}
+struct Hidden { }
+
+// What a command line reads of its commands.
+fn help[T]() uses impl Out {
+    comptime for v in T.variants {
+        comptime if v.has(Help) {
+            comptime help = v.attr(Help)
+            print("${v.name} ${v.has(Hidden)} ${help.order}")
+        } else { print("${v.name} ${v.has(Hidden)}") }
+        comptime for f in v.fields {
+            comptime if f.has(Range) {
+                comptime range = f.attr(Range)
+                print("  ${f.name} ${f.has(Hidden)} ${range.max}")
+            } else { print("  ${f.name} ${f.has(Hidden)} ${f.has(Help)}") }
+        }
+    }
+}
+
 fn is_enum[T]() -> bool { T.is_enum }
 
 fn main(heap: Heap) uses impl Out {
@@ -138,5 +163,6 @@ fn main(heap: Heap) uses impl Out {
     let word = String.from(heap, "word")
     let held = Held[Lent](text: Some(word.as_str()), n: None)
     match held.text { Some(text) => print(text), None => print("none") }
+    help[Command]()
     print("${is_enum[One]()} ${is_enum[Two]()} ${is_enum[i32]()} ${is_enum[Option[i32]]()}")
 }

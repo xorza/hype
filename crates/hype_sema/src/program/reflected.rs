@@ -88,6 +88,6 @@ impl Reflected {
         "is_number",
     ];
 
-    /// The functions that read the markers of a type or a field.
+    /// The functions that read the markers of a type, a variant or a field.
     pub(crate) const MARKER_READS: [&'static str; 2] = ["has", "attr"];
 }

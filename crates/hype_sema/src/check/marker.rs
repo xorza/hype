@@ -72,7 +72,7 @@ impl Checker<'_> {
         }
     }
 
-    /// `base.has(X)` and `base.attr(X)`, where `base` is a field of a type, or a type with no
+    /// `base.has(X)` and `base.attr(X)`, where `base` is a field or a variant of a type, or a type with no
     /// function of its own or of a bound under the name: whether it has a marker that is an
     /// `X`, and the marker.
     pub(super) fn marker_read(
@@ -90,37 +90,43 @@ impl Checker<'_> {
         if args.len() != 1 {
             return None;
         }
-        let of = match self.names.reflected(base)? {
-            Ok(Reflected::Type(ty)) => {
+        let (ty, of) = match self.names.reflected(base)? {
+            Ok(of @ Reflected::Type(ty)) => {
                 let name = self.names.symbol(name);
                 if self.has_bound_method(ty, name) || self.has_own_function(ty, name) {
                     return None;
                 }
-                match self.kind(ty) {
-                    // Of a body checked for every type, so a function of a bound's.
-                    TyKind::Param(_) => return None,
-                    TyKind::Adt { def, .. } => {
-                        let program = &*self.names.program;
-                        Some((program.def_file(def), program.defs[def].node))
-                    }
-                    _ => None,
+                // Of a body checked for every type, so a function of a bound's.
+                if let TyKind::Param(_) = self.kind(ty) {
+                    return None;
                 }
+                (ty, of)
             }
-            Ok(Reflected::Field { of, nth }) => match self.kind(of.ty()) {
-                TyKind::Adt { def, .. } => {
-                    let program = &*self.names.program;
-                    let field = match of {
-                        FieldsIn::Type(ty) => program.field(ty, nth),
-                        FieldsIn::Variant { of, nth: variant } => {
-                            program.variant_fields(of, variant)[index::to_usize(nth)]
-                        }
-                    };
-                    Some((program.def_file(def), field.node))
-                }
-                _ => None,
-            },
+            Ok(of @ Reflected::Field { of: fields, .. }) => (fields.ty(), of),
+            Ok(of @ Reflected::Variant { of: ty, .. }) => (ty, of),
             Ok(_) => return None,
             Err(Reported(())) => return Some(self.error_expr(node)),
+        };
+        let of = match self.kind(ty) {
+            TyKind::Adt { def, .. } => {
+                let program = &*self.names.program;
+                let declared = match of {
+                    Reflected::Field {
+                        of: FieldsIn::Type(ty),
+                        nth,
+                    } => program.field(ty, nth).node,
+                    Reflected::Field {
+                        of: FieldsIn::Variant { of, nth: variant },
+                        nth,
+                    } => program.variant_fields(of, variant)[index::to_usize(nth)].node,
+                    Reflected::Variant { of, nth } => {
+                        program.variants_of(of)[index::to_usize(nth)].node
+                    }
+                    _ => program.defs[def].node,
+                };
+                Some((program.def_file(def), declared))
+            }
+            _ => None,
         };
         let run = of.and_then(|of| self.names.program.marker_runs.get(&of).cloned());
         let of = self.names.nth(args, 0);

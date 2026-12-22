@@ -14,5 +14,11 @@ false
 Circle
 141
 word
+Run true 1
+  jobs false 8
+  loud true true
+Stop false 3
+List false
+  of false false
 true false false true
 --- status 0

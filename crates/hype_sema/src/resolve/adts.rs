@@ -260,9 +260,7 @@ impl Resolver<'_> {
         else {
             unreachable!("an enum's variants are variants");
         };
-        if !attributes.is_empty() {
-            return Err(self.unsupported(self.nth(attributes, 0)));
-        }
+        self.member_markers(owner, node, attributes)?;
         // A lang item declares the names of its variants, as `Some`.
         let text = self.token_text(name);
         let is_lang = self
@@ -303,8 +301,8 @@ impl Resolver<'_> {
                 result = Err(self.unsupported(member));
                 continue;
             };
-            if !attributes.is_empty() {
-                result = Err(self.unsupported(self.nth(attributes, 0)));
+            if let Err(reported) = self.member_markers(owner, member, attributes) {
+                result = Err(reported);
                 continue;
             }
             if written == Visibility::Public {
@@ -371,7 +369,7 @@ impl Resolver<'_> {
         else {
             return Err(self.unsupported(member));
         };
-        self.field_markers(owner, member, attributes)?;
+        self.member_markers(owner, member, attributes)?;
         let Node::Name = self.node(name) else {
             return Err(self.unsupported(name));
         };
@@ -402,8 +400,8 @@ impl Resolver<'_> {
         })
     }
 
-    /// Keeps the markers of the field `member` of `owner`, each of them the program's own.
-    pub(super) fn field_markers(
+    /// Keeps the markers of the field or the variant `member` of `owner`, each of them the program's own.
+    pub(super) fn member_markers(
         &mut self,
         owner: DefId,
         member: NodeId,

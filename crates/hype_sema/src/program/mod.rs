@@ -256,7 +256,7 @@ pub struct Program {
     pub(crate) shapes: IndexMap<TyId, Shape>,
     /// The program's own markers, a comptime value each, those of one item together.
     pub(crate) markers: Vec<DefId>,
-    /// The run of `markers` each field, type and function that has any has, by its node.
+    /// The run of `markers` each field, variant, type and function that has any has, by its node.
     pub(crate) marker_runs: IndexMap<(FileId, NodeId), Range<u32>>,
     pub(crate) defaults_taken: Vec<DefaultTaken>,
     /// The errors of each instance that has any, one inside another before it.

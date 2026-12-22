@@ -622,7 +622,7 @@ pub(crate) enum SemaError {
     MarkerForm {
         at: Location,
     },
-    /// Two markers of the type `ty` on one field, type or function.
+    /// Two markers of the type `ty` on one field, variant, type or function.
     MarkerTwice {
         ty: TyId,
         at: Location,
