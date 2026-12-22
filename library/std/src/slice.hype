@@ -22,6 +22,14 @@ impl[T] [T] {
         if at < self.len() { Some(&self[at]) } else { None }
     }
 
+    pub fn first(self: &Self) -> Option[&T] {
+        self.get(0)
+    }
+
+    pub fn last(self: &Self) -> Option[&T] {
+        if self.is_empty() { None } else { Some(&self[self.len() - 1]) }
+    }
+
     /// Where its first value is, or would be.
     @intrinsic
     pub fn as_ptr(self: &Self) -> *T
@@ -84,6 +92,20 @@ impl[T: Ord] [T] {
 
 @lang
 impl[T: Eq] [T] {
+    pub fn contains(self: &Self, value: &T) -> bool {
+        self.position(value).is_some()
+    }
+
+    /// Where the first value equal to `value` is.
+    pub fn position(self: &Self, value: &T) -> Option[usize] {
+        for at in 0..self.len() {
+            if self[at] == *value {
+                return Some(at)
+            }
+        }
+        None
+    }
+
     pub fn starts_with(self: &Self, start: &[T]) -> bool {
         self.len() >= start.len() && &self[0..start.len()] == start
     }

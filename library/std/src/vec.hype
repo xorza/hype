@@ -5,6 +5,7 @@ use alloc.Heap
 use cmp.Eq
 use iter.IntoIterator
 use iter.Iterator
+use marker.Copy
 use marker.Send
 use marker.Sync
 use mem.align_of
@@ -84,6 +85,10 @@ impl[T, A: Alloc] Vec[T, A] {
         Some(unsafe { self.start.add(self.len).read() })
     }
 
+    pub fn last(self: &Self) -> Option[&T] {
+        self.as_slice().last()
+    }
+
     /// Ends every value, the first first, and keeps the memory.
     pub fn clear(self: &mut Self) {
         self.truncate(0)
@@ -147,6 +152,45 @@ impl[T, A: Alloc] Vec[T, A] {
     pub fn for_each(self: &Self, f: &mut fn(&T)) {
         for value in self.as_slice() {
             f(value)
+        }
+    }
+}
+
+impl[T: Eq, A: Alloc] Vec[T, A] {
+    pub fn contains(self: &Self, value: &T) -> bool {
+        self.as_slice().contains(value)
+    }
+}
+
+impl[T: Copy, A: Alloc] Vec[T, A] {
+    /// `count` values, each `value`.
+    pub fn filled(alloc: A, count: usize, value: T) -> Vec[T, A] {
+        mut list: Vec[T, A] = Vec.new(alloc.move())
+        list.resize(count, value)
+        list.move()
+    }
+
+    /// The values of a slice, copied.
+    pub fn from_slice(alloc: A, values: &[T]) -> Vec[T, A] {
+        mut list: Vec[T, A] = Vec.new(alloc.move())
+        list.push_all(values)
+        list.move()
+    }
+
+    /// Puts each of `values` after the last, in turn.
+    pub fn push_all(self: &mut Self, values: &[T]) {
+        self.reserve(values.len())
+        for value in values {
+            self.push(*value)
+        }
+    }
+
+    /// Makes it `len` values long: more are each `value`, and those past `len` end.
+    pub fn resize(self: &mut Self, len: usize, value: T) {
+        self.truncate(len)
+        self.reserve(len - self.len)
+        while self.len < len {
+            self.push(value)
         }
     }
 }

@@ -6,6 +6,47 @@ pub trait Iterator {
     type Item
 
     fn next(self: &mut Self) -> Option[Self.Item]
+
+    /// Whether `holds` is true of any that are left, asked of each up to the first it is of.
+    fn any(self: &mut Self, holds: &fn(Self.Item) -> bool) -> bool {
+        loop {
+            let item = self.next() else return false
+            if holds(item.move()) {
+                return true
+            }
+        }
+    }
+
+    /// Whether `holds` is true of all that are left, asked of each up to the first it is not of.
+    fn all(self: &mut Self, holds: &fn(Self.Item) -> bool) -> bool {
+        loop {
+            let item = self.next() else return true
+            if !holds(item.move()) {
+                return false
+            }
+        }
+    }
+
+    /// How many come before the first that `holds` is true of.
+    fn position(self: &mut Self, holds: &fn(Self.Item) -> bool) -> Option[usize] {
+        mut at = 0_usize
+        loop {
+            let item = self.next()?
+            if holds(item.move()) {
+                return Some(at)
+            }
+            at += 1
+        }
+    }
+
+    /// How many are left.
+    fn count(self: &mut Self) -> usize {
+        mut count = 0_usize
+        while self.next().is_some() {
+            count += 1
+        }
+        count
+    }
 }
 
 /// What `for` makes an `Iterator` of first.

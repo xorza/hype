@@ -113,6 +113,16 @@ pub trait Ord: Eq {
     }
 }
 
+/// The lesser of the two, the first where they are equal.
+pub fn min[T: Ord](a: T, b: T) -> T {
+    if b < a { b.move() } else { a.move() }
+}
+
+/// The greater of the two, the first where they are equal.
+pub fn max[T: Ord](a: T, b: T) -> T {
+    if b > a { b.move() } else { a.move() }
+}
+
 impl[@unsized T: Ord] Ord for &T {
     fn cmp(self: &Self, other: &Self) -> Ordering {
         (**self).cmp(&**other)
