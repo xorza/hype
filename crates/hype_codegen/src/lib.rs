@@ -1,6 +1,6 @@
 //! A checked program to machine code. [`compile`] writes every function a program runs,
-//! and the few that no source file holds, into an [`Object`] for the linker. One folder an
-//! architecture.
+//! and the few that no source file holds, into an [`Object`] for the linker, in one pass over
+//! each function's `Mir`. One folder an architecture, which implements `MacroAssembler`.
 
 #![no_std]
 
@@ -9,15 +9,27 @@ extern crate alloc;
 extern crate std;
 
 mod aarch64;
+mod arguments;
+mod checks;
+mod code;
+mod compiler;
+mod emitter;
 mod error;
+mod extension;
+mod frame;
+mod macro_assembler;
+mod symbols;
+mod system;
+mod width;
 
 use hype_link::Object;
 use hype_sema::{InstanceId, Program};
 use hype_target::{Arch, Os, Target};
 
-use crate::aarch64::compiler::Compiler;
-use crate::aarch64::runtime::System;
+use crate::aarch64::assembler::Assembler;
+use crate::compiler::Compiler;
 pub use crate::error::CodegenError;
+use crate::system::System;
 
 /// The code of a program that starts at `entry`, its `main`, for the target it is checked
 /// for. For a program that is checked and has no error.
@@ -39,7 +51,7 @@ pub fn compile(program: &Program, entry: InstanceId) -> Result<Object, CodegenEr
         } => System::Macos,
         _ => return Err(CodegenError::Unsupported(target)),
     };
-    Compiler::new(system).compile(program, entry)
+    Compiler::<Assembler>::new(system).compile(program, entry)
 }
 
 /// A program for a test, from the text of its one module.

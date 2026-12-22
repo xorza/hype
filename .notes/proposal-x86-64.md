@@ -3,34 +3,19 @@
 Two targets, `x86_64-linux` and `x86_64-windows`. The facts and most sources are in
 [`research/`](research/2026-12-22-x86-64-and-windows.md). Windows on aarch64 is not part of it.
 
-## To decide
-
-Each with my pick, which the plan below takes.
-
-- **How two architectures share the emitter.** Its walk of the blocks, places, aggregates, calls and checks
-  is of no architecture; its arithmetic and encodings are.
-  - **Pick: one `Emitter`, generic over a `MacroAssembler` trait** that each architecture implements, as
-    Winch has it. Cost: aarch64's emitter is taken apart first.
-  - A second emitter in `x86_64/`. Cost: 1,700 lines twice, and each new `Mir` operation written twice.
-- **Which library an `unsafe extern fn` names on Windows.** macOS has one system library; Windows has many.
-  - **Pick: `kernel32.dll` alone, for now.** It holds all that `std` calls today. A way to name another
-    comes with its first user, `Net`, which needs `ws2_32.dll`.
-  - An attribute that names the library, now: syntax settled before a program needs it.
-  - A list of libraries the compiler looks a name up in: a table to keep, and a misspelled name is found
-    only there.
-- **Whether `Env.var` tells `PATH` from `Path` on Windows.** The system does not, and it usually writes `Path`.
-  - **Pick: case is ignored on Windows**, as the system decides what a variable's name is. Cost: a program
-    may find there what it does not find on Linux.
-  - Case counts everywhere: `var("PATH")` finds nothing on most Windows machines.
-
 ## Decisions
 
 ### The backend
 
+- **One `Emitter`, generic over a `MacroAssembler` trait** that each architecture implements, as Winch has it.
+  Refused: a second emitter in `x86_64/`, 1,700 lines twice, and each new `Mir` operation written twice.
 - **A function of Hype is called by System V's rule on every x86-64 system**, as aarch64 keeps AAPCS64's on
   macOS: one convention an architecture, and the system's own only for an external function. The address of
   a result in memory goes in `rdi`, before the arguments. Refused: Microsoft's for all on Windows, two
   conventions to test for no gain, as no Windows code calls into Hype.
+- **A call keeps `rsp` and `rbp` alone**, where System V keeps `rbx` and `r12` to `r15` too: the emitter needs
+  eight registers beside those that pass arguments, and holds nothing in one across a call. Refused: saving
+  the five in each function that uses them, which is every one.
 - **`push rbp; mov rbp, rsp` starts every function and `lea rsp, [rbp]; pop rbp; ret` ends it.** The frame
   record has the shape of aarch64's, and the epilog is one Windows unwinds.
 - **SSE2 is the floor**, which every x86-64 processor has. Refused: x86-64-v2 or v3, for instructions this
@@ -44,6 +29,13 @@ Each with my pick, which the plan below takes.
 
 ### Windows
 
+- **An `unsafe extern fn` names a function of `kernel32.dll`, for now.** It holds all that `std` calls. A way to
+  name another library comes with its first user, `Net`, which needs `ws2_32.dll`. Refused: an attribute
+  now, syntax settled before a program needs it; a list of libraries a name is looked up in, a table to keep,
+  where a misspelled name is found only there.
+- **`Env.var` ignores the case of a name on Windows**, as the system decides what a variable's name is and
+  usually writes `Path`. Cost: a program may find there what it does not find on Linux. Refused: case that
+  counts everywhere, by which `var("PATH")` finds nothing on most Windows machines.
 - **It is asked through `kernel32.dll`.** Refused: `ntdll.dll`, whose entry points Microsoft does not promise
   to keep, as macOS is not asked by system calls.
 - **The executable is moved as it is loaded and has no relocation table**, as nothing in it is an address:
@@ -75,9 +67,6 @@ Each batch ends green, its lines of `DESIGN.md`, `AGENTS.md` and the crates' `AG
 
 ### x86-64 Linux
 
-- [ ] **1. Part the emitter from aarch64.** `Symbols`, `Frame`, the walk of `Arguments`, the checks and the
-  `Emitter` move out of `aarch64/`; the trait is what they still ask of it. No behavior changes: the
-  executables of every `tests/run/` case, for both targets, are the same bytes before and after.
 - [ ] **2. The instructions**, `x86_64/inst`, and the assembler with its labels. Tests: each form at both ends
   of its registers and immediates, `r8` and up, and `rsp`, `rbp`, `r12` and `r13` as a base, which encode
   apart. The expected bytes are checked by hand against `llvm-mc`.
@@ -112,7 +101,6 @@ Done when CI's Windows lane runs all of `tests/run/` natively.
 
 ## Risks
 
-- **Batch 1 is the largest change to working code.** The comparison of bytes is what makes it safe.
 - **Paths of 260 characters or more** fail on Windows without a `\\?\` before them. Not in the plan: they are
   an `IoError` until a program meets one.
 - **A scanner may slow or stop executables just written**, which the tests write by the hundred. Rust's own

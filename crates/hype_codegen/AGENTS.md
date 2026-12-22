@@ -4,6 +4,10 @@ Decisions of the backend, and of the files `hype_link` writes for it.
 
 - **One pass over the `Mir`, every local in a slot of the stack**: no SSA form and no register allocator,
   which are the optimizing backend's. Cost: slow code, several times a register allocator's.
+- **One `Emitter` for every architecture, over a `MacroAssembler` trait that each implements**, as
+  [Winch](https://bytecodealliance.org/articles/winch-aarch64-support) parts one single pass from its
+  architectures. A register is asked for by its part, as `LHS` or `TO`. Refused: an emitter an
+  architecture, where each new `Mir` operation is written in all of them.
 - **aarch64 came first**: one set of instructions serves Linux, whose static executable is the simplest
   format, and macOS. Refused: x86-64 Linux, after which macOS needs a second backend and a second format.
 - **One calling convention, AAPCS64's for scalars**, a two-word reference in two registers and any other

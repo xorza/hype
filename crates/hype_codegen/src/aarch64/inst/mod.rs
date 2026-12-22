@@ -1,6 +1,8 @@
 use hype_syntax::FloatType;
 
 use crate::aarch64::reg::{FpReg, Reg};
+use crate::extension::Extension;
+use crate::width::Width;
 
 /// One A64 instruction, of the forms the backend writes. Every register is read as 64 bits
 /// unless a form says otherwise.
@@ -175,13 +177,6 @@ pub(crate) enum MulAddOp {
     Msub,
 }
 
-/// What fills the bits above a value narrower than its register.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Extension {
-    Zero,
-    Sign,
-}
-
 /// A load, named as its instruction is: `b`, `h` and `w` read 1, 2 and 4 bytes and fill the
 /// register with zeros, `sb`, `sh` and `sw` with the sign, and `x` reads all 8.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -193,15 +188,6 @@ pub(crate) enum LoadKind {
     Sb,
     Sh,
     Sw,
-}
-
-/// How many bytes a store writes: 1, 2, 4 or 8.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Width {
-    B,
-    H,
-    W,
-    X,
 }
 
 /// A condition on the flags, with the number an instruction holds it as. The number with its
@@ -244,32 +230,9 @@ pub(crate) enum FloatOp {
     Div,
 }
 
-impl Width {
-    /// The width of a value stored in `size` bytes.
-    pub(crate) fn of(size: u64) -> Self {
-        match size {
-            1 => Self::B,
-            2 => Self::H,
-            4 => Self::W,
-            8 => Self::X,
-            _ => unreachable!("a register holds 1, 2, 4 or 8 bytes, not {size}"),
-        }
-    }
-
-    pub(crate) const fn bytes(self) -> u32 {
-        match self {
-            Self::B => 1,
-            Self::H => 2,
-            Self::W => 4,
-            Self::X => 8,
-        }
-    }
-}
-
 impl LoadKind {
-    /// The load of a value stored in `size` bytes.
-    pub(crate) fn of(size: u64, extension: Extension) -> Self {
-        match (Width::of(size), extension) {
+    pub(crate) const fn new(width: Width, extension: Extension) -> Self {
+        match (width, extension) {
             (Width::B, Extension::Zero) => Self::B,
             (Width::H, Extension::Zero) => Self::H,
             (Width::W, Extension::Zero) => Self::W,

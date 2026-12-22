@@ -1,31 +1,31 @@
 use hype_link::{Object, Relocation, SymbolRef};
 use hype_sema::{InstanceId, Program, Repr, Scalar};
 
-use crate::aarch64::assembler::{Assembler, TooLarge};
-use crate::aarch64::emitter::{Buffers, Emitter};
-use crate::aarch64::frame::{Frame, FrameTooLarge};
-use crate::aarch64::runtime::{Runtime, Status, System};
-use crate::aarch64::symbols::{Item, Symbols};
+use crate::emitter::{Buffers, Emitter};
 use crate::error::CodegenError;
+use crate::frame::{Frame, FrameTooLarge};
+use crate::macro_assembler::{MacroAssembler, Status, TooLarge};
+use crate::symbols::{Item, Symbols};
+use crate::system::System;
 
 /// One compilation of a program: the object being filled, and the buffers each function is
 /// written in before it joins the object.
 #[derive(Debug)]
-pub(crate) struct Compiler {
+pub(crate) struct Compiler<M> {
     /// What the program runs on, which the code that starts and ends it asks.
     system: System,
     symbols: Symbols,
-    asm: Assembler,
+    asm: M,
     frame: Frame,
     buffers: Buffers,
 }
 
-impl Compiler {
+impl<M: MacroAssembler> Compiler<M> {
     pub(crate) fn new(system: System) -> Self {
         Self {
             system,
             symbols: Symbols::default(),
-            asm: Assembler::default(),
+            asm: M::default(),
             frame: Frame::default(),
             buffers: Buffers::default(),
         }
@@ -44,14 +44,6 @@ impl Compiler {
             self.add(program, item);
         }
         Ok(self.symbols.object)
-    }
-
-    const fn runtime(&mut self) -> Runtime<'_> {
-        Runtime {
-            asm: &mut self.asm,
-            symbols: &mut self.symbols,
-            system: self.system,
-        }
     }
 
     /// Writes the code of the next function named into the assembler, in place of what it
@@ -76,17 +68,22 @@ impl Compiler {
                     Repr::Scalar(Scalar::Unit) => Status::Zero,
                     _ => Status::Returned,
                 };
-                self.runtime()
-                    .start(SymbolRef::Datum(words), SymbolRef::Function(main), status);
+                self.asm.write_start(
+                    &mut self.symbols,
+                    self.system,
+                    SymbolRef::Datum(words),
+                    SymbolRef::Function(main),
+                    status,
+                );
             }
-            Item::Panic => self.runtime().panic(),
-            Item::PanicText => self.runtime().panic_text(),
+            Item::Panic => self.asm.write_panic(&mut self.symbols, self.system),
+            Item::PanicText => self.asm.write_panic_text(&mut self.symbols, self.system),
             Item::Heap(runtime) => {
                 let state = self.symbols.heap_state(program, runtime);
                 let target = self.symbols.function(Item::Instance(runtime));
                 let (params, _) = program.signature_types(runtime);
                 let arg_count = u8::try_from(params.len() - 1).expect("a heap call takes three");
-                self.runtime().heap(
+                self.asm.write_heap(
                     SymbolRef::Datum(state),
                     SymbolRef::Function(target),
                     arg_count,
@@ -95,7 +92,7 @@ impl Compiler {
             Item::Instance(instance) => {
                 let mir = program.mir(instance);
                 self.frame
-                    .lay_out(program, mir, self.buffers.arguments())
+                    .lay_out(program, mir, self.buffers.arguments(), M::HYPE)
                     .map_err(|FrameTooLarge| CodegenError::FrameTooLarge { instance })?;
                 let emitter = Emitter {
                     program,
@@ -123,8 +120,8 @@ impl Compiler {
     /// Moves the function the assembler holds into the object.
     fn add(&mut self, program: &Program, item: Item) {
         let start = self.symbols.object.code_len();
-        self.symbols.add(program, item, self.asm.code());
-        for link in self.asm.links() {
+        self.symbols.add(program, item, self.asm.code().bytes());
+        for link in self.asm.code().links() {
             self.symbols.object.add_relocation(Relocation {
                 offset: start + link.at,
                 kind: link.kind,

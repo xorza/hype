@@ -1,30 +1,20 @@
 use alloc::vec::Vec;
 
-use hype_collections::index;
-use hype_link::{ImportId, RelocationKind, SymbolRef};
-
-use crate::aarch64::inst::{BinaryOp, Cond, ImmOp, Inst, LoadKind};
+use crate::aarch64::inst::{BinaryOp, Cond, ImmOp, Inst};
 use crate::aarch64::reg::Reg;
+use crate::code::{Code, Label};
+use crate::macro_assembler::TooLarge;
 
-/// The code of one function as it is written: its bytes, the places in it a branch aims at,
-/// and the places that wait for an address of the program. Cleared and filled again for the
-/// next function, so a function costs no allocation once one as large was written.
+/// The instructions of one function, and the branches in them that wait for their labels.
 #[derive(Debug, Default)]
 pub(crate) struct Assembler {
-    code: Vec<u8>,
-    /// Where each label is, in bytes from the function's start, once it is bound.
-    labels: Vec<Option<u32>>,
-    branches: Vec<Branch>,
-    links: Vec<Link>,
+    pub(super) code: Code,
+    pub(super) branches: Vec<Branch>,
 }
-
-/// A place in a function a branch aims at, bound to it before the function ends.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Label(u32);
 
 /// A branch written before its label's place is known.
 #[derive(Debug, Clone, Copy)]
-struct Branch {
+pub(super) struct Branch {
     /// Where the instruction is, in bytes.
     at: u32,
     /// `None` is a `b`.
@@ -32,62 +22,9 @@ struct Branch {
     to: Label,
 }
 
-/// An instruction that holds an address of the program, which the linker fills in.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Link {
-    /// Where the instruction is, in bytes from the function's start.
-    pub(crate) at: u32,
-    pub(crate) kind: RelocationKind,
-    pub(crate) target: SymbolRef,
-}
-
-/// A function whose branches do not reach: more than 1 MiB of code.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct TooLarge;
-
 impl Assembler {
-    pub(crate) fn clear(&mut self) {
-        self.code.clear();
-        self.labels.clear();
-        self.branches.clear();
-        self.links.clear();
-    }
-
-    /// The bytes written so far.
-    pub(crate) fn code(&self) -> &[u8] {
-        &self.code
-    }
-
-    pub(crate) fn links(&self) -> &[Link] {
-        &self.links
-    }
-
-    fn here(&self) -> u32 {
-        index::from_usize(self.code.len())
-    }
-
     pub(crate) fn push(&mut self, inst: Inst) {
-        self.code.extend_from_slice(&inst.encode());
-    }
-
-    /// A label with no place yet.
-    pub(crate) fn label(&mut self) -> Label {
-        let label = Label(index::from_usize(self.labels.len()));
-        self.labels.push(None);
-        label
-    }
-
-    /// The label is the next instruction written.
-    pub(crate) fn bind(&mut self, label: Label) {
-        let here = self.here();
-        let place = &mut self.labels[index::to_usize(label.0)];
-        assert!(place.is_none(), "a label has one place");
-        *place = Some(here);
-    }
-
-    /// `b` to a label.
-    pub(crate) fn branch(&mut self, to: Label) {
-        self.branch_at(None, to);
+        self.code.push(&inst.encode());
     }
 
     /// `b.cond` to a label.
@@ -95,81 +32,12 @@ impl Assembler {
         self.branch_at(Some(cond), to);
     }
 
-    fn branch_at(&mut self, cond: Option<Cond>, to: Label) {
-        let at = self.here();
+    /// A `b`, or a `b.cond`, to a label.
+    pub(super) fn branch_at(&mut self, cond: Option<Cond>, to: Label) {
+        let at = self.code.here();
         self.branches.push(Branch { at, cond, to });
         // The instruction is written by `finish`, when every label has its place.
-        self.code.extend_from_slice(&[0; 4]);
-    }
-
-    /// `bl` to a function of the program.
-    pub(crate) fn call(&mut self, target: SymbolRef) {
-        self.link(RelocationKind::Call26, target);
-        self.push(Inst::Bl { offset: 0 });
-    }
-
-    /// `b` to a function of the program, which returns to this one's caller or not at all.
-    pub(crate) fn jump(&mut self, target: SymbolRef) {
-        self.link(RelocationKind::Call26, target);
-        self.push(Inst::B { offset: 0 });
-    }
-
-    /// A call of a function of the system's library, through the eight bytes the loader
-    /// wrote its address to. `x16` is lost, as to a linker's own code for such a call.
-    pub(crate) fn call_import(&mut self, import: ImportId) {
-        let address = Reg::X16;
-        self.address_of(address, SymbolRef::Import(import));
-        self.push(Inst::Load {
-            kind: LoadKind::X,
-            rt: address,
-            base: address,
-            offset: 0,
-        });
-        self.push(Inst::Blr { rn: address });
-    }
-
-    /// `rd` is the address of something of the program: `adrp` and `add`.
-    pub(crate) fn address_of(&mut self, rd: Reg, target: SymbolRef) {
-        self.link(RelocationKind::AdrPage21, target);
-        self.push(Inst::Adrp { rd });
-        self.link(RelocationKind::AddLo12, target);
-        self.push(Inst::Imm {
-            op: ImmOp::Add,
-            rd,
-            rn: rd,
-            imm: 0,
-        });
-    }
-
-    fn link(&mut self, kind: RelocationKind, target: SymbolRef) {
-        let at = self.here();
-        self.links.push(Link { at, kind, target });
-    }
-
-    /// `rd` is a number: `movz` of its lowest 16-bit word that is not zero, and a `movk` for
-    /// each other one.
-    pub(crate) fn mov_imm(&mut self, rd: Reg, value: u64) {
-        let mut is_first = true;
-        for word in 0..4_u8 {
-            // Truncated to the word, as meant.
-            let imm = (value >> (16 * word)) as u16;
-            if imm == 0 {
-                continue;
-            }
-            self.push(if is_first {
-                Inst::MovZ { rd, imm, word }
-            } else {
-                Inst::MovK { rd, imm, word }
-            });
-            is_first = false;
-        }
-        if is_first {
-            self.push(Inst::MovZ {
-                rd,
-                imm: 0,
-                word: 0,
-            });
-        }
+        self.code.push(&[0; 4]);
     }
 
     /// `rd = rn + offset` or `rd = rn - offset`, for an offset below 2^24: one instruction
@@ -194,14 +62,14 @@ impl Assembler {
     }
 
     /// `rd = rn op rm`.
-    pub(crate) fn binary(&mut self, op: BinaryOp, rd: Reg, rn: Reg, rm: Reg) {
+    pub(crate) fn arith(&mut self, op: BinaryOp, rd: Reg, rn: Reg, rm: Reg) {
         self.push(Inst::Binary { op, rd, rn, rm });
     }
 
     /// Writes every branch, now that every label has its place.
-    pub(crate) fn finish(&mut self) -> Result<(), TooLarge> {
+    pub(super) fn write_branches(&mut self) -> Result<(), TooLarge> {
         for &Branch { at, cond, to } in &self.branches {
-            let to = self.labels[index::to_usize(to.0)].expect("a label is bound");
+            let to = self.code.place(to);
             // Both are in one function's code, which is below 2^32 bytes.
             let distance = (i64::from(to) - i64::from(at)) / 4;
             let reach = match cond {
@@ -218,8 +86,7 @@ impl Assembler {
                 Some(cond) => Inst::BCond { cond, offset },
                 None => Inst::B { offset },
             };
-            let at = index::to_usize(at);
-            self.code[at..at + 4].copy_from_slice(&inst.encode());
+            self.code.replace(at, &inst.encode());
         }
         Ok(())
     }
@@ -229,7 +96,7 @@ impl Assembler {
 impl Assembler {
     /// The instructions written, each as its word.
     pub(crate) fn words(&self) -> Vec<u32> {
-        let (words, rest) = self.code.as_chunks::<4>();
+        let (words, rest) = self.code.bytes().as_chunks::<4>();
         assert_eq!(rest, [0_u8; 0]);
         words.iter().map(|&word| u32::from_le_bytes(word)).collect()
     }
@@ -237,7 +104,13 @@ impl Assembler {
 
 #[cfg(test)]
 mod tests {
+    use alloc::vec;
+
+    use hype_link::{RelocationKind, SymbolRef};
+
     use super::*;
+    use crate::code::Link;
+    use crate::macro_assembler::MacroAssembler;
 
     fn word(inst: Inst) -> u32 {
         u32::from_le_bytes(inst.encode())
@@ -295,12 +168,12 @@ mod tests {
     #[test]
     fn a_branch_is_written_when_its_label_has_a_place() {
         let mut asm = Assembler::default();
-        let (back, ahead) = (asm.label(), asm.label());
-        asm.bind(back);
+        let (back, ahead) = (asm.code.label(), asm.code.label());
+        asm.code.bind(back);
         asm.branch(ahead);
         asm.branch_if(Cond::Ne, back);
         asm.branch_if(Cond::Eq, ahead);
-        asm.bind(ahead);
+        asm.code.bind(ahead);
         asm.push(Inst::Ret);
         assert_eq!(asm.finish(), Ok(()));
         let expected = [
@@ -319,8 +192,8 @@ mod tests {
 
         // Cleared, it is as new: the labels count from the start again.
         asm.clear();
-        let only = asm.label();
-        asm.bind(only);
+        let only = asm.code.label();
+        asm.code.bind(only);
         asm.branch(only);
         assert_eq!(asm.finish(), Ok(()));
         assert_eq!(asm.words(), [word(Inst::B { offset: 0 })]);
@@ -329,15 +202,15 @@ mod tests {
     /// A function of one conditional branch over `gap` instructions, ahead or back.
     fn conditional(gap: usize, is_ahead: bool) -> Result<(), TooLarge> {
         let mut asm = Assembler::default();
-        let to = asm.label();
+        let to = asm.code.label();
         if is_ahead {
             asm.branch_if(Cond::Eq, to);
         } else {
-            asm.bind(to);
+            asm.code.bind(to);
         }
-        asm.code.resize(asm.code.len() + 4 * gap, 0);
+        asm.code.push(&vec![0; 4 * gap]);
         if is_ahead {
-            asm.bind(to);
+            asm.code.bind(to);
         } else {
             asm.branch_if(Cond::Eq, to);
         }
@@ -381,7 +254,7 @@ mod tests {
         assert_eq!(asm.words(), expected.map(word));
         let link = |at, kind, target| Link { at, kind, target };
         assert_eq!(
-            asm.links(),
+            asm.code.links(),
             [
                 link(4, RelocationKind::Call26, function),
                 link(8, RelocationKind::AdrPage21, datum),

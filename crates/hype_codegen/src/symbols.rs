@@ -8,8 +8,8 @@ use hype_link::{DataRelocation, DatumId, DatumKind, FunctionId, ImportId, Object
 use hype_sema::{GlobalId, InstanceId, Intrinsic, PanicKind, Program, VTableId};
 use hype_source::{FileId, Location};
 
-use crate::aarch64::runtime::System;
 use crate::error::CodegenError;
+use crate::system::System;
 
 /// What the program's code names: its functions, each with the id the object gives it, in
 /// the order they were first named, which is the order they are written in; the lines its

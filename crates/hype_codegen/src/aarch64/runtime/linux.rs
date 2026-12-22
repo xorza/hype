@@ -5,6 +5,7 @@
 use crate::aarch64::assembler::Assembler;
 use crate::aarch64::inst::{ImmOp, Inst, LoadKind, MulAddOp};
 use crate::aarch64::reg::Reg;
+use crate::macro_assembler::MacroAssembler;
 
 /// `write(fd, bytes, len)`.
 const SYS_WRITE: u64 = 64;

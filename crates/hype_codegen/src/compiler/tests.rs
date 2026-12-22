@@ -6,10 +6,13 @@ use core::fmt::Write as _;
 use hype_link::{DatumId, FunctionId, RelocationKind};
 
 use super::*;
-use crate::aarch64::assembler::Link;
-use crate::aarch64::inst::{BinaryOp, Cond, Extension, ImmOp, Inst, LoadKind, Width};
+use crate::aarch64::assembler::Assembler;
+use crate::aarch64::inst::{BinaryOp, Cond, ImmOp, Inst, LoadKind};
 use crate::aarch64::reg::Reg;
+use crate::code::Link;
+use crate::extension::Extension;
 use crate::fixture;
+use crate::width::Width;
 
 /// One function as the compiler wrote it.
 #[derive(Debug)]
@@ -31,7 +34,7 @@ fn written_on(source: &str, system: System) -> Result<Vec<Written>, CodegenError
         System::Macos => fixture::MACOS,
     };
     let (program, entry) = fixture::program_for(source, target);
-    let mut compiler = Compiler::new(system);
+    let mut compiler = Compiler::<Assembler>::new(system);
     let mut functions = Vec::new();
     while let Some(item) = compiler.write_next(&program, entry)? {
         let name = match item {
@@ -46,7 +49,7 @@ fn written_on(source: &str, system: System) -> Result<Vec<Written>, CodegenError
         functions.push(Written {
             name,
             words: compiler.asm.words(),
-            links: Vec::from(compiler.asm.links()),
+            links: Vec::from(compiler.asm.code().links()),
         });
         compiler.add(&program, item);
     }

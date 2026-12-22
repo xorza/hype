@@ -4,7 +4,8 @@
 
 use crate::aarch64::assembler::Assembler;
 use crate::aarch64::reg::Reg;
-use crate::aarch64::symbols::{Import, Symbols};
+use crate::macro_assembler::MacroAssembler;
+use crate::symbols::{Import, Symbols};
 
 /// `write` gives -1 where it failed.
 pub(super) fn write(asm: &mut Assembler, symbols: &mut Symbols, fd: u64) {

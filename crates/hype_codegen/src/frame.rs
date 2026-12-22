@@ -3,8 +3,7 @@ use alloc::vec::Vec;
 use hype_collections::index;
 use hype_sema::{Callee, LocalId, Mir, Program, Repr, Terminator};
 
-use crate::aarch64::arguments::{Arguments, Convention};
-use crate::aarch64::inst::Inst;
+use crate::arguments::{Arguments, Convention};
 
 /// Where a function keeps everything it holds between its first instruction and its last:
 /// every local in a slot of its own, with no register kept across two statements. From the
@@ -34,20 +33,24 @@ pub(crate) enum Home {
 pub(crate) struct FrameTooLarge;
 
 impl Frame {
+    /// The bytes the caller's frame pointer and the address to return to take.
+    pub(crate) const RECORD_SIZE: u32 = 16;
     /// The most bytes a frame holds below the caller's frame pointer: what leaves every
-    /// offset in a frame, and to an argument above it, below 2^24, which two `add`s reach.
-    /// The whole stack of a Linux program is half of it.
-    pub(crate) const SIZE_MAX: u32 = Inst::IMM_END - 32;
+    /// offset in a frame, and to an argument above it, below 2^24, which two `add`s of
+    /// aarch64 reach. The whole stack of a Linux program is half of it.
+    pub(crate) const SIZE_MAX: u32 = (1 << 24) - 2 * Self::RECORD_SIZE;
     /// What the stack pointer is a multiple of.
     const ALIGN: u64 = 16;
     const POINTER_SIZE: u64 = 8;
 
-    /// Lays out the frame of a function. `arguments` is a buffer.
+    /// Lays out the frame of a function. `arguments` is a buffer,
+    /// and `convention` how a function of Hype is called.
     pub(crate) fn lay_out(
         &mut self,
         program: &Program,
         mir: &Mir,
         arguments: &mut Arguments,
+        convention: Convention,
     ) -> Result<(), FrameTooLarge> {
         self.homes.clear();
         // The most any one call takes, as a call's are free again when it returns.
@@ -63,11 +66,11 @@ impl Frame {
                     unreachable!("a call of a body that runs is of its instance")
                 }
             };
-            // Hype's rule gives an argument on the stack 8 bytes, as many as Apple's at the
-            // most.
+            // Hype's rule gives an argument on the stack 8 bytes, as many as an external
+            // function's at the most.
             let variadic = mir.operands(args).len() - params.len();
             let variadic = index::from_usize(variadic);
-            arguments.assign(program, params, Convention::Aapcs, variadic);
+            arguments.assign(program, params, convention, variadic);
             stack_size = stack_size.max(arguments.stack_size());
             copies_size = copies_size.max(arguments.copies_size());
         }
@@ -136,7 +139,14 @@ impl Frame {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::arguments::StackSlots;
     use crate::fixture;
+
+    const WORDS: Convention = Convention {
+        integer_count: 8,
+        float_count: 8,
+        stack: StackSlots::Words,
+    };
 
     #[test]
     fn a_frame_is_a_multiple_of_16_bytes_up_to_its_bound() {
@@ -184,7 +194,7 @@ fn main() {
         // `nine` passes two arguments on the stack, 16 bytes, and `two` three copies: 3
         // bytes, 16 at the next multiple of 8, and 3 more, so 27 from 16 to 43.
         let body = mir("frame");
-        assert_eq!(frame.lay_out(&program, body, &mut arguments), Ok(()));
+        assert_eq!(frame.lay_out(&program, body, &mut arguments, WORDS), Ok(()));
         assert_eq!(frame.copies(), 16);
         // The result at the next multiple of 8, then a byte, the address of the struct that
         // is a parameter, and the `i32`.
@@ -208,12 +218,15 @@ fn main() {
 
         // Locals of more bytes than are counted are a frame past its bound, not a small one.
         let (huge, entry) = fixture::huge();
-        let lay_out = frame.lay_out(&huge, huge.mir(entry), &mut arguments);
+        let lay_out = frame.lay_out(&huge, huge.mir(entry), &mut arguments, WORDS);
         assert_eq!(lay_out, Err(FrameTooLarge));
 
         // With no call and a result in a register: three slots, 8 bytes, a byte, and two
         // at the next multiple of 2.
-        assert_eq!(frame.lay_out(&program, mir("leaf"), &mut arguments), Ok(()));
+        assert_eq!(
+            frame.lay_out(&program, mir("leaf"), &mut arguments, WORDS),
+            Ok(())
+        );
         assert_eq!(frame.copies(), 0);
         assert_eq!(frame.home(Mir::RESULT), Home::Direct(0));
         assert_eq!(frame.home(Mir::param(0)), Home::Direct(8));

@@ -1,43 +1,29 @@
 //! The functions of an executable that no source file holds, written as instructions: where
-//! the program starts, what a panic runs, and the two external functions a program has until
-//! a library can print. They ask the system to write and to end the program, each system in
+//! the program starts, and what a panic runs. They ask the system to write and to end the program, each system in
 //! its own way: a file here a system, with the same two functions.
 
 use hype_link::SymbolRef;
 
 use crate::aarch64::assembler::Assembler;
-use crate::aarch64::inst::{BinaryOp, Cond, ImmOp, Inst, Width};
+use crate::aarch64::inst::{BinaryOp, Cond, ImmOp, Inst};
 use crate::aarch64::reg::Reg;
-use crate::aarch64::symbols::Symbols;
+use crate::macro_assembler::{MacroAssembler, Status};
+use crate::symbols::Symbols;
+use crate::system::System;
+use crate::width::Width;
 
 mod linux;
 mod macos;
 
-/// A system a program runs on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum System {
-    Linux,
-    Macos,
-}
-
-/// The status a program ends with once its first function returns.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Status {
-    /// 0, as the function returns nothing.
-    Zero,
-    /// What it returns.
-    Returned,
-}
-
 /// One function of the runtime as it is written.
 #[derive(Debug)]
 pub(crate) struct Runtime<'a> {
-    pub(crate) asm: &'a mut Assembler,
-    pub(crate) symbols: &'a mut Symbols,
-    pub(crate) system: System,
+    asm: &'a mut Assembler,
+    symbols: &'a mut Symbols,
+    system: System,
 }
 
-impl Runtime<'_> {
+impl<'a> Runtime<'a> {
     const STDERR: u64 = 2;
     /// The status of a program that panicked, as `DESIGN.md` states it.
     const EXIT_PANIC: u64 = 101;
@@ -45,6 +31,18 @@ impl Runtime<'_> {
     /// What is still to write, in registers a call keeps: the system may be asked by one.
     const BYTES: Reg = Reg::X19;
     const LEN: Reg = Reg::X20;
+
+    pub(crate) const fn new(
+        asm: &'a mut Assembler,
+        symbols: &'a mut Symbols,
+        system: System,
+    ) -> Self {
+        Self {
+            asm,
+            symbols,
+            system,
+        }
+    }
 
     /// The system starts the program here, with the stack it made. It keeps where the
     /// arguments and the environment are in `words`, `start_data`'s, runs `main` and ends the
@@ -76,16 +74,6 @@ impl Runtime<'_> {
         }
     }
 
-    /// A call of the heap, whose `arg_count` arguments are in `x0` on: gives `runtime` the
-    /// address of `state` before them, and returns what it returns.
-    pub(crate) fn heap(&mut self, state: SymbolRef, runtime: SymbolRef, arg_count: u8) {
-        for nth in (0..arg_count).rev() {
-            self.asm.push(Inst::mov(Reg::x(nth + 1), Reg::x(nth)));
-        }
-        self.asm.address_of(Reg::X0, state);
-        self.asm.jump(runtime);
-    }
-
     /// Prints the `x1` bytes at `x0` to the standard error and ends the program.
     pub(crate) fn panic(&mut self) {
         self.write_panic();
@@ -106,9 +94,9 @@ impl Runtime<'_> {
         self.asm.push(Inst::mov(Self::BYTES, Reg::X0));
         self.asm.push(Inst::mov(Self::LEN, Reg::X1));
         let written = Reg::X0;
-        let done = self.asm.label();
-        let more = self.asm.label();
-        self.asm.bind(more);
+        let done = self.asm.code.label();
+        let more = self.asm.code.label();
+        self.asm.code.bind(more);
         self.asm.push(Inst::mov(Reg::X1, Self::BYTES));
         self.asm.push(Inst::mov(Reg::X2, Self::LEN));
         self.write(Self::STDERR);
@@ -116,11 +104,11 @@ impl Runtime<'_> {
         self.asm.push(Inst::cmp_imm(written, 0));
         self.asm.branch_if(Cond::Le, done);
         self.asm
-            .binary(BinaryOp::Add, Self::BYTES, Self::BYTES, written);
+            .arith(BinaryOp::Add, Self::BYTES, Self::BYTES, written);
         self.asm
-            .binary(BinaryOp::Subs, Self::LEN, Self::LEN, written);
+            .arith(BinaryOp::Subs, Self::LEN, Self::LEN, written);
         self.asm.branch_if(Cond::Ne, more);
-        self.asm.bind(done);
+        self.asm.code.bind(done);
     }
 
     /// A frame as every function has one, for the system may be asked by a call, and the
@@ -185,8 +173,8 @@ mod tests {
     use hype_link::{DatumId, FunctionId, ImportId, RelocationKind};
 
     use super::*;
-    use crate::aarch64::assembler::Link;
     use crate::aarch64::inst::{LoadKind, MulAddOp};
+    use crate::code::Link;
 
     const MAIN: SymbolRef = SymbolRef::Function(FunctionId::new(1));
     const WORDS: SymbolRef = SymbolRef::Datum(DatumId::new(0));
@@ -360,7 +348,7 @@ mod tests {
             target: MAIN,
         };
         let links = [&words_links(20)[..], &[call_main]].concat();
-        assert_eq!(runtime.asm.links(), links);
+        assert_eq!(runtime.asm.code.links(), links);
 
         // The status `main` returns is where the call passes it.
         runtime.asm.clear();
@@ -376,7 +364,7 @@ mod tests {
         let write = [movz(Reg::X8, 64), Inst::Svc];
         let expected = [panic(&write), exit(101)].concat();
         assert_eq!(runtime.asm.words(), words(&expected));
-        assert_eq!(runtime.asm.links(), []);
+        assert_eq!(runtime.asm.code.links(), []);
 
         // A part of the text is the same write, in a frame that keeps the caller's registers.
         let (bytes, len) = (Reg::X19, Reg::X20);
@@ -430,7 +418,7 @@ mod tests {
             target: MAIN,
         };
         let links = [&words_links(0)[..], &[call_main], &import_links(28, 0)].concat();
-        assert_eq!(runtime.asm.links(), links);
+        assert_eq!(runtime.asm.code.links(), links);
 
         runtime.asm.clear();
         runtime.panic();
@@ -442,6 +430,6 @@ mod tests {
         // however many functions call it. The write's address is the sixth instruction's,
         // and the exit's the sixteenth's: after the write's four, five more and the status.
         let links = [import_links(20, 1), import_links(60, 0)].concat();
-        assert_eq!(runtime.asm.links(), links);
+        assert_eq!(runtime.asm.code.links(), links);
     }
 }

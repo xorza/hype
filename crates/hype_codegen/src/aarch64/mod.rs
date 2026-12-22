@@ -1,12 +1,8 @@
-//! The backend for aarch64: one pass over each function's `Mir`, every local in a slot of
-//! its frame, and the instructions as their four bytes.
+//! aarch64: its registers, its instructions as their four bytes, and what a step of the emitter
+//! is in them.
 
-mod arguments;
-mod assembler;
-pub(crate) mod compiler;
-mod emitter;
-mod frame;
-mod inst;
-mod reg;
-pub(crate) mod runtime;
-mod symbols;
+pub(crate) mod assembler;
+pub(crate) mod inst;
+mod macro_assembler;
+pub(crate) mod reg;
+mod runtime;

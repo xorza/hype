@@ -37,9 +37,6 @@ impl Reg {
     pub(crate) const ZR: Self = Self(31);
     pub(crate) const SP: Self = Self(32);
 
-    /// How many arguments are passed in registers of one kind, `x0` to `x7` or `v0` to `v7`.
-    pub(crate) const ARGUMENT_COUNT: u8 = 8;
-
     /// `x0` to `x30`.
     pub(crate) const fn x(number: u8) -> Self {
         assert!(number <= 30, "x0 to x30");
