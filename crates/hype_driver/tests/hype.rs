@@ -608,6 +608,8 @@ fn main() uses impl Out { print(1_i64) }
     );
 }
 
+/// A system whose arguments are bytes alone gives one that is not UTF-8.
+#[cfg(unix)]
 #[test]
 fn an_argument_or_a_variable_that_is_not_utf_8_is_an_error() {
     use std::os::unix::ffi::OsStrExt as _;
