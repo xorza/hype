@@ -18,8 +18,10 @@ File extension: `.hype`. Library type and function names in the examples are pla
 ## Implementation
 
 - Its own compiler and backend in a single executable, `hype`, without LLVM.
-- Written in Rust: a strict compiler catches errors by itself, and porting to Hype later is almost mechanical.
-- The compiler in Rust is the reference: what it does with a program is what the one in Hype is held to. It is kept simple, and the code it writes is not optimized. The compiler in Hype is the one that is optimized, both in how fast it compiles and in how fast the programs it builds run, itself among them. Refused: an optimizing backend in both, written twice, where a wrong result has no simple compiler to be compared with. Cost: programs run slowly until the compiler in Hype builds them.
+- Two compilers: the one in Hype is what a user runs, and the one in Rust builds it. Every tool is the first one's. The second is kept as small as that task allows: it checks and builds packages that lie in folders, interprets a program to test a backend, and has no formatter, test runner, fetching or language server, and no `async`. Refused: each tool in both, written twice; a built compiler kept in the repository to build the next, as [Zig](https://ziglang.org/news/goodbye-cpp/) does, which nobody can read. Cost: a tool waits until the compiler in Hype can have it.
+- The compiler in Hype uses only what the one in Rust knows, as Go's is held to [an older Go](https://go.googlesource.com/proposal/+/master/design/go15bootstrap.md). A new feature of the language is written in the compiler in Hype alone, and in the one in Rust only where the compiler itself is to use it.
+- The compiler in Rust is the reference until the one in Hype optimizes and is proven: what it does with a program is what the one in Hype is held to, its errors and its borrow check among them. From then on the cases of `tests/` hold the one in Hype alone. Refused: a compiler in Rust that takes every program for right, as [mrustc](https://github.com/thepowersgang/mrustc) does, while the two are compared, as that is what finds a mistake in the port.
+- The code the compiler in Rust writes is not optimized. The compiler in Hype is the one that is optimized, both in how fast it compiles and in how fast the programs it builds run, itself among them. Refused: an optimizing backend in both, written twice, where a wrong result has no simple compiler to be compared with. Cost: programs run slowly until the compiler in Hype builds them.
 - No compatibility with Rust libraries.
 - The standard library is not built into the compiler. It is fetched from a repository like any other package.
 - Each command takes the folder of a package or of a [workspace](#workspaces), the current one by default: `hype check` reports errors, `hype interpret` runs the program in the compiler's interpreter, `hype build` writes an executable, `hype run` builds and runs it, `hype test` runs a package's tests, `hype fmt` writes its files in the [one style](#formatting). To come: `hype add` and `hype update` change its dependencies; and `hype lsp` is the language server an editor runs.
@@ -194,7 +196,7 @@ async fn crawl(heap: Heap, url: &Str, depth: u32)
 ```
 
 - `main` may be an `async fn`, and so may a test: the program's entry runs it on the library's loop. A function that is not `async` starts no `async` one, so a program that waits anywhere has an `async fn main`.
-- What waits on others is `async`, with no plain twin: `Net`, a timer's `sleep`, a child process. `Fs`, `Out`, `Env` and the clock's `now` are plain, and are called from `async` code as from any. A long read leaves the loop by `await Tasks.blocking(|| load(path))`, which runs a plain closure on another thread.
+- What waits on others is `async`, with no plain twin: `Net` and a timer's `sleep`. `Fs`, `Out`, `Env`, the clock's `now`, the standard input and a child process are plain, and are called from `async` code as from any. A long read leaves the loop by `await Tasks.blocking(|| load(path))`, which runs a plain closure on another thread. Refused: a child process that is `async`, by which a program that runs one command has an `async fn main`. Cost: a child waited for in `async` code holds a thread.
 - A task is stopped by its own waits. `await Tasks.timeout(d, async || await fetch(url))` and `await Tasks.race(a, b)` mark a task stopped, and from then on each operation that waits in it returns an error at once, as `Err(NetError.Stopped)`. The task leaves by `?` as on any failure, closing what it must, and the operation that stopped it returns when the task has ended.
 - An awaited operation of an effect under `dyn` allocates nothing: it takes the room of the largest implementation the program puts in force. An `async` method is not called through `dyn Trait`: a generic stands in, or a boxed closure, `Box[async fn(&Request) -> Response uses dyn Net]`.
 
@@ -994,3 +996,5 @@ test world.map.reads_a_row ... failed
   A call would hide an argument, and a message would be computed where the check holds too, unless it is put off as
   [Swift's `precondition`](https://developer.apple.com/documentation/swift/precondition(_:_:file:line:)) does it.
   Until then a comment above an `assert` says why, and an `if` with a `panic` prints more values.
+- **What a program calls to start a child process and to read the standard input**: the effects, their operations, and how
+  both outputs of a child are read when no closure of `Threads` may wait for another.

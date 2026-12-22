@@ -9,10 +9,11 @@ into it: it is fetched like any other package.
 
 ## Layout
 
-- **`compiler/rust/`** — the compiler in Rust, `hype`: the one that ships, and the reference the
-  others are held to. A cargo workspace, with an [`AGENTS.md`](compiler/rust/AGENTS.md).
-- **`compiler/hype/`** — the compiler in Hype, ten packages that check, build and format
-  packages, with an [`AGENTS.md`](compiler/hype/AGENTS.md).
+- **`compiler/rust/`** — the compiler in Rust, which builds the one in Hype and is the reference it is
+  held to. It is `hype` until the other has every command. A cargo workspace, with an
+  [`AGENTS.md`](compiler/rust/AGENTS.md).
+- **`compiler/hype/`** — the compiler in Hype, the one a user is to run: ten packages that check, build
+  and format packages, with an [`AGENTS.md`](compiler/hype/AGENTS.md).
 - **`library/`** — the standard library, `std`, an ordinary package a program names among its
   dependencies, with an [`AGENTS.md`](library/AGENTS.md).
 - **`tests/`** — the cases every compiler of the language is held to, with an
@@ -26,8 +27,8 @@ into it: it is fetched like any other package.
 Decisions:
 
 - **A compiler is a folder of `compiler/`, named by the language it is written in**, with its own
-  build files, so the root is the language's and no one toolchain's. The trusted one in C gets
-  `compiler/c/` with its first code. Refused: a cargo workspace at the root, as Rust and Gleam have,
+  build files, so the root is the language's and no one toolchain's. Refused: a third, small one in C to
+  start from, as the one in Rust does that; a cargo workspace at the root, as Rust and Gleam have,
   which reads as a Rust project; a folder at the root for each compiler.
 - **What more than one compiler reads is outside `compiler/`**: the library, the cases and the
   examples.

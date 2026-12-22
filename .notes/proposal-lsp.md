@@ -1,30 +1,32 @@
 # `hype lsp`
 
-The compiler answers an editor: errors as one types, formatting, types, definitions, completion, references, renaming, exact colors.
-Facts are in [`research/`](research/2026-12-22-workspaces-packages-lsp.md). It does not
-wait for [fetching](proposal-packages.md).
+The compiler answers an editor: errors as one types, formatting, types, definitions, completion, references, renaming,
+exact colors. Facts are in [`research/`](research/2026-12-22-workspaces-packages-lsp.md). It does not wait for
+[fetching](proposal-packages.md), but for the optimizing backend, as it is written in the compiler in Hype alone.
 
 ## Why it can be simple
 
-Every declaration of the compiler in Hype, 65,600 lines, is read in 49 ms from its text, and a file's bodies take 3 ms on
-average. The whole check takes 1.28 s, nearly all of it bodies. A function's body changes nothing outside it, as every
-signature is written out, so an editor needs the declarations and the bodies of the file it shows.
+The compiler in Rust reads every declaration of the compiler in Hype, 65,600 lines, in 49 ms from its text, and a file's
+bodies in 3 ms on average. Its whole check takes 1.28 s, nearly all of it bodies. The compiler in Hype takes [4 times as
+long](research/2026-12-22-compiler-in-hype-measured.md) until it optimizes, past the limit below. A function's body
+changes nothing outside it, as every signature is written out, so an editor needs the declarations and the bodies of the
+file it shows.
 
 ## Decisions
 
 - **A command of the one executable**, as [Gleam's](https://gleam.run/documentation/language-server-reference/) and
-  [Deno's](https://docs.deno.com/runtime/reference/lsp_integration/). It is written in Rust now, and in Hype with `run` and
-  `test`, once `async` is there. What it needs of the checker goes in both compilers as it is made, as every change of a
-  stage. Cost: the server itself is written twice.
+  [Deno's](https://docs.deno.com/runtime/reference/lsp_integration/). Refused: written in Rust first, by which the
+  server is written twice. Cost: it waits for the optimizing backend.
 - **A new program at each change, never a changed one**: the texts are kept in memory, and declarations are read again.
   Refused: queries that remember what they read, as rust-analyzer's, which pay for a language whose names are found
   through macros and globs ([matklad](https://matklad.github.io/2026/02/25/against-query-based-compilers.html)); trees kept
   from one program to the next, which save 35 ms at this size. **The limit is 100 ms from a change to the errors of the
   file, at 65,000 lines**; past it, trees are kept first.
-- **Bodies are checked when asked for**: those of open files first, then all others, a body at a time. After each body the
-  server looks for a message, and a change drops the program. So there is one thread for the work, one for reading, and
-  nothing to cancel. Refused: a check on a thread of its own, which must be stopped from outside. Cost: a comptime value
-  that runs long holds the answers up; its limit is the one `hype check` has.
+- **Bodies are checked when asked for**: those of open files first, then all others, a body at a time. After each body
+  the server looks for a message, and a change drops the program. So there is one thread, and nothing to cancel. The
+  standard input must then say whether it holds anything, without waiting. Refused: a check on a thread of its own,
+  which must be stopped from outside. Cost: a comptime value that runs long holds the answers up; its limit is the one
+  `hype check` has.
 - **The errors are those of `hype check`**, all of them, once typing stops for the length of a check. Refused: fewer checks
   in an editor, by which it says a program is right and the compiler does not.
 - **A file with a syntax error is checked, here alone**: what holds the error reports the syntax error and no other, and still
@@ -39,7 +41,7 @@ signature is written out, so an editor needs the declarations and the bodies of 
   up to date.
 - **Renaming refuses what it cannot do right**: a name taken in some place it would reach, a declaration in a fetched
   package, a program with a syntax error.
-- **Two crates, `hype_ide` and `hype_lsp`**, with no I/O. The first answers in places and names of Hype and knows no protocol;
+- **Two packages, `ide` and `lsp`**, with no I/O. The first answers in places and names of Hype and knows no protocol;
   the second is messages in, messages out, with the JSON it needs, written here as nothing is depended on. The driver has the
   streams, the files and the clock. As rust-analyzer's
   [layers](https://rust-analyzer.github.io/book/contributing/architecture.html).
@@ -48,8 +50,8 @@ signature is written out, so an editor needs the declarations and the bodies of 
 - **One program a workspace**, or a package that stands alone, made when a file of it opens and dropped with its last. A file
   in no package gets syntax errors and formatting.
 - **Zed starts it, VS Code does not yet**, as you decided. Zed's extension gets its first code, a small crate on
-  `zed_extension_api`, which finds `hype` on the path or where the settings say. It is in no workspace of the compiler's, whose
-  own rule of no dependency stands. VS Code keeps its colors.
+  `zed_extension_api`, which finds `hype` on the path or where the settings say. It is in no workspace of the compiler in
+  Rust, whose own rule of no dependency stands. VS Code keeps its colors.
 
 ## Plan
 
@@ -58,12 +60,12 @@ conversations through the executable.
 
 - [ ] **1. The server and what needs no types**: JSON, framing, start and end, open files; syntax errors, formatting, the outline,
   folding. Zed's extension. About 1,500 lines.
-- [ ] **2. The check in steps**: `Program::check` split into declarations and bodies one at a time, in both compilers, with
-  `hype check` made of the same steps. Its output does not change, which `gate-self` holds.
+- [ ] **2. The check in steps**: `Program::check` split into declarations and bodies one at a time, with `hype check`
+  made of the same steps. Its output does not change, which `gate-self` holds.
 - [ ] **3. Errors**: the program per change, open files first, the rest after. The time from a change is measured, against
   the limit of 100 ms.
-- [ ] **4. Files with a syntax error**: a tree with parts missing goes through every stage, in both compilers. Held to
-  every case of the suites with a piece cut out: no panic, and no error but the syntax's within the item.
+- [ ] **4. Files with a syntax error**: a tree with parts missing goes through every stage. Held to every case of the
+  suites with a piece cut out: no panic, and no error but the syntax's within the item.
 - [ ] **5. The record**: hover with the type and the doc comment, definition, type definition, uses in the file.
 - [ ] **6. Completion**: fields and methods, items of a module, names in scope, `use` paths, with the `use` line added for a
   name of another module; the parameters while a call is written.
@@ -74,8 +76,9 @@ Batches 1 to 3 are useful by themselves. Done when all of it works in Zed on thi
 
 ## Risks
 
-- **Batch 4 is the hard one**: the checker has never met a missing part, and a panic ends the server. The driver catches one,
-  says so, and starts a new program at the next change, so an editor loses one answer.
+- **Batch 4 is the hard one**: the checker has never met a missing part, and a panic ends the server, as no program in
+  Hype catches one. To settle in batch 3: a small process before the server, which starts it again with the open texts,
+  or the editor's own restart.
 - **The reflecting defaults take 483 ms of the whole check**, in one pass. It must stop between instances as between bodies.
 - **Trying the extension takes Rust's `wasm32-wasip2` target**, which Zed builds it for. Whoever runs batch 1 needs it
   installed: `rustup target add wasm32-wasip2`. CI does not build the extension.

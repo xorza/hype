@@ -32,9 +32,28 @@ A proposal takes its section over and deletes it here. The facts and sources are
 - **To settle**: whether an `await` written after an operator, which covers the rest of its expression, is
   an error.
 
+## The compiler in Rust, cut down
+
+`DESIGN.md` says what it is for. The sizes are [measured](research/2026-12-22-compiler-in-rust-sizes.md): more than half of it
+is the check, the borrow check and comptime, which the compiler in Hype needs to be built, so what is saved is mostly
+what is never written there.
+
+- **`fmt`, `test` and `run` go once the compiler in Hype has them**, with what only they use. What the gate runs by them it
+  runs by the compiler in Hype, which it builds first.
+- **The debug info goes, DWARF and PDB**, as the compiler in Hype writes both. An executable is then compared without it,
+  and the debuggers' tests run on what the compiler in Hype writes. Cost: the first compiler in Hype, which the one in
+  Rust built, is debugged by its functions' names alone.
+- **Every target stays**, so each system builds the compiler from source. Refused: one target, by which every other system
+  is first built for from a machine of that one.
+- **The borrow check, the texts of the errors and `interpret` stay while it is the reference.** `interpret` is what a
+  backend is tested against, and it checks `unsafe` code. Whether any of them goes after that is asked then.
+- **To settle, with the first feature it does not know**: where the library's modules that use one lie. Every file of a
+  package is checked, used or not, so one `async fn` in `std` ends the compiler's own build. A pin on an older `std`
+  is a folder here, as the compiler in Rust fetches nothing. A package of their own is the other way.
+
 ## The optimizing backend
 
-- **It is written in Hype, in `compiler/hype/`, once that compiler builds programs**, as `DESIGN.md` has it.
+- **It is written in Hype, in `compiler/hype/`**, as `DESIGN.md` has it.
 - **It brings the SSA form, the register allocator and inlining.** What waits for it: a tag hidden in a value
   the payload cannot take, the indirect call of a closure, the copies the lowering makes for `a = f()` and
   `a.x = f()`, a decision tree for `match`, fields moved within a struct not marked `@layout(c)`.

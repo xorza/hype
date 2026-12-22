@@ -1,8 +1,9 @@
 # Packages: fetching, `hype add`, `hype update`
 
 A dependency may be a git repository. A command that compiles fetches what is missing. Facts are in
-[`research/`](research/2026-12-22-workspaces-packages-lsp.md). It goes on
-with the crate `hype_manifest`, which reads both manifests.
+[`research/`](research/2026-12-22-workspaces-packages-lsp.md). It is written in the compiler in Hype alone, and goes on with
+its package `manifest`, which reads both manifests. It comes after `run` and `test` there, which bring the child process
+that `git` is.
 
 ```
 $ hype add https://example.org/mona/json
@@ -36,8 +37,9 @@ file; pins only in what is being built; the machine's `git`; no registry. The re
   repository's history, so it is of a git source alone.
 - **Pins count only in what is being built**, as Go's [`replace`](https://go.dev/ref/mod#go-mod-file-replace). Refused: an
   exact version in any manifest, by which a library holds its users from a fix.
-- **A command that compiles fetches what is missing.** Refused: fetching written in Hype, whose TLS is a dependency or
-  cryptography of its own; the network for `add` and `update` alone, by which a fresh checkout takes two commands.
+- **A command that compiles fetches what is missing.** Refused: a client of its own in place of `git`, whose TLS is a
+  dependency or cryptography of its own; the network for `add` and `update` alone, by which a fresh checkout takes two
+  commands.
 - **`version` stands in the manifest and must match the tag.** Refused: the tag alone, unknown to a bare folder; a minimum
   compiler beside it, a guess until the language holds still.
 
@@ -64,14 +66,15 @@ New, which go to `DESIGN.md`:
 
 The compiler's:
 
-- **Two parts: `hype_manifest` decides and the driver fetches.** The crate holds the manifests, versions, the choice, the
+- **Two parts: `manifest` decides and `driver` fetches.** The first holds the manifests, versions, the choice, the
   hash and the edits of a manifest, and does no I/O: it says what it needs next, and is handed it. So the choice is tested
   without a network.
 - **A cache of content, by hash**: `packages/<hash>/`, with the `.hype` files alone. So a package that is there needs no
-  network and no question of where it came from, and nothing of a stranger's but text is written. It is written beside its
-  place and renamed, so two runs at once do no harm. It lies where the system keeps caches (`$XDG_CACHE_HOME/hype` or
-  `~/.cache/hype`, `~/Library/Caches/hype`, `%LOCALAPPDATA%\hype`), or in `HYPE_CACHE`. Bare repositories lie beside it, for
-  history. Cost: nothing is removed; the folder may be deleted at any time.
+  network and no question of where it came from, and nothing of a stranger's but text is written. It is written beside
+  its place and renamed, so two runs at once do no harm; `Fs` gets the renaming with it. It lies where the system keeps
+  caches (`$XDG_CACHE_HOME/hype` or `~/.cache/hype`, `~/Library/Caches/hype`, `%LOCALAPPDATA%\hype`), or in
+  `HYPE_CACHE`. Bare repositories lie beside it, for history. Cost: nothing is removed; the folder may be deleted at any
+  time.
 - **Bytes come from `cat-file --batch`**, never from a checkout or an archive, whose bytes depend on the machine.
 - **`git` runs with a short list of what it may do**: transports `https` and `ssh`, unless the user's
   `GIT_ALLOW_PROTOCOL` says otherwise; no prompt; no submodules; an address or a tag that starts with `-` is refused. A build
@@ -85,15 +88,15 @@ The compiler's:
 - **`update` moves the entries with a tag, in every manifest of the workspace**, or those named after it. An entry with a
   commit, and a pin, stay, and it says so.
 - **A manifest is changed as text**, at the place the tree gives, then formatted, so comments stay.
-- **The compiler in Hype reads the new entries and reports a `git` one as not supported** until `async` gives it child
-  processes, as with `run` and `test`. What `hype_manifest` decides is ported with its batch.
+- **The compiler in Rust reports a `git` entry as not supported**, as it builds what lies in folders. So the packages of this
+  repository name each other, and `std`, by `path`.
 
 ## Plan
 
-- [ ] **1. Entries**: `git`, `path`, `tag`, `commit`, `hash`, `version` and `pins` read and held to their forms, in both
-  compilers, a case an error. About 500 lines.
+- [ ] **1. Entries**: `git`, `path`, `tag`, `commit`, `hash`, `version` and `pins` read and held to their forms, a case an
+  error. About 500 lines.
 - [ ] **2. The choice**: versions, one package a name, folders over fetched ones, pins, as a machine that asks for
-  manifests. Unit tests by hand-made graphs, Go's own examples among them. In both. About 700 lines.
+  manifests. Unit tests by hand-made graphs, Go's own examples among them. About 700 lines.
 - [ ] **3. Fetching**: `git`, the hash, the cache. Tests make repositories in a temporary folder and reach them through git's
   `insteadOf`, so none needs a network: a tag that moved, another content, CRLF, a link, a package in a folder. On all
   systems. About 700 lines.

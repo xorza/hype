@@ -1,6 +1,8 @@
 # The compiler in Rust
 
-The `hype` executable: the compiler that ships, and the reference every other one is held to. The
+The compiler that builds the one in Hype, and the reference that one is held to. It is `hype` until the
+other has every command, and is then cut down to that task
+([what goes](../../.notes/unbuilt.md#the-compiler-in-rust-cut-down)), so no tool is added here. The
 language is [`DESIGN.md`](../../DESIGN.md)'s. [`ARCHITECTURE.md`](ARCHITECTURE.md) is this compiler:
 the forms a program goes through, who owns what, the order the work flows in, and the decisions
 behind that shape. Every `cargo` command runs from this folder.
