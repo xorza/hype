@@ -60,7 +60,7 @@ pub fn reach(checker: &mut Checker, mut expr: Id[Expr]) -> Option[Reach] {
                 expr = base
                 is_field = true
             },
-            _ => return if is_field { Some(Reach.Owned) } else { None },
+            _ => return is_field.then(|| Reach.Owned),
         }
     }
 }

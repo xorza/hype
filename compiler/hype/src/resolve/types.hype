@@ -438,11 +438,9 @@ pub fn param_before_dot(resolver: &mut Resolver, node: NodeId) -> Option[Id[TyKi
         }
     }
     let is_self = Builtin.from_name(resolver.token_text(token)) == Some(Builtin.SelfType)
-    if is_self && resolver.self_of == Some(Ok(SelfOf.Trait)) {
-        Some(resolver.self_of_ty(SelfOf.Trait))
-    } else {
-        None
-    }
+    (is_self && resolver.self_of == Some(Ok(SelfOf.Trait))).then(
+        || resolver.self_of_ty(SelfOf.Trait),
+    )
 }
 
 /// Reports arguments written for what takes none, at `node`.
@@ -481,7 +479,7 @@ fn adt_ty(
         }
         let param = resolver.program.generic_params[params.start() + nth]
         let given = match written {
-            Some(written) => if nth < found { Some(resolver.nth(written, nth)) } else { None },
+            Some(written) => (nth < found).then(|| resolver.nth(written, nth)),
             None => None,
         }
         let arg: Result[Arg, Reported] = match (given: given, kind: param.kind) {

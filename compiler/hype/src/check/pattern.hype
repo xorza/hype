@@ -695,7 +695,7 @@ fn payload_pattern(
     node: NodeId,
 ) -> Id[Pat] {
     checker.loop_variants += 1
-    let arg = if args.len() == 1 { Some(checker.names.nth(args, 0)) } else { None }
+    let arg = (args.len() == 1).then(|| checker.names.nth(args, 0))
     let bound = match match arg {
         Some(arg) => Some((at: arg, node: checker.names.node(arg))),
         None => None,
@@ -773,7 +773,7 @@ fn bound_ty(
     part: Part,
 ) -> (lent: Option[Mutability], ty: Id[TyKind]) {
     let lent = match part.lent {
-        Some(found) => if checker.kind(part.ty) != TyKind.Error { Some(found) } else { None },
+        Some(found) => (checker.kind(part.ty) != TyKind.Error).then(|| found),
         None => None,
     }
     let ty = match lent {

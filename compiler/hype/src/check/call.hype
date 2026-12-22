@@ -217,7 +217,7 @@ pub fn push_args(
         let is_trait_self = params.start() + nth == first &&
             checker.names.program.defs[def].kind == DefKind.Trait
         let stated = match written {
-            Some(written) => if nth < found { Some(checker.names.nth(written, nth)) } else { None },
+            Some(written) => (nth < found).then(|| checker.names.nth(written, nth)),
             None => None,
         }
         let arg: Result[Arg, Reported] = match (stated: stated, kind: param.kind) {
@@ -415,7 +415,7 @@ fn call_on_type(
         Ok((before: BeforeDot.Param(ty), stated: _)) => {
             let ty = checker.names.in_instance(ty)
             let symbol = checker.names.symbol(name)
-            if !has_bound_method(checker, ty, symbol) { Some(ty) } else { None }
+            (!has_bound_method(checker, ty, symbol)).then(|| ty)
         },
         _ => None,
     }
@@ -895,7 +895,7 @@ pub fn call_function(
                     None => None,
                 }
                 match param {
-                    Some(found) => if nth < param_count { Some(found) } else { None },
+                    Some(found) => (nth < param_count).then(|| found),
                     None => None,
                 }
             },

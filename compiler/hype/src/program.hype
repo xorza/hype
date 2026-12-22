@@ -857,11 +857,7 @@ impl Program {
     /// runs with no body: `drop_in_place` has one, which a table names.
     pub fn intrinsic_of(self: &Self, instance: Id[Instance]) -> Option[Intrinsic] {
         match self.intrinsics.get(&self.instances[instance].def) {
-            Some(Ok(intrinsic)) => if *intrinsic != Intrinsic.DropInPlace {
-                Some(*intrinsic)
-            } else {
-                None
-            },
+            Some(Ok(intrinsic)) => (*intrinsic != Intrinsic.DropInPlace).then(|| *intrinsic),
             _ => None,
         }
     }

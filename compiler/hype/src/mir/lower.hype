@@ -849,7 +849,7 @@ impl Lowerer {
                         let ended = self.behind(pointer, node)
                         self.drop_place(ended, node)
                     } else if let intrinsic = match intrinsic {
-                        Some(found) => if !found.is_call() { Some(found) } else { None },
+                        Some(found) => (!found.is_call()).then(|| found),
                         None => None,
                     } {
                         let value = self.intrinsic(intrinsic, generics, mark, expr)
@@ -1030,11 +1030,7 @@ impl Lowerer {
                     let is_apart = self.is_read(value) &&
                         self.is_inert(value) &&
                         self.local_of(value) != place.local
-                    let made = if !is_apart {
-                        Some(self.operand_in_temp(heap, value))
-                    } else {
-                        None
-                    }
+                    let made = (!is_apart).then(|| self.operand_in_temp(heap, value))
                     if made.is_some() {
                         self.check_again(place, node)
                     }
@@ -1121,11 +1117,7 @@ impl Lowerer {
                 let then_block = self.block()
                 // The way past the `then`: an `else`, or where what the condition was made
                 // with ends for the way that takes none.
-                let else_block = if otherwise.is_some() || has_temps {
-                    Some(self.block())
-                } else {
-                    None
-                }
+                let else_block = (otherwise.is_some() || has_temps).then(|| self.block())
                 let join = self.block()
                 let cases = self.cases.intern(&[Case(value: 0, target: else_block.unwrap_or(join))])
                 let switch = Terminator.Switch(value: value, cases: cases, otherwise: then_block)
@@ -1667,7 +1659,7 @@ impl Lowerer {
         for case in 0..count {
             self.choose(pat, case)
             let is_tested = !((is_last_arm && case + 1 == count))
-            let fail_ = if is_tested { Some(self.block()) } else { None }
+            let fail_ = is_tested.then(|| self.block())
             if let fail_ = fail_ {
                 self.test(pat, place, read_node, fail_)
             }

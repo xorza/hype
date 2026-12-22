@@ -91,6 +91,9 @@ it, as Rust and Zig keep theirs. It moves out when packages are fetched.
   as upper and lower case do.
 - **`Option` and `Result` have `Show`, as `@derive(Show)` would write it**, so `assert_eq` takes one. Cost:
   `None` printed where an `else` was forgotten.
+- **`b.then(|| x)` is `Some(x)` or `None`**, as Rust's [`then`](https://doc.rust-lang.org/std/primitive.bool.html#method.then),
+  and calls the closure only where `b` is `true`. Refused: `then_some(x)` beside it, a second spelling that computes `x` either
+  way. Cost: a result that is a reference takes `move ||`, as a closure captures by reference.
 - **`parse_digits(text, base)` reads a `u64` in a base from 2 to 36, with no sign**, and `T.checked_from` makes
   it any other type. Refused: `parse` with a base, which means nothing for a float.
 - **`Writer.write` takes a `Fmt`, not a `T: Show`**: given a `T`, it could keep it, so the borrow check

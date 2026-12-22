@@ -52,11 +52,9 @@ impl Format {
             rest = &digits[digit_count(digits)..digits.len()]
         }
         let is_hex = rest == "x"
-        if (is_hex || rest.is_empty()) && !text.is_empty() {
-            Some(Format(width: width, precision: precision, is_hex: is_hex))
-        } else {
-            None
-        }
+        ((is_hex || rest.is_empty()) && !text.is_empty()).then(
+            || Format(width: width, precision: precision, is_hex: is_hex),
+        )
     }
 }
 

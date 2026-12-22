@@ -341,11 +341,7 @@ fn primary(parser: &mut Parser) -> NodeId {
         },
         TokenKind.KwReturn => {
             parser.skip()
-            let value = if starts_expression(parser.kind()) {
-                Some(binary(parser, ELSE))
-            } else {
-                None
-            }
+            let value = starts_expression(parser.kind()).then(|| binary(parser, ELSE))
             parser.finish(start, Node.Return(value: value))
         },
         TokenKind.KwFail => {
@@ -429,7 +425,7 @@ fn substitution(parser: &mut Parser) -> NodeId {
     let start = parser.pos()
     parser.skip()
     let value = expression(parser)
-    let spec = if parser.at(TokenKind.FmtSpec) { Some(parser.bump()) } else { None }
+    let spec = parser.at(TokenKind.FmtSpec).then(|| parser.bump())
     if !parser.eat(TokenKind.SubstClose) && !is_cut(parser.kind()) {
         parser.expected(Expected.Token(kind: TokenKind.SubstClose))
         parser.skip_until(|kind| match kind {
@@ -616,7 +612,7 @@ fn closure_param(parser: &mut Parser) -> NodeId {
     let start = parser.pos()
     let pattern = parser.nested(postfix)
     // A type here stops before the `|` that closes the parameters.
-    let ty = if parser.eat(TokenKind.Colon) { Some(binary(parser, BIT_OR.tighter())) } else { None }
+    let ty = parser.eat(TokenKind.Colon).then(|| binary(parser, BIT_OR.tighter()))
     parser.finish(start, Node.ClosureParam(pattern: pattern, ty: ty))
 }
 
@@ -636,7 +632,7 @@ fn fn_type(parser: &mut Parser) -> NodeId {
     }
     // The result is read from the prefix operators down, so a `+` after it is the function
     // type's own.
-    let ret = if parser.eat(TokenKind.Arrow) { Some(binary(parser, PREFIX)) } else { None }
+    let ret = parser.eat(TokenKind.Arrow).then(|| binary(parser, PREFIX))
     let effects = parser.used_effects(UsesOf.FnType)
     let marks = parser.marks()
     parser.finish(

@@ -28,7 +28,7 @@ pub fn operation_of(program: &Program, def: Id[Def]) -> Option[Id[Def]] {
         Parent.Impl(block) => program.impls[block].header()?.def,
         Parent.Module | Parent.Body(def: _) => return None,
     }
-    if is_effect(program, owner) { Some(owner) } else { None }
+    is_effect(program, owner).then(|| owner)
 }
 
 /// Whether an effect is made for sharing between threads: each of its operations takes
@@ -69,11 +69,7 @@ pub fn effect_of_pair(program: &Program, ty: Id[TyKind]) -> Option[Id[Def]] {
         _ => { return None },
     }
     match program.types[pointee] {
-        TyKind.Dyn(dyn_ty: DynTy(def, args: _, threads: _)) => if is_effect(program, def) {
-            Some(def)
-        } else {
-            None
-        },
+        TyKind.Dyn(dyn_ty: DynTy(def, args: _, threads: _)) => is_effect(program, def).then(|| def),
         _ => None,
     }
 }

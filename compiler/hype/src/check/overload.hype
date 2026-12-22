@@ -102,7 +102,7 @@ pub fn mixed_operator(
     let args = program.args.intern(&[Arg.Ty(ty: left), Arg.Ty(ty: right)])
     let env = checker.names.env()
     let found = solve(checker.names.program, TraitRef(def: def, args: args), env)
-    if found.is_ok() { Some(function) } else { None }
+    found.is_ok().then(|| function)
 }
 
 /// The call of `def`, a binary operator's function that is no comparison's, on two

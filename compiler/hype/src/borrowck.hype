@@ -906,7 +906,7 @@ impl Borrowck {
             }
             next += count
         })
-        if is_hidden { Some(hidden.from) } else { None }
+        is_hidden.then(|| hidden.from)
     }
 
     /// The rule of `DESIGN.md` that gives the function's result the sources of its region

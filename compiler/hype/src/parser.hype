@@ -629,7 +629,7 @@ impl Parser {
 
     /// The type after `mark`, or `None` where the next token is another.
     pub fn ty_after(self: &mut Self, mark: TokenKind) -> Option[NodeId] {
-        if self.eat(mark) { Some(expression.ty(self)) } else { None }
+        self.eat(mark).then(|| expression.ty(self))
     }
 
     fn assoc_type(self: &mut Self, start: usize, docs: NodeList) -> NodeId {
@@ -663,7 +663,7 @@ impl Parser {
         }
         let ret = self.ty_after(TokenKind.Arrow)
         let effects = self.used_effects(UsesOf.Function)
-        let body = if self.at(TokenKind.LBrace) { Some(expression.block(self)) } else { None }
+        let body = self.at(TokenKind.LBrace).then(|| expression.block(self))
         self.finish(
             start,
             Node.Fn(
@@ -869,7 +869,7 @@ impl Parser {
                 attributes: marks.attributes,
                 safety: safety,
                 generics: generics,
-                implemented: if second.is_some() { Some(first) } else { None },
+                implemented: second.is_some().then(|| first),
                 ty: second else first,
                 items: items,
             ),

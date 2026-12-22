@@ -84,11 +84,7 @@ fn float_argument(nth: usize) -> FpReg {
 
 /// An address as a load or a store takes it, where its offset is in 32 bits with a sign.
 fn reached(mem: Mem) -> Option[Address] {
-    if mem.offset < 0x8000_0000 {
-        Some(Address(base: mem.base, offset: i64.from(mem.offset)))
-    } else {
-        None
-    }
+    (mem.offset < 0x8000_0000).then(|| Address(base: mem.base, offset: i64.from(mem.offset)))
 }
 
 /// Every operation is in `rax` and `r10`, or in `xmm0` and `xmm1` for a float. `rbx` holds the

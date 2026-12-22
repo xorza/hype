@@ -1,0 +1,10 @@
+//! What a `bool` can do.
+
+@lang
+impl bool {
+    /// What `value` gives, where this is `true`; it is not called where it is `false`:
+    /// `(at < len).then(|| bytes[at])`.
+    pub fn then[@must_close T](self: Self, value: fn() -> T) -> Option[T] {
+        if self { Some(value()) } else { None }
+    }
+}

@@ -187,13 +187,13 @@ fn read_signature(resolver: &mut Resolver, def: Id[Def]) -> Result[Signature, Re
         let ty = ty(resolver, written, visibility)
         resolver.tys.push(ty)
         let self_ty = (match self_ty {
-            Some(found) => if resolver.token_text(name) == "self" { Some(found) } else { None },
+            Some(found) => (resolver.token_text(name) == "self").then(|| found),
             None => None,
         }) else { continue }
         let at = if nth > 0 {
             Some(resolver.at_token(name))
         } else {
-            if !is_receiver(resolver, ty, self_ty) { Some(resolver.at(written)) } else { None }
+            (!is_receiver(resolver, ty, self_ty)).then(|| resolver.at(written))
         }
         receiver = match at {
             Some(at) => Err(resolver.error(SemaError.Receiver(at: at))),
@@ -218,7 +218,7 @@ fn read_signature(resolver: &mut Resolver, def: Id[Def]) -> Result[Signature, Re
         function_result_from(resolver.program, others, 1)
     } else {
         result_from(resolver, params, ret, match self_of {
-            Some(found) => if has_receiver { Some(found) } else { None },
+            Some(found) => has_receiver.then(|| found),
             None => None,
         })
     }

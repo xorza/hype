@@ -508,5 +508,5 @@ pub fn derive_list(ast: &Ast, text: &Str, attribute: NodeId) -> Option[NodeList]
     }
     let is_derive = ast.node(callee) == Node.Name &&
         token_text(ast.tokens(), text, ast.first_token(callee)) == "derive"
-    if is_derive && !args.is_empty() { Some(args) } else { None }
+    (is_derive && !args.is_empty()).then(|| args)
 }

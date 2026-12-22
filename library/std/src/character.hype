@@ -49,7 +49,7 @@ impl char {
         } else {
             return None
         }
-        if value < base { Some(value) } else { None }
+        (value < base).then(|| value)
     }
 }
 

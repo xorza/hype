@@ -20,11 +20,9 @@ impl PackageName {
     /// The name written as `text`, which is one where it is two parts with a dot between.
     pub fn new(heap: Heap, text: &Str) -> Option[Self] {
         let (before: owner, after: package) = text.split_once('.')?
-        if PackageName.is_part(owner) && PackageName.is_part(package) {
-            Some(PackageName(text: String.from(heap, text), package_start: owner.len() + 1))
-        } else {
-            None
-        }
+        (PackageName.is_part(owner) && PackageName.is_part(package)).then(
+            || PackageName(text: String.from(heap, text), package_start: owner.len() + 1),
+        )
     }
 
     /// Whether `text` is an owner or a package: a lowercase letter, then lowercase letters,

@@ -126,11 +126,9 @@ impl MarkedArg {
         if marks.sizing == Sizing.Sized && is_unsized(program, ty) {
             return Some(SemaError.UnsizedArg(ty: ty, of: of, at: at))
         }
-        if marks.closing == Closing.Dropped && is_must_close(program, ty) {
-            Some(SemaError.MustCloseArg(ty: ty, of: of, at: at))
-        } else {
-            None
-        }
+        (marks.closing == Closing.Dropped && is_must_close(program, ty)).then(
+            || SemaError.MustCloseArg(ty: ty, of: of, at: at),
+        )
     }
 }
 
@@ -229,7 +227,7 @@ impl Resolver {
             given: None,
             args: Vec.new(heap),
             defaults_open: Vec.new(heap),
-            marked_args: if is_marking { Some(Vec.new(heap)) } else { None },
+            marked_args: is_marking.then(|| Vec.new(heap)),
             visible: Vec.new(heap),
             hidden: Vec.new(heap),
         )

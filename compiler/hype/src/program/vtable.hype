@@ -170,11 +170,9 @@ pub fn dyn_why(
         None
     } else {
         mut others = params[1..params.len()].iter()
-        if others.any(|ty| names_self(program, *ty)) || names_self(program, signature.ret) {
-            Some(DynWhy.SelfType)
-        } else {
-            None
-        }
+        (others.any(|ty| names_self(program, *ty)) || names_self(program, signature.ret)).then(
+            || DynWhy.SelfType,
+        )
     }
 }
 

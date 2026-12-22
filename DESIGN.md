@@ -322,6 +322,7 @@ loop {
 ```
 
 - No parentheses around the condition; braces are required.
+- A choice between two values is an `if`, and `bool` has no method for it. Refused: `b.select(x, y)`, which computes both, so `(at < len).select(xs[at], 0)` panics; one that takes two closures, longer than the `if`, where `?` and `return` cannot stand. Clippy asks for the `if` too, over Rust's [`then_some(x).unwrap_or(y)`](https://rust.googlesource.com/rust-clippy/+/refs/heads/beta/clippy_lints/src/methods/obfuscated_if_else.rs).
 - `loop` does not return a value, nor do `while` and an `if` without `else`: each has the type `()`, and a `loop` with no `break` the type `Never`. The branches of an `if` with `else` have one type, which is the `if`'s.
 - `break` leaves the innermost loop and `continue` goes to its next turn.
 - `a..b` is the library's `Range`, from `a` and before `b`. `for` counts through a range of integers, lends each value of an array or a slice it is given a `&` or a `&mut` of, and calls `next` of a value whose type implements `Iterator` until it gives `None`, or of what `into_iter` gives for one that implements `IntoIterator`. The value is given as any other: `for n in it.move()`. Its pattern matches every value.

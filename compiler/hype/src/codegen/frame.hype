@@ -61,7 +61,7 @@ fn slot(end: &mut u64, size: u64, align: u64) -> u64 {
 /// The size of a frame whose last slot ends at `end`, or `None` where it is past the bound.
 fn bounded(end: u64) -> Option[u64] {
     let size = saturating_multiple(end, ALIGN)
-    if size <= SIZE_MAX { Some(size) } else { None }
+    (size <= SIZE_MAX).then(|| size)
 }
 
 impl Frame {
@@ -125,11 +125,9 @@ impl Frame {
                 },
             )
         }
-        self.result = if repr(program, mir.locals[RESULT].ty) == Repr.Aggregate {
-            Some(slot(&mut end, POINTER_SIZE, POINTER_SIZE))
-        } else {
-            None
-        }
+        self.result = (repr(program, mir.locals[RESULT].ty) == Repr.Aggregate).then(
+            || slot(&mut end, POINTER_SIZE, POINTER_SIZE),
+        )
         let size = bounded(end) else { return false }
         self.size = size
         true

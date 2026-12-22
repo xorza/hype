@@ -334,7 +334,7 @@ pub fn console(stream: i32) -> Option[isize] {
     let stream = handle(stream)
     mut mode = 0_u32
     let is_console = unsafe { kernel32.GetConsoleMode(stream, &mut mode) } != 0
-    if is_console { Some(stream) } else { None }
+    is_console.then(|| stream)
 }
 
 /// Writes the whole text to a console as UTF-16, as it reads bytes in a code page that may lack

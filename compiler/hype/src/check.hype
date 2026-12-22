@@ -785,11 +785,7 @@ impl Checker {
         let lowered = Lowerer.run(program, file, hir, root, env)
         prepare(program, &lowered.mir, def)
         // A body that neither moves nor ends a value has nothing to hold it to.
-        let flow = if MovePaths.has_ends(&lowered.mir) {
-            Some(Dataflow.run(program, &lowered.mir))
-        } else {
-            None
-        }
+        let flow = MovePaths.has_ends(&lowered.mir).then(|| Dataflow.run(program, &lowered.mir))
         // A body with no end has no drop.
         mut destroying = BitSet.new(self.heap, lowered.mir.blocks.len())
         if let flow = &flow {
@@ -1410,11 +1406,7 @@ impl Checker {
                     return None
                 }
                 let named = self.names.name(token)
-                if !self.is_comptime(named) {
-                    Some((named: named, stated: self.args_of_self(token)))
-                } else {
-                    None
-                }
+                (!self.is_comptime(named)).then(|| (named: named, stated: self.args_of_self(token)))
             },
             Node.Field(base, name) => {
                 let module = self.module_before_dot(base)?
@@ -1422,11 +1414,7 @@ impl Checker {
                     Ok(each) => Ok(Named.Def(def: each)),
                     Err(reported) => Err(reported),
                 }
-                if !self.is_comptime(named) {
-                    Some((named: named, stated: StatedArgs.Unstated))
-                } else {
-                    None
-                }
+                (!self.is_comptime(named)).then(|| (named: named, stated: StatedArgs.Unstated))
             },
             Node.Bracket(base, args) => {
                 let (named, stated: written) = self.named_before_dot(base)?

@@ -4,7 +4,7 @@
 /// ASCII is one from U+0080 on, which no ASCII character is equal to.
 pub fn byte_at(text: &Str, at: usize) -> Option[char] {
     let bytes = text.as_bytes()
-    if at < bytes.len() { Some(char.from(bytes[at])) } else { None }
+    (at < bytes.len()).then(|| char.from(bytes[at]))
 }
 
 pub fn is_at(text: &Str, at: usize, wanted: char) -> bool {

@@ -66,6 +66,20 @@ fn outcome(n: i64) -> i64 {
     value
 }
 
+@must_close
+struct File { fd: i64 }
+
+impl File {
+    fn close(self: Self) -> i64 {
+        let File(fd) = self
+        fd
+    }
+}
+
+fn at(xs: &[i64], n: usize) -> Option[&i64] {
+    (n < xs.len()).then(move || &xs[n])
+}
+
 // 1 and 0, whether halves are there; 3 and -1, each or a default; 1 and 0, whether a
 // number checks; 5 and 7, each or a default; 2 and 9, a quarter or none; 20, -1 and 101,
 // a value or the code of its error; 8 and 4, `else` and `if let`.
@@ -94,4 +108,22 @@ fn main()
     let result = checked(5)
     say(result.unwrap_or(7))
     say(result.unwrap_or(7))
+    // What a closure gives where a `bool` is `true`: 1, then 0 where it is not called, and 1
+    // call in all; 1 and 1, a reference it gives, and none past the end; 7, a must-close value.
+    mut calls = 0_i64
+    for is_called in &[true, false] {
+        let given = (*is_called).then(|| {
+            calls += 1
+            calls
+        })
+        say(given else 0)
+    }
+    say(calls)
+    let xs: Array[i64, 3] = [10, 20, 30]
+    say_bool(at(&xs, 2) == Some(&30))
+    say_bool(at(&xs, 3).is_none())
+    match (calls == 1).then(|| File(fd: 7)) {
+        Some(file) => say(file.close()),
+        None => say(0),
+    }
 }

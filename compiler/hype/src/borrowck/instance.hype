@@ -34,7 +34,7 @@ fn declared(borrowck: &Borrowck) -> Option[(signature: Signature, args: Id[[Arg]
     let program = borrowck.program
     let Instance(def, args) = specialized(program, borrowck.def)?
     let is_function = program.signatures[borrowck.def] == Lazy.Done(value: Ok(borrowck.signature))
-    if is_function { Some((signature: program.signature(def), args: args)) } else { None }
+    is_function.then(|| (signature: program.signature(def), args: args))
 }
 
 /// Whether the region at a position of the result's is a parameter's argument's, which the

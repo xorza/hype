@@ -1076,11 +1076,7 @@ pub fn assoc_ty(
                 None => None,
             }
             let value = match value {
-                Some(def) => if resolver.program.defs[def].kind == DefKind.AssocType {
-                    Some(def)
-                } else {
-                    None
-                },
+                Some(def) => (resolver.program.defs[def].kind == DefKind.AssocType).then(|| def),
                 None => None,
             }
             return match match value {

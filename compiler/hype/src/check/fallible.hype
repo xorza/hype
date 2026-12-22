@@ -258,7 +258,7 @@ pub fn fail_(checker: &mut Checker, value: NodeId, node: NodeId) -> Id[Expr] {
     }
     jump_from_defer(checker, EVERY_LOOP, node)
     let ret = match fallible(checker, checker.ret) {
-        Some(ret) => if ret.item == LangItem.ResultTy { Some(ret) } else { None },
+        Some(ret) => (ret.item == LangItem.ResultTy).then(|| ret),
         None => None,
     }
     let ret = ret else {
@@ -284,7 +284,7 @@ pub fn try_(checker: &mut Checker, value: NodeId, node: NodeId) -> Id[Expr] {
     let (expr: scrutinee, fallible: held) = taken_apart(checker, value, FallibleForm.Try, node) else
         { return checker.error_expr(node) }
     let ret = match fallible(checker, checker.ret) {
-        Some(ret) => if ret.item == held.item { Some(ret) } else { None },
+        Some(ret) => (ret.item == held.item).then(|| ret),
         None => None,
     }
     let ret = ret else {

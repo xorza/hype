@@ -75,7 +75,7 @@ fn main(heap: Heap) -> u8
 fn check(heap: Heap, package: &Str, target: Target, dump: Option[Dump]) -> u8
         uses impl Fs, impl Out {
     mut form = String.new(heap)
-    let hir = if dump == Some(Dump.Hir) { Some(&mut form) } else { None }
+    let hir = (dump == Some(Dump.Hir)).then(|| &mut form)
     let (session, root: _) = checked(heap, package, target, hir.move()) else { return FAILURE }
     if dump == Some(Dump.Mir) {
         session.program.dump_mir(&mut form)

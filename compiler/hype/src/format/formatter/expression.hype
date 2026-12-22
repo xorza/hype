@@ -489,7 +489,7 @@ fn postfix(f: &mut Formatter, id: NodeId) {
     f.links.as_mut_slice()[start..end].reverse()
     let first_dot = first_dot(f, start, base)
 
-    let mark = if first_dot.is_some() { Some(f.open()) } else { None }
+    let mark = first_dot.is_some().then(|| f.open())
     value(f, base)
     mut tail: Option[Mark] = None
     for at in start..end {

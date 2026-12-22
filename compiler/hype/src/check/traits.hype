@@ -189,11 +189,7 @@ pub fn trait_call(
         None => None,
     }
     let def = (match item {
-        Some(def) => if checker.names.program.defs[def].kind == DefKind.Fn {
-            Some(def)
-        } else {
-            None
-        },
+        Some(def) => (checker.names.program.defs[def].kind == DefKind.Fn).then(|| def),
         None => None,
     }) else {
         let of = FieldsOwner.Def(def: trait_def)
@@ -315,11 +311,9 @@ pub fn settle_obligations(checker: &mut Checker) {
         match found.move() {
             Err(unmet) => {
                 let program = &*checker.names.program
-                let bound_at = if !is_own_trait && !is_with {
-                    Some(program.location(obligation.callee, bound.node))
-                } else {
-                    None
-                }
+                let bound_at = (!is_own_trait && !is_with).then(
+                    || program.location(obligation.callee, bound.node),
+                )
                 let at = checker.names.at(obligation.node)
                 traits.unmet(&mut checker.names, unmet.move(), at, bound_at).drop()
             },

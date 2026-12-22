@@ -98,7 +98,7 @@ pub fn check_effects(borrowck: &mut Borrowck, heap: Heap, errors: &mut Vec[SemaE
             Some(found) => Some(found),
             None => {
                 let ty = mir.locals[local].ty
-                if holds_param(program, ty, borrowck.def) { Some(EffectHeld.Param) } else { None }
+                holds_param(program, ty, borrowck.def).then(|| EffectHeld.Param)
             },
         }
         if let held = held {

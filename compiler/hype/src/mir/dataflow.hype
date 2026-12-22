@@ -241,7 +241,7 @@ impl Dataflow {
             // was read as its parts.
             Effect.Drop(value: _) | Effect.Deinit(value: _) => return None,
         }
-        if state.maybe_uninit.contains(path) { Some(path) } else { None }
+        state.maybe_uninit.contains(path).then(|| path)
     }
 
     /// The body's uses of a place that may hold no value, to `found`, which holds none of

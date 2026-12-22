@@ -205,7 +205,7 @@ fn default_implementations(
             is_whole = false
         }
     }
-    if is_whole { Some(program.args.intern(args.as_slice())) } else { None }
+    is_whole.then(|| program.args.intern(args.as_slice()))
 }
 
 /// What `ret` is as the type `entry` returns: `None` where no run ends with one.
@@ -221,11 +221,7 @@ fn entry_result(program: &mut Program, entry: Entry, ret: Id[TyKind]) -> Option[
         return None
     }
     let error = args_ty(program, args, 1)
-    if is_status(program, entry, args_ty(program, args, 0)) {
-        Some(EntryResult.Fallible(error: error))
-    } else {
-        None
-    }
+    is_status(program, entry, args_ty(program, args, 0)).then(|| EntryResult.Fallible(error: error))
 }
 
 /// Holds the type of the error of an `entry` to what ends a run with one: it is shown, and

@@ -359,11 +359,7 @@ fn is_assert_at(resolver: &Resolver, item: LangItem, def: Id[Def], signature: Si
 /// What `ty` refers to, where it is a reference of `mutability`.
 fn lent_as(program: &Program, ty: Id[TyKind], mutability: Mutability) -> Option[Id[TyKind]] {
     match program.types[ty] {
-        TyKind.Ref(mutability: found, pointee) => if found == mutability {
-            Some(pointee)
-        } else {
-            None
-        },
+        TyKind.Ref(mutability: found, pointee) => (found == mutability).then(|| pointee),
         _ => None,
     }
 }

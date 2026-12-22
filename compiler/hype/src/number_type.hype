@@ -34,7 +34,7 @@ pub comptime BITS_MAX = 64_u64
 
 impl BitWidth {
     pub fn new(bits: u64) -> Option[BitWidth] {
-        if bits >= 1 && bits <= BITS_MAX { Some(BitWidth(bits: bits)) } else { None }
+        (bits >= 1 && bits <= BITS_MAX).then(|| BitWidth(bits: bits))
     }
 
     pub fn bits(self: Self) -> u64 {

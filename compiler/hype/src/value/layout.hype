@@ -86,7 +86,7 @@ impl Layout {
 /// `SIZE_MAX`.
 fn rounded_up(size: u64, align: u64) -> Option[u64] {
     let rounded = (size + align - 1) / align * align
-    if rounded <= SIZE_MAX { Some(rounded) } else { None }
+    (rounded <= SIZE_MAX).then(|| rounded)
 }
 
 @test

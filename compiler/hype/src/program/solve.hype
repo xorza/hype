@@ -516,7 +516,7 @@ pub fn builtin_operator(program: &Program, called: Instance) -> Option[LangOpera
     let item = program.lang.item_of(trait_def)?
     let operator = LangOperator.find(item, program.symbols.text(program.defs[def].name))?
     let goal = TraitRef(def: trait_def, args: args)
-    if has_builtin(program, goal) { Some(operator) } else { None }
+    has_builtin(program, goal).then(|| operator)
 }
 
 /// Whether some type the compiler gives the trait `header` fits the header, of `count`
