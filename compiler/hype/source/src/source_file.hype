@@ -113,7 +113,7 @@ impl SourceFile {
 
 /// A file of the text, for a test.
 pub fn file_of(heap: Heap, text: &Str) -> SourceFile {
-    SourceFile.new(heap, String.from(heap, "a.hype"), String.from(heap, text)) else {
+    SourceFile.new(heap, String.from(heap, "a.hype"), String.from(heap, text)) catch _ {
         panic("the text is short")
     }
 }

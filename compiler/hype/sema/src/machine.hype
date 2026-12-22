@@ -194,7 +194,7 @@ impl Machine {
                 .Ref(..) => {
                     let at = Id[Allocation].new(locals + local.index())
                     let written = self.memory.write_pointer(self.memory.start(at), implementation)
-                    written else { panic("a parameter's local holds what its type is") }
+                    written catch _ { panic("a parameter's local holds what its type is") }
                 },
                 _ => { },
             }
@@ -537,7 +537,7 @@ impl Machine {
         let second = second else { panic("the address of a value of no size is two words") }
         match second_word(program, ty) {
             .Count(elem) => Layout(
-                size: product(elem.size, second).unwrap_or(0xffff_ffff_ffff_ffff),
+                size: product(elem.size, second) else 0xffff_ffff_ffff_ffff,
                 align: elem.align,
             ),
             .Table => known_layout(program, vtable_ty(program, Machine.table(second))),
@@ -696,9 +696,9 @@ impl Machine {
                         let pointer = self.memory.read_pointer(from)?
                         self.memory.write_pointer(to, pointer)
                     } else {
-                        Err(Undefined.PointerRead)
+                        fail Undefined.PointerRead
                     },
-                    Err(what) => Err(what),
+                    Err(what) => fail what,
                 },
                 .Pair(..) | .Aggregate => {
                     let from = self.place(program, mir, locals, place)?.at
@@ -1075,13 +1075,13 @@ impl Machine {
                 let at = self.word(program, mir, locals, args[0])?
                 match self.memory.read(at, 8)? {
                     0 => self.memory.write(at, 8, 1),
-                    _ => Err(Undefined.Relocked),
+                    _ => fail Undefined.Relocked,
                 }
             },
             .Unlock => {
                 let at = self.word(program, mir, locals, args[0])?
                 match self.memory.read(at, 8)? {
-                    0 => Err(Undefined.NotLocked),
+                    0 => fail Undefined.NotLocked,
                     _ => self.memory.write(at, 8, 0),
                 }
             },
@@ -1091,9 +1091,9 @@ impl Machine {
                 self.memory.write(to.at, Scalar.Bool.size(), 0)
             },
             // The run has no address to give.
-            .ThreadEntry => Err(Undefined.NoPointer),
+            .ThreadEntry => fail Undefined.NoPointer,
             // A run of comptime's is of no program that a system started with something.
-            .StartData => Err(Undefined.NoPointer),
+            .StartData => fail Undefined.NoPointer,
             _ => panic("the calls that stay are these, a system's and a panic's"),
         }
     }

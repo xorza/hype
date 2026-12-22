@@ -130,14 +130,15 @@ fn main(heap: Heap)
     let has_cid = ages.contains("Cid")
     print("${ages.is_empty()} ${has_cid}")
 
+    let none = 0_i64
     mut keys: Map[Key, i64] = Map.new(heap)
     keys.insert(Key.Nothing, 1).drop()
     keys.insert(Key.At(Place(x: 1, y: 2)), 2).drop()
     keys.insert(Key.At(Place(x: 2, y: 1)), 3).drop()
     keys.insert(Key.Named(String.from(heap, "a")), 4).drop()
-    print(keys.get(&Key.At(Place(x: 2, y: 1))).unwrap_or(&0))
-    print(keys.get(&Key.Named(String.from(heap, "a"))).unwrap_or(&0))
-    print(keys.get(&Key.At(Place(x: 2, y: 2))).unwrap_or(&0))
+    print(keys.get(&Key.At(Place(x: 2, y: 1))) else &none)
+    print(keys.get(&Key.Named(String.from(heap, "a"))) else &none)
+    print(keys.get(&Key.At(Place(x: 2, y: 2))) else &none)
 
     print(agrees(heap, |n| n))
     print(agrees(heap, |n| Same(n:)))

@@ -79,7 +79,7 @@ impl Conversion {
                 // A number below zero is held as one past every character's.
                 let is_char = char_of(bits).is_some()
                 return match self {
-                    .Exact => if is_char { Ok(bits) } else { Err(PanicKind.NotChar) },
+                    .Exact => if is_char { Ok(bits) } else { fail PanicKind.NotChar },
                     .Fits => Ok(bit(is_char)),
                     .Wrapping => panic("a `char` has no `wrapping_from`"),
                 }

@@ -771,7 +771,7 @@ impl Program {
     pub fn workspace(self: &Self, file: Id[SourceFile]) -> Result[&Workspace, Reported] {
         match self.workspaces.get(&file) {
             Some(Ok(workspace)) => Ok(workspace),
-            Some(Err(reported)) => Err(*reported),
+            Some(Err(reported)) => fail *reported,
             None => { panic("the file of a workspace") },
         }
     }

@@ -50,9 +50,6 @@ fn get(map: &Map, key: &Str) -> &Value from map
 - **A variant is declared in parentheses, `Circle(r: f32)`**, as it is built and matched, and as Swift declares a case. A struct
   keeps its braces, as an item with members. Refused: `struct Vec2(x: f32, y: f32)`, where a long struct with `pub`, text and
   attributes a field reads worse; braces for both, two shapes for each variant.
-- **`else` takes an `Option` alone, and a `Result` takes `catch e { … }`**, or `catch _ { … }`, which drops the error where one
-  sees it, as [Zig](https://ziglang.org/documentation/master/) has `orelse` and `catch`. Refused: `else` for both, where a
-  file with a mistake in it reads as a file that is not there. Cost: a default for a `Result` is longer.
 - **`uses Fs, Out`, with `dyn` written where the implementation is reached through a table**, as `T: Trait` is the plain form of a
   bound. A function type's effect stays `dyn` and says so, which is what tells its list from the parameters after it.
   Refused: `impl` at each effect, the one form the library and the compiler use. Cost: that a function is compiled for
@@ -61,9 +58,6 @@ fn get(map: &Map, key: &Str) -> &Value from map
   and as Swift Testing's [`#expect`](https://developer.apple.com/documentation/testing/expectations). It takes the place of
   `assert_eq` and its five kin. Refused: seven functions, where the shortest says least; `assert(a == b)` as an error, with
   which a type with no `Show` is not compared. Cost: the compiler looks into the comparison.
-- **`unwrap_or` goes, and an `Err(…)` written as what a function returns is an error**: `else` and `fail` do both. A whole `Result`
-  is still handed on. Cost: a default in a chain of calls takes parentheses.
-
 - **`a..=b` is a range with its end, and in an index `a..` and `..b` leave an end out**, as in Rust. Refused: `a..=b` alone, where a
   slice to the end names the list twice; ranges in patterns, until somebody needs them.
 - **`a..=b` is a type of its own, `RangeInclusive`, a start and an end**, and `for` asks whether a value is the end before it adds
@@ -91,7 +85,7 @@ fn get(map: &Map, key: &Str) -> &Value from map
 
 ## What it takes back in `DESIGN.md`
 
-An `assert` that looks into its comparison; a bare `uses Net` as an error; `else` for a `Result`; no text in a
+An `assert` that looks into its comparison; a bare `uses Net` as an error; no text in a
 substitution; "there is no lifetime syntax", which `from` narrows to no lifetime names.
 
 ## Plan
@@ -100,7 +94,6 @@ The compiler in Hype is to use these forms, so the one in Rust learns them too, 
 compilers take the new form beside the old, a rewrite over the tree changes the library, the compiler, the examples and the
 cases of `tests/`, and the old form goes, with its error naming the new one. The grammars in `editors/` follow in the same step.
 
-- [ ] **4. Errors**: `else` and `catch` parted, `unwrap_or` and `return Err(…)` gone.
 - [ ] **5. `uses Out`**, and **6. one `assert`**.
 - [ ] **7. Ranges**, and **8. a text in a substitution**.
 - [ ] **9. `from`**, in signatures and the borrow check.

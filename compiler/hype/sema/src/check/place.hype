@@ -47,7 +47,7 @@ pub fn reach(checker: &mut Checker, mut expr: Id[Expr]) -> Option[Reach] {
                 } else {
                     Reach.Owned
                 }
-                return Some(captured_reach(checker, binding).unwrap_or(own))
+                return Some(captured_reach(checker, binding) else own)
             },
             .Deref(through) => {
                 let ty = checker.ty(through)
@@ -428,8 +428,8 @@ pub fn field_of(
         },
     }
     let of = fields else { return checker.error_expr(node) }
-    let field = field_position(checker, of, name) else { return checker.error_expr(node) }
-    let ty = field_visible_ty(checker, of, field, name) else { return checker.error_expr(node) }
+    let field = field_position(checker, of, name) catch _ { return checker.error_expr(node) }
+    let ty = field_visible_ty(checker, of, field, name) catch _ { return checker.error_expr(node) }
     checker.push(Expr.Field(base:, field:), ty, node)
 }
 

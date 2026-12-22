@@ -25,7 +25,7 @@ use crate::mir::move_paths::MovePaths;
 use crate::program::Program;
 use crate::program::builtin::Builtin;
 use crate::program::def::{Def, DefId, DefKind, Parent};
-use crate::program::error::{CaptureWhy, Expected, FallibleForm, SemaError, Through};
+use crate::program::error::{CaptureWhy, Expected, SemaError, Through};
 use crate::program::generic_param::GenericKind;
 use crate::program::impl_block::Owner;
 use crate::program::instance::Instance;
@@ -318,8 +318,8 @@ enum Question {
     Dropped,
     /// Whether it is no value, as a statement's is.
     Discarded,
-    /// Whether an error `form` drops may be.
-    ErrorDropped(FallibleForm),
+    /// Whether an error that `catch _` drops may be.
+    ErrorDropped,
     /// Whether a closure may hold it.
     Captured,
 }

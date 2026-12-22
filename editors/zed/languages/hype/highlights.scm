@@ -51,6 +51,7 @@
   (#eq? @variable.special "self"))
 
 (wildcard) @variable.special
+(catch "_" @variable.special)
 
 (struct
   name: (name) @type)

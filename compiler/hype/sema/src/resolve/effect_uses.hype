@@ -76,7 +76,7 @@ pub fn used_effects(
     }
     match result {
         Ok(()) => Ok(found.move()),
-        Err(reported) => Err(reported),
+        Err(reported) => fail reported,
     }
 }
 

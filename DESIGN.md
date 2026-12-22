@@ -813,7 +813,7 @@ impl From[ParseError] for Error {
 let n = i32.parse(text)?         // ParseError becomes Error
 ```
 
-`else` after an expression gives a default value or an exit, for an `Option` and for a `Result`, whose error it drops. `catch` does the same for `Result` and gives the error a name. Both take a whole expression to their right and bind loosest, above assignment alone.
+`else` after an `Option` gives a default value or an exit. `catch` does the same for a `Result`, and names the error, or drops it as `_`. Both bind loosest, above assignment alone.
 
 ```
 let w = player.weapon() else default_weapon()
@@ -823,9 +823,14 @@ let cfg = load(path) catch e {
     print(&e)
     return
 }
+let cfg = load(path) catch _ { default_config() }
 
 if world.find(id) is Some(p) { print(p.hp) }
 ```
+
+- `else` takes no `Result` and `catch` no `Option`, as [Zig](https://ziglang.org/documentation/master/#catch) has `orelse` and `catch`, so an error is dropped only where `catch _` says so. Refused: `else` for both, where a file with a mistake in it reads as a file that is not there; `catch e` for each, where nothing tells an error that is dropped from one forgotten. An error that is must-close is not dropped so. Cost: a default for a `Result` is longer.
+- `Option` and `Result` have no `unwrap_or`, as `else` and `catch` do it and make the default only where it is needed. Cost: in a chain of calls it takes parentheses, `(name.strip_suffix(end) else name).len()`, and a reference to a value written in the default, `else &0`, ends with it.
+- An error is returned by `fail e` alone: an `Err(e)` written as what the function returns is an error. A whole `Result` is handed on as it is, an `Err(e)` is a value anywhere else, and a closure, which has no `fail`, returns one. Refused: both, two ways to leave with an error.
 
 A panic ends the program immediately, in whichever thread it is, without stack unwinding; this simplifies the backend. Where several threads panic, the first alone prints. It is the only thing a function can do without showing it in its signature. At compile time a panic becomes a compile error.
 

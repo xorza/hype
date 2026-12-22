@@ -28,6 +28,6 @@ pub fn compile(heap: Heap, program: &Program, entry: Id[Instance]) -> Result[Obj
         .X86_64, .Windows => Compiler[X64Assembler]
             .new(heap, System.Windows)
             .compile(program, entry),
-        _, _ => Err(CodegenError.Unsupported(target)),
+        _, _ => fail CodegenError.Unsupported(target),
     }
 }

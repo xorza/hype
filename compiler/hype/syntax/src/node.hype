@@ -506,8 +506,8 @@ pub enum Node {
     Binary(op: BinaryOp, lhs: NodeId, rhs: NodeId),
     /// `value else otherwise`
     Else(value: NodeId, otherwise: NodeId),
-    /// `value catch name { … }`
-    Catch(value: NodeId, name: TokenId, handler: NodeId),
+    /// `value catch name { … }`, with no `name` where it is `_`, which drops the error.
+    Catch(value: NodeId, name: Option[TokenId], handler: NodeId),
     /// `value?`
     Try(value: NodeId),
     /// `f(a)`, or `Point(x: 0)`: a call, a struct value or a pattern of one.

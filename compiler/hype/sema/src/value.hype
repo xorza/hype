@@ -66,11 +66,11 @@ pub fn int_value(ty: IntType, magnitude: u64, is_negative: bool) -> Option[Value
 pub fn float_value(ty: FloatType, decimal: &Str, is_negative: bool) -> Option[Value] {
     let bits = match ty {
         .F32 => {
-            let value = f32.parse(decimal) else { return None }
+            let value = f32.parse(decimal) catch _ { return None }
             u64.from(f32_bits(if is_negative { -value } else { value }))
         },
         .F64 => {
-            let value = f64.parse(decimal) else { return None }
+            let value = f64.parse(decimal) catch _ { return None }
             f64_bits(if is_negative { -value } else { value })
         },
     }

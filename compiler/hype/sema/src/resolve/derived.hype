@@ -70,7 +70,7 @@ fn declared_member(resolver: &mut Resolver, def: Id[Def], member: NodeId) -> Res
             }
             match then {
                 Ok(_) => otherwise,
-                Err(reported) => Err(reported),
+                Err(reported) => fail reported,
             }
         },
         .For(pattern:, iterable:, body:) => {
@@ -252,10 +252,10 @@ pub fn written_name(resolver: &mut Resolver, node: NodeId) -> Result[Id[Str], Re
     }
     match reflected(resolver, node) {
         Some(Ok(.Text(text))) => Ok(text),
-        Some(Err(reported)) => Err(reported),
+        Some(Err(reported)) => fail reported,
         Some(Ok(_)) | None => {
             let at = resolver.at(node)
-            Err(resolver.error(SemaError.DerivedName(at)))
+            fail resolver.error(SemaError.DerivedName(at))
         },
     }
 }

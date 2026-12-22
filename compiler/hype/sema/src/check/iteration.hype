@@ -66,7 +66,7 @@ pub fn range_value(
     })
     let bound = checker.ty(start)
     let end = checker.expr(end, Expect.Ty(bound))
-    let range = range else { return checker.error_expr(node) }
+    let range = range catch _ { return checker.error_expr(node) }
     let args = checker.names.program.args.intern(&[Arg.Ty(bound)])
     let ty = checker.names.intern(TyKind.Adt(def: range, args:))
     let mark = checker.stack.len()
@@ -303,7 +303,7 @@ fn iterate(
     node: NodeId,
 ) -> Id[Expr] {
     let iterator_ty = checker.ty(value)
-    let next = lang_method(checker, LangItem.Iterator, "next", LangUse.Operator, node) else {
+    let next = lang_method(checker, LangItem.Iterator, "next", LangUse.Operator, node) catch _ {
         return unlooped(checker, pattern, body, node)
     }
     let iterator = loop_binding(checker, value, Mutability.Mutable, node)

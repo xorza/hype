@@ -170,7 +170,11 @@ fn binary_unguarded(parser: &mut Parser, min: Power) -> NodeId {
                 let otherwise = binary(parser, ELSE)
                 Node.Else(value: lhs, otherwise:)
             } else {
-                let name = parser.name() else { return lhs }
+                let name = if parser.eat(TokenKind.Underscore) {
+                    None
+                } else {
+                    Some(parser.name() else { return lhs })
+                }
                 let handler = block(parser)
                 Node.Catch(value: lhs, name:, handler:)
             }

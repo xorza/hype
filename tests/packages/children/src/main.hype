@@ -22,7 +22,7 @@ struct Given { output: String, error: String, ended: Ended }
 
 fn main(heap: Heap) -> Result[u8, IoError]
         uses impl Clock, impl Env, impl Fs, impl In, impl Out, impl Processes, impl Threads {
-    let args = Env.args() else panic("an argument is not UTF-8")
+    let args = Env.args() catch _ { panic("an argument is not UTF-8") }
     let this = args[0]
     if args.len() > 1 {
         return kid(heap, this, &args[1..args.len()])
@@ -229,7 +229,7 @@ fn many(heap: Heap, this: &Str) -> Result[(), IoError]
     nest(heap, this, 64)?
     let count = Atomic.new(0_u64)
     Threads.run(64, |_| {
-        let given = run(heap, this, &["say"], None) else panic("not run")
+        let given = run(heap, this, &["say"], None) catch _ { panic("not run") }
         assert_eq(given.output.as_str(), "one\nthree\n")
         count.add(1).drop()
     })

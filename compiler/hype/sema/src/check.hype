@@ -31,7 +31,7 @@ use mir.lower.{Lowerer, Root}
 use mir.move_paths.MovePaths
 use program.{NO_ARGS, Program}
 use program.def.{Def, DefKind}
-use program.error.{CaptureWhy, Expected, FallibleForm, SemaError, Through}
+use program.error.{CaptureWhy, Expected, SemaError, Through}
 use program.impl_block.Owner
 use program.instance.Instance
 use program.layouts.prepare
@@ -304,8 +304,8 @@ pub enum Question {
     Dropped,
     /// Whether it is no value, as a statement's is.
     Discarded,
-    /// Whether an error `form` drops may be.
-    ErrorDropped(value: FallibleForm),
+    /// Whether an error that `catch _` drops may be.
+    ErrorDropped,
     /// Whether a closure may hold it.
     Captured,
 }
@@ -544,7 +544,7 @@ impl Checker {
             let at = self.names.at_token(name)
             self.names.error(SemaError.UnsafeRefused(at)).drop()
         }
-        let signature = signature else {
+        let signature = signature catch _ {
             self.names.program.assert_reported()
             return
         }

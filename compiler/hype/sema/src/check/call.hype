@@ -47,7 +47,7 @@ pub fn check_variadic(checker: &mut Checker) {
             .Call(callee:, args:, ..) => (callee:, args:),
             _ => { continue },
         }
-        let signature = signature(&mut checker.names, callee) else { continue }
+        let signature = signature(&mut checker.names, callee) catch _ { continue }
         if signature.arity == Arity.Fixed {
             continue
         }
@@ -565,7 +565,7 @@ fn type_named(
             return match checker.names.program.defs[def].kind {
                 .Struct | .Enum => { Ok((before: BeforeDot.Ty(Owner.Adt(def)), stated: written)) },
                 .Trait => Ok((before: BeforeDot.Trait(def), stated: written)),
-                .Fn | .ExternFn => Err(checker.names.unsupported(callee)),
+                .Fn | .ExternFn => fail checker.names.unsupported(callee),
                 .Closure => panic("a closure has no name a program writes"),
                 .Effect => Ok((before: BeforeDot.Effect(def), stated: written)),
                 .Comptime => { panic("a comptime binding before a dot is a value") },
@@ -677,11 +677,11 @@ fn method_call(
         checker.names.error(SemaError.NoMethod(of:, at:)).drop()
         break
     }
-    let (def:, args: instance) = found else {
+    let (def:, args: instance) = found catch _ {
         arguments_alone(checker, args)
         return checker.error_expr(node)
     }
-    let signature = signature_with_receiver(checker, def, name) else {
+    let signature = signature_with_receiver(checker, def, name) catch _ {
         forget_args(checker, instance)
         arguments_alone(checker, args)
         return checker.error_expr(node)

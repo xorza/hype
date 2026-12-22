@@ -640,8 +640,8 @@ use std.env.Env
 use std.out.Out
 
 fn print(text: &Str) uses impl Out {
-    Out.write(text) else ()
-    Out.write("\n") else ()
+    Out.write(text) catch _ { }
+    Out.write("\n") catch _ { }
 }
 
 fn print_args() uses impl Env, impl Out {

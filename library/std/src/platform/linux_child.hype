@@ -92,7 +92,7 @@ pub fn new_pipe() -> Result[Pipe, IoError] {
         Ok(to) => Ok(Pipe(from: ends[0], to:)),
         Err(why) => {
             close(ends[0])
-            Err(why)
+            fail why
         },
     }
 }
@@ -112,7 +112,7 @@ fn past_streams(file: i32) -> Result[i32, IoError] {
 unsafe fn begin(task: &mut Task) -> Result[Started, IoError] {
     unsafe {
         // The two do not share a stack: what one writes there the other would read.
-        let stack = map(STACK) else { return Err(IoError.Other(12)) }
+        let stack = map(STACK) else { fail IoError.Other(12) }
         let top: *mut *mut u8 = stack.add(STACK - 16).cast()
         let argument: *mut Task = task
         top.write(argument.cast())
@@ -126,7 +126,7 @@ unsafe fn begin(task: &mut Task) -> Result[Started, IoError] {
         }
         close(end[0])
         wait(process)?.drop()
-        Err(posix.error(i32.from(-task.failed)))
+        fail posix.error(i32.from(-task.failed))
     }
 }
 

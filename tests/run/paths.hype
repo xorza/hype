@@ -9,10 +9,10 @@ use std.path
 
 fn show(p: &Str)
         uses impl Out {
-    let parent = path.parent(p).unwrap_or("none")
-    let name = path.name(p).unwrap_or("none")
-    let stem = path.stem(p).unwrap_or("none")
-    let extension = path.extension(p).unwrap_or("none")
+    let parent = path.parent(p) else "none"
+    let name = path.name(p) else "none"
+    let stem = path.stem(p) else "none"
+    let extension = path.extension(p) else "none"
     print("'${p}' ${path.is_absolute(p)} '${parent}' '${name}' '${stem}' '${extension}'")
 }
 

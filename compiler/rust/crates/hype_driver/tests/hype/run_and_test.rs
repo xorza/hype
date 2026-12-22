@@ -251,14 +251,14 @@ use std.panic.panic
 use std.ptr.from_address
 
 fn main(heap: Heap) -> u8 uses impl Env, impl In, impl Out {
-    let args = Env.args() else panic("not UTF-8")
+    let args = Env.args() catch _ { panic("not UTF-8") }
     for arg in &args[1..args.len()] {
         if *arg == "crash" {
             unsafe { from_address[u64](8).write(1) }
         }
         print("[${*arg}]")
     }
-    let input = read_text(heap) else panic("not read")
+    let input = read_text(heap) catch _ { panic("not read") }
     Out.write_error(input.as_str()).drop()
     3
 }

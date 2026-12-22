@@ -106,7 +106,7 @@ pub fn reach_instances(
         for (block:, callee:, node:) in &calls {
             match callee {
                 .Item(def:, args:) => {
-                    let called = instance_of(program, *def, *args) else {
+                    let called = instance_of(program, *def, *args) catch _ {
                         reached = Err(Reported())
                         continue
                     }
@@ -438,7 +438,7 @@ fn body(
                 panic("a body is run by a comptime value")
             })
             program.errors.push(SemaError.ComptimeCycle(def: computed, at:))
-            Err(Reported())
+            fail Reported()
         },
         .Done(..) => Ok(()),
     }

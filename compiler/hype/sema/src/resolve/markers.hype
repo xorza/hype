@@ -58,7 +58,7 @@ pub fn own_marker(
         let file = resolver.program.modules[resolver.module].file
         let error = misplaced_marker(resolver.program, file, attribute)
         let at = resolver.at(attribute)
-        fail resolver.error(error.unwrap_or(SemaError.MarkerUnknown(at)))
+        fail resolver.error(error else SemaError.MarkerUnknown(at))
     }
     let name = resolver.symbol(name)
     let marker = resolver.program.push_comptime(owner, name, attribute)

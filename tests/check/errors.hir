@@ -246,9 +246,10 @@ main.results(n: i32, e: bool) -> Result[Result[i32, bool], bool]
       cond: Eq: bool
         Binding n: i32
         Literal 0: i32
-      then: Block: Result[Result[i32, bool], bool]
-        value: Variant Err: Result[Result[i32, bool], bool]
-          error: Binding e: bool
+      then: Block: Never
+        value: Return: Never
+          Variant Err: Result[Result[i32, bool], bool]
+            error: Binding e: bool
       else: Block: Result[Result[i32, bool], bool]
         value: Variant Ok: Result[Result[i32, bool], bool]
           value: Variant Ok: Result[i32, bool]
@@ -259,12 +260,13 @@ main.lets(o: Option[(a: i32, b: i32)], r: Result[i32, bool], empty: bool) -> i32
       Match: i32
         Arm: i32
           Variant Ok: Result[i32, Error]
-            value: Binding else: i32
-          Binding else: i32
+            value: Binding catch: i32
+          Binding catch: i32
         Arm: i32
           Variant Err: Result[i32, Error]
             error: Wild: Error
-          Literal 0: i32
+          Block: i32
+            value: Literal 0: i32
         Call parse: Result[i32, Error]
           Binding empty: bool
     If: ()

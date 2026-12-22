@@ -86,7 +86,7 @@ pub fn format_packages(heap: Heap, folder: &Str, mode: FormatMode) -> Result[boo
     }
     print_all(names.as_str())
     if failed.move() is Some(error) {
-        return Err(error.move())
+        fail error.move()
     }
     if mode == FormatMode.Write || changed.is_empty() {
         return Ok(report.is_empty())

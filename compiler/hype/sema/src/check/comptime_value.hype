@@ -112,7 +112,7 @@ pub fn evaluate(
         .TooDeep(at) => SemaError.ComptimeTooDeepCalls(def:, at:),
     }
     program.errors.push(error)
-    Err(Reported())
+    fail Reported()
 }
 
 /// The expression of the `comptime` binding or condition `def`, checked as a body that
@@ -145,7 +145,7 @@ fn comptime_body(
         .Attribute(value) => (value:, stated: None),
         _ => panic("it computes no comptime value"),
     }
-    checker.ret = stated.unwrap_or(checker.unit)
+    checker.ret = stated else checker.unit
     let root = match checker.names.node(node) {
         .Attribute(..) => marker_value(checker, value),
         _ => checker.expr(value, match stated {
@@ -154,7 +154,7 @@ fn comptime_body(
         }),
     }
     checker.settle_body()
-    let ty = stated.unwrap_or(checker.tys[root])
+    let ty = stated else checker.tys[root]
     let program = &mut *checker.names.program
     let signature = Signature(
         params: program.ty_lists.intern(&[]),
@@ -225,7 +225,7 @@ pub fn comptime_if(checker: &mut Checker, inner: NodeId, node: NodeId, expect: E
         .If(condition:, then:, otherwise:) => (condition:, then:, otherwise:),
         _ => { panic("a `comptime` in a body is before an `if` or a `for`") },
     }
-    let picked = picks(checker, condition, node) else { return checker.error_expr(node) }
+    let picked = picks(checker, condition, node) catch _ { return checker.error_expr(node) }
     match picked, otherwise {
         true, Some(_) => checker.infer_expr(then, expect),
         false, Some(otherwise) => match checker.names.node(otherwise) {

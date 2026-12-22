@@ -145,7 +145,7 @@ fn read_signature(resolver: &mut Resolver, def: Id[Def]) -> Result[Signature, Re
         Some(found) => Some(*found),
         None => None,
     }
-    let effects = effects.unwrap_or(Ok(NO_EFFECTS))
+    let effects = effects else Ok(NO_EFFECTS)
     let operation_of = operation_of(resolver.program, def)
     if operation_of.is_some() && !used_effects.is_empty() {
         let at = resolver.at(resolver.nth(used_effects, 0))
@@ -268,7 +268,7 @@ pub fn intrinsic(
         return if is_shape {
             Ok(())
         } else {
-            Err(resolver.error(SemaError.IntrinsicShape(intrinsic:, at:)))
+            fail resolver.error(SemaError.IntrinsicShape(intrinsic:, at:))
         }
     }
     let program = &*resolver.program

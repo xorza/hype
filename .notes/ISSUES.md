@@ -7,3 +7,5 @@
 - `cargo gate-self` takes 40 seconds on a high-end x86-64 laptop, over the 30 a suite may take, 7 of them for the tests of
   the repository's packages. It is bound by the processor: the compiler in Hype, whose code is not optimized, compiles
   itself for each target and checks the library again for every executable.
+- A pattern that names a `comptime` binding in scope, `x is .Variant(variant: ABSENT, ..)`, binds a new `ABSENT` that every
+  value matches, and nothing says so.

@@ -233,6 +233,6 @@ pub fn specialize(program: &mut Program, instance: Id[Instance]) -> Result[(), R
         Ok(())
     } else {
         program.assert_reported()
-        Err(Reported())
+        fail Reported()
     }
 }

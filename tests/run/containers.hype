@@ -17,7 +17,7 @@ use std.vec.Vec
 
 // A destructor and an allocator use no effect, so this asks the library's system itself.
 fn say[T: Show](x: T) {
-    show_buffered("${x}\n", |text| system.write(1, text.as_bytes()) else ())
+    show_buffered("${x}\n", |text| system.write(1, text.as_bytes()) catch _ { })
 }
 
 struct Loud { n: i64 }
@@ -189,7 +189,7 @@ fn borrowed(heap: Heap) {
     {
         mut short = Vec.from(heap, [&n, &n])
         kept.push(short[0])
-        kept.push(short.pop().unwrap_or(&n))
+        kept.push(short.pop() else &n)
     }
     say(*kept[0] + *kept[1])
     say(total(&mut kept))

@@ -163,14 +163,14 @@ pub fn parse(args: &[&Str]) -> Result[Command, UsageError] {
     match args[0] {
         "check" => {
             let given = arguments(rest, Kind.Check)?
-            let package = given.package.unwrap_or(".")
+            let package = given.package else "."
             Ok(Command.Check(package:, target: given.target, dump: given.dump))
         },
         "build" => {
             let given = arguments(rest, Kind.Build)?
             Ok(
                 Command.Build(
-                    package: given.package.unwrap_or("."),
+                    package: given.package else ".",
                     target: given.target,
                     output: given.output,
                     debug_info: if given.is_strip { DebugInfo.Strip } else { DebugInfo.Keep },
@@ -184,25 +184,25 @@ pub fn parse(args: &[&Str]) -> Result[Command, UsageError] {
                     fail UsageError.BesideInput("--check")
                 }
                 return match given.package {
-                    Some(package) => Err(UsageError.BesideInput(package)),
+                    Some(package) => fail UsageError.BesideInput(package),
                     None => Ok(Command.FormatInput),
                 }
             }
             let mode = if given.is_check { FormatMode.Check } else { FormatMode.Write }
-            Ok(Command.Format(package: given.package.unwrap_or("."), mode:))
+            Ok(Command.Format(package: given.package else ".", mode:))
         },
         "run" => {
             let given = arguments(rest, Kind.Run)?
-            Ok(Command.Run(package: given.package.unwrap_or("."), args: given.args))
+            Ok(Command.Run(package: given.package else ".", args: given.args))
         },
         "test" => {
             let given = arguments(rest, Kind.Test)?
-            let package = given.package.unwrap_or(".")
+            let package = given.package else "."
             Ok(Command.Test(package:, only: given.only, jobs: given.jobs))
         },
         "help" | "--help" | "-h" => {
             match arguments(rest, Kind.Help)?.package {
-                Some(argument) => Err(UsageError.UnexpectedArgument(argument)),
+                Some(argument) => fail UsageError.UnexpectedArgument(argument),
                 None => Ok(Command.Help),
             }
         },
@@ -211,7 +211,7 @@ pub fn parse(args: &[&Str]) -> Result[Command, UsageError] {
             let first = if is_manifest { 1_usize } else { 0 }
             Ok(Command.Syntax(files: &rest[first..rest.len()], is_manifest:))
         },
-        name => Err(UsageError.UnknownCommand(name)),
+        name => fail UsageError.UnknownCommand(name),
     }
 }
 
@@ -281,7 +281,7 @@ fn arguments(args: &[&Str], of: Kind) -> Result[Arguments, UsageError] {
                     "--output" => replace(&mut given.output, Some(value)).is_some(),
                     "--only" => replace(&mut given.only, Some(value)).is_some(),
                     "--jobs" => {
-                        let count = usize.parse(value).unwrap_or(0)
+                        let count = usize.parse(value) catch _ { 0 }
                         if count == 0 {
                             fail UsageError.NoCount(value)
                         }

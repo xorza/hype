@@ -20,7 +20,7 @@ fn half(n: i64) -> Option[i64] {
 }
 
 fn checked(n: i64) -> Result[i64, bool] {
-    if n > 0 { Ok(n) } else { Err(n == 0) }
+    if n > 0 { Ok(n) } else { fail n == 0 }
 }
 
 struct ParseError { at: i64 }
@@ -87,12 +87,12 @@ fn main()
         uses impl Out {
     say_bool(half(6).is_some())
     say_bool(half(7).is_some())
-    say(half(6).unwrap_or(-1))
-    say(half(7).unwrap_or(-1))
+    say(half(6) else -1)
+    say(half(7) else -1)
     say_bool(checked(5).is_ok())
     say_bool(checked(0).is_ok())
-    say(checked(5).unwrap_or(7))
-    say(checked(-5).unwrap_or(7))
+    say(checked(5) catch _ { 7 })
+    say(checked(-5) catch _ { 7 })
     say(quarter(8) else 9)
     say(quarter(6) else 9)
     say(outcome(10))
@@ -106,8 +106,8 @@ fn main()
     }
     // A result whose value and error are copied is copied: 5, twice.
     let result = checked(5)
-    say(result.unwrap_or(7))
-    say(result.unwrap_or(7))
+    say(result catch _ { 7 })
+    say(result catch _ { 7 })
     // What a closure gives where a `bool` is `true`: 1, then 0 where it is not called, and 1
     // call in all; 1 and 1, a reference it gives, and none past the end; 7, a must-close value.
     mut calls = 0_i64

@@ -8,6 +8,7 @@ fn f() {
     let n = a else b else c
     let m = parse(text)?
     x = load() catch e { 0 }
+    x = load(path) catch _ { load(other) catch _ { 1 } }
     with Fs = mem_fs(files) {
         let cfg = load("a.toml")?
     }

@@ -61,6 +61,23 @@ File
               handler: Block
                 statements:
                   Int 0
+          Binary op=Assign
+            lhs: Name x
+            rhs: Catch
+              value: Call
+                callee: Name load
+                args:
+                  Name path
+              handler: Block
+                statements:
+                  Catch
+                    value: Call
+                      callee: Name load
+                      args:
+                        Name other
+                    handler: Block
+                      statements:
+                        Int 1
           With
             effect: Name Fs
             value: Call

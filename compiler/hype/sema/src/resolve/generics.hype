@@ -267,5 +267,5 @@ fn value_param_ty(resolver: &mut Resolver, node: NodeId) -> Result[IntType, Repo
         }
     }
     let at = resolver.at(node)
-    Err(resolver.error(SemaError.ValueParamType(at)))
+    fail resolver.error(SemaError.ValueParamType(at))
 }

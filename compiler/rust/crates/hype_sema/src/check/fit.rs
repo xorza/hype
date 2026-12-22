@@ -156,9 +156,7 @@ impl Checker<'_> {
                 Question::Copied(reach) if !is_copy => self.not_copied(ty, reach, at),
                 Question::Bound(reach) if !is_copy => self.not_bound(ty, reach, at),
                 Question::Dropped if is_must_close => SemaError::DropMustClose { ty, at },
-                Question::ErrorDropped(form) if is_must_close => {
-                    SemaError::ErrorDropped { form, ty, at }
-                }
+                Question::ErrorDropped if is_must_close => SemaError::ErrorDropped { ty, at },
                 Question::Captured if is_must_close => SemaError::Unsupported { at },
                 Question::Discarded if !matches!(self.kind(ty), TyKind::Unit | TyKind::Never) => {
                     self.discarded(ty, at)
@@ -167,7 +165,7 @@ impl Checker<'_> {
                 | Question::Bound(_)
                 | Question::Dropped
                 | Question::Discarded
-                | Question::ErrorDropped(_)
+                | Question::ErrorDropped
                 | Question::Captured => continue,
             };
             self.names.error(error);
@@ -201,6 +199,12 @@ impl Checker<'_> {
                     return wrapped;
                 }
                 if self.fits(found, expected) {
+                    if let Expect::Returned(_) = expect
+                        && self.is_err_returned(expr, expected)
+                    {
+                        let at = self.names.at(at);
+                        self.names.error(SemaError::ErrReturned { at });
+                    }
                     return expr;
                 }
                 if self.is_unsized_to(found, expected, at) {

@@ -113,5 +113,5 @@ pub fn item_outlives(heap: Heap) -> i64 {
         values.next()
     }
     v.push(3)
-    *first.unwrap_or(&0)
+    if first is Some(n) { *n } else { 0 }
 }

@@ -64,11 +64,11 @@ pub fn shape(program: &mut Program, ty: Id[TyKind]) -> Result[Id[Def], Reported]
         return match &program.struct_fields[*shape] {
             .Done(fields) => match fields {
                 Ok(_) => Ok(*shape),
-                Err(reported) => Err(*reported),
+                Err(reported) => fail *reported,
             },
             .Running | .Pending => {
                 let at = program.def_location(def)
-                Err(program.report(SemaError.ShapeCycle(ty:, at:)))
+                fail program.report(SemaError.ShapeCycle(ty:, at:))
             },
         }
     }
@@ -106,7 +106,7 @@ pub fn shape(program: &mut Program, ty: Id[TyKind]) -> Result[Id[Def], Reported]
     program.struct_fields[shape] = Lazy.Done(fields)
     match fields {
         Ok(_) => Ok(shape),
-        Err(reported) => Err(reported),
+        Err(reported) => fail reported,
     }
 }
 

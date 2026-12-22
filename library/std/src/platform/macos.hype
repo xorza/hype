@@ -56,7 +56,7 @@ pub fn open(path: &Str, mode: OpenMode) -> Result[i32, IoError] {
 fn open_by(path: &Str, flags: i32, mode: i32) -> Result[i32, IoError] {
     let path = posix.zero_ended(path)
     let file = unsafe { c.open(path.as_slice().as_ptr(), flags | O_CLOEXEC, mode) }
-    if file < 0 { Err(error()) } else { Ok(file) }
+    if file < 0 { fail error() } else { Ok(file) }
 }
 
 pub fn is_folder(path: &Str) -> Result[bool, IoError] {
@@ -71,7 +71,7 @@ pub fn list(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {
     let path = posix.zero_ended(path)
     let folder = unsafe { c.opendir(path.as_slice().as_ptr()) }
     if folder == 0 {
-        return Err(error())
+        fail error()
     }
     defer close_folder(folder)
     mut buffer = new_buffer()
@@ -80,7 +80,7 @@ pub fn list(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {
         mut found = 0_usize
         let code = unsafe { c.readdir_r(folder, buffer.as_mut_slice().as_mut_ptr(), &mut found) }
         if code != 0 {
-            return Err(posix.error(code))
+            fail posix.error(code)
         }
         if found == 0 {
             break
@@ -104,7 +104,7 @@ pub fn remove(path: &Str) -> Result[(), IoError] {
     let removed = done(unsafe { c.unlink(ended.as_slice().as_ptr()) })
     // One error is of a folder too, which Linux tells apart.
     if removed == Err(IoError.NoPermission) && is_folder(path)? {
-        return Err(IoError.IsAFolder)
+        fail IoError.IsAFolder
     }
     removed.move()
 }
@@ -114,7 +114,7 @@ pub fn real_path(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {
     // At most 1024 bytes, the zero at the end among them.
     mut buffer = new_buffer()
     if unsafe { c.realpath(path.as_slice().as_ptr(), buffer.as_mut_slice().as_mut_ptr()) } == 0 {
-        return Err(error())
+        fail error()
     }
     give(posix.text_in(&buffer, 0))
     Ok(())
@@ -122,7 +122,7 @@ pub fn real_path(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {
 
 /// What a call gave that gives 0 where it is done.
 pub fn done(given: i32) -> Result[(), IoError] {
-    if given == 0 { Ok(()) } else { Err(error()) }
+    if given == 0 { Ok(()) } else { fail error() }
 }
 
 pub fn read(file: i32, into: &mut [u8]) -> Result[usize, IoError] {
@@ -202,7 +202,7 @@ pub fn halt() -> Never {
 
 /// What a call gave: a failure is -1, and the error's number is kept apart.
 fn result(given: isize) -> Result[usize, IoError] {
-    if given < 0 { Err(error()) } else { Ok(usize.from(given)) }
+    if given < 0 { fail error() } else { Ok(usize.from(given)) }
 }
 
 pub fn error() -> IoError {

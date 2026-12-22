@@ -105,7 +105,7 @@ fn let_(
         .MutBind(name) => (name:, mutability: Mutability.Mutable),
         _ => {
             let value = place(checker, value, expect)
-            let ty = stated.unwrap_or(checker.tys[value])
+            let ty = stated else checker.tys[value]
             let pat = pattern_top(checker, pattern, Part.given(ty))
             let value = scrutinee(checker, value, &[pat])
             let expr = checker.push(Expr.Let(pat:, value:), checker.unit, node)
@@ -114,7 +114,7 @@ fn let_(
         },
     }
     let value = checker.expr(value, expect)
-    let ty = stated.unwrap_or(checker.tys[value])
+    let ty = stated else checker.tys[value]
     let binding = checker.declare(name, ty, mutability)
     let pat = push_pat(checker, Pat.Binding(binding), ty, pattern)
     checker.push(Expr.Let(pat:, value:), checker.unit, node)

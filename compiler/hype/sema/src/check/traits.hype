@@ -216,7 +216,7 @@ pub fn trait_call(
     }
     match own_args(checker, def, mark, inference, node) {
         Ok(args) => Ok((def:, args:)),
-        Err(reported) => Err(reported),
+        Err(reported) => fail reported,
     }
 }
 
@@ -251,7 +251,7 @@ fn own_args(
         Ok(inference) => Ok(take_args(checker, def, mark, inference, node)),
         Err(reported) => {
             checker.arg_stack.truncate(mark)
-            Err(reported)
+            fail reported
         },
     }
 }
@@ -271,7 +271,7 @@ pub fn settle_obligations(checker: &mut Checker) {
     let obligations = replace(&mut checker.obligations, Vec.new(checker.heap))
     for obligation in &obligations {
         // An argument that is an error is reported.
-        let args = checker.resolved_args(obligation.args) else { continue }
+        let args = checker.resolved_args(obligation.args) catch _ { continue }
         let program = &mut *checker.names.program
         let bound = program.predicates[obligation.bound]
         // What is in force for an effect implements it, which its `with` is held to.

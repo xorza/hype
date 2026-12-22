@@ -14,7 +14,7 @@ use std.text_buffer.show_buffered
 
 // A destructor and an allocator use no effect, so this asks the library's system itself.
 fn say(x: i64) {
-    show_buffered("${x}\n", |text| system.write(1, text.as_bytes()) else ())
+    show_buffered("${x}\n", |text| system.write(1, text.as_bytes()) catch _ { })
 }
 
 struct Loud { n: i64 }

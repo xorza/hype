@@ -107,7 +107,7 @@ pub fn in_force(
         _, _ => { },
     }
     let at = checker.names.at(node)
-    Err(checker.names.error(SemaError.EffectUndeclared(effect_def:, callee:, user:, at:)))
+    fail checker.names.error(SemaError.EffectUndeclared(effect_def:, callee:, user:, at:))
 }
 
 /// What the code being checked passes for `effect`, as an expression at `node`.
@@ -204,7 +204,7 @@ pub fn operation(
         written,
         name,
         node,
-    ) else {
+    ) catch _ {
         arguments_alone(checker, args)
         return checker.error_expr(node)
     }

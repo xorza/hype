@@ -46,7 +46,7 @@ impl Package {
     pub fn manifest(self: &Self) -> Result[&Manifest, Reported] {
         match &self.manifest {
             Ok(manifest) => Ok(manifest),
-            Err(reported) => Err(*reported),
+            Err(reported) => fail *reported,
         }
     }
 }

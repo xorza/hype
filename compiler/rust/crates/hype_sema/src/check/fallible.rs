@@ -7,7 +7,6 @@
 use hype_collections::IdList;
 use hype_syntax::{Mutability, NodeId, TokenId, TokenKind};
 
-use crate::check::pattern::Part;
 use crate::check::{Checker, Expect, FieldsOf, Question};
 use crate::hir::{BindingId, Borrow, Expr, ExprId, Pat, PatId};
 use crate::program::error::{ClosureExit, FallibleForm, LangUse, SemaError};
@@ -41,8 +40,12 @@ enum Absent {
     /// The arm is the value of the expression at this node, checked to the value's type:
     /// `else`'s.
     Otherwise(NodeId),
-    /// `catch e { … }`: the error bound by the name at the token, and the handler.
-    Caught { name: TokenId, handler: NodeId },
+    /// `catch e { … }`: the error bound by the name at the token, or dropped where there is
+    /// none, and the handler.
+    Caught {
+        name: Option<TokenId>,
+        handler: NodeId,
+    },
 }
 
 impl Checker<'_> {
@@ -99,6 +102,21 @@ impl Checker<'_> {
         }
         let node = self.node(expr);
         Some(self.variant_of(fallible, PRESENT, Some(expr), node))
+    }
+
+    /// Whether `expr`, given where the function returns `expected`, is an `Err(…)` of its
+    /// result, which `fail` returns.
+    pub(super) fn is_err_returned(&mut self, expr: ExprId, expected: TyId) -> bool {
+        matches!(
+            self.exprs[expr],
+            Expr::Variant {
+                variant: ABSENT,
+                ..
+            }
+        ) && expected == self.resolved(self.ret)
+            && self
+                .fallible(expected)
+                .is_some_and(|ret| ret.item == LangItem::Result)
     }
 
     /// What an operand takes from the place of an operator whose result has the operand's
@@ -224,7 +242,7 @@ impl Checker<'_> {
         self.push(Expr::Variant { variant, inits }, fallible.ty, node)
     }
 
-    /// `fail value`: `return Err(value)` in a function that returns a `Result`.
+    /// `fail value`: the function returns the `Err` of its `Result` that holds `value`.
     pub(super) fn fail(&mut self, value: NodeId, node: NodeId) -> ExprId {
         if self.exit_in_closure(ClosureExit::Fail, node) {
             self.expr(value, Expect::Type(self.error));
@@ -254,7 +272,7 @@ impl Checker<'_> {
             return self.error_expr(node);
         }
         let token = self.names.last_token(node);
-        let Some((scrutinee, fallible)) = self.taken_apart(value, FallibleForm::Try, node) else {
+        let Some((scrutinee, fallible)) = self.taken_apart(value, FallibleForm::Try) else {
             return self.error_expr(node);
         };
         let ret = self
@@ -270,12 +288,11 @@ impl Checker<'_> {
         self.split(scrutinee, fallible, token, Absent::Returned(ret), node)
     }
 
-    /// `value else otherwise`: what `Some` or `Ok` holds, or `otherwise`, where a `Result`'s
-    /// error is dropped.
+    /// `value else otherwise`: what `Some` holds, or `otherwise`.
     pub(super) fn else_(&mut self, value: NodeId, otherwise: NodeId, node: NodeId) -> ExprId {
         let last = self.names.last_token(value);
         let token = self.names.token_after(last, TokenKind::KwElse);
-        let Some((scrutinee, fallible)) = self.taken_apart(value, FallibleForm::Else, node) else {
+        let Some((scrutinee, fallible)) = self.taken_apart(value, FallibleForm::Else) else {
             self.expr(otherwise, Expect::Type(self.error));
             return self.error_expr(node);
         };
@@ -289,31 +306,29 @@ impl Checker<'_> {
     }
 
     /// `value catch name { handler }`: what `Ok` holds, or the handler's value, the error
-    /// bound to `name` in it.
+    /// bound to `name` in it, or dropped where there is none.
     pub(super) fn catch(
         &mut self,
         value: NodeId,
-        name: TokenId,
+        name: Option<TokenId>,
         handler: NodeId,
         node: NodeId,
     ) -> ExprId {
         let last = self.names.last_token(value);
         let token = self.names.token_after(last, TokenKind::KwCatch);
-        let taken =
-            self.taken_apart(value, FallibleForm::Catch, node)
-                .filter(|(scrutinee, fallible)| {
-                    if fallible.item == LangItem::Result {
-                        return true;
-                    }
-                    let (ty, at) = (fallible.ty, self.names.at(self.node(*scrutinee)));
-                    let form = FallibleForm::Catch;
-                    self.names.error(SemaError::NotFallible { form, ty, at });
-                    false
-                });
-        let Some((scrutinee, fallible)) = taken else {
+        let Some((scrutinee, fallible)) = self.taken_apart(value, FallibleForm::Catch) else {
             self.expr(handler, Expect::Type(self.error));
             return self.error_expr(node);
         };
+        if name.is_none() {
+            let ty = fallible.error.expect("`catch` takes a `Result`");
+            let at = self.names.at(node);
+            if self.names.program.is_must_close(ty) {
+                self.names.error(SemaError::ErrorDropped { ty, at });
+            } else {
+                self.ask(ty, at, Question::ErrorDropped);
+            }
+        }
         self.split(
             scrutinee,
             fallible,
@@ -323,54 +338,30 @@ impl Checker<'_> {
         )
     }
 
-    /// The value at `value`, which `form` takes apart: of the library's `Option` or
-    /// `Result`, and, where `form` drops a `Result`'s error, one whose error is not
-    /// must-close. `None` where it is no such value, which is reported.
-    fn taken_apart(
-        &mut self,
-        value: NodeId,
-        form: FallibleForm,
-        node: NodeId,
-    ) -> Option<(ExprId, Fallible)> {
+    /// The value at `value`, which `form` takes apart: of the library's `Option`, `Result` or
+    /// either, as `form` takes. `None` where it is no such value, which is reported.
+    fn taken_apart(&mut self, value: NodeId, form: FallibleForm) -> Option<(ExprId, Fallible)> {
         let scrutinee = self.place(value, Expect::None);
         let ty = self.known(self.tys[scrutinee], value);
-        let fallible = self.fallible_of(Part::given(ty), form, value, node)?;
-        Some((scrutinee, fallible))
-    }
-
-    /// `part`, the value at `value`, as [`taken_apart`](Self::taken_apart) takes it.
-    fn fallible_of(
-        &mut self,
-        part: Part,
-        form: FallibleForm,
-        value: NodeId,
-        node: NodeId,
-    ) -> Option<Fallible> {
-        let ty = part.ty;
         // `Never` is no `Option` or `Result` either, as Rust's `!` implements no `Try`.
-        let Some(fallible) = self.fallible(ty) else {
-            if self.kind(ty) != TyKind::Error {
-                let at = self.names.at(value);
-                self.names.error(SemaError::NotFallible { form, ty, at });
-            }
-            return None;
-        };
-        // What is behind a reference is left where it is.
-        if let (FallibleForm::Else, Some(error)) = (form, fallible.error)
-            && part.lent.is_none()
+        let fallible = self.fallible(ty);
+        let takes = form.takes();
+        if let Some(fallible) = fallible
+            && takes.is_none_or(|item| item == fallible.item)
         {
-            let at = self.names.at(node);
-            if self.names.program.is_must_close(error) {
-                self.names.error(SemaError::ErrorDropped {
-                    form,
-                    ty: error,
-                    at,
-                });
-                return None;
-            }
-            self.ask(error, at, Question::ErrorDropped(form));
+            return Some((scrutinee, fallible));
         }
-        Some(fallible)
+        if self.kind(ty) != TyKind::Error {
+            let is_other = fallible.is_some();
+            let at = self.names.at(value);
+            self.names.error(SemaError::NotFallible {
+                form,
+                is_other,
+                ty,
+                at,
+            });
+        }
+        None
     }
 
     /// The `match` of `scrutinee`, a `fallible`, whose first arm gives what `Some` or `Ok`
@@ -404,15 +395,17 @@ impl Checker<'_> {
                 (pat, self.push(Expr::Return(Some(value)), self.never, node))
             }
             Absent::Otherwise(otherwise) => {
-                let wild = fallible
-                    .error
-                    .map(|error| self.push_pat(Pat::Wild, error, node));
-                let pat = self.variant_pat(fallible, ABSENT, wild, node);
+                let pat = self.variant_pat(fallible, ABSENT, None, node);
                 (pat, self.expr(otherwise, Expect::Type(fallible.value)))
             }
             Absent::Caught { name, handler } => {
                 let error = fallible.error.expect("`catch` takes a `Result`");
-                let (pat, _) = self.bound_variant(fallible, ABSENT, name, error, node);
+                let pat = if let Some(name) = name {
+                    self.bound_variant(fallible, ABSENT, name, error, node).0
+                } else {
+                    let wild = self.push_pat(Pat::Wild, error, node);
+                    self.variant_pat(fallible, ABSENT, Some(wild), node)
+                };
                 (pat, self.expr(handler, Expect::Type(fallible.value)))
             }
         };

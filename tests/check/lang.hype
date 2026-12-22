@@ -47,7 +47,7 @@ fn names(flag: bool) -> Result[Option[i32], bool] {
     let none: Option[i32] = None
     match some {
         Some(n) => {
-            if flag { Err(n == 1) } else { Ok(none.move()) }
+            if flag { fail n == 1 } else { Ok(none.move()) }
         },
         None => Ok(Some(2)),
     }

@@ -38,7 +38,7 @@ pub fn variant_without_fields(
     name: TokenId,
     node: NodeId,
 ) -> Id[Expr] {
-    let variant = variant_named(checker, def, name) else { return checker.error_expr(node) }
+    let variant = variant_named(checker, def, name) catch _ { return checker.error_expr(node) }
     unit_variant(checker, def, written, variant, node)
 }
 
@@ -57,7 +57,7 @@ pub fn unit_variant(
         checker.names.error(SemaError.VariantForm(of:, at:)).drop()
         return checker.error_expr(node)
     }
-    let args = item_args(checker, def, written, node) else { return checker.error_expr(node) }
+    let args = item_args(checker, def, written, node) catch _ { return checker.error_expr(node) }
     let ty = checker.names.intern(TyKind.Adt(def:, args:))
     let inits = no_ids()
     checker.push(Expr.Variant(variant:, inits:), ty, node)
@@ -374,7 +374,7 @@ fn field_found(checker: &mut Checker, of: FieldsOf, name: FieldName) -> Result[u
     if found is Some(found) {
         return found
     }
-    Err(checker.names.error(SemaError.NoField(of: owner, name: symbol, at:)))
+    fail checker.names.error(SemaError.NoField(of: owner, name: symbol, at:))
 }
 
 /// The type of the field at a position of a struct, a variant or a tuple, which the
@@ -409,7 +409,7 @@ fn field_index(checker: &mut Checker, owner: Id[Def], name: FieldName) -> Result
         return *field
     }
     let of = FieldsOwner.Def(owner)
-    Err(checker.names.error(SemaError.NoField(of:, name: symbol, at:)))
+    fail checker.names.error(SemaError.NoField(of:, name: symbol, at:))
 }
 
 /// The type of a field of the struct `owner` with the arguments `args`, which the module
@@ -450,11 +450,11 @@ pub fn struct_value(
     args: NodeList,
     node: NodeId,
 ) -> Id[Expr] {
-    let adt_args = item_args(checker, def, written, node) else {
+    let adt_args = item_args(checker, def, written, node) catch _ {
         arguments_alone(checker, args)
         return checker.error_expr(node)
     }
-    let of = struct_fields(checker, def, adt_args, node) else {
+    let of = struct_fields(checker, def, adt_args, node) catch _ {
         forget_args(checker, adt_args)
         arguments_alone(checker, args)
         return checker.error_expr(node)
@@ -486,7 +486,7 @@ pub fn variant_value(
         arguments_alone(checker, args)
         return checker.error_expr(node)
     }
-    let adt_args = item_args(checker, def, written, node) else {
+    let adt_args = item_args(checker, def, written, node) catch _ {
         arguments_alone(checker, args)
         return checker.error_expr(node)
     }
@@ -555,7 +555,7 @@ fn named_inits(
 ) -> (inits: IdList[Expr], is_known: bool) {
     let field_count = fields_len(checker, of)
     let set_mark = checker.set_fields.len()
-    checker.set_fields.resize(set_mark + field_count.unwrap_or(0), false)
+    checker.set_fields.resize(set_mark + (field_count else 0), false)
     let mark = checker.stack.len()
     let is_named = init_list(checker, of, set_mark, args).is_ok()
     // A value that does not say which field it is leaves those left out unknown.
@@ -637,11 +637,11 @@ fn init_node(
         },
         _ => { fail unlabeled(checker, node) },
     }
-    let field = field_position(checker, of, name) else {
+    let field = field_position(checker, of, name) catch _ {
         checker.expr(value, Expect.Ty(checker.error)).drop()
         return Ok(())
     }
-    let ty = field_visible_ty(checker, of, field, name).unwrap_or(checker.error)
+    let ty = field_visible_ty(checker, of, field, name) catch _ { checker.error }
     let value = checker.expr(value, Expect.Ty(ty))
     let is_set = &mut checker.set_fields[set_mark + field]
     if replace(is_set, true) {

@@ -12,4 +12,4 @@ fn bad() -> Result[(), IoError] uses impl Fs {
     let f = File.open("a.txt", OpenMode.Read)?
 }
 
-fn main() uses impl Fs { bad() else () }
+fn main() uses impl Fs { bad() catch _ { } }

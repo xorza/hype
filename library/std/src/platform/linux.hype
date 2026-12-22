@@ -126,7 +126,7 @@ pub fn is_folder(path: &Str) -> Result[bool, IoError] {
             close(open_by(path, O_PATH, 0)?)
             Ok(false)
         } else {
-            Err(error)
+            fail error
         },
     }
 }
@@ -184,7 +184,7 @@ pub fn real_path(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {
     let len = at_path(READLINKAT, link, start, SIZE, 0)?
     // What does not fit is cut off with no word.
     if len == SIZE {
-        return Err(IoError.InvalidPath)
+        fail IoError.InvalidPath
     }
     give(&buffer.as_slice()[0..len])
     Ok(())
@@ -318,7 +318,7 @@ pub fn halt() -> Never {
 
 /// What a call gave: a failure is the error's number below zero.
 pub fn result(given: isize) -> Result[usize, IoError] {
-    if given < 0 { Err(posix.error(i32.from(-given))) } else { Ok(usize.from(given)) }
+    if given < 0 { fail posix.error(i32.from(-given)) } else { Ok(usize.from(given)) }
 }
 
 /// Linux's system call `number`, which returns a number below zero for an error.

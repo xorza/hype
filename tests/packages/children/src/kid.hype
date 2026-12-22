@@ -78,7 +78,7 @@ fn crash() {
 unsafe extern fn ExitProcess(status: u32)
 
 fn status_of(text: &Str) -> u8 {
-    let status = u8.parse(text) else panic("`${text}` is no status")
+    let status = u8.parse(text) catch _ { panic("`${text}` is no status") }
     status
 }
 

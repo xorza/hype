@@ -40,11 +40,31 @@ fn fails(id: u32) -> Option[i32] {
     fail Error.Empty
 }
 
-// `else` drops an error that is must-close, and `catch` takes no `Option`.
+// `else` takes no `Result`, `catch` no `Option`, and neither another type. `catch _` drops no
+// error that is must-close.
 fn drops(id: u32) {
-    let a = open(id) else 0_i32
-    let c = find(id) catch e { 0_i32 }
+    let a = parse(id) else 0_i32
+    let b = id else 0
+    let c = find(id) catch _ { 0_i32 }
+    let d = id catch e { 0 }
+    let e = open(id) catch _ { 0_i32 }
 }
+
+// The error of the function's own result is returned by `fail`, wherever it is returned.
+// One of another `Result` is a value.
+fn returns(id: u32) -> Result[i32, u32] {
+    if id == 0 { return Err(id) }
+    let inner: Result[i32, u32] = Err(id)
+    match id {
+        1 => Err(id),
+        2 => { Err(id) },
+        3 => Result.Err(id),
+        4 => { return inner.move() },
+        _ => inner.move(),
+    }
+}
+
+fn holds(id: u32) -> Option[Result[i32, u32]] { Err(id) }
 
 // A value of the wrong type wrapped.
 fn wraps(id: u32) -> Option[i32] {

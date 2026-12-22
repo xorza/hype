@@ -38,7 +38,7 @@ pub fn lang_def(
 ) -> Result[Id[Def], Reported] {
     match resolver.program.lang.get(item) {
         Some(def) => Ok(def),
-        None => Err(resolver.error(SemaError.LangMissing(item:, by:, at:))),
+        None => fail resolver.error(SemaError.LangMissing(item:, by:, at:)),
     }
 }
 

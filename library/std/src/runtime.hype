@@ -150,5 +150,5 @@ fn runtime_panic_lock() {
 @lang(runtime_panic)
 fn runtime_panic(text: &Str) {
     runtime_panic_lock()
-    system.print(2, text) else ()
+    system.print(2, text) catch _ { }
 }

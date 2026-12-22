@@ -72,7 +72,7 @@ pub fn is_fmt_expected(checker: &mut Checker, expect: Expect) -> bool {
 /// evaluated where it is written and borrowed by it.
 pub fn fmt(checker: &mut Checker, pieces: NodeList, node: NodeId) -> Id[Expr] {
     let at = checker.names.at(node)
-    let fmt = lang_def(&mut checker.names, LangItem.FmtTy, LangUse.Literal, at) else {
+    let fmt = lang_def(&mut checker.names, LangItem.FmtTy, LangUse.Literal, at) catch _ {
         return checker.error_expr(node)
     }
     let mark = checker.stack.len()
@@ -166,7 +166,7 @@ fn substitution(
     }
     let kind = match checker.kind(shown) {
         .StrTy => PieceKind.Text,
-        kind => PieceKind.of(kind).unwrap_or(PieceKind.Value),
+        kind => PieceKind.of(kind) else PieceKind.Value,
     }
     let unfit = if format.width.is_some() && kind == PieceKind.Value {
         Some(FormatPart.Width)
@@ -217,7 +217,7 @@ fn substitution(
     if of == shown && kind == PieceKind.Text {
         value = borrowed(checker, value)
     }
-    let width = format_count(checker, format.width.unwrap_or(0), node)
+    let width = format_count(checker, format.width else 0, node)
     if format.precision is Some(precision) {
         let value = convert(checker, Conversion.Exact, value, NumberType.Float(FloatType.F64), node)
         let precision = format_count(checker, precision, node)
@@ -297,7 +297,7 @@ fn lang_ty(checker: &mut Checker, item: LangItem) -> Id[TyKind] {
 
 /// How many digits `text` starts with.
 fn digit_count(text: &Str) -> usize {
-    text.find_where(|c| c.digit(10).is_none()).unwrap_or(text.len())
+    text.find_where(|c| c.digit(10).is_none()) else text.len()
 }
 
 /// The number of the digits `text` starts with, or `None` where there are none or it is past

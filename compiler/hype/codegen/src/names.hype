@@ -106,7 +106,7 @@ pub fn runtime(
 ) -> Result[Id[Instance], CodegenError] {
     match program.runtime_function(intrinsic) {
         Some(runtime) => Ok(runtime),
-        None => Err(CodegenError.NoRuntime(program.instances[callee].def)),
+        None => fail CodegenError.NoRuntime(program.instances[callee].def),
     }
 }
 
@@ -160,7 +160,7 @@ impl Names {
             .Macos | .Windows => Ok(
                 NamedCallee(name: self.import(program.name(callee)), is_import: true),
             ),
-            .Linux => Err(CodegenError.NoExtern(callee)),
+            .Linux => fail CodegenError.NoExtern(callee),
         }
     }
 

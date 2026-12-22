@@ -64,7 +64,7 @@ pub fn markers(checker: &mut Checker) {
             let marker = program.markers[nth]
             let at = program.def_location(marker)
             // What is wrong with it is reported.
-            let computed = program.comptime_value(marker, at, &[]) else { continue }
+            let computed = program.comptime_value(marker, at, &[]) catch _ { continue }
             let ty = computed.ty
             if found.iter().position(|earlier| earlier.ty == ty) is Some(nth) {
                 let first = program.def_location(found[nth].def)
@@ -93,7 +93,7 @@ pub fn marker_read(
     if args.len() != 1 {
         return None
     }
-    let of = reflected(&mut checker.names, base)? else { return Some(checker.error_expr(node)) }
+    let of = reflected(&mut checker.names, base)? catch _ { return Some(checker.error_expr(node)) }
     let ty = match of {
         .Ty(ty) => {
             let name = checker.names.symbol(name)
@@ -141,7 +141,7 @@ pub fn marker_read(
         return Some(checker.error_expr(node))
     }
     mut found = None
-    for nth in run.unwrap_or(Run.new(0, 0)) {
+    for nth in (run else Run.new(0, 0)) {
         let marker = checker.names.program.markers[nth]
         let at = checker.names.at(node)
         match checker.names.program.comptime_value(marker, at, &[]) {

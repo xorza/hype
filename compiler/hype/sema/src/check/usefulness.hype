@@ -177,7 +177,7 @@ impl Usefulness {
             steps: 0,
             is_growing: looped.is_none(),
         )
-        if check.check(arms, looped.unwrap_or(arms.len()), tys, findings).is_err() {
+        if check.check(arms, looped else arms.len(), tys, findings).is_err() {
             findings.clear()
             findings.push(Finding.TooComplex)
         }

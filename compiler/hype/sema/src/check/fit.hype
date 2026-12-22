@@ -2,7 +2,7 @@
 
 use check.{Asked, Change, Checker, Expect, Question, Reach}
 use check.closure.{is_closure_of, out_of_capture}
-use check.fallible.wrapped
+use check.fallible.{is_err_returned, wrapped}
 use check.pattern.not_bound
 use check.place.{boxed, changeable, reach, taken_in_guard}
 use check.traits.crosses
@@ -180,8 +180,8 @@ pub fn settle_asked(checker: &mut Checker) {
             .Copied(reach) => if !is_copy { not_copied(checker, ty, reach, at) } else { continue },
             .Bound(reach) => if !is_copy { not_bound(checker, ty, reach, at) } else { continue },
             .Dropped => if is_must_close { SemaError.DropMustClose(ty:, at:) } else { continue },
-            .ErrorDropped(form) => if is_must_close {
-                SemaError.ErrorDropped(form:, ty:, at:)
+            .ErrorDropped => if is_must_close {
+                SemaError.ErrorDropped(ty:, at:)
             } else {
                 continue
             },
@@ -215,15 +215,13 @@ pub fn held_to(checker: &mut Checker, expr: Id[Expr], expect: Expect) -> Id[Expr
         .Anything => return expr,
         .Ty(expected) | .Returned(expected) | .Boxed(ty: expected, ..) => {
             let expected = checker.resolved(expected)
-            match expect {
-                .Returned(..) => {
-                    if wrapped(checker, expr, found, expected) is Some(wrapped) {
-                        return wrapped
-                    }
-                },
-                _ => { },
+            if expect is .Returned(..) && wrapped(checker, expr, found, expected) is Some(wrapped) {
+                return wrapped
             }
             if fits(checker, found, expected) {
+                if expect is .Returned(..) && is_err_returned(checker, expr, expected) {
+                    checker.names.error(SemaError.ErrReturned(checker.names.at(at))).drop()
+                }
                 return expr
             }
             if is_unsized_to(checker, found, expected, at) {

@@ -599,7 +599,7 @@ fn of_bytes(size: u64) -> Layout {
 
 /// One more allocation of a memory, of `size` bytes.
 fn pushed(memory: &mut Memory, size: u64) -> Id[Allocation] {
-    memory.push(of_bytes(size)) else { panic("it fits") }
+    memory.push(of_bytes(size)) catch _ { panic("it fits") }
 }
 
 /// A place in a live allocation, in its life now.
@@ -736,14 +736,14 @@ fn a_number_is_no_pointer_and_a_pointer_no_number(heap: Heap) {
     memory.write(start, 8, 1).drop()
     memory.write_pointer(second, start).drop()
     // Bytes that hold a number are a pointer to that address, which reaches no byte.
-    let number = memory.read_pointer(start) else { panic("a number is read as one") }
+    let number = memory.read_pointer(start) catch _ { panic("a number is read as one") }
     assert(memory.bytes(number, 1).is_err())
     assert(memory.bytes(number, 0).is_ok())
     // The start of a pointer past their own is none.
     assert(memory.read_pointer(place_in(&memory, a, 4)) == Err(Undefined.NoPointer))
     assert(memory.read_pointer(second) == Ok(start))
     // A read that ends in the pointer, or starts in it, reaches its bytes.
-    let one = memory.bytes(start, 8) else { panic("they are set") }
+    let one = memory.bytes(start, 8) catch _ { panic("they are set") }
     assert(one == &[1, 0, 0, 0, 0, 0, 0, 0])
     assert_eq(memory.read(place_in(&memory, a, 4), 5), Err(Undefined.PointerRead))
     assert_eq(memory.read(place_in(&memory, a, 12), 4), Err(Undefined.PointerRead))
@@ -752,8 +752,8 @@ fn a_number_is_no_pointer_and_a_pointer_no_number(heap: Heap) {
 @test
 fn a_place_is_aligned_by_its_allocation_and_its_offset(heap: Heap) {
     mut memory = Memory.new(heap)
-    let wide = memory.push(Layout(size: 16, align: 8)) else { panic("it fits") }
-    let narrow = memory.push(Layout(size: 16, align: 2)) else { panic("it fits") }
+    let wide = memory.push(Layout(size: 16, align: 8)) catch _ { panic("it fits") }
+    let narrow = memory.push(Layout(size: 16, align: 2)) catch _ { panic("it fits") }
     // 8 is a multiple of 1, 2, 4 and 8, and 4 of no more than 4.
     for align in &[1_u64, 2, 4, 8] {
         assert(memory.aligned(place_in(&memory, wide, 8), *align) == Ok(()))

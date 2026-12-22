@@ -103,7 +103,7 @@ fn workspace(heap: Heap, folder: &Str) -> Result[Option[Workspace], LoadError]
     for diagnostic in &diagnostics {
         diagnostic.render(&files, &mut report)
     }
-    Err(LoadError.Workspace(report.move()))
+    fail LoadError.Workspace(report.move())
 }
 
 /// The folder of a member of the workspace in `folder`: in it, and in no workspace nearer to the

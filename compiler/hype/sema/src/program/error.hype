@@ -275,7 +275,8 @@ pub enum SemaError {
     /// A `..` before other fields of its pattern.
     RestNotLast(at: Location),
     /// `form` written after a value of `ty`, which is no `Option` or `Result` it takes.
-    NotFallible(form: FallibleForm, ty: Id[TyKind], at: Location),
+    /// `is_other` where it is the other of the two.
+    NotFallible(form: FallibleForm, is_other: bool, ty: Id[TyKind], at: Location),
     /// The value a number type's `function` converts, of `ty`, which is no number.
     ConvertedNotNumber(function: NumberFunction, ty: Id[TyKind], at: Location),
     /// What `char`'s function is given, of `ty`, which is no integer.
@@ -290,8 +291,10 @@ pub enum SemaError {
     FailOutsideResult(at: Location),
     /// `?` on a value of the library's `item`, in a function that returns none.
     TryReturn(item: LangItem, at: Location),
-    /// `form`, which drops a `Result`'s error, on one whose error type, `ty`, is must-close.
-    ErrorDropped(form: FallibleForm, ty: Id[TyKind], at: Location),
+    /// `catch _` on a `Result` whose error type, `ty`, is must-close.
+    ErrorDropped(ty: Id[TyKind], at: Location),
+    /// An `Err(…)` written as what a function returns.
+    ErrReturned(at: Location),
     /// A named value of `Some`, `Ok` or `Err`, whose one value has no name.
     LabeledVariant(at: Location),
     /// A named value among a call's arguments.
@@ -823,6 +826,15 @@ impl FallibleForm {
             .Try => "`?`",
             .Else => "`else`",
             .Catch => "`catch`",
+        }
+    }
+
+    /// The one type it takes apart; `None` where it takes either.
+    pub fn takes(self: Self) -> Option[LangItem] {
+        match self {
+            .Try => None,
+            .Else => Some(LangItem.OptionTy),
+            .Catch => Some(LangItem.ResultTy),
         }
     }
 }
@@ -1653,14 +1665,20 @@ impl SemaError {
                 ),
                 location: at,
             ),
-            .NotFallible(form:, ty:, at:) => {
+            .NotFallible(form:, is_other:, ty:, at:) => {
                 let takes = match form {
+                    .Try => "an `Option` or a `Result`",
+                    .Else => "an `Option`",
                     .Catch => "a `Result`",
-                    .Try | .Else => "an `Option` or a `Result`",
+                }
+                let instead = match form {
+                    .Else if is_other => ", which `catch _ { ... }` takes",
+                    .Catch if is_other => ", which `else` takes",
+                    _ => "",
                 }
                 let message = String.from(
                     program.heap,
-                    "${form.text()} takes ${takes}, and this is ${ty_phrase(program, ty)}",
+                    "${form.text()} takes ${takes}, and this is ${ty_phrase(program, ty)}${instead}",
                 )
                 (message: message.move(), location: at)
             },
@@ -1714,10 +1732,17 @@ impl SemaError {
                 }
                 (message: String.from(program.heap, message), location: at)
             },
-            .ErrorDropped(form:, ty:, at:) => (
+            .ErrorDropped(ty:, at:) => (
                 message: String.from(
                     program.heap,
-                    "${form.text()} drops the error, and ${ty_phrase(program, ty)} is must-close: `catch` names it",
+                    "`catch _` drops the error, and ${ty_phrase(program, ty)} is must-close: `catch e` names it",
+                ),
+                location: at,
+            ),
+            .ErrReturned(at) => (
+                message: String.from(
+                    program.heap,
+                    "an error is returned by `fail`, as `fail e` in place of `Err(e)`",
                 ),
                 location: at,
             ),

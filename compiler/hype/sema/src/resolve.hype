@@ -354,11 +354,11 @@ impl Resolver {
         match self.program.impls[block].of {
             .Ty(target: .Done(target), ..) => match target {
                 Ok(each) => Ok(SelfOf.Ty(each)),
-                Err(reported) => Err(reported),
+                Err(reported) => fail reported,
             },
             .Trait(header: .Done(header), ..) => match header {
                 Ok(header) => Ok(SelfOf.Impl(self_arg(self.program, header))),
-                Err(reported) => Err(reported),
+                Err(reported) => fail reported,
             },
             .Ty(..) | .Trait(..) => { panic("an item is read after every block's type") },
         }
@@ -548,7 +548,7 @@ impl Resolver {
             return Ok(())
         }
         let at = self.at_token(token)
-        Err(self.error(SemaError.ReservedName(at)))
+        fail self.error(SemaError.ReservedName(at))
     }
 
     /// Where the module declares `name`, as an item or by a `use`.
@@ -611,7 +611,7 @@ impl Resolver {
         if module.imports.get(&name) is Some(import) {
             return match import.target {
                 Ok(entity) => Ok(Named.from(entity)),
-                Err(reported) => Err(reported),
+                Err(reported) => fail reported,
             }
         }
         let at = self.at_token(token)
@@ -624,15 +624,15 @@ impl Resolver {
                         .Adt(def:, ..) => Ok(Named.Def(def)),
                         // A built-in type's functions are named through the type, and a
                         // trait's through a value.
-                        _ => Err(self.error(SemaError.Unsupported(at))),
+                        _ => fail self.error(SemaError.Unsupported(at)),
                     }
                 },
-                Some(Err(reported)) => Err(reported),
-                None => Err(self.error(SemaError.SelfOutsideImpl(at))),
+                Some(Err(reported)) => fail reported,
+                None => fail self.error(SemaError.SelfOutsideImpl(at)),
             },
             Some(.Lang(item)) => match lang_def(self, item, LangUse.Name, at) {
                 Ok(each) => Ok(Named.Def(each)),
-                Err(reported) => Err(reported),
+                Err(reported) => fail reported,
             },
             Some(.LangVariant(item)) => {
                 let def = lang_def(self, item, LangUse.Name, at)?
@@ -641,11 +641,11 @@ impl Resolver {
                 let variant = self.program.variant_indices.get(&MemberKey(def:, name:))
                 match variant {
                     Some(variant) => Ok(Named.Variant(def:, variant: *variant)),
-                    None => Err(Reported()),
+                    None => fail Reported(),
                 }
             },
             Some(builtin) => Ok(Named.Builtin(builtin)),
-            None => Err(self.error(SemaError.Unresolved(at))),
+            None => fail self.error(SemaError.Unresolved(at)),
         }
     }
 
@@ -687,7 +687,7 @@ impl Resolver {
         }
         match self.name_of_item(self.first_token(node))? {
             .Module(module) => Ok(module),
-            .Def(..) | .Variant(..) | .Builtin(..) => { Err(self.unsupported(node)) },
+            .Def(..) | .Variant(..) | .Builtin(..) => { fail self.unsupported(node) },
         }
     }
 
@@ -799,11 +799,11 @@ impl Resolver {
         match self.program.types[ty] {
             .Adt(def:, ..) => if self.program.defs[def].module != module {
                 let declared = self.program.def_location(def)
-                Err(self.error(SemaError.ImplElsewhere(at:, declared:)))
+                fail self.error(SemaError.ImplElsewhere(at:, declared:))
             } else if !is_whole {
                 // A block for some arguments of a type alone is not checked yet: its parameters
                 // are the type's, in their order.
-                Err(self.error(SemaError.Unsupported(at)))
+                fail self.error(SemaError.Unsupported(at))
             } else {
                 Ok(Owner.Adt(def))
             },
@@ -818,11 +818,11 @@ impl Resolver {
             .Tuple(..) |
             .ArrayTy(..) |
             .StrTy |
-            .Slice(..) => Err(self.error(SemaError.ImplBuiltin(ty:, at:))),
+            .Slice(..) => fail self.error(SemaError.ImplBuiltin(ty:, at:)),
             .Param(..) | .Assoc(..) | .Fn(..) | .Dyn(..) => {
-                Err(self.error(SemaError.Unsupported(at)))
+                fail self.error(SemaError.Unsupported(at))
             },
-            .Error => Err(Reported()),
+            .Error => fail Reported(),
             .Infer(..) => panic("a type written is stated"),
             .Closure(..) => panic("a closure's type is written nowhere"),
         }

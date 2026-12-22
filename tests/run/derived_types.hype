@@ -79,7 +79,7 @@ impl Zero for Vec2 { }
 struct Loud { n: i32 }
 impl Destroy for Loud {
     fn destroy(self: &mut Self) {
-        show_buffered("end ${self.n}\n", |text| system.write(1, text.as_bytes()) else ())
+        show_buffered("end ${self.n}\n", |text| system.write(1, text.as_bytes()) catch _ { })
     }
 }
 struct Two { a: Loud, b: Loud }

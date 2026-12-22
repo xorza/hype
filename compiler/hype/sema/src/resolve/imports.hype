@@ -23,7 +23,7 @@ pub fn imported_module(resolver: &Resolver, name: Id[Str]) -> Option[Id[Module]]
 pub fn imports(resolver: &mut Resolver) {
     mut clashes = Vec.new(resolver.program.heap)
     for package in &resolver.program.packages {
-        let manifest = package.manifest() else { continue }
+        let manifest = package.manifest() catch _ { continue }
         let paths = &resolver.program.paths
         for dependency in manifest.dependencies() {
             for (key: path, value: module) in &package.modules {

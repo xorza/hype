@@ -50,9 +50,9 @@ pub fn write(
         uses impl Fs, impl Threads {
     match written(heap, program, entry, output, debug_info) {
         Ok(_) => Ok(()),
-        Err(.Codegen(cause)) => Err(described(heap, program, cause)),
-        Err(.Link(cause)) => Err(String.from(heap, "error: ${cause}")),
-        Err(.Output(cause)) => Err(String.from(heap, "${output}: error: ${cause}")),
+        Err(.Codegen(cause)) => fail described(heap, program, cause),
+        Err(.Link(cause)) => fail String.from(heap, "error: ${cause}"),
+        Err(.Output(cause)) => fail String.from(heap, "${output}: error: ${cause}"),
     }
 }
 
@@ -64,8 +64,8 @@ fn written(
     debug_info: DebugInfo,
 ) -> Result[(), BuildError]
         uses impl Fs, impl Threads {
-    let name = path.name(output).unwrap_or("")
-    let pdb_name = String.from(heap, "${name.strip_suffix(EXE).unwrap_or(name)}.pdb")
+    let name = path.name(output) else ""
+    let pdb_name = String.from(heap, "${name.strip_suffix(EXE) else name}.pdb")
     let linked = match compile(heap, program, entry) {
         Ok(mut object) => {
             if debug_info == DebugInfo.Strip {
@@ -78,7 +78,7 @@ fn written(
         },
         Err(cause) => fail BuildError.Codegen(cause),
     }
-    let folder = path.parent(output).unwrap_or("")
+    let folder = path.parent(output) else ""
     output_of(make_folders(folder))?
     if &linked.pdb is Some(pdb) {
         let beside = path.join(heap, folder, pdb_name.as_str())
@@ -110,9 +110,9 @@ pub fn run(heap: Heap, program: &Str, args: &[&Str]) -> Result[u8, String]
                 .Exited(status) => if status <= 0xff { return Ok(u8.from(status)) },
                 .Killed(..) => (),
             }
-            Err(String.from(heap, "error: the program was ended: ${ended}"))
+            fail String.from(heap, "error: the program was ended: ${ended}")
         },
-        Err(cause) => Err(String.from(heap, "${program}: error: ${cause}")),
+        Err(cause) => fail String.from(heap, "${program}: error: ${cause}"),
     }
 }
 
@@ -121,7 +121,7 @@ comptime EXE: &Str = ".exe"
 fn output_of(result: Result[(), IoError]) -> Result[(), BuildError] {
     match result {
         Ok(_) => Ok(()),
-        Err(cause) => Err(BuildError.Output(cause.move())),
+        Err(cause) => fail BuildError.Output(cause.move()),
     }
 }
 

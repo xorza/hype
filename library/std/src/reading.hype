@@ -32,6 +32,6 @@ pub fn all_text[A: Alloc](
 ) -> Result[String[A], IoError] {
     match String.from_utf8(all_bytes(alloc.move(), read)?) {
         Some(text) => Ok(text.move()),
-        None => Err(IoError.NotUtf8),
+        None => fail IoError.NotUtf8,
     }
 }

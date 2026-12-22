@@ -117,7 +117,7 @@ impl NumberType {
         if digits.starts_with('+') || digits.starts_with('0') {
             return None
         }
-        let bits = u64.parse(digits) else { return None }
+        let bits = u64.parse(digits) catch _ { return None }
         let width = BitWidth.new(bits)?
         Some(NumberType.Int(IntType.Bits(signedness:, width:)))
     }

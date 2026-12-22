@@ -29,13 +29,13 @@ fn written() {
     assert_eq(f64.parse("0.0"), Ok(0.0_f64))
     assert_eq(f64.parse("0e999999999999999999999"), Ok(0.0_f64))
     // Zero keeps its sign, which a division alone tells.
-    assert(1.0 / (f64.parse("-0.0") else 1.0) == -1.0 / 0.0)
+    assert(1.0 / (f64.parse("-0.0") catch _ { 1.0 }) == -1.0 / 0.0)
     assert_eq(f64.parse("inf"), Ok(1.0_f64 / 0.0))
     assert_eq(f64.parse("-inf"), Ok(-1.0_f64 / 0.0))
     assert_eq(f32.parse("inf"), Ok(1.0_f32 / 0.0))
-    let nan = f64.parse("NaN") else 0.0
+    let nan = f64.parse("NaN") catch _ { 0.0 }
     assert(nan != nan)
-    let small = f32.parse("NaN") else 0.0
+    let small = f32.parse("NaN") catch _ { 0.0 }
     assert(small != small)
 }
 
@@ -89,4 +89,4 @@ fn ends() {
     assert_eq(f32.parse("1e-45"), Ok(f32_of(1)))
 }
 
-comptime HALF = f64.parse("0.5") else 0.0
+comptime HALF = f64.parse("0.5") catch _ { 0.0 }

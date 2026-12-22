@@ -51,10 +51,10 @@ fn main(heap: Heap) -> u8
     }
     match command.parse(&args[1..args.len()]) {
         Ok(.Check(package:, target:, dump:)) => {
-            check(heap, package, target.unwrap_or(host(heap)), dump)
+            check(heap, package, target else host(heap), dump)
         },
         Ok(.Build(package:, target:, output:, debug_info:)) => {
-            build(heap, package, target.unwrap_or(host(heap)), output, debug_info)
+            build(heap, package, target else host(heap), output, debug_info)
         },
         Ok(.Run(package:, args:)) => run(heap, package, args),
         Ok(.Test(package:, only:, jobs:)) => test(heap, package, only, jobs),
@@ -255,7 +255,7 @@ fn test(heap: Heap, folder: &Str, only: Option[&Str], jobs: Option[usize]) -> u8
         mut names: Vec[String] = Vec.new(heap)
         for def in &tests.defs {
             let name = String.from(heap, def_path(&session.program, *def))
-            if name.as_str().contains(only.unwrap_or("")) {
+            if name.as_str().contains(only else "") {
                 names.push(name.move())
             } else {
                 left_out += 1

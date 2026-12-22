@@ -219,27 +219,37 @@ fn pattern_of_value(checker: &mut Checker, node: NodeId, part: Part) -> Id[Pat] 
         } else {
             match pattern_constructor(checker, callee, ty) {
                 Ok(.Struct(def:, written:)) => {
-                    let (ty: named, written: ty) = pattern_adt(checker, def, written, ty, node) else
-                        {
-                            patterns_alone(checker, args)
-                            return push_pat(checker, Pat.Wild, checker.error, node)
-                        }
+                    let (ty: named, written: ty) = pattern_adt(
+                        checker,
+                        def,
+                        written,
+                        ty,
+                        node,
+                    ) catch _ {
+                        patterns_alone(checker, args)
+                        return push_pat(checker, Pat.Wild, checker.error, node)
+                    }
                     let adt_args = match checker.kind(named) {
                         .Adt(args: adt_args, ..) => adt_args,
                         _ => { panic("a struct pattern names a struct") },
                     }
-                    let of = struct_fields(checker, def, adt_args, node) else {
+                    let of = struct_fields(checker, def, adt_args, node) catch _ {
                         patterns_alone(checker, args)
                         return push_pat(checker, Pat.Wild, checker.error, node)
                     }
                     fields_pattern(checker, of, args, Part(ty:, lent:), node)
                 },
                 Ok(.Variant(def:, variant:, written:)) => {
-                    let (ty: named, written: ty) = pattern_adt(checker, def, written, ty, node) else
-                        {
-                            patterns_alone(checker, args)
-                            return push_pat(checker, Pat.Wild, checker.error, node)
-                        }
+                    let (ty: named, written: ty) = pattern_adt(
+                        checker,
+                        def,
+                        written,
+                        ty,
+                        node,
+                    ) catch _ {
+                        patterns_alone(checker, args)
+                        return push_pat(checker, Pat.Wild, checker.error, node)
+                    }
                     if !has_fields(checker, def, variant) {
                         let at = checker.names.at(node)
                         let of = FieldsOwner.Variant(def:, variant:)
@@ -291,7 +301,7 @@ fn unit_variant_pattern(
     ty: Id[TyKind],
     node: NodeId,
 ) -> Id[Pat] {
-    let (written: ty, ..) = pattern_adt(checker, def, written, ty, node) else {
+    let (written: ty, ..) = pattern_adt(checker, def, written, ty, node) catch _ {
         return push_pat(checker, Pat.Wild, checker.error, node)
     }
     if has_fields(checker, def, variant) {
@@ -383,7 +393,7 @@ fn pattern_constructor(
     }
     let ty = known(checker, ty, callee)
     match checker.kind(ty) {
-        .Error => return Err(Reported()),
+        .Error => fail Reported(),
         .Adt(def:, ..) => {
             if checker.names.program.defs[def].kind == DefKind.Enum {
                 let variant = variant_named(checker, def, name)?
@@ -393,7 +403,7 @@ fn pattern_constructor(
         _ => { },
     }
     let at = checker.names.at(callee)
-    Err(checker.names.error(SemaError.VariantOfNoEnum(ty:, at:)))
+    fail checker.names.error(SemaError.VariantOfNoEnum(ty:, at:))
 }
 
 /// What the callee of a struct or a variant pattern names: `Point`, `geometry.Point`,
@@ -430,7 +440,7 @@ pub fn constructor(checker: &mut Checker, callee: NodeId) -> Result[Constructor,
                     },
                     _ => {
                         checker.expected(Expected.Ty, base)
-                        Err(Reported())
+                        fail Reported()
                     },
                 }
             }
@@ -451,13 +461,13 @@ pub fn constructor(checker: &mut Checker, callee: NodeId) -> Result[Constructor,
         },
         // A variant takes no arguments of its own.
         .Variant(def:, variant:) => if written.is_some() {
-            Err(checker.names.unsupported(callee))
+            fail checker.names.unsupported(callee)
         } else {
             Ok(Constructor.Variant(def:, variant:, written: StatedArgs.Unstated))
         },
         _ => {
             checker.expected(Expected.Ty, callee)
-            Err(Reported())
+            fail Reported()
         },
     }
 }
@@ -479,7 +489,7 @@ pub fn variant_named(
         checker.names.used_variant(def, variant, at)
         return variant
     }
-    Err(checker.names.error(SemaError.NoVariant(def:, at:)))
+    fail checker.names.error(SemaError.NoVariant(def:, at:))
 }
 
 /// A number literal pattern, written at `written` with `-` before it where
@@ -518,7 +528,7 @@ fn text_pattern(checker: &mut Checker, pieces: NodeList, ty: Id[TyKind], node: N
         checker.names.error(SemaError.Mismatch(expected: ty, found:, at:)).drop()
         return push_pat(checker, Pat.Wild, checker.error, node)
     }
-    let callee = lang_method(checker, LangItem.Eq, "eq", LangUse.Pattern, node) else {
+    let callee = lang_method(checker, LangItem.Eq, "eq", LangUse.Pattern, node) catch _ {
         return push_pat(checker, Pat.Wild, checker.error, node)
     }
     // A literal with a substitution is a `Fmt`, which is no type a value is matched as.
@@ -615,7 +625,7 @@ fn fields_pattern(
     }
     let count = fields_len(checker, of)
     let slots = checker.pat_slots.len()
-    checker.pat_slots.resize(slots + count.unwrap_or(0), None)
+    checker.pat_slots.resize(slots + (count else 0), None)
     mut is_whole = count.is_some()
     // Whether every pattern says which field it is, so the fields left out are known.
     mut is_labeled = true
@@ -642,7 +652,7 @@ fn fields_pattern(
             },
         }
         let name = checker.field_name(name)
-        let position = field_position(checker, of, name) else {
+        let position = field_position(checker, of, name) catch _ {
             pattern(checker, inner, Part.given(checker.error)).drop()
             is_whole = false
             continue
@@ -652,7 +662,7 @@ fn fields_pattern(
         if field_ty.is_err() {
             is_whole = false
         }
-        let ty = field_ty.unwrap_or(checker.error)
+        let ty = field_ty catch _ { checker.error }
         let pat = pattern(checker, inner, Part(ty:, lent:))
         let slot = &mut checker.pat_slots[slots + position]
         if replace(slot, Some(pat)).is_some() {
@@ -678,7 +688,7 @@ fn fields_pattern(
             // A must-close value is taken apart in its module alone, so `..` stands for no
             // field that the module may not name.
             let name = FieldName(symbol:, at: checker.names.at(rest), is_written: false)
-            let ty = field_visible_ty(checker, of, position, name) else {
+            let ty = field_visible_ty(checker, of, position, name) catch _ {
                 is_whole = false
                 break
             }

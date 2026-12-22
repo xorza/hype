@@ -247,7 +247,7 @@ pub fn write(file: i32, bytes: &[u8]) -> Result[(), IoError] {
             linux.write(file, rest)?
         }
         if count == 0 {
-            return Err(IoError.NoProgress)
+            fail IoError.NoProgress
         }
         written += count
     }

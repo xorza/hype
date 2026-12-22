@@ -49,7 +49,7 @@ pub fn binary_trait(
 ) -> Id[Expr] {
     let left_ty = checker.ty(left)
     let def = operator_method(checker, LangOperator.Binary(op), left, node)
-    let def = def else {
+    let def = def catch _ {
         place(checker, rhs, Expect.Anything).drop()
         return checker.error_expr(node)
     }
@@ -115,7 +115,7 @@ pub fn binary_call(
 /// `-a` where `value`, `a`, is of a type of the program: the call of `Neg.neg`, which
 /// takes it.
 pub fn negation_trait(checker: &mut Checker, value: Id[Expr], node: NodeId) -> Id[Expr] {
-    let def = lang_method(checker, LangItem.Neg, "neg", LangUse.Operator, node) else {
+    let def = lang_method(checker, LangItem.Neg, "neg", LangUse.Operator, node) catch _ {
         return checker.error_expr(node)
     }
     let ty = checker.ty(value)
@@ -135,7 +135,7 @@ pub fn assign_trait(
 ) -> Id[Expr] {
     let ty = checker.ty(target)
     let def = operator_method(checker, LangOperator.Assign(op), target, node)
-    let def = def else {
+    let def = def catch _ {
         place(checker, rhs, Expect.Anything).drop()
         return checker.error_expr(node)
     }
@@ -165,7 +165,7 @@ pub fn assign_call(
 /// refers to, which [`changeable`](Self::changeable) turns into `IndexMut.index_mut`'s
 /// where the place is changed.
 pub fn index_trait(checker: &mut Checker, base: Id[Expr], arg: NodeId, node: NodeId) -> Id[Expr] {
-    let def = lang_method(checker, LangItem.Index, "index", LangUse.Operator, node) else {
+    let def = lang_method(checker, LangItem.Index, "index", LangUse.Operator, node) catch _ {
         place(checker, arg, Expect.Anything).drop()
         return checker.error_expr(node)
     }
@@ -208,8 +208,8 @@ pub fn lent_mut(checker: &mut Checker, call: Id[Expr]) -> Option[Id[Expr]] {
     } else {
         lang_method(checker, LangItem.IndexMut, "index_mut", LangUse.Operator, node)
     }
-    let def = def else { return Some(base) }
-    let signature = signature(&mut checker.names, def) else { return Some(base) }
+    let def = def catch _ { return Some(base) }
+    let signature = signature(&mut checker.names, def) catch _ { return Some(base) }
     let ty = checker.ty(base)
     checker.exprs[lent] = Expr.Ref(borrow: Borrow.TwoPhase, place: base)
     checker.tys[lent] = reference(&mut checker.names, Mutability.Mutable, ty)
@@ -311,7 +311,7 @@ pub fn lang_call(
     node: NodeId,
 ) -> Id[Expr] {
     let signature = signature(&mut checker.names, def)
-    let signature = signature else { panic("a lang trait's functions are read with no error") }
+    let signature = signature catch _ { panic("a lang trait's functions are read with no error") }
     let params = Vec.from_slice(checker.heap, checker.names.program.ty_lists.get(signature.params))
     assert_eq(checker.names.program.generics[def].len(), args.len())
     assert_eq(params.len(), operands.len())

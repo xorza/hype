@@ -170,7 +170,11 @@ impl Parser<'_> {
                         otherwise,
                     }
                 } else {
-                    let Some(name) = self.name() else {
+                    let name = if self.eat(T::Underscore) {
+                        None
+                    } else if let Some(name) = self.name() {
+                        Some(name)
+                    } else {
                         break;
                     };
                     let handler = self.block();

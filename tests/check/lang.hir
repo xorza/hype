@@ -97,11 +97,12 @@ other.names(flag: bool) -> Result[Option[i32], bool]
         Block: Result[Option[i32], bool]
           value: If: Result[Option[i32], bool]
             cond: Binding flag: bool
-            then: Block: Result[Option[i32], bool]
-              value: Variant Err: Result[Option[i32], bool]
-                error: Eq: bool
-                  Binding n: i32
-                  Literal 1: i32
+            then: Block: Never
+              value: Return: Never
+                Variant Err: Result[Option[i32], bool]
+                  error: Eq: bool
+                    Binding n: i32
+                    Literal 1: i32
             else: Block: Result[Option[i32], bool]
               value: Variant Ok: Result[Option[i32], bool]
                 value: Move: Option[i32]

@@ -106,7 +106,7 @@ fn a_drive_is_a_root_on_windows() {
     let is_windows = target().os == Os.Windows
     assert_eq(is_absolute("c:/a"), is_windows)
     assert(!is_absolute("c:a"))
-    assert_eq(parent("c:/a").unwrap_or("none"), if is_windows { "c:/" } else { "c:" })
-    assert_eq(name("a\\b").unwrap_or("none"), if is_windows { "b" } else { "a\\b" })
+    assert_eq(parent("c:/a") else "none", if is_windows { "c:/" } else { "c:" })
+    assert_eq(name("a\\b") else "none", if is_windows { "b" } else { "a\\b" })
     assert_eq(parent("c:/").is_none(), is_windows)
 }

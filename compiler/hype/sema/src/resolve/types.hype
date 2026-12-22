@@ -209,10 +209,10 @@ fn dyn_ty(
 ) -> Id[TyKind] {
     let threads = thread_marks(resolver, marks, visibility)
     mut args = Vec.new(resolver.program.heap)
-    let def = trait_written(resolver, trait_node, visibility, Wanted.Trait, &mut args) else {
+    let def = trait_written(resolver, trait_node, visibility, Wanted.Trait, &mut args) catch _ {
         return resolver.intern(TyKind.Error)
     }
-    let threads = threads else { return resolver.intern(TyKind.Error) }
+    let threads = threads catch _ { return resolver.intern(TyKind.Error) }
     let args = resolver.program.args.intern(args.as_slice())
     let ty = resolver.intern(TyKind.Dyn(DynTy(def:, args:, threads:)))
     stands(resolver, ty, behind, node)
@@ -257,7 +257,7 @@ fn thread_marks(
     }
     match result {
         Ok(()) => Ok(threads),
-        Err(reported) => Err(reported),
+        Err(reported) => fail reported,
     }
 }
 
@@ -545,7 +545,7 @@ pub fn arg(
         },
         .Value(ty) => match value_arg(resolver, node, ty?) {
             Ok(each) => Ok(Arg.Value(each)),
-            Err(reported) => Err(reported),
+            Err(reported) => fail reported,
         },
     }
 }
@@ -581,14 +581,14 @@ pub fn value_arg(
                         .Ty(..) => panic("a value parameter is a value"),
                     }
                 } else if param.kind == GenericKind.Value(Err(Reported())) {
-                    Err(Reported())
+                    fail Reported()
                 } else {
-                    Err(value_arg_error(resolver, node, ty))
+                    fail value_arg_error(resolver, node, ty)
                 },
                 None => match resolver.name_of_item(token)? {
                     .Def(def) => comptime_arg(resolver, def, node, ty),
                     .Module(..) | .Variant(..) | .Builtin(..) => {
-                        Err(value_arg_error(resolver, node, ty))
+                        fail value_arg_error(resolver, node, ty)
                     },
                 },
             }
@@ -644,9 +644,9 @@ fn comptime_arg(
         .Value(value) => if resolver.program.types[computed.ty] == TyKind.Int(ty) {
             Ok(value)
         } else {
-            Err(value_arg_error(resolver, node, ty))
+            fail value_arg_error(resolver, node, ty)
         },
-        .Global(..) => { Err(value_arg_error(resolver, node, ty)) },
+        .Global(..) => { fail value_arg_error(resolver, node, ty) },
     }
 }
 
@@ -665,7 +665,7 @@ pub fn default_ty(resolver: &mut Resolver, def: Id[Def], nth: usize) -> Id[TyKin
         _ => { panic("a parameter with a default is read") },
     }
     match ty {
-        .Done(ty) => { return ty else resolver.intern(TyKind.Error) },
+        .Done(ty) => { return ty catch _ { resolver.intern(TyKind.Error) } },
         _ => { },
     }
     if resolver.defaults_open.iter().any(|open| open.def == def && open.nth == nth) {

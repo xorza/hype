@@ -344,6 +344,7 @@ SOURCE_EXPECTATIONS = r"""
 ((name) @p08.entity.name.type (#match? @p08.entity.name.type "^[A-Z]"))
 ((name) @p08.variable.language.self (#eq? @p08.variable.language.self "self"))
 (wildcard) @p08.variable.language.wildcard
+(catch "_" @p08.variable.language.wildcard)
 [(true) (false)] @p08.constant.language.boolean
 [(break) (continue)] @p08.keyword.control
 ["await" "catch" "else" "fail" "for" "if" "in" "is" "loop" "match" "return" "while"] @p08.keyword.control

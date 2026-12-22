@@ -283,5 +283,5 @@ fn known_field_name(checker: &mut Checker, name: NodeId) -> Result[FieldName, Re
         },
         _ => { },
     }
-    Err(checker.names.error(SemaError.FieldNameUnknown(at)))
+    fail checker.names.error(SemaError.FieldNameUnknown(at))
 }

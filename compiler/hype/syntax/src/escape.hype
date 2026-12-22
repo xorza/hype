@@ -101,7 +101,7 @@ pub fn unescape(text: &Str, out: &mut String) {
             return
         }
         let escape = Escape.scan(text, start)
-        out.append(escape.value else { panic("a tree with no error holds whole escapes") })
+        out.append(escape.value catch _ { panic("a tree with no error holds whole escapes") })
         rest = escape.end
     }
 }

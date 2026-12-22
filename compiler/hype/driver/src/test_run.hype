@@ -40,7 +40,7 @@ pub fn run(heap: Heap, packages: &[PackageTests], left_out: usize, jobs: Option[
     }
     let report = Mutex.new(TestReport.new(heap, names.move(), left_out))
     let next = Atomic.new(0_usize)
-    let jobs = jobs.unwrap_or(tests.len())
+    let jobs = jobs else tests.len()
     let workers = if jobs < tests.len() { jobs } else { tests.len() }
     // Each call takes tests until there is none left, as they may come one after another.
     Threads.run(workers, |_| {
@@ -95,7 +95,7 @@ fn run_test(
             Ok(.Ended) => break,
             Err(cause) => {
                 child.stop().drop()
-                return Err(cause)
+                fail cause
             },
         }
     }

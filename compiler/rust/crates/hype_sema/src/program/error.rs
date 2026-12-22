@@ -548,6 +548,8 @@ pub(crate) enum SemaError {
     /// `form` written after a value of `ty`, which is no `Option` or `Result` it takes.
     NotFallible {
         form: FallibleForm,
+        /// Whether it is the other of the two.
+        is_other: bool,
         ty: TyId,
         at: Location,
     },
@@ -585,10 +587,13 @@ pub(crate) enum SemaError {
         item: LangItem,
         at: Location,
     },
-    /// `form`, which drops a `Result`'s error, on one whose error type, `ty`, is must-close.
+    /// `catch _` on a `Result` whose error type, `ty`, is must-close.
     ErrorDropped {
-        form: FallibleForm,
         ty: TyId,
+        at: Location,
+    },
+    /// An `Err(…)` written as what a function returns.
+    ErrReturned {
         at: Location,
     },
     /// The name of the one field of a variant, whose value and pattern have none for it.
@@ -1452,6 +1457,15 @@ impl FallibleForm {
             Self::Catch => "`catch`",
         }
     }
+
+    /// The one type it takes apart; `None` where it takes either.
+    pub(crate) const fn takes(self) -> Option<LangItem> {
+        match self {
+            Self::Try => None,
+            Self::Else => Some(LangItem::Option),
+            Self::Catch => Some(LangItem::Result),
+        }
+    }
 }
 
 /// What a program reads something of as it is compiled.
@@ -2267,13 +2281,24 @@ impl SemaError {
                 String::from("`..` stands last, after the fields the pattern names"),
                 at,
             ),
-            Self::NotFallible { form, ty, at } => {
+            Self::NotFallible {
+                form,
+                is_other,
+                ty,
+                at,
+            } => {
                 let takes = match form {
+                    FallibleForm::Try => "an `Option` or a `Result`",
+                    FallibleForm::Else => "an `Option`",
                     FallibleForm::Catch => "a `Result`",
-                    FallibleForm::Try | FallibleForm::Else => "an `Option` or a `Result`",
+                };
+                let instead = match form {
+                    FallibleForm::Else if is_other => ", which `catch _ { ... }` takes",
+                    FallibleForm::Catch if is_other => ", which `else` takes",
+                    _ => "",
                 };
                 let message = format!(
-                    "{} takes {takes}, and this is {}",
+                    "{} takes {takes}, and this is {}{instead}",
                     form.text(),
                     program.ty_phrase(ty)
                 );
@@ -2328,12 +2353,15 @@ impl SemaError {
                 };
                 (String::from(message), at)
             }
-            Self::ErrorDropped { form, ty, at } => (
+            Self::ErrorDropped { ty, at } => (
                 format!(
-                    "{} drops the error, and {} is must-close: `catch` names it",
-                    form.text(),
+                    "`catch _` drops the error, and {} is must-close: `catch e` names it",
                     program.ty_phrase(ty)
                 ),
+                at,
+            ),
+            Self::ErrReturned { at } => (
+                String::from("an error is returned by `fail`, as `fail e` in place of `Err(e)`"),
                 at,
             ),
             Self::LabeledVariant { at } => (

@@ -24,7 +24,7 @@ struct Folder { path: String, names: Vec[String] }
 
 /// The folder `package` as the names of its files start: the current one's start with nothing.
 pub fn folder_of(package: &Str) -> &Str {
-    if package == "." { "" } else { package.strip_prefix("./").unwrap_or(package) }
+    if package == "." { "" } else { package.strip_prefix("./") else package }
 }
 
 /// Where the manifest of the package in the folder `package` lies.
@@ -70,7 +70,7 @@ pub fn exists(heap: Heap, path: &Str) -> Result[bool, LoadError]
         Ok(_) => Ok(true),
         // What is no folder holds no file.
         Err(.NotFound | .NotAFolder) => Ok(false),
-        Err(cause) => Err(LoadError.Io(path: String.from(heap, path), cause:)),
+        Err(cause) => fail LoadError.Io(path: String.from(heap, path), cause:),
     }
 }
 
@@ -129,7 +129,7 @@ pub fn read(heap: Heap, path: String) -> Result[SourceFile, LoadError]
 pub fn source(heap: Heap, path: String, text: String) -> Result[SourceFile, LoadError] {
     match SourceFile.new(heap, String.from(heap, path.as_str()), text.move()) {
         Ok(file) => Ok(file.move()),
-        Err(cause) => Err(LoadError.Source(path: path.move(), cause:)),
+        Err(cause) => fail LoadError.Source(path: path.move(), cause:),
     }
 }
 
@@ -144,6 +144,6 @@ fn read_text(heap: Heap, path: &Str) -> Result[String, IoError]
 pub fn of_path[T](heap: Heap, path: &Str, answer: Result[T, IoError]) -> Result[T, LoadError] {
     match answer.move() {
         Ok(value) => Ok(value.move()),
-        Err(cause) => Err(LoadError.Io(path: String.from(heap, path), cause:)),
+        Err(cause) => fail LoadError.Io(path: String.from(heap, path), cause:),
     }
 }

@@ -70,21 +70,21 @@ pub fn start(command: &Command, streams: Option[Array[i32, 3]]) -> Result[Starte
         Err(why) => {
             kill(i64.from(process)).drop()
             wait(i64.from(process)).drop()
-            Err(why)
+            fail why
         },
     }
 }
 
 /// What a call gave that gives its error's number, or 0.
 fn done(code: i32) -> Result[(), IoError] {
-    if code == 0 { Ok(()) } else { Err(posix.error(code)) }
+    if code == 0 { Ok(()) } else { fail posix.error(code) }
 }
 
 /// A queue that is readable once a child has ended.
 fn end_of(process: i32) -> Result[i32, IoError] {
     let queue = unsafe { c.kqueue() }
     if queue < 0 {
-        return Err(macos.error())
+        fail macos.error()
     }
     if add(queue, kevent(u64.from(process), EVFILT_PROC, NOTE_EXIT)).is_ok() {
         return Ok(queue)
@@ -97,7 +97,7 @@ fn end_of(process: i32) -> Result[i32, IoError] {
     }
     let why = macos.error()
     macos.close(queue)
-    Err(why)
+    fail why
 }
 
 comptime EVFILT_PROC = 0xfffb_u64
@@ -120,7 +120,7 @@ fn add(queue: i32, event: Array[u64, 4]) -> Result[(), IoError] {
 fn current_folder() -> Result[Buffer, IoError] {
     mut path = new_buffer()
     if unsafe { c.getcwd(path.as_mut_slice().as_mut_ptr(), SIZE) } == 0 {
-        return Err(macos.error())
+        fail macos.error()
     }
     Ok(path.move())
 }
@@ -137,7 +137,7 @@ pub fn new_pipe() -> Result[Pipe, IoError] {
         Ok(to) => Ok(Pipe(from: ends[0], to:)),
         Err(why) => {
             macos.close(ends[0])
-            Err(why)
+            fail why
         },
     }
 }
@@ -162,7 +162,7 @@ pub fn wait_ready(child: &ChildFiles, ns: Option[i64]) -> Result[Ready, IoError]
         None => -1_i64,
     }
     if unsafe { c.poll(asked.as_mut_slice().as_mut_ptr(), 3, i32.from(ms)) } < 0 {
-        return Err(macos.error())
+        fail macos.error()
     }
     Ok(posix.ready(&asked))
 }
@@ -177,7 +177,7 @@ pub fn unread(pipe: i32) -> Result[usize, IoError] {
 pub fn wait(process: i64) -> Result[Ended, IoError] {
     mut status = 0_i32
     if unsafe { c.waitpid(i32.from(process), &mut status, 0) } < 0 {
-        return Err(macos.error())
+        fail macos.error()
     }
     Ok(posix.ended(status))
 }

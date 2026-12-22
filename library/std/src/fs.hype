@@ -90,7 +90,7 @@ impl Fs for SystemFs {
             }
         })?
         if !is_text {
-            return Err(IoError.NotUtf8)
+            fail IoError.NotUtf8
         }
         // Each system has an order of its own.
         names.as_mut_slice().sort()
@@ -110,7 +110,7 @@ impl Fs for SystemFs {
         system.real_path(path, |path| real = text_of(heap, path))?
         match real.move() {
             Some(real) => Ok(real.move()),
-            None => Err(IoError.NotUtf8),
+            None => fail IoError.NotUtf8,
         }
     }
 }

@@ -164,11 +164,11 @@ pub fn expression(f: &mut Formatter, id: NodeId, place: Place) -> Option[Mark] {
             f.space()
             return assigned(f, TokenKind.KwElse, otherwise)
         },
-        .Catch(value: given, handler:, ..) => {
+        .Catch(value: given, name:, handler:) => {
             value(f, given)
             f.space()
             f.word(TokenKind.KwCatch)
-            f.word(TokenKind.Ident)
+            f.word(if name.is_some() { TokenKind.Ident } else { TokenKind.Underscore })
             return Some(block(f, handler, Place.Value))
         },
         .Try(..) | .Call(..) | .Bracket(..) | .Field(..) => postfix(f, id),
@@ -545,7 +545,7 @@ fn postfix(f: &mut Formatter, id: NodeId) {
                 tail = None
             },
             .Field(..) => {
-                if first_dot.is_some() && first_dot.unwrap_or(0) <= at {
+                if first_dot is Some(dot) && dot <= at {
                     f.line(false)
                 }
                 f.take(TokenKind.Dot)

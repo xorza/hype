@@ -16,18 +16,39 @@ src/main.hype:39:22: error: `?` on a `Result` returns its error, and this functi
 src/main.hype:40:5: error: `fail` returns an error, and this function returns no `Result`
     fail Error.Empty
     ^^^^
-src/main.hype:45:13: error: `else` drops the error, and `File` is must-close: `catch` names it
-    let a = open(id) else 0_i32
-            ^^^^^^^^^^^^^^^^^^^
-src/main.hype:46:13: error: `catch` takes a `Result`, and this is `Option[i32]`
-    let c = find(id) catch e { 0_i32 }
+src/main.hype:46:13: error: `else` takes an `Option`, and this is `Result[i32, ParseError]`, which `catch _ { ... }` takes
+    let a = parse(id) else 0_i32
+            ^^^^^^^^^
+src/main.hype:47:13: error: `else` takes an `Option`, and this is `u32`
+    let b = id else 0
+            ^^
+src/main.hype:48:13: error: `catch` takes a `Result`, and this is `Option[i32]`, which `else` takes
+    let c = find(id) catch _ { 0_i32 }
             ^^^^^^^^
-src/main.hype:51:5: error: expected `Option[i32]`, found `bool`
+src/main.hype:49:13: error: `catch` takes a `Result`, and this is `u32`
+    let d = id catch e { 0 }
+            ^^
+src/main.hype:50:13: error: `catch _` drops the error, and `File` is must-close: `catch e` names it
+    let e = open(id) catch _ { 0_i32 }
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:56:25: error: an error is returned by `fail`, as `fail e` in place of `Err(e)`
+    if id == 0 { return Err(id) }
+                        ^^^^^^^
+src/main.hype:59:14: error: an error is returned by `fail`, as `fail e` in place of `Err(e)`
+        1 => Err(id),
+             ^^^^^^^
+src/main.hype:60:16: error: an error is returned by `fail`, as `fail e` in place of `Err(e)`
+        2 => { Err(id) },
+               ^^^^^^^
+src/main.hype:61:14: error: an error is returned by `fail`, as `fail e` in place of `Err(e)`
+        3 => Result.Err(id),
+             ^^^^^^^^^^^^^^
+src/main.hype:71:5: error: expected `Option[i32]`, found `bool`
     true
     ^^^^
-src/main.hype:56:14: error: `ParseError` is not copyable, and is taken out only of a value given with `.move()`
+src/main.hype:76:14: error: `ParseError` is not copyable, and is taken out only of a value given with `.move()`
     let x = p?
              ^
-src/main.hype:62:13: error: `e` is must-close, and is neither closed nor passed on here
+src/main.hype:82:13: error: `e` is must-close, and is neither closed nor passed on here
     let a = open(id) catch e { 0_i32 }
             ^^^^^^^^^^^^^^^^^^^^^^^^^^

@@ -12,15 +12,15 @@ use std.sync.Mutex
 
 fn greet(name: &Str)
         uses impl Out {
-    Out.write("hello, ") else ()
-    Out.write(name) else ()
-    Out.write("") else ()
-    Out.write("\n") else ()
+    Out.write("hello, ") catch _ { }
+    Out.write(name) catch _ { }
+    Out.write("") catch _ { }
+    Out.write("\n") catch _ { }
 }
 
 fn warn()
         uses dyn Out {
-    Out.write_error("careful\n") else ()
+    Out.write_error("careful\n") catch _ { }
 }
 
 struct Buffer { text: &Mutex[String] }
@@ -49,6 +49,6 @@ fn main(heap: Heap)
         greet("buffer")
         warn()
     }
-    Out.write("caught: ") else ()
-    text.lock(|t| Out.write(t.as_str()) else ())
+    Out.write("caught: ") catch _ { }
+    text.lock(|t| Out.write(t.as_str()) catch _ { })
 }

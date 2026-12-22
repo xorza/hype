@@ -138,7 +138,7 @@ pub fn function_value(
         !closures_allowed(checker)) {
         return checker.unsupported(node)
     }
-    let signature = signature(&mut checker.names, def) else { return checker.error_expr(node) }
+    let signature = signature(&mut checker.names, def) catch _ { return checker.error_expr(node) }
     if signature.safety == Safety.Unsafe {
         let at = checker.names.at(node)
         checker.names.error(SemaError.UnsafeFnValue(at)).drop()
@@ -584,7 +584,7 @@ pub fn call_fn(
             },
             _ => { },
         }
-        let arg = checker.argument(arg, Expect.Ty(param.unwrap_or(checker.error)))
+        let arg = checker.argument(arg, Expect.Ty(param else checker.error))
         checker.stack.push(arg)
     }
     for nth in count..checker.names.program.ty_lists.get(fn_ty.params).len() {

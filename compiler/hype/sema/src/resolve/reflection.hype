@@ -152,7 +152,7 @@ fn read_of(resolver: &mut Resolver, of: Reflected, name: TokenId) -> Result[Refl
     }
     match found {
         Some(found) => Ok(found),
-        None => Err(resolver.error(SemaError.NoReflection(what:, at:))),
+        None => fail resolver.error(SemaError.NoReflection(what:, at:)),
     }
 }
 

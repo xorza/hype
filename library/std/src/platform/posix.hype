@@ -56,18 +56,18 @@ pub fn program_path(
         return Ok(zero_ended(program))
     }
     if program.is_empty() {
-        return Err(IoError.NotFound)
+        fail IoError.NotFound
     }
     mut path = current_folder()?
     let len = text_in(&path, 0).len()
     let text = path.as_mut_slice()
     // A folder outside this program's root has no path from there.
     if text[0] != 0x2f {
-        return Err(IoError.NotFound)
+        fail IoError.NotFound
     }
     // A `/` before the program, and a zero after it.
     if len + program.len() + 2 > SIZE {
-        return Err(IoError.InvalidPath)
+        fail IoError.InvalidPath
     }
     text[len] = 0x2f
     let bytes = program.as_bytes()

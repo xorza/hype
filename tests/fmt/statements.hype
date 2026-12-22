@@ -30,6 +30,7 @@ fn more() -> i32 {
         return None
     }
     let z = read() catch error { fail Wrapped(cause: error) }
+    let v = read() catch  _  {0}
     let w = { let q = 1
         q }
     unsafe { p.write(x) }

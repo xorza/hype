@@ -41,7 +41,7 @@ impl Session {
 
     fn manifest(self: &Self, package: Id[Package]) -> &Manifest {
         let manifest = self.program.package(package).manifest()
-        manifest else { panic("a program with no error has its manifests") }
+        manifest catch _ { panic("a program with no error has its manifests") }
     }
 
     /// Appends every error and warning of the program as it prints, in the program's order, and

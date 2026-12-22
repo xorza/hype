@@ -98,7 +98,7 @@ fn some[T](x: T) -> Option[T] { x }
 fn first[S: Source](s: &S) -> Option[S.Item] { s.first() }
 
 // A value of the result's type returned as it is; the outer `None`, the inner, and an
-// `Option[i32]` wrapped; the outer `Err`, and an `Ok` of the inner type wrapped.
+// `Option[i32]` wrapped; `fail` for the outer error, and an `Ok` of the inner type wrapped.
 fn same(o: Option[i32]) -> Option[i32] { o }
 
 fn nested(n: i32, o: Option[i32]) -> Option[Option[i32]] {
@@ -114,12 +114,12 @@ fn nested(n: i32, o: Option[i32]) -> Option[Option[i32]] {
 }
 
 fn results(n: i32, e: bool) -> Result[Result[i32, bool], bool] {
-    if n == 0 { Err(e) } else { Ok(n) }
+    if n == 0 { fail e } else { Ok(n) }
 }
 
-// `else` after a `Result`, and `is` on a `Result`, with a tuple, and as a value.
+// `catch _`, which drops the error, and `is` on a `Result`, with a tuple, and as a value.
 fn lets(o: Option[(a: i32, b: i32)], r: Result[i32, bool], empty: bool) -> i32 {
-    let parsed = parse(empty) else 0
+    let parsed = parse(empty) catch _ { 0 }
     if o is Some((a:, b:)) { report_n(a + b) }
     let x = if r is Ok(n) { n } else { 0 }
     parsed + x

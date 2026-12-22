@@ -195,7 +195,7 @@ fn entry_instance(
     // One with an error has no body, and is reported.
     if args != NO_ARGS && program.generic_mirs.contains(&def) && !program.mirs.contains(&instance) {
         let made = instantiate(program, instance)
-        made else { panic("its generic body is kept") }
+        made catch _ { panic("its generic body is kept") }
     }
     Some((instance:, result: ends))
 }

@@ -47,7 +47,7 @@ trait Parse {
     fn parse(text: &Str) -> Result[Self, Self.Error]
 }
 @lang(parse_number)
-fn parse_number[T](text: &Str) -> Result[T, ParseError] { Err(ParseError.Empty) }
+fn parse_number[T](text: &Str) -> Result[T, ParseError] { fail ParseError.Empty }
 
 struct Vec2 { x: f32, y: f32 }
 

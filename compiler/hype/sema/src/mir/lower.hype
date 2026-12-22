@@ -1058,7 +1058,7 @@ impl Lowerer {
                 let mark = self.live.len()
                 let join = self.block()
                 let else_block = otherwise.is_some().then(|| self.block())
-                self.condition(heap, cond, mark, else_block.unwrap_or(join))
+                self.condition(heap, cond, mark, else_block else join)
                 // With no `else` the block gives no value.
                 self.lower(heap, then, if otherwise.is_some() { dest } else { Dest.Discard })
                 self.exit(mark, node)

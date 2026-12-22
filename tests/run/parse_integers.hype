@@ -68,19 +68,19 @@ fn main()
     assert_eq(parse_digits("1g", 16), Err(ParseError.NotANumber(1)))
 
     assert_eq(COMPUTED, 8080)
-    assert_eq(port("port=80") else 0, 80)
+    assert_eq(port("port=80") catch _ { 0 }, 80)
     print(port("port=x") catch e { fail_text(e.move()) })
     // A number's error through a bound is the one its type has.
     assert_eq(either[u8]("255"), Ok(255_u8))
     assert_eq(either[u8]("256"), Err(ParseError.OutOfRange))
-    assert_eq(either[Side]("left") else Side.Right, Side.Left)
+    assert_eq(either[Side]("left") catch _ { Side.Right }, Side.Left)
     match either[Side]("up") {
         Ok(_) => print("a side"),
         Err(NoSide) => print("no side"),
     }
 }
 
-comptime COMPUTED = u16.parse("8080") else 0
+comptime COMPUTED = u16.parse("8080") catch _ { 0 }
 
 fn port(line: &Str) -> Result[u16, Wrong] {
     let (before:, after:) = line.split_once('=') else { fail Wrong.NoValue }

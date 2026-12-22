@@ -187,7 +187,7 @@ impl Processes for SystemProcesses {
             Ok(error) => error.move(),
             Err(why) => {
                 system.close(output.from)
-                return Err(why)
+                fail why
             },
         }
         defer system.close(error.to)
@@ -196,7 +196,7 @@ impl Processes for SystemProcesses {
             Err(why) => {
                 system.close(output.from)
                 system.close(error.from)
-                Err(why)
+                fail why
             },
         }
     }

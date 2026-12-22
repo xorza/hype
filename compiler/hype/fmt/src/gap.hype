@@ -42,7 +42,7 @@ impl Gap {
                 '\n' => { self.line_ends += 1 },
                 '/' => {
                     let line = &text[at..end]
-                    let line = &line[0..line.find('\n').unwrap_or(line.len())]
+                    let line = &line[0..(line.find('\n') else line.len())]
                     let comment_end = at + line.trim_ascii().len()
                     self.comments.push(
                         Comment(at: Span(start: at, end: comment_end), line_ends: self.line_ends),

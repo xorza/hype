@@ -78,7 +78,7 @@ impl[T: AtomicValue] Atomic[T] {
     pub fn compare_swap(self: &Self, expected: T, new: T) -> Result[(), T] {
         let expected = expected.to_word()
         let held = unsafe { atomic_compare_swap(self.at(), expected, new.to_word()) }
-        if held == expected { Ok(()) } else { Err(T.from_word(held)) }
+        if held == expected { Ok(()) } else { fail T.from_word(held) }
     }
 
     fn at(self: &Self) -> *mut u64 {

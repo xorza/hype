@@ -483,7 +483,12 @@ module.exports = grammar({
     catch: ($) =>
       prec.right(
         POWER.ELSE,
-        seq(field("value", $._handled), "catch", field("name", $.name), field("handler", $.block)),
+        seq(
+          field("value", $._handled),
+          "catch",
+          choice(field("name", $.name), "_"),
+          field("handler", $.block),
+        ),
       ),
 
     binary: ($) =>

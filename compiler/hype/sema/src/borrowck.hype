@@ -731,7 +731,7 @@ impl Borrowck {
                 self.know_source(ResultSource.Inner(0), region, &mut known)
                 continue
             }
-            let from = self.hidden_sources(nth).unwrap_or(self.signature.result_from)
+            let from = self.hidden_sources(nth) else self.signature.result_from
             for source in program.result_sources.get(from) {
                 self.know_source(*source, region, &mut known)
             }

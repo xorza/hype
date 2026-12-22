@@ -85,10 +85,10 @@ fn main(heap: Heap) -> Result[(), IoError]
 
     let real = Fs.real_path(heap, "folders/b/../a/./")?
     print(path.is_absolute(real.as_str()))
-    print(path.name(real.as_str()).unwrap_or("none"))
+    print(path.name(real.as_str()) else "none")
     print(real == Fs.real_path(heap, "folders/a")?)
     let file = Fs.real_path(heap, "folders/a/z.txt")?
-    print(path.parent(file.as_str()).unwrap_or("none") == real.as_str())
+    print((path.parent(file.as_str()) else "none") == real.as_str())
     match Fs.real_path(heap, "folders/none") {
         Ok(_) => print("there"),
         Err(e) => print(e),

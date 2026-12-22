@@ -638,7 +638,7 @@ fn impl_items(resolver: &mut Resolver, block: Id[ImplBlock], header: TraitRef) {
                     Some(found) => Some(*found),
                     None => None,
                 }
-                (item: *def, of: declared.unwrap_or(*def))
+                (item: *def, of: declared else *def)
             })
         }
     }
