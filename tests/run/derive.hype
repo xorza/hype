@@ -104,6 +104,7 @@ fn main(heap: Heap) uses impl Out {
     print(Player(hp: 0, cache: Cache(), side: 2, name: "side").valid())
     fields[Player]()
     fields[Kept[Player]]()
+    fields[Kept[Tower]]()
     fields[(a: i32)]()
 }
 //- markers

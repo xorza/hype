@@ -2050,8 +2050,7 @@ The batches follow what each stands on, and three things come before their first
 - **A batch that held two things is two**, a letter each, so every commit ends at a command
   that does something new and the numbers other sections name stay.
 
-## Batch 16: Reflection
-
+No item is left.
 
 ## Changed
 

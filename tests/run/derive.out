@@ -19,6 +19,9 @@ name false false false false
 Kept[Player] has no label
 hp false false false true
 name false false false true
+Kept[Tower] has no label
+level false false false true
+pos false false false true
 (a: i32) has no label
 a false false false false
 --- status 0
