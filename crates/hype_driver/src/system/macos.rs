@@ -6,6 +6,7 @@ use std::path::Path;
 use hype_sema::{Arity, ExternArg, ExternResult, Machine, Program, Value};
 use hype_syntax::{BitWidth, IntType, Signedness};
 
+use crate::host;
 use crate::system::open_flags::OpenFlags;
 use crate::system::{System, Unanswered};
 
@@ -66,7 +67,7 @@ impl<W: Write> System<'_, W> {
                 self.readdir(machine, Self::number(folder)?, entry, found)
             }
             ("realpath", &[path, into]) => Self::path(machine, path).and_then(|path| {
-                let mut real = Self::real_path(&path)?;
+                let mut real = host::path_to_posix(&Self::real_path(&path)?).into_bytes();
                 real.push(0);
                 machine.fill(Self::pointer(into)?, &real)?;
                 // Where it was put, of which a program asks no more than whether it is null.

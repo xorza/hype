@@ -1,7 +1,15 @@
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::os::unix::fs::OpenOptionsExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+
+pub(super) fn path_from_posix(path: &str) -> PathBuf {
+    PathBuf::from(path)
+}
+
+pub(super) fn path_to_posix(path: &str) -> String {
+    path.to_owned()
+}
 
 /// Everyone may run it, less what the user's mask takes away.
 pub(super) fn make_program(options: &mut OpenOptions) {

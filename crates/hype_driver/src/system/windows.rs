@@ -230,7 +230,6 @@ impl<W: Write> System<'_, W> {
             }
             ("GetFinalPathNameByHandleW", &[file, into, len, _]) => {
                 let real = Self::real_path(self.asked_path(Self::number(file)?)?)?;
-                let real = String::from_utf8(real).map_err(|_| Errno::Invalid)?;
                 let units: Vec<u16> = real.encode_utf16().chain([0]).collect();
                 let count = u64::try_from(units.len()).expect("a `usize` is 64 bits at most");
                 // How long it is, with its end where it does not fit.

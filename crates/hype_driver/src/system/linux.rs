@@ -7,6 +7,7 @@ use hype_sema::{ExternArg, ExternResult, Machine, Value};
 use hype_syntax::IntType;
 use hype_target::Arch;
 
+use crate::host;
 use crate::system::open_flags::OpenFlags;
 use crate::system::{Errno, System, Unanswered};
 
@@ -140,7 +141,8 @@ impl<W: Write> System<'_, W> {
         let number = number
             .and_then(|it| it.parse().ok())
             .ok_or(Errno::Invalid)?;
-        let mut real = Self::real_path(self.asked_path(number)?)?;
+        let real = Self::real_path(self.asked_path(number)?)?;
+        let mut real = host::path_to_posix(&real).into_bytes();
         real.truncate(usize::try_from(len).unwrap_or(usize::MAX));
         machine.fill(Self::pointer(into)?, &real)?;
         Ok(u64::try_from(real.len()).expect("a `usize` is 64 bits at most"))

@@ -12,6 +12,7 @@ use hype_sema::{
 use hype_target::Os;
 
 use crate::error::InterpretError;
+use crate::host;
 use crate::system::windows::Windows;
 
 mod linux;
@@ -206,11 +207,11 @@ impl<'w, W: Write> System<'w, W> {
         }
     }
 
-    /// The path a call is lent.
+    /// The path a call of Linux's or of macOS's is lent.
     fn path(machine: &Machine, at: ExternArg) -> Result<PathBuf, Unanswered> {
         let path = machine.lent_text(Self::pointer(at)?)?;
         let path = str::from_utf8(path).map_err(|_| Errno::Invalid)?;
-        Ok(PathBuf::from(path))
+        Ok(host::path_from_posix(path))
     }
 
     fn open(&mut self, path: &Path, options: &OpenOptions) -> Result<u64, Errno> {
@@ -264,13 +265,16 @@ impl<'w, W: Write> System<'w, W> {
         Self::at_path(path, fs::remove_file(path)).map(|()| 0)
     }
 
-    /// The bytes of the path from the root of what is at `path`.
-    fn real_path(path: &Path) -> Result<Vec<u8>, Errno> {
+    /// The path from the root of what is at `path`, as this machine writes it.
+    fn real_path(path: &Path) -> Result<String, Errno> {
         let real = Self::at_path(path, fs::canonicalize(path))?;
-        let real = real.into_os_string().into_encoded_bytes();
+        let real = real
+            .into_os_string()
+            .into_string()
+            .map_err(|_| Errno::Invalid)?;
         // Windows writes a drive's path this way, which no other system does.
-        Ok(match real.strip_prefix(br"\\?\") {
-            Some(rest) => rest.to_vec(),
+        Ok(match real.strip_prefix(r"\\?\") {
+            Some(rest) => rest.to_owned(),
             None => real,
         })
     }
