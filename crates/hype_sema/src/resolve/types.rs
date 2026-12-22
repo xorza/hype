@@ -115,7 +115,10 @@ impl Resolver<'_> {
                     && Builtin::from_name(self.token_text(token)) == Some(Builtin::SelfType)
                 {
                     return match (owner, written) {
-                        (Ok(of), None) => self.self_of_ty(of),
+                        (Ok(of), None) => {
+                            let ty = self.self_of_ty(of);
+                            self.stands(ty, behind, node)
+                        }
                         (Ok(_), Some(_)) => self.not_generic(node),
                         (Err(Reported(())), _) => self.intern(TyKind::Error),
                     };
@@ -126,7 +129,7 @@ impl Resolver<'_> {
                 if written.is_some() {
                     return self.not_generic(node);
                 }
-                let of = self.ty(inner, visibility);
+                let of = self.ty_behind(inner, visibility, Behind::Mark);
                 return self.assoc_ty(of, name, node);
             }
             Node::Field { base, name } => self.module_at(base).and_then(|module| {

@@ -21,9 +21,9 @@ use crate::program::reported::Reported;
 use crate::program::signature::{ImplResult, ResultSource};
 use crate::program::solve::Unmet;
 use crate::program::trait_ref::{Bound, TraitRef};
-use crate::program::ty::{Arg, ArgsId, AssocTy, Closing, ClosureTy, DynTy, FnTy, TyId, TyKind};
+use crate::program::ty::{Arg, ArgsId, AssocTy, Closing, ClosureTy, DynTy, FnTy, Marks, Sizing, TyId, TyKind};
 use crate::resolve::collect::derive_list;
-use crate::resolve::{Named, Resolver, SelfOf, Wanted};
+use crate::resolve::{Behind, Named, Resolver, SelfOf, Wanted};
 use crate::value::Value;
 
 impl Resolver<'_> {
@@ -152,7 +152,7 @@ impl Resolver<'_> {
                 unreachable!("a written block's node is its `impl`");
             };
             let implemented = implemented.expect("an impl of a trait names it");
-            let self_ty = self.ty(ty, Visibility::Private);
+            let self_ty = self.ty_behind(ty, Visibility::Private, Behind::Mark);
             if self.program.types[self_ty] == TyKind::Error {
                 Err(Reported(()))
             } else {
@@ -609,6 +609,7 @@ impl Resolver<'_> {
                     self.unmet(unmet, at, Some(bound_at));
                 }
             }
+            self.unsized_impl(block, header);
             // `Copy` refuses a must-close type itself, and `Destroy` one with no destructor.
             let lang = self.program.lang.item_of(header.def);
             match lang {
@@ -817,18 +818,34 @@ impl Resolver<'_> {
             .collect()
     }
 
-    /// Holds an impl to what a must-close type is: one for a must-close type is of a trait
-    /// marked `@must_close`, and no associated type it states is one, as a body generic over
-    /// the trait could drop it.
-    fn must_close_impl(&mut self, block: ImplId, header: TraitRef) {
-        let self_ty = self.program.self_arg(header);
-        let first = self.program.generics[header.def].start;
+    /// What a trait's markers say of its `Self`.
+    fn self_marks(&self, def: DefId) -> Marks {
+        let first = self.program.generics[def].start;
         let GenericKind::Ty { marks, .. } =
             self.program.generic_params[index::to_usize(first)].kind
         else {
             unreachable!("a trait's first parameter is its type, `Self`");
         };
-        if marks.closing == Closing::Dropped && self.program.is_must_close(self_ty) {
+        marks
+    }
+
+    /// Holds an impl for a type of no size of its own to be of a trait marked `@unsized`, as
+    /// a default body of another may hold a `Self`.
+    fn unsized_impl(&mut self, block: ImplId, header: TraitRef) {
+        let ty = self.program.self_arg(header);
+        if self.self_marks(header.def).sizing == Sizing::Sized && self.program.is_unsized(ty) {
+            let at = self.header_at(block);
+            let trait_at = self.program.def_location(header.def);
+            self.error(SemaError::ImplUnsized { ty, at, trait_at });
+        }
+    }
+
+    /// Holds an impl to what a must-close type is: one for a must-close type is of a trait
+    /// marked `@must_close`, and no associated type it states is one, as a body generic over
+    /// the trait could drop it.
+    fn must_close_impl(&mut self, block: ImplId, header: TraitRef) {
+        let self_ty = self.program.self_arg(header);
+        if self.self_marks(header.def).closing == Closing::Dropped && self.program.is_must_close(self_ty) {
             let at = self.header_at(block);
             let trait_at = self.program.def_location(header.def);
             self.error(SemaError::ImplMustClose {

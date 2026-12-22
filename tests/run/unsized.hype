@@ -16,6 +16,33 @@ fn tell(x: &Str) { unsafe { debug_str(x) } }
 
 fn same[@unsized T](x: &T) -> &T { x }
 
+// A trait marked `@unsized` has impls for them.
+@unsized
+trait Length {
+    fn length(self: &Self) -> i64
+
+    fn twice(self: &Self) -> i64 { self.length() * 2 }
+}
+
+impl Length for Str { fn length(self: &Self) -> i64 { i64.from(self.len()) } }
+
+impl[T] Length for [T] { fn length(self: &Self) -> i64 { i64.from(self.len()) * 100 } }
+
+impl[@unsized T: Length] Length for &T { fn length(self: &Self) -> i64 { (*self).length() + 1 } }
+
+fn twice[T: Length](x: T) -> i64 { x.twice() }
+
+// 5, 200; 5 + 1, 5 + 2 and 200 + 1 twice each; and 5 + 1 through a table.
+fn lengths(text: &Str, bytes: &[u8]) {
+    say(text.length())
+    say(bytes.length())
+    say(twice(text))
+    say(twice(&text))
+    say(twice(bytes))
+    let erased: &dyn Length = &text
+    say(erased.length())
+}
+
 struct Kept[@unsized T] { at: &T, tag: i64 }
 
 fn total(xs: &[i64]) -> i64 {
@@ -25,6 +52,7 @@ fn total(xs: &[i64]) -> i64 {
 }
 
 fn main() {
+    lengths("hello", &[1_u8, 2])
     let text = "héllo"
     say(i64.from(text.len()))
     say(i64.from(text.as_bytes()[1]))

@@ -144,6 +144,17 @@ impl Right for Coin {
 
 fn ambiguous(c: Coin) { c.go() }
 
+trait HasSize { fn make(self: &Self) { } }
+
+impl HasSize for Str { }
+
+@unsized
+trait Unsized { fn take(self: Self) -> i64 }
+
+impl Unsized for Str { fn take(self: Self) -> i64 { 1 } }
+
+impl[T] Copy for [T] { }
+
 // `ops`'s `Mul[T]` for any `T` in `Vec2`'s module names no type of it first.
 //- ops
 pub trait Mul[Rhs] {

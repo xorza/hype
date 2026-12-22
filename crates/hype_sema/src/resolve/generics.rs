@@ -268,8 +268,9 @@ impl Resolver<'_> {
     }
 
     /// What a trait's markers say of its `Self`: a trait marked `@must_close` is implemented
-    /// for a must-close type, and its default bodies never drop `Self`. Its `@lang` is read
-    /// where items are declared.
+    /// for a must-close type, and its default bodies never drop `Self`; one marked `@unsized`
+    /// for a type of no size of its own, and they hold no `Self`. Its `@lang` is read where
+    /// items are declared.
     fn trait_markers(&mut self, attributes: NodeList) -> Marks {
         let mut marks = Marks::NONE;
         for nth in 0..attributes.len() {
@@ -279,6 +280,8 @@ impl Resolver<'_> {
             }
             if self.is_marker(attribute, "must_close") {
                 marks.closing = Closing::MustClose;
+            } else if self.is_marker(attribute, "unsized") {
+                marks.sizing = Sizing::Unsized;
             } else {
                 self.unsupported(attribute);
             }

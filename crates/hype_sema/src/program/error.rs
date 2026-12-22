@@ -115,6 +115,13 @@ pub(crate) enum SemaError {
         at: Location,
         trait_at: Location,
     },
+    /// An impl for a type of no size of its own, `ty`, of a trait not marked `@unsized`, whose
+    /// default bodies may hold one. `at` is the trait written.
+    ImplUnsized {
+        ty: TyId,
+        at: Location,
+        trait_at: Location,
+    },
     /// An associated type an impl states as a must-close type, `ty`, which a body generic
     /// over the trait may drop. `at` is its name.
     AssocMustClose {
@@ -1432,6 +1439,16 @@ impl SemaError {
                 let message = format!(
                     "{} is must-close, and `{}` takes none: a trait that does is marked \
                      `@must_close`",
+                    program.ty_phrase(ty),
+                    text(at)
+                );
+                (message, at)
+            }
+            Self::ImplUnsized { ty, at, trait_at } => {
+                notes = note("the trait is declared here", trait_at);
+                let message = format!(
+                    "{} has no size of its own, and `{}` takes no such type: a trait that does \
+                     is marked `@unsized`",
                     program.ty_phrase(ty),
                     text(at)
                 );
