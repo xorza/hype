@@ -34,3 +34,9 @@ src/main.hype:21:13: error: `Open.Not` has no fields, and is written with no `()
 src/main.hype:22:44: error: `Open.Has` has no field `x`
     let d = Open.Has(hidden: Hidden(x: 1), x: 1)
                                            ^
+src/main.hype:27:1: error: the compiler has no marker `@must_close(1)` here, and one of the program's own is a struct, named with a capital
+@must_close(1)
+^^^^^^^^^^^^^^
+src/main.hype:30:1: error: the compiler has no marker `@must_close(1)` here, and one of the program's own is a struct, named with a capital
+@must_close(1)
+^^^^^^^^^^^^^^

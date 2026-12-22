@@ -40,7 +40,8 @@ impl Program {
     /// [`INSTANCE_DEPTH_MAX`](Self::INSTANCE_DEPTH_MAX) deep inside others, or past the
     /// limit of them, is reported, and is not made. A function whose body is being checked
     /// is in a circle with the comptime value that runs it, which is reported. Where an
-    /// instance reached has no body, as its function has an error, the result is that.
+    /// instance reached has no body, as its function has an error, or holds a value of a type
+    /// that has one, the result is that.
     pub(crate) fn reach_instances(
         &mut self,
         mut queue: Vec<(InstanceId, u32)>,
@@ -59,6 +60,11 @@ impl Program {
             tables.clear();
             reaches.clear();
             let mir = self.mirs.get(&caller).expect("walked as it has a body");
+            // One of a type that holds an error, which the body itself has not.
+            if mir.locals.iter().any(|it| self.layout(it.ty).is_none()) {
+                reached = Err(Reported(()));
+                continue;
+            }
             for block in mir.blocks.ids() {
                 let node = mir.blocks[block].node;
                 if let Terminator::Call { callee, .. } = mir.blocks[block].terminator {

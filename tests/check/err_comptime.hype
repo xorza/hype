@@ -52,3 +52,19 @@ fn lengths() {
 comptime DEEP = forever(1)
 
 fn forever(n: i32) -> i32 { forever(n) }
+
+// A type with an error in it has no layout, so what holds a value of it does not run.
+@must_close(1)
+struct Unread { x: i32 }
+
+enum Holds { One { unread: Unread }, Two }
+
+comptime HELD = held(3)
+
+fn held(count: i32) -> i32 {
+    let holds = Holds.Two
+    match holds {
+        Holds.One(unread: _) => 1,
+        Holds.Two => count,
+    }
+}

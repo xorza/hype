@@ -82,3 +82,6 @@ comptime DEEP = forever(1)
 src/main.hype:50:29: note: called here
 fn forever(n: i32) -> i32 { forever(n) }
                             ^^^^^^^^^^
+src/main.hype:53:1: error: the compiler has no marker `@must_close(1)` here, and one of the program's own is a struct, named with a capital
+@must_close(1)
+^^^^^^^^^^^^^^
