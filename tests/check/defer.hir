@@ -1,7 +1,7 @@
 main.say(x: i64) -> ()
   Block: ()
     value: Block: ()
-      value: Call debug_i64: ()
+      value: Call tell: ()
         Binding x: i64
 main.ends(n: i64) -> i64
   Block: i64

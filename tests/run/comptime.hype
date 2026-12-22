@@ -1,11 +1,11 @@
 //- package
 name = "corpus.comptime"
-unsafe = true
+dependencies = (std: (path: "../library/std"))
 //- main
-unsafe extern fn debug_i64(x: i64)
-unsafe extern fn debug_str(s: &Str)
+use std.out.Out
+use std.out.print
 
-fn say(x: i64) { unsafe { debug_i64(x) } }
+fn say(x: i64) uses impl Out { print(x) }
 
 comptime COUNT = 5_usize
 // The squares of 0 to 4, computed as the program is compiled and read as it runs.
@@ -38,7 +38,7 @@ fn sum(xs: &[i64]) -> i64 {
     total
 }
 
-fn main() {
+fn main() uses impl Out {
     mut i = 0_usize
     while i < COUNT {
         say(SQUARES[i])
@@ -47,7 +47,7 @@ fn main() {
     say(TOTAL)
     let origin = ORIGIN
     say(origin.x * 10 + origin.y)
-    unsafe { debug_str(NAME) }
+    print(NAME)
     comptime HALF = COUNT / 2
     comptime THIRD = SQUARES[HALF + 1]
     say(SQUARES[HALF] * 100 + THIRD)

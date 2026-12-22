@@ -1,8 +1,9 @@
 //- package
 name = "corpus.panic_slice"
-unsafe = true
+dependencies = (std: (path: "../library/std"))
 //- main
-unsafe extern fn debug_i64(x: i64)
+use std.out.Out
+use std.out.print
 
 fn total(xs: &[i64], count: usize) -> i64 {
     mut sum = 0_i64
@@ -15,11 +16,11 @@ fn total(xs: &[i64], count: usize) -> i64 {
 }
 
 // Up to the length is a slice, and one past it is not.
-fn main() {
+fn main() uses impl Out {
     let xs = [1_i64, 2, 3]
     mut end = 3_usize
     loop {
-        unsafe { debug_i64(total(&xs[1..end], end - 1)) }
+        print(total(&xs[1..end], end - 1))
         end += 1
     }
 }

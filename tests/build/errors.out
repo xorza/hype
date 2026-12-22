@@ -1,5 +1,5 @@
 --- stderr
-errors/src/main.hype:5:19: error: expected `bool`, found `i64`
+errors/src/main.hype:2:19: error: expected `bool`, found `i64`
     let x: bool = 5_i64
                   ^^^^^
 --- status 1

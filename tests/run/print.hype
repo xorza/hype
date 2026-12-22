@@ -1,0 +1,65 @@
+//- package
+name = "corpus.print"
+unsafe = true
+dependencies = (std: (path: "../library/std"))
+//- main
+// `print`, `String.from` and `append` of a value of its own text and of a text with values in
+// it, and how much of a long one is written at once.
+use std.alloc.Heap
+use std.io_error.IoError
+use std.out.Out
+use std.out.print
+use std.string.String
+
+struct Written { count: *mut usize, longest: *mut usize }
+
+impl Out for Written {
+    fn write(self: &Self, text: &Str) -> Result[(), IoError] {
+        unsafe {
+            *self.count += 1
+            if text.len() > *self.longest { *self.longest = text.len() }
+        }
+        Ok(())
+    }
+
+    fn write_error(self: &Self, text: &Str) -> Result[(), IoError] { Ok(()) }
+}
+
+// Prints the number of writes that print `text`, and the bytes of the longest.
+fn writes(text: &Str) uses impl Out {
+    mut count = 0_usize
+    mut longest = 0_usize
+    with Out = Written(count: &mut count, longest: &mut longest) { print(text) }
+    print("${count} of ${longest} at most")
+}
+
+fn main(heap: Heap) uses impl Out {
+    print(true)
+    print('é')
+    print(-5_i8)
+    print(0.1_f64)
+    print("a text")
+    let name = "Ann"
+    print("${name}: ${7_u8}")
+
+    mut line = String.from(heap, 12_i64)
+    line.append('é')
+    line.append("; ${name}")
+    line.append(false)
+    print(line.as_str())
+    print(line.len())
+    print(String.from(heap, "").is_empty())
+    print(line.move())
+
+    // 511 bytes and the line end fill the buffer, and one more byte is a write of its own.
+    mut long = String.new(heap)
+    for _ in 0..511_usize { long.append('a') }
+    writes(long.as_str())
+    long.append('a')
+    writes(long.as_str())
+    // A piece the buffer has no room for is written as it is, a character never in two.
+    long.append('é')
+    writes(long.as_str())
+    print(long.as_str())
+    print("${long}${long}")
+}

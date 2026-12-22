@@ -1,3 +1,0 @@
---- stderr
-error: the interpreter has no external function `debug_str` of these types
---- status 1

@@ -81,8 +81,6 @@ impl Compiler {
             }
             Item::Panic => self.runtime().panic(),
             Item::PanicText => self.runtime().panic_text(),
-            Item::DebugI64 => self.runtime().debug_i64(),
-            Item::DebugStr => self.runtime().debug_str(),
             Item::Heap(runtime) => {
                 let state = self.symbols.heap_state(program, runtime);
                 let target = self.symbols.function(Item::Instance(runtime));
@@ -115,12 +113,7 @@ impl Compiler {
         let finished = self.asm.finish();
         finished.map_err(|TooLarge| match item {
             Item::Instance(instance) => CodegenError::FunctionTooLarge { instance },
-            Item::Start
-            | Item::Panic
-            | Item::PanicText
-            | Item::DebugI64
-            | Item::DebugStr
-            | Item::Heap(_) => {
+            Item::Start | Item::Panic | Item::PanicText | Item::Heap(_) => {
                 unreachable!("the runtime is a few instructions")
             }
         })?;

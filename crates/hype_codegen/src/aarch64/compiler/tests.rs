@@ -38,8 +38,6 @@ fn written_on(source: &str, system: System) -> Result<Vec<Written>, CodegenError
             Item::Start => String::from("_start"),
             Item::Panic => String::from("panic"),
             Item::PanicText => unreachable!("no program here calls the library's `panic`"),
-            Item::DebugI64 => String::from("debug_i64"),
-            Item::DebugStr => String::from("debug_str"),
             Item::Heap(runtime) => {
                 format!("heap.{}", program.name(program.instance(runtime).def))
             }
@@ -211,20 +209,20 @@ fn main() {
 fn only_what_main_reaches_is_written() {
     // `unused` calls a function nothing provides, and is not part of the program.
     let functions = written(
-        "unsafe extern fn debug_i64(x: i64)
-unsafe extern fn write(fd: i32, x: i64) -> isize
+        "unsafe extern fn write(fd: i32, x: i64) -> isize
 fn unused() { unsafe { write(1, 2).drop() } }
 fn second() { }
+fn third() { }
 fn first() { second() }
 fn main() {
     first()
-    unsafe { debug_i64(1) }
+    third()
     second()
 }",
     )
     .unwrap();
     let names: Vec<&str> = functions.iter().map(|it| it.name.as_str()).collect();
-    assert_eq!(names, ["_start", "main", "first", "debug_i64", "second"]);
+    assert_eq!(names, ["_start", "main", "first", "third", "second"]);
 }
 
 #[test]
@@ -315,52 +313,6 @@ fn main() {
             Inst::Blr { rn: Reg::X16 },
         ])[..]
     );
-}
-
-#[test]
-fn an_external_function_is_one_the_compiler_provides() {
-    let no_extern = |source: &str| match written(source) {
-        Err(CodegenError::NoExtern { .. }) => true,
-        Ok(_) => false,
-        Err(other) => panic!("{other:?}"),
-    };
-    // By its name, and by its types: an `i64` in, and nothing out.
-    assert!(!no_extern(
-        "unsafe extern fn debug_i64(x: i64)\nfn main() { unsafe { debug_i64(1) } }"
-    ));
-    // Another name is the system library's, of which an executable for Linux links none.
-    assert!(matches!(
-        written("unsafe extern fn debug_u64(x: i64)\nfn main() { unsafe { debug_u64(1) } }"),
-        Err(CodegenError::NoLibrary { .. })
-    ));
-    assert!(no_extern(
-        "unsafe extern fn debug_i64(x: u64)\nfn main() { unsafe { debug_i64(1) } }"
-    ));
-    assert!(no_extern(
-        "unsafe extern fn debug_i64(x: i64, y: i64)\nfn main() { unsafe { debug_i64(1, 2) } }"
-    ));
-    assert!(no_extern(
-        "unsafe extern fn debug_i64(x: i64, ...)\nfn main() { unsafe { debug_i64(1) } }"
-    ));
-    assert!(no_extern(
-        "unsafe extern fn debug_i64(x: i64) -> i64\nfn main() { unsafe { debug_i64(1).drop() } }"
-    ));
-    assert!(no_extern(
-        "unsafe extern fn debug_i64(x: i64) -> Never\nfn main() { unsafe { debug_i64(1) } }"
-    ));
-    // A `&Str` in, and nothing out.
-    assert!(!no_extern(
-        "unsafe extern fn debug_str(s: &Str)\nfn main() { unsafe { debug_str(\"a\") } }"
-    ));
-    assert!(no_extern(
-        "unsafe extern fn debug_str(x: i64)\nfn main() { unsafe { debug_str(1) } }"
-    ));
-    assert!(no_extern(
-        "unsafe extern fn debug_str(s: &Str, t: &Str)\nfn main() { unsafe { debug_str(\"a\", \"b\") } }"
-    ));
-    assert!(no_extern(
-        "unsafe extern fn debug_str(s: &Str) -> i64\nfn main() { unsafe { debug_str(\"a\").drop() } }"
-    ));
 }
 
 #[test]

@@ -13,9 +13,7 @@ unsafe extern fn stops() -> Never
 unsafe extern fn number() -> i64
 unsafe extern fn unknown(a: Missing) -> Missing
 unsafe extern fn lent(r: &i32, w: &mut Pair) -> &i32
-// The one `extern fn` that takes a reference, a `&Str`, by its name, and nothing else of it.
-unsafe extern fn debug_str(s: &Str, w: &mut Str, n: &i64) -> &Str
-unsafe extern fn print(s: &Str)
+unsafe extern fn text(s: &Str, w: &mut Str) -> &Str
 
 // `...` on a function of the program's own; too few arguments for one with it; and past it
 // a narrow number, an `f32`, a struct, a reference and a number with no type.

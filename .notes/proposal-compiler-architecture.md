@@ -2050,12 +2050,6 @@ The batches follow what each stands on, and three things come before their first
 - **A batch that held two things is two**, a letter each, so every commit ends at a command
   that does something new and the numbers other sections name stay.
 
-## Batch 15: Text
-
-- [ ] `print`, `String.from(heap, …)`, `append`. `debug_i64` and `debug_str` are deleted, every
-  `run/` case prints through `std`, and every `extern fn` that is called is
-  `CodegenError::NoExtern` on Linux.
-
 ## Batch 16: Reflection
 
 - [ ] `comptime for`: the loop is unrolled, to a bound on its turns set with this item. Tests:
@@ -2731,12 +2725,11 @@ Taken while the plan was carried out; each stays when its item is deleted.
   runs.
 - **An `extern fn` takes and returns what a register passes**: numbers and `bool`, raw pointers
   when they exist, and nothing or `Never` for a result. `DESIGN.md` states it. The narrower
-  rule, until a struct by value is asked for with the C layout it needs. A `&Str` parameter of
-  one named `debug_str` is let through by that name alone, until batch 15 deletes it.
+  rule, until a struct by value is asked for with the C layout it needs.
 - **`main` takes nothing and returns nothing until batch 14**, an error at its name otherwise:
   nothing can hand it a heap or read its result yet.
 - **A run that the interpreter cannot go on with ends with status 1 and an `error:` line**: its
-  stack full, an external function it has none of, a stream it cannot write to. A panic is the
+  stack full, or an external function it has none of. A panic is the
   program's own end, `path:line:col: panic: message` and 101.
 - **The driver's tests are one binary**, `tests/hype.rs`: the `run/` corpus shares the helpers
   that start `hype` and build a package on disk.
@@ -2762,9 +2755,8 @@ Taken while the plan was carried out; each stays when its item is deleted.
   whole before it is written.
 - **Only the functions `main` reaches are compiled**, from a worklist in the order first named,
   so two builds give the same bytes and an `extern fn` nothing calls is no error.
-- **An executable provides two `extern fn`s, `debug_i64(x: i64)` and `debug_str(s: &Str)`**,
-  by their names and their types, until a library can print; any other that is called is `CodegenError::NoExtern` at
-  `hype build`, as `DESIGN.md` has it for Linux until dynamic linking exists. An integer an
+- **An executable provides no `extern fn`**: one that is called is `CodegenError::NoExtern` at
+  `hype build` for Linux, as `DESIGN.md` has it until dynamic linking exists. An integer an
   external function returns is extended again: AAPCS64 leaves the bits above it unspecified
   (research: Native code).
 - **A frame holds under 16 MiB and a function under 1 MiB of code**, each an error at
@@ -3066,12 +3058,11 @@ Taken while the plan was carried out; each stays when its item is deleted.
 - **Batch 13a, an external function on macOS is an import of the system's library, called by
   Apple's rule**: past the registers each argument takes its own size, aligned to it
   ([Apple: arm64 function calling conventions](https://developer.apple.com/documentation/xcode/writing-arm64-code-for-apple-platforms#Pass-arguments-to-functions-correctly)),
-  where Hype's own functions keep 8 bytes an argument. On Linux one reached is `NoLibrary`;
-  `debug_i64` and `debug_str` of other types stay `NoExtern` on both.
+  where Hype's own functions keep 8 bytes an argument. On Linux one reached is `NoExtern`.
 - **Batch 13a, an argument past `...` is held to its types once the body's are known**, where
   every literal has its type: one checked where it is written would meet a variable a later
   statement settles. A literal past it with no suffix is the error of any literal no place
-  types. `debug_i64` and `debug_str` declared with `...` are not the compiler's.
+  types.
 - **Batch 13a, past `...` each argument takes 8 bytes of the stack**, as Apple's rule
   ["assign[s] the variadic argument to the appropriate number of 8-byte stack
   slots"](https://developer.apple.com/documentation/xcode/writing-arm64-code-for-apple-platforms#Update-code-that-passes-arguments-to-variadic-functions),
@@ -3306,3 +3297,19 @@ Taken while the plan was carried out; each stays when its item is deleted.
 - **Batch 15, the errors of `std` are shown** by a short text in lower case with no full stop, as
   Rust's [`Error`](https://doc.rust-lang.org/std/error/trait.Error.html) asks of one, since it
   follows `error: `.
+- **Batch 15, `print`, `String.from` and `append` take any value that is `Show`**, a text with values
+  in it (`Fmt`) among them, so a number is printed with no text around it: one function where Rust has
+  a macro, as Zig's `print` takes a comptime format. Refused: a parameter of type `Fmt`, to which a
+  plain `&Str` or a number would have to be converted by a rule of the language.
+- **Batch 15, `print` hands on 512 bytes at a time and holds nothing after it returns**: a line is
+  one write, and what was printed is out when the program panics. Rust's
+  [`LineWriter`](https://doc.rust-lang.org/std/io/struct.LineWriter.html) on its standard output
+  gives the same for a line. Refused: a buffer kept between calls, which is global state and would
+  need a flush at every way a program ends.
+- **Batch 15, `print` panics where nothing can be printed**, as Rust's
+  [`println!`](https://doc.rust-lang.org/std/macro.println.html): `Out.write` is there for a program
+  that answers the failure. The interpreter tells the program of a failed write as the system does.
+- **Batch 15, a case whose destructor or allocator prints asks the library's `system` itself**: a
+  destructor declares no effect, and the case shows the order the values end in.
+- **Batch 15, a corpus runs its cases side by side**, a thread for each core, since each case now
+  compiles the library with it: `hype_corpus`'s `side_by_side`, which the mutants' test shares.

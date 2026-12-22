@@ -6,11 +6,8 @@ use hype_target::Target;
 pub enum CodegenError {
     /// No code is generated for the target yet.
     Unsupported(Target),
-    /// A call of an external function the compiler provides, `debug_i64` or `debug_str`,
-    /// declared with other types.
-    NoExtern { callee: DefId },
     /// A call of an external function on Linux, where an executable links no library.
-    NoLibrary { callee: DefId },
+    NoExtern { callee: DefId },
     /// A system call in `caller` on macOS, which is asked through its library.
     NoSyscall { caller: InstanceId },
     /// A call of the heap, `callee`, in a program whose library declares no

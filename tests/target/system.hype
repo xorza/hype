@@ -1,29 +1,30 @@
 //- package
 name = "corpus.system"
-unsafe = true
 dependencies = (std: (path: "../library/std"))
 //- main
-// What it is compiled for, which the branch not taken is not compiled for: `debug_i64`
-// takes no text, and on another system no function of that name is called.
+// What it is compiled for, which the branch not taken is not compiled for: a `bool` is no
+// text.
+use std.out.Out
+use std.out.print
 use std.target.target
 use std.target.Arch
 use std.target.Os
 
-unsafe extern fn debug_str(s: &Str)
+fn tell(text: &Str) uses impl Out { print(text) }
 
-fn main() {
+fn main() uses impl Out {
     comptime if target().os == Os.Macos {
-        unsafe { debug_str("macos") }
+        tell("macos")
     } else {
         comptime if target().os == Os.Linux {
-            unsafe { debug_str("linux") }
+            tell("linux")
         } else {
-            unsafe { debug_str(1) }
+            tell(true)
         }
     }
     comptime if target().arch == Arch.Aarch64 {
-        unsafe { debug_str("aarch64") }
+        tell("aarch64")
     } else {
-        unsafe { debug_str(2) }
+        tell(false)
     }
 }

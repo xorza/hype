@@ -232,9 +232,6 @@ impl Session {
                 report,
                 "error: the interpreter answers no system call {number}"
             ),
-            InterpretError::Output(error) => {
-                writeln!(report, "error: nothing more is printed: {error}")
-            }
         }
         .expect(written);
         ExitCode::FAILURE
@@ -254,10 +251,6 @@ impl Session {
             BuildError::Codegen(CodegenError::Unsupported(target)) => {
                 format!("error: no code is generated for `{target}` yet")
             }
-            BuildError::Codegen(CodegenError::NoExtern { callee }) => format!(
-                "error: an executable has no external function `{}` of these types",
-                self.program.name(*callee)
-            ),
             BuildError::Codegen(CodegenError::NoSyscall { caller }) => format!(
                 "error: `{}` makes a system call, which an executable for macOS asks through \
                  its library",
@@ -268,7 +261,7 @@ impl Session {
                  `runtime_free`, which no package declares",
                 self.program.name(*callee)
             ),
-            BuildError::Codegen(CodegenError::NoLibrary { callee }) => format!(
+            BuildError::Codegen(CodegenError::NoExtern { callee }) => format!(
                 "error: an executable for Linux links no library, so it has no external \
                  function `{}`",
                 self.program.name(*callee)

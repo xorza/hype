@@ -1,12 +1,13 @@
 //- package
 name = "corpus.widths"
-unsafe = true
+dependencies = (std: (path: "../library/std"))
 //- main
-unsafe extern fn debug_i64(x: i64)
+use std.out.Out
+use std.out.print
 
 // Prints `id` where a check holds and `-id` where not.
-fn expect(ok: bool, id: i64) {
-    if ok { unsafe { debug_i64(id) } } else { unsafe { debug_i64(-id) } }
+fn expect(ok: bool, id: i64) uses impl Out {
+    if ok { print(id) } else { print(-id) }
 }
 
 fn add_u1(a: u1, b: u1) -> u1 { a + b }
@@ -45,7 +46,7 @@ fn mul_u64(a: u64, b: u64) -> u64 { a * b }
 fn div_u64(a: u64, b: u64) -> u64 { a / b }
 fn rem_u64(a: u64, b: u64) -> u64 { a % b }
 
-fn sums() {
+fn sums() uses impl Out {
     // Each result is the last or the first value its type has.
     expect(add_u1(0, 1) == 1, 1)
     expect(add_i1(-1, 0) == -1, 2)
@@ -64,7 +65,7 @@ fn sums() {
     expect(sub_u64(18446744073709551615, 18446744073709551615) == 0, 15)
 }
 
-fn products() {
+fn products() uses impl Out {
     expect(mul_u7(127, 1) == 127, 20)
     expect(mul_i8(-64, 2) == -128, 21)
     expect(mul_i8(-127, -1) == 127, 22)
@@ -83,7 +84,7 @@ fn products() {
     expect(mul_u64(0, 18446744073709551615) == 0, 35)
 }
 
-fn quotients() {
+fn quotients() uses impl Out {
     // Towards zero, and the remainder with the sign of the left side.
     expect(div_i8(-7, 2) == -3, 40)
     expect(rem_i8(-7, 2) == -1, 41)
@@ -117,7 +118,7 @@ fn not_i8(a: i8) -> i8 { !a }
 fn not_u64(a: u64) -> u64 { !a }
 fn bits_u8(a: u8, b: u8) -> u8 { (a & b) | (a ^ b) }
 
-fn shifts() {
+fn shifts() uses impl Out {
     // The bits shifted out of a type are dropped, and a signed one keeps its sign.
     expect(shl_u7(127, 6) == 64, 60)
     expect(shr_u7(127, 6) == 1, 61)
@@ -148,7 +149,7 @@ fn at_most_u64(a: u64, b: u64) -> bool { a <= b }
 fn above_u64(a: u64, b: u64) -> bool { a > b }
 fn at_least_i64(a: i64, b: i64) -> bool { a >= b }
 
-fn orders() {
+fn orders() uses impl Out {
     // A number past the middle of an unsigned type is large, and of a signed one negative.
     expect(below_u8(100, 200), 80)
     expect(!below_u8(200, 100), 81)
@@ -164,7 +165,7 @@ fn orders() {
     expect(!(true == false), 91)
 }
 
-fn main() {
+fn main() uses impl Out {
     sums()
     products()
     quotients()

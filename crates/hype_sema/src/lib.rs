@@ -23,7 +23,7 @@ mod value;
 
 pub use crate::hir::Borrow;
 pub use crate::machine::{
-    ExternArg, ExternCall, ExternPointer, ExternResult, ExternText, Machine, Outcome, WrongType,
+    ExternArg, ExternCall, ExternPointer, ExternResult, Machine, Outcome, WrongType,
 };
 pub use crate::mir::{
     Block, BlockId, Callee, Case, CasesId, Local, LocalId, Measure, Mir, Operand, OperandsId,

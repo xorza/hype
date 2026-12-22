@@ -5,17 +5,18 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // An external function reached on macOS is the system library's, and on Linux its branch is
 // not compiled: both build.
+use std.out.Out
+use std.out.print
 use std.target.target
 use std.target.Os
 
-unsafe extern fn debug_i64(x: i64)
 unsafe extern fn getpid() -> i32
 
-fn main() {
+fn main() uses impl Out {
     comptime if target().os == Os.Macos {
         if false {
             unsafe { getpid() }.drop()
         }
     }
-    unsafe { debug_i64(2) }
+    print(2_i64)
 }

@@ -1,19 +1,20 @@
 //- package
 name = "corpus.panic_index_changed"
-unsafe = true
+dependencies = (std: (path: "../library/std"))
 //- main
-unsafe extern fn debug_i64(x: i64)
+use std.out.Out
+use std.out.print
 
 // The slice an index is of changes as the value is made: the index is checked again before
 // the value is written, and the shorter one has no value at 2.
-fn main() {
+fn main() uses impl Out {
     mut long = [1_i64, 2, 3]
     mut short = [4_i64]
     mut xs: &mut [i64] = &mut long
     xs[2] = {
-        unsafe { debug_i64(xs[2]) }
+        print(xs[2])
         xs = &mut short
         5
     }
-    unsafe { debug_i64(xs[0]) }
+    print(xs[0])
 }

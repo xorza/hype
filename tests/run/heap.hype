@@ -7,12 +7,12 @@ dependencies = (std: (path: "../library/std"))
 // the program's, past one run of its pool.
 use std.alloc.Alloc
 use std.alloc.Heap
+use std.out.Out
+use std.out.print
 use std.pool.Pages
 use std.pool.Pool
 
-unsafe extern fn debug_i64(x: i64)
-
-fn say(x: i64) { unsafe { debug_i64(x) } }
+fn say(x: i64) uses impl Out { print(x) }
 
 // Pages of an allocator, the bytes of them mapped counted.
 struct Counted[A] { alloc: A, mapped: usize }
@@ -48,14 +48,14 @@ fn apart[P: Pages](pool: &mut Pool[P], size: usize, align: usize) -> i64 {
     i64.from(unsafe { second.offset_from(first) })
 }
 
-fn main(heap: Heap) {
+fn main(heap: Heap) uses impl Out {
     pool(&heap)
     list(&heap)
 }
 
 // Each size by the block it takes: 16 bytes at least, then each power of two to 2048, and
 // larger its own pages, as each alignment to 4096.
-fn pool(heap: &Heap) {
+fn pool(heap: &Heap) uses impl Out {
     mut pool = Pool.new(Counted(alloc: heap, mapped: 0))
     say(apart(&mut pool, 0, 1))
     say(apart(&mut pool, 16, 1))
@@ -88,7 +88,7 @@ struct Node { value: i64, next: Option[*mut Node] }
 
 // A list of more nodes than one run of the program's pool holds, summed and freed, and a
 // block larger than any of its runs.
-fn list(heap: &Heap) {
+fn list(heap: &Heap) uses impl Out {
     mut first: Option[*mut Node] = None
     mut n = 0_i64
     while n < 5000 {

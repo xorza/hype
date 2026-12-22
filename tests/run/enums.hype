@@ -1,10 +1,11 @@
 //- package
 name = "corpus.enums"
-unsafe = true
+dependencies = (std: (path: "../library/std"))
 //- main
-unsafe extern fn debug_i64(x: i64)
+use std.out.Out
+use std.out.print
 
-fn say(x: i64) { unsafe { debug_i64(x) } }
+fn say(x: i64) uses impl Out { print(x) }
 
 enum Shape {
     Circle { r: i64 },
@@ -66,7 +67,7 @@ fn swap(pair: (a: i64, b: i64)) -> (a: i64, b: i64) {
     (b: b, a: a)
 }
 
-fn main() {
+fn main() uses impl Out {
     say(area(&Shape.Circle(r: 2)))
     say(area(&Shape.Rect(w: 3, h: 4)))
     say(area(&Shape.Rect(w: 0, h: 4)))

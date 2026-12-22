@@ -2,9 +2,6 @@
 name = "corpus.errors"
 unsafe = true
 //- main
-unsafe extern fn debug_i64(x: i64)
-
 fn main() {
-    unsafe { debug_i64(1) }
     let x: bool = 5_i64
 }

@@ -36,29 +36,29 @@ bb5:
     return
 main.main
     _0: ()
-    _1: ()
-    _2: i64
-    _3: ()
-    _4: i64
+    _1: i64
+    _2: ()
+    _3: i64
 bb0:
     StorageLive(_1)
-    _1 = call main.debug_str("fib\t") -> bb1
+    _1 = call main.fib(10_i64) -> bb1
 bb1:
-    StorageDead(_1)
     StorageLive(_2)
-    _2 = call main.fib(10_i64) -> bb2
+    _2 = call main.tell(_1) -> bb2
 bb2:
+    StorageDead(_2)
+    StorageDead(_1)
     StorageLive(_3)
-    _3 = call main.debug_i64(_2) -> bb3
+    _3 = call math.square(3_i64) -> bb3
 bb3:
     StorageDead(_3)
-    StorageDead(_2)
-    StorageLive(_4)
-    _4 = call math.square(3_i64) -> bb4
+    _0 = call math.halt() -> bb4
 bb4:
-    StorageDead(_4)
-    _0 = call math.halt() -> bb5
-bb5:
+    return
+main.label
+    _0: &Str
+bb0:
+    _0 = "fib\t"
     return
 main.order
     _0: i64

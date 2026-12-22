@@ -1,14 +1,15 @@
 //- package
 name = "corpus.panic_mul_u32"
-unsafe = true
+dependencies = (std: (path: "../library/std"))
 //- main
-unsafe extern fn debug_i64(x: i64)
+use std.out.Out
+use std.out.print
 
 fn mul(a: u32, b: u32) -> u32 { a * b }
 
-fn main() {
-    unsafe { debug_i64(1) }
+fn main() uses impl Out {
+    print(1_i64)
     mul(65535, 65537).drop()
     mul(65536, 65536).drop()
-    unsafe { debug_i64(2) }
+    print(2_i64)
 }

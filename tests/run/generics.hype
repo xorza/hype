@@ -1,10 +1,11 @@
 //- package
 name = "corpus.generics"
-unsafe = true
+dependencies = (std: (path: "../library/std"))
 //- main
-unsafe extern fn debug_i64(x: i64)
+use std.out.Out
+use std.out.print
 
-fn say(x: i64) { unsafe { debug_i64(x) } }
+fn say(x: i64) uses impl Out { print(x) }
 
 struct Pair[A, B] { first: A, second: B }
 
@@ -55,7 +56,7 @@ enum Slot[@must_close T] { Full { value: T }, Empty }
 
 fn pass_on[@must_close T](value: T) -> T { value.move() }
 
-fn main() {
+fn main() uses impl Out {
     let pair = Pair.new(7_u8, 40_i64)
     say(if *pair.first() == 7 { 1 } else { 0 })
     say(total(pair.move()))

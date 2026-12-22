@@ -1,14 +1,15 @@
 //- package
 name = "corpus.panic_from_2147483648"
-unsafe = true
+dependencies = (std: (path: "../library/std"))
 //- main
-unsafe extern fn debug_i64(x: i64)
+use std.out.Out
+use std.out.print
 
 fn whole(x: f64) -> i32 { i32.from(x) }
 
-fn main() {
-    unsafe { debug_i64(1) }
+fn main() uses impl Out {
+    print(1_i64)
     whole(-2147483648.9).drop()
     whole(2147483648.0).drop()
-    unsafe { debug_i64(2) }
+    print(2_i64)
 }

@@ -5,11 +5,8 @@ use core::fmt::Write;
 
 use hype_collections::{Id, IndexMap, index};
 use hype_link::{DataRelocation, DatumId, DatumKind, FunctionId, ImportId, Object, SymbolRef};
-use hype_sema::{
-    Arity, GlobalId, InstanceId, Intrinsic, PanicKind, Program, Repr, Scalar, VTableId,
-};
+use hype_sema::{GlobalId, InstanceId, Intrinsic, PanicKind, Program, VTableId};
 use hype_source::{FileId, Location};
-use hype_syntax::{BitWidth, IntType, Signedness};
 
 use crate::aarch64::runtime::System;
 use crate::error::CodegenError;
@@ -53,10 +50,6 @@ pub(crate) enum Item {
     Panic,
     /// `panic_text`, which writes a part of what a panic prints.
     PanicText,
-    /// `unsafe extern fn debug_i64(x: i64)`, which prints a number until a library can.
-    DebugI64,
-    /// `unsafe extern fn debug_str(s: &Str)`, which prints a text until a library can.
-    DebugStr,
     /// What `heap_alloc` or `heap_free` calls: the library's `runtime_alloc` or
     /// `runtime_free`, this instance, given the runtime's block before the call's arguments.
     Heap(InstanceId),
@@ -102,11 +95,6 @@ impl Symbols {
     /// Where a table's slots begin.
     pub(crate) const SLOTS: u32 = 16;
 
-    const I64: IntType = IntType::Bits {
-        signedness: Signedness::Signed,
-        width: BitWidth::new(64).unwrap(),
-    };
-
     /// The id a function has in the object, or will have when it is written.
     pub(crate) fn function(&mut self, item: Item) -> FunctionId {
         if let Some(&id) = self.functions.get(&item) {
@@ -118,9 +106,8 @@ impl Symbols {
         id
     }
 
-    /// What a call of `callee` on `system` reaches: its own function; for an external
-    /// function the one of its name and types that the compiler provides, or another of the
-    /// system's library, which a program for Linux links none of.
+    /// What a call of `callee` on `system` reaches: its own function, or for an external
+    /// function the one of the system's library, which a program for Linux links none of.
     pub(crate) fn callee(
         &mut self,
         program: &Program,
@@ -142,26 +129,10 @@ impl Symbols {
         if !program.is_extern(callee) {
             return Ok(SymbolRef::Function(self.function(Item::Instance(callee))));
         }
-        let (params, ret) = program.signature_types(callee);
-        let returns_unit =
-            program.repr(ret) == Repr::Scalar(Scalar::Unit) && !program.is_never(ret);
         let callee = program.instance(callee).def;
-        let is_fixed = program.arity(callee) == Arity::Fixed;
-        let takes = |repr| is_fixed && matches!(params, &[param] if program.repr(param) == repr);
-        let provided = match program.name(callee) {
-            "debug_i64" => Some((Item::DebugI64, takes(Repr::Scalar(Scalar::Int(Self::I64))))),
-            // The one pair there is: a `&Str`.
-            "debug_str" => Some((
-                Item::DebugStr,
-                takes(Repr::Pair(Scalar::Pointer, Scalar::Int(IntType::Usize))),
-            )),
-            _ => None,
-        };
-        match (provided, system) {
-            (Some((item, true)), _) if returns_unit => Ok(SymbolRef::Function(self.function(item))),
-            (Some(_), _) => Err(CodegenError::NoExtern { callee }),
-            (None, System::Macos) => Ok(SymbolRef::Import(self.import(program.name(callee)))),
-            (None, System::Linux) => Err(CodegenError::NoLibrary { callee }),
+        match system {
+            System::Macos => Ok(SymbolRef::Import(self.import(program.name(callee)))),
+            System::Linux => Err(CodegenError::NoExtern { callee }),
         }
     }
 
@@ -190,8 +161,6 @@ impl Symbols {
             Item::Start => self.text.push_str("_start"),
             Item::Panic => self.text.push_str("panic"),
             Item::PanicText => self.text.push_str("panic_text"),
-            Item::DebugI64 => self.text.push_str("debug_i64"),
-            Item::DebugStr => self.text.push_str("debug_str"),
             Item::Heap(runtime) => {
                 let path = program.instance_path(runtime);
                 write!(self.text, "heap.{path}").expect("a `String` takes it");

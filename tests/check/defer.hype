@@ -2,9 +2,9 @@
 name = "corpus.defer"
 unsafe = true
 //- main
-unsafe extern fn debug_i64(x: i64)
+unsafe extern fn tell(x: i64)
 
-fn say(x: i64) { unsafe { debug_i64(x) } }
+fn say(x: i64) { unsafe { tell(x) } }
 
 fn ends(n: i64) -> i64 {
     defer say(1)

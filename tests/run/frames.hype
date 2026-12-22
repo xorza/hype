@@ -1,8 +1,9 @@
 //- package
 name = "corpus.frames"
-unsafe = true
+dependencies = (std: (path: "../library/std"))
 //- main
-unsafe extern fn debug_i64(x: i64)
+use std.out.Out
+use std.out.print
 
 // 16 bytes, then four times as many at each step: 64, 256, 1 KiB, 4 KiB, 16 KiB, 64 KiB.
 struct Word2 { a: i64, b: i64 }
@@ -57,8 +58,8 @@ fn deep(n: i64) -> i64 {
     deep(n - 1) + part.a.a.a.a.a.a
 }
 
-fn main() {
-    unsafe { debug_i64(far(1)) }
-    unsafe { debug_i64(sum(K64(a: k16(7), b: k16(7), c: k16(7), d: k16(7)))) }
-    unsafe { debug_i64(deep(20)) }
+fn main() uses impl Out {
+    print(far(1))
+    print(sum(K64(a: k16(7), b: k16(7), c: k16(7), d: k16(7))))
+    print(deep(20))
 }

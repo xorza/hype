@@ -1,0 +1,15 @@
+//- package
+name = "corpus.extern_other_result"
+unsafe = true
+dependencies = (std: (path: "../library/std"))
+//- main
+// A function of macOS's library declared with another result: it links by its name alone, and
+// the interpreter, which knows the types of those it answers, refuses it.
+use std.target.target
+use std.target.Os
+
+unsafe extern fn close(file: i32) -> i64
+
+fn main() {
+    comptime if target().os == Os.Macos { unsafe { close(9) }.drop() }
+}

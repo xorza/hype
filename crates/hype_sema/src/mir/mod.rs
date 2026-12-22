@@ -593,6 +593,23 @@ impl Mir {
         }
     }
 
+    /// Reads a reference as it is where it was to be made one to the `dyn` it already refers
+    /// to: a pair passed for an effect by its type, in the body of an instance, whose types
+    /// are laid out.
+    pub(crate) fn keep_erased(&mut self, program: &Program) {
+        for nth in 0..self.statements.len() {
+            let Statement::Assign(to, Rvalue::Erase { operand, ty }) = self.statements[nth] else {
+                continue;
+            };
+            let (Operand::Copy(from) | Operand::Move(from)) = operand else {
+                unreachable!("a reference erased is no constant");
+            };
+            if program.pointee(self.place_ty(program, from)) == ty {
+                self.statements[nth] = Statement::Assign(to, Rvalue::Use(operand));
+            }
+        }
+    }
+
     /// Puts the arguments `args` of the generic function this is the body of in for its
     /// parameters: in the types of its locals and its values, the constants that are value
     /// parameters, and the arguments of each call.
@@ -654,18 +671,10 @@ impl Mir {
                     fields: list(fields),
                 },
                 Rvalue::Unsize(operand) => Rvalue::Unsize(constant(operand, program)),
-                Rvalue::Erase { operand, ty } => {
-                    let ty = program.subst(ty, args);
-                    let (Operand::Copy(from) | Operand::Move(from)) = operand else {
-                        unreachable!("a reference erased is no constant");
-                    };
-                    // A pair passed for an effect by its type is one already.
-                    if program.pointee(self.place_ty(program, from)) == ty {
-                        Rvalue::Use(operand)
-                    } else {
-                        Rvalue::Erase { operand, ty }
-                    }
-                }
+                Rvalue::Erase { operand, ty } => Rvalue::Erase {
+                    operand,
+                    ty: program.subst(ty, args),
+                },
                 Rvalue::Own { place, ty } => Rvalue::Own {
                     place,
                     ty: program.subst(ty, args),

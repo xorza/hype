@@ -1,11 +1,11 @@
 //- package
 name = "corpus.effects"
-unsafe = true
+dependencies = (std: (path: "../library/std"))
 //- main
 // Effects: a function's `impl` and `dyn` ones, `with`, what a closure holds, and what `main`
 // starts with.
-
-unsafe extern fn debug_i64(x: i64)
+use std.platform.system
+use std.text_buffer.show_buffered
 
 effect Out {
     fn put(self: &mut Self, x: i64)
@@ -21,7 +21,7 @@ struct Stdout {}
 @default
 impl Out for Stdout {
     fn put(self: &mut Self, x: i64) {
-        unsafe { debug_i64(x) }
+        show_buffered("${x}\n", |text| system.write(1, text.as_bytes()) else ())
     }
     fn sum(self: &Self) -> i64 { -1 }
 }

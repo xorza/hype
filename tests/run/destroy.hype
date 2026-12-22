@@ -8,10 +8,11 @@ dependencies = (std: (path: "../library/std"))
 // block's bindings for one of its last expression; where its place is given another. A
 // value's own runs first, then its fields', in the order declared.
 use std.ops.Destroy
+use std.platform.system
+use std.text_buffer.show_buffered
 
-unsafe extern fn debug_i64(x: i64)
-
-fn say(x: i64) { unsafe { debug_i64(x) } }
+// A destructor and an allocator use no effect, so this asks the library's system itself.
+fn say(x: i64) { show_buffered("${x}\n", |text| system.write(1, text.as_bytes()) else ()) }
 
 struct Loud { n: i64 }
 

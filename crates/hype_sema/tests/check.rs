@@ -2,10 +2,9 @@
 //! body with its types, and the blocks it is lowered to.
 
 use std::path::Path;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
-use hype_corpus::{Fixture, Mode, Mutator, Outcome, Suite};
+use hype_corpus::{Fixture, Mode, Mutator, Outcome, Suite, side_by_side};
 use hype_sema::{Machine, PackageId, Program};
 use hype_source::SourceFile;
 use hype_syntax::Ast;
@@ -195,28 +194,7 @@ fn any_program_that_parses_is_checked_and_run() {
     for suite in [Suite::Check, Suite::Mir] {
         cases.extend(suite.corpus().cases());
     }
-    // The mutants grow with the corpus, so the cases are shared out: a thread for each core.
-    let threads = thread::available_parallelism().map_or(1, usize::from);
-    let next = AtomicUsize::new(0);
-    let reached: Vec<Reached> = thread::scope(|scope| {
-        let work = || {
-            let mut reached = Reached::default();
-            loop {
-                let nth = next.fetch_add(1, Ordering::Relaxed);
-                let Some(case) = cases.get(nth) else {
-                    return reached;
-                };
-                check_mutants(case, nth, &mut reached);
-            }
-        };
-        #[expect(
-            clippy::needless_collect,
-            reason = "every thread is started before the first is waited for"
-        )]
-        let running: Vec<_> = (0..threads).map(|_| scope.spawn(work)).collect();
-        let ended = running.into_iter();
-        ended.map(|thread| thread.join().unwrap()).collect()
-    });
+    let reached = side_by_side(&cases, |nth, case| check_mutants(case, nth));
     let checked: usize = reached.iter().map(|reached| reached.checked).sum();
     let ran: usize = reached.iter().map(|reached| reached.ran).sum();
     // About a seventh of the mutants parse; far fewer would be a test of the parser alone.
@@ -227,13 +205,14 @@ fn any_program_that_parses_is_checked_and_run() {
 
 /// Checks the mutants of the case at `path`, the `nth` of all, and runs those with nothing
 /// wrong. They are the same whichever thread takes the case.
-fn check_mutants(path: &Path, nth: usize, reached: &mut Reached) {
+fn check_mutants(path: &Path, nth: usize) -> Reached {
     const MUTANTS_PER_FILE: usize = 200;
     /// More steps than a case takes, and few enough for a mutant that never ends.
     const FUEL: u64 = 10_000;
     /// Odd, so that no case's multiple of it is zero.
     const SEED: u64 = 0x9e37_79b9_7f4a_7c15;
     let nth = u64::try_from(nth).unwrap();
+    let mut reached = Reached::default();
     let mut mutator = Mutator::new(SEED.wrapping_mul(nth + 1));
     let mut out = String::new();
     let case = std::fs::read_to_string(path).unwrap();
@@ -262,6 +241,7 @@ fn check_mutants(path: &Path, nth: usize, reached: &mut Reached) {
             }
         }
     }
+    reached
 }
 
 #[test]

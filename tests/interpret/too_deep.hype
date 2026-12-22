@@ -1,14 +1,15 @@
 //- package
 name = "corpus.too_deep"
-unsafe = true
+dependencies = (std: (path: "../library/std"))
 //- main
-unsafe extern fn debug_i64(x: i64)
+use std.out.Out
+use std.out.print
 
 fn down(n: i64) -> i64 {
     down(n + 1) + 1
 }
 
-fn main() {
-    unsafe { debug_i64(0) }
-    unsafe { debug_i64(down(0)) }
+fn main() uses impl Out {
+    print(0_i64)
+    print(down(0))
 }

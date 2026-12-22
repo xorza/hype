@@ -517,10 +517,7 @@ impl<'p> Checker<'p> {
                 self.names.error(SemaError::Redeclared { at, first });
             }
             self.declare(name, ty, mutability);
-            if kind == DefKind::ExternFn
-                && !self.is_passed_in_a_register(ty)
-                && !self.is_debug_str_text(def, ty)
-            {
+            if kind == DefKind::ExternFn && !self.is_passed_in_a_register(ty) {
                 let at = self.names.at(written);
                 self.names.error(SemaError::ExternType { at });
             }

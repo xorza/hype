@@ -1,8 +1,9 @@
 //- package
 name = "corpus.must_close"
-unsafe = true
+dependencies = (std: (path: "../library/std"))
 //- main
-unsafe extern fn debug_i64(x: i64)
+use std.out.Out
+use std.out.print
 
 @must_close
 struct File { fd: i64 }
@@ -10,22 +11,22 @@ struct File { fd: i64 }
 impl File {
     fn open(fd: i64) -> File { File(fd: fd) }
     // Taken apart in its module, which closes it.
-    fn close(self: Self) {
+    fn close(self: Self) uses impl Out {
         let File(fd) = self
-        unsafe { debug_i64(fd) }
+        print(fd)
     }
 }
 
 enum Maybe { Open { file: File }, Shut }
 
-fn shut(maybe: Maybe) {
+fn shut(maybe: Maybe) uses impl Out {
     match maybe.move() {
         Maybe.Open(file) => file.close(),
-        Maybe.Shut => unsafe { debug_i64(0) },
+        Maybe.Shut => print(0_i64),
     }
 }
 
-fn main() {
+fn main() uses impl Out {
     let first = File.open(1)
     defer first.close()
     let second = File.open(2)

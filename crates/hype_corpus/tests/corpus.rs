@@ -2,6 +2,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use hype_corpus::{
     Corpus, Fixture, FixtureModule, FixturePackage, Mismatch, MismatchKind, Mode, Outcome, Suite,
@@ -62,13 +63,15 @@ fn a_corpus_that_matches_has_no_mismatch() {
             ("notes.txt", "no part of the corpus"),
         ],
     );
-    let mut seen = Vec::new();
+    let seen = Mutex::new(Vec::new());
     let mismatches = corpus(&folder).run(Mode::Compare, |name, text| {
-        seen.push(name.to_owned());
+        seen.lock().unwrap().push(name.to_owned());
         shout(name, text)
     });
     assert_eq!(mismatches, []);
-    // Every case ran, in the order of the names.
+    // Every case ran once, in whatever order.
+    let mut seen = seen.into_inner().unwrap();
+    seen.sort_unstable();
     assert_eq!(seen, ["a.hype", "b.hype"]);
 }
 
@@ -177,6 +180,28 @@ fn a_corpus_with_no_case_is_a_wrong_path() {
 fn check_panics_with_the_list() {
     let folder = folder("check", &[("a.hype", "x")]);
     corpus(&folder).check(Mode::Compare, shout);
+}
+
+#[test]
+fn work_side_by_side_is_given_back_in_order() {
+    // More items than any machine has cores.
+    let items: Vec<usize> = (0..5000).map(|nth| nth * 3).collect();
+    assert_eq!(
+        hype_corpus::side_by_side(&items, |nth, &item| item - nth),
+        {
+            // 3n - n.
+            (0..5000).map(|nth| nth * 2).collect::<Vec<usize>>()
+        }
+    );
+    assert_eq!(hype_corpus::side_by_side(&[0_u8; 0], |nth, _| nth), []);
+}
+
+#[test]
+#[should_panic(expected = "the case says why")]
+fn a_panic_side_by_side_is_the_tests_own() {
+    hype_corpus::side_by_side(&[1, 2, 3], |_, &item| {
+        assert_ne!(item, 2, "the case says why");
+    });
 }
 
 #[test]

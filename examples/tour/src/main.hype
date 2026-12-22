@@ -1,15 +1,17 @@
 // A tour of what `hype` compiles so far: numbers, `bool`, structs, functions, modules and the
-// control flow between them. From this folder:
+// control flow between them, with what it prints by the standard library. From this folder:
 //
 //     hype check        reports every error
 //     hype interpret    runs the program in the compiler
 //     hype build        writes build/<target>/tour
 //     hype run          builds for this machine and runs
 //
-// The program starts at `fn main` of this file. `use` names a module by its path under `src`.
-use out
+// The program starts at `fn main` of this file. `use` names a module by its path under `src`,
+// and one of a package `package.hype` depends on by that package's name first.
 use shapes.rect
 use shapes.rect.Rect
+use std.out.Out
+use std.out.print
 
 fn fib(n: i64) -> i64 {
     if n < 2 { n } else { fib(n - 1) + fib(n - 2) }
@@ -38,11 +40,12 @@ fn largest_side(all: Rect, limit: i64) -> i64 {
     side - 1
 }
 
-fn main() {
+// What a function asks of the world outside it is part of its type: this one prints.
+fn main() uses impl Out {
     // A literal says its type unless the place it stands in does.
     mut n = 0_i64
     while n <= 10 {
-        out.print(fib(n))
+        print(fib(n))
         n += 1
     }
 
@@ -51,15 +54,15 @@ fn main() {
     let room = Rect(width: 4, height: 3)
     let hall = rect.grow(Rect(width: room.width, height: room.height), 2)
     let is_room_square = room.width == room.height
-    out.print(rect.area(room.move()))
-    out.print(hall.width * hall.height)
-    out.print(largest_side(hall.move(), 100))
+    print(rect.area(room.move()))
+    print(hall.width * hall.height)
+    print(largest_side(hall.move(), 100))
     if !is_room_square && rect.is_square(Rect(width: 5, height: 5)) {
-        out.print(1)
+        print(1_i64)
     }
 
-    out.print(steps_to_one(6))
+    print(steps_to_one(6))
     // An operation past the ends of its type ends the program: a line on the standard error
     // that names this place, and the status 101.
-    out.print(steps_to_one(27))
+    print(steps_to_one(27))
 }

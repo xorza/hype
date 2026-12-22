@@ -84,13 +84,6 @@ impl Checker<'_> {
         }
     }
 
-    /// Whether `ty` is the `&Str` of `unsafe extern fn debug_str(s: &Str)`, which prints a
-    /// text until a library can: the one reference an external function takes, by its name,
-    /// as the compiler gives the function.
-    pub(super) fn is_debug_str_text(&self, def: DefId, ty: TyId) -> bool {
-        ty == self.text_ref && self.names.program.name(def) == "debug_str"
-    }
-
     /// A type as a definition declares it, `ty`, for the arguments `args` of its generic
     /// parameters.
     pub(super) fn declared(&mut self, ty: TyId, args: ArgsId) -> TyId {

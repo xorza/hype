@@ -1,4 +1,4 @@
 1
 --- stderr
-src/main.hype:4:23: panic: integer overflow
+src/main.hype:5:23: panic: integer overflow
 --- status 101

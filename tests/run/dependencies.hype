@@ -1,12 +1,12 @@
 //- package
 name = "corpus.dependencies"
-unsafe = true
-dependencies = (numbers: (path: "numbers"), say: (path: "say"))
+dependencies = (std: (path: "../library/std"), numbers: (path: "numbers"), say: (path: "say"))
 //- main
 use numbers.math
 use say.out.say
+use std.out.Out
 
-fn main() {
+fn main() uses impl Out {
     say(math.half(10))
     say(math.half(0) - 1)
     say(math.per(10, math.half(1)))
@@ -19,8 +19,9 @@ pub fn half(n: i64) -> i64 { n / 2 }
 pub fn per(n: i64, d: i64) -> i64 { n / d }
 //- say/package
 name = "corpus.say"
-unsafe = true
+dependencies = (std: (path: "../../library/std"))
 //- say/out
-unsafe extern fn debug_i64(x: i64)
+use std.out.Out
+use std.out.print
 
-pub fn say(x: i64) { unsafe { debug_i64(x) } }
+pub fn say(x: i64) uses impl Out { print(x) }

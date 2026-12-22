@@ -11,11 +11,8 @@ use std.fs.Fs
 use std.fs.OpenMode
 use std.io_error.IoError
 use std.out.Out
+use std.out.print
 use std.string.String
-
-unsafe extern fn debug_i64(x: i64)
-
-fn say(x: usize) { unsafe { debug_i64(i64.from(x)) } }
 
 fn read(heap: Heap, path: &Str) -> Result[String, IoError] uses impl Fs {
     let f = File.open(path, OpenMode.Read)?
@@ -29,30 +26,26 @@ fn save(path: &Str, mode: OpenMode, text: &Str) -> Result[(), IoError] uses impl
     f.write(text.as_bytes())
 }
 
-fn print(text: &Str) uses impl Out {
-    Out.write(text) else ()
-}
-
 fn name(e: IoError) -> &Str {
     match e {
-        IoError.NotFound => "not found\n",
-        IoError.NoPermission => "no permission\n",
-        IoError.NotAFolder => "not a folder\n",
-        IoError.InvalidPath => "invalid path\n",
-        IoError.NotUtf8 => "not UTF-8\n",
-        _ => "other\n",
+        IoError.NotFound => "not found",
+        IoError.NoPermission => "no permission",
+        IoError.NotAFolder => "not a folder",
+        IoError.InvalidPath => "invalid path",
+        IoError.NotUtf8 => "not UTF-8",
+        _ => "other",
     }
 }
 
 fn show(heap: Heap, path: &Str) uses impl Fs, impl Out {
     match read(heap, path) {
-        Ok(text) => print(text.as_str()),
+        Ok(text) => print(text.move()),
         Err(e) => print(name(e)),
     }
 }
 
 // One file, `a`, which gives its text three bytes at a time.
-struct Memory { text: &Str, at: *mut usize }
+struct Memory { text: &Str, at: *mut usize, closed: *mut i64 }
 
 impl Fs for Memory {
     fn open(self: &Self, path: &Str, mode: OpenMode) -> Result[i32, IoError] {
@@ -78,13 +71,13 @@ impl Fs for Memory {
         Err(IoError.NoPermission)
     }
 
-    fn close(self: &Self, file: i32) { unsafe { debug_i64(i64.from(file)) } }
+    fn close(self: &Self, file: i32) { unsafe { *self.closed += i64.from(file) } }
 }
 
 fn main(heap: Heap) uses impl Fs, impl Out {
     // A file of the case's own.
     let manifest = read(heap, "files/package.hype") else { return }
-    say(manifest.len())
+    print(manifest.len())
 
     let path = "files/out.txt"
     show(heap, path)
@@ -101,8 +94,8 @@ fn main(heap: Heap) uses impl Fs, impl Out {
     }
     save(path, OpenMode.Write, long.as_str()) else ()
     let back = read(heap, path) else { return }
-    say(back.len())
-    say(usize.from(back.as_str().as_bytes()[9_999]))
+    print(back.len())
+    print(usize.from(back.as_str().as_bytes()[9_999]))
 
     show(heap, "files/none/a.txt")
     show(heap, "files/out.txt/a")
@@ -115,13 +108,16 @@ fn main(heap: Heap) uses impl Fs, impl Out {
     show(heap, path)
 
     mut at = 0_usize
-    with Fs = Memory(text: "in memory\n", at: &mut at) {
+    mut closed = 0_i64
+    with Fs = Memory(text: "in memory\n", at: &mut at, closed: &mut closed) {
         show(heap, "a")
         show(heap, "files/package.hype")
         let saved = save("a", OpenMode.Write, "x")
         match saved {
-            Ok(_) => print("saved\n"),
+            Ok(_) => print("saved"),
             Err(e) => print(name(e)),
         }
     }
+    // Both opens of the file 7.
+    print(closed)
 }

@@ -7,9 +7,9 @@ use std::fmt::Write as _;
 use std::fs;
 use std::path::{MAIN_SEPARATOR_STR, Path, PathBuf};
 use std::process::Command;
-use std::thread;
+use std::sync::Mutex;
 
-use hype_corpus::{Fixture, Mode, Outcome, Suite, tests_folder};
+use hype_corpus::{Fixture, Mode, Outcome, Suite, side_by_side, tests_folder};
 
 /// What one run of `hype` gave. Paths in `stderr` are written with `/` on every system.
 #[derive(Debug, PartialEq, Eq)]
@@ -330,7 +330,7 @@ fn interpret() {
 fn target() {
     let host = format!("{ARCH}-{OS}");
     library_beside("target");
-    let mut wrong = String::new();
+    let wrong = Mutex::new(String::new());
     let corpus = Suite::Target.corpus();
     corpus.check(Mode::from_env(), |case, text| {
         let (name, above) = package("target", case, text);
@@ -347,7 +347,11 @@ fn target() {
             if target == host {
                 let native = transcript(hype(&above, &["run", &name]));
                 if native != interpreted {
-                    writeln!(wrong, "{name}:\n{native}expected:\n{interpreted}").unwrap();
+                    writeln!(
+                        wrong.lock().unwrap(),
+                        "{name}:\n{native}expected:\n{interpreted}"
+                    )
+                    .unwrap();
                 }
             }
             writeln!(out, "=== {target}: interpret").unwrap();
@@ -358,6 +362,7 @@ fn target() {
             text: out,
         }
     });
+    let wrong = wrong.into_inner().unwrap();
     assert!(wrong.is_empty(), "{wrong}");
 }
 
@@ -376,51 +381,29 @@ fn run_native() {
     // The one place a test asks what machine it is on: an executable runs on one alone.
     let host = format!("{ARCH}-{OS}");
     let is_target = TARGETS.iter().any(|&(target, _)| target == host);
-    let cases = Suite::Run.corpus().cases();
     library_beside("run_native");
-    // A system that holds a new executable to its signature before the first run takes
-    // its time for each, so the cases run side by side: a thread for each core.
-    let threads = thread::available_parallelism().map_or(1, usize::from);
-    let wrong: Vec<String> = thread::scope(|scope| {
-        let chunks = cases.chunks(cases.len().div_ceil(threads));
-        #[expect(
-            clippy::needless_collect,
-            reason = "every thread is started before the first is waited for"
-        )]
-        let running: Vec<_> = chunks
-            .map(|cases| scope.spawn(|| run_natively(cases, &host, is_target)))
-            .collect();
-        let ended = running.into_iter();
-        ended.map(|thread| thread.join().unwrap()).collect()
-    });
-    let wrong = wrong.concat();
-    assert!(wrong.is_empty(), "{wrong}");
-}
-
-/// Builds each case for every target and runs it where `is_target` says this machine,
-/// `host`, is one. What differs from the case's `.out` is returned, with which case it is.
-fn run_natively(cases: &[PathBuf], host: &str, is_target: bool) -> String {
-    let mut wrong = String::new();
-    for case in cases {
+    let wrong = side_by_side(&Suite::Run.corpus().cases(), |_, case| {
         let text = fs::read_to_string(case).unwrap();
         let expected = fs::read_to_string(case.with_extension("out")).unwrap();
         let file_name = case.file_name().unwrap().to_str().unwrap();
         let (name, above) = package("run_native", file_name, &text);
-
         for (target, mark) in TARGETS {
             let built = hype(&above, &["build", "--target", target, &name]);
             assert_eq!(transcript(built), "--- status 0\n", "{name} for {target}");
             let path = above.join(&name).join("build").join(target).join(&name);
             executable(&path, mark);
         }
-        if is_target {
-            let given = transcript(hype(&above, &["run", &name]));
-            if given != expected {
-                writeln!(wrong, "{name} for {host}:\n{given}expected:\n{expected}").unwrap();
-            }
+        if !is_target {
+            return String::new();
         }
-    }
-    wrong
+        let given = transcript(hype(&above, &["run", &name]));
+        if given == expected {
+            return String::new();
+        }
+        format!("{name} for {host}:\n{given}expected:\n{expected}\n")
+    });
+    let wrong = wrong.concat();
+    assert!(wrong.is_empty(), "{wrong}");
 }
 
 /// The bytes of an executable at a path: a file that starts with its format's mark.
@@ -434,10 +417,7 @@ fn executable(path: &Path, mark: &[u8]) -> Vec<u8> {
 fn an_executable_is_written_where_it_is_asked_for() {
     let files: [(&str, &[u8]); 2] = [
         ("package.hype", b"name = \"mona.game\"\nunsafe = true"),
-        (
-            "src/main.hype",
-            b"unsafe extern fn debug_i64(x: i64)\nfn main() {\n    unsafe { debug_i64(7) }\n}",
-        ),
+        ("src/main.hype", b"fn main() { }"),
     ];
     let silent = Run {
         status: Some(0),
@@ -601,6 +581,34 @@ fn a_program_reads_its_arguments_and_its_environment() {
 /// A system whose arguments are text gives no other.
 #[cfg(unix)]
 #[test]
+fn a_print_that_cannot_be_written_panics() {
+    let (name, above) = package(
+        "unwritten",
+        "unwritten.hype",
+        "//- package
+name = \"corpus.unwritten\"
+dependencies = (std: (path: \"../library/std\"))
+//- main
+use std.out.Out
+use std.out.print
+
+fn main() uses impl Out { print(1_i64) }
+",
+    );
+    library_beside("unwritten");
+    let (reader, writer) = std::io::pipe().unwrap();
+    drop(reader);
+    let mut command = Command::new(env!("CARGO_BIN_EXE_hype"));
+    command.args(["interpret", &name]).stdout(writer);
+    let run = ended(&mut command, &above);
+    assert_eq!(run.status, Some(101));
+    assert_eq!(
+        run.stderr,
+        "std/src/out.hype:23:23: panic: nothing more is printed: the pipe is closed\n"
+    );
+}
+
+#[test]
 fn an_argument_or_a_variable_that_is_not_utf_8_is_an_error() {
     use std::os::unix::ffi::OsStrExt as _;
 
@@ -625,7 +633,7 @@ fn a_program_runs_from_inside_its_package() {
             ("package.hype", b"name = \"mona.game\"\nunsafe = true"),
             (
                 "src/main.hype",
-                b"unsafe extern fn debug_i64(x: i64)\nfn main() {\n    unsafe { debug_i64(7 / (7 - 7)) }\n}",
+                b"fn take(x: i64) { }\nfn main() {\n    take(7 / (7 - 7))\n}",
             ),
         ],
     );
@@ -636,7 +644,7 @@ fn a_program_runs_from_inside_its_package() {
             Run {
                 status: Some(101),
                 stdout: String::new(),
-                stderr: String::from("src/main.hype:3:24: panic: division by zero\n"),
+                stderr: String::from("src/main.hype:3:10: panic: division by zero\n"),
             }
         );
     }
@@ -674,7 +682,7 @@ fn the_tour_runs() {
             // 30, a square found, and the eight steps from 6 to 1.
             stdout: String::from("0\n1\n1\n2\n3\n5\n8\n13\n21\n34\n55\n12\n30\n5\n1\n8\n"),
             // From 27 the ninth step is 47 * 3, past 127.
-            stderr: String::from("src/main.hype:24:45: panic: integer overflow\n"),
+            stderr: String::from("src/main.hype:26:45: panic: integer overflow\n"),
         }
     );
 }

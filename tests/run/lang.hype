@@ -1,29 +1,27 @@
 //- package
 name = "corpus.lang"
-unsafe = true
 dependencies = (core: (path: "core"))
 //- main
 use core.array
 
-unsafe extern fn debug_i64(x: i64)
-
-fn say(x: i64) { unsafe { debug_i64(x) } }
-
 // A method a library gives `i64`, called on a value and through the type, and its `Option`,
-// named with no `use`.
-fn main() {
+// named with no `use`. It is a whole library, with nothing to print by: the status is the
+// number of the first line that is wrong, and else 100.
+fn main() -> u8 {
     let n = -7_i64
-    say(n.abs())
-    say(i64.abs(3))
-    say(n.clamp(-5, 5))
+    if n.abs() != 7 { return 1 }
+    if i64.abs(3) != 3 { return 2 }
+    if n.clamp(-5, 5) != -5 { return 3 }
     let found = if n.is_negative() { Some(n) } else { None }
-    match found {
-        Some(value) => say(value),
-        None => say(0),
+    let held = match found {
+        Some(value) => value,
+        None => 0,
     }
+    if held != -7 { return 4 }
     let table = [4_i64, 5, 6]
-    say(array.sum(&table))
-    say(if table.len() == 3 { 3 } else { -1 })
+    if array.sum(&table) != 15 { return 5 }
+    if table.len() != 3 { return 6 }
+    100
 }
 //- core/package
 name = "corpus.core"

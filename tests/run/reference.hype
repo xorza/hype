@@ -1,15 +1,14 @@
 //- package
 name = "corpus.reference"
-unsafe = true
+dependencies = (std: (path: "../library/std"))
 //- main
-unsafe extern fn debug_i64(x: i64)
+use std.out.Out
+use std.out.print
 
 struct Pack { weight: i64, count: u8 }
 struct Player { hp: i64, pack: Pack }
 // A struct that holds references, copied with them.
 struct View { player: &Player, best: &mut i64 }
-
-fn print(x: i64) { unsafe { debug_i64(x) } }
 
 fn bump(n: &mut i64) {
     *n += 1
@@ -47,7 +46,7 @@ fn replace(player: &mut Player) {
     *player = Player(hp: 9, pack: Pack(weight: 8, count: 7))
 }
 
-fn main() {
+fn main() uses impl Out {
     mut n = 1_i64
     bump(&mut n)
     print(n)

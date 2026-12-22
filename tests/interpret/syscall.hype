@@ -1,14 +1,16 @@
 //- package
 name = "corpus.syscall"
 unsafe = true
+dependencies = (std: (path: "../library/std"))
 //- main
 // A system call the interpreter does not answer: Linux's `getpid` on aarch64.
+use std.out.Out
+use std.out.print
+
 @intrinsic
 unsafe fn syscall(number: usize, a: usize, b: usize, c: usize, d: usize, e: usize, f: usize) -> isize
 
-unsafe extern fn debug_i64(x: i64)
-
-fn main() {
-    unsafe { debug_i64(1) }
-    unsafe { debug_i64(i64.from(syscall(172, 0, 0, 0, 0, 0, 0))) }
+fn main() uses impl Out {
+    print(1_i64)
+    print(unsafe { syscall(172, 0, 0, 0, 0, 0, 0) })
 }

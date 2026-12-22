@@ -45,6 +45,7 @@ enum Errno {
     Invalid = 22,
     TooManyFiles = 24,
     NoSpace = 28,
+    BrokenPipe = 32,
 }
 
 /// Why a call has no answer.
@@ -56,8 +57,6 @@ enum Unanswered {
     Unknown,
     /// The program lent it memory it has not.
     Undefined(Undefined),
-    /// The standard output takes no more.
-    Output(io::Error),
 }
 
 impl From<Errno> for Unanswered {
@@ -83,6 +82,7 @@ impl From<io::Error> for Errno {
             ErrorKind::IsADirectory => Self::IsAFolder,
             ErrorKind::InvalidInput => Self::Invalid,
             ErrorKind::StorageFull => Self::NoSpace,
+            ErrorKind::BrokenPipe => Self::BrokenPipe,
             ErrorKind::ReadOnlyFilesystem => Self::NotPermitted,
             _ => Self::Io,
         }
@@ -170,12 +170,9 @@ impl<'w, W: Write> System<'w, W> {
             ExternCall::Syscall => self.syscall(machine, &args),
             ExternCall::Function { callee } => {
                 let name = program.name(callee);
-                match (program.target().os, program.arity(callee)) {
-                    (_, Arity::Fixed) if name.starts_with("debug_") => {
-                        self.debug(program, machine, name, &args)
-                    }
-                    (Os::Macos, arity) => self.library(program, machine, name, arity, &args),
-                    _ => Err(Unanswered::Unknown),
+                match program.target().os {
+                    Os::Macos => self.library(program, machine, name, program.arity(callee), &args),
+                    Os::Linux | Os::Windows => Err(Unanswered::Unknown),
                 }
             }
         };
@@ -185,7 +182,6 @@ impl<'w, W: Write> System<'w, W> {
                 what,
                 at: machine.waits_at(program),
             },
-            Unanswered::Output(error) => InterpretError::Output(error),
             Unanswered::Unknown => match (call, args.first()) {
                 (ExternCall::Function { callee }, _) => InterpretError::NoExtern { callee },
                 (ExternCall::Syscall, Some(&ExternArg::Value(Value::Int { bits, .. }))) => {
@@ -197,39 +193,6 @@ impl<'w, W: Write> System<'w, W> {
                 },
             },
         })
-    }
-
-    /// The functions a program prints with that names no library: `debug_i64(x: i64)` and
-    /// `debug_str(s: &Str)`.
-    fn debug(
-        &mut self,
-        program: &Program,
-        machine: &Machine,
-        name: &str,
-        args: &[ExternArg],
-    ) -> Result<ExternResult, Unanswered> {
-        const I64: IntType = IntType::Bits {
-            signedness: Signedness::Signed,
-            width: BitWidth::new(64).unwrap(),
-        };
-        let result = ExternResult::Value(Value::Unit);
-        if !machine.waits_for(program, result) {
-            return Err(Unanswered::Unknown);
-        }
-        let written = match (name, args) {
-            ("debug_i64", &[ExternArg::Value(Value::Int { ty: I64, bits })]) => {
-                writeln!(self.out, "{}", bits.cast_signed())
-            }
-            ("debug_str", &[ExternArg::Text(text)]) => {
-                let text = machine.text(text);
-                self.out
-                    .write_all(text)
-                    .and_then(|()| self.out.write_all(b"\n"))
-            }
-            _ => return Err(Unanswered::Unknown),
-        };
-        written.map_err(Unanswered::Output)?;
-        Ok(result)
     }
 
     /// Linux's system calls on aarch64, by the numbers of `asm-generic/unistd.h`. One that
@@ -339,7 +302,7 @@ impl<'w, W: Write> System<'w, W> {
     fn pointer(arg: ExternArg) -> Result<ExternPointer, Unanswered> {
         match arg {
             ExternArg::Pointer(at) => Ok(at),
-            _ => Err(Errno::BadAddress.into()),
+            ExternArg::Value(_) => Err(Errno::BadAddress.into()),
         }
     }
 
@@ -423,7 +386,12 @@ impl<'w, W: Write> System<'w, W> {
             machine.lent(Self::pointer(from)?, len)?
         };
         match file {
-            1 => self.out.write_all(bytes).map_err(Unanswered::Output)?,
+            // At once, as the system does: nothing waits for a line's end, and what cannot be
+            // written is told now.
+            1 => {
+                let written = self.out.write_all(bytes).and_then(|()| self.out.flush());
+                written.map_err(Errno::from)?;
+            }
             2 => io::stderr().write_all(bytes).map_err(Errno::from)?,
             file => self.file(file)?.write_all(bytes).map_err(Errno::from)?,
         }

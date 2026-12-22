@@ -1,13 +1,14 @@
 //- package
 name = "corpus.dyn"
-unsafe = true
+dependencies = (std: (path: "../library/std"))
 //- main
 // Calls through a `dyn`: two types behind one trait, a function of the trait it builds on, a
 // `&mut` that changes what it refers to, a `dyn` made in a generic function, and arguments
 // and a result after `self`, a struct among them.
-unsafe extern fn debug_i64(x: i64)
+use std.out.Out
+use std.out.print
 
-fn say(x: i64) { unsafe { debug_i64(x) } }
+fn say(x: i64) uses impl Out { print(x) }
 
 trait Named {
     fn name(self: &Self) -> i64
@@ -45,7 +46,7 @@ impl Shape for Rect {
     fn scaled(self: &Self, by: Pair) -> Pair { Pair(a: self.w * by.a, b: self.h * by.b) }
 }
 
-fn show(shape: &dyn Shape) {
+fn show(shape: &dyn Shape) uses impl Out {
     say(shape.name())
     say(shape.area())
     let scaled = shape.scaled(Pair(a: 10, b: 100))
@@ -54,11 +55,11 @@ fn show(shape: &dyn Shape) {
 
 fn grown(shape: &mut dyn Shape, by: i64) { shape.grow(by) }
 
-fn through[T: Shape](value: &T) { show(value) }
+fn through[T: Shape](value: &T) uses impl Out { show(value) }
 
 // 4 9 330 of a square of 3, then 2 6 320 of a rectangle 2 by 3; 4 16 440 once the square
 // grows by 1; 2 12 340 once the rectangle's width grows by 2, through a generic function.
-fn main() {
+fn main() uses impl Out {
     mut square = Square(side: 3)
     mut rect = Rect(w: 2, h: 3)
     show(&square)

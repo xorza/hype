@@ -13,10 +13,10 @@ impl[A: Alloc] String[A] {
     /// A text of no byte, which holds no memory yet.
     pub fn new(alloc: A) -> String[A] { String(bytes: Vec.new(alloc.move())) }
 
-    /// The text of `text`: `String.from(heap, "hello")`.
-    pub fn from(alloc: A, text: &Str) -> String[A] {
+    /// The text of `value`: `String.from(heap, "${name}: ${hp}")`.
+    pub fn from[T: Show](alloc: A, value: T) -> String[A] {
         mut string = String.new(alloc.move())
-        string.append(text)
+        string.append(value.move())
         string.move()
     }
 
@@ -38,8 +38,12 @@ impl[A: Alloc] String[A] {
 
     pub fn is_empty(self: &Self) -> bool { self.bytes.is_empty() }
 
-    /// Puts `text` after its end.
-    pub fn append(self: &mut Self, text: &Str) {
+    /// Puts the text of `value` after its end: `log.append("${name} died")`.
+    pub fn append[T: Show](self: &mut Self, value: T) {
+        value.show(&mut Writer.new(|text| self.push_text(text)))
+    }
+
+    fn push_text(self: &mut Self, text: &Str) {
         self.bytes.reserve(text.len())
         for byte in text.as_bytes() {
             self.bytes.push(*byte)

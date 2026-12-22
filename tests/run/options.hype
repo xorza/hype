@@ -1,15 +1,14 @@
 //- package
 name = "corpus.options"
-unsafe = true
 dependencies = (std: (path: "../library/std"))
 //- main
 use std.convert.From
+use std.out.Out
+use std.out.print
 
-unsafe extern fn debug_i64(x: i64)
+fn say(x: i64) uses impl Out { print(x) }
 
-fn say(x: i64) { unsafe { debug_i64(x) } }
-
-fn say_bool(x: bool) { say(if x { 1 } else { 0 }) }
+fn say_bool(x: bool) uses impl Out { say(if x { 1 } else { 0 }) }
 
 fn half(n: i64) -> Option[i64] { if n % 2 == 0 { Some(n / 2) } else { None } }
 
@@ -53,7 +52,7 @@ fn outcome(n: i64) -> i64 {
 // 1 and 0, whether halves are there; 3 and -1, each or a default; 1 and 0, whether a
 // number checks; 5 and 7, each or a default; 2 and 9, a quarter or none; 20, -1 and 101,
 // a value or the code of its error; 8 and 4, `else` and `if let`.
-fn main() {
+fn main() uses impl Out {
     say_bool(half(6).is_some())
     say_bool(half(7).is_some())
     say(half(6).unwrap_or(-1))

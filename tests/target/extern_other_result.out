@@ -1,0 +1,10 @@
+=== aarch64-linux: build
+--- status 0
+=== aarch64-linux: interpret
+--- status 0
+=== aarch64-macos: build
+--- status 0
+=== aarch64-macos: interpret
+--- stderr
+error: the interpreter has no external function `close` of these types
+--- status 1

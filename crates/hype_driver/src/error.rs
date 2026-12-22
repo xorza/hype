@@ -136,8 +136,6 @@ pub(crate) enum InterpretError {
     NoSyscall {
         number: u64,
     },
-    /// What the program printed could not be written.
-    Output(io::Error),
 }
 
 /// No target is named, and this machine is none.

@@ -1,13 +1,14 @@
 //- package
 name = "corpus.panic_from_surrogate"
-unsafe = true
+dependencies = (std: (path: "../library/std"))
 //- main
-unsafe extern fn debug_i64(x: i64)
+use std.out.Out
+use std.out.print
 
 fn code(n: u32) -> u32 { n }
 
-fn main() {
-    unsafe { debug_i64(i64.from(u32.from(char.from(code(0xd7ff))))) }
+fn main() uses impl Out {
+    print(i64.from(u32.from(char.from(code(0xd7ff)))))
     char.from(code(0xd800)).drop()
-    unsafe { debug_i64(2) }
+    print(2_i64)
 }

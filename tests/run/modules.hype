@@ -1,12 +1,13 @@
 //- package
 name = "corpus.modules"
-unsafe = true
+dependencies = (std: (path: "../library/std"))
 //- main
 use out
+use std.out.Out
 use world.map
 use world.map.Tile
 
-fn main() {
+fn main() uses impl Out {
     mut tile = map.at(3, 4)
     out.print(tile.height)
     tile.height *= 6
@@ -16,11 +17,10 @@ fn main() {
     if copy.solid || tile.solid { out.print(-1) }
 }
 //- out
-unsafe extern fn debug_i64(x: i64)
+use std.out
+use std.out.Out
 
-pub fn print(x: i64) {
-    unsafe { debug_i64(x) }
-}
+pub fn print(x: i64) uses impl Out { out.print(x) }
 //- world.map
 pub struct Tile { pub height: i64, pub solid: bool }
 

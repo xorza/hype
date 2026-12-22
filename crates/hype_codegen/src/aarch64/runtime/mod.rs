@@ -5,8 +5,8 @@
 
 use hype_link::SymbolRef;
 
-use crate::aarch64::assembler::{Assembler, Label};
-use crate::aarch64::inst::{BinaryOp, Cond, ImmOp, Inst, MulAddOp, Width};
+use crate::aarch64::assembler::Assembler;
+use crate::aarch64::inst::{BinaryOp, Cond, ImmOp, Inst, Width};
 use crate::aarch64::reg::Reg;
 use crate::aarch64::symbols::Symbols;
 
@@ -38,12 +38,9 @@ pub(crate) struct Runtime<'a> {
 }
 
 impl Runtime<'_> {
-    const STDOUT: u64 = 1;
     const STDERR: u64 = 2;
     /// The status of a program that panicked, as `DESIGN.md` states it.
     const EXIT_PANIC: u64 = 101;
-    /// The status of a program that could not print.
-    const EXIT_FAILURE: u64 = 1;
 
     /// What is still to write, in registers a call keeps: the system may be asked by one.
     const BYTES: Reg = Reg::X19;
@@ -102,132 +99,28 @@ impl Runtime<'_> {
         self.leave();
     }
 
-    /// Writes the `x1` bytes at `x0` to the standard error. With no one to print to, the
-    /// status still says that the program panicked.
+    /// Writes the `x1` bytes at `x0` to the standard error, in as many writes as the system
+    /// makes of them, until one writes nothing: with no one to print to, the status still says
+    /// that the program panicked. Every register a call does not keep is lost.
     fn write_panic(&mut self) {
         self.asm.push(Inst::mov(Self::BYTES, Reg::X0));
         self.asm.push(Inst::mov(Self::LEN, Reg::X1));
+        let written = Reg::X0;
         let done = self.asm.label();
-        self.write_all(Self::STDERR, done);
+        let more = self.asm.label();
+        self.asm.bind(more);
+        self.asm.push(Inst::mov(Reg::X1, Self::BYTES));
+        self.asm.push(Inst::mov(Reg::X2, Self::LEN));
+        self.write(Self::STDERR);
+        // A failure is a number below zero, and no byte written would be asked for ever.
+        self.asm.push(Inst::cmp_imm(written, 0));
+        self.asm.branch_if(Cond::Le, done);
+        self.asm
+            .binary(BinaryOp::Add, Self::BYTES, Self::BYTES, written);
+        self.asm
+            .binary(BinaryOp::Subs, Self::LEN, Self::LEN, written);
+        self.asm.branch_if(Cond::Ne, more);
         self.asm.bind(done);
-    }
-
-    /// `unsafe extern fn debug_i64(x: i64)`: prints the number in `x0` and a line end to the
-    /// standard output. It ends the program with a failure where that cannot be written.
-    pub(crate) fn debug_i64(&mut self) {
-        /// The sign, the 19 digits of 2^63 and the line end are 21 bytes, in a buffer that
-        /// keeps the stack pointer a multiple of 16.
-        const BUFFER_SIZE: u32 = 32;
-        let (number, ten, quotient, digit) = (Reg::X11, Reg::X12, Reg::X13, Reg::X14);
-        // Where the text starts: it is written from its last byte backwards.
-        let text = Reg::X9;
-        let byte = Reg::X10;
-        let imm = |op, rd, rn, imm| Inst::Imm { op, rd, rn, imm };
-        let push = |asm: &mut Assembler, value: u64| {
-            asm.mov_imm(byte, value);
-            asm.push(imm(ImmOp::Sub, text, text, 1));
-            asm.push(Inst::Store {
-                width: Width::B,
-                rt: byte,
-                base: text,
-                offset: 0,
-            });
-        };
-
-        self.enter();
-        let asm = &mut *self.asm;
-        asm.push(imm(ImmOp::Sub, Reg::SP, Reg::SP, BUFFER_SIZE));
-        asm.push(imm(ImmOp::Add, text, Reg::SP, BUFFER_SIZE));
-        push(asm, u64::from(b'\n'));
-
-        // The number without its sign: the least `i64` is its own negative, and read
-        // without a sign is 2^63, as it should be.
-        let positive = asm.label();
-        asm.push(Inst::mov(number, Reg::X0));
-        asm.push(Inst::cmp_imm(Reg::X0, 0));
-        asm.branch_if(Cond::Ge, positive);
-        asm.binary(BinaryOp::Sub, number, Reg::ZR, Reg::X0);
-        asm.bind(positive);
-
-        asm.mov_imm(ten, 10);
-        let next_digit = asm.label();
-        asm.bind(next_digit);
-        asm.binary(BinaryOp::Udiv, quotient, number, ten);
-        asm.push(Inst::MulAdd {
-            op: MulAddOp::Msub,
-            rd: digit,
-            rn: quotient,
-            rm: ten,
-            ra: number,
-        });
-        asm.push(imm(ImmOp::Add, digit, digit, u32::from(b'0')));
-        asm.push(imm(ImmOp::Sub, text, text, 1));
-        asm.push(Inst::Store {
-            width: Width::B,
-            rt: digit,
-            base: text,
-            offset: 0,
-        });
-        asm.push(Inst::mov(number, quotient));
-        asm.push(Inst::cmp_imm(number, 0));
-        asm.branch_if(Cond::Ne, next_digit);
-
-        let unsigned = asm.label();
-        asm.push(Inst::cmp_imm(Reg::X0, 0));
-        asm.branch_if(Cond::Ge, unsigned);
-        push(asm, u64::from(b'-'));
-        asm.bind(unsigned);
-
-        // From the text's start to the buffer's end.
-        asm.push(Inst::mov(Self::BYTES, text));
-        asm.push(imm(ImmOp::Add, Self::LEN, Reg::SP, BUFFER_SIZE));
-        asm.binary(BinaryOp::Sub, Self::LEN, Self::LEN, text);
-        let failed = asm.label();
-        self.write_all(Self::STDOUT, failed);
-        self.asm
-            .push(imm(ImmOp::Add, Reg::SP, Reg::SP, BUFFER_SIZE));
-        self.leave();
-        self.asm.bind(failed);
-        self.exit(Self::EXIT_FAILURE);
-    }
-
-    /// `unsafe extern fn debug_str(s: &Str)`: prints the `x1` bytes at `x0` and a line end to
-    /// the standard output. It ends the program with a failure where that cannot be written.
-    pub(crate) fn debug_str(&mut self) {
-        /// The line end is a byte of the stack, in 16 of them, which keeps the stack pointer
-        /// a multiple of 16.
-        const BUFFER_SIZE: u32 = 16;
-        let byte = Reg::X9;
-        let imm = |op, rd, rn, imm| Inst::Imm { op, rd, rn, imm };
-
-        self.enter();
-        let asm = &mut *self.asm;
-        asm.push(Inst::mov(Self::BYTES, Reg::X0));
-        asm.push(Inst::mov(Self::LEN, Reg::X1));
-        let (failed, line_end) = (asm.label(), asm.label());
-        // Writing no byte would read as a failure.
-        asm.push(Inst::cmp_imm(Self::LEN, 0));
-        asm.branch_if(Cond::Eq, line_end);
-        self.write_all(Self::STDOUT, failed);
-
-        let asm = &mut *self.asm;
-        asm.bind(line_end);
-        asm.push(imm(ImmOp::Sub, Reg::SP, Reg::SP, BUFFER_SIZE));
-        asm.mov_imm(byte, u64::from(b'\n'));
-        asm.push(Inst::Store {
-            width: Width::B,
-            rt: byte,
-            base: Reg::SP,
-            offset: 0,
-        });
-        asm.offset(ImmOp::Add, Self::BYTES, Reg::SP, 0);
-        asm.mov_imm(Self::LEN, 1);
-        self.write_all(Self::STDOUT, failed);
-        self.asm
-            .push(imm(ImmOp::Add, Reg::SP, Reg::SP, BUFFER_SIZE));
-        self.leave();
-        self.asm.bind(failed);
-        self.exit(Self::EXIT_FAILURE);
     }
 
     /// A frame as every function has one, for the system may be asked by a call, and the
@@ -259,26 +152,6 @@ impl Runtime<'_> {
             });
         }
         self.asm.push(Inst::Ret);
-    }
-
-    /// Writes the [`LEN`](Self::LEN) bytes at [`BYTES`](Self::BYTES) to a file, in as many
-    /// writes as the system makes of them, and branches to `failed` when one writes
-    /// nothing. Both registers are lost, and every one a call does not keep.
-    fn write_all(&mut self, fd: u64, failed: Label) {
-        let written = Reg::X0;
-        let more = self.asm.label();
-        self.asm.bind(more);
-        self.asm.push(Inst::mov(Reg::X1, Self::BYTES));
-        self.asm.push(Inst::mov(Reg::X2, Self::LEN));
-        self.write(fd);
-        // A failure is a number below zero, and no byte written would be asked for ever.
-        self.asm.push(Inst::cmp_imm(written, 0));
-        self.asm.branch_if(Cond::Le, failed);
-        self.asm
-            .binary(BinaryOp::Add, Self::BYTES, Self::BYTES, written);
-        self.asm
-            .binary(BinaryOp::Subs, Self::LEN, Self::LEN, written);
-        self.asm.branch_if(Cond::Ne, more);
     }
 
     /// `x0` is how many of the `x2` bytes at `x1` the system wrote to a file, or a number
@@ -313,7 +186,7 @@ mod tests {
 
     use super::*;
     use crate::aarch64::assembler::Link;
-    use crate::aarch64::inst::LoadKind;
+    use crate::aarch64::inst::{LoadKind, MulAddOp};
 
     const MAIN: SymbolRef = SymbolRef::Function(FunctionId::new(1));
     const WORDS: SymbolRef = SymbolRef::Datum(DatumId::new(0));

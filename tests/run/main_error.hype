@@ -8,10 +8,11 @@ dependencies = (std: (path: "../library/std"))
 use std.fmt.Show
 use std.fmt.Writer
 use std.ops.Destroy
+use std.platform.system
+use std.text_buffer.show_buffered
 
-unsafe extern fn debug_i64(x: i64)
-
-fn told(n: i64) { unsafe { debug_i64(n) } }
+// A destructor and an allocator use no effect, so this asks the library's system itself.
+fn told(x: i64) { show_buffered("${x}\n", |text| system.write(1, text.as_bytes()) else ()) }
 
 struct Broken { part: i64 }
 

@@ -1,14 +1,15 @@
 //- package
 name = "corpus.panic_sub_u64"
-unsafe = true
+dependencies = (std: (path: "../library/std"))
 //- main
-unsafe extern fn debug_i64(x: i64)
+use std.out.Out
+use std.out.print
 
 fn sub(a: u64, b: u64) -> u64 { a - b }
 
-fn main() {
-    unsafe { debug_i64(1) }
+fn main() uses impl Out {
+    print(1_i64)
     sub(5, 5).drop()
     sub(5, 6).drop()
-    unsafe { debug_i64(2) }
+    print(2_i64)
 }

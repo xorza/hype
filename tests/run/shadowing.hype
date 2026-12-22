@@ -1,8 +1,9 @@
 //- package
 name = "corpus.shadowing"
-unsafe = true
+dependencies = (std: (path: "../library/std"))
 //- main
-unsafe extern fn debug_i64(x: i64)
+use std.out.Out
+use std.out.print
 
 fn clamp(n: i64) -> i64 {
     if n > 10 { 10 } else { n }
@@ -37,8 +38,8 @@ fn hides_a_function() -> i64 {
     sum + clamp(7)
 }
 
-fn main() {
-    unsafe { debug_i64(refined(25)) }
-    unsafe { debug_i64(inner(3)) }
-    unsafe { debug_i64(hides_a_function()) }
+fn main() uses impl Out {
+    print(refined(25))
+    print(inner(3))
+    print(hides_a_function())
 }

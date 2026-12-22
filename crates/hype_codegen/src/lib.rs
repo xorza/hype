@@ -137,17 +137,17 @@ mod tests {
 
     #[test]
     fn two_builds_of_one_program_are_the_same_bytes() {
-        let source = "unsafe extern fn debug_i64(x: i64)
-struct Pair { x: i64, y: i64 }
+        let source = "struct Pair { x: i64, y: i64 }
 fn swap(pair: Pair) -> Pair { Pair(x: pair.y, y: pair.x) }
 fn halve(x: f64) -> f64 { x / 2.0 }
+fn put(x: i64) -> i64 { 7 / x }
 fn fib(n: u7) -> i64 {
     if n < 2 { return 1 }
     fib(n - 1) + fib(n - 2)
 }
 fn main() {
     let pair = swap(Pair(x: 1, y: 2))
-    if halve(3.0) > 1.0 { unsafe { debug_i64(pair.x + fib(9)) } }
+    if halve(3.0) > 1.0 { put(pair.x + fib(9)).drop() }
 }";
         let build = |target| -> Result<_, LinkError> {
             // A program read anew, as a second run of the compiler has it.
@@ -162,7 +162,7 @@ fn main() {
         assert!(macos.starts_with(&[0xcf, 0xfa, 0xed, 0xfe]));
         assert_eq!(build(MACOS).unwrap(), macos);
         // What it asks the system's library for, in the order its code first names them:
-        // where it starts ends it, and `debug_i64` writes.
+        // where it starts ends it, and a panic writes.
         // The line of `n - 1`, the `n` in column 9 after four spaces and `fib(`: once, and
         // nothing of the name the file was read under.
         for built in [&linux, &macos] {
@@ -191,27 +191,26 @@ fn is_macos() -> bool {
         _ => false,
     }
 }
-unsafe extern fn debug_i64(x: i64)
 unsafe extern fn getpid() -> i32
 unsafe extern fn getppid() -> i32
 fn main() {
     comptime if is_macos() {
-        unsafe { debug_i64(i64.from(getpid())) }
+        unsafe { getpid() }.drop()
     } else {
-        unsafe { debug_i64(i64.from(getppid())) }
+        unsafe { getppid() }.drop()
     }
 }";
-        // The runtime's `_exit` where it starts, then what `main` calls, in the order named,
-        // then `debug_i64`'s `write`: `getppid` is of the branch not compiled.
+        // The runtime's `_exit` where it starts, then what `main` calls: `getppid` is of the
+        // branch not compiled.
         let (program, entry) = fixture::program_for(source, MACOS);
         let macos = compile(&program, entry).unwrap().link(MACOS).unwrap();
-        let imports = b"\0__exit\0_getpid\0_write\0";
+        let imports = b"\0__exit\0_getpid\0";
         let found = macos.windows(imports.len()).filter(|it| it == imports);
         assert_eq!(found.count(), 2, "to bind, and as symbols");
         assert_eq!(macos.windows(9).filter(|it| it == b"_getppid\0").count(), 0);
         // On Linux the other branch is compiled, and its call refused.
         let (program, entry) = fixture::program_for(source, LINUX);
-        let Err(CodegenError::NoLibrary { callee }) = compile(&program, entry) else {
+        let Err(CodegenError::NoExtern { callee }) = compile(&program, entry) else {
             panic!("an external function is reached on Linux");
         };
         assert_eq!(program.name(callee), "getppid");

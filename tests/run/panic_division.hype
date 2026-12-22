@@ -1,13 +1,14 @@
 //- package
 name = "corpus.panic_division"
-unsafe = true
+dependencies = (std: (path: "../library/std"))
 //- main
-unsafe extern fn debug_i64(x: i64)
+use std.out.Out
+use std.out.print
 
-fn main() {
+fn main() uses impl Out {
     mut by = 2_i64
     loop {
-        unsafe { debug_i64(100 / by) }
+        print(100 / by)
         by -= 1
     }
 }

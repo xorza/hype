@@ -19,7 +19,7 @@ struct Checked {
     entry: InstanceId,
 }
 
-/// How a run ended, and what it gave `debug_i64` until then.
+/// How a run ended, and what it gave `tell` until then.
 #[derive(Debug, PartialEq, Eq)]
 struct Run {
     outcome: Outcome,
@@ -27,7 +27,7 @@ struct Run {
 }
 
 impl Checked {
-    /// Each program prints through `debug_i64`, which the test answers.
+    /// Each program prints through `tell`, which the test answers.
     fn new(main: &str) -> Self {
         let file = |name: &str, text: String| SourceFile::new(String::from(name), text).unwrap();
         let mut program = Program::new(Target::from_name("aarch64-linux").unwrap());
@@ -38,7 +38,7 @@ impl Checked {
             ),
             "program",
         );
-        let main = format!("unsafe extern fn debug_i64(x: i64)\n{main}");
+        let main = format!("unsafe extern fn tell(x: i64)\n{main}");
         program.add_module(package, &["main"], file("src/main.hype", main));
         program.check();
         let mut errors = String::new();
@@ -62,9 +62,9 @@ impl Checked {
         let mut outcome = machine.call(program, self.entry);
         let mut printed = Vec::new();
         while let Outcome::Extern(ExternCall::Function { callee }) = outcome {
-            assert_eq!(program.name(callee), "debug_i64");
+            assert_eq!(program.name(callee), "tell");
             let &[ExternArg::Value(Value::Int { ty, bits })] = machine.args() else {
-                panic!("`debug_i64` takes one integer, not {:?}", machine.args());
+                panic!("`tell` takes one integer, not {:?}", machine.args());
             };
             assert_eq!(ty, int::named("i64"));
             printed.push(bits.cast_signed());
@@ -104,7 +104,7 @@ impl Checked {
     }
 }
 
-/// What a run of `main` gives `debug_i64`, when it returns.
+/// What a run of `main` gives `tell`, when it returns.
 fn printed(main: &str) -> Vec<i64> {
     let run = Checked::new(main).run(u64::MAX);
     assert_eq!(run.outcome, Outcome::Returned, "{main}");
@@ -119,7 +119,7 @@ fn fib(n: i64) -> i64 {
 }
 
 fn main() {
-    unsafe { debug_i64(fib(20)) }
+    unsafe { tell(fib(20)) }
     mut i = 0_i64
     mut sum = 0_i64
     while i < 10 {
@@ -127,12 +127,12 @@ fn main() {
         if i % 2 == 0 { continue }
         sum += i
     }
-    unsafe { debug_i64(sum) }
+    unsafe { tell(sum) }
     loop {
         sum -= 7
         if sum < 0 { break }
     }
-    unsafe { debug_i64(sum) }
+    unsafe { tell(sum) }
 }";
     // fib(20), then 1 + 3 + 5 + 7 + 9, then 25 - 4 * 7.
     assert_eq!(printed(main), [6765, 25, -3]);
@@ -148,15 +148,15 @@ fn swap(p: Point) -> Point { Point(y: p.x, x: p.y) }
 
 fn main() {
     mut line = Line(tag: 7, from: Point(x: 1, y: 2), to: swap(Point(x: 3, y: 4)))
-    unsafe { debug_i64(line.to.x * 10 + line.to.y) }
+    unsafe { tell(line.to.x * 10 + line.to.y) }
     line.from.y += line.to.x
     line.to = swap(Point(x: line.from.x, y: line.from.y))
-    unsafe { debug_i64(line.to.x * 10 + line.to.y) }
+    unsafe { tell(line.to.x * 10 + line.to.y) }
     let from_x = line.from.x
     mut moved = line.move()
     moved.from.x = 9
-    unsafe { debug_i64(from_x * 10 + moved.from.x) }
-    if moved.tag == 7 { unsafe { debug_i64(moved.from.y) } }
+    unsafe { tell(from_x * 10 + moved.from.x) }
+    if moved.tag == 7 { unsafe { tell(moved.from.y) } }
 }";
     // `to` is (4, 3); `from.y` is 2 + 4, so `to` is (6, 1); `moved` holds what `line` held.
     assert_eq!(printed(main), [43, 61, 19, 6]);
@@ -168,19 +168,19 @@ fn a_number_narrower_than_its_bytes_keeps_its_sign() {
 fn main() {
     mut seven = -64_i7
     seven += 1
-    if seven == -63 && seven < 0 { unsafe { debug_i64(7) } }
+    if seven == -63 && seven < 0 { unsafe { tell(7) } }
     mut nine = -256_i9
     nine += 1
-    if nine == -255 && nine < 0 { unsafe { debug_i64(9) } }
+    if nine == -255 && nine < 0 { unsafe { tell(9) } }
     mut wide = 8589934591_u33
     wide -= 1
-    if wide == 8589934590 && wide > 4294967296 { unsafe { debug_i64(33) } }
+    if wide == 8589934590 && wide > 4294967296 { unsafe { tell(33) } }
     let bit = !(0_u1)
-    if bit == 1 { unsafe { debug_i64(1) } }
+    if bit == 1 { unsafe { tell(1) } }
     let float = 1.5_f32 + 2.25
-    if float == 3.75 && -float < 0.0 { unsafe { debug_i64(32) } }
+    if float == 3.75 && -float < 0.0 { unsafe { tell(32) } }
     let double = 0.1_f64 + 0.2
-    if double != 0.3 && !(double < 0.3) { unsafe { debug_i64(64) } }
+    if double != 0.3 && !(double < 0.3) { unsafe { tell(64) } }
 }";
     assert_eq!(printed(main), [7, 9, 33, 1, 32, 64]);
 }
@@ -189,7 +189,7 @@ fn main() {
 fn the_right_side_of_and_and_or_runs_only_when_it_decides() {
     let main = "
 fn noisy(x: i64, result: bool) -> bool {
-    unsafe { debug_i64(x) }
+    unsafe { tell(x) }
     result
 }
 
@@ -198,7 +198,7 @@ fn main() {
     let b = true || noisy(2, false)
     let c = true && noisy(3, false)
     let d = false || noisy(4, true)
-    if !a && b && !c && d { unsafe { debug_i64(5) } }
+    if !a && b && !c && d { unsafe { tell(5) } }
 }";
     assert_eq!(printed(main), [3, 4, 5]);
 }
@@ -209,7 +209,7 @@ fn operands_run_from_left_to_right() {
 struct Pair { a: i64, b: i64 }
 
 fn noisy(x: i64) -> i64 {
-    unsafe { debug_i64(x) }
+    unsafe { tell(x) }
     x
 }
 
@@ -217,12 +217,12 @@ fn main() {
     mut a = 1_i64
     let sum = a + { a = 5
                     10 } + a
-    unsafe { debug_i64(sum) }
+    unsafe { tell(sum) }
     a += { a = 100
            1 }
-    unsafe { debug_i64(a) }
+    unsafe { tell(a) }
     let pair = Pair(b: noisy(2), a: noisy(3))
-    unsafe { debug_i64(noisy(4) - noisy(5) + pair.a) }
+    unsafe { tell(noisy(4) - noisy(5) + pair.a) }
 }";
     // 1 + 10 + 5; then 5 + 1, the place read before the value runs; a struct's fields run
     // as written.
@@ -275,7 +275,7 @@ fn a_panic_is_where_the_operation_is_written() {
     for (lines, operation, kind) in cases {
         let main = format!(
             "fn half(x: i64) -> i64 {{ 100 / x }}\n\
-             fn main() {{\nunsafe {{ debug_i64(1) }}\n{lines}\nunsafe {{ debug_i64(2) }}\n}}"
+             fn main() {{\nunsafe {{ tell(1) }}\n{lines}\nunsafe {{ tell(2) }}\n}}"
         );
         let checked = Checked::new(&main);
         let expected = Run {
@@ -298,7 +298,7 @@ fn main() {
     let c = (a + 127) - 127
     let d = 1_u8 << 7
     let e = d << 1
-    if b == 0 && c == a && d == 128 && e == 0 { unsafe { debug_i64(1) } }
+    if b == 0 && c == a && d == 128 && e == 0 { unsafe { tell(1) } }
 }";
     assert_eq!(printed(main), [1]);
 }
@@ -402,7 +402,6 @@ fn an_external_call_waits_for_a_result_of_its_type() {
     let main = r#"
 unsafe extern fn get(flag: bool, x: f32, n: i7) -> i64
 unsafe extern fn exit(status: i32) -> Never
-unsafe extern fn debug_str(text: &Str, other: &Str)
 unsafe extern fn fcntl(fd: i32, ...) -> i32
 
 fn main() {
@@ -411,9 +410,7 @@ fn main() {
     let n = 7_u32
     unsafe { fcntl(2, p, n, -1_i64, 0.5_f64).drop() }
     let s = "é\t!"
-    let r = &s
-    unsafe { debug_str(*r, "") }
-    unsafe { debug_i64(x + 1) }
+    unsafe { tell(x + 1) }
     unsafe { exit(3) }
 }"#;
     let Checked { program, entry } = Checked::new(main);
@@ -494,15 +491,9 @@ fn main() {
             bits: 0,
         }),
     ) else {
-        panic!("the run stops at `debug_str`");
+        panic!("the run stops at `tell`");
     };
-    assert_eq!(program.name(callee), "debug_str");
-    // Each text is the bytes it refers to: through a reference, and a literal's own.
-    let &[ExternArg::Text(text), ExternArg::Text(other)] = machine.args() else {
-        panic!("`debug_str` takes two texts, not {:?}", machine.args());
-    };
-    assert_eq!(machine.text(text), "é\t!".as_bytes());
-    assert_eq!(machine.text(other), b"");
+    assert_eq!(program.name(callee), "tell");
     // No external function returns a text.
     let literal = program
         .values
@@ -512,13 +503,6 @@ fn main() {
         machine.resume(&program, value(*literal.unwrap())),
         Err(WrongType)
     );
-
-    let Ok(Outcome::Extern(ExternCall::Function { callee })) =
-        machine.resume(&program, value(Value::Unit))
-    else {
-        panic!("the run stops at `debug_i64`");
-    };
-    assert_eq!(program.name(callee), "debug_i64");
     assert_eq!(
         machine.args(),
         [ExternArg::Value(Value::Int { ty: i64, bits: 42 })]

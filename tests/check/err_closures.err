@@ -59,8 +59,8 @@ src/main.hype:69:9: error: the compiler does not check this yet
     run(async || { })
         ^^^^^^^^^^^^
 src/main.hype:70:9: error: the compiler does not check this yet
-    run(debug_i64)
-        ^^^^^^^^^
+    run(tell)
+        ^^^^
 src/main.hype:71:11: error: the compiler does not check this yet
     each(&|p| { })
           ^^^^^^^

@@ -7,10 +7,10 @@ dependencies = (std: (path: "../library/std"))
 // bytes they point to, and a type's size and alignment.
 use std.mem.size_of
 use std.mem.align_of
+use std.out.Out
+use std.out.print
 
-unsafe extern fn debug_i64(x: i64)
-
-fn say(x: i64) { unsafe { debug_i64(x) } }
+fn say(x: i64) uses impl Out { print(x) }
 
 struct Point { x: i32, y: i64 }
 
@@ -27,7 +27,7 @@ unsafe fn sum(first: *i64, count: usize) -> i64 {
 
 fn measure[T]() -> i64 { i64.from(size_of[T]() * 100 + align_of[T]()) }
 
-fn main() {
+fn main() uses impl Out {
     mut values = [10_i64, 20, 30, 40]
     let first: *mut i64 = &mut values[0]
     unsafe {

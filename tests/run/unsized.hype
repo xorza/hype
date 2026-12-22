@@ -6,13 +6,12 @@ dependencies = (std: (path: "../library/std"))
 // The library's functions of a slice, an array, a text and a pointer, and a parameter marked
 // `@unsized`, whose argument may be a `Str` or a slice.
 use std.iter.Iterator
+use std.out.Out
+use std.out.print
 use std.slice
 
-unsafe extern fn debug_i64(x: i64)
-unsafe extern fn debug_str(x: &Str)
-
-fn say(x: i64) { unsafe { debug_i64(x) } }
-fn tell(x: &Str) { unsafe { debug_str(x) } }
+fn say(x: i64) uses impl Out { print(x) }
+fn tell(x: &Str) uses impl Out { print(x) }
 
 fn same[@unsized T](x: &T) -> &T { x }
 
@@ -33,7 +32,7 @@ impl[@unsized T: Length] Length for &T { fn length(self: &Self) -> i64 { (*self)
 fn twice[T: Length](x: T) -> i64 { x.twice() }
 
 // 5, 200; 5 + 1, 5 + 2 and 200 + 1 twice each; and 5 + 1 through a table.
-fn lengths(text: &Str, bytes: &[u8]) {
+fn lengths(text: &Str, bytes: &[u8]) uses impl Out {
     say(text.length())
     say(bytes.length())
     say(twice(text))
@@ -51,7 +50,7 @@ fn total(xs: &[i64]) -> i64 {
     sum
 }
 
-fn main() {
+fn main() uses impl Out {
     lengths("hello", &[1_u8, 2])
     let text = "héllo"
     say(i64.from(text.len()))

@@ -1,7 +1,10 @@
 //! What a program prints.
 
+use fmt.Show
 use io_error.IoError
+use panic.panic
 use platform.system
+use text_buffer.show_buffered
 
 /// The two streams a program prints to. Its operations are `&Self`, so threads share it.
 pub effect Out {
@@ -10,6 +13,15 @@ pub effect Out {
 
     /// Writes the whole text to the standard error, which is for what is not the result.
     fn write_error(self: &Self, text: &Str) -> Result[(), IoError]
+}
+
+/// Prints the text of `value` and a line end on the standard output: `print("${name}: ${hp}")`.
+/// It panics where that cannot be written.
+pub fn print[T: Show](value: T) uses impl Out {
+    show_buffered("${value}\n", |text| match Out.write(text) {
+        Ok(_) => (),
+        Err(error) => panic("nothing more is printed: ${error}"),
+    })
 }
 
 /// The system's streams, with no buffer: each text is one write or more.

@@ -9,12 +9,13 @@ use std.alloc.Heap
 use std.box.Box
 use std.ops.Destroy
 use std.ops.Index
+use std.platform.system
 use std.slice
+use std.text_buffer.show_buffered
 use std.vec.Vec
 
-unsafe extern fn debug_i64(x: i64)
-
-fn say(x: i64) { unsafe { debug_i64(x) } }
+// A destructor and an allocator use no effect, so this asks the library's system itself.
+fn say(x: i64) { show_buffered("${x}\n", |text| system.write(1, text.as_bytes()) else ()) }
 
 // The heap, with the bytes it gave and has not had back.
 struct Counted { heap: Heap, held: *mut i64 }
@@ -70,6 +71,9 @@ fn area_later(heap: Heap, square: Square) -> Box[fn() -> i64] {
     Box.new(heap, move || square.area())
 }
 
+// Hides a type that is known where it is called alone.
+fn hidden[T: Shape](heap: Heap, shape: T) -> Box[dyn Shape] { Box.new(heap, shape.move()) }
+
 fn twice(x: i64) -> i64 { x * 2 }
 
 // What a `Box` of a reference gives lives as long as what it refers to, not as the `Box`.
@@ -88,6 +92,7 @@ fn values(heap: Heap) {
     mut shape: Box[dyn Shape] = square.move()
     shape.grow(2)
     say(shape.area())
+    say(hidden(heap, Square(side: 9)).area())
 }
 
 fn shapes(heap: Heap) {

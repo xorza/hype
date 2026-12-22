@@ -1,15 +1,16 @@
 //- package
 name = "corpus.panic_neg_i8"
-unsafe = true
+dependencies = (std: (path: "../library/std"))
 //- main
-unsafe extern fn debug_i64(x: i64)
+use std.out.Out
+use std.out.print
 
 fn sub(a: i8, b: i8) -> i8 { a - b }
 fn neg(a: i8) -> i8 { -a }
 
-fn main() {
-    unsafe { debug_i64(1) }
+fn main() uses impl Out {
+    print(1_i64)
     neg(-127).drop()
     neg(sub(-127, 1)).drop()
-    unsafe { debug_i64(2) }
+    print(2_i64)
 }

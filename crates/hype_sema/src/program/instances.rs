@@ -246,7 +246,7 @@ impl Program {
             ..signature
         };
         let at = self.defs[def].node;
-        let mir = if self.drop_in_place() == Some(def) {
+        let mut mir = if self.drop_in_place() == Some(def) {
             let pointer = self.ty_lists[signature.params][0];
             Mir::of_drop(pointer, signature.ret, at)
         } else if self.builtin_operator(called).is_some() {
@@ -258,6 +258,7 @@ impl Program {
             mir
         };
         self.prepare(&mir, def);
+        mir.keep_erased(self);
         self.keep_mir(instance, mir);
         signature.params = self.passed_params(signature);
         self.instance_signatures.insert(instance, signature);

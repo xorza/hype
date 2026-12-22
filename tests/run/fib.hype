@@ -1,17 +1,18 @@
 //- package
 name = "corpus.fib"
-unsafe = true
+dependencies = (std: (path: "../library/std"))
 //- main
-unsafe extern fn debug_i64(x: i64)
+use std.out.Out
+use std.out.print
 
 fn fib(n: i64) -> i64 {
     if n < 2 { n } else { fib(n - 1) + fib(n - 2) }
 }
 
-fn main() {
+fn main() uses impl Out {
     mut n = 0_i64
     while n <= 10 {
-        unsafe { debug_i64(fib(n)) }
+        print(fib(n))
         n += 1
     }
 }

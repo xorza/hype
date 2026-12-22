@@ -1,9 +1,0 @@
-//- package
-name = "corpus.extern_other_types"
-unsafe = true
-//- main
-unsafe extern fn debug_i64(x: i32)
-
-fn main() {
-    unsafe { debug_i64(1) }
-}

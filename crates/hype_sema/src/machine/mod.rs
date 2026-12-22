@@ -46,8 +46,6 @@ pub struct Machine {
     fuel: u64,
     /// The arguments of the external call the run stopped at.
     args: Vec<ExternArg>,
-    /// The bytes of its texts, one after another.
-    arg_texts: Vec<u8>,
     /// What the library's `panic` wrote.
     panic_text: Vec<u8>,
     /// Where the text of each string literal of the program is.
@@ -120,8 +118,6 @@ pub enum ExternCall {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ExternArg {
     Value(Value),
-    /// A `&Str`, whose bytes [`Machine::text`] gives.
-    Text(ExternText),
     /// A pointer, or the address of one: what it points to is reached through the machine,
     /// as the run has no address.
     Pointer(ExternPointer),
@@ -148,13 +144,6 @@ impl ExternResult {
             Self::Pointer(_) => Some(Scalar::Pointer),
         }
     }
-}
-
-/// Where the bytes of a text an external call takes are, among those of the call's texts.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ExternText {
-    start: usize,
-    end: usize,
 }
 
 /// A result of another type than the external function declares.
@@ -206,7 +195,6 @@ impl Machine {
             calls_max,
             fuel,
             args: Vec::new(),
-            arg_texts: Vec::new(),
             panic_text: Vec::new(),
             texts: IndexMap::new(),
             is_waiting: false,
@@ -321,12 +309,6 @@ impl Machine {
     pub fn args(&self) -> &[ExternArg] {
         assert!(self.is_waiting, "the run did not stop at an external call");
         &self.args
-    }
-
-    /// The bytes of a text the external call the run stopped at takes.
-    pub fn text(&self, text: ExternText) -> &[u8] {
-        assert!(self.is_waiting, "the run did not stop at an external call");
-        &self.arg_texts[text.start..text.end]
     }
 
     /// What the library's `panic` wrote before the run stopped, which stands before the line
@@ -560,7 +542,6 @@ impl Machine {
                     if let Some(intrinsic) = program.intrinsic_of(callee) {
                         if intrinsic == Intrinsic::Syscall {
                             self.args.clear();
-                            self.arg_texts.clear();
                             for &arg in args {
                                 match self.extern_word(program, mir, locals, arg) {
                                     Ok(arg) => self.args.push(arg),
@@ -571,11 +552,9 @@ impl Machine {
                             return Some(Outcome::Extern(ExternCall::Syscall));
                         }
                         if intrinsic == Intrinsic::PanicText {
-                            self.arg_texts.clear();
-                            if let Err(what) = self.extern_text(program, mir, locals, args[0]) {
+                            if let Err(what) = self.write_panic(program, mir, locals, args[0]) {
                                 return undefined(what);
                             }
-                            self.panic_text.extend_from_slice(&self.arg_texts);
                             block_id = next;
                             continue;
                         }
@@ -589,27 +568,8 @@ impl Machine {
                     }
                     if program.is_extern(callee) {
                         self.args.clear();
-                        self.arg_texts.clear();
-                        let (params, _) = program.signature_types(callee);
-                        for (nth, &arg) in args.iter().enumerate() {
-                            // Past a variadic function's parameters an argument is of its
-                            // own type, a number or a raw pointer.
-                            let repr = match params.get(nth) {
-                                Some(&param) => program.repr(param),
-                                None => match self.operand_repr(program, mir, locals, arg) {
-                                    Ok(repr) => repr,
-                                    Err(what) => return undefined(what),
-                                },
-                            };
-                            let arg = match repr {
-                                Repr::Pair(..) => self
-                                    .extern_text(program, mir, locals, arg)
-                                    .map(ExternArg::Text),
-                                Repr::Scalar(_) | Repr::Aggregate => {
-                                    self.extern_word(program, mir, locals, arg)
-                                }
-                            };
-                            match arg {
+                        for &arg in args {
+                            match self.extern_word(program, mir, locals, arg) {
                                 Ok(arg) => self.args.push(arg),
                                 Err(what) => return undefined(what),
                             }
@@ -790,23 +750,6 @@ impl Machine {
             .read(self.memory.start(local), Self::USIZE.size())
     }
 
-    /// How the value an operand reads is held.
-    fn operand_repr(
-        &self,
-        program: &Program,
-        mir: &Mir,
-        locals: u32,
-        operand: Operand,
-    ) -> Result<Repr, Undefined> {
-        Ok(match operand {
-            Operand::Copy(place) | Operand::Move(place) => {
-                program.repr(self.place(program, mir, locals, place)?.ty)
-            }
-            Operand::Const(value) => Repr::Scalar(program.values[value].scalar()),
-            Operand::Global(_) => Repr::Aggregate,
-        })
-    }
-
     /// The bits of an operand that fits a register, and what they stand for.
     fn scalar(
         &self,
@@ -871,14 +814,14 @@ impl Machine {
         Ok(ExternArg::Value(scalar.value(bits)))
     }
 
-    /// Reads the bytes a `&Str` operand refers to into the call's texts.
-    fn extern_text(
+    /// Puts the bytes a `&Str` operand refers to after what a panic wrote.
+    fn write_panic(
         &mut self,
         program: &Program,
         mir: &Mir,
         locals: u32,
         operand: Operand,
-    ) -> Result<ExternText, Undefined> {
+    ) -> Result<(), Undefined> {
         let (bytes, len) = match operand {
             Operand::Const(value) => {
                 let Value::Str(text) = program.values[value] else {
@@ -898,11 +841,9 @@ impl Machine {
                 )
             }
         };
-        let start = self.arg_texts.len();
-        self.arg_texts
+        self.panic_text
             .extend_from_slice(self.memory.bytes(bytes, len)?);
-        let end = self.arg_texts.len();
-        Ok(ExternText { start, end })
+        Ok(())
     }
 
     /// Writes the value of an operand, of the type `ty`, to `to`. The operand is of the
