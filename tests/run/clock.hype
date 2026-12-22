@@ -7,11 +7,13 @@ dependencies = (std: (path: "../library/std"))
 use std.clock.{Clock, Duration, Instant}
 use std.out.{Out, print}
 
-fn say(x: i64) uses impl Out {
+fn say(x: i64)
+        uses impl Out {
     print(x)
 }
 
-fn elapsed(start: Instant) -> Duration uses impl Clock {
+fn elapsed(start: Instant) -> Duration
+        uses impl Clock {
     Clock.now() - start
 }
 
@@ -24,7 +26,8 @@ impl Clock for FakeClock {
     }
 }
 
-fn main() uses impl Clock, impl Out {
+fn main()
+        uses impl Clock, impl Out {
     let start = Clock.now()
     let passed = elapsed(start)
     say(if passed >= Duration(ns: 0) { 1 } else { 0 })

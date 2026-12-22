@@ -15,7 +15,8 @@ fn total(xs: &[i64], count: usize) -> i64 {
 }
 
 // Up to the length is a slice, and one past it is not.
-fn main() uses impl Out {
+fn main()
+        uses impl Out {
     let xs = [1_i64, 2, 3]
     mut end = 3_usize
     loop {

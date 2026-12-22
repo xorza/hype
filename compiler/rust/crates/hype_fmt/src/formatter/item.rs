@@ -102,8 +102,17 @@ impl Formatter<'_> {
                 self.take(T::Ident);
                 self.generics(generics);
                 self.params(self.list(params), variadic.is_some());
-                self.signature_end(ret, uses);
+                self.returned(ret);
                 self.close(mark, None);
+                if !uses.is_empty() {
+                    self.trailing();
+                    let mark = self.layout.open(GroupKind::Whole);
+                    self.layout.push(Op::Indent(2));
+                    self.layout.push(Op::Hard { is_blank: false });
+                    self.uses(uses);
+                    self.layout.push(Op::Dedent(2));
+                    self.close(mark, None);
+                }
                 if let Some(body) = body {
                     self.space();
                     self.block(body, Place::Statement);
@@ -337,18 +346,18 @@ impl Formatter<'_> {
         self.annotation(Some(ty));
     }
 
-    /// `-> ty uses effects`, or what there is of it.
-    pub(super) fn signature_end(&mut self, ret: Option<NodeId>, uses: NodeList) {
+    /// `-> ty`, where there is one.
+    pub(super) fn returned(&mut self, ret: Option<NodeId>) {
         if let Some(ret) = ret {
             self.space();
             self.word(T::Arrow);
             self.value(ret);
         }
+    }
+
+    /// `uses effects`, of one or more.
+    pub(super) fn uses(&mut self, uses: NodeList) {
         let uses = self.list(uses);
-        if uses.is_empty() {
-            return;
-        }
-        self.space();
         let mark = self.open();
         self.word(T::KwUses);
         self.indent();

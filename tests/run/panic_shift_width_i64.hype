@@ -8,7 +8,8 @@ fn shr(a: i64, b: i64) -> i64 {
     a >> b
 }
 
-fn main() uses impl Out {
+fn main()
+        uses impl Out {
     print(1_i64)
     shr(1, 63).drop()
     shr(1, 64).drop()

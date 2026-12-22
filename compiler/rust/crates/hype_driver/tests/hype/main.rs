@@ -893,7 +893,7 @@ fn main() uses impl Out { print(1_i64) }
     assert_eq!(run.status, Some(101));
     assert_eq!(
         run.stderr,
-        "std/src/out.hype:23:23: panic: nothing more is printed: the pipe is closed\n"
+        "std/src/out.hype:24:23: panic: nothing more is printed: the pipe is closed\n"
     );
 }
 

@@ -13,7 +13,8 @@ use std.ops.Destroy
 use std.out.{Out, print}
 use std.string.String
 
-fn say(x: i64) uses impl Out {
+fn say(x: i64)
+        uses impl Out {
     print(x)
 }
 
@@ -45,7 +46,8 @@ fn passed(f: &fn(i64) -> i64) -> i64 {
     twice(f, 3)
 }
 
-fn print_player(p: &Player) uses impl Out {
+fn print_player(p: &Player)
+        uses impl Out {
     say(p.hp)
 }
 
@@ -124,7 +126,8 @@ fn reflects[T](f: &fn() -> T) -> T {
     comptime if T.is_number { f() } else { f() }
 }
 
-fn captured(heap: Heap) uses impl Out {
+fn captured(heap: Heap)
+        uses impl Out {
     // 9
     say(passed(|_| 9))
     let seven = 7_i64
@@ -183,7 +186,8 @@ fn sums[T](rows: &[T], weigh: &fn(&T) -> i64) -> i64 {
     sum
 }
 
-fn nested(heap: Heap, players: &[Player]) uses impl Out {
+fn nested(heap: Heap, players: &[Player])
+        uses impl Out {
     let by = 100_i64
     // The outer one holds what only the inner one names: 103 105, twice.
     each(players, |_| each(players, |b| say(b.hp + by)))
@@ -219,7 +223,8 @@ fn nested(heap: Heap, players: &[Player]) uses impl Out {
     say(sums(players, |p| p.hp))
 }
 
-fn main(heap: Heap) uses impl Out {
+fn main(heap: Heap)
+        uses impl Out {
     let players = [Player(hp: 3), Player(hp: 5)]
     let bonus = 10_i64
     // 13 15

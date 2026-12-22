@@ -26,11 +26,8 @@ struct Changed { path: String, text: String }
 /// Formats the files of the package in the folder `package`, and gives whether all is well: no
 /// file has an error, and none is to be changed that is not. A file with an error stays as it
 /// is, and the others are formatted. Every file is read before one is written.
-pub fn format_package(
-    heap: Heap,
-    package: &Str,
-    mode: FormatMode,
-) -> Result[bool, LoadError] uses impl Fs, impl Out {
+pub fn format_package(heap: Heap, package: &Str, mode: FormatMode) -> Result[bool, LoadError]
+        uses impl Fs, impl Out {
     let folder = folder_of(package)
     mut files = Table.new(heap)
     let manifest = files.push(read(heap, manifest(heap, folder))?)
@@ -86,7 +83,8 @@ pub fn format_package(
     Ok(false)
 }
 
-fn overwrite(path: &Str, text: &Str) -> Result[(), IoError] uses impl Fs {
+fn overwrite(path: &Str, text: &Str) -> Result[(), IoError]
+        uses impl Fs {
     let file = File.open(path, OpenMode.Write)?
     let result = file.write(text.as_bytes())
     file.close()

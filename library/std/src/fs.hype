@@ -120,7 +120,8 @@ fn text_of(heap: Heap, bytes: &[u8]) -> Option[String] {
 }
 
 /// Makes a folder, and first each above it that is not there. One already there is left as it is.
-pub fn make_folders(folder: &Str) -> Result[(), IoError] uses impl Fs {
+pub fn make_folders(folder: &Str) -> Result[(), IoError]
+        uses impl Fs {
     if folder.is_empty() {
         return Ok(())
     }
@@ -140,17 +141,20 @@ pub fn make_folders(folder: &Str) -> Result[(), IoError] uses impl Fs {
 pub struct File { number: i32 }
 
 impl File {
-    pub fn open(path: &Str, mode: OpenMode) -> Result[File, IoError] uses impl Fs {
+    pub fn open(path: &Str, mode: OpenMode) -> Result[File, IoError]
+            uses impl Fs {
         Ok(File(number: Fs.open(path, mode)?))
     }
 
     /// Fills `into` from its start and gives how many bytes were read: 0 at the file's end.
-    pub fn read(self: &Self, into: &mut [u8]) -> Result[usize, IoError] uses impl Fs {
+    pub fn read(self: &Self, into: &mut [u8]) -> Result[usize, IoError]
+            uses impl Fs {
         Fs.read(self.number, into)
     }
 
     /// The bytes from where the file was read to, to its end.
-    pub fn read_all[A: Alloc](self: &Self, alloc: A) -> Result[Vec[u8, A], IoError] uses impl Fs {
+    pub fn read_all[A: Alloc](self: &Self, alloc: A) -> Result[Vec[u8, A], IoError]
+            uses impl Fs {
         mut bytes: Vec[u8, A] = Vec.new(alloc.move())
         mut piece = new_buffer()
         while true {
@@ -167,7 +171,8 @@ impl File {
     }
 
     /// As `read_all`, a text: bytes that are not UTF-8 are an error.
-    pub fn read_text[A: Alloc](self: &Self, alloc: A) -> Result[String[A], IoError] uses impl Fs {
+    pub fn read_text[A: Alloc](self: &Self, alloc: A) -> Result[String[A], IoError]
+            uses impl Fs {
         match String.from_utf8(self.read_all(alloc.move())?) {
             Some(text) => Ok(text.move()),
             None => Err(IoError.NotUtf8),
@@ -175,12 +180,14 @@ impl File {
     }
 
     /// Writes every byte.
-    pub fn write(self: &Self, bytes: &[u8]) -> Result[(), IoError] uses impl Fs {
+    pub fn write(self: &Self, bytes: &[u8]) -> Result[(), IoError]
+            uses impl Fs {
         Fs.write(self.number, bytes)
     }
 
     /// Ends it. What a system says of a write only as the file closes is not told.
-    pub fn close(self: Self) uses impl Fs {
+    pub fn close(self: Self)
+            uses impl Fs {
         let File(number) = self
         Fs.close(number)
     }

@@ -1,8 +1,8 @@
 // The tokens the compiler tells apart by looking further than one token ahead.
 //
 // A line end closes a statement. The compiler's lexer emits one after a token that can end a
-// statement, unless the next line starts with `.`, `)` or `]`. Here the parser says whether a
-// statement may end, which is the same question for a text the compiler accepts.
+// statement, unless the next line starts with `.`, `)`, `]` or `uses`. Here the parser says
+// whether a statement may end, which is the same question for a text the compiler accepts.
 //
 // A comma goes on the `uses` list of a function type only before `impl` or `dyn`
 // (`Parser::uses`), so `f: fn() uses dyn Out, n: i32` is two parameters.
@@ -229,7 +229,10 @@ bool tree_sitter_hype_external_scanner_scan(void *payload, TSLexer *lexer, const
         if (!skip_trivia(lexer)) {
             return true;
         }
-        return lexer->lookahead != '.' && lexer->lookahead != ')' && lexer->lookahead != ']';
+        if (lexer->lookahead == '.' || lexer->lookahead == ')' || lexer->lookahead == ']') {
+            return false;
+        }
+        return !scan_word(lexer, "uses");
     }
 
     if (valid_symbols[EFFECT_COMMA] && lexer->lookahead == ',') {

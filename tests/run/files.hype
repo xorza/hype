@@ -13,13 +13,15 @@ use std.out.{Out, print}
 use std.string.String
 use std.vec.Vec
 
-fn read(heap: Heap, path: &Str) -> Result[String, IoError] uses impl Fs {
+fn read(heap: Heap, path: &Str) -> Result[String, IoError]
+        uses impl Fs {
     let f = File.open(path, OpenMode.Read)?
     defer f.close()
     f.read_text(heap)
 }
 
-fn save(path: &Str, mode: OpenMode, text: &Str) -> Result[(), IoError] uses impl Fs {
+fn save(path: &Str, mode: OpenMode, text: &Str) -> Result[(), IoError]
+        uses impl Fs {
     let f = File.open(path, mode)?
     defer f.close()
     f.write(text.as_bytes())
@@ -37,7 +39,8 @@ fn name(e: IoError) -> &Str {
     }
 }
 
-fn show(heap: Heap, path: &Str) uses impl Fs, impl Out {
+fn show(heap: Heap, path: &Str)
+        uses impl Fs, impl Out {
     match read(heap, path) {
         Ok(text) => print(text.move()),
         Err(e) => print(name(e)),
@@ -99,7 +102,8 @@ impl Fs for Memory {
     }
 }
 
-fn main(heap: Heap) uses impl Fs, impl Out {
+fn main(heap: Heap)
+        uses impl Fs, impl Out {
     // A file of the case's own.
     let manifest = read(heap, "files/package.hype") else { return }
     print(manifest.len())

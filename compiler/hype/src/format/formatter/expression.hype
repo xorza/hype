@@ -1,5 +1,5 @@
 use format.formatter.{Formatter, Place}
-use format.formatter.item.{annotation, assigned, is_item, item, signature_end}
+use format.formatter.item.{annotation, assigned, is_item, item, returned, uses_of}
 use format.formatter.list.{Brackets, Items, comma_items, comma_list, empty, end_list, start_list}
 use format.layout.{Mark, Op}
 use node.{BinaryOp, Node, NodeId, NodeList}
@@ -168,7 +168,11 @@ pub fn expression(f: &mut Formatter, id: NodeId, place: Place) -> Option[Mark] {
             f.eat_word(TokenKind.KwAsync)
             f.take(TokenKind.KwFn)
             comma_list(f, TokenKind.LParen, params, Brackets.Tight, Items.Argument).drop()
-            signature_end(f, ret, used_effects)
+            returned(f, ret)
+            if !used_effects.is_empty() {
+                f.space()
+                uses_of(f, used_effects)
+            }
             write_marks(f, marks)
         },
         Node.MutBind(name: _) => {

@@ -110,7 +110,8 @@ struct Kept[T] { comptime for f in T.fields {
     comptime if !f.has(Skip) { @Label(len: 1, first: 2) f.name: f.type }
 } }
 
-fn fields[T]() uses impl Out {
+fn fields[T]()
+        uses impl Out {
     comptime if T.has(Label) {
         comptime label = T.attr(Label)
         print("${T.name} ${label.len} ${label.first}")
@@ -122,7 +123,8 @@ fn fields[T]() uses impl Out {
     }
 }
 
-fn main(heap: Heap) uses impl Out {
+fn main(heap: Heap)
+        uses impl Out {
     let a = Tower(level: 1, pos: Vec2(x: 1.0, y: 2.0))
     print(a == a)
     print(a == Tower(level: 1, pos: Vec2(x: 1.0, y: 2.5)))

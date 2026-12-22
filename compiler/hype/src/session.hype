@@ -30,7 +30,8 @@ impl Session {
     /// Reads a package and every package it depends on, depth first in the order its
     /// manifest names them: each folder once, however many paths lead to it, so a build holds
     /// one copy of each. A package that depends on itself, through others or not, is an error.
-    pub fn load(self: &mut Self, root: &Str) -> Result[Id[Package], LoadError] uses impl Fs {
+    pub fn load(self: &mut Self, root: &Str) -> Result[Id[Package], LoadError]
+            uses impl Fs {
         let heap = self.heap
         let canonical = of_path(heap, root, Fs.real_path(heap, root))?
         // A path that starts at the current folder is shown without the `./`.
@@ -99,7 +100,8 @@ impl Session {
         self: &mut Self,
         folder: &Str,
         canonical: &Str,
-    ) -> Result[Id[Package], LoadError] uses impl Fs {
+    ) -> Result[Id[Package], LoadError]
+            uses impl Fs {
         let heap = self.heap
         let last = path.name(canonical) else {
             fail LoadError.NoName(path: String.from(heap, canonical))

@@ -33,7 +33,8 @@ pub fn manifest(heap: Heap, package: &Str) -> String {
 /// Finds every source file under the `src` of the package in the folder `package`, and reads
 /// none: a folder's files before its folders, each kind in the order of the names, so a run is
 /// the same on every system.
-pub fn modules(heap: Heap, package: &Str) -> Result[Vec[ModuleFile], LoadError] uses impl Fs {
+pub fn modules(heap: Heap, package: &Str) -> Result[Vec[ModuleFile], LoadError]
+        uses impl Fs {
     mut modules: Vec[ModuleFile] = Vec.new(heap)
     mut folders: Vec[Folder] = Vec.new(heap)
     folders.push(Folder(path: join(heap, package, FOLDER), names: Vec.new(heap)))
@@ -74,7 +75,8 @@ pub fn modules(heap: Heap, package: &Str) -> Result[Vec[ModuleFile], LoadError] 
 }
 
 /// Reads one file.
-pub fn read(heap: Heap, path: String) -> Result[SourceFile, LoadError] uses impl Fs {
+pub fn read(heap: Heap, path: String) -> Result[SourceFile, LoadError]
+        uses impl Fs {
     let text = of_path(heap, path.as_str(), read_text(heap, path.as_str()))?
     match SourceFile.new(heap, String.from(heap, path.as_str()), text.move()) {
         Ok(file) => Ok(file.move()),
@@ -82,7 +84,8 @@ pub fn read(heap: Heap, path: String) -> Result[SourceFile, LoadError] uses impl
     }
 }
 
-fn read_text(heap: Heap, path: &Str) -> Result[String, IoError] uses impl Fs {
+fn read_text(heap: Heap, path: &Str) -> Result[String, IoError]
+        uses impl Fs {
     let file = File.open(path, OpenMode.Read)?
     defer file.close()
     file.read_text(heap)

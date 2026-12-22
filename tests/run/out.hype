@@ -10,14 +10,16 @@ use std.out.Out
 use std.string.String
 use std.sync.Mutex
 
-fn greet(name: &Str) uses impl Out {
+fn greet(name: &Str)
+        uses impl Out {
     Out.write("hello, ") else ()
     Out.write(name) else ()
     Out.write("") else ()
     Out.write("\n") else ()
 }
 
-fn warn() uses dyn Out {
+fn warn()
+        uses dyn Out {
     Out.write_error("careful\n") else ()
 }
 
@@ -38,7 +40,8 @@ impl Out for Buffer {
     }
 }
 
-fn main(heap: Heap) uses impl Out {
+fn main(heap: Heap)
+        uses impl Out {
     greet("world")
     warn()
     let text = Mutex.new(String.new(heap))

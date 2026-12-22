@@ -32,7 +32,8 @@ use target.Target
 comptime FAILURE: u8 = 1
 comptime NO_COMMAND: u8 = 2
 
-fn main(heap: Heap) -> u8 uses impl Env, impl Fs, impl Out, impl Threads {
+fn main(heap: Heap) -> u8
+        uses impl Env, impl Fs, impl Out, impl Threads {
     let args = match Env.args() {
         Ok(args) => args,
         Err(error) => {
@@ -71,12 +72,8 @@ fn main(heap: Heap) -> u8 uses impl Env, impl Fs, impl Out, impl Threads {
 
 /// Reads a package, checks it for `target` and prints what there is to tell, then the form of it
 /// asked for where nothing is wrong.
-fn check(
-    heap: Heap,
-    package: &Str,
-    target: Target,
-    dump: Option[Dump],
-) -> u8 uses impl Fs, impl Out {
+fn check(heap: Heap, package: &Str, target: Target, dump: Option[Dump]) -> u8
+        uses impl Fs, impl Out {
     mut form = String.new(heap)
     let hir = if dump == Some(Dump.Hir) { Some(&mut form) } else { None }
     let (session, root: _) = checked(heap, package, target, hir.move()) else { return FAILURE }
@@ -94,7 +91,8 @@ fn checked(
     package: &Str,
     target: Target,
     hir: Option[&mut String],
-) -> Option[(session: Session, root: Id[Package])] uses impl Fs, impl Out {
+) -> Option[(session: Session, root: Id[Package])]
+        uses impl Fs, impl Out {
     mut session = Session.new(heap, target)
     let root = match session.load(package) {
         Ok(root) => root,
@@ -120,7 +118,8 @@ fn build(
     target: Target,
     output: Option[&Str],
     debug_info: DebugInfo,
-) -> u8 uses impl Fs, impl Out, impl Threads {
+) -> u8
+        uses impl Fs, impl Out, impl Threads {
     let (session, root) = checked(heap, package, target, None) else { return FAILURE }
     let program = &session.program
     let entry = program.entry(root) else {
@@ -144,7 +143,8 @@ fn build(
 }
 
 /// Prints the tree of each file, after what is wrong with it.
-fn syntax(heap: Heap, files: &[&Str], is_manifest: bool) -> u8 uses impl Fs, impl Out {
+fn syntax(heap: Heap, files: &[&Str], is_manifest: bool) -> u8
+        uses impl Fs, impl Out {
     for path in files {
         let source = match package_files.read(heap, String.from(heap, *path)) {
             Ok(source) => source.move(),

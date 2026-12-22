@@ -430,7 +430,7 @@ fn a_line_end_closes_a_statement_after_a_token_that_can_end_one() {
 }
 
 #[test]
-fn a_line_that_starts_with_a_dot_or_a_closing_bracket_continues() {
+fn a_line_that_starts_with_a_dot_a_closing_bracket_or_uses_continues() {
     assert_eq!(
         kinds("let total = price\n    .scale(2_i32)\n    .round()\n"),
         [
@@ -466,6 +466,15 @@ fn a_line_that_starts_with_a_dot_or_a_closing_bracket_continues() {
     assert_eq!(kinds("a\n..b"), [K::Ident, K::DotDot, K::Ident]);
     // A comment and blank lines between change nothing.
     assert_eq!(kinds("a\n\n  // c\n  .b"), [K::Ident, K::Dot, K::Ident]);
+    // `uses` starts nothing of its own.
+    assert_eq!(
+        kinds("fn f()\n    // c\n    uses A"),
+        [K::KwFn, K::Ident, K::LParen, K::RParen, K::KwUses, K::Ident,]
+    );
+    assert_eq!(kinds("a\nuses"), [K::Ident, K::KwUses]);
+    for longer in ["uses_a", "uses1", "usesA", "use", "used"] {
+        assert_eq!(kinds(&std::format!("a\n{longer}"))[1], K::Newline);
+    }
     // A closing brace does not continue: a block's last statement ends at its line.
     assert_eq!(
         kinds("{\n    a\n}"),

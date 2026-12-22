@@ -158,6 +158,10 @@ impl Lexer {
     fn continues_line(self: &Self) -> bool {
         match self.byte() {
             Some('.' | ')' | ']') => true,
+            Some('u') => {
+                let end = scan.end_while(self.text, self.pos, scan.is_word)
+                &self.text[self.pos..end] == "uses"
+            },
             _ => false,
         }
     }

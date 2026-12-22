@@ -1,4 +1,4 @@
 before
 --- stderr
-src/main.hype:10:29: panic: item 5
+src/main.hype:11:29: panic: item 5
 --- status 101

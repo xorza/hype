@@ -11,7 +11,8 @@ use std.number.{Parse, ParseError, parse_digits}
 use std.out.{Out, print}
 use std.panic.assert_eq
 
-fn main() uses impl Out {
+fn main()
+        uses impl Out {
     assert_eq(i8.parse("-128"), Ok(-128_i8))
     assert_eq(i8.parse("127"), Ok(127_i8))
     assert_eq(i8.parse("-129"), Err(ParseError.OutOfRange))
@@ -96,7 +97,8 @@ impl From[ParseError] for Wrong {
     }
 }
 
-fn fail_text(e: Wrong) -> u16 uses impl Out {
+fn fail_text(e: Wrong) -> u16
+        uses impl Out {
     print(&e)
     0
 }

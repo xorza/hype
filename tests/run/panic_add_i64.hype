@@ -8,7 +8,8 @@ fn add(a: i64, b: i64) -> i64 {
     a + b
 }
 
-fn main() uses impl Out {
+fn main()
+        uses impl Out {
     print(1_i64)
     add(9223372036854775806, 1).drop()
     add(9223372036854775807, 1).drop()

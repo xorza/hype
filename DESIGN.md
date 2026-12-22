@@ -44,9 +44,12 @@ Reading the outside world also requires an effect. The library declares the effe
 
 ```
 fn total(items: &[Item]) -> i32                               // computes only
-fn load(path: &Str) -> Result[Config, Error] uses impl Fs     // may read files
-async fn fetch(url: &Str) -> Bytes uses impl Net              // may use the network, and wait
-fn report(lines: &[Line]) uses dyn Out                        // compiled once, whatever Out is
+fn load(path: &Str) -> Result[Config, Error]
+        uses impl Fs     // may read files
+async fn fetch(url: &Str) -> Bytes
+        uses impl Net    // may use the network, and wait
+fn report(lines: &[Line])
+        uses dyn Out     // compiled once, whatever Out is
 
 fn total(items: &[Item]) -> i32 {
     load("a.toml")                                            // error: total does not declare Fs
@@ -67,7 +70,8 @@ fn total(items: &[Item]) -> i32 {
 ```
 trait Shape { fn area(self: &Self) -> f32 }    // no implementation can use the network
 
-async fn main() uses impl Fs, impl Net {
+async fn main()
+        uses impl Fs, impl Net {
     let cfg = load("a.toml") else default_config()
 }
 
@@ -87,7 +91,8 @@ impl Clock for FakeClock {
     fn now(self: &mut Self) -> Instant { self.t }
 }
 
-fn elapsed(start: Instant) -> Duration uses impl Clock { Clock.now() - start }
+fn elapsed(start: Instant) -> Duration
+        uses impl Clock { Clock.now() - start }
 
 with Clock = FakeClock(t: start) {
     let d = elapsed(start)
@@ -103,7 +108,8 @@ with Clock = FakeClock(t: start) {
 There is no global allocator. The allocator is passed as an argument when a container is created, and the container remembers it: a value is freed automatically at the end of its block, and there is nowhere else to get the allocator from at that point. The heap comes into `main` as an argument.
 
 ```
-fn main(heap: Heap) uses impl Fs {
+fn main(heap: Heap)
+        uses impl Fs {
     mut names = Vec.new(heap)        // Vec[String]: on the heap
     names.push(make_name(heap))      // no allocator needed when adding
 
@@ -134,13 +140,15 @@ Memory is freed automatically at the end of a block. Everything else is closed e
 - `defer` postpones a call until the block exits, including exits through `?` and `fail`. The whole call runs there, its arguments too, the last `defer` first and before the block's variables end. A deferred call cannot leave its block: a `break`, `continue` or `return` in it is an error.
 
 ```
-fn read(heap: Heap, path: &Str) -> Result[Config, Error] uses impl Fs {
+fn read(heap: Heap, path: &Str) -> Result[Config, Error]
+        uses impl Fs {
     let f = open(path)?
     defer f.close()
     parse(&f.read_text(heap)?)
 }
 
-fn bad() -> Result[(), Error] uses impl Fs {
+fn bad() -> Result[(), Error]
+        uses impl Fs {
     let f = open("a.txt")?
 }                                // error: f is neither closed nor passed on
 
@@ -148,7 +156,8 @@ fn bad() -> Result[(), Error] uses impl Fs {
 struct File { fd: i32 }
 
 impl File {
-    fn close(self: Self) uses impl Fs {
+    fn close(self: Self)
+            uses impl Fs {
         let File(fd) = self          // takes the value apart: nothing is left to close
         close_fd(fd)
     }
@@ -174,7 +183,8 @@ impl File {
 - An `async fn` that reaches itself is an error. The call is made through a boxed closure, which holds the state in memory of the allocator's:
 
 ```
-async fn crawl(heap: Heap, url: &Str, depth: u32) uses impl Net {
+async fn crawl(heap: Heap, url: &Str, depth: u32)
+        uses impl Net {
     let page = await fetch(url)
     for link in page.links() {
         let next = Box.new(heap, async || await crawl(heap, link, depth - 1))
@@ -205,7 +215,8 @@ async fn crawl(heap: Heap, url: &Str, depth: u32) uses impl Net {
 - `unsafe` code may rely on a struct's layout only where the struct is marked `@layout(c)`: its fields lie in the order written, as C lays them out, and are numbers, `bool`, raw pointers, arrays of them and structs so marked. The layout of any other type is the compiler's. Refused: the order promised for every struct, as Go does, after which the compiler can never move a field.
 
 ```
-unsafe extern fn write(fd: i32, buf: *u8, len: usize) -> isize uses Out
+unsafe extern fn write(fd: i32, buf: *u8, len: usize) -> isize
+        uses Out
 
 unsafe {
     let p: *mut u8 = raw_alloc(64)      // raw pointers
@@ -219,7 +230,7 @@ unsafe {
 ### Syntax
 
 - There are no semicolons: a statement ends at the end of a line whose last token can end one: a name, a literal, `)`, `]`, `}`, `?`, `break`, `continue` or `return`. A line that ends with anything else continues: an operator, a comma, `=`, `=>`, `->`, `:` or an open bracket.
-- A line that starts with `.`, `)` or `]` continues the line before it. An `else` starts no line: it follows its `}`. Refused: [Go's rule](https://go.dev/ref/spec#Semicolons) alone, where the last argument of a call closed on its own line needs a comma.
+- A line that starts with `.`, `)`, `]` or `uses` continues the line before it. An `else` starts no line: it follows its `}`. Refused: [Go's rule](https://go.dev/ref/spec#Semicolons) alone, where the last argument of a call closed on its own line needs a comma.
 - A comment runs from `//` to the end of its line. Lines of exactly three slashes, `///`, document the item, field or variant that follows them, and `//!` lines at the top of a file document the module; their text is Markdown. Each stands on a line of its own, and a `///` stands above the attributes of what it documents. A `///` with nothing to document is an error. There is no other form. Refused: `/* */`, where a missing end hides the rest of the file; the comment above an item as its documentation, as Go, where one that lost its item is not seen.
 - Operators and their precedence are Rust's, without `as`. Comparisons do not chain: `a < b < c` is an error. An assignment is an expression of type `()`. Refused: Go's five levels, where `a + b << c` groups unlike C; mixes that need parentheses, as Carbon, a table of pairs in place of one order.
 - The last expression of a block is its value.
@@ -268,6 +279,7 @@ A program has one formatted text, which `hype fmt` writes and no option changes:
 - An `if` is a value where something takes what it gives: an operand, an argument, what follows `=`, `=>` or `return`, and the last expression of a block where it has an `else`. All of its blocks break or none does.
 - `match` arms, and the members of an `impl`, a `trait` or an `effect`, take a line each. The fields of a struct and the variants of an enum are a list.
 - An array of numbers or characters alone fills its lines, as rustfmt's [short items](https://github.com/rust-lang/rustfmt/blob/master/Configurations.md#short_array_element_width_threshold) do. Refused: an item a line, which makes a table of 128 numbers three screens long.
+- The `uses` of a function stands on a line of its own, two levels in, apart from the body: what a function touches is read in one place, and a signature does not move when it gains an effect. That of a function type stays on its line. Refused: a line of its own only for two effects or more, a second place to look; one level in, where it lines up with the body; the `{` on the next line, as rustfmt lays out [`where`](https://doc.rust-lang.org/nightly/style-guide/items.html), a line more for each function.
 - An attribute stands on a line above an item, and before a field, a variant or a parameter on its line.
 - Neighbouring `@derive` lines become one, its traits in order, as rustfmt [merges them](https://doc.rust-lang.org/nightly/nightly-rustc/rustfmt_nightly/config/struct.MergeDerives.html) and leaves the order, which in Rust may say what a derive does. One with a comment in it or after it joins no other. Refused: a derive a line, a second way to write one thing.
 - Neighbouring `use` lines are sorted, and those of one module become one, its names in order: braces hold two names or more, and those too long for a line fill several. A blank line or a comment starts a new run, and a `use` with a comment in it or after it joins no other. Refused: one sorted block for a file, which takes the author's groups; keeping how the names were grouped, two ways to write one thing; a name a line, 26 of them for some modules.
@@ -687,7 +699,8 @@ fn make_adder(heap: Heap, n: i32) -> Box[fn(i32) -> i32] {
     Box.new(heap, move |x| x + n)
 }
 
-fn press(b: &Button) uses impl Out {
+fn press(b: &Button)
+        uses impl Out {
     b.on_click()                 // the effect is visible from the field type
 }
 ```
@@ -765,7 +778,8 @@ Comptime code has no effects and no `Heap`: calling a function that `uses` anyth
 A type parameter carries information available at compile time: `T.name`, `T.fields` (each with `f.name` and `f.type`), `T.variants` for an enum (each with `v.name` and `v.fields`), `T.is_copy`, `T.is_enum`, `T.is_number`. A field is read through its description with `x.get(f)`, or by name with `x.field(f.name)` when the value is of another type.
 
 ```
-fn debug[T](x: &T) uses impl Out {
+fn debug[T](x: &T)
+        uses impl Out {
     print(T.name)
     comptime for f in T.fields {
         print(f.name)
@@ -773,7 +787,8 @@ fn debug[T](x: &T) uses impl Out {
     }
 }
 
-fn show[T](x: &T) uses impl Out {
+fn show[T](x: &T)
+        uses impl Out {
     comptime if T.is_number { print_number(x) } else { debug(x) }
 }
 ```
@@ -904,14 +919,16 @@ A test is a function marked `@test`, in any module, beside the code it tests. It
 @test
 fn adds_numbers() { assert(add(2, 2) == 4) }
 
-fn timed[R](name: &Str, f: fn() -> R) -> R uses impl Clock, impl Out {
+fn timed[R](name: &Str, f: fn() -> R) -> R
+        uses impl Clock, impl Out {
     let start = Clock.now()
     let result = f()
     print("${name}: ${Clock.now() - start}")
     result
 }
 
-fn update(w: &mut World) uses impl Clock, impl Out {
+fn update(w: &mut World)
+        uses impl Clock, impl Out {
     timed("update", || {
         move_units(w)
         resolve_hits(w)

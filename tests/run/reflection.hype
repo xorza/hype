@@ -10,14 +10,16 @@ struct Vec2 { x: f32, y: f32 }
 struct Player { hp: i32, pos: Vec2, name: &Str }
 
 // `DESIGN.md`'s two.
-fn debug[T](x: &T) uses impl Out {
+fn debug[T](x: &T)
+        uses impl Out {
     print(T.name)
     comptime for f in T.fields {
         print(f.name)
         debug(&x.get(f))
     }
 }
-fn show[T](x: &T) uses impl Out {
+fn show[T](x: &T)
+        uses impl Out {
     comptime if T.is_number { print("a number") } else { debug(x) }
 }
 
@@ -38,7 +40,8 @@ fn largest[T: Show](x: &T) -> i64 {
 }
 
 // The bound's `show`, and not the type's own.
-fn text[T: Show](x: &T) uses impl Out {
+fn text[T: Show](x: &T)
+        uses impl Out {
     print("${T.name} ${x}")
 }
 
@@ -69,7 +72,8 @@ impl Sums {
         "its own"
     }
 }
-fn label_of[T: Label](x: &T) uses impl Out {
+fn label_of[T: Label](x: &T)
+        uses impl Out {
     comptime if T.is_copy { print("copied") } else { print(x.label()) }
 }
 
@@ -82,20 +86,23 @@ impl Made for u16 {
         7
     }
 }
-fn made[T: Made](x: u8) uses impl Out {
+fn made[T: Made](x: u8)
+        uses impl Out {
     comptime if T.is_number {
         print(T.from(x))
         print(T.wrapping_from(65_537_i32))
     }
 }
-fn narrowed[T](x: i32) uses impl Out {
+fn narrowed[T](x: i32)
+        uses impl Out {
     comptime if T.is_number {
         print(T.checked_from(x))
     }
 }
 // Each `else if` is of the `comptime`, so the sum is compiled for a number alone. A condition
 // after an `else` that asks something of `T` is enough for its body to be checked for each.
-fn next[T](x: &T) uses impl Out {
+fn next[T](x: &T)
+        uses impl Out {
     comptime if IS_I32 == false {
         print(missing)
     } else if T.is_number {
@@ -108,7 +115,8 @@ fn next[T](x: &T) uses impl Out {
 }
 
 enum Shape { Dot, Circle { r: f32 } }
-fn variants[E]() uses impl Out {
+fn variants[E]()
+        uses impl Out {
     comptime for v in E.variants {
         print(v.name)
     }
@@ -120,7 +128,8 @@ fn is_named[T](name: &Str) -> bool {
 }
 comptime IS_I32 = is_named[i32]("i32")
 
-fn main() uses impl Out {
+fn main()
+        uses impl Out {
     let p = Player(hp: 3, pos: Vec2(x: 1.0, y: 2.0), name: "ann")
     show(&p)
     show(&5_i64)
@@ -160,7 +169,8 @@ trait Same {
     }
 }
 trait Told {
-    fn describe(self: &Self) uses dyn Out {
+    fn describe(self: &Self)
+            uses dyn Out {
         print(Self.name)
     }
 }
@@ -177,7 +187,8 @@ impl Told for Tower { }
 
 struct Pair[A, B] { a: A, b: B }
 impl[A, B] Pair[A, B] {
-    fn sizes(self: &Self) uses impl Out {
+    fn sizes(self: &Self)
+            uses impl Out {
         comptime for f in Self.fields {
             print("${f.name}: ${f.type.name}")
         }
@@ -193,7 +204,8 @@ impl[A, B] Pair[A, B] {
         if BOTH { Pair(a: b.move(), b: a.move()) } else { Pair(b: a.move(), a: b.move()) }
     }
 }
-fn each(f: &fn(i32) uses dyn Out) uses dyn Out {
+fn each(f: &fn(i32) uses dyn Out)
+        uses dyn Out {
     f(1)
 }
 
@@ -209,7 +221,8 @@ fn level_of[T](b: &T) -> u8 {
     0
 }
 
-pub fn all() uses impl Out {
+pub fn all()
+        uses impl Out {
     let a = Tower(level: 1, pos: Vec2(x: 1.0, y: 2.0))
     let b = Tower(level: 1, pos: Vec2(x: 1.0, y: 3.0))
     print(a.same(&a))

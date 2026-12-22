@@ -136,7 +136,8 @@ enum Command {
 struct Hidden { }
 
 // What a command line reads of its commands.
-fn help[T]() uses impl Out {
+fn help[T]()
+        uses impl Out {
     comptime for v in T.variants {
         comptime if v.has(Help) {
             comptime help = v.attr(Help)
@@ -159,7 +160,8 @@ fn is_enum[T]() -> bool {
     T.is_enum
 }
 
-fn main(heap: Heap) uses impl Out {
+fn main(heap: Heap)
+        uses impl Out {
     let label = Shape.Label(at: 3, text: Text(s: String.from(heap, "hi"), heap: heap))
     match &label.clone() {
         Shape.Label(at, text) => print("${at} ${text.s}"),

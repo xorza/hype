@@ -37,7 +37,8 @@ fn hides_a_function() -> i64 {
     sum + clamp(7)
 }
 
-fn main() uses impl Out {
+fn main()
+        uses impl Out {
     print(refined(25))
     print(inner(3))
     print(hides_a_function())

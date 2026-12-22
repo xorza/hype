@@ -109,8 +109,17 @@ pub fn item(f: &mut Formatter, id: NodeId) {
             f.take(TokenKind.Ident)
             write_generics(f, generics)
             write_params(f, params, variadic.is_some())
-            signature_end(f, ret, used_effects)
+            returned(f, ret)
             f.close(mark, None)
+            if !used_effects.is_empty() {
+                f.trailing()
+                let mark = f.layout.open(GroupKind.Whole)
+                f.layout.push(Op.Indent(levels: 2))
+                f.layout.push(Op.Hard(is_blank: false))
+                uses_of(f, used_effects)
+                f.layout.push(Op.Dedent(levels: 2))
+                f.close(mark, None)
+            }
             if let body = body {
                 f.space()
                 block(f, body, Place.Statement).drop()
@@ -287,18 +296,18 @@ pub fn param(f: &mut Formatter, param: NodeId) -> Option[Mark] {
     None
 }
 
-/// `-> ty uses effects`, or what there is of it.
-pub fn signature_end(f: &mut Formatter, ret: Option[NodeId], used_effects: NodeList) {
+/// `-> ty`, where there is one.
+pub fn returned(f: &mut Formatter, ret: Option[NodeId]) {
     if let ret = ret {
         f.space()
         f.word(TokenKind.Arrow)
         value(f, ret)
     }
+}
+
+/// `uses effects`, of one or more.
+pub fn uses_of(f: &mut Formatter, used_effects: NodeList) {
     let used_effects = f.ast.list(used_effects)
-    if used_effects.is_empty() {
-        return
-    }
-    f.space()
     let mark = f.open()
     f.word(TokenKind.KwUses)
     f.indent()

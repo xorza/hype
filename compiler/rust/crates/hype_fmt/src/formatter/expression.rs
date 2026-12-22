@@ -194,7 +194,11 @@ impl Formatter<'_> {
                 self.take(T::KwFn);
                 let params = self.list(params);
                 self.comma_list(T::LParen, params, Brackets::Tight, Self::argument);
-                self.signature_end(ret, uses);
+                self.returned(ret);
+                if !uses.is_empty() {
+                    self.space();
+                    self.uses(uses);
+                }
                 self.marks(marks);
             }
             Node::MutBind { .. } => {

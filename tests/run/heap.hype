@@ -9,7 +9,8 @@ use std.alloc.{Alloc, Heap}
 use std.out.{Out, print}
 use std.pool.{Pages, Pool}
 
-fn say(x: i64) uses impl Out {
+fn say(x: i64)
+        uses impl Out {
     print(x)
 }
 
@@ -48,14 +49,16 @@ fn apart[P: Pages](pool: &mut Pool[P], size: usize, align: usize) -> i64 {
     i64.from(unsafe { second.offset_from(first) })
 }
 
-fn main(heap: Heap) uses impl Out {
+fn main(heap: Heap)
+        uses impl Out {
     pool(&heap)
     list(&heap)
 }
 
 // Each size by the block it takes: 16 bytes at least, then each power of two to 2048, and
 // larger its own pages, as each alignment to 4096.
-fn pool(heap: &Heap) uses impl Out {
+fn pool(heap: &Heap)
+        uses impl Out {
     mut pool = Pool.new(Counted(alloc: heap, mapped: 0), 0)
     say(apart(&mut pool, 0, 1))
     say(apart(&mut pool, 16, 1))
@@ -88,7 +91,8 @@ struct Node { value: i64, next: Option[*mut Node] }
 
 // A list of more nodes than one run of the program's pool holds, summed and freed, and a
 // block larger than any of its runs.
-fn list(heap: &Heap) uses impl Out {
+fn list(heap: &Heap)
+        uses impl Out {
     mut first: Option[*mut Node] = None
     mut n = 0_i64
     while n < 5000 {

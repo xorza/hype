@@ -4,48 +4,56 @@ dependencies = (std: (path: "../library/std"))
 //- main
 use std.out.{Out, print}
 
-fn say(x: i64) uses impl Out {
+fn say(x: i64)
+        uses impl Out {
     print(x)
 }
 
-fn say_bool(x: bool) uses impl Out {
+fn say_bool(x: bool)
+        uses impl Out {
     say(if x { 1 } else { 0 })
 }
 
 // What a value checked is, or -1 where it does not fit.
-fn say_i64(x: Option[i64]) uses impl Out {
+fn say_i64(x: Option[i64])
+        uses impl Out {
     say(x else -1)
 }
 
-fn say_u3(x: Option[u3]) uses impl Out {
+fn say_u3(x: Option[u3])
+        uses impl Out {
     say(match x {
         Some(n) => i64.from(n),
         None => -1,
     })
 }
 
-fn say_u64(x: Option[u64]) uses impl Out {
+fn say_u64(x: Option[u64])
+        uses impl Out {
     say(match x {
         Some(n) => i64.wrapping_from(n),
         None => -1,
     })
 }
 
-fn say_i8(x: Option[i8]) uses impl Out {
+fn say_i8(x: Option[i8])
+        uses impl Out {
     say(match x {
         Some(n) => i64.from(n),
         None => -1,
     })
 }
 
-fn say_u8(x: Option[u8]) uses impl Out {
+fn say_u8(x: Option[u8])
+        uses impl Out {
     say(match x {
         Some(n) => i64.from(n),
         None => -1,
     })
 }
 
-fn say_i32(x: Option[i32]) uses impl Out {
+fn say_i32(x: Option[i32])
+        uses impl Out {
     say(match x {
         Some(n) => i64.from(n),
         None => -1,
@@ -77,7 +85,8 @@ fn div(a: f64, b: f64) -> f64 {
 }
 
 // 255; -56; -1 and 7; 2 and -2; 16777216; 1, an infinity.
-fn plan() uses impl Out {
+fn plan()
+        uses impl Out {
     say(i64.from(u8.from(int(255))))
     say(i64.from(i8.wrapping_from(byte(200))))
     say_u3(u3.checked_from(byte(8)))
@@ -93,7 +102,8 @@ fn plan() uses impl Out {
 // its ends; 1, none past a `u64`'s, and its largest `f32` below 2^64 as an `i64` wraps it;
 // -1 for a NaN; an `i32`'s ends; -1 and the largest `i64` of `u64`s; 1, none of -1; 3, and
 // 1 and 1, the nearest float of each.
-fn bounds() uses impl Out {
+fn bounds()
+        uses impl Out {
     say_i8(i8.checked_from(wide(-128.9)))
     say_i8(i8.checked_from(wide(-129.0)))
     say_u8(u8.checked_from(narrow(-0.5)))
@@ -114,7 +124,8 @@ fn bounds() uses impl Out {
 }
 
 // -56, 1, -1, the least `i64`, and 5 and -3 of 13 in three bits.
-fn wrapping() uses impl Out {
+fn wrapping()
+        uses impl Out {
     say(
         i64.from(
             i8.wrapping_from(byte(100)).wrapping_add(-100).wrapping_add(100).wrapping_add(100),
@@ -127,7 +138,8 @@ fn wrapping() uses impl Out {
     say(i64.from(i3.wrapping_from(byte(13))))
 }
 
-fn main() uses impl Out {
+fn main()
+        uses impl Out {
     plan()
     bounds()
     wrapping()

@@ -53,7 +53,8 @@ fn replace(player: &mut Player) {
     *player = Player(hp: 9, pack: Pack(weight: 8, count: 7))
 }
 
-fn main() uses impl Out {
+fn main()
+        uses impl Out {
     mut n = 1_i64
     bump(&mut n)
     print(n)

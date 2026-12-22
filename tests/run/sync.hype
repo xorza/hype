@@ -15,7 +15,8 @@ use std.string.String
 use std.sync.{Atomic, AtomicValue, Mutex}
 use std.vec.Vec
 
-fn ends[T: AtomicValue + Copy + Eq + Show](low: T, high: T) uses impl Out {
+fn ends[T: AtomicValue + Copy + Eq + Show](low: T, high: T)
+        uses impl Out {
     let a = Atomic.new(low)
     let first = a.load()
     a.store(high)
@@ -62,7 +63,8 @@ fn twice(f: &fn(i64) + Send + Sync) {
     f(3)
 }
 
-fn main(heap: Heap) uses impl Out {
+fn main(heap: Heap)
+        uses impl Out {
     ends(false, true)
     ends(-2147483648_i32, 2147483647)
     ends(0_u32, 4294967295)

@@ -134,7 +134,8 @@ fn with_comment() {
 pub async unsafe fn all[comptime N: usize, @unsized T: Eq + Show = Str](
     mut a: i32,
     b: &mut [T],
-) -> Array[T, N] uses impl Fs, dyn Net {
+) -> Array[T, N]
+        uses impl Fs, dyn Net {
     a
 }
 unsafe extern fn printf(format: *u8, ...) -> i32
@@ -151,10 +152,26 @@ fn just_miss_(
     second_parameter: i32,
     ird_parameter: i32,
 ) -> Result[i32, E1] { }
-fn effects() -> Result[(), IoError] uses impl std.fs.Fs,
-    impl std.clock.Clock,
-    impl std.random.Random,
-    impl std.out.Out { }
+fn few()
+        uses impl Fs, impl Out {
+    log()
+} // done
+fn after() -> u8 // the status
+        // what it touches
+        uses dyn Out { }
+trait Reads {
+    fn read(self: &Self) -> u8
+            uses impl Fs
+    fn close(self: Self)
+            uses impl Fs { }
+}
+fn effects() -> Result[(), IoError]
+        uses impl std.fs.Fs,
+            impl std.clock.Clock,
+            impl std.random.Random,
+            impl std.output.OutXXX { }
+fn effects_() -> Result[(), IoError]
+        uses impl std.fs.Fs, impl std.clock.Clock, impl std.random.Random, impl std.output.OutXX { }
 fn types(
     f: &fn(&T, i32) -> bool uses dyn Out + Send + Sync,
     g: async fn(),

@@ -7,7 +7,8 @@ use std.alloc.Heap
 use std.out.{Out, print}
 use std.path
 
-fn show(p: &Str) uses impl Out {
+fn show(p: &Str)
+        uses impl Out {
     let parent = path.parent(p).unwrap_or("none")
     let name = path.name(p).unwrap_or("none")
     let stem = path.stem(p).unwrap_or("none")
@@ -15,7 +16,8 @@ fn show(p: &Str) uses impl Out {
     print("'${p}' ${path.is_absolute(p)} '${parent}' '${name}' '${stem}' '${extension}'")
 }
 
-fn main(heap: Heap) uses impl Out {
+fn main(heap: Heap)
+        uses impl Out {
     let paths = [
         "src/main.hype",
         "/usr/a.tar.gz",

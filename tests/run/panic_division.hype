@@ -4,7 +4,8 @@ dependencies = (std: (path: "../library/std"))
 //- main
 use std.out.{Out, print}
 
-fn main() uses impl Out {
+fn main()
+        uses impl Out {
     mut by = 2_i64
     loop {
         print(100 / by)

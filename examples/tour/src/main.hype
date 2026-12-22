@@ -46,7 +46,8 @@ fn largest_side(all: Rect, limit: i64) -> i64 {
 }
 
 // What a function asks of the world outside it is part of its type: this one prints.
-fn main() uses impl Out {
+fn main()
+        uses impl Out {
     // A literal says its type unless the place it stands in does.
     mut n = 0_i64
     while n <= 10 {

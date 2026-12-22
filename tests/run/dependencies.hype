@@ -6,7 +6,8 @@ use numbers.math
 use say.out.say
 use std.out.Out
 
-fn main() uses impl Out {
+fn main()
+        uses impl Out {
     say(math.half(10))
     say(math.half(0) - 1)
     say(math.per(10, math.half(1)))
@@ -27,6 +28,7 @@ dependencies = (std: (path: "../../library/std"))
 //- say/out
 use std.out.{Out, print}
 
-pub fn say(x: i64) uses impl Out {
+pub fn say(x: i64)
+        uses impl Out {
     print(x)
 }

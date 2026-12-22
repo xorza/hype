@@ -4,20 +4,24 @@ dependencies = (std: (path: "../library/std"))
 //- main
 use std.out.{Out, print}
 
-fn say(x: i64) uses impl Out {
+fn say(x: i64)
+        uses impl Out {
     print(x)
 }
 
-fn say_char(c: char) uses impl Out {
+fn say_char(c: char)
+        uses impl Out {
     say(i64.from(u32.from(c)))
 }
 
-fn say_bool(x: bool) uses impl Out {
+fn say_bool(x: bool)
+        uses impl Out {
     say(if x { 1 } else { 0 })
 }
 
 // The number of a character checked, or -1 where there is none.
-fn say_checked(c: Option[char]) uses impl Out {
+fn say_checked(c: Option[char])
+        uses impl Out {
     say(match c {
         Some(c) => i64.from(u32.from(c)),
         None => -1,
@@ -43,7 +47,8 @@ fn kind(c: char) -> i64 {
 
 // Each escape: 10, 13, 9, 0, 92, 39, 34, 36, 65, 233, 1114111; then a character of each
 // length in UTF-8, 97, 233, 8364, 128512.
-fn literals() uses impl Out {
+fn literals()
+        uses impl Out {
     say_char('\n')
     say_char('\r')
     say_char('\t')
@@ -62,7 +67,8 @@ fn literals() uses impl Out {
 }
 
 // `<`, `<=`, `>`, `>=`, `==`, `!=`: 1 1 0 0 0 1 for each two, and 0 1 0 1 1 0 for one twice.
-fn compare(a: char, b: char) uses impl Out {
+fn compare(a: char, b: char)
+        uses impl Out {
     say_bool(a < b)
     say_bool(a <= b)
     say_bool(a > b)
@@ -71,7 +77,8 @@ fn compare(a: char, b: char) uses impl Out {
     say_bool(a != b)
 }
 
-fn conversions() uses impl Out {
+fn conversions()
+        uses impl Out {
     say_char(char.from(code(0x61)))
     say_char(char.from(code(0xd7ff)))
     say_char(char.from(code(0xe000)))
@@ -88,7 +95,8 @@ fn conversions() uses impl Out {
 
 struct Key { shifted: bool, c: char }
 
-fn main() uses impl Out {
+fn main()
+        uses impl Out {
     literals()
     compare('a', 'b')
     compare('😀', '😀')

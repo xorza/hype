@@ -4,19 +4,22 @@ dependencies = (std: (path: "../library/std"))
 //- main
 use std.out.{Out, print}
 
-fn say(x: i64) uses impl Out {
+fn say(x: i64)
+        uses impl Out {
     print(x)
 }
 
 // Two `defer`s at each way out of a block, the last written run first, before the value
 // leaves.
-fn fall() uses impl Out {
+fn fall()
+        uses impl Out {
     defer say(1)
     defer say(2)
     say(0)
 }
 
-fn breaks() uses impl Out {
+fn breaks()
+        uses impl Out {
     loop {
         defer say(11)
         defer say(12)
@@ -25,7 +28,8 @@ fn breaks() uses impl Out {
     }
 }
 
-fn continues() uses impl Out {
+fn continues()
+        uses impl Out {
     mut turn = 0_i64
     loop {
         turn += 1
@@ -39,7 +43,8 @@ fn continues() uses impl Out {
     }
 }
 
-fn returns() -> i64 uses impl Out {
+fn returns() -> i64
+        uses impl Out {
     defer say(31)
     defer say(32)
     say(30)
@@ -47,7 +52,8 @@ fn returns() -> i64 uses impl Out {
 }
 
 // One in a loop body runs every turn.
-fn turns() uses impl Out {
+fn turns()
+        uses impl Out {
     mut turn = 0_i64
     while turn < 3 {
         defer say(40 + turn)
@@ -55,7 +61,8 @@ fn turns() uses impl Out {
     }
 }
 
-fn main() uses impl Out {
+fn main()
+        uses impl Out {
     fall()
     breaks()
     continues()

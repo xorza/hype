@@ -8,7 +8,8 @@ dependencies = (std: (path: "../library/std"))
 use std.mem.{align_of, size_of}
 use std.out.{Out, print}
 
-fn say(x: i64) uses impl Out {
+fn say(x: i64)
+        uses impl Out {
     print(x)
 }
 
@@ -29,7 +30,8 @@ fn measure[T]() -> i64 {
     i64.from(size_of[T]() * 100 + align_of[T]())
 }
 
-fn main() uses impl Out {
+fn main()
+        uses impl Out {
     mut values = [10_i64, 20, 30, 40]
     let first: *mut i64 = &mut values[0]
     unsafe {

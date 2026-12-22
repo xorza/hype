@@ -6,11 +6,13 @@ use std.cmp.{Eq, Ord, Ordering}
 use std.ops.{Add, AddAssign, Index, IndexMut, Mul, MulAssign, Neg}
 use std.out.{Out, print}
 
-fn say(x: i64) uses impl Out {
+fn say(x: i64)
+        uses impl Out {
     print(x)
 }
 
-fn say_bool(x: bool) uses impl Out {
+fn say_bool(x: bool)
+        uses impl Out {
     say(if x { 1 } else { 0 })
 }
 
@@ -111,7 +113,8 @@ fn equal[T: Ord](a: &T, b: &T) -> bool {
 // 4, a sum of references; 4, negated and added to; 0, 1, 1 and 0, compared; 3, the larger;
 // 1, equal under `Ord`; 3, a sum of values; 36, 30 + 7 - 1 from a grid indexed;
 // 14, 2 * (3 + 4), 8, 2 * 4, and 60, 5 * 3 * 4, a number on the left of another type.
-fn main() uses impl Out {
+fn main()
+        uses impl Out {
     let a = Vec2(x: 1, y: 2)
     let b = Vec2(x: 3, y: 4)
     let c = &a + &b

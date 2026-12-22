@@ -4,7 +4,8 @@ dependencies = (std: (path: "../library/std"))
 //- main
 use std.out.{Out, print}
 
-fn say(x: i64) uses impl Out {
+fn say(x: i64)
+        uses impl Out {
     print(x)
 }
 
@@ -67,7 +68,8 @@ fn pass_on[@must_close T](value: T) -> T {
     value.move()
 }
 
-fn main() uses impl Out {
+fn main()
+        uses impl Out {
     let pair = Pair.new(7_u8, 40_i64)
     say(if *pair.first() == 7 { 1 } else { 0 })
     say(total(pair.move()))

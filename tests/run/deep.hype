@@ -13,6 +13,7 @@ fn down(n: i64) -> i64 {
     down(n - 1) + 1
 }
 
-fn main() uses impl Out {
+fn main()
+        uses impl Out {
     print(down(20000))
 }

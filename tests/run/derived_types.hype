@@ -86,7 +86,8 @@ struct Two { a: Loud, b: Loud }
 
 struct World { players: Columns[Player], n: Networked[Player] }
 
-fn main(heap: Heap) uses impl Out {
+fn main(heap: Heap)
+        uses impl Out {
     mut cols = Columns[Player].new(heap)
     cols.push(Player(hp: 3, pos: Vec2(x: 1.0, y: 2.0), name: "ann"))
     cols.push(Player(hp: 4, pos: Vec2(x: 1.0, y: 2.0), name: "bob"))

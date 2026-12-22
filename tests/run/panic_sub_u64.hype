@@ -8,7 +8,8 @@ fn sub(a: u64, b: u64) -> u64 {
     a - b
 }
 
-fn main() uses impl Out {
+fn main()
+        uses impl Out {
     print(1_i64)
     sub(5, 5).drop()
     sub(5, 6).drop()

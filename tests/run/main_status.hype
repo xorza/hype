@@ -5,11 +5,13 @@ dependencies = (std: (path: "../library/std"))
 // The status `main` returns, once what it deferred has run.
 use std.out.{Out, print}
 
-fn told(n: i64) uses impl Out {
+fn told(n: i64)
+        uses impl Out {
     print(n)
 }
 
-fn main() -> u8 uses impl Out {
+fn main() -> u8
+        uses impl Out {
     defer told(1)
     told(0)
     203

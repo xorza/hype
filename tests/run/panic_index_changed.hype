@@ -6,7 +6,8 @@ use std.out.{Out, print}
 
 // The slice an index is of changes as the value is made: the index is checked again before
 // the value is written, and the shorter one has no value at 2.
-fn main() uses impl Out {
+fn main()
+        uses impl Out {
     mut long = [1_i64, 2, 3]
     mut short = [4_i64]
     mut xs: &mut [i64] = &mut long

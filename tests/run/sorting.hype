@@ -36,7 +36,8 @@ fn is_sorted(heap: Heap, count: u64, ranks: u64) -> bool {
     count == 0 || sum == count * (count - 1) / 2
 }
 
-fn main(heap: Heap) uses impl Out {
+fn main(heap: Heap)
+        uses impl Out {
     mut words = ["pear", "fig", "apple", "figs", "", "é", "z"]
     words.as_mut_slice().sort()
     for word in &words {

@@ -38,7 +38,8 @@ fn half_or_panic(n: i64) -> i64 {
     }
 }
 
-fn main() uses impl Out {
+fn main()
+        uses impl Out {
     print(half_or_panic(4))
     assert(load(&Level(number: 2)) == 2)
     print(load(&Level(number: 2)))

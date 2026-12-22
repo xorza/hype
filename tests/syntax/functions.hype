@@ -22,6 +22,15 @@ unsafe extern fn printf(format: *u8, ...,) -> i32
 
 async fn fetch(url: &Str) -> Bytes uses impl Net
 
+fn read(path: &Str) -> Bytes
+    uses impl Fs,
+        dyn Out
+
+fn log()
+
+    // What it writes to.
+    uses dyn Out { }
+
 pub async unsafe extern fn wait(fd: i32) -> i32
 
 async fn crawl(heap: Heap, url: &Str) uses impl Net {

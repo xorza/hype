@@ -1,4 +1,4 @@
 55295
 --- stderr
-src/main.hype:9:5: panic: number is not a character
+src/main.hype:10:5: panic: number is not a character
 --- status 101

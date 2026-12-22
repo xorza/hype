@@ -18,11 +18,8 @@ use target.{Arch, Os}
 
 /// The code of a program that starts at `entry`, its `main`, for the target it is checked
 /// for. For a program that is checked and has no error.
-pub fn compile(
-    heap: Heap,
-    program: &Program,
-    entry: Id[Instance],
-) -> Result[Object, CodegenError] uses impl Threads {
+pub fn compile(heap: Heap, program: &Program, entry: Id[Instance]) -> Result[Object, CodegenError]
+        uses impl Threads {
     assert(program.is_sound())
     let target = program.target
     match (arch: target.arch, os: target.os) {

@@ -15,7 +15,8 @@ impl Threads for Once {
     }
 }
 
-fn main() uses impl Out {
+fn main()
+        uses impl Out {
     mut items = [1_i64, 2, 3]
     with Threads = Once() { each(&mut items, |item| print(*item)) }
 }

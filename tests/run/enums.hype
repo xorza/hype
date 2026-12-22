@@ -4,7 +4,8 @@ dependencies = (std: (path: "../library/std"))
 //- main
 use std.out.{Out, print}
 
-fn say(x: i64) uses impl Out {
+fn say(x: i64)
+        uses impl Out {
     print(x)
 }
 
@@ -322,7 +323,8 @@ fn swap(pair: (a: i64, b: i64)) -> (a: i64, b: i64) {
     (b: b, a: a)
 }
 
-fn main() uses impl Out {
+fn main()
+        uses impl Out {
     say(area(&Shape.Circle(r: 2)))
     say(area(&Shape.Rect(w: 3, h: 4)))
     say(area(&Shape.Rect(w: 0, h: 4)))

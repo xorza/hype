@@ -118,6 +118,22 @@ File
       uses:
         UsedEffect passing=Impl
           effect: Name Net
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=read
+      params:
+        Param mutability=Shared name=path
+          ty: Unary op=Ref
+            operand: Name Str
+      ret: Name Bytes
+      uses:
+        UsedEffect passing=Impl
+          effect: Name Fs
+        UsedEffect passing=Dyn
+          effect: Name Out
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=log
+      uses:
+        UsedEffect passing=Dyn
+          effect: Name Out
+      body: Block
     Fn visibility=Public asyncness=Async safety=Unsafe linkage=Extern name=wait
       params:
         Param mutability=Shared name=fd

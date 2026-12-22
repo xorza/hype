@@ -326,7 +326,7 @@ fn count_newlines(tokens: &Tokens) -> usize {
 }
 
 @test
-fn a_line_that_starts_with_a_dot_or_a_closing_bracket_continues(heap: Heap) {
+fn a_line_that_starts_with_a_dot_a_closing_bracket_or_uses_continues(heap: Heap) {
     has_kinds(
         heap,
         "let total = price\n    .scale(2_i32)\n    .round()\n",
@@ -337,6 +337,11 @@ fn a_line_that_starts_with_a_dot_or_a_closing_bracket_continues(heap: Heap) {
     has_kinds(heap, "a\n..b", "Ident DotDot Ident")
     // A comment and blank lines between change nothing.
     has_kinds(heap, "a\n\n  // c\n  .b", "Ident Dot Ident")
+    // `uses` starts nothing of its own.
+    has_kinds(heap, "fn f()\n    // c\n    uses A", "KwFn Ident LParen RParen KwUses Ident")
+    has_kinds(heap, "a\nuses", "Ident KwUses")
+    has_kinds(heap, "a\nuses_a", "Ident Newline Ident")
+    has_kinds(heap, "a\nused", "Ident Newline Ident")
     // A closing brace does not continue: a block's last statement ends at its line.
     has_kinds(heap, "{\n    a\n}", "LBrace Ident Newline RBrace")
     has_kinds(heap, "a\n(b)", "Ident Newline LParen Ident RParen")

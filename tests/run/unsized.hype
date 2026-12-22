@@ -9,10 +9,12 @@ use std.iter.Iterator
 use std.out.{Out, print}
 use std.slice
 
-fn say(x: i64) uses impl Out {
+fn say(x: i64)
+        uses impl Out {
     print(x)
 }
-fn tell(x: &Str) uses impl Out {
+fn tell(x: &Str)
+        uses impl Out {
     print(x)
 }
 
@@ -53,7 +55,8 @@ fn twice[T: Length](x: T) -> i64 {
 }
 
 // 5, 200; 5 + 1, 5 + 2 and 200 + 1 twice each; and 5 + 1 through a table.
-fn lengths(text: &Str, bytes: &[u8]) uses impl Out {
+fn lengths(text: &Str, bytes: &[u8])
+        uses impl Out {
     say(text.length())
     say(bytes.length())
     say(twice(text))
@@ -73,7 +76,8 @@ fn total(xs: &[i64]) -> i64 {
     sum
 }
 
-fn main() uses impl Out {
+fn main()
+        uses impl Out {
     lengths("hello", &[1_u8, 2])
     let text = "héllo"
     say(i64.from(text.len()))

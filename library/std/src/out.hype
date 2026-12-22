@@ -17,7 +17,8 @@ pub effect Out {
 
 /// Prints the text of `value` and a line end on the standard output: `print("${name}: ${hp}")`.
 /// It panics where that cannot be written.
-pub fn print[T: Show](value: T) uses impl Out {
+pub fn print[T: Show](value: T)
+        uses impl Out {
     show_buffered("${value}\n", |text| match Out.write(text) {
         Ok(_) => (),
         Err(error) => panic("nothing more is printed: ${error}"),

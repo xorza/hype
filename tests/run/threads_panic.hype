@@ -8,7 +8,8 @@ use std.out.{Out, print}
 use std.panic.panic
 use std.threads.{Threads, each}
 
-fn main() uses impl Threads, impl Out {
+fn main()
+        uses impl Threads, impl Out {
     mut items = [5_i64, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5]
     print("before")
     each(&mut items, |item| panic("item ${*item}"))

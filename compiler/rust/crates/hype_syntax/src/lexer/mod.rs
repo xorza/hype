@@ -87,7 +87,7 @@ impl<'t, 'e> Lexer<'t, 'e> {
                 }
                 let closes_statement = is_string_cut
                     || (tokens.last_kind().is_some_and(TokenKind::ends_statement)
-                        && !matches!(lexer.byte(), Some(b'.' | b')' | b']')));
+                        && !lexer.continues_line());
                 if let Some(line_end) = line_end
                     && closes_statement
                 {
@@ -151,6 +151,19 @@ impl<'t, 'e> Lexer<'t, 'e> {
         let again = lexer.token();
         debug_assert_eq!(again, kind);
         index::from_usize(lexer.pos)
+    }
+
+    /// Whether what starts here goes on with the line before it.
+    fn continues_line(&self) -> bool {
+        let rest = &self.text.as_bytes()[self.pos..];
+        match rest {
+            [b'.' | b')' | b']', ..] => true,
+            [b'u', b's', b'e', b's', after @ ..] => {
+                let is_longer = |&byte: &u8| byte.is_ascii_alphanumeric() || byte == b'_';
+                !after.first().is_some_and(is_longer)
+            }
+            _ => false,
+        }
     }
 
     fn byte(&self) -> Option<u8> {

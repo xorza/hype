@@ -7,7 +7,8 @@ use std.out.Out
 use world.map
 use world.map.Tile
 
-fn main() uses impl Out {
+fn main()
+        uses impl Out {
     mut tile = map.at(3, 4)
     out.print(tile.height)
     tile.height *= 6
@@ -22,7 +23,8 @@ fn main() uses impl Out {
 use std.out
 use std.out.Out
 
-pub fn print(x: i64) uses impl Out {
+pub fn print(x: i64)
+        uses impl Out {
     out.print(x)
 }
 //- world.map

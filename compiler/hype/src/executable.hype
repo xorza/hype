@@ -51,7 +51,8 @@ pub fn write(
     entry: Id[Instance],
     output: &Str,
     debug_info: DebugInfo,
-) -> Result[(), String] uses impl Fs, impl Threads {
+) -> Result[(), String]
+        uses impl Fs, impl Threads {
     match written(heap, program, entry, output, debug_info) {
         Ok(_) => Ok(()),
         Err(BuildError.Codegen(cause)) => Err(described(heap, program, cause)),
@@ -66,7 +67,8 @@ fn written(
     entry: Id[Instance],
     output: &Str,
     debug_info: DebugInfo,
-) -> Result[(), BuildError] uses impl Fs, impl Threads {
+) -> Result[(), BuildError]
+        uses impl Fs, impl Threads {
     let name = path.name(output).unwrap_or("")
     let pdb_name = String.from(heap, "${name.strip_suffix(EXE).unwrap_or(name)}.pdb")
     let linked = match codegen.compile(heap, program, entry) {
@@ -105,7 +107,8 @@ fn output_of(result: Result[(), IoError]) -> Result[(), BuildError] {
     }
 }
 
-fn write_file(at: &Str, bytes: &[u8], mode: OpenMode) -> Result[(), IoError] uses impl Fs {
+fn write_file(at: &Str, bytes: &[u8], mode: OpenMode) -> Result[(), IoError]
+        uses impl Fs {
     let file = File.open(at, mode)?
     let result = file.write(bytes)
     file.close()
